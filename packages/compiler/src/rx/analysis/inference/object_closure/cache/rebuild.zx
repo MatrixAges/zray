@@ -4,10 +4,12 @@ import type { Snapshot } from "../layout/model"
 export type Input = [u64, Snapshot]
 
 export default function (in: Input): Output {
-    const [revision, snapshot] = in
+    const [topology, snapshot] = in
 
     return {
-        revision,
+        revision: 0,
+        topology,
+        construction_count: snapshot.construction_count,
         index: [
             snapshot.keys,
             snapshot.buckets
@@ -19,7 +21,6 @@ export default function (in: Input): Output {
             snapshot.dependents
         ],
         marks: [
-            snapshot.known,
             [],
             []
         ]

@@ -18,11 +18,25 @@
                 ])}
             />
 
+            <Call
+                fn="buckets"
+                in={{
+                    components: $ctx.components,
+                    types: $ctx.parse.pick([
+                        "names",
+                        "exported",
+                        "dep_targets",
+                        "dep_starts",
+                        "dep_counts"
+                    ])
+                }}
+            />
+
             <Return
                 value={{
                     types: $ctx.parse.omit(["index"]),
                     index: $ctx.parse.index,
-                    components: $ctx.components,
+                    buckets: $ctx.buckets,
                     signatures: $ctx.head_sources.signatures
                 }}
             />

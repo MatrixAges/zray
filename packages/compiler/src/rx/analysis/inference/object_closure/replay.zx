@@ -1,34 +1,20 @@
-import type {
-    Scan as Construction,
-    Row as Constructed
-} from "../construction/workflow"
-import type { Diagnostic } from "../projections/site"
-import type {
-    Scan as Selection,
-    Row as Selected
-} from "../selection/workflow"
+import type { PartRows as ConstructionRows } from "../construction/queue"
+import type { Scan as Construction } from "../construction/workflow"
+import type { Graph } from "../fields/borrowed"
+import type { Scan as Selection } from "../selection/workflow"
 import type { Context } from "./workflow"
 
+export type SelectionRows = {
+    results: u32[],
+    keys: string[][],
+    omit: bool[]
+}
+
 export type View = {
+    graph: Graph,
     constructions: Construction,
-    construction: Constructed,
+    construction: ConstructionRows,
     selections: Selection,
-    selection: Selected,
+    selection: SelectionRows,
     readiness: Context
-}
-
-export type Input = {
-    view: View,
-    final: bool
-}
-
-export type ConstructionCursor = {
-    request: Input,
-    first: u64
-}
-
-export type SelectionCursor = {
-    request: Input,
-    start: u64,
-    diagnostic?: Diagnostic
 }

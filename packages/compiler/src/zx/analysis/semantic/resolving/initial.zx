@@ -1,5 +1,7 @@
 import frame from "./frame"
 import { Operation } from "./model"
+import indexNames from "./publication/index_names"
+import declarations from "./source/name_index"
 
 import type { Table } from "core/type_table/model"
 import type { Request, State, Frame } from "./model"
@@ -81,6 +83,8 @@ export default function (in: Input): Output {
 
     return {
         context: in.context,
+        delta_index: in.delta_index,
+        declaration_index: in.initialize ? declarations(in.context.source) : null,
         delta:
             match {
                 in.initialize && in.context.base.kinds.length == 0 &&
@@ -88,6 +92,12 @@ export default function (in: Input): Output {
                 _ => in.delta
             },
         cache: in.cache,
+        cache_index: indexNames(in.cache),
+        resolved_index: match {
+            in.initialize && in.context.resolved.names.length >= 16 =>
+                indexNames(in.context.resolved),
+            _ => null
+        },
         frames,
         scratch: {
             types: [],

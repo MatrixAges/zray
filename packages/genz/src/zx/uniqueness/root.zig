@@ -44,6 +44,7 @@ pub const Context = struct {
     const Rounds = struct {
         ahead: Ahead,
         queue: Work.Buffers,
+        cold: ?@import("program/cold.zig"),
     };
     pub fn roundMemory(self: *Context) std.mem.Allocator {
         if (self.round_memory == null) self.round_memory = .init(self.workspace);
@@ -61,6 +62,11 @@ pub const Context = struct {
 
     pub fn release(self: *Context) void {
         if (self.pool) |*pool| pool.deinit();
+
+        if (self.rounds) |*rounds| {
+            if (rounds.cold) |*cold| cold.memo.deinit();
+        }
+
         if (self.round_memory) |*memory| memory.deinit();
 
         self.rounds = null;
@@ -78,7 +84,7 @@ pub const Context = struct {
 };
 
 /// `exported` functions are also called from outside the program, so nothing is known about their input. A persistent
-/// `memo` carries body analyses over from earlier programs; without one, repeated states only replay within this call.
+/// `memo` carries body analyses over from earlier programs; without one, the records last for this analysis.
 pub fn analyze(allocator: std.mem.Allocator, workspace: std.mem.Allocator, program: ir.Program, exported: []const ir.FunctionId, basis: *const Basis, return_allocations: []const bool, persistent: ?*Memo) std.mem.Allocator.Error!Result {
     return analyzeWithConcurrency(allocator, workspace, program, exported, basis, return_allocations, persistent, false);
 }
@@ -132,17 +138,12 @@ fn analyzeWithConcurrency(allocator: std.mem.Allocator, workspace: std.mem.Alloc
 pub fn analyzeEntry(allocator: std.mem.Allocator, workspace: std.mem.Allocator, program: ir.Program, basis: *const Basis) std.mem.Allocator.Error!Plan {
     if (program.type_only) return .{ .flags = &.{} };
 
-    var scratch = std.heap.ArenaAllocator.init(workspace);
-
-    defer scratch.deinit();
-
-    const temporary = scratch.allocator();
     const slots = basis.slots;
     var summaries = Summaries.independent(basis);
     var unit: Bodies.Unit = .{};
     const body = Bodies.View.at(&program, program.functions.count());
 
-    return @import("program/visits.zig").Analysis.entry(allocator, temporary, body, &unit, slots, &summaries);
+    return @import("program/visits.zig").Analysis.entry(allocator, workspace, body, &unit, slots, &summaries);
 }
 
 pub const Work = @import("work.zig");

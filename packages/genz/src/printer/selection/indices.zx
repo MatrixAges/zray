@@ -1,14 +1,14 @@
 import integers from "std:integer"
 
-import appendRange from "../chunks"
+import renderRange from "../chunks"
 
-import type { Destination } from "./model"
+import type { ChunkBatch, Destination } from "./model"
 
 export type Input = Destination & {
     indices: u32[]
 }
 
-export type Output = u8[][]?
+export type Output = ChunkBatch?
 
 export default function (in: Input): Output {
     const { ast, indices } = in
@@ -31,22 +31,31 @@ export default function (in: Input): Output {
         return null
     }
 
-    const chunks: u8[][] = []
+    const output: u8[] = []
 
-    return loop({
+    const rendered = loop({
         position: 0,
-        chunks
+        output
     }, {
         while: state => state.position < indices.length,
         next: state => {
-            state.chunks = appendRange({
+            state.output = renderRange({
                 ast,
                 first: indices[state.position],
                 count: 1,
-                prior: state.chunks
+                output: state.output
             })
+
             state.position += 1
         },
-        return: state => state.chunks
+        return: state => state.output
     })
+
+    return {
+        chunks: match {
+            rendered.length == 0 => [],
+            _ => [rendered]
+        },
+        size: rendered.length
+    }
 }

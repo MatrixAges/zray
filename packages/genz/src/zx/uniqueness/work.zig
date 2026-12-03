@@ -16,7 +16,7 @@ pub const Dispatch = struct {
     const TableType = std.meta.Child(@FieldType(ProbeInput, "table"));
 
     pub fn publish(comptime kind: Memo.Kind, chosen: anytype, frame: *const Round.Frame, queue: Buffers, ahead: *Ahead, memo: *Memo) Error!void {
-        updates.commit(&.{}, frame.outputs, chosen.updates);
+        updates.commit(&.{}, frame.outputs, chosen.updates, frame.revisions);
 
         for (chosen.dirty) |index| frame.dirty[index] = true;
 
@@ -55,6 +55,11 @@ pub const Dispatch = struct {
 
             // A foreground visit can withdraw the request before the worker takes its slot.
             if (in_ring.load(.acquire)) continue;
+
+            if (frame.revisions) |state| {
+                if (state.unchanged(kind, ahead.bodies.callees[index], index)) continue;
+            }
+
             if (!Schedule.canOffer(ahead.states, ahead.dirty, index)) continue;
 
             if (prefetch.probe) {
@@ -67,6 +72,7 @@ pub const Dispatch = struct {
                     .summaries = &summary,
                     .index = index,
                     .table = &table_probe,
+                    .persistent = memo.persistent,
                     .kind = @fromBackingInt(@backingInt(kind)),
                 };
 
@@ -113,11 +119,50 @@ pub const Round = struct {
         levels: []const Level,
     };
     pub const Frame = struct {
-        active: []const bool,
         outputs: [][]Level,
         dirty: []bool,
-        callers: []const []const u64,
+        revisions: ?*Revisions,
         plans: ?PlanTarget = null,
+    };
+    pub const Revisions = struct {
+        inputs: []usize,
+        outputs: []usize,
+        visited: []usize,
+        epoch: usize = 1,
+        pub fn init(allocator: std.mem.Allocator, count: usize) Error!*Revisions {
+            const state = try allocator.create(Revisions);
+            const rows = try allocator.alloc(usize, count * 3);
+
+            @memset(rows, 0);
+
+            state.* = .{
+                .inputs = rows[0..count],
+                .outputs = rows[count..][0..count],
+                .visited = rows[count * 2 ..],
+            };
+
+            return state;
+        }
+        pub fn unchanged(self: *Revisions, comptime kind: Memo.Kind, callees: []const u32, body: usize) bool {
+            const previous = self.visited[body];
+
+            if (previous == 0) return false;
+            if (previous == self.epoch) return true;
+
+            // Settle reads guarantees flowing out of calls. Demand reads wants flowing into calls.
+            const own = if (kind == .demanded) self.outputs else self.inputs;
+            const called = if (kind == .demanded) self.inputs else self.outputs;
+
+            if (own[body] > previous) return false;
+
+            for (callees) |callee| {
+                if (called[callee] > previous) return false;
+            }
+
+            self.visited[body] = self.epoch;
+
+            return true;
+        }
     };
     pub const PlanTarget = struct {
         functions: []Plan,

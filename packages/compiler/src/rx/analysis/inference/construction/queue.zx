@@ -1,6 +1,8 @@
 import representative from "../forest/borrowed_root"
 import requiresReplay from "./requires_replay"
+import settled from "./settled"
 
+import type { Graph } from "../fields/borrowed"
 import type { Columns } from "../fields/shape"
 
 export type Rows = {
@@ -10,7 +12,12 @@ export type Rows = {
     parts: u64[]
 }
 
-export type Input = [Rows, u64]
+export type PartRows = {
+    names: string?[][],
+    values: u32[][]
+}
+
+export type Input = [Rows, PartRows, Graph, u64]
 
 export type Output = {
     position: u64,
@@ -20,7 +27,7 @@ export type Output = {
 export default function (in: Input): Output {
     const initial_root: u32 = 0
 
-    const [rows, first] = in
+    const [rows, sources, graph, first] = in
     const { columns, parents, results, parts } = rows
 
     return loop({
@@ -35,10 +42,18 @@ export default function (in: Input): Output {
                 parents,
                 value: results[row]
             })
-            const needs_replay = parts[row] != 0 || requiresReplay({
-                columns,
-                root
-            })
+            const needs_replay = match {
+                parts[row] == 0 => requiresReplay({
+                    columns,
+                    root
+                }),
+                _ => !settled({
+                    graph,
+                    root,
+                    names: sources.names[row],
+                    values: sources.values[row]
+                })
+            }
 
             if (needs_replay) {
                 state.root = root

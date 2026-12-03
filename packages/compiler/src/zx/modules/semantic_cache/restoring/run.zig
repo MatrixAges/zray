@@ -84,7 +84,12 @@ const Frame = struct {
 };
 
 pub fn run(entry: *const Entry, project: *Project, load: *const LoadFrame) std.mem.Allocator.Error!?Result {
-    var arena = std.heap.ArenaAllocator.init(project.arena.child_allocator);
+    const saved_context = entry.result.value.compiled_context_digest;
+    const current_context = project.cacheContextDigest(entry.context_digest);
+
+    if (!std.meta.eql(saved_context, current_context)) return null;
+
+    var arena = std.heap.ArenaAllocator.init(project.scratch());
 
     defer arena.deinit();
 

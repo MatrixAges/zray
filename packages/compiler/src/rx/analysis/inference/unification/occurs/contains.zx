@@ -3,63 +3,152 @@ import { max_nesting_depth } from "core/const"
 
 import representative from "../../forest/borrowed_root"
 import { Kind } from "../model"
+import { small_visit_limit } from "./const"
+import hasChildren from "./has_children"
+import memoSlot from "./memo_slot"
 import { Reach } from "./model"
+import probe from "./probe"
 
+import type { Memo } from "./memo_slot"
 import type { Query } from "./model"
 
 export type Input = Query
 
 export type Output = Reach
 
-export default function contains(in: Input): Output {
-    if (in.depth >= max_nesting_depth) {
-        return Reach.Depth
-    }
+export type Frame = {
+    index: u64,
+    slot: u64,
+    next: u64,
+    height: u64
+}
 
-    const root = representative({
-        parents: in.parents,
-        value: in.source
+export default function contains(in: Input): Output {
+    const result = probe({
+        ...in,
+        remaining: small_visit_limit
     })
 
-    if (root == in.target) {
-        return Reach.Present
+    const reach = result.reach
+
+    if (reach != null) {
+        return reach
     }
 
-    const index = integers.widen(root)
-    const kind = in.graph.kinds[index]
-    const depth = in.depth + 1
+    const visiting = max_nesting_depth + 1
+    const stack: Frame[] = []
 
-    if (kind == Kind.Known) {
-        return Reach.Absent
+    const memo: Memo = {
+        keys: [],
+        buckets: [],
+        marks: []
     }
 
-    if (kind == Kind.List || kind == Kind.Optional) {
-        return contains({
-            graph: in.graph,
-            parents: in.parents,
-            source: in.graph.arguments[index],
-            target: in.target,
-            depth
-        })
-    }
-
-    const children = in.graph.members[index]
+    const pending: u32? = in.source
+    const completed: u64? = null
 
     return loop({
-        reach: Reach.Absent,
-        position: 0
+        stack,
+        memo,
+        pending,
+        completed,
+        used: 0,
+        reach: Reach.Absent
     }, {
-        while: state => state.position < children.length && state.reach == Reach.Absent,
+        while: state =>
+            state.reach == Reach.Absent &&
+            (state.pending != null || state.used != 0),
         next: state => {
-            state.reach = contains({
-                graph: in.graph,
-                parents: in.parents,
-                source: children[state.position],
-                target: in.target,
-                depth
-            })
+            const pending = state.pending
+            state.completed = null
 
-            state.position += 1
+            if (pending != null) {
+                state.pending = null
+
+                const depth = in.depth + state.used
+
+                if (depth >= max_nesting_depth) {
+                    state.reach = Reach.Depth
+                } else {
+                    const root = representative({
+                        parents: in.parents,
+                        value: pending
+                    })
+
+                    if (root == in.target) {
+                        state.reach = Reach.Present
+                    } else if (!hasChildren({
+                        graph: in.graph,
+                        index: root
+                    })) {
+                        state.completed = 0
+                    } else {
+                        const index = integers.widen(root)
+                        const entry = memoSlot({
+                            memo: state.memo,
+                            root
+                        })
+                        const slot = entry.slot
+                        const mark = entry.memo.marks[slot]
+
+                        state.memo = entry.memo
+
+                        // A cached absent subtree can still exceed the limit on a deeper path.
+                        if (mark == visiting || depth + mark > max_nesting_depth) {
+                            state.reach = Reach.Depth
+                        } else if (mark != 0) {
+                            state.completed = mark - 1
+                        } else {
+                            state.memo.marks[slot] = visiting
+                            const frame: Frame = {
+                                index,
+                                slot,
+                                next: 0,
+                                height: 0
+                            }
+
+                            if (state.used == state.stack.length) {
+                                state.stack = state.stack.push(frame)[0]
+                            } else {
+                                state.stack[state.used] = frame
+                            }
+
+                            state.used += 1
+                        }
+                    }
+                }
+            } else {
+                const top = state.used - 1
+                const frame = state.stack[top]
+                const kind = in.graph.kinds[frame.index]
+                const unary = kind == Kind.List || kind == Kind.Optional
+
+                const children = in.graph.members[frame.index]
+                const count = unary ? 1 : children.length
+
+                if (frame.next < count) {
+                    state.pending = match unary {
+                        true => in.graph.arguments[frame.index],
+                        _ => children[frame.next]
+                    }
+                    state.stack[top].next += 1
+                } else {
+                    state.memo.marks[frame.slot] = frame.height + 1
+                    state.used -= 1
+                    state.completed = frame.height
+                }
+            }
+
+            const completed = state.completed
+
+            if (completed != null && state.used != 0) {
+                const top = state.used - 1
+                const height = completed + 1
+
+                if (height > state.stack[top].height) {
+                    state.stack[top].height = height
+                }
+            }
         },
         return: state => state.reach
     })

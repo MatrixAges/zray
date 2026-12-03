@@ -12,19 +12,14 @@
         ]}
     />
 
-    <If
-        on={$ctx.query.action == Query.Action.Rebuild ||
-            $ctx.query.action == Query.Action.Propagate}
-    >
+    <If on={$ctx.query == Query.Action.Refresh}>
         <Return
             value={{
                 done: false,
                 ready: false,
                 update: {
-                    rebuild: $ctx.query.action == Query.Action.Rebuild,
-                    position: $ctx.query.position,
-                    spread: $in.query.spread,
-                    shared: $ctx.query.shared
+                    key: $in.query.key ?? 0,
+                    spread: $in.query.spread
                 }
             }}
         />
@@ -33,7 +28,7 @@
     <Return
         value={{
             done: true,
-            ready: $ctx.query.action == Query.Action.Accept
+            ready: $ctx.query == Query.Action.Accept
         }}
     />
 </Module>

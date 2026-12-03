@@ -31,11 +31,19 @@
         <If on={$in.state.phase != Construction.Phase.Queue}>
             <If on={$in.state.resolved != null}>
                 <Call
+                    fn="../fields/borrowed"
+                    in={{
+                        graph: $in.view.graph,
+                        result: $in.view.constructions.results[$in.state.first]
+                    }}
+                />
+
+                <Call
                     module="application/run"
                     in={{
                         request: {
-                            field_view: $in.view.construction.field_view,
-                            shape: $in.view.construction.shape,
+                            field_view: $ctx.borrowed,
+                            graph: $in.view.graph,
                             ...$in.state.resolved
                         },
                         state: $in.state,
@@ -49,19 +57,7 @@
                     <Return
                         value={{
                             done: false,
-                            state: $ctx.open_state,
-                            outcome: {
-                                action: Objects.ObjectAction.FinishRow,
-                                root: 0,
-                                final: false,
-                                source: 0,
-                                target: 0,
-                                type_id: 0,
-                                members: [],
-                                name: "",
-                                name_error: false,
-                                message: ""
-                            }
+                            state: $ctx.open_state
                         }}
                     />
                 </If>
@@ -81,6 +77,8 @@
         fn="queue"
         in={[
             $in.view.constructions,
+            $in.view.construction,
+            $in.view.graph,
             $in.state != null ? $in.state.first : 0
         ]}
     />
@@ -103,20 +101,8 @@
             done: false,
             state: {
                 ...$ctx.open_state,
-                phase: Construction.Phase.Projection
-            },
-            outcome: {
-                action: Objects.ObjectAction.OpenConstruction,
-                row: $ctx.queue.position,
-                root: $ctx.queue.root,
-                final: $in.final,
-                source: 0,
-                target: 0,
-                type_id: 0,
-                members: [],
-                name: "",
-                name_error: false,
-                message: ""
+                phase: Construction.Phase.Projection,
+                projection_root: $ctx.queue.root
             }
         }}
     />

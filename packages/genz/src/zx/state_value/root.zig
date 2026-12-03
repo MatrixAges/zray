@@ -134,18 +134,13 @@ pub const Represent = struct {
         };
 
         const result = entry.executeIn(memory.allocator(), &.{ .source = &source, .facts = &facts }) catch |err| return failure(err);
+        var converted: Cache = .empty;
 
-        return publish(self.allocator, facts.keys, result.slots, result.values);
-    }
-    fn publish(allocator: std.mem.Allocator, keys: []const u32, slots: []const u64, values: []const u32) Lower.Error!Cache {
-        const cache = @import("../expression_map.zig");
+        for (result.slots, result.values) |slot, value| {
+            try converted.put(self.allocator, @fromBackingInt(facts.keys[slot]), @fromBackingInt(value));
+        }
 
-        const result = cache.Facade.executeState(allocator, std.mem.zeroInit(cache.Request, .{
-            .op = .StateEntryPublish,
-            .state_entry_publish = @as(@typeInfo(@FieldType(cache.Request, "state_entry_publish")).optional.child, &.{ .keys = keys, .slots = slots, .values = values }),
-        })) catch |err| return failure(err);
-
-        return .{ .state = result.state };
+        return converted;
     }
     fn failure(err: anyerror) Lower.Error {
         return switch (err) {

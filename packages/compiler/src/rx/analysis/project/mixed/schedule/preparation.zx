@@ -1,11 +1,19 @@
-import type { Input as Preview, Output as Selected } from "./preview"
-
-export const preview_capacity: u64 = 8
+import type { ReadColumn } from "memory"
+import type { History } from "../history/prefix/model"
 
 // Waking other cores costs more than analyzing two or three modules in order.
 export const parallel_minimum: u64 = 4
 
-export type Selection = Preview.Omit("capacity")
+export type Selection = {
+    order: ReadColumn,
+    start: u64,
+    end: u64,
+    entry: u64,
+    signatures: i64[],
+    local_calls: bool[],
+    compiled_dependencies: bool[],
+    history?: History
+}
 
 export type Candidate = {
     index: u64,
@@ -13,31 +21,19 @@ export type Candidate = {
     zx: bool
 }
 
-export type Cursor = {
-    selection: Selection,
-    limit: u64,
-    cursor: u64,
-    scan: u64,
-    positions: u64[],
-    count: u64,
-    last: u64
+export type Continuation = {
+    next: u64,
+    recorded: u64
 }
-
-export type Collect = [Selection, Selected, u64]
 
 export type Request = {
     selection: Selection,
     workers: u64,
-    cursor?: Cursor,
-    ready?: bool
+    continuation?: Continuation
 }
 
 export type Outcome = {
-    done: bool,
-    reserve: bool,
+    candidates: Candidate[],
     consumed: u64,
-    participants: u64,
-    recorded: u64,
-    cursor?: Cursor,
-    candidate?: Candidate
+    participants: u64
 }

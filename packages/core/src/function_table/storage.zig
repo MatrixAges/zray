@@ -42,19 +42,19 @@ pub fn append(self: *Self, allocator: std.mem.Allocator, value: ir.Function) std
 }
 
 pub fn ownDescriptors(allocator: std.mem.Allocator, value: ir.Function) std.mem.Allocator.Error!Descriptors {
-    const symbols = try descriptor(allocator, value.symbols);
+    const symbols = try descriptor(allocator, value.symbols, &empty_symbols);
 
-    errdefer allocator.destroy(symbols);
+    errdefer if (symbols != &empty_symbols) allocator.destroy(symbols);
 
-    const expressions = try descriptor(allocator, value.expressions);
+    const expressions = try descriptor(allocator, value.expressions, &empty_expressions);
 
-    errdefer allocator.destroy(expressions);
+    errdefer if (expressions != &empty_expressions) allocator.destroy(expressions);
 
-    const stores = try descriptor(allocator, value.stores);
+    const stores = try descriptor(allocator, value.stores, &empty_stores);
 
-    errdefer allocator.destroy(stores);
+    errdefer if (stores != &empty_stores) allocator.destroy(stores);
 
-    const contracts = try descriptor(allocator, value.contracts);
+    const contracts = try descriptor(allocator, value.contracts, &empty_contracts);
 
     return .{
         .symbols = symbols,
@@ -237,7 +237,17 @@ pub fn retainPrefix(self: *Self, retained: usize) void {
     }
 }
 
-fn descriptor(allocator: std.mem.Allocator, value: anytype) std.mem.Allocator.Error!*const @TypeOf(value) {
+fn descriptor(allocator: std.mem.Allocator, value: anytype, comptime empty: *const @TypeOf(value)) std.mem.Allocator.Error!*const @TypeOf(value) {
+    const is_empty = check: {
+        inline for (@typeInfo(@TypeOf(value)).@"struct".field_names) |name| {
+            if (@field(value, name).len != 0) break :check false;
+        }
+
+        break :check true;
+    };
+
+    if (is_empty) return empty;
+
     const result = try allocator.create(@TypeOf(value));
 
     result.* = value;

@@ -1,0 +1,29 @@
+<Module>
+    <Type from="model" as="Merge" />
+
+    <Args in={Merge.IndexedPreparation} out={Merge.State?} />
+
+    <Call fn="preflight_input" in={$in[0]} />
+
+    <Call module="../preflight" />
+
+    <If on={$ctx.preflight != null}>
+        <Call fn="initial" in={Merge.Status.Ready} />
+
+        <Call
+            fn="merge_input"
+            in={[
+                $in[0].request,
+                $ctx.preflight,
+                $ctx.initial,
+                $in[1]
+            ]}
+        />
+
+        <Call module="../merge" />
+
+        <Return value={$ctx.merge} />
+    </If>
+
+    <Return value={null} />
+</Module>

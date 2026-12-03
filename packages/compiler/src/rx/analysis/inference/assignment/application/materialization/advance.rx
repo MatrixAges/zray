@@ -25,31 +25,14 @@
         }}
     />
 
-    <If on={$ctx.materialize.payload != null}>
-        <Return
-            value={{
-                done: false,
-                state: {
-                    ...$in.state,
-                    next: $ctx.materialize.cursor.next
-                },
-                optional: {
-                    node: $ctx.materialize.node,
-                    payload: $ctx.materialize.payload ?? 0,
-                    layers: $ctx.materialize.layers,
-                    row: $ctx.materialize.cursor.next - 1
-                }
-            }}
-        />
-    </If>
-
     <Return
         value={{
-            done: true,
+            done: $ctx.materialize.optionals.length == 0,
             state: {
                 ...$in.state,
-                next: $ctx.materialize.cursor.next
-            }
+                next: $ctx.materialize.next
+            },
+            optionals: $ctx.materialize.optionals
         }}
     />
 </Module>

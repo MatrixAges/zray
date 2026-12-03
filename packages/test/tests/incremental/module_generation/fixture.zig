@@ -3,11 +3,35 @@ pub const compiler = @import("compiler");
 const source = @import("record_fixture");
 pub const Bundle = compiler.zig.ModuleBundle;
 
+const main =
+    \\import helper from "./helper"
+    \\import { Mode } from "./shared"
+    \\import unused from "./unused"
+    \\
+    \\export type Input = u64
+    \\export type Output = u64
+    \\
+    \\export default function (in: Input): Output {
+    \\    return in + helper()
+    \\}
+;
+
+// Void input keeps this helper out of the inline plan.
+const helper =
+    \\import type {{ Count }} from "./shared"
+    \\
+    \\export type Input = void
+    \\export type Output = Count
+    \\
+    \\export default function (in: Input): Output {{
+    \\    return {d}
+    \\}}
+;
+
 pub fn analyze(allocator: std.mem.Allocator, changed: bool) !compiler.AnalysisResult {
     var sources = source.sources;
-
-    if (changed) sources[3].source = "import type { Count } from \"./shared\"\n export type Input = Count\n export type Output = Count\n export default function (in: Input): Output { return in + 2 }";
-
+    sources[0].source = main;
+    sources[3].source = if (changed) std.fmt.comptimePrint(helper, .{2}) else std.fmt.comptimePrint(helper, .{1});
     var result = try compiler.project.analyze(allocator, &sources, .{ .entry = "main.zx", .root_dir = "/project" });
 
     errdefer result.deinit();

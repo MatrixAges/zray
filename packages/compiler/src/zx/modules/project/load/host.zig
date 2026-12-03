@@ -175,7 +175,7 @@ pub const Walk = struct {
         return .{
             .project = project,
             .phase = phase,
-            .paths = .init(project.arena.child_allocator),
+            .paths = .init(project.scratch()),
             .base = project.load_frames.items.len,
         };
     }
@@ -185,7 +185,7 @@ pub const Walk = struct {
 
         defer walk.paths.deinit();
 
-        var arena = std.heap.ArenaAllocator.init(project.arena.child_allocator);
+        var arena = std.heap.ArenaAllocator.init(project.scratch());
 
         defer arena.deinit();
 
@@ -318,7 +318,7 @@ pub const Walk = struct {
 
         project.load_states[frame.index] = .Done;
 
-        frame.deinitScratch(project.arena.child_allocator);
+        frame.deinitScratch(project.scratch());
 
         _ = project.load_frames.pop();
     }

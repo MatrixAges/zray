@@ -29,81 +29,82 @@ export default function (in: Input): Output {
     const node: u32? = null
 
     const result = loop({
-        row: in.row,
+        previous: in.row,
+        row: request.targets.length,
         action: Action.Done,
         plan: empty,
         node
     }, {
         while: state =>
-            state.action == Action.Done && state.row < request.targets.length,
+            state.action == Action.Done && request.active[state.previous] != 0,
         next: state => {
-            const row = state.row
+            const entry = request.active[state.previous]
+            const row = entry - 1
+            const parent = representative({
+                parents: request.parents,
+                value: request.targets[row]
+            })
+            const root = integers.widen(parent)
+            const kind = request.graph.kinds[root]
 
-            if (!request.resolved[row]) {
-                const parent = representative({
-                    parents: request.parents,
-                    value: request.targets[row]
-                })
-                const root = integers.widen(parent)
-                const kind = request.graph.kinds[root]
-
-                if (kind != Kind.Unknown && kind != Kind.Sequence) {
-                    const plan = index({
+            if (kind != Kind.Unknown && kind != Kind.Sequence) {
+                const plan = index({
+                    graph: request.graph,
+                    root,
+                    position: request.positions[row],
+                    target: target({
                         graph: request.graph,
-                        root,
-                        position: request.positions[row],
-                        target: target({
-                            graph: request.graph,
-                            root
-                        })
+                        root
                     })
+                })
 
-                    const sequence =
-                        plan.route == IndexRoute.List || plan.route == IndexRoute.Tuple
-                    const type_id: u32? = match {
-                        plan.route == IndexRoute.String => scalar_u8,
-                        sequence && plan.declared => plan.child,
-                        _ => null
-                    }
-                    const node: u32? = match {
-                        type_id != null => knownNode({
-                            known: request.known,
-                            type_id
-                        }),
-                        sequence => plan.child,
-                        _ => null
-                    }
+                const sequence =
+                    plan.route == IndexRoute.List || plan.route == IndexRoute.Tuple
+                const type_id: u32? = match {
+                    plan.route == IndexRoute.String => scalar_u8,
+                    sequence && plan.declared => plan.child,
+                    _ => null
+                }
+                const node: u32? = match {
+                    type_id != null => knownNode({
+                        known: request.known,
+                        type_id
+                    }),
+                    sequence => plan.child,
+                    _ => null
+                }
 
-                    const same = node != null && representative({
-                        parents: request.parents,
-                        value: node
-                    }) == representative({
-                        parents: request.parents,
-                        value: request.values[row]
-                    })
+                const same = node != null && representative({
+                    parents: request.parents,
+                    value: node
+                }) == representative({
+                    parents: request.parents,
+                    value: request.values[row]
+                })
 
-                    if (same) {
-                        state.action = Action.Resolved
-                    } else if (plan.route != IndexRoute.Wait) {
-                        state.plan = plan
-                        state.node = node
-                        state.action = Action.Apply
-                    }
+                if (same) {
+                    state.action = Action.Resolved
+                } else if (plan.route != IndexRoute.Wait) {
+                    state.plan = plan
+                    state.node = node
+                    state.action = Action.Apply
                 }
             }
 
             if (state.action == Action.Done) {
-                state.row += 1
+                state.previous = entry
+            } else {
+                state.row = row
             }
         },
         return: state => state
     })
 
     return {
-        ...result,
+        ...result.omit(["previous"]),
         cursor: {
             request,
-            row: result.action == Action.Done ? request.targets.length : result.row + 1
+            row: result.previous
         }
     }
 }

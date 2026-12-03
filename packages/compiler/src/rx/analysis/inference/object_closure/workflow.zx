@@ -5,8 +5,8 @@ import type { Request as Query } from "./query"
 export type Context = {
     kinds: Kind[],
     revision: u64,
-    constructions: u64,
-    selections: u64,
+    topology: u64,
+    readiness_keys: u32?[],
     cache: Cache
 }
 
@@ -21,10 +21,8 @@ export type Request = {
 }
 
 export type UpdateRequest = {
-    rebuild: bool,
-    position: u64,
-    spread: bool,
-    shared: bool
+    key: u32,
+    spread: bool
 }
 
 export type ReadinessOutcome = {

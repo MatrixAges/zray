@@ -1,0 +1,21 @@
+import position from "core/integer/index/lookup"
+
+import { buckets_slot, keys_slot } from "./const"
+
+import type { Cache } from "./cache"
+
+export type Input = [Cache, u32, bool[]]
+
+export type Output = bool
+
+export default function (in: Input): Output {
+    const [cache, key, ready] = in
+
+    const entry = position({
+        keys: cache.index[keys_slot],
+        buckets: cache.index[buckets_slot],
+        key
+    })
+
+    return entry != null && ready[entry]
+}

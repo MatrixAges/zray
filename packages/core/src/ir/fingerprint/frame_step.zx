@@ -1,0 +1,105 @@
+import integers from "std:integer"
+
+import { FrameKind } from "./model"
+import statement from "./statement"
+import statementTag from "./statement_tag"
+
+import type { Block, Frame, Step as Output } from "./model"
+
+export type Input = Block.Pick("control", "symbolic") & {
+    frame: Frame
+}
+
+export default function (in: Input): Output {
+    const { control, symbolic, frame } = in
+    const { index, end } = frame
+
+    switch (frame.kind) {
+        case FrameKind.Word:
+            return {
+                word: index
+            }
+        case FrameKind.Block:
+            const first = integers.widen(control.block_first[index])
+            const count = integers.widen(control.block_count[index])
+
+            const child: Frame? = match {
+                count == 0 => null,
+                _ => {
+                    kind: FrameKind.Statements,
+                    index: first,
+                    end: first + count
+                }
+            }
+
+            return {
+                word: count,
+                child
+            }
+        case FrameKind.Exhaustive:
+            return {
+                marker: control.selection_exhaustive[index] ? 1 : 0
+            }
+        default:
+            const resume: Frame? = match {
+                index + 1 == end => null,
+                _ => {
+                    ...frame,
+                    index: index + 1
+                }
+            }
+
+            switch (frame.kind) {
+                case FrameKind.Cases:
+                    const value = control.case_values[index]
+
+                    return {
+                        marker: value == null ? 0 : 1,
+                        word: value == null ? null : integers.widen(value),
+                        resume,
+                        child: {
+                            kind: FrameKind.Block,
+                            index: integers.widen(control.case_bodies[index]),
+                            end: 0
+                        }
+                    }
+                case FrameKind.Parallel:
+                    const symbol = control.parallel_symbols[index]
+                    const value = integers.widen(control.parallel_values[index])
+
+                    return {
+                        marker: symbol == null ? 0 : 1,
+                        word: symbol == null ? value : integers.widen(symbol),
+                        following: symbol == null ? null : value,
+                        resume
+                    }
+                case FrameKind.Destructure:
+                    const symbol = control.destructure_symbols[index]
+
+                    return {
+                        marker: symbol == null ? 0 : 1,
+                        word: symbol == null ? null : integers.widen(symbol),
+                        resume
+                    }
+                default:
+                    const kind = control.statement_kinds[index]
+                    const payload = integers.widen(control.statement_payloads[index])
+
+                    const tag = statementTag([
+                        kind,
+                        symbolic
+                    ])
+
+                    return {
+                        ...statement({
+                            control,
+                            kind,
+                            payload
+                        }),
+                        tag: tag.word,
+                        text: tag.text,
+                        resume
+                    }
+            }
+    }
+}

@@ -8,12 +8,13 @@ export type Input = Spread
 export default function (in: Input): Output {
     const { context, root } = in
 
+    const index = integers.widen(root)
+
     return {
-        root,
-        kind: context.kinds[integers.widen(root)],
+        key: context.readiness_keys[index],
+        kind: context.kinds[index],
         revision: context.revision,
-        constructions: context.constructions,
-        selections: context.selections,
+        topology: context.topology,
         spread: true
     }
 }

@@ -1,0 +1,92 @@
+import bytes from "std:bytes"
+import integers from "std:integer"
+
+export type Input = string[]
+
+export type Output = u32[]
+
+export default function (in: Input): Output {
+    const indices = in.map((name, index) => integers.narrow(index))[0]
+
+    if (indices.length < 2) {
+        return indices
+    }
+
+    const empty: u32[] = []
+
+    const scratch = loop(empty, {
+        while: values => values.length < indices.length,
+        next: values => { values = values.push(0)[0] }
+    })
+
+    return loop({
+        source: indices,
+        target: scratch,
+        width: 1
+    }, {
+        while: state => state.width < indices.length,
+        next: state => {
+            state.target = loop({
+                result: state.target,
+                start: 0
+            }, {
+                while: blocks => blocks.start < indices.length,
+                next: blocks => {
+                    const middle = blocks.start + state.width
+                    const end = middle + state.width
+                    const count = indices.length
+                    const split = middle < count ? middle : count
+                    const limit = end < count ? end : count
+
+                    blocks.result = loop({
+                        result: blocks.result,
+                        left: blocks.start,
+                        right: split,
+                        index: blocks.start
+                    }, {
+                        while: merge => merge.index < limit,
+                        next: merge => {
+                            const take_left = match {
+                                merge.left == split => false,
+                                merge.right == limit => true,
+                                _ => !bytes.lessThan(
+                                    bytes.fromText(
+                                        in[integers.widen(
+                                            state.source[merge.right]
+                                        )]
+                                    ),
+                                    bytes.fromText(
+                                        in[integers.widen(
+                                            state.source[merge.left]
+                                        )]
+                                    )
+                                )
+                            }
+
+                            if (take_left) {
+                                merge.result[merge.index] = state.source[merge.left]
+                                merge.left += 1
+                            } else {
+                                merge.result[merge.index] = state.source[merge.right]
+                                merge.right += 1
+                            }
+
+                            merge.index += 1
+                        },
+                        return: merge => merge.result
+                    })
+
+                    blocks.start = limit
+                },
+                return: blocks => blocks.result
+            })
+
+            const previous = state.source
+
+            state.source = state.target
+            state.target = previous
+            state.width *= 2
+        },
+        return: state => state.source
+    })
+}

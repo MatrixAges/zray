@@ -3,10 +3,16 @@
 
     <Args in={Merge.Append} out={Merge.Registration} />
 
-    <Call module="prepare" in={$in.preparation} />
+    <Call
+        module="prepare_indexed"
+        in={[
+            $in.preparation,
+            $in.base_index
+        ]}
+    />
 
-    <If on={$ctx.prepare != null}>
-        <If on={$ctx.prepare.status == Merge.Status.Ready}>
+    <If on={$ctx.prepare_indexed != null}>
+        <If on={$ctx.prepare_indexed.status == Merge.Status.Ready}>
             <Call
                 fn="publication/offsets"
                 in={{
@@ -20,23 +26,33 @@
                 in={{
                     ...$in.publication,
                     offsets: $ctx.offsets,
-                    delta: $ctx.prepare.delta,
-                    origins: $ctx.prepare.origins
+                    delta: $ctx.prepare_indexed.delta,
+                    origins: $ctx.prepare_indexed.origins
                 }}
+            />
+
+            <Call
+                fn="../types/index/update"
+                in={[
+                    $in.preparation.request.base,
+                    $ctx.prepare_indexed.delta,
+                    $in.base_index
+                ]}
             />
 
             <Return
                 value={{
-                    status: $ctx.prepare.status,
-                    mapping: $ctx.prepare.mapping,
-                    publication: $ctx.write
+                    status: $ctx.prepare_indexed.status,
+                    mapping: $ctx.prepare_indexed.mapping,
+                    publication: $ctx.write,
+                    index_update: $ctx.update
                 }}
             />
         </If>
 
         <Return
             value={{
-                status: $ctx.prepare.status,
+                status: $ctx.prepare_indexed.status,
                 mapping: []
             }}
         />

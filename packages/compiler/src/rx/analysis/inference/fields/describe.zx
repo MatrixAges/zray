@@ -1,0 +1,43 @@
+import integers from "std:integer"
+import memory from "memory"
+
+import { Kind } from "../unification/model"
+import view from "./view"
+
+import type { Columns } from "./shape"
+import type { Output as Description } from "./view"
+
+export type Input = {
+    columns: Columns,
+    root: u32
+}
+
+export type Output = Description
+
+export default function (in: Input): Output {
+    const { columns, root } = in
+
+    const index = integers.widen(root)
+    const kind = columns.kinds[index]
+    const object = kind == Kind.Object
+    const shapes = columns.fields
+    const fields = object ? shapes[index] : null
+    const values = columns.members[index]
+
+    return view({
+        kind,
+        argument: columns.arguments[index],
+        restricted: columns.allowed[index] != null,
+        inferred_count: object ? values.length : 0,
+        inferred: match {
+            fields != null => ({
+                names: memory.borrowStringRange(fields.names, 0, values.length),
+                values,
+                capacity: fields.names.length,
+                published: fields.published
+            }),
+            _ => null
+        },
+        types: columns.types
+    })
+}

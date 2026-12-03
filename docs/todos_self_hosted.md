@@ -1,0 +1,281 @@
+# zray 终局自举迁移任务清单（`todos_self_hosted.md`）
+
+> **上位规范**：[自举完成标准](../rules/自举完成标准.md) · [工程执行与自举迁移方法](../WAY.md) · [分包自举计划总览](自举执行计划/README.md) · [越界写法治理清单](自举执行计划/越界写法治理清单.md)
+> **启动前提**：原则上在 [todos_diagnosis.md](todos_diagnosis.md) 整改主干完成（尤其是 Stage 2 平铺值布局 + Stage 4 `Map<K,V>`/`Set<K>`/递归类型/`slice` 就绪）后全面启动；其中不依赖新特性的 `SH-Phase 1` 小包试点与 `SH-Phase 0` 清零可按需穿插。
+
+---
+
+## 执行协议、硬门禁与盘点基线
+
+### 1. 执行与动态修订协议（先改 Todo 再实行）
+
+1. **先审后改原则（强制）**：认领任意自举轨道前，必须先读对应源码、`CODEMAP.md`（如有）及分包计划。若发现某目录的 `.zig` 属于合法平台边界、文件归属交叉、拆分波次过大/过小或存在前置阻塞，**必须先修改本文件**（写明修订原因、更新轨道拆分或边界白名单，并在文末「Todo 修订记录」登记），然后再动手改代码。
+2. **勾选规则**：仅当本波全部子项代码迁入 RX/ZX/`<Store>`、目标 `.zig` 物理删除或压至平台边界、通过 `audit_wave.py --wave-gate` 与验收测试后，才勾选 `[x]`（附 commit SHA 与 `PROD_ZIG_NET` / `DEL_FILES`）。
+3. **单波纪律（`AGENTS.md` §4）**：每波选取前置 `[x]` 的 **2–4 条 `--owns` 正交轨道**并发派给 Codex worker；单波目标 45–60 分钟、硬上限 90 分钟或 2 次上下文压缩；默认跑 **Tier 1 快验**（3–5 分钟），每 5 波执行一次 **Tier 2 全验**并刷新固定 `stage2` 引导器。
+
+### 2. 每波必守硬门禁（`audit_wave.py --base HEAD --wave-gate --check-serve`）
+
+- 必须返回 **`AUDIT=PASS POW=PASS`**：
+    - **4 条防退化硬阻断**：`commit_fn <= 0`、`packages/{compiler,genz}/` `.store.rx <= 0`、`op_switch <= 0`、`entries.zig <= 0`；
+    - **工作量与防注水**：`PROD_ZIG_NET <= -1,000`、`DELETED_PROD_ZIG >= 2`（主攻 `analyzer.zig`/`parser.zig`/`uniqueness/function.zig` 等千行核心大文件时需 `PROD_ZIG_NET <= -1,800`）、`MAX_SINGLE <= +50`（整波保留非测试 `.zig`）、`SEED_NET <= 0`、`unref=0`；
+    - **严禁假自举**：严禁把 A.zig 搬运/内联到 B.zig 来刷“删文件数”，严禁退回手写 Zig 来压 `.d.zx`/`entries`/`@ptrCast`，严禁新造双向 Zig Store 操作码解释循环；四类越界写法零新增且存量净收敛。
+
+### 3. 全仓自有生产 `.zig` 盘点基线（`HEAD master@8554b4e8d`，不含第三方 `cli/zig-pkg/`）
+
+| 目标包         | 当前生产 `.zig` 文件 / 行数 | 核心待迁子系统（按行数降序）                                                                                                                                                                                                                                                               | 非平台 `.d.zx` / 治理现状                                                            |
+| :------------- | --------------------------: | :----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | :----------------------------------------------------------------------------------- |
+| **`compiler`** |              176f / 42,660L | `rx/analysis`(15,280L)、`zx/modules`(9,826L)、`zx/frontend`(3,313L)、`backends/zig`(2,916L)、`zx/analysis`(2,376L)、`build`(2,042L)、`rx` 顶层(1,600L)、`resident`(1,154L)、`verification`(646L)、`library`(528L)、`inputs`(523L)、`zx/ir`(522L)、`hardware`(333L)、`syntax_adapter`(334L) | `.store.rx = 0`、`entries.zig = 26`、`*seed*.zig = 0`                                |
+| **`genz`**     |               85f / 12,159L | `zx/uniqueness`(3,347L)、`zx` 核心(2,941L)、`node`(1,206L)、`zx/functions`(539L)、`zx/expressions`(502L)、`src` 根(489L)、`zx/state_value`(447L)、`zx/module`(361L)、`zx/invocation`(287L)、`zx/construction`(277L)、`zx/tasks`(232L)、其余(1,531L)                                        | `mutable_opaque = 2`、`.d.zx` 声明 `4`、`.store.rx = 0`                              |
+| **`cli`**      |                48f / 8,207L | `cli/rx`(1,644L)、`cli/watch`(1,077L)、`cli/compilation`(816L)、`build`(657L)、`cli/library`(538L)、`package`(470L)、`cli/lint`(384L)、`cli/build/native`(331L)、`cli` 顶层/其他(~2,290L)                                                                                                  | `.store.rx = 29`、`.d.zx` 声明 `12`（第三方 `aro`/`translate_c` 65,230L 另列白名单） |
+| **`core`**     |                38f / 6,611L | `src` 根(`columns`/`ir`/`syntax` 等 1,884L)、`memory`(1,465L)、`expression_table`(832L)、`control_table`(543L)、`function_table`(465L)、`type_table`(437L)、`error_effects`(324L)、其余小表(638L)                                                                                          | `core/interfaces/memory/*.d.zx` `37` 声明（终局随表迁入 RX/ZX 清零）                 |
+| **`dsl`**      |                13f / 1,470L | `src/{grammar,children,attributes,...}`(805L)、`src/xml`(494L)、`examples/build`(171L)                                                                                                                                                                                                     | 纯规则与 XML 库，零外部平台依赖                                                      |
+| **`lint`**     |                   3f / 634L | `src/{root.zig,source.zig}`(607L)、`build.zig`(27L)                                                                                                                                                                                                                                        | 内部逻辑待收口至已有 `lint/src/*` RX/ZX                                              |
+| **`pkgs`**     |                   3f / 307L | `src/{root.zig,workspace.zig}`(243L)、`build.zig`(64L)                                                                                                                                                                                                                                     | `.store.rx = 1`、`.d.zx = 0`                                                         |
+| **合计**       |          **366f / 72,048L** | 自有编译器与工具链全部待自举/收口范围                                                                                                                                                                                                                                                      | 非 `std` `.d.zx = 53`、`zig:* = 0`                                                   |
+
+### 4. 终局合法保留的平台与外围边界白名单（`rules/自举完成标准.md`，不列入迁移删零）
+
+- `packages/std`（应用标准库及 OS/TLS/HTTP/POSIX 绑定，21,549L）
+- `packages/napi`（Node N-API C-ABI 宿主胶水，463L）
+- `packages/cli/zig-pkg/{aro,translate_c}`（第三方 C 解析/翻译依赖库）
+- `packages/core/src/{memory/arena.zig,parallel.zig,utf8.zig}`（最小 Zig 分配器/原子并发工作窃取/SIMD UTF-8 原语）
+- 极薄 OS/文件系统/子进程/Zig 编译器进程调用与各包 `build.zig` 引导外壳（仅做 I/O 与进程边界，严禁夹带编译器语义）
+- 外围非编译器包：`packages/{test,translib,skills,website}`
+
+---
+
+## 全局依赖拓扑与阶段总览
+
+```mermaid
+flowchart TD
+    D["前置: todos_diagnosis.md 核心完成 (Stage 2 + Stage 4 原语)"] --> SH0["SH0: genz 存量越界清零"]
+    SH0 --> SH1["SH1 (3轨完全并行): pkgs + lint + dsl 整包清零"]
+    SH0 --> SH2W1["SH2-W1: genz node/expressions/state_value"]
+    SH1 --> SH4W1["SH4-W1: compiler/rx 顶层 + syntax_adapter 统一"]
+    SH2W1 --> SH2W2["SH2-W2: genz uniqueness + zx核心 + frame"]
+    SH2W2 --> SH2W3["SH2-W3: genz gateway/host/worker 收口"]
+    SH2W3 --> SH3W1["SH3-W1 (3轨并行): zx/frontend + zx/analysis + verification/hardware/library"]
+    SH3W1 --> SH3W2["SH3-W2: zx/modules cache + load"]
+    SH3W2 --> SH3W3["SH3-W3: zx/modules execution + delivery + project"]
+    SH4W1 --> SH4W2["SH4-W2: rx/analysis/inference 核心"]
+    SH4W2 --> SH4W3["SH4-W3: rx constraints + mixed 调度"]
+    SH2W3 --> SH4W4
+    SH3W3 --> SH4W4["SH4-W4: backends/zig 收口"]
+    SH4W3 --> SH5W1
+    SH4W4 --> SH5W1["SH5-W1: core IR表全迁 + 37个 memory .d.zx 清零"]
+    SH3W1 --> SH5W2["SH5-W2 (可并行): cli/rx + cli/watch + cli/compilation"]
+    SH5W2 --> SH5W3["SH5-W3: cli/library/lint/package 收口"]
+    SH5W1 --> SH6["SH6: build精简 + 依赖闭包终审 + 三阶段不动点"]
+    SH5W3 --> SH6
+```
+
+| 阶段     | 波次     | 涉及包/目录                                                                               |  预计待消 Zig | 前置条件                             | 可并行轨数   | 推荐验收        | 状态  |
+| :------- | :------- | :---------------------------------------------------------------------------------------- | ------------: | :----------------------------------- | :----------- | :-------------- | :---- |
+| **SH-0** | `SH0`    | `genz` 越界清零                                                                           |      边界收口 | `todos_diagnosis` Stage 2/4 核心完成 | 1 轨         | Tier 1          | `[ ]` |
+| **SH-1** | `SH1`    | `pkgs` + `lint` + `dsl` + `syntax_adapter`                                                |       ~2,500L | `SH0`（小包可提前试点）              | **3 轨并行** | Tier 1          | `[ ]` |
+| **SH-2** | `SH2-W1` | `genz/{node,src,zx/{expressions,functions,state_value,...}}`                              |       ~4,500L | `SH0`                                | **3 轨并行** | Tier 1          | `[ ]` |
+| **SH-2** | `SH2-W2` | `genz/zx/uniqueness` + `genz/zx` 核心 + `module/frame`                                    |       ~6,700L | `SH2-W1`                             | **3 轨并行** | Tier 2          | `[ ]` |
+| **SH-2** | `SH2-W3` | `genz/{gateway,host,zx/tasks/worker}`                                                     |         ~530L | `SH2-W2`                             | 1–2 轨       | **Tier 2**      | `[ ]` |
+| **SH-3** | `SH3-W1` | `compiler/zx/{frontend,analysis,ir}` + `verification` + `hardware` + `library` + `inputs` |       ~8,300L | `SH2-W3`                             | **3 轨并行** | Tier 1          | `[ ]` |
+| **SH-3** | `SH3-W2` | `compiler/zx/modules/{parse_cache,semantic_cache,project/load}`                           |       ~5,000L | `SH3-W1`                             | **3 轨并行** | Tier 1          | `[ ]` |
+| **SH-3** | `SH3-W3` | `compiler/zx/modules/{project/execution,delivery,project.zig}`                            |       ~4,800L | `SH3-W2`                             | 2 轨并行     | **Tier 2**      | `[ ]` |
+| **SH-4** | `SH4-W1` | `compiler/rx` 顶层 + `flow_compile` + `project/{prepare,flow}`                            |       ~4,050L | `SH1` (`dsl`) + `SH2`                | 2–3 轨并行   | Tier 1          | `[ ]` |
+| **SH-4** | `SH4-W2` | `compiler/rx/analysis/inference`                                                          |       ~6,500L | `SH4-W1`                             | 2–3 轨并行   | Tier 1          | `[ ]` |
+| **SH-4** | `SH4-W3` | `compiler/rx/analysis/project/{constraints,mixed}` 其余                                   |       ~6,700L | `SH4-W2`                             | 2 轨并行     | Tier 1          | `[ ]` |
+| **SH-4** | `SH4-W4` | `compiler/backends/zig/{modules,library,cache,output}`                                    |       ~2,916L | `SH2-W3` + `SH3-W3`                  | 2 轨并行     | **Tier 2**      | `[ ]` |
+| **SH-5** | `SH5-W1` | `core` 10 张 IR 表 + 37 个 `memory/*.d.zx` 清零                                           |       ~5,500L | `SH2 + SH3 + SH4`                    | **3 轨并行** | **Tier 2**      | `[ ]` |
+| **SH-5** | `SH5-W2` | `cli/{rx,watch,compilation,build/native}`                                                 |       ~3,868L | `SH3-W1`（可并行 `SH4`）             | **3 轨并行** | Tier 1          | `[ ]` |
+| **SH-5** | `SH5-W3` | `cli/{library,lint,package,backend,publication,main}`                                     |       ~2,800L | `SH5-W2`                             | **3 轨并行** | Tier 1          | `[ ]` |
+| **SH-6** | `SH6`    | `build/` 精简 + 依赖闭包审计 + 终局三阶段不动点                                           | ~3,000L+ 归档 | `SH5-W1` + `SH5-W3`                  | 串行收口     | **Tier 2 终审** | `[ ]` |
+
+---
+
+## SH-Phase 0：准入核验与存量越界逃生口清零
+
+- [ ] **SH-Phase 0 完成**
+    - [ ] **准备与 `genz` 存量越界清零（前置：[todos_diagnosis.md](todos_diagnosis.md) 核心能力落地，验收：Tier 1）**
+        - 执行条件：核实 `todos_diagnosis` 中 Stage 2（平铺布局）与 Stage 4（`Map`/`Set`/`slice`）已合入并刷新引导器；单人或双轨推进。
+        - [ ] **轨道 `SH0-A`：清除 `genz` 仅剩 2 处 `mutable_opaque` 与 4 处非平台 `.d.zx` 回调（OWNS: `packages/genz/src`）**
+            - [ ] 迁出 `packages/genz/src/analysis/expressions/evaluate/transform.d.zx` 中的 `mutable_opaque`（1 处）至纯 ZX 值转换
+            - [ ] 迁出 `packages/genz/src/ast/rows/expressions.d.zx`（`mutable_opaque` 1 处）及 `ast/rows/{write,write_values}.d.zx`、`evaluate/collections.d.zx` 的 4 个 `.d.zx` 原生声明至纯 ZX 表构建
+            - [ ] 确认全仓非 `std` `mutable_opaque == 0`、`op_switch` 无回退、`audit_wave.py --wave-gate` 基线绿灯
+
+---
+
+## SH-Phase 1：三大轻型包整包自举清零（`pkgs` + `lint` + `dsl`）
+
+- [ ] **SH-Phase 1 完成**
+    - [ ] **Wave `SH1`（并行组：3 轨完全并行，前置：Stage 0 `[x]` / 建议在 `SH0` 后，验收：Tier 1）**
+        - 执行条件：3 个包相互独立且体量小（共 ~2,500L Zig），非常适合作为大步整包 `git rm` 首战并一次跨过 `PROD_ZIG_NET <= -1,000` 与 `DELETED_PROD_ZIG >= 2`。
+        - [ ] **轨道 `SH1-A`：`packages/pkgs` 业务 `.zig` 清零（OWNS: `packages/pkgs`）**
+            - [ ] 将 `pkgs/src/root.zig`（194L）与 `pkgs/src/workspace.zig`（49L）中的包清单校验与依赖图调度端到端吸收至 `pkgs/src/*.rx/*.zx`，保留极薄导出入口
+            - [ ] 物理删除冗余业务 `.zig`（验证 `packages/pkgs` `zig build` 与 `pkgs` 图校验测试）
+        - [ ] **轨道 `SH1-B`：`packages/lint` 业务 `.zig` 清零（OWNS: `packages/lint`）**
+            - [ ] 将 `lint/src/root.zig`（432L）与 `lint/src/source.zig`（175L）中全部规则遍历、格式化比对与 AST 检查逻辑迁入 `lint/src/` 纯 RX/ZX
+            - [ ] 物理删除 `lint/src/` 下业务 `.zig`（或仅留 ≤40 行标准输入输出导出入口），跑通 `zxc lint` 全仓回归
+        - [ ] **轨道 `SH1-C`：`packages/dsl` 自举与 XML 语法适配器统一（OWNS: `packages/dsl`, `packages/compiler/src/rx/syntax_adapter`）**
+            - [ ] 将 `dsl/src/{grammar,children,attributes,...}.zig`（805L）与 `dsl/src/xml/{parser,attribute_location,root}.zig`（494L）迁入纯 ZX/RX DSL 引擎
+            - [ ] 合并消除 `compiler/src/rx/syntax_adapter/root.zig`（334L）重复 XML 适配胶水，`git rm` 被替代的 `.zig` 文件并跑通 `dsl` example 与 `rx` 语法测试
+
+---
+
+## SH-Phase 2：`genz` 代码生成器与唯一性分析全面自举（12,159L / 85f）
+
+- [ ] **SH-Phase 2 完成**
+    - [ ] **Wave `SH2-W1`：AST 构建与表达式/值转换层迁入 RX/ZX（并行组：3 轨并行，前置：`SH0` `[x]`，验收：Tier 1）**
+        - 执行条件：3 轨按子目录严格互斥拆分，总计约 4,500L，禁止跨轨修改共享 `node.zig` 签名（如需扩展接口，先在波前单步对齐或留待 `SH2-W2`）。
+        - [ ] **轨道 `SH2-A`：`genz/src/node/` 与 `render/builder` 收口（OWNS: `packages/genz/src/node`, `packages/genz/src/{render,node,builder}.zig`）**
+            - [ ] 将 `node/import_payloads.zig`（396L）、`import_module.zig`（190L）、`columns.zig`（190L）等（共 1,206L）的数据构造与校验迁入纯 ZX + `ast` 生成模型
+            - [ ] 收口 `render.zig`（255L）、`node.zig`（130L）、`builder.zig`（84L）中非 I/O 的声明排序/分批/块折叠逻辑至 RX/ZX，物理删除已空置的 `.zig` 子模块
+        - [ ] **轨道 `SH2-B`：`genz/src/zx/{expressions,functions,statements,invocation,construction}` 迁入（OWNS: `packages/genz/src/zx/{expressions,functions,statements,invocation,construction}`）**
+            - [ ] 将 `expressions/evaluate.zig`（353L 等 6f / 502L）、`functions/{body,scope,context}.zig`（5f / 539L）及 `statements/host.zig`（161L）中的降级分支与符号环境映射迁入 `genz/src/analysis/` 对应 ZX/RX
+            - [ ] 将 `invocation/execute.zig`（287L）与 `construction/publication.zig`（277L）端到端吸收进纯 RX/ZX 流水线并整文件 `git rm` 上述 `.zig`
+        - [ ] **轨道 `SH2-C`：`genz/src/zx/{state_value,iteration_value,value_call,transform,collections}` 迁入（OWNS: `packages/genz/src/zx/{state_value,iteration_value,value_call,transform,collections}`）**
+            - [ ] 迁出 `state_value/`（6f / 447L）、`iteration_value/`（3f / 219L）、`value_call/`（2f / 185L）、`transform/execution.zig`（151L）、`collections/workflow.zig`（81L）的迭代降级与值转换逻辑至 `analysis/` RX/ZX
+            - [ ] 物理删除上述子目录全部桥接 `.zig` 文件
+
+    - [ ] **Wave `SH2-W2`：唯一性求解器与 `genz/zx` 核心层自举（并行组：3 轨并行，前置：`SH2-W1` `[x]`，验收：Tier 2）**
+        - 执行条件：`SH2-W1` 落地后推进；涉及核心分析器 `uniqueness` 与 `zx/` 主干，完成后跑 Tier 2 确保生成一致性与性能无回退。
+        - [ ] **轨道 `SH2-D`：`genz/src/zx/uniqueness/` 全面自举（3,347L / 18f，OWNS: `packages/genz/src/zx/uniqueness`, `packages/genz/src/analysis/uniqueness`）**
+            - [ ] 将 `driver.zig`（535L）、`visits.zig`（436L）、`ahead.zig`（396L）及摘要调度逻辑迁入纯 RX/ZX 拓扑求解流水线（结合 `todos_diagnosis` §2.4 单趟 DAG 摘要后逻辑大幅简化）
+            - [ ] 仅保留极薄线程派发与原子状态数组读边界（严守保护目录 `analysis/uniqueness/atomic/` 红线），物理删除其余 `uniqueness/*.zig`
+        - [ ] **轨道 `SH2-E`：`genz/src/zx/` 核心层清零（2,941L / 19f，OWNS: `packages/genz/src/zx` 排除已分配子目录）**
+            - [ ] 将 `expression_map.zig`（322L）、`iteration.zig`（290L）、`types.zig`（284L）、`modules.zig` 等的核心映射/循环/类型组装逻辑完全收口至 `genz/src/analysis/`
+            - [ ] 物理删除整批 `zx/*.zig` 过渡宿主文件
+        - [ ] **轨道 `SH2-F`：`zx/module/frame.zig` 与剩余 `zx` 外围胶水清零（~750L，OWNS: `packages/genz/src/zx/{module,iteration,function_analysis,modules}`）**
+            - [ ] 端到端迁出 `zx/module/frame.zig`（361L）、`zx/iteration/frame.zig`（159L）、`zx/function_analysis/generated.zig`（136L）、`zx/modules/signature.zig`（71L）并 `git rm`
+
+    - [ ] **Wave `SH2-W3`：`genz` 宿主边界与并发工作池收口（前置：`SH2-W2` `[x]`，验收：Tier 2 刷引导器）**
+        - 执行条件：作为 `genz` 清零收尾波，完成后执行 Tier 2 3 阶段自编译（`stage2 == stage3`）并刷新固定引导器。
+        - [ ] **轨道 `SH2-G`：`gateway/`、`host/` 与 `zx/tasks/worker.zig` 收口（~534L，OWNS: `packages/genz/src/{gateway,host,zx/tasks}`）**
+            - [ ] 将 `gateway/{entry,root}.zig`（126L）、`host/root.zig`（176L）、`zx/tasks/worker.zig`（232L）中的代码生成决策与编排逻辑迁入 `analysis/{gateway,host}` RX/ZX
+            - [ ] 验证 `genz` 仅保留最小 Zig 并发工作池与核心导出入口，执行 Tier 2 验收与引导器刷新
+
+---
+
+## SH-Phase 3：`compiler` 前端、语义、模块与外围子系统自举（~18,100L）
+
+- [ ] **SH-Phase 3 完成**
+    - [ ] **Wave `SH3-W1`：ZX 前端、语义分析、IR 与独立子系统全面自举（并行组：3 轨并行，前置：`SH2-W3` `[x]`，验收：Tier 1）**
+        - 执行条件：3 轨 `--owns` 完全互斥，总计约 8,300L；其中 `SH3-C`（`verification` / `hardware` / `library` / `inputs`）若不触及共享签名甚至可提前穿插。
+        - [ ] **轨道 `SH3-A`：`compiler/src/zx/frontend/` 彻底自举清零（3,313L / 8f，OWNS: `packages/compiler/src/zx/frontend`, `packages/compiler/src/zx/frontend.zig`）**
+            - [ ] 确认 `parser.zig`（1,426L）已在 `W1c` 物理删除，继续将 `module_result.zig`（574L）、`parse.zig`（482L）及剩余词法/语法包装完全吸收至 `zx/frontend/{lexer,parser,syntax}/` RX/ZX
+            - [ ] 物理删除 `zx/frontend/*.zig` 并完成自举词法语法一致性测试
+        - [ ] **轨道 `SH3-B`：`compiler/src/zx/{analysis,ir,ownership}` 语义与 IR 校验自举（2,965L / 18f，OWNS: `packages/compiler/src/zx/{analysis,ir,ownership}`）**
+            - [ ] 将 `zx/analysis/`（2,376L / 13f，含 `resolve.zig` 373L、`view.zig` 323L、`commit.zig` 270L）的符号解析与视图提交桥全面吸收进 `analyzer/` + `semantic/` RX/ZX
+            - [ ] 将 `zx/ir/`（522L / 4f：`validate`/`function`/`input`）与 `zx/ownership/check.zig`（67L）迁入纯 ZX 校验器并 `git rm` 原 `.zig`
+        - [ ] **轨道 `SH3-C`：`verification`、`backends/hardware`、`library` 与 `inputs` 业务 `.zig` 清零（2,030L / 5f，OWNS: `packages/compiler/src/{verification,backends/hardware,library,inputs}`）**
+            - [ ] 将 `verification/root.zig`（646L）的管道编排与证据组装迁入 `verification/*.rx/*.zx`，仅留最小子进程管道调用边界
+            - [ ] 将 `backends/hardware/root.zig`（333L）、`library/root.zig`（528L）与 `inputs/{generation,resident}.zig`（523L）迁入 RX/ZX 并 `git rm` 原业务 `.zig`
+
+    - [ ] **Wave `SH3-W2`：`compiler/src/zx/modules/` 缓存与加载子系统自举（并行组：3 轨并行，前置：`SH3-W1` `[x]`，验收：Tier 1）**
+        - 执行条件：将 9,826L（53 个 `.zig`）的 `zx/modules/` 拆为上下两波，避免单波过重失控；本波专注缓存与模块加载，总计 ~5,000L。
+        - [ ] **轨道 `SH3-D`：`zx/modules/parse_cache/` 自举清零（OWNS: `packages/compiler/src/zx/modules/parse_cache*`）**
+            - [ ] 将 `parse_cache.zig`（536L）及子目录序列化/命中判定逻辑迁入纯 ZX/RX（保留极薄磁盘读写），物理删除 `.zig`
+        - [ ] **轨道 `SH3-E`：`zx/modules/semantic_cache/` 自举清零（OWNS: `packages/compiler/src/zx/modules/semantic_cache*`）**
+            - [ ] 将 `semantic_cache/`（`codec`/`binary`/`restoring` 等，结合 `ZXCM` 8B 二进制块读原语）的规划、摘要校验与元数据重定位迁入 ZX/RX，仅留最小零拷贝字节映射边界
+        - [ ] **轨道 `SH3-F`：`zx/modules/project/load/` 与来源发现自举清零（OWNS: `packages/compiler/src/zx/modules/project/load*`）**
+            - [ ] 将加载协调、`host.zig` 回调与依赖拓扑构建迁入 RX `<Loop>` / `<Parallel>` + ZX 逻辑，物理删除 `load/*.zig`
+
+    - [ ] **Wave `SH3-W3`：`compiler/src/zx/modules/` 执行、交付与项目根收口（并行组：2 轨并行，前置：`SH3-W2` `[x]`，验收：Tier 2 刷引导器）**
+        - 执行条件：承接 `SH3-W2` 完成整个 `zx/modules/` 53 个 `.zig` 的清零收尾，跑通 Tier 2 验收与引导器刷新。
+        - [ ] **轨道 `SH3-G`：`zx/modules/project/execution/` 与 `delivery/frame.zig` 自举清零（OWNS: `packages/compiler/src/zx/modules/project/execution`）**
+            - [ ] 端到端迁出 `execution/delivery/frame.zig`（472L）、`execution/body.zig`、`execution/entry.zig` 等全部桥接 `.zig` 至已有 `execution/*.rx/*.zx`
+        - [ ] **轨道 `SH3-H`：`zx/modules/project.zig`（624L）与 `zx/modules/*.zig` 根文件清零（OWNS: `packages/compiler/src/zx/modules` 排除已清零子目录）**
+            - [ ] 将 `project.zig` 中的工程装配、库签名汇总、缓存键构建与导出打包全链路吸收至 RX/ZX，物理删除 `zx/modules` 剩余 `.zig` 并完成 Tier 2 验收
+
+---
+
+## SH-Phase 4：`compiler` RX 分析核心与 Zig 后端自举（~18,200L）
+
+- [ ] **SH-Phase 4 完成**
+    - [ ] **Wave `SH4-W1`：RX 顶层管线、`prepare` 与 `flow` 编译自举（并行组：3 轨并行，前置：`SH1-C` `[x]` + `SH2-W3` `[x]`，验收：Tier 1）**
+        - 执行条件：依托 `SH1-C` 统一后的纯 ZX XML 解析与 `todos_diagnosis` §3.6 单次属性缓存，剥离 `rx` 顶层与 `prepare`/`flow` 巨型 `.zig`。
+        - [ ] **轨道 `SH4-A`：`compiler/src/rx/` 顶层与 `syntax_adapter` 清零（1,600L+，OWNS: `packages/compiler/src/rx` 顶层排除 `analysis`）**
+            - [ ] 将 `rx/modules.zig`（499L）、`rx/root.zig`（421L）、`rx/checks.zig`（262L）、`rx/schema.zig` 迁入 RX/ZX 并 `git rm` 原 `.zig`
+        - [ ] **轨道 `SH4-B`：`rx/analysis/project/prepare.zig`（1,010L）与 `flow.zig`（719L）自举清零（OWNS: `packages/compiler/src/rx/analysis/project/{prepare*,flow*}`）**
+            - [ ] 利用 `Map<K,V>` 与平铺列表将属性预解析、作用域图构建与控制流图降级迁入纯 ZX/RX，物理删除 `prepare.zig` 与 `flow.zig`
+        - [ ] **轨道 `SH4-C`：`rx/analysis/flow_compile.zig`（716L）与 `rx/analysis/program.zig` 自举清零（OWNS: `packages/compiler/src/rx/analysis/{flow_compile*,program*}`）**
+            - [ ] 将 RX 编排节点（`<Call>`/`<Loop>`/`<If>`/`<Switch>`/`<Parallel>`）到 `zx.ir` 的降级规则全面迁入 ZX/RX 并 `git rm`
+
+    - [ ] **Wave `SH4-W2`：`compiler/src/rx/analysis/inference/` RX 类型推理核心自举（并行组：2–3 轨并行，前置：`SH4-W1` `[x]`，验收：Tier 1）**
+        - 执行条件：`inference/` 含 `types.zig`（1,094L）、`object_closure/replay.zig`、`sequences.zig` 等重型模块；按 `types/unification`、`object_closure/forest`、`solve/construction` 三块正交拆轨推进。
+        - [ ] **轨道 `SH4-D`：`inference/types.zig`（1,094L）与 `sequences.zig` 自举清零（OWNS: `packages/compiler/src/rx/analysis/inference/{types*,sequences*,unification}`）**
+            - [ ] 将路径折半并查集状态（平铺 `UfNode[]`）与序列索引表全面迁入纯 ZX 结构与规则，物理删除 `types.zig` / `sequences.zig`
+        - [ ] **轨道 `SH4-E`：`inference/object_closure/` 与 `forest/`/`index/`/`solve/` 残留 `.zig` 清零（OWNS: `packages/compiler/src/rx/analysis/inference/{object_closure,forest,index,solve,construction,selection,non_null}`）**
+            - [ ] 将 `object_closure/replay.zig` 等过渡驱动吸收进纯 RX/ZX 闭包推进链并 `git rm`
+
+    - [ ] **Wave `SH4-W3`：`rx/analysis/project/{constraints,mixed}` 与 `rx/analysis/` 剩余收口（并行组：2 轨并行，前置：`SH4-W2` `[x]`，验收：Tier 1）**
+        - 执行条件：集中消灭千行大文件 `constraints.zig`（1,180L）与混合项目增量调度器 `mixed/`（`ahead`/`reuse` 等）。
+        - [ ] **轨道 `SH4-F`：`rx/analysis/project/constraints.zig`（1,180L）全面自举清零（OWNS: `packages/compiler/src/rx/analysis/project/constraints*`）**
+            - [ ] 迁出 Per-Variable Watchlist 延迟约束调度循环与类型求解状态机至 RX `<Loop>` + ZX（依托平铺 `T[]` 原地更新与单趟计算），`git rm constraints.zig`
+        - [ ] **轨道 `SH4-G`：`rx/analysis/project/mixed/`（`ahead`/`reuse`）与 `rx/analysis/` 剩余 `.zig` 清零（OWNS: `packages/compiler/src/rx/analysis/project/{mixed,*}`）**
+            - [ ] 将红绿早期截断增量复用调度、重定位表构建与并发预取协调迁入 RX/ZX 并删除剩余 `.zig`
+
+    - [ ] **Wave `SH4-W4`：`compiler/src/backends/zig/` 代码生成后端自举（并行组：2 轨并行，前置：`SH2-W3` `[x]` + `SH3-W3` `[x]`，验收：Tier 2 刷引导器）**
+        - 执行条件：`genz` 与 `zx/modules` 均已清零，此时后端 2,916L（`modules.zig` 936L、`library.zig` 884L、`cache.zig` 730L、`output.zig` 366L）可端到端退为纯 RX/ZX 编排 + 极薄并发/磁盘原语。
+        - [ ] **轨道 `SH4-H`：`backends/zig/{modules,output}.zig` 自举收口（OWNS: `packages/compiler/src/backends/zig/{modules*,output*}`）**
+            - [ ] 将多模块生成批次构建、传递依赖闭包收集（`regular_calls`）、64 桶类型分片写出与缓存命中决策全面吸收进 RX/ZX，删除 `modules.zig` / `output.zig` 业务逻辑
+        - [ ] **轨道 `SH4-I`：`backends/zig/{library,cache}.zig` 自举收口（OWNS: `packages/compiler/src/backends/zig/{library*,cache*,library_publication}`）**
+            - [ ] 将多符号原生库规划发布、`library_publication` 与 CAS 摘要路径生成逻辑迁入 RX/ZX，仅留最小并发原子 `rename` 磁盘写边界；完成 Tier 2 验收与引导器刷新
+
+---
+
+## SH-Phase 5：`core` IR 状态模型与 `cli` 宿主大清扫（14,818L）
+
+- [ ] **SH-Phase 5 完成**
+    - [ ] **Wave `SH5-W1`：`core` IR 表与状态模型全面自举 + 37 个 `memory/*.d.zx` 清零（并行组：3 轨并行，前置：`SH2 + SH3 + SH4` `[x]`，验收：Tier 2 刷引导器）**
+        - 执行条件：此时 `genz` 与 `compiler` 已完全消费 ZX 原生值模型，终于可以安全撤除 `core` 中 10 张 Hand-Written IR Zig 表与 37 个临时 `.d.zx` 内存视图桥！
+        - [ ] **轨道 `SH5-A`：`core` 核心 IR 表迁入纯 ZX（`expression_table` / `control_table` / `function_table` / `type_table`，~2,277L，OWNS: `packages/core/src/{expression_table,control_table,function_table,type_table}`）**
+            - [ ] 利用 `todos_diagnosis` Stage 2 平铺连续 `T[]` 与原地更新语义，将四张主表直接建模为纯 ZX 不可变/独占列结构体（0 手写 Zig 表操作）
+        - [ ] **轨道 `SH5-B`：`core` 侧表与错误效应推导迁入纯 ZX（`error_effects`/`native_module`/`signature`/`symbol`/`contract`/`store`，~962L，OWNS: `packages/core/src/{error_effects*,native_module_table,signature_table,symbol_table,contract_table,store_table}`）**
+            - [ ] 迁入纯 ZX 并 `git rm` 上述全部 `.zig` 表文件
+        - [ ] **轨道 `SH5-C`：`core/src/{ir,syntax,columns}.zig` 与 `memory/*.d.zx`（37 声明）清零（OWNS: `packages/core/src`, `packages/core/interfaces`）**
+            - [ ] 迁出 `columns.zig`（506L）、`ir.zig`（278L）、`syntax.zig`（258L）及 `memory/{rows,column_transfer}.zig`（856L）中为跨 Zig/ZX 表格适配而存在的桥接代码
+            - [ ] 彻底清零 `core/interfaces/memory/*.d.zx` 全部 37 个临时内存表声明，仅保留白名单极薄原语（`arena.zig` / `parallel.zig` / `utf8.zig`）；跑通 Tier 2 验收
+
+    - [ ] **Wave `SH5-W2`：`cli` 核心命令与实时构建宿主自举（并行组：3 轨并行，前置：`SH3-W1` `[x]`；可与 `SH4` 后期并行，验收：Tier 1）**
+        - 执行条件：8,207L 自有 `cli` 代码中优先推进最重的 3 块核心子系统（共 3,868L），严禁触碰第三方 `cli/zig-pkg/{aro,translate_c}`。
+        - [ ] **轨道 `SH5-D`：`cli/src/cli/rx/`（1,644L / 5f）与 `compilation/`（816L）自举（OWNS: `packages/cli/src/cli/{rx,compilation}`）**
+            - [ ] 将 `zxc build`/`run`/`check-rx` 命令配置装配、目标三元组校验与编译状态流转迁入 RX/ZX/`<Store>`
+        - [ ] **轨道 `SH5-E`：`cli/src/cli/watch/`（1,077L / 6f）事件驱动会话自举（OWNS: `packages/cli/src/cli/watch`）**
+            - [ ] 将增量文件失效、会话缓存复用与重启决策全数迁入 RX/ZX/`<Store>`，仅留最小 `kqueue`/`inotify` 系统事件读取 `.d.zx`
+        - [ ] **轨道 `SH5-F`：`cli/src/cli/build/native.zig`（331L）与增量产物指纹自举（OWNS: `packages/cli/src/cli/build`）**
+            - [ ] 将 Zig 工具链参数构造、LRU 产物清理与指纹计算迁入 ZX，仅留子进程 `zig build-exe`/链接器调用原语
+
+    - [ ] **Wave `SH5-W3`：`cli` 外围子命令与包管理自举收口（并行组：3 轨并行，前置：`SH5-W2` `[x]`，验收：Tier 1）**
+        - 执行条件：清理 `cli` 剩余全部业务 `.zig` 并把 `cli` `.d.zx` 边界压缩至纯 OS/进程/终端原语。
+        - [ ] **轨道 `SH5-G`：`cli/src/cli/library/`（538L）与 `cli/src/cli/lint/`（384L）自举清零（OWNS: `packages/cli/src/cli/{library,lint}`）**
+            - [ ] 将库发布分析打包与多路径 `fmt`/`lint` 调度器迁入 RX/ZX并删除对应 `.zig`
+        - [ ] **轨道 `SH5-H`：`cli/src/package/`（470L）包管理命令自举清零（OWNS: `packages/cli/src/package`）**
+            - [ ] 迁出 `store.zig`/`manifest.zig`/`project.zig` 业务逻辑至 RX/ZX/`<Store>`，仅留 HTTP 下载与归档解压系统边界
+        - [ ] **轨道 `SH5-I`：`cli/src/cli/{backend,publication}`, `cli/src/host/`, `main.zig` 收口（OWNS: `packages/cli/src/{cli/backend,cli/publication,host,main.zig,arguments}`）**
+            - [ ] 最小化 CLI 参数入口与宿主导出，核查 `cli` `.d.zx` 仅余 OS/文件系统/子进程最小原语
+
+---
+
+## SH-Phase 6：构建引导器精简、依赖闭包终审与三阶段不动点验收（`rules/自举完成标准.md`）
+
+- [ ] **SH-Phase 6 完成（终局达标）**
+    - [ ] **Wave `SH6`（串行终局收口波，前置：`SH5-W1` + `SH5-W3` `[x]`，验收：**Tier 2 终局全验**）**
+        - 执行条件：全仓业务迁移全部落盘后，集中清理构建引导壳、执行传递依赖闭包审计并跑通三阶段不动点全量验收。
+        - [ ] **轨道 `SH6-A`：构建引导层精简与历史过渡桥清理（OWNS: `packages/compiler/build`, `packages/cli/build`, `packages/compiler/src/{root.zig,verified_compile.zig}`）**
+            - [ ] 精简 `compiler/build/`（`parser`/`generate_parser`/`shared_generation`/`resident`/`partition`）与 `cli/build/` 中历史双轨适配代码，仅留 Zig `std.Build` 构建图驱动与常驻套接字 I/O 外壳
+            - [ ] 审视并精简 `compiler/build/entries.zig` 入口清单至最小正交集
+        - [ ] **轨道 `SH6-B`：正式编译器入口传递依赖闭包审计（`rules/自举完成标准.md`）**
+            - [ ] 从编译器正式入口逐层遍历传递依赖闭包，验证全部编译器语义、词法/语法、类型、唯一性、优化、验证与代码生成 100% 源自 RX/ZX
+            - [ ] 逐项登记剩余原生平台边界白名单文件、行号与平台用途；确认 `mutable_opaque == 0`、`zig:* == 0`、`*seed*.zig == 0`、越界写法 `== 0`
+        - [ ] **轨道 `SH6-C`：终局三阶段自编译不动点与全量回归验收 + 文档归档**
+            - [ ] 清缓存执行 `seed -> stage1 -> stage2 -> stage3`，验证 `stage2 == stage3` SHA-256 逐字节一致、全部清单 `PARITY_EXACT`
+            - [ ] 跑通全仓 `packages/test` 回归矩阵、3 轮交错冷 `main.json` 基准（对比固定基线确认 Wall/CPU/RSS 达标）
+            - [ ] 更新 `docs/自举执行计划/README.md`、`越界写法治理清单.md` 与 [HANDOFF.md](自举执行计划/HANDOFF.md) 登记终局自举完结报告并刷新 `.zig-cache/.cleanup-keep`
+
+---
+
+## Todo 修订记录（Change Log）
+
+> 每次因发现原计划划分不合理、遗漏前置依赖、平台边界调整或技术方案变更而修改本清单时，必须先改上方 Todo 并在此登记：
+
+| 日期       | 涉及条目 | 修订类型 | 核实依据与调整说明                                                                                                                                                                                                                                    |
+| :--------- | :------- | :------- | :---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 2026-12-03 | 全文基线 | 初始建账 | 基于 `HEAD master@8554b4e8d` 全仓实盘统计（366 个自有生产 `.zig` / 72,048 行，排除第三方 `cli/zig-pkg/`、`std`、`napi`；`entries.zig=26`、`compiler/genz .store.rx=0`、`*seed*.zig=0`、`mutable_opaque=2`、非 `std` `.d.zx=53`）建立 6 阶段自举路线。 |

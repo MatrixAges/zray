@@ -16,11 +16,5 @@ export default function (in: Input): Output {
         1
     ]
 
-    return bytes.join(
-        bytes.fromText(""),
-        [
-            present,
-            bytes.encodeU64Le(integers.widen(in))
-        ]
-    )
+    return present.concat(bytes.encodeU64Le(integers.widen(in)))[0]
 }

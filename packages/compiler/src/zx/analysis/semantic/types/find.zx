@@ -1,26 +1,32 @@
+import integers from "std:integer"
 import { Kind } from "core/type_table/model"
 
+import entry from "../entries/candidate"
+import indexed from "./index/find"
+import hash from "./index/hash"
 import scan from "./scan"
 
 import type { Tables } from "core/type_table/model"
+import type { TypeHashIndex } from "./index/model"
 import type { Candidate, Search } from "./model"
 
 export type Input = {
     tables: Tables,
-    candidate: Candidate
+    candidate: Candidate,
+    base_index?: TypeHashIndex,
+    delta_index?: TypeHashIndex,
+    hash?: u64
 }
 
 export type Output = Search
 
 export default function (in: Input): Output {
-    const { tables, candidate } = in
+    const { tables, candidate, base_index, delta_index } = in
 
-    const is_nominal = match candidate.kind {
-        Kind.Enumeration => true,
-        Kind.NativeReference => true,
-        Kind.TaggedUnion => true,
-        _ => false
-    }
+    const is_nominal =
+        candidate.kind == Kind.Enumeration ||
+        candidate.kind == Kind.NativeReference ||
+        candidate.kind == Kind.TaggedUnion
 
     if (is_nominal) {
         return {
@@ -29,21 +35,53 @@ export default function (in: Input): Output {
         }
     }
 
-    const base = scan({
-        table: tables.base,
-        candidate,
-        offset: 0,
-        previous: 0
-    })
+    const expected = entry(candidate)
 
-    if (base.found) {
-        return base
+    const key = match {
+        base_index == null && delta_index == null => 0,
+        _ => in.hash ?? hash(expected)
     }
 
-    return scan({
-        table: tables.delta,
-        candidate,
-        offset: tables.base.kinds.length,
-        previous: base.id
-    })
+    const base = match {
+        base_index != null => indexed({
+            table: tables.base,
+            index: base_index,
+            expected,
+            hash: key
+        }),
+        _ => scan({
+            table: tables.base,
+            expected
+        })
+    }
+
+    if (base != null) {
+        return {
+            found: true,
+            id: base
+        }
+    }
+
+    const delta = match {
+        delta_index != null => indexed({
+            table: tables.delta,
+            index: delta_index,
+            expected,
+            hash: key
+        }),
+        _ => scan({
+            table: tables.delta,
+            expected
+        })
+    }
+
+    return {
+        found: delta != null,
+        id: match {
+            delta == null => 0,
+            _ => integers.narrow(
+                tables.base.kinds.length + integers.widen(delta)
+            )
+        }
+    }
 }

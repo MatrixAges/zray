@@ -15,10 +15,9 @@
             module="batch"
             in={{
                 types: $ctx.prepare.types,
-                components: $ctx.prepare.components,
-                prior_paths: [],
+                buckets: $ctx.prepare.buckets,
                 start: 0,
-                end: $ctx.prepare.components.cluster_counts.length
+                end: $ctx.prepare.buckets.ids.length
             }}
         />
 
@@ -28,8 +27,8 @@
                 in={{
                     types: $ctx.prepare.types,
                     index: $ctx.prepare.index,
-                    components: $ctx.prepare.components,
-                    paths: $ctx.batch.paths,
+                    buckets: $ctx.prepare.buckets,
+                    shards: $ctx.batch.files,
                     head: $in.head,
                     functions: $in.functions,
                     partitions: $in.partitions,

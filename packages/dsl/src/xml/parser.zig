@@ -149,6 +149,22 @@ fn element(self: *Self, depth: usize) diagnostics.Error!ast.Node {
 }
 
 fn value(self: *Self, terminator: u8) diagnostics.Error![]const u8 {
+    var cursor = self.offset;
+
+    while (cursor < self.source.len and self.source[cursor] != terminator) : (cursor += 1) {
+        const byte = self.source[cursor];
+
+        if (byte == '<' or byte == '&' or byte == '\r') break;
+        if (terminator != '<' and (byte == '\n' or byte == '\t')) break;
+        if (terminator == '<' and byte == ']' and std.mem.startsWith(u8, self.source[cursor..], "]]>")) break;
+    } else {
+        const slice = self.source[self.offset..cursor];
+
+        self.advance(cursor - self.offset);
+
+        return slice;
+    }
+
     var result: std.ArrayList(u8) = .empty;
 
     while (self.offset < self.source.len and self.source[self.offset] != terminator) {
@@ -278,6 +294,8 @@ fn declaration(self: *Self) diagnostics.Error!void {
 }
 
 fn normalizeText(allocator: std.mem.Allocator, source: []const u8) std.mem.Allocator.Error![]const u8 {
+    if (std.mem.indexOfScalar(u8, source, '\r') == null) return source;
+
     var text: std.ArrayList(u8) = .empty;
 
     for (source, 0..) |byte, index| {

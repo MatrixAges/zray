@@ -16,7 +16,7 @@ export default function (in: Input): Output {
     }, {
         while: state => state.value != state.parent,
         next: state => {
-            state.value = state.parent
+            state.value = parents[integers.widen(state.parent)]
             state.parent = parents[integers.widen(state.value)]
         },
         return: state => state.value

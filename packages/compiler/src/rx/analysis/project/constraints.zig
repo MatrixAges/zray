@@ -577,7 +577,10 @@ pub const Solver = struct {
     }
 
     pub fn call(allocator: std.mem.Allocator, request: RuleInput) Error!rule.Output {
-        return rule.executeIn(allocator, &request) catch |err| switch (@as(anyerror, err)) {
+        return callBorrowed(allocator, &request);
+    }
+    fn callBorrowed(allocator: std.mem.Allocator, request: *const RuleInput) Error!rule.Output {
+        return rule.executeIn(allocator, request) catch |err| switch (@as(anyerror, err)) {
             error.Overflow, error.IntegerOverflow => error.OutOfMemory,
             else => frontend.project.executionError(err),
         };
@@ -625,8 +628,7 @@ pub const Solver = struct {
         stages.scope.active = stages.idle;
         _ = stages.collection_scratch.reset(.free_all);
 
-        stages.inference.bind(&state.graph, &stages.scope);
-
+        try stages.inference.bind(&state.graph, &stages.scope);
         try runSolver(state, stages);
 
         stages.scope.active = stages.idle;
@@ -641,36 +643,30 @@ pub const Solver = struct {
     const CollReq = std.meta.Child(@typeInfo(@FieldType(RuleInput, "collection")).optional.child);
     const CollOut = @typeInfo(@FieldType(std.meta.Child(rule.Output), "collection")).optional.child;
 
-    fn callField(allocator: std.mem.Allocator, comptime field: []const u8, value: @FieldType(RuleInput, field)) Error!@FieldType(std.meta.Child(rule.Output), field) {
-        var req = empty(RuleInput);
+    fn callColl(allocator: std.mem.Allocator, req: *const RuleInput, coll: *CollReq, comptime field: []const u8, value: @FieldType(CollReq, field)) Error!CollOut {
+        @field(coll.*, field) = value;
+        defer @field(coll.*, field) = null;
 
-        @field(req, field) = value;
-
-        return @field(try call(allocator, req), field);
-    }
-    fn callColl(allocator: std.mem.Allocator, request: *const CollectionInput, comptime field: []const u8, value: @FieldType(CollReq, field)) Error!CollOut {
-        var coll = empty(CollReq);
-
-        coll.request = request;
-
-        @field(coll, field) = value;
-
-        return (try callField(allocator, "collection", &coll)).?;
+        return (try callBorrowed(allocator, req)).collection.?;
     }
     fn runCollection(state: *State, stages: *Stages) Error!void {
         const body = &stages.body;
         const alloc = stages.scope.allocator();
-        const request = &stages.collection.input;
+        const modules = state.derivation.prepared.?.modules.len;
+        var req = empty(RuleInput);
+        var coll = empty(CollReq);
         var unused: u64 = 0;
+        coll.request = &stages.collection.input;
+        req.collection = &coll;
 
-        for (0..state.derivation.prepared.?.modules.len) |row| {
-            const shortcut = (try callColl(alloc, request, "row", row)).shortcut;
+        var shortcut = if (modules == 0) false else (try callColl(alloc, &req, &coll, "row", 0)).shortcut;
 
+        for (0..modules) |row| {
             body.open(row);
 
             if (shortcut) try body.walker.forwardShortcut() else try body.walker.inferBody();
 
-            const port = (try callColl(alloc, request, "publish", &.{
+            const step = try callColl(alloc, &req, &coll, "publish", &.{
                 .row = row,
                 .shortcut = shortcut,
                 .body = &.{
@@ -679,7 +675,9 @@ pub const Solver = struct {
                     .binding_end = body.requests.bindings.len,
                     .task_end = body.requests.tasks.items.len,
                 },
-            })).port.?;
+            });
+
+            const port = step.port.?;
 
             if (port.default_type) |type_id| try body.defaultType(body.walker.output, @fromBackingInt(type_id));
 
@@ -688,16 +686,17 @@ pub const Solver = struct {
             body.states.items(.task_end)[row] = port.task_end;
 
             unused += @intFromBool(!port.fixed);
+            shortcut = step.shortcut;
         }
 
         body.scope.reset(0);
 
         if (unused == 0) return;
 
-        var defaults = (try callColl(alloc, request, "defaults_open", &.{ .unused = unused, .parents = stages.collection.openDefaults() })).defaults.?.*;
+        var defaults = (try callColl(alloc, &req, &coll, "defaults_open", &.{ .unused = unused, .parents = stages.collection.openDefaults() })).defaults.?.*;
 
         while (defaults.next < defaults.columns.inputs.len) {
-            const step = try callColl(alloc, request, "defaults_next", &defaults);
+            const step = try callColl(alloc, &req, &coll, "defaults_next", &defaults);
 
             defaults = step.defaults.?.*;
 
@@ -715,20 +714,22 @@ pub const Solver = struct {
         const Reply = std.meta.Child(@typeInfo(@FieldType(SolveReq, "reply")).optional.child);
         const ObjReply = std.meta.Child(@typeInfo(@FieldType(Reply, "objects")).optional.child);
         var cursor_buf: Cursor = undefined;
-        var cursor: ?*const Cursor = null;
         var reply = empty(Reply);
         var objects_reply: ObjReply = undefined;
         var registered_reply: std.meta.Child(@typeInfo(@FieldType(Reply, "registered")).optional.child) = undefined;
+        var solve_req: SolveReq = .{ .request = &frame.input, .cursor = null, .reply = &reply };
+        var req = empty(RuleInput);
+
+        req.solve = &solve_req;
 
         while (true) {
-            frame.input.revision = state.graph.revision;
-            const out = (try callField(stages.scope.allocator(), "solve", &.{ .request = &frame.input, .cursor = cursor, .reply = &reply })).?;
+            const out = (try callBorrowed(frame.steps.arena.allocator(), &req)).solve.?;
 
             cursor_buf = out.cursor.*;
-            cursor = &cursor_buf;
+            solve_req.cursor = &cursor_buf;
             reply = empty(Reply);
 
-            var refresh_objects = true;
+            var refresh_views = true;
 
             switch (out.action) {
                 .Step => unreachable,
@@ -744,20 +745,28 @@ pub const Solver = struct {
                 },
                 .ExpectSequence => try SequenceProjection.applySequence(&state.graph, out.sequence.?),
                 .Objects => {
-                    const obj = try frame.objects.applyOutcome(out.objects.?);
+                    const obj = try frame.objects.applyOutcome(out.objects.?, cursor_buf);
 
                     objects_reply = empty(ObjReply);
                     objects_reply.ready = obj.ready;
                     objects_reply.id = obj.id;
                     reply.objects = &objects_reply;
-                    refresh_objects = false;
                 },
                 .ApplyLength => try SequenceProjection.applyLength(&state.graph, out.length.?),
                 .Index => {
                     const idx = out.index.?;
 
-                    if (idx.mark_row) |mark| state.graph.pending.indexes.items(.resolved)[@intCast(mark)] = true;
+                    if (idx.mark_row) |mark| {
+                        const row: usize = @intCast(mark);
+                        const previous: usize = @intCast(idx.next_row);
+                        frame.active_indexes[previous] = frame.active_indexes[row + 1];
+
+                        state.graph.pending.indexes.items(.resolved)[row] = true;
+                    }
+
                     if (idx.application) |app| try SequenceProjection.applyIndex(&state.graph, null, app);
+
+                    refresh_views = idx.application != null;
                 },
                 .AssignmentDepth => return state.graph.reporter.fail(.unsupported, state.graph.nodes.items(.span)[out.node.?], "type inference nesting exceeds 256 levels"),
                 .RegisterPayload => {
@@ -772,8 +781,7 @@ pub const Solver = struct {
                     try state.graph.unify(@fromBackingInt(index), @fromBackingInt(out.merge_class.?.right), state.graph.nodes.items(.span)[index]);
                 },
                 .RequireSequenceList => try SequenceProjection.defaultList(&state.graph, out.site_value.?),
-                .MaterializeOptional => {
-                    const opt = out.optional.?;
+                .MaterializeOptional => for (out.optionals.?) |opt| {
                     const count = std.math.cast(usize, opt.layers) orelse return error.OutOfMemory;
                     const id = try state.graph.addContainers(@fromBackingInt(opt.payload), .optional, count, state.graph.nodes.items(.span)[opt.node]);
                     const row: u32 = @intCast(opt.row);
@@ -781,21 +789,41 @@ pub const Solver = struct {
                     try state.graph.unify(@fromBackingInt(row), id, state.graph.nodes.items(.span)[row]);
                 },
                 .DefaultIndex => try SequenceProjection.defaultIndex(&state.graph, out.default_index.?),
-                .Resolve => try Graph.Resolution.apply(&frame.resolution, out.resolve.?),
+                .Resolve => {
+                    const resolution = out.resolve.?;
+
+                    try Graph.Resolution.apply(&frame.resolution, resolution);
+
+                    if (resolution.publication != null) frame.assignments.topology.bindTypes(&state.graph);
+
+                    refresh_views = false;
+                },
                 .RejectDiagnostic => return SequenceProjection.rejectDiagnostic(&state.graph, out.diagnostic.?),
             }
 
-            frame.refresh(&state.graph, refresh_objects);
+            if (refresh_views) frame.refresh(&state.graph);
+
+            if (cursor_buf.construction == null and cursor_buf.selection == null and cursor_buf.classes_state == null and
+                cursor_buf.classes == null and cursor_buf.merge == null and cursor_buf.materialization == null and cursor_buf.validation == null)
+            {
+                frame.steps.limit = 64 << 10;
+
+                frame.steps.arena.reset(frame.steps.limit);
+            } else try frame.steps.preserve(&cursor_buf);
         }
     }
     fn runSignatures(state: *State, stages: *Stages) Error!void {
         const SigReq = std.meta.Child(@typeInfo(@FieldType(RuleInput, "signatures")).optional.child);
         const SigState = std.meta.Child(@typeInfo(@FieldType(SigReq, "state")).optional.child);
         var sig_buf: SigState = undefined;
-        var sig_state: ?*const SigState = null;
+        const frame = &stages.inference;
+        var sig_req: SigReq = .{ .request = &stages.signatures.input, .state = null };
+        var req = empty(RuleInput);
+
+        req.signatures = &sig_req;
 
         while (true) {
-            const out = (try callField(stages.scope.allocator(), "signatures", &.{ .request = &stages.signatures.input, .state = sig_state })).?;
+            const out = (try callBorrowed(frame.steps.arena.allocator(), &req)).signatures.?;
 
             if (out.done) {
                 publishFlowSignatures(state, out.table.?);
@@ -804,11 +832,10 @@ pub const Solver = struct {
             }
 
             sig_buf = out.state.*;
-            sig_state = &sig_buf;
+            sig_req.state = &sig_buf;
 
-            try Graph.Resolution.apply(&stages.inference.resolution, out.resolve.?);
-
-            stages.inference.resolution.view.parents = state.graph.parents();
+            try Graph.Resolution.apply(&frame.resolution, out.resolve.?);
+            try frame.steps.preserve(&sig_buf);
         }
     }
     pub fn prepare(state: *State, stages: *Stages, idle: std.mem.Allocator) void {
@@ -829,7 +856,7 @@ pub const Solver = struct {
                 .requests = &state.requests,
                 .scope = .init(backing),
             },
-            .inference = .{ .workspace = .init(backing), .closure = .init(backing) },
+            .inference = .{ .steps = .{ .arena = .init(backing) }, .workspace = .init(backing), .closure = .init(backing) },
         };
 
         state.stages = stages;
@@ -983,6 +1010,9 @@ pub const Solver = struct {
         }
 
         stages.scope.active = stages.idle;
+
+        stages.inference.steps.arena.reset(0);
+
         _ = stages.inference.workspace.reset(.free_all);
 
         state.publish(table);
@@ -991,18 +1021,28 @@ pub const Solver = struct {
         graph: *Graph = undefined,
         input: Solve = undefined,
         resolution: Graph.Resolution.Cursor = .{},
+        steps: @import("constraints/step_scratch.zig"),
         workspace: std.heap.ArenaAllocator,
-        closure: std.heap.ArenaAllocator,
+        closure: zx.Arena,
         scope: *zx.memory.ArenaScope = undefined,
         objects: Objects = .{},
         assignments: Assignments.ViewFrame = undefined,
         bindings: Bindings.Frame = undefined,
         non_null: NonNullFrame = undefined,
         projections: SequenceProjection.ProjectionFrame = undefined,
-        pub fn bind(self: *InferenceState, graph: *Graph, scope: *zx.memory.ArenaScope) void {
+        active_indexes: []u64 = &.{},
+        view_sizes: ?[4]usize = null,
+        pub fn bind(self: *InferenceState, graph: *Graph, scope: *zx.memory.ArenaScope) Error!void {
             self.graph = graph;
             self.scope = scope;
             scope.active = self.workspace.allocator();
+
+            // Entry zero is the head; row r is stored as r + 1.
+            self.active_indexes = try graph.pending.allocator.alloc(u64, graph.pending.indexes.len + 1);
+
+            for (self.active_indexes[0..graph.pending.indexes.len], 1..) |*link, next| link.* = next;
+
+            self.active_indexes[graph.pending.indexes.len] = 0;
 
             self.input = .{
                 .revision = graph.revision,
@@ -1016,29 +1056,45 @@ pub const Solver = struct {
                 .validation = &self.assignments.validation,
             };
 
-            self.refresh(graph, true);
-        }
+            try self.objects.bind(graph, &self.closure, scope.active);
 
-        pub fn refresh(self: *InferenceState, graph: *Graph, include_objects: bool) void {
+            self.view_sizes = null;
+
+            self.refresh(graph);
+        }
+        pub fn refresh(self: *InferenceState, graph: *Graph) void {
+            self.input.revision = graph.revision;
+
+            self.objects.syncRevision();
+
+            const sizes = [4]usize{ graph.nodes.len, graph.pending.assignments.len, graph.pending.lengths.len, graph.types.items.count() };
+
+            if (self.view_sizes) |previous| if (std.mem.eql(usize, &sizes, &previous)) return;
+
+            self.view_sizes = sizes;
+
             self.bindings.bind(graph);
             self.non_null.bind(graph);
             self.projections.bindSequences(graph);
             self.projections.bindLengths(graph);
-            self.projections.bindIndexes(graph);
-
-            if (include_objects) self.objects.bind(graph, &self.closure, self.scope);
-
+            self.projections.bindIndexes(graph, self.active_indexes);
+            self.objects.refresh();
             self.assignments.bind(graph);
             self.resolution.bind(graph, self.scope);
             self.assignments.bindValidation(graph, &self.resolution.view);
+        }
 
-            self.input.revision = graph.revision;
-        }
         pub fn release(self: *InferenceState) void {
+            self.steps.arena.reset(0);
+
+            self.steps.limit = 64 << 10;
             _ = self.workspace.reset(.free_all);
-            _ = self.closure.reset(.free_all);
+
+            self.closure.reset(0);
         }
+
         pub fn deinit(self: *InferenceState, _: *zx.memory.ArenaScope) void {
+            self.steps.arena.deinit();
             self.workspace.deinit();
             self.closure.deinit();
         }

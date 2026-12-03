@@ -53,9 +53,13 @@ const Relations = struct {
             break :input value;
         };
 
-        var storage: [1024]u8 = undefined;
-        var fixed = std.heap.FixedBufferAllocator.init(&storage);
+        var arena = std.heap.ArenaAllocator.init(if (@import("builtin").single_threaded) std.heap.page_allocator else std.heap.smp_allocator);
 
-        return zx.columns.invoke(entry.executeValue, fixed.allocator(), &input) catch @panic("invalid type relation query");
+        defer arena.deinit();
+
+        var storage: [4096]u8 = undefined;
+        var buffered = std.heap.BufferFirstAllocator.init(&storage, arena.allocator());
+
+        return zx.columns.invoke(entry.executeValue, buffered.allocator(), &input) catch @panic("invalid type relation query");
     }
 };

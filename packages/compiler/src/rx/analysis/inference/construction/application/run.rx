@@ -5,14 +5,11 @@
 
     <Call fn="start" in={$in} />
 
-    <Loop on={$in.running}>
-        <Call module="advance" />
+    <Loop on={$in.step.running}>
+        <Call module="collect" />
     </Loop>
 
-    <Return
-        value={$ctx.advance.omit([
-            "request",
-            "reply"
-        ])}
-    />
+    <Call fn="finish" />
+
+    <Return value={$ctx.finish} />
 </Module>

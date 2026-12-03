@@ -1,0 +1,134 @@
+import bytes from "std:bytes"
+import integers from "std:integer"
+
+import { bucket_count } from "./const"
+
+import type { Output as Components } from "./components"
+import type { Source } from "./source/model"
+
+export type Input = {
+    components: Components,
+    types: Source.Pick("names", "exported", "dep_targets", "dep_starts", "dep_counts")
+}
+
+export type Output = {
+    ids: u64[],
+    owner: u64[],
+    members: u64[],
+    ends: u64[],
+    shared_private: bool[]
+}
+
+export default function (in: Input): Output {
+    const { owner, roots } = in.components
+    const { names, exported, dep_targets, dep_starts, dep_counts } = in.types
+
+    const root_buckets = roots.map(
+        row =>
+            integers.andBits(
+                bytes.hash(bytes.fromText(names[row])),
+                bucket_count - 1
+            )
+    )[0]
+
+    const row_buckets = owner.map(cluster => root_buckets[cluster])[0]
+
+    const empty: u64[] = []
+    const zero: u64 = 0
+
+    const counts = loop(empty, {
+        while: rows => rows.length < bucket_count,
+        next: rows => {
+            rows = rows.push(zero)[0]
+        }
+    })
+
+    const sizes = loop({
+        row: 0,
+        counts
+    }, {
+        while: state => state.row < row_buckets.length,
+        next: state => {
+            state.counts[row_buckets[state.row]] += 1
+            state.row += 1
+        },
+        return: state => state.counts
+    })
+
+    const layout = loop({
+        id: 0,
+        next: 0,
+        indices: empty,
+        ids: empty,
+        starts: empty,
+        ends: empty
+    }, {
+        while: state => state.id < bucket_count,
+        next: state => {
+            const count = sizes[state.id]
+
+            state.indices = state.indices.push(state.ids.length)[0]
+
+            if (count != 0) {
+                state.ids = state.ids.push(state.id)[0]
+                state.starts = state.starts.push(state.next)[0]
+                state.next += count
+                state.ends = state.ends.push(state.next)[0]
+            }
+
+            state.id += 1
+        }
+    })
+
+    const indices = layout.indices
+    const dense = row_buckets.map(id => indices[id])[0]
+
+    const members = loop({
+        row: 0,
+        cursors: layout.starts,
+        rows: owner.map(cluster => zero)[0]
+    }, {
+        while: state => state.row < dense.length,
+        next: state => {
+            const bucket = dense[state.row]
+
+            state.rows[state.cursors[bucket]] = state.row
+            state.cursors[bucket] += 1
+            state.row += 1
+        },
+        return: state => state.rows
+    })
+
+    const shared_private = loop({
+        row: 0,
+        edge: 0,
+        marked: exported.map(value => false)[0]
+    }, {
+        while: state => state.row < dense.length,
+        next: state => {
+            const row = state.row
+
+            if (state.edge == dep_starts[row] + dep_counts[row]) {
+                state.row += 1
+            } else {
+                const target = dep_targets[state.edge]
+                const cross_bucket = dense[row] != dense[target]
+
+                if (!exported[target] && cross_bucket) {
+                    state.marked[target] = true
+                }
+
+                state.edge += 1
+            }
+        },
+        return: state => state.marked
+    })
+
+    return {
+        ids: layout.ids,
+        owner: dense,
+        members,
+        ends: layout.ends,
+        shared_private
+    }
+}

@@ -1,4 +1,3 @@
-import bytes from "std:bytes"
 import integers from "std:integer"
 import {
     ascii_backslash,
@@ -9,6 +8,8 @@ import {
     ascii_lower_r,
     ascii_lower_t,
     ascii_lower_x,
+    ascii_printable_last,
+    ascii_space,
     ascii_tab
 } from "core/ascii/const"
 import { hexadecimal_radix } from "core/const"
@@ -16,61 +17,74 @@ import { hexadecimal_radix } from "core/const"
 import { hexadecimal_digits } from "../../const"
 import width from "./quoted/width"
 
-export type Input = u8[]
+export type Input = {
+    output: u8[],
+    text: u8[]
+}
 
 export type Output = u8[]
 
 export default function (in: Input): Output {
-    const measured = loop({
-        index: 0,
-        size: 2
-    }, {
-        while: state => state.index < in.length,
-        next: state => {
-            state.size += width(in[state.index])
-            state.index += 1
+    const { text } = in
+
+    const output = in.output.push(ascii_double_quote)[0]
+
+    const printable = text.every(
+        byte => {
+            const ascii = byte >= ascii_space && byte <= ascii_printable_last
+
+            return ascii && byte != ascii_double_quote && byte != ascii_backslash
         }
-    })
+    )
 
-    const output = bytes.repeat(measured.size, ascii_double_quote)
+    if (printable) {
+        const written = output.concat(text)[0]
 
-    return loop({
+        return written.push(ascii_double_quote)[0]
+    }
+
+    const escaped = loop({
         output,
-        index: 0,
-        offset: 1
+        index: 0
     }, {
-        while: state => state.index < in.length,
+        while: state => state.index < text.length,
         next: state => {
-            const byte = in[state.index]
-            const offset = state.offset
+            const byte = text[state.index]
             const size = width(byte)
 
             if (size == 1) {
-                state.output[offset] = byte
+                state.output = state.output.push(byte)[0]
             } else {
-                state.output[offset] = ascii_backslash
+                state.output = state.output.push(ascii_backslash)[0]
 
                 if (size == 2) {
-                    state.output[offset + 1] = match byte {
+                    const code = match byte {
                         ascii_line_feed => ascii_lower_n,
                         ascii_carriage_return => ascii_lower_r,
                         ascii_tab => ascii_lower_t,
                         _ => byte
                     }
+
+                    state.output = state.output.push(code)[0]
                 } else {
                     const value = integers.widenByte(byte)
 
-                    state.output[offset + 1] = ascii_lower_x
-                    state.output[offset + 2] =
-                        hexadecimal_digits[value / hexadecimal_radix]
-                    state.output[offset + 3] =
-                        hexadecimal_digits[value % hexadecimal_radix]
+                    state.output = state.output.push(ascii_lower_x)[0]
+                    state.output =
+                        state.output.push(
+                            hexadecimal_digits[value / hexadecimal_radix]
+                        )[0]
+                    state.output =
+                        state.output.push(
+                            hexadecimal_digits[value % hexadecimal_radix]
+                        )[0]
                 }
             }
 
-            state.offset += size
             state.index += 1
         },
         return: state => state.output
     })
+
+    return escaped.push(ascii_double_quote)[0]
 }

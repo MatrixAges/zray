@@ -4,6 +4,7 @@ import strings from "std:string"
 
 import { current_directory, parent_directory } from "../../../../const"
 import nativePath from "../../../../zx/modules/project/target/package/path"
+import canonical from "./resolve_path/canonical"
 import scan from "./resolve_path/segments"
 
 import type { Segments } from "./resolve_path/segments"
@@ -23,8 +24,38 @@ export default function (in: Input): Output {
 
     const { root, path } = in
 
-    const absolute_path = bytes.startsWithText(bytes.fromText(path), 0, "/")
-    const absolute_root = bytes.startsWithText(bytes.fromText(root), 0, "/")
+    const path_bytes = bytes.fromText(path)
+    const root_bytes = bytes.fromText(root)
+    const absolute_path = bytes.startsWithText(path_bytes, 0, "/")
+    const absolute_root = bytes.startsWithText(root_bytes, 0, "/")
+
+    if (canonical([
+        path_bytes,
+        absolute_path
+    ])) {
+        const no_root = root == "" || root == current_directory
+
+        if (absolute_path || no_root) {
+            return path
+        }
+
+        if (root == "/") {
+            return strings.concatAll([
+                root,
+                path
+            ])
+        }
+
+        if (canonical([
+            root_bytes,
+            absolute_root
+        ])) {
+            return strings.join("/", [
+                root,
+                path
+            ])
+        }
+    }
 
     const initial: Segments = {
         parts: [],

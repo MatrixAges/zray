@@ -38,7 +38,7 @@ pub fn run(project: *Project, frame: *LoadFrame, input: anytype) zx.Error!void {
         .declared = input.header().functionName() != null,
     };
 
-    var arena = std.heap.ArenaAllocator.init(project.arena.child_allocator);
+    var arena = std.heap.ArenaAllocator.init(project.scratch());
 
     defer arena.deinit();
 
@@ -163,7 +163,7 @@ pub fn run(project: *Project, frame: *LoadFrame, input: anytype) zx.Error!void {
     if (outcome.append) try project.functions.append(project.allocator, @import("../../function_body.zig").value(body.program));
 
     if (outcome.reservation) |reserve| {
-        if (reserve.cache) |count| try project.cache_records.ensureTotalCapacityPrecise(project.arena.child_allocator, @intCast(count));
+        if (reserve.cache) |count| try project.cache_records.ensureTotalCapacityPrecise(project.scratch(), @intCast(count));
         if (reserve.records) |count| try project.modules.ensureTotalCapacityPrecise(project.allocator, @intCast(count));
     }
 
@@ -191,12 +191,15 @@ fn analyze(body: *Body, input: anytype) zx.Error!void {
     const frame = body.frame;
     const path = body.unit.path;
     const context = @import("../../../analysis/analyzer/host/root.zig").Context;
+    const scratch = project.scratch();
 
     var analyzer: context = .{
         .allocator = project.allocator,
+        .scratch_allocator = scratch,
         .reporter = project.reporter,
         .mode = .project,
         .base_types = project.types.view(),
+        .base_index = try @import("../../../analysis/types/index_refresh.zig").refresh(&project.type_index, scratch, scratch, project.types.view()),
         .base_origins = project.nominal_origins.items.view(),
         .native_modules = project.native_modules.view(),
         .types = &project.types,

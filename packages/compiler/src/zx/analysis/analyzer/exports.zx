@@ -42,6 +42,7 @@ export default function (in: Input): Output {
             const prepared = initial({
                 context: current.state.types.context,
                 delta: current.state.types.delta,
+                delta_index: current.state.types.delta_index,
                 cache: current.state.types.cache,
                 initialize: false,
                 named: true,
@@ -55,6 +56,7 @@ export default function (in: Input): Output {
             const resolved = run(prepared)
 
             current.state.types.delta = resolved.delta
+            current.state.types.delta_index = resolved.delta_index
             current.state.types.cache = resolved.cache
             current.state.diagnostic = resolved.diagnostic
 

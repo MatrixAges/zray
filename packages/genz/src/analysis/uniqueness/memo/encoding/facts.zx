@@ -1,7 +1,8 @@
 import bytes from "std:bytes"
 import integers from "std:integer"
 
-import levels from "./levels"
+import { byte_radix, word_width } from "./const"
+import pair from "./levels"
 
 import type { Facts as Input } from "./model"
 
@@ -10,15 +11,71 @@ export type Output = u8[]
 export default function (in: Input): Output {
     const [callees, rows, own, trailing] = in
 
-    const own_levels: u8[][] = [levels(own)]
+    const own_count = integers.widen(integers.narrow(own.length))
+    const own_size = word_width + (own_count + 1) / 2
+    const own_row = trailing ? callees.length : 0
 
-    const called =
-        callees.map(callee => levels(rows[integers.widen(callee)]))[0]
+    const total = loop({
+        index: 0,
+        length: own_size
+    }, {
+        while: state => state.index < callees.length,
+        next: state => {
+            const row = rows[integers.widen(callees[state.index])]
+            const count = integers.widen(integers.narrow(row.length))
 
-    const chunks = match {
-        trailing => called.concat(own_levels)[0],
-        _ => own_levels.concat(called)[0]
-    }
+            state.length += word_width + (count + 1) / 2
+            state.index += 1
+        },
+        return: state => state.length
+    })
 
-    return bytes.join([], chunks)
+    return loop({
+        output: bytes.repeat(total, 0),
+        index: 0,
+        start: 0
+    }, {
+        while: state => state.index <= callees.length,
+        next: state => {
+            const index = state.index
+            const row = match {
+                index == own_row => own,
+                trailing => rows[integers.widen(callees[index])],
+                _ => rows[integers.widen(callees[index - 1])]
+            }
+
+            const end = state.start + word_width + (row.length + 1) / 2
+            const start = state.start
+
+            state.output = loop({
+                output: state.output,
+                offset: start,
+                length: row.length
+            }, {
+                while: write => write.offset < end,
+                next: write => {
+                    const offset = write.offset - start
+
+                    if (offset < word_width) {
+                        write.output[write.offset] =
+                            integers.narrowByte(write.length % byte_radix)
+                        write.length /= byte_radix
+                    } else {
+                        write.output[write.offset] =
+                            pair([
+                                row,
+                                (offset - word_width) * 2
+                            ])
+                    }
+
+                    write.offset += 1
+                },
+                return: write => write.output
+            })
+
+            state.start = end
+            state.index += 1
+        },
+        return: state => state.output
+    })
 }

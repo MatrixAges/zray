@@ -76,6 +76,7 @@ pub fn merge(comptime form: source.Form, program: *const ir.Program, origins: Or
         .source_first = source_first,
         .origins = origins,
         .items = &destination.types.items,
+        .base_index = &destination.types.base_index,
         .nominal = &destination.types.origins.items,
         .first = if (complete) 0 else extension.types,
         .checked = complete or validation.internal,
@@ -84,7 +85,7 @@ pub fn merge(comptime form: source.Form, program: *const ir.Program, origins: Or
 
     var view: merge_types.Registration = undefined;
 
-    view.init(&registration);
+    try view.init(&registration);
 
     if (complete) view.mapping.input.validation = null;
 

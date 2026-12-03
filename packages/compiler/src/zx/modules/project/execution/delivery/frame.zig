@@ -109,7 +109,7 @@ pub fn run(walk: *Loading.Walk, row: usize, completed: ?u64) zx.Error!?u64 {
         const scoped = frame.scope.nativeInterfaces(options.native_interfaces);
 
         switch (frame.item) {
-            inline else => |item| try route.bind(project.arena.child_allocator, &frame.active.imported_names, options.internal_modules, scoped, frame.externals, item),
+            inline else => |item| try route.bind(project.scratch(), &frame.active.imported_names, options.internal_modules, scoped, frame.externals, item),
         }
     }
 
@@ -445,7 +445,7 @@ pub const Delivery = struct {
                 .bindings = functions,
                 .stores = project.functions.stores.items,
                 .rows = &active.signature_members,
-                .backing = project.arena.child_allocator,
+                .backing = project.scratch(),
             } else null,
         };
 

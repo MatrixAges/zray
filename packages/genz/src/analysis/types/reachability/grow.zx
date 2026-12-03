@@ -1,0 +1,42 @@
+import { max_u32 } from "core/const"
+
+import { capacity_growth, initial_capacity } from "./const"
+import slot from "./slot"
+
+export type Input = u32[]
+
+export type Output = u32[]
+
+export default function (in: Input): Output {
+    const capacity = in.length == 0 ? initial_capacity : in.length * capacity_growth
+    const empty: u32[] = []
+
+    const slots = loop(empty, {
+        while: items => items.length < capacity,
+        next: items => {
+            items = items.push(max_u32)[0]
+        }
+    })
+
+    return loop({
+        slots,
+        index: 0
+    }, {
+        while: state => state.index < in.length,
+        next: state => {
+            const id = in[state.index]
+
+            if (id != max_u32) {
+                const index = slot([
+                    state.slots,
+                    id
+                ])
+
+                state.slots[index] = id
+            }
+
+            state.index += 1
+        },
+        return: state => state.slots
+    })
+}

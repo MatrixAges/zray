@@ -1,3 +1,6 @@
+import bytes from "std:bytes"
+import insert from "core/bytes/index/insert"
+
 import current from "./current"
 
 import type { State } from "./model"
@@ -11,6 +14,11 @@ export default function (in: Input): Output {
 
     return {
         ...in,
+        cache_index: insert({
+            index: in.cache_index,
+            key: bytes.fromText(frame.name.text),
+            value: in.result
+        }),
         cache: {
             names: in.cache.names.push(frame.name.text)[0],
             ids: in.cache.ids.push(in.result)[0]

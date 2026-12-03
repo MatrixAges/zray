@@ -126,7 +126,6 @@ pub fn Rows(comptime Row: type, comptime Layout: type) type {
         const NativeTag = std.meta.Tag(Row);
         const Tag = Schema.element(Layout, "tags");
         const names = &Schema.payloadNames(NativeTag, Tag);
-        const Header = struct { tag: Tag, offset: u32 };
 
         const Payloads = blk: {
             var types: [names.len]type = undefined;
@@ -146,21 +145,21 @@ pub fn Rows(comptime Row: type, comptime Layout: type) type {
             return result;
         }
         pub fn append(self: *Self, allocator: std.mem.Allocator, value: Row) std.mem.Allocator.Error!u32 {
-            const header = try self.prepare(allocator, value);
             const id: u32 = @intCast(self.tags.items.len);
 
-            self.tags.appendAssumeCapacity(header.tag);
-            self.offsets.appendAssumeCapacity(header.offset);
+            try self.reserveHeaders(allocator, 1);
+            try self.appendAssumeHeaderCapacity(allocator, value);
 
             return id;
         }
-        pub fn prepare(self: *Self, allocator: std.mem.Allocator, value: Row) std.mem.Allocator.Error!Header {
-            if (self.tags.items.len >= std.math.maxInt(u32)) return error.OutOfMemory;
-            try self.tags.ensureUnusedCapacity(allocator, 1);
-            try self.offsets.ensureUnusedCapacity(allocator, 1);
-
-            return switch (value) {
-                inline else => |payload, selected| stored: {
+        pub fn reserveHeaders(self: *Self, allocator: std.mem.Allocator, additional: usize) std.mem.Allocator.Error!void {
+            if (additional > std.math.maxInt(u32) - self.tags.items.len) return error.OutOfMemory;
+            try self.tags.ensureUnusedCapacity(allocator, additional);
+            try self.offsets.ensureUnusedCapacity(allocator, additional);
+        }
+        pub fn appendAssumeHeaderCapacity(self: *Self, allocator: std.mem.Allocator, value: Row) std.mem.Allocator.Error!void {
+            switch (value) {
+                inline else => |payload, selected| {
                     const name = @tagName(selected);
                     const tag = @field(Tag, view.pascal(name));
                     const items = &@field(self.payloads, name);
@@ -169,10 +168,10 @@ pub fn Rows(comptime Row: type, comptime Layout: type) type {
                     try items.reserve(allocator, 1);
 
                     items.append(payload);
-
-                    break :stored .{ .tag = tag, .offset = index };
+                    self.tags.appendAssumeCapacity(tag);
+                    self.offsets.appendAssumeCapacity(index);
                 },
-            };
+            }
         }
 
         pub fn get(self: *const Self, id: u32) Row {

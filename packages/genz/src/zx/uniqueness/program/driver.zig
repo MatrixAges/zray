@@ -5,6 +5,7 @@ const Analysis = @import("../root.zig");
 const Identity = @import("../identity.zig");
 const Trace = @import("../trace.zig");
 const Bodies = @import("bodies.zig");
+const Cold = @import("cold.zig");
 const Storage = @import("../summaries.zig").Storage;
 const Context = @import("../root.zig").Context;
 const Result = Analysis.Result;
@@ -151,6 +152,7 @@ const Host = struct {
                 ctx.rounds = .{
                     .ahead = ahead,
                     .queue = .{ .queued = try memory.alloc(u8, count), .slots = try memory.alloc(u64, count) },
+                    .cold = if (ctx.memo.persistent) null else try Cold.init(memory, ctx.workspace, count, ctx.summaries.storage.?.guarantees),
                 };
 
                 return next;
@@ -176,7 +178,7 @@ const Host = struct {
                 const rounds = &ctx.rounds.?;
 
                 switch (effect.kind.?) {
-                    inline else => |kind| try Analysis.Work.Dispatch.publish(Round.memoKind(kind), effect.dispatch.?, &round.columns, rounds.queue, &rounds.ahead, ctx.memo),
+                    inline else => |kind| try Analysis.Work.Dispatch.publish(Round.memoKind(kind), effect.dispatch.?, &round.columns, rounds.queue, &rounds.ahead, Round.memo(ctx)),
                 }
 
                 const body = effect.body orelse return next;
@@ -187,18 +189,22 @@ const Host = struct {
                 host.step_slot ^= 1;
                 _ = host.step_arenas[host.step_slot].reset(.{ .retain_with_limit = 512 << 10 });
                 host.scope.active = host.step_arenas[host.step_slot].allocator();
-                // Dispatch consumes the receipt before another visit resets the arena.
-                const feedback = try round.arena.allocator().create(Feedback);
 
-                feedback.* = .{
-                    .body = visit.body,
-                    .changed = visit.changed,
-                    .levels = std.mem.sliceAsBytes(visit.levels),
-                    .grew = visit.grew,
-                    .plan = visit.plan,
-                };
+                if (visit) |result| {
+                    // Dispatch consumes the receipt before another visit resets the arena.
+                    const feedback = try round.arena.allocator().create(Feedback);
 
-                next.feedback = feedback;
+                    feedback.* = .{
+                        .body = result.body,
+                        .changed = result.changed,
+                        .levels = std.mem.sliceAsBytes(result.levels),
+                        .grew = result.grew,
+                        .plan = result.plan,
+                    };
+
+                    next.feedback = feedback;
+                }
+
                 next.following = ctx.replay.trace != null;
             },
             .FinishRound => {
@@ -216,7 +222,10 @@ const Host = struct {
                     .ScanReplay => {
                         const cursor = effect.cursor.?.*;
 
-                        if (cursor.phase == .Start) frame.active = .{ .replay = .{ .scratch = .init(ctx.workspace) } };
+                        if (cursor.phase == .Start) frame.active = .{ .replay = .{
+                            .scratch = .init(ctx.workspace),
+                            .prepare_scratch = .init(ctx.workspace),
+                        } };
 
                         const scan = try frame.active.replay.advance(ctx, &cursor, effect.recovered);
                         const position = try host.temporary.create(Cursor);
@@ -259,7 +268,10 @@ fn close(self: *Self) void {
     switch (self.active) {
         .none => {},
         .round => |*round| round.close(self.ctx),
-        .replay => |*replay| replay.scratch.deinit(),
+        .replay => |*replay| {
+            replay.prepare_scratch.deinit();
+            replay.scratch.deinit();
+        },
     }
 
     self.active = .none;
@@ -286,7 +298,12 @@ const Round = struct {
         @memcpy(rounds.queue.queued, initial.queued);
         @memcpy(rounds.queue.slots[0..count], initial.slots[0..count]);
 
-        if (initial.guarantees) |guarantees| @memcpy(ctx.summaries.storage.?.guarantees, guarantees);
+        if (initial.guarantees) |guarantees| {
+            if (rounds.cold) |*cold| cold.reset(ctx.summaries, guarantees, ctx.calls.callees);
+
+            @memcpy(ctx.summaries.storage.?.guarantees, guarantees);
+        }
+
         if (initial.plans) |layout| self.plans = try PlanWriter.fromLayout(ctx.allocator, layout);
 
         switch (kind) {
@@ -296,10 +313,13 @@ const Round = struct {
         self.started = true;
 
         self.columns = .{
-            .active = ctx.calls.active,
             .outputs = ctx.summaries.output,
             .dirty = ahead.dirty,
-            .callers = &.{},
+            .revisions = if (rounds.cold) |*cold| switch (kind) {
+                .Settle => cold.settled,
+                .Demand => cold.beginDemand(ctx.summaries),
+                .Plan => null,
+            } else null,
             .plans = if (kind == .Plan) self.plans.target() else null,
         };
     }
@@ -310,17 +330,39 @@ const Round = struct {
         self.arena.deinit();
     }
 
-    pub fn visit(self: *Round, ctx: *Context, kind: RoundKind, body: usize) Error!WorkRound.Feedback {
+    fn memo(ctx: *Context) *Memo {
+        return if (ctx.rounds.?.cold) |*cold| &cold.memo else ctx.memo;
+    }
+    pub fn visit(self: *Round, ctx: *Context, kind: RoundKind, body: usize) Error!?WorkRound.Feedback {
+        const cache = memo(ctx);
+
         return switch (kind) {
-            inline .Settle, .Demand => |phase| try visits.foreground(memoKind(phase), ctx, &self.arena, body),
+            inline .Settle, .Demand => |phase| feedback: {
+                const revisions = self.columns.revisions;
+                const revision = if (revisions) |state| state.epoch else 0;
+
+                if (revisions) |state| {
+                    if (state.unchanged(memoKind(phase), ctx.calls.callees[body], body)) break :feedback null;
+                }
+
+                const result = try visits.foreground(memoKind(phase), ctx, cache, &self.arena, body, revisions);
+
+                // Keep the pre-visit revision so a visit which changes its own inputs still reruns.
+                if (revisions) |state| {
+                    state.visited[body] = if (result.grew) 0 else revision;
+
+                    if (result.grew) ctx.rounds.?.cold.?.settled.visited[body] = 0;
+                }
+
+                break :feedback result;
+            },
             .Plan => planned: {
-                self.plan = try visits.foreground(.planned, ctx, &self.arena, body);
+                self.plan = try visits.foreground(.planned, ctx, cache, &self.arena, body, null);
 
                 break :planned .{ .body = body, .changed = &.{}, .plan = std.mem.asBytes(&self.plan) };
             },
         };
     }
-
     fn memoKind(comptime kind: RoundKind) Memo.Kind {
         return switch (kind) {
             .Settle => .settled,
@@ -336,6 +378,7 @@ const Replay = struct {
     const Growth = @import("../row_output.zig").Growth;
 
     scratch: std.heap.ArenaAllocator,
+    prepare_scratch: std.heap.ArenaAllocator,
     growth: Growth.Rows = undefined,
     pub fn advance(self: *Replay, ctx: *Context, cursor: *const Cursor, recovered: ?u32) Error!Scan.scanning.Output {
         if (!self.scratch.reset(.{ .retain_with_limit = 4 << 20 })) return error.OutOfMemory;
@@ -353,6 +396,7 @@ const Replay = struct {
             .summaries = ctx.summaries,
             .body = body,
             .growth = &self.growth,
+            .prepare_scratch = &self.prepare_scratch,
             .scratch = self.scratch.allocator(),
             .lasting = ctx.roundMemory(),
             .owner = ctx.memo.arena.allocator(),
@@ -473,8 +517,8 @@ const Replay = struct {
             if (result.restored) |restored| {
                 const summaries = ctx.summaries;
 
-                updates.commit(summaries.input, summaries.output, restored.facts);
-                updates.commit(summaries.inputs, summaries.outputs, restored.wants);
+                updates.commit(summaries.input, summaries.output, restored.facts, null);
+                updates.commit(summaries.inputs, summaries.outputs, restored.wants, null);
             }
 
             return result;

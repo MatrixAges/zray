@@ -10,9 +10,17 @@
 
     <If on={$in.state.phase == Workflow.Phase.ApplicationRequire}>
         <Call
+            fn="../describe_target"
+            in={[
+                $in.request.graph,
+                $in.state.target
+            ]}
+        />
+
+        <Call
             fn="../activate"
             in={{
-                ...$in.request.shape,
+                ...$ctx.describe_target,
                 route: $in.state.replay_route
             }}
         />
@@ -31,8 +39,6 @@
                     outcome: {
                         action: Objects.ObjectAction.InferField,
                         row: $in.state.replay_part,
-                        root: 0,
-                        final: false,
                         source: 0,
                         target: $in.state.target,
                         type_id: 0,
@@ -70,8 +76,6 @@
                 state: $in.state,
                 outcome: {
                     action: Objects.ObjectAction.RejectConstruction,
-                    root: 0,
-                    final: false,
                     source: 0,
                     target: 0,
                     type_id: 0,
@@ -197,8 +201,6 @@
             },
             outcome: {
                 action: Objects.ObjectAction.ApplyFieldAccess,
-                root: 0,
-                final: false,
                 source: 0,
                 target: 0,
                 type_id: 0,

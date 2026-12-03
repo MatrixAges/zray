@@ -1,36 +1,37 @@
 import integers from "std:integer"
 
 import representative from "../forest/borrowed_root"
+import settled from "../selection/settled"
 import query from "./query"
 import { Action } from "./query"
 
-import type { Scan } from "../selection/workflow"
-import type { Cache } from "./cache"
 import type { Output as Plan } from "./query"
+import type { View } from "./replay"
 
-export type Input = [Scan, Cache, u64, bool]
+export type Input = [View, u64, bool]
 
 export type Output = {
     row: u64,
     root: u32,
-    plan: Plan
+    plan: Plan,
+    key?: u32
 }
 
 export default function (in: Input): Output {
-    const [rows, cache, start, final] = in
+    const [view, start, final] = in
+
+    const rows = view.selections
+    const cache = view.readiness.cache
 
     const missing: u32 = 0
 
-    const rejected: Plan = {
-        action: Action.Reject,
-        position: 0,
-        shared: false
-    }
+    const key: u32? = null
 
     return loop({
         row: start,
         root: missing,
-        plan: rejected,
+        plan: Action.Reject,
+        key,
         found: false
     }, {
         while: state => !state.found && state.row < rows.sources.length,
@@ -39,30 +40,41 @@ export default function (in: Input): Output {
                 parents: rows.parents,
                 value: rows.sources[state.row]
             })
+            const index = integers.widen(root)
+            const key = rows.readiness_keys[index]
             const plan = query([
                 {
-                    root,
-                    kind: rows.kinds[integers.widen(root)],
+                    key,
+                    kind: rows.kinds[index],
                     revision: rows.revision,
-                    constructions: rows.constructions,
-                    selections: rows.sources.length,
+                    topology: rows.topology,
                     spread: false
                 },
                 cache
             ])
 
-            if (plan.action == Action.Reject && !final) {
+            const skip = plan == Action.Accept && settled({
+                view,
+                row: state.row,
+                root
+            })
+
+            const waiting = plan == Action.Reject && !final
+
+            if (skip || waiting) {
                 state.row += 1
             } else {
                 state.root = root
                 state.plan = plan
+                state.key = key
                 state.found = true
             }
         },
         return: state => ({
             row: state.row,
             root: state.root,
-            plan: state.plan
+            plan: state.plan,
+            key: state.key
         })
     })
 }

@@ -1,62 +1,92 @@
 import integers from "std:integer"
-import memory from "memory"
 
 import cell from "./cell"
+import grow from "./pending/grow"
 import load from "./pending/load"
+import lookup from "./pending/lookup"
 
 import type { AtomicRows } from "memory"
-import type { Cell } from "./model"
+import type { Cell, Pending as Output } from "./model"
 
 export type Input = {
     rows: AtomicRows,
-    updates: Cell[],
+    pending?: Output,
     row: u32,
     levels: u8[],
     output: bool
 }
 
-export type Output = Cell[]
-
 export default function (in: Input): Output {
-    const row = integers.widen(in.row)
+    const { rows, levels, output } = in
 
-    const { rows, levels, output, updates } = in
+    const tracked = in.pending != null
+
+    const pending: Output = in.pending ?? {
+        updates: [],
+        buckets: []
+    }
+
+    if (levels.length == 0) {
+        return pending
+    }
+
+    const row = integers.widen(in.row)
+    const empty: Cell[] = []
 
     return loop({
         index: 0,
-        updates
+        pending
     }, {
         while: state => state.index < levels.length,
         next: state => {
             const slot = state.index
-            const before = match {
-                updates.length == 0 => memory.loadAtomicCell(rows, row, slot),
-                _ => load({
-                    updates,
+            const previous = match {
+                tracked => lookup({
+                    pending: state.pending,
                     rows,
                     row,
                     slot,
                     output
+                }),
+                _ => ({
+                    before: load({
+                        updates: empty,
+                        rows,
+                        row,
+                        slot,
+                        output
+                    }),
+                    bucket: 0
                 })
             }
-
             const next = cell({
-                before,
-                level: levels[state.index],
+                before: previous.before,
+                level: levels[slot],
                 joining: false
             })
 
             if (next != null) {
-                state.updates = state.updates.push({
+                state.pending.updates = state.pending.updates.push({
                     row,
                     slot,
                     output,
                     value: next
                 })[0]
+
+                if (tracked) {
+                    const grown = grow(state.pending)
+
+                    if (grown != null) {
+                        state.pending.buckets = grown
+                    } else if (state.pending.buckets.length != 0) {
+                        state.pending.buckets[previous.bucket] =
+                            integers.narrow(state.pending.updates.length)
+                    }
+                }
             }
 
             state.index += 1
         },
-        return: state => state.updates
+        return: state => state.pending
     })
 }

@@ -1,0 +1,19 @@
+import { Action } from "./model"
+
+import type { ObjectOutcome } from "../object_closure/action"
+import type { Cursor, StepOutcome as Output } from "./model"
+
+export type Input = [Cursor, ObjectOutcome?]
+
+export default function (in: Input): Output {
+    const [cursor, objects] = in
+
+    const running = objects == null
+
+    return {
+        running,
+        action: running ? Action.Step : Action.Objects,
+        cursor,
+        objects
+    }
+}

@@ -7,10 +7,12 @@ const FunctionImport = @import("../../../modules/function_import.zig");
 
 pub const Context = struct {
     allocator: std.mem.Allocator,
+    scratch_allocator: ?std.mem.Allocator = null,
     reporter: *zx.Reporter,
     mode: enum { standalone, resolved, project },
     body_scratch: ?*zx.Arena = null,
     base_types: zx.ir.TypeTable,
+    base_index: ?@import("../../types/index_refresh.zig").Layout = null,
     base_origins: NominalOrigins.Table,
     native_modules: zx.ir.NativeModuleTable = .{},
     types: *zx.ir.TypeStorage,
@@ -55,7 +57,7 @@ pub const Analysis = struct {
 };
 
 pub fn analyze(analyzer: *Context, source: []const u8, syntax: anytype, file_name: []const u8, finish: ?Entry) zx.Error!Analysis {
-    var arena = zx.Arena.init(analyzer.allocator);
+    var arena = zx.Arena.init(analyzer.scratch_allocator orelse analyzer.allocator);
 
     defer arena.deinit();
 
@@ -75,6 +77,7 @@ pub fn analyze(analyzer: *Context, source: []const u8, syntax: anytype, file_nam
     const context: AnalysisContext = .{
         .mode = @fromBackingInt(@backingInt(analyzer.mode)),
         .type_base = &ir.TypeTable.borrow(std.meta.Child(@FieldType(AnalysisContext, "type_base")), analyzer.base_types),
+        .base_index = borrow.view(@FieldType(AnalysisContext, "base_index"), @as(?*const @import("../../types/index_refresh.zig").Layout, if (analyzer.base_index) |*index| index else null)),
         .alias_rows = borrow.pointer(@FieldType(AnalysisContext, "alias_rows"), &aliases),
         .constant_rows = &constants.view(std.meta.Child(@FieldType(AnalysisContext, "constant_rows"))),
         .nominal_base = &NominalOrigins.Table.borrow(std.meta.Child(@FieldType(AnalysisContext, "nominal_base")), analyzer.base_origins),

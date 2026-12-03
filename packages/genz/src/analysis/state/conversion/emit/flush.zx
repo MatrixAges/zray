@@ -1,0 +1,83 @@
+import { AstPayloadOwnership, readAstProjectionRows } from "ast_rows"
+
+import emptyExpressions from "../../../../ast/expressions/empty"
+import emptyForms from "../../../../ast/expressions/forms/empty"
+import emptyFields from "../../../../ast/fields/empty"
+import readAstOrigin from "../../../../ast/rows/origin"
+import publishAstRows from "../../../../ast/rows/publish"
+import { ast_batch_size } from "../const"
+
+import type { Traversal } from "./model"
+
+export type Input = Traversal
+
+export type Output = Traversal
+
+export default function (in: Input): Output {
+    const { source, state } = in
+    const { writer } = source
+
+    const context = state.context
+
+    const publishing = in.flush_rows == true && context.valid
+
+    if (!publishing || writer == null) {
+        return in
+    }
+
+    const few_expressions = context.expressions.tags.length < ast_batch_size
+    const few_fields = state.fields.name.length < ast_batch_size
+
+    if (few_expressions && few_fields) {
+        return in
+    }
+
+    const published = publishAstRows([
+        writer,
+        {
+            expression: {
+                source: context.expressions,
+                forms: context.forms,
+                ownership: AstPayloadOwnership.Owned
+            },
+            field: {
+                source: state.fields,
+                borrow_text: false
+            }
+        }
+    ])
+
+    const origin = readAstOrigin(writer)
+
+    const bases = origin.pick([
+        "expression_base",
+        "field_base"
+    ])
+
+    // Publication can move the writer's columns. Refresh the borrowed operand rows.
+    const operands = readAstProjectionRows(writer)
+
+    return {
+        ...in,
+        source: {
+            ...source,
+            ...bases,
+            operands
+        },
+        state: {
+            ...state,
+            context: {
+                ...context,
+                source: {
+                    ...context.source,
+                    ...bases
+                },
+                expressions: emptyExpressions({}),
+                forms: emptyForms({}),
+                undefined_count: 0,
+                null_count: 0
+            },
+            fields: emptyFields({})
+        }
+    }
+}

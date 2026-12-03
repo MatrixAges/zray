@@ -1,6 +1,8 @@
 import { scalar_void } from "core/type_table/const"
 
-import type { Request, RowPublish, Port as Output } from "./model"
+import readShortcut from "../../workflow/derive/columns"
+
+import type { Request, RowPublish, StepOutcome as Output } from "./model"
 
 export type Input = [Request, RowPublish]
 
@@ -8,11 +10,18 @@ export default function (in: Input): Output {
     const [request, row] = in
 
     const already_fixed = request.fixed[row.row]
+    const next = row.row + 1
 
     return {
-        fixed: already_fixed || row.shortcut || row.body.used,
-        binding_end: row.body.binding_end,
-        task_end: row.body.task_end,
-        default_type: !row.shortcut && !row.body.returned ? scalar_void : null
+        shortcut: next < request.modules && readShortcut([
+            request.shortcuts,
+            next
+        ]),
+        port: {
+            fixed: already_fixed || row.shortcut || row.body.used,
+            binding_end: row.body.binding_end,
+            task_end: row.body.task_end,
+            default_type: !row.shortcut && !row.body.returned ? scalar_void : null
+        }
     }
 }

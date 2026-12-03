@@ -239,9 +239,12 @@ const HistoryReplay = struct {
                 },
             };
 
-            var scratch = std.heap.ArenaAllocator.init(state.scratch.child_allocator);
+            var arena = std.heap.ArenaAllocator.init(state.scratch.child_allocator);
 
-            defer scratch.deinit();
+            defer arena.deinit();
+
+            var buffer: [2048]u8 = undefined;
+            var scratch = std.heap.BufferFirstAllocator.init(&buffer, arena.allocator());
 
             const result = rule.executeIn(scratch.allocator(), &input) catch |err| switch (@as(anyerror, err)) {
                 error.OutOfMemory, error.Overflow => return error.OutOfMemory,

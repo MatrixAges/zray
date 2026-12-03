@@ -1,0 +1,17 @@
+<Module>
+    <Type from="model" as="Construction" />
+
+    <Args in={Construction.Batch} out={Construction.Batch} />
+
+    <Call module="advance" in={$in.step} />
+
+    <Call
+        fn="collect"
+        in={[
+            $in.expectations,
+            $ctx.advance
+        ]}
+    />
+
+    <Return value={$ctx.collect} />
+</Module>

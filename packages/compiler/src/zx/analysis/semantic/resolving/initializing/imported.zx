@@ -4,7 +4,8 @@ import builtin from "../builtin"
 import fail from "../fail"
 import count from "../source/count"
 import declaration from "../source/declaration"
-import find from "../source/find"
+import indexed from "../source/indexed_find"
+import declarations from "../source/name_index"
 
 import type { Aliases, State } from "../model"
 
@@ -54,11 +55,13 @@ export default function (in: Input): Output {
         })
     }
 
-    const found = find({
-        source: in.state.context.source,
+    const index = in.state.declaration_index ?? declarations(in.state.context.source)
+
+    const found = indexed([
+        index,
         name,
-        limit: count(in.state.context.source)
-    })
+        count(in.state.context.source)
+    ])
 
     if (found.found) {
         const selected = declaration({

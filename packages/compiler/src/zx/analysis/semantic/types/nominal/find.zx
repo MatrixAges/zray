@@ -1,10 +1,13 @@
-import row from "core/type_table/row"
+import integers from "std:integer"
 
 import equal from "../equal"
+import link from "../index/link"
+import hash from "./hash"
 import { Status } from "./model"
 
 import type { Tables } from "core/type_table/model"
 import type { Origin, Origins } from "core/type_table/nominal"
+import type { TypeHashIndex } from "../index/model"
 import type { Candidate } from "../model"
 import type { Search } from "./model"
 
@@ -12,61 +15,82 @@ export type Input = {
     tables: Tables,
     origins: Origins,
     origin: Origin,
-    candidate: Candidate
+    candidate: Candidate,
+    index?: TypeHashIndex,
+    hash?: u64
 }
 
 export type Output = Search
 
 export default function (in: Input): Output {
-    const count = in.origins.base.ids.length + in.origins.delta.ids.length
+    const { index, origins, tables, origin, candidate } = in
+
+    const base_count = origins.base.ids.length
+    const count = base_count + origins.delta.ids.length
+
+    const key = in.hash ?? hash([
+        origin,
+        candidate.label
+    ])
+
+    const first = match {
+        count == 0 => 0,
+        index == null => 1,
+        _ => integers.widen(link([
+            index,
+            key
+        ]).head)
+    }
+
     const initial_id: u32 = 0
 
-    const state = loop({
-        tables: in.tables,
-        origins: in.origins,
-        origin: in.origin,
-        candidate: in.candidate,
-        count,
-        index: 0,
+    return loop({
+        entry: first,
         status: Status.Missing,
         id: initial_id
     }, {
-        while: current =>
-            current.status == Status.Missing && current.index < current.count,
-        next: current => {
-            const base_count = current.origins.base.ids.length
-            const delta = current.index >= base_count
-            const bindings = delta ? current.origins.delta : current.origins.base
-            const position = delta ? current.index - base_count : current.index
+        while: state => state.entry != 0,
+        next: state => {
+            const row = state.entry - 1
+            const delta = row >= base_count
+            const bindings = delta ? origins.delta : origins.base
+            const position = delta ? row - base_count : row
             const id = bindings.ids[position]
-            const same_origin = bindings.kinds[position] == current.origin.kind &&
-                bindings.owners[position] == current.origin.owner &&
-                bindings.members[position] == current.origin.member
-            const matches = same_origin && row({
-                tables: current.tables,
-                id
-            }).label == current.candidate.label
-            const status = match {
-                !matches => Status.Missing,
-                equal({
-                    tables: current.tables,
-                    id,
-                    candidate: current.candidate
-                }) => Status.Found,
-                _ => Status.Conflict
+            const type_id = integers.widen(id)
+            const base_types = tables.base.kinds.length
+            const matched_hash = index == null || index.hashes[row] == key
+            const same_kind = matched_hash && bindings.kinds[position] == origin.kind
+            const same_origin =
+                same_kind && bindings.owners[position] == origin.owner &&
+                bindings.members[position] == origin.member
+
+            if (same_origin) {
+                const label = match {
+                    type_id < base_types => tables.base.labels[type_id],
+                    _ => tables.delta.labels[type_id - base_types]
+                }
+
+                if (label == candidate.label) {
+                    const same = equal({
+                        tables,
+                        id,
+                        candidate
+                    })
+
+                    state.id = id
+                    state.status = same ? Status.Found : Status.Conflict
+                }
             }
 
-            current = {
-                ...current,
-                index: current.index + 1,
-                status,
-                id: matches ? id : current.id
+            state.entry = match {
+                index != null => integers.widen(index.next_in_bucket[row]),
+                state.status != Status.Missing || state.entry == count => 0,
+                _ => state.entry + 1
             }
+        },
+        return: state => {
+            status: state.status,
+            id: state.id
         }
     })
-
-    return {
-        status: state.status,
-        id: state.id
-    }
 }

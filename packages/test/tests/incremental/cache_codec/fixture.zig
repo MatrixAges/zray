@@ -1,9 +1,11 @@
 const std = @import("std");
+const builtin = @import("builtin");
 pub const compiler = @import("compiler");
 pub const codec = compiler.project.SemanticCache.codec;
 pub const identity = @as([32]u8, @splat(17));
 pub const context = @as([32]u8, @splat(29));
 pub const source = @import("record_fixture");
+pub const header_size: usize = 96;
 
 pub fn bytes(allocator: std.mem.Allocator) ![]u8 {
     var analysis = try source.analyze(std.testing.allocator);
@@ -17,12 +19,14 @@ pub fn bytes(allocator: std.mem.Allocator) ![]u8 {
     return codec.encode(allocator, artifact.value, context, identity);
 }
 
-pub fn envelope(payload: []const u8) ![]u8 {
-    var digest: [32]u8 = undefined;
+pub fn resign(bytes_value: []u8) void {
+    const checksum = std.hash.Wyhash.hash(0, bytes_value[header_size..]);
 
-    std.crypto.hash.sha2.Sha256.hash(payload, &digest, .{});
+    std.mem.writeInt(u64, bytes_value[header_size - 8 .. header_size], checksum, builtin.cpu.arch.endian());
+}
 
-    return std.fmt.allocPrint(std.testing.allocator, codec.marker ++ "{s}\n{s}\n{s}", .{ std.fmt.bytesToHex(identity, .lower), std.fmt.bytesToHex(digest, .lower), payload });
+pub fn writeU32(bytes_value: []u8, offset: usize, value: u32) void {
+    std.mem.writeInt(u32, bytes_value[offset..][0..4], value, builtin.cpu.arch.endian());
 }
 
 pub fn reject(bytes_value: []const u8) !void {

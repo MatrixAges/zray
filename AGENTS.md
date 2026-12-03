@@ -29,6 +29,8 @@
 修改对应范围前先阅读以下文档（内部源码与构建规范不得写入面向应用开发者的 `packages/skills/`）：
 
 - [用户目标](docs/user_request.jsonl)：核对需求原话与后续修正（历史授权不自动扩展到新任务）。
+- [Carbon 诊断任务清单](docs/todos_diagnosis.md)：Carbon 全仓诊断的多级 Todo 执行清单、前置依赖、并行组与动态修订记录（**照清单推进；发现任务或诊断不合理时，必须先改清单注明理由与新方案再实施，完成后即时勾选 `[x]`**）。
+- [终局自举任务清单](docs/todos_self_hosted.md)：后续全仓 Zig → RX/ZX 自举迁移的多级 Todo 执行清单、盘点基线、前置依赖、并行组与终局边界（**照清单推进；发现不合理时先改清单再实施，完成后即时勾选 `[x]`**）。
 - [自举完成标准](rules/自举完成标准.md)：终局依赖闭包检查与三阶段自编译验收标准。
 - [自举执行计划总览](docs/自举执行计划/README.md)：各包自举诊断、硬门禁、阶段路线与进度总表（阶段收口随批更新）。
 - [工程执行与自举迁移方法](WAY.md)：大步迁移选批、验证分层与交付流程。
@@ -43,7 +45,7 @@
     - `CODEX_SPEED_TIER=ultrafast`（`ultrafast` / `fast` / `default`；常规 `gpt-6.2-sol` 执行速度档位，`--research` 的 `gpt-6.2-astra` 保持 `default`；脚本自动读取本声明）
     - `CODEX_CONCURRENT=6`（最大并发执行槽位数，脚本自动读取本声明）
     - **Swarm 编排（仅 `CODEX_DELEGATION` 为 `off` 时生效）**：当 `CODEX_DELEGATION` 设为 `off` 时，开启 Antigravity 原生 `swarm`（3 个子执行者，使用 `hydrogen high`），须先阅读 [Swarm 编排指南](skills/swarm-orchestrator/SKILL.md) 并按其调用内置 `swarm` 工具；该模式与 `skills/codex-executor/` 下的 Codex 执行器脚本完全无关，具体如何调度由 Orchestrator 自主决定。
-- **迁移方法与步长**：按 [WAY.md](WAY.md) 以完整子系统或端到端调用链为单位推进，**移除 3,000 行上限，要求每波变更尽可能多、步子尽可能大**，优先锁定可整文件物理删除（`git rm`）的目标 `.zig` 文件或完整子目录（禁止 60 文件各削 20 行碎片化剥洋葱，同时保留主攻轨道拆解 `analyzer`/`parser`/`uniqueness` 等千行核心大文件），整批贯通后集中验收、提交并推送（**提交的 `.md` 文档变更不参与任何变更行数统计**）。局部受阻先推进其余路径；无新代码或新证据时停止重复试错。
+- **迁移方法与步长**：按 [WAY.md](WAY.md) 以完整子系统或端到端调用链为单位推进，**移除 3,000 行上限，要求每波变更尽可能多、步子尽可能大**，优先锁定可整文件物理删除（`git rm`）的目标 `.zig` 文件或完整子目录（禁止 60 文件各削 20 行碎片化剥洋葱，同时保留主攻轨道拆解 `analyzer`/`parser`/`uniqueness` 等千行核心大文件），整批贯通后集中验收、提交并推送（**提交的 `.md` 文档变更不参与任何变更行数统计**）。但对于跨多子系统的专项整改（如 `carbon_diagnosis.md` Stage 1–4），单波控制在 **2–4 条正交、可独立归因轨道**，严禁把 6–8 条全栈轨道一次性塞进同一未提交工作树，并严格遵循“**先实现并提交，再单开性能调优波**”（禁止在同一波内将全阶段架构重构与无上限微基准追逐混作一团）。Carbon 整改期严格对照 [todos_diagnosis.md](docs/todos_diagnosis.md)、后续自举迁移对照 [todos_self_hosted.md](docs/todos_self_hosted.md) 中的前置条件与并行组选取任务；**如发现清单中某项任务不合理、过时或边界有误，必须先修订对应 Todo 文档再实施，并在验收通过后即时勾选 `[x]`**。局部受阻先推进其余路径；无新代码或新证据时停止重复试错。
 - **工作量证明与正向自举硬门禁（不达标不放行）**：
     1. **架构防退化 + 实质工作量与方向评估**（见 [DeepThink 优化蓝图](docs/deepthink_optimization.md) Phase 1 / A5）：废除 `EFF_RX_ZX >= +1,500` 强制下限（改以紧凑纯值吸收与实质交付评估为准），每波收口与提交前必须运行 `python3 skills/codex-executor/scripts/audit_wave.py --base HEAD --wave-gate --check-serve`（禁止粘贴内联 `python3 -c` 审计代码），必须返回 **`AUDIT=PASS POW=PASS`** 才允许放行：
         - **4 条架构防退化硬阻断**：（a）非测试 `.zig` 自定义宿主 `pub fn commit(` 净变 **`≤ 0`**；（b）`packages/{compiler,genz}/` 下 `.store.rx` 文件总数净变 **`≤ 0`**；（c）非测试 `.zig` 操作码 `switch (x.operation/step/kind/action)` 净变 **`≤ 0`**；（d）`packages/compiler/build/entries.zig` 入口数（`.path =`）净变 **`≤ 0`**；
@@ -53,17 +55,18 @@
         - 阶段文档须同步登记 `总 Zig 净删行`、`单文件最大 Zig 净增` 与 `seed Zig 净变`。
     2. **正向迁移与禁 Zig→Zig 拼文件**：自举只能把手写 Zig 的算法、编排与状态端到端迁入 RX/ZX/`<Store>` 并直接消除对应 Zig 代码；**严禁把 A.zig 代码合并/内联/搬运到 B.zig 或 `*_seed.zig` 来刷“删除 `.zig` 文件数”，严禁删除已有 RX/ZX 编排或退回手写 Zig 来压低 `.d.zx`/`entries.zig`/`@ptrCast` 计数，也严禁在 Zig 侧新造“外层 Zig + Store 操作码解释循环”的双向胶水膨胀**。消除“乒乓跳板”的唯一合法方向是让 RX `<Loop>`/`<Store>` + ZX 端到端闭环吞下整段逻辑与状态。
     3. **多维联合判据**：同步核查（1）正式调用链中 RX/ZX 承担的职责是否净扩大、（2）手写 Zig 业务行数与状态是否真实减少而非在文件间搬运、（3）`.d.zx` / 入口数 / `@ptrCast` 下降是否源自 RX/ZX 吸收、（4）行为回归、三阶段自编译与性能表现、（5）四类越界写法满足“零新增且存量净收敛”且受保护目录零改动。
-- **一波一会话自动接力 + MD 交接文档驱动**：无论 `CODEX_DELEGATION` 为 `on` 还是 `off`，每个自举 `/goal` 会话均**固定负责 1 波**（目标单波 ~45–60 分钟，并达到同等工作量证明硬门禁）；完成该波全量验收、覆写更新固定交接文档 [HANDOFF.md](docs/自举执行计划/HANDOFF.md)（单文件覆写不堆叠，记录最新基线与下一波执行计划）、全量提交并推送后（确认工作区干净、无未推送提交、无活跃子进程与 `--serve` 残留），立即运行 `python3 skills/codex-executor/scripts/relay_goal_session.py` 自动新开干净的 `/goal` 会话（首条提示词仅极简指向 `AGENTS.md` 与 `HANDOFF.md`）；核验 `RELAY_STATUS=ok` 与 `NEW_CONVERSATION_ID` 后**本会话立即停止**（严禁继续开第 2 波或设新定时器）。上下文 >200K 时切勿切换高成本模型（如 Opus）做常规调度。
+- **一波一会话自动接力 + MD 交接文档驱动**：无论 `CODEX_DELEGATION` 为 `on` 还是 `off`，每个自举 `/goal` 会话均**固定负责 1 波**（目标单波 ~45–60 分钟，并达到同等工作量证明硬门禁）；**单波硬时间盒与压缩熔断**：单波硬上限为 **90 分钟** 或 **2 次上下文压缩**，一旦触及任一上限且核心功能与正确性已通过，**严禁继续追加新优化轨道或临时抬高验收门柱**——立即清理调试探针、完成收口与提交推送、将未完剩余项登记入 `HANDOFF.md`，并立即接力。完成该波全量验收、覆写更新固定交接文档 [HANDOFF.md](docs/自举执行计划/HANDOFF.md)（单文件覆写不堆叠，记录最新基线与下一波执行计划）、全量提交并推送后（确认工作区干净、无未推送提交、无活跃子进程与 `--serve` 残留），立即运行 `python3 skills/codex-executor/scripts/relay_goal_session.py` 自动新开干净的 `/goal` 会话（首条提示词仅极简指向 `AGENTS.md` 与 `HANDOFF.md`）；核验 `RELAY_STATUS=ok` 与 `NEW_CONVERSATION_ID` 后**本会话立即停止**（严禁继续开第 2 波或设新定时器）。上下文 >200K 时切勿切换高成本模型（如 Opus）做常规调度。
+- **Orchestrator 源码修改与重编熔断（`CODEX_DELEGATION=on` 时生效）**：收口集成期主控仅允许极少量局部胶水修正（**直接 `edit_file`/`write_file` 修改源码累计 `≤ 8` 次、增量 `bootstrap-stage` 重试 `≤ 3` 次**）；若根因排查超过 **15 分钟**、需跨多文件返工或 2 次重编仍未收敛，主控必须立即停止单兵改源码，拆出清晰边界回派 `gpt-6.2-sol`（`ultrafast`）Codex worker 执行（顽固根因可先派 1 个 `gpt-6.2-astra --research` 定位后再派 `sol` 落地）。
 - **语义与能力对齐**：迁移前核对原算法、数据结构、所有权、求值顺序与分配成本；常量通过静态导出直接引用，禁止加函数包装。遇到通用语言/标准库/生成器能力缺失时，先补齐并独立验收，再迁移消费代码，不得用专用 Zig 桥、额外复制或改写算法凑合迁移。生成质量缺陷修生成器，语义错误修逻辑。遵循“先实现、再优化”，不得因性能退化撤回自举实现。
 - **进度汇报与排查**：按“已完成 / 进行中 / 未完成”及可运行结果和提交记录汇报；**仅当用户明确要求时统计代码行数**。缺少优化方向时先检索近期编译器/LLVM/PL 论文提炼假设并小范围实测；长时间未解难题可创建一个 `gpt-6.2-astra` 子智能体（`high` 推理强度）协助定位根因。
 - **启动前状态判定与防卡死硬门禁**：
     1. **启动前核态**：每次启动构建或测试前，先检查 `manage_task(list)` 与残留 `zxc-bootstrap --serve`/孤儿进程，清干净后再启动；同一任务未退出不得重复派发或盲杀。
     2. **强制非驻留**：所有 `zig build`、`zxc` 与 `zxc-bootstrap` 命令必须显式设置 `export ZXC_RESIDENT_GENERATOR=0`，防止无超时 `--serve` 守护进程泄漏。
-    3. **新产物短探活再跑长链**：刚编出的新 `stage1` 先跑短限时单 manifest 冒烟探活（判定无死循环），再串接 `stage2`/`stage3`（三阶段构建 `NotificationTimeoutSeconds ≤ 300`）；禁止无超时保护运行 `sample` 等系统诊断命令。
+    3. **新产物短探活再跑长链**：刚编出的新 `stage1` 先跑短限时单 manifest 冒烟探活（判定无死循环），再串接 `stage2`/`stage3`（三阶段构建 `NotificationTimeoutSeconds ≤ 300`）；严禁无硬超时保护运行 `lldb`、`sample`、`dtrace`、`xctrace` 等调试与采样命令（shell 硬超时 `≤ 30s` 且 `NotificationTimeoutSeconds ≤ 60`），禁止对 `-fstrip` 二进制运行 `sample` 或在 macOS 上无保护运行 `lldb --batch`（SIP/符号解析可干挂 30 分钟以上），定位问题优先使用最小日志探针或隔离 `zig test`。
     4. **后台长命令超时保护**：无本机看门狗托管的原始后台长命令必须设置超时提醒（`NotificationTimeoutSeconds ≤ 900`），提醒触发后核查活性并按需终止或补设一次性 `schedule` 复查；严禁无保护无限等待，且禁止直接执行含 `--listen=-` 的 `.zig-cache/args/*` 响应文件。
-- **性能验收**：文档、格式、命名及等价写法调整不做性能测试；实际开销变化只测受影响路径，并注明工具自身生成阶段与运行后端（不能将 seed 工具产物与自编译工具直接混比）。同时记录单阶段变化（墙钟与 CPU 波动容差各 1s）及相对固定可比基线的累计变化（累计退化 >3s 必须定位；固定基线不可重置）。冷构建墙钟未增或下降时允许 CPU 小幅增加；内存独立评估。
+- **性能验收**：文档、格式、命名及等价写法调整不做性能测试；实际开销变化只测受影响路径，并注明工具自身生成阶段与运行后端（不能将 seed 工具产物与自编译工具直接混比）。常规功能/整改波仅把守正确性与明显退化红线（严禁在非性能波内追逐 `< 1s` 差距或跨优化挡位如 `ReleaseFast` vs `ReleaseSmall` 的微调）。同时记录单阶段变化（墙钟与 CPU 波动容差各 1s）及相对固定可比基线的累计变化（累计退化 >3s 必须定位；固定基线不可重置）。冷构建墙钟未增或下降时允许 CPU 小幅增加；内存独立评估。
 - **分层验收提速（尽可能快迭代：常规波快验 + 每 5 波里程碑全验）**：
-    - **Tier 1 常规快迭代波（默认，目标验收 3–5 分钟）**：worker 退出前自跑 `zxc fmt --write` / `zxc lint` / `zig ast-check` 消除收口返工；收口必过 `audit_wave.py --base HEAD --wave-gate --check-serve`（`AUDIT=PASS POW=PASS`）与 `git diff --check`；仅改动触及 `compiler`/`genz`/`core`/`lint` 时复用缓存增量编译 `stage1`（+ 30s 单 manifest 冒烟；必要时编 `stage2` 钉选新 `stage0`，跳过 `stage3`、8 清单 × 3 阶段对照、3 轮冷基准与 `stage0=""` 种子构建；纯 `cli`/`pkgs` 改动直接跳过 bootstrap 构建）；测试按改动包精准跑（均带 `-Dgenerated-partitions=4` 复用缓存：`compiler` `zig build test` / `cli` `zig build test` / `pkgs` `zig build`），跳过根 `zig build`、`cli ReleaseSmall`、0 分区 `test-verification` 与 3 个 Store 套件（除非改动触及 `<Store>` 运行时、公开 ABI 或 CLI 外部命令行为）。
+    - **Tier 1 常规快迭代波（默认，目标验收 3–5 分钟）**：worker 退出前自跑 `zxc fmt --write` / `zxc lint` / `zig ast-check` 消除收口返工；收口必过 `audit_wave.py --base HEAD --wave-gate --check-serve`（`AUDIT=PASS POW=PASS`）与 `git diff --check`；仅改动触及 `compiler`/`genz`/`core`/`lint` 时复用缓存增量编译 `stage1`（+ 30s 单 manifest 冒烟；必要时编 `stage2` 钉选新 `stage0`，跳过 `stage3`、8 清单 × 3 阶段对照、3 轮冷基准与 `stage0=""` 种子构建；纯 `cli`/`pkgs` 改动直接跳过 bootstrap 构建）；测试按改动包精准跑（均带 `-Dgenerated-partitions=4` 复用缓存：`compiler` `zig build test` / `cli` `zig build test` / `pkgs` `zig build`），严禁在 Tier 1 常规波内串行重跑全量 `packages/test` 矩阵（全量矩阵仅在 Tier 2 里程碑波执行），并跳过根 `zig build`、`cli ReleaseSmall`、0 分区 `test-verification` 与 3 个 Store 套件（除非改动触及 `<Store>` 运行时、公开 ABI 或 CLI 外部命令行为）。
     - **Tier 2 里程碑全验波（每 5 波一次，如 Wave 137 → 142 → 147，或涉及性能/分配器/Store 底座大改时触发）**：执行清缓存 3 阶段自编译（`stage1 == stage2 == stage3`）、8 清单 + `standard_abi` 逐字节对照、3 轮交错冷 `main` 基准及全部 10 项串行回归套件，并刷新固定 `stage2` 引导器。
 - **构建产物与清理**：固定并复用实验与验收目录，不按次累积副本；阶段收口、磁盘不足或连续工作约 6 小时按[清理 Skill](skills/build-artifact-cleanup/SKILL.md)清理。使用中的引导器和固定基线逐行登记于 `.zig-cache/.cleanup-keep`，用完即删。
 

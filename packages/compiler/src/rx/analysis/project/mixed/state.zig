@@ -13,6 +13,7 @@ pub const Error = std.mem.Allocator.Error || error{InvalidSourceGraph};
 
 allocator: std.mem.Allocator,
 scratch: std.heap.ArenaAllocator,
+import_scratch: std.heap.ArenaAllocator,
 options: frontend.project.Options,
 graph: SourceGraph,
 signatures: frontend.project.signature_project.Data,
@@ -30,6 +31,7 @@ pub fn init(allocator: std.mem.Allocator, backing: std.mem.Allocator, graph: Sou
     var self = Self{
         .allocator = allocator,
         .scratch = std.heap.ArenaAllocator.init(backing),
+        .import_scratch = .init(backing),
         .options = options,
         .graph = graph,
         .signatures = signatures,

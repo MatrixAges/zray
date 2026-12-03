@@ -1,11 +1,15 @@
-import type { LoopState as Output, StepInput as Input } from "./model"
+import type { Batch as Output, StepInput as Input } from "./model"
 
 export default function (in: Input): Output {
     return {
-        request: in.request,
-        reply: in.reply,
-        done: false,
-        running: true,
-        state: in.state
+        step: {
+            ...in,
+            done: false,
+            running: true
+        },
+        expectations: {
+            sources: [],
+            targets: []
+        }
     }
 }

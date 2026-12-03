@@ -6,21 +6,18 @@
     <Call fn="normalize" in={$in.omit(["kinds"])} />
 
     <Call
-        module="build"
-        in={{
-            ...$ctx.normalize.pick([
-                "keys",
-                "sizes",
-                "sources"
-            ]),
-            kinds: $in.kinds
-        }}
+        fn="reverse"
+        in={$ctx.normalize.pick([
+            "keys",
+            "sizes",
+            "sources"
+        ])}
     />
 
     <Return
         value={{
             ...$ctx.normalize.omit(["sources"]),
-            ...$ctx.build
+            ...$ctx.reverse
         }}
     />
 </Module>

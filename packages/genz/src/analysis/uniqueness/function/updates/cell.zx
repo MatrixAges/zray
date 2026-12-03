@@ -1,9 +1,13 @@
-import join from "../../level/join"
-import decode from "../levels/decode"
-import encode from "../levels/encode"
-import knowledge from "../levels/knowledge"
-import meet from "../levels/meet"
-import value from "../levels/value"
+import integers from "std:integer"
+
+import {
+    code_all,
+    code_deferred,
+    code_headered,
+    code_headered_deferred,
+    code_unique,
+    packed_mask
+} from "../levels/const"
 
 export type Input = {
     before: u8,
@@ -14,19 +18,27 @@ export type Input = {
 export type Output = u8?
 
 export default function (in: Input): Output {
-    const before = decode(in.before)
-    const incoming = decode(in.level)
+    const before = integers.andBits(integers.widenByte(in.before), packed_mask)
+    const incoming = integers.andBits(integers.widenByte(in.level), packed_mask)
+    const either = integers.orBits(before, incoming)
 
-    const next = match {
-        in.joining => knowledge(join({
-            left: value(before),
-            right: value(incoming)
-        })),
-        _ => meet({
-            left: before,
-            right: incoming
-        })
+    if (in.joining) {
+        const headered = integers.andBits(either, code_headered) != 0
+        const mask = headered ? code_all : packed_mask
+
+        const next = integers.andBits(either, mask)
+
+        return next == before ? null : integers.narrowByte(next)
     }
 
-    return next == before ? null : encode(next)
+    const both = integers.andBits(before, incoming)
+    const retained = integers.andBits(both, code_unique)
+
+    const next = match {
+        integers.andBits(both, code_headered) != 0 => retained + code_headered,
+        integers.andBits(either, code_headered_deferred) != 0 => retained + code_deferred,
+        _ => retained
+    }
+
+    return next == before ? null : integers.narrowByte(next)
 }

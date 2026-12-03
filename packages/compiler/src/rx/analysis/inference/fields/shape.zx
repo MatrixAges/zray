@@ -5,11 +5,18 @@ import view from "./view"
 import type { Kind as NodeKind } from "../unification/model"
 import type { Mode as ObjectMode, TypeRows } from "./view"
 
+export type Storage = {
+    names: string[],
+    published: u64
+}
+
 export type Columns = {
     kinds: NodeKind[],
     arguments: u32[],
     members: u32[][],
-    types: TypeRows
+    types: TypeRows,
+    fields: Storage?[],
+    allowed: u16?[]
 }
 
 export type Input = {

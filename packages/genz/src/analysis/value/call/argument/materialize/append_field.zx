@@ -6,12 +6,15 @@ export type Input = [Output, StateConversion]
 export default function (in: Input): Output {
     const [cursor, value] = in
 
-    const parts = cursor.parts.concat(value.parts)[0]
+    const parts = match {
+        value.parts.length == 0 => cursor.parts.push(value.last)[0],
+        _ => cursor.parts.concat(value.parts.push(value.last)[0])[0]
+    }
 
     return {
         ...cursor,
         index: cursor.index + 1,
         values: cursor.values.push(value.root)[0],
-        parts: parts.push(value.last)[0]
+        parts
     }
 }

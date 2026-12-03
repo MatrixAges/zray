@@ -1,0 +1,37 @@
+import integers from "std:integer"
+import { Kind } from "core/type_table/model"
+
+import unary from "./unary"
+
+import type { Table } from "core/type_table/model"
+
+export type Input = {
+    types: Table,
+    row: u64,
+    form: Kind
+}
+
+export type Output = {
+    items: u32[],
+    first: u64,
+    end: u64
+}
+
+export default function (in: Input): Output {
+    if (unary(in.form)) {
+        return {
+            items: in.types.first,
+            first: in.row,
+            end: in.row + 1
+        }
+    }
+
+    const first = integers.widen(in.types.first[in.row])
+    const count = integers.widen(in.types.second[in.row])
+
+    return {
+        items: in.form == Kind.Tuple ? in.types.children : in.types.field_types,
+        first,
+        end: first + count
+    }
+}

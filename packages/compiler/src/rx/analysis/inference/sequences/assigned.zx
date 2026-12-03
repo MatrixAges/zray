@@ -1,0 +1,57 @@
+import integers from "std:integer"
+
+import contains from "../assignment/registration/contains"
+import known from "../known/lookup"
+import { SequenceRoute } from "./model"
+
+import type { SequenceRoute as Route, Target } from "./model"
+import type { Replay } from "./workflow"
+
+export type Input = {
+    request: Replay,
+    row: u64,
+    shape: Target,
+    route: Route
+}
+
+export type Output = bool
+
+export default function (in: Input): Output {
+    const { request, row, shape, route } = in
+
+    if (route != SequenceRoute.List && route != SequenceRoute.Tuple) {
+        return false
+    }
+
+    const values = request.elements[row]
+    const first = integers.widen(shape.argument)
+
+    return loop({
+        index: 0,
+        assigned: true
+    }, {
+        while: state => state.assigned && state.index < values.length,
+        next: state => {
+            const target = match {
+                route == SequenceRoute.List => shape.argument,
+                shape.declared => request.graph.type_children[first + state.index],
+                _ => request.graph.members[shape.root][state.index]
+            }
+            const node: u32? = match {
+                shape.declared => known({
+                    known: request.known,
+                    type_id: target
+                }),
+                _ => target
+            }
+
+            state.assigned = node != null && contains([
+                request.assignments,
+                values[state.index],
+                node
+            ])
+            state.index += 1
+        },
+        return: state => state.assigned
+    })
+}

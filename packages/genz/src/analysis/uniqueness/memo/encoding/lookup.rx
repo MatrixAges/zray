@@ -3,7 +3,25 @@
 
     <Args in={Encoding.Lookup} out={Encoding.Found} />
 
-    <Call module="key" in={$in.omit(["table"])} />
+    <If on={!$in.persistent}>
+        <Call
+            fn="cold/find"
+            in={$in.omit([
+                "identity",
+                "persistent"
+            ])}
+        />
+
+        <Return value={$ctx.find} />
+    </If>
+
+    <Call
+        module="key"
+        in={$in.omit([
+            "persistent",
+            "table"
+        ])}
+    />
 
     <Call
         fn="find"

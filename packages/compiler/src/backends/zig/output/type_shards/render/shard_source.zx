@@ -1,19 +1,15 @@
-export type Input = {
-    sources: string[],
-    cluster_members: u64[],
-    cluster_starts: u64[],
-    cluster_counts: u64[],
-    cluster: u64
-}
+import type { Batch } from "../model"
+
+export type Input = Batch.Pick("types", "buckets", "row")
 
 export type Output = string[]
 
 export default function (in: Input): Output {
-    const { sources, cluster_members, cluster_starts, cluster_counts, cluster } = in
+    const { members, ends } = in.buckets
 
-    const first = cluster_starts[cluster]
-    const end = first + cluster_counts[cluster]
-
+    const sources = in.types.sources
+    const first = in.row == 0 ? 0 : ends[in.row - 1]
+    const end = ends[in.row]
     const declarations: string[] = []
 
     return loop({
@@ -23,7 +19,7 @@ export default function (in: Input): Output {
         while: state => state.member < end,
         next: state => {
             state.declarations =
-                state.declarations.push(sources[cluster_members[state.member]])[0]
+                state.declarations.push(sources[members[state.member]])[0]
             state.member += 1
         },
         return: state => state.declarations

@@ -51,7 +51,7 @@ pub fn publish(project: *@import("project.zig").Project, frame: *const @import("
     const forwarded = frame.signature_members.items;
     const readable = @import("function_import.zig").Readable.borrowRows(native);
     const source: Source = .{ .named = &readable.view(std.meta.Child(@FieldType(Source, "named"))), .fallback = null };
-    var arena = std.heap.ArenaAllocator.init(project.arena.child_allocator);
+    var arena = std.heap.ArenaAllocator.init(project.scratch());
 
     defer arena.deinit();
 
@@ -107,7 +107,7 @@ pub const Project = struct {
     pub fn runGenerated(state: *@import("project.zig").Project, entries: Entries, registered: bool, modules: []Module) std.mem.Allocator.Error!?zx.Diagnostic {
         const rule = zx.facade.Operation(@import("generated_execution_frontend_facade"), "ProjectSignaturesBatch", "project_signatures_batch");
         const Walk = @import("project/load/host.zig").Walk;
-        var arena = std.heap.ArenaAllocator.init(state.arena.child_allocator);
+        var arena = std.heap.ArenaAllocator.init(state.scratch());
 
         defer arena.deinit();
 
@@ -207,7 +207,7 @@ pub const Generated = struct {
     const Declarations = std.meta.Child(@FieldType(Request, "declarations"));
 
     pub fn analyze(types: *Types, source: []const u8, syntax: anytype, constants: []const zx.ir.Constant) zx.Error!Result {
-        var arena = zx.Arena.init(types.allocator);
+        var arena = zx.Arena.init(types.scratch orelse types.allocator);
 
         defer arena.deinit();
 
@@ -216,6 +216,7 @@ pub const Generated = struct {
     fn run(types: *Types, arena: *zx.Arena, source: []const u8, syntax: @FieldType(Declarations, "syntax"), constants: []const zx.ir.Constant) zx.Error!Result {
         const allocator = arena.allocator();
         const type_base = zx.ir.TypeTable.borrow(std.meta.Child(@FieldType(Declarations, "type_base")), types.items.view());
+        const index = try types.refreshIndex();
         const nominal_base = Origins.Table.borrow(std.meta.Child(@FieldType(Declarations, "nominal_base")), if (types.shared) |shared| shared.origins.items.view() else .{});
         const origin: Origins.Origin = if (types.shared) |shared| shared.origin else .{ .source = "" };
 
@@ -240,6 +241,7 @@ pub const Generated = struct {
             .syntax = syntax,
             .native = null,
             .type_base = &type_base,
+            .base_index = borrow.view(@FieldType(Declarations, "base_index"), if (index) |*view| view else null),
             .aliases = &alias_view,
             .nominal_base = &nominal_base,
             .nominal_origin = &nominal_origin,

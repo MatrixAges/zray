@@ -1,0 +1,47 @@
+import integers from "std:integer"
+
+import type { TypeHashIndex } from "./model"
+
+export type Input = [u64[], u64]
+
+export type Output = TypeHashIndex
+
+export default function (in: Input): Output {
+    const [hashes, capacity] = in
+
+    const empty_buckets: u32[] = []
+    const empty_links: u32[] = []
+
+    const buckets = loop(empty_buckets, {
+        while: values => values.length < capacity,
+        next: values => { values = values.push(0)[0] }
+    })
+
+    const filled = loop({
+        buckets,
+        links: empty_links,
+        index: 0
+    }, {
+        while: state => state.index < hashes.length,
+        next: state => {
+            const hash = hashes[state.index]
+
+            if (hash == 0) {
+                state.links = state.links.push(0)[0]
+            } else {
+                const slot = integers.andBits(hash, capacity - 1)
+
+                state.links = state.links.push(state.buckets[slot])[0]
+                state.buckets[slot] = integers.narrow(state.index + 1)
+            }
+
+            state.index += 1
+        }
+    })
+
+    return {
+        buckets: filled.buckets,
+        next_in_bucket: filled.links,
+        hashes
+    }
+}

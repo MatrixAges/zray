@@ -1,10 +1,11 @@
 import {
     dependents_slot,
-    known_slot,
+    keys_slot,
     offsets_slot,
     results_slot,
     sizes_slot
 } from "./const"
+import known from "./layout/known"
 
 import type { Input as Rules, Update as Input } from "./model"
 
@@ -14,10 +15,14 @@ export default function (in: Input): Output {
     const { cache, layout, spread } = in
 
     return {
-        known: cache.marks[known_slot],
+        known: known({
+            kinds: layout.kinds,
+            parents: layout.parents,
+            keys: cache.index[keys_slot]
+        }),
         sizes: cache.edges[sizes_slot],
         dependents: cache.edges[dependents_slot],
-        constructions: layout.columns.construction_results.length,
+        constructions: cache.construction_count,
         spread,
         results: cache.edges[results_slot],
         offsets: cache.edges[offsets_slot]

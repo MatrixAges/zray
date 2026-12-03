@@ -89,16 +89,18 @@ pub const Fetched = struct {
 
 /// A parallel search uses the shared allocator for disk buffers. Cache metadata stays on the caller's allocator.
 pub fn fetch(self: *const Self, name: []const u8, key: [32]u8, owner: Owner) std.mem.Allocator.Error!Fetched {
-    const entry = self.entries.getPtr(name);
-    const cached = if (entry) |value| &value.key else null;
+    return self.fetchWithScratch(name, key, owner, null);
+}
 
-    switch (fetchRoute(cached, &key, self.storage != null)) {
-        .Held => return .{ .source = entry.?.source, .kind = .held },
-        .Missing => return .{},
-        .Stored => {},
+pub fn fetchWithScratch(self: *const Self, name: []const u8, key: [32]u8, owner: Owner, scratch: ?std.mem.Allocator) std.mem.Allocator.Error!Fetched {
+    if (self.entries.getPtr(name)) |entry| {
+        if (fetchRoute(&entry.key, &key, self.storage != null) == .Held)
+            return .{ .source = entry.source, .kind = .held };
     }
 
-    const source = self.storage.?.read(self.sourceAllocator(owner), key) catch |err| switch (err) {
+    const storage = self.storage orelse return .{};
+
+    const source = storage.read(self.sourceAllocator(owner), key, scratch) catch |err| switch (err) {
         error.OutOfMemory => return error.OutOfMemory,
         error.InvalidCache => return .{ .kind = .invalid },
         else => return .{ .failure = err, .kind = .failed },
@@ -161,7 +163,12 @@ pub fn put(self: *Self, name: []const u8, key: [32]u8, source: []const u8) std.m
 
 /// Transfers an independently allocated buffer to the cache once publication succeeds.
 pub fn putShared(self: *Self, name: []const u8, key: [32]u8, source: []u8) std.mem.Allocator.Error!void {
-    try self.putOwned(name, key, source, .shared);
+    try self.putSharedAt(self.entries.position(name), name, key, source);
+}
+
+/// Reuses an index position inspected before publication and valid until the next mutation.
+pub fn putSharedAt(self: *Self, found: Index.Position, name: []const u8, key: [32]u8, source: []u8) std.mem.Allocator.Error!void {
+    try self.storeAt(found, name, .{ .key = key, .source = source, .owner = .shared }, true);
 }
 
 fn putOwned(self: *Self, name: []const u8, key: [32]u8, source: []u8, owner: Owner) std.mem.Allocator.Error!void {
@@ -379,7 +386,10 @@ const Record = struct {
 };
 
 fn store(self: *Self, name: []const u8, value: Entry, enqueue: bool) std.mem.Allocator.Error!void {
-    const found = self.entries.position(name);
+    return self.storeAt(self.entries.position(name), name, value, enqueue);
+}
+
+fn storeAt(self: *Self, found: Index.Position, name: []const u8, value: Entry, enqueue: bool) std.mem.Allocator.Error!void {
     const previous = if (found.row) |row| self.entries.values.items[row] else null;
     const binding: Record = .{ .cache = self, .name = name, .found = found, .value = value };
     const queued: Unwritten = .{ .key = value.key, .source = value.source, .owner = value.owner };
@@ -433,8 +443,8 @@ pub fn residentPlan(existing: ?[]const u8, path: []const u8, keep_trace: bool) R
     return (resident.executeIn(scratch.allocator(), &input) catch unreachable).*;
 }
 
-fn fetchRoute(cached: ?*const [32]u8, key: *const [32]u8, storage: bool) Route {
-    const input: std.meta.Child(lookup.Input) = .{ .resident = if (cached) |old| old else null, .key = key, .storage = storage };
+fn fetchRoute(cached: *const [32]u8, key: *const [32]u8, storage: bool) Route {
+    const input: std.meta.Child(lookup.Input) = .{ .resident = cached, .key = key, .storage = storage };
     var buffer: [facade_scratch.compiler]u8 = undefined;
     var fixed = std.heap.FixedBufferAllocator.init(&buffer);
 
@@ -467,7 +477,7 @@ pub fn loadMemo(cache: ?*Self, allocator: std.mem.Allocator) std.mem.Allocator.E
 
     errdefer memo.deinit();
 
-    const bytes = storage.read(allocator, memo_key) catch |err| switch (err) {
+    const bytes = storage.read(allocator, memo_key, null) catch |err| switch (err) {
         error.OutOfMemory => return error.OutOfMemory,
         else => null,
     } orelse return memo;
@@ -508,12 +518,12 @@ const Storage = struct {
     io: std.Io,
     directory: []const u8,
     compiler_hex: [64]u8,
-    pub fn read(self: Storage, allocator: std.mem.Allocator, key: [32]u8) !?[]u8 {
+    pub fn read(self: Storage, allocator: std.mem.Allocator, key: [32]u8, temporary: ?std.mem.Allocator) !?[]u8 {
         var path_buffer: [path_capacity + 256]u8 = undefined;
-        var arena = std.heap.ArenaAllocator.init(allocator);
-        var scratch = std.heap.BufferFirstAllocator.init(&path_buffer, arena.allocator());
+        var arena = if (temporary == null) std.heap.ArenaAllocator.init(allocator) else undefined;
+        var scratch = std.heap.BufferFirstAllocator.init(&path_buffer, temporary orelse arena.allocator());
 
-        defer arena.deinit();
+        defer if (temporary == null) arena.deinit();
 
         const location = try zx.facade.Operation(@import("generated_compiler_facade"), "GenerationCachePath", "generation_cache_path").executeIn(
             scratch.allocator(),

@@ -67,38 +67,38 @@ pub const tree = struct {
         defer prep_arena.deinit();
 
         const prepared = (prepare.execute(&prep_arena, &.{ .head = sections.head }) catch |err| return Mirror.generationFailure(err)) orelse return error.OutOfMemory;
-        const count = prepared.components.cluster_counts.len;
         const Row = std.meta.Child(std.meta.Elem(Mirror.FileRows));
-        const shard_files = try scratch.alloc(Row, count);
-        const shard_paths = try scratch.alloc([]const u8, count);
-        var batch_arena = std.heap.ArenaAllocator.init(default_backing);
+        const shard_files = try scratch.alloc(Row, prepared.buckets.ids.len);
 
-        defer batch_arena.deinit();
+        {
+            var batch_arena = std.heap.ArenaAllocator.init(default_backing);
 
-        const batch_size = 512;
-        var start: usize = 0;
+            defer batch_arena.deinit();
 
-        while (start < count) : (start += batch_size) {
-            const end = @min(start + batch_size, count);
+            const batch_size = 16;
+            var start: usize = 0;
 
-            const rendered = (batch.execute(&batch_arena, &.{
-                .types = prepared.types,
-                .components = prepared.components,
-                .prior_paths = shard_paths[0..start],
-                .start = start,
-                .end = end,
-            }) catch |err| return Mirror.generationFailure(err)) orelse return error.OutOfMemory;
+            while (start < shard_files.len) {
+                const end = start + @min(batch_size, shard_files.len - start);
 
-            for (rendered.files, shard_files[start..end], shard_paths[start..end]) |file, *row, *path| {
-                row.* = .{ .path = try scratch.dupe(u8, file.path), .source = try scratch.dupe(u8, file.source) };
-                path.* = row.path;
+                const rendered = (batch.execute(&batch_arena, &.{
+                    .types = prepared.types,
+                    .buckets = prepared.buckets,
+                    .start = start,
+                    .end = end,
+                }) catch |err| return Mirror.generationFailure(err)) orelse return error.OutOfMemory;
+
+                for (rendered.files, shard_files[start..end]) |file, *row| {
+                    row.* = .{ .path = try scratch.dupe(u8, file.path), .source = try scratch.dupe(u8, file.source) };
+                }
+
+                start = end;
+
+                if (start < shard_files.len) _ = batch_arena.reset(.{ .retain_with_limit = 2 << 20 });
             }
-
-            _ = batch_arena.reset(.{ .retain_with_limit = 4 << 20 });
         }
 
-        _ = batch_arena.reset(.free_all);
-
+        const shard_rows = try zx.columns.pointers(Mirror.FileRows, scratch, shard_files);
         var finish_arena = std.heap.ArenaAllocator.init(default_backing);
 
         defer finish_arena.deinit();
@@ -106,21 +106,41 @@ pub const tree = struct {
         const finished = (finish.execute(&finish_arena, &.{
             .types = prepared.types,
             .index = prepared.index,
-            .components = prepared.components,
-            .paths = shard_paths,
+            .buckets = prepared.buckets,
+            .shards = zx.columns.slice(@FieldType(std.meta.Child(finish.Input), "shards"), shard_rows),
             .head = sections.head,
             .functions = sections.functions,
             .partitions = partitions,
             .signatures = prepared.signatures,
         }) catch |err| return Mirror.generationFailure(err)) orelse return error.OutOfMemory;
 
-        const head = try scratch.alloc(Row, finished.len + count);
+        const head = try scratch.alloc(std.meta.Elem(Mirror.FileRows), finished.len + shard_rows.len);
 
-        for (finished, head[0..finished.len]) |file, *row| row.* = .{ .path = try scratch.dupe(u8, file.path), .source = try scratch.dupe(u8, file.source) };
+        for (finished, head[0..finished.len], 0..) |file, *slot, index| {
+            const prior = if (index < sections.head.len) sections.head[index] else null;
+            const path_unchanged = if (prior) |row| sameStorage(file.path, row.path) else false;
+            const source_unchanged = if (prior) |row| sameStorage(file.source, row.source) else false;
 
-        @memcpy(head[finished.len..], shard_files);
+            if (path_unchanged and source_unchanged) {
+                slot.* = prior.?;
+            } else {
+                const row = try scratch.create(Row);
 
-        return .{ .head = try zx.columns.pointers(Mirror.FileRows, scratch, head), .functions = sections.functions };
+                row.* = .{
+                    .path = if (path_unchanged) prior.?.path else try scratch.dupe(u8, file.path),
+                    .source = if (source_unchanged) prior.?.source else try scratch.dupe(u8, file.source),
+                };
+
+                slot.* = row;
+            }
+        }
+
+        @memcpy(head[finished.len..], shard_rows);
+
+        return .{ .head = head, .functions = sections.functions };
+    }
+    fn sameStorage(a: []const u8, b: []const u8) bool {
+        return a.ptr == b.ptr and a.len == b.len;
     }
 };
 

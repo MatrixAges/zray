@@ -1,6 +1,6 @@
 import { decimal_radix } from "core/const"
 
-import {decimal_digits} from "../../const"
+import { decimal_digits } from "../../const"
 
 export type Input = {
     output: u8[],
@@ -10,36 +10,29 @@ export type Input = {
 export type Output = u8[]
 
 export default function (in: Input): Output {
-    const first = in.output.length
+    const limit = in.value / decimal_radix
+    const one: u64 = 1
 
-    const written = loop({
-        output: in.output,
-        value: in.value
+    const divisor = loop({
+        power: one
     }, {
-        do: current => {
-            current.output =
-                current.output.push(
-                    decimal_digits[current.value % decimal_radix]
-                )[0]
-            current.value = current.value / decimal_radix
+        while: current => current.power <= limit,
+        next: current => {
+            current.power *= decimal_radix
         },
-        while: current => current.value != 0,
-        return: state => state.output
+        return: current => current.power
     })
 
     return loop({
-        output: written,
-        left: first,
-        right: written.length - 1
+        output: in.output,
+        divisor
     }, {
-        while: current => current.left < current.right,
+        while: current => current.divisor != 0,
         next: current => {
-            const left = current.output[current.left]
+            const digit = in.value / current.divisor % decimal_radix
 
-            current.output[current.left] = current.output[current.right]
-            current.output[current.right] = left
-            current.left += 1
-            current.right -= 1
+            current.output = current.output.push(decimal_digits[digit])[0]
+            current.divisor = current.divisor / decimal_radix
         },
         return: state => state.output
     })

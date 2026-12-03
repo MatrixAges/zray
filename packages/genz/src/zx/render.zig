@@ -176,8 +176,13 @@ fn initializeWorkspace(temporary: std.mem.Allocator, workspace: std.mem.Allocato
     const borrowed: TypeScratch.Columns = if (reusable) try scratch.?.prepare(count) else .{};
     const builder = try @import("../builder.zig").init(temporary);
     const columns = borrowed;
-    const expr_scratch = try temporary.create(zx.Arena);
-    expr_scratch.* = .init(temporary);
+
+    const expr_scratch = if (reusable) &scratch.?.expr_scratch else local: {
+        const created = try temporary.create(zx.Arena);
+        created.* = .init(temporary);
+
+        break :local created;
+    };
 
     var lowering: Lower = .{
         .allocator = temporary,

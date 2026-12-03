@@ -57,7 +57,10 @@ fn execute(types: *Types, view: anytype, request: ResolveRequest(@TypeOf(view)))
         .external => |entry| .{ .kind = 2, .owner = entry.module, .member = entry.member },
     } else null;
 
+    const index = try types.refreshIndex();
+
     const input: Abi.Input = .{
+        .base_index = zx.columns.view(@FieldType(Abi.Input, "base_index"), if (index) |*value| value else null),
         .base = &ir.TypeTable.borrow(Abi.Table, types.items.view()),
         .resolved = &types.resolved.view(Abi.Cache),
         .visiting = types.visiting.keys(),
@@ -137,7 +140,6 @@ pub const Abi = struct {
 };
 
 pub const NameCache = struct {
-    const lookup = zx.facade.OperationWith(@import("generated_frontend_modules_facade"), "ResolvedNameLookup", "resolved_name_lookup", .{ .wrap_out = true });
     pub const Cache = Abi.Cache;
     const Self = @This();
 
@@ -146,6 +148,7 @@ pub const NameCache = struct {
         ids: std.ArrayList(u32) = .empty,
     };
     columns: Columns = .{},
+    by_name: std.StringHashMapUnmanaged(u32) = .empty,
     pub fn count(self: *const Self) u32 {
         return @intCast(self.columns.names.items.len);
     }
@@ -153,20 +156,22 @@ pub const NameCache = struct {
         return .{ .names = self.columns.names.items, .ids = self.columns.ids.items };
     }
     pub fn get(self: *const Self, name: []const u8) ?zx.ir.TypeId {
-        var buffer: [2048]u8 = undefined;
-        var scratch = std.heap.FixedBufferAllocator.init(&buffer);
-        const cache = self.view(std.meta.Child(@FieldType(std.meta.Child(lookup.Input), "cache")));
-        const result = lookup.executeIn(scratch.allocator(), &.{ .cache = &cache, .name = name }) catch unreachable;
-
-        return if (result) |id| @fromBackingInt(id) else null;
+        return if (self.by_name.get(name)) |id| @fromBackingInt(id) else null;
     }
     pub fn publish(self: *Self, allocator: std.mem.Allocator, cache: *const Cache) std.mem.Allocator.Error!void {
         if (cache.names.len > std.math.maxInt(u32) - self.count()) return error.OutOfMemory;
         try self.columns.names.ensureUnusedCapacity(allocator, cache.names.len);
         try self.columns.ids.ensureUnusedCapacity(allocator, cache.ids.len);
+        try self.by_name.ensureUnusedCapacity(allocator, @intCast(cache.names.len));
 
         self.columns.names.appendSliceAssumeCapacity(cache.names);
         self.columns.ids.appendSliceAssumeCapacity(cache.ids);
+
+        for (cache.names, cache.ids) |name, id| {
+            const entry = self.by_name.getOrPutAssumeCapacity(name);
+
+            if (!entry.found_existing) entry.value_ptr.* = id;
+        }
     }
 };
 

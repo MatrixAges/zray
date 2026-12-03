@@ -8,18 +8,17 @@
     <Call fn="bounds" />
     <Call fn="ranges" />
 
-    <Call module="prepare" />
-
     <If on={$in.removed_only}>
-        <Call fn="project" in={$ctx.prepare} />
+        <Call fn="project" in={$ctx.ranges} />
 
         <Call fn="publish" />
 
         <Return value={$ctx.publish} />
     </If>
 
-    <Call fn="allocate" in={$ctx.prepare} />
+    <Call module="prepare" in={$ctx.ranges} />
 
+    <Call fn="allocate" />
     <Call fn="copies" />
     <Call fn="result" />
     <Call fn="publish" />

@@ -1,0 +1,111 @@
+import member from "core/type_table/member"
+
+import describe from "../fields/describe"
+import { Mode } from "../fields/view"
+import representative from "../forest/borrowed_root"
+
+import type { View } from "../object_closure/replay"
+
+export type Input = {
+    view: View,
+    row: u64,
+    root: u32
+}
+
+export type Output = bool
+
+export default function (in: Input): Output {
+    const { view, row, root } = in
+    const { columns, parents } = view.graph
+    const { results, keys, omit } = view.selection
+
+    const source = describe({
+        columns,
+        root
+    })
+
+    if (source.mode != Mode.Inferred) {
+        return false
+    }
+
+    const result = describe({
+        columns,
+        root: representative({
+            parents,
+            value: results[row]
+        })
+    })
+
+    if (result.mode != Mode.Inferred || result.restricted) {
+        return false
+    }
+
+    const requested = keys[row]
+
+    const valid_keys = loop({
+        index: 0,
+        valid: true
+    }, {
+        while: state => state.valid && state.index < requested.length,
+        next: state => {
+            const name = requested[state.index]
+            const first = member({
+                names: requested,
+                first: 0,
+                count: requested.length,
+                name
+            })
+
+            const source_index = member({
+                names: source.names,
+                first: 0,
+                count: source.names.length,
+                name
+            })
+
+            state.valid = first == state.index && source_index != null
+            state.index += 1
+        },
+        return: state => state.valid
+    })
+
+    if (!valid_keys) {
+        return false
+    }
+
+    return loop({
+        index: 0,
+        written: 0,
+        settled: true
+    }, {
+        while: state => state.settled && state.index < source.names.length,
+        next: state => {
+            const index = state.index
+            const name = source.names[index]
+            const key = member({
+                names: requested,
+                first: 0,
+                count: requested.length,
+                name
+            })
+
+            if ((key != null) != omit[row]) {
+                const next = state.written
+                const aligned = next < result.names.length && result.names[next] == name
+
+                state.settled = aligned && representative({
+                    parents,
+                    value: source.values[index]
+                }) == representative({
+                    parents,
+                    value: result.values[next]
+                })
+
+                state.written += 1
+            }
+
+            state.index += 1
+        },
+        return: state => state.settled && state.written == result.names.length
+    })
+}

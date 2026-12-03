@@ -1,0 +1,29 @@
+import row from "../../entries/row"
+import hash from "./hash"
+
+import type { Table } from "core/type_table/model"
+
+export type Input = [Table, u64[], u64]
+
+export type Output = u64[]
+
+export default function (in: Input): Output {
+    const [table, hashes, first] = in
+
+    return loop({
+        hashes,
+        index: first
+    }, {
+        while: state => state.index < table.kinds.length,
+        next: state => {
+            const entry = row({
+                table,
+                index: state.index
+            })
+
+            state.hashes = state.hashes.push(hash(entry))[0]
+            state.index += 1
+        },
+        return: state => state.hashes
+    })
+}

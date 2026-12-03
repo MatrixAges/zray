@@ -1,5 +1,8 @@
 import update from "../constructing/update"
+import empty from "../types/index/empty"
+import prepare from "../types/index/prepare"
 
+import type { TypeHashIndex } from "../types/index/model"
 import type { Candidate } from "../types/model"
 import type { State } from "./model"
 
@@ -11,7 +14,17 @@ export type Input = {
 export type Output = State
 
 export default function (in: Input): Output {
+    const delta_index: TypeHashIndex? = match {
+        in.state.delta_index != null || in.state.delta.kinds.length >= 32 => prepare([
+            in.state.delta,
+            in.state.delta_index ?? empty({})
+        ]),
+        _ => null
+    }
+
     const result = update({
+        base_index: in.state.context.base_index,
+        delta_index,
         tables: {
             base: in.state.context.base,
             delta: in.state.delta
@@ -21,6 +34,7 @@ export default function (in: Input): Output {
 
     return {
         ...in.state,
+        delta_index: result.delta_index,
         delta: result.delta,
         result: result.id,
         diagnostic: {

@@ -1,39 +1,78 @@
-import { Wave } from "./model"
+import bytes from "std:bytes"
+import integers from "std:integer"
+import probe from "core/bytes/index/probe"
+import readBool from "core/column_view/bool"
+import readU32 from "core/column_view/u32"
 
-import type { Selection as Input, Selected as Output } from "./model"
+import pathIndex from "../path_index"
+
+import type { StepInput } from "./model"
+
+export type Input = StepInput.Pick("keys", "values", "units") & {
+    wanted: bool[]
+}
+
+export type Output = u64[]
 
 export default function (in: Input): Output {
-    const empty: u64[] = []
+    const { units, values, wanted } = in
 
-    const result = loop({
-        read: 0,
-        pending: empty,
-        ready: empty
+    const keys = in.keys.map(key => bytes.fromText(key))[0]
+    const index = pathIndex(keys)
+
+    // Several IR ids can publish the same module. They must agree on its ABI.
+    const included = loop({
+        id: 0,
+        flags: index.buckets.map(bucket => false)[0]
     }, {
-        while: current => current.read < in.pending.length,
-        next: current => {
-            const position = in.pending[current.read]
-            const group = in.groups[position]
+        while: state => state.id < wanted.length,
+        next: state => {
+            if (wanted[state.id] && values[state.id]) {
+                const group = probe({
+                    index,
+                    key: keys[state.id]
+                })
 
-            if (in.wanted[group]) {
-                current.ready = current.ready.push(position)[0]
-            } else {
-                current.pending = current.pending.push(position)[0]
+                state.flags[group] = true
             }
 
-            current.read += 1
-        }
+            state.id += 1
+        },
+        return: state => state.flags
     })
 
-    const wave = match {
-        result.ready.length == 0 => Wave.Converged,
-        result.pending.length == 0 => Wave.Publish,
-        _ => Wave.Rescan
-    }
+    const ready: u64[] = []
 
-    return {
-        pending: result.pending,
-        ready: result.ready,
-        wave
-    }
+    return loop({
+        row: 0,
+        ready
+    }, {
+        while: state => state.row < units.count,
+        next: state => {
+            const row = state.row
+            const id = integers.widen(readU32({
+                ...units.ids,
+                row
+            }))
+
+            if (values[id]) {
+                const group = probe({
+                    index,
+                    key: keys[id]
+                })
+
+                const regular = readBool({
+                    column: units.regular,
+                    row
+                })
+
+                if (!regular && included[group]) {
+                    state.ready = state.ready.push(row)[0]
+                }
+            }
+
+            state.row += 1
+        },
+        return: state => state.ready
+    })
 }

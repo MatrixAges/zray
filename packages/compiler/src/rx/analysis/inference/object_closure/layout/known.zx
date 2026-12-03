@@ -1,16 +1,25 @@
 import integers from "std:integer"
 
+import representative from "../../forest/borrowed_root"
 import { Kind } from "../../unification/model"
 
 export type Input = {
     kinds: Kind[],
+    parents: u32[],
     keys: u32[]
 }
 
 export type Output = bool[]
 
 export default function (in: Input): Output {
-    const kinds = in.kinds
+    const { kinds, parents } = in
 
-    return in.keys.map(key => kinds[integers.widen(key)] == Kind.Known)[0]
+    return in.keys.map(key => {
+        const root = representative({
+            parents,
+            value: key
+        })
+
+        return kinds[integers.widen(root)] == Kind.Known
+    })[0]
 }

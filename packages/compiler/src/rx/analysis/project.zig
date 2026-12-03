@@ -290,16 +290,21 @@ pub const Derivation = struct {
         const options = self.options;
         const allocator = self.allocator;
         const items = try allocator.dupe(rx.ModuleSource, options.modules);
-        var owner_buffer: [512]u8 = undefined;
-        var scope_paths = std.heap.BufferFirstAllocator.init(&owner_buffer, self.backing);
-        const temporary = scope_paths.allocator();
 
-        for (items) |*source| {
-            const owner = try std.fs.path.resolve(temporary, &.{ self.project_options.root_dir, source.path });
+        if (self.project_options.package_scopes.len == 0) {
+            for (items) |*source| source.packages = self.project_options.packages;
+        } else {
+            var owner_buffer: [512]u8 = undefined;
+            var scope_paths = std.heap.BufferFirstAllocator.init(&owner_buffer, self.backing);
+            const temporary = scope_paths.allocator();
 
-            defer temporary.free(owner);
+            for (items) |*source| {
+                const owner = try std.fs.path.resolve(temporary, &.{ self.project_options.root_dir, source.path });
 
-            source.packages = rx.module_reference.dependencies(self.project_options, owner);
+                defer temporary.free(owner);
+
+                source.packages = rx.module_reference.dependencies(self.project_options, owner);
+            }
         }
 
         const checked = try rx.validateModulePaths(allocator, items);
@@ -378,7 +383,10 @@ pub const Derivation = struct {
         return true;
     }
     fn analyzeSignatures(self: *Derivation) Error!void {
-        const result = try frontend.project.analyzePrefetchedSignatures(self.allocator, self.prefetched, self.entries, self.project_options, &self.paths);
+        var options = self.project_options;
+        options.scratch_allocator = self.backing;
+
+        const result = try frontend.project.analyzePrefetchedSignatures(self.allocator, self.prefetched, self.entries, options, &self.paths);
 
         if (result.value == .diagnostic) {
             const issue = result.value.diagnostic;

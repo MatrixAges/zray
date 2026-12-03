@@ -3,66 +3,29 @@
 
     <Args in={Calls.StepInput} out={Calls.StepOutput} />
 
-    <Call fn="open" in={$in} />
-
-    <If on={$ctx.open.pending.length == 0}>
-        <Return
-            value={{
-                cursor: $ctx.open,
-                ready: []
-            }}
-        />
-    </If>
-
     <Call
-        fn="ranges"
-        in={{
-            sources: $ctx.open.sources,
-            first: $ctx.open.first
-        }}
-    />
-
-    <Call
-        module="scan_sources"
-        in={{
-            sources: $ctx.open.sources,
-            ranges: $ctx.ranges,
-            table: $ctx.open.table,
-            wanted: $ctx.open.wanted,
-            position: 0
-        }}
+        fn="build"
+        in={$in.pick([
+            "roots",
+            "functions",
+            "units",
+            "values"
+        ])}
     />
 
     <Call
         fn="select"
         in={{
-            pending: $ctx.open.pending,
-            groups: $ctx.open.groups,
-            wanted: $ctx.scan_sources
+            keys: $in.keys,
+            values: $in.values,
+            units: $in.units,
+            wanted: $ctx.build
         }}
     />
 
-    <If on={$ctx.select.wave == Calls.Wave.Converged}>
-        <Return
-            value={{
-                cursor: {
-                    ...$ctx.open,
-                    pending: []
-                },
-                ready: []
-            }}
-        />
-    </If>
-
     <Return
         value={{
-            cursor: {
-                ...$ctx.open,
-                pending: $ctx.select.pending,
-                wanted: $ctx.scan_sources,
-                first: false
-            },
-            ready: $ctx.select.ready
+            ready: $ctx.select
         }}
     />
 </Module>

@@ -1,11 +1,19 @@
-export type Cell = {
+export type Address = {
     row: u64,
     slot: u64,
-    output: bool,
+    output: bool
+}
+
+export type Cell = Address & {
     value: u8
 }
 
 export type Batch = {
     changed: u64[],
     updates: Cell[]
+}
+
+export type Pending = {
+    updates: Cell[],
+    buckets: u32[]
 }

@@ -1,161 +1,107 @@
-import bytes from "std:bytes"
 import integers from "std:integer"
-import { StatementKind } from "core/control_table/model"
 
-import {
-    statement_evaluate,
-    statement_constant,
-    statement_parallel,
-    statement_destructure,
-    statement_branch,
-    statement_switch,
-    statement_store_set,
-    statement_result
-} from "./const"
-import optionalWord from "./optional_word"
-import statement from "./statement"
-import statementTag from "./statement_tag"
-import text from "./text"
+import frameStep from "./frame_step"
+import { FrameKind } from "./model"
 
-import type { Block as Input } from "./model"
+import type { Block as Input, Frame } from "./model"
 
 export type Output = u8[]
 
 export default function block(in: Input): Output {
     const { control, symbolic, first, count } = in
 
-    const end = first + count
+    const header: Frame = {
+        kind: FrameKind.Word,
+        index: count,
+        end: 0
+    }
 
-    const { parts } = loop(
-        {
-            index: first,
-            parts: [
-                bytes.encodeU64Le(count)
-            ]
-        },
-        {
-            while: state => state.index < end,
-            next: state => {
-                const payload =
-                    integers.widen(control.statement_payloads[state.index])
-                const kind = control.statement_kinds[state.index]
+    const stack: Frame[] = match {
+        count == 0 => [header],
+        _ => [
+            {
+                kind: FrameKind.Statements,
+                index: first,
+                end: first + count
+            },
+            header
+        ]
+    }
 
-                const tag_bytes = match symbolic {
-                    true => text(statementTag(kind)),
-                    _ => bytes.encodeU64Le(
-                        match kind {
-                            StatementKind.Evaluate => statement_evaluate,
-                            StatementKind.Constant => statement_constant,
-                            StatementKind.Parallel => statement_parallel,
-                            StatementKind.Destructure => statement_destructure,
-                            StatementKind.Branch => statement_branch,
-                            StatementKind.Switch => statement_switch,
-                            StatementKind.StoreSet => statement_store_set,
-                            _ => statement_result
-                        }
-                    )
-                }
+    const buf: u8[] = []
 
-                state.parts = state.parts.push(tag_bytes)[0]
+    return loop({
+        stack,
+        buf
+    }, {
+        while: state => state.stack.length != 0,
+        next: state => {
+            const frame = state.stack[state.stack.length - 1]
+            const step = frameStep({
+                control,
+                symbolic,
+                frame
+            })
 
-                if (kind == StatementKind.Branch) {
-                    const yes = integers.widen(control.branch_yes[payload])
-                    const no = integers.widen(control.branch_no[payload])
+            state.stack = state.stack.pop()[0]
 
-                    state.parts = state.parts
-                        .push(
-                            bytes.encodeU64Le(
-                                integers.widen(
-                                    control.branch_conditions[payload]
-                                )
-                            )
-                        )[0]
-                        .push(
-                            block({
-                                ...in,
-                                first: integers.widen(control.block_first[yes]),
-                                count: integers.widen(control.block_count[yes])
-                            })
-                        )[0]
-                        .push(
-                            block({
-                                ...in,
-                                first: integers.widen(control.block_first[no]),
-                                count: integers.widen(control.block_count[no])
-                            })
-                        )[0]
-                } else if (kind == StatementKind.Switch) {
-                    const start = integers.widen(control.selection_first[payload])
-                    const length = integers.widen(control.selection_count[payload])
-                    const empty_cases: u8[][] = []
+            if (step.resume != null) {
+                state.stack = state.stack.push(step.resume)[0]
+            }
 
-                    const { cases } = loop(
-                        {
-                            slot: start,
-                            cases: empty_cases
-                        },
-                        {
-                            while: inner => inner.slot < start + length,
-                            next: inner => {
-                                const child =
-                                    integers.widen(control.case_bodies[inner.slot])
+            if (step.deferred != null) {
+                state.stack = state.stack.push(step.deferred)[0]
+            }
 
-                                inner.cases = inner.cases
-                                    .push(
-                                        optionalWord(
-                                            control.case_values[inner.slot]
-                                        )
-                                    )[0]
-                                    .push(
-                                        block({
-                                            ...in,
-                                            first:
-                                                integers.widen(
-                                                    control.block_first[child]
-                                                ),
-                                            count:
-                                                integers.widen(
-                                                    control.block_count[child]
-                                                )
-                                        })
-                                    )[0]
-                                inner.slot += 1
+            if (step.child != null) {
+                state.stack = state.stack.push(step.child)[0]
+            }
+
+            const { tag, text, marker, word, following } = step
+
+            state.buf = loop({
+                part: tag == null ? 1 : 0,
+                word: 0,
+                remaining: 0,
+                buf: state.buf
+            }, {
+                while: writer => writer.part < 3 || writer.remaining != 0,
+                next: writer => {
+                    if (writer.remaining != 0) {
+                        const byte = integers.narrowByte(writer.word % 256)
+
+                        writer.buf = writer.buf.push(byte)[0]
+                        writer.word /= 256
+                        writer.remaining -= 1
+                    } else {
+                        // Text and presence flags sit between the tag and payload.
+                        if (writer.part == 1) {
+                            if (text != null) {
+                                writer.buf = writer.buf.concat(text)[0]
+                            }
+
+                            if (marker != null) {
+                                writer.buf = writer.buf.push(marker)[0]
                             }
                         }
-                    )
 
-                    const exhaustive: u8 = control.selection_exhaustive[payload] ? 1 : 0
+                        const next_word = match writer.part {
+                            0 => tag,
+                            1 => word,
+                            _ => following
+                        }
 
-                    state.parts = state.parts
-                        .push(
-                            bytes.encodeU64sLe([
-                                integers.widen(
-                                    control.selection_subjects[payload]
-                                ),
-                                length
-                            ])
-                        )[0]
-                        .push(bytes.join(
-                            bytes.fromText(""),
-                            cases
-                        ))[0]
-                        .push([
-                            exhaustive
-                        ])[0]
-                } else {
-                    state.parts = state.parts.push(
-                        statement({
-                            control,
-                            kind,
-                            payload
-                        })
-                    )[0]
-                }
+                        if (next_word != null) {
+                            writer.word = next_word
+                            writer.remaining = 8
+                        }
 
-                state.index += 1
-            }
-        }
-    )
-
-    return bytes.join(bytes.fromText(""), parts)
+                        writer.part += 1
+                    }
+                },
+                return: writer => writer.buf
+            })
+        },
+        return: state => state.buf
+    })
 }

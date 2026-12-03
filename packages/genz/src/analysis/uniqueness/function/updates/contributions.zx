@@ -4,7 +4,7 @@ import merge from "./merge"
 
 import type { AtomicRows } from "memory"
 import type { Contributions } from "../summary/model"
-import type { Batch as Output, Cell } from "./model"
+import type { Batch as Output, Pending } from "./model"
 
 export type Input = {
     inputs: AtomicRows,
@@ -14,29 +14,40 @@ export type Input = {
 export default function (in: Input): Output {
     const { inputs, contributions } = in
 
+    if (contributions.callees.length == 0) {
+        return {
+            changed: [],
+            updates: []
+        }
+    }
+
     const changed: u64[] = []
-    const updates: Cell[] = []
+
+    const pending: Pending = {
+        updates: [],
+        buckets: []
+    }
 
     return loop({
         changed,
-        updates,
+        pending,
         index: 0
     }, {
         while: state => state.index < contributions.callees.length,
         next: state => {
             const callee = contributions.callees[state.index]
             const levels = contributions.guarantees[state.index]
-            const previous_count = state.updates.length
+            const previous_count = state.pending.updates.length
 
-            state.updates = merge({
+            state.pending = merge({
                 rows: inputs,
-                updates: state.updates,
+                pending: state.pending,
                 row: callee,
                 levels,
                 output: false
             })
 
-            if (state.updates.length != previous_count) {
+            if (state.pending.updates.length != previous_count) {
                 state.changed = state.changed.push(integers.widen(callee))[0]
             }
 
@@ -44,7 +55,7 @@ export default function (in: Input): Output {
         },
         return: state => ({
             changed: state.changed,
-            updates: state.updates
+            updates: state.pending.updates
         })
     })
 }

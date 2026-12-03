@@ -2,79 +2,75 @@
 
 ## 1. 当前基线与执行模式
 
-- **基线状态**：`docs/deepthink_optimization.md` 全部整改与 Tier-2 清缓存全量验收已完成（`d6eca0b6d` / `ab30a0909`），**`docs/carbon_diagnosis.md` 阶段 0（Stage 0：零 ABI 破坏的 P0 正确性漏洞与构建守护止血）已在本波全部完成并通过验证**。
+- **基线状态**：
+    - `docs/deepthink_optimization.md` 已完成，[docs/carbon_diagnosis.md](../carbon_diagnosis.md) **Stage 0 核心已完成**（余 2 个可并行小项见 [docs/todos_diagnosis.md](../todos_diagnosis.md)）；**Stage 1（`W1a`/`W1b` 首轮并行批次）已完成核心落地并收口**。
+    - 新的多级执行清单已就位：**Carbon 整改期间严格对照 [docs/todos_diagnosis.md](../todos_diagnosis.md)**（待 Stage 1–4 全部完结后再切至 [docs/todos_self_hosted.md](../todos_self_hosted.md)）。
 - **总目标链路（按 [docs/user_request.jsonl](../user_request.jsonl) 严格顺序推进）**：
-    1. **DeepThink 整改（[docs/deepthink_optimization.md](../deepthink_optimization.md)）**：**已完成**（`packages/{compiler,genz}/src/*.store.rx = 0`、`packages/{compiler,genz,core,lint}/src/*seed*.zig = 0`、`entries.zig = 25` 入口、`addSubtree = 0`、冷 `main` 峰值 RSS `~540.7 MiB <= 550 MiB`；后续各波严禁破坏上述不变量）。
-    2. **Carbon 诊断整改（[docs/carbon_diagnosis.md](../carbon_diagnosis.md) §9.2–§9.3）**：**Stage 0 已完成**；下一波起按拓扑顺序推进 **Stage 1 → Stage 2 → Stage 3 → Stage 4**（若某阶段跨度大可按子系统拆为多个独立可交付波次，严守三阶段自编译安全）。
-    3. **继续大波次 Zig → RX/ZX 自举迁移**：待 `docs/carbon_diagnosis.md` 全部整改完成并通过 Tier-2 三阶段逐字节对照刷新引导器后，恢复大波次核心自举迁移与 `audit_wave.py --base HEAD --wave-gate --check-serve`（`AUDIT=PASS POW=PASS`）门禁，直至终局自举完结。
-- **调度模式**：`CODEX_DELEGATION=on`、`CODEX_SPEED_TIER=ultrafast`、`CODEX_CONCURRENT=6`（按 [ORCHESTRATOR.md](../../skills/codex-executor/ORCHESTRATOR.md) / [SKILL.md](../../skills/codex-executor/SKILL.md) / [RULES.md](../../skills/codex-executor/RULES.md) 委托本机 Codex 执行；禁止调用 `swarm`）。
-- **接力节律**：每会话固定负责 **1 波**；完成本波验收、覆写更新本 `HANDOFF.md`、全量提交推送、清理临时产物并确认工作区干净且 `0` `--serve` 残留后，执行 `python3 skills/codex-executor/scripts/relay_goal_session.py` 自动开启下一 `/goal` 会话并立即停止。
-- **固定引导器（Stage 0）**：`.zig-cache/verification-tmp/deepthink-final-stage2/bin/zxc-bootstrap`
+    1. **Carbon 诊断整改（[docs/todos_diagnosis.md](../todos_diagnosis.md)）**：严格按前置依赖与并行组，每批次选取 **2–4 条正交、可独立归因的 `--owns` 轨道**并行推进；遇清单条目与实况不符、过时或边界有误时，**必须先修订清单并在文末 Change Log 登记理由再实施，完成后即时勾选 `[x]`**。严格遵循“先实现并提交，再单开性能调优批次”（不在实现批次无上限追逐微基准）。
+    2. **终局全仓自举迁移（[docs/todos_self_hosted.md](../todos_self_hosted.md)）**：待 `docs/carbon_diagnosis.md` 全部整改通过 Tier-2 三阶段对照刷新引导器后，恢复大波次 Zig → RX/ZX 自举迁移并重新开启 `--wave-gate`。
+- **调度模式**：`CODEX_DELEGATION=on`、`CODEX_SPEED_TIER=ultrafast`、`CODEX_CONCURRENT=6`（按 [ORCHESTRATOR.md](../../skills/codex-executor/ORCHESTRATOR.md) / [SKILL.md](../../skills/codex-executor/SKILL.md) / [RULES.md](../../skills/codex-executor/RULES.md) 全权委托本机 Codex 执行；禁止调用 `swarm`）。主控源码直接改动累计 `≤ 8` 次、增量 `bootstrap-stage` 重试 `≤ 3` 次，根因复杂时直接拆单回派 `gpt-6.2-sol`（必要时先派 1 个 `gpt-6.2-astra --research`）。
+- **接力节律与硬时间盒**：每会话固定负责 **1 个批次**（单批次硬上限 **90 分钟** 或 **2 次上下文压缩**，触及且核心正确性通过即清理探针、提交推送并交棒）。全量提交推送前必须清理所有 `--serve` 与临时缓存目录，通过 `python3 skills/codex-executor/scripts/audit_wave.py --base HEAD --check-serve`，再运行 `python3 skills/codex-executor/scripts/relay_goal_session.py` 核验 `RELAY_STATUS=ok` 后立即停止。
+- **固定引导器（Stage 0 / DeepThink）**：`.zig-cache/verification-tmp/deepthink-final-stage2/bin/zxc-bootstrap`
     - SHA-256：`d75f59a40eff08cdbe465b07c36f0b2e63bf76b244087f2fbc77c7464278a94f`
-    - 已在 `.zig-cache/.cleanup-keep` 登记保留（在涉及生成 ABI 变更的里程碑波通过三阶段逐字节一致性校验前保持不变；运行任何构建/测试命令前必须显式设置 `export ZXC_RESIDENT_GENERATOR=0`）。
+    - 已在 `.zig-cache/.cleanup-keep` 登记保留；所有 `zig` / `zxc` / `zxc-bootstrap` 命令前必须显式设置 `export ZXC_RESIDENT_GENERATOR=0`。
 
 ---
 
-## 2. Carbon Stage 0 完成项与验收记录
+## 2. 本批次 Stage 1 已落地内容与实测验收
 
-### 2.1 本波落地内容（跨 `packages/{core,std,compiler,genz,cli,napi}`）
+### 2.1 本批次实际代码改动（对照 `docs/todos_diagnosis.md`）
 
-1. **底座数据结构、对齐与跨分区错误 ABI 修复（`packages/core`、`packages/std`）**：
-    - `core/src/integer/map/remove.zx`：无墓碑后移删除，消除墓碑累积导致的 $O(N)$ 探测退化；删除未引用的 `core/src/refinement.zig`（`-208` 行）。
-    - `core/src/memory/arena.zig`：统一 `.@"16"` 对齐并加固慢路径跨块推进；`rows.zig` 补齐受检算术与 `stride == 0` 保护；`atomic_rows.zig` 读内存序加固为 `.acquire`；`columns.zig` `own()` 补齐深层切片克隆与 OOM 逆序回滚。
-    - `core/src/memory/column_transfer.zig` + `genz/src/node/import_payloads.zig`：移除 `LengthSlot` 私有布局耦合改为 `length: *usize` 与 `alignedItems`，并将 `StorageOps.grow` 函数指针签名从 `std.mem.Allocator.Error!void` 改为 `bool`（消除跨 `-Dgenerated-partitions` `.o` 编译单元传递 Zig 错误集标签导致 `OutOfMemory` 被误解码为 `IndexOutOfBounds` 的 ABI 缺陷）。
-    - `core/src/utf8.zig` + `std/src/bytes/fast.zig` + `std/src/encoding.zig` + `std/src/fs/directories.zig`：补齐 32B SIMD UTF-8 有效性/码点边界校验并在构造边界闭合；`std/src/child_process/batch.zig` 改为流式并发读取消除管道缓冲死锁。
-2. **形式化验证 Soundness、Zig Printer 转义与 ANF 单次求值（`packages/compiler`、`packages/genz`）**：
-    - `verification/execution/program/walk_body.rx`：修复非 `void` 落空路径漏检；`verification/solver/*` 惰性化反例证据 JSON 构造；`verification/root.zig` 修复 `runBlock` / `Expression.execute` 循环内复用栈局部缓冲导致 `$in.reply` 悬垂覆写 `.smt2` 项的缺陷，并在 `contracts/*`、`execution/parallel/*`、`execution/expression/*` 全链路透传刷新后的 `table` / `definitions`。
-    - `genz/src/printer/*`：补齐 Zig 全保留字与任意位宽整数原语类型（`i0..u65535`、`c_int` 等）安全转义。
-    - `genz/src/analysis/state/conversion/*`：落地复合操作数 ANF 临时绑定（`bind_operand.zx` / `absent_origin.zx` / `operand_rows.zx`），消除重复展开副作用并处理缺省 `zx_origin`。
-3. **并发唯一性、常驻守护进程、原子缓存与宿主加固（`packages/genz`、`packages/compiler`、`packages/cli`、`packages/napi`）**：
-    - `genz/src/zx/*` 与 `cli/src/*`：将并发路径中的 `page_allocator` 统一切换至 `workspace` / `smp_allocator`；`uniqueness` `Level = packed struct(u8)` 使用 `.release` 内存序并增加 `in_ring` 入队去重。
-    - `compiler/build/resident/*`：补齐 `.lock` `flock` 单例锁、`SO_RCVTIMEO`/`SO_SNDTIMEO` 套接字超时（`socket_io.zig`）、唤醒管道与 `active` 双态超时看门狗；`backends/zig/cache.zig` 升级为 256 分片子目录原子临时文件 `rename`。
-    - `napi/src/*`：补齐 `UnsupportedNodeType` 诊断与 `smp_allocator` 切换。
+1. **`S1-A1` 类型分片与可达图（部分完结）**：
+    - [x] `compiler/src/backends/zig/output/type_shards/`（`buckets.zx` 等）按 `layout_hash` 高 6 位收缩为 64 个固定桶 `abi_00..3f`，并由 `output.zig` 以 16 shard 分批构建与释放 `batch_arena` / `finish` arena。
+    - [x] `compiler/src/backends/zig/regular_calls/`（`index.rx`、`build.zx`、`select.zx`）切换至基于 `genz/src/analysis/types/reachability/` IR `references.Graph` 的静态可达图，物理删除 9 个 `"zxc_module_"` 文本扫描模块（`scan_sources.rx`、`scan.zx`、`open.zx`、`probe.zx`、`ranges.zx`、`scan_work.zx`、`source.zx`、`zero_buckets.zx`、`const.zx`）。
+    - [ ] 待续：`genz/src/zx/types.zig` Canonical 64-bit 去重、AST 直出分片并删除顶层 `types.zig` 与 `type_shards/source/parse.zx`、以及 `partition/scanning/` 余留清理。
+2. **`S1-A2` / `S1-A3` 生成器存储、流式指纹、冷热分表与 XML（部分完结）**：
+    - `genz/src/node/{storage,columns}.zig` 改为 `Storage.append` + `appendDirect`（`reserveHeaders` + `appendAssumeHeaderCapacity`）；`genz/src/zx/{expression_map,iteration_value/read_counter,state_value/root}.zig` 增加 `DenseReadCounter`、去掉 `expression_map.zig` 中的 `generated_cache_facade` 与重复同值写哈希、`state_value/root.zig` 直写转换结果；`genz/src/{render.zig,printer/chunks.zx,printer/text/quoted.zx}` 统一单 `u8[]` 输出并以 256 声明分批刷新 + 首批容量预留（余留 `expression_spans` 池、`Table` 回退清理、SIMD ASCII 与 24B 栈整数待续）。
+    - `core/src/memory/rows.zig` 改为 `@mulWithOverflow`/`@addWithOverflow` + 冷路径 `boundsError()`；`core/src/ir/fingerprint/block.zx` 改为显式迭代栈 + 单一 `.exclusive` `u8[]` 线性拼接消除 `bytes.join`；`core/src/function_table/storage.zig` 静态复用 4 个空描述符常量（余留 4 KiB 栈流式、`control_table`、`ExternalFunctionTable` 与 `assume.zx` 待续）。
+    - [x] `dsl/src/xml/parser.zig` 无转义属性/文本段直接零拷贝借用原源码子切片（`value`、`normalizeText`）。
+3. **`S1-B1` 对象校验、零拷贝 `.splice` 与增量类型索引（部分完结）**：
+    - [x] `genz/src/analysis/expressions/read/splice_removed.zx` 与 `collections/splice/build.rx` 在只读 `[1]` 路径跳过 `prepare` 直接走 `slice` 零拷贝视图。
+    - [x] `compiler/src/zx/analysis/analyzer/expressions/objects/{conform,finish}.zx` 改为排序索引 + 双指针/二分查找（`>= indexed_field_minimum`）。
+    - 已落地 `compiler/src/zx/analysis/{types.zig,types/hash_index.zig,types/index_refresh.zig,semantic/types/index/*,semantic/merging/*,modules/link/types.zig}` `TypeHashIndex` 及相关调用方优化；因既有 `test-type-merge` preflight 测试尚存历史失败，清单项暂维持 `[ ]` 待与基线债务一并收口全绿。
+4. **`S1-B2` RX 合一与调度优化（部分完结）**：
+    - `rx/analysis/inference/types.zig` `root()` 升级为 Tarjan 路径折半（Path Halving），新增 `watchObject` 就绪追踪、`expectFields` 批注册与 `Step` `64 KiB` arena `reset`；`rx/analysis/project/constraints.zig` 将 4 类 `.Objects` 读取迁入 RX 循环，显著减少 `main.json` 求解迭代数；`rx/analysis/inference/unification/occurs/contains.zx` 增加单次遍历 `Memo`；`rx/analysis/project/{mixed/ahead.zig,source_graph/*}` 增加单模块快路径、惰性 worker arena 与规范路径复用（按秩合并、`seen_epoch` 跨调用轮次戳与 Watchlist 待续）。
+5. **`S1-B3` `ZXCM` 8B 对齐二进制缓存与带库语义缓存（核心完结）**：
+    - [x] `zx/modules/semantic_cache/{codec.zig,binary/*}` 重写为 8B 对齐二进制 `ZXCM` 格式（`96B Header` 含双 SHA-256 摘要与 `Wyhash` + `16B SectionEntry`）。
+    - [x] `zx/modules/project.zig` 借助 `CompiledContext.digest` 将 `compiled_libraries` 公开签名摘要混入 `context_digest` 并放开带库工程语义缓存复用（`ModuleTypeBuilder` 与 Red-Green Early Cutoff 待续）。
+6. **`genz` 唯一性分析热路径优化（辅助提速）**：
+    - `genz/src/zx/uniqueness/`（`summaries.zig`、`program/{driver,visits,cold,bodies}.zig`、`work.zig`）与 `analysis/uniqueness/memo/encoding/cold/*` 合并单次 callee 哈希、轮间复用 `Revisions`/`cold.memo`、同字节跳过更新以降低 `FA.uniq` 与并发 RSS。
 
-### 2.2 本波最终编辑后实测验收结果
+### 2.2 本批次最终代码状态下的实测数据（`export ZXC_RESIDENT_GENERATOR=0`）
 
-- **代码静态检查与门禁审计**：
-    - `zig ast-check`：`67` 个非删除 `.zig` 文件全部通过（`AST_CHECK_OK=67`）
-    - `zxc fmt --check` & `zxc lint`：`44` 个 `.zx`/`.rx` + `3` 个 `.d.zx` 全部通过（`FMT_LINT_OK=44`、`DZX_FMT_LINT_OK=3`）
-    - `git diff --check`：零空白/格式异常
-    - `python3 skills/codex-executor/scripts/audit_wave.py --base HEAD --check-serve`：`AUDIT=PASS GATE=pass`、`MAX_SINGLE=+50 (CAP<=50)`、`SEED_NET=+0`、`unref=0`、`micro_wrap=0`、`ptrCast=-1`、`bad_mem=0`、`zig_imp=0`、`std_opaque=0`、`commit_fn=+0`、`cg_store=+0`、`op_switch=+0`、`entries=+0`、`prot_empty=True`、`serve_procs=0`
-- **自编译与各包构建测试（`export ZXC_RESIDENT_GENERATOR=0`，`-Dgenerated-partitions=4`）**：
-    - `packages/compiler` `bootstrap-stage`（`deepthink-final-stage2 -> stage1-c0`）：`24/24 steps succeeded`
-    - `packages/compiler` `zig build test -Doptimize=ReleaseSafe`：`28/28 steps succeeded; 379/379 tests passed`
-    - `packages/compiler` `bootstrap-stage`（`stage1-c0 -> stage2-c0`）：`24/24 steps succeeded`
-    - `packages/pkgs` `zig build -Doptimize=ReleaseSafe -Dstage0=stage2-c0`：`7/7 steps succeeded`
-    - `packages/cli` `zig build` & `zig build test`（`-Doptimize=ReleaseSafe -Dstage0=stage1-c0`）：构建 `69/69 steps succeeded`；测试 `99/99 steps succeeded; 35/35 tests passed`
-    - `packages/test`（`-Doptimize=ReleaseSmall -Dstage0=stage1-c0 -j2`）：
-        - `test-native-declarations test-child-input test-process-context test-verification-resources test-native-references-exports test-function-analysis`：`154/154 steps succeeded; 266/266 tests passed`
-        - `test-standard-resources`：`276/276 steps succeeded; 2961/2961 tests passed`
-    - `packages/test`（`-Doptimize=ReleaseSafe -Dstage0=stage1-c0 -j2`）：
-        - `test-verification test-public-verification test-enum-verification test-url-host test-url-parser test-url-idna test-url-primitives test-url-nfc test-url-punycode test-url-api-resources test-url-file test-standard-fs test-child-process test-process-stdio test-http`：`186/186 steps succeeded; 2651/2651 tests passed`
-        - `test-napi-protocol test-napi-bindings test-u64-map test-bytes-index test-tagged-union test-typed-try test-rx-state-app test-rx-store-paths test-persistent-cache`：`199/199 steps succeeded`（含 `561` N-API protocol、`91` N-API async、`64` N-API bindings、`8` RX native Store、`16` RX Store paths、`5` persistent cache 全部通过）
-    - **已知工具链注意事项**：Zig `0.17.1` macOS 在 `-Odebug` / `-Osafe` 下编译直接链接完整 `compiler` 模块的 `packages/test` 测试目标（如 `compile-child-input`、`compile-process-context`、`test-native-declarations`）会触发 Zig 编译器自身线程 SEGV，此类目标统一使用 `-Doptimize=ReleaseSmall` 验证。
+- **静态与门禁审计**：
+    - `zig ast-check`：全部变更与新增 `.zig` 文件通过（`AST_CHECK_FAILED=0`）
+    - `zxc fmt --check` & `zxc lint`：全部变更与新增 `.rx`/`.zx` 文件通过（`ZXC_FMT_LINT_FAILED=0`）
+    - `git diff --check`：零格式异常
+    - Debug 探针清理：源码中已清除所有临时 `TIME` / `PROBE` / `dbg_` 调试输出；`run_codex.sh --list-active` 为空
+- **自编译与冷 `main.json` 内存/性能**：
+    - `stage0 (deepthink-final-stage2) -> stage1`（`ReleaseSmall -Dgenerated-partitions=4`）：构建通过 + `--standard-abi` 冒烟通过
+    - `stage1 -> stage2`（`ReleaseSmall -Dgenerated-partitions=4`）：构建通过；`stage1` 输出：`12 entries, 4754 modules analyzed, 0 reused, 3488 function files, 3429 generated, 72 reused; infer 2644ms, emit 4281ms, write 756ms`
+    - `stage2` 直接运行冷 `main.json`（`/usr/bin/time -l`，4 分区）：
+      `12 entries, 4754 modules analyzed, 0 reused, 3488 function files, 3501 generated, 0 reused; infer 2041ms, emit 3767ms, write 697ms`
+      `7.04 real, 15.80 user, 2.50 sys | maxrss = 560,922,624 B (534.94 MiB <= 550 MiB) | footprint = 555,896,888 B (530.14 MiB) | 302.96B insns | 64 type shards`
+- **核心包测试结果（以 `stage2` 作为 `-Dstage0`）**：
+    - **通过**：`packages/dsl example`、`packages/pkgs`（`ReleaseSafe -Dgenerated-partitions=4`）、`packages/compiler test`（`ReleaseSafe -Dgenerated-partitions=4`）、`packages/cli test`（`ReleaseSafe -Dgenerated-partitions=4`）、`packages/test`（`ReleaseSmall`: `test-types-sharding`, `test-cache-codec`, `test-semantic-cache`, `test-library-codec`, `test-module-generation`, `test-function-analysis`, `test-link-boundaries`, `test-parse-cache`；`ReleaseSafe`: `test-persistent-cache` 5/5, `test-rx-state-app` 8/8）。
+    - **实测暴露的既有历史测试基线问题（均早于本批次改动引入，已在 [docs/todos_diagnosis.md](../todos_diagnosis.md) 单列修复项）**：
+        1. `test-type-validation`（4 组二进制 104 例 `OutOfMemory`）与 `test-type-merge` `preflight/resources_test.zig:60`（`expected error.InvalidModule, found error.OutOfMemory`）：源于 `5c98d1196` 将 `validate.zig` / `commit.zig` 改为 `zx.facade.Operation`，而 `packages/core/src/facade.zig:43` `boxed` 分支会先调用 `allocator.create(VOut)`，击穿 `FailingAllocator(fail_index = 0)`。
+        2. `test-type-merge` `preflight/resources_test.zig:84`（`expected error.OutOfMemory, found error.InvalidModule`）：`merge.rx`（`74052ddc3`/`5c98d1196`）先检查 `preflight/prefix` 后在 `commit.zig` 分配 `mapping`。
+        3. `2ec43816ed`（`native_reference first <= 1`）与 `1fd58b851`（`tagged_union = 9`）与 `nominal_origins` 重构遗留过时测试：`shape_test.zig:257`（`expected false, found true`）、`preflight/prefix_test.zig:26`、`test-module-artifacts` 编译错（`artifact/frontier/oracle.zig:37` 缺少 `.tagged_union` 分支）、`test-nominal-origins` 编译错（`suffix*` 仍调用已移除 `items.append`）。
 
 ---
 
-## 3. 下一会话执行计划：Carbon 整改 Stage 1（编译流水线去瓶颈，P1）
+## 3. 下一会话执行指令（严格对照 `docs/todos_diagnosis.md`）
 
-请新会话首先阅读 [docs/carbon_diagnosis.md](../carbon_diagnosis.md) **§9.3「2. 阶段 1：编译流水线去瓶颈」** 及对应正文章节（核对当前源码实况，确认哪些子项已在 DeepThink 阶段部分落地、哪些仍待根治，避免重复造轮子），按子系统正交边界拆分为 3–5 个并发 Codex worker（`CODEX_SPEED_TIER=ultrafast`）推进：
-
-1. **轨道 A — 多符号原生库导出与 64 桶 AST 直出类型分片（`compiler/src/backends/zig/library.zig` + 类型分片管线）**：
-    - 在 `library.zig` 支持单库直接生成多符号 `pub fn` 导出，逐步淘汰 50 字段巨型门面请求/响应包装结构体（注意保持 `stage0 -> stage1 -> stage2` 跨阶段引导兼容：若改变 bootstrap 门面调用协议，须保留过渡适配或分两步切换引导器）。
-    - 核查当前 `types.zig` / `type_shards` 生成链路：用 Canonical Layout 去重 + 64 桶 AST 直出按需导入替代生成后再文本重解析的 `type_shards/source/parse.zx` 与全量重导出总表。
-2. **轨道 B — `genz` 节点存储直连、稠密世代映射与单缓冲流式 `Printer`（`packages/genz`）**：
-    - 消除 `Storage.append` / `appendDirect` 逐节点新建 `ArenaAllocator` + 跨门面往返的低效路径，改为预留容量直连写入；
-    - 引入 `DenseExprMap` 世代数组替代热路径稀疏表重复清零/分配；
-    - 将 `Printer` 升级为单缓冲流式输出（减少 `chunks: [][]const u8` 二次切片测量与拼接开销）。
-3. **轨道 C — 前端驻留哈希索引、零拷贝只读 `.splice`、RX 合一加速与 `ZXCM` 二进制语义缓存（`packages/compiler`、`packages/genz`）**：
-    - 为 `TypeTable` 建立结构哈希桶索引 + `StringInterner` 标识符驻留，消除 $O(T^2)$ 线性查重；
-    - 在 `genz` 中将仅读取切片结果（`.splice(start, count, [])[1]`）降级为零拷贝子切片视图，避免整列克隆；
-    - 将 RX 类型合一并查集升级为路径折半（Path Halving）+ 轮次戳（Epoch）环检测 + Watchlist；
-    - 推进 8B 对齐 `ZXCM` 二进制语义缓存并放开带库场景的语义缓存复用。
-
-### 验收与交棒要求
-
-- 若 Stage 1 内容跨度超过单波舒适容量，优先在本波完整闭环其中 **2–3 个端到端高收益子系统**（严禁半成品留置），并在更新 `HANDOFF.md` 时精确列出 Stage 1 已完成子项与剩余子项（或进入 Stage 2）。
-- 若本波改动影响生成 Zig ABI / 分区协议，必须跑通 `stage0 -> stage1 -> stage2 -> stage3`（`stage2 == stage3`）后再切换 `.zig-cache/.cleanup-keep` 中的固定引导器；否则保持 `deepthink-final-stage2` 引导器并完成 `stage1` / `stage2` 自编译与关联包回归测试。
-- 收口必过 `audit_wave.py --base HEAD --check-serve`（`AUDIT=PASS`，`MAX_SINGLE <= +50`，`SEED_NET <= 0`，`serve_procs=0`）与 `git diff --check`，全量提交推送（英文 conventional commit，**严禁出现 `Wave`/`wave` 字样**），调用 `python3 skills/codex-executor/scripts/relay_goal_session.py` 核验 `RELAY_STATUS=ok` 后立即停止。
+1. **严格按清单推进**：通读 [docs/todos_diagnosis.md](../todos_diagnosis.md) 的前置依赖与并行组说明（Rectification 期间不得提前跳入 [docs/todos_self_hosted.md](../todos_self_hosted.md)）。若发现某 Todo 描述与源码实况或实验结论不符，**必须先修订 [docs/todos_diagnosis.md](../todos_diagnosis.md) 并在 Change Log 登记理由再实施，验收通过后即时勾选 `[x]`**。
+2. **建议下一批次选轨（控制在 2–4 条正交 `--owns` 轨道，不塞全栈）**：
+    - **选项 A（优先建议：闭合 Stage 1 余项 + 清空历史测试债务）**：
+        1. **轨道 1（修清既有测试债务 + 收口 `S1-B1` `TypeHashIndex` & `StringInterner`）**：修复 `facade.Operation` `boxed` / `validate.zig` / `commit.zig` 零分配拒绝路径、更新过时测试（`shape_test.zig:257`、`preflight/prefix_test.zig:26`、`artifact/frontier/oracle.zig:37`、`nominal/suffix*`），验证 `test-type-validation`、`test-type-merge`、`test-module-artifacts`、`test-nominal-origins` 全绿并勾选 `S1-B1`！
+        2. **轨道 2（收口 `S1-A1` / `S1-C1` 边界：`Canonical Layout` + `types.zig` 直出替代 `parse.zx`）**：完成 `genz/src/zx/types.zig` Canonical 64-bit 去重并移除 `types.zig` 全量重导出与 `type_shards/source/parse.zx`，消除残余分片重解析（`--owns`：`compiler/src/backends/zig/{output*,modules.zig}`、`genz/src/zx/types.zig`）。
+        3. **轨道 3（Stage 0 并行余项 + `S1-A3` 余项）**：`compiler/build/resident/modules.zig` 8 槽 LRU 多根缓存、`backends/zig/cache.zig` 清单隔离 `.uniqueness.memo`、`core/src/{control_table,function_table}`、`assume.zx` `bytes.zeros`（与前两轨 `--owns` 完全正交）。
+    - 如某独立大项（如 `W3c` 的 `verification/` 或 `backends/{hardware,verilog}`）正交插空并行亦可，但每波严格控制 2–4 条清晰可归因轨道。
+3. **验证与交棒**：
+    - 若收口 `W1a`/`W1c` 涉及 `types.zig` 分片或门面协议变更，须按 Tier 2 执行 `stage0 -> stage1 -> stage2 == stage3` 逐字节校验后再刷新 `.zig-cache/.cleanup-keep`；常规局部波按 Tier 1 验证并控制时间盒 `≤ 90 分钟`。
+    - 提交前必过 `audit_wave.py --base HEAD --check-serve`（`AUDIT=PASS`，`MAX_SINGLE <= +50`，`SEED_NET <= 0`，`serve_procs=0`）与 `git diff --check`，`git add -A` 全量提交推送（英文 conventional commit，**严禁含 `Wave`/`wave`**），确认干净工作区后运行 `python3 skills/codex-executor/scripts/relay_goal_session.py` 并立即停止。

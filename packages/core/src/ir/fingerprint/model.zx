@@ -9,6 +9,33 @@ export type Block = {
     count: u64
 }
 
+export enum FrameKind {
+    Block,
+    Statements,
+    Cases,
+    Exhaustive,
+    Parallel,
+    Destructure,
+    Word
+}
+
+export type Frame = {
+    kind: FrameKind,
+    index: u64,
+    end: u64
+}
+
+export type Step = {
+    tag?: u64,
+    text?: u8[],
+    marker?: u8,
+    word?: u64,
+    following?: u64,
+    resume?: Frame,
+    deferred?: Frame,
+    child?: Frame
+}
+
 export type ExpressionRow = {
     expressions: Expressions,
     kind: ExpressionKind,

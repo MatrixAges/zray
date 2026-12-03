@@ -1,0 +1,18 @@
+import integers from "std:integer"
+
+import representative from "../../forest/borrowed_root"
+
+export type Input = [u32[], u32?[], u32]
+
+export type Output = u32?
+
+export default function (in: Input): Output {
+    const [parents, keys, value] = in
+
+    const root = representative({
+        parents,
+        value
+    })
+
+    return keys[integers.widen(root)]
+}

@@ -1,0 +1,23 @@
+import bytes from "std:bytes"
+import integers from "std:integer"
+
+import type { Origin } from "core/type_table/nominal"
+
+export type Input = [Origin, string]
+
+export type Output = u64
+
+export default function (in: Input): Output {
+    const [origin, label] = in
+
+    const owner = bytes.hashSeeded(
+        integers.hash(integers.widenByte(origin.kind)),
+        bytes.fromText(origin.owner)
+    )
+
+    const member = bytes.hashSeeded(owner, bytes.fromText(origin.member))
+
+    const key = bytes.hashSeeded(member, bytes.fromText(label))
+
+    return key == 0 ? 1 : key
+}

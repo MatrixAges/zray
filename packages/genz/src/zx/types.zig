@@ -174,11 +174,12 @@ pub const TypeScratch = struct {
         touched: []u32 = &.{},
     };
     allocator: std.mem.Allocator,
+    expr_scratch: zx.Arena,
     items: []u32 = &.{},
     columns: Columns = .{},
     dirty: u32 = 0,
     pub fn init(allocator: std.mem.Allocator) Self {
-        return .{ .allocator = allocator };
+        return .{ .allocator = allocator, .expr_scratch = .init(allocator) };
     }
     pub fn prepare(self: *Self, count: usize) std.mem.Allocator.Error!Columns {
         std.debug.assert(self.dirty == 0);
@@ -217,6 +218,8 @@ pub const TypeScratch = struct {
         return self.columns;
     }
     pub fn reset(self: *Self) void {
+        self.expr_scratch.reset(256 << 10);
+
         if (self.dirty == 0) return;
 
         const entry = zx.facade.Operation(@import("generated_genz_analysis_facade"), "TypeScratchReset", "type_scratch_reset");
@@ -242,6 +245,7 @@ pub const TypeScratch = struct {
     }
 
     pub fn deinit(self: *Self) void {
+        self.expr_scratch.deinit();
         self.allocator.free(self.items);
     }
 };

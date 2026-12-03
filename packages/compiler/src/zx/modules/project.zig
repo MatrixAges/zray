@@ -9,9 +9,11 @@ pub const FunctionImport = @import("function_import.zig");
 const Signature = @import("source_signature.zig");
 pub const public_exports = @import("public_exports.zig");
 const Analysis = @import("../analysis/analyze.zig");
+const TypeHashIndex = @import("../analysis/types/hash_index.zig");
 const NominalOrigins = @import("nominal_origins.zig");
 const ModuleRecord = @import("module_record.zig");
 const CachePublication = SemanticCache.Publication;
+const CompiledContext = @import("semantic_cache/compiled_context.zig");
 const Loading = @import("project/load/host.zig");
 const Target = @import("project/target/host.zig");
 const target_registry = @import("project/target/registry.zig");
@@ -74,6 +76,7 @@ pub const Options = struct {
     compiled_libraries: []const compiled.Library = &.{},
     entry: []const u8,
     root_dir: []const u8 = ".",
+    scratch_allocator: ?std.mem.Allocator = null,
     context: Analysis.Context = .{},
     pub fn internalModule(self: *const Options, name: []const u8) ?*const NativeInterface {
         if (self.internal_modules.len == 0) return null;
@@ -87,7 +90,7 @@ pub const Options = struct {
         try writer.beginObject();
 
         inline for (@typeInfo(Options).@"struct".field_names) |name| {
-            if (comptime !std.mem.eql(u8, name, "source_index") and !std.mem.eql(u8, name, "internal_modules")) {
+            if (comptime !std.mem.eql(u8, name, "source_index") and !std.mem.eql(u8, name, "internal_modules") and !std.mem.eql(u8, name, "scratch_allocator")) {
                 try writer.objectField(name);
                 try writer.write(@field(self, name));
             }
@@ -161,6 +164,7 @@ pub const LoadFrame = struct {
 pub const Project = struct {
     arena: *std.heap.ArenaAllocator,
     allocator: std.mem.Allocator,
+    scratch_allocator: ?std.mem.Allocator = null,
     binding_scratch: std.heap.ArenaAllocator,
     sources: []const Source,
     parse_cache: *ParseCache,
@@ -170,6 +174,7 @@ pub const Project = struct {
     load_frames: std.ArrayList(LoadFrame) = .empty,
     entry_program: ?ir.Program = null,
     cache_context: CachePublication.Digests = .{},
+    compiled_cache_digest: ?[32]u8 = null,
     cache_records: std.ArrayList(usize) = .empty,
     cache_root: ?usize = null,
     units: []Unit,
@@ -179,6 +184,7 @@ pub const Project = struct {
     options: Options,
     reporter: *zx.Reporter,
     types: ir.TypeStorage = .{},
+    type_index: TypeHashIndex = .{},
     nominal_origins: NominalOrigins,
     modules: std.ArrayList(ModuleRecord) = .empty,
     functions: ir.FunctionStorage = .{},
@@ -194,14 +200,17 @@ pub const Project = struct {
         return self.binding_scratch.allocator();
     }
 
+    pub fn scratch(self: *const Project) std.mem.Allocator {
+        return self.scratch_allocator orelse self.arena.child_allocator;
+    }
     pub fn loadFrames(self: *Project, index: usize, comptime phase: Loading.Phase) zx.Error!void {
         return Loading.Walk.run(self, index, phase);
     }
     fn deinitScratch(self: *Project) void {
-        const allocator = self.arena.child_allocator;
+        const allocator = self.scratch();
 
         self.unit_indices.deinit(allocator);
-
+        self.type_index.deinit(allocator);
         for (self.load_frames.items) |*frame| frame.deinitScratch(allocator);
 
         self.load_frames.deinit(allocator);
@@ -228,7 +237,7 @@ pub const Project = struct {
             return error.InvalidSource;
         }
 
-        try frames.append(self.arena.child_allocator, .{ .index = index, .parsed = parsed });
+        try frames.append(self.scratch(), .{ .index = index, .parsed = parsed });
     }
     pub fn dependencyCycle(self: *Project) zx.Error {
         return self.reporter.fail(.module, .{ .start = 0, .end = 0 }, "ZX module imports must be acyclic, including unused imports");
@@ -241,16 +250,24 @@ pub const Project = struct {
 
         var types = @import("../analysis/types.zig"){
             .allocator = self.allocator,
+            .scratch = self.scratch(),
             .reporter = self.reporter,
             .declarations = &.{},
             .aliases = frame.aliases.items,
             .shared = .{ .origins = &self.nominal_origins, .origin = .{ .source = unit.path } },
             .items = self.types,
+            .construction_index = self.type_index,
+            .index_allocator = self.scratch(),
             .native_modules = self.native_modules.view(),
         };
 
         self.types = .{};
-        defer self.types = types.items;
+        self.type_index = .{};
+
+        defer {
+            self.types = types.items;
+            self.type_index = types.construction_index;
+        }
 
         unit.signature = try Signature.resolveParsed(&types, input, frame.constant_imports.items);
 
@@ -277,6 +294,9 @@ pub const Project = struct {
         const dependency = try ModuleRecord.copyImport(self.allocator, item, target, identity);
 
         try frame.dependencies.append(self.allocator, dependency);
+    }
+    pub fn cacheContextDigest(self: *const Project, base: [32]u8) ?[32]u8 {
+        return CompiledContext.combine(base, self.compiled_cache_digest orelse return null);
     }
     pub fn finishInput(self: *Project, frame: *LoadFrame, input: anytype) zx.Error!void {
         return @import("project/execution/body.zig").run(self, frame, input);
@@ -311,10 +331,10 @@ pub const Project = struct {
 
     /// Indexes the unit paths for `find`; reports whether they are unique.
     fn indexUnits(self: *Project) std.mem.Allocator.Error!bool {
-        self.unit_indices = try source_index.Map.init(self.arena.child_allocator, self.units.len);
+        self.unit_indices = try source_index.Map.init(self.scratch(), self.units.len);
 
         const paths = zx.memory.borrowTextColumn("path", self.units);
-        const duplicate = try self.unit_indices.registerPaths(self.arena.child_allocator, &paths);
+        const duplicate = try self.unit_indices.registerPaths(self.scratch(), &paths);
 
         return duplicate == null;
     }
@@ -322,7 +342,7 @@ pub const Project = struct {
         const current: @import("semantic_cache/native.zig").Current = .{
             .target = .{ .allocator = self.allocator, .module = module, .types = &self.types, .functions = &self.functions, .modules = &self.native_modules },
             .origins = &self.nominal_origins,
-            .backing = self.arena.child_allocator,
+            .backing = self.scratch(),
         };
 
         return self.semantic_cache.?.native.load(self.allocator, entry.*, current, self.reporter, span);
@@ -426,13 +446,14 @@ fn analyzeSignatureEntries(allocator: std.mem.Allocator, sources: []const Source
         .diagnostic => |issue| return .{ .arena = arena, .value = .{ .diagnostic = issue } },
     };
 
-    const units = try allocator.alloc(Unit, sources.len);
+    const backing = options.scratch_allocator orelse allocator;
+    const units = try backing.alloc(Unit, sources.len);
 
-    defer allocator.free(units);
+    defer backing.free(units);
 
-    const load_states = try Loading.states(allocator, units.len);
+    const load_states = try Loading.states(backing, units.len);
 
-    defer allocator.free(load_states);
+    defer backing.free(load_states);
 
     const indexed_paths = if (registered) |index| index.keys[0..sources.len] else null;
     const paths = if (prefetched) |batch| batch.paths else indexed_paths;
@@ -443,7 +464,7 @@ fn analyzeSignatureEntries(allocator: std.mem.Allocator, sources: []const Source
         for (units, sources) |*unit, source| unit.* = .{ .path = try std.fs.path.resolve(owned, &.{ options.root_dir, source.path }) };
     }
 
-    var project = Project{ .binding_scratch = std.heap.ArenaAllocator.init(allocator), .arena = &arena, .allocator = owned, .sources = sources, .parse_cache = cache, .prefetched = prefetched, .units = units, .load_states = load_states, .options = options, .reporter = &reporter, .types = state.types, .native_modules = state.native_modules, .nominal_origins = state.origins };
+    var project = Project{ .binding_scratch = std.heap.ArenaAllocator.init(backing), .arena = &arena, .scratch_allocator = backing, .allocator = owned, .sources = sources, .parse_cache = cache, .prefetched = prefetched, .units = units, .load_states = load_states, .options = options, .reporter = &reporter, .types = state.types, .native_modules = state.native_modules, .nominal_origins = state.origins };
 
     defer project.deinitScratch();
 
@@ -479,7 +500,7 @@ fn analyzeWithCaches(allocator: std.mem.Allocator, raw_sources: []const Source, 
 
     errdefer arena.deinit();
 
-    var restored_payloads: ?zx.Arena = if (semantic_cache != null and options.compiled_libraries.len == 0) zx.Arena.init(allocator) else null;
+    var restored_payloads: ?zx.Arena = if (semantic_cache != null) zx.Arena.init(allocator) else null;
 
     defer if (restored_payloads) |*payloads| payloads.deinit();
 
@@ -506,9 +527,10 @@ fn analyzeWithCaches(allocator: std.mem.Allocator, raw_sources: []const Source, 
 
     for (sources, 0..) |source, index| units[index] = .{ .path = try std.fs.path.resolve(temporary, &.{ options.root_dir, source.path }) };
 
+    const backing = options.scratch_allocator orelse allocator;
     var normalized = options;
     normalized.entry = try std.fs.path.resolve(temporary, &.{ options.root_dir, options.entry });
-    var project = Project{ .binding_scratch = std.heap.ArenaAllocator.init(allocator), .arena = &arena, .allocator = temporary, .sources = sources, .parse_cache = cache, .semantic_cache = if (restored_payloads != null) semantic_cache else null, .restored_payloads = if (restored_payloads) |*payloads| payloads else null, .units = units, .load_states = load_states, .options = normalized, .reporter = &reporter, .types = state.types, .native_modules = state.native_modules, .nominal_origins = state.origins };
+    var project = Project{ .binding_scratch = std.heap.ArenaAllocator.init(backing), .arena = &arena, .scratch_allocator = backing, .allocator = temporary, .sources = sources, .parse_cache = cache, .semantic_cache = semantic_cache, .restored_payloads = if (restored_payloads) |*payloads| payloads else null, .units = units, .load_states = load_states, .options = normalized, .reporter = &reporter, .types = state.types, .native_modules = state.native_modules, .nominal_origins = state.origins };
 
     defer project.deinitScratch();
 
@@ -516,6 +538,9 @@ fn analyzeWithCaches(allocator: std.mem.Allocator, raw_sources: []const Source, 
 
     project.options.source_index = &project.unit_indices;
     const root = project.find(normalized.entry) orelse return .{ .arena = arena, .value = .{ .diagnostic = .{ .code = .module, .span = .{ .start = 0, .end = 0 }, .message = "entry module is missing" } } };
+
+    if (semantic_cache != null and normalized.compiled_libraries.len != 0)
+        project.compiled_cache_digest = try CompiledContext.digest(allocator, normalized.compiled_libraries);
 
     project.loadFrames(root, .body) catch |err| {
         if (err == error.OutOfMemory) return error.OutOfMemory;

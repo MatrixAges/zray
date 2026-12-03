@@ -5,6 +5,7 @@ import {
     ExpressionsKind
 } from "../../../../printer/model/expressions"
 import rows from "./operand_rows"
+import publishedRows from "./published_rows"
 
 import type { AstProjectionRows } from "ast_rows"
 import type { Step } from "./model"
@@ -33,7 +34,10 @@ export default function describe(in: Input): Output {
 
     const table: AstProjectionRows? = match {
         local => rows(state),
-        _ => source.operands
+        _ => publishedRows([
+            source,
+            in.value
+        ])
     }
 
     if (table == null) {

@@ -1,7 +1,7 @@
 import { sha256_digest_width } from "core/const"
 import memory from "memory"
 
-import select from "../../../../../../core/list_column/select"
+import growthColumns from "./growth_columns"
 
 import type { Body as Input, Fields as Output } from "./model"
 
@@ -9,27 +9,17 @@ export default function (in: Input): Output {
     const { rows, summaries, index } = in
     const { identities, empty_identity } = rows
 
-    const normalized = {
-        keys: select({
-            source: rows.normalized_keys,
-            row: index
-        }),
-        wants: select({
-            source: rows.normalized_wants,
-            row: index
-        })
-    }
+    const normalized = growthColumns({
+        keys: rows.normalized_keys,
+        wants: rows.normalized_wants,
+        row: index
+    })
 
-    const renewed = {
-        keys: select({
-            source: rows.renewed_keys,
-            row: index
-        }),
-        wants: select({
-            source: rows.renewed_wants,
-            row: index
-        })
-    }
+    const renewed = growthColumns({
+        keys: rows.renewed_keys,
+        wants: rows.renewed_wants,
+        row: index
+    })
 
     const identity = match {
         index < identities.length / sha256_digest_width =>

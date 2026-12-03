@@ -12,12 +12,13 @@ import enumeration from "./enumeration"
 import fail from "./fail"
 import frame from "./frame"
 import { Operation } from "./model"
-import lookup from "./publication/lookup"
+import resolveName from "./publication/resolved"
 import replace from "./replace"
 import count from "./source/count"
 import declaration from "./source/declaration"
-import find from "./source/find"
+import indexed from "./source/indexed_find"
 import { NodeKind } from "./source/model"
+import declarations from "./source/name_index"
 import node from "./source/node"
 
 import type { State } from "./model"
@@ -39,18 +40,10 @@ export default function (in: Input): Output {
         }
     }
 
-    const completed = lookup({
-        cache: in.cache,
+    const resolved = resolveName([
+        in,
         name
-    })
-
-    const resolved = match {
-        completed != null => completed,
-        _ => lookup({
-            cache: in.context.resolved,
-            name
-        })
-    }
+    ])
 
     if (resolved != null) {
         return {
@@ -100,18 +93,23 @@ export default function (in: Input): Output {
         })
     }
 
-    const selected = find({
-        source: in.context.source,
+    const declaration_index = in.declaration_index ?? declarations(in.context.source)
+
+    const selected = indexed([
+        declaration_index,
         name,
-        limit: count(in.context.source)
-    })
+        count(in.context.source)
+    ])
 
     if (!selected.found) {
         const normalized = normalize(name)
 
         if (normalized != name) {
             return replace({
-                state: in,
+                state: {
+                    ...in,
+                    declaration_index
+                },
                 frame: {
                     ...head,
                     name: {
@@ -138,6 +136,7 @@ export default function (in: Input): Output {
     const entered = replace({
         state: {
             ...in,
+            declaration_index,
             active: in.active.push(name)[0]
         },
         frame: {

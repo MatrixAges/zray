@@ -107,6 +107,7 @@ const Construction = struct {
         };
 
         defer collector.temporary.deinit();
+        defer if (!opts.retain_source_dependencies) collector.targets.deinit(edge_allocator);
 
         if (collector.options.source_index == null) collector.options.source_index = paths;
 
@@ -137,8 +138,6 @@ const Construction = struct {
             .sources = sources,
         };
 
-        defer state.deinit();
-
         const result = state.generate(explicit);
 
         return result catch |err| switch (err) {
@@ -148,6 +147,9 @@ const Construction = struct {
     }
 
     const Build = struct {
+        const rule = zx.facade.Operation(@import("generated_execution_rx_facade"), "RxConstructSourceGraph", "rx_construct_source_graph");
+        const Request = std.meta.Child(rule.Input);
+        const Setup = std.meta.Child(@typeInfo(@FieldType(Request, "setup")).optional.child);
         allocator: Allocator,
         scratch: Allocator,
         opts: *const model.Options,
@@ -155,21 +157,8 @@ const Construction = struct {
         scanner: *Scan,
         modules: model.Modules.Slice,
         sources: model.Sources,
-        roots: []u64 = &.{},
-        adjacency: model.Adjacency = .{ .starts = &.{}, .ends = &.{} },
         diagnostic: ?@FieldType(model.Value, "diagnostic") = null,
-        fn deinit(self: *Build) void {
-            if (self.opts.retain_source_dependencies) return;
-
-            const collector = self.scanner.collector;
-            const allocator = collector.target_allocator;
-
-            collector.targets.deinit(allocator);
-            allocator.free(self.adjacency.ends);
-            allocator.free(self.adjacency.starts);
-        }
         fn generate(self: *Build, explicit: anytype) Error!model.Value {
-            const rule = zx.facade.Operation(@import("generated_execution_rx_facade"), "RxConstructSourceGraph", "rx_construct_source_graph");
             const memory = zx.memory;
             const opts = self.opts;
             const Element = std.meta.Elem(@TypeOf(explicit));
@@ -187,7 +176,7 @@ const Construction = struct {
             @memset(self.modules.items(.dependencies), &.{});
             @memset(self.modules.items(.compiled_dependency), false);
 
-            var input: std.meta.Child(rule.Input) = .{
+            var input: Request = .{
                 .root = opts.project.root_dir,
                 .capacity = self.paths.buckets.len,
                 .paths = &.{ .zx = @ptrCast(&zx_paths), .rx = @ptrCast(&rx_paths), .stores = @ptrCast(&stores) },
@@ -207,17 +196,13 @@ const Construction = struct {
                 .retain_dependencies = opts.retain_source_dependencies,
             };
 
-            const registered = rule.executeIn(self.allocator, &input) catch |err| return ruleError(err);
+            const setup = try self.register(&input);
 
-            if (registered.path_issue) |issue| return self.rejectRegistration(@intCast(issue.row), issue.normalized, issue.message);
-            if (registered.root_issue) |issue| return self.reject(issue.path, root_location, issue.message);
+            try self.scanner.prefetch();
 
-            const setup = registered.setup.?;
-
-            try self.scanner.open(setup.keys, setup.buckets);
-
-            const starts = try self.scratch.alloc(u64, self.modules.len + 1);
-            const ends = try self.scratch.alloc(u64, self.modules.len);
+            const adjacency_allocator = if (opts.retain_source_dependencies) self.allocator else self.scratch;
+            const starts = try adjacency_allocator.alloc(u64, self.modules.len + 1);
+            const ends = try adjacency_allocator.alloc(u64, self.modules.len);
             const seen = try self.scratch.alloc(bool, self.modules.len);
             const queue = try self.scratch.alloc(u64, self.modules.len);
 
@@ -258,8 +243,10 @@ const Construction = struct {
                 }
             }
 
-            input.setup = setup;
-            input.dependencies = &.{ .starts = starts, .ends = ends, .targets = self.scanner.collector.targets.items };
+            const targets = self.scanner.collector.targets.items;
+
+            input.setup = &setup;
+            input.dependencies = &.{ .starts = starts, .ends = ends, .targets = targets };
 
             const output = rule.executeIn(self.scratch, &input) catch |err| return ruleError(err);
 
@@ -271,19 +258,14 @@ const Construction = struct {
             std.debug.assert(result.count == result.order.len);
 
             const schedule: model.Schedule = .{
-                .order = try self.indices(result.order, true),
-                .batch_ends = try self.indices(result.batch_ends, true),
+                .order = try self.indices(result.order),
+                .batch_ends = try self.indices(result.batch_ends),
             };
 
-            const additional_roots = try self.indices(result.roots[1..][0..@intCast(result.additional)], true);
-            const edge_allocator = self.scanner.collector.target_allocator;
+            const additional_roots = try self.indices(result.roots[1..][0..@intCast(result.additional)]);
 
-            const dependencies: ?model.SourceDependencies = if (result.dependencies) |value|
-                .{
-                    .starts = try edge_allocator.dupe(u64, value.starts),
-                    .ends = try edge_allocator.dupe(u64, value.ends),
-                    .targets = value.targets,
-                }
+            const dependencies: ?model.SourceDependencies = if (opts.retain_source_dependencies)
+                .{ .starts = starts, .ends = ends, .targets = targets }
 
             else
                 null;
@@ -301,8 +283,36 @@ const Construction = struct {
 
             return finished;
         }
-        fn indices(self: *Build, values: []const u64, comptime copy: bool) Allocator.Error![]const usize {
-            if (native_width) return if (copy) self.allocator.dupe(usize, @ptrCast(values)) else @as([]const usize, @ptrCast(values));
+        fn register(self: *Build, input: *const Request) Error!Setup {
+            var arena = std.heap.ArenaAllocator.init(self.scanner.collector.backing);
+
+            defer arena.deinit();
+
+            const registered = rule.executeIn(arena.allocator(), input) catch |err| return ruleError(err);
+
+            if (registered.path_issue) |issue| return self.rejectRegistration(@intCast(issue.row), issue.normalized, issue.message);
+            if (registered.root_issue) |issue| return self.reject(issue.path, root_location, issue.message);
+
+            const setup = registered.setup.?;
+            const paths = try std.mem.concat(self.allocator, u8, setup.keys);
+            var offset: usize = 0;
+
+            for (self.paths.keys, setup.keys) |*key, normalized| {
+                key.* = paths[offset..][0..normalized.len];
+                offset += normalized.len;
+            }
+
+            @memcpy(self.paths.buckets, setup.buckets);
+
+            return .{
+                .keys = self.paths.keys,
+                .buckets = self.paths.buckets,
+                .roots = try self.scratch.dupe(u64, setup.roots),
+                .additional = setup.additional,
+            };
+        }
+        fn indices(self: *Build, values: []const u64) Allocator.Error![]const usize {
+            if (native_width) return self.allocator.dupe(usize, @ptrCast(values));
 
             const result = try self.allocator.alloc(usize, values.len);
 
@@ -348,7 +358,7 @@ const Construction = struct {
                 .path = try self.allocator.dupe(u8, path_name),
                 .location = location,
                 .code = "module",
-                .message = message,
+                .message = try self.allocator.dupe(u8, message),
             };
 
             return error.InvalidGraph;

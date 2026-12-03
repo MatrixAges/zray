@@ -9,37 +9,23 @@
         <Call
             fn="cache/rebuild"
             in={[
-                $in.revision,
+                $in.topology,
                 $ctx.snapshot
             ]}
         />
 
-        <Return
-            value={{
-                cache: $ctx.rebuild,
-                ready: false
+        <Call
+            module="complete"
+            in={{
+                ...$in,
+                cache: $ctx.rebuild
             }}
         />
+
+        <Return value={$ctx.complete} />
     </If>
 
-    <Call fn="prepare" in={$in} />
+    <Call module="complete" in={$in} />
 
-    <Call module="prove" />
-
-    <Call
-        fn="cache/propagate"
-        in={[
-            $in.cache,
-            $ctx.prove,
-            $in.spread,
-            $in.shared
-        ]}
-    />
-
-    <Return
-        value={{
-            cache: $ctx.propagate,
-            ready: $ctx.prove[$in.position]
-        }}
-    />
+    <Return value={$ctx.complete} />
 </Module>

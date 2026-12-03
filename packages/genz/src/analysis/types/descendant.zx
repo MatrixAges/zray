@@ -1,57 +1,73 @@
 import integers from "std:integer"
 import kind from "core/type_table/kind"
-import { Kind } from "core/type_table/model"
 
-import contains from "./contains"
+import aggregate from "./reachability/aggregate"
+import children from "./reachability/children"
+import { linear_probe_limit } from "./reachability/const"
+import unary from "./reachability/unary"
+import walk from "./reachability/walk"
 
-import type { Input } from "./contains"
+import type { Table } from "core/type_table/model"
+
+export type Input = {
+    types: Table,
+    parent: u32,
+    root: u32
+}
 
 export type Output = bool
 
 export default function (in: Input): Output {
-    const index = integers.widen(in.parent)
-    const target = kind(in.types.kinds[index])
+    const pending: bool? = null
 
-    if (target == Kind.Optional || target == Kind.List) {
-        return contains({
-            ...in,
-            parent: in.types.first[index]
-        })
-    }
-
-    const non_product = (
-        - target != Kind.Object
-        - and target != Kind.Tuple
-        - and target != Kind.TaggedUnion
-    )
-
-    if (non_product) {
-        return false
-    }
-
-    const first = integers.widen(in.types.first[index])
-    const count = integers.widen(in.types.second[index])
-
-    const items = match target {
-        Kind.Object => in.types.field_types,
-        Kind.TaggedUnion => in.types.field_types,
-        _ => in.types.children
-    }
-
-    return loop({
-        index: 0,
-        found: false
+    const prefix = loop({
+        parent: in.parent,
+        remaining: linear_probe_limit,
+        result: pending
     }, {
-        while: state => !state.found && state.index < count,
+        while: state => state.remaining != 0 && state.result == null,
         next: state => {
-            const parent = items[first + state.index]
+            const row = integers.widen(state.parent)
+            const form = kind(in.types.kinds[row])
+            const count: u32 = match {
+                unary(form) => 1,
+                aggregate(form) => in.types.second[row],
+                _ => 0
+            }
 
-            state.found = contains({
-                ...in,
-                parent
-            })
-            state.index += 1
-        },
-        return: state => state.found
+            if (count == 1) {
+                const range = children({
+                    types: in.types,
+                    row,
+                    form
+                })
+                const child = range.items[range.first]
+
+                state.parent = child
+                state.remaining -= 1
+
+                if (child == in.root) {
+                    state.result = true
+                }
+            } else {
+                state.remaining = 0
+
+                if (count == 0) {
+                    state.result = false
+                }
+            }
+        }
     })
+
+    if (prefix.result != null) {
+        return prefix.result
+    }
+
+    // Each skipped node has one child, and that edge was already checked.
+    return walk({
+        types: in.types,
+        start: prefix.parent,
+        target: in.root,
+        other: []
+    }).found
 }

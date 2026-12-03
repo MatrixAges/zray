@@ -4,12 +4,14 @@ const ir = zx.ir;
 const Origins = @import("../nominal_origins.zig");
 const Module = @import("../artifact.zig").Module;
 const table = @import("../../analysis/semantic/merging/commit.zig");
+const ConstructionIndex = @import("../../analysis/types/hash_index.zig");
 const Self = @This();
 pub const Error = std.mem.Allocator.Error || error{ InvalidModule, MissingNominalOrigin, ConflictingNominalType };
 
 allocator: std.mem.Allocator,
 items: ir.TypeStorage = .{},
 origins: Origins,
+base_index: ConstructionIndex = .{},
 pub fn init(allocator: std.mem.Allocator) Error!Self {
     var self = Self{ .allocator = allocator, .origins = .{ .allocator = allocator } };
 
@@ -29,6 +31,8 @@ pub fn compact(self: *Self, temporary: std.mem.Allocator, first: usize, origin_c
 
     self.items.retainColumns(prefix);
     self.origins.items.retainPrefix(origin_count);
+
+    if (self.base_index.hashes.items.len > first) self.base_index.invalidate();
 
     errdefer {
         self.items.retainColumns(prefix);
@@ -60,7 +64,7 @@ pub fn appendAnalyzed(self: *Self, mapping_allocator: std.mem.Allocator, tempora
 fn appendValues(self: *Self, mapping_allocator: std.mem.Allocator, temporary: std.mem.Allocator, values: ir.TypeTable, nominal_types: Origins.Table, first: usize, comptime analyzed: bool) Error![]const ir.TypeId {
     const checked = !analyzed or @import("../../ir/validate.zig").internal;
 
-    return @import("../../analysis/semantic/merging/commit.zig").merge(.{
+    return table.merge(.{
         .allocator = self.allocator,
         .mapping_allocator = mapping_allocator,
         .temporary = temporary,
@@ -71,5 +75,6 @@ fn appendValues(self: *Self, mapping_allocator: std.mem.Allocator, temporary: st
         .first = first,
         .checked = checked,
         .complete = !analyzed,
+        .base_index = &self.base_index,
     });
 }

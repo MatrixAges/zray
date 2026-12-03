@@ -8,9 +8,7 @@ export type Input = Source.Pick(
 
 export type Output = {
     owner: u64[],
-    cluster_members: u64[],
-    cluster_starts: u64[],
-    cluster_counts: u64[]
+    roots: u64[]
 }
 
 export type Frame = {
@@ -33,9 +31,7 @@ export default function (in: Input): Output {
         serial: 0,
         frames,
         stack: empty,
-        cluster_members: empty,
-        cluster_starts: empty,
-        cluster_counts: empty,
+        roots: empty,
         owner: dep_counts.map(count => unassigned)[0],
         order: dep_counts.map(count => unseen)[0],
         low: dep_counts.map(count => zero)[0]
@@ -86,12 +82,12 @@ export default function (in: Input): Output {
                     const low = state.low[row]
 
                     if (low == order) {
-                        const cluster = state.cluster_starts.length
+                        const cluster = state.roots.length
 
                         const closed = loop({
                             stack: state.stack,
                             owner: state.owner,
-                            members: empty,
+                            root: row,
                             done: false
                         }, {
                             while: part => !part.done,
@@ -100,7 +96,9 @@ export default function (in: Input): Output {
 
                                 part.stack = part.stack.pop()[0]
                                 part.owner[member] = cluster
-                                part.members = part.members.push(member)[0]
+                                if (member < part.root) {
+                                    part.root = member
+                                }
                                 part.done = member == row
                             }
                         })
@@ -108,24 +106,7 @@ export default function (in: Input): Output {
                         state.stack = closed.stack
                         state.owner = closed.owner
 
-                        const members = closed.members.sort()[0]
-
-                        state.cluster_starts =
-                            state.cluster_starts.push(state.cluster_members.length)[0]
-                        state.cluster_counts =
-                            state.cluster_counts.push(members.length)[0]
-                        state.cluster_members = loop({
-                            row: 0,
-                            members: state.cluster_members
-                        }, {
-                            while: part => part.row < members.length,
-                            next: part => {
-                                part.members =
-                                    part.members.push(members[part.row])[0]
-                                part.row += 1
-                            },
-                            return: part => part.members
-                        })
+                        state.roots = state.roots.push(closed.root)[0]
                     }
 
                     state.frames = state.frames.pop()[0]
@@ -142,9 +123,7 @@ export default function (in: Input): Output {
         },
         return: state => ({
             owner: state.owner,
-            cluster_members: state.cluster_members,
-            cluster_starts: state.cluster_starts,
-            cluster_counts: state.cluster_counts
+            roots: state.roots
         })
     })
 }

@@ -3,6 +3,8 @@ const std = @import("std");
 const zx = @import("zx");
 const ir = @import("zx").ir;
 const Basis = @import("basis.zig");
+const Kind = @import("memo.zig").Kind;
+const Revisions = @import("work.zig").Round.Revisions;
 const Self = @This();
 
 /// Per function: what every caller guarantees about each input list slot, what every return guarantees about each
@@ -22,13 +24,49 @@ pub fn independent(basis: *const Basis) Self {
     return .{ .held = basis.flow.held, .written = basis.flow.written, .return_only = basis.return_only, .effects = basis.effects };
 }
 
+pub fn reviseGuarantees(self: *const Self, comptime kind: Kind, state: *Revisions, other: []const u8) ?usize {
+    const current = self.storage.?.guarantees;
+
+    if (std.mem.eql(u8, current, other)) return null;
+
+    state.epoch += 1;
+    var offset: usize = 0;
+    const revisions = if (kind == .settled) .{ state.inputs, state.outputs } else .{ state.outputs, state.inputs };
+
+    inline for (.{ self.input, self.output }, revisions) |rows, stamps| {
+        for (rows, stamps[0..rows.len]) |row, *stamp| {
+            const end = offset + row.len;
+
+            if (!std.mem.eql(u8, current[offset..end], other[offset..end])) stamp.* = state.epoch;
+
+            offset = end;
+        }
+    }
+
+    return state.epoch;
+}
+
 pub const Updates = struct {
     /// Foreground visits publish while workers may still read these same bytes.
-    pub fn commit(inputs: [][]Level, outputs: [][]Level, updates: anytype) void {
+    pub fn commit(inputs: [][]Level, outputs: [][]Level, updates: anytype, revisions: ?*Revisions) void {
+        var changed = false;
+
         for (updates) |update| {
             const target = if (update.output) outputs else inputs;
+            const cell = &target[update.row][update.slot];
 
-            target[update.row][update.slot].store(@bitCast(update.value));
+            if (cell.load() == update.value) continue;
+
+            cell.store(@bitCast(update.value));
+
+            if (revisions) |state| {
+                const rows = if (update.output) state.outputs else state.inputs;
+
+                if (!changed) state.epoch += 1;
+
+                rows[update.row] = state.epoch;
+                changed = true;
+            }
         }
     }
 };
@@ -161,6 +199,9 @@ pub const Level = packed struct(u8) {
     }
     pub fn written(value: Level) Level {
         return if (value.unique) value else .{ .headered = value.headered, .unique = true };
+    }
+    pub fn load(value: *const Level) u8 {
+        return @atomicLoad(u8, @as(*const u8, @ptrCast(value)), .monotonic);
     }
 
     pub fn store(value: *Level, next: Level) void {

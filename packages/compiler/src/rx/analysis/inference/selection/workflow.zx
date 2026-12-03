@@ -16,7 +16,8 @@ export type Scan = {
     kinds: Kind[],
     sources: u32[],
     revision: u64,
-    constructions: u64,
+    topology: u64,
+    readiness_keys: u32?[],
     spans: SpanSource
 }
 
@@ -24,7 +25,6 @@ export type Row = Application.Omit("final")
 
 export enum Phase {
     Queue,
-    Rebuild,
     Readiness,
     Opened,
     Application,
@@ -37,6 +37,7 @@ export type State = {
     row: u64,
     root: u32,
     registered: bool,
+    source?: Row.Pick("source", "mode"),
     projected?: ProjectionOutput,
     pos: u64,
     pending_source: u32

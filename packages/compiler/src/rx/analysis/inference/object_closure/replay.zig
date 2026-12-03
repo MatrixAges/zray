@@ -4,45 +4,71 @@ const Graph = @import("../types.zig");
 const Fields = Graph.FieldAccess;
 const Solve = @import("../../project/constraints.zig").Solver.Solve;
 const Self = @This();
-pub const View = std.meta.Child(@FieldType(Solve, "objects"));
-pub const ConstructionRow = std.meta.Child(@FieldType(View, "construction"));
-pub const SelectionRow = std.meta.Child(@FieldType(View, "selection"));
+const View = std.meta.Child(@FieldType(Solve, "objects"));
+const GraphView = std.meta.Child(@FieldType(View, "graph"));
+const Columns = std.meta.Child(@FieldType(GraphView, "columns"));
 const Constructions = std.meta.Child(@FieldType(View, "constructions"));
+const ConstructionRows = std.meta.Child(@FieldType(View, "construction"));
+const SelectionRows = std.meta.Child(@FieldType(View, "selection"));
 const Selections = std.meta.Child(@FieldType(View, "selections"));
-const Columns = std.meta.Child(@FieldType(Constructions, "columns"));
 const Context = std.meta.Child(@FieldType(View, "readiness"));
 const Cache = std.meta.Child(@FieldType(Context, "cache"));
 const SequenceProjection = @import("../sequences.zig").Projection;
+pub const Storage = std.meta.Child(std.meta.Child(std.meta.Elem(@FieldType(Columns, "fields"))));
 
 const empty_cache: Cache = .{
     .revision = 0,
+    .topology = std.math.maxInt(u64),
+    .construction_count = 0,
     .index = &.{ &.{}, &.{} },
     .edges = &.{ &.{}, &.{}, &.{}, &.{} },
-    .marks = &.{ &.{}, &.{}, &.{} },
+    .marks = &.{ &.{}, &.{} },
 };
 
 graph: *Graph = undefined,
 view: View = undefined,
+graph_view: GraphView = undefined,
 columns: Columns = undefined,
 type_rows: std.meta.Child(@FieldType(Columns, "types")) = undefined,
+known: std.meta.Child(@FieldType(GraphView, "known")) = undefined,
+assignments: std.meta.Child(@FieldType(GraphView, "assignments")) = undefined,
 constructions: Constructions = undefined,
+construction_rows: ConstructionRows = undefined,
 selections: Selections = undefined,
-closure: *std.heap.ArenaAllocator = undefined,
+selection_rows: SelectionRows = undefined,
+closure: *zx.Arena = undefined,
+mark_buffers: [2][]bool = undefined,
+marks: [2][]const bool = undefined,
 cache: Cache = empty_cache,
 context: Context = undefined,
-fields: Fields.Replay = undefined,
-constructed: Construction.Frame = undefined,
-constructed_open: bool = false,
-construction: ConstructionRow = undefined,
-selection: SelectionRow = undefined,
-source: std.meta.Child(@FieldType(SelectionRow, "source")) = undefined,
-pub fn bind(self: *Self, graph: *Graph, closure: *std.heap.ArenaAllocator, _: *zx.memory.ArenaScope) void {
+pub fn bind(self: *Self, graph: *Graph, closure: *zx.Arena, workspace: std.mem.Allocator) std.mem.Allocator.Error!void {
     self.graph = graph;
     self.closure = closure;
-    self.constructed_open = false;
 
     const objects = graph.pending.constructions.slice();
+    const parts = graph.pending.construction_parts.slice();
     const selections = graph.pending.selections.slice();
+
+    for (objects.items(.result)) |node| graph.watchObject(node, .result);
+
+    for (parts.items(.name), parts.items(.value)) |name, node| {
+        if (name == null) graph.watchObject(node, .source);
+    }
+
+    for (selections.items(.source), selections.items(.result)) |source, result| {
+        graph.watchObject(source, .source);
+        graph.watchObject(result, .result);
+    }
+
+    const names = try workspace.alloc([]const ?[]const u8, objects.len);
+    const values = try workspace.alloc([]const u32, objects.len);
+
+    for (names, values, objects.items(.first), objects.items(.count)) |*row_names, *row_values, first, count| {
+        row_names.* = parts.items(.name)[@intCast(first)..][0..@intCast(count)];
+        row_values.* = @ptrCast(parts.items(.value)[@intCast(first)..][0..@intCast(count)]);
+    }
+
+    self.construction_rows = .{ .names = names, .values = values };
 
     self.constructions = .{
         .columns = &self.columns,
@@ -55,243 +81,158 @@ pub fn bind(self: *Self, graph: *Graph, closure: *std.heap.ArenaAllocator, _: *z
         .parents = undefined,
         .kinds = undefined,
         .sources = @ptrCast(selections.items(.source)),
-        .constructions = objects.len,
+        .readiness_keys = undefined,
+        .topology = undefined,
         .revision = undefined,
         .spans = .Selection,
     };
 
-    self.view = .{
-        .constructions = &self.constructions,
-        .construction = &self.construction,
-        .selections = &self.selections,
-        .selection = &self.selection,
-        .readiness = &self.context,
+    self.selection_rows = .{
+        .results = @ptrCast(selections.items(.result)),
+        .keys = selections.items(.keys),
+        .omit = selections.items(.omit),
     };
 
-    self.refresh();
+    self.view = .{
+        .graph = &self.graph_view,
+        .constructions = &self.constructions,
+        .construction = &self.construction_rows,
+        .selections = &self.selections,
+        .selection = &self.selection_rows,
+        .readiness = &self.context,
+    };
 }
 
-fn refresh(self: *Self) void {
+pub fn refresh(self: *Self) void {
     const rows = self.graph.nodes.slice();
-    const types = &self.graph.types.items;
     const kinds: []const @import("../nodes.zig").Kind = rows.items(.kind);
 
-    self.type_rows = zx.columns.view(@TypeOf(self.type_rows), types.view());
+    self.type_rows = zx.columns.view(@TypeOf(self.type_rows), self.graph.types.items.view());
+    self.known = self.graph.knownView(@TypeOf(self.known));
 
     self.columns = .{
         .kinds = zx.columns.slice(@FieldType(Columns, "kinds"), kinds),
         .arguments = rows.items(.argument),
         .members = rows.items(.members),
         .types = &self.type_rows,
+        .fields = rows.items(.field_storage),
+        .allowed = rows.items(.allowed),
     };
 
-    self.constructions.parents = self.graph.parents();
-    self.selections.parents = self.constructions.parents;
+    self.assignments = .{
+        .parents = rows.items(.parent),
+        .keys = self.graph.pending.assignments.items(.key),
+        .buckets = self.graph.pending.assignment_keys,
+    };
+
+    self.graph_view = .{ .columns = &self.columns, .parents = self.assignments.parents, .known = &self.known, .assignments = &self.assignments };
+    self.constructions.parents = self.graph_view.parents;
+    self.selections.parents = self.graph_view.parents;
+    self.selections.kinds = self.columns.kinds;
+    self.selections.readiness_keys = rows.items(.readiness_key);
 
     self.context = .{
-        .kinds = zx.columns.slice(@FieldType(Context, "kinds"), kinds),
-        .revision = self.graph.object_revision,
-        .constructions = self.graph.pending.constructions.len,
-        .selections = self.graph.pending.selections.len,
+        .kinds = self.columns.kinds,
+        .revision = undefined,
+        .readiness_keys = self.selections.readiness_keys,
+        .topology = undefined,
         .cache = &self.cache,
     };
 
-    if (self.constructed_open) {
-        self.constructed.parts.shapes = self.columns.kinds;
-        self.constructed.scan.parents = self.constructions.parents;
-    }
-
-    self.selections.kinds = self.context.kinds;
-    self.selections.revision = self.context.revision;
+    self.syncRevision();
 }
 
-fn sync(self: *Self) void {
-    self.refresh();
-    self.fields.refresh();
+pub fn syncRevision(self: *Self) void {
+    self.selections.revision = self.graph.object_revision;
+    self.context.revision = self.graph.object_revision;
+    self.selections.topology = self.graph.object_topology;
+    self.context.topology = self.graph.object_topology;
 }
 
 pub const OutcomeReply = struct { ready: ?bool = null, id: ?u32 = null };
 
-pub fn applyOutcome(self: *Self, outcome: anytype) zx.Error!OutcomeReply {
+pub fn applyOutcome(self: *Self, outcome: anytype, cursor: anytype) zx.Error!OutcomeReply {
     const graph = self.graph;
+
+    if (outcome.action == .UpdateReadiness) return .{ .ready = try self.updateReadiness(outcome.update.?) };
+    if (outcome.action == .RejectSelection) return SequenceProjection.rejectDiagnostic(graph, outcome.diagnostic.?);
+
+    const object = if (cursor.construction) |state| graph.pending.constructions.get(@intCast(state.first)) else null;
+    const selection = if (cursor.selection) |state| graph.pending.selections.get(@intCast(state.row)) else null;
+    const result = if (object) |row| row.result else selection.?.result;
+    const span = if (object) |row| row.span else selection.?.span;
+    const changes_shape = outcome.action == .InferField or outcome.action == .UnifyFields or outcome.action == .ApplyFieldAccess;
+    var field: Fields.Frame = undefined;
+
+    const before = if (changes_shape) prepare: {
+        field = .{ .graph = graph, .target = result, .root_id = graph.root(result), .span = span };
+
+        break :prepare field.prepare(null);
+    } else null;
+
     var reply: OutcomeReply = .{};
 
+    if (outcome.expectations) |batch| try graph.expectFields(batch.sources, batch.targets, span);
+
     switch (outcome.action) {
-        .Done => return .{},
-        .UpdateReadiness => return .{ .ready = try self.updateReadiness(outcome.update.?) },
-        .OpenConstruction => {
-            Construction.openRow(self, outcome.row.?, outcome.root, outcome.final);
+        .RegisterSource => {
+            const part = object.?.part(graph, @intCast(outcome.row.?));
 
-            self.constructed_open = true;
+            reply.id = @backingInt(try graph.known(@fromBackingInt(outcome.type_id), part.span));
         },
-        .OpenSelection => {
-            self.openSelection(outcome.row.?, outcome.root);
+        .ExpectFields => {},
+        .InferField => {
+            const part = object.?.part(graph, @intCast(outcome.row.?));
+            const value = try graph.field(part.value, outcome.name, span);
 
-            self.constructed_open = false;
+            try graph.expect(value, @fromBackingInt(outcome.target), span);
         },
-        .FinishRow => {
-            self.constructed_open = false;
+        .RegisterFields => _ = try graph.registerKnown(outcome.members, null, span),
+        .UnifyFields => try graph.unify(@fromBackingInt(outcome.target), @fromBackingInt(outcome.source), span),
+        .ApplyFieldAccess => reply.id = @backingInt(try Fields.applyOutcome(&field, outcome.field_access.?)),
+        .RejectConstruction => {
+            const site = if (outcome.row) |row| object.?.part(graph, @intCast(row)).span else span;
 
-            self.refresh();
-
-            return .{};
+            return graph.reporter.fail(.type_mismatch, site, outcome.message);
         },
-        .BindSpread => {
-            Construction.bindObjectSpreadFields(&self.constructed, outcome.root);
-
-            return .{};
-        },
-        .RegisterSource => reply.id = try Construction.registerConstructedSource(&self.constructed, outcome.row.?, outcome.type_id),
-        .DescribeTarget => {
-            Construction.describeConstructedTarget(&self.constructed, outcome.target);
-
-            return .{};
-        },
-        .ExpectField => try graph.expect(@fromBackingInt(outcome.source), @fromBackingInt(outcome.target), self.fields.span),
-        .InferField => try Construction.inferConstructedField(&self.constructed, outcome.row.?, outcome.name, outcome.target),
-        .RegisterFields => if (outcome.members.len != 0) {
-            _ = try graph.registerKnown(outcome.members, null, self.fields.span);
-        },
-        .UnifyFields => try graph.unify(@fromBackingInt(outcome.target), @fromBackingInt(outcome.source), self.fields.span),
-        .ApplyFieldAccess => reply.id = @backingInt(try Fields.applyOutcome(&self.fields.access, outcome.field_access.?)),
-        .RejectConstruction => try Construction.reportObjectConstruction(&self.constructed, outcome.row, outcome.message),
-        .RejectField => return graph.reporter.fail(if (outcome.name_error) .name else .type_mismatch, self.fields.span, outcome.message),
-        .RejectSelection => return SequenceProjection.rejectDiagnostic(graph, outcome.diagnostic.?),
+        .RejectField => return graph.reporter.fail(if (outcome.name_error) .name else .type_mismatch, span, outcome.message),
+        .UpdateReadiness, .RejectSelection => unreachable,
     }
 
-    self.sync();
+    if (before) |shape| {
+        const extent: Fields.View.Extent = .{ .kind = shape.kind, .count = shape.count };
+        const after = Fields.View.describe(graph, graph.root(result), &extent);
+
+        if (after.revised) graph.revision += 1;
+    }
 
     return reply;
 }
-
-fn openSelection(frame: *Self, row: u64, root: u32) void {
-    const graph = frame.graph;
-    const selection = graph.pending.selections.get(@intCast(row));
-    const source = Fields.View.describe(graph, @fromBackingInt(root), null);
-
-    frame.fields = .{ .graph = graph, .result = selection.result, .span = selection.span };
-    frame.source = .{ .names = source.names, .values = source.values };
-
-    frame.selection = .{
-        .field_view = &frame.fields.view,
-        .source = &frame.source,
-        .mode = zx.columns.view(@FieldType(SelectionRow, "mode"), source.mode),
-        .keys = selection.keys,
-        .omit = selection.omit,
-    };
-}
-
-pub const Construction = struct {
-    const FieldView = Graph.FieldAccess.View;
-    const Object = @import("../objects.zig").Object;
-    const Replay = Self;
-    const Input = Replay.ConstructionRow;
-    const Parts = std.meta.Child(@FieldType(Input, "parts"));
-    const Activation = std.meta.Child(@FieldType(Input, "shape"));
-    const Projection = std.meta.Child(@FieldType(Input, "projection"));
-    const Scan = std.meta.Child(@FieldType(Projection, "scan"));
-    const Members = std.meta.Child(@FieldType(Projection, "members"));
-
-    pub const Frame = struct {
-        graph: *Graph,
-        object: Object,
-        parts: Parts,
-        members: Members = undefined,
-        shape: Activation = undefined,
-        projection: Projection = undefined,
-        scan: Scan = undefined,
-    };
-    pub fn openRow(replay: *Replay, row: u64, root: u32, final: bool) void {
-        const graph = replay.graph;
-        const object = graph.pending.constructions.get(@intCast(row));
-        const result = FieldView.describe(graph, @fromBackingInt(root), null);
-        const first: usize = @intCast(object.first);
-        const count: usize = @intCast(object.count);
-        const parts = graph.pending.construction_parts.slice();
-        const columns = replay.constructions.columns;
-        const frame = &replay.constructed;
-
-        frame.* = .{ .graph = graph, .object = object, .parts = .{
-            .explicit = parts.items(.name)[first..][0..count],
-            .explicit_values = @ptrCast(parts.items(.value)[first..][0..count]),
-            .shapes = columns.kinds,
-        } };
-
-        replay.fields = .{ .graph = graph, .result = object.result, .span = object.span };
-
-        frame.scan = .{
-            .names = frame.parts.explicit,
-            .values = frame.parts.explicit_values,
-            .columns = columns,
-            .parents = replay.constructions.parents,
-            .result = root,
-            .initial = result.names,
-            .final = final,
-        };
-
-        frame.projection = .{
-            .scan = &frame.scan,
-            .members = &frame.members,
-            .readiness = &replay.context,
-        };
-
-        replay.construction = .{
-            .mode = zx.columns.view(@FieldType(Input, "mode"), result.mode),
-            .parts = &frame.parts,
-            .field_view = &replay.fields.view,
-            .shape = &frame.shape,
-            .projection = &frame.projection,
-        };
-    }
-
-    pub fn bindObjectSpreadFields(frame: *Frame, root: u32) void {
-        const source = FieldView.describe(frame.graph, @fromBackingInt(root), null);
-
-        frame.members = .{ .names = source.names, .values = source.values };
-    }
-    pub fn registerConstructedSource(frame: *Frame, index: u64, type_id: u32) zx.Error!u32 {
-        const part = frame.object.part(frame.graph, @intCast(index));
-
-        return @backingInt(try frame.graph.known(@fromBackingInt(type_id), part.span));
-    }
-    pub fn describeConstructedTarget(frame: *Frame, target: u32) void {
-        const shape = FieldView.describe(frame.graph, frame.graph.root(@fromBackingInt(target)), null);
-
-        frame.shape = .{
-            .kind = @fromBackingInt(@backingInt(shape.kind)),
-            .type_kind = shape.type_kind,
-            .restricted = shape.restricted,
-        };
-    }
-    pub fn inferConstructedField(frame: *Frame, index: u64, name: []const u8, target: u32) zx.Error!void {
-        const part = frame.object.part(frame.graph, @intCast(index));
-        const value = try frame.graph.field(part.value, name, frame.object.span);
-
-        try frame.graph.expect(value, @fromBackingInt(target), frame.object.span);
-    }
-    pub fn reportObjectConstruction(frame: *Frame, index: ?u64, message: []const u8) zx.Error!void {
-        const span = if (index) |row| frame.object.part(frame.graph, @intCast(row)).span else frame.object.span;
-
-        return frame.graph.reporter.fail(.type_mismatch, span, message);
-    }
-};
 
 fn updateReadiness(self: *Self, request: anytype) std.mem.Allocator.Error!bool {
     const update = zx.facade.Operation(@import("generated_execution_rx_facade"), "RxUpdateObjectReadiness", "rx_update_object_readiness");
     const Update = std.meta.Child(update.Input);
     const Layout = std.meta.Child(@FieldType(Update, "layout"));
     const graph = self.graph;
-    const rebuild = request.rebuild;
+    const rebuild = self.cache.topology != graph.object_topology;
 
     if (rebuild) {
         self.cache = empty_cache;
-        _ = self.closure.reset(.retain_capacity);
+
+        self.closure.reset(512 << 10);
     }
 
     const kinds: []const @import("../nodes.zig").Kind = graph.nodes.items(.kind);
     const constructions = graph.pending.constructions.slice();
     const parts = graph.pending.construction_parts.slice();
     const selections = graph.pending.selections.slice();
+    var rebuilding = zx.Arena.init(self.closure.child);
+
+    defer rebuilding.deinit();
+
+    const scratch = self.closure.checkpoint();
+
+    defer if (!rebuild) self.closure.rewindRetainingCapacity(scratch);
 
     const input: Update = .{
         .cache = &self.cache,
@@ -307,21 +248,53 @@ fn updateReadiness(self: *Self, request: anytype) std.mem.Allocator.Error!bool {
                 .selection_sources = @ptrCast(selections.items(.source)),
             },
             .parents = graph.parents(),
+            .readiness_keys = graph.nodes.items(.readiness_key),
         },
         .revision = graph.object_revision,
+        .topology = graph.object_topology,
         .rebuild = rebuild,
         .spread = request.spread,
-        .shared = request.shared,
-        .position = request.position,
+        .key = request.key,
     };
 
-    const outcome = update.executeIn(self.closure.allocator(), &input) catch |err| switch (@as(anyerror, err)) {
+    const temporary = if (rebuild) &rebuilding else self.closure;
+
+    const outcome = update.executeIn(temporary.allocator(), &input) catch |err| switch (@as(anyerror, err)) {
         error.OutOfMemory, error.Overflow, error.IntegerOverflow => return error.OutOfMemory,
         else => unreachable,
     };
 
-    self.cache = outcome.cache.*;
-    self.context.cache = &self.cache;
+    const cache = outcome.cache;
+
+    if (rebuild) {
+        const persistent = self.closure.allocator();
+
+        self.cache.topology = cache.topology;
+        self.cache.construction_count = cache.construction_count;
+        self.cache.index = try saveColumns(persistent, u32, cache.index);
+        self.cache.edges = try saveColumns(persistent, u64, cache.edges);
+
+        for (&self.mark_buffers) |*buffer| buffer.* = try persistent.alloc(bool, cache.index[0].len);
+    }
+
+    for (&self.marks, self.mark_buffers, cache.marks) |*saved, buffer, incoming| {
+        const destination = buffer[0..incoming.len];
+
+        if (destination.ptr != incoming.ptr) @memcpy(destination, incoming);
+
+        saved.* = destination;
+    }
+
+    self.cache.marks = &self.marks;
+    self.cache.revision = cache.revision;
 
     return outcome.ready;
+}
+
+fn saveColumns(allocator: std.mem.Allocator, comptime T: type, columns: []const []const T) std.mem.Allocator.Error![]const []const T {
+    const saved = try allocator.alloc([]const T, columns.len);
+
+    for (saved, columns) |*target, source| target.* = try allocator.dupe(T, source);
+
+    return saved;
 }

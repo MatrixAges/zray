@@ -72,10 +72,13 @@ export default function (in: Input): Output {
                         parents: view.parents,
                         value: view.values[index]
                     })
-                    const right = representative({
-                        parents: view.parents,
-                        value: value.node
-                    })
+                    const right = match {
+                        value.node == source => node,
+                        _ => representative({
+                            parents: view.parents,
+                            value: value.node
+                        })
+                    }
 
                     if (left != right) {
                         state.value = value.node

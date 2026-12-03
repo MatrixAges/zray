@@ -2,6 +2,7 @@ import type { Table } from "core/type_table/model"
 import type { Bindings, Origin } from "core/type_table/nominal"
 import type { Types } from "../../analysis/analyzer/types/model"
 import type { Cache, Diagnostic } from "../../analysis/semantic/resolving/model"
+import type { TypeHashIndex } from "../../analysis/semantic/types/index/model"
 import type { Span } from "../../frontend/lexer/token_model"
 
 export type ExternalInput = {
@@ -26,6 +27,7 @@ export type Analysis = {
 }
 
 export type Resolution = {
+    delta_index?: TypeHashIndex,
     delta: Table,
     cache: Cache,
     id: u32,

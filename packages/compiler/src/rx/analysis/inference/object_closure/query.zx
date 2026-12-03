@@ -12,11 +12,10 @@ import type { Kind as Shape } from "../unification/model"
 import type { Cache } from "./cache"
 
 export type Request = {
-    root: u32,
+    key?: u32,
     kind: Shape,
     revision: u64,
-    constructions: u64,
-    selections: u64,
+    topology: u64,
     spread: bool
 }
 
@@ -25,68 +24,44 @@ export type Input = [Request, Cache]
 export enum Action {
     Accept,
     Reject,
-    Rebuild,
-    Propagate
+    Refresh
 }
 
-export type Output = {
-    action: Action,
-    position: u64,
-    shared: bool
-}
+export type Output = Action
 
 export default function (in: Input): Output {
     const [request, cache] = in
 
-    const rejected: Output = {
-        action: Action.Reject,
-        position: 0,
-        shared: false
-    }
-
     if (request.kind == Kind.Known) {
-        return {
-            ...rejected,
-            action: Action.Accept
-        }
+        return Action.Accept
     }
 
-    if (request.constructions == 0 && request.selections == 0) {
-        return rejected
+    const key = request.key
+
+    if (key == null) {
+        return Action.Reject
     }
 
-    const keys = cache.index[keys_slot]
-
-    if (keys.length == 0 || cache.revision != request.revision) {
-        return {
-            ...rejected,
-            action: Action.Rebuild
-        }
+    if (cache.topology != request.topology) {
+        return Action.Refresh
     }
 
     const entry = position({
-        keys,
+        keys: cache.index[keys_slot],
         buckets: cache.index[buckets_slot],
-        key: request.root
+        key
     })
 
     if (entry == null) {
-        return rejected
+        return Action.Reject
     }
 
     const slot = request.spread ? spread_slot : selection_slot
-    const cached = cache.marks[slot]
+    const marks = cache.marks[slot]
 
-    if (cached.length == 0) {
-        return {
-            action: Action.Propagate,
-            position: entry,
-            shared: request.selections == 0
-        }
+    if (cache.revision != request.revision || marks.length == 0) {
+        return Action.Refresh
     }
 
-    return {
-        ...rejected,
-        action: cached[entry] ? Action.Accept : Action.Reject
-    }
+    return marks[entry] ? Action.Accept : Action.Reject
 }

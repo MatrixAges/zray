@@ -1,14 +1,16 @@
-import type { Input as Source, State, Traversal as Output } from "./model"
+import type { Traversal } from "./model"
 
-export type Input = [Source, State]
+export type Input = Traversal
+
+export type Output = Traversal
 
 export default function (in: Input): Output {
-    const [source, state] = in
+    const { source, state } = in
 
     const index = state.index + 1
 
     return {
-        source,
+        ...in,
         state: {
             ...state,
             index

@@ -9,6 +9,9 @@ const Row = struct {
     kind: Kind,
     argument: u32,
     members: []const u32,
+    field_storage: ?*const @import("object_closure/replay.zig").Storage = null,
+    readiness_key: ?u32 = null,
+    readiness_producer: bool = false,
     span: zx.Span,
     allowed: ?u16 = null,
     fallback: ?u8 = null,
@@ -40,13 +43,17 @@ pub fn reserve(graph: *Graph, count: usize) std.mem.Allocator.Error!Reservation 
 
     rows.len = end;
 
+    @memset(rows.items(.field_storage)[first..], null);
+    @memset(rows.items(.readiness_key)[first..], null);
+    @memset(rows.items(.readiness_producer)[first..], false);
+
     return .{ .rows = rows, .first = first };
 }
 
 pub fn append(graph: *Graph, value: Graph.Shape, span: zx.Span) zx.Error!Graph.Id {
     const parent = std.math.cast(u32, graph.nodes.len) orelse return error.OutOfMemory;
 
-    try graph.nodes.append(graph.allocator, record(parent, value, span));
+    try graph.nodes.append(graph.allocator, record(graph, parent, value, span));
 
     return @fromBackingInt(parent);
 }
@@ -75,7 +82,7 @@ fn encode(value: Graph.Shape) Encoded {
     };
 }
 
-fn record(parent: u32, value: Graph.Shape, span: zx.Span) Row {
+fn record(graph: *const Graph, parent: u32, value: Graph.Shape, span: zx.Span) Row {
     const topology = encode(value);
 
     return .{
@@ -83,6 +90,7 @@ fn record(parent: u32, value: Graph.Shape, span: zx.Span) Row {
         .kind = topology.kind,
         .argument = topology.argument,
         .members = topology.members,
+        .field_storage = if (topology.kind == .Object) graph.mutableFields(topology.members).storage() else null,
         .span = span,
     };
 }
@@ -116,12 +124,18 @@ pub fn get(graph: *const Graph, rows: Storage.Slice, index: usize) Graph.Node {
     };
 }
 
-pub fn setShape(rows: Storage.Slice, index: usize, value: Graph.Shape) void {
+pub fn setShape(graph: *Graph, index: usize, value: Graph.Shape) void {
+    const rows = graph.nodes.slice();
     const row = encode(value);
+    const kinds = rows.items(.kind);
 
-    rows.items(.kind)[index] = row.kind;
+    if (rows.items(.readiness_key)[index] != null and (kinds[index] == .Known) != (row.kind == .Known)) graph.object_revision += 1;
+
+    kinds[index] = row.kind;
+
     rows.items(.argument)[index] = row.argument;
     rows.items(.members)[index] = row.members;
+    rows.items(.field_storage)[index] = if (row.kind == .Object) graph.mutableFields(row.members).storage() else null;
 }
 
 pub const Container = enum { list, optional };

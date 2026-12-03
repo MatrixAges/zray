@@ -4,7 +4,14 @@
     <Args in={Model.Request} out={bool[]?} />
 
     <Call fn="roots/valid" in={$in} />
-    <Call fn="dependencies/allowed" in={$in.record.dependencies} />
+
+    <Call
+        fn="dependencies/allowed"
+        in={[
+            $in.record.dependencies,
+            $in.record.allow_compiled
+        ]}
+    />
 
     <If on={$ctx.valid && $ctx.allowed}>
         <Call module="roots/select" in={$in} />

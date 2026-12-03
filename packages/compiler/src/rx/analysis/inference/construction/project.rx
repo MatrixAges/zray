@@ -15,8 +15,18 @@
         out={Construction.StepOutcome}
     />
 
-    <If on={$in.state.proj_row == 0 && !$in.state.proj_bound}>
-        <If on={$in.view.construction.mode == Fields.Mode.Invalid}>
+    <Call
+        fn="open_row"
+        in={{
+            view: $in.view,
+            row: $in.state.first,
+            root: $in.state.projection_root,
+            final: $in.final
+        }}
+    />
+
+    <If on={$in.state.proj_row == 0}>
+        <If on={$ctx.open_row.mode == Fields.Mode.Invalid}>
             <Call fn="diagnostic" in={Diagnostic.Issue.InvalidSpread} />
 
             <Return
@@ -25,8 +35,6 @@
                     state: $in.state,
                     outcome: {
                         action: Objects.ObjectAction.RejectConstruction,
-                        root: 0,
-                        final: false,
                         source: 0,
                         target: 0,
                         type_id: 0,
@@ -39,7 +47,7 @@
             />
         </If>
 
-        <If on={$in.view.construction.mode == Fields.Mode.InvalidDeclared}>
+        <If on={$ctx.open_row.mode == Fields.Mode.InvalidDeclared}>
             <Call fn="diagnostic" in={Diagnostic.Issue.InvalidDeclared} />
 
             <Return
@@ -48,8 +56,6 @@
                     state: $in.state,
                     outcome: {
                         action: Objects.ObjectAction.RejectConstruction,
-                        root: 0,
-                        final: false,
                         source: 0,
                         target: 0,
                         type_id: 0,
@@ -66,43 +72,15 @@
     <Call
         module="projection/step"
         in={{
-            request: $in.view.construction.projection,
+            request: $ctx.open_row.projection,
             state: {
                 row: $in.state.proj_row,
-                bound: $in.state.proj_bound,
                 keys: $in.state.proj_keys,
                 spreads: $in.state.proj_spreads
             },
             reply_ready: $in.reply != null ? $in.reply.ready : null
         }}
     />
-
-    <If on={$ctx.step.bind_spread != null}>
-        <Return
-            value={{
-                done: false,
-                state: {
-                    ...$in.state,
-                    proj_row: $ctx.step.state.row,
-                    proj_bound: $ctx.step.state.bound,
-                    proj_keys: $ctx.step.state.keys,
-                    proj_spreads: $ctx.step.state.spreads
-                },
-                outcome: {
-                    action: Objects.ObjectAction.BindSpread,
-                    root: $ctx.step.bind_spread ?? 0,
-                    final: false,
-                    source: 0,
-                    target: 0,
-                    type_id: 0,
-                    members: [],
-                    name: "",
-                    name_error: false,
-                    message: ""
-                }
-            }}
-        />
-    </If>
 
     <If on={$ctx.step.update != null}>
         <Return
@@ -111,14 +89,11 @@
                 state: {
                     ...$in.state,
                     proj_row: $ctx.step.state.row,
-                    proj_bound: $ctx.step.state.bound,
                     proj_keys: $ctx.step.state.keys,
                     proj_spreads: $ctx.step.state.spreads
                 },
                 outcome: {
                     action: Objects.ObjectAction.UpdateReadiness,
-                    root: 0,
-                    final: false,
                     update: $ctx.step.update,
                     source: 0,
                     target: 0,
@@ -140,8 +115,6 @@
                 outcome: {
                     action: Objects.ObjectAction.RejectConstruction,
                     row: $ctx.step.reject_row,
-                    root: 0,
-                    final: false,
                     source: 0,
                     target: 0,
                     type_id: 0,
@@ -158,11 +131,11 @@
         module="resolve"
         in={{
             parts: {
-                ...$in.view.construction.parts,
+                ...$ctx.open_row.parts,
                 spreads: $ctx.step.result.spreads
             },
             keys: $ctx.step.result.keys,
-            final: $in.view.construction.projection.scan.final
+            final: $ctx.open_row.projection.scan.final
         }}
     />
 
@@ -172,19 +145,7 @@
         <Return
             value={{
                 done: false,
-                state: $ctx.open_state,
-                outcome: {
-                    action: Objects.ObjectAction.FinishRow,
-                    root: 0,
-                    final: false,
-                    source: 0,
-                    target: 0,
-                    type_id: 0,
-                    members: [],
-                    name: "",
-                    name_error: false,
-                    message: ""
-                }
+                state: $ctx.open_state
             }}
         />
     </If>
@@ -193,13 +154,15 @@
         module="application/run"
         in={{
             request: {
-                field_view: $in.view.construction.field_view,
-                shape: $in.view.construction.shape,
+                field_view: $ctx.open_row.field_view,
+                graph: $in.view.graph,
                 ...$ctx.resolve
             },
             state: {
                 ...$in.state,
                 phase: Construction.Phase.Application,
+                proj_keys: [],
+                proj_spreads: [],
                 resolved: $ctx.resolve,
                 app_row: 0
             }
@@ -212,19 +175,7 @@
         <Return
             value={{
                 done: false,
-                state: $ctx.open_state,
-                outcome: {
-                    action: Objects.ObjectAction.FinishRow,
-                    root: 0,
-                    final: false,
-                    source: 0,
-                    target: 0,
-                    type_id: 0,
-                    members: [],
-                    name: "",
-                    name_error: false,
-                    message: ""
-                }
+                state: $ctx.open_state
             }}
         />
     </If>

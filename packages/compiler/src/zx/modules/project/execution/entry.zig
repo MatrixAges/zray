@@ -14,15 +14,12 @@ const ExtractStatus = enum { Ready, MissingOrigin, Invalid };
 const Entry = struct {
     project: *Project,
     root: usize,
-    scratch: zx.Arena,
     result: Analysis.Result = undefined,
     pending: ?cache_entries.Pending = null,
 };
 
 pub fn run(project: *Project, root: usize) std.mem.Allocator.Error!Analysis.Result {
-    var state: Entry = .{ .project = project, .root = root, .scratch = .init(project.arena.child_allocator) };
-
-    defer state.scratch.deinit();
+    var state: Entry = .{ .project = project, .root = root };
 
     errdefer if (state.pending) |*slot| {
         slot.cancel();
@@ -82,7 +79,7 @@ fn publishCache(state: *Entry) std.mem.Allocator.Error!void {
     const project = state.project;
     const cache = project.semantic_cache.?;
     var buffer: [512]u8 = undefined;
-    var arena = std.heap.ArenaAllocator.init(project.arena.child_allocator);
+    var arena = std.heap.ArenaAllocator.init(project.scratch());
 
     defer arena.deinit();
 
@@ -90,8 +87,9 @@ fn publishCache(state: *Entry) std.mem.Allocator.Error!void {
         if (!arena.reset(.retain_capacity)) return error.OutOfMemory;
 
         var temporary = std.heap.BufferFirstAllocator.init(&buffer, arena.allocator());
+        const digest = if (project.cache_root == row) project.cache_context.root else project.cache_context.dependency;
 
-        switch (try extract(state, row)) {
+        switch (try extract(state, row, digest)) {
             .Invalid => {
                 state.result = .{ .arena = project.arena.*, .value = .{ .diagnostic = cache_publication.invalid } };
 
@@ -107,9 +105,6 @@ fn publishCache(state: *Entry) std.mem.Allocator.Error!void {
 
         const pending = &state.pending.?;
         const value = &pending.value.?;
-        const is_root = project.cache_root != null and row == project.cache_root.?;
-        const digest = if (is_root) project.cache_context.root else project.cache_context.dependency;
-        value.context_digest = digest[0..value.context_digest.len].*;
         const slot_input = pending.installView(std.meta.Child(CacheRule.Input), value.result.value.path);
 
         const plan = CacheRule.executeIn(temporary.allocator(), &slot_input) catch |err| return switch (@as(anyerror, err)) {
@@ -146,7 +141,7 @@ fn validate(entry: *Entry) std.mem.Allocator.Error!bool {
 
     entry.result.arena = project.arena.*;
 
-    if (try Validate.validateProjectPrefix(project.arena.child_allocator, entry.result.value.ir, project.verified)) |issue| {
+    if (try Validate.validateProjectPrefix(project.scratch(), entry.result.value.ir, project.verified)) |issue| {
         entry.result = .{ .arena = project.arena.*, .value = .{ .diagnostic = issue } };
 
         return false;
@@ -155,12 +150,11 @@ fn validate(entry: *Entry) std.mem.Allocator.Error!bool {
     return true;
 }
 
-fn extract(entry: *Entry, index: usize) std.mem.Allocator.Error!ExtractStatus {
+fn extract(entry: *Entry, index: usize, context_digest: [32]u8) std.mem.Allocator.Error!ExtractStatus {
     const cache = entry.project.semantic_cache.?;
+    const compiled_context = entry.project.cacheContextDigest(context_digest);
 
-    defer entry.scratch.reset(std.math.maxInt(usize));
-
-    const artifact = Artifact.extractValidated(cache.allocator, entry.scratch.allocator(), &entry.result, entry.result.modules[index]) catch |err| return switch (err) {
+    const artifact = Artifact.extractForCache(cache.allocator, &entry.result, entry.result.modules[index], compiled_context) catch |err| return switch (err) {
         error.OutOfMemory => error.OutOfMemory,
         error.MissingNominalOrigin => .MissingOrigin,
         error.InvalidAnalysis, error.InvalidModule, error.InvalidIr => .Invalid,
@@ -169,7 +163,7 @@ fn extract(entry: *Entry, index: usize) std.mem.Allocator.Error!ExtractStatus {
     entry.pending = .{
         .allocator = cache.allocator,
         .entries = &cache.entries,
-        .value = .{ .result = artifact, .context_digest = undefined },
+        .value = .{ .result = artifact, .context_digest = context_digest },
     };
 
     return .Ready;

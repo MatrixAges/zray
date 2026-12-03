@@ -3,9 +3,9 @@ import integers from "std:integer"
 import readByte from "core/column_view/byte"
 
 import storedKey from "../../../function/levels/growth/stored_key"
-import { renewal_key_width, word_width } from "../const"
-import record from "../record"
-import word from "../word"
+import { level_modulus } from "../../../replay/ordered/const"
+import { byte_radix, renewal_key_width, word_width } from "../const"
+import sourceRow from "./source_row"
 
 import type { Emit as Input } from "./model"
 
@@ -16,36 +16,65 @@ export default function (in: Input): Output {
     const { keys, wants } = columns
 
     const width = wide ? renewal_key_width : word_width
-    const header = word(count)
+    const size = word_width + count * (width + 1)
+    const length = integers.widen(integers.narrow(count))
 
-    const rows = loop({
-        parts: bytes.repeat(count + 1, 0).map(byte => header)[0],
-        index: 0
+    const header = loop({
+        output: bytes.repeat(size, 0),
+        offset: 0,
+        value: length
+    }, {
+        while: state => state.offset < word_width,
+        next: state => {
+            state.output[state.offset] = integers.narrowByte(state.value % byte_radix)
+            state.value /= byte_radix
+            state.offset += 1
+        },
+        return: state => state.output
+    })
+
+    return loop({
+        output: header,
+        index: 0,
+        start: word_width
     }, {
         while: state => state.index < count,
         next: state => {
-            const offset = match {
-                order == null => state.index,
-                _ => integers.widen(order[state.index])
-            }
-
-            state.parts[state.index + 1] = record({
-                value: storedKey({
-                    keys,
-                    wide,
-                    index: offset
-                }),
-                width,
-                want: readByte({
-                    column: wants,
-                    row: offset
-                })
+            const row = sourceRow({
+                order,
+                index: state.index
+            })
+            const key = storedKey({
+                keys,
+                wide,
+                index: row
+            })
+            const want = readByte({
+                column: wants,
+                row
             })
 
+            const end = state.start + width
+
+            state.output = loop({
+                output: state.output,
+                offset: state.start,
+                value: key
+            }, {
+                while: write => write.offset < end,
+                next: write => {
+                    write.output[write.offset] =
+                        integers.narrowByte(write.value % byte_radix)
+                    write.value /= byte_radix
+                    write.offset += 1
+                },
+                return: write => write.output
+            })
+
+            state.output[end] = want % level_modulus
+            state.start = end + 1
             state.index += 1
         },
-        return: state => state.parts
+        return: state => state.output
     })
-
-    return bytes.join([], rows)
 }

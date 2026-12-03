@@ -1,12 +1,9 @@
-import insert from "core/integer/index/insert"
-
-import representative from "../../forest/borrowed_root"
+import insert from "core/integer/index/insert_columns"
 
 export type Input = {
-    parents: u32[],
     keys: u32[],
     buckets: u32[],
-    node: u32
+    key: u32
 }
 
 export type Output = {
@@ -16,23 +13,16 @@ export type Output = {
 }
 
 export default function (in: Input): Output {
-    const root = representative({
-        parents: in.parents,
-        value: in.node
-    })
+    const count = in.keys.length
 
     const entry = insert({
-        index: {
-            count: in.keys.length,
-            keys: in.keys,
-            buckets: in.buckets
-        },
-        key: root
+        count,
+        ...in
     })
 
     return {
-        keys: entry.index.keys,
-        buckets: entry.index.buckets,
+        keys: entry.keys,
+        buckets: entry.buckets,
         position: entry.position
     }
 }

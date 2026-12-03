@@ -8,6 +8,7 @@ import identifier from "../../../../ast/context/identifier"
 import fresh from "../../../../ast/fresh"
 import { ExpressionsKind } from "../../../../printer/model/expressions"
 import { Mode, Operation } from "../model"
+import publishedRows from "./published_rows"
 
 import type { Body } from "../../../../ast/body/model"
 import type { Node } from "../../../../ast/context/model"
@@ -45,10 +46,20 @@ export default function (in: Input): Output {
 
     const base = state.context.source.expression_base
 
+    const current_batch = value.id >= base
+
+    const published = match {
+        current_batch => null,
+        _ => publishedRows([
+            source,
+            value.id
+        ])
+    }
+
     const kind = match {
-        value.id >= base =>
+        current_batch =>
             value.state.expressions.tags[integers.widen(value.id - base)],
-        source.operands != null => source.operands.tags[integers.widen(value.id)],
+        published != null => published.tags[integers.widen(value.id)],
         _ => ExpressionsKind.UndefinedValue
     }
 

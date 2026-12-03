@@ -39,7 +39,10 @@ pub const PublicModule = struct {
     requires_process: bool = false,
 };
 
-pub const Options = struct { signatures: bool = false };
+pub const Options = struct {
+    signatures: bool = false,
+    type_names: bool = true,
+};
 
 pub const Bundle = struct {
     arena: std.heap.ArenaAllocator,
@@ -110,6 +113,8 @@ fn create(allocator: std.mem.Allocator, output: std.mem.Allocator, library: *con
         break :initialized modules.Batch.fromAnalysis(allocator, program, identities, cache, analysis);
     };
 
+    batch.borrow_cached = true;
+
     const identities = batch.names;
 
     defer batch.deinit();
@@ -129,23 +134,18 @@ fn create(allocator: std.mem.Allocator, output: std.mem.Allocator, library: *con
     const public_modules = entries.modules;
     const public_batches = entries.batches;
     const graph = try references.plan(workspace, allocator, program.functions, entries.roots, publication.member_ids);
-    const units = try modules.publishFunctionUnits(workspace, graph, publication.regular);
+    const units = try modules.publishFunctionUnits(workspace, graph, publication.regular, batch.analysis.value.value.values);
     const type_source = try batch.emit(owned, .types);
-    const public_sources = try workspace.alloc([]const u8, public_batches.len);
 
-    for (public_modules, public_batches, public_sources) |*facade, *entry_batch, *slot| {
-        const source = try entry_batch.emit(owned, .entry);
-
-        facade.file.source = source;
-        slot.* = source;
+    for (public_modules, public_batches) |*facade, *entry_batch| {
+        facade.file.source = try entry_batch.emit(owned, .entry);
     }
 
-    const generated = try modules.Sources.createJobs(owned, .{ .batch = &batch, .entries = &.{}, .types = false, .functions = units });
     const initializers = try InitializerPublication.publishBacked(owned, &batch, library.store_initializers);
     var support: std.ArrayList(modules.File) = .fromOwnedSlice(initializers.files);
     var state: modules.state.Bindings = .{ .allocator = owned, .temporary = workspace, .initializers = initializers.entries, .cache = cache };
 
-    if (file_imports) for (public_modules, entries.roots) |*facade, root| {
+    if (file_imports) for (public_modules, entries.roots[0..public_modules.len]) |*facade, root| {
         if (root.stores.count() == 0) continue;
 
         // Internal orchestration can retain values borrowed from its host.
@@ -157,8 +157,7 @@ fn create(allocator: std.mem.Allocator, output: std.mem.Allocator, library: *con
     };
 
     const native_modules = try modules.nativeModules(owned, program);
-    const files = try modules.functionFilesFrom(owned, &batch, units, generated, public_sources, native_modules.import_names, support.items);
-    const type_names = try modules.typeNamesAnalyzed(owned, batch.backing, program, identities, batch.analysis.value.value.state);
+    const files = try modules.functionFilesFrom(owned, &batch, units, native_modules.import_names, support.items);
 
     return .{
         .arena = arena,
@@ -166,7 +165,7 @@ fn create(allocator: std.mem.Allocator, output: std.mem.Allocator, library: *con
         .types = type_source,
         .signatures = if (options.signatures) try @import("genz").zx.modules.functionSignatures(owned, batch.backing, program, identities, batch.analysis.value, units) else null,
         .modules = files,
-        .type_names = type_names,
+        .type_names = if (options.type_names) try modules.typeNamesAnalyzed(owned, batch.backing, program, identities, batch.analysis.value.value.state) else &.{},
         .native_modules = native_modules,
         .store_initializers = initializers.entries,
     };
@@ -205,14 +204,20 @@ fn planPublication(workspace: std.mem.Allocator, exports: []const Export, functi
     };
 
     const collected = rule.executeIn(workspace, &input) catch |err| switch (@as(anyerror, err)) {
-        error.OutOfMemory, error.Overflow => return error.OutOfMemory,
+        error.OutOfMemory, error.IntegerOverflow, error.Overflow => return error.OutOfMemory,
         else => unreachable,
     };
+
+    const members = try workspace.alloc(PublicMember, collected.member_ids.len);
+
+    for (members, collected.member_ids, collected.member_names) |*member, id, name| {
+        member.* = .{ .function = @fromBackingInt(id), .name = name };
+    }
 
     return .{
         .roots = @ptrCast(collected.roots),
         .member_ids = @ptrCast(collected.member_ids),
-        .members = try zx.columns.bridge([]PublicMember, workspace, collected.members),
+        .members = members,
         .ends = collected.ends,
         .regular = collected.regular,
         .constant_only = collected.constant_only,
@@ -238,6 +243,7 @@ const Published = struct {
 
 const Entries = struct {
     owned: std.mem.Allocator,
+    workspace: std.mem.Allocator,
     batch: *const Batch,
     plan: PublicationPlan,
     published: Published,
@@ -248,12 +254,13 @@ fn publishEntries(owned: std.mem.Allocator, workspace: std.mem.Allocator, librar
 
     const frame: Entries = .{
         .owned = owned,
+        .workspace = workspace,
         .batch = batch,
         .plan = plan,
         .published = .{
             .modules = try owned.alloc(PublicModule, count),
             .batches = try workspace.alloc(Batch, count),
-            .roots = try workspace.alloc(*const zx.ir.Program, count),
+            .roots = try workspace.alloc(*const zx.ir.Program, count + library.store_initializers.len),
         },
     };
 
@@ -278,29 +285,47 @@ fn publishEntries(owned: std.mem.Allocator, workspace: std.mem.Allocator, librar
 
         for (entries, 0..) |entry, index| {
             var view = try library.moduleMetadata(index);
+            const body_changed = entry.selected != null or entry.forwarded != null;
 
             if (entry.selected) |body| frontend.applyFunctionBody(&view, body);
             if (entry.forwarded) |body| try frontend.applyForwardedBody(workspace, &view, body);
 
             const identity = try InitializerPublication.Identity.pack(owned, entry.name, entry.prefix, entry.digest);
 
-            try publishEntry(&frame, index, @intCast(entry.first), @intCast(entry.end), entry.constant_only, identity, view);
+            try publishEntry(&frame, index, @intCast(entry.first), @intCast(entry.end), entry.constant_only, identity, view, body_changed);
         }
+    }
+
+    // Initializers are entry bodies too. Only their callees need standalone files.
+    const initializers = try workspace.alloc(zx.ir.Program, library.store_initializers.len);
+
+    for (initializers, library.store_initializers, frame.published.roots[count..]) |*root, initializer, *slot| {
+        const id = @backingInt(initializer.function);
+        root.* = library.program;
+        root.expressions = library.program.functions.expressions[id].*;
+        root.contracts = library.program.functions.contracts[id].*;
+        slot.* = root;
     }
 
     return frame.published;
 }
 
-fn publishEntry(frame: *const Entries, index: usize, first: usize, end: usize, constant_only: bool, identity: InitializerPublication.Identity, view: zx.ir.Program) std.mem.Allocator.Error!void {
+fn publishEntry(frame: *const Entries, index: usize, first: usize, end: usize, constant_only: bool, identity: InitializerPublication.Identity, view: zx.ir.Program, body_changed: bool) std.mem.Allocator.Error!void {
     const batch = &frame.published.batches[index];
     batch.* = frame.batch.*;
     batch.program = view;
     batch.public_members = frame.plan.members[first..end];
 
-    try batch.analysis.value.reentry(frame.owned, batch.backing, view);
+    if (body_changed or !view.type_only) try batch.analysis.value.reentry(frame.workspace, batch.backing, view);
 
     const program = &batch.program;
-    const imports = try references.imports(frame.owned, batch.backing, program.expressions, program.contracts, batch.names.functions, frame.plan.member_ids[first..end]);
+
+    const imports = if (first == end and program.expressions.kinds.len == 0 and program.contracts.expressions.len == 0)
+        &.{}
+
+    else
+        try references.imports(frame.owned, batch.backing, program.expressions, program.contracts, batch.names.functions, frame.plan.member_ids[first..end]);
+
     const analysis = &batch.analysis.value;
 
     frame.published.modules[index] = .{

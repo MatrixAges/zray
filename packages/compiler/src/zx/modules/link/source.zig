@@ -216,13 +216,14 @@ pub const Initializers = struct {
             .source = program.types,
             .origins = origins,
             .items = &types.items,
+            .base_index = &types.base_index,
             .nominal = &types.origins.items,
             .first = 0,
             .checked = true,
             .complete = true,
         };
 
-        view.init(&request);
+        try view.init(&request);
 
         const rows = Registry.readRows(registry.rows.items);
         const keys = rows.bind(std.meta.Child(@FieldType(Lookup, "source")));

@@ -211,7 +211,7 @@ fn emit(target: Target, library: *const compiler.library.Result, counts: Counts,
     const generated = cache.generated;
     const reused = cache.reused;
     const workspace = cache.allocator;
-    const bundle = try compiler.zig.emitLibraryFilesCachedConcurrentWith(workspace, resident.emissionAllocator(), library, cache, .{ .signatures = false });
+    const bundle = try compiler.zig.emitLibraryFilesCachedConcurrentWith(workspace, resident.emissionAllocator(), library, cache, .{ .type_names = false });
 
     if (one_shot_analysis) |analysis_arena| {
         released.?.* = true;

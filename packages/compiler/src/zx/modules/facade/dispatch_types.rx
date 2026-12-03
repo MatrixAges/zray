@@ -128,6 +128,21 @@
             </If>
         </Case>
 
+        <Case value={Facade.Operation.TypeIndexRefresh}>
+            <If on={$in.type_index_refresh != null}>
+                <Call
+                    fn="../../analysis/semantic/types/index/refresh"
+                    in={$in.type_index_refresh}
+                />
+
+                <Return
+                    value={{
+                        type_index_refresh: $ctx.refresh
+                    }}
+                />
+            </If>
+        </Case>
+
         <Case value={Facade.Operation.TypeQuery}>
             <If on={$in.type_query != null}>
                 <Call

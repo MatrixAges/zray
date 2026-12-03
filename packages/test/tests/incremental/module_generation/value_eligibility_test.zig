@@ -30,8 +30,8 @@ fn transition(before: f.Mode, after: f.Mode, changes_entry: bool) !void {
     try same(second, fresh);
     try std.testing.expectEqualStrings(first.entry.name, second.entry.name);
     try std.testing.expectEqual(changes_entry, !std.mem.eql(u8, first.entry.source, second.entry.source));
-    try std.testing.expectEqual(before != .native_object, std.mem.indexOf(u8, first.entry.source, "callValue") != null);
-    try std.testing.expectEqual(after != .native_object, std.mem.indexOf(u8, second.entry.source, "callValue") != null);
+    try std.testing.expectEqual(before != .native_nested_object, std.mem.indexOf(u8, first.entry.source, "callValue") != null);
+    try std.testing.expectEqual(after != .native_nested_object, std.mem.indexOf(u8, second.entry.source, "callValue") != null);
 
     const generated = cache.generated;
     const reused = cache.reused;
@@ -58,12 +58,12 @@ test "replacing scalar native dependency preserves transitive value caller" {
     try transition(.native, .pure, false);
 }
 
-test "object native dependency invalidates transitive value caller" {
-    try transition(.native, .native_object, true);
+test "nested native object invalidates transitive value caller" {
+    try transition(.native, .native_nested_object, true);
 }
 
-test "restoring scalar native dependency invalidates transitive pointer caller" {
-    try transition(.native_object, .native, true);
+test "restoring scalar native dependency restores transitive value caller" {
+    try transition(.native_nested_object, .native, true);
 }
 
 test "pure body edit keeps caller generation unchanged" {

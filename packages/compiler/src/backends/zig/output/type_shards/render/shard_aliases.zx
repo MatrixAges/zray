@@ -1,52 +1,46 @@
 import bytes from "std:bytes"
-import path from "std:path"
 
+import { types_file } from "../../assembly/const"
 import identifierName from "../lex/identifier_name"
 import privateName from "./private_name"
 
 import type { Batch } from "../model"
 import type { Alias } from "./model"
 
-export type Input = Batch.Pick(
-    "types",
-    "components",
-    "prior_paths",
-    "start",
-    "paths",
-    "row"
-)
+export type Input = Batch.Pick("types", "buckets", "row")
 
 export type Output = Alias[]
 
 export default function (in: Input): Output {
-    const { cluster_members, cluster_starts, cluster_counts, owner } = in.components
+    const { members, ends, owner, shared_private } = in.buckets
     const { names, exported, dep_targets, dep_starts, dep_counts } = in.types
-    const { row: cluster, start, prior_paths, paths } = in
 
-    const first = cluster_starts[cluster]
-    const end = first + cluster_counts[cluster]
+    const bucket = in.row
+
+    const first = bucket == 0 ? 0 : ends[bucket - 1]
+    const end = ends[bucket]
 
     const targets: u64[] = []
 
     const collected = loop({
         member: first,
-        edge: dep_starts[cluster_members[first]],
+        edge: dep_starts[members[first]],
         targets
     }, {
         while: state => state.member < end,
         next: state => {
-            const row = cluster_members[state.member]
+            const row = members[state.member]
 
             if (state.edge == dep_starts[row] + dep_counts[row]) {
                 state.member += 1
 
                 if (state.member < end) {
-                    state.edge = dep_starts[cluster_members[state.member]]
+                    state.edge = dep_starts[members[state.member]]
                 }
             } else {
                 const target = dep_targets[state.edge]
 
-                if (owner[target] != cluster) {
+                if (owner[target] != bucket) {
                     state.targets = state.targets.push(target)[0]
                 }
 
@@ -63,17 +57,14 @@ export default function (in: Input): Output {
             target != sorted[position - 1]
     )[0]
 
+    // Stable imports keep the bucket digest independent of other buckets' filenames.
+    const facade = `../${types_file}`
+
     const imports = distinct.map(target => {
         const name = identifierName(bytes.fromText(names[target]))
-        const target_cluster = owner[target]
-        const target_path = match {
-            target_cluster < start => prior_paths[target_cluster],
-            _ => paths[target_cluster - start]
-        }
-
         const item: Alias = {
             name,
-            path: path.basename(target_path),
+            path: facade,
             member: exported[target] ? name : privateName(name),
             exported: false
         }
@@ -87,9 +78,9 @@ export default function (in: Input): Output {
     }, {
         while: state => state.member < end,
         next: state => {
-            const row = cluster_members[state.member]
+            const row = members[state.member]
 
-            if (!exported[row]) {
+            if (shared_private[row]) {
                 const name = identifierName(bytes.fromText(names[row]))
 
                 state.aliases = state.aliases.push({

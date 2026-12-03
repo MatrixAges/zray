@@ -24,10 +24,10 @@ pub const Window = struct { first: usize, end: usize };
 arenas: []std.heap.ArenaAllocator = &.{},
 /// Holds the prepared bindings of the current run.
 bindings: std.heap.ArenaAllocator = .init(default_backing),
+collect_scratch: std.heap.ArenaAllocator,
 items: std.MultiArrayList(Item) = .empty,
 const Item = struct {
     position: u64,
-    zx_result: bool,
     result: Result,
 };
 
@@ -48,10 +48,10 @@ const Result = union(enum) {
     rx: struct { prepared: Rx.Prepared, value: ?Compilation.Value = null },
 };
 
-fn initArenas(self: *Self, allocator: std.mem.Allocator) std.mem.Allocator.Error!void {
+fn initArenas(self: *Self, allocator: std.mem.Allocator, workers: usize) std.mem.Allocator.Error!void {
     if (self.arenas.len != 0) return;
 
-    self.arenas = try allocator.alloc(std.heap.ArenaAllocator, zx.parallel.width());
+    self.arenas = try allocator.alloc(std.heap.ArenaAllocator, workers);
 
     for (self.arenas) |*arena| arena.* = .init(default_backing);
 }
@@ -62,29 +62,12 @@ pub fn deinit(self: *Self) void {
     for (self.arenas) |*arena| arena.deinit();
 
     self.bindings.deinit();
+    self.collect_scratch.deinit();
 }
 
 fn clearResults(self: *Self) void {
-    if (self.items.len == 0) return;
-
-    const rule = zx.facade.Operation(@import("generated_execution_rx_facade"), "RxRetireMixedResults", "rx_retire_mixed_results");
-    const results = self.items.items(.result);
-
-    var input: std.meta.Child(rule.Input) = .{
-        .zx_results = self.items.items(.zx_result),
-        .first = 0,
-    };
-
-    while (input.first < results.len) {
-        var buffer: [512]u8 = undefined;
-        var scratch = std.heap.FixedBufferAllocator.init(&buffer);
-        const row = rule.executeIn(scratch.allocator(), &input) catch unreachable;
-
-        if (row == results.len) break;
-
-        results[@intCast(row)].zx.release();
-
-        input.first = row + 1;
+    for (self.items.items(.result)) |*result| {
+        if (result.* == .zx) result.zx.release();
     }
 
     self.items.clearRetainingCapacity();
@@ -156,7 +139,6 @@ const Preparation = struct {
     derived: Frame,
     arguments: *const Inputs,
     issue: ?Diagnostic = null,
-    candidate: Result = undefined,
     fn open(self: *Preparation, index: usize) void {
         self.issue = self.state.issue;
         self.state.owner = index;
@@ -176,11 +158,18 @@ const Preparation = struct {
 
         return Rx.prepare(self.state, index, module, self.derived.resolved.at(source), ids, self.arguments.module(source), self.state.functions.view());
     }
-    fn append(self: *Preparation, position: u64, result: *const Result) std.mem.Allocator.Error!void {
+    fn prepareCandidate(self: *Preparation, index: usize, position: u64, is_zx: bool) State.Error!void {
+        self.open(index);
+
+        const result: Result = if (is_zx)
+            .{ .zx = .{ .prepared = try self.prepareZX(index) } }
+
+        else
+            .{ .rx = .{ .prepared = try self.prepareRX(index) } };
+
         try self.ahead.items.append(self.state.allocator, .{
             .position = position,
-            .zx_result = result.* == .zx,
-            .result = result.*,
+            .result = result,
         });
     }
 };
@@ -189,22 +178,33 @@ fn executeWindow(frame: *Preparation, reuse: *const Reuse, window: Window) std.m
     const collect_plan = zx.facade.Operation(@import("generated_execution_rx_facade"), "RxMixedCollect", "rx_mixed_collect");
     const Input = std.meta.Child(collect_plan.Input);
     const Selection = std.meta.Child(@FieldType(Input, "selection"));
+    const Continuation = std.meta.Child(@typeInfo(@FieldType(Input, "continuation")).optional.child);
     const state = frame.state;
+    const ahead = frame.ahead;
+
+    if (ahead.items.len != 0) {
+        const rows = ahead.items.len;
+
+        ahead.clearResults();
+
+        for (ahead.arenas[0..@min(rows, ahead.arenas.len)]) |*arena| {
+            _ = arena.reset(.{ .retain_with_limit = 1 << 20 });
+        }
+
+        ahead.resetBindings();
+    }
+
+    const length = window.end - window.first;
+
+    if (length <= 1) return length;
+
+    const workers = if (ahead.arenas.len == 0) zx.parallel.width() else ahead.arenas.len;
+
+    if (workers <= 1) return length;
+
     const graph = &state.graph;
     const order = zx.memory.borrowReadColumn(usize, "value", std.mem.bytesAsSlice(History.Word, std.mem.sliceAsBytes(graph.order)));
     const previous = if (reuse.aligned) reuse.prefix else null;
-
-    if (frame.ahead.items.len != 0) {
-        const rows = frame.ahead.items.len;
-
-        frame.ahead.clearResults();
-
-        for (0..@min(rows, frame.ahead.arenas.len)) |row| {
-            _ = frame.ahead.arenas[row].reset(.{ .retain_with_limit = 1 << 20 });
-        }
-    }
-
-    frame.ahead.resetBindings();
 
     const selection: Selection = .{
         .order = @ptrCast(&order),
@@ -217,83 +217,46 @@ fn executeWindow(frame: *Preparation, reuse: *const Reuse, window: Window) std.m
         .history = if (previous) |prefix| &prefix.history else null,
     };
 
-    var scratch = std.heap.ArenaAllocator.init(state.scratch.child_allocator);
+    defer _ = ahead.collect_scratch.reset(.{ .retain_with_limit = 256 << 10 });
+    var buffer: [2048]u8 = undefined;
+    var temporary = std.heap.BufferFirstAllocator.init(&buffer, ahead.collect_scratch.allocator());
+    var continuation: Continuation = undefined;
 
-    defer scratch.deinit();
-
-    var step = runCollect(collect_plan, scratch.allocator(), &.{
+    var input: Input = .{
         .selection = &selection,
-        .workers = frame.ahead.arenas.len,
-        .cursor = null,
-        .ready = null,
-    }) catch |err| return collectError(err);
+        .workers = workers,
+        .continuation = null,
+    };
 
-    if (step.reserve) {
-        try frame.ahead.initArenas(state.allocator);
+    while (true) {
+        const step = collect_plan.executeIn(temporary.allocator(), &input) catch |err| return collectError(err);
+        const recorded = ahead.items.len;
 
-        step = runCollect(collect_plan, scratch.allocator(), &.{
-            .selection = &selection,
-            .workers = frame.ahead.arenas.len,
-            .cursor = null,
-            .ready = null,
-        }) catch |err| return collectError(err);
-    }
-
-    while (!step.done) {
-        const candidate = step.candidate.?;
-        const row: usize = @intCast(candidate.index);
-
-        frame.open(row);
-
-        const ready = if (candidate.zx) ready_zx: {
-            if (frame.prepareZX(row)) |prepared| {
-                frame.candidate = .{ .zx = .{ .prepared = prepared } };
-
-                break :ready_zx true;
-            } else |err| switch (err) {
+        for (step.candidates) |candidate| {
+            frame.prepareCandidate(@intCast(candidate.index), candidate.position, candidate.zx) catch |err| switch (err) {
                 error.OutOfMemory => return error.OutOfMemory,
-                error.InvalidSourceGraph => {
-                    frame.restore();
+                error.InvalidSourceGraph => frame.restore(),
+            };
+        }
 
-                    break :ready_zx false;
-                },
-            }
-        } else ready_rx: {
-            if (frame.prepareRX(row)) |prepared| {
-                frame.candidate = .{ .rx = .{ .prepared = prepared } };
+        if (ahead.items.len - recorded != step.candidates.len) {
+            continuation = .{ .next = selection.start + step.consumed, .recorded = ahead.items.len };
+            input.continuation = &continuation;
 
-                break :ready_rx true;
-            } else |err| switch (err) {
-                error.OutOfMemory => return error.OutOfMemory,
-                error.InvalidSourceGraph => {
-                    frame.restore();
+            continue;
+        }
 
-                    break :ready_rx false;
-                },
-            }
-        };
+        if (step.participants != 0) {
+            try ahead.initArenas(state.allocator, workers);
 
-        if (ready) try frame.append(candidate.position, &frame.candidate);
+            ahead.execute(state, @intCast(step.participants));
+        } else if (input.continuation != null) {
+            ahead.clearResults();
+            ahead.resetBindings();
+        }
 
-        step = runCollect(collect_plan, scratch.allocator(), &.{
-            .selection = &selection,
-            .workers = frame.ahead.arenas.len,
-            .cursor = step.cursor,
-            .ready = ready,
-        }) catch |err| return collectError(err);
+        return @intCast(step.consumed);
     }
-
-    if (step.participants != 0) {
-        frame.ahead.execute(state, @intCast(step.participants));
-    } else if (step.recorded != 0) {
-        frame.ahead.clearResults();
-    }
-
-    return @intCast(step.consumed);
-}
-
-fn runCollect(comptime collect_plan: type, allocator: std.mem.Allocator, input: *const std.meta.Child(collect_plan.Input)) anyerror!@typeInfo(@TypeOf(collect_plan.executeIn(allocator, input))).error_union.payload {
-    return collect_plan.executeIn(allocator, input);
 }
 
 fn collectError(err: anyerror) std.mem.Allocator.Error {

@@ -19,9 +19,10 @@ nodes: Nodes.Storage = .empty,
 field_buffers: Fields.Buffers = .empty,
 pending: Constraints,
 revision: u64 = 0,
-/// Changes that affect the roots or known types seen by object rules.
 object_revision: u64 = 0,
+object_topology: u64 = 0,
 const Assignment = struct { value: Id, expected: Id, span: zx.Span, key: u64 = 0 };
+
 const AssignmentIndex = []u32;
 const Length = struct { target: Id, value: Id, span: zx.Span };
 
@@ -69,7 +70,7 @@ pub fn init(memory: Memory, reporter: *zx.Reporter, existing: zx.ir.TypeTable) z
 
 pub fn mutableFields(self: *const Self, column: []const u32) Fields {
     return if (column.len == 0) .{} else .{
-        .buffer = self.field_buffers.getPtr(@ptrCast(column.ptr)).?,
+        .buffer = self.field_buffers.get(@ptrCast(column.ptr)).?,
         .len = column.len,
     };
 }
@@ -195,20 +196,27 @@ pub fn scalar(self: *Self, value: zx.ir.Scalar, span: zx.Span) zx.Error!Id {
 
 pub fn root(self: *const Self, id: Id) Id {
     const links = self.parents();
-    const index = @backingInt(id);
-    const first = links[index];
+    var current = @backingInt(id);
 
-    if (first == index or links[first] == first) return @fromBackingInt(first);
+    while (links[current] != current) {
+        const parent = links[current];
+        const grandparent = links[parent];
 
-    var buffer: [512]u8 = undefined;
-    var scratch = std.heap.FixedBufferAllocator.init(&buffer);
+        links[current] = grandparent;
+        current = grandparent;
+    }
 
-    const result = zx.facade.Operation(@import("generated_rx_analysis_facade"), "RxForestRoot", "rx_forest_root").executeIn(scratch.allocator(), &.{
-        .parents = links,
-        .value = index,
-    }) catch unreachable;
+    return @fromBackingInt(current);
+}
 
-    return @fromBackingInt(result);
+pub fn watchObject(self: *Self, id: Id, role: enum { source, result }) void {
+    const row = @backingInt(self.root(id));
+
+    if (role == .source) {
+        self.nodes.items(.readiness_key)[row] = row;
+    } else {
+        self.nodes.items(.readiness_producer)[row] = true;
+    }
 }
 
 pub fn parents(self: *const Self) []u32 {
@@ -228,7 +236,7 @@ pub fn nodeAt(self: *const Self, index: usize) Node {
 }
 
 pub fn setShape(self: *Self, index: usize, value: Shape) void {
-    Nodes.setShape(self.nodes.slice(), index, value);
+    Nodes.setShape(self, index, value);
 }
 
 pub fn unify(self: *Self, left: Id, right: Id, span: zx.Span) zx.Error!void {
@@ -236,7 +244,7 @@ pub fn unify(self: *Self, left: Id, right: Id, span: zx.Span) zx.Error!void {
 }
 
 pub fn expect(self: *Self, value: Id, expected: Id, span: zx.Span) zx.Error!void {
-    return self.expectMany(&.{value}, &.{span}, .{ .repeated = expected });
+    return self.expectRows(&.{value}, .{ .repeated = span }, .{ .repeated = expected });
 }
 
 pub const AssignmentTargets = union(enum) {
@@ -245,13 +253,33 @@ pub const AssignmentTargets = union(enum) {
     declared: []const u32,
 };
 
+const AssignmentSpans = union(enum) {
+    rows: []const zx.Span,
+    repeated: zx.Span,
+    fn at(self: AssignmentSpans, index: u64) zx.Span {
+        return switch (self) {
+            .rows => |spans| spans[@intCast(index)],
+            .repeated => |span| span,
+        };
+    }
+};
+
 pub fn expectMany(self: *Self, values: []const Id, spans: []const zx.Span, targets: AssignmentTargets) zx.Error!void {
+    std.debug.assert(values.len == spans.len);
+
+    return self.expectRows(values, .{ .rows = spans }, targets);
+}
+
+pub fn expectFields(self: *Self, values: []const u32, targets: []const u32, span: zx.Span) zx.Error!void {
+    return self.expectRows(@ptrCast(values), .{ .repeated = span }, .{ .inferred = targets });
+}
+
+fn expectRows(self: *Self, values: []const Id, spans: AssignmentSpans, targets: AssignmentTargets) zx.Error!void {
     const members = switch (targets) {
         .inferred, .declared => |ids| ids,
         .repeated => &.{},
     };
 
-    std.debug.assert(values.len == spans.len);
     std.debug.assert(targets == .repeated or values.len == members.len);
 
     if (values.len == 0) return;
@@ -281,9 +309,9 @@ pub fn expectMany(self: *Self, values: []const Id, spans: []const zx.Span, targe
     const result = rule.executeIn(scratch.allocator(), &input) catch |err| return registrationError(err);
 
     try self.nodes.ensureUnusedCapacity(self.allocator, result.declared.len);
-    for (result.declared) |row| _ = try self.add(.{ .known = @fromBackingInt(row.type_id) }, spans[@intCast(row.span_index)]);
+    for (result.declared) |row| _ = try self.add(.{ .known = @fromBackingInt(row.type_id) }, spans.at(row.span_index));
     if (targets == .declared) self.pending.known_types = try self.pending.known_storage.replace(self.scratch, zx.columns.pointer(KnownTable, result.table));
-    if (result.failure) |failure| return if (failure.action == .Invalid) self.invalidType(spans[@intCast(failure.span_index)]) else error.OutOfMemory;
+    if (result.failure) |failure| return if (failure.action == .Invalid) self.invalidType(spans.at(failure.span_index)) else error.OutOfMemory;
     if (result.overflow) return error.OutOfMemory;
 
     const pending = &self.pending;
@@ -304,7 +332,7 @@ pub fn expectMany(self: *Self, values: []const Id, spans: []const zx.Span, targe
         pending.assignments.appendAssumeCapacity(.{
             .value = @fromBackingInt(row.left),
             .expected = @fromBackingInt(row.right),
-            .span = spans[@intCast(row.span_index)],
+            .span = spans.at(row.span_index),
             .key = row.key,
         });
     }
@@ -377,8 +405,10 @@ pub const Fields = struct {
     const Storage = @This();
     pub const Member = struct { name: []const u8, value: Graph.Id };
     const Table = std.MultiArrayList(Member);
-    const Buffer = struct { rows: Table.Slice, published: usize };
-    pub const Buffers = std.AutoHashMapUnmanaged([*]const Graph.Id, Buffer);
+    const Descriptor = @import("object_closure/replay.zig").Storage;
+    // Node columns borrow these descriptors across hash table growth.
+    const Buffer = struct { rows: Table.Slice, descriptor: Descriptor };
+    pub const Buffers = std.AutoHashMapUnmanaged([*]const Graph.Id, *Buffer);
 
     pub const View = struct {
         names: []const []const u8 = &.{},
@@ -417,19 +447,27 @@ pub const Fields = struct {
             table.len = size;
 
             const rows = table.slice();
-            const slot = try buffers.getOrPut(allocator, rows.items(.value).ptr);
+            const buffer = try allocator.create(Buffer);
 
-            slot.value_ptr.* = .{ .rows = rows, .published = count };
-            const result: Storage = .{ .buffer = slot.value_ptr, .len = count };
+            errdefer allocator.destroy(buffer);
+
+            buffer.* = .{ .rows = rows, .descriptor = .{ .names = rows.items(.name), .published = count } };
+
+            try buffers.putNoClobber(allocator, rows.items(.value).ptr, buffer);
+
+            const result: Storage = .{ .buffer = buffer, .len = count };
 
             if (before.len != 0) before.copyTo(result);
 
             return result;
         }
 
-        existing.buffer.?.published = count;
+        existing.buffer.?.descriptor.published = count;
 
         return .{ .buffer = existing.buffer, .len = count };
+    }
+    pub fn storage(self: Storage) ?*const Descriptor {
+        return if (self.buffer) |buffer| &buffer.descriptor else null;
     }
 
     pub fn view(self: Storage) View {
@@ -492,7 +530,7 @@ const Unification = struct {
         };
     }
     fn run(graph: *Self, left: Id, right: Id, span: zx.Span) zx.Error!void {
-        var arena = std.heap.ArenaAllocator.init(graph.scratch);
+        var arena = zx.Arena.init(graph.scratch);
 
         defer arena.deinit();
 
@@ -564,7 +602,7 @@ const Unification = struct {
                         .field_values = @ptrCast(right_fields.values),
                         .prefix = left_fields.len,
                         .field_capacity = if (left_fields.buffer) |buffer_ptr| buffer_ptr.rows.len else 0,
-                        .published = if (left_fields.buffer) |buffer_ptr| buffer_ptr.published else 0,
+                        .published = if (left_fields.buffer) |buffer_ptr| buffer_ptr.descriptor.published else 0,
                     };
 
                     input.fields = &fields_buf;
@@ -603,10 +641,35 @@ const Unification = struct {
         const rows = graph.nodes.slice();
         const parent = effect.parent;
         const child = effect.child;
+        const kinds = rows.items(.kind);
+        const kind: Nodes.Kind = @fromBackingInt(@intCast(@backingInt(effect.kind)));
+        const keys = rows.items(.readiness_key);
+        const producers = rows.items(.readiness_producer);
+        const child_key = if (parent != child) keys[child] else null;
+        const child_producer = parent != child and producers[child];
 
-        rows.items(.kind)[parent] = @fromBackingInt(@intCast(@backingInt(effect.kind)));
+        if (keys[parent] != null or child_key != null) {
+            const parent_watched = keys[parent] != null;
+            const child_watched = child_key != null;
+
+            const rewired = parent_watched and (child_watched or child_producer) or
+                child_watched and producers[parent];
+
+            const was_known = kinds[if (parent_watched) parent else child] == .Known;
+
+            graph.object_topology += @intFromBool(rewired);
+            graph.object_revision += @intFromBool(rewired or was_known != (kind == .Known));
+
+            if (keys[parent] == null) keys[parent] = child_key;
+            if (parent != child) keys[child] = null;
+        }
+
+        producers[parent] = producers[parent] or child_producer;
+        kinds[parent] = kind;
+
         rows.items(.argument)[parent] = effect.argument;
         rows.items(.members)[parent] = members;
+        rows.items(.field_storage)[parent] = if (rows.items(.kind)[parent] == .Object) graph.mutableFields(members).storage() else null;
 
         if (parent != child) graph.parents()[child] = parent;
 
@@ -615,7 +678,6 @@ const Unification = struct {
         if (effect.allowed) |mask| rows.items(.allowed)[parent] = mask;
 
         graph.revision += 1;
-        graph.object_revision += 1;
 
         if (effect.message) |message| return graph.reporter.fail(.type_mismatch, span, try graph.allocator.dupe(u8, message));
     }
@@ -759,7 +821,7 @@ pub const FieldAccess = struct {
         site: Site = undefined,
         receiver: Receiver = undefined,
         members: Members = undefined,
-        fn prepare(self: *Frame, previous: ?*const View.Extent) View.Summary {
+        pub fn prepare(self: *Frame, previous: ?*const View.Extent) View.Summary {
             const summary = View.describe(self.graph, self.root_id, previous);
             self.receiver = zx.columns.view(Receiver, summary);
             self.members = zx.columns.view(Members, summary);
@@ -821,7 +883,7 @@ pub const FieldAccess = struct {
 
         next.set(existing.len, owned_name, value);
 
-        Nodes.setShape(graph.nodes.slice(), @backingInt(frame.root_id), .{ .object = next.view() });
+        Nodes.setShape(graph, @backingInt(frame.root_id), .{ .object = next.view() });
 
         graph.revision += @intFromBool(revise);
 
@@ -856,7 +918,7 @@ pub const FieldAccess = struct {
         const TypeRows = std.meta.Child(@FieldType(ViewInput, "types"));
         const Summary = std.meta.Child(entry.Output);
         pub const Mode = @FieldType(Summary, "mode");
-        const Extent = std.meta.Child(std.meta.Child(@FieldType(ViewInput, "previous")));
+        pub const Extent = std.meta.Child(std.meta.Child(@FieldType(ViewInput, "previous")));
 
         pub fn describe(graph: *const Graph, root_id: Graph.Id, previous: ?*const Extent) Summary {
             const index = @backingInt(root_id);
@@ -875,7 +937,7 @@ pub const FieldAccess = struct {
                     .names = columns.names,
                     .values = @ptrCast(columns.values),
                     .capacity = buffer.rows.len,
-                    .published = buffer.published,
+                    .published = buffer.descriptor.published,
                 } else null,
                 .types = &types,
                 .previous = previous,
@@ -885,50 +947,6 @@ pub const FieldAccess = struct {
             var scratch = std.heap.FixedBufferAllocator.init(&buffer);
 
             return (entry.executeIn(scratch.allocator(), &input) catch unreachable).*;
-        }
-    };
-
-    const ReplayInput = @import("object_closure/replay.zig").SelectionRow;
-    const ReplayBinding = std.meta.Child(@FieldType(ReplayInput, "field_view"));
-    const ReplayObject = std.meta.Child(@FieldType(ReplayBinding, "object"));
-    const ReplayKnown = std.meta.Child(@FieldType(ReplayBinding, "known"));
-
-    pub const Replay = struct {
-        graph: *Graph,
-        result: Graph.Id,
-        span: zx.Span,
-        access: Frame = undefined,
-        view: ReplayBinding = undefined,
-        object: ReplayObject = undefined,
-        known: ReplayKnown = undefined,
-        bound: bool = false,
-        pub fn refresh(self: *Replay) void {
-            const previous: View.Extent = if (self.bound) .{
-                .kind = zx.columns.view(@FieldType(View.Extent, "kind"), self.access.receiver.kind),
-                .count = self.access.members.values.len,
-            } else undefined;
-
-            self.access = .{
-                .graph = self.graph,
-                .target = self.result,
-                .root_id = self.graph.root(self.result),
-                .span = self.span,
-            };
-
-            const classification = self.access.prepare(if (self.bound) &previous else null);
-
-            self.object = .{
-                .mode = @fromBackingInt(@backingInt(classification.mode)),
-                .restricted = classification.restricted,
-                .names = self.access.members.names,
-                .values = self.access.members.values,
-            };
-
-            self.known = self.graph.knownView(ReplayKnown);
-            self.view = .{ .object = &self.object, .parents = self.graph.parents(), .known = &self.known, .site = &self.access.site };
-            self.bound = true;
-
-            if (classification.revised) self.graph.revision += 1;
         }
     };
 };
@@ -951,7 +969,6 @@ pub const Resolution = struct {
         view: Session = undefined,
         tables: Tables = undefined,
         base: Table = undefined,
-        payload: std.meta.Child(@FieldType(Session, "payload")) = undefined,
         pub fn bind(self: *Cursor, graph: *Graph, _: *zx.memory.ArenaScope) void {
             const rows = graph.nodes.slice();
             const kinds: []const Nodes.Kind = rows.items(.kind);
@@ -966,25 +983,29 @@ pub const Resolution = struct {
                 .members = rows.items(.members),
                 .allowed = rows.items(.allowed),
                 .fallback = rows.items(.fallback),
+                .fields = rows.items(.field_storage),
             };
 
+            self.base = zx.ir.TypeTable.borrow(Table, graph.types.items.view());
             self.tables = .{ .base = &self.base, .delta = &empty_table };
 
             self.view = .{
                 .graph = &self.graph_view,
                 .parents = graph.parents(),
                 .tables = &self.tables,
-                .payload = &self.payload,
             };
         }
     };
-
     pub fn apply(frame: *Cursor, outcome: anytype) zx.Error!void {
         switch (outcome.kind) {
             .Complete => {},
-            .Prepare => prepareConstruction(frame, outcome.node, outcome.object),
+            .Prepare => unreachable,
             .Record => {
-                if (outcome.publication) |plan| try publishType(frame.graph, plan);
+                if (outcome.publication) |plan| {
+                    try publishType(frame.graph, plan);
+
+                    frame.base = zx.ir.TypeTable.borrow(Table, frame.graph.types.items.view());
+                }
 
                 recordType(frame, outcome.node, outcome.type_id.?);
             },
@@ -998,18 +1019,12 @@ pub const Resolution = struct {
         frame.rows.items(.argument)[node] = type_id;
         frame.rows.items(.kind)[node] = .Known;
 
-        graph.object_revision += 1;
+        graph.object_revision += @intFromBool(frame.rows.items(.readiness_key)[node] != null);
     }
     fn reportFailure(frame: *Cursor, node: u32, code: []const u8, message: []const u8) zx.Error!void {
         const tag = std.meta.stringToEnum(@FieldType(zx.Diagnostic, "code"), code) orelse unreachable;
 
         return frame.graph.reporter.fail(tag, frame.rows.items(.span)[node], message);
-    }
-    fn prepareConstruction(frame: *Cursor, node: u32, object: bool) void {
-        const names = if (object) frame.graph.mutableFields(frame.rows.items(.members)[node]).view().names else &.{};
-
-        frame.base = zx.ir.TypeTable.borrow(Table, frame.graph.types.items.view());
-        frame.payload = .{ .names = names };
     }
     fn publishType(graph: *Graph, plan: anytype) std.mem.Allocator.Error!void {
         var writer: Writer = undefined;

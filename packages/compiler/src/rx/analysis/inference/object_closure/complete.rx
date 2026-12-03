@@ -1,0 +1,36 @@
+<Module>
+    <Type from="model" as="Readiness" />
+
+    <Args in={Readiness.Update} out={Readiness.UpdateOutcome} />
+
+    <Call fn="prepare" in={$in} />
+
+    <Call module="prove" />
+
+    <Call
+        fn="cache/propagate"
+        in={[
+            $in.cache,
+            $in.revision,
+            $ctx.prove,
+            $in.spread,
+            $ctx.prepare.results.length == $ctx.prepare.constructions
+        ]}
+    />
+
+    <Call
+        fn="cached_ready"
+        in={[
+            $ctx.propagate,
+            $in.key,
+            $ctx.prove
+        ]}
+    />
+
+    <Return
+        value={{
+            cache: $ctx.propagate,
+            ready: $ctx.cached_ready
+        }}
+    />
+</Module>

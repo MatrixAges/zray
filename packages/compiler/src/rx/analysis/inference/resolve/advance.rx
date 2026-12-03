@@ -52,12 +52,7 @@
         />
     </If>
 
-    <Return
-        value={{
-            kind: Resolve.StepKind.Prepare,
-            state: $ctx.walk.omit(["resolver"]),
-            node: $ctx.walk.node,
-            object: $ctx.walk.route == Resolve.Route.Object
-        }}
-    />
+    <Call module="construct" in={$ctx.walk} />
+
+    <Return value={$ctx.construct} />
 </Module>

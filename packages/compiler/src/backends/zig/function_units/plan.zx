@@ -5,7 +5,7 @@ import type { Input, Unit } from "./model"
 export type Output = Unit[]
 
 export default function (in: Input): Output {
-    const { needed, regular, count } = in
+    const { needed, regular, count, values } = in
 
     const units: Unit[] = []
 
@@ -24,9 +24,10 @@ export default function (in: Input): Output {
             if (needed[index]) {
                 const marked = regular.length != 0 && regular[index] != 0
 
+                // Reachable units are called from IR or explicitly exported.
                 state.units = state.units.push({
                     id: integers.narrow(index),
-                    regular: marked
+                    regular: marked || values[index]
                 })[0]
             }
 

@@ -74,11 +74,6 @@ pub fn finish(self: *Self) void {
     @memset(self.in_ring, .init(false));
 }
 
-/// Where the calling thread builds the passes over a body it analyzes itself.
-pub fn kept(self: *const Self) std.mem.Allocator {
-    return self.pool.workers[0].lasting.allocator();
-}
-
 pub fn Found(comptime kind: Memo.Kind) type {
     return *const compute.Output(kind, kind != .planned);
 }
@@ -109,6 +104,7 @@ fn Task(comptime kind: Memo.Kind) type {
                 .summaries = self.summaries,
                 .body = index,
                 .growth = null,
+                .prepare_scratch = &worker.prepare_scratch,
                 .scratch = worker.scratch.allocator(),
                 .lasting = worker.lasting.allocator(),
                 .owner = worker.kept.allocator(),
@@ -202,10 +198,10 @@ pub const Pool = struct {
     started: usize = 0,
     ring: Ring,
     job: Job = undefined,
-    /// What one worker allocates: passes over a body that every later analysis reuses, the scratch of one analysis, and
-    /// the results that wait for their visit. The first belongs to the calling thread.
+    /// The first worker belongs to the calling thread. Facts in lasting survive every round.
     pub const Worker = struct {
         lasting: std.heap.ArenaAllocator,
+        prepare_scratch: std.heap.ArenaAllocator,
         scratch: std.heap.ArenaAllocator,
         kept: std.heap.ArenaAllocator,
         kept_bytes: std.atomic.Value(usize) = .init(0),
@@ -218,10 +214,16 @@ pub const Pool = struct {
         const workers = try allocator.alloc(Worker, cores);
         const ring = try Ring.init(allocator);
 
-        for (workers) |*worker| worker.* = .{ .lasting = .init(default_backing), .scratch = .init(default_backing), .kept = .init(default_backing) };
+        for (workers) |*worker| worker.* = .{
+            .lasting = .init(default_backing),
+            .prepare_scratch = .init(default_backing),
+            .scratch = .init(default_backing),
+            .kept = .init(default_backing),
+        };
 
         return .{ .workers = workers, .threads = try allocator.alloc(std.Thread, cores - 1), .ring = ring };
     }
+
     pub fn deinit(self: *Pool) void {
         self.drain();
         self.ring.stop();
@@ -230,6 +232,7 @@ pub const Pool = struct {
 
         for (self.workers) |*worker| {
             worker.lasting.deinit();
+            worker.prepare_scratch.deinit();
             worker.scratch.deinit();
             worker.kept.deinit();
         }

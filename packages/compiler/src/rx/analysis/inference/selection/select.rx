@@ -14,19 +14,6 @@
     />
 
     <If on={$in.state != null}>
-        <If on={$in.state.phase == Selection.Phase.Rebuild}>
-            <Call
-                module="open_next"
-                in={{
-                    view: $in.view,
-                    final: $in.final,
-                    start: $in.state.row
-                }}
-            />
-
-            <Return value={$ctx.open_next} />
-        </If>
-
         <If on={$in.state.phase == Selection.Phase.Readiness}>
             <If on={!($in.reply != null ? $in.reply.ready ?? false : false)}>
                 <If on={$in.final}>
@@ -44,8 +31,6 @@
                             state: $in.state,
                             outcome: {
                                 action: Objects.ObjectAction.RejectSelection,
-                                root: 0,
-                                final: false,
                                 source: 0,
                                 target: 0,
                                 type_id: 0,
@@ -78,19 +63,6 @@
                         ...$in.state,
                         phase: Selection.Phase.Opened,
                         registered: false
-                    },
-                    outcome: {
-                        action: Objects.ObjectAction.OpenSelection,
-                        row: $in.state.row,
-                        root: $in.state.root,
-                        final: false,
-                        source: 0,
-                        target: 0,
-                        type_id: 0,
-                        members: [],
-                        name: "",
-                        name_error: false,
-                        message: ""
                     }
                 }}
             />
@@ -98,9 +70,19 @@
 
         <If on={$in.state.phase != Selection.Phase.Queue}>
             <Call
+                fn="open_row"
+                in={{
+                    view: $in.view,
+                    row: $in.state.row,
+                    root: $in.state.root,
+                    source: $in.state.source
+                }}
+            />
+
+            <Call
                 module="apply"
                 in={{
-                    selection: $in.view.selection,
+                    selection: $ctx.open_row,
                     final: $in.final,
                     state: $in.state,
                     reply: $in.reply

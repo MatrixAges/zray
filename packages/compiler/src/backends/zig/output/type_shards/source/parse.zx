@@ -93,17 +93,7 @@ export default function (in: Input): Output {
 
             state.starts = state.starts.push(state.targets.length)[0]
             state.counts = state.counts.push(targets.length)[0]
-            state.targets = loop({
-                edge: 0,
-                targets: state.targets
-            }, {
-                while: part => part.edge < targets.length,
-                next: part => {
-                    part.targets = part.targets.push(targets[part.edge])[0]
-                    part.edge += 1
-                },
-                return: part => part.targets
-            })
+            state.targets = state.targets.concat(targets)[0]
 
             state.row += 1
         }

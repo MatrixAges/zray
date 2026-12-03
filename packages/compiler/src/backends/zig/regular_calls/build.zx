@@ -1,114 +1,63 @@
-import bytes from "std:bytes"
 import integers from "std:integer"
-import capacityFor from "core/bytes/index/fixed_capacity"
 import readBool from "core/column_view/bool"
 import readU32 from "core/column_view/u32"
-import { max_u64 } from "core/const"
+import markBody from "genz/reference_mark"
+import markRoots from "genz/reference_roots"
 
-import zeroBuckets from "./zero_buckets"
+import type { StepInput } from "./model"
 
-import type { Cursor as Output, Request as Input } from "./model"
+export type Input = StepInput.Omit("keys")
+
+export type Output = bool[]
 
 export default function (in: Input): Output {
-    const { keys, units, values } = in
+    const { functions, roots, units, values } = in
 
-    const capacity = capacityFor({
-        count: units.count,
-        limit: max_u64
+    const initial = markRoots({
+        functions,
+        roots,
+        members: []
     })
 
-    const empty_pending: u64[] = []
-    const empty_groups: u64[] = []
-    const mask = capacity == 0 ? 0 : capacity - 1
-    const none: u64? = null
-
-    const index = loop({
-        position: 0,
-        buckets: zeroBuckets(capacity).slice(),
-        pending: empty_pending,
-        groups: empty_groups
+    // An IR Call does not record the final ABI. Even a value function can lower
+    // a call through the regular ABI, so visit all bodies in the reachable closure.
+    return loop({
+        row: 0,
+        needed: initial.needed,
+        count: initial.count
     }, {
-        while: current => current.position < units.count,
-        next: current => {
-            const row = current.position
-            const regular = readBool({
-                column: units.regular,
-                row
-            })
-            const index = integers.widen(readU32({
+        while: state => state.row < units.count,
+        next: state => {
+            const row = state.row
+            const id = integers.widen(readU32({
                 ...units.ids,
                 row
             }))
-            const wanted = !regular && values[index]
 
-            if (wanted) {
-                const key = keys[index]
+            const marked = markBody({
+                body: {
+                    expressions: functions.expressions[id],
+                    contracts: functions.contracts[id]
+                },
+                needed: state.needed,
+                count: state.count
+            })
 
-                const found = loop({
-                    slot: integers.andBits(bytes.hash(key), mask),
-                    group: none,
-                    done: false
-                }, {
-                    while: state => !state.done,
-                    next: state => {
-                        const row_entry = current.buckets[state.slot]
+            state.needed = marked.needed
+            state.count = marked.count
 
-                        if (row_entry == 0) {
-                            state.done = true
-                        } else {
-                            const existing = row_entry - 1
-
-                            if (bytes.equals(keys[existing], key)) {
-                                state.group = existing
-                                state.done = true
-                            } else {
-                                state.slot = integers.andBits(
-                                    state.slot + 1,
-                                    mask
-                                )
-                            }
-                        }
-                    },
-                    return: state => state.pick([
-                        "slot",
-                        "group"
-                    ])
-                })
-
-                if (found.group == null) {
-                    current.buckets[found.slot] = index + 1
+            if (values[id] && readBool({
+                column: units.regular,
+                row
+            })) {
+                if (!state.needed[id]) {
+                    state.needed[id] = true
+                    state.count += 1
                 }
-
-                current.groups = current.groups.push(found.group ?? index)[0]
-                current.pending = current.pending.push(row)[0]
-            } else {
-                current.groups = current.groups.push(0)[0]
             }
 
-            current.position += 1
-        }
-    })
-
-    const empty_wanted: bool[] = []
-    const wanted_count = index.pending.length == 0 ? 0 : values.length
-
-    const wanted = loop(empty_wanted, {
-        while: flags => flags.length < wanted_count,
-        next: flags => {
-            flags = flags.push(false)[0]
-        }
-    })
-
-    return {
-        sources: in.sources,
-        table: {
-            keys,
-            buckets: index.buckets,
-            capacity
+            state.row += 1
         },
-        groups: index.groups,
-        pending: index.pending,
-        first: true,
-        wanted
-    }
+        return: state => state.needed
+    })
 }

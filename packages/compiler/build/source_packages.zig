@@ -2,7 +2,9 @@ const Package = @import("generation_manifest.zig").Package;
 
 pub const entries: []const Package = &.{
     .{ .specifier = "genz/reference_imports", .entry = "genz/analysis/references/imports.rx" },
+    .{ .specifier = "genz/reference_mark", .entry = "genz/analysis/references/mark.zx" },
     .{ .specifier = "genz/reference_model", .entry = "genz/analysis/references/model.zx" },
+    .{ .specifier = "genz/reference_roots", .entry = "genz/analysis/references/roots.zx" },
     .{ .specifier = "genz/const", .entry = "genz/const.zx" },
     .{ .specifier = "genz/name_constants", .entry = "genz/analysis/names/const.zx" },
     .{ .specifier = "genz/partition_groups", .entry = "genz/analysis/partition/plan.rx" },

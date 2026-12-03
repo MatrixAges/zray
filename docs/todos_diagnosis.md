@@ -1,0 +1,327 @@
+# Carbon 全仓诊断可执行任务清单（`todos_diagnosis.md`）
+
+> **来源蓝图**：[carbon_diagnosis.md](carbon_diagnosis.md)（全仓 14 包第 1–9 章）
+> **当前基线**：`HEAD master@8554b4e8d`（Stage 0 主体已提交；Stage 1 正在推进尚未合入，合入提交后核实勾选）
+> **衔接文档**：全部整改完成后转入 [todos_self_hosted.md](todos_self_hosted.md) 推进终局 Zig → RX/ZX 自举迁移
+
+---
+
+## 执行与动态修订协议（必读）
+
+1. **先审后改原则（强制）**：
+    - 每次认领任意任务前，先核对当前源码实况、语言宪法（`AGENTS.md` / `IR契约.md`）与外部标准（如 WHATWG WPT、Zig 0.17.1 行为）。
+    - 一旦发现清单中某条诊断、拆分粒度、依赖顺序或技术方案**不合理、已过时或与实测冲突**，**必须先修改本文件**（写明修订原因、调整后的方案或标注 `[x] (已核实调整：...)` 并在文末「Todo 修订记录」登记），然后再按修订后的 Todo 实施。
+    - **严禁绕过本清单私自改道，也严禁明知方案不合理还硬做。**
+2. **勾选规范**：
+    - 仅在代码落地、对应验证通过且准备提交/已提交时将对应子项从 `- [ ]` 改为 `- [x]`（建议附 commit SHA 或实测摘要）。
+    - 上级复选框仅在其下全部子项均为 `[x]` 时才能勾选为 `[x]`。
+3. **单波并发与时间盒纪律（对齐 `AGENTS.md` §4）**：
+    - 每波仅从**前置条件全部 `[x]`** 的轨道中选取 **2–4 条 `--owns` 互不重叠的正交轨道**并发派发 Codex worker（严禁把 6–8 条全栈轨道一次性塞进同一个未提交工作树）。
+    - 严格遵循“**先实现并提交，再单开性能调优波**”，单波目标 45–60 分钟、硬上限 90 分钟或 2 次上下文压缩。
+
+---
+
+## 全局依赖拓扑与并行调度总览
+
+```mermaid
+flowchart TD
+    S0["Stage 0: 零 ABI 破坏 P0 止血 (8554b4e8d 主体已完成)"]
+    W1a["Stage 1 - W1a: 64桶分片 + genz直连/Printer + 指纹/冷热表/XML"]
+    W1b["Stage 1 - W1b: TypeHashIndex + RX并查集 + ZXCM二进制缓存"]
+    W1c["Stage 1 - W1c: 多符号导出 + 底座哈希/分区 + 16B AST收口"]
+    W2a["Stage 2 - W2a: 24B ZxSlice(T) + Arena remap (强ABI边界: Tier 2 刷引导器)"]
+    W2b["Stage 2 - W2b: 非递归T[]平铺 + 字段重排 + CanonicalStruct合一 (Tier 2 刷引导器)"]
+    W2c["Stage 2 - W2c: 中端内联/SROA + loop原地写 + BCE消Error + DAG唯一性"]
+    W3a["Stage 3 - W3a: Store三纪元无锁回收 + 生产级HTTP Gateway"]
+    W3b["Stage 3 - W3b (可独立并行): 单趟零拷贝JSON Codec + CLI/WASM + N-API"]
+    W3c["Stage 3 - W3c (完全独立并行): 管道Z3验证 + 直降Hardware/Verilog"]
+    W4a["Stage 4 - W4a: 切片保护递归类型 + 零拷贝slice + warn-loop-copy"]
+    W4b["Stage 4 - W4b: 内建Map/Set + Parallel Chase-Lev工作窃取"]
+    W4c["Stage 4 - W4c (除std:json外可随时并行): std:http/url/path/time/crypto补齐"]
+    W4d["Stage 4 - W4d (生态工具链可独立并行): cli/watch/fmt/lint/pkgs/translib/test"]
+    SH["转入 todos_self_hosted.md: 终局 Zig -> RX/ZX 自举"]
+
+    S0 --> W1a
+    S0 --> W1b
+    W1a --> W1c
+    S0 --> W3b
+    S0 --> W3c
+    S0 --> W4c
+    S0 --> W4d
+    W1a --> W2a
+    W1b --> W2a
+    W2a --> W2b
+    W2b --> W2c
+    W2a --> W3a
+    W2b --> W4a
+    W3a --> W4b
+    W4a --> W4c
+    W2c --> SH
+    W3a --> SH
+    W3b --> SH
+    W3c --> SH
+    W4a --> SH
+    W4b --> SH
+    W4c --> SH
+    W4d --> SH
+```
+
+| 波次    | 对应诊断章节                             | 前置条件                        | 可并行轨道数       | `--owns` 主包范围                                                                                                                              | ABI / 引导器影响                                           | 推荐验收        | 当前状态                              |
+| :------ | :--------------------------------------- | :------------------------------ | :----------------- | :--------------------------------------------------------------------------------------------------------------------------------------------- | :--------------------------------------------------------- | :-------------- | :------------------------------------ |
+| **W0**  | §1.2/1.5/2.1–2.4/4.4/5.3/6.1/7.1–7.3/8.1 | 无                              | 4 轨               | `core, std, compiler/verification, genz, cli, napi`                                                                                            | 零 ABI 破坏                                                | Tier 2          | 主体已提交 (`8554b4e8d`)，留 3 项收尾 |
+| **W1a** | §2.3 / §3.6 / §4.1 / §4.4                | W0 核心                         | 3 轨               | `backends/zig/{output*,modules,regular_calls}`, `genz/{node,printer,zx}`, `core/{ir/fingerprint,function_table,control_table}`, `dsl/xml`      | 影响输出分片；仅改自生成目录则 Tier 2（改 ABI 时刷引导器） | Tier 1 / Tier 2 | `[ ]`（Stage 1 推进中）               |
+| **W1b** | §3.1 / §3.4 / §3.5                       | W0 核心                         | 3 轨               | `core/bytes`, `zx/analysis/{semantic,analyzer}`, `rx/analysis/{inference,constraints}`, `zx/modules`, `rx/analysis/project/mixed/reuse.zig`    | 无 ABI 破坏（`ZXCM` 缓存格式独立）                         | Tier 1          | `[ ]`（可与 W1a 并行或接续）          |
+| **W1c** | §2.1 / §3.6 / §4.1 / §7.2                | W1a                             | 3 轨               | `backends/zig/library*`, `core/src/{facade,integer/map,u64_map,bytes/index}`, `compiler/build/partition`, `zx/frontend`, `rx/{schema,prepare}` | 变更生成导出协议时需两步切换引导器                         | Tier 2          | `[ ]`                                 |
+| **W2a** | §1.4                                     | W1a + W1b                       | 1 轨（强串行核心） | `genz/src/analysis/{collections,growth}`, `genz/src/zx/types.zig`, `core/src/memory/arena.zig`                                                 | **破坏切片 ABI**，必跑 `stage2 == stage3` 刷引导器         | **Tier 2**      | `[ ]`                                 |
+| **W2b** | §1.1 / §1.2 / §7.2                       | **W2a**                         | 2 轨               | `genz/src/analysis/{state,types,expressions/read}`, `genz/src/zx/types.zig`, `std/src`, `compiler/build/partition/bridge.zig`                  | **破坏结构体/桥 ABI**，必跑 `stage2 == stage3` 刷引导器    | **Tier 2**      | `[ ]`                                 |
+| **W2c** | §2.4 / §3.3 / §4.2 / §4.3                | **W2b**                         | 3 轨               | `genz/src/zx/prepare.zig`, `genz/src/analysis/{iteration,bounds,simd,transform,collections,uniqueness}`, `core/src/error_effects.zig`          | 优化内联/去 ErrorSet，影响代码生成与验证                   | Tier 2          | `[ ]`                                 |
+| **W3a** | §1.3 / §5.1                              | **W2a**                         | 2 轨               | `core/src/memory/arena.zig`, `genz/src/zx/state`, `genz/src/analysis/state`, `backends/zig/modules.zig`, `genz/src/analysis/gateway`           | 运行时 `<Store>` & Gateway ABI 变更                        | Tier 2          | `[ ]`                                 |
+| **W3b** | §5.2 / §5.3                              | W0（可独立并行）                | 2 轨               | `genz/src/analysis/host/{json_codec,json_output,cli,wasm,node}`, `napi`                                                                        | 宿主 Codec 升级（若在 W2a 后做直接用 `ZxSlice`）           | Tier 1/2        | `[ ]`                                 |
+| **W3c** | §6.1 / §6.2                              | W0（完全独立）                  | 2 轨               | `compiler/src/verification`, `compiler/src/backends/{hardware,verilog}`                                                                        | 独立后端与验证器，零编译器自编译风险                       | Tier 1          | `[ ]`                                 |
+| **W4a** | §3.2 / §9.1(2–4)                         | **W2a + W2b**                   | 2 轨               | `zx/analysis/{semantic,analyzer}`, `genz/src/{zx/types.zig,analysis/{collections,uniqueness}}`, `cli/src/cli`                                  | 新增语言类型与内置方法                                     | Tier 2          | `[ ]`                                 |
+| **W4b** | §9.1(1,6)                                | **W2a + W3a**                   | 2 轨               | `core`, `compiler/src/{zx,rx}`, `genz/src`                                                                                                     | 新增 `Map<K,V>`/`Set<K>` 与并发运行时                      | Tier 2          | `[ ]`                                 |
+| **W4c** | §8.1 / §9.1(5)                           | W0（`std:json` 需 **S4-A1**）   | 3 轨               | `packages/std`                                                                                                                                 | 仅标准库包，可提前独立穿插                                 | Tier 1          | `[ ]`                                 |
+| **W4d** | §7.3 / §7.4 / §7.5 / §9.3                | `D1–D3` 独立；`D4` 需 Stage 1–4 | 3–4 轨             | `cli`, `lint`, `pkgs`, `translib`, `test`（`D4` 跨编译器）                                                                                     | `D1–D3` 无自编译风险；`D4` 需 Tier 2                       | Tier 1 / Tier 2 | `[ ]`                                 |
+
+---
+
+## Stage 0：零 ABI 破坏的正确性漏洞与构建守护止血（`carbon_diagnosis.md` §9.3.1）
+
+- [ ] **Stage 0 总体完成**（`8554b4e8d` 已完成主体 4 轨；仅余 3 个无 ABI 风险的收尾子项可并入后续波次完成）
+    - [x] **W0 并行组（`S0-A` / `S0-B` 主体 / `S0-C` / `S0-D` 主体已于 `8554b4e8d` 落地并过 Tier 2 回归）**
+        - 执行条件：无前置依赖；4 轨 `--owns` 严格正交可完全并行。
+        - [x] **轨道 `S0-A`：底座数据结构与内存安全（§2.1 / §2.2 / §2.3，OWNS: `packages/core`）**
+            - [x] `core/src/integer/map/remove.zx` 改用无墓碑后移删除（`8554b4e8d`）
+            - [x] `core/src/memory/arena.zig` 统一 `.@"16"` 块对齐并修复慢路径 OOM 状态更新顺序（`8554b4e8d`）
+            - [x] `core/src/memory/column_transfer.zig` + `genz/src/node/import_payloads.zig` 移除 `LengthSlot` 强转、补齐 `@alignCast` 与 `StorageOps.grow -> bool`（`8554b4e8d`）
+            - [x] `core/src/memory/rows.zig` 补齐受检算术与 `stride == 0` 保护；`core/src/columns.zig` `own()` 递归深拷贝 + `errdefer` 回滚（`8554b4e8d`）
+            - [x] 物理删除死代码 `core/src/refinement.zig`（`-208` 行）（`8554b4e8d`）
+            - [x] `core/src/memory/atomic_rows.zig` 读内存序加固为 `.acquire`（`8554b4e8d`）
+        - [ ] **轨道 `S0-B`：UTF-8 构造防线与 `std` P0 止血（§1.5 / §8.1，OWNS: `packages/core/src/utf8.zig`, `packages/std`, `packages/genz/src/analysis/host`）**
+            - [x] 修订 `packages/core/IR契约.md` 与 `packages/std/README.md` 明确 `string` 恒为合法 UTF-8、`u8[]` 承载任意二进制（`8554b4e8d`）
+            - [x] `core/src/utf8.zig` & `std/src/bytes/fast.zig` 落地 32B SIMD `isValidUtf8` + $O(1)$ `isUtf8Boundary`（`8554b4e8d`）
+            - [x] 闭合 `std/src/encoding.zig`（`sliceBytes` 边界校验）、`std/src/fs/directories.zig`（`readdirMetadata` UTF-8 校验）与 `process_stdio`/`http`/`querystring` 构造入口（`8554b4e8d`）
+            - [x] `std/src/child_process/batch.zig` 改用 `std.process.spawn` 流式读错误并修复 `.spawn_error` rodata/heap 混装释放 UB（`8554b4e8d`）
+            - [x] `std/src/url/host/root.zig` `xn--` Punycode 分支核查（**已核实调整**：7 个官方 WPT `urltestdata.json` 与 `node:url` 要求纯 ASCII `xn--` 经 WHATWG ASCII 快路径，UTS #46 校验保留在 `idna.toAscii`，`8554b4e8d`）
+            - [ ] 补齐 `genz/src/analysis/host/{cli,wasm,gateway}/` JSON 输入端 UTF-8 / 合法代理对校验，并将 `List(u8)` 解耦为 JSON 数值数组（可并入 `W3b` `S3-B1` 一并完成，前置：`S0-B` SIMD 校验就绪）
+            - [ ] 待上一项 JSON 构造入口闭合后，删去 `std/src/fs/files.zig`、`std/src/process.zig`、`std/src/encoding.zig`（`encodeUtf8` 变 $O(1)$ 零开销视图）、`http`/`url`/`querystring` 消费端冗余 `utf8ValidateSlice` 全扫（前置：上一项 `[x]`）
+        - [x] **轨道 `S0-C`：形式化验证 Soundness、Printer 转义与 ANF 止血（§1.2 / §4.4 / §6.1，OWNS: `packages/compiler/src/verification`, `packages/genz/src/{printer,analysis/state/conversion}`）**
+            - [x] `verification/execution/program/walk_body.rx` 补齐非 `void` 落空路径不可达断言（`8554b4e8d`）
+            - [x] `verification/scalar/divide.zx` 有符号取余 `INT_MIN % -1` 核查（**已核实调整**：按 `IR契约.md:52` 扩宽 `i33`/`i65` `@rem` 后 `INT_MIN % -1 == 0` 语义合法，保持不误报，`8554b4e8d`）
+            - [x] `verification/root.zig` + `solver/*` 惰性化反例证据 JSON 并修复循环内栈局部缓冲覆写 `$in.reply`（`8554b4e8d`）
+            - [x] `genz/src/printer/text/identifier/*` 补齐 Zig 全 51 保留字、原语类型与任意位宽整数 `i0..u65535` 安全转义（`8554b4e8d`）
+            - [x] `genz/src/analysis/state/conversion/*` 落地复合操作数 ANF 临时绑定 + 常量折叠缺省 `zx_origin`（`8554b4e8d`）
+        - [ ] **轨道 `S0-D`：并发分配器、常驻守护、原子缓存与 N-API 止血（§2.4 / §5.3 / §7.1 / §7.2 / §7.3，OWNS: `packages/genz/src/zx`, `packages/compiler/build/resident`, `packages/compiler/src/backends/zig/cache.zig`, `packages/cli`, `packages/napi`）**
+            - [x] `cli/src/main.zig` 及 `genz/src/zx/*` 并发路径 `page_allocator` 统一切换至 `smp_allocator`/`workspace`（`8554b4e8d`）
+            - [x] `genz/src/zx/uniqueness/summaries.zig` `Level` `.release` 内存序与 `ahead.zig` `in_ring` 入队去重（`8554b4e8d`）
+            - [x] `compiler/build/resident/{service,watch,socket_io,state}.zig` `.lock` `flock` 单例选举锁、`SO_RCVTIMEO`/`SO_SNDTIMEO`、唤醒管道与双态超时看门狗（`8554b4e8d`）
+            - [x] `compiler/src/backends/zig/cache.zig` 升级为 256 分片子目录原子临时文件 `rename`（`8554b4e8d`）
+            - [x] `napi/src/*` 补齐 `UnsupportedNodeType` 诊断与 `smp_allocator` 切换（`8554b4e8d`）
+            - [ ] `compiler/build/resident/modules.zig` 单槽 `current` 升级为 8 槽 LRU 多根缓存（可与 Stage 1/3 任意波次并行）
+            - [ ] `compiler/src/backends/zig/cache.zig` 按清单指纹隔离 `<manifest_hash>.uniqueness.memo`（可与 Stage 1 并行）
+
+---
+
+## Stage 1：编译流水线去瓶颈（`carbon_diagnosis.md` §9.3.2）
+
+> 说明：Stage 1 跨 8 个子系统，为防止单波塞满引发归因失控，拆分为 **W1a / W1b / W1c** 三波推进（每波 ≤ 3 条正交轨道）；注：当前已有运行中会话正在推进 W1a/W1b 部分项，待其提交后逐项核实并勾选 `[x]`。
+
+- [ ] **Stage 1 总体完成**
+    - [ ] **Wave 1a（并行组：3 轨并发，前置：Stage 0 核心 `[x]`，验收：Tier 1 / 涉及分片结构则 Tier 2）**
+        - 执行条件：前置 Stage 0 核心（`8554b4e8d`）已满足；3 轨 `--owns` 互不重叠，可同波并发派发。
+        - [ ] **轨道 `S1-A1`：64 桶 AST 直出类型分片与 IR 静态可达图（§4.1，OWNS: `packages/compiler/src/backends/zig/{output*,modules.zig,regular_calls}`, `packages/genz/src/zx/types.zig`）**
+            - [ ] 在 `genz/src/zx/types.zig` 落地 Canonical Layout 64-bit 去重（同构匿名结构只生成唯一 `zx_struct_<hash>`）
+            - [x] `backends/zig/output/type_shards/` 按 `layout_hash` 高 6 位分片为 64 个固定桶 `abi_00..3f` 并由 `output.zig` 16-shard 分批释放临时 arena（冷 `main` 分片 24,355 → 64，已通过 `test-types-sharding`）
+            - [ ] 在 AST 层直接生成 64 桶分片并物理删除顶层全量重导出 `types.zig` 与 `type_shards/source/parse.zx` 文本重解析
+            - [x] `backends/zig/regular_calls/` 迁移至 IR `references.Graph` 静态可达图并物理删除 9 个文本扫描模块（`scan_sources.rx`、`scan.zx` 等）
+            - [ ] 完成 `backends/zig/modules.zig` / `partition/scanning/` 余留 `"zxc_module_"` 文本扫描收口
+        - [ ] **轨道 `S1-A2`：`genz` 节点存储直连、`DenseExprMap` 与单缓冲流式 `Printer`（§4.4，OWNS: `packages/genz/src/{node,printer,zx/{expression_map,modules}.zig}`）**
+            - [ ] `node/storage.zig` 改为 `Storage.append` 5 指令直连追加，并增设扁平 `expression_spans` 池消除微切片分配；`zx/modules.zig` 改用传入 `backing` 分配器（已完成 `Storage.append`/`appendDirect` 批预留）
+            - [ ] 重写 `zx/expression_map.zig` 为 $O(1)$ `clear` 的定长世代数组 `DenseExprMap`（消灭哈希表与 9 路门面；已落地 `ReadCounter`、移除 `generated_cache_facade` 与幂等覆盖跳过，余 `Table` 回退待清理）
+            - [ ] 重构 `printer/**` 为单缓冲流式输出（预估容量、纯 ASCII SIMD 快路径、24B 栈整数格式化、`Generated.write` 256 声明分批刷新；已落地单 `u8[]` `chunks.zx`/`quoted.zx` 与 256 声明分批/首批容量预留，SIMD 与 24B 栈整数待补）
+        - [ ] **轨道 `S1-A3`：底座流式指纹、冷热分表与零拷贝 XML（§2.3 / §3.6，OWNS: `packages/core/src/{ir/fingerprint,function_table,control_table}`, `packages/compiler/src/zx/ir/canonical/refinement/assume.zx`, `packages/dsl/src/xml`）**
+            - [ ] 重构 `core/src/ir/fingerprint/**` 为 4 KiB 缓冲 + 显式迭代栈零堆分配流式哈希（消灭 $O(D^2)$ `bytes.join`；`block.zx` 已重写为单 `u8[]` 线性拼接，仍需 4 KiB 零堆流式优化）
+            - [ ] `core/src/function_table/storage.zig` 静态复用 `empty_store_table` / `empty_contract_table`（已复用 4 个空描述符静态常量）；`control_table/storage.zig` `reserveBlock` 跳过 `req == 0`；拆分 `ExternalFunctionTable` 冷热侧表
+            - [ ] `compiler/src/zx/ir/canonical/refinement/assume.zx` 将逐元素 `.push(0)` 改为批量零填充 `bytes.zeros`
+            - [x] `dsl/src/xml/parser.zig` 无转义属性/文本段直接零拷贝借用原源码子切片
+
+    - [ ] **Wave 1b（并行组：3 轨并发，前置：Stage 0 核心 `[x]`，与 W1a 正交，验收：Tier 1）**
+        - 执行条件：前置 Stage 0 核心（`8554b4e8d`）已满足；3 轨可独立并发，若 W1a 同时改动 `genz/src/zx/types.zig` 则避开重复 `--owns`。
+        - [ ] **轨道 `S1-B1`：`StringInterner`、`TypeHashIndex`、零拷贝 `.splice` 与 $O(F\log F)$ 对象校验（§3.1，OWNS: `packages/core/src/bytes`, `packages/compiler/src/zx/analysis/{semantic,analyzer}`, `packages/genz/src/analysis/expressions/read`）**
+            - [ ] 落地 `core/src/bytes/intern.zig` `StringInterner`（`StringId: u32`）并接入词法与 `TypeTable` 字段名列
+            - [ ] 为 `TypeStorage` 与 `NominalOrigins` 增设确定性开放寻址 `TypeHashIndex`（$O(T^2) \to O(1)$，严格保持 `TypeId` 单调分配序 100% 确定性；核心 `hash_index.zig`、`index_refresh.zig` 与 `semantic/types/index` 已落地，待随既有 `test-type-merge` preflight 修复一并全绿收口）
+            - [ ] 修复既有测试基线债务：`facade.Operation` `boxed` 分支 `allocator.create` 导致 `test-type-validation` / `test-type-merge` `preflight/resources_test.zig:60` `OutOfMemory`（`5c98d1196`）、`merge.rx` 前缀校验顺序与 `resources_test.zig:84`（`74052ddc3`）、以及 `2ec43816ed`/`1fd58b851` 遗留过时断言（`shape_test.zig:257`、`preflight/prefix_test.zig:26`、`artifact/frontier/oracle.zig:37`、`nominal/suffix*` `.append`）
+            - [x] `genz/src/analysis/expressions/read/splice_removed.zx` 与 `collections/splice/build.rx` 识别只读 `[1]` 的 `.splice` 直降零拷贝借用子切片
+            - [x] `analyzer/expressions/objects/{conform,finish}.zx` 改为排序索引 + 双指针/二分扫描（$O(F \log F)$）
+        - [ ] **轨道 `S1-B2`：RX 路径折半并查集、轮次戳 Occurs Check 与 Watchlist（§3.5，OWNS: `packages/compiler/src/rx/analysis/{inference,project/constraints*}`）**
+            - [ ] `rx/analysis/inference/types.zig` 升级为按秩合并 + Tarjan 路径折半（Path Halving）并查集（已完成 `root()` 迭代路径折半与 `watchObject`，按秩合并待补）
+            - [ ] `rx/analysis/inference/unification/occurs/contains.zx` 引入 `seen_epoch` 轮次戳，根治 `$ctx` 链式对象的 $O(2^D)$ 指数爆炸（当前已落地单次遍历 `Memo`，跨调用 `seen_epoch` 复用待补）
+            - [ ] `rx/analysis/project/constraints.zig` & `step_propagate.rx` 落地 Per-Variable Watchlist 延迟约束唤醒队列与轮次间 Arena `rewindRetainingCapacity` 复用（已完成 `64 KiB` arena `reset`、`readiness_key` 缓存与 `.Objects` RX 批处理，真 Watchlist 队列待补）
+        - [ ] **轨道 `S1-B3`：8B 对齐 `ZXCM` 二进制语义缓存与红绿早期截断（§3.4 / §3.5，OWNS: `packages/compiler/src/zx/modules`, `packages/compiler/src/rx/analysis/project/mixed/reuse.zig`）**
+            - [x] `zx/modules/semantic_cache/codec.zig` 重写为 8B 对齐零拷贝二进制格式 `ZXCM`（96B `Header` 含双摘要与 `Wyhash` + 16B `SectionEntry`）
+            - [x] `zx/modules/project.zig` 将 `compiled_libraries` 公开签名哈希混入 `context_digest` 并放开带库工程的语义缓存复用
+            - [ ] `zx/modules/project/execution/entry.zig` 隔离模块局部 `ModuleTypeBuilder`，彻底消除全局 `project.types` 反向扫描
+            - [ ] `rx/analysis/project/mixed/reuse.zig` 基于 `interface_digest` 落地红绿早期截断（Early Cutoff）与线性 `local_to_global_type` 重定位（已加 2 KiB `BufferFirstAllocator`）
+
+    - [ ] **Wave 1c（并行组：3 轨并发，前置：W1a `[x]`，验收：Tier 2 含两步切换引导器确认 `stage2 == stage3`）**
+        - 执行条件：需 W1a 的 64 桶与 `library.zig` 边界清理稳定后执行；涉及跨阶段门面调用协议变更时必须保持过渡兼容或分两步切换固定引导器。
+        - [ ] **轨道 `S1-C1`：原生多符号导出模块生成，淘汰 50 字段 `facade.rx`（§4.1，OWNS: `packages/compiler/src/backends/zig/library*`, `packages/compiler/build/entries.zig`, `packages/core/src/facade.zig`）**
+            - [ ] `backends/zig/library.zig` 支持指向聚合模块 `index.zx` 时直接并列发射多符号强类型 `pub fn` 导出
+            - [ ] 逐步淘汰各子系统 50+ 可空字段 `facade.rx`、`Operation` 标签枚举与 `core/src/facade.zig`（过渡期保引导兼容，`stage2 == stage3` 后收口删除）
+        - [ ] **轨道 `S1-C2`：底座哈希表统一与 16 核 / Jump Consistent Hash 分区编译（§2.1 / §7.2，OWNS: `packages/core/src/{integer/map,u64_map,bytes/index}`, `packages/compiler/build/{partition,parser.zig}`）**
+            - [ ] 合并精简 `core/src/integer/map` 与 `u64_map`：1B H2 控制字节 + `mix64` + 1 周期位掩码 `andBits(h, mask)` + 批量零初始化（消除 `urem` 与 `.push` 建桶）
+            - [ ] `core/src/bytes/index/insert.zx` 改为单次探测 `findOrPrepareSlot`（87.5% 负载扩容）
+            - [ ] `backends/zig/modules.zig` 线程上限放开至 `@min(zx.parallel.width(), 16)`；`build/partition/plan.zig` 改为二级目录 Jump Consistent Hash 分区
+            - [ ] `build/parser.zig` 核验 Debug 档放开 `aarch64-macos` `-fno-llvm`（若 Zig 0.17.1 自托管后端在 macOS 仍存在稳定性缺陷，先修订本条目记录阻塞版本并跳过）
+        - [ ] **轨道 `S1-C3`：16B 扁平 AST、双轨解析器收口与 RX 属性单次解析（§3.6，OWNS: `packages/compiler/src/zx/frontend`, `packages/compiler/src/rx/{schema.zig,analysis/project/prepare.zig}`）**
+            - [ ] `zx/frontend/parser/**` 收敛为 16 字节 `CompactNode` + `extra_data: u32[]`，移除反向 `Hint[]` 遍与 `SyntaxOrder` 反转遍
+            - [ ] 补齐 `.d.zx` 自举解析入口并物理删除手写 `packages/compiler/src/zx/frontend/parser.zig`（1,426 行）
+            - [ ] `rx/analysis/project/prepare.zig` 构建 `ParsedRxAttrs` 单次解析复用表（占 80% 纯路径直走微型识别器），`rx/schema.zig` 改为整树单次批量校验与 $O(C)$ `<Case>` 哈希去重
+
+---
+
+## Stage 2：值布局与中端 IR 革命（`carbon_diagnosis.md` §9.3.3）
+
+> 说明：本阶段变更核心值表示与函数 ABI，**`W2a -> W2b -> W2c` 必须严格串行推进**，且 `W2a`、`W2b` 完成时均须通过 **Tier 2 三阶段自编译（`stage2 == stage3`）并刷新 `.zig-cache/.cleanup-keep` 固定引导器**。
+
+- [ ] **Stage 2 总体完成**
+    - [ ] **Wave 2a（串行主攻波：24B 无头 `ZxSlice(T)` 与 Arena 原地延展，前置：W1a + W1b `[x]`，验收：Tier 2）**
+        - 执行条件：必须等待 Stage 1 稳定后单独成波；必须在 W2b、W3a、W4a 之前完成并刷新引导器。
+        - [ ] **轨道 `S2-A1`：`ZxSlice(T)` 三字长切片与 Arena 尾部零拷贝延展（§1.4，OWNS: `packages/genz/src/analysis/{collections,growth}`, `packages/genz/src/zx/types.zig`, `packages/core/src/memory/arena.zig`）**
+            - [ ] 废除堆上负偏移 `ZxHeader` 与 `.storage` 包装，统一生成 24B 无头 `ZxSlice(T) { ptr, len, cap }`（`cap == 0` 借用/共享哨兵，`len < cap` 3 指令独占快路径）
+            - [ ] 升级 `zxReserveExclusive`：采用 $1.5\times$ 增长因子；独占时先尝试 `allocator.remap`，失败再 `alloc + @memcpy + free(old_mem)`；共享时仅复制有效前缀不释放旧指针
+            - [ ] 增强 `core/src/memory/arena.zig` `resize` 支持 `self.last(memory)` 溢出时调用 `self.child.rawResize` 原地扩页
+            - [ ] 完成 `stage0 -> stage1 -> stage2 == stage3` 逐字节对照并刷新 `.zig-cache/.cleanup-keep` 固定引导器
+
+    - [ ] **Wave 2b（并行组：2 轨并发，前置：**W2a `[x]` 且引导器已刷新**，验收：Tier 2）**
+        - 执行条件：依赖 W2a 的 24B 无头切片 ABI；2 轨按文件边界拆清协同落地，收口必刷固定引导器。
+        - [ ] **轨道 `S2-B1`：非递归 `T[]` 连续平铺、Place Projection 与结构体字段对齐重排（§1.1，OWNS: `packages/genz/src/analysis/{state,types,expressions/read}`, `packages/std/src`）**
+            - [ ] `element_storage.zx` 对所有非内联值环自递归的 `List(T)` 一律返回 `.inlined`（同步更新 `packages/core/IR契约.md` 与 `packages/std/src/**` 返回切片元素类型，如 `readdirMetadata` `MetadataEntry[]`）
+            - [ ] `genz/src/analysis/expressions/read/` 落地 Place Projection：`use_count == 1` 的 `FieldRead(IndexRead(list, idx), k)` 直接发射 `&list.ptr[idx].field_k`，实参直接传 `list.ptr[idx]`（Zig PRO），独占 `push`/局部字段更新原地写入
+            - [ ] 新增 `genz/src/analysis/types/field_order.zx` 按 `(-align_bytes, -size_bytes, logical_index)` 编译期重排结构体物理字段顺序（构造时按 IR 源码顺序先绑定副作用子表达式）
+        - [ ] **轨道 `S2-B2`：三套平行类型合一 `CanonicalStruct` 与按值分区桥（§1.2 / §7.2，OWNS: `packages/genz/src/zx/types.zig`, `packages/genz/src/analysis/types/state`, `packages/compiler/build/partition/bridge.zig`）**
+            - [ ] 依托 Zig PRO + `sret` NRVO 合并 `zx_type_*` / `value_*` / `view_value_*` 为单一规范按值 `CanonicalStruct`，删除 `zx_origin` 隐藏字段与内部 `toPublic_*`/`fromPublic_*` 递归封送包装
+            - [ ] 升级 `compiler/build/partition/bridge.zig` 直接传递规范按值结构体（废除 6 参数上限与逐参取地址桥），并在 Release 构建中验证开启 `-flto=thin`
+            - [ ] 完成 `stage0 -> stage1 -> stage2 == stage3` 逐字节对照与全量回归，刷新 `.zig-cache/.cleanup-keep` 固定引导器
+
+    - [ ] **Wave 2c（并行组：3 轨并发，前置：**W2b `[x]` 且引导器已刷新**，验收：Tier 2）**
+        - 执行条件：3 轨 `--owns` 完全正交，可同波并发；涉及中端优化与唯一性求解，完成后执行 Tier 2 回归与性能对比。
+        - [ ] **轨道 `S2-C1`：三趟线性中端 Place/CFG IR 优化（§4.2，OWNS: `packages/genz/src/zx/prepare.zig`, `packages/genz/src/analysis/iteration`, `packages/genz/src/node/builder.zig`）**
+            - [ ] Pass 1：全程序 DAG 单点调用（`call_sites == 1 && !is_public_root`）或微型函数（`expr_count <= 24`）自底向上内联 + SROA（聚合标量替换消除临时结构体/元组）
+            - [ ] Pass 2：`analysis/iteration/` 识别 `loop.next` 独占状态线性覆盖链，改为顶层 `var state` 原地字段赋值
+            - [ ] Pass 3：`node/builder.zig` 折叠空 `block` 与冗余恒等局部绑定
+        - [ ] **轨道 `S2-C2`：错误集精确推导、支配区间 BCE 与 SIMD / 集合原地算子（§3.3 / §4.3，OWNS: `packages/core/src/error_effects.zig`, `packages/compiler/src/zx/analysis/analyzer/expressions/capture.zx`, `packages/genz/src/analysis/{bounds,simd,transform,collections}`）**
+            - [ ] `core/src/error_effects.zig` 移除 `<Store>`/`<Parallel>` 无条件 `unknown = true` 毒化，落地基于 `ErrorInternBitset` 的精确有限错误集格推导
+            - [ ] 新增 `genz/src/analysis/bounds/prove.zx` 支配区间与归纳变量 BCE：已证访问去检查、未证访问单次 `@branchHint(.cold)` + 去二次检查，全安全函数剥离 `ErrorSet!` 返回类型解锁 LLVM 自动向量化
+            - [ ] 扩展 `genz/src/analysis/simd/` 支持整数算术/位运算向量、`@splat` 外层不可变标量与纯归约 `.reduce`；打通独占 `.filter` 原地紧缩、同尺寸 `.map` 原地覆写与独占 `.splice` 原地平移
+        - [ ] **轨道 `S2-C3`：单趟 DAG 参数化唯一性摘要、分离字段追踪与 $O(1)$ 前缀和（§2.4，OWNS: `packages/genz/src/analysis/uniqueness`, `packages/genz/src/zx/uniqueness`）**
+            - [ ] 实现纯函数 `Summary(f)`（`borrows_only_mask`、`consumes_in_place_mask`、`output_aliases_input_mask`），沿跨文件 DAG 逆拓扑序单趟并行求解（单函数自递归局部 ≤ 3 轮收敛）并存入 `ZXCM` 缓存，消灭全局 `Settle -> Demand` 重启
+            - [ ] `uniqueness/state/` 细化追踪键为 `PlaceKey(symbol, field_idx, kind)` 一层分离字段所有权（防止兄弟字段共享互相污染降级）
+            - [ ] `uniqueness/order/store_interference.zx` 改为按 Store 槽构造 `write_prefix` 前缀和表，$O(1)$ 区间减法判定借用干扰
+
+---
+
+## Stage 3：生产级多目标宿主、`<Store>` 三纪元回收、验证与硬件后端（`carbon_diagnosis.md` §9.3.4）
+
+> 说明：拆为 3 个正交波次；其中 **`W3b`（JSON/CLI/WASM/N-API）与 `W3c`（Z3 验证 / Hardware / Verilog）不依赖 Stage 2 ABI**，可在任意空闲窗口提前独立并行推进！
+
+- [ ] **Stage 3 总体完成**
+    - [ ] **Wave 3a（并行组：2 轨并发，前置：**W2a `ZxSlice` `[x]`**，验收：Tier 2 含长稳并发压测）**
+        - 执行条件：`S3-A1` 与 `S3-A2` 需要 W2a 的 `cap == 0` 借用与 Arena 包围盒语义；两者 `--owns` 仅注意将 `modules.zig` 归属给 `S3-A1`。
+        - [ ] **轨道 `S3-A1`：`<Store>` 三纪元无锁快照与双缓冲 $O(\text{Live})$ 压缩（§1.3，OWNS: `packages/core/src/memory/arena.zig`, `packages/genz/src/{zx,analysis}/state`, `packages/compiler/src/backends/zig/modules.zig`）**
+            - [ ] `zx.Arena` 增加区间包围盒 `{ min_addr, max_addr }` 实现 $O(1)$ `contains(ptr)`；确保每请求结束无条件执行 `request_scratch.reset(256 << 10)`
+            - [ ] 静态生成 `StoreCell(T)`、64B 对齐 `ReaderSlot`、Commit 期增量 `promote_T`（含菱形共享 `forward_map`）与 3 纪元无锁原子读 + 双缓冲 `evacuate_T` 疏散压缩
+            - [ ] 移除 `backends/zig/modules.zig` `storesOwnValues` 全局回收禁用门控，补齐高并发 + `...state` 结构共享长稳零泄漏测试
+        - [ ] **轨道 `S3-A2`：生产级并发 HTTP Gateway 服务端（§5.1，OWNS: `packages/genz/src/analysis/gateway`）**
+            - [ ] `gateway/host/` 接入 `std.Io` 有界并发池（`Semaphore`）、`accept` 瞬态错误自愈、四段硬超时（防 Slowloris）、Keep-Alive 复用与 `LimitedAllocator` 单请求 OOM 隔离（返回静态 503/413 不断服）
+            - [ ] `http/read_content.zx` 落地 `8 KiB` 起步 $1.5\times$ 渐进 `remap` 防 `Content-Length` 内存放大；`response/encoded.zx` 改用 `req.respondStreaming` 零 `gpa` 中转直写并删重复 `validHead`
+            - [ ] `gateway/routing/` 按 Method + 静态 Radix Trie 生成路由匹配（保留 `?query` 查询串、$O(\text{path\_len})$ 0 分配）
+
+    - [ ] **Wave 3b（并行组：2 轨并发，前置：Stage 0 核心 `[x]`；可独立提前并行，验收：Tier 1/2）**
+        - 执行条件：完全正交于编译器主体与 Z3/Hardware；若在 W2a 前执行需兼容当前列表表示，若在 W2a 后执行可直接原生使用 `ZxSlice(T)`。
+        - [ ] **轨道 `S3-B1`：静态特化单趟零拷贝 JSON Codec 与 CLI/WASM 加固（§5.2 / §1.5 余项，OWNS: `packages/genz/src/analysis/host/{json_codec,json_output,cli,wasm}`, `packages/cli/src/cli/rx/execution/backend/target.zx`）**
+            - [ ] 新增 `json_codec/` 编译期按 `TypeId` 生成单趟零拷贝 `decodeJson_<T>`（无转义直接借用输入切片、默认跳过未知字段、强制合法 UTF-8/代理对校验）与融合 `encodeJson_<T>`（合并静态键名、内联 `isFinite`、SIMD 转义、`List(u8)` 明确按数值数组输出，物理删除 `json_output/check.zx`）
+            - [ ] `cli/input/` 支持无参数或 `"-"` 时从 `stdin` 流式读取突破 `ARG_MAX`；`target.zx` 改为前缀匹配 `wasm32`/`wasm64` 并移除 `-rdynamic` 改为精确导出
+            - [ ] `wasm/allocation_begin.zx` 删除 `std.heap.BrkAllocator.big_frees` 私有反射，改用 `@wasmMemorySize(0) * 65536` 与软上限校验
+        - [ ] **轨道 `S3-B2`：Node N-API `tagged_union` 与零拷贝高性能桥（§5.3，OWNS: `packages/napi`, `packages/genz/src/analysis/host/node`）**
+            - [ ] `napi/src/declarations.zig` 与 `node/napi/codec/` 补齐 `tagged_union` `.d.ts`（`{ tag, value }` 可区分联合）与双向编解码（`.task` 编译期报错）；过渡期在 `read.zig:17` 补 `defer allocator.free(name)` 并逐步收口至静态生成编解码器
+            - [ ] `node/{context,runner,enqueue}/` 落地 `AddonContext` 常驻 `sync_arena`（`c_allocator`）、预缓存属性/标签 `napi_ref`、预创建异步资源名及单块嵌入 `AsyncJob`
+            - [ ] 同步/异步全链路 `Uint8Array` 零拷贝借用（异步 pin `ArrayBuffer`）、单次 `napi_define_properties` / `napi_create_object_with_properties` 批量建对象、32 位整数直通、256B 栈短串快路径与原生 `napi_deferred` Promise
+
+    - [ ] **Wave 3c（并行组：2 轨并发，前置：Stage 0 `[x]`；**完全独立于 ABI，随时可并行**，验收：Tier 1）**
+        - 执行条件：`verification` 与 `backends/{hardware,verilog}` 互相正交，且完全不改动编译器自编译热路径，可在任意阶段插空并发落地。
+        - [ ] **轨道 `S3-C1`：单进程增量管道 `z3 -in` 与模块化 Hoare 契约验证（§6.1，OWNS: `packages/compiler/src/verification`）**
+            - [ ] `verification/solver/` 改为单进程双向管道常驻 `z3 -in -smt2` + `(reset)`/`(push)`/`(pop)` + 10s 超时与 2GB 内存上限 + 验证条件 AST Blake3 缓存（0 临时文件、`sat` 时直接同管道 `(get-value ...)`）
+            - [ ] `verification/execution/calls/` 落地模块化 Hoare 调用契约推理（前置义务 + 新鲜 Skolem 返回 + `assume ensures`），消灭指数级函数体展开并支持自递归归纳证明
+            - [ ] 补齐 `Scope`、`Optional(T)`/`TaggedUnion`（Z3 `declare-datatype`）与 `Iteration`（循环不变式 / 有界 BMC）SMT 编码
+        - [ ] **轨道 `S3-C2`：Hash-Consed 硬件图直降与工业级 Verilog RTL（§6.2，OWNS: `packages/compiler/src/backends/{hardware,verilog}`）**
+            - [ ] 重构 `backends/hardware/` 为直接 `zx.ir -> HardwareGraphBuilder`（多字 `limbs: u64[]` 任意位宽常量、常量折叠、代数化简、Hash-Consed CSE），物理删除 `hardware/terms/parse/` SMT 文本重解析层
+            - [ ] `backends/verilog/` 除零安全除数钳位阻断 `'bx` 传播、有符号宽位取余显式切片消除 Verilator `WIDTHTRUNC`、故障时钟门控、模块名按入口符号命名空间化
+            - [ ] 生成标准 2 寄存器 AXI4-Stream Skid Buffer（0 组合反压环）与 64 位整数除法/有界循环多拍有限状态机
+
+---
+
+## Stage 4：高杠杆新语言原语、标准库补齐与生态工具链收口（`carbon_diagnosis.md` §9.3.5）
+
+- [ ] **Stage 4 总体完成**
+    - [ ] **Wave 4a（并行组：2 轨并发，前置：**W2a `ZxSlice` `[x]` + W2b `CanonicalStruct` `[x]`**，验收：Tier 2）**
+        - 执行条件：依赖规范值布局与无头切片；两轨协同但注意拆分 `semantic` 与 `collections/uniqueness/cli` 边界。
+        - [ ] **轨道 `S4-A1`：受切片保护的名义递归数据类型（§3.2 / §9.1 特性 2，OWNS: `packages/compiler/src/zx/analysis/semantic`, `packages/genz/src/zx/types.zig`）**
+            - [ ] `semantic/resolving/name.zx` 落地两阶段名义类型预注册（壳预留 `TypeId` → 体填充），将 `validation/children.zx` `child < current.owner` 放宽为 `child < table.count()`
+            - [ ] 新增 `semantic/types/validation/value_cycles.zx` 沿值内联边运行 $O(V+E)$ Tarjan SCC 检查（拦截无限大小直环报 `RecursiveTypeHasInfiniteSize`，放行经 `List(T)` 截断的 `JsonValue`/`AstNode`/`Tree` 并按需支持单节点 ADT 回边自动 Arena 装箱）
+        - [ ] **轨道 `S4-A2`：零拷贝 `slice`、循环字符串拼接融合与 `--warn-loop-copy`（§9.1 特性 3–4，OWNS: `packages/compiler/src/zx/analysis/analyzer`, `packages/genz/src/analysis/{collections,uniqueness}`, `packages/cli/src/cli/lint`）**
+            - [ ] 落地 `array.slice(start, end)` 与带 2 指令 `isCharBoundary` 校验的 `string.slice(startByte, endByte)`（含唯一性 `view borrows arr` 别名边与安全 COW 触发）
+            - [ ] `genz` 识别循环内独占状态字符串追加 `` s.acc = `${s.acc}${piece}` `` 自动升级为 `ZxSlice(u8)` 尾部 `zxReserveExclusive` 原地扩容（$O(N^2) \to O(N)$）
+            - [ ] 新增 `zxc check --warn-loop-copy` / `zxc lint` 诊断，报告循环内退化为深拷贝的集合更新与借用冲突证据链
+
+    - [ ] **Wave 4b（并行组：2 轨并发，前置：**W2a `ZxSlice` `[x]` + W3a `<Store>` 无锁读 `[x]`**，验收：Tier 2）**
+        - 执行条件：`S4-B1` 复用 2.1/2.4 哈希与唯一性模型；`S4-B2` 依赖 1.3 `<Store>` 无锁原子读快照才能放行并发只读 `$store.*`。
+        - [ ] **轨道 `S4-B1`：语言内建不可变 `Map<K, V>` 与 `Set<K>`（§9.1 特性 1，OWNS: `packages/core`, `packages/compiler/src/zx`, `packages/genz/src`）**
+            - [ ] 前端/类型系统内建 `Map<K, V>`、`Set<K>` 类型构造器与确定性可哈希键静检，落地纯值消费式 API（`Map.empty()`/`#{}`, `get`, `has`, `size`, `set`, `delete`）
+            - [ ] `genz` 编译为平铺 `ZxMap(K, V)`（`cap == 0` 共享位 + 1B H2 控制字节 + 确定性插入序数组）并接入唯一性分析实现独占原地更新 / 共享 COW
+        - [ ] **轨道 `S4-B2`：`<Parallel>` 并发 I/O、无锁只读 `<Store>` 放行与 Chase-Lev 工作窃取池（§9.1 特性 6，OWNS: `packages/compiler/src/rx/analysis`, `packages/core/src/parallel.zig`）**
+            - [ ] `rx/analysis/` 允许 `<Parallel>` 分支调用 `external.concurrent == true` 纯值 I/O 及只读 `$store.*` 快照（严格禁止 `<Parallel>` 内含 `setter={[$store.*]}`）
+            - [ ] 将 `packages/core/src/parallel.zig` 全局互斥队列升级为每线程私有无锁 Chase-Lev 环形双端工作窃取队列（本地 LIFO、窃取 FIFO）
+
+    - [ ] **Wave 4c（并行组：`packages/std` 升级与纯值新模块，除 `std:json` 依赖 `S4-A1` 外其余随时可并行，验收：Tier 1）**
+        - 执行条件：`S4-C1`、`S4-C2` 与 `S4-C3`（非 JSON 项）**完全独立于编译器 ABI**，可任意穿插提前完成；`std:json` 需等待 `S4-A1` 递归类型 `[x]`。注意三轨均在 `packages/std` 内，建议合并为 1 个或按子目录 `--owns` 切分派发。
+        - [ ] **轨道 `S4-C1`：`std:http` & `std:child_process` 生产级升级（§8.1，OWNS: `packages/std/src/{http,child_process}`, `packages/std/interfaces/{http,child_process}.d.zx`）**
+            - [ ] `std:http/transport.zig` 落地 `std.Once` 进程级只读 `RootCaBundle` 缓存 + 64 槽空闲 `ConnectionPool`（默认 `keep_alive = true`，60s 淘汰）
+            - [ ] `http.d.zx` 补齐 `TlsDisabled`/`Timeout`/`TooManyRedirects` 与 `timeout_ms`/`max_redirects`（跨域重定向自动剥离 `Authorization`/`Cookie`）；响应头改为 8 KiB 栈起步按需扩容
+            - [ ] `std:child_process/{root,batch}.zig` 补齐 `timeout_ms`（`SIGTERM -> 200ms -> SIGKILL`）并删除 `batch.zig` 内部私建 `page_allocator` GPA
+        - [ ] **轨道 `S4-C2`：`std:url`、`std:querystring`、`std:path`、`std:zlib`、`std:crypto` 零碎片升级（§8.1，OWNS: `packages/std/src/{url,querystring,path,zlib,crypto}`）**
+            - [ ] `std:url` 改为栈上 512B 构造 + 1 次 `allocator.dupe` 单缓冲 `Url` 布局、`url.canParse` `NoopSink` 0 分配校验、`search_params/sort.zig` 0 分配 UTF-16 码元序比较、`querystring/percent.decode` 零拷贝快路径
+            - [ ] `std:path/resolve.zig` 改为 `[64][]const u8` 栈段数组 + 单次 `alloc` 拼装；`std:zlib`/`zstd` 接入在线 `ChecksumWriter` 与小帧按实际窗口分配；`std:crypto/blake3.zig` 改为动态 `stack_depth * 32` 切片并补单趟 `blake3()`
+        - [ ] **轨道 `S4-C3`：标准库核心纯值新模块补齐（§9.1 特性 5，OWNS: `packages/std`）**
+            - [ ] 新增 `std:time`（`monotonicNs`, `nowUnixNs`, `sleepMs`）、`std:crypto` CSPRNG（`randomBytes`, `randomUuidV4`）、`std:string` 零拷贝检索切片族（`trim`/`startsWith`/`endsWith`/`indexOf`/`split`/`lines`）、`std:math` 浮点函数族与 `std:fs`（`readRange`, `chmod`, `mkdtemp`, `readdirMetadataBytes`）
+            - [ ] （**前置：`S4-A1` 递归类型 `[x]`**）新增 `std:json`（递归 `JsonValue` + `parse`/`stringify`）
+
+    - [ ] **Wave 4d（并行组：`D1 / D2 / D3` 完全独立随时可并行；`D4` 为 Stage 1–4 终验收口，验收：Tier 1 / `D4` Tier 2）**
+        - 执行条件：`S4-D1`、`S4-D2`、`S4-D3` `--owns` 完全不重叠且不碰编译器核心，可随时并行提前解决开发期体验瓶颈；`S4-D4` 必须在前面全部核心原语 `[x]` 后压轴执行。
+        - [ ] **轨道 `S4-D1`：CLI 增量构建、`--watch` 事件驱动与 `fmt`/`lint` 单次解析并发化（§7.3 / §7.4，OWNS: `packages/cli`, `packages/lint`, `packages/compiler/src/zx/frontend/syntax/program/order`）**
+            - [ ] `cli/build/native.zig` 改为流式 Blake3 指纹（删 `json(bundle.modules)`），大工程复用分区 `.o` 缓存并维护 `.zxc/build` 16 项 LRU 清理
+            - [ ] `cli/watch/driver/storage.zig` 持久化 `SemanticCache`/`GenerationCache`/`ParseCache` 并改用 `kqueue`/`inotify` + 30ms 去抖定向失效；`cli/rx/load.zig` `check-rx` 顶层共享单次 `WorkspaceSnapshot`
+            - [ ] `cli/lint/source.zig`、`order/document.rx`、`lint/src/layout/` 合并为单次 `parseModuleWithTrivia`（彻底删除二次/三次重解析）、增设 $O(T)$ `matching_delim` 与 `flat_width_suffix`、并在 `arguments/scan.zx` 放开多路径/目录递归并发批处理
+        - [ ] **轨道 `S4-D2`：`pkgs` 菱形依赖合一与 `translib` 自愈提速（§7.5，OWNS: `packages/pkgs`, `packages/cli/src/package`, `packages/translib`）**
+            - [ ] `pkgs` 落地同主版本 `ActiveTrack` 区间求交合一、`pkgs/src/graph/walk.zx` 消除 `.splice` 线性化、`archive/extract` 小写路径哈希碰撞检测 + `.verified_sha256` 只读缓存印记
+            - [ ] `translib/scripts/processes.ts` `owner.json` PID 存活检测自愈锁、`json/parse.ts` 粘性正则 `/y` 消除 $O(N^2)$、`{evidence,parity}.ts` 文件摘要缓存 + `Bun.version` 指纹 + 并发跑批
+        - [ ] **轨道 `S4-D3`：`packages/test` 测试二进制合流与单进程 Node 批量运行器（§7.5，OWNS: `packages/test`）**
+            - [ ] `packages/test/build.zig` 按子系统自动合流 `*_test.zig` 入口二进制（700+ → ~15），`build/runtime.zig` 合并进批量 `zxc-bootstrap` 调用，移除确定性校验步骤上的 `has_side_effects = true` 改为 `.ok` 印记
+            - [ ] 新增 `packages/test/scripts/batch_node_runner.mjs` 在单 Node 进程内通过 `vm.compileFunction` 与 Worker 跑完 JS/WASM/N-API 套件
+        - [ ] **轨道 `S4-D4`：终局反哺简化自举源码并刷清全量基线（§9.3.5，前置：Stage 1–4 全部核心原语 `[x]`）**
+            - [ ] 用新落地的 `Map<K, V>` / `Set<K>`、平铺 `T[]`、零拷贝 `slice` 与 `std:*` 纯值模块替换编译器自举源码中的手搓平行切片数组与冗余辅助模块
+            - [ ] 执行清缓存 Tier 2 三阶段自编译（`stage1 == stage2 == stage3`）、全量回归套件与冷基准（确认 Wall/CPU/RSS 全面达标），刷新固定引导器并切换主线至 [todos_self_hosted.md](todos_self_hosted.md)
+
+---
+
+## Todo 修订记录（Change Log）
+
+> 每次因实际代码、标准或实验结果发现某项 Todo 需调整时，先修改上方对应 Todo 并在此登记：
+
+| 日期       | 涉及条目                               | 修订类型   | 核实依据与调整说明                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| :--------- | :------------------------------------- | :--------- | :-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 2026-12-03 | `S0-B` `std/src/url/host/root.zig`     | 已核实调整 | 实测 7 个官方 WPT `urltestdata.json`（index 310..316, 839, 921）及 `node:url` 均要求纯 ASCII `xn--` 域名走 WHATWG ASCII 小写快路径，UTS #46 校验维持在 `idna.toAscii`，不再强行拦截 `parseDomain`。                                                                                                                                                                                                                                                                                                                                                                                           |
+| 2026-12-03 | `S0-C` `verification/scalar/divide.zx` | 已核实调整 | 按 `packages/core/IR契约.md#L52` 编译器已对有符号取余做 `i33`/`i65` 位宽扩宽，`INT_MIN % -1 == 0` 在目标语义下合法无溢出陷阱，维持不误报。                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| 2026-12-03 | `S1-A1` 64 桶类型分片与可达图          | 拆分细化   | 核实 `output/type_shards/` 64 桶 `abi_00..3f` 分片与 `output.zig` 16-shard 分批释放、`regular_calls/` 基于 IR `references.Graph` 可达图并删 9 个扫描模块已落地并通过 `test-types-sharding`；将 AST 直出移除 `types.zig`/`parse.zx` 与余留 `partition/scanning/` 拆为未完成子项以便独立归因。                                                                                                                                                                                                                                                                                                  |
+| 2026-12-03 | `S1-B1` 既有测试基线债务               | 新增跟进项 | 收口核验暴露既有提交遗留测试回归（均早于本波）：`5c98d1196` `facade.Operation` `boxed` 分支 unconditional `allocator.create` 导致 `test-type-validation`（104 例）及 `test-type-merge` `preflight/resources_test.zig:60` 在 `FailingAllocator(0)` 下报 `OutOfMemory`；`74052ddc3`/`merge.rx` 与 `resources_test.zig:84` 断言顺序不一致；`2ec43816ed`/`1fd58b851` 后 `shape_test.zig:257`、`preflight/prefix_test.zig:26`、`artifact/frontier/oracle.zig:37` 与 `nominal/suffix*` `.append` 未同步更新。在 `S1-B1` 显式单列修复项（`TypeHashIndex` 因 `test-type-merge` 未全绿暂保留 `[ ]`）。 |
+| 2026-12-03 | `S1-B3` `ZXCM` Header 布局             | 核实调整   | `zx/modules/semantic_cache/binary/format.zig` `extern struct Header` 实际含 `compiler_digest`（32B）与 `context_digest`（32B），固定头部为 `96B`（`comptime assert` 验证，非 `64B`）+ `16B SectionEntry`，已通过 `test-cache-codec`/`test-semantic-cache`/`test-persistent-cache`。                                                                                                                                                                                                                                                                                                           |

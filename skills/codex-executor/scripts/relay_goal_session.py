@@ -132,7 +132,12 @@ def build_relay_prompt(
     return "\n".join([
         "/goal 继续自举，直到完成",
         "",
-        f"按 `AGENTS.md` 与 `{handoff_doc}`（基线 `{branch}@{head_sha}`）直接执行下一大波自举迁移；本波攒足改动完成验收、更新 `{handoff_doc}` 并提交推送后，运行 `python3 skills/codex-executor/scripts/relay_goal_session.py` 交棒给新会话并立即停止。",
+        (
+            f"按 `AGENTS.md`、`{handoff_doc}` 及当前阶段任务清单（Carbon 整改期见 `docs/todos_diagnosis.md`，后续自举见 `docs/todos_self_hosted.md`，基线 `{branch}@{head_sha}`）执行单一聚焦波次："
+            "按清单前置条件与并行组选轨，遇不合理项先修订 Todo 再实行，验收通过后勾选 `[x]`；"
+            "目标 45–60 分钟，硬上限 90 分钟或 2 次压缩（触及上限且主干正确性通过即止步加码与微调，严禁主控陷入单兵改源码/重编循环，多文件返工必须派回 Codex）。"
+            f"完成验收、更新 `{handoff_doc}` 并提交推送后，运行 `python3 skills/codex-executor/scripts/relay_goal_session.py` 交棒并立即停止。"
+        ),
     ])
 
 

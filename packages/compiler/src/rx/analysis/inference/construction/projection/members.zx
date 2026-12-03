@@ -1,3 +1,4 @@
+import describe from "../../fields/describe"
 import { Mode } from "../../fields/view"
 
 import type { Members as Output } from "../../fields/model"
@@ -5,7 +6,13 @@ import type { Cursor as Input } from "./model"
 
 export default function (in: Input): Output {
     if (in.mode == Mode.Inferred) {
-        return in.request.members
+        return describe({
+            columns: in.request.fields,
+            root: in.root
+        }).pick([
+            "names",
+            "values"
+        ])
     }
 
     return in.declared ?? {

@@ -1,0 +1,76 @@
+import contains from "../assignment/registration/contains"
+import describe from "../fields/describe"
+import field from "../fields/existing"
+import { Action } from "../fields/existing"
+
+import type { Graph } from "../fields/borrowed"
+
+export type Input = {
+    graph: Graph,
+    root: u32,
+    names: string?[],
+    values: u32[]
+}
+
+export type Output = bool
+
+export default function (in: Input): Output {
+    const { graph, names, values, root } = in
+
+    const shape = describe({
+        columns: graph.columns,
+        root
+    })
+
+    const object = shape.pick([
+        "mode",
+        "restricted",
+        "names",
+        "values"
+    ])
+
+    // Each existing result field must have a named source, including in final mode.
+    if (object.names.length != names.length) {
+        return false
+    }
+
+    return loop({
+        index: 0,
+        settled: true
+    }, {
+        while: state => state.settled && state.index < names.length,
+        next: state => {
+            const name = names[state.index]
+
+            if (name == null) {
+                state.settled = false
+            } else {
+                const target = field({
+                    object,
+                    known: graph.known,
+                    name
+                })
+
+                const first = loop({
+                    index: 0
+                }, {
+                    while: scan => names[scan.index] != name,
+                    next: scan => {
+                        scan.index += 1
+                    },
+                    return: scan => scan.index
+                })
+
+                state.settled = first == state.index &&
+                    target.action == Action.Reuse && contains([
+                        graph.assignments,
+                        values[state.index],
+                        target.value
+                    ])
+            }
+
+            state.index += 1
+        },
+        return: state => state.settled
+    })
+}

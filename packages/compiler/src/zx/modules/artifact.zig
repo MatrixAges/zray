@@ -19,6 +19,10 @@ const Record = @import("module_record.zig");
 
 /// The caller has validated this exact project IR, including its function and type tables.
 pub fn extractValidated(allocator: std.mem.Allocator, _: std.mem.Allocator, analysis: *const Analysis.Result, record: Record) Error!Result {
+    return extractForCache(allocator, analysis, record, null);
+}
+
+pub fn extractForCache(allocator: std.mem.Allocator, analysis: *const Analysis.Result, record: Record, compiled_context: ?[32]u8) Error!Result {
     var arena = std.heap.ArenaAllocator.init(allocator);
 
     errdefer arena.deinit();
@@ -74,13 +78,15 @@ pub fn extractValidated(allocator: std.mem.Allocator, _: std.mem.Allocator, anal
             .scalar_count = std.enums.values(ir.Scalar).len,
             .maximum_count = std.math.maxInt(u32),
         },
-        .materialization = &.{ .surface = &.{ .exported = &exported.input, .imported = &imported.input, .function_imports = &function_imports.bind(std.meta.Child(@FieldType(Surface, "function_imports"))), .members = &members.bind(std.meta.Child(@FieldType(Surface, "members"))) }, .path = record.path, .dependencies = &imports.input },
+        .materialization = &.{ .surface = &.{ .exported = &exported.input, .imported = &imported.input, .function_imports = &function_imports.bind(std.meta.Child(@FieldType(Surface, "function_imports"))), .members = &members.bind(std.meta.Child(@FieldType(Surface, "members"))) }, .path = record.path, .dependencies = &imports.input, .allow_compiled = compiled_context != null },
         .max_offset = std.math.maxInt(usize),
     };
 
     const result = rule.executeIn(owned, &request) catch |err| return if (err == error.OutOfMemory) error.OutOfMemory else error.InvalidModule;
     const published = result.artifact orelse return if (result.status == .MissingOrigin) error.MissingNominalOrigin else error.InvalidModule;
-    const value = try surface.Owned.artifact(owned, record.source_digest, published);
+    var value = try surface.Owned.artifact(owned, record.source_digest, published);
+
+    value.compiled_context_digest = compiled_context;
 
     return .{ .arena = arena, .value = value };
 }
@@ -99,6 +105,8 @@ pub fn publicationError(err: anyerror) Error {
 pub const Module = struct {
     path: []const u8,
     source_digest: [32]u8,
+    // The library-qualified cache key, checked after lookup by the base context.
+    compiled_context_digest: ?[32]u8 = null,
     dependencies: []const @import("module_record.zig").Import,
     types: ir.TypeTable,
     nominal_types: @import("nominal_origins.zig").Table,

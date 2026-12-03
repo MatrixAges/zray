@@ -1,0 +1,57 @@
+import integers from "std:integer"
+
+import load from "./load"
+import position from "./position"
+
+import type { AtomicRows } from "memory"
+import type { Address, Cell, Pending } from "../model"
+
+export type Input = Address & {
+    pending: Pending,
+    rows: AtomicRows
+}
+
+export type Output = {
+    before: u8,
+    bucket: u64
+}
+
+export default function (in: Input): Output {
+    const { row, slot, output, rows } = in
+    const { updates, buckets } = in.pending
+
+    const empty: Cell[] = []
+
+    if (buckets.length == 0) {
+        return {
+            before: load({
+                updates,
+                rows,
+                row,
+                slot,
+                output
+            }),
+            bucket: 0
+        }
+    }
+
+    const bucket = position(in.omit(["rows"]))
+    const index = integers.widen(buckets[bucket])
+
+    const before = match {
+        index == 0 => load({
+            updates: empty,
+            rows,
+            row,
+            slot,
+            output
+        }),
+        _ => updates[index - 1].value
+    }
+
+    return {
+        before,
+        bucket
+    }
+}
+

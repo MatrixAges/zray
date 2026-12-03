@@ -1,0 +1,38 @@
+import capacityFor from "core/bytes/index/fixed_capacity"
+import { max_u64 } from "core/const"
+
+import extend from "./extend_hashes"
+import rechain from "./rechain"
+
+import type { Table } from "core/type_table/model"
+import type { TypeHashIndex } from "./model"
+
+export type Input = [Table, TypeHashIndex]
+
+export type Output = TypeHashIndex
+
+export default function (in: Input): Output {
+    const [table, previous] = in
+
+    const count = table.kinds.length
+
+    if (previous.hashes.length == count && count < previous.buckets.length / 2) {
+        return previous
+    }
+
+    const hashes = extend([
+        table,
+        previous.hashes,
+        previous.hashes.length
+    ])
+
+    const capacity = capacityFor({
+        count: count + 1,
+        limit: max_u64
+    })
+
+    return rechain([
+        hashes,
+        capacity
+    ])
+}

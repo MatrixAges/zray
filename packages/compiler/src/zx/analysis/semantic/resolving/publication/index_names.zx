@@ -1,0 +1,42 @@
+import bytes from "std:bytes"
+import get from "core/bytes/index/get"
+import insert from "core/bytes/index/insert"
+
+import type { Index } from "core/bytes/index/model"
+import type { Cache } from "../model"
+
+export type Input = Cache
+
+export type Output = Index
+
+export default function (in: Input): Output {
+    const empty: Index = {
+        keys: [],
+        values: [],
+        buckets: []
+    }
+
+    return loop({
+        index: empty,
+        row: 0
+    }, {
+        while: state => state.row < in.names.length,
+        next: state => {
+            const key = bytes.fromText(in.names[state.row])
+
+            if (get({
+                index: state.index,
+                key
+            }) == null) {
+                state.index = insert({
+                    index: state.index,
+                    key,
+                    value: in.ids[state.row]
+                })
+            }
+
+            state.row += 1
+        },
+        return: state => state.index
+    })
+}

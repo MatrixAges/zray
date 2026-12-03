@@ -95,12 +95,6 @@ pub const Schedule = struct {
 
 pub const Scheduled = union(enum) { schedule: Schedule, diagnostic: Diagnostic };
 
-pub const Adjacency = struct {
-    starts: []u64,
-    ends: []u64,
-    targets: []const u64 = &.{},
-};
-
 pub const SourceDependencies = struct {
     starts: []const u64,
     ends: []const u64,

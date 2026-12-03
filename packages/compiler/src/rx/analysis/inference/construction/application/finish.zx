@@ -1,0 +1,39 @@
+import { ObjectAction } from "../../object_closure/action"
+
+import type { ObjectOutcome } from "../../object_closure/action"
+import type { Batch as Input, StepOutcome } from "./model"
+
+export type Output = StepOutcome
+
+export default function (in: Input): Output {
+    const { step, expectations } = in
+
+    const result = step.omit([
+        "request",
+        "reply"
+    ])
+
+    if (expectations.sources.length == 0) {
+        return result
+    }
+
+    const flush: ObjectOutcome = {
+        action: ObjectAction.ExpectFields,
+        source: 0,
+        target: 0,
+        type_id: 0,
+        members: [],
+        name: "",
+        name_error: false,
+        message: ""
+    }
+
+    return {
+        ...result,
+        done: false,
+        outcome: {
+            ...(step.outcome ?? flush),
+            expectations
+        }
+    }
+}

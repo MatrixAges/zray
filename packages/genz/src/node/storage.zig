@@ -1,11 +1,8 @@
 const std = @import("std");
-const zx = @import("zx");
 const node = @import("../node.zig");
 const Rows = @import("columns.zig").Rows;
 const Columns = @import("columns.zig").Columns;
-const payloads = @import("import_payloads.zig");
-const Plain = payloads.Plain;
-const Header = packed struct(u64) { offset: u32, tag: u32 };
+const Plain = @import("import_payloads.zig").Plain;
 const schema = @import("columns.zig").Schema;
 pub const stored = @import("stored.zig");
 
@@ -22,7 +19,9 @@ pub fn init(allocator: std.mem.Allocator) Self {
 }
 
 pub fn append(self: *Self, allocator: std.mem.Allocator, value: node.Expression) std.mem.Allocator.Error!node.ExpressionId {
-    return @fromBackingInt(try self.appendDirect(allocator, "expressions", @as([]const node.Expression, &.{value})));
+    const row = try stored.copy(self, allocator, value);
+
+    return @fromBackingInt(try self.expressions.append(allocator, row));
 }
 
 pub fn get(self: *const Self, id: node.ExpressionId) stored.Value(node.Expression) {
@@ -60,39 +59,21 @@ pub fn declarations(self: *Self, allocator: std.mem.Allocator, values: []const n
 }
 
 fn appendDirect(self: *Self, allocator: std.mem.Allocator, comptime field: []const u8, values: anytype) std.mem.Allocator.Error!u32 {
-    const entry = zx.facade.Operation(@import("generated_execution_genz_facade"), "DirectAstRange", "direct_ast_range");
     const table = &@field(self, field);
     const start = table.tags.items.len;
 
-    if (values.len == 0) return @intCast(start);
-    if (values.len > std.math.maxInt(u32) - start) return error.OutOfMemory;
-    try table.tags.ensureUnusedCapacity(allocator, values.len);
-    try table.offsets.ensureUnusedCapacity(allocator, values.len);
+    try table.reserveHeaders(allocator, values.len);
 
-    var arena = std.heap.ArenaAllocator.init(allocator);
-
-    defer arena.deinit();
-
-    var local: [256]u8 = undefined;
-    var scratch = std.heap.BufferFirstAllocator.init(&local, arena.allocator());
-    const headers = try scratch.allocator().alloc(u64, values.len);
-    var count: usize = 0;
-
-    for (values, headers) |source, *packed_header| {
-        const value = stored.copy(self, allocator, source) catch break;
-        const header = table.prepare(allocator, value) catch break;
-        packed_header.* = @bitCast(Header{ .offset = header.offset, .tag = @backingInt(header.tag) });
-        count += 1;
+    errdefer {
+        table.tags.items.len = start;
+        table.offsets.items.len = start;
     }
 
-    const input: std.meta.Child(entry.Input) = .{ .headers = headers[0..count], .requested = values.len };
+    for (values) |source| {
+        const value = try stored.copy(self, allocator, source);
 
-    const result = @import("zx").columns.invoke(entry.executeValue, scratch.allocator(), &input) catch |err| switch (@as(anyerror, err)) {
-        error.OutOfMemory, error.Overflow, error.IntegerOverflow => return error.OutOfMemory,
-        else => unreachable,
-    };
+        try table.appendAssumeHeaderCapacity(allocator, value);
+    }
 
-    payloads.appendHeaders(table, result.tags, result);
-
-    return if (result.complete) @intCast(start) else error.OutOfMemory;
+    return @intCast(start);
 }

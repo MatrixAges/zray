@@ -4,7 +4,6 @@ import type {
     ObjectOutcome,
     StepReply
 } from "../object_closure/action"
-import type { Input as Activation } from "./activate"
 import type { Effect } from "./application"
 import type {
     Output as ConstructionOutput,
@@ -21,7 +20,6 @@ export type Row = {
     mode: Mode,
     parts: Sources,
     field_view: View,
-    shape: Activation.Omit("route"),
     projection: Projection
 }
 
@@ -38,7 +36,7 @@ export type State = {
     phase: Phase,
     first: u64,
     proj_row: u64,
-    proj_bound: bool,
+    projection_root: u32,
     proj_keys: string[],
     proj_spreads: Spread[],
     resolved?: ConstructionOutput,

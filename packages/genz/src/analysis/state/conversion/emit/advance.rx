@@ -9,23 +9,27 @@
         <Call module="rows/enter" in={$ctx.event.step} />
 
         <Call
-            fn="advance_state"
-            in={[
-                $in.source,
-                $ctx.enter
-            ]}
+            fn="flush"
+            in={{
+                ...$in,
+                state: $ctx.enter
+            }}
         />
+
+        <Call fn="advance_state" />
 
         <Return value={$ctx.advance_state} />
     </If>
 
     <Call
-        fn="advance_state"
-        in={[
-            $in.source,
-            $ctx.event.step.state
-        ]}
+        fn="flush"
+        in={{
+            ...$in,
+            state: $ctx.event.step.state
+        }}
     />
+
+    <Call fn="advance_state" />
 
     <Return value={$ctx.advance_state} />
 </Module>

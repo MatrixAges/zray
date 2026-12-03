@@ -1,32 +1,30 @@
 import memory from "memory"
 
 import probe from "../history/prefix/probe"
+import { parallel_minimum } from "./preparation"
 
-import type { ReadColumn } from "memory"
-import type { History } from "../history/prefix/model"
-
-export type Input = {
-    order: ReadColumn,
-    start: u64,
-    end: u64,
-    entry: u64,
-    signatures: i64[],
-    local_calls: bool[],
-    compiled_dependencies: bool[],
-    history?: History,
-    capacity: u64
-}
+import type { Candidate, Request as Input } from "./preparation"
 
 export type Output = {
     next: u64,
-    positions: u64[]
+    candidates: Candidate[]
 }
 
 export default function (in: Input): Output {
-    const { order, end, entry, signatures, local_calls } = in
-    const { compiled_dependencies, capacity } = in
+    const { selection, workers, continuation } = in
+    const { order, start, end, entry, signatures, local_calls } = selection
+    const { compiled_dependencies, history } = selection
 
-    const positions: u64[] = []
+    const candidates: Candidate[] = []
+    const limit = workers >= parallel_minimum ? workers : parallel_minimum
+    const recorded = continuation == null ? 0 : continuation.recorded
+    const capacity = limit - recorded
+
+    const next = match {
+        continuation != null => continuation.next,
+        end - start < parallel_minimum => end,
+        _ => start
+    }
 
     const zx_count = signatures.length
     const rx_end = zx_count + local_calls.length
@@ -37,23 +35,24 @@ export default function (in: Input): Output {
     }
 
     return loop({
-        next: in.start,
-        positions
+        next,
+        candidates
     }, {
-        while: state => state.next < end && state.positions.length < capacity,
+        while: state => state.next < end && state.candidates.length < capacity,
         next: state => {
             const index = memory.readColumnIndex(order, state.next)
+            const zx = index < zx_count
 
             if (!compiled_dependencies[index]) {
                 const eligible = match {
-                    index < zx_count => signatures[index] > 0,
+                    zx => signatures[index] > 0,
                     index < rx_end => index != entry && local_calls[index - zx_count],
                     _ => false
                 }
 
                 if (eligible) {
-                    const reusable = probe({
-                        history: in.history,
+                    const reusable = history != null && probe({
+                        history,
                         sources,
                         index,
                         position: state.next,
@@ -61,7 +60,11 @@ export default function (in: Input): Output {
                     })
 
                     if (!reusable) {
-                        state.positions = state.positions.push(state.next)[0]
+                        state.candidates = state.candidates.push({
+                            index,
+                            position: state.next,
+                            zx
+                        })[0]
                     }
                 }
             }

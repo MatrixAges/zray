@@ -18,18 +18,20 @@
     <Call fn="constructing/normalize" in={$in.candidate} />
 
     <Call
-        fn="types/find"
+        fn="constructing/host_lookup"
         in={{
             tables: $in.tables,
+            base_index: $in.base_index,
             candidate: $ctx.normalize
         }}
     />
 
-    <If on={$ctx.find.found}>
+    <If on={$ctx.host_lookup.search.found}>
         <Return
             value={{
                 row: null,
-                id: $ctx.find.id,
+                id: $ctx.host_lookup.search.id,
+                refreshed: $ctx.host_lookup.refreshed,
                 diagnostic: $ctx.validate
             }}
         />
@@ -48,6 +50,8 @@
     <Return
         value={{
             row: $ctx.row,
+            refreshed: $ctx.host_lookup.refreshed,
+            insertion: $ctx.host_lookup.insertion,
             id: $ctx.limit,
             diagnostic: $ctx.validate
         }}

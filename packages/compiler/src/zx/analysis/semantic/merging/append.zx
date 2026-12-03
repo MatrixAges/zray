@@ -3,7 +3,12 @@ import kind from "core/type_table/kind"
 import { Kind } from "core/type_table/model"
 
 import delta from "../constructing/delta"
+import entry from "../entries/candidate"
+import hash from "../types/index/hash"
+import insert from "../types/index/insert"
+import nominalHash from "../types/nominal/hash"
 import candidate from "./candidate"
+import indexes from "./indexes"
 import { Status } from "./model"
 import nominal from "./nominal"
 import origin from "./origin"
@@ -20,13 +25,31 @@ export default function (in: Input): Output {
     const [merge, mapping] = in
     const { request, state } = merge
 
+    const first = request.first - request.source_first
+
+    const initial = {
+        ...state,
+        mapping
+    }
+
+    if (state.status != Status.Ready || first >= request.source.kinds.length) {
+        return initial
+    }
+
+    const prepared = indexes([
+        request,
+        state,
+        first,
+        merge.base_index
+    ])
+
     return loop({
         request,
-        state: {
-            ...state,
-            mapping
-        },
-        index: request.first - request.source_first
+        state: initial,
+        base_index: prepared.base,
+        delta_index: prepared.delta,
+        nominal_index: prepared.nominal,
+        index: first
     }, {
         while: current =>
             current.state.status == Status.Ready &&
@@ -76,6 +99,21 @@ export default function (in: Input): Output {
                     base: request.base,
                     delta: current.state.delta
                 }
+                const base_index = current.base_index
+                const delta_index = current.delta_index
+                const nominal_index = current.nominal_index
+                const key = match {
+                    !is_nominal && (base_index != null || delta_index != null) =>
+                        hash(entry(value)),
+                    _ => 0
+                }
+                const identity_hash = match {
+                    is_nominal && nominal_index != null => nominalHash([
+                        identity,
+                        value.label
+                    ]),
+                    _ => 0
+                }
                 const result = match {
                     is_nominal => nominal({
                         tables,
@@ -84,11 +122,16 @@ export default function (in: Input): Output {
                             delta: current.state.origins
                         },
                         origin: identity,
-                        candidate: value
+                        candidate: value,
+                        index: nominal_index,
+                        hash: identity_hash
                     }),
                     _ => structural({
                         tables,
-                        candidate: value
+                        candidate: value,
+                        base_index,
+                        delta_index,
+                        hash: key
                     })
                 }
 
@@ -125,6 +168,22 @@ export default function (in: Input): Output {
                         }),
                         _ => current.state.origins
                     }
+                    if (result == 0) {
+                        if (delta_index != null) {
+                            current.delta_index = insert([
+                                delta_index,
+                                key
+                            ])
+                        }
+
+                        if (is_nominal && nominal_index != null) {
+                            current.nominal_index = insert([
+                                nominal_index,
+                                identity_hash
+                            ])
+                        }
+                    }
+
                     current.state = {
                         delta: added,
                         origins: bound,

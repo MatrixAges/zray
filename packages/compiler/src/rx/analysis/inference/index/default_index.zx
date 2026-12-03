@@ -1,9 +1,13 @@
+import integers from "std:integer"
+
+import representative from "../forest/borrowed_root"
 import site from "../projections/site"
+import { Kind } from "../unification/model"
 
 import type { Site } from "../projections/site"
 import type { Replay } from "./workflow"
 
-export type Input = [Replay, u64?]
+export type Input = Replay
 
 export type Candidate = {
     site: Site,
@@ -14,7 +18,28 @@ export type Candidate = {
 export type Output = Candidate?
 
 export default function (in: Input): Output {
-    const [replay, row] = in
+    const missing: u64? = null
+
+    const row = loop({
+        entry: in.active[0],
+        pending: missing
+    }, {
+        while: state => state.entry != 0 && state.pending == null,
+        next: state => {
+            const row = state.entry - 1
+            const root = representative({
+                parents: in.parents,
+                value: in.targets[row]
+            })
+
+            if (in.graph.kinds[integers.widen(root)] == Kind.Unknown) {
+                state.pending = row
+            } else {
+                state.entry = in.active[state.entry]
+            }
+        },
+        return: state => state.pending
+    })
 
     if (row == null) {
         return null
@@ -22,10 +47,10 @@ export default function (in: Input): Output {
 
     return {
         site: site([
-            replay.spans,
+            in.spans,
             row
         ]),
-        target: replay.targets[row],
-        value: replay.values[row]
+        target: in.targets[row],
+        value: in.values[row]
     }
 }

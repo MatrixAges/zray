@@ -1,76 +1,69 @@
 import integers from "std:integer"
 
-import representative from "../../forest/borrowed_root"
 import { Kind } from "../../unification/model"
-import { unsigned_word_bits } from "./const"
+import { materialization_batch, unsigned_word_bits } from "./const"
 
-import type { Iteration as Input } from "./materialization/model"
+import type { Iteration as Input, OptionalRequest } from "./materialization/model"
 
 export type Output = {
-    cursor: Input,
-    node: u32,
-    payload?: u32,
-    layers: u64
+    next: u64,
+    optionals: OptionalRequest[]
 }
 
 export default function (in: Input): Output {
     const { nodes, classes, deferred, depths } = in.request.views
 
     const parents = in.request.view.parents
-
-    const pending: u32? = null
+    const optionals: OptionalRequest[] = []
 
     return loop({
         next: in.next,
-        payload: pending
+        stopped: false,
+        optionals
     }, {
-        while: state => state.payload == null && state.next < depths.length,
+        while: state => !state.stopped && state.next < depths.length &&
+            state.optionals.length < materialization_batch,
         next: state => {
             const index = state.next
             const node = integers.narrow(index)
-            if (parents[index] != node) {
-                const root = representative({
-                    parents,
-                    value: node
-                })
-            } else {
-                const kind = nodes.kinds[index]
+            state.next += 1
 
-                if (kind == Kind.Unknown && nodes.allowed[index] == null) {
-                    const group = integers.widen(classes.groups[index])
-                    const other = classes.representatives[group]
+            const eligible = parents[index] == node &&
+                nodes.kinds[index] == Kind.Unknown &&
+                nodes.allowed[index] == null
 
-                    if (other != null) {
-                        if (deferred.length == 0) {
-                            state.payload = other
-                        } else {
-                            const word = deferred[index / unsigned_word_bits]
-                            const mask = integers.bitMask(index % unsigned_word_bits)
+            if (eligible) {
+                const group = integers.widen(classes.groups[index])
+                const payload = classes.representatives[group]
 
-                            if (integers.andBits(word, mask) == 0) {
-                                state.payload = other
-                            }
-                        }
+                const blocked = deferred.length != 0 && integers.andBits(
+                    deferred[index / unsigned_word_bits],
+                    integers.bitMask(index % unsigned_word_bits)
+                ) != 0
+
+                if (payload != null && !blocked) {
+                    const layers = depths[index]
+                    const direct = layers == 0
+
+                    // A zero-layer adoption may change another existing root.
+                    if (direct && state.optionals.length != 0) {
+                        state.next = index
+                    } else {
+                        state.optionals = state.optionals.push({
+                            row: index,
+                            node,
+                            payload,
+                            layers
+                        })[0]
                     }
+
+                    state.stopped = direct
                 }
             }
-
-            state.next += 1
         },
-        return: state => {
-            const next = state.next
-            const payload = state.payload
-            const index = payload == null ? 0 : next - 1
-
-            return {
-                cursor: {
-                    request: in.request,
-                    next
-                },
-                payload,
-                node: integers.narrow(index),
-                layers: payload == null ? 0 : depths[index]
-            }
-        }
+        return: state => ({
+            next: state.next,
+            optionals: state.optionals
+        })
     })
 }

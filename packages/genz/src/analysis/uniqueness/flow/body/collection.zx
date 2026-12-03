@@ -31,13 +31,14 @@ export default function (in: Input): Output {
 
         const target = expressions.extra[integers.widen(expressions.lhs[node]) + 1]
 
-        const aliased = operation != CollectionKind.Slice && in.point.slot ==
-            (
-                match {
-                    operation == CollectionKind.Splice => splice_retained_slot,
-                    _ => buffer_slot
-                }
-            )
+        const removed = operation == CollectionKind.Splice &&
+            in.point.slot == splice_retained_slot
+
+        const aliased = match operation {
+            CollectionKind.Splice => removed,
+            CollectionKind.Slice => false,
+            _ => in.point.slot == buffer_slot
+        }
 
         const queue = match {
             aliased || (contents && nested({
@@ -54,7 +55,7 @@ export default function (in: Input): Output {
             _ => in.state.queue
         }
 
-        if (!contents) {
+        if (!contents || removed) {
             return {
                 ...in.state,
                 queue

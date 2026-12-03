@@ -1,0 +1,78 @@
+import bytes from "std:bytes"
+import integers from "std:integer"
+import code from "core/type_table/code"
+import { Kind } from "core/type_table/model"
+
+import mix from "./mix"
+
+import type { Entry } from "../../entries/model"
+
+export type Input = Entry
+
+export type Output = u64
+
+export default function (in: Input): Output {
+    const kind = in.kind
+    const seed = integers.hash(integers.widenByte(code(kind)))
+
+    const direct = kind == Kind.Scalar || kind == Kind.Optional || kind == Kind.List
+    const composite = kind == Kind.Object || kind == Kind.Tuple || kind == Kind.ErrorSet
+
+    // Structural buckets skip nominal rows while retaining their TypeId positions.
+    const structural = direct || kind == Kind.Task || composite
+
+    if (!structural) {
+        return 0
+    }
+
+    const first = integers.widen(in.first)
+
+    const result = match {
+        direct => mix([
+            seed,
+            first
+        ]),
+        kind == Kind.Task => mix([
+            mix([
+                seed,
+                first
+            ]),
+            integers.widen(in.second)
+        ]),
+        _ => loop({
+            index: 0,
+            hash: mix([
+                seed,
+                in.count
+            ])
+        }, {
+            while: state => state.index < in.count,
+            next: state => {
+                const item = in.offset + state.index
+
+                state.hash = match kind {
+                    Kind.Object => mix([
+                        bytes.hashSeeded(
+                            state.hash,
+                            bytes.fromText(in.field_names[item])
+                        ),
+                        integers.widen(in.field_types[item])
+                    ]),
+                    Kind.Tuple => mix([
+                        state.hash,
+                        integers.widen(in.children[item])
+                    ]),
+                    _ =>
+                        bytes.hashSeeded(
+                            state.hash,
+                            bytes.fromText(in.names[item])
+                        )
+                }
+                state.index += 1
+            },
+            return: state => state.hash
+        })
+    }
+
+    return result == 0 ? 1 : result
+}

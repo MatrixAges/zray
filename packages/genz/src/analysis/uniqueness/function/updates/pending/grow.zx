@@ -1,0 +1,43 @@
+import bytes from "std:bytes"
+import integers from "std:integer"
+
+import { index_threshold } from "./const"
+import position from "./position"
+
+import type { Cell, Pending as Input } from "../model"
+
+export type Output = u32[]?
+
+export default function (in: Input): Output {
+    const { updates, buckets } = in
+
+    const count = updates.length
+
+    if (count < index_threshold || count * 2 <= buckets.length) {
+        return null
+    }
+
+    const capacity = buckets.length == 0 ? index_threshold * 2 : buckets.length * 2
+    const empty: u32[] = bytes.repeat(capacity, 0).map(byte => 0)[0]
+
+    return loop({
+        buckets: empty,
+        index: 0
+    }, {
+        while: state => state.index < count,
+        next: state => {
+            const entry: Cell = updates[state.index]
+            const bucket = position({
+                ...entry.omit(["value"]),
+                pending: {
+                    updates,
+                    buckets: state.buckets
+                }
+            })
+
+            state.buckets[bucket] = integers.narrow(state.index + 1)
+            state.index += 1
+        },
+        return: state => state.buckets
+    })
+}

@@ -1,3 +1,4 @@
+import bytes from "std:bytes"
 import integers from "std:integer"
 import append from "core/expression_table/append/object"
 import { Kind } from "core/type_table/model"
@@ -5,6 +6,7 @@ import row from "core/type_table/row"
 
 import construct from "../../types/construct"
 import conform from "./conform"
+import { indexed_field_minimum } from "./const"
 
 import type { Span } from "../../../../frontend/lexer/token_model"
 import type { Prepared } from "../../model"
@@ -98,23 +100,38 @@ export default function (in: Input): Output {
     }, {
         while: current => current.index < current.names.length,
         next: current => {
-            const found = loop({
-                names: current.fields,
-                first: current.first,
-                count: current.count,
-                name: current.names[current.index],
-                index: 0
-            }, {
-                while: item =>
-                    item.index < item.count &&
-                    item.names[item.first + item.index] != item.name,
-                next: item => { item.index += 1 }
-            })
+            const name = current.names[current.index]
+            const found = match {
+                current.count < indexed_field_minimum => loop(0, {
+                    while: index => index < current.count &&
+                        current.fields[current.first + index] != name,
+                    next: index => { index += 1 }
+                }),
+                _ => loop({
+                    left: 0,
+                    right: current.count
+                }, {
+                    while: item => item.left < item.right,
+                    next: item => {
+                        const middle = item.left + (item.right - item.left) / 2
+                        const field = current.fields[current.first + middle]
 
-            current.indices =
-                current.indices.push(integers.narrow(
-                    found.index
-                ))[0]
+                        if (
+                            bytes.lessThan(
+                                bytes.fromText(field),
+                                bytes.fromText(name)
+                            )
+                        ) {
+                            item.left = middle + 1
+                        } else {
+                            item.right = middle
+                        }
+                    },
+                    return: item => item.left
+                })
+            }
+
+            current.indices = current.indices.push(integers.narrow(found))[0]
             current.index += 1
         }
     })

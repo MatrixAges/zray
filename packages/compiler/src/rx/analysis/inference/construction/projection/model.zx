@@ -1,11 +1,11 @@
-import type { Members } from "../../fields/model"
+import type { Columns } from "../../fields/shape"
 import type { Context, UpdateRequest } from "../../object_closure/workflow"
 import type { Spread } from "../model"
 import type { Request as Sources, Step } from "../sources"
 
 export type Request = {
     scan: Sources.Omit("first", "keys"),
-    members: Members,
+    fields: Columns,
     readiness: Context
 }
 
@@ -33,7 +33,6 @@ export type ReadinessResult = {
 
 export type StepState = {
     row: u64,
-    bound: bool,
     keys: string[],
     spreads: Spread[]
 }
@@ -48,7 +47,6 @@ export type StepOutcome = {
     done: bool,
     running: bool,
     state: StepState,
-    bind_spread?: u32,
     update?: UpdateRequest,
     reject_row?: u64,
     reject_message?: string,

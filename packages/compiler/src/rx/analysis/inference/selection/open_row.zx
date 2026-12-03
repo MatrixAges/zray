@@ -1,0 +1,48 @@
+import replay from "../fields/borrowed"
+import describe from "../fields/describe"
+
+import type { View } from "../object_closure/replay"
+import type { Row } from "./workflow"
+
+export type Input = {
+    view: View,
+    row: u64,
+    root: u32,
+    source?: Row.Pick("source", "mode")
+}
+
+export type Output = Row
+
+export default function (in: Input): Output {
+    const { view, row, root } = in
+
+    const result = {
+        field_view: replay({
+            graph: view.graph,
+            result: view.selection.results[row]
+        }),
+        keys: view.selection.keys[row],
+        omit: view.selection.omit[row]
+    }
+
+    if (in.source != null) {
+        return {
+            ...result,
+            ...in.source
+        }
+    }
+
+    const shape = describe({
+        columns: view.graph.columns,
+        root
+    })
+
+    return {
+        ...result,
+        source: shape.pick([
+            "names",
+            "values"
+        ]),
+        mode: shape.mode
+    }
+}

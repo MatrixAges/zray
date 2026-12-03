@@ -1,4 +1,5 @@
 const std = @import("std");
+const builtin = @import("builtin");
 const f = @import("fixture.zig");
 
 test "empty and truncated cache bytes are rejected" {
@@ -6,7 +7,9 @@ test "empty and truncated cache bytes are rejected" {
 
     defer std.testing.allocator.free(bytes);
 
-    for ([_]usize{ 0, 1, 12, 13, 77, 78, 142, bytes.len - 1 }) |length| try f.reject(bytes[0..length]);
+    for ([_]usize{ 0, 1, 4, 48, f.header_size - 1, f.header_size, f.header_size + 16, bytes.len - 1 }) |length| {
+        try f.reject(bytes[0..length]);
+    }
 }
 
 test "different compiler fingerprint is rejected" {
@@ -22,7 +25,7 @@ test "unknown format marker is rejected" {
 
     defer std.testing.allocator.free(bytes);
 
-    bytes[11] = '2';
+    bytes[0] = 'X';
 
     try f.reject(bytes);
 }
@@ -37,42 +40,33 @@ test "changed payload without matching digest is rejected" {
     try f.reject(bytes);
 }
 
-test "header separator corruption is rejected" {
+test "header architecture mismatch is rejected" {
     const bytes = try f.bytes(std.testing.allocator);
 
     defer std.testing.allocator.free(bytes);
 
-    bytes[77] = ' ';
+    bytes[8] ^= 1;
 
     try f.reject(bytes);
 }
 
-test "valid checksum does not admit malformed JSON" {
-    const bytes = try f.envelope("{broken}");
+test "valid checksum does not admit corrupted section table" {
+    const bytes = try f.bytes(std.testing.allocator);
 
     defer std.testing.allocator.free(bytes);
+
+    bytes[f.header_size] ^= 1;
+
+    f.resign(bytes);
 
     try f.reject(bytes);
 }
 
 test "valid checksum does not admit unsupported IR version" {
-    const original = try f.bytes(std.testing.allocator);
-
-    defer std.testing.allocator.free(original);
-
-    var parsed = try std.json.parseFromSlice(std.json.Value, std.testing.allocator, original[143..], .{});
-
-    defer parsed.deinit();
-
-    parsed.value.object.getPtr("ir_version").?.* = .{ .integer = 0 };
-
-    const payload = try std.json.Stringify.valueAlloc(std.testing.allocator, parsed.value, .{});
-
-    defer std.testing.allocator.free(payload);
-
-    const bytes = try f.envelope(payload);
+    const bytes = try f.bytes(std.testing.allocator);
 
     defer std.testing.allocator.free(bytes);
+    f.writeU32(bytes, 4, 0);
 
     try f.reject(bytes);
 }
@@ -95,16 +89,18 @@ test "valid envelope does not admit invalid type table" {
     try f.reject(bytes);
 }
 
-test "excessive JSON nesting is rejected with matching digest" {
-    const payload = try std.testing.allocator.alloc(u8, 4100);
+test "valid checksum does not admit trailing payload bytes" {
+    const original = try f.bytes(std.testing.allocator);
 
-    defer std.testing.allocator.free(payload);
-    @memset(payload[0..2050], '[');
-    @memset(payload[2050..], ']');
+    defer std.testing.allocator.free(original);
 
-    const bytes = try f.envelope(payload);
+    const extended = try std.testing.allocator.alloc(u8, original.len + 8);
 
-    defer std.testing.allocator.free(bytes);
+    defer std.testing.allocator.free(extended);
+    @memcpy(extended[0..original.len], original);
+    @memset(extended[original.len..], 0);
+    std.mem.writeInt(u64, extended[16..24], extended.len - f.header_size, builtin.cpu.arch.endian());
+    f.resign(extended);
 
-    try f.reject(bytes);
+    try f.reject(extended);
 }

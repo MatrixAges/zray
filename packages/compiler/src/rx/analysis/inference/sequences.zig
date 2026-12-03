@@ -246,6 +246,7 @@ pub const Projection = struct {
 
     pub const ProjectionFrame = struct {
         sequences: Sequences,
+        sequence_assignments: std.meta.Child(@FieldType(Sequences, "assignments")),
         lengths: Lengths,
         indexes: IndexInput,
         known: KnownLengths,
@@ -256,7 +257,15 @@ pub const Projection = struct {
 
             self.sequence_view = Target.borrow(@TypeOf(self.sequence_view), graph);
 
+            self.sequence_assignments = .{
+                .parents = graph.parents(),
+                .keys = graph.pending.assignments.items(.key),
+                .buckets = graph.pending.assignment_keys,
+            };
+
             self.sequences = .{
+                .known = &self.known,
+                .assignments = &self.sequence_assignments,
                 .spans = .Sequence,
                 .graph = &self.sequence_view,
                 .values = @ptrCast(rows.items(.value)),
@@ -291,7 +300,7 @@ pub const Projection = struct {
                 .spans = .Length,
             };
         }
-        pub fn bindIndexes(self: *ProjectionFrame, graph: *Graph) void {
+        pub fn bindIndexes(self: *ProjectionFrame, graph: *Graph, active: []const u64) void {
             const rows = graph.pending.indexes.slice();
 
             self.known = graph.knownView(KnownLengths);
@@ -305,7 +314,7 @@ pub const Projection = struct {
                 .values = @ptrCast(rows.items(.value)),
                 .spans = .Index,
                 .index_spans = .IndexPosition,
-                .resolved = rows.items(.resolved),
+                .active = active,
                 .positions = rows.items(.position),
             };
         }

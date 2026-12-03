@@ -1,0 +1,99 @@
+import integers from "std:integer"
+import { max_nesting_depth } from "core/const"
+
+import representative from "../../forest/borrowed_root"
+import { Kind } from "../model"
+import { Reach } from "./model"
+
+import type { Query } from "./model"
+
+export type Input = Query & {
+    remaining: u64
+}
+
+export type Output = {
+    reach?: Reach,
+    remaining: u64
+}
+
+export default function probe(in: Input): Output {
+    const reach: Reach? = null
+
+    const start = loop({
+        root: in.source,
+        depth: in.depth,
+        reach,
+        composite: false
+    }, {
+        while: state => state.reach == null && !state.composite,
+        next: state => {
+            if (state.depth >= max_nesting_depth) {
+                state.reach = Reach.Depth
+            } else {
+                state.root = representative({
+                    parents: in.parents,
+                    value: state.root
+                })
+
+                if (state.root == in.target) {
+                    state.reach = Reach.Present
+                } else {
+                    const index = integers.widen(state.root)
+                    const kind = in.graph.kinds[index]
+
+                    if (kind == Kind.List || kind == Kind.Optional) {
+                        state.root = in.graph.arguments[index]
+                        state.depth += 1
+                    } else if (
+                        kind == Kind.Known || in.graph.members[index].length == 0
+                    ) {
+                        state.reach = Reach.Absent
+                    } else {
+                        state.composite = true
+                    }
+                }
+            }
+        }
+    })
+
+    if (start.reach != null || in.remaining == 0) {
+        return {
+            reach: start.reach,
+            remaining: in.remaining
+        }
+    }
+
+    const children = in.graph.members[integers.widen(start.root)]
+    const depth = start.depth + 1
+
+    const initial: Output = {
+        reach: Reach.Absent,
+        remaining: in.remaining - 1
+    }
+
+    // Bound repeated branch visits without allocating a stack or a memo table.
+    return loop({
+        position: 0,
+        result: initial
+    }, {
+        while: state => {
+            const reach = state.result.reach
+
+            return reach != null && reach == Reach.Absent &&
+                state.position < children.length
+        },
+        next: state => {
+            state.result = probe({
+                graph: in.graph,
+                parents: in.parents,
+                source: children[state.position],
+                target: in.target,
+                depth,
+                remaining: state.result.remaining
+            })
+
+            state.position += 1
+        },
+        return: state => state.result
+    })
+}

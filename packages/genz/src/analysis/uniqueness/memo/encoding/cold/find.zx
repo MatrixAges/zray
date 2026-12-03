@@ -1,0 +1,92 @@
+import bytes from "std:bytes"
+
+import touch from "../../table/touch"
+import { Kind } from "../model"
+import outputWants from "../output_wants"
+import { lane_0_seed, lane_1_seed, lane_2_seed, lane_3_seed } from "./const"
+import facts from "./facts"
+import growth from "./growth"
+import mix from "./mix"
+
+import type { Found as Output, Key, Target } from "../model"
+
+export type Input = Key.Omit("identity") & Target
+
+export default function (in: Input): Output {
+    const kind: u64 = match in.kind {
+        Kind.Settled => 0,
+        Kind.Demanded => 1,
+        _ => 2
+    }
+
+    const body = in.index * 3 + kind
+
+    const summary = facts({
+        lanes: {
+            h0: mix([
+                lane_0_seed,
+                body
+            ]),
+            h1: mix([
+                lane_1_seed,
+                body
+            ]),
+            h2: mix([
+                lane_2_seed,
+                body
+            ]),
+            h3: mix([
+                lane_3_seed,
+                body
+            ])
+        },
+        callees: in.callees,
+        rows: in.called_outputs,
+        own: in.own_input,
+        trailing: false
+    })
+
+    const normalized = growth({
+        lanes: summary,
+        columns: in.normalized,
+        count: in.normalized_count,
+        wide: false
+    })
+
+    const renewed = growth({
+        lanes: normalized,
+        columns: in.renewed,
+        count: in.renewed_count,
+        wide: true
+    })
+
+    const lanes = match {
+        in.kind == Kind.Demanded => facts({
+            lanes: renewed,
+            callees: in.callees,
+            rows: in.called_input_wants,
+            own: outputWants({
+                index: in.index,
+                rows: in.output_wants
+            }),
+            trailing: true
+        }),
+        _ => renewed
+    }
+
+    const digest = bytes.encodeU64sLe([
+        lanes.h0,
+        lanes.h1,
+        lanes.h2,
+        lanes.h3
+    ])
+
+    return {
+        digest,
+        row: touch({
+            ...in.table,
+            key: digest
+        }),
+        state: null
+    }
+}

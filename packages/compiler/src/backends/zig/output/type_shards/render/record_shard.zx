@@ -1,3 +1,6 @@
+import encoding from "std:encoding"
+import integers from "std:integer"
+
 import { zig_suffix } from "../../assembly/const"
 import { shard_directory, shard_prefix } from "../const"
 import digest from "../digest"
@@ -17,8 +20,13 @@ export default function (in: Input): Output {
         }
     }
 
-    const hash = digest(source)
-    const path = `${shard_directory}${shard_prefix}${hash}${zig_suffix}`
+    const id =
+        encoding.encodeHex([integers.narrowByte(
+            state.buckets.ids[state.row]
+        )])
+
+    const hash = encoding.sliceBytes(digest(source), 0, 14)
+    const path = `${shard_directory}${shard_prefix}${id}_${hash}${zig_suffix}`
 
     const file: File = {
         path,
@@ -27,7 +35,6 @@ export default function (in: Input): Output {
 
     return {
         ...state,
-        paths: state.paths.push(path)[0],
         files: state.files.push(file)[0],
         row: state.row + 1
     }

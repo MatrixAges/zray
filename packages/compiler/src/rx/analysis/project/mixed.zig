@@ -26,6 +26,7 @@ pub fn compile(allocator: std.mem.Allocator, backing: std.mem.Allocator, derived
     };
 
     defer state.scratch.deinit();
+    defer state.import_scratch.deinit();
 
     var prefix: Reuse.Prefix = undefined;
     var output: Module.Contract = undefined;
@@ -40,6 +41,7 @@ pub fn compile(allocator: std.mem.Allocator, backing: std.mem.Allocator, derived
         .keep_skipped = record != null,
         .arguments = arguments,
         .reuse = try Reuse.begin(&state, cache, record, derived, sources, &prefix),
+        .ahead = .{ .collect_scratch = .init(backing) },
         .output = &output,
     };
 
@@ -64,7 +66,7 @@ const Transaction = struct {
     keep_skipped: bool,
     arguments: *const Inputs,
     reuse: Reuse,
-    ahead: Ahead = .{},
+    ahead: Ahead,
     entry: ?*Metadata = null,
     output: *Module.Contract,
     fn execute(self: *Transaction) Error!void {

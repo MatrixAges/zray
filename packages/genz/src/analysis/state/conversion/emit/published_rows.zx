@@ -1,0 +1,21 @@
+import { readAstProjectionRows } from "ast_rows"
+
+import type { AstProjectionRows } from "ast_rows"
+import type { Input as Source } from "./model"
+
+export type Input = [Source, u32]
+
+export type Output = AstProjectionRows?
+
+export default function (in: Input): Output {
+    const [source, value] = in
+    const { writer, initial_expression_base } = source
+
+    if (writer != null && initial_expression_base != null) {
+        if (value >= initial_expression_base) {
+            return readAstProjectionRows(writer)
+        }
+    }
+
+    return source.operands
+}

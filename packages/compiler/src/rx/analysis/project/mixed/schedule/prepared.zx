@@ -1,23 +1,22 @@
 import { parallel_minimum } from "./preparation"
 
-import type { Cursor, Selection } from "./preparation"
+import type { Candidate, Outcome, Request } from "./preparation"
+import type { Output as Preview } from "./preview"
 
-export type Input = [Selection, Cursor, u64]
+export type Input = [Request, Preview]
 
-export type Output = {
-    consumed: u64,
-    participants: u64
-}
+export type Output = Outcome
 
 export default function (in: Input): Output {
-    const [selection, accepted, workers] = in
-    const { count, last } = accepted
+    const [request, preview] = in
+    const { selection, workers, continuation } = request
 
-    const limit = workers >= parallel_minimum ? workers : parallel_minimum
+    const recorded = continuation == null ? 0 : continuation.recorded
+    const count = recorded + preview.candidates.length
 
-    const next = match {
-        count == limit => last + 1,
-        _ => selection.end
+    const candidates: Candidate[] = match {
+        continuation == null && count < parallel_minimum => [],
+        _ => preview.candidates
     }
 
     const participants = match {
@@ -27,7 +26,8 @@ export default function (in: Input): Output {
     }
 
     return {
-        consumed: next - selection.start,
+        candidates,
+        consumed: preview.next - selection.start,
         participants
     }
 }

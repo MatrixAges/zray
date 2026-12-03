@@ -3,6 +3,7 @@ import memory from "memory"
 
 import representative from "../forest/borrowed_root"
 import { Kind } from "../unification/model"
+import assigned from "./assigned"
 import describe from "./describe"
 import { SequenceRoute } from "./model"
 import sequence from "./sequence"
@@ -48,7 +49,14 @@ export default function (in: Input): Output {
                     count
                 })
 
-                if (route != SequenceRoute.List || count != 0) {
+                const registered = assigned({
+                    request,
+                    row,
+                    shape,
+                    route
+                })
+
+                if (!registered) {
                     state.plan = {
                         route,
                         argument: shape.argument,

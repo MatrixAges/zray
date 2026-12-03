@@ -1,6 +1,5 @@
 <Module>
     <Type from="model" as="Projection" />
-    <Type from="../../fields/view" as="Fields" />
 
     <Args in={Projection.LoopState} out={Projection.LoopState} />
 
@@ -41,30 +40,6 @@
         ]}
     />
 
-    <If
-        on={!$in.state.bound &&
-            $ctx.scan_sources.mode == Fields.Mode.Inferred}
-    >
-        <Return
-            value={{
-                request: $in.request,
-                done: false,
-                running: false,
-                state: {
-                    row: $ctx.scan_sources.row,
-                    bound: true,
-                    keys: $ctx.scan_sources.keys,
-                    spreads: $in.state.spreads
-                },
-                bind_spread: $ctx.scan_sources.root,
-                result: {
-                    keys: [],
-                    spreads: []
-                }
-            }}
-        />
-    </If>
-
     <Call
         module="readiness"
         in={{
@@ -81,7 +56,6 @@
                 running: false,
                 state: {
                     row: $ctx.scan_sources.row,
-                    bound: $in.state.bound,
                     keys: $ctx.scan_sources.keys,
                     spreads: $in.state.spreads
                 },
@@ -103,7 +77,6 @@
                 running: false,
                 state: {
                     row: $ctx.scan_sources.row,
-                    bound: $in.state.bound,
                     keys: $ctx.scan_sources.keys,
                     spreads: $in.state.spreads
                 },
@@ -143,7 +116,6 @@
                 running: false,
                 state: {
                     row: $ctx.scan_sources.row + 1,
-                    bound: false,
                     keys: $ctx.collect_keys,
                     spreads: $ctx.record
                 },
@@ -162,7 +134,6 @@
             running: true,
             state: {
                 row: $ctx.scan_sources.row + 1,
-                bound: false,
                 keys: $ctx.collect_keys,
                 spreads: $ctx.record
             },

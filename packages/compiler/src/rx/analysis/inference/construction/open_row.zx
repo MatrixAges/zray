@@ -1,0 +1,53 @@
+import replay from "../fields/borrowed"
+import describe from "../fields/describe"
+
+import type { View } from "../object_closure/replay"
+import type { Row } from "./workflow"
+
+export type Input = {
+    view: View,
+    row: u64,
+    root: u32,
+    final: bool
+}
+
+export type Output = Row
+
+export default function (in: Input): Output {
+    const { view, row, root } = in
+    const { columns, parents } = view.graph
+
+    const shape = describe({
+        columns,
+        root
+    })
+
+    const names = view.construction.names[row]
+    const values = view.construction.values[row]
+
+    return {
+        mode: shape.mode,
+        parts: {
+            explicit: names,
+            explicit_values: values,
+            shapes: columns.kinds
+        },
+        field_view: replay({
+            graph: view.graph,
+            result: view.constructions.results[row]
+        }),
+        projection: {
+            scan: {
+                names,
+                values,
+                columns,
+                parents,
+                result: root,
+                initial: shape.names,
+                final: in.final
+            },
+            fields: columns,
+            readiness: view.readiness
+        }
+    }
+}

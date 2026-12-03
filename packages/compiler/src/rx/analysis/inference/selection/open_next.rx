@@ -16,8 +16,7 @@
     <Call
         fn="../object_closure/selection"
         in={[
-            $in.view.selections,
-            $in.view.readiness.cache,
+            $in.view,
             $in.start,
             $in.final
         ]}
@@ -34,7 +33,7 @@
         />
     </If>
 
-    <If on={$ctx.selection.plan.action == Query.Action.Reject}>
+    <If on={$ctx.selection.plan == Query.Action.Reject}>
         <Call
             fn="incomplete_diagnostic"
             in={[
@@ -49,8 +48,6 @@
                 state: $ctx.open_state,
                 outcome: {
                     action: Objects.ObjectAction.RejectSelection,
-                    root: 0,
-                    final: false,
                     source: 0,
                     target: 0,
                     type_id: 0,
@@ -64,38 +61,7 @@
         />
     </If>
 
-    <If on={$ctx.selection.plan.action == Query.Action.Rebuild}>
-        <Return
-            value={{
-                done: false,
-                state: {
-                    ...$ctx.open_state,
-                    phase: Selection.Phase.Rebuild,
-                    root: $ctx.selection.root
-                },
-                outcome: {
-                    action: Objects.ObjectAction.UpdateReadiness,
-                    root: 0,
-                    final: false,
-                    update: {
-                        rebuild: true,
-                        position: $ctx.selection.plan.position,
-                        spread: false,
-                        shared: $ctx.selection.plan.shared
-                    },
-                    source: 0,
-                    target: 0,
-                    type_id: 0,
-                    members: [],
-                    name: "",
-                    name_error: false,
-                    message: ""
-                }
-            }}
-        />
-    </If>
-
-    <If on={$ctx.selection.plan.action == Query.Action.Propagate}>
+    <If on={$ctx.selection.plan == Query.Action.Refresh}>
         <Return
             value={{
                 done: false,
@@ -106,13 +72,9 @@
                 },
                 outcome: {
                     action: Objects.ObjectAction.UpdateReadiness,
-                    root: 0,
-                    final: false,
                     update: {
-                        rebuild: false,
-                        position: $ctx.selection.plan.position,
-                        spread: false,
-                        shared: $ctx.selection.plan.shared
+                        key: $ctx.selection.key ?? 0,
+                        spread: false
                     },
                     source: 0,
                     target: 0,
@@ -133,19 +95,6 @@
                 ...$ctx.open_state,
                 phase: Selection.Phase.Opened,
                 root: $ctx.selection.root
-            },
-            outcome: {
-                action: Objects.ObjectAction.OpenSelection,
-                row: $ctx.selection.row,
-                root: $ctx.selection.root,
-                final: false,
-                source: 0,
-                target: 0,
-                type_id: 0,
-                members: [],
-                name: "",
-                name_error: false,
-                message: ""
             }
         }}
     />

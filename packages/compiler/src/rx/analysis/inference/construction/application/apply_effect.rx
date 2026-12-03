@@ -19,8 +19,6 @@
                 outcome: {
                     action: Objects.ObjectAction.RegisterSource,
                     row: $in.state.replay_part,
-                    root: 0,
-                    final: false,
                     source: 0,
                     target: 0,
                     type_id: $in.state.replay_register ?? 0,
@@ -44,6 +42,29 @@
 
     <Switch on={$in.state.replay_effect}>
         <Case value={Application.Effect.Bind}>
+            <Call
+                fn="../../assignment/registration/contains"
+                in={[
+                    $in.request.graph.assignments,
+                    $ctx.source,
+                    $in.state.target
+                ]}
+            />
+
+            <If on={$ctx.contains}>
+                <Return
+                    value={{
+                        done: false,
+                        running: true,
+                        state: {
+                            ...$in.state,
+                            phase: Workflow.Phase.Application,
+                            app_row: $in.state.app_row + 1
+                        }
+                    }}
+                />
+            </If>
+
             <Return
                 value={{
                     done: false,
@@ -54,9 +75,7 @@
                         app_row: $in.state.app_row + 1
                     },
                     outcome: {
-                        action: Objects.ObjectAction.ExpectField,
-                        root: 0,
-                        final: false,
+                        action: Objects.ObjectAction.ExpectFields,
                         source: $ctx.source,
                         target: $in.state.target,
                         type_id: 0,
@@ -79,8 +98,6 @@
                     state: $in.state,
                     outcome: {
                         action: Objects.ObjectAction.RejectConstruction,
-                        root: 0,
-                        final: false,
                         source: 0,
                         target: 0,
                         type_id: 0,
@@ -97,22 +114,10 @@
             <Return
                 value={{
                     done: false,
-                    running: false,
+                    running: true,
                     state: {
                         ...$in.state,
                         phase: Workflow.Phase.ApplicationRequire
-                    },
-                    outcome: {
-                        action: Objects.ObjectAction.DescribeTarget,
-                        root: 0,
-                        final: false,
-                        source: 0,
-                        target: $in.state.target,
-                        type_id: 0,
-                        members: [],
-                        name: "",
-                        name_error: false,
-                        message: ""
                     }
                 }}
             />

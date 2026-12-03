@@ -6,7 +6,7 @@
     <If on={$in.aliases.length > 64}>
         <Call fn="batch/initialize" in={$in.aliases} />
 
-        <Loop on={$in.valid && $in.offset < $in.aliases.names.length}>
+        <Loop on={$in.valid && $in.offset < $in.aliases.length}>
             <Call module="batch/step" />
         </Loop>
 
@@ -37,7 +37,13 @@
         <Return value={$ctx.text} />
     </If>
 
-    <Call fn="aliases" in={$in.aliases} />
+    <Call
+        fn="aliases"
+        in={{
+            aliases: $in.aliases,
+            offset: 0
+        }}
+    />
 
     <Call fn="../../../partition/print" />
 

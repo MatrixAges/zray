@@ -20,8 +20,6 @@ pub fn main(init: std.process.Init) !void {
 
     try checkObjects(io, allocator, args, try join(allocator, output, "four"), 4, true);
     try checkObjects(io, allocator, args, try join(allocator, output, "sixty-four"), fixture.count, false);
-
-    std.debug.print("63/64 ABI views unchanged. Cache rebuilt 1/4 and 1/64 objects after the type edit.\n", .{});
 }
 
 fn checkObjects(io: std.Io, allocator: std.mem.Allocator, args: []const []const u8, output: []const u8, partitions: usize, legacy: bool) !void {

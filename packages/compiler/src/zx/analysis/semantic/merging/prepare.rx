@@ -3,26 +3,13 @@
 
     <Args in={Merge.Preparation} out={Merge.State?} />
 
-    <Call fn="preflight_input" in={$in} />
+    <Call
+        module="prepare_indexed"
+        in={[
+            $in,
+            null
+        ]}
+    />
 
-    <Call module="../preflight" />
-
-    <If on={$ctx.preflight != null}>
-        <Call fn="initial" in={Merge.Status.Ready} />
-
-        <Call
-            fn="merge_input"
-            in={[
-                $in.request,
-                $ctx.preflight,
-                $ctx.initial
-            ]}
-        />
-
-        <Call module="../merge" />
-
-        <Return value={$ctx.merge} />
-    </If>
-
-    <Return value={null} />
+    <Return value={$ctx.prepare_indexed} />
 </Module>

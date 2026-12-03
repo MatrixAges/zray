@@ -49,6 +49,7 @@
                 cursor: {
                     ...$in.outcome.cursor,
                     phase: Solve.Phase.InferDefaultsPropagate,
+                    classes_state: null,
                     classes: $ctx.create.created,
                     merge: {
                         next: 0,
@@ -83,7 +84,6 @@
                 running: false,
                 action: Solve.Action.DefaultIndex,
                 cursor: {
-                    ...$in.outcome.cursor,
                     phase: Solve.Phase.PropagateBindingsValidate,
                     revision: $in.request.revision,
                     next: 0
@@ -98,7 +98,6 @@
             running: true,
             action: Solve.Action.Step,
             cursor: {
-                ...$in.outcome.cursor,
                 phase: Solve.Phase.FinalizeNonNull,
                 revision: $in.request.revision,
                 next: 0

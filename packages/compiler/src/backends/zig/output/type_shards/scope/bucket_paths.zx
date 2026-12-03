@@ -1,0 +1,37 @@
+import closure from "./closure"
+
+import type { Catalog } from "../model"
+import type { Selection } from "./model"
+
+export type Input = [Catalog, Selection]
+
+export type Output = string[]
+
+export default function (in: Input): Output {
+    const [catalog, selection] = in
+    const { shards, buckets, types } = catalog
+
+    const rows = closure({
+        source: types.pick([
+            "exported",
+            "dep_targets",
+            "dep_starts",
+            "dep_counts"
+        ]),
+        selection
+    })
+
+    const used = loop({
+        row: 0,
+        marked: shards.map(file => false)[0]
+    }, {
+        while: state => state.row < rows.length,
+        next: state => {
+            state.marked[buckets.owner[rows[state.row]]] = true
+            state.row += 1
+        },
+        return: state => state.marked
+    })
+
+    return shards.filter((file, bucket) => used[bucket])[0].map(file => file.path)[0]
+}

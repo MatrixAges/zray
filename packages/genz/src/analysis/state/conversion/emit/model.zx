@@ -1,4 +1,4 @@
-import type { AstProjectionRows } from "ast_rows"
+import type { AstProjectionRows, AstWriter } from "ast_rows"
 import type { Body } from "../../../../ast/body/model"
 import type { State as Context, Variables } from "../../../../ast/context/model"
 import type { Capture } from "../../../../ast/expressions/fallible"
@@ -17,6 +17,8 @@ export type Input = {
     referenced: bool[],
     unboxed: bool[],
     operands?: AstProjectionRows,
+    writer?: AstWriter,
+    initial_expression_base?: u32,
     value: u32,
     shared: bool,
     capture?: Capture,
@@ -74,7 +76,8 @@ export type Output = {
 
 export type Walk = {
     source: Input,
-    state: State
+    state: State,
+    flush_rows?: bool
 }
 
 export type Traversal = Walk & {

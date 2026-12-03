@@ -196,14 +196,6 @@ pub const Scan = struct {
     pub fn deinit(self: *Scan) void {
         self.finish(false);
     }
-    pub fn open(self: *Scan, paths: []const []const u8, buckets: []const u64) std.mem.Allocator.Error!void {
-        const path_index = self.collector.paths;
-
-        @memcpy(path_index.keys, paths);
-        @memcpy(path_index.buckets, buckets);
-
-        return self.prefetch();
-    }
     pub fn prefetch(self: *Scan) std.mem.Allocator.Error!void {
         const paths = self.collector.modules.items(.path);
 
@@ -263,7 +255,7 @@ pub const Scan = struct {
 
         collector.modules.items(.dependencies)[owner] = try collector.edges.toOwnedSlice(collector.allocator);
 
-        _ = collector.temporary.reset(.retain_capacity);
+        _ = collector.temporary.reset(.{ .retain_with_limit = 64 << 10 });
 
         return collector.targets.items;
     }

@@ -4,6 +4,7 @@ const ir = zx.ir;
 const Origins = @import("nominal_data");
 const View = @import("publication/view.zig");
 const Options = View.Options;
+const ConstructionIndex = @import("../../types/hash_index.zig");
 const Merge = zx.facade.Operation(@import("generated_frontend_modules_facade"), "TypeMerge", "type_merge");
 const MergeInput = std.meta.Child(Merge.Input);
 pub const Preparation = std.meta.Child(@FieldType(MergeInput, "preparation"));
@@ -121,7 +122,7 @@ pub fn merge(request: Request) MergeError![]const ir.TypeId {
 
     var registration: Registration = undefined;
 
-    registration.init(&request);
+    try registration.init(&request);
 
     const input = registration.bind(MergeInput);
 
@@ -141,7 +142,33 @@ pub fn merge(request: Request) MergeError![]const ir.TypeId {
 
     errdefer request.mapping_allocator.free(mapping);
 
+    var refreshed: ConstructionIndex = .{};
+
+    errdefer refreshed.deinit(request.allocator);
+
+    if (result.index_update) |update| {
+        const cache = request.base_index.?;
+        const target = if (update.refreshed != null) &refreshed else cache;
+
+        try target.reserve(request.allocator, update.refreshed, update.rows.len);
+    }
+
     try registration.output.commit(plan);
+
+    if (result.index_update) |update| {
+        const cache = request.base_index.?;
+        const target = if (update.refreshed != null) &refreshed else cache;
+
+        target.publish(update.refreshed);
+
+        for (update.rows) |row| target.append(row.hash, @intCast(row.slot));
+
+        if (update.refreshed != null) {
+            cache.deinit(request.allocator);
+
+            cache.* = refreshed;
+        }
+    }
 
     return @ptrCast(mapping);
 }
@@ -164,6 +191,7 @@ const Data = std.meta.Child(@FieldType(Preparation, "request"));
 const Table = std.meta.Child(@FieldType(Data, "source"));
 const Bindings = std.meta.Child(@FieldType(Data, "origins"));
 const Limits = std.meta.Child(@typeInfo(@FieldType(Preparation, "validation")).optional.child);
+const Index = std.meta.Child(@typeInfo(@FieldType(MergeInput, "base_index")).optional.child);
 pub const MergeError = std.mem.Allocator.Error || error{ InvalidModule, MissingNominalOrigin, ConflictingNominalType };
 
 pub const Request = struct {
@@ -178,6 +206,7 @@ pub const Request = struct {
     source_first: usize = 0,
     checked: bool,
     complete: bool,
+    base_index: ?*ConstructionIndex = null,
 };
 
 const MergePreparation = struct {
@@ -216,11 +245,17 @@ const MergePreparation = struct {
 
 pub const Registration = struct {
     const Output = View;
-
     mapping: MergePreparation,
     output: Output,
-    pub fn init(self: *Registration, request: *const Request) void {
+    base_index: ?Index,
+    pub fn init(self: *Registration, request: *const Request) std.mem.Allocator.Error!void {
         self.mapping.init(request);
+
+        self.base_index = if (request.base_index) |index| ready: {
+            _ = try @import("../../types/index_refresh.zig").refresh(index, request.allocator, request.temporary, request.items.view());
+
+            break :ready index.view(Index);
+        } else null;
 
         self.output.init(.{
             .allocator = request.allocator,
@@ -233,6 +268,7 @@ pub const Registration = struct {
         return .{
             .preparation = zx.columns.pointer(@FieldType(Target, "preparation"), &self.mapping.input),
             .publication = zx.columns.pointer(@FieldType(Target, "publication"), &self.output.target),
+            .base_index = zx.columns.view(@FieldType(Target, "base_index"), if (self.base_index) |*index| index else null),
         };
     }
 };

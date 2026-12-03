@@ -1,11 +1,10 @@
-import bytes from "std:bytes"
 import integers from "std:integer"
 import { StatementKind } from "core/control_table/model"
 
-import optionalWord from "./optional_word"
-import optionals from "./optional_words"
+import { FrameKind } from "./model"
 
 import type { Control } from "core/control_table/model"
+import type { Frame, Step as Output } from "./model"
 
 export type Input = {
     control: Control,
@@ -13,83 +12,109 @@ export type Input = {
     payload: u64
 }
 
-export type Output = u8[]
-
 export default function (in: Input): Output {
     const { control, kind, payload } = in
 
     switch (kind) {
         case StatementKind.Evaluate:
-            return bytes.encodeU64Le(integers.widen(
-                control.evaluations[payload]
-            ))
+            return {
+                word: integers.widen(control.evaluations[payload])
+            }
         case StatementKind.Constant:
-            return bytes.encodeU64sLe([
-                integers.widen(
-                    control.constant_symbols[payload]
-                ),
-                integers.widen(control.constant_values[payload])
-            ])
+            return {
+                word: integers.widen(control.constant_symbols[payload]),
+                following: integers.widen(control.constant_values[payload])
+            }
         case StatementKind.Parallel:
-            const start = integers.widen(control.parallel_first[payload])
+            const index = integers.widen(control.parallel_first[payload])
             const length = integers.widen(control.parallel_count[payload])
 
-            const { items } = loop(
-                {
-                    slot: start,
-                    items: [
-                        bytes.encodeU64Le(length)
-                    ]
-                },
-                {
-                    while: inner => inner.slot < start + length,
-                    next: inner => {
-                        inner.items = inner.items
-                            .push(
-                                optionalWord(
-                                    control.parallel_symbols[inner.slot]
-                                )
-                            )[0]
-                            .push(
-                                bytes.encodeU64Le(
-                                    integers.widen(
-                                        control.parallel_values[inner.slot]
-                                    )
-                                )
-                            )[0]
-                        inner.slot += 1
-                    }
+            const child: Frame? = match {
+                length == 0 => null,
+                _ => {
+                    kind: FrameKind.Parallel,
+                    index,
+                    end: index + length
                 }
-            )
+            }
 
-            return bytes.join(bytes.fromText(""), items)
+            return {
+                word: length,
+                child
+            }
         case StatementKind.Destructure:
-            const start = integers.widen(control.destructure_first[payload])
+            const index = integers.widen(control.destructure_first[payload])
             const length = integers.widen(control.destructure_count[payload])
+            const value = integers.widen(control.destructure_values[payload])
 
-            return bytes.join(
-                bytes.fromText(""),
-                [
-                    optionals({
-                        values: control.destructure_symbols,
-                        first: start,
-                        count: length
-                    }),
-                    bytes.encodeU64Le(
-                        integers.widen(
-                            control.destructure_values[payload]
-                        )
-                    )
-                ]
-            )
+            if (length == 0) {
+                return {
+                    word: length,
+                    following: value
+                }
+            }
+
+            return {
+                word: length,
+                child: {
+                    kind: FrameKind.Destructure,
+                    index,
+                    end: index + length
+                },
+                deferred: {
+                    kind: FrameKind.Word,
+                    index: value,
+                    end: 0
+                }
+            }
+        case StatementKind.Branch:
+            return {
+                word: integers.widen(control.branch_conditions[payload]),
+                child: {
+                    kind: FrameKind.Block,
+                    index: integers.widen(control.branch_yes[payload]),
+                    end: 0
+                },
+                deferred: {
+                    kind: FrameKind.Block,
+                    index: integers.widen(control.branch_no[payload]),
+                    end: 0
+                }
+            }
+        case StatementKind.Switch:
+            const index = integers.widen(control.selection_first[payload])
+            const length = integers.widen(control.selection_count[payload])
+
+            const child: Frame? = match {
+                length == 0 => null,
+                _ => {
+                    kind: FrameKind.Cases,
+                    index,
+                    end: index + length
+                }
+            }
+
+            return {
+                word: integers.widen(control.selection_subjects[payload]),
+                following: length,
+                child,
+                deferred: {
+                    kind: FrameKind.Exhaustive,
+                    index: payload,
+                    end: 0
+                }
+            }
         case StatementKind.StoreSet:
-            return bytes.encodeU64sLe([
-                integers.widen(
-                    control.setter_slots[payload]
-                ),
-                integers.widen(control.setter_values[payload])
-            ])
+            return {
+                word: integers.widen(control.setter_slots[payload]),
+                following: integers.widen(control.setter_values[payload])
+            }
         default:
-            return optionalWord(control.results[payload])
+            const value = control.results[payload]
+
+            return {
+                marker: value == null ? 0 : 1,
+                word: value == null ? null : integers.widen(value)
+            }
     }
 }

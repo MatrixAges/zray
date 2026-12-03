@@ -1,9 +1,12 @@
+import bytes from "std:bytes"
 import integers from "std:integer"
 import append from "core/expression_table/append/empty"
 import { Kind } from "core/type_table/model"
 import row from "core/type_table/row"
 
 import coerce from "../coerce"
+import { indexed_field_minimum } from "./const"
+import order from "./order"
 
 import type { Span } from "../../../../frontend/lexer/token_model"
 import type { Prepared } from "../../model"
@@ -41,6 +44,17 @@ export default function (in: Input): Output {
     })
 
     const table = target.delta ? tables.delta : tables.base
+    const count = integers.widen(target.second)
+
+    const use_sorted_lookup = in.entries.names.length >= indexed_field_minimum &&
+        count >= indexed_field_minimum
+
+    const indices: u32[] = match {
+        use_sorted_lookup => order(in.entries.names),
+        _ => []
+    }
+
+    const missing: u64? = null
 
     const result = loop({
         state: in.state,
@@ -50,40 +64,59 @@ export default function (in: Input): Output {
         types: table.field_types,
         names: table.field_names,
         first: integers.widen(target.first),
-        count: integers.widen(target.second),
-        index: 0
+        count,
+        index: 0,
+        cursor: 0,
+        last_default: missing
     }, {
         while: current =>
             current.index < current.count && current.state.diagnostic.message == "",
         next: current => {
             const name = current.names[current.first + current.index]
             const type_id = current.types[current.first + current.index]
-            const found = loop({
-                names: current.entries.names,
-                name,
-                index: 0
-            }, {
-                while: item =>
-                    item.index < item.names.length &&
-                    item.names[item.index] != item.name,
-                next: item => { item.index += 1 }
-            })
 
-            if (found.index < found.names.length) {
+            if (use_sorted_lookup) {
+                current.cursor = loop(current.cursor, {
+                    while: index => index < indices.length && bytes.lessThan(
+                        bytes.fromText(
+                            current.entries.names[integers.widen(
+                                indices[index]
+                            )]
+                        ),
+                        bytes.fromText(name)
+                    ),
+                    next: index => { index += 1 }
+                })
+            }
+
+            const previous = current.last_default
+
+            const found: u64? = match {
+                !use_sorted_lookup => loop(0, {
+                    while: index => index < current.entries.names.length &&
+                        current.entries.names[index] != name,
+                    next: index => { index += 1 },
+                    return: index => index < current.entries.names.length ? index : null
+                }),
+                current.cursor < indices.length &&
+                    current.entries.names[integers.widen(
+                        indices[current.cursor]
+                    )] == name =>
+                    integers.widen(indices[current.cursor]),
+                previous != null && current.entries.names[previous] == name => previous,
+                _ => null
+            }
+
+            if (found != null) {
                 const coerced = coerce({
                     state: current.state,
-                    value: current.entries.values[found.index],
+                    value: current.entries.values[found],
                     expected: type_id,
                     span: current.span
                 })
 
                 current.state = coerced.state
-                current.entries.values =
-                    current.entries.values.splice(
-                        found.index,
-                        1,
-                        [coerced.value]
-                    )[0]
+                current.entries.values[found] = coerced.value
             } else if (row({
                 tables: {
                     base: current.state.types.context.base,
@@ -109,6 +142,7 @@ export default function (in: Input): Output {
                 })
 
                 current.state.local.expressions = value.table
+                current.last_default = current.entries.names.length
                 current.entries.names = current.entries.names.push(name)[0]
                 current.entries.values = current.entries.values.push(value.id)[0]
                 current.evaluation = current.evaluation.push(value.id)[0]
@@ -119,9 +153,7 @@ export default function (in: Input): Output {
     })
 
     const extra = result.state.diagnostic.message == "" &&
-        result.entries.names.length != integers.widen(
-            target.second
-        )
+        result.entries.names.length != count
 
     const diagnostic = match {
         extra => {

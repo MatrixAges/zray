@@ -15,17 +15,18 @@
         />
 
         <If on={!$ctx.construct.done}>
-            <Return
-                value={{
-                    running: false,
-                    action: Solve.Action.Objects,
-                    cursor: {
+            <Call
+                fn="object_step"
+                in={[
+                    {
                         ...$in.outcome.cursor,
                         construction: $ctx.construct.state
                     },
-                    objects: $ctx.construct.outcome
-                }}
+                    $ctx.construct.outcome
+                ]}
             />
+
+            <Return value={$ctx.object_step} />
         </If>
 
         <Return
@@ -35,7 +36,7 @@
                 cursor: {
                     ...$in.outcome.cursor,
                     phase: Solve.Phase.PropagateSelection,
-                    selection: null
+                    construction: null
                 }
             }}
         />
@@ -53,17 +54,18 @@
         />
 
         <If on={!$ctx.select.done}>
-            <Return
-                value={{
-                    running: false,
-                    action: Solve.Action.Objects,
-                    cursor: {
+            <Call
+                fn="object_step"
+                in={[
+                    {
                         ...$in.outcome.cursor,
                         selection: $ctx.select.state
                     },
-                    objects: $ctx.select.outcome
-                }}
+                    $ctx.select.outcome
+                ]}
             />
+
+            <Return value={$ctx.object_step} />
         </If>
 
         <Return
@@ -73,6 +75,7 @@
                 cursor: {
                     ...$in.outcome.cursor,
                     phase: Solve.Phase.PropagateLengths,
+                    selection: null,
                     next: 0
                 }
             }}
@@ -143,7 +146,6 @@
                 running: true,
                 action: Solve.Action.Step,
                 cursor: {
-                    ...$in.outcome.cursor,
                     phase: Solve.Phase.PropagateBindingsValidate,
                     revision: $in.request.revision,
                     next: 0
@@ -157,10 +159,9 @@
             running: true,
             action: Solve.Action.Step,
             cursor: {
-                ...$in.outcome.cursor,
                 phase: Solve.Phase.InferDefaultsCreate,
                 revision: $in.request.revision,
-                classes_state: null
+                next: 0
             }
         }}
     />

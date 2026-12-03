@@ -3,22 +3,7 @@
 
     <Args in={Indexes.Replay} out={Indexes.DefaultCandidate?} />
 
-    <Call
-        fn="../projections/scan"
-        in={{
-            targets: $in.targets,
-            kinds: $in.graph.kinds,
-            parents: $in.parents
-        }}
-    />
-
-    <Call
-        fn="default_index"
-        in={[
-            $in,
-            $ctx.scan
-        ]}
-    />
+    <Call fn="default_index" in={$in} />
 
     <Return value={$ctx.default_index} />
 </Module>

@@ -1,5 +1,7 @@
+import type { Index } from "core/bytes/index/model"
 import type { Table } from "core/type_table/model"
 import type { ListColumn, NamedRows } from "memory"
+import type { TypeHashIndex } from "../types/index/model"
 import type { Source, Name, Reference } from "./source/model"
 
 export enum Operation {
@@ -43,6 +45,7 @@ export type Diagnostic = {
 export type Context = {
     source: Source,
     base: Table,
+    base_index?: TypeHashIndex,
     resolved: Cache,
     aliases: Aliases,
     visiting: string[],
@@ -69,7 +72,11 @@ export type Scratch = {
 }
 
 export type State = {
-    context: Context,
+    context: Context
+    declaration_index?: Index
+    cache_index: Index
+    resolved_index?: Index
+    delta_index?: TypeHashIndex,
     delta: Table,
     cache: Cache,
     frames: Frame[],
@@ -80,6 +87,7 @@ export type State = {
 }
 
 export type Request = {
+    delta_index?: TypeHashIndex,
     context: Context,
     delta: Table,
     cache: Cache,
@@ -90,6 +98,7 @@ export type Request = {
 }
 
 export type Result = {
+    delta_index?: TypeHashIndex,
     delta: Table,
     cache: Cache,
     id: u32,

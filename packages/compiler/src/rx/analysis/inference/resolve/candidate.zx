@@ -1,4 +1,6 @@
+import integers from "std:integer"
 import { Kind } from "core/type_table/model"
+import memory from "memory"
 
 import { Route } from "./model"
 
@@ -29,6 +31,15 @@ export default function (in: Input): Output {
         return: state => state.items
     })
 
+    const index = integers.widen(in.node)
+    const storage = in.resolver.graph.fields
+    const fields = kind == Kind.Object ? storage[index] : null
+
+    const names: string[] = match {
+        fields != null => memory.borrowStringRange(fields.names, 0, in.count),
+        _ => []
+    }
+
     return {
         kind,
         first: in.completed ?? 0,
@@ -36,7 +47,7 @@ export default function (in: Input): Output {
         label: "",
         children: kind == Kind.Tuple ? members : empty,
         fields: {
-            names: in.resolver.payload.names,
+            names,
             types: kind == Kind.Object ? members : empty
         },
         names: []

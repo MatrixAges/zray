@@ -1,0 +1,25 @@
+import empty from "../../../../../core/type_table/empty"
+import update from "./update"
+
+import type { Table } from "core/type_table/model"
+import type { TypeHashIndex } from "./model"
+import type { Update } from "./update"
+
+export type Input = {
+    table: Table,
+    index: TypeHashIndex
+}
+
+export type Output = {
+    value?: Update
+}
+
+export default function (in: Input): Output {
+    return {
+        value: update([
+            in.table,
+            empty({}),
+            in.index
+        ])
+    }
+}

@@ -1,0 +1,102 @@
+import capacityFor from "core/bytes/index/fixed_capacity"
+import { max_u64 } from "core/const"
+
+import row from "../../entries/row"
+import extend from "./extend_hashes"
+import hash from "./hash"
+import link from "./link"
+import rechain from "./rechain"
+
+import type { Table } from "core/type_table/model"
+import type { TypeHashIndex } from "./model"
+
+export type Row = {
+    slot: u64,
+    hash: u64
+}
+
+export type Update = {
+    refreshed?: TypeHashIndex,
+    rows: Row[]
+}
+
+export type Input = [Table, Table, TypeHashIndex?]
+
+export type Output = Update?
+
+export default function (in: Input): Output {
+    const [base, delta, previous] = in
+
+    const base_count = base.kinds.length
+    const count = base_count + delta.kinds.length
+
+    if (previous == null || count < 64) {
+        return null
+    }
+
+    if (count < previous.buckets.length / 2) {
+        const first = previous.hashes.length
+
+        if (count == first) {
+            return null
+        }
+
+        const empty: Row[] = []
+
+        const rows = loop(empty, {
+            while: rows => first + rows.length < count,
+            next: rows => {
+                const index = first + rows.length
+                const key = hash(match {
+                    index < base_count => row({
+                        table: base,
+                        index
+                    }),
+                    _ => row({
+                        table: delta,
+                        index: index - base_count
+                    })
+                })
+                const placed = link([
+                    previous,
+                    key
+                ])
+
+                rows = rows.push({
+                    slot: placed.slot,
+                    hash: key
+                })[0]
+            }
+        })
+
+        return {
+            refreshed: null,
+            rows
+        }
+    }
+
+    const prefix = extend([
+        base,
+        previous.hashes,
+        previous.hashes.length
+    ])
+
+    const hashes = extend([
+        delta,
+        prefix,
+        0
+    ])
+
+    const capacity = capacityFor({
+        count: count + 1,
+        limit: max_u64
+    })
+
+    return {
+        refreshed: rechain([
+            hashes,
+            capacity
+        ]),
+        rows: []
+    }
+}

@@ -1,6 +1,9 @@
 import update from "../../semantic/constructing/update"
+import empty from "../../semantic/types/index/empty"
+import prepare from "../../semantic/types/index/prepare"
 
 import type { Span } from "../../../frontend/lexer/token_model"
+import type { TypeHashIndex } from "../../semantic/types/index/model"
 import type { Candidate } from "../../semantic/types/model"
 import type { Prepared } from "../model"
 
@@ -16,7 +19,18 @@ export type Output = {
 }
 
 export default function (in: Input): Output {
+    const delta_index: TypeHashIndex? = match {
+        in.state.types.delta_index != null ||
+            in.state.types.delta.kinds.length >= 64 => prepare([
+                in.state.types.delta,
+                in.state.types.delta_index ?? empty({})
+            ]),
+        _ => null
+    }
+
     const result = update({
+        base_index: in.state.types.context.base_index,
+        delta_index,
         tables: {
             base: in.state.types.context.base,
             delta: in.state.types.delta
@@ -39,7 +53,8 @@ export default function (in: Input): Output {
             ...in.state,
             types: {
                 ...in.state.types,
-                delta: result.delta
+                delta: result.delta,
+                delta_index: result.delta_index
             },
             diagnostic: diagnostic
         },

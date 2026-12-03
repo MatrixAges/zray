@@ -1,0 +1,61 @@
+import representative from "../forest/borrowed_root"
+import describe from "./describe"
+
+import type { State as Known } from "core/integer/map/model"
+import type { Storage as Assignments } from "../assignment/registration/workflow"
+import type { Columns } from "./shape"
+import type { View } from "./workflow"
+
+export type Graph = {
+    columns: Columns,
+    parents: u32[],
+    known: Known,
+    assignments: Assignments
+}
+
+export type Input = {
+    graph: Graph,
+    result: u32
+}
+
+export type Output = View
+
+export default function (in: Input): Output {
+    const { graph, result } = in
+
+    const root = representative({
+        parents: graph.parents,
+        value: result
+    })
+
+    const shape = describe({
+        columns: graph.columns,
+        root
+    })
+
+    return {
+        object: shape.pick([
+            "mode",
+            "restricted",
+            "names",
+            "values"
+        ]),
+        parents: graph.parents,
+        known: graph.known,
+        site: {
+            receiver: shape.pick([
+                "kind",
+                "type_kind",
+                "type_argument",
+                "restricted"
+            ]),
+            members: shape.pick([
+                "names",
+                "values"
+            ]),
+            prefix: shape.prefix,
+            capacity: shape.capacity,
+            published: shape.published
+        }
+    }
+}

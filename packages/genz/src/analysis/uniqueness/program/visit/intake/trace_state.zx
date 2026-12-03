@@ -3,18 +3,20 @@ import bytes from "std:bytes"
 import type { State } from "../../../memo/encoding/model"
 
 export type Input = {
-    state: State,
+    state?: State,
     recording: bool
 }
 
 export type Output = u8[]?
 
 export default function (in: Input): Output {
-    if (!in.recording) {
+    const { state, recording } = in
+
+    if (!recording || state == null) {
         return null
     }
 
-    const { index, summary, normalized, renewed, demand } = in.state
+    const { index, summary, normalized, renewed, demand } = state
 
     return bytes.join([], [
         index,

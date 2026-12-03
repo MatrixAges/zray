@@ -1,23 +1,23 @@
 import readU32 from "core/column_view/u32"
 
-import appendRange from "../chunks"
+import renderRange from "../chunks"
 
-import type { Destination, Ranges } from "./model"
+import type { ChunkBatch, Destination, Ranges } from "./model"
 
 export type Input = Destination & {
     ranges: Ranges
 }
 
-export type Output = u8[][]
+export type Output = ChunkBatch
 
 export default function (in: Input): Output {
     const { ast, ranges } = in
 
-    const chunks: u8[][] = []
+    const output: u8[] = []
 
-    return loop({
+    const rendered = loop({
         index: 0,
-        chunks
+        output
     }, {
         while: state => state.index < ranges.count,
         next: state => {
@@ -30,14 +30,25 @@ export default function (in: Input): Output {
                 row: state.index
             })
 
-            state.chunks = appendRange({
-                ast,
-                first,
-                count,
-                prior: state.chunks
-            })
+            if (count != 0) {
+                state.output = renderRange({
+                    ast,
+                    first,
+                    count,
+                    output: state.output
+                })
+            }
+
             state.index += 1
         },
-        return: state => state.chunks
+        return: state => state.output
     })
+
+    return {
+        chunks: match {
+            rendered.length == 0 => [],
+            _ => [rendered]
+        },
+        size: rendered.length
+    }
 }

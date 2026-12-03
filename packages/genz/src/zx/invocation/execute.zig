@@ -16,7 +16,7 @@ const StoreSource = std.meta.Child(@FieldType(Input, "store"));
 pub fn value(lowering: *Lower, operation: anytype, pointer: ?bool) Error!node.ExpressionId {
     const mark = lowering.expr_scratch.checkpoint();
 
-    defer lowering.expr_scratch.rewindRetainingCapacity(mark);
+    defer if (lowering.expr_scratch.queryCapacity() > (512 << 10)) lowering.expr_scratch.rewind(mark) else lowering.expr_scratch.rewindRetainingCapacity(mark);
 
     const output = (try execute(lowering, lowering.expr_scratch.allocator(), operation, false, pointer)).?;
 
@@ -126,18 +126,14 @@ fn execute(self: *Lower, allocator: std.mem.Allocator, request: anytype, borrowe
 
     const Resume = std.meta.Child(@typeInfo(@FieldType(Input, "resume")).optional.child);
     const Receipt = std.meta.Child(@FieldType(Resume, "receipt"));
-    var continuation: Resume = undefined;
-    var receipt: Receipt = undefined;
-    var outcome = entry.executeIn(allocator, &input) catch |err| return publication.failure(err);
+    const initial = entry.executeIn(allocator, &input) catch |err| return publication.failure(err);
 
-    while (outcome.work) |work| {
-        receipt = try @import("../expressions/requests.zig").resolve(self, allocator, work, Receipt);
-        continuation = .{ .plan = outcome.plan.?, .receipt = &receipt };
+    const outcome = if (initial.work) |work| resumed: {
+        const receipt = try @import("../expressions/requests.zig").resolve(self, allocator, work, Receipt);
+        input.@"resume" = &.{ .plan = initial.plan.?, .receipt = &receipt };
 
-        input.@"resume" = &continuation;
-
-        outcome = entry.executeIn(allocator, &input) catch |err| return publication.failure(err);
-    }
+        break :resumed entry.executeIn(allocator, &input) catch |err| return publication.failure(err);
+    } else initial;
 
     const output = outcome.invocation orelse return null;
 
@@ -189,19 +185,32 @@ pub const BorrowedArgument = struct {
         };
     }
 
-    pub fn resolve(self: *Lower, allocator: std.mem.Allocator, request: anytype, comptime Result: type) Error!*const Result {
+    fn resolveValue(self: *Lower, allocator: std.mem.Allocator, request: anytype, comptime Result: type) Error!Result {
         const converted = try lowerOperand(allocator, self, request);
-        const result = try allocator.create(Result);
 
-        result.* = if (converted) |conversion|
+        return if (converted) |conversion|
             .{ .root = conversion.root, .parts = conversion.parts, .last = conversion.last, .prepared = true }
 
         else
             .{ .root = 0, .parts = &.{}, .last = 0, .prepared = false };
+    }
+
+    pub fn resolve(self: *Lower, allocator: std.mem.Allocator, request: anytype, comptime Result: type) Error!*const Result {
+        const receipt = try resolveValue(self, allocator, request, Result);
+        const result = try allocator.create(Result);
+
+        result.* = receipt;
 
         return result;
     }
     fn materialize(allocator: std.mem.Allocator, self: *Lower, id: u32, object: ?*const Object) Error!StateConversion {
+        var arena = zx.Arena.initSmall(self.expr_scratch.child);
+
+        defer arena.deinit();
+
+        var buffer: [4096]u8 = undefined;
+        var memory = std.heap.BufferFirstAllocator.init(&buffer, arena.allocator());
+        const temporary = memory.allocator();
         const expressions = zx.columns.borrow(std.meta.Child(@FieldType(Materialization, "expressions")), @as(*const ir.ExpressionTable, &self.program.expressions));
         const ast_writer = publication.Writer.init(self);
         const writer = ast_writer.bind();
@@ -221,27 +230,28 @@ pub const BorrowedArgument = struct {
 
         var request: Run = .{ .source = &input, .resolution = null };
         var resolution: Resolution = undefined;
-        var outcome = materialization.executeIn(allocator, &request) catch |err| return publication.failure(err);
+        var outcome = materialization.executeIn(temporary, &request) catch |err| return publication.failure(err);
         const Result = std.meta.Child(@FieldType(Resolution, "receipt"));
-        var expression_receipt: Result = undefined;
+        // The bind-call continuation can borrow a receipt across the next resume.
+        var receipts: [2]Result = undefined;
+        var slot: usize = 0;
 
         while (outcome.work != null or outcome.expression != null) {
-            const receipt = if (outcome.work) |work| try resolve(self, allocator, work, Result) else expression: {
+            receipts[slot] = if (outcome.work) |work| try resolveValue(self, temporary, work, Result) else expression: {
                 const root = try @import("../expressions/operand.zig").lower(self, outcome.expression.?);
 
-                expression_receipt = .{ .root = @backingInt(root), .parts = &.{}, .last = 0, .prepared = true };
-
-                break :expression &expression_receipt;
+                break :expression .{ .root = @backingInt(root), .parts = &.{}, .last = 0, .prepared = true };
             };
 
-            resolution = .{ .pending = outcome.pending, .receipt = receipt };
+            resolution = .{ .pending = outcome.pending, .receipt = &receipts[slot] };
             request.resolution = &resolution;
-            outcome = materialization.executeIn(allocator, &request) catch |err| return publication.failure(err);
+            outcome = materialization.executeIn(temporary, &request) catch |err| return publication.failure(err);
+            slot ^= 1;
         }
 
         const output = outcome.value.?;
 
-        return .{ .root = output.root, .parts = output.parts, .last = output.last };
+        return .{ .root = output.root, .parts = try allocator.dupe(u64, output.parts), .last = output.last };
     }
     fn emitBorrowedCall(allocator: std.mem.Allocator, self: *Lower, id: u32, operand: u32) Error!StateConversion {
         const invocation = self.program.expression(@fromBackingInt(id)).value.call;

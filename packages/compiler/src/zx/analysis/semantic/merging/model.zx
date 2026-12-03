@@ -1,5 +1,7 @@
 import type { Table } from "core/type_table/model"
 import type { Bindings } from "core/type_table/nominal"
+import type { TypeHashIndex } from "../types/index/model"
+import type { Update as IndexUpdate } from "../types/index/update"
 import type { Input as Shape } from "../types/validation/shape"
 import type { Plan, Target as Publication } from "./publication/model"
 
@@ -31,7 +33,8 @@ export type State = {
 
 export type Input = {
     request: Request,
-    state: State
+    state: State,
+    base_index?: TypeHashIndex
 }
 
 export type Preparation = {
@@ -41,13 +44,17 @@ export type Preparation = {
     validation?: Shape.Pick("maximum_count", "scalar_count")
 }
 
+export type IndexedPreparation = [Preparation, TypeHashIndex?]
+
 export type Append = {
     preparation: Preparation,
-    publication: Publication
+    publication: Publication,
+    base_index?: TypeHashIndex
 }
 
 export type Registration = {
     status: Status,
     mapping: u32[],
-    publication?: Plan
+    publication?: Plan,
+    index_update?: IndexUpdate
 }

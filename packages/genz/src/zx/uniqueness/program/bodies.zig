@@ -25,10 +25,14 @@ pub const Unit = struct {
     passes: ?Function.PassesRef = null,
     growth: Growth.Rows = .{},
     /// The owner outlives all later visits. Only the visiting thread or its claimed worker builds the facts.
-    pub fn facts(self: *Unit, owner: std.mem.Allocator, view: View, slots: Slots, summaries: *const Summaries) Error!Function.PassesRef {
+    pub fn facts(self: *Unit, owner: std.mem.Allocator, scratch: *std.heap.ArenaAllocator, view: View, slots: Slots, summaries: *const Summaries) Error!Function.PassesRef {
         if (self.passes) |passes| return passes;
 
-        const passes = try Prepared.build(owner, view, slots, summaries);
+        defer {
+            _ = scratch.reset(.{ .retain_with_limit = 512 << 10 });
+        }
+
+        const passes = try Prepared.build(owner, scratch.allocator(), view, slots, summaries);
 
         self.passes = passes;
 
@@ -71,13 +75,9 @@ pub const Prepared = struct {
     const Input = std.meta.Child(generated.Input);
     pub const Facts = std.meta.Child(generated.Output);
 
-    pub fn build(owner: std.mem.Allocator, body: View, slots: Slots, summaries: *const Summaries) std.mem.Allocator.Error!*const Facts {
+    pub fn build(owner: std.mem.Allocator, scratch: std.mem.Allocator, body: View, slots: Slots, summaries: *const Summaries) Error!*const Facts {
         var buf: [8192]u8 = undefined;
-        var arena = std.heap.ArenaAllocator.init(if (@import("builtin").single_threaded) std.heap.page_allocator else std.heap.smp_allocator);
-
-        defer arena.deinit();
-
-        var mem = std.heap.BufferFirstAllocator.init(&buf, arena.allocator());
+        var mem = std.heap.BufferFirstAllocator.init(&buf, scratch);
         const Source = std.meta.Child(@FieldType(Input, "source"));
         const block = body.control.block();
 

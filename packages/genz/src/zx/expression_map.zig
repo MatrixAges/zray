@@ -1,13 +1,7 @@
 const std = @import("std");
 const zx = @import("zx");
 const node = @import("../node.zig");
-pub const Facade = @import("generated_cache_facade");
-pub const Request = @typeInfo(@TypeOf(Facade.executeState)).@"fn".param_types[1].?;
-const State = @FieldType(Request, "state");
-
-fn Argument(comptime field: []const u8) type {
-    return std.meta.Child(@typeInfo(@FieldType(Request, field)).optional.child);
-}
+pub const ReadCounter = @import("iteration_value/read_counter.zig");
 
 pub const Probe = struct {
     checked: bool = false,
@@ -16,6 +10,96 @@ pub const Probe = struct {
         return .{ .checked = self.checked, .value = self.value };
     }
 };
+
+// The generated readers use core/integer/map's slot order and fingerprint.
+const Table = struct {
+    const used: u8 = 128;
+    const columns = .{ "metadata", "keys", "values" };
+    count: u64 = 0,
+    metadata: std.ArrayList(u8) = .empty,
+    keys: std.ArrayList(u32) = .empty,
+    values: std.ArrayList(u32) = .empty,
+    // The generated publisher allocates its columns in the lowering arena.
+    fn adopt(view: anytype) Table {
+        var table: Table = .{ .count = view.count };
+
+        inline for (columns) |name| {
+            const column = &@field(table, name);
+
+            column.* = @TypeOf(column.*).fromOwnedSlice(@constCast(@field(view, name)));
+        }
+
+        return table;
+    }
+    fn position(self: *const Table, key: u32, hash: u64, tag: u8) usize {
+        const marks = self.metadata.items;
+        const mask = marks.len - 1;
+        var slot: usize = @intCast(hash & mask);
+
+        while (marks[slot] != 0) : (slot = (slot + 1) & mask) {
+            if (marks[slot] == tag and self.keys.items[slot] == key) break;
+        }
+
+        return slot;
+    }
+    fn fingerprint(hash: u64) u8 {
+        return used | @as(u8, @intCast(hash >> 57));
+    }
+
+    fn insert(self: *Table, slot: usize, tag: u8, key: u32, value: u32) void {
+        self.metadata.items[slot] = tag;
+        self.keys.items[slot] = key;
+        self.values.items[slot] = value;
+        self.count += 1;
+    }
+    fn grow(self: *Table, allocator: std.mem.Allocator) std.mem.Allocator.Error!void {
+        const capacity = if (self.metadata.items.len == 0) 8 else std.math.mul(usize, self.metadata.items.len, 2) catch return error.OutOfMemory;
+        var next: Table = .{};
+
+        errdefer inline for (columns) |name| @field(next, name).deinit(allocator);
+
+        inline for (columns) |name| {
+            const column = &@field(next, name);
+
+            column.* = try @TypeOf(column.*).initCapacity(allocator, capacity);
+
+            column.appendNTimesAssumeCapacity(0, capacity);
+        }
+
+        for (self.metadata.items, self.keys.items, self.values.items) |tag, key, value| {
+            if (tag < used) continue;
+
+            next.insert(next.position(key, hashKey(key), tag), tag, key, value);
+        }
+
+        // In-flight lowering requests may still borrow the old columns from the arena.
+        self.* = next;
+    }
+    fn remove(self: *Table, slot: usize) void {
+        const mask = self.metadata.items.len - 1;
+        var hole = slot;
+        var scan = (slot + 1) & mask;
+
+        while (self.metadata.items[scan] != 0) : (scan = (scan + 1) & mask) {
+            const key = self.keys.items[scan];
+            const ideal: usize = @intCast(hashKey(key) & mask);
+
+            if (((hole -% ideal) & mask) < ((scan -% ideal) & mask)) {
+                self.metadata.items[hole] = self.metadata.items[scan];
+                self.keys.items[hole] = key;
+                self.values.items[hole] = self.values.items[scan];
+                hole = scan;
+            }
+        }
+
+        self.metadata.items[hole] = 0;
+        self.count -= 1;
+    }
+};
+
+fn hashKey(key: u32) u64 {
+    return std.hash.Wyhash.hash(0, std.mem.asBytes(&key));
+}
 
 pub fn Map(comptime Key: type) type {
     comptime {
@@ -26,59 +110,38 @@ pub fn Map(comptime Key: type) type {
 
     return struct {
         const Self = @This();
-        const WriteResult = struct { previous: ?u32, prior: u64 };
-
-        state: State = .{
-            .count = 0,
-            .metadata = .{ .items = &.{}, .storage = .plain },
-            .keys = .{ .items = &.{}, .storage = .plain },
-            .values = .{ .items = &.{}, .storage = .plain },
-        },
+        const Slot = struct { gen: u32 = 0, value: node.ExpressionId = @fromBackingInt(0) };
+        state: Table = .{},
+        slots: std.ArrayList(Slot) = .empty,
+        current_gen: u32 = 1,
         allocator: ?std.mem.Allocator = null,
         pub const empty: Self = .{};
         pub const SnapshotBuffer = [256]u8;
 
         pub fn put(self: *Self, allocator: std.mem.Allocator, key: Key, value: node.ExpressionId) std.mem.Allocator.Error!void {
-            _ = try self.write(allocator, key, value, null, null);
+            if (self.overwrite(key, value)) return;
+
+            const raw = @backingInt(key);
+
+            try self.reserveSlot(allocator, raw);
+
+            const capacity: u64 = self.state.metadata.items.len;
+
+            if (self.state.count + 1 > capacity * 4 / 5) try self.state.grow(allocator);
+
+            const hash = hashKey(raw);
+            const tag = Table.fingerprint(hash);
+
+            self.state.insert(self.state.position(raw, hash, tag), tag, raw, @backingInt(value));
+            self.record(raw, value);
         }
         pub fn observe(self: *Self, allocator: std.mem.Allocator, key: Key, value: node.ExpressionId, dense: ?[]const u64, sparse: ?*const ReadCounter) std.mem.Allocator.Error!u64 {
-            return (try self.write(allocator, key, value, dense, sparse)).prior;
-        }
-        fn write(self: *Self, allocator: std.mem.Allocator, key: Key, value: node.ExpressionId, dense: ?[]const u64, sparse: ?*const ReadCounter) std.mem.Allocator.Error!WriteResult {
-            self.allocator = allocator;
+            const raw = @backingInt(key);
+            const prior: u64 = if (dense) |reads| reads[raw] else if (sparse) |reads| reads.get(@fromBackingInt(raw)) orelse 0 else 0;
 
-            const Input = Argument("aggregate_observe_operand");
-            const Counter = std.meta.Child(@typeInfo(@FieldType(Input, "sparse")).optional.child);
-            const Index = std.meta.Child(@FieldType(Counter, "index"));
-            const index = if (sparse) |reads| reads.indexView(Index) else undefined;
-            const counter: Counter = if (sparse) |reads| .{ .index = &index, .values = reads.state.values.items } else undefined;
+            try self.put(allocator, key, value);
 
-            const input: Input = .{
-                .key = @backingInt(key),
-                .value = @backingInt(value),
-                .dense = dense,
-                .sparse = if (sparse != null) &counter else null,
-            };
-
-            const result = Facade.executeState(allocator, std.mem.zeroInit(Request, .{
-                .op = .AggregateObserveOperand,
-                .state = self.state,
-                .aggregate_observe_operand = &input,
-            })) catch |err| {
-                if (err == error.OutOfMemory and dense == null and sparse == null) {
-                    if (self.get(key)) |previous| {
-                        if (self.overwrite(key, value)) return .{ .previous = @backingInt(previous), .prior = 0 };
-                    }
-                }
-
-                return @import("construction/publication.zig").failure(err);
-            };
-
-            self.state = result.state;
-
-            const output = result.aggregate_observe_operand.?;
-
-            return .{ .previous = output.previous, .prior = output.prior };
+            return prior;
         }
         pub const Binding = struct {
             map: *Self,
@@ -90,128 +153,117 @@ pub fn Map(comptime Key: type) type {
             }
         };
         pub inline fn bind(self: *Self, allocator: std.mem.Allocator, key: Key, value: node.ExpressionId) std.mem.Allocator.Error!Binding {
-            const previous = try self.exchange(allocator, key, value);
+            const previous = self.get(key);
+
+            try self.put(allocator, key, value);
 
             return .{ .map = self, .allocator = allocator, .key = key, .previous = previous };
         }
-        fn exchange(self: *Self, allocator: std.mem.Allocator, key: Key, value: node.ExpressionId) std.mem.Allocator.Error!?node.ExpressionId {
-            const result = try self.write(allocator, key, value, null, null);
-
-            return if (result.previous) |previous| @fromBackingInt(previous) else null;
-        }
         pub fn restoreEntry(self: *Self, allocator: std.mem.Allocator, key: Key, previous: ?node.ExpressionId) void {
-            self.allocator = allocator;
-
-            const result = Facade.executeState(allocator, std.mem.zeroInit(Request, .{
-                .op = .CacheRestoreEntry,
-                .state = self.state,
-                .cache_restore_entry = @as(@typeInfo(@FieldType(Request, "cache_restore_entry")).optional.child, &.{
-                    .key = @backingInt(key),
-                    .previous = if (previous) |value| @backingInt(value) else null,
-                }),
-            })) catch |err| {
-                if (err == error.OutOfMemory) if (previous) |value| {
-                    if (self.overwrite(key, value)) return;
-                };
-
-                unreachable;
-            };
-
-            self.state = result.state;
+            if (previous) |value| {
+                self.put(allocator, key, value) catch unreachable;
+            } else {
+                _ = self.remove(key);
+            }
         }
+
         fn overwrite(self: *Self, key: Key, value: node.ExpressionId) bool {
-            if (self.state.count == 0) return false;
+            const previous = self.get(key) orelse return false;
 
-            var fixed = std.heap.FixedBufferAllocator.init(&.{});
+            if (previous == value) return true;
 
-            const result = Facade.executeState(self.allocator orelse fixed.allocator(), std.mem.zeroInit(Request, .{
-                .op = .CacheOverwrite,
-                .state = self.state,
-                .cache_overwrite = @as(@typeInfo(@FieldType(Request, "cache_overwrite")).optional.child, &.{ .key = @backingInt(key), .value = @backingInt(value) }),
-            })) catch unreachable;
+            const raw = @backingInt(key);
+            const hash = hashKey(raw);
+            const slot = self.state.position(raw, hash, Table.fingerprint(hash));
 
-            if (result.cache_overwrite.?.value == null) return false;
+            self.state.values.items[slot] = @backingInt(value);
 
-            self.state = result.state;
+            self.record(raw, value);
 
             return true;
         }
         pub fn get(self: *const Self, key: Key) ?node.ExpressionId {
-            return self.lookup(key, null, .{});
+            return self.lookup(@backingInt(key));
+        }
+        fn lookup(self: *const Self, index: u32) ?node.ExpressionId {
+            if (index >= self.slots.items.len) return null;
+
+            const slot = self.slots.items[index];
+
+            return if (slot.gen == self.current_gen) slot.value else null;
         }
         pub fn read(self: *const Self, key: Key, reads: []u64, probe: Probe) ?node.ExpressionId {
-            return self.lookup(key, reads, probe);
+            const value: node.ExpressionId = if (probe.checked)
+                @fromBackingInt(probe.value orelse return null)
+            else
+                self.get(key) orelse return null;
+
+            reads[@backingInt(key)] += 1;
+
+            return value;
         }
-        fn lookup(self: *const Self, key: Key, reads: ?[]u64, probe: Probe) ?node.ExpressionId {
-            if (probe.checked and probe.value == null) return null;
-            if (!probe.checked and self.state.count == 0) return null;
 
-            const Input = Argument("expression_cache_read");
-            const input: Input = .{ .key = @backingInt(key), .reads = reads, .probe = &probe.view(std.meta.Child(@FieldType(Input, "probe"))) };
-            var fixed = std.heap.FixedBufferAllocator.init(&.{});
-
-            const result = Facade.executeState(fixed.allocator(), std.mem.zeroInit(Request, .{
-                .op = .ExpressionCacheRead,
-                .state = self.state,
-                .expression_cache_read = &input,
-            })) catch unreachable;
-
-            const output = result.expression_cache_read.?;
-
-            if (output.reads) |next| reads.?[@backingInt(key)] = next;
-
-            return if (output.value) |id| @fromBackingInt(id) else null;
-        }
         pub fn contains(self: *const Self, key: Key) bool {
             return self.get(key) != null;
         }
 
         pub fn remove(self: *Self, key: Key) bool {
-            return self.state.remove(key);
+            return self.removeRaw(@backingInt(key));
+        }
+        fn removeRaw(self: *Self, raw: u32) bool {
+            if (self.lookup(raw) == null) return false;
+
+            const hash = hashKey(raw);
+
+            self.state.remove(self.state.position(raw, hash, Table.fingerprint(hash)));
+
+            self.slots.items[raw].gen = 0;
+
+            return true;
         }
         pub fn removeKeys(self: *Self, keys: []const u32) void {
-            if (keys.len == 0 or self.state.count == 0) return;
+            for (keys) |key| {
+                if (self.state.count == 0) break;
 
-            var fixed = std.heap.FixedBufferAllocator.init(&.{});
-
-            const result = Facade.executeState(self.allocator orelse fixed.allocator(), std.mem.zeroInit(Request, .{
-                .op = .CacheRemoveKeys,
-                .state = self.state,
-                .cache_remove_keys = @as(@typeInfo(@FieldType(Request, "cache_remove_keys")).optional.child, &.{ .keys = keys }),
-            })) catch unreachable;
-
-            self.state = result.state;
+                _ = self.removeRaw(key);
+            }
         }
         pub fn snapshot(self: *const Self, allocator: std.mem.Allocator, keys: []const Key) std.mem.Allocator.Error![]const ?u32 {
             if (keys.len == 0) return &.{};
 
-            const result = Facade.executeState(allocator, std.mem.zeroInit(Request, .{
-                .op = .CacheSnapshot,
-                .state = self.state,
-                .cache_snapshot = @as(@typeInfo(@FieldType(Request, "cache_snapshot")).optional.child, &.{ .keys = rawKeys(keys) }),
-            })) catch |err| switch (err) {
-                error.OutOfMemory => return error.OutOfMemory,
-                else => unreachable,
-            };
+            const values = try allocator.alloc(?u32, keys.len);
 
-            return result.cache_snapshot.?.items;
+            for (keys, values) |key, *value| {
+                value.* = if (self.get(key)) |id| @backingInt(id) else null;
+            }
+
+            return values;
         }
         pub fn restore(self: *Self, allocator: std.mem.Allocator, keys: []const Key, values: []const ?u32) void {
-            if (keys.len == 0) return;
+            if (self.state.metadata.items.len == 0) return;
 
-            self.allocator = allocator;
-
-            const result = Facade.executeState(allocator, std.mem.zeroInit(Request, .{
-                .op = .CacheRestore,
-                .state = self.state,
-                .cache_restore = @as(@typeInfo(@FieldType(Request, "cache_restore")).optional.child, &.{ .keys = rawKeys(keys), .previous = values }),
-            })) catch unreachable;
-
-            self.state = result.state;
+            for (keys, 0..) |key, index| {
+                self.restoreEntry(allocator, key, if (values[index]) |id| @fromBackingInt(id) else null);
+            }
         }
+        fn reserveSlot(self: *Self, allocator: std.mem.Allocator, key: u32) std.mem.Allocator.Error!void {
+            if (key < self.slots.items.len) return;
 
-        fn rawKeys(keys: []const Key) []const u32 {
-            return @as([*]const u32, @ptrCast(keys.ptr))[0..keys.len];
+            const len = std.math.add(usize, key, 1) catch return error.OutOfMemory;
+
+            try self.slots.appendNTimes(allocator, .{}, len - self.slots.items.len);
+        }
+        fn record(self: *Self, key: u32, value: node.ExpressionId) void {
+            self.slots.items[key] = .{ .gen = self.current_gen, .value = value };
+        }
+        // Reserve before the generated batch so synchronization cannot fail after publication.
+        pub fn reserveKeys(self: *Self, allocator: std.mem.Allocator, keys: []const u32) std.mem.Allocator.Error!void {
+            if (keys.len != 0) try self.reserveSlot(allocator, std.mem.max(u32, keys));
+        }
+        pub fn applyColumns(self: *Self, columns: anytype, keys: []const u32, values: []const u32) void {
+            self.state = Table.adopt(columns);
+
+            for (keys, values) |key, value| self.record(key, @fromBackingInt(value));
         }
         pub fn view(self: *const Self, comptime Target: type) Target {
             return .{
@@ -223,44 +275,6 @@ pub fn Map(comptime Key: type) type {
         }
     };
 }
-
-pub const ReadCounter = struct {
-    const ir = zx.ir;
-    const CounterInput = @typeInfo(@FieldType(Request, "counter_increment")).optional.child;
-    const CounterState = @FieldType(CounterInput, "state");
-    const Self = @This();
-
-    state: CounterState = .{
-        .index = .{
-            .count = 0,
-            .keys = .{ .items = &.{}, .storage = .plain },
-            .buckets = .{ .items = &.{}, .storage = .plain },
-        },
-        .values = .{ .items = &.{}, .storage = .plain },
-    },
-    pub const empty: Self = .{};
-
-    pub fn indexView(self: *const Self, comptime Index: type) Index {
-        const index = &self.state.index;
-
-        return .{ .count = index.count, .keys = index.keys.items, .buckets = index.buckets.items };
-    }
-    pub fn increment(self: *Self, allocator: std.mem.Allocator, key: ir.ExprId) std.mem.Allocator.Error!void {
-        const result = Facade.executeState(allocator, std.mem.zeroInit(Request, .{
-            .op = .CounterIncrement,
-            .counter_increment = @as(@typeInfo(@FieldType(Request, "counter_increment")).optional.child, .{ .state = self.state, .key = @backingInt(key), .maximum = std.math.maxInt(usize) }),
-        })) catch |err| switch (err) {
-            error.OutOfMemory, error.IntegerOverflow => return error.OutOfMemory,
-            else => unreachable,
-        };
-
-        self.state = result.counter_increment.?.value orelse unreachable;
-    }
-
-    pub fn get(self: *const Self, key: ir.ExprId) ?usize {
-        return self.state.get(key);
-    }
-};
 
 pub fn lowerOperands(comptime entry: type, lowering: *@import("lower.zig"), allocator: std.mem.Allocator, input: std.meta.Child(entry.Input)) @import("lower.zig").Error!entry.Output {
     const Progress = std.meta.Child(@typeInfo(@FieldType(std.meta.Child(entry.Input), "operands")).optional.child);

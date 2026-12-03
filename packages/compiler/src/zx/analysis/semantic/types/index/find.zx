@@ -1,0 +1,56 @@
+import integers from "std:integer"
+
+import equal from "../../entries/equal"
+import row from "../../entries/row"
+import link from "./link"
+
+import type { Table } from "core/type_table/model"
+import type { Entry } from "../../entries/model"
+import type { TypeHashIndex } from "./model"
+
+export type Input = {
+    table: Table,
+    index: TypeHashIndex,
+    expected: Entry,
+    hash: u64
+}
+
+export type Output = u32?
+
+export default function (in: Input): Output {
+    if (in.index.hashes.length == 0) {
+        return null
+    }
+
+    const head = link([
+        in.index,
+        in.hash
+    ])
+
+    const missing: u32? = null
+
+    // Chains run newest first, so the last exact hit keeps the original TypeId.
+    return loop({
+        link: head.head,
+        found: missing
+    }, {
+        while: state => state.link != 0,
+        next: state => {
+            const id = state.link - 1
+            const index = integers.widen(id)
+
+            if (in.index.hashes[index] == in.hash && equal({
+                left: row({
+                    table: in.table,
+                    index
+                }),
+                right: in.expected
+            })) {
+                state.found = id
+            }
+
+            state.link = in.index.next_in_bucket[index]
+        },
+        return: state => state.found
+    })
+}

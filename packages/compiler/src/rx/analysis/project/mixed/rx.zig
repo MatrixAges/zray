@@ -173,10 +173,14 @@ pub const Callees = struct {
         const references = zx.memory.borrowReferencedTextColumn("value", module.calls.items(.name_source));
         const members = @import("../../call.zig").named.MemberColumns.borrow(&.{"members"}, state.finished.surfaces);
         const Published = std.meta.Child(@FieldType(Input, "published"));
-        var scratch = std.heap.ArenaAllocator.init(state.scratch.child_allocator);
+        var arena = std.heap.ArenaAllocator.init(state.scratch.child_allocator);
 
-        defer scratch.deinit();
+        defer arena.deinit();
 
+        // Binding a short call list needs only temporary IDs and the facade result.
+        // Authorized callees may reset state.scratch while this buffer is live.
+        var buffer: [2048]u8 = undefined;
+        var scratch = std.heap.BufferFirstAllocator.init(&buffer, arena.allocator());
         const owner = state.owner;
         var position: u64 = 0;
         var required_functions: u64 = 0;

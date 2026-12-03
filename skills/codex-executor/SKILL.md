@@ -6,10 +6,10 @@ description: >-
     gpt-6.2-sol, high reasoning effort, and default service tier by default; or
     gpt-6.2-astra with high effort strictly for high-order thinking/research
     tasks) while Antigravity acts as the
-    orchestrator. Supports up to 4 concurrent executor sessions and limited
+    orchestrator. Supports up to 6 concurrent executor sessions and limited
     same-topic session reuse (at most 1 resume per session, auto-rotating after
     that to avoid long-context token bloat). Use when the user asks to invoke
-    local Codex as an executor, run codex-cli tasks, schedule up to 4 parallel
+    local Codex as an executor, run codex-cli tasks, schedule up to 6 parallel
     workers, or iterate on Codex sessions via bounded resume.
 ---
 
@@ -22,14 +22,22 @@ independent verification, and completion accounting.
 ## Outcome & Role Boundary
 
 - **Orchestrator (Main Session — Antigravity)**: sets high-level direction, plans
-  task waves, enforces disjoint file ownership, dispatches concurrent Codex
+  task waves (2–4 orthogonal, cleanly attributable tracks for multi-subsystem
+  remediation waves), enforces disjoint file ownership, dispatches concurrent Codex
   coding/rework workers (up to `CODEX_CONCURRENT` = 6), monitors layered
   liveness (`<= 15m` checkpoints), performs independent compliance audit, **and
   directly executes all wave closeouts** (manifest/build wiring integration,
   static/lint checks, incremental or Tier 2 builds/tests, 3-stage bootstraps,
   parity checks, cold benchmarks, artifact cleanup & `.cleanup-keep`, wave doc
   updates, `HANDOFF.md`, Git commit/push, and `relay_goal_session.py`). **NEVER
-  delegate wave closeout (`wNNN-closeout`) to Codex workers.**
+  delegate wave closeout (`wNNN-closeout`) to Codex workers.** During closeout,
+  respect the **Orchestrator solo-edit circuit breaker**: allow at most `<= 8`
+  direct `edit_file`/`write_file` source edits, `<= 3` `bootstrap-stage`
+  retries, and `<= 15m` solo debugging; if multi-file rework is needed or 2
+  rebuilds fail to converge, dispatch scoped rework back to Codex workers
+  instead of looping solo. Also enforce the **90-minute / 2-compaction hard
+  wave ceiling** (never raise goalposts or launch open-ended micro-tuning once
+  core deliverables pass).
 - **Worker (Codex — Scoped Coding & Rework Mode)**: executes assigned
   self-hosting migrations, refactorings, and targeted bugfixes/rework inside
   `WORKDIR` (strictly within declared `--owns`) plus pre-exit static checks
@@ -76,10 +84,12 @@ independent verification, and completion accounting.
   Codex workers are authorized to run `zig build`, full test suites
   (`zig build test`, `test-verification`), 3-stage bootstraps, and benchmarks,
   provided they always set `export ZXC_RESIDENT_GENERATOR=0`, bound smoke/debug
-  probes cleanly, and never leave persistent daemons, dev servers, file
+  probes cleanly (`<= 30s` hard timeout on `lldb`/`sample`/`dtrace`/`xctrace`;
+  never run `sample` on `-fstrip` binaries or unguarded `lldb --batch` on macOS),
+  and never leave persistent daemons, dev servers, file
   watchers, `&`/`nohup` orphan jobs, infinite `sleep`/polling loops, or nested
   background subagents running. **No concurrent full builds/tests**: during a
-  parallel coding wave (2–4 concurrent workers), workers MUST NOT run full builds
+  parallel coding wave (2–6 concurrent workers), workers MUST NOT run full builds
   (`zig build`, `bootstrap-stage`), full test suites (`zig build test`,
   `test-verification`), 3-stage bootstraps, or benchmarks simultaneously—concurrent
   workers only edit code and run fast narrow static checks (`zig ast-check`,
@@ -154,13 +164,17 @@ Standard `OUTCOME / SUMMARY / FILES_MODIFIED / VERIFICATION / BLOCKERS` return f
     (compact pure RX/ZX absorption and substantive deliverables are evaluated directly
     rather than an `EFF_RX_ZX` line floor). Prioritise whole-file `.zig` retirement
     per worker task instead of peeling 20 lines across 60 files. If any gate fails
-    or compile errors appear, dispatch a targeted Codex rework task (respecting
-    max 1 reuse per session) until `--wave-gate` passes 100%, then run Orchestrator
-    closeout (`wNNN` verification, docs, cleanup).
-5. **Fixed 1-Wave `/goal` Session Relay (`HANDOFF.md`)**: after committing and pushing
-   the wave (overwriting `docs/自举执行计划/HANDOFF.md`, clean git working tree, 0
-   unpushed commits, 0 active Codex slots, 0 `--serve` processes), launch a fresh
-   `/goal` relay session and immediately stop the current session:
+    or compile errors appear (and exceed the Orchestrator's tiny-glue budget of
+    `<= 8` direct edits / `<= 3` rebuilds / `<= 15m` debug), dispatch a targeted
+    Codex rework task (respecting max 1 reuse per session) until `--wave-gate`
+    passes 100%, then run Orchestrator closeout (`wNNN` verification, docs, cleanup).
+5. **Fixed 1-Wave `/goal` Session Relay (`HANDOFF.md`) with 90m / 2-Compaction Ceiling**:
+   target 45–60 min per wave, hard cap **90 min or 2 compactions** (once reached
+   with core correctness passing, stop adding scope/micro-tuning and close out).
+   After committing and pushing the wave (overwriting `docs/自举执行计划/HANDOFF.md`,
+   clean git working tree, 0 unpushed commits, 0 active Codex slots, 0 `--serve`
+   processes), launch a fresh `/goal` relay session and immediately stop the
+   current session:
     ```bash
     python3 skills/codex-executor/scripts/relay_goal_session.py
     ```

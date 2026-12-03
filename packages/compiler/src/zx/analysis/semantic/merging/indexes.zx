@@ -1,0 +1,87 @@
+import kind from "core/type_table/kind"
+import { Kind } from "core/type_table/model"
+
+import empty from "../types/index/empty"
+import prepare from "../types/index/prepare"
+import nominalIndex from "../types/nominal/build_index"
+
+import type { TypeHashIndex } from "../types/index/model"
+import type { Request, State } from "./model"
+
+export type Input = [Request, State, u64, TypeHashIndex?]
+
+export type Output = {
+    base?: TypeHashIndex,
+    delta?: TypeHashIndex,
+    nominal?: TypeHashIndex
+}
+
+export default function (in: Input): Output {
+    const [request, state, first, cached] = in
+
+    const count = request.source.kinds.length - first
+    const base_count = request.base.kinds.length
+    const large_merge = count >= 16 && count * 16 >= base_count
+
+    const base: TypeHashIndex? = match {
+        cached != null && cached.hashes.length == base_count => cached,
+        base_count >= 64 && (cached != null || large_merge) => prepare([
+            request.base,
+            cached ?? empty({})
+        ]),
+        _ => null
+    }
+
+    const delta: TypeHashIndex? = match {
+        count >= 32 || state.delta.kinds.length >= 32 => prepare([
+            state.delta,
+            empty({})
+        ]),
+        _ => null
+    }
+
+    const origins = request.base_origins.ids.length + state.origins.ids.length
+
+    const nominal_count = match {
+        count < 16 || origins < 64 || count * 16 < origins => 0,
+        _ => loop({
+            index: first,
+            count: 0
+        }, {
+            while: state => state.index < request.source.kinds.length,
+            next: state => {
+                const tag = kind(request.source.kinds[state.index])
+
+                state.count += match tag {
+                    Kind.Enumeration => 1,
+                    Kind.NativeReference => 1,
+                    Kind.TaggedUnion => 1,
+                    _ => 0
+                }
+
+                state.index += 1
+            },
+            return: state => state.count
+        })
+    }
+
+    const nominal: TypeHashIndex? = match {
+        nominal_count >= 16 && nominal_count * 16 >= origins => nominalIndex([
+            {
+                base: request.base,
+                delta: state.delta
+            },
+            {
+                base: request.base_origins,
+                delta: state.origins
+            }
+        ]),
+        _ => null
+    }
+
+    return {
+        base,
+        delta,
+        nominal
+    }
+}

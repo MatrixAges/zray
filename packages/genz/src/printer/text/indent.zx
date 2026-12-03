@@ -1,27 +1,34 @@
 import bytes from "std:bytes"
 import integers from "std:integer"
-import { ascii_space } from "core/ascii/const"
 
 import { indentation } from "../../const"
 
-export type Input = u32
+export type Input = {
+    output: u8[]
+    depth: u32
+}
 
 export type Output = u8[]
 
 export default function (in: Input): Output {
-    return match in {
-        1 => bytes.fromText("    "),
-        2 => bytes.fromText("        "),
-        3 => bytes.fromText("            "),
-        4 => bytes.fromText("                "),
-        5 => bytes.fromText("                    "),
-        6 => bytes.fromText("                        "),
-        7 => bytes.fromText("                            "),
-        8 => bytes.fromText("                                "),
-        9 => bytes.fromText("                                    "),
-        10 => bytes.fromText("                                        "),
-        11 => bytes.fromText("                                            "),
-        12 => bytes.fromText("                                                "),
-        _ => bytes.repeat(integers.widen(in) * indentation.length, ascii_space),
-    }
+    const spaces = bytes.fromText(
+        "                                                                "
+    )
+
+    const capacity = spaces.length
+
+    return loop({
+        output: in.output,
+        remaining: integers.widen(in.depth) * indentation.length
+    }, {
+        while: state => state.remaining != 0,
+        next: state => {
+            const remaining = state.remaining
+            const count = remaining < capacity ? remaining : capacity
+
+            state.output = state.output.concat(bytes.slice(spaces, 0, count))[0]
+            state.remaining -= count
+        },
+        return: state => state.output
+    })
 }

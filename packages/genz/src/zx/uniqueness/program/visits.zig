@@ -12,12 +12,12 @@ const Memo = @import("../memo.zig");
 const Round = @import("../work.zig").Round;
 const Error = std.mem.Allocator.Error;
 
-pub fn foreground(comptime kind: Memo.Kind, ctx: *Context, round: *std.heap.ArenaAllocator, index: usize) Error!(if (kind == .planned) Function.Plan else Round.Feedback) {
-    const persistent = kind != .planned or ctx.memo.persistent;
-    const choice = try Intake.run(kind, persistent, ctx, round, index);
+pub fn foreground(comptime kind: Memo.Kind, ctx: *Context, cache: *Memo, round: *std.heap.ArenaAllocator, index: usize, revisions: ?*Round.Revisions) Error!(if (kind == .planned) Function.Plan else Round.Feedback) {
+    const memo: ?*Memo = if (kind != .planned or cache.persistent) cache else null;
+    const choice = try Intake.run(kind, memo, ctx, round, index);
+    const worker = &ctx.rounds.?.ahead.pool.workers[0];
     const scratch = round.allocator();
-    const memo: ?*Memo = if (persistent) ctx.memo else null;
-    const owner = if (memo) |cache| cache.arena.allocator() else ctx.allocator;
+    const owner = if (memo) |active| active.arena.allocator() else ctx.allocator;
     const growth = &ctx.bodies.units[index].growth;
 
     const result = switch (choice.origin) {
@@ -27,13 +27,15 @@ pub fn foreground(comptime kind: Memo.Kind, ctx: *Context, round: *std.heap.Aren
             .summaries = ctx.summaries,
             .body = index,
             .growth = growth,
+            .prepare_scratch = &worker.prepare_scratch,
             .scratch = scratch,
-            .lasting = if (kind == .planned) ctx.roundMemory() else ctx.rounds.?.ahead.kept(),
+            .lasting = if (kind == .planned) ctx.roundMemory() else worker.lasting.allocator(),
             .owner = owner,
             .memo = memo,
+            .revisions = revisions,
         }),
-        .Cached => try Reuse.apply(kind, scratch, owner, ctx, growth, &choice.cached.?, .Cached, null),
-        .Ahead => try Reuse.apply(kind, scratch, owner, ctx, growth, &choice.ahead.?.record, .Ahead, memo),
+        .Cached => try Reuse.apply(kind, scratch, owner, ctx, growth, &choice.cached.?, .Cached, null, revisions),
+        .Ahead => try Reuse.apply(kind, scratch, owner, ctx, growth, &choice.ahead.?.record, .Ahead, memo, revisions),
     };
 
     const record = result.record;
@@ -43,7 +45,7 @@ pub fn foreground(comptime kind: Memo.Kind, ctx: *Context, round: *std.heap.Aren
     return switch (kind) {
         .settled => .{ .body = index, .changed = result.changed, .levels = record.output },
         .demanded => .{ .body = index, .changed = result.changed, .grew = record.grew },
-        .planned => if (persistent) try record.plan().copy(ctx.allocator) else record.plan(),
+        .planned => if (memo != null) try record.plan().copy(ctx.allocator) else record.plan(),
     };
 }
 
@@ -63,7 +65,7 @@ const Reuse = struct {
         }).?;
     }
 
-    fn apply(comptime kind: Memo.Kind, scratch: std.mem.Allocator, owner: std.mem.Allocator, ctx: *Context, growth: *Growth.Rows, source: *const Memo.Result(kind), origin: Origin, memo: ?*Memo) Error!Analysis.Output(kind, false) {
+    fn apply(comptime kind: Memo.Kind, scratch: std.mem.Allocator, owner: std.mem.Allocator, ctx: *Context, growth: *Growth.Rows, source: *const Memo.Result(kind), origin: Origin, memo: ?*Memo, revisions: ?*Round.Revisions) Error!Analysis.Output(kind, false) {
         if (kind == .planned and origin == .Cached) return .{ .record = source.* };
 
         const target = Publication.view(kind, MemoTarget, memo);
@@ -117,11 +119,11 @@ const Reuse = struct {
         const row = try Publication.commit(kind, memo, record, result.publication);
 
         switch (kind) {
-            .settled => Updates.commit(summaries.input, &.{}, result.updates),
+            .settled => Updates.commit(summaries.input, &.{}, result.updates, revisions),
             .demanded => {
                 if (result.install_growth) growth.* = .{ .normalized = record.normalized, .renewed = record.renewed };
 
-                Updates.commit(summaries.inputs, summaries.outputs, result.updates);
+                Updates.commit(summaries.inputs, summaries.outputs, result.updates, revisions);
             },
             .planned => {},
         }
@@ -145,21 +147,21 @@ const Intake = struct {
     fn Decision(comptime kind: Memo.Kind) type {
         return struct { origin: Origin, cached: ?Memo.Result(kind), ahead: ?Ahead.Found(kind), encoded: ?[]const u8 };
     }
-    pub fn run(comptime kind: Memo.Kind, persistent: bool, ctx: *Context, scratch: *std.heap.ArenaAllocator, index: usize) std.mem.Allocator.Error!Decision(kind) {
+    pub fn run(comptime kind: Memo.Kind, memo: ?*Memo, ctx: *Context, scratch: *std.heap.ArenaAllocator, index: usize) std.mem.Allocator.Error!Decision(kind) {
         const ahead = &ctx.rounds.?.ahead;
-        const memo = ctx.memo;
-        const table = &@field(memo, @tagName(kind));
-        const previous: ?*const Trace = if (persistent) ctx.replay.trace else null;
+        const table = if (memo) |cache| &@field(cache, @tagName(kind)) else null;
+        const previous: ?*const Trace = if (memo != null) ctx.replay.trace else null;
         const history: ?@FieldType(Trace, @tagName(kind)) = if (previous) |trace| @field(trace, @tagName(kind)) else null;
         const states = if (history) |visits| zx.memory.borrowSliceColumn(&.{"state"}, visits.entries.items) else undefined;
         const Body = target(Probe, "rows");
 
-        const probe: Probe = if (persistent) .{
+        const probe: Probe = if (table) |memo_table| .{
             .rows = &ahead.memo_rows.view(Body),
             .summaries = &BodyRows.summaries(target(Probe, "summaries"), ctx.summaries),
             .index = index,
             .kind = @fromBackingInt(@backingInt(kind)),
-            .table = &table.probe(target(Probe, "table")),
+            .table = &memo_table.probe(target(Probe, "table")),
+            .persistent = memo.?.persistent,
         } else undefined;
 
         const worker = ahead.pool.count() != 0;
@@ -181,7 +183,7 @@ const Intake = struct {
         _ = scratch.reset(.{ .retain_with_limit = 1 << 20 });
 
         const input: Input = .{
-            .memo = if (persistent) &probe else null,
+            .memo = if (memo != null) &probe else null,
             .history = if (history != null) &.{
                 .selection = &ctx.replay.selection(target(History, "selection"), kind, index, history.?, false),
                 .states = zx.columns.pointer(@FieldType(History, "states"), &states),
@@ -196,13 +198,13 @@ const Intake = struct {
             else => std.debug.panic("ownership visit intake failed: {s}", .{@errorName(err)}),
         };
 
-        if (result.digest) |digest| @memcpy(&memo.key, digest);
-        if (result.memo_row) |row| table.values.items[row].used = true;
+        if (result.digest) |digest| @memcpy(&memo.?.key, digest);
+        if (result.memo_row) |row| table.?.values.items[row].used = true;
         if (history) |visits| try ctx.replay.advance(kind, index, visits.starts, result.next);
         if (!result.following) ctx.replay.trace = null;
 
         const cached = if (result.record) |record|
-            (if (record.trace) history.?.entries.items[record.row].value else table.values.items[record.row])
+            (if (record.trace) history.?.entries.items[record.row].value else table.?.values.items[record.row])
 
         else
             null;
@@ -235,11 +237,13 @@ pub const Analysis = struct {
         growth: *Growth.Rows,
         slots: Slots,
         summaries: *Summaries,
+        prepare_scratch: *std.heap.ArenaAllocator,
         scratch: std.mem.Allocator,
         lasting: std.mem.Allocator,
         owner: std.mem.Allocator,
         restored_growth: bool = false,
         memo: ?*Memo = null,
+        revisions: ?*Round.Revisions = null,
     };
 
     pub fn run(comptime kind: Memo.Kind, comptime deferred: bool, in: Request) Error!Output(kind, deferred) {
@@ -251,31 +255,38 @@ pub const Analysis = struct {
             .growth = in.growth orelse &unit.growth,
             .slots = in.slots,
             .summaries = in.summaries,
+            .prepare_scratch = in.prepare_scratch,
             .scratch = in.scratch,
             .lasting = in.lasting,
             .owner = in.owner,
             .restored_growth = in.restored_growth,
             .memo = in.memo,
+            .revisions = in.revisions,
         });
     }
+    pub fn entry(owner: std.mem.Allocator, workspace: std.mem.Allocator, body: Bodies.View, unit: *Bodies.Unit, slots: Slots, summaries: *Summaries) Error!Function.Plan {
+        var scratch = std.heap.ArenaAllocator.init(workspace);
+        var prepare_scratch = std.heap.ArenaAllocator.init(workspace);
 
-    pub fn entry(owner: std.mem.Allocator, scratch: std.mem.Allocator, body: Bodies.View, unit: *Bodies.Unit, slots: Slots, summaries: *Summaries) Error!Function.Plan {
+        defer scratch.deinit();
+        defer prepare_scratch.deinit();
+
         const result = try visit(.planned, false, true, .{
             .body = body,
             .unit = unit,
             .growth = &unit.growth,
             .slots = slots,
             .summaries = summaries,
-            .scratch = scratch,
-            .lasting = scratch,
+            .prepare_scratch = &prepare_scratch,
+            .scratch = scratch.allocator(),
+            .lasting = scratch.allocator(),
             .owner = owner,
         });
 
         return result.record.plan();
     }
-
     fn visit(comptime kind: Memo.Kind, comptime deferred: bool, comptime independent: bool, frame: Frame) Error!Output(kind, deferred) {
-        const facts = try frame.unit.facts(frame.lasting, frame.body, frame.slots, frame.summaries);
+        const facts = try frame.unit.facts(frame.lasting, frame.prepare_scratch, frame.body, frame.slots, frame.summaries);
         const metadata = frame.summaries;
         const types = zx.ir.TypeTable.borrow(std.meta.Child(@FieldType(Input, "types")), frame.slots.types);
         const growth = frame.growth;
@@ -384,8 +395,8 @@ pub const Analysis = struct {
 
         if (!deferred) {
             switch (kind) {
-                .settled => updates.commit(metadata.input, &.{}, value.updates),
-                .demanded => updates.commit(metadata.inputs, metadata.outputs, value.updates),
+                .settled => updates.commit(metadata.input, &.{}, value.updates, frame.revisions),
+                .demanded => updates.commit(metadata.inputs, metadata.outputs, value.updates, frame.revisions),
                 .planned => unreachable,
             }
         }
@@ -404,12 +415,15 @@ pub const Analysis = struct {
         summaries: *Summaries,
         body: usize,
         growth: ?*Growth.Rows,
+        prepare_scratch: *std.heap.ArenaAllocator,
         scratch: std.mem.Allocator,
         lasting: std.mem.Allocator,
         owner: std.mem.Allocator,
         restored_growth: bool = false,
         memo: ?*Memo = null,
+        revisions: ?*Round.Revisions = null,
     };
+
     pub fn Output(comptime kind: Memo.Kind, comptime deferred: bool) type {
         return struct {
             record: Memo.Result(kind),

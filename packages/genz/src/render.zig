@@ -52,6 +52,8 @@ fn SourceError(comptime rejected: anytype) type {
 }
 
 pub fn chunkBytes(allocator: std.mem.Allocator, chunks: []const []const u8) std.mem.Allocator.Error![]u8 {
+    if (chunks.len == 1) return allocator.dupe(u8, chunks[0]);
+
     var size: u64 = 0;
 
     for (chunks) |chunk| size = std.math.add(u64, size, chunk.len) catch return error.OutOfMemory;
@@ -120,18 +122,23 @@ pub const Generated = struct {
         };
 
         const first = if (@hasField(Module, "first")) module.first else 0;
-        const count = if (@hasField(Module, "count")) module.count else null;
+        const count: ?u32 = if (@hasField(Module, "count")) module.count else null;
+        const available = std.math.cast(u32, declaration_columns.tags.len) orelse return error.OutOfMemory;
 
-        const input: Selection = .{
-            .ast = &.{&ast},
-            .span = &.{ .first = first, .count = count },
-            .ranges = null,
-            .indices = null,
-        };
+        if (first > available) return error.OutOfMemory;
 
-        const batch = (try selectedChunks(workspace, &input)) orelse return error.OutOfMemory;
+        const length = count orelse available - first;
 
-        try writeMeasured(output, zx.columns.view([]const []const u8, batch.chunks), batch.size);
+        if (length > available - first) return error.OutOfMemory;
+
+        var arena = zx.Arena.init(workspace);
+
+        defer arena.deinit();
+
+        const start = output.buffer.items.len;
+        errdefer output.buffer.items.len = start;
+
+        try appendSpan(output.allocator, &output.buffer, &arena, &ast, .{ .start = first, .len = length });
     }
     pub fn renderStored(allocator: std.mem.Allocator, workspace: std.mem.Allocator, nodes: *Storage, ranges: []const Range, comptime scoped: bool) std.mem.Allocator.Error![]u8 {
         return if (scoped)
@@ -204,9 +211,14 @@ pub const Generated = struct {
             const step: u32 = @min(256, range.len - offset);
             const input: Selection = .{ .ast = &.{ast}, .span = &.{ .first = range.start + offset, .count = step }, .ranges = null, .indices = null };
             const batch = (try selectedChunks(arena.allocator(), &input)) orelse unreachable;
-            const count = std.math.cast(usize, batch.size) orelse return error.OutOfMemory;
+            const size = std.math.cast(usize, batch.size) orelse return error.OutOfMemory;
 
-            try output.ensureUnusedCapacity(allocator, count);
+            if (output.capacity == 0) {
+                try output.ensureTotalCapacityPrecise(allocator, size);
+            } else {
+                try output.ensureUnusedCapacity(allocator, size);
+            }
+
             for (batch.chunks) |chunk| output.appendSliceAssumeCapacity(chunk);
 
             arena.reset(512 << 10);
@@ -222,12 +234,6 @@ pub const Generated = struct {
             error.OutOfMemory, error.Overflow, error.IntegerOverflow => error.OutOfMemory,
             else => unreachable,
         };
-    }
-    fn writeMeasured(output: *zx.memory.ByteWriter, chunks: []const []const u8, size: u64) std.mem.Allocator.Error!void {
-        const count = std.math.cast(usize, size) orelse return error.OutOfMemory;
-
-        try output.buffer.ensureUnusedCapacity(output.allocator, count);
-        for (chunks) |chunk| output.buffer.appendSliceAssumeCapacity(chunk);
     }
     fn project(comptime Target: type, sources: anytype) Target {
         @setEvalBranchQuota(100_000);

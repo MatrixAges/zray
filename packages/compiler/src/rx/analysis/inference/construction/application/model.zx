@@ -1,13 +1,13 @@
+import type { Graph } from "../../fields/borrowed"
 import type { View } from "../../fields/workflow"
-import type { ObjectOutcome, StepReply } from "../../object_closure/action"
-import type { Input as Activation } from "../activate"
+import type { Expectations, ObjectOutcome, StepReply } from "../../object_closure/action"
 import type { Candidates } from "../model"
 import type { State } from "../workflow"
 
 export type Request = Candidates & {
     field_view: View,
     names: string[],
-    shape: Activation.Omit("route")
+    graph: Graph
 }
 
 export type Cursor = {
@@ -31,4 +31,9 @@ export type StepOutcome = {
 export type LoopState = StepOutcome & {
     request: Request,
     reply?: StepReply
+}
+
+export type Batch = {
+    step: LoopState,
+    expectations: Expectations
 }

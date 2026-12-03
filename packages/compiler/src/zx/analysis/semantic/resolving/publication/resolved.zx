@@ -1,0 +1,35 @@
+import bytes from "std:bytes"
+import get from "core/bytes/index/get"
+
+import lookup from "./lookup"
+
+import type { State } from "../model"
+
+export type Input = [State, string]
+
+export type Output = u32?
+
+export default function (in: Input): Output {
+    const [state, name] = in
+
+    const key = bytes.fromText(name)
+
+    const completed = get({
+        index: state.cache_index,
+        key
+    })
+
+    const index = state.resolved_index
+
+    return match {
+        completed != null => completed,
+        index != null => get({
+            index,
+            key
+        }),
+        _ => lookup({
+            cache: state.context.resolved,
+            name
+        })
+    }
+}

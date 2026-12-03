@@ -204,27 +204,31 @@ def check_unreferenced_new_rxzx(workdir: str, new_rxzx_paths: list[str]) -> list
 
     remaining = set(candidates)
     pkg_root = Path(workdir) / "packages"
+    skip_dirs = {".zig-cache", "zig-out", "node_modules", ".git", "dist", ".next"}
     if pkg_root.is_dir():
-        for fp in pkg_root.rglob("*"):
+        for dirpath, dirnames, filenames in os.walk(pkg_root):
             if not remaining:
                 break
-            if not fp.is_file():
-                continue
-            if fp.suffix not in (".rx", ".zx", ".zig", ".json"):
-                continue
-            rel = os.path.relpath(fp, workdir).replace(os.sep, "/")
-            try:
-                content = fp.read_text(encoding="utf-8", errors="replace")
-            except OSError:
-                continue
-            matched_here = []
-            for cand in remaining:
-                if cand == rel:
+            dirnames[:] = [d for d in dirnames if d not in skip_dirs]
+            for fname in filenames:
+                if not remaining:
+                    break
+                if not fname.endswith((".rx", ".zx", ".zig", ".json")):
                     continue
-                if any(tok in content for tok in search_tokens[cand]):
-                    matched_here.append(cand)
-            for m in matched_here:
-                remaining.discard(m)
+                fp = Path(dirpath) / fname
+                rel = os.path.relpath(fp, workdir).replace(os.sep, "/")
+                try:
+                    content = fp.read_text(encoding="utf-8", errors="replace")
+                except OSError:
+                    continue
+                matched_here = []
+                for cand in remaining:
+                    if cand == rel:
+                        continue
+                    if any(tok in content for tok in search_tokens[cand]):
+                        matched_here.append(cand)
+                for m in matched_here:
+                    remaining.discard(m)
     return sorted(remaining)
 
 

@@ -17,12 +17,6 @@ export enum Kind {
     Planned
 }
 
-export type GrowthLevel = {
-    value: u64,
-    width: u64,
-    want: u8
-}
-
 export type RecordColumns = {
     keys: ReadColumn,
     wants: ReadColumn
@@ -47,7 +41,9 @@ export type Target = {
     table: Probe
 }
 
-export type Lookup = Key & Target
+export type Lookup = Key & Target & {
+    persistent: bool
+}
 
 export type Match = {
     row?: u32,
@@ -55,7 +51,7 @@ export type Match = {
 }
 
 export type Found = Match & {
-    state: State
+    state?: State
 }
 
 export type Facts = [u32[], u8[][], u8[], bool]

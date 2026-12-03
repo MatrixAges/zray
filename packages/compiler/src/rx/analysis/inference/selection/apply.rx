@@ -38,19 +38,7 @@
                 <Return
                     value={{
                         done: false,
-                        state: $ctx.open_state,
-                        outcome: {
-                            action: Objects.ObjectAction.FinishRow,
-                            root: 0,
-                            final: false,
-                            source: 0,
-                            target: 0,
-                            type_id: 0,
-                            members: [],
-                            name: "",
-                            name_error: false,
-                            message: ""
-                        }
+                        state: $ctx.open_state
                     }}
                 />
             </If>
@@ -77,8 +65,6 @@
                 state: $in.state,
                 outcome: {
                     action: Objects.ObjectAction.RejectField,
-                    root: 0,
-                    final: false,
                     source: 0,
                     target: 0,
                     type_id: 0,
@@ -91,22 +77,22 @@
         />
     </If>
 
-    <If
-        on={$in.selection.mode == Fields.Mode.Declared &&
-            !$in.state.registered &&
-            $in.selection.source.values.length != 0}
-    >
+    <Call fn="needs_registration" in={$in.selection} />
+
+    <If on={!$in.state.registered && $ctx.needs_registration}>
         <Return
             value={{
                 done: false,
                 state: {
                     ...$in.state,
-                    registered: true
+                    registered: true,
+                    source: $in.selection.pick([
+                        "source",
+                        "mode"
+                    ])
                 },
                 outcome: {
                     action: Objects.ObjectAction.RegisterFields,
-                    root: 0,
-                    final: false,
                     source: 0,
                     target: 0,
                     type_id: 0,
@@ -138,8 +124,6 @@
                 state: $in.state,
                 outcome: {
                     action: Objects.ObjectAction.RejectField,
-                    root: 0,
-                    final: false,
                     source: 0,
                     target: 0,
                     type_id: 0,
@@ -175,6 +159,10 @@
                     ...$in.state,
                     phase: Workflow.Phase.Application,
                     projected: $ctx.project,
+                    source: $in.selection.pick([
+                        "source",
+                        "mode"
+                    ]),
                     pos: 0
                 }
             }}
@@ -186,19 +174,7 @@
             <Return
                 value={{
                     done: false,
-                    state: $ctx.open_state,
-                    outcome: {
-                        action: Objects.ObjectAction.FinishRow,
-                        root: 0,
-                        final: false,
-                        source: 0,
-                        target: 0,
-                        type_id: 0,
-                        members: [],
-                        name: "",
-                        name_error: false,
-                        message: ""
-                    }
+                    state: $ctx.open_state
                 }}
             />
         </If>
@@ -217,19 +193,7 @@
     <Return
         value={{
             done: false,
-            state: $ctx.open_state,
-            outcome: {
-                action: Objects.ObjectAction.FinishRow,
-                root: 0,
-                final: false,
-                source: 0,
-                target: 0,
-                type_id: 0,
-                members: [],
-                name: "",
-                name_error: false,
-                message: ""
-            }
+            state: $ctx.open_state
         }}
     />
 </Module>

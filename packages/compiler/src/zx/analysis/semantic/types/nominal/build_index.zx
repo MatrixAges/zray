@@ -1,0 +1,54 @@
+import integers from "std:integer"
+
+import empty from "../index/empty"
+import insert from "../index/insert"
+import hash from "./hash"
+
+import type { Tables } from "core/type_table/model"
+import type { Origins } from "core/type_table/nominal"
+import type { TypeHashIndex } from "../index/model"
+
+export type Input = [Tables, Origins]
+
+export type Output = TypeHashIndex
+
+export default function (in: Input): Output {
+    const [tables, origins] = in
+
+    const base_count = origins.base.ids.length
+    const count = base_count + origins.delta.ids.length
+    const base_types = tables.base.kinds.length
+
+    return loop({
+        row: 0,
+        index: empty({})
+    }, {
+        while: state => state.row < count,
+        next: state => {
+            const delta = state.row >= base_count
+            const bindings = delta ? origins.delta : origins.base
+            const position = delta ? state.row - base_count : state.row
+            const id = integers.widen(bindings.ids[position])
+            const label = match {
+                id < base_types => tables.base.labels[id],
+                _ => tables.delta.labels[id - base_types]
+            }
+
+            const origin = {
+                kind: bindings.kinds[position],
+                owner: bindings.owners[position],
+                member: bindings.members[position]
+            }
+
+            state.index = insert([
+                state.index,
+                hash([
+                    origin,
+                    label
+                ])
+            ])
+            state.row += 1
+        },
+        return: state => state.index
+    })
+}

@@ -1,0 +1,74 @@
+import bytes from "std:bytes"
+import integers from "std:integer"
+
+import { word_radix } from "../const"
+import {
+    lane_0_multiplier,
+    lane_1_multiplier,
+    lane_2_multiplier,
+    lane_3_multiplier
+} from "./const"
+import mix from "./mix"
+
+import type { Lanes } from "./model"
+
+export type Input = {
+    lanes: Lanes,
+    callees: u32[],
+    rows: u8[][],
+    own: u8[],
+    trailing: bool
+}
+
+export type Output = Lanes
+
+export default function (in: Input): Output {
+    const { lanes, callees, rows, own, trailing } = in
+
+    const count = callees.length
+    const own_row = trailing ? count : 0
+
+    return loop({
+        index: 0,
+        h0: mix([
+            lanes.h0,
+            count
+        ]),
+        h1: mix([
+            lanes.h1,
+            count
+        ]),
+        h2: mix([
+            lanes.h2,
+            count
+        ]),
+        h3: mix([
+            lanes.h3,
+            count
+        ])
+    }, {
+        while: state => state.index <= count,
+        next: state => {
+            const index = state.index
+            const row = match {
+                index == own_row => own,
+                trailing => rows[integers.widen(callees[index])],
+                _ => rows[integers.widen(callees[index - 1])]
+            }
+
+            const hash = bytes.hash(row)
+            const low = hash % word_radix
+            const high = hash / word_radix
+
+            // Feed each half of the row hash into two lanes and carry the high words forward.
+            const { h0, h1, h2, h3 } = state
+
+            state.h0 = (h0 % word_radix) * lane_0_multiplier + h0 / word_radix + low
+            state.h1 = (h1 % word_radix) * lane_1_multiplier + h1 / word_radix + high
+            state.h2 = (h2 % word_radix) * lane_2_multiplier + h2 / word_radix + high
+            state.h3 = (h3 % word_radix) * lane_3_multiplier + h3 / word_radix + low
+            state.index += 1
+        },
+        return: state => state.omit(["index"])
+    })
+}

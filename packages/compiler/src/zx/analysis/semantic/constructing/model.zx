@@ -1,5 +1,6 @@
 import type { Fields, Kind, Table, Tables } from "core/type_table/model"
 import type { Plan } from "../merging/publication/model"
+import type { Link, TypeHashIndex } from "../types/index/model"
 import type { Candidate } from "../types/model"
 
 export type Diagnostic = {
@@ -22,13 +23,18 @@ export type Row = {
     names: string[]
 }
 
-export type Publication = {
+export type IndexUpdate = {
+    refreshed?: TypeHashIndex,
+    insertion?: Link
+}
+
+export type Publication = IndexUpdate & {
     row?: Row,
     id: u32,
     diagnostic: Diagnostic
 }
 
-export type HostPublication = {
+export type HostPublication = IndexUpdate & {
     id: u32,
     diagnostic: Diagnostic,
     publication?: Plan
@@ -37,16 +43,20 @@ export type HostPublication = {
 export type UpdateInput = {
     tables: Tables,
     candidate: Candidate
+    base_index?: TypeHashIndex
+    delta_index?: TypeHashIndex
 }
 
 export type ConstructionOutput = {
     delta: Table,
+    delta_index?: TypeHashIndex,
     id: u32,
     diagnostic: Diagnostic
 }
 
 export type HostInput = {
     base: Table,
+    base_index?: TypeHashIndex,
     kind: Kind,
     types: u32[],
     names: string[]

@@ -3,112 +3,15 @@
 
     <Args in={Preparation.Request} out={Preparation.Outcome} />
 
-    <If on={$in.cursor == null}>
-        <Call fn="start" in={$in.selection} />
+    <Call fn="preview" in={$in} />
 
-        <If on={$ctx.start != null}>
-            <If on={$in.workers == 0}>
-                <Return
-                    value={{
-                        done: false,
-                        reserve: true,
-                        consumed: 0,
-                        participants: 0,
-                        recorded: 0
-                    }}
-                />
-            </If>
-
-            <Call
-                fn="open_candidates"
-                in={[
-                    $in.selection,
-                    $ctx.start,
-                    $in.workers
-                ]}
-            />
-
-            <Call fn="candidate_source" />
-
-            <Return
-                value={{
-                    done: false,
-                    reserve: false,
-                    consumed: 0,
-                    participants: 0,
-                    recorded: 0,
-                    cursor: $ctx.open_candidates,
-                    candidate: $ctx.candidate_source
-                }}
-            />
-        </If>
-
-        <Return
-            value={{
-                done: true,
-                reserve: false,
-                consumed: $in.selection.end - $in.selection.start,
-                participants: 0,
-                recorded: 0
-            }}
-        />
-    </If>
-
-    <If on={$in.cursor != null}>
-        <Call
-            fn="advance"
-            in={[
-                $in.cursor,
-                $in.ready ?? false
-            ]}
-        />
-
-        <If
-            on={$ctx.advance.count < $ctx.advance.limit &&
-                $ctx.advance.positions.length != 0}
-        >
-            <Call fn="candidate_source" in={$ctx.advance} />
-
-            <Return
-                value={{
-                    done: false,
-                    reserve: false,
-                    consumed: 0,
-                    participants: 0,
-                    recorded: 0,
-                    cursor: $ctx.advance,
-                    candidate: $ctx.candidate_source
-                }}
-            />
-        </If>
-
-        <Call
-            fn="prepared"
-            in={[
-                $in.selection,
-                $ctx.advance,
-                $in.workers
-            ]}
-        />
-
-        <Return
-            value={{
-                done: true,
-                reserve: false,
-                consumed: $ctx.prepared.consumed,
-                participants: $ctx.prepared.participants,
-                recorded: $ctx.advance.count
-            }}
-        />
-    </If>
-
-    <Return
-        value={{
-            done: true,
-            reserve: false,
-            consumed: 0,
-            participants: 0,
-            recorded: 0
-        }}
+    <Call
+        fn="prepared"
+        in={[
+            $in,
+            $ctx.preview
+        ]}
     />
+
+    <Return value={$ctx.prepared} />
 </Module>

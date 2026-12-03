@@ -4,28 +4,37 @@ import initializeDeclarations from "genz/ast/declarations/builder/initialize"
 import publish from "genz/ast/declarations/builder/publish"
 import expressions from "genz/ast/expressions/builder/initialize"
 
+import { alias_batch_size } from "../const"
 import aliasValue from "./alias_value"
 
 import type { Output as Ast } from "genz/analysis/partition/root/model"
 import type { Alias, Builder } from "./model"
 
-export type Input = Alias[]
+export type Input = {
+    aliases: Alias[],
+    offset: u64
+}
 
 export type Output = Ast
 
 export default function (in: Input): Output {
+    const { aliases, offset } = in
+
+    const limit = offset + alias_batch_size
+    const end = limit < aliases.length ? limit : aliases.length
+
     const builder: Builder = {
         declarations: initializeDeclarations(0),
         expressions: expressions(0)
     }
 
     const built = loop({
-        row: 0,
+        row: offset,
         builder
     }, {
-        while: state => state.row < in.length,
+        while: state => state.row < end,
         next: state => {
-            const alias = in[state.row]
+            const alias = aliases[state.row]
             const value = aliasValue({
                 state: state.builder.expressions,
                 alias

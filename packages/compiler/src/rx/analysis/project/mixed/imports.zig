@@ -109,10 +109,9 @@ const Bindings = struct {
 };
 
 fn collectSource(bindings: *Bindings, allocator: std.mem.Allocator, signature: *const Signature) State.Error!Result {
-    var scratch = std.heap.ArenaAllocator.init(bindings.state.scratch.child_allocator);
-
-    defer scratch.deinit();
-
+    const scratch = &bindings.state.import_scratch;
+    defer _ = scratch.reset(.{ .retain_with_limit = 256 << 10 });
+    const temporary = scratch.allocator();
     const symbols: *const @TypeOf(bindings.request.input) = &bindings.request.input;
     var functions: []const FunctionRow = &.{};
     var published: []const FunctionRow = &.{};
@@ -130,7 +129,7 @@ fn collectSource(bindings: *Bindings, allocator: std.mem.Allocator, signature: *
             .symbols = zx.columns.pointer(@FieldType(Input, "symbols"), symbols),
         };
 
-        const outcome = rule.executeIn(scratch.allocator(), &input) catch |err| switch (@as(anyerror, err)) {
+        const outcome = rule.executeIn(temporary, &input) catch |err| switch (@as(anyerror, err)) {
             error.OutOfMemory, error.Overflow => return error.OutOfMemory,
             else => unreachable,
         };

@@ -1,12 +1,12 @@
 import integers from "std:integer"
-import memory from "memory"
 
 import cell from "./cell"
-import load from "./pending/load"
+import grow from "./pending/grow"
+import lookup from "./pending/lookup"
 
 import type { AtomicRows } from "memory"
 import type { MarkColumns } from "../result/columns"
-import type { Batch as Output, Cell } from "./model"
+import type { Batch as Output, Pending } from "./model"
 
 export type Input = {
     inputs: AtomicRows,
@@ -17,12 +17,23 @@ export type Input = {
 export default function (in: Input): Output {
     const { inputs, outputs, marks } = in
 
+    if (marks.wants.length == 0) {
+        return {
+            changed: [],
+            updates: []
+        }
+    }
+
     const changed: u64[] = []
-    const updates: Cell[] = []
+
+    const pending: Pending = {
+        updates: [],
+        buckets: []
+    }
 
     return loop({
         changed,
-        updates,
+        pending,
         index: 0
     }, {
         while: state => state.index < marks.wants.length,
@@ -32,39 +43,43 @@ export default function (in: Input): Output {
             const rows = output ? outputs : inputs
             const row = integers.widen(marks.functions[index])
             const slot = integers.widen(marks.slots[index])
-
-            const before = match {
-                state.updates.length == 0 => memory.loadAtomicCell(rows, row, slot),
-                _ => load({
-                    updates: state.updates,
-                    rows,
-                    row,
-                    slot,
-                    output
-                })
-            }
-
+            const previous = lookup({
+                pending: state.pending,
+                rows,
+                row,
+                slot,
+                output
+            })
             const updated = cell({
-                before,
+                before: previous.before,
                 level: marks.wants[index],
                 joining: true
             })
 
             if (updated != null) {
-                state.updates = state.updates.push({
+                state.pending.updates = state.pending.updates.push({
                     row,
                     slot,
                     output,
                     value: updated
                 })[0]
                 state.changed = state.changed.push(row)[0]
+
+                const grown = grow(state.pending)
+
+                if (grown != null) {
+                    state.pending.buckets = grown
+                } else if (state.pending.buckets.length != 0) {
+                    state.pending.buckets[previous.bucket] =
+                        integers.narrow(state.pending.updates.length)
+                }
             }
 
             state.index += 1
         },
         return: state => ({
             changed: state.changed,
-            updates: state.updates
+            updates: state.pending.updates
         })
     })
 }

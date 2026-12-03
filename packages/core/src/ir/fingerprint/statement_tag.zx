@@ -1,3 +1,4 @@
+import bytes from "std:bytes"
 import { StatementKind } from "core/control_table/model"
 
 import {
@@ -8,22 +9,59 @@ import {
     branch_tag,
     switch_stmt_tag,
     store_set_tag,
-    result_tag
+    result_tag,
+    statement_evaluate,
+    statement_constant,
+    statement_parallel,
+    statement_destructure,
+    statement_branch,
+    statement_switch,
+    statement_store_set,
+    statement_result
 } from "./const"
 
-export type Input = StatementKind
+export type Input = [StatementKind, bool]
 
-export type Output = string
+export type Output = {
+    word: u64,
+    text?: u8[]
+}
 
 export default function (in: Input): Output {
-    return match in {
-        StatementKind.Evaluate => evaluate_tag,
-        StatementKind.Constant => constant_tag,
-        StatementKind.Parallel => parallel_tag,
-        StatementKind.Destructure => destructure_tag,
-        StatementKind.Branch => branch_tag,
-        StatementKind.Switch => switch_stmt_tag,
-        StatementKind.StoreSet => store_set_tag,
-        _ => result_tag
+    const [kind, symbolic] = in
+
+    if (symbolic) {
+        const tag = match kind {
+            StatementKind.Evaluate => evaluate_tag,
+            StatementKind.Constant => constant_tag,
+            StatementKind.Parallel => parallel_tag,
+            StatementKind.Destructure => destructure_tag,
+            StatementKind.Branch => branch_tag,
+            StatementKind.Switch => switch_stmt_tag,
+            StatementKind.StoreSet => store_set_tag,
+            _ => result_tag
+        }
+
+        const text = bytes.fromText(tag)
+
+        return {
+            word: text.length,
+            text
+        }
+    }
+
+    const tag = match kind {
+        StatementKind.Evaluate => statement_evaluate,
+        StatementKind.Constant => statement_constant,
+        StatementKind.Parallel => statement_parallel,
+        StatementKind.Destructure => statement_destructure,
+        StatementKind.Branch => statement_branch,
+        StatementKind.Switch => statement_switch,
+        StatementKind.StoreSet => statement_store_set,
+        _ => statement_result
+    }
+
+    return {
+        word: tag
     }
 }

@@ -1,0 +1,109 @@
+import integers from "std:integer"
+import readByte from "core/column_view/byte"
+
+import storedKey from "../../../function/levels/growth/stored_key"
+import { level_modulus } from "../../../replay/ordered/const"
+import arrange from "../growth/arrange"
+import ordered from "../growth/ordered"
+import sourceRow from "../growth/source_row"
+import mix from "./mix"
+
+import type { Rows } from "../growth/model"
+import type { Lanes as Output } from "./model"
+
+export type Input = Rows & {
+    lanes: Output
+}
+
+export default function (in: Input): Output {
+    const { columns, count, wide, lanes } = in
+
+    const initial = {
+        h0: mix([
+            lanes.h0,
+            count
+        ]),
+        h1: mix([
+            lanes.h1,
+            count
+        ]),
+        h2: mix([
+            lanes.h2,
+            count
+        ]),
+        h3: mix([
+            lanes.h3,
+            count
+        ])
+    }
+
+    if (count == 0) {
+        return initial
+    }
+
+    const order: u32[]? = match {
+        ordered({
+            columns,
+            count,
+            wide
+        }) => null,
+        _ => arrange({
+            columns,
+            count,
+            wide
+        })
+    }
+
+    return loop({
+        ...initial,
+        index: 0
+    }, {
+        while: state => state.index < count,
+        next: state => {
+            const row = sourceRow({
+                order,
+                index: state.index
+            })
+            const key = storedKey({
+                keys: columns.keys,
+                wide,
+                index: row
+            })
+            const want = integers.widenByte(readByte({
+                column: columns.wants,
+                row
+            }) % level_modulus)
+
+            state.h0 = mix([
+                mix([
+                    state.h0,
+                    key
+                ]),
+                want
+            ])
+            state.h1 = mix([
+                mix([
+                    state.h1,
+                    key
+                ]),
+                want
+            ])
+            state.h2 = mix([
+                mix([
+                    state.h2,
+                    key
+                ]),
+                want
+            ])
+            state.h3 = mix([
+                mix([
+                    state.h3,
+                    key
+                ]),
+                want
+            ])
+            state.index += 1
+        },
+        return: state => state.omit(["index"])
+    })
+}

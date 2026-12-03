@@ -1,0 +1,52 @@
+import integers from "std:integer"
+
+import link from "./link"
+import rechain from "./rechain"
+
+import type { TypeHashIndex } from "./model"
+
+export type Input = [TypeHashIndex, u64]
+
+export type Output = TypeHashIndex
+
+export default function (in: Input): Output {
+    const [index, hash] = in
+
+    const grown = index.hashes.length >= index.buckets.length / 2
+
+    const prepared = match {
+        !grown => index,
+        index.buckets.length == 0 => rechain([
+            index.hashes,
+            2
+        ]),
+        _ => rechain([
+            index.hashes,
+            index.buckets.length * 2
+        ])
+    }
+
+    if (hash == 0) {
+        return {
+            ...prepared,
+            next_in_bucket: prepared.next_in_bucket.push(0)[0],
+            hashes: prepared.hashes.push(0)[0]
+        }
+    }
+
+    const placed = link([
+        prepared,
+        hash
+    ])
+
+    return {
+        buckets: prepared.buckets.with(
+            placed.slot,
+            integers.narrow(
+                prepared.hashes.length + 1
+            )
+        ),
+        next_in_bucket: prepared.next_in_bucket.push(placed.head)[0],
+        hashes: prepared.hashes.push(hash)[0]
+    }
+}

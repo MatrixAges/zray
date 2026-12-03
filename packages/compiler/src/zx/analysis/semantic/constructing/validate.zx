@@ -12,7 +12,10 @@ export type Input = UpdateInput
 export type Output = Diagnostic
 
 export default function (in: Input): Output {
-    const violation = container(in)
+    const violation = container({
+        tables: in.tables,
+        candidate: in.candidate
+    })
 
     if (violation == Violation.TaskContainer) {
         return {

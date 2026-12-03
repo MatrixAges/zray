@@ -59,12 +59,16 @@ const Origins = @import("../modules/nominal_origins.zig");
 pub const Shared = struct { origins: *Origins, origin: Origins.Origin };
 const NativeView = @import("type_views").Native;
 const resolution = @import("types/resolve.zig");
+const ConstructionIndex = @import("types/hash_index.zig");
+const index_refresh = @import("types/index_refresh.zig");
 
 allocator: std.mem.Allocator,
 scratch: ?std.mem.Allocator = null,
 reporter: *zx.Reporter,
 declarations: []const zx.ast.Declaration,
 items: ir.TypeStorage = .{},
+construction_index: ConstructionIndex = .{},
+index_allocator: ?std.mem.Allocator = null,
 native_modules: ir.NativeModuleTable = .{},
 resolved: @import("types/resolve.zig").NameCache = .{},
 visiting: std.StringArrayHashMapUnmanaged(void) = .empty,
@@ -131,6 +135,10 @@ pub fn isSigned(id: ir.TypeId) bool {
     return id == scalarId(.i32) or id == scalarId(.i64);
 }
 
+pub fn refreshIndex(self: *Self) std.mem.Allocator.Error!?index_refresh.Layout {
+    return index_refresh.refresh(&self.construction_index, self.index_allocator orelse self.allocator, self.scratch orelse self.allocator, self.items.view());
+}
+
 pub fn reportConstruction(types: *Self, span: zx.Span, code: []const u8, message: []const u8) zx.Error {
     return types.reporter.fail(
         std.meta.stringToEnum(@FieldType(zx.Diagnostic, "code"), code) orelse unreachable,
@@ -144,9 +152,20 @@ const Construction = struct {
     const Input = std.meta.Child(rule.Input);
     const Kind = @FieldType(Input, "kind");
     const Table = std.meta.Child(@FieldType(Input, "base"));
+    const Index = std.meta.Child(@typeInfo(@FieldType(Input, "base_index")).optional.child);
 
     fn create(types: *Self, kind: Kind, ids: []const u32, names: []const []const u8) zx.Error!ir.TypeId {
-        const input: Input = .{ .base = &ir.TypeTable.borrow(Table, types.items.view()), .kind = kind, .types = ids, .names = names };
+        const base = types.items.view();
+        const index = types.construction_index.view(Index);
+
+        const input: Input = .{
+            .base = &ir.TypeTable.borrow(Table, base),
+            .base_index = &index,
+            .kind = kind,
+            .types = ids,
+            .names = names,
+        };
+
         var arena = std.heap.ArenaAllocator.init(types.scratch orelse types.allocator);
 
         defer arena.deinit();
@@ -157,7 +176,26 @@ const Construction = struct {
         };
 
         if (result.diagnostic.message.len != 0) return reportConstruction(types, .{ .start = 0, .end = 0 }, result.diagnostic.code, result.diagnostic.message);
+
+        const index_allocator = types.index_allocator orelse types.allocator;
+        var refreshed: ConstructionIndex = .{};
+
+        errdefer refreshed.deinit(index_allocator);
+
+        const index_target = if (result.refreshed == null) &types.construction_index else &refreshed;
+
+        try index_target.reserve(index_allocator, result.refreshed, @intFromBool(result.insertion != null));
         if (result.publication) |plan| try @import("semantic/merging/commit.zig").commitPlan(types.allocator, &types.items, null, plan);
+
+        index_target.publish(result.refreshed);
+
+        if (result.insertion) |row| index_target.append(row.hash, @intCast(row.slot));
+
+        if (result.refreshed != null) {
+            types.construction_index.deinit(index_allocator);
+
+            types.construction_index = refreshed;
+        }
 
         return @fromBackingInt(result.id);
     }

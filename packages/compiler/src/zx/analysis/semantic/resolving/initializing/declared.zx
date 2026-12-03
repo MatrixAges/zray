@@ -1,7 +1,8 @@
 import builtin from "../builtin"
 import fail from "../fail"
 import declaration from "../source/declaration"
-import find from "../source/find"
+import indexed from "../source/indexed_find"
+import declarations from "../source/name_index"
 
 import type { State } from "../model"
 
@@ -27,11 +28,13 @@ export default function (in: Input): Output {
         })
     }
 
-    const previous = find({
-        source: in.state.context.source,
-        name: selected.name.text,
-        limit: in.index
-    })
+    const index = in.state.declaration_index ?? declarations(in.state.context.source)
+
+    const previous = indexed([
+        index,
+        selected.name.text,
+        in.index
+    ])
 
     if (previous.found) {
         return fail({

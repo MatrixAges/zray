@@ -39,7 +39,6 @@
                     running: true,
                     action: Solve.Action.Step,
                     cursor: {
-                        ...$in.outcome.cursor,
                         phase: Solve.Phase.PropagateBindingsValidate,
                         revision: $in.request.revision,
                         next: 0
@@ -73,17 +72,18 @@
         />
 
         <If on={!$ctx.select.done}>
-            <Return
-                value={{
-                    running: false,
-                    action: Solve.Action.Objects,
-                    cursor: {
+            <Call
+                fn="object_step"
+                in={[
+                    {
                         ...$in.outcome.cursor,
                         selection: $ctx.select.state
                     },
-                    objects: $ctx.select.outcome
-                }}
+                    $ctx.select.outcome
+                ]}
             />
+
+            <Return value={$ctx.object_step} />
         </If>
 
         <If on={$in.request.revision != $in.outcome.cursor.revision}>
@@ -92,7 +92,6 @@
                     running: true,
                     action: Solve.Action.Step,
                     cursor: {
-                        ...$in.outcome.cursor,
                         phase: Solve.Phase.PropagateBindingsValidate,
                         revision: $in.request.revision,
                         next: 0
@@ -108,7 +107,7 @@
                 cursor: {
                     ...$in.outcome.cursor,
                     phase: Solve.Phase.FinalizeConstruction,
-                    construction: null
+                    selection: null
                 }
             }}
         />
@@ -126,17 +125,18 @@
         />
 
         <If on={!$ctx.construct.done}>
-            <Return
-                value={{
-                    running: false,
-                    action: Solve.Action.Objects,
-                    cursor: {
+            <Call
+                fn="object_step"
+                in={[
+                    {
                         ...$in.outcome.cursor,
                         construction: $ctx.construct.state
                     },
-                    objects: $ctx.construct.outcome
-                }}
+                    $ctx.construct.outcome
+                ]}
             />
+
+            <Return value={$ctx.object_step} />
         </If>
 
         <If on={$in.request.revision != $in.outcome.cursor.revision}>
@@ -145,7 +145,6 @@
                     running: true,
                     action: Solve.Action.Step,
                     cursor: {
-                        ...$in.outcome.cursor,
                         phase: Solve.Phase.PropagateBindingsValidate,
                         revision: $in.request.revision,
                         next: 0
@@ -160,7 +159,8 @@
                 action: Solve.Action.Step,
                 cursor: {
                     ...$in.outcome.cursor,
-                    phase: Solve.Phase.FinalizeLengths
+                    phase: Solve.Phase.FinalizeLengths,
+                    construction: null
                 }
             }}
         />
