@@ -16,6 +16,11 @@ export type Output = ReplayOutput
 export default function (in: Input): Output {
     const { request, row } = in
 
+    const end = match {
+        in.single == true && row < request.values.length => row + 1,
+        _ => request.values.length
+    }
+
     const pending: SequencePlan = {
         route: SequenceRoute.Wait,
         argument: 0,
@@ -27,8 +32,7 @@ export default function (in: Input): Output {
         root: 0,
         plan: pending
     }, {
-        while: state =>
-            state.row < request.values.length && state.plan.route == SequenceRoute.Wait,
+        while: state => state.row < end && state.plan.route == SequenceRoute.Wait,
         next: state => {
             const row = state.row
             const parent = representative({

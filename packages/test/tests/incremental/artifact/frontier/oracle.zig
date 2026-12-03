@@ -63,6 +63,18 @@ const Graph = struct {
                 try std.testing.expectEqualStrings(value.name, b.enumeration.name);
                 try namesEqual(value.members, b.enumeration.members);
             },
+            .tagged_union => |value| {
+                try std.testing.expectEqualStrings(value.name, b.tagged_union.name);
+                try std.testing.expectEqual(value.variants.len, b.tagged_union.variants.len);
+
+                for (0..value.variants.len) |position| {
+                    const left = value.variants.at(position);
+                    const right = b.tagged_union.variants.at(position);
+
+                    try std.testing.expectEqualStrings(left.name, right.name);
+                    try self.append(left.type_id, right.type_id);
+                }
+            },
         }
     }
 

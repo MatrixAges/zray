@@ -250,7 +250,7 @@ pub const BlockWriter = struct {
         }
 
         inline for (fields, 0..) |name, index| {
-            try @field(self, name).ensureUnusedCapacity(allocator, counts[index]);
+            if (counts[index] != 0) try @field(self, name).ensureUnusedCapacity(allocator, counts[index]);
         }
     }
     fn add(counts: *Counts, comptime names: []const []const u8, count: usize) std.mem.Allocator.Error!void {

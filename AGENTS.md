@@ -41,10 +41,10 @@
 ## 4. 自举执行与验收
 
 - **Codex 委托执行配置**：
-    - `CODEX_DELEGATION=on`（`on` / `off`；**仅当设为 `on` 时**，执行任务前必须先阅读 [Codex 委托编排指南](skills/codex-executor/ORCHESTRATOR.md) 及配套 [SKILL.md](skills/codex-executor/SKILL.md) / [RULES.md](skills/codex-executor/RULES.md) 并按其全权委托本机 Codex 执行，且禁止读取 Swarm 指南或调用 `swarm`；设为 `off` 时跳过且不要读取或调用任何 `skills/codex-executor/` 文档与脚本）
+    - `CODEX_DELEGATION=off`（`on` / `off`；**仅当设为 `on` 时**，执行任务前必须先阅读 [Codex 委托编排指南](skills/codex-executor/ORCHESTRATOR.md) 及配套 [SKILL.md](skills/codex-executor/SKILL.md) / [RULES.md](skills/codex-executor/RULES.md) 并按其全权委托本机 Codex 执行，且禁止读取 Swarm 指南或调用 `swarm`；设为 `off` 时跳过且不要读取或调用任何 `skills/codex-executor/` 文档与脚本）
     - `CODEX_SPEED_TIER=ultrafast`（`ultrafast` / `fast` / `default`；常规 `gpt-6.2-sol` 执行速度档位，`--research` 的 `gpt-6.2-astra` 保持 `default`；脚本自动读取本声明）
     - `CODEX_CONCURRENT=6`（最大并发执行槽位数，脚本自动读取本声明）
-    - **Swarm 编排（仅 `CODEX_DELEGATION` 为 `off` 时生效）**：当 `CODEX_DELEGATION` 设为 `off` 时，开启 Antigravity 原生 `swarm`（3 个子执行者，使用 `hydrogen high`），须先阅读 [Swarm 编排指南](skills/swarm-orchestrator/SKILL.md) 并按其调用内置 `swarm` 工具；该模式与 `skills/codex-executor/` 下的 Codex 执行器脚本完全无关，具体如何调度由 Orchestrator 自主决定。
+    - **Swarm 编排（仅 `CODEX_DELEGATION` 为 `off` 时生效）**：当 `CODEX_DELEGATION` 设为 `off` 时，开启 Antigravity 原生 `swarm`（3 个子执行者，使用 `neon medium`），须先阅读 [Swarm 编排指南](skills/swarm-orchestrator/SKILL.md) 并按其调用内置 `swarm` 工具；该模式与 `skills/codex-executor/` 下的 Codex 执行器脚本完全无关，具体如何调度由 Orchestrator 自主决定。
 - **迁移方法与步长**：按 [WAY.md](WAY.md) 以完整子系统或端到端调用链为单位推进，**移除 3,000 行上限，要求每波变更尽可能多、步子尽可能大**，优先锁定可整文件物理删除（`git rm`）的目标 `.zig` 文件或完整子目录（禁止 60 文件各削 20 行碎片化剥洋葱，同时保留主攻轨道拆解 `analyzer`/`parser`/`uniqueness` 等千行核心大文件），整批贯通后集中验收、提交并推送（**提交的 `.md` 文档变更不参与任何变更行数统计**）。但对于跨多子系统的专项整改（如 `carbon_diagnosis.md` Stage 1–4），单波控制在 **2–4 条正交、可独立归因轨道**，严禁把 6–8 条全栈轨道一次性塞进同一未提交工作树，并严格遵循“**先实现并提交，再单开性能调优波**”（禁止在同一波内将全阶段架构重构与无上限微基准追逐混作一团）。Carbon 整改期严格对照 [todos_diagnosis.md](docs/todos_diagnosis.md)、后续自举迁移对照 [todos_self_hosted.md](docs/todos_self_hosted.md) 中的前置条件与并行组选取任务；**如发现清单中某项任务不合理、过时或边界有误，必须先修订对应 Todo 文档再实施，并在验收通过后即时勾选 `[x]`**。局部受阻先推进其余路径；无新代码或新证据时停止重复试错。
 - **工作量证明与正向自举硬门禁（不达标不放行）**：
     1. **架构防退化 + 实质工作量与方向评估**（见 [DeepThink 优化蓝图](docs/deepthink_optimization.md) Phase 1 / A5）：废除 `EFF_RX_ZX >= +1,500` 强制下限（改以紧凑纯值吸收与实质交付评估为准），每波收口与提交前必须运行 `python3 skills/codex-executor/scripts/audit_wave.py --base HEAD --wave-gate --check-serve`（禁止粘贴内联 `python3 -c` 审计代码），必须返回 **`AUDIT=PASS POW=PASS`** 才允许放行：

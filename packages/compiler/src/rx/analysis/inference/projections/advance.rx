@@ -3,7 +3,14 @@
 
     <Args in={Length.StepInput} out={Length.StepOutcome} />
 
-    <Call fn="length" in={$in} />
+    <Call
+        fn="length"
+        in={$in.pick([
+            "request",
+            "row",
+            "single"
+        ])}
+    />
 
     <If on={$ctx.length.row == $in.request.targets.length}>
         <Return

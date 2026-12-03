@@ -26,13 +26,17 @@ export default function (in: Input): Output {
 
     const value: u32 = 0
 
+    const end = match {
+        in.single == true && in.next < view.sources.length => in.next + 1,
+        _ => view.sources.length
+    }
+
     const result = loop({
         next: in.next,
         value,
         action: Action.Wait
     }, {
-        while: state =>
-            state.action == Action.Wait && state.next < view.sources.length,
+        while: state => state.action == Action.Wait && state.next < end,
         next: state => {
             const index = state.next
             const source = view.sources[index]

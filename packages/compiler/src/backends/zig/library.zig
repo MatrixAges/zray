@@ -89,10 +89,13 @@ fn create(allocator: std.mem.Allocator, output: std.mem.Allocator, library: *con
     const workspace = publication_arena.allocator();
     const program = try @import("genz").zx.prepareWithWorkspace(workspace, allocator, library.program);
     const publication = try planPublication(workspace, library.exports, program.functions.count(), program.type_only);
+    const manifest_digest = manifestDigest(library);
     const keeps_memo = if (cache) |store| store.keeps_memo else false;
-    var loaded = if (keeps_memo) null else try Cache.loadMemo(cache, default_backing);
+    var loaded = if (keeps_memo) null else try Cache.loadMemoFor(cache, default_backing, manifest_digest);
 
     defer if (loaded) |*value| value.deinit();
+
+    if (keeps_memo) cache.?.setManifestDigest(manifest_digest);
 
     const memo = if (loaded) |*value| value else if (keeps_memo) try cache.?.keepMemo() else null;
     const Analysis = @import("genz").zx.modules.Analysis;
@@ -120,7 +123,7 @@ fn create(allocator: std.mem.Allocator, output: std.mem.Allocator, library: *con
     defer batch.deinit();
 
     if (loaded) |*value| {
-        try Cache.saveMemo(cache, default_backing, value);
+        try Cache.saveMemoFor(cache, default_backing, value, manifest_digest);
 
         value.deinit();
 
@@ -169,6 +172,34 @@ fn create(allocator: std.mem.Allocator, output: std.mem.Allocator, library: *con
         .native_modules = native_modules,
         .store_initializers = initializers.entries,
     };
+}
+
+fn manifestDigest(library: *const model.Result) [32]u8 {
+    var hasher = zx.Sha256.init(.{});
+
+    hasher.update("zxc.uniqueness.memo\x00");
+    hasher.update(library.program.file_name);
+    hasher.update(&.{0});
+
+    for (library.exports) |item| {
+        hasher.update(item.name);
+        hasher.update(&.{0});
+        hasher.update(item.path);
+        hasher.update(&.{0});
+    }
+
+    if (library.exports.len == 0) {
+        for (library.program.functions.files) |file| {
+            hasher.update(file);
+            hasher.update(&.{0});
+        }
+    }
+
+    var digest: [32]u8 = undefined;
+
+    hasher.final(&digest);
+
+    return digest;
 }
 
 pub const PublicationPlan = struct {

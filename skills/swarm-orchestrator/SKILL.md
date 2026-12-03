@@ -1,6 +1,6 @@
 ---
 name: swarm-orchestrator
-description: 当 AGENTS.md 中 CODEX_DELEGATION=off 时启用 Antigravity 原生 Swarm 编排：由 Orchestrator 自主调度 3 个使用 hydrogen high 的子执行者协作推进任务。
+description: 当 AGENTS.md 中 CODEX_DELEGATION=off 时启用 Antigravity 原生 Swarm 编排：由 Orchestrator 自主调度 3 个使用 neon medium 的子执行者协作推进任务。
 ---
 
 # Swarm 编排指南（`CODEX_DELEGATION=off`）
@@ -11,8 +11,8 @@ description: 当 AGENTS.md 中 CODEX_DELEGATION=off 时启用 Antigravity 原生
 
 当处于 `CODEX_DELEGATION=off` 且进入多任务或自举波次执行时，**本 Skill 明确指示 Orchestrator（主控）直接调用内置 `swarm` 工具**（即使会话由 `/goal` 或接力启动、未手动输入 `/swarm` 亦然）：
 
-1. **查询模型标识**：先调用 `swarm(action="models", all=true)`，解析 `hydrogen high` 对应的精确模型名称或显示名。
-2. **命名与拉起 3 个子执行者**：调用 `swarm(action="title", title="...")` 命名当前 Swarm，并通过 `swarm(action="add", ...)` 拉起 **3 个子执行者（workers）**，模型统一固定为 `hydrogen high`。
+1. **查询模型标识**：先调用 `swarm(action="models", all=true)`，解析 `neon medium` 对应的精确模型名称或显示名。
+2. **命名与拉起 3 个子执行者**：调用 `swarm(action="title", title="...")` 命名当前 Swarm，并通过 `swarm(action="add", ...)` 拉起 **3 个子执行者（workers）**，模型统一固定为 `neon medium`。
 
 ## 2. 与 Codex 脚本彻底解耦
 
@@ -22,7 +22,7 @@ description: 当 AGENTS.md 中 CODEX_DELEGATION=off 时启用 Antigravity 原生
 
 ## 3. Orchestrator 自主调度权
 
-除“3 个子执行者、使用 `hydrogen high`”外，**具体如何调度完全由 Orchestrator 自主决定**：
+除“3 个子执行者、使用 `neon medium`”外，**具体如何调度完全由 Orchestrator 自主决定**：
 
 - **任务切分与派单方式**：自行决定按职责/目录切片，使用独立命名多次 `add` 或使用 `n` / `tasks` 批量派生。
 - **工作区模式**：自行按任务冲突情况选用 `workspace="share"` / `"branch"`（并行修改或构建）或 `"inherit"`（只读/互斥目录）。

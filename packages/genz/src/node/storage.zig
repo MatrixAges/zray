@@ -3,6 +3,7 @@ const node = @import("../node.zig");
 const Rows = @import("columns.zig").Rows;
 const Columns = @import("columns.zig").Columns;
 const Plain = @import("import_payloads.zig").Plain;
+const SpanPool = @import("span_pool.zig").SpanPool;
 const schema = @import("columns.zig").Schema;
 pub const stored = @import("stored.zig");
 
@@ -14,6 +15,7 @@ statements: Rows(stored.Value(node.Statement), schema.Statements) = .init(),
 declaration_rows: Rows(stored.Value(node.Declaration), schema.Declarations) = .init(),
 field_columns: Columns(node.Field, schema.Fields, "") = .init(),
 arm_columns: Columns(node.SelectionArm, schema.Arms, "") = .init(),
+expression_spans: SpanPool(node.ExpressionId) = .{},
 pub fn init(allocator: std.mem.Allocator) Self {
     return .{ .allocator = allocator };
 }
@@ -26,6 +28,10 @@ pub fn append(self: *Self, allocator: std.mem.Allocator, value: node.Expression)
 
 pub fn get(self: *const Self, id: node.ExpressionId) stored.Value(node.Expression) {
     return self.expressions.get(@backingInt(id));
+}
+
+pub fn expressionSpan(self: *Self, allocator: std.mem.Allocator, values: []const node.ExpressionId) std.mem.Allocator.Error![]const node.ExpressionId {
+    return self.expression_spans.copy(allocator, values);
 }
 
 pub fn block(self: *Self, allocator: std.mem.Allocator, values: []const node.Statement) std.mem.Allocator.Error!node.Block {

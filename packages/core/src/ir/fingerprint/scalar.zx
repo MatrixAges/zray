@@ -1,9 +1,9 @@
-import bytes from "std:bytes"
 import integers from "std:integer"
 import decodeU64 from "core/expression_table/decode/u64"
 import { ExpressionKind } from "core/expression_table/kinds"
 
-import text from "./text"
+import writeText from "./write/text"
+import writeU64 from "./write/u64"
 
 import type { ExpressionRow as Input } from "./model"
 
@@ -23,19 +23,28 @@ export default function (in: Input): Output {
     }
 
     if (wide) {
-        return bytes.encodeU64Le(decodeU64({
-            lo: lhs,
-            hi: rhs
-        }))
+        return writeU64({
+            output: [],
+            value: decodeU64({
+                lo: lhs,
+                hi: rhs
+            })
+        })
     }
 
     return match kind {
         ExpressionKind.None => [],
         ExpressionKind.Unit => [],
-        ExpressionKind.String => text(expressions.strings[integers.widen(lhs)]),
+        ExpressionKind.String => writeText({
+            output: [],
+            value: expressions.strings[integers.widen(lhs)]
+        }),
         ExpressionKind.Boolean => [
             lhs != 0 ? 1 : 0
         ],
-        _ => bytes.encodeU64Le(integers.widen(lhs))
+        _ => writeU64({
+            output: [],
+            value: integers.widen(lhs)
+        })
     }
 }

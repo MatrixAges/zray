@@ -28,6 +28,8 @@ last_io_error: ?anyerror = null,
 /// Keeps the uniqueness memo in `memo` across generations instead of reading and writing it for each one; `flushMemo`
 /// writes it to storage.
 keeps_memo: bool = false,
+record_memo_trace: bool = true,
+manifest_key: [32]u8 = memo_key,
 memo: ?Memo = null,
 /// Sources put since storage was last written. `put` only collects them, and `startWriting` stores them on another
 /// thread while the build goes on; every later change to the cache waits for that thread first.
@@ -345,12 +347,25 @@ fn writeAllInto(storage: Storage, writing: *Writing) void {
 
 const writers = 8;
 
+pub fn setManifestDigest(self: *Self, digest: [32]u8) void {
+    if (std.mem.eql(u8, &self.manifest_key, &digest)) return;
+
+    if (self.memo) |*memo| {
+        self.flushMemo() catch {};
+        memo.deinit();
+
+        self.memo = null;
+    }
+
+    self.manifest_key = digest;
+}
+
 /// Holds disk-backed analyses until flushMemo. A resident caller also keeps the visit trace for its next request.
 pub fn keepMemo(self: *Self) std.mem.Allocator.Error!?*Memo {
     if (self.memo == null) {
-        self.memo = try loadMemo(self, self.allocator);
+        self.memo = try loadMemoFor(self, self.allocator, self.manifest_key);
 
-        if (self.memo) |*memo| memo.record_trace = true;
+        if (self.memo) |*memo| memo.record_trace = self.record_memo_trace;
     }
 
     self.keeps_memo = true;
@@ -360,7 +375,7 @@ pub fn keepMemo(self: *Self) std.mem.Allocator.Error!?*Memo {
 
 /// Writes the memo this cache keeps to storage, so later generations in other processes reuse it.
 pub fn flushMemo(self: *Self) std.mem.Allocator.Error!void {
-    if (self.memo) |*memo| try saveMemo(self, self.allocator, memo);
+    if (self.memo) |*memo| try saveMemoFor(self, self.allocator, memo, self.manifest_key);
 }
 
 const Record = struct {
@@ -470,6 +485,10 @@ const memo_key = digest: {
 
 /// A memo seeded from the last build, or null when the cache does not persist.
 pub fn loadMemo(cache: ?*Self, allocator: std.mem.Allocator) std.mem.Allocator.Error!?Memo {
+    return loadMemoFor(cache, allocator, if (cache) |c| c.manifest_key else memo_key);
+}
+
+pub fn loadMemoFor(cache: ?*Self, allocator: std.mem.Allocator, key: [32]u8) std.mem.Allocator.Error!?Memo {
     const storage = (cache orelse return null).storage orelse return null;
     var memo = Memo.init(allocator, true);
 
@@ -477,7 +496,7 @@ pub fn loadMemo(cache: ?*Self, allocator: std.mem.Allocator) std.mem.Allocator.E
 
     errdefer memo.deinit();
 
-    const bytes = storage.read(allocator, memo_key, null) catch |err| switch (err) {
+    const bytes = storage.read(allocator, key, null) catch |err| switch (err) {
         error.OutOfMemory => return error.OutOfMemory,
         else => null,
     } orelse return memo;
@@ -491,6 +510,10 @@ pub fn loadMemo(cache: ?*Self, allocator: std.mem.Allocator) std.mem.Allocator.E
 
 /// Keeps the analyses this build used for the next one; a failed write only costs that build its reuse.
 pub fn saveMemo(cache: ?*Self, allocator: std.mem.Allocator, memo: *const Memo) std.mem.Allocator.Error!void {
+    return saveMemoFor(cache, allocator, memo, if (cache) |c| c.manifest_key else memo_key);
+}
+
+pub fn saveMemoFor(cache: ?*Self, allocator: std.mem.Allocator, memo: *const Memo, key: [32]u8) std.mem.Allocator.Error!void {
     const storage = (cache orelse return).storage orelse return;
 
     if (!memo.stale()) return;
@@ -499,7 +522,7 @@ pub fn saveMemo(cache: ?*Self, allocator: std.mem.Allocator, memo: *const Memo) 
 
     defer allocator.free(bytes);
 
-    _ = storage.write(allocator, memo_key, bytes) catch |err| switch (err) {
+    _ = storage.write(allocator, key, bytes) catch |err| switch (err) {
         error.OutOfMemory => return error.OutOfMemory,
         else => {},
     };

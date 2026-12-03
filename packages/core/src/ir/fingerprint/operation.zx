@@ -1,11 +1,10 @@
-import bytes from "std:bytes"
 import integers from "std:integer"
 import decodeOptional from "core/expression_table/decode/optional"
 import { ExpressionKind } from "core/expression_table/kinds"
-import memory from "memory"
 
-import optionalWord from "./optional_word"
-import words from "./words"
+import writeOptionalWord from "./write/optional_word"
+import writeU64 from "./write/u64"
+import writeWords from "./write/words"
 
 import type { ExpressionRow as Input } from "./model"
 
@@ -15,11 +14,8 @@ export default function (in: Input): Output {
     const { expressions, kind, payload } = in
     const { extra } = expressions
 
-    const lhs = expressions.lhs[payload]
-    const rhs = expressions.rhs[payload]
-
-    const first = integers.widen(lhs)
-    const count = integers.widen(rhs)
+    const first = integers.widen(expressions.lhs[payload])
+    const count = integers.widen(expressions.rhs[payload])
 
     const projection = match kind {
         ExpressionKind.Field => true,
@@ -28,47 +24,85 @@ export default function (in: Input): Output {
         _ => false
     }
 
+    const out: u8[] = []
+
     if (projection) {
-        return bytes.encodeU64sLe([
-            first,
-            count
-        ])
+        return writeU64({
+            output: writeU64({
+                output: out,
+                value: first
+            }),
+            value: count
+        })
     }
 
     switch (kind) {
         case ExpressionKind.ListOperation:
-            return bytes.join(bytes.fromText(""), [
-                bytes.encodeU64sLe([
-                    integers.widen(extra[first]),
-                    integers.widen(extra[first + 1])
-                ]),
-                words(memory.borrowU32Range(extra, first + 2, count))
-            ])
+            const head = writeU64({
+                output: writeU64({
+                    output: out,
+                    value: integers.widen(extra[first])
+                }),
+                value: integers.widen(extra[first + 1])
+            })
+
+            return writeWords({
+                output: head,
+                values: extra,
+                first: first + 2,
+                count
+            })
         case ExpressionKind.Transform:
-            return bytes.join(bytes.fromText(""), [
-                bytes.encodeU64sLe([
-                    integers.widen(extra[first]),
-                    integers.widen(extra[first + 1])
-                ]),
-                words(memory.borrowU32Range(extra, first + 4, count)),
-                bytes.encodeU64Le(integers.widen(extra[first + 2])),
-                optionalWord(decodeOptional(extra[first + 3]))
-            ])
+            const head = writeU64({
+                output: writeU64({
+                    output: out,
+                    value: integers.widen(extra[first])
+                }),
+                value: integers.widen(extra[first + 1])
+            })
+
+            const args = writeWords({
+                output: head,
+                values: extra,
+                first: first + 4,
+                count
+            })
+
+            const mid = writeU64({
+                output: args,
+                value: integers.widen(extra[first + 2])
+            })
+
+            return writeOptionalWord({
+                output: mid,
+                value: decodeOptional(extra[first + 3])
+            })
         case ExpressionKind.Unary:
-            return bytes.encodeU64sLe([
-                count,
-                first
-            ])
+            return writeU64({
+                output: writeU64({
+                    output: out,
+                    value: count
+                }),
+                value: first
+            })
         case ExpressionKind.UnionValue:
-            return bytes.join(bytes.fromText(""), [
-                bytes.encodeU64Le(first),
-                optionalWord(decodeOptional(rhs))
-            ])
+            return writeOptionalWord({
+                output: writeU64({
+                    output: out,
+                    value: first
+                }),
+                value: decodeOptional(expressions.rhs[payload])
+            })
         default:
-            return bytes.encodeU64sLe([
-                count,
-                integers.widen(extra[first]),
-                integers.widen(extra[first + 1])
-            ])
+            return writeU64({
+                output: writeU64({
+                    output: writeU64({
+                        output: out,
+                        value: count
+                    }),
+                    value: integers.widen(extra[first])
+                }),
+                value: integers.widen(extra[first + 1])
+            })
     }
 }

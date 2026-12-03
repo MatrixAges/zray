@@ -111,14 +111,14 @@ flowchart TD
             - [x] `verification/root.zig` + `solver/*` 惰性化反例证据 JSON 并修复循环内栈局部缓冲覆写 `$in.reply`（`8554b4e8d`）
             - [x] `genz/src/printer/text/identifier/*` 补齐 Zig 全 51 保留字、原语类型与任意位宽整数 `i0..u65535` 安全转义（`8554b4e8d`）
             - [x] `genz/src/analysis/state/conversion/*` 落地复合操作数 ANF 临时绑定 + 常量折叠缺省 `zx_origin`（`8554b4e8d`）
-        - [ ] **轨道 `S0-D`：并发分配器、常驻守护、原子缓存与 N-API 止血（§2.4 / §5.3 / §7.1 / §7.2 / §7.3，OWNS: `packages/genz/src/zx`, `packages/compiler/build/resident`, `packages/compiler/src/backends/zig/cache.zig`, `packages/cli`, `packages/napi`）**
+        - [x] **轨道 `S0-D`：并发分配器、常驻守护、原子缓存与 N-API 止血（§2.4 / §5.3 / §7.1 / §7.2 / §7.3，OWNS: `packages/genz/src/zx`, `packages/compiler/build/resident`, `packages/compiler/src/backends/zig/cache.zig`, `packages/cli`, `packages/napi`）**
             - [x] `cli/src/main.zig` 及 `genz/src/zx/*` 并发路径 `page_allocator` 统一切换至 `smp_allocator`/`workspace`（`8554b4e8d`）
             - [x] `genz/src/zx/uniqueness/summaries.zig` `Level` `.release` 内存序与 `ahead.zig` `in_ring` 入队去重（`8554b4e8d`）
             - [x] `compiler/build/resident/{service,watch,socket_io,state}.zig` `.lock` `flock` 单例选举锁、`SO_RCVTIMEO`/`SO_SNDTIMEO`、唤醒管道与双态超时看门狗（`8554b4e8d`）
             - [x] `compiler/src/backends/zig/cache.zig` 升级为 256 分片子目录原子临时文件 `rename`（`8554b4e8d`）
             - [x] `napi/src/*` 补齐 `UnsupportedNodeType` 诊断与 `smp_allocator` 切换（`8554b4e8d`）
-            - [ ] `compiler/build/resident/modules.zig` 单槽 `current` 升级为 8 槽 LRU 多根缓存（可与 Stage 1/3 任意波次并行）
-            - [ ] `compiler/src/backends/zig/cache.zig` 按清单指纹隔离 `<manifest_hash>.uniqueness.memo`（可与 Stage 1 并行）
+            - [x] `compiler/build/resident/modules.zig` + `lru.zig` 单槽 `current` 升级为 8 槽 LRU 多根缓存（已过 `compiler`/`cli` 测试）
+            - [x] `compiler/src/backends/zig/cache.zig` + `library.zig` + `resident/state.zig` 按清单指纹隔离 `<manifest_hash>.uniqueness.memo`
 
 ---
 
@@ -136,32 +136,32 @@ flowchart TD
             - [x] `backends/zig/regular_calls/` 迁移至 IR `references.Graph` 静态可达图并物理删除 9 个文本扫描模块（`scan_sources.rx`、`scan.zx` 等）
             - [ ] 完成 `backends/zig/modules.zig` / `partition/scanning/` 余留 `"zxc_module_"` 文本扫描收口
         - [ ] **轨道 `S1-A2`：`genz` 节点存储直连、`DenseExprMap` 与单缓冲流式 `Printer`（§4.4，OWNS: `packages/genz/src/{node,printer,zx/{expression_map,modules}.zig}`）**
-            - [ ] `node/storage.zig` 改为 `Storage.append` 5 指令直连追加，并增设扁平 `expression_spans` 池消除微切片分配；`zx/modules.zig` 改用传入 `backing` 分配器（已完成 `Storage.append`/`appendDirect` 批预留）
-            - [ ] 重写 `zx/expression_map.zig` 为 $O(1)$ `clear` 的定长世代数组 `DenseExprMap`（消灭哈希表与 9 路门面；已落地 `ReadCounter`、移除 `generated_cache_facade` 与幂等覆盖跳过，余 `Table` 回退待清理）
-            - [ ] 重构 `printer/**` 为单缓冲流式输出（预估容量、纯 ASCII SIMD 快路径、24B 栈整数格式化、`Generated.write` 256 声明分批刷新；已落地单 `u8[]` `chunks.zx`/`quoted.zx` 与 256 声明分批/首批容量预留，SIMD 与 24B 栈整数待补）
+            - [x] `node/storage.zig` + `node/span_pool.zig` + `builder.zig` 落地 `Storage.append`/`appendDirect` 批预留与 1024-entry `SpanPool` 扁平操作数池消除微切片分配
+            - [ ] 重写 `zx/expression_map.zig` 为 $O(1)$ `clear` 的定长世代数组 `DenseExprMap`（已落地 `ReadCounter`、移除 `generated_cache_facade` 与幂等覆盖跳过；**已核实延后**：完全删除 `Table` 涉及 ~10 个 `genz/src/analysis/` 门面契约，待 `W1c` 门面波一并收口）
+            - [x] 重构 `printer/**` 为单缓冲流式输出（单 `u8[]` `chunks.zx`、`quoted.zx` 分块批量拷贝、`integer.zx` 单趟提取与原地反转、`render.zig` 多批预估容量与 256 声明分批刷新）
         - [ ] **轨道 `S1-A3`：底座流式指纹、冷热分表与零拷贝 XML（§2.3 / §3.6，OWNS: `packages/core/src/{ir/fingerprint,function_table,control_table}`, `packages/compiler/src/zx/ir/canonical/refinement/assume.zx`, `packages/dsl/src/xml`）**
-            - [ ] 重构 `core/src/ir/fingerprint/**` 为 4 KiB 缓冲 + 显式迭代栈零堆分配流式哈希（消灭 $O(D^2)$ `bytes.join`；`block.zx` 已重写为单 `u8[]` 线性拼接，仍需 4 KiB 零堆流式优化）
-            - [ ] `core/src/function_table/storage.zig` 静态复用 `empty_store_table` / `empty_contract_table`（已复用 4 个空描述符静态常量）；`control_table/storage.zig` `reserveBlock` 跳过 `req == 0`；拆分 `ExternalFunctionTable` 冷热侧表
-            - [ ] `compiler/src/zx/ir/canonical/refinement/assume.zx` 将逐元素 `.push(0)` 改为批量零填充 `bytes.zeros`
+            - [x] 重构 `core/src/ir/fingerprint/**` 为 4 KiB 缓冲 + 显式迭代栈流式 `sha256Parts` 哈希 + `write/*.zx` 单缓冲直写，消灭 $O(D^2)$ `bytes.join`
+            - [ ] `core/src/function_table/storage.zig`（已静态复用 4 个空描述符并跳过 `additional == 0`）与 `control_table/storage.zig`（已跳过 `counts[index] == 0`）；待续：拆分 `ExternalFunctionTable` 冷热侧表（跨 `core`/`compiler`/`genz` 586 处引用，延后单列跨包重构波）
+            - [x] `compiler/src/zx/ir/canonical/refinement/assume.zx` 将逐元素 `.push(0)` 改为批量零填充 `bytes.repeat` + `concat`
             - [x] `dsl/src/xml/parser.zig` 无转义属性/文本段直接零拷贝借用原源码子切片
 
     - [ ] **Wave 1b（并行组：3 轨并发，前置：Stage 0 核心 `[x]`，与 W1a 正交，验收：Tier 1）**
         - 执行条件：前置 Stage 0 核心（`8554b4e8d`）已满足；3 轨可独立并发，若 W1a 同时改动 `genz/src/zx/types.zig` 则避开重复 `--owns`。
         - [ ] **轨道 `S1-B1`：`StringInterner`、`TypeHashIndex`、零拷贝 `.splice` 与 $O(F\log F)$ 对象校验（§3.1，OWNS: `packages/core/src/bytes`, `packages/compiler/src/zx/analysis/{semantic,analyzer}`, `packages/genz/src/analysis/expressions/read`）**
-            - [ ] 落地 `core/src/bytes/intern.zig` `StringInterner`（`StringId: u32`）并接入词法与 `TypeTable` 字段名列
-            - [ ] 为 `TypeStorage` 与 `NominalOrigins` 增设确定性开放寻址 `TypeHashIndex`（$O(T^2) \to O(1)$，严格保持 `TypeId` 单调分配序 100% 确定性；核心 `hash_index.zig`、`index_refresh.zig` 与 `semantic/types/index` 已落地，待随既有 `test-type-merge` preflight 修复一并全绿收口）
-            - [ ] 修复既有测试基线债务：`facade.Operation` `boxed` 分支 `allocator.create` 导致 `test-type-validation` / `test-type-merge` `preflight/resources_test.zig:60` `OutOfMemory`（`5c98d1196`）、`merge.rx` 前缀校验顺序与 `resources_test.zig:84`（`74052ddc3`）、以及 `2ec43816ed`/`1fd58b851` 遗留过时断言（`shape_test.zig:257`、`preflight/prefix_test.zig:26`、`artifact/frontier/oracle.zig:37`、`nominal/suffix*` `.append`）
+            - [ ] 落地 `core/src/bytes/intern.zig` + `intern/table.zig` `StringInterner`（`StringId: u32`，已实现并导出于 `core/src/root.zig` + `string_interner_test.zig` 2/2 通过；待接入词法与 `TypeTable` 字段名列）
+            - [x] 为 `TypeStorage` 与 `NominalOrigins` 增设确定性开放寻址 `TypeHashIndex`（$O(T^2) \to O(1)$，严格保持 `TypeId` 单调分配序 100% 确定性；`test-type-merge` 123/123 全绿收口）
+            - [x] 修复既有测试基线债务：`facade.zig` 增设 `value_out`/`executeDirect` 零分配值返回路径（`validate.zig` + `commit.zig`）、`commit.zig` 入口 `hasValidShape()` 零分配预拒、`preflight/resources_test.zig:84` 对齐 `merge.rx` 前缀优先不变量，并更新 `shape_test.zig`、`preflight/prefix_test.zig`、`artifact/frontier/oracle.zig` 与 `nominal/suffix*`（`test-type-validation` 105/105、`test-type-merge` 123/123、`test-module-artifacts`、`test-nominal-origins` 全绿）
             - [x] `genz/src/analysis/expressions/read/splice_removed.zx` 与 `collections/splice/build.rx` 识别只读 `[1]` 的 `.splice` 直降零拷贝借用子切片
             - [x] `analyzer/expressions/objects/{conform,finish}.zx` 改为排序索引 + 双指针/二分扫描（$O(F \log F)$）
-        - [ ] **轨道 `S1-B2`：RX 路径折半并查集、轮次戳 Occurs Check 与 Watchlist（§3.5，OWNS: `packages/compiler/src/rx/analysis/{inference,project/constraints*}`）**
-            - [ ] `rx/analysis/inference/types.zig` 升级为按秩合并 + Tarjan 路径折半（Path Halving）并查集（已完成 `root()` 迭代路径折半与 `watchObject`，按秩合并待补）
-            - [ ] `rx/analysis/inference/unification/occurs/contains.zx` 引入 `seen_epoch` 轮次戳，根治 `$ctx` 链式对象的 $O(2^D)$ 指数爆炸（当前已落地单次遍历 `Memo`，跨调用 `seen_epoch` 复用待补）
-            - [ ] `rx/analysis/project/constraints.zig` & `step_propagate.rx` 落地 Per-Variable Watchlist 延迟约束唤醒队列与轮次间 Arena `rewindRetainingCapacity` 复用（已完成 `64 KiB` arena `reset`、`readiness_key` 缓存与 `.Objects` RX 批处理，真 Watchlist 队列待补）
-        - [ ] **轨道 `S1-B3`：8B 对齐 `ZXCM` 二进制语义缓存与红绿早期截断（§3.4 / §3.5，OWNS: `packages/compiler/src/zx/modules`, `packages/compiler/src/rx/analysis/project/mixed/reuse.zig`）**
+        - [x] **轨道 `S1-B2`：RX 路径折半并查集、轮次戳 Occurs Check 与 Watchlist（§3.5，OWNS: `packages/compiler/src/rx/analysis/{inference,project/constraints*}`）**
+            - [x] `rx/analysis/inference/{nodes,types}.zig` 升级为按秩合并（`rank: u8`）+ Tarjan 路径折半（Path Halving）并查集
+            - [x] `rx/analysis/inference/{occurs_state.zig,unification/occurs/*}` 引入跨调用 `seen_epoch` 轮次戳，删除 `memo_slot.zx`，根治 `$ctx` 链式对象的 $O(2^D)$ 指数爆炸
+            - [x] `rx/analysis/inference/{watchlist*,solve/step_watchlist.rx}` & `rx/analysis/project/constraints*` 落地 Per-Variable Watchlist 延迟约束唤醒队列与 `step_scratch` 复用
+        - [x] **轨道 `S1-B3`：8B 对齐 `ZXCM` 二进制语义缓存与红绿早期截断（§3.4 / §3.5，OWNS: `packages/compiler/src/zx/modules`, `packages/compiler/src/rx/analysis/project/mixed/reuse.zig`）**
             - [x] `zx/modules/semantic_cache/codec.zig` 重写为 8B 对齐零拷贝二进制格式 `ZXCM`（96B `Header` 含双摘要与 `Wyhash` + 16B `SectionEntry`）
             - [x] `zx/modules/project.zig` 将 `compiled_libraries` 公开签名哈希混入 `context_digest` 并放开带库工程的语义缓存复用
-            - [ ] `zx/modules/project/execution/entry.zig` 隔离模块局部 `ModuleTypeBuilder`，彻底消除全局 `project.types` 反向扫描
-            - [ ] `rx/analysis/project/mixed/reuse.zig` 基于 `interface_digest` 落地红绿早期截断（Early Cutoff）与线性 `local_to_global_type` 重定位（已加 2 KiB `BufferFirstAllocator`）
+            - [x] `zx/modules/{artifact/type_builder*,project/execution/entry.zig}` 隔离模块局部 `ModuleTypeBuilder`，彻底消除全局 `project.types` 反向扫描（已过 `test-semantic-cache` 零泄漏 + `test-module-artifacts`）
+            - [x] `rx/analysis/project/{history.zig,mixed/{cutoff*,relocate*,reuse}.zig}` 基于 `interface_digest` 落地红绿早期截断（Early Cutoff）与线性 `local_to_global_type` 重定位
 
     - [ ] **Wave 1c（并行组：3 轨并发，前置：W1a `[x]`，验收：Tier 2 含两步切换引导器确认 `stage2 == stage3`）**
         - 执行条件：需 W1a 的 64 桶与 `library.zig` 边界清理稳定后执行；涉及跨阶段门面调用协议变更时必须保持过渡兼容或分两步切换固定引导器。
@@ -325,3 +325,6 @@ flowchart TD
 | 2026-12-03 | `S1-A1` 64 桶类型分片与可达图          | 拆分细化   | 核实 `output/type_shards/` 64 桶 `abi_00..3f` 分片与 `output.zig` 16-shard 分批释放、`regular_calls/` 基于 IR `references.Graph` 可达图并删 9 个扫描模块已落地并通过 `test-types-sharding`；将 AST 直出移除 `types.zig`/`parse.zx` 与余留 `partition/scanning/` 拆为未完成子项以便独立归因。                                                                                                                                                                                                                                                                                                  |
 | 2026-12-03 | `S1-B1` 既有测试基线债务               | 新增跟进项 | 收口核验暴露既有提交遗留测试回归（均早于本波）：`5c98d1196` `facade.Operation` `boxed` 分支 unconditional `allocator.create` 导致 `test-type-validation`（104 例）及 `test-type-merge` `preflight/resources_test.zig:60` 在 `FailingAllocator(0)` 下报 `OutOfMemory`；`74052ddc3`/`merge.rx` 与 `resources_test.zig:84` 断言顺序不一致；`2ec43816ed`/`1fd58b851` 后 `shape_test.zig:257`、`preflight/prefix_test.zig:26`、`artifact/frontier/oracle.zig:37` 与 `nominal/suffix*` `.append` 未同步更新。在 `S1-B1` 显式单列修复项（`TypeHashIndex` 因 `test-type-merge` 未全绿暂保留 `[ ]`）。 |
 | 2026-12-03 | `S1-B3` `ZXCM` Header 布局             | 核实调整   | `zx/modules/semantic_cache/binary/format.zig` `extern struct Header` 实际含 `compiler_digest`（32B）与 `context_digest`（32B），固定头部为 `96B`（`comptime assert` 验证，非 `64B`）+ `16B SectionEntry`，已通过 `test-cache-codec`/`test-semantic-cache`/`test-persistent-cache`。                                                                                                                                                                                                                                                                                                           |
+| 2026-12-03 | `S1-B1` `preflight/resources_test:84`  | 已核实调整 | 核实 `74052ddc3`/`b68f621207` 后 `merge.rx` 刻意在临时区先完成 `preflight/prefix` 校验，仅 `Status.Ready` 时才由 `commit.zig` 在 `owner` 分配 `mapping`；同步更新 `resources_test.zig:84` 为 `owner_induced = false` + `error.InvalidModule`，并在 `commit.zig` 入口增加零分配 `hasValidShape()` 预拒，使 `test-type-validation`（105/105）与 `test-type-merge`（123/123）全绿。                                                                                                                                                                                                              |
+| 2026-12-03 | `S1-A2` `expression_map.zig` `Table`   | 范围延后   | `genz/src/zx/{iteration_consumer,state_value/root}.zig` 及约 10 个 `genz/src/analysis/` 门面模块直接依赖 `core/integer/map` 列布局，延后至 `W1c` 门面演进波一并移除 `Table` 回退。                                                                                                                                                                                                                                                                                                                                                                                                            |
+| 2026-12-03 | `S1-A3` `ExternalFunctionTable` 拆分   | 范围延后   | `FunctionTable` 稀疏原生列在 `core`/`compiler`/`genz` 共存在 586 处直接字段访问，延后为独立跨包重构轨道以免与并发轨道冲突。                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |

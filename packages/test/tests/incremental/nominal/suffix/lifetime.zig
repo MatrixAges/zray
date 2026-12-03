@@ -35,7 +35,9 @@ pub fn run(origin: f.Origins.Origin) !void {
             .external => .{ .external = .{ .module = label, .member = member } },
         };
 
-        try items.append(input.types, 0, borrowed);
+        const suffix = try h.suffixTable(setup.allocator(), input, 0, borrowed);
+
+        try items.copyValidated(input.types, suffix);
 
         @memset(label, '?');
         @memset(member, '?');

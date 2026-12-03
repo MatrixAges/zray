@@ -214,7 +214,10 @@ pub const Generated = struct {
             const size = std.math.cast(usize, batch.size) orelse return error.OutOfMemory;
 
             if (output.capacity == 0) {
-                try output.ensureTotalCapacityPrecise(allocator, size);
+                const batches = (range.len - offset + step - 1) / step;
+                const estimated = if (batches > 1) size *| batches else size;
+
+                try output.ensureTotalCapacityPrecise(allocator, estimated);
             } else {
                 try output.ensureUnusedCapacity(allocator, size);
             }

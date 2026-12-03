@@ -36,11 +36,13 @@
         <If on={$in.request.revision != $in.outcome.cursor.revision}>
             <Return
                 value={{
-                    running: true,
-                    action: Solve.Action.Step,
+                    running: false,
+                    action: Solve.Action.DrainWatchlist,
                     cursor: {
-                        phase: Solve.Phase.PropagateBindingsValidate,
+                        ...$in.outcome.cursor,
+                        phase: Solve.Phase.PropagateWatchlist,
                         revision: $in.request.revision,
+                        seeded: true,
                         next: 0
                     }
                 }}
@@ -89,11 +91,14 @@
         <If on={$in.request.revision != $in.outcome.cursor.revision}>
             <Return
                 value={{
-                    running: true,
-                    action: Solve.Action.Step,
+                    running: false,
+                    action: Solve.Action.DrainWatchlist,
                     cursor: {
-                        phase: Solve.Phase.PropagateBindingsValidate,
+                        ...$in.outcome.cursor,
+                        phase: Solve.Phase.PropagateWatchlist,
                         revision: $in.request.revision,
+                        seeded: true,
+                        selection: null,
                         next: 0
                     }
                 }}
@@ -142,11 +147,14 @@
         <If on={$in.request.revision != $in.outcome.cursor.revision}>
             <Return
                 value={{
-                    running: true,
-                    action: Solve.Action.Step,
+                    running: false,
+                    action: Solve.Action.DrainWatchlist,
                     cursor: {
-                        phase: Solve.Phase.PropagateBindingsValidate,
+                        ...$in.outcome.cursor,
+                        phase: Solve.Phase.PropagateWatchlist,
                         revision: $in.request.revision,
+                        seeded: true,
+                        construction: null,
                         next: 0
                     }
                 }}

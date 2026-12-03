@@ -47,7 +47,15 @@ export type Prepare = {
     left: u32,
     right: u32,
     depth: u64,
-    rooted: bool
+    rooted: bool,
+    seen_epoch: u32[],
+    visit_epoch: u32
+}
+
+export type Prepared = {
+    frame: Frame,
+    seen_epoch: u32[],
+    visit_epoch: u32
 }
 
 export type Forest = {
@@ -56,7 +64,9 @@ export type Forest = {
 }
 
 export type Request = Merge & {
-    forest: Forest
+    forest: Forest,
+    seen_epoch: u32[],
+    visit_epoch: u32
 }
 
 export type Cursor = Request & {
@@ -154,5 +164,6 @@ export type Outcome = {
     length: u64,
     capacity?: u64,
     additions: Addition[],
-    diagnostic?: Diagnostic
+    diagnostic?: Diagnostic,
+    visit_epoch: u32
 }

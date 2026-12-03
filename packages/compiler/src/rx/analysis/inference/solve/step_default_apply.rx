@@ -62,11 +62,15 @@
             <If on={$in.request.revision != $in.outcome.cursor.revision}>
                 <Return
                     value={{
-                        running: true,
-                        action: Solve.Action.Step,
+                        running: false,
+                        action: Solve.Action.DrainWatchlist,
                         cursor: {
-                            phase: Solve.Phase.PropagateBindingsValidate,
+                            ...$in.outcome.cursor,
+                            phase: Solve.Phase.PropagateWatchlist,
                             revision: $in.request.revision,
+                            seeded: true,
+                            classes: null,
+                            merge: null,
                             next: 0
                         }
                     }}
@@ -120,8 +124,11 @@
                     running: false,
                     action: Solve.Action.RequireSequenceList,
                     cursor: {
-                        phase: Solve.Phase.PropagateBindingsValidate,
+                        ...$in.outcome.cursor,
+                        phase: Solve.Phase.PropagateWatchlist,
                         revision: $in.request.revision,
+                        seeded: true,
+                        classes: null,
                         next: 0
                     },
                     site_value: $ctx.run.require_list
@@ -189,11 +196,15 @@
     <If on={$in.request.revision != $in.outcome.cursor.revision}>
         <Return
             value={{
-                running: true,
-                action: Solve.Action.Step,
+                running: false,
+                action: Solve.Action.DrainWatchlist,
                 cursor: {
-                    phase: Solve.Phase.PropagateBindingsValidate,
+                    ...$in.outcome.cursor,
+                    phase: Solve.Phase.PropagateWatchlist,
                     revision: $in.request.revision,
+                    seeded: true,
+                    classes: null,
+                    materialization: null,
                     next: 0
                 }
             }}
@@ -205,8 +216,10 @@
             running: true,
             action: Solve.Action.Step,
             cursor: {
+                ...$in.outcome.cursor,
                 phase: Solve.Phase.InferDefaultsIndexes,
                 revision: $in.outcome.cursor.revision,
+                materialization: null,
                 next: 0
             }
         }}

@@ -1,0 +1,21 @@
+import integers from "std:integer"
+
+import writeU64 from "./u64"
+
+export type Input = {
+    output: u8[],
+    value: u32?
+}
+
+export type Output = u8[]
+
+export default function (in: Input): Output {
+    if (in.value == null) {
+        return in.output.push(0)[0]
+    }
+
+    return writeU64({
+        output: in.output.push(1)[0],
+        value: integers.widen(in.value)
+    })
+}

@@ -1,7 +1,7 @@
 const std = @import("std");
 const f = @import("fixture.zig");
 
-test "complete prefix preserves identity across all nine type tags" {
+test "complete prefix preserves identity across all ten type tags" {
     var owner = std.heap.ArenaAllocator.init(std.testing.allocator);
 
     defer owner.deinit();
@@ -19,6 +19,7 @@ test "complete prefix preserves identity across all nine type tags" {
     try std.testing.expect(types.first[@backingInt(ids.record)] > 0);
     try std.testing.expect(types.first[@backingInt(ids.errors)] > 0);
     try std.testing.expect(types.first[@backingInt(ids.mode)] > 0);
+    try std.testing.expect(types.first[@backingInt(ids.event)] > 0);
 
     var tags: [@typeInfo(f.ir.TypeValue).@"union".field_names.len]bool = @splat(false);
 

@@ -2,11 +2,11 @@ import contains from "./contains"
 import hasChildren from "./has_children"
 import { Reach } from "./model"
 
-import type { Query } from "./model"
+import type { EpochQuery, Result } from "./model"
 
-export type Input = Query
+export type Input = EpochQuery
 
-export type Output = Reach
+export type Output = Result
 
 export default function (in: Input): Output {
     const source_has_children = hasChildren({
@@ -20,12 +20,16 @@ export default function (in: Input): Output {
     })
 
     if (!source_has_children && !target_has_children) {
-        return Reach.Absent
+        return {
+            reach: Reach.Absent,
+            seen_epoch: in.seen_epoch,
+            visit_epoch: in.visit_epoch
+        }
     }
 
     const forward = contains(in)
 
-    if (forward != Reach.Absent) {
+    if (forward.reach != Reach.Absent) {
         return forward
     }
 
@@ -34,6 +38,8 @@ export default function (in: Input): Output {
         parents: in.parents,
         source: in.target,
         target: in.source,
-        depth: in.depth
+        depth: in.depth,
+        seen_epoch: forward.seen_epoch,
+        visit_epoch: forward.visit_epoch
     })
 }

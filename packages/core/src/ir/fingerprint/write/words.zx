@@ -1,0 +1,38 @@
+import integers from "std:integer"
+
+import writeU64 from "./u64"
+
+export type Input = {
+    output: u8[],
+    values: u32[],
+    first: u64,
+    count: u64
+}
+
+export type Output = u8[]
+
+export default function (in: Input): Output {
+    const { values, first, count } = in
+
+    const end = first + count
+
+    const initial = writeU64({
+        output: in.output,
+        value: count
+    })
+
+    return loop({
+        index: first,
+        output: initial
+    }, {
+        while: state => state.index < end,
+        next: state => {
+            state.output = writeU64({
+                output: state.output,
+                value: integers.widen(values[state.index])
+            })
+            state.index += 1
+        },
+        return: state => state.output
+    })
+}

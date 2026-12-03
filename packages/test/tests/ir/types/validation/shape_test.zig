@@ -249,12 +249,22 @@ test "native unexpected second column is rejected" {
     try f.check(false, false);
 }
 
-test "native reference unexpected first column is rejected" {
+test "native reference allows mutable first column flag" {
     var f = try F.init();
 
     defer f.deinit();
 
     f.storage.first.items[f.ids.native] = 1;
+
+    try f.check(true, true);
+}
+
+test "native reference unexpected first column is rejected" {
+    var f = try F.init();
+
+    defer f.deinit();
+
+    f.storage.first.items[f.ids.native] = 2;
 
     try f.check(false, false);
 }
@@ -279,12 +289,12 @@ test "scalar unexpected second column is rejected" {
     try f.check(false, false);
 }
 
-test "unknown kind 9 rejects before row interpretation" {
+test "unknown kind 10 rejects before row interpretation" {
     var f = try F.init();
 
     defer f.deinit();
 
-    f.storage.kinds.items[f.ids.tuple] = 9;
+    f.storage.kinds.items[f.ids.tuple] = 10;
 
     try f.check(false, false);
 }

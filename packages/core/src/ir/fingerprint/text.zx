@@ -1,17 +1,12 @@
-import bytes from "std:bytes"
+import writeText from "./write/text"
 
 export type Input = string
 
 export type Output = u8[]
 
 export default function (in: Input): Output {
-    const value = bytes.fromText(in)
-
-    return bytes.join(
-        bytes.fromText(""),
-        [
-            bytes.encodeU64Le(value.length),
-            value
-        ]
-    )
+    return writeText({
+        output: [],
+        value: in
+    })
 }

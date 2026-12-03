@@ -32,11 +32,11 @@ pub fn field(self: Self, target: node.ExpressionId, name: []const u8) std.mem.Al
 }
 
 pub fn call(self: Self, callee: node.ExpressionId, arguments: []const node.ExpressionId) std.mem.Allocator.Error!node.ExpressionId {
-    return self.expression(.{ .call = .{ .callee = callee, .arguments = try self.allocator.dupe(node.ExpressionId, arguments) } });
+    return self.expression(.{ .call = .{ .callee = callee, .arguments = try self.nodes.expressionSpan(self.allocator, arguments) } });
 }
 
 pub fn builtin(self: Self, name: @FieldType(@FieldType(node.Expression, "builtin"), "name"), arguments: []const node.ExpressionId) std.mem.Allocator.Error!node.ExpressionId {
-    return self.expression(.{ .builtin = .{ .name = name, .arguments = try self.allocator.dupe(node.ExpressionId, arguments) } });
+    return self.expression(.{ .builtin = .{ .name = name, .arguments = try self.nodes.expressionSpan(self.allocator, arguments) } });
 }
 
 pub fn path(self: Self, names: []const []const u8) std.mem.Allocator.Error!node.ExpressionId {
@@ -76,7 +76,7 @@ pub fn object(self: Self, fields: []const node.Field) std.mem.Allocator.Error!no
 }
 
 pub fn tuple(self: Self, values: []const node.ExpressionId) std.mem.Allocator.Error!node.ExpressionId {
-    return self.expression(.{ .tuple = try self.allocator.dupe(node.ExpressionId, values) });
+    return self.expression(.{ .tuple = try self.nodes.expressionSpan(self.allocator, values) });
 }
 
 pub fn branch(self: Self, condition: node.ExpressionId, yes: []const node.Statement, no: []const node.Statement) std.mem.Allocator.Error!node.Statement {

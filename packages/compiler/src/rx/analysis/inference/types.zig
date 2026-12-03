@@ -4,6 +4,8 @@ const Types = @import("frontend").types;
 const Nodes = @import("nodes.zig");
 const Self = @This();
 pub const Id = enum(u32) { _ };
+pub const Watchlist = @import("watchlist.zig");
+const OccursState = @import("occurs_state.zig");
 pub const Mask = std.enums.EnumSet(zx.ir.Scalar);
 pub const Field = Fields.Member;
 pub const Shape = union(enum) { unknown, sequence, known: zx.ir.TypeId, object: Fields.View, list: Id, optional: Id, tuple: []const Id };
@@ -19,8 +21,11 @@ nodes: Nodes.Storage = .empty,
 field_buffers: Fields.Buffers = .empty,
 pending: Constraints,
 revision: u64 = 0,
+void_revision: u64 = 0,
 object_revision: u64 = 0,
 object_topology: u64 = 0,
+occurs: OccursState = .{},
+watchlist: ?Watchlist = null,
 const Assignment = struct { value: Id, expected: Id, span: zx.Span, key: u64 = 0 };
 
 const AssignmentIndex = []u32;
@@ -46,6 +51,7 @@ const Constraints = struct {
 };
 
 pub fn releasePending(self: *Self) void {
+    self.occurs.deinit(self.scratch);
     self.pending.known_storage.deinit(self.scratch);
 }
 
@@ -540,10 +546,14 @@ const Unification = struct {
 
         work.bind();
 
+        try graph.occurs.ensure(graph.scratch, graph.nodes.len);
+
         var input: Input = .{
             .depth = 0,
             .view = &work.view,
             .forest = &work.forest,
+            .seen_epoch = graph.occurs.epoch.items,
+            .visit_epoch = graph.occurs.visit,
             .left = @backingInt(left),
             .right = @backingInt(right),
             .cursor = null,
@@ -560,7 +570,10 @@ const Unification = struct {
         while (true) {
             const out = rule.executeIn(scratch.allocator(), &input) catch |err| return @import("frontend").project.executionError(err);
 
+            graph.occurs.record(out.visit_epoch);
+
             cursor = out.cursor;
+            input.visit_epoch = graph.occurs.visit;
             input.left = null;
             input.right = null;
             input.push = null;
@@ -620,6 +633,9 @@ const Unification = struct {
 
                     work.bind();
 
+                    try graph.occurs.ensure(graph.scratch, graph.nodes.len);
+
+                    input.seen_epoch = graph.occurs.epoch.items;
                     child_buf = .{ .scan = scan, .right = id };
                     input.child = &child_buf;
                 },
@@ -639,9 +655,24 @@ const Unification = struct {
     }
     fn publishNode(graph: *Self, span: zx.Span, effect: anytype, members: []const u32) zx.Error!void {
         const rows = graph.nodes.slice();
-        const parent = effect.parent;
-        const child = effect.child;
+        var parent = effect.parent;
+        var child = effect.child;
+
+        if (parent != child) {
+            const ranks = rows.items(.rank);
+
+            if (ranks[parent] < ranks[child]) {
+                const swap = parent;
+                parent = child;
+                child = swap;
+            }
+
+            if (ranks[parent] == ranks[child]) ranks[parent] += 1;
+        }
+
         const kinds = rows.items(.kind);
+        const prev_parent = kinds[parent];
+        const prev_child = if (parent != child) kinds[child] else prev_parent;
         const kind: Nodes.Kind = @fromBackingInt(@intCast(@backingInt(effect.kind)));
         const keys = rows.items(.readiness_key);
         const producers = rows.items(.readiness_producer);
@@ -676,6 +707,8 @@ const Unification = struct {
         rows.items(.fallback)[parent] = effect.fallback;
 
         if (effect.allowed) |mask| rows.items(.allowed)[parent] = mask;
+        if (kind == .Known and effect.argument == @backingInt(Types.scalarId(.void))) graph.void_revision += 1;
+        if (graph.watchlist) |*wl| wl.onMerge(rows, parent, child, prev_parent, prev_child, kind);
 
         graph.revision += 1;
 
@@ -897,6 +930,8 @@ pub const FieldAccess = struct {
             .value = @fromBackingInt(value),
             .span = frame.span,
         });
+
+        if (frame.graph.watchlist != null) try @import("../project/constraints/watchlist_run.zig").appendLength(frame.graph, pending.lengths.len - 1, @backingInt(frame.target));
     }
 
     pub const length_name = "length";
@@ -1018,6 +1053,9 @@ pub const Resolution = struct {
 
         frame.rows.items(.argument)[node] = type_id;
         frame.rows.items(.kind)[node] = .Known;
+
+        if (type_id == @backingInt(Types.scalarId(.void))) graph.void_revision += 1;
+        if (graph.watchlist) |*wl| wl.wake(frame.rows, node);
 
         graph.object_revision += @intFromBool(frame.rows.items(.readiness_key)[node] != null);
     }

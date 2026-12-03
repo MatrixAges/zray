@@ -37,6 +37,7 @@ pub const Ids = struct {
     mode: ir.TypeId,
     node: ir.TypeId,
     task: ir.TypeId,
+    event: ir.TypeId,
 };
 
 pub fn add(table: *Table, value: ir.TypeValue) !ir.TypeId {
@@ -52,6 +53,7 @@ pub fn add(table: *Table, value: ir.TypeValue) !ir.TypeId {
 }
 
 pub fn fill(table: *Table, variation: Variation) !Ids {
+    const void_id: ir.TypeId = @fromBackingInt(@backingInt(ir.Scalar.void));
     const number: ir.TypeId = @fromBackingInt(@backingInt(ir.Scalar.u64));
     const boolean: ir.TypeId = @fromBackingInt(@backingInt(ir.Scalar.bool));
     _ = try add(table, .{ .tuple = &.{boolean} });
@@ -75,8 +77,9 @@ pub fn fill(table: *Table, variation: Variation) !Ids {
 
     const node = try add(table, .{ .native_reference = if (variation == .native_label) "OtherNode" else "Node" });
     const task = try add(table, .{ .task = .{ .result = if (variation == .task_result) pair else record, .errors = if (variation == .task_errors or variation == .error_kind) other_errors else errors } });
+    const event = try add(table, .{ .tagged_union = .{ .name = "Event", .variants = .{ .names = &.{ "Empty", "Pair" }, .types = &.{ @backingInt(void_id), @backingInt(pair) }, .len = 2 } } });
 
-    return .{ .pair = pair, .saved = saved, .record = record, .list = list, .errors = errors, .other_errors = other_errors, .mode = mode, .node = node, .task = task };
+    return .{ .pair = pair, .saved = saved, .record = record, .list = list, .errors = errors, .other_errors = other_errors, .mode = mode, .node = node, .task = task, .event = event };
 }
 
 pub fn valid(memory: std.mem.Allocator, table: ir.TypeTable) !void {

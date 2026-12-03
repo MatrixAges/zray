@@ -119,6 +119,7 @@ pub fn publishColumns(self: *Self, row: anytype, index: ?usize) void {
 }
 
 pub fn reserve(self: *Self, allocator: std.mem.Allocator, additional: usize) std.mem.Allocator.Error!void {
+    if (additional == 0) return;
     if (additional > std.math.maxInt(u32) - self.count()) return error.OutOfMemory;
 
     inline for (@typeInfo(Self).@"struct".field_names) |name| try @field(self, name).ensureUnusedCapacity(allocator, additional);

@@ -79,7 +79,16 @@ pub fn generationCache(self: *Self, io: std.Io, path: []const u8) !*compiler.zig
     const plan = Cache.residentPlan(previous, path, self.request != null);
 
     switch (plan.action) {
-        .Reuse => return &self.generation.?,
+        .Reuse => {
+            if (self.request != null) {
+                self.generation.?.keeps_memo = true;
+                self.generation.?.record_memo_trace = plan.record_trace;
+
+                if (self.generation.?.memo) |*memo| memo.record_trace = plan.record_trace;
+            }
+
+            return &self.generation.?;
+        },
         .Open => {},
         .Replace => {
             self.generation.?.deinit();
@@ -94,7 +103,8 @@ pub fn generationCache(self: *Self, io: std.Io, path: []const u8) !*compiler.zig
     errdefer cache.deinit();
 
     if (self.request != null) {
-        if (try cache.keepMemo()) |memo| memo.record_trace = plan.record_trace;
+        cache.keeps_memo = true;
+        cache.record_memo_trace = plan.record_trace;
     }
 
     self.generation = cache;

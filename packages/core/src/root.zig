@@ -15,6 +15,8 @@ pub const bytes = struct {
     const fast = @import("bytes_backend");
     pub const equal = fast.equal;
     pub const hash = fast.hash;
+    pub const StringId = @import("bytes/intern.zig").StringId;
+    pub const StringInterner = @import("bytes/intern.zig").StringInterner;
 
     /// Keys maps by byte strings hashed and compared through `hash` and `equal`.
     pub const Context = struct {

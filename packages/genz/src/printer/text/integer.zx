@@ -10,29 +10,38 @@ export type Input = {
 export type Output = u8[]
 
 export default function (in: Input): Output {
-    const limit = in.value / decimal_radix
-    const one: u64 = 1
+    if (in.value < decimal_radix) {
+        return in.output.push(decimal_digits[in.value])[0]
+    }
 
-    const divisor = loop({
-        power: one
+    const start = in.output.length
+
+    const written = loop({
+        output: in.output,
+        value: in.value
     }, {
-        while: current => current.power <= limit,
-        next: current => {
-            current.power *= decimal_radix
+        while: state => state.value != 0,
+        next: state => {
+            state.output =
+                state.output.push(decimal_digits[state.value % decimal_radix])[0]
+            state.value /= decimal_radix
         },
-        return: current => current.power
+        return: state => state.output
     })
 
     return loop({
-        output: in.output,
-        divisor
+        output: written,
+        left: start,
+        right: written.length - 1
     }, {
-        while: current => current.divisor != 0,
-        next: current => {
-            const digit = in.value / current.divisor % decimal_radix
+        while: state => state.left < state.right,
+        next: state => {
+            const saved = state.output[state.left]
 
-            current.output = current.output.push(decimal_digits[digit])[0]
-            current.divisor = current.divisor / decimal_radix
+            state.output[state.left] = state.output[state.right]
+            state.output[state.right] = saved
+            state.left += 1
+            state.right -= 1
         },
         return: state => state.output
     })

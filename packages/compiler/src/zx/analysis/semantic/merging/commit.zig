@@ -5,7 +5,7 @@ const Origins = @import("nominal_data");
 const View = @import("publication/view.zig");
 const Options = View.Options;
 const ConstructionIndex = @import("../../types/hash_index.zig");
-const Merge = zx.facade.Operation(@import("generated_frontend_modules_facade"), "TypeMerge", "type_merge");
+const Merge = zx.facade.OperationWith(@import("generated_frontend_modules_facade"), "TypeMerge", "type_merge", .{ .value_out = true });
 const MergeInput = std.meta.Child(Merge.Input);
 pub const Preparation = std.meta.Child(@FieldType(MergeInput, "preparation"));
 pub const Error = std.mem.Allocator.Error || error{InvalidModule};
@@ -116,6 +116,8 @@ pub fn snapshotPlan(allocator: std.mem.Allocator, plan: anytype) std.mem.Allocat
 }
 
 pub fn merge(request: Request) MergeError![]const ir.TypeId {
+    if (!request.origins.hasValidShape()) return error.InvalidModule;
+
     var arena = std.heap.ArenaAllocator.init(request.temporary);
 
     defer arena.deinit();

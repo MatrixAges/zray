@@ -1,7 +1,7 @@
 <Module>
     <Type from="model" as="Walk" />
 
-    <Args in={Walk.Prepare} out={Walk.Frame} />
+    <Args in={Walk.Prepare} out={Walk.Prepared} />
 
     <Call fn="plan" in={$in} />
 
@@ -9,9 +9,15 @@
         fn="snapshot"
         in={[
             $in.view,
-            $ctx.plan
+            $ctx.plan.admission
         ]}
     />
 
-    <Return value={$ctx.snapshot} />
+    <Return
+        value={{
+            frame: $ctx.snapshot,
+            seen_epoch: $ctx.plan.seen_epoch,
+            visit_epoch: $ctx.plan.visit_epoch
+        }}
+    />
 </Module>

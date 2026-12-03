@@ -9,6 +9,9 @@ const std = @import("std");
 const zx = @import("zx");
 const State = @import("state.zig");
 const history = @import("../history.zig");
+const Cutoff = @import("cutoff.zig");
+const CutoffPair = @import("cutoff_pair.zig");
+const Relocate = @import("relocate.zig");
 const project = @import("frontend").project;
 const Self = @This();
 pub const Prefix = HistoryReplay.Borrowed;
@@ -22,6 +25,11 @@ prefix: ?*const Prefix = null,
 redone: []bool = &.{},
 digests: history.SourceDigests = .{},
 boundaries: []history.Checkpoint = &.{},
+cutoff_enabled: bool = false,
+interface_digests: [][32]u8 = &.{},
+interface_changed: []bool = &.{},
+local_to_global_type: []u32 = &.{},
+local_to_global_func: []u32 = &.{},
 pub fn begin(state: *State, cache: *const project.ParseCache, record: ?*history.History, derived: history.Frame, sources: []const project.Source, prefix: *Prefix) std.mem.Allocator.Error!Self {
     const owner = record orelse return .{ .record = null, .derived = derived };
     const count = state.graph.modules.len;
@@ -34,9 +42,12 @@ pub fn begin(state: *State, cache: *const project.ParseCache, record: ?*history.
         .redone = try state.allocator.alloc(bool, count),
         .digests = try history.DigestPublication.collect(state.allocator, cache, &state.graph, sources, owner.rx_digests, if (owner.bodies_only) previous else null),
         .boundaries = try state.allocator.alloc(history.Checkpoint, state.graph.order.len + 1),
+        .interface_digests = try state.allocator.alloc([32]u8, count),
+        .interface_changed = try state.allocator.alloc(bool, count),
     };
 
     @memset(self.redone, false);
+    @memset(self.interface_changed, true);
 
     self.aligned = try self.boundaries[0].start(state, previous, &owner.shape);
 
@@ -44,6 +55,21 @@ pub fn begin(state: *State, cache: *const project.ParseCache, record: ?*history.
         prefix.init(state, &derived, previous.?, self.digests, self.redone);
 
         self.prefix = prefix;
+
+        if (previous.?.interface_digests.len == count) {
+            self.cutoff_enabled = true;
+            self.local_to_global_type = try state.allocator.alloc(u32, previous.?.types.count());
+
+            @memset(self.local_to_global_type, Relocate.no_map);
+
+            for (0..@min(self.boundaries[0].words[0], self.local_to_global_type.len)) |t| self.local_to_global_type[t] = @intCast(t);
+
+            self.local_to_global_func = try state.allocator.alloc(u32, previous.?.functions.count());
+
+            @memset(self.local_to_global_func, Relocate.no_map);
+
+            for (0..@min(self.boundaries[0].words[history.Checkpoint.function_slot], self.local_to_global_func.len)) |f| self.local_to_global_func[f] = @intCast(f);
+        }
     }
 
     return self;
@@ -53,9 +79,19 @@ pub fn begin(state: *State, cache: *const project.ParseCache, record: ?*history.
 pub fn reuse(self: *Self, state: *State, first: usize, limit: usize) std.mem.Allocator.Error!usize {
     const previous = self.previous orelse return first;
 
-    if (!self.aligned or first >= limit) return first;
+    if (first >= limit) return first;
 
-    return self.prefix.?.replay(state, previous, self.boundaries, first, limit, &self.record.?.reused);
+    if (self.aligned) {
+        const end = try self.prefix.?.replay(state, previous, self.boundaries, first, limit, &self.record.?.reused);
+
+        Cutoff.recordReplay(self, state, previous, first, end);
+
+        return end;
+    }
+
+    if (self.cutoff_enabled) return Relocate.run(self, state, first, limit);
+
+    return first;
 }
 
 /// Records the new module and whether its tables still align with the earlier analysis.
@@ -105,6 +141,8 @@ pub fn analyzed(self: *Self, state: *State, index: usize, position: usize) std.m
     owner.analyzed = @intCast(result.recorded.analyzed);
     self.redone[index] = result.recorded.redone;
     self.aligned = result.recorded.aligned;
+
+    CutoffPair.onAnalyzed(self, state, index);
 }
 
 /// Leaves this analysis for the next one.
@@ -120,6 +158,7 @@ pub fn finish(self: *const Self, state: *const State, selected: []const @import(
         .digests = self.digests,
         .boundaries = self.boundaries,
         .finished = state.finished,
+        .interface_digests = self.interface_digests,
         .types = state.types.items.view(),
         .origins = state.types.origins.items.view(),
         .functions = state.functions.view(),

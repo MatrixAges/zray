@@ -1,0 +1,225 @@
+<Module>
+    <Type from="model" as="Solve" />
+
+    <Args in={Solve.LoopState} out={Solve.StepOutcome} />
+
+    <If on={$in.outcome.cursor.next < $in.request.ready_items.length}>
+        <If
+            on={$in.request.ready_items[$in.outcome.cursor.next].lane ==
+                Solve.WatchLane.NonNull}
+        >
+            <Call
+                module="../non_null/replay"
+                in={{
+                    view: $in.request.non_null,
+                    infer_source: false,
+                    next: $in.request.ready_items[$in.outcome.cursor.next].row,
+                    single: true
+                }}
+            />
+
+            <If on={!$ctx.replay.done}>
+                <Return
+                    value={{
+                        running: false,
+                        action: Solve.Action.NonNull,
+                        cursor: {
+                            ...$in.outcome.cursor,
+                            next: $in.outcome.cursor.next + 1
+                        },
+                        non_null: $ctx.replay.pick([
+                            "infer",
+                            "register",
+                            "row",
+                            "left",
+                            "right"
+                        ])
+                    }}
+                />
+            </If>
+
+            <Return
+                value={{
+                    running: true,
+                    action: Solve.Action.Step,
+                    cursor: {
+                        ...$in.outcome.cursor,
+                        next: $in.outcome.cursor.next + 1
+                    }
+                }}
+            />
+        </If>
+
+        <If
+            on={$in.request.ready_items[$in.outcome.cursor.next].lane ==
+                Solve.WatchLane.Sequence}
+        >
+            <Call
+                module="../sequences/advance"
+                in={{
+                    request: $in.request.sequences,
+                    row: $in.request.ready_items[$in.outcome.cursor.next].row,
+                    single: true
+                }}
+            />
+
+            <If on={$ctx.advance.diagnostic != null || !$ctx.advance.done}>
+                <Return
+                    value={{
+                        running: false,
+                        action: Solve.Action.ExpectSequence,
+                        cursor: {
+                            ...$in.outcome.cursor,
+                            next: $in.outcome.cursor.next + 1
+                        },
+                        sequence: $ctx.advance
+                    }}
+                />
+            </If>
+
+            <Return
+                value={{
+                    running: true,
+                    action: Solve.Action.Step,
+                    cursor: {
+                        ...$in.outcome.cursor,
+                        next: $in.outcome.cursor.next + 1
+                    }
+                }}
+            />
+        </If>
+
+        <If
+            on={$in.request.ready_items[$in.outcome.cursor.next].lane ==
+                Solve.WatchLane.Length}
+        >
+            <Call
+                module="../projections/advance"
+                in={{
+                    request: $in.request.lengths,
+                    row: $in.request.ready_items[$in.outcome.cursor.next].row,
+                    single: true
+                }}
+            />
+
+            <If on={!$ctx.advance.done}>
+                <Return
+                    value={{
+                        running: false,
+                        action: Solve.Action.ApplyLength,
+                        cursor: {
+                            ...$in.outcome.cursor,
+                            next: $in.outcome.cursor.next + 1
+                        },
+                        length: $ctx.advance.application
+                    }}
+                />
+            </If>
+
+            <Return
+                value={{
+                    running: true,
+                    action: Solve.Action.Step,
+                    cursor: {
+                        ...$in.outcome.cursor,
+                        next: $in.outcome.cursor.next + 1
+                    }
+                }}
+            />
+        </If>
+
+        <Call
+            module="../index/advance"
+            in={{
+                request: $in.request.indexes,
+                row: $in.request.ready_items[$in.outcome.cursor.next].row,
+                single: true
+            }}
+        />
+
+        <If on={!$ctx.advance.done}>
+            <Return
+                value={{
+                    running: false,
+                    action: Solve.Action.Index,
+                    cursor: {
+                        ...$in.outcome.cursor,
+                        next: $in.outcome.cursor.next + 1
+                    },
+                    index: $ctx.advance
+                }}
+            />
+        </If>
+
+        <Return
+            value={{
+                running: true,
+                action: Solve.Action.Step,
+                cursor: {
+                    ...$in.outcome.cursor,
+                    next: $in.outcome.cursor.next + 1
+                }
+            }}
+        />
+    </If>
+
+    <If on={$in.request.ready_items.length != 0}>
+        <Return
+            value={{
+                running: false,
+                action: Solve.Action.DrainWatchlist,
+                cursor: {
+                    ...$in.outcome.cursor,
+                    next: 0
+                }
+            }}
+        />
+    </If>
+
+    <If on={$in.request.void_revision != $in.outcome.cursor.void_revision}>
+        <Return
+            value={{
+                running: true,
+                action: Solve.Action.Step,
+                cursor: {
+                    ...$in.outcome.cursor,
+                    phase: Solve.Phase.PropagateBindingsValidate,
+                    void_revision: $in.request.void_revision,
+                    next: 0
+                }
+            }}
+        />
+    </If>
+
+    <If
+        on={$in.request.has_objects &&
+            $in.request.revision != $in.outcome.cursor.object_check_revision}
+    >
+        <Return
+            value={{
+                running: true,
+                action: Solve.Action.Step,
+                cursor: {
+                    ...$in.outcome.cursor,
+                    phase: Solve.Phase.PropagateConstruction,
+                    object_check_revision: $in.request.revision,
+                    construction: null,
+                    next: 0
+                }
+            }}
+        />
+    </If>
+
+    <Return
+        value={{
+            running: true,
+            action: Solve.Action.Step,
+            cursor: {
+                ...$in.outcome.cursor,
+                phase: Solve.Phase.InferDefaultsCreate,
+                revision: $in.request.revision,
+                next: 0
+            }
+        }}
+    />
+</Module>

@@ -3,10 +3,14 @@ const zx = @import("zx");
 const Graph = @import("types.zig");
 const generated = zx.facade.Operation(@import("generated_rx_analysis_facade"), "RxObjectView", "rx_object_view");
 pub const Kind = @FieldType(std.meta.Child(generated.Input), "kind");
+pub const no_watch: u32 = std.math.maxInt(u32);
 
 const Row = struct {
     parent: u32,
     kind: Kind,
+    rank: u8 = 0,
+    watch_head: u32 = no_watch,
+    watch_tail: u32 = no_watch,
     argument: u32,
     members: []const u32,
     field_storage: ?*const @import("object_closure/replay.zig").Storage = null,
@@ -46,6 +50,9 @@ pub fn reserve(graph: *Graph, count: usize) std.mem.Allocator.Error!Reservation 
     @memset(rows.items(.field_storage)[first..], null);
     @memset(rows.items(.readiness_key)[first..], null);
     @memset(rows.items(.readiness_producer)[first..], false);
+    @memset(rows.items(.rank)[first..], 0);
+    @memset(rows.items(.watch_head)[first..], no_watch);
+    @memset(rows.items(.watch_tail)[first..], no_watch);
 
     return .{ .rows = rows, .first = first };
 }
@@ -128,14 +135,21 @@ pub fn setShape(graph: *Graph, index: usize, value: Graph.Shape) void {
     const rows = graph.nodes.slice();
     const row = encode(value);
     const kinds = rows.items(.kind);
+    const prev_kind = kinds[index];
 
-    if (rows.items(.readiness_key)[index] != null and (kinds[index] == .Known) != (row.kind == .Known)) graph.object_revision += 1;
+    if (rows.items(.readiness_key)[index] != null and (prev_kind == .Known) != (row.kind == .Known)) graph.object_revision += 1;
 
     kinds[index] = row.kind;
 
     rows.items(.argument)[index] = row.argument;
     rows.items(.members)[index] = row.members;
     rows.items(.field_storage)[index] = if (row.kind == .Object) graph.mutableFields(row.members).storage() else null;
+
+    if (row.kind == .Known and row.argument == @backingInt(@import("frontend").types.scalarId(.void))) graph.void_revision += 1;
+
+    if (graph.watchlist) |*wl| {
+        if (prev_kind != row.kind and (prev_kind == .Unknown or prev_kind == .Sequence)) wl.wake(rows, @intCast(index));
+    }
 }
 
 pub const Container = enum { list, optional };
@@ -181,6 +195,9 @@ pub fn appendContainers(graph: *Graph, payload: ?Graph.Id, kind: Container, coun
     @memset(columns.items(.span)[first..], span);
     @memset(columns.items(.allowed)[first..], null);
     @memset(columns.items(.fallback)[first..], null);
+    @memset(columns.items(.rank)[first..], 0);
+    @memset(columns.items(.watch_head)[first..], no_watch);
+    @memset(columns.items(.watch_tail)[first..], no_watch);
 
     graph.nodes.len = reservation.rows.len;
 

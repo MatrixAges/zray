@@ -3,45 +3,74 @@ import { max_nesting_depth } from "core/const"
 
 import representative from "../../forest/borrowed_root"
 import { Kind } from "../model"
-import { small_visit_limit } from "./const"
+import { mark_mask, mark_stride, max_epoch, small_visit_limit } from "./const"
 import hasChildren from "./has_children"
-import memoSlot from "./memo_slot"
 import { Reach } from "./model"
 import probe from "./probe"
 
-import type { Memo } from "./memo_slot"
-import type { Query } from "./model"
+import type { EpochQuery, Result } from "./model"
 
-export type Input = Query
+export type Input = EpochQuery
 
-export type Output = Reach
+export type Output = Result
 
 export type Frame = {
     index: u64,
-    slot: u64,
     next: u64,
     height: u64
 }
 
 export default function contains(in: Input): Output {
     const result = probe({
-        ...in,
+        ...in.omit([
+            "seen_epoch",
+            "visit_epoch"
+        ]),
         remaining: small_visit_limit
     })
 
     const reach = result.reach
 
     if (reach != null) {
-        return reach
+        return {
+            reach,
+            seen_epoch: in.seen_epoch,
+            visit_epoch: in.visit_epoch
+        }
     }
 
     const visiting = max_nesting_depth + 1
     const stack: Frame[] = []
+    const wrap = in.visit_epoch == 0 || integers.widen(in.visit_epoch) >= max_epoch
+    const epoch: u64 = wrap ? 1 : integers.widen(in.visit_epoch) + 1
+    const total = in.graph.kinds.length
 
-    const memo: Memo = {
-        keys: [],
-        buckets: [],
-        marks: []
+    const cleared = match {
+        wrap => loop({
+            items: in.seen_epoch,
+            i: 0
+        }, {
+            while: state => state.i < state.items.length,
+            next: state => {
+                state.items[state.i] = 0
+                state.i += 1
+            },
+            return: state => state.items
+        }),
+        _ => in.seen_epoch
+    }
+
+    const prepared = match {
+        cleared.length < total => loop({
+            items: cleared
+        }, {
+            while: state => state.items.length < total,
+            next: state => {
+                state.items = state.items.push(0)[0]
+            },
+            return: state => state.items
+        }),
+        _ => cleared
     }
 
     const pending: u32? = in.source
@@ -49,7 +78,7 @@ export default function contains(in: Input): Output {
 
     return loop({
         stack,
-        memo,
+        seen_epoch: prepared,
         pending,
         completed,
         used: 0,
@@ -84,25 +113,22 @@ export default function contains(in: Input): Output {
                         state.completed = 0
                     } else {
                         const index = integers.widen(root)
-                        const entry = memoSlot({
-                            memo: state.memo,
-                            root
-                        })
-                        const slot = entry.slot
-                        const mark = entry.memo.marks[slot]
+                        const raw = integers.widen(state.seen_epoch[index])
+                        const entry_epoch = raw / mark_stride
+                        const mark =
+                            entry_epoch == epoch ? integers.andBits(raw, mark_mask) : 0
 
-                        state.memo = entry.memo
-
-                        // A cached absent subtree can still exceed the limit on a deeper path.
+                        // Cached absent subtrees can exceed the limit on deeper paths.
                         if (mark == visiting || depth + mark > max_nesting_depth) {
                             state.reach = Reach.Depth
                         } else if (mark != 0) {
                             state.completed = mark - 1
                         } else {
-                            state.memo.marks[slot] = visiting
+                            state.seen_epoch[index] = integers.narrow(
+                                epoch * mark_stride + visiting
+                            )
                             const frame: Frame = {
                                 index,
-                                slot,
                                 next: 0,
                                 height: 0
                             }
@@ -133,7 +159,9 @@ export default function contains(in: Input): Output {
                     }
                     state.stack[top].next += 1
                 } else {
-                    state.memo.marks[frame.slot] = frame.height + 1
+                    state.seen_epoch[frame.index] = integers.narrow(
+                        epoch * mark_stride + frame.height + 1
+                    )
                     state.used -= 1
                     state.completed = frame.height
                 }
@@ -150,6 +178,10 @@ export default function contains(in: Input): Output {
                 }
             }
         },
-        return: state => state.reach
+        return: state => ({
+            reach: state.reach,
+            seen_epoch: state.seen_epoch,
+            visit_epoch: integers.narrow(epoch)
+        })
     })
 }

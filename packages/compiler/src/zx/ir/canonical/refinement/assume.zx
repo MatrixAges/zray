@@ -1,3 +1,4 @@
+import bytes from "std:bytes"
 import integers from "std:integer"
 import { max_u64 } from "core/const"
 import decodeBinaryOperator from "core/expression_table/decode/binary_operator"
@@ -67,13 +68,18 @@ export default function (in: Input): Output {
                         const slot = symbol * 2 + (truth ? 1 : 0)
 
                         if (current.state.visits.length <= slot) {
-                            current.state.visits = current.state.visits.push(0)[0]
-                            current.state.conditions =
-                                current.state.conditions.push(condition)[0]
-                            current.state.truths = current.state.truths.push(truth)[0]
-                        } else if (
-                            current.state.visits[slot] != current.state.epoch
-                        ) {
+                            const missing = slot + 1 - current.state.visits.length
+                            const zero: u64 = 0
+                            const zeros: u64[] =
+                                bytes.repeat(missing, 0).map(byte => zero)[0]
+
+                            current.state.visits = match {
+                                current.state.visits.length == 0 => zeros,
+                                _ => current.state.visits.concat(zeros)[0]
+                            }
+                        }
+
+                        if (current.state.visits[slot] != current.state.epoch) {
                             current.state.visits[slot] = current.state.epoch
                             current.state.conditions =
                                 current.state.conditions.push(

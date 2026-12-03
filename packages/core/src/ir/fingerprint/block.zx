@@ -1,13 +1,16 @@
-import integers from "std:integer"
+import crypto from "std:crypto"
 
 import frameStep from "./frame_step"
 import { FrameKind } from "./model"
+import writeU64 from "./write/u64"
 
 import type { Block as Input, Frame } from "./model"
 
 export type Output = u8[]
 
 export default function block(in: Input): Output {
+    const chunk_limit: u64 = 4096
+
     const { control, symbolic, first, count } = in
 
     const header: Frame = {
@@ -29,10 +32,12 @@ export default function block(in: Input): Output {
     }
 
     const buf: u8[] = []
+    const digest: u8[] = []
 
-    return loop({
+    const finished = loop({
         stack,
-        buf
+        buf,
+        digest
     }, {
         while: state => state.stack.length != 0,
         next: state => {
@@ -59,49 +64,62 @@ export default function block(in: Input): Output {
 
             const { tag, text, marker, word, following } = step
 
-            state.buf = loop({
-                part: tag == null ? 1 : 0,
-                word: 0,
-                remaining: 0,
-                buf: state.buf
-            }, {
-                while: writer => writer.part < 3 || writer.remaining != 0,
-                next: writer => {
-                    if (writer.remaining != 0) {
-                        const byte = integers.narrowByte(writer.word % 256)
+            if (tag != null) {
+                state.buf = writeU64({
+                    output: state.buf,
+                    value: tag
+                })
+            }
 
-                        writer.buf = writer.buf.push(byte)[0]
-                        writer.word /= 256
-                        writer.remaining -= 1
-                    } else {
-                        // Text and presence flags sit between the tag and payload.
-                        if (writer.part == 1) {
-                            if (text != null) {
-                                writer.buf = writer.buf.concat(text)[0]
-                            }
+            if (text != null) {
+                state.buf = state.buf.concat(text)[0]
+            }
 
-                            if (marker != null) {
-                                writer.buf = writer.buf.push(marker)[0]
-                            }
-                        }
+            if (marker != null) {
+                state.buf = state.buf.push(marker)[0]
+            }
 
-                        const next_word = match writer.part {
-                            0 => tag,
-                            1 => word,
-                            _ => following
-                        }
+            if (word != null) {
+                state.buf = writeU64({
+                    output: state.buf,
+                    value: word
+                })
+            }
 
-                        if (next_word != null) {
-                            writer.word = next_word
-                            writer.remaining = 8
-                        }
+            if (following != null) {
+                state.buf = writeU64({
+                    output: state.buf,
+                    value: following
+                })
+            }
 
-                        writer.part += 1
-                    }
-                },
-                return: writer => writer.buf
-            })
+            if (state.buf.length >= chunk_limit) {
+                state.digest = match {
+                    state.digest.length == 0 => crypto.sha256(state.buf),
+                    _ => crypto.sha256Parts([
+                        state.digest,
+                        state.buf
+                    ])
+                }
+                state.buf = []
+            }
         },
-        return: state => state.buf
+        return: state => state.pick([
+            "buf",
+            "digest"
+        ])
     })
+
+    if (finished.digest.length == 0) {
+        return finished.buf
+    }
+
+    if (finished.buf.length == 0) {
+        return finished.digest
+    }
+
+    return crypto.sha256Parts([
+        finished.digest,
+        finished.buf
+    ])
 }

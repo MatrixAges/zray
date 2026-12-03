@@ -42,7 +42,7 @@ fn observe(case: Case) !void {
 
     switch (case.problem) {
         .shape => bindings.kinds = &.{},
-        .binding => bindings.names = &.{ "Mode", "DifferentNode" },
+        .binding => bindings.names = &.{ "Mode", "DifferentNode", "Event" },
         .first => first -= 1,
         .past_end => first += 1,
         .prefix => {},
@@ -80,8 +80,8 @@ test "prefix past source end is rejected before mapping allocation" {
     try observe(.{ .problem = .past_end, .fail_owner = true, .expected = error.InvalidModule });
 }
 
-test "mapping allocation precedes prefix content comparison" {
-    try observe(.{ .problem = .prefix, .fail_owner = true, .expected = error.OutOfMemory, .owner_induced = true });
+test "prefix content mismatch is rejected before mapping allocation" {
+    try observe(.{ .problem = .prefix, .fail_owner = true, .expected = error.InvalidModule });
 }
 
 test "successful allocations expose the precise prefix mismatch" {

@@ -11,7 +11,11 @@ import shape from "../unification/shape"
 import type { Output as Admission } from "../unification/admission/model"
 import type { Prepare as Input } from "./model"
 
-export type Output = Admission
+export type Output = {
+    admission: Admission,
+    seen_epoch: u32[],
+    visit_epoch: u32
+}
 
 export default function (in: Input): Output {
     const { graph, parents, types } = in.view
@@ -25,25 +29,35 @@ export default function (in: Input): Output {
     })
 
     if (entered.route != Route.Ready) {
-        return entered
+        return {
+            admission: entered,
+            seen_epoch: in.seen_epoch,
+            visit_epoch: in.visit_epoch
+        }
     }
 
     const { left, right } = entered
 
-    const reach = check({
+    const occurs = check({
         graph,
         parents,
         source: left,
         target: right,
-        depth: 0
+        depth: 0,
+        seen_epoch: in.seen_epoch,
+        visit_epoch: in.visit_epoch
     })
 
-    if (reach != Reach.Absent) {
-        return reject({
-            left,
-            right,
-            reach
-        })
+    if (occurs.reach != Reach.Absent) {
+        return {
+            admission: reject({
+                left,
+                right,
+                reach: occurs.reach
+            }),
+            seen_epoch: occurs.seen_epoch,
+            visit_epoch: occurs.visit_epoch
+        }
     }
 
     const shapes = rows({
@@ -61,15 +75,19 @@ export default function (in: Input): Output {
     }
 
     return {
-        left,
-        right,
-        route,
-        ...project({
-            graph,
-            types,
-            route,
+        admission: {
             left,
-            right
-        })
+            right,
+            route,
+            ...project({
+                graph,
+                types,
+                route,
+                left,
+                right
+            })
+        },
+        seen_epoch: occurs.seen_epoch,
+        visit_epoch: occurs.visit_epoch
     }
 }

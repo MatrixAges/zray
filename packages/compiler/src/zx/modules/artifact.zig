@@ -16,6 +16,7 @@ pub fn extract(allocator: std.mem.Allocator, analysis: *const Analysis.Result, m
 }
 
 const Record = @import("module_record.zig");
+pub const TypeBuilder = @import("artifact/type_builder.zig").Builder;
 
 /// The caller has validated this exact project IR, including its function and type tables.
 pub fn extractValidated(allocator: std.mem.Allocator, _: std.mem.Allocator, analysis: *const Analysis.Result, record: Record) Error!Result {
@@ -23,11 +24,24 @@ pub fn extractValidated(allocator: std.mem.Allocator, _: std.mem.Allocator, anal
 }
 
 pub fn extractForCache(allocator: std.mem.Allocator, analysis: *const Analysis.Result, record: Record, compiled_context: ?[32]u8) Error!Result {
+    return extractWithBuilder(allocator, analysis, record, compiled_context, null);
+}
+
+pub fn extractWithBuilder(allocator: std.mem.Allocator, analysis: *const Analysis.Result, record: Record, compiled_context: ?[32]u8, builder: ?*TypeBuilder) Error!Result {
     var arena = std.heap.ArenaAllocator.init(allocator);
 
     errdefer arena.deinit();
 
     const owned = arena.allocator();
+
+    var isolated = if (builder) |b| try b.isolate(owned, analysis, record) else blk: {
+        var local = try TypeBuilder.init(owned, analysis);
+
+        break :blk try local.isolate(owned, analysis, record);
+    };
+
+    const iso_analysis = if (isolated) |*iso| &iso.analysis else analysis;
+    const iso_record = if (isolated) |iso| iso.record else record;
     const rule = zx.facade.Operation(@import("generated_execution_frontend_facade"), "ArtifactExtract", "artifact_extract");
     const Input = std.meta.Child(rule.Input);
     const Prep = std.meta.Child(@FieldType(Input, "preparation"));
@@ -37,18 +51,18 @@ pub fn extractForCache(allocator: std.mem.Allocator, analysis: *const Analysis.R
     const surface = @import("artifact/surface.zig");
     const Origins = @import("nominal_origins.zig").Table;
     const Binding = @import("function_import.zig");
-    const program = &analysis.value.ir;
+    const program = &iso_analysis.value.ir;
     const table = ir.TypeTable.borrow(std.meta.Child(@FieldType(Source, "table")), program.types);
-    const origins = Origins.borrow(std.meta.Child(@FieldType(Prep, "origins")), analysis.nominal_types);
+    const origins = Origins.borrow(std.meta.Child(@FieldType(Prep, "origins")), iso_analysis.nominal_types);
     var exported: surface.Publication(std.meta.Child(@FieldType(Surface, "exported"))) = undefined;
     var imported: surface.Publication(std.meta.Child(@FieldType(Surface, "imported"))) = undefined;
     var imports: Record.ArtifactRows(std.meta.Child(@FieldType(Views, "dependencies"))) = undefined;
-    const function_imports = Binding.borrowColumns(record.function_imports);
-    const members = Binding.borrowColumns(record.reexports.functions);
+    const function_imports = Binding.borrowColumns(iso_record.function_imports);
+    const members = Binding.borrowColumns(iso_record.reexports.functions);
 
-    exported.init(record.exports, record.constant_exports, .{ .mapped = &.{} });
-    imported.init(record.type_imports, record.constant_imports, .{ .mapped = &.{} });
-    imports.bind(record.imports);
+    exported.init(iso_record.exports, iso_record.constant_exports, .{ .mapped = &.{} });
+    imported.init(iso_record.type_imports, iso_record.constant_imports, .{ .mapped = &.{} });
+    imports.bind(iso_record.imports);
 
     const body: std.meta.Child(@FieldType(Source, "entry")) = .{
         .input_type = @backingInt(program.input_type),
@@ -66,25 +80,25 @@ pub fn extractForCache(allocator: std.mem.Allocator, analysis: *const Analysis.R
     const request: Input = .{
         .preparation = &.{
             .source = &.{ .file_name = program.file_name, .type_only = program.type_only, .table = &table, .functions = &zx.columns.view(std.meta.Child(@FieldType(Source, "functions")), program.functions), .modules = zx.columns.pointer(@FieldType(Source, "modules"), &program.native_modules), .entry = &body },
-            .body = &.{ .kind = switch (record.body) {
+            .body = &.{ .kind = switch (iso_record.body) {
                 .types => .Types,
                 .entry => .Entry,
                 .function => .Function,
-            }, .function_id = if (record.body == .function) @backingInt(record.body.function) else null, .own_function = if (record.own_function) |id| @backingInt(id) else null },
-            .start = record.type_range.start,
-            .end = record.type_range.end,
+            }, .function_id = if (iso_record.body == .function) @backingInt(iso_record.body.function) else null, .own_function = if (iso_record.own_function) |id| @backingInt(id) else null },
+            .start = iso_record.type_range.start,
+            .end = iso_record.type_range.end,
             .origins = &origins,
-            .origin_names = analysis.nominal_types.names,
+            .origin_names = iso_analysis.nominal_types.names,
             .scalar_count = std.enums.values(ir.Scalar).len,
             .maximum_count = std.math.maxInt(u32),
         },
-        .materialization = &.{ .surface = &.{ .exported = &exported.input, .imported = &imported.input, .function_imports = &function_imports.bind(std.meta.Child(@FieldType(Surface, "function_imports"))), .members = &members.bind(std.meta.Child(@FieldType(Surface, "members"))) }, .path = record.path, .dependencies = &imports.input, .allow_compiled = compiled_context != null },
+        .materialization = &.{ .surface = &.{ .exported = &exported.input, .imported = &imported.input, .function_imports = &function_imports.bind(std.meta.Child(@FieldType(Surface, "function_imports"))), .members = &members.bind(std.meta.Child(@FieldType(Surface, "members"))) }, .path = iso_record.path, .dependencies = &imports.input, .allow_compiled = compiled_context != null },
         .max_offset = std.math.maxInt(usize),
     };
 
     const result = rule.executeIn(owned, &request) catch |err| return if (err == error.OutOfMemory) error.OutOfMemory else error.InvalidModule;
     const published = result.artifact orelse return if (result.status == .MissingOrigin) error.MissingNominalOrigin else error.InvalidModule;
-    var value = try surface.Owned.artifact(owned, record.source_digest, published);
+    var value = try surface.Owned.artifact(owned, iso_record.source_digest, published);
 
     value.compiled_context_digest = compiled_context;
 

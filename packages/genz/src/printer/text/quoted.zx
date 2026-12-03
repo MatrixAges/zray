@@ -1,3 +1,4 @@
+import bytes from "std:bytes"
 import integers from "std:integer"
 import {
     ascii_backslash,
@@ -49,12 +50,29 @@ export default function (in: Input): Output {
     }, {
         while: state => state.index < text.length,
         next: state => {
-            const byte = text[state.index]
-            const size = width(byte)
+            const run_end = loop({
+                pos: state.index
+            }, {
+                while: scan =>
+                    scan.pos < text.length && width(text[scan.pos]) == 1,
+                next: scan => {
+                    scan.pos += 1
+                },
+                return: scan => scan.pos
+            })
 
-            if (size == 1) {
-                state.output = state.output.push(byte)[0]
-            } else {
+            if (run_end > state.index) {
+                state.output =
+                    state.output.concat(
+                        bytes.slice(text, state.index, run_end)
+                    )[0]
+                state.index = run_end
+            }
+
+            if (state.index < text.length) {
+                const byte = text[state.index]
+                const size = width(byte)
+
                 state.output = state.output.push(ascii_backslash)[0]
 
                 if (size == 2) {
@@ -79,9 +97,9 @@ export default function (in: Input): Output {
                             hexadecimal_digits[value % hexadecimal_radix]
                         )[0]
                 }
-            }
 
-            state.index += 1
+                state.index += 1
+            }
         },
         return: state => state.output
     })

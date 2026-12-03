@@ -12,13 +12,15 @@
                 "view",
                 "left",
                 "right",
-                "depth"
+                "depth",
+                "seen_epoch",
+                "visit_epoch"
             ]),
             rooted: false
         }}
     />
 
-    <Call fn="diagnose" in={$ctx.prepare.route} />
+    <Call fn="diagnose" in={$ctx.prepare.frame.route} />
 
     <If on={$ctx.diagnose != null}>
         <Return
@@ -27,29 +29,31 @@
                 position: 0,
                 length: 0,
                 additions: [],
-                diagnostic: $ctx.diagnose
+                diagnostic: $ctx.diagnose,
+                visit_epoch: $ctx.prepare.visit_epoch
             }}
         />
     </If>
 
-    <If on={$ctx.prepare.route == Admission.Route.Same}>
+    <If on={$ctx.prepare.frame.route == Admission.Route.Same}>
         <Return
             value={{
                 action: Walk.MergeAction.Done,
                 position: 0,
                 length: 0,
-                additions: []
+                additions: [],
+                visit_epoch: $ctx.prepare.visit_epoch
             }}
         />
     </If>
 
-    <If on={$ctx.prepare.action == Application.Action.Adopt}>
+    <If on={$ctx.prepare.frame.action == Application.Action.Adopt}>
         <Call
             module="commit"
             in={{
-                frame: $ctx.prepare,
+                frame: $ctx.prepare.frame,
                 view: $in.view,
-                members: $ctx.prepare.members
+                members: $ctx.prepare.frame.members
             }}
         />
 
@@ -59,25 +63,27 @@
                 position: 0,
                 publish: $ctx.commit,
                 length: 0,
-                additions: []
+                additions: [],
+                visit_epoch: $ctx.prepare.visit_epoch
             }}
         />
     </If>
 
     <If
-        on={$ctx.prepare.action == Application.Action.Object ||
-            $ctx.prepare.action == Application.Action.KnownObject}
+        on={$ctx.prepare.frame.action == Application.Action.Object ||
+            $ctx.prepare.frame.action == Application.Action.KnownObject}
     >
-        <Call fn="alignment_request" in={$ctx.prepare} />
+        <Call fn="alignment_request" in={$ctx.prepare.frame} />
 
         <Return
             value={{
                 action: Walk.MergeAction.PushAlignment,
-                frame: $ctx.prepare,
+                frame: $ctx.prepare.frame,
                 position: 0,
                 alignment: $ctx.alignment_request,
                 length: 0,
-                additions: []
+                additions: [],
+                visit_epoch: $ctx.prepare.visit_epoch
             }}
         />
     </If>
@@ -85,7 +91,7 @@
     <Call
         fn="frame_row"
         in={[
-            $ctx.prepare,
+            $ctx.prepare.frame,
             null
         ]}
     />
@@ -93,10 +99,14 @@
     <Call
         fn="open_cursor"
         in={[
-            $in.omit([
-                "left",
-                "right"
-            ]),
+            {
+                ...$in.omit([
+                    "left",
+                    "right"
+                ]),
+                seen_epoch: $ctx.prepare.seen_epoch,
+                visit_epoch: $ctx.prepare.visit_epoch
+            },
             $ctx.frame_row
         ]}
     />
@@ -107,7 +117,8 @@
             cursor: $ctx.open_cursor,
             position: 0,
             length: 0,
-            additions: []
+            additions: [],
+            visit_epoch: $ctx.prepare.visit_epoch
         }}
     />
 </Module>

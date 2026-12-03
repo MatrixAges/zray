@@ -1,0 +1,39 @@
+import decodeOptional from "core/expression_table/decode/optional"
+
+import writeOptionalWord from "./optional_word"
+import writeU64 from "./u64"
+
+export type Input = {
+    output: u8[],
+    values: u32[],
+    first: u64,
+    count: u64
+}
+
+export type Output = u8[]
+
+export default function (in: Input): Output {
+    const { values, first, count } = in
+
+    const end = first + count
+
+    const initial = writeU64({
+        output: in.output,
+        value: count
+    })
+
+    return loop({
+        index: first,
+        output: initial
+    }, {
+        while: state => state.index < end,
+        next: state => {
+            state.output = writeOptionalWord({
+                output: state.output,
+                value: decodeOptional(values[state.index])
+            })
+            state.index += 1
+        },
+        return: state => state.output
+    })
+}

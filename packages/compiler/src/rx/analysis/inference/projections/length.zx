@@ -29,6 +29,11 @@ export default function (in: Input): Output {
     const zero: u32 = 0
     const missing: u32? = null
 
+    const end = match {
+        in.single == true && in.row < request.targets.length => in.row + 1,
+        _ => request.targets.length
+    }
+
     const scalar = find({
         known: request.known,
         type_id: scalar_u64
@@ -41,7 +46,7 @@ export default function (in: Input): Output {
         node: missing
     }, {
         while: state =>
-            state.plan.route == Route.DeferLength && state.row < request.targets.length,
+            state.plan.route == Route.DeferLength && state.row < end,
         next: state => {
             const row = state.row
             const root = representative({
@@ -89,8 +94,6 @@ export default function (in: Input): Output {
         },
         return: state => state
     })
-
-    const end = request.targets.length
 
     return {
         ...result,

@@ -1,0 +1,43 @@
+import integers from "std:integer"
+
+export type Input = {
+    output: u8[],
+    value: u64
+}
+
+export type Output = u8[]
+
+export default function (in: Input): Output {
+    const b0 = integers.narrowByte(integers.andBits(in.value, 255))
+    const w1 = in.value / 256
+    const b1 = integers.narrowByte(integers.andBits(w1, 255))
+    const w2 = w1 / 256
+    const b2 = integers.narrowByte(integers.andBits(w2, 255))
+    const w3 = w2 / 256
+    const b3 = integers.narrowByte(integers.andBits(w3, 255))
+    const w4 = w3 / 256
+    const b4 = integers.narrowByte(integers.andBits(w4, 255))
+    const w5 = w4 / 256
+    const b5 = integers.narrowByte(integers.andBits(w5, 255))
+    const w6 = w5 / 256
+    const b6 = integers.narrowByte(integers.andBits(w6, 255))
+    const b7 = integers.narrowByte(integers.andBits(w6 / 256, 255))
+
+    return in.output
+        .push(b0)[0]
+        .push(b1)[0]
+        .push(b2)[0]
+        .push(b3)[0]
+        .push(
+            b4
+        )[0]
+        .push(
+            b5
+        )[0]
+        .push(
+            b6
+        )[0]
+        .push(
+            b7
+        )[0]
+}

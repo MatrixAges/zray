@@ -19,6 +19,7 @@ fn attempt(origin: f.Origins.Origin, fail_index: usize) !usize {
     try h.prefix(&items, input);
 
     const previous = try h.copy(setup.allocator(), items.items.view());
+    const suffix = try h.suffixTable(setup.allocator(), input, first, origin);
     var vtable = items.allocator.vtable.*;
     vtable.resize = std.mem.Allocator.noResize;
     vtable.remap = std.mem.Allocator.noRemap;
@@ -27,7 +28,7 @@ fn attempt(origin: f.Origins.Origin, fail_index: usize) !usize {
 
     var failed = false;
 
-    items.append(input.types, first, origin) catch |err| {
+    items.copyValidated(input.types, suffix) catch |err| {
         failed = true;
 
         try std.testing.expectEqual(error.OutOfMemory, err);
@@ -42,7 +43,7 @@ fn attempt(origin: f.Origins.Origin, fail_index: usize) !usize {
     const count = failure.alloc_index;
     items.allocator = owner.allocator();
 
-    if (failed) try items.append(input.types, first, origin);
+    if (failed) try items.copyValidated(input.types, suffix);
     try h.result(items, input, first, origin, true);
     try h.same(snapshot, input.types);
 
@@ -72,10 +73,11 @@ fn empty(at_end: bool) !void {
     try h.prefix(&items, input);
 
     const previous = try h.copy(setup.allocator(), items.items.view());
+    const suffix = try h.suffixTable(setup.allocator(), input, first, f.origin(.native));
     var failure = std.testing.FailingAllocator.init(items.allocator, .{ .fail_index = 0 });
     items.allocator = failure.allocator();
 
-    try items.append(input.types, first, f.origin(.native));
+    try items.copyValidated(input.types, suffix);
     try std.testing.expectEqual(@as(usize, 0), failure.alloc_index);
     try std.testing.expect(!failure.has_induced_failure);
     try h.same(previous, items.items.view());

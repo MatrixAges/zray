@@ -27,18 +27,24 @@ export default function (in: Input): Output {
     }
 
     const node: u32? = null
+    const single = in.single ?? false
+
+    const done_init = match {
+        single => in.row >= request.targets.length,
+        _ => request.active[in.row] == 0
+    }
 
     const result = loop({
         previous: in.row,
         row: request.targets.length,
         action: Action.Done,
         plan: empty,
-        node
+        node,
+        done_once: done_init
     }, {
-        while: state =>
-            state.action == Action.Done && request.active[state.previous] != 0,
+        while: state => state.action == Action.Done && !state.done_once,
         next: state => {
-            const entry = request.active[state.previous]
+            const entry = single ? state.previous + 1 : request.active[state.previous]
             const row = entry - 1
             const parent = representative({
                 parents: request.parents,
@@ -93,6 +99,7 @@ export default function (in: Input): Output {
 
             if (state.action == Action.Done) {
                 state.previous = entry
+                state.done_once = single || request.active[entry] == 0
             } else {
                 state.row = row
             }
@@ -101,10 +108,13 @@ export default function (in: Input): Output {
     })
 
     return {
-        ...result.omit(["previous"]),
+        ...result.omit([
+            "previous",
+            "done_once"
+        ]),
         cursor: {
             request,
-            row: result.previous
+            row: single ? 0 : result.previous
         }
     }
 }

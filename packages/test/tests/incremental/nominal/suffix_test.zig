@@ -36,3 +36,9 @@ test "native origin strings survive caller mutation and release" {
 test "external origin owner and member survive caller mutation and release" {
     try lifetime.run(h.f.origin(.external));
 }
+
+test "borrowed suffix preserves existing prefix across all origin kinds" {
+    try h.borrowBoundaries(h.f.origin(.source), true);
+    try h.borrowBoundaries(h.f.origin(.native), true);
+    try h.borrowBoundaries(h.f.origin(.external), true);
+}

@@ -18,7 +18,7 @@
 
     <Call module="prepare" />
 
-    <Call fn="diagnose" in={$ctx.prepare.route} />
+    <Call fn="diagnose" in={$ctx.prepare.frame.route} />
 
     <If on={$ctx.diagnose != null}>
         <Return
@@ -27,16 +27,21 @@
                 position: 0,
                 length: 0,
                 additions: [],
-                diagnostic: $ctx.diagnose
+                diagnostic: $ctx.diagnose,
+                visit_epoch: $ctx.prepare.visit_epoch
             }}
         />
     </If>
 
-    <If on={$ctx.prepare.route == Admission.Route.Same}>
+    <If on={$ctx.prepare.frame.route == Admission.Route.Same}>
         <Call
             fn="update_cursor"
             in={[
-                $in.cursor,
+                {
+                    ...$in.cursor,
+                    seen_epoch: $ctx.prepare.seen_epoch,
+                    visit_epoch: $ctx.prepare.visit_epoch
+                },
                 $in.scan.position,
                 null
             ]}
@@ -48,25 +53,30 @@
                 cursor: $ctx.update_cursor,
                 position: 0,
                 length: 0,
-                additions: []
+                additions: [],
+                visit_epoch: $ctx.prepare.visit_epoch
             }}
         />
     </If>
 
-    <If on={$ctx.prepare.action == Application.Action.Adopt}>
+    <If on={$ctx.prepare.frame.action == Application.Action.Adopt}>
         <Call
             module="commit"
             in={{
-                frame: $ctx.prepare,
+                frame: $ctx.prepare.frame,
                 view: $in.cursor.view,
-                members: $ctx.prepare.members
+                members: $ctx.prepare.frame.members
             }}
         />
 
         <Call
             fn="update_cursor"
             in={[
-                $in.cursor,
+                {
+                    ...$in.cursor,
+                    seen_epoch: $ctx.prepare.seen_epoch,
+                    visit_epoch: $ctx.prepare.visit_epoch
+                },
                 $in.scan.position,
                 null
             ]}
@@ -79,26 +89,32 @@
                 position: 0,
                 publish: $ctx.commit,
                 length: 0,
-                additions: []
+                additions: [],
+                visit_epoch: $ctx.prepare.visit_epoch
             }}
         />
     </If>
 
     <If
-        on={$ctx.prepare.action == Application.Action.Object ||
-            $ctx.prepare.action == Application.Action.KnownObject}
+        on={$ctx.prepare.frame.action == Application.Action.Object ||
+            $ctx.prepare.frame.action == Application.Action.KnownObject}
     >
-        <Call fn="alignment_request" in={$ctx.prepare} />
+        <Call fn="alignment_request" in={$ctx.prepare.frame} />
 
         <Return
             value={{
                 action: Walk.MergeAction.PushAlignment,
-                cursor: $in.cursor,
-                frame: $ctx.prepare,
+                cursor: {
+                    ...$in.cursor,
+                    seen_epoch: $ctx.prepare.seen_epoch,
+                    visit_epoch: $ctx.prepare.visit_epoch
+                },
+                frame: $ctx.prepare.frame,
                 position: $in.scan.position,
                 alignment: $ctx.alignment_request,
                 length: 0,
-                additions: []
+                additions: [],
+                visit_epoch: $ctx.prepare.visit_epoch
             }}
         />
     </If>
@@ -106,7 +122,7 @@
     <Call
         fn="frame_row"
         in={[
-            $ctx.prepare,
+            $ctx.prepare.frame,
             null
         ]}
     />
@@ -114,7 +130,11 @@
     <Call
         fn="update_cursor"
         in={[
-            $in.cursor,
+            {
+                ...$in.cursor,
+                seen_epoch: $ctx.prepare.seen_epoch,
+                visit_epoch: $ctx.prepare.visit_epoch
+            },
             $in.scan.position,
             $ctx.frame_row
         ]}
@@ -126,7 +146,8 @@
             cursor: $ctx.update_cursor,
             position: 0,
             length: 0,
-            additions: []
+            additions: [],
+            visit_epoch: $ctx.prepare.visit_epoch
         }}
     />
 </Module>

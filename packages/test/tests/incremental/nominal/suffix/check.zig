@@ -66,7 +66,26 @@ pub fn result(items: f.Origins, input: f.Input, first: usize, origin: f.Origins.
     try std.testing.expectEqual(count, table.count());
 }
 
+pub fn suffixTable(memory: std.mem.Allocator, input: f.Input, first: usize, origin: f.Origins.Origin) !f.Origins.Table {
+    var storage: f.Origins.Storage = .{};
+
+    for (input.nominal) |entry| {
+        if (@backingInt(entry.id) < first) continue;
+        try storage.append(memory, .{ .type_id = entry.id, .origin = origin, .name = entry.name });
+    }
+
+    return storage.view();
+}
+
 pub fn boundaries(origin: f.Origins.Origin, held: bool) !void {
+    try checkMode(origin, held, false);
+}
+
+pub fn borrowBoundaries(origin: f.Origins.Origin, held: bool) !void {
+    try checkMode(origin, held, true);
+}
+
+fn checkMode(origin: f.Origins.Origin, held: bool, borrow: bool) !void {
     var setup = std.heap.ArenaAllocator.init(std.testing.allocator);
 
     defer setup.deinit();
@@ -84,7 +103,14 @@ pub fn boundaries(origin: f.Origins.Origin, held: bool) !void {
 
         if (held) try prefix(&items, input);
 
-        try items.append(input.types, first, origin);
+        const suffix = try suffixTable(setup.allocator(), input, first, origin);
+
+        if (borrow) {
+            try items.borrow(input.types, suffix);
+        } else {
+            try items.copyValidated(input.types, suffix);
+        }
+
         try result(items, input, first, origin, held);
         try same(snapshot, input.types);
     }

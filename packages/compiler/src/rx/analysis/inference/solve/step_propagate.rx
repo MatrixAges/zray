@@ -3,6 +3,12 @@
 
     <Args in={Solve.LoopState} out={Solve.StepOutcome} />
 
+    <If on={$in.outcome.cursor.phase == Solve.Phase.PropagateWatchlist}>
+        <Call module="step_watchlist" in={$in} />
+
+        <Return value={$ctx.step_watchlist} />
+    </If>
+
     <If on={$in.outcome.cursor.phase == Solve.Phase.PropagateBindingsValidate}>
         <Call module="../bindings/validate" in={$in.request.bindings} />
 
@@ -62,6 +68,20 @@
                         next: $ctx.run.next_start
                     },
                     unify: $ctx.run.unify
+                }}
+            />
+        </If>
+
+        <If on={$in.outcome.cursor.seeded}>
+            <Return
+                value={{
+                    running: false,
+                    action: Solve.Action.DrainWatchlist,
+                    cursor: {
+                        ...$in.outcome.cursor,
+                        phase: Solve.Phase.PropagateWatchlist,
+                        next: 0
+                    }
                 }}
             />
         </If>

@@ -2,6 +2,7 @@ const std = @import("std");
 const rx = @import("rx");
 const compiler = @import("compiler");
 const selection = compiler.resident_modules;
+const lru = @import("lru.zig");
 const Self = @This();
 
 const Version = struct {
@@ -18,7 +19,7 @@ pub const Batch = struct {
 };
 
 gpa: std.mem.Allocator,
-current: ?*Batch = null,
+slots: [8]?*Batch = @splat(null),
 pending: ?*Batch = null,
 capacity: usize = 0,
 versions: usize = 0,
@@ -27,7 +28,11 @@ reused: usize = 0,
 pub fn deinit(self: *Self) void {
     self.discard();
 
-    if (self.current) |batch| self.release(batch);
+    for (&self.slots) |*slot| {
+        if (slot.*) |batch| self.release(batch);
+
+        slot.* = null;
+    }
 
     std.debug.assert(self.versions == 0);
 }
@@ -41,15 +46,18 @@ pub fn prepare(self: *Self, owner: std.mem.Allocator, sources: []const rx.TextSo
     std.debug.assert(self.pending == null);
 
     const inputs = try owner.alloc(rx.ModuleSource, sources.len);
-    const before = if (self.current) |batch| batch.versions else &.{};
-    const previous_packages = if (self.current) |batch| &batch.packages else null;
+    const matched = lru.select(Batch, self.slots, sources, &packages);
+    const before = if (matched) |batch| batch.versions else &.{};
+    const previous_packages = if (matched) |batch| &batch.packages else null;
     var scratch = std.heap.ArenaAllocator.init(self.gpa);
 
     defer scratch.deinit();
 
     const plan = try selection.prepare(scratch.allocator(), before, sources, previous_packages, &packages);
 
-    if (plan.whole) {
+    if (plan.whole and matched != null) {
+        _ = lru.promote(Batch, &self.slots, matched.?);
+
         for (before, inputs, sources) |version, *input, source| input.* = view(version, source, !isStore(source.path));
 
         self.reused += before.len;
@@ -151,37 +159,38 @@ pub fn prepare(self: *Self, owner: std.mem.Allocator, sources: []const rx.TextSo
 }
 
 pub fn publish(self: *Self) *Batch {
-    self.change(.Publish, null);
+    if (self.pending) |batch| {
+        self.pending = null;
+        batch.readers += 1;
 
-    return self.current.?;
+        if (lru.push(Batch, &self.slots, batch)) |evicted| self.release(evicted);
+
+        return batch;
+    }
+
+    const batch = self.slots[0].?;
+    batch.readers += 1;
+
+    return batch;
 }
 
 pub fn discard(self: *Self) void {
-    self.change(.Discard, null);
+    if (self.pending) |batch| {
+        self.pending = null;
+
+        self.release(batch);
+    }
 }
 
 /// Restores the successful batch after the inputs return to an earlier analysis revision.
 pub fn restore(self: *Self, batch: *Batch) void {
-    self.change(.Restore, batch);
-}
+    self.discard();
 
-fn change(self: *Self, operation: selection.Operation, previous: ?*Batch) void {
-    const current = self.current;
-    const pending = self.pending;
-    const plan = selection.transition(operation, pending != null, current == previous);
+    if (!lru.promote(Batch, &self.slots, batch)) {
+        batch.readers += 1;
 
-    const next = switch (plan.next) {
-        .Current => current,
-        .Pending => pending,
-        .Previous => previous,
-    };
-
-    if (plan.drop_pending) self.release(pending.?);
-    if (plan.drop_current) if (current) |batch| self.release(batch);
-    if (plan.retain) next.?.readers += 1;
-
-    self.pending = null;
-    self.current = next;
+        if (lru.push(Batch, &self.slots, batch)) |evicted| self.release(evicted);
+    }
 }
 
 pub fn release(self: *Self, batch: *Batch) void {

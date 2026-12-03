@@ -65,14 +65,15 @@ pub fn verifyIn(scratch: std.mem.Allocator, program: *const ir.Program, verified
     var coverage: Coverage = .{};
     const comparison = if (previous) |prefix| coverage.bindChecked(&program.functions, prefix) else null;
 
-    const input: Request = .{
-        .program = &storage.input,
-        .comparison = if (comparison) |*value| value else null,
-        .types = null,
-        .purity = null,
-    };
+    const v_in = std.mem.zeroInit(generated.DirectInput, .{
+        .program = generated.toView(@typeInfo(@FieldType(generated.DirectInput, "program")).optional.child, &storage.input),
+        .comparison = if (comparison) |cmp| generated.toView(
+            @typeInfo(@FieldType(generated.DirectInput, "comparison")).optional.child,
+            .{ .columns = @as([]const Coverage.Column, &coverage.columns), .limit = cmp.limit, .strict = cmp.strict, .tables = cmp.tables },
+        ) else null,
+    });
 
-    const output = generated.executeIn(scratch, &input) catch |err| switch (@as(anyerror, err)) {
+    const output = generated.executeDirect(scratch, v_in) catch |err| switch (@as(anyerror, err)) {
         error.OutOfMemory, error.IntegerOverflow, error.Overflow => return error.OutOfMemory,
         else => return null,
     };
@@ -95,15 +96,13 @@ pub fn validateTypes(types: ir.TypeTable) bool {
     const table = ir.TypeTable.borrow(Table, types);
     var buffer: [2048]u8 = undefined;
     var fixed = std.heap.FixedBufferAllocator.init(&buffer);
+    const types_in: Input = .{ .table = &table, .scalar_count = std.enums.values(ir.Scalar).len, .maximum_count = std.math.maxInt(u32), .trusted = false, .prefix = null };
 
-    const input: Request = .{
-        .types = &.{ .table = &table, .scalar_count = std.enums.values(ir.Scalar).len, .maximum_count = std.math.maxInt(u32), .trusted = false, .prefix = null },
-        .program = null,
-        .comparison = null,
-        .purity = null,
-    };
+    const v_in = std.mem.zeroInit(generated.DirectInput, .{
+        .types = generated.toView(@typeInfo(@FieldType(generated.DirectInput, "types")).optional.child, &types_in),
+    });
 
-    const result = generated.executeIn(fixed.allocator(), &input) catch unreachable;
+    const result = generated.executeDirect(fixed.allocator(), v_in) catch unreachable;
 
     return result.valid;
 }
@@ -122,19 +121,18 @@ pub fn programPureWithSuffix(allocator: std.mem.Allocator, program: ir.Program, 
     const functions = zx.columns.view(Functions, program.functions);
     const suffix_view = if (suffix) |tail| zx.columns.view(Functions, tail.*) else null;
 
-    const input: Request = .{
-        .purity = &.{
-            .functions = &functions,
-            .suffix = if (suffix_view) |*tail| tail else null,
-            .stores = zx.columns.pointer(@FieldType(Input, "stores"), &program.stores),
-            .expressions = zx.columns.pointer(@FieldType(Input, "expressions"), &program.expressions),
-        },
-        .program = null,
-        .comparison = null,
-        .types = null,
+    const purity_in: Input = .{
+        .functions = &functions,
+        .suffix = if (suffix_view) |*tail| tail else null,
+        .stores = zx.columns.pointer(@FieldType(Input, "stores"), &program.stores),
+        .expressions = zx.columns.pointer(@FieldType(Input, "expressions"), &program.expressions),
     };
 
-    const result = generated.executeIn(arena.allocator(), &input) catch |err| switch (err) {
+    const v_in = std.mem.zeroInit(generated.DirectInput, .{
+        .purity = generated.toView(@typeInfo(@FieldType(generated.DirectInput, "purity")).optional.child, &purity_in),
+    });
+
+    const result = generated.executeDirect(arena.allocator(), v_in) catch |err| switch (err) {
         error.OutOfMemory => return error.OutOfMemory,
         else => return false,
     };

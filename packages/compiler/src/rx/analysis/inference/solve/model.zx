@@ -39,8 +39,23 @@ import type {
     StepOutcome as SequenceOutcome
 } from "../sequences/workflow"
 
+export enum WatchLane {
+    NonNull,
+    Sequence,
+    Length,
+    Index
+}
+
+export type WatchItem = {
+    lane: WatchLane,
+    row: u64
+}
+
 export type Request = {
     revision: u64,
+    void_revision: u64,
+    has_objects: bool,
+    ready_items: WatchItem[],
     bindings: BindingsView,
     non_null: NonNull,
     lengths: Lengths,
@@ -66,6 +81,7 @@ export enum Phase {
     PropagateSelection,
     PropagateLengths,
     PropagateIndexes,
+    PropagateWatchlist,
     InferDefaultsCreate,
     InferDefaultsPropagate,
     InferDefaultsSequences,
@@ -84,6 +100,9 @@ export type Cursor = {
     phase: Phase,
     revision: u64,
     next: u64,
+    seeded: bool,
+    void_revision: u64,
+    object_check_revision: u64,
     construction?: ConstructionState,
     selection?: SelectionState,
     classes_state?: ClassesState,
@@ -110,7 +129,8 @@ export enum Action {
     MaterializeOptional,
     DefaultIndex,
     Resolve,
-    RejectDiagnostic
+    RejectDiagnostic,
+    DrainWatchlist
 }
 
 export type NonNullAction = {

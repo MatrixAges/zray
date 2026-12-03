@@ -84,8 +84,10 @@
                 running: false,
                 action: Solve.Action.DefaultIndex,
                 cursor: {
-                    phase: Solve.Phase.PropagateBindingsValidate,
+                    ...$in.outcome.cursor,
+                    phase: Solve.Phase.PropagateWatchlist,
                     revision: $in.request.revision,
+                    seeded: true,
                     next: 0
                 },
                 default_index: $ctx.defaults
@@ -98,6 +100,7 @@
             running: true,
             action: Solve.Action.Step,
             cursor: {
+                ...$in.outcome.cursor,
                 phase: Solve.Phase.FinalizeNonNull,
                 revision: $in.request.revision,
                 next: 0

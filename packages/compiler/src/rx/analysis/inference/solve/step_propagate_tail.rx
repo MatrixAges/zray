@@ -68,6 +68,21 @@
             <Return value={$ctx.object_step} />
         </If>
 
+        <If on={$in.outcome.cursor.seeded}>
+            <Return
+                value={{
+                    running: false,
+                    action: Solve.Action.DrainWatchlist,
+                    cursor: {
+                        ...$in.outcome.cursor,
+                        phase: Solve.Phase.PropagateWatchlist,
+                        selection: null,
+                        next: 0
+                    }
+                }}
+            />
+        </If>
+
         <Return
             value={{
                 running: true,
@@ -143,11 +158,13 @@
     <If on={$in.request.revision != $in.outcome.cursor.revision}>
         <Return
             value={{
-                running: true,
-                action: Solve.Action.Step,
+                running: false,
+                action: Solve.Action.DrainWatchlist,
                 cursor: {
-                    phase: Solve.Phase.PropagateBindingsValidate,
+                    ...$in.outcome.cursor,
+                    phase: Solve.Phase.PropagateWatchlist,
                     revision: $in.request.revision,
+                    seeded: true,
                     next: 0
                 }
             }}
@@ -159,8 +176,10 @@
             running: true,
             action: Solve.Action.Step,
             cursor: {
+                ...$in.outcome.cursor,
                 phase: Solve.Phase.InferDefaultsCreate,
                 revision: $in.request.revision,
+                seeded: true,
                 next: 0
             }
         }}

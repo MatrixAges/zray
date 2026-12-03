@@ -555,6 +555,7 @@ pub const Solver = struct {
     };
 
     const Objects = @import("../inference/object_closure/replay.zig");
+    const WatchlistRun = @import("constraints/watchlist_run.zig");
     const SequenceProjection = @import("../inference/sequences.zig").Projection;
     const Contracts = @import("contracts.zig");
     const Signatures = @import("signatures.zig");
@@ -742,8 +743,12 @@ pub const Solver = struct {
                     const right = if (nn.infer) try frame.non_null.reserve(row, nn.right) else if (nn.register) try frame.non_null.register(row, nn.right) else nn.right;
 
                     try frame.non_null.merge(row, nn.left, right);
+                    if (state.graph.watchlist) |*wl| wl.markResolved(.non_null, row);
                 },
-                .ExpectSequence => try SequenceProjection.applySequence(&state.graph, out.sequence.?),
+                .ExpectSequence => {
+                    try SequenceProjection.applySequence(&state.graph, out.sequence.?);
+                    if (state.graph.watchlist) |*wl| wl.markResolved(.sequence, @intCast(out.sequence.?.row));
+                },
                 .Objects => {
                     const obj = try frame.objects.applyOutcome(out.objects.?, cursor_buf);
 
@@ -752,16 +757,22 @@ pub const Solver = struct {
                     objects_reply.id = obj.id;
                     reply.objects = &objects_reply;
                 },
-                .ApplyLength => try SequenceProjection.applyLength(&state.graph, out.length.?),
+                .ApplyLength => {
+                    try SequenceProjection.applyLength(&state.graph, out.length.?);
+                    if (state.graph.watchlist) |*wl| wl.markResolved(.length, @intCast(out.length.?.site.row));
+                },
                 .Index => {
                     const idx = out.index.?;
 
                     if (idx.mark_row) |mark| {
                         const row: usize = @intCast(mark);
                         const previous: usize = @intCast(idx.next_row);
-                        frame.active_indexes[previous] = frame.active_indexes[row + 1];
+
+                        if (cursor_buf.phase != .PropagateWatchlist) frame.active_indexes[previous] = frame.active_indexes[row + 1];
 
                         state.graph.pending.indexes.items(.resolved)[row] = true;
+
+                        if (state.graph.watchlist) |*wl| wl.markResolved(.index, row);
                     }
 
                     if (idx.application) |app| try SequenceProjection.applyIndex(&state.graph, null, app);
@@ -799,9 +810,11 @@ pub const Solver = struct {
                     refresh_views = false;
                 },
                 .RejectDiagnostic => return SequenceProjection.rejectDiagnostic(&state.graph, out.diagnostic.?),
+                .DrainWatchlist => refresh_views = false,
             }
 
             if (refresh_views) frame.refresh(&state.graph);
+            if (cursor_buf.phase == .PropagateWatchlist and cursor_buf.next == 0) WatchlistRun.refill(&state.graph, frame);
 
             if (cursor_buf.construction == null and cursor_buf.selection == null and cursor_buf.classes_state == null and
                 cursor_buf.classes == null and cursor_buf.merge == null and cursor_buf.materialization == null and cursor_buf.validation == null)
@@ -1031,6 +1044,8 @@ pub const Solver = struct {
         non_null: NonNullFrame = undefined,
         projections: SequenceProjection.ProjectionFrame = undefined,
         active_indexes: []u64 = &.{},
+        ready_storage: [64]std.meta.Child(std.meta.Elem(@FieldType(Solve, "ready_items"))) = undefined,
+        ready_batch: [64]std.meta.Elem(@FieldType(Solve, "ready_items")) = undefined,
         view_sizes: ?[4]usize = null,
         pub fn bind(self: *InferenceState, graph: *Graph, scope: *zx.memory.ArenaScope) Error!void {
             self.graph = graph;
@@ -1044,8 +1059,13 @@ pub const Solver = struct {
 
             self.active_indexes[graph.pending.indexes.len] = 0;
 
+            try WatchlistRun.init(graph);
+
             self.input = .{
                 .revision = graph.revision,
+                .void_revision = graph.void_revision,
+                .has_objects = graph.pending.constructions.len != 0 or graph.pending.selections.len != 0,
+                .ready_items = &.{},
                 .bindings = &self.bindings.view,
                 .non_null = &self.non_null.view,
                 .lengths = &self.projections.lengths,
@@ -1062,8 +1082,10 @@ pub const Solver = struct {
 
             self.refresh(graph);
         }
+
         pub fn refresh(self: *InferenceState, graph: *Graph) void {
             self.input.revision = graph.revision;
+            self.input.void_revision = graph.void_revision;
 
             self.objects.syncRevision();
 
@@ -1085,6 +1107,8 @@ pub const Solver = struct {
         }
 
         pub fn release(self: *InferenceState) void {
+            self.graph.watchlist = null;
+
             self.steps.arena.reset(0);
 
             self.steps.limit = 64 << 10;

@@ -11,7 +11,9 @@
                 ...$in.pick([
                     "depth",
                     "view",
-                    "forest"
+                    "forest",
+                    "seen_epoch",
+                    "visit_epoch"
                 ]),
                 left: $in.left,
                 right: $in.right
@@ -46,7 +48,9 @@
                     $in.pick([
                         "depth",
                         "view",
-                        "forest"
+                        "forest",
+                        "seen_epoch",
+                        "visit_epoch"
                     ]),
                     $ctx.frame_row
                 ]}
@@ -58,7 +62,8 @@
                     cursor: $ctx.open_cursor,
                     position: 0,
                     length: 0,
-                    additions: []
+                    additions: [],
+                    visit_epoch: $in.visit_epoch
                 }}
             />
         </If>
@@ -79,7 +84,8 @@
                     cursor: $ctx.update_cursor,
                     position: 0,
                     length: 0,
-                    additions: []
+                    additions: [],
+                    visit_epoch: $in.cursor.visit_epoch
                 }}
             />
         </If>
@@ -117,7 +123,8 @@
                 publish: $ctx.commit,
                 length: $ctx.read_fields.length,
                 capacity: $ctx.publish.capacity,
-                additions: $ctx.publish.additions
+                additions: $ctx.publish.additions,
+                visit_epoch: $in.cursor.visit_epoch
             }}
         />
     </If>
@@ -145,7 +152,8 @@
             action: Walk.MergeAction.Done,
             position: 0,
             length: 0,
-            additions: []
+            additions: [],
+            visit_epoch: $in.visit_epoch
         }}
     />
 </Module>
