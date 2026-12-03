@@ -39,9 +39,12 @@ pub const Dispatch = struct {
         const body_rows = if (prefetch.probe) ahead.memo_rows.view(RowsType) else undefined;
         const summary = if (prefetch.probe) BodyRows.summaries(SummariesType, ahead.summaries) else undefined;
         const table_probe = if (prefetch.probe) @field(memo, @tagName(kind)).probe(TableType) else undefined;
-        var probe_scratch = std.heap.ArenaAllocator.init(memo.arena.child_allocator);
+        var probe_buf: [16384]u8 = undefined;
+        var probe_arena = std.heap.ArenaAllocator.init(std.heap.page_allocator);
 
-        defer probe_scratch.deinit();
+        defer probe_arena.deinit();
+
+        var probe_mem = std.heap.BufferFirstAllocator.init(&probe_buf, probe_arena.allocator());
 
         for (prefetch.bodies) |body| {
             const index: usize = @intCast(body);
@@ -49,7 +52,9 @@ pub const Dispatch = struct {
             if (!Schedule.canOffer(ahead.states, ahead.dirty, index)) continue;
 
             if (prefetch.probe) {
-                _ = probe_scratch.reset(.retain_capacity);
+                probe_mem.fixed_buffer_allocator.reset();
+
+                _ = probe_arena.reset(.retain_capacity);
 
                 const input: ProbeInput = .{
                     .rows = &body_rows,
@@ -59,7 +64,7 @@ pub const Dispatch = struct {
                     .kind = @fromBackingInt(@backingInt(kind)),
                 };
 
-                const found = probe_entry.executeIn(probe_scratch.allocator(), &input) catch |err| switch (@as(anyerror, err)) {
+                const found = probe_entry.executeIn(probe_mem.allocator(), &input) catch |err| switch (@as(anyerror, err)) {
                     error.OutOfMemory => return error.OutOfMemory,
                     else => std.debug.panic("ownership work probe failed: {s}", .{@errorName(err)}),
                 };

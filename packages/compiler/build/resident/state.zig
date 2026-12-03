@@ -93,7 +93,9 @@ pub fn generationCache(self: *Self, io: std.Io, path: []const u8) !*compiler.zig
 
     errdefer cache.deinit();
 
-    if (try cache.keepMemo()) |memo| memo.record_trace = plan.record_trace;
+    if (self.request != null) {
+        if (try cache.keepMemo()) |memo| memo.record_trace = plan.record_trace;
+    }
 
     self.generation = cache;
 

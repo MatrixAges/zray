@@ -167,8 +167,8 @@ const Host = struct {
                 next.workers = rounds.ahead.pool.count();
                 next.following = ctx.replay.trace != null;
                 host.step_slot = 0;
-                _ = host.step_arenas[0].reset(.{ .retain_with_limit = 64 << 10 });
-                _ = host.step_arenas[1].reset(.{ .retain_with_limit = 64 << 10 });
+                _ = host.step_arenas[0].reset(.{ .retain_with_limit = 512 << 10 });
+                _ = host.step_arenas[1].reset(.{ .retain_with_limit = 512 << 10 });
                 host.scope.active = host.step_arenas[0].allocator();
             },
             .VisitBody => {
@@ -185,7 +185,7 @@ const Host = struct {
                 if (rounds.ahead.pool.keptBytes() >= 8 << 20) rounds.ahead.finish();
 
                 host.step_slot ^= 1;
-                _ = host.step_arenas[host.step_slot].reset(.{ .retain_with_limit = 64 << 10 });
+                _ = host.step_arenas[host.step_slot].reset(.{ .retain_with_limit = 512 << 10 });
                 host.scope.active = host.step_arenas[host.step_slot].allocator();
                 // Dispatch consumes the receipt before another visit resets the arena.
                 const feedback = try round.arena.allocator().create(Feedback);

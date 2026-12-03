@@ -86,7 +86,7 @@ fn create(allocator: std.mem.Allocator, output: std.mem.Allocator, library: *con
     const program = try @import("genz").zx.prepareWithWorkspace(workspace, allocator, library.program);
     const publication = try planPublication(workspace, library.exports, program.functions.count(), program.type_only);
     const keeps_memo = if (cache) |store| store.keeps_memo else false;
-    var loaded = if (keeps_memo) null else try Cache.loadMemo(cache, allocator);
+    var loaded = if (keeps_memo) null else try Cache.loadMemo(cache, std.heap.page_allocator);
 
     defer if (loaded) |*value| value.deinit();
 
@@ -113,7 +113,13 @@ fn create(allocator: std.mem.Allocator, output: std.mem.Allocator, library: *con
 
     defer batch.deinit();
 
-    if (loaded) |*value| try Cache.saveMemo(cache, allocator, value);
+    if (loaded) |*value| {
+        try Cache.saveMemo(cache, std.heap.page_allocator, value);
+
+        value.deinit();
+
+        loaded = null;
+    }
 
     var prepared_library = library.*;
     prepared_library.program = program;
@@ -123,11 +129,17 @@ fn create(allocator: std.mem.Allocator, output: std.mem.Allocator, library: *con
     const public_batches = entries.batches;
     const graph = try references.plan(workspace, allocator, program.functions, entries.roots, publication.member_ids);
     const units = try modules.publishFunctionUnits(workspace, graph, publication.regular);
-    const generated = try modules.Sources.createJobs(owned, .{ .batch = &batch, .entries = public_batches, .types = true, .functions = units });
-    const type_source = generated[public_batches.len];
+    const type_source = try batch.emit(owned, .types);
+    const public_sources = try workspace.alloc([]const u8, public_batches.len);
 
-    for (public_modules, generated[0..public_batches.len]) |*facade, source| facade.file.source = source;
+    for (public_modules, public_batches, public_sources) |*facade, *entry_batch, *slot| {
+        const source = try entry_batch.emit(owned, .entry);
 
+        facade.file.source = source;
+        slot.* = source;
+    }
+
+    const generated = try modules.Sources.createJobs(owned, .{ .batch = &batch, .entries = &.{}, .types = false, .functions = units });
     const initializers = try InitializerPublication.publishBacked(owned, &batch, library.store_initializers);
     var support: std.ArrayList(modules.File) = .fromOwnedSlice(initializers.files);
     var state: modules.state.Bindings = .{ .allocator = owned, .temporary = workspace, .initializers = initializers.entries, .cache = cache };
@@ -144,7 +156,7 @@ fn create(allocator: std.mem.Allocator, output: std.mem.Allocator, library: *con
     };
 
     const native_modules = try modules.nativeModules(owned, program);
-    const files = try modules.functionFilesFrom(owned, &batch, units, generated[public_batches.len + 1 ..], generated[0..public_batches.len], native_modules.import_names, support.items);
+    const files = try modules.functionFilesFrom(owned, &batch, units, generated, public_sources, native_modules.import_names, support.items);
     const type_names = try modules.typeNamesAnalyzed(owned, batch.backing, program, identities, batch.analysis.value.value.state);
 
     return .{

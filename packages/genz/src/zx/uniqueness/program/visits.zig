@@ -275,7 +275,7 @@ pub const Analysis = struct {
     }
 
     fn visit(comptime kind: Memo.Kind, comptime deferred: bool, comptime independent: bool, frame: Frame) Error!Output(kind, deferred) {
-        const facts = try frame.unit.facts(frame.lasting, frame.scratch, frame.body, frame.slots, frame.summaries);
+        const facts = try frame.unit.facts(frame.lasting, frame.body, frame.slots, frame.summaries);
         const metadata = frame.summaries;
         const types = zx.ir.TypeTable.borrow(std.meta.Child(@FieldType(Input, "types")), frame.slots.types);
         const growth = frame.growth;

@@ -256,9 +256,9 @@ pub const Batch = struct {
     pub const Lookup = struct { name: []const u8, key: [32]u8, source: ?[]const u8 };
 
     pub fn emit(self: *const Batch, owned: std.mem.Allocator, unit: generating.Unit) generating.Error![]const u8 {
-        if (self.cache == null) return self.generate(owned, self.backing, unit, null);
+        if (self.cache == null) return self.generate(owned, std.heap.page_allocator, unit, null);
 
-        var scratch = std.heap.ArenaAllocator.init(self.backing);
+        var scratch = std.heap.ArenaAllocator.init(std.heap.page_allocator);
 
         defer scratch.deinit();
 
@@ -266,7 +266,7 @@ pub const Batch = struct {
 
         if (found.source) |source| return owned.dupe(u8, source);
 
-        const source = try self.generate(owned, self.backing, unit, null);
+        const source = try self.generate(owned, std.heap.page_allocator, unit, null);
 
         errdefer owned.free(source);
 
