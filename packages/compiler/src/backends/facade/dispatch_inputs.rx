@@ -1,0 +1,201 @@
+<Module>
+    <Type from="model" as="Model" />
+    <Type from="request" as="Requests" />
+    <Type from="group" as="Dispatch" />
+
+    <Args in={Requests.Request} out={Dispatch.InputsResponse} />
+
+    <Switch on={$in.op}>
+        <Case value={Model.Operation.InputSnapshotAccept}>
+            <If on={$in.input_snapshot_accept != null}>
+                <Call
+                    fn="../../inputs/snapshot/envelope/accept"
+                    in={$in.input_snapshot_accept}
+                />
+
+                <Return
+                    value={{
+                        input_snapshot_accept: {
+                            value: $ctx.accept
+                        }
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Model.Operation.InputSnapshotSeal}>
+            <If on={$in.input_snapshot_seal != null}>
+                <Call
+                    module="../../inputs/snapshot/envelope/seal"
+                    in={$in.input_snapshot_seal}
+                />
+
+                <Return
+                    value={{
+                        input_snapshot_seal: {
+                            value: $ctx.seal
+                        }
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Model.Operation.InputSnapshotDigest}>
+            <If on={$in.input_snapshot_digest != null}>
+                <Call
+                    fn="../../inputs/fingerprint/snapshot"
+                    in={$in.input_snapshot_digest}
+                />
+
+                <Return
+                    value={{
+                        input_snapshot_digest: $ctx.snapshot
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Model.Operation.InputFileUpdate}>
+            <If on={$in.input_file_update != null}>
+                <Call
+                    module="../../inputs/file_versions/update"
+                    in={$in.input_file_update}
+                />
+
+                <Return
+                    value={{
+                        input_file_update: $ctx.update
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Model.Operation.InputFileRetire}>
+            <If on={$in.input_file_retire != null}>
+                <Call fn="../../inputs/file_versions/retire" in={$in.input_file_retire} />
+
+                <Return
+                    value={{
+                        input_file_retire: $ctx.retire
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Model.Operation.InputFileDigest}>
+            <If on={$in.input_file_digest != null}>
+                <Call fn="../../inputs/file_versions/digest" in={$in.input_file_digest} />
+
+                <Return
+                    value={{
+                        input_file_digest: $ctx.digest
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Model.Operation.InputModuleVersions}>
+            <If on={$in.input_module_versions != null}>
+                <Call
+                    module="../../inputs/module_versions/prepare"
+                    in={$in.input_module_versions}
+                />
+
+                <Return
+                    value={{
+                        input_module_versions: $ctx.prepare
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Model.Operation.InputModuleTransition}>
+            <If on={$in.input_module_transition != null}>
+                <Call
+                    fn="../../inputs/module_versions/transition"
+                    in={$in.input_module_transition}
+                />
+
+                <Return
+                    value={{
+                        input_module_transition: $ctx.transition
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Model.Operation.GenerationEntries}>
+            <If on={$in.generation_entries != null}>
+                <Call fn="../../inputs/generation/entries" in={$in.generation_entries} />
+
+                <Return
+                    value={{
+                        generation_entries: $ctx.entries
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Model.Operation.GenerationReport}>
+            <If on={$in.generation_report != null}>
+                <Call
+                    module="../../inputs/generation/report/write"
+                    in={$in.generation_report}
+                />
+
+                <Return
+                    value={{
+                        generation_report: $ctx.write
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Model.Operation.GenerationFingerprint}>
+            <If on={$in.generation_fingerprint != null}>
+                <Call
+                    module="../zig/fingerprint/unit/request/digest"
+                    in={$in.generation_fingerprint}
+                />
+
+                <Return
+                    value={{
+                        generation_fingerprint: $ctx.digest
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Model.Operation.InputTimestampOrder}>
+            <If on={$in.input_timestamp_order != null}>
+                <Call
+                    fn="../../inputs/snapshot/timestamp_order"
+                    in={$in.input_timestamp_order}
+                />
+
+                <Return
+                    value={{
+                        input_timestamp_order: $ctx.timestamp_order
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Model.Operation.InputSnapshotReuse}>
+            <If on={$in.input_snapshot_reuse != null}>
+                <Call
+                    module="../../inputs/snapshot/reuse"
+                    in={$in.input_snapshot_reuse}
+                />
+
+                <Return
+                    value={{
+                        input_snapshot_reuse: $ctx.reuse
+                    }}
+                />
+            </If>
+        </Case>
+    </Switch>
+
+    <Return value={{}} />
+</Module>

@@ -1,0 +1,25 @@
+import bytes from "std:bytes"
+
+import { alias_batch_size } from "../../const"
+
+import type { AliasBatches as Output } from "../model"
+
+export type Input = [Output, u8[][]?]
+
+export default function (in: Input): Output {
+    const [state, rendered] = in
+
+    if (rendered == null) {
+        return {
+            ...state,
+            valid: false
+        }
+    }
+
+    // The printer's final newline doubles as the separator between batches.
+    return {
+        ...state,
+        offset: state.offset + alias_batch_size,
+        chunks: state.chunks.push(bytes.concatAll(rendered))[0]
+    }
+}

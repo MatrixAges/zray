@@ -3,6 +3,28 @@
 
     <Args in={Render.Input} out={string?} />
 
+    <If on={$in.aliases.length > 64}>
+        <Call fn="batch/initialize" in={$in.aliases} />
+
+        <Loop on={$in.valid && $in.offset < $in.aliases.names.length}>
+            <Call module="batch/step" />
+        </Loop>
+
+        <If on={$ctx.step.valid}>
+            <Call
+                fn="text"
+                in={[
+                    $ctx.step.chunks,
+                    $in.declarations
+                ]}
+            />
+
+            <Return value={$ctx.text} />
+        </If>
+
+        <Return value={null} />
+    </If>
+
     <If on={$in.aliases.length == 0}>
         <Call
             fn="text"

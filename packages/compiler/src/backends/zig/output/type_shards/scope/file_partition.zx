@@ -1,0 +1,28 @@
+import bytes from "std:bytes"
+import encoding from "std:encoding"
+import integers from "std:integer"
+import { ascii_slash } from "core/ascii/const"
+
+import { part_prefix } from "../../../partition/placement/const"
+
+import type { File as Input } from "../../assembly/model"
+
+export type Output = u32?
+
+export default function (in: Input): Output {
+    const path = bytes.fromText(in.path)
+
+    if (!bytes.startsWithText(path, 0, part_prefix)) {
+        return null
+    }
+
+    const slash = bytes.indexOfScalar(path, part_prefix.length, ascii_slash)
+
+    if (slash == null) {
+        return null
+    }
+
+    const name = encoding.sliceBytes(in.path, part_prefix.length, slash)
+
+    return integers.parseDecimalU32(name)
+}

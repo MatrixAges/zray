@@ -12,7 +12,7 @@ export type Output = string
 
 export default function (in: Input): Output {
     const { selection } = in
-    const { declarations } = in.source
+    const { sources, exported, dep_targets, dep_starts, dep_counts } = in.source
 
     const queue: u64[] = []
 
@@ -21,12 +21,12 @@ export default function (in: Input): Output {
         root: 0,
         queue
     }, {
-        while: state => state.root < declarations.length,
+        while: state => state.root < sources.length,
         next: state => {
             const row = state.root
-            const exported = selection.whole && declarations[row].exported
+            const include_all = selection.whole && exported[row]
 
-            if (state.used[row] || exported) {
+            if (state.used[row] || include_all) {
                 state.used[row] = true
                 state.queue = state.queue.push(row)[0]
             }
@@ -42,16 +42,18 @@ export default function (in: Input): Output {
     }, {
         while: state => state.row < state.queue.length,
         next: state => {
-            const edges = declarations[state.queue[state.row]].dependencies
+            const row = state.queue[state.row]
+            const first = dep_starts[row]
+            const end = first + dep_counts[row]
 
             const expanded = loop({
-                edge: 0,
+                edge: first,
                 used: state.used,
                 queue: state.queue
             }, {
-                while: current => current.edge < edges.length,
+                while: current => current.edge < end,
                 next: current => {
-                    const target = edges[current.edge]
+                    const target = dep_targets[current.edge]
 
                     if (!current.used[target]) {
                         current.used[target] = true
@@ -69,7 +71,7 @@ export default function (in: Input): Output {
     })
 
     const rows = closed.queue.sort()[0]
-    const chunks = rows.map(row => declarations[row].source)[0]
+    const chunks = rows.map(row => sources[row])[0]
 
     return text([
         [],

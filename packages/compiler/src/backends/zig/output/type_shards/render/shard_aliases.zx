@@ -1,38 +1,63 @@
+import bytes from "std:bytes"
 import path from "std:path"
 
+import { shard_chunk_size } from "../const"
 import identifierName from "../lex/identifier_name"
 import privateName from "./private_name"
 
-import type { Catalog } from "../model"
 import type { Alias } from "./model"
 
 export type Input = {
-    catalog: Catalog,
+    names: string[],
+    exported: bool[],
+    dep_targets: u64[],
+    dep_starts: u64[],
+    dep_counts: u64[],
+    owner: u64[],
+    cluster_members: u64[],
+    cluster_starts: u64[],
+    cluster_counts: u64[],
+    path_chunks: string[][],
+    path_tail: string[],
     cluster: u64
 }
 
 export type Output = Alias[]
 
 export default function (in: Input): Output {
-    const { catalog, cluster } = in
-    const { types, components, paths } = catalog
+    const { cluster, cluster_members, cluster_starts, cluster_counts } = in
+    const { owner, dep_targets, dep_starts, dep_counts } = in
+    const { names, exported, path_chunks, path_tail } = in
 
-    const members = components.clusters[cluster]
+    const first = cluster_starts[cluster]
+    const end = first + cluster_counts[cluster]
+
     const targets: u64[] = []
 
     const collected = loop({
-        row: 0,
+        member: first,
+        edge: dep_starts[cluster_members[first]],
         targets
     }, {
-        while: state => state.row < members.length,
+        while: state => state.member < end,
         next: state => {
-            const declaration = types.declarations[members[state.row]]
-            const external = declaration.dependencies.filter(
-                target => components.owner[target] != cluster
-            )[0]
+            const row = cluster_members[state.member]
 
-            state.targets = state.targets.concat(external)[0]
-            state.row += 1
+            if (state.edge == dep_starts[row] + dep_counts[row]) {
+                state.member += 1
+
+                if (state.member < end) {
+                    state.edge = dep_starts[cluster_members[state.member]]
+                }
+            } else {
+                const target = dep_targets[state.edge]
+
+                if (owner[target] != cluster) {
+                    state.targets = state.targets.push(target)[0]
+                }
+
+                state.edge += 1
+            }
         },
         return: state => state.targets
     })
@@ -45,33 +70,46 @@ export default function (in: Input): Output {
     )[0]
 
     const imports = distinct.map(target => {
-        const declaration = types.declarations[target]
-        const name = identifierName(declaration.name)
+        const name = identifierName(bytes.fromText(names[target]))
+        const target_cluster = owner[target]
+        const block = target_cluster / shard_chunk_size
+        const offset = target_cluster % shard_chunk_size
+        const target_path = match {
+            block < path_chunks.length => path_chunks[block][offset],
+            _ => path_tail[offset]
+        }
 
         const item: Alias = {
             name,
-            path: path.basename(paths[components.owner[target]]),
-            member: declaration.exported ? name : privateName(name),
+            path: path.basename(target_path),
+            member: exported[target] ? name : privateName(name),
             exported: false
         }
 
         return item
     })[0]
 
-    const private_rows = members.filter(row => !types.declarations[row].exported)[0]
+    return loop({
+        member: first,
+        aliases: imports
+    }, {
+        while: state => state.member < end,
+        next: state => {
+            const row = cluster_members[state.member]
 
-    const exports = private_rows.map(row => {
-        const name = identifierName(types.declarations[row].name)
+            if (!exported[row]) {
+                const name = identifierName(bytes.fromText(names[row]))
 
-        const item: Alias = {
-            name: privateName(name),
-            path: null,
-            member: name,
-            exported: true
-        }
+                state.aliases = state.aliases.push({
+                    name: privateName(name),
+                    path: null,
+                    member: name,
+                    exported: true
+                })[0]
+            }
 
-        return item
-    })[0]
-
-    return imports.concat(exports)[0]
+            state.member += 1
+        },
+        return: state => state.aliases
+    })
 }

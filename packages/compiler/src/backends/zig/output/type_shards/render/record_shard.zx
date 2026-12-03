@@ -1,7 +1,8 @@
 import { zig_suffix } from "../../assembly/const"
-import { shard_directory, shard_prefix } from "../const"
+import { shard_chunk_size, shard_directory, shard_prefix } from "../const"
 import digest from "../digest"
 
+import type { File } from "../../assembly/model"
 import type { Shards as Output } from "../model"
 
 export type Input = [Output, string?]
@@ -19,16 +20,29 @@ export default function (in: Input): Output {
     const hash = digest(source)
     const path = `${shard_directory}${shard_prefix}${hash}${zig_suffix}`
 
+    const file: File = {
+        path,
+        source
+    }
+
+    const path_tail = state.path_tail.push(path)[0]
+    const file_tail = state.file_tail.push(file)[0]
+
+    if (path_tail.length == shard_chunk_size) {
+        return {
+            ...state,
+            path_chunks: state.path_chunks.push(path_tail)[0],
+            file_chunks: state.file_chunks.push(file_tail)[0],
+            path_tail: [],
+            file_tail: [],
+            row: state.row + 1
+        }
+    }
+
     return {
-        catalog: {
-            ...state.catalog,
-            paths: state.catalog.paths.push(path)[0]
-        },
-        files: state.files.push({
-            path,
-            source
-        })[0],
-        row: state.row + 1,
-        valid: true
+        ...state,
+        path_tail,
+        file_tail,
+        row: state.row + 1
     }
 }

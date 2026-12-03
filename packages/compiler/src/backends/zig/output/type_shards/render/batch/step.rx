@@ -1,0 +1,28 @@
+<Module>
+    <Type from="../model" as="Render" />
+
+    <Args in={Render.AliasBatches} out={Render.AliasBatches} />
+
+    <Call
+        fn="select"
+        in={{
+            aliases: $in.aliases,
+            offset: $in.offset
+        }}
+    />
+
+    <Call fn="../aliases" />
+    <Call fn="../../../../partition/print" />
+
+    <Call module="../../../../../../genz/printer/render_checked" />
+
+    <Call
+        fn="record"
+        in={[
+            $in,
+            $ctx.render_checked
+        ]}
+    />
+
+    <Return value={$ctx.record} />
+</Module>

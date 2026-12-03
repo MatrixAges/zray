@@ -1,0 +1,177 @@
+<Module>
+    <Type from="analysis_model" as="Facade" />
+    <Type from="group" as="Dispatch" />
+
+    <Args in={Facade.Request} out={Dispatch.UniquenessVisitResponse} />
+
+    <Switch on={$in.op}>
+        <Case value={Facade.Op.FunctionFacts}>
+            <If on={$in.function_facts != null}>
+                <Call module="../facts/analyze" in={$in.function_facts} />
+
+                <Return
+                    value={{
+                        function_facts: $ctx.analyze
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Op.UniquenessEffects}>
+            <If on={$in.uniqueness_effects != null}>
+                <Call fn="../uniqueness/sites/effects" in={$in.uniqueness_effects} />
+
+                <Return
+                    value={{
+                        uniqueness_effects: $ctx.effects
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Op.UniquenessListType}>
+            <If on={$in.uniqueness_list_type != null}>
+                <Call fn="../uniqueness/slots/list_type" in={$in.uniqueness_list_type} />
+
+                <Return
+                    value={{
+                        uniqueness_list_type: $ctx.list_type
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Op.UniquenessPrepareProgram}>
+            <If on={$in.uniqueness_prepare_program != null}>
+                <Call
+                    module="../uniqueness/program/prepare"
+                    in={$in.uniqueness_prepare_program}
+                />
+
+                <Return
+                    value={{
+                        uniqueness_prepare_program: $ctx.prepare
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Op.UniquenessVisitIntake}>
+            <If on={$in.uniqueness_visit_intake != null}>
+                <Call
+                    module="../uniqueness/program/visit/intake/run"
+                    in={$in.uniqueness_visit_intake}
+                />
+
+                <Return
+                    value={{
+                        uniqueness_visit_intake: $ctx.run
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Op.UniquenessVisitReuse}>
+            <If on={$in.uniqueness_visit_reuse != null}>
+                <Call
+                    module="../uniqueness/program/visit/reuse"
+                    in={$in.uniqueness_visit_reuse}
+                />
+
+                <Return
+                    value={{
+                        uniqueness_visit_reuse: {
+                            value: $ctx.reuse
+                        }
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Op.UniquenessVisitAdoptPlan}>
+            <If on={$in.uniqueness_visit_adopt_plan != null}>
+                <Call
+                    module="../uniqueness/program/visit/adopt_plan"
+                    in={$in.uniqueness_visit_adopt_plan}
+                />
+
+                <Return
+                    value={{
+                        uniqueness_visit_adopt_plan: $ctx.adopt_plan
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Op.UniquenessFunctionVisit}>
+            <If on={$in.uniqueness_function_visit != null}>
+                <Call
+                    module="../uniqueness/function/visit/execute"
+                    in={$in.uniqueness_function_visit}
+                />
+
+                <Return
+                    value={{
+                        uniqueness_function_visit: $ctx.execute
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Op.UniquenessResultRetain}>
+            <If on={$in.uniqueness_result_retain != null}>
+                <Call
+                    fn="../uniqueness/function/result/retain"
+                    in={$in.uniqueness_result_retain}
+                />
+
+                <Return
+                    value={{
+                        uniqueness_result_retain: $ctx.retain
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Op.UniquenessRetainFlow}>
+            <If on={$in.uniqueness_retain_flow != null}>
+                <Call fn="../uniqueness/retain/flow" in={$in.uniqueness_retain_flow} />
+
+                <Return
+                    value={{
+                        uniqueness_retain_flow: $ctx.flow
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Op.UniquenessFunctionPrepare}>
+            <If on={$in.uniqueness_function_prepare != null}>
+                <Call
+                    module="../uniqueness/function/prepare/build"
+                    in={$in.uniqueness_function_prepare}
+                />
+
+                <Return
+                    value={{
+                        uniqueness_function_prepare: $ctx.build
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Op.FunctionFactsRetain}>
+            <If on={$in.function_facts_retain != null}>
+                <Call fn="../facts/retain" in={$in.function_facts_retain} />
+
+                <Return
+                    value={{
+                        function_facts_retain: $ctx.retain
+                    }}
+                />
+            </If>
+        </Case>
+    </Switch>
+
+    <Return value={{}} />
+</Module>

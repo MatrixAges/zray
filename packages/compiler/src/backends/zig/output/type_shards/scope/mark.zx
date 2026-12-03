@@ -33,8 +33,14 @@ export default function (in: Input): Output {
         return selection
     }
 
+    const idx = integers.widen(target)
+
+    if (selection.used[idx]) {
+        return selection
+    }
+
     return {
         ...selection,
-        used: selection.used.with(integers.widen(target), true)
+        used: selection.used.with(idx, true)
     }
 }

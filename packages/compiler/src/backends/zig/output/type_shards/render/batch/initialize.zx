@@ -1,0 +1,17 @@
+import type { Alias, AliasBatches as Output } from "../model"
+
+export type Input = Alias[]
+
+export default function (in: Input): Output {
+    return {
+        aliases: {
+            names: in.map(alias => alias.name)[0],
+            paths: in.map(alias => alias.path)[0],
+            members: in.map(alias => alias.member)[0],
+            exported: in.map(alias => alias.exported)[0]
+        },
+        offset: 0,
+        chunks: [],
+        valid: true
+    }
+}

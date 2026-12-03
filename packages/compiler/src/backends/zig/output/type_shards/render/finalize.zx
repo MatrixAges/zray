@@ -1,0 +1,56 @@
+import { shard_chunk_size } from "../const"
+
+import type { Index } from "core/bytes/index/model"
+import type { File } from "../../assembly/model"
+import type { Catalog, Shards } from "../model"
+
+export type Input = [Shards, Index]
+
+export type Output = {
+    catalog: Catalog,
+    files: File[]
+}
+
+export default function (in: Input): Output {
+    const [shards, index] = in
+
+    const paths: string[] = []
+    const files: File[] = []
+
+    const flattened = loop({
+        row: 0,
+        paths,
+        files
+    }, {
+        while: state => state.row < shards.row,
+        next: state => {
+            const block = state.row / shard_chunk_size
+            const offset = state.row % shard_chunk_size
+            const complete = block < shards.path_chunks.length
+            const path = match {
+                complete => shards.path_chunks[block][offset],
+                _ => shards.path_tail[offset]
+            }
+            const file = match {
+                complete => shards.file_chunks[block][offset],
+                _ => shards.file_tail[offset]
+            }
+
+            state.paths = state.paths.push(path)[0]
+            state.files = state.files.push(file)[0]
+            state.row += 1
+        }
+    })
+
+    return {
+        catalog: {
+            types: {
+                ...shards.types,
+                index
+            },
+            components: shards.components,
+            paths: flattened.paths
+        },
+        files: flattened.files
+    }
+}

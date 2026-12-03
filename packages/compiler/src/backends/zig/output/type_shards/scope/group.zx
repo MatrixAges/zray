@@ -1,9 +1,6 @@
-import bytes from "std:bytes"
-import encoding from "std:encoding"
 import integers from "std:integer"
-import { ascii_slash } from "core/ascii/const"
 
-import { part_prefix } from "../../../partition/placement/const"
+import filePartition from "./file_partition"
 
 import type { Source } from "../source/model"
 import type { Input as Request, Partitions as Output } from "./model"
@@ -15,49 +12,83 @@ export type Input = Request.Omit("signatures") & {
 export default function (in: Input): Output {
     const { functions, partitions } = in
 
-    const output: string[][] = []
-    const count = integers.widen(partitions)
-    const empty: string[] = []
+    const owners = functions.map(file => filePartition(file))[0]
 
-    const groups = loop({
-        output
+    const count = integers.widen(partitions)
+    const empty: u64[] = []
+
+    const counts = loop({
+        counts: empty
     }, {
-        while: state => state.output.length < count,
+        while: state => state.counts.length < count,
         next: state => {
-            state.output = state.output.push(empty)[0]
+            state.counts = state.counts.push(0)[0]
         },
-        return: state => state.output
+        return: state => state.counts
     })
 
-    const sources = loop({
+    const source_counts = loop({
         file: 0,
-        groups
+        counts
     }, {
-        while: state => state.file < functions.length,
+        while: state => state.file < owners.length,
         next: state => {
-            const file = functions[state.file]
-            const path = bytes.fromText(file.path)
+            const part = owners[state.file]
 
-            if (bytes.startsWithText(path, 0, part_prefix)) {
-                const slash = bytes.indexOfScalar(path, part_prefix.length, ascii_slash)
-
-                if (slash != null) {
-                    const name =
-                        encoding.sliceBytes(file.path, part_prefix.length, slash)
-                    const part = integers.parseDecimalU32(name)
-
-                    if (part != null && part < partitions) {
-                        const index = integers.widen(part)
-
-                        state.groups[index] =
-                            state.groups[index].push(file.source)[0]
-                    }
-                }
+            if (part != null && part < partitions) {
+                state.counts[integers.widen(part)] += 1
             }
 
             state.file += 1
         },
-        return: state => state.groups
+        return: state => state.counts
+    })
+
+    const offsets = loop({
+        row: 0,
+        total: 0,
+        starts: empty
+    }, {
+        while: state => state.row < source_counts.length,
+        next: state => {
+            state.starts = state.starts.push(state.total)[0]
+            state.total += source_counts[state.row]
+            state.row += 1
+        }
+    })
+
+    const blank: string[] = []
+
+    const slots = loop({
+        sources: blank
+    }, {
+        while: state => state.sources.length < offsets.total,
+        next: state => {
+            state.sources = state.sources.push("")[0]
+        },
+        return: state => state.sources
+    })
+
+    const sources = loop({
+        file: 0,
+        cursors: offsets.starts.map(start => start)[0],
+        sources: slots
+    }, {
+        while: state => state.file < functions.length,
+        next: state => {
+            const part = owners[state.file]
+
+            if (part != null && part < partitions) {
+                const index = integers.widen(part)
+                const target = state.cursors[index]
+
+                state.sources[target] = functions[state.file].source
+                state.cursors[index] += 1
+            }
+
+            state.file += 1
+        },
+        return: state => state.sources
     })
 
     return {
@@ -65,6 +96,8 @@ export default function (in: Input): Output {
         signatures: in.signatures,
         files: in.files,
         sources,
+        source_starts: offsets.starts,
+        source_counts,
         row: 0,
         valid: true
     }

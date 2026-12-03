@@ -1,16 +1,31 @@
-import type { Catalog } from "../model"
-
 export type Input = {
-    catalog: Catalog,
+    sources: string[],
+    cluster_members: u64[],
+    cluster_starts: u64[],
+    cluster_counts: u64[],
     cluster: u64
 }
 
-export type Output = u8[][]
+export type Output = string[]
 
 export default function (in: Input): Output {
-    const { catalog, cluster } = in
+    const { sources, cluster_members, cluster_starts, cluster_counts, cluster } = in
 
-    return catalog.components.clusters[cluster].map(
-        row => catalog.types.declarations[row].source
-    )[0]
+    const first = cluster_starts[cluster]
+    const end = first + cluster_counts[cluster]
+
+    const declarations: string[] = []
+
+    return loop({
+        member: first,
+        declarations
+    }, {
+        while: state => state.member < end,
+        next: state => {
+            state.declarations =
+                state.declarations.push(sources[cluster_members[state.member]])[0]
+            state.member += 1
+        },
+        return: state => state.declarations
+    })
 }

@@ -1,0 +1,154 @@
+<Module>
+    <Type from="analysis_model" as="Facade" />
+    <Type from="group" as="Dispatch" />
+
+    <Args in={Facade.Request} out={Dispatch.LoweringResponse} />
+
+    <Switch on={$in.op}>
+        <Case value={Facade.Op.FunctionContextReserve}>
+            <If on={$in.function_context_reserve != null}>
+                <Call fn="../binding/context/reserve" in={$in.function_context_reserve} />
+
+                <Return
+                    value={{
+                        function_context_reserve: $ctx.reserve
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Op.FunctionContextScope}>
+            <If on={$in.function_context_scope != null}>
+                <Call fn="../binding/scope/select" in={$in.function_context_scope} />
+
+                <Return
+                    value={{
+                        function_context_scope: $ctx.select
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Op.InlinePrepare}>
+            <If on={$in.inline_prepare != null}>
+                <Call module="../inline/prepare" in={$in.inline_prepare} />
+
+                <Return
+                    value={{
+                        inline_prepare: $ctx.prepare
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Op.InlinePublish}>
+            <If on={$in.inline_publish != null}>
+                <Call module="../inline/publication/run" in={$in.inline_publish} />
+
+                <Return
+                    value={{
+                        inline_publish: $ctx.run
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Op.ExecuteLoopLayout}>
+            <If on={$in.execute_loop_layout != null}>
+                <Call module="../iteration/layout/execute" in={$in.execute_loop_layout} />
+
+                <Return
+                    value={{
+                        execute_loop_layout: $ctx.execute
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Op.StableNames}>
+            <If on={$in.stable_names != null}>
+                <Call module="../names/analyze" in={$in.stable_names} />
+
+                <Return
+                    value={{
+                        stable_names: $ctx.analyze
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Op.ReferenceGraph}>
+            <If on={$in.reference_graph != null}>
+                <Call module="../references/discover" in={$in.reference_graph} />
+
+                <Return
+                    value={{
+                        reference_graph: $ctx.discover
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Op.ReferenceImports}>
+            <If on={$in.reference_imports != null}>
+                <Call module="../references/imports" in={$in.reference_imports} />
+
+                <Return
+                    value={{
+                        reference_imports: $ctx.imports
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Op.LoopFields}>
+            <If on={$in.loop_fields != null}>
+                <Call module="../iteration/fields/plan" in={$in.loop_fields} />
+
+                <Return
+                    value={{
+                        loop_fields: $ctx.plan
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Op.FunctionContextReset}>
+            <If on={$in.function_context_reset != null}>
+                <Call fn="../binding/context/reset" in={$in.function_context_reset} />
+
+                <Return
+                    value={{
+                        function_context_reset: $ctx.reset
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Op.LoweringScope}>
+            <If on={$in.lowering_scope != null}>
+                <Call fn="../state/entry/scope" in={$in.lowering_scope} />
+
+                <Return
+                    value={{
+                        lowering_scope: $ctx.scope
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Op.ExpressionGrowth}>
+            <If on={$in.expression_growth != null}>
+                <Call fn="../expressions/growth" in={$in.expression_growth} />
+
+                <Return
+                    value={{
+                        expression_growth: $ctx.growth
+                    }}
+                />
+            </If>
+        </Case>
+    </Switch>
+
+    <Return value={{}} />
+</Module>

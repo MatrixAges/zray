@@ -1,0 +1,123 @@
+import { Operation } from "./model"
+
+import type { Response } from "./model"
+
+export enum Group {
+    Inputs,
+    Cache,
+    Library,
+    Emission
+}
+
+export type InputsResponse = Response.Pick(
+    "input_snapshot_accept",
+    "input_snapshot_seal",
+    "input_snapshot_digest",
+    "input_file_update",
+    "input_file_retire",
+    "input_file_digest",
+    "input_module_versions",
+    "input_module_transition",
+    "generation_entries",
+    "generation_report",
+    "generation_fingerprint",
+    "input_timestamp_order",
+    "input_snapshot_reuse"
+)
+
+export type CacheResponse = Response.Pick(
+    "input_resident_reuse",
+    "resident_command",
+    "resident_admit",
+    "resident_expired",
+    "resident_send",
+    "resident_receive",
+    "resident_reply",
+    "resident_summary",
+    "generation_cache_path",
+    "generation_cache_lookup",
+    "generation_cache_resident",
+    "generation_cache_envelope",
+    "generation_cache_inspect"
+)
+
+export type LibraryResponse = Response.Pick(
+    "library_envelope_open",
+    "library_envelope_seal",
+    "library_envelope_header",
+    "library_envelope_versions",
+    "library_source_exports",
+    "library_export_admission",
+    "library_entry_view",
+    "library_function_file_names",
+    "library_publication",
+    "store_initializer_validation",
+    "publication_name",
+    "store_initializer_selection"
+)
+
+export type EmissionResponse = Response.Pick(
+    "hardware_binary_traits",
+    "verification_requirements",
+    "generation_cache_write_publication",
+    "generation_cache_write_results",
+    "generation_key_function",
+    "native_catalog_write",
+    "source_abi",
+    "gateway_route_publish",
+    "regular_calls_index",
+    "function_unit_plan",
+    "function_files_register",
+    "state_available"
+)
+
+export type Input = Operation
+
+export type Output = Group
+
+export default function group(in: Input): Output {
+    return match in {
+        Operation.InputSnapshotAccept => Group.Inputs,
+        Operation.InputSnapshotSeal => Group.Inputs,
+        Operation.InputSnapshotDigest => Group.Inputs,
+        Operation.InputFileUpdate => Group.Inputs,
+        Operation.InputFileRetire => Group.Inputs,
+        Operation.InputFileDigest => Group.Inputs,
+        Operation.InputModuleVersions => Group.Inputs,
+        Operation.InputModuleTransition => Group.Inputs,
+        Operation.GenerationEntries => Group.Inputs,
+        Operation.GenerationReport => Group.Inputs,
+        Operation.GenerationFingerprint => Group.Inputs,
+        Operation.InputTimestampOrder => Group.Inputs,
+        Operation.InputSnapshotReuse => Group.Inputs,
+
+        Operation.InputResidentReuse => Group.Cache,
+        Operation.ResidentCommand => Group.Cache,
+        Operation.ResidentAdmit => Group.Cache,
+        Operation.ResidentExpired => Group.Cache,
+        Operation.ResidentSend => Group.Cache,
+        Operation.ResidentReceive => Group.Cache,
+        Operation.ResidentReply => Group.Cache,
+        Operation.ResidentSummary => Group.Cache,
+        Operation.GenerationCachePath => Group.Cache,
+        Operation.GenerationCacheLookup => Group.Cache,
+        Operation.GenerationCacheResident => Group.Cache,
+        Operation.GenerationCacheEnvelope => Group.Cache,
+        Operation.GenerationCacheInspect => Group.Cache,
+
+        Operation.LibraryEnvelopeOpen => Group.Library,
+        Operation.LibraryEnvelopeSeal => Group.Library,
+        Operation.LibraryEnvelopeHeader => Group.Library,
+        Operation.LibraryEnvelopeVersions => Group.Library,
+        Operation.LibrarySourceExports => Group.Library,
+        Operation.LibraryExportAdmission => Group.Library,
+        Operation.LibraryEntryView => Group.Library,
+        Operation.LibraryFunctionFileNames => Group.Library,
+        Operation.LibraryPublication => Group.Library,
+        Operation.StoreInitializerValidation => Group.Library,
+        Operation.PublicationName => Group.Library,
+        Operation.StoreInitializerSelection => Group.Library,
+
+        _ => Group.Emission
+    }
+}

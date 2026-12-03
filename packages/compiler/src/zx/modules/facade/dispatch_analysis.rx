@@ -1,0 +1,226 @@
+<Module>
+    <Type from="model" as="Facade" />
+    <Type from="group" as="Dispatch" />
+
+    <Args in={Facade.Request} out={Dispatch.AnalysisResponse} />
+
+    <Switch on={$in.op}>
+        <Case value={Facade.Operation.Integer}>
+            <If on={$in.integer != null}>
+                <Call
+                    module="../../analysis/integer/decode.rx"
+                    in={$in.integer}
+                />
+
+                <Return
+                    value={{
+                        integer: {
+                            value: $ctx.decode
+                        }
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Operation.NativeModules}>
+            <If on={$in.native_modules != null}>
+                <Call
+                    module="../../ir/canonical/native_modules_check.rx"
+                    in={$in.native_modules}
+                />
+
+                <Return
+                    value={{
+                        native_modules: $ctx.native_modules_check
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Operation.NativeContextCopy}>
+            <If on={$in.native_context_copy != null}>
+                <Call
+                    fn="../native_context/copy"
+                    in={$in.native_context_copy}
+                />
+
+                <Return
+                    value={{
+                        native_context_copy: $ctx.copy
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Operation.NativeSyntax}>
+            <If on={$in.native_syntax != null}>
+                <Call
+                    module="../native/syntax.rx"
+                    in={$in.native_syntax}
+                />
+
+                <Return
+                    value={{
+                        native_syntax: $ctx.syntax
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Operation.RecursiveForwardEntry}>
+            <If on={$in.recursive_forward_entry != null}>
+                <Call
+                    module="../forward_entry/build.rx"
+                    in={$in.recursive_forward_entry}
+                />
+
+                <Return
+                    value={{
+                        recursive_forward_entry: $ctx.build
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Operation.Analyzer}>
+            <If on={$in.analyzer != null}>
+                <Call
+                    module="../../analysis/analyzer/analyze.rx"
+                    in={$in.analyzer}
+                />
+
+                <Return
+                    value={{
+                        analyzer: $ctx.analyze
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Operation.AnalysisPublishBody}>
+            <If on={$in.analysis_publish_body != null}>
+                <Call
+                    module="../../analysis/publication/body.rx"
+                    in={$in.analysis_publish_body}
+                />
+
+                <Return
+                    value={{
+                        analysis_publish_body: $ctx.body
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Operation.SourceSignature}>
+            <If on={$in.source_signature != null}>
+                <Call
+                    module="../source_signature/analyze.rx"
+                    in={$in.source_signature}
+                />
+
+                <Return
+                    value={{
+                        source_signature: $ctx.analyze
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Operation.ProjectFinishSignature}>
+            <If on={$in.project_finish_signature != null}>
+                <Call
+                    module="../project/execution/signatures/finish.rx"
+                    in={$in.project_finish_signature}
+                />
+
+                <Return
+                    value={{
+                        project_finish_signature: $ctx.finish
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Operation.ExpressionAnalysis}>
+            <If on={$in.expression_analysis != null}>
+                <Call
+                    module="../../analysis/expression_program/compile.rx"
+                    in={$in.expression_analysis}
+                />
+
+                <Return
+                    value={{
+                        expression_analysis: $ctx.compile
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Operation.BindingPathValid}>
+            <If on={$in.binding_path_valid != null}>
+                <Call
+                    fn="../../analysis/expression_program/bindings/path/valid"
+                    in={$in.binding_path_valid}
+                />
+
+                <Return
+                    value={{
+                        binding_path_valid: $ctx.valid
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Operation.BindingPathOverlaps}>
+            <If on={$in.binding_path_overlaps != null}>
+                <Call
+                    fn="../../analysis/expression_program/bindings/path/overlaps"
+                    in={$in.binding_path_overlaps}
+                />
+
+                <Return
+                    value={{
+                        binding_path_overlaps: $ctx.overlaps
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Operation.BindingPathWrite}>
+            <If on={$in.binding_path_write != null}>
+                <Call
+                    fn="../../analysis/binding_path/write"
+                    in={$in.binding_path_write}
+                />
+
+                <Return
+                    value={{
+                        binding_path_write: {
+                            value: $ctx.write
+                        }
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Operation.ConstantInput}>
+            <If on={$in.constant_input != null}>
+                <Call
+                    fn="../../analysis/constants/borrowed_values"
+                    in={$in.constant_input}
+                />
+
+                <Return
+                    value={{
+                        constant_input: {
+                            value: $ctx.borrowed_values
+                        }
+                    }}
+                />
+            </If>
+        </Case>
+    </Switch>
+
+    <Return value={{}} />
+</Module>

@@ -1,0 +1,191 @@
+import { Operation } from "./model"
+
+import type { Response } from "./model"
+
+export enum Group {
+    Source,
+    Artifact,
+    Project,
+    Types,
+    Cache,
+    Analysis
+}
+
+export type SourceResponse = Response.Pick(
+    "xml_publish_tree",
+    "xml_schema_text",
+    "xml_decode",
+    "byte_index_slot",
+    "source_index_prepare",
+    "source_index_publish",
+    "source_index_truncate",
+    "byte_index_unique",
+    "function_link_range",
+    "source_link_tail",
+    "source_link_preparation",
+    "source_link_publication",
+    "source_index_fixed_capacity"
+)
+
+export type ArtifactResponse = Response.Pick(
+    "external_interface_delivery",
+    "source_initializer_prepare",
+    "artifact_binding",
+    "artifact_node_mapping",
+    "artifact_program_publication",
+    "initializer_registry_merge",
+    "compiled_library",
+    "compiled_library_publish",
+    "compiled_validation",
+    "compiled_linked_validation",
+    "compiled_header",
+    "native_interface_delivery",
+    "artifact_json_depth"
+)
+
+export type ProjectResponse = Response.Pick(
+    "specifier",
+    "module_path",
+    "project_source_selection",
+    "project_import_direction",
+    "project_file_resolution",
+    "project_package_admission",
+    "project_package_select",
+    "project_package_owner",
+    "project_package_boundary",
+    "module_record_import",
+    "compiled_import_resolution",
+    "compiled_import_find",
+    "project_binding_delivery",
+    "project_public_exports"
+)
+
+export type TypesResponse = Response.Pick(
+    "origin_validation",
+    "origin_materialization",
+    "type_merge",
+    "type_merge_publication",
+    "type_resolution",
+    "resolved_name_lookup",
+    "type_batch_resolution",
+    "type_construction",
+    "type_query",
+    "ownership",
+    "ownership_native",
+    "ir_validation"
+)
+
+export type CacheResponse = Response.Pick(
+    "parse_cache_probe",
+    "cache_retention_publish",
+    "native_artifact_publish",
+    "native_restore",
+    "semantic_restore",
+    "semantic_cache_layout",
+    "semantic_cache_discovery",
+    "semantic_context_encode",
+    "semantic_file_key",
+    "semantic_cache_admit",
+    "semantic_cache_open",
+    "semantic_cache_lookup",
+    "semantic_cache_seal",
+    "semantic_cache_version"
+)
+
+export type AnalysisResponse = Response.Pick(
+    "integer",
+    "native_modules",
+    "native_context_copy",
+    "native_syntax",
+    "recursive_forward_entry",
+    "analyzer",
+    "analysis_publish_body",
+    "source_signature",
+    "project_finish_signature",
+    "expression_analysis",
+    "binding_path_valid",
+    "binding_path_overlaps",
+    "binding_path_write",
+    "constant_input"
+)
+
+export type Input = Operation
+
+export type Output = Group
+
+export default function group(in: Input): Output {
+    return match in {
+        Operation.XmlPublishTree => Group.Source,
+        Operation.XmlSchemaText => Group.Source,
+        Operation.XmlDecode => Group.Source,
+        Operation.ByteIndexSlot => Group.Source,
+        Operation.SourceIndexPrepare => Group.Source,
+        Operation.SourceIndexPublish => Group.Source,
+        Operation.SourceIndexTruncate => Group.Source,
+        Operation.ByteIndexUnique => Group.Source,
+        Operation.FunctionLinkRange => Group.Source,
+        Operation.SourceLinkTail => Group.Source,
+        Operation.SourceLinkPreparation => Group.Source,
+        Operation.SourceLinkPublication => Group.Source,
+        Operation.SourceIndexFixedCapacity => Group.Source,
+
+        Operation.ExternalInterfaceDelivery => Group.Artifact,
+        Operation.SourceInitializerPrepare => Group.Artifact,
+        Operation.ArtifactBinding => Group.Artifact,
+        Operation.ArtifactNodeMapping => Group.Artifact,
+        Operation.ArtifactProgramPublication => Group.Artifact,
+        Operation.InitializerRegistryMerge => Group.Artifact,
+        Operation.CompiledLibrary => Group.Artifact,
+        Operation.CompiledLibraryPublish => Group.Artifact,
+        Operation.CompiledValidation => Group.Artifact,
+        Operation.CompiledLinkedValidation => Group.Artifact,
+        Operation.CompiledHeader => Group.Artifact,
+        Operation.NativeInterfaceDelivery => Group.Artifact,
+        Operation.ArtifactJsonDepth => Group.Artifact,
+
+        Operation.Specifier => Group.Project,
+        Operation.ModulePath => Group.Project,
+        Operation.ProjectSourceSelection => Group.Project,
+        Operation.ProjectImportDirection => Group.Project,
+        Operation.ProjectFileResolution => Group.Project,
+        Operation.ProjectPackageAdmission => Group.Project,
+        Operation.ProjectPackageSelect => Group.Project,
+        Operation.ProjectPackageOwner => Group.Project,
+        Operation.ProjectPackageBoundary => Group.Project,
+        Operation.ModuleRecordImport => Group.Project,
+        Operation.CompiledImportResolution => Group.Project,
+        Operation.CompiledImportFind => Group.Project,
+        Operation.ProjectBindingDelivery => Group.Project,
+        Operation.ProjectPublicExports => Group.Project,
+
+        Operation.OriginValidation => Group.Types,
+        Operation.OriginMaterialization => Group.Types,
+        Operation.TypeMerge => Group.Types,
+        Operation.TypeMergePublication => Group.Types,
+        Operation.TypeResolution => Group.Types,
+        Operation.ResolvedNameLookup => Group.Types,
+        Operation.TypeBatchResolution => Group.Types,
+        Operation.TypeConstruction => Group.Types,
+        Operation.TypeQuery => Group.Types,
+        Operation.Ownership => Group.Types,
+        Operation.OwnershipNative => Group.Types,
+        Operation.IrValidation => Group.Types,
+
+        Operation.ParseCacheProbe => Group.Cache,
+        Operation.CacheRetentionPublish => Group.Cache,
+        Operation.NativeArtifactPublish => Group.Cache,
+        Operation.NativeRestore => Group.Cache,
+        Operation.SemanticRestore => Group.Cache,
+        Operation.SemanticCacheLayout => Group.Cache,
+        Operation.SemanticCacheDiscovery => Group.Cache,
+        Operation.SemanticContextEncode => Group.Cache,
+        Operation.SemanticFileKey => Group.Cache,
+        Operation.SemanticCacheAdmit => Group.Cache,
+        Operation.SemanticCacheOpen => Group.Cache,
+        Operation.SemanticCacheLookup => Group.Cache,
+        Operation.SemanticCacheSeal => Group.Cache,
+        Operation.SemanticCacheVersion => Group.Cache,
+
+        _ => Group.Analysis
+    }
+}

@@ -9,7 +9,14 @@
         <Call fn="source/parse" in={$ctx.head_sources.types} />
 
         <If on={$ctx.parse != null}>
-            <Call fn="components" in={$ctx.parse.declarations} />
+            <Call
+                fn="components"
+                in={$ctx.parse.pick([
+                    "dep_targets",
+                    "dep_starts",
+                    "dep_counts"
+                ])}
+            />
 
             <Call
                 fn="render/initialize"
@@ -19,15 +26,23 @@
                 ]}
             />
 
-            <Loop on={$in.valid && $in.row < $in.catalog.components.clusters.length}>
+            <Loop on={$in.valid && $in.row < $in.components.cluster_counts.length}>
                 <Call module="render/shard" />
             </Loop>
 
             <If on={$ctx.shard.valid}>
                 <Call
+                    fn="render/finalize"
+                    in={[
+                        $ctx.shard,
+                        $ctx.parse.index
+                    ]}
+                />
+
+                <Call
                     fn="render/facade_aliases"
                     in={[
-                        $ctx.shard.catalog,
+                        $ctx.finalize.catalog,
                         null
                     ]}
                 />
@@ -44,7 +59,7 @@
                     <Call
                         fn="replace_types"
                         in={[
-                            $ctx.shard.files,
+                            $ctx.finalize.files,
                             $in.head,
                             $ctx.file
                         ]}
@@ -58,7 +73,7 @@
                         <Call
                             module="scope/append"
                             in={{
-                                catalog: $ctx.shard.catalog,
+                                catalog: $ctx.finalize.catalog,
                                 signatures: $ctx.head_sources.signatures,
                                 files: $ctx.replace_types,
                                 functions: $in.functions,

@@ -1,3 +1,5 @@
+import bytes from "std:bytes"
+
 import identifierName from "../lex/identifier_name"
 
 import type { Catalog } from "../model"
@@ -10,7 +12,7 @@ export type Output = Alias[]
 
 export default function (in: Input): Output {
     const [catalog, selection] = in
-    const { declarations } = catalog.types
+    const { names, exported } = catalog.types
 
     const aliases: Alias[] = []
 
@@ -18,15 +20,14 @@ export default function (in: Input): Output {
         row: 0,
         aliases
     }, {
-        while: state => state.row < declarations.length,
+        while: state => state.row < names.length,
         next: state => {
             const row = state.row
-            const declaration = declarations[row]
             const selected = selection == null || selection.whole || selection
                 .used[row]
 
-            if (declaration.exported && selected) {
-                const name = identifierName(declaration.name)
+            if (exported[row] && selected) {
+                const name = identifierName(bytes.fromText(names[row]))
 
                 state.aliases = state.aliases.push({
                     name,

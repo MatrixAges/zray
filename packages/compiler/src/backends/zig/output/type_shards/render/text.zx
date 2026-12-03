@@ -1,7 +1,7 @@
 import bytes from "std:bytes"
 import encoding from "std:encoding"
 
-export type Input = [u8[][], u8[][]]
+export type Input = [u8[][], string[]]
 
 export type Output = string
 
@@ -17,7 +17,11 @@ export default function (in: Input): Output {
         while: state => state.row < declarations.length,
         next: state => {
             state.chunks =
-                state.chunks.push(declarations[state.row])[0].push(paragraph)[0]
+                state.chunks.push(
+                    bytes.fromText(declarations[state.row])
+                )[0].push(
+                    paragraph
+                )[0]
             state.row += 1
         },
         return: state => state.chunks

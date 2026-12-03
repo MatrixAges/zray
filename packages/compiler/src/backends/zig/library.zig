@@ -123,8 +123,8 @@ fn create(allocator: std.mem.Allocator, output: std.mem.Allocator, library: *con
     const public_batches = entries.batches;
     const graph = try references.plan(workspace, allocator, program.functions, entries.roots, publication.member_ids);
     const units = try modules.publishFunctionUnits(workspace, graph, publication.regular);
-    const type_source = try batch.emit(owned, .types);
-    const generated = try @import("modules.zig").Sources.createJobs(owned, .{ .batch = &batch, .entries = public_batches, .types = false, .functions = units });
+    const generated = try modules.Sources.createJobs(owned, .{ .batch = &batch, .entries = public_batches, .types = true, .functions = units });
+    const type_source = generated[public_batches.len];
 
     for (public_modules, generated[0..public_batches.len]) |*facade, source| facade.file.source = source;
 
@@ -144,7 +144,7 @@ fn create(allocator: std.mem.Allocator, output: std.mem.Allocator, library: *con
     };
 
     const native_modules = try modules.nativeModules(owned, program);
-    const files = try modules.functionFilesFrom(owned, &batch, units, generated[public_batches.len..], generated[0..public_batches.len], native_modules.import_names, support.items);
+    const files = try modules.functionFilesFrom(owned, &batch, units, generated[public_batches.len + 1 ..], generated[0..public_batches.len], native_modules.import_names, support.items);
     const type_names = try modules.typeNamesAnalyzed(owned, batch.backing, program, identities, batch.analysis.value.value.state);
 
     return .{

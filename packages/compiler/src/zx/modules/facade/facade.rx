@@ -1,1239 +1,164 @@
 <Module>
     <Type from="model" as="Facade" />
+    <Type from="group" as="Dispatch" />
 
     <Args in={Facade.Request} out={Facade.Response} />
 
-    <Switch on={$in.op}>
-        <Case value={Facade.Operation.ExternalInterfaceDelivery}>
-            <If on={$in.external_interface_delivery != null}>
-                <Call
-                    module="../external/delivery/run.rx"
-                    in={$in.external_interface_delivery}
-                />
-
-                <Return
-                    value={{
-                        external_interface_delivery: $ctx.run
-                    }}
-                />
-            </If>
-        </Case>
-
-        <Case value={Facade.Operation.XmlPublishTree}>
-            <If on={$in.xml_publish_tree != null}>
-                <Call
-                    module="../../../rx/syntax_adapter/publish.rx"
-                    in={$in.xml_publish_tree}
-                />
-
-                <Return
-                    value={{
-                        xml_publish_tree: $ctx.publish
-                    }}
-                />
-            </If>
-        </Case>
-
-        <Case value={Facade.Operation.XmlSchemaText}>
-            <If on={$in.xml_schema_text != null}>
-                <Call
-                    fn="../../../rx/schema/content/text/indexed"
-                    in={$in.xml_schema_text}
-                />
-
-                <Return
-                    value={{
-                        xml_schema_text: {
-                            value: $ctx.indexed
-                        }
-                    }}
-                />
-            </If>
-        </Case>
-
-        <Case value={Facade.Operation.XmlDecode}>
-            <If on={$in.xml_decode != null}>
-                <Call
-                    fn="../../../rx/syntax_adapter/materialize"
-                    in={$in.xml_decode}
-                />
-
-                <Return
-                    value={{
-                        xml_decode: $ctx.materialize
-                    }}
-                />
-            </If>
-        </Case>
-
-        <Case value={Facade.Operation.ByteIndexSlot}>
-            <If on={$in.byte_index_slot != null}>
-                <Call
-                    fn="../../../core/bytes/index/slot"
-                    in={$in.byte_index_slot}
-                />
-
-                <Return
-                    value={{
-                        byte_index_slot: $ctx.slot
-                    }}
-                />
-            </If>
-        </Case>
-
-        <Case value={Facade.Operation.SourceIndexPrepare}>
-            <If on={$in.source_index_prepare != null}>
-                <Call
-                    module="../source_index/prepare.rx"
-                    in={$in.source_index_prepare}
-                />
-
-                <Return
-                    value={{
-                        source_index_prepare: {
-                            value: $ctx.prepare
-                        }
-                    }}
-                />
-            </If>
-        </Case>
-
-        <Case value={Facade.Operation.SourceIndexPublish}>
-            <If on={$in.source_index_publish != null}>
-                <Call
-                    fn="../source_index/publish"
-                    in={$in.source_index_publish}
-                />
-
-                <Return
-                    value={{
-                        source_index_publish: $ctx.publish
-                    }}
-                />
-            </If>
-        </Case>
-
-        <Case value={Facade.Operation.SourceIndexTruncate}>
-            <If on={$in.source_index_truncate != null}>
-                <Call
-                    fn="../source_index/truncate"
-                    in={$in.source_index_truncate}
-                />
-
-                <Return
-                    value={{
-                        source_index_truncate: $ctx.truncate
-                    }}
-                />
-            </If>
-        </Case>
-
-        <Case value={Facade.Operation.ByteIndexUnique}>
-            <If on={$in.byte_index_unique != null}>
-                <Call
-                    fn="../source_index/unique"
-                    in={$in.byte_index_unique}
-                />
-
-                <Return
-                    value={{
-                        byte_index_unique: $ctx.unique
-                    }}
-                />
-            </If>
-        </Case>
-
-        <Case value={Facade.Operation.FunctionLinkRange}>
-            <If on={$in.function_link_range != null}>
-                <Call
-                    fn="../link/function_range/plan"
-                    in={$in.function_link_range}
-                />
-
-                <Return
-                    value={{
-                        function_link_range: {
-                            value: $ctx.plan
-                        }
-                    }}
-                />
-            </If>
-        </Case>
-
-        <Case value={Facade.Operation.SourceLinkTail}>
-            <If on={$in.source_link_tail != null}>
-                <Call
-                    module="../link/source/extension/extend.rx"
-                    in={$in.source_link_tail}
-                />
-
-                <Return
-                    value={{
-                        source_link_tail: {
-                            value: $ctx.extend
-                        }
-                    }}
-                />
-            </If>
-        </Case>
-
-        <Case value={Facade.Operation.SourceLinkPreparation}>
-            <If on={$in.source_link_preparation != null}>
-                <Call
-                    module="../link/source/workflow/prepare.rx"
-                    in={$in.source_link_preparation}
-                />
-
-                <Return
-                    value={{
-                        source_link_preparation: $ctx.prepare
-                    }}
-                />
-            </If>
-        </Case>
-
-        <Case value={Facade.Operation.SourceLinkPublication}>
-            <If on={$in.source_link_publication != null}>
-                <Call
-                    module="../link/source/workflow/publish.rx"
-                    in={$in.source_link_publication}
-                />
-
-                <Return
-                    value={{
-                        source_link_publication: $ctx.publish
-                    }}
-                />
-            </If>
-        </Case>
-
-        <Case value={Facade.Operation.SourceInitializerPrepare}>
-            <If on={$in.source_initializer_prepare != null}>
-                <Call
-                    module="../link/initializer/prepare.rx"
-                    in={$in.source_initializer_prepare}
-                />
-
-                <Return
-                    value={{
-                        source_initializer_prepare: $ctx.prepare
-                    }}
-                />
-            </If>
-        </Case>
-
-        <Case value={Facade.Operation.ArtifactBinding}>
-            <If on={$in.artifact_binding != null}>
-                <Call
-                    module="../link/artifact/bind.rx"
-                    in={$in.artifact_binding}
-                />
-
-                <Return
-                    value={{
-                        artifact_binding: $ctx.bind
-                    }}
-                />
-            </If>
-        </Case>
-
-        <Case value={Facade.Operation.ArtifactNodeMapping}>
-            <If on={$in.artifact_node_mapping != null}>
-                <Call
-                    fn="../artifact/remapping/mapping"
-                    in={$in.artifact_node_mapping}
-                />
-
-                <Return
-                    value={{
-                        artifact_node_mapping: $ctx.mapping
-                    }}
-                />
-            </If>
-        </Case>
-
-        <Case value={Facade.Operation.ArtifactProgramPublication}>
-            <If on={$in.artifact_program_publication != null}>
-                <Call
-                    module="../link/result/publication/publish.rx"
-                    in={$in.artifact_program_publication}
-                />
-
-                <Return
-                    value={{
-                        artifact_program_publication: {
-                            value: $ctx.publish
-                        }
-                    }}
-                />
-            </If>
-        </Case>
-
-        <Case value={Facade.Operation.InitializerRegistryMerge}>
-            <If on={$in.initializer_registry_merge != null}>
-                <Call
-                    module="../compiled/initializer_registry/merge.rx"
-                    in={$in.initializer_registry_merge}
-                />
-
-                <Return
-                    value={{
-                        initializer_registry_merge: $ctx.merge
-                    }}
-                />
-            </If>
-        </Case>
-
-        <Case value={Facade.Operation.Specifier}>
-            <If on={$in.specifier != null}>
-                <Call
-                    module="../specifier/classify.rx"
-                    in={$in.specifier}
-                />
-
-                <Return
-                    value={{
-                        specifier: $ctx.classify
-                    }}
-                />
-            </If>
-        </Case>
-
-        <Case value={Facade.Operation.ModulePath}>
-            <If on={$in.module_path != null}>
-                <Call
-                    module="../path/load.rx"
-                    in={$in.module_path}
-                />
-
-                <Return
-                    value={{
-                        module_path: $ctx.load
-                    }}
-                />
-            </If>
-        </Case>
-
-        <Case value={Facade.Operation.ProjectSourceSelection}>
-            <If on={$in.project_source_selection != null}>
-                <Call
-                    fn="../path/select_source"
-                    in={$in.project_source_selection}
-                />
-
-                <Return
-                    value={{
-                        project_source_selection: $ctx.select_source
-                    }}
-                />
-            </If>
-        </Case>
-
-        <Case value={Facade.Operation.ProjectImportDirection}>
-            <If on={$in.project_import_direction != null}>
-                <Call
-                    fn="../project/target/direction"
-                    in={$in.project_import_direction}
-                />
-
-                <Return
-                    value={{
-                        project_import_direction: {
-                            value: $ctx.direction
-                        }
-                    }}
-                />
-            </If>
-        </Case>
-
-        <Case value={Facade.Operation.ProjectFileResolution}>
-            <If on={$in.project_file_resolution != null}>
-                <Call
-                    fn="../project/target/file/scoped"
-                    in={$in.project_file_resolution}
-                />
-
-                <Return
-                    value={{
-                        project_file_resolution: $ctx.scoped
-                    }}
-                />
-            </If>
-        </Case>
-
-        <Case value={Facade.Operation.ProjectPackageAdmission}>
-            <If on={$in.project_package_admission != null}>
-                <Call
-                    fn="../project/target/package/admit"
-                    in={$in.project_package_admission}
-                />
-
-                <Return
-                    value={{
-                        project_package_admission: $ctx.admit
-                    }}
-                />
-            </If>
-        </Case>
-
-        <Case value={Facade.Operation.ProjectPackageSelect}>
-            <If on={$in.project_package_select != null}>
-                <Call
-                    fn="../project/target/select"
-                    in={$in.project_package_select}
-                />
-
-                <Return
-                    value={{
-                        project_package_select: $ctx.select
-                    }}
-                />
-            </If>
-        </Case>
-
-        <Case value={Facade.Operation.ProjectPackageOwner}>
-            <If on={$in.project_package_owner != null}>
-                <Call
-                    fn="../project/target/scope/owner"
-                    in={$in.project_package_owner}
-                />
-
-                <Return
-                    value={{
-                        project_package_owner: $ctx.owner
-                    }}
-                />
-            </If>
-        </Case>
-
-        <Case value={Facade.Operation.ProjectPackageBoundary}>
-            <If on={$in.project_package_boundary != null}>
-                <Call
-                    fn="../project/target/scope/check"
-                    in={$in.project_package_boundary}
-                />
-
-                <Return
-                    value={{
-                        project_package_boundary: $ctx.check
-                    }}
-                />
-            </If>
-        </Case>
-
-        <Case value={Facade.Operation.ModuleRecordImport}>
-            <If on={$in.module_record_import != null}>
-                <Call
-                    fn="../module_record/import_record"
-                    in={$in.module_record_import}
-                />
-
-                <Return
-                    value={{
-                        module_record_import: $ctx.import_record
-                    }}
-                />
-            </If>
-        </Case>
-
-        <Case value={Facade.Operation.CompiledImportResolution}>
-            <If on={$in.compiled_import_resolution != null}>
-                <Call
-                    module="../compiled/resolution/resolve.rx"
-                    in={$in.compiled_import_resolution}
-                />
-
-                <Return
-                    value={{
-                        compiled_import_resolution: $ctx.resolve
-                    }}
-                />
-            </If>
-        </Case>
-
-        <Case value={Facade.Operation.CompiledImportFind}>
-            <If on={$in.compiled_import_find != null}>
-                <Call
-                    fn="../compiled/imports/find"
-                    in={$in.compiled_import_find}
-                />
-
-                <Return
-                    value={{
-                        compiled_import_find: {
-                            value: $ctx.find
-                        }
-                    }}
-                />
-            </If>
-        </Case>
-
-        <Case value={Facade.Operation.ParseCacheProbe}>
-            <If on={$in.parse_cache_probe != null}>
-                <Call
-                    module="../parse_cache/probe.rx"
-                    in={$in.parse_cache_probe}
-                />
-
-                <Return
-                    value={{
-                        parse_cache_probe: $ctx.probe
-                    }}
-                />
-            </If>
-        </Case>
-
-        <Case value={Facade.Operation.CacheRetentionPublish}>
-            <If on={$in.cache_retention_publish != null}>
-                <Call
-                    fn="../cache_retention/publish"
-                    in={$in.cache_retention_publish}
-                />
-
-                <Return
-                    value={{
-                        cache_retention_publish: $ctx.publish
-                    }}
-                />
-            </If>
-        </Case>
-
-        <Case value={Facade.Operation.ProjectBindingDelivery}>
-            <If on={$in.project_binding_delivery != null}>
-                <Call
-                    module="../binding/delivery/run.rx"
-                    in={$in.project_binding_delivery}
-                />
-
-                <Return
-                    value={{
-                        project_binding_delivery: $ctx.run
-                    }}
-                />
-            </If>
-        </Case>
-
-        <Case value={Facade.Operation.ProjectPublicExports}>
-            <If on={$in.project_public_exports != null}>
-                <Call
-                    fn="../project/exports/roots"
-                    in={$in.project_public_exports}
-                />
-
-                <Return
-                    value={{
-                        project_public_exports: {
-                            value: $ctx.roots
-                        }
-                    }}
-                />
-            </If>
-        </Case>
-
-        <Case value={Facade.Operation.Integer}>
-            <If on={$in.integer != null}>
-                <Call
-                    module="../../analysis/integer/decode.rx"
-                    in={$in.integer}
-                />
-
-                <Return
-                    value={{
-                        integer: {
-                            value: $ctx.decode
-                        }
-                    }}
-                />
-            </If>
-        </Case>
-
-        <Case value={Facade.Operation.OriginValidation}>
-            <If on={$in.origin_validation != null}>
-                <Call
-                    module="../../analysis/semantic/origins.rx"
-                    in={$in.origin_validation}
-                />
-
-                <Return
-                    value={{
-                        origin_validation: $ctx.origins
-                    }}
-                />
-            </If>
-        </Case>
-
-        <Case value={Facade.Operation.OriginMaterialization}>
-            <If on={$in.origin_materialization != null}>
-                <Call
-                    module="../nominal_origins/materialize.rx"
-                    in={$in.origin_materialization}
-                />
-
-                <Return
-                    value={{
-                        origin_materialization: $ctx.materialize
-                    }}
-                />
-            </If>
-        </Case>
-
-        <Case value={Facade.Operation.TypeMerge}>
-            <If on={$in.type_merge != null}>
-                <Call
-                    module="../../analysis/semantic/merging/register.rx"
-                    in={$in.type_merge}
-                />
-
-                <Return
-                    value={{
-                        type_merge: $ctx.register
-                    }}
-                />
-            </If>
-        </Case>
-
-        <Case value={Facade.Operation.TypeMergePublication}>
-            <If on={$in.type_merge_publication != null}>
-                <Call
-                    module="../../analysis/semantic/merging/publication/write.rx"
-                    in={$in.type_merge_publication}
-                />
-
-                <Return
-                    value={{
-                        type_merge_publication: $ctx.write
-                    }}
-                />
-            </If>
-        </Case>
-
-        <Case value={Facade.Operation.TypeResolution}>
-            <If on={$in.type_resolution != null}>
-                <Call
-                    module="../../analysis/semantic/resolving/host.rx"
-                    in={$in.type_resolution}
-                />
-
-                <Return
-                    value={{
-                        type_resolution: $ctx.host
-                    }}
-                />
-            </If>
-        </Case>
-
-        <Case value={Facade.Operation.ResolvedNameLookup}>
-            <If on={$in.resolved_name_lookup != null}>
-                <Call
-                    fn="../../analysis/semantic/resolving/publication/lookup"
-                    in={$in.resolved_name_lookup}
-                />
-
-                <Return
-                    value={{
-                        resolved_name_lookup: {
-                            value: $ctx.lookup
-                        }
-                    }}
-                />
-            </If>
-        </Case>
-
-        <Case value={Facade.Operation.TypeBatchResolution}>
-            <If on={$in.type_batch_resolution != null}>
-                <Call
-                    module="../../analysis/semantic/resolving/batch/resolve.rx"
-                    in={$in.type_batch_resolution}
-                />
-
-                <Return
-                    value={{
-                        type_batch_resolution: $ctx.resolve
-                    }}
-                />
-            </If>
-        </Case>
-
-        <Case value={Facade.Operation.TypeConstruction}>
-            <If on={$in.type_construction != null}>
-                <Call
-                    module="../../analysis/semantic/constructing/commit.rx"
-                    in={$in.type_construction}
-                />
-
-                <Return
-                    value={{
-                        type_construction: $ctx.commit
-                    }}
-                />
-            </If>
-        </Case>
-
-        <Case value={Facade.Operation.TypeQuery}>
-            <If on={$in.type_query != null}>
-                <Call
-                    module="../../analysis/semantic/query_types.rx"
-                    in={$in.type_query}
-                />
-
-                <Return
-                    value={{
-                        type_query: $ctx.query_types
-                    }}
-                />
-            </If>
-        </Case>
-
-        <Case value={Facade.Operation.Ownership}>
-            <If on={$in.ownership != null}>
-                <Call
-                    module="../../ownership/check.rx"
-                    in={$in.ownership}
-                />
-
-                <Return
-                    value={{
-                        ownership: $ctx.check
-                    }}
-                />
-            </If>
-        </Case>
-
-        <Case value={Facade.Operation.OwnershipNative}>
-            <If on={$in.ownership_native != null}>
-                <Call
-                    module="../../ownership/native.rx"
-                    in={$in.ownership_native}
-                />
-
-                <Return
-                    value={{
-                        ownership_native: $ctx.native
-                    }}
-                />
-            </If>
-        </Case>
-
-        <Case value={Facade.Operation.NativeModules}>
-            <If on={$in.native_modules != null}>
-                <Call
-                    module="../../ir/canonical/native_modules_check.rx"
-                    in={$in.native_modules}
-                />
-
-                <Return
-                    value={{
-                        native_modules: $ctx.native_modules_check
-                    }}
-                />
-            </If>
-        </Case>
-
-        <Case value={Facade.Operation.NativeContextCopy}>
-            <If on={$in.native_context_copy != null}>
-                <Call
-                    fn="../native_context/copy"
-                    in={$in.native_context_copy}
-                />
-
-                <Return
-                    value={{
-                        native_context_copy: $ctx.copy
-                    }}
-                />
-            </If>
-        </Case>
-
-        <Case value={Facade.Operation.NativeSyntax}>
-            <If on={$in.native_syntax != null}>
-                <Call
-                    module="../native/syntax.rx"
-                    in={$in.native_syntax}
-                />
-
-                <Return
-                    value={{
-                        native_syntax: $ctx.syntax
-                    }}
-                />
-            </If>
-        </Case>
-
-        <Case value={Facade.Operation.RecursiveForwardEntry}>
-            <If on={$in.recursive_forward_entry != null}>
-                <Call
-                    module="../forward_entry/build.rx"
-                    in={$in.recursive_forward_entry}
-                />
-
-                <Return
-                    value={{
-                        recursive_forward_entry: $ctx.build
-                    }}
-                />
-            </If>
-        </Case>
-
-        <Case value={Facade.Operation.Analyzer}>
-            <If on={$in.analyzer != null}>
-                <Call
-                    module="../../analysis/analyzer/analyze.rx"
-                    in={$in.analyzer}
-                />
-
-                <Return
-                    value={{
-                        analyzer: $ctx.analyze
-                    }}
-                />
-            </If>
-        </Case>
-
-        <Case value={Facade.Operation.AnalysisPublishBody}>
-            <If on={$in.analysis_publish_body != null}>
-                <Call
-                    module="../../analysis/publication/body.rx"
-                    in={$in.analysis_publish_body}
-                />
-
-                <Return
-                    value={{
-                        analysis_publish_body: $ctx.body
-                    }}
-                />
-            </If>
-        </Case>
-
-        <Case value={Facade.Operation.SourceSignature}>
-            <If on={$in.source_signature != null}>
-                <Call
-                    module="../source_signature/analyze.rx"
-                    in={$in.source_signature}
-                />
-
-                <Return
-                    value={{
-                        source_signature: $ctx.analyze
-                    }}
-                />
-            </If>
-        </Case>
-
-        <Case value={Facade.Operation.ProjectFinishSignature}>
-            <If on={$in.project_finish_signature != null}>
-                <Call
-                    module="../project/execution/signatures/finish.rx"
-                    in={$in.project_finish_signature}
-                />
-
-                <Return
-                    value={{
-                        project_finish_signature: $ctx.finish
-                    }}
-                />
-            </If>
-        </Case>
-
-        <Case value={Facade.Operation.ExpressionAnalysis}>
-            <If on={$in.expression_analysis != null}>
-                <Call
-                    module="../../analysis/expression_program/compile.rx"
-                    in={$in.expression_analysis}
-                />
-
-                <Return
-                    value={{
-                        expression_analysis: $ctx.compile
-                    }}
-                />
-            </If>
-        </Case>
-
-        <Case value={Facade.Operation.BindingPathValid}>
-            <If on={$in.binding_path_valid != null}>
-                <Call
-                    fn="../../analysis/expression_program/bindings/path/valid"
-                    in={$in.binding_path_valid}
-                />
-
-                <Return
-                    value={{
-                        binding_path_valid: $ctx.valid
-                    }}
-                />
-            </If>
-        </Case>
-
-        <Case value={Facade.Operation.BindingPathOverlaps}>
-            <If on={$in.binding_path_overlaps != null}>
-                <Call
-                    fn="../../analysis/expression_program/bindings/path/overlaps"
-                    in={$in.binding_path_overlaps}
-                />
-
-                <Return
-                    value={{
-                        binding_path_overlaps: $ctx.overlaps
-                    }}
-                />
-            </If>
-        </Case>
-
-        <Case value={Facade.Operation.BindingPathWrite}>
-            <If on={$in.binding_path_write != null}>
-                <Call
-                    fn="../../analysis/binding_path/write"
-                    in={$in.binding_path_write}
-                />
-
-                <Return
-                    value={{
-                        binding_path_write: {
-                            value: $ctx.write
-                        }
-                    }}
-                />
-            </If>
-        </Case>
-
-        <Case value={Facade.Operation.IrValidation}>
-            <If on={$in.ir_validation != null}>
-                <Call
-                    module="../../ir/canonical/validation/verify.rx"
-                    in={$in.ir_validation}
-                />
-
-                <Return
-                    value={{
-                        ir_validation: $ctx.verify
-                    }}
-                />
-            </If>
-        </Case>
-
-        <Case value={Facade.Operation.CompiledLibrary}>
-            <If on={$in.compiled_library != null}>
-                <Call
-                    module="../compiled/execute.rx"
-                    in={$in.compiled_library}
-                />
-
-                <Return
-                    value={{
-                        compiled_library: $ctx.execute
-                    }}
-                />
-            </If>
-        </Case>
-
-        <Case value={Facade.Operation.CompiledLibraryPublish}>
-            <If on={$in.compiled_library_publish != null}>
-                <Call
-                    module="../compiled/loading/install/publish.rx"
-                    in={$in.compiled_library_publish}
-                />
-
-                <Return
-                    value={{
-                        compiled_library_publish: $ctx.publish
-                    }}
-                />
-            </If>
-        </Case>
-
-        <Case value={Facade.Operation.CompiledValidation}>
-            <If on={$in.compiled_validation != null}>
-                <Call
-                    module="../compiled/validate.rx"
-                    in={$in.compiled_validation}
-                />
-
-                <Return
-                    value={{
-                        compiled_validation: $ctx.validate
-                    }}
-                />
-            </If>
-        </Case>
-
-        <Case value={Facade.Operation.CompiledLinkedValidation}>
-            <If on={$in.compiled_linked_validation != null}>
-                <Call
-                    module="../compiled/validation/linked/check.rx"
-                    in={$in.compiled_linked_validation}
-                />
-
-                <Return
-                    value={{
-                        compiled_linked_validation: $ctx.check
-                    }}
-                />
-            </If>
-        </Case>
-
-        <Case value={Facade.Operation.CompiledHeader}>
-            <If on={$in.compiled_header != null}>
-                <Call
-                    fn="../compiled/validation/publication"
-                    in={$in.compiled_header}
-                />
-
-                <Return
-                    value={{
-                        compiled_header: $ctx.publication
-                    }}
-                />
-            </If>
-        </Case>
-
-        <Case value={Facade.Operation.NativeInterfaceDelivery}>
-            <If on={$in.native_interface_delivery != null}>
-                <Call
-                    module="../native/delivery/run.rx"
-                    in={$in.native_interface_delivery}
-                />
-
-                <Return
-                    value={{
-                        native_interface_delivery: $ctx.run
-                    }}
-                />
-            </If>
-        </Case>
-
-        <Case value={Facade.Operation.NativeArtifactPublish}>
-            <If on={$in.native_artifact_publish != null}>
-                <Call
-                    module="../semantic_cache/native_artifact/publish.rx"
-                    in={$in.native_artifact_publish}
-                />
-
-                <Return
-                    value={{
-                        native_artifact_publish: $ctx.publish
-                    }}
-                />
-            </If>
-        </Case>
-
-        <Case value={Facade.Operation.NativeRestore}>
-            <If on={$in.native_restore != null}>
-                <Call
-                    module="../semantic_cache/restoring/native/restore.rx"
-                    in={$in.native_restore}
-                />
-
-                <Return
-                    value={{
-                        native_restore: $ctx.restore
-                    }}
-                />
-            </If>
-        </Case>
-
-        <Case value={Facade.Operation.SemanticRestore}>
-            <If on={$in.semantic_restore != null}>
-                <Call
-                    module="../semantic_cache/restoring/restore.rx"
-                    in={$in.semantic_restore}
-                />
-
-                <Return
-                    value={{
-                        semantic_restore: {
-                            value: $ctx.restore
-                        }
-                    }}
-                />
-            </If>
-        </Case>
-
-        <Case value={Facade.Operation.SemanticCacheLayout}>
-            <If on={$in.semantic_cache_layout != null}>
-                <Call
-                    fn="../semantic_cache/envelope/layout"
-                    in={$in.semantic_cache_layout}
-                />
-
-                <Return
-                    value={{
-                        semantic_cache_layout: $ctx.layout
-                    }}
-                />
-            </If>
-        </Case>
-
-        <Case value={Facade.Operation.SemanticCacheDiscovery}>
-            <If on={$in.semantic_cache_discovery != null}>
-                <Call
-                    module="../semantic_cache/discovery/batch.rx"
-                    in={$in.semantic_cache_discovery}
-                />
-
-                <Return
-                    value={{
-                        semantic_cache_discovery: $ctx.batch
-                    }}
-                />
-            </If>
-        </Case>
-
-        <Case value={Facade.Operation.SemanticContextEncode}>
-            <If on={$in.semantic_context_encode != null}>
-                <Call
-                    module="../semantic_cache/fingerprint/context/encode.rx"
-                    in={$in.semantic_context_encode}
-                />
-
-                <Return
-                    value={{
-                        semantic_context_encode: $ctx.encode
-                    }}
-                />
-            </If>
-        </Case>
-
-        <Case value={Facade.Operation.SemanticFileKey}>
-            <If on={$in.semantic_file_key != null}>
-                <Call
-                    fn="../semantic_cache/fingerprint/file_key"
-                    in={$in.semantic_file_key}
-                />
-
-                <Return
-                    value={{
-                        semantic_file_key: $ctx.file_key
-                    }}
-                />
-            </If>
-        </Case>
-
-        <Case value={Facade.Operation.SemanticCacheAdmit}>
-            <If on={$in.semantic_cache_admit != null}>
-                <Call
-                    module="../semantic_cache/validation/admit.rx"
-                    in={$in.semantic_cache_admit}
-                />
-
-                <Return
-                    value={{
-                        semantic_cache_admit: $ctx.admit
-                    }}
-                />
-            </If>
-        </Case>
-
-        <Case value={Facade.Operation.SemanticCacheOpen}>
-            <If on={$in.semantic_cache_open != null}>
-                <Call
-                    module="../semantic_cache/envelope/open.rx"
-                    in={$in.semantic_cache_open}
-                />
-
-                <Return
-                    value={{
-                        semantic_cache_open: {
-                            value: $ctx.open
-                        }
-                    }}
-                />
-            </If>
-        </Case>
-
-        <Case value={Facade.Operation.SemanticCacheLookup}>
-            <If on={$in.semantic_cache_lookup != null}>
-                <Call
-                    fn="../semantic_cache/state/lookup"
-                    in={$in.semantic_cache_lookup}
-                />
-
-                <Return
-                    value={{
-                        semantic_cache_lookup: $ctx.lookup
-                    }}
-                />
-            </If>
-        </Case>
-
-        <Case value={Facade.Operation.SemanticCacheSeal}>
-            <If on={$in.semantic_cache_seal != null}>
-                <Call
-                    module="../semantic_cache/envelope/seal.rx"
-                    in={$in.semantic_cache_seal}
-                />
-
-                <Return
-                    value={{
-                        semantic_cache_seal: $ctx.seal
-                    }}
-                />
-            </If>
-        </Case>
-
-        <Case value={Facade.Operation.SemanticCacheVersion}>
-            <If on={$in.semantic_cache_version != null}>
-                <Call
-                    fn="../semantic_cache/validation/version"
-                    in={$in.semantic_cache_version}
-                />
-
-                <Return
-                    value={{
-                        semantic_cache_version: $ctx.version
-                    }}
-                />
-            </If>
-        </Case>
-
-        <Case value={Facade.Operation.ArtifactJsonDepth}>
-            <If on={$in.artifact_json_depth != null}>
-                <Call
-                    fn="../../artifact_codec/depth"
-                    in={$in.artifact_json_depth}
-                />
-
-                <Return
-                    value={{
-                        artifact_json_depth: $ctx.depth
-                    }}
-                />
-            </If>
-        </Case>
-
-        <Case value={Facade.Operation.ConstantInput}>
-            <If on={$in.constant_input != null}>
-                <Call
-                    fn="../../analysis/constants/borrowed_values"
-                    in={$in.constant_input}
-                />
-
-                <Return
-                    value={{
-                        constant_input: {
-                            value: $ctx.borrowed_values
-                        }
-                    }}
-                />
-            </If>
-        </Case>
-
-        <Case value={Facade.Operation.SourceIndexFixedCapacity}>
-            <If on={$in.source_index_fixed_capacity != null}>
-                <Call
-                    fn="../source_index/fixed_capacity"
-                    in={$in.source_index_fixed_capacity}
-                />
-
-                <Return
-                    value={{
-                        source_index_fixed_capacity: {
-                            value: $ctx.fixed_capacity
-                        }
-                    }}
-                />
-            </If>
+    <Call fn="group" in={$in.op} />
+
+    <Switch on={$ctx.group}>
+        <Case value={Dispatch.Group.Source}>
+            <Call module="dispatch_source" in={$in} />
+
+            <Return
+                value={{
+                    xml_publish_tree: $ctx.dispatch_source.xml_publish_tree,
+                    xml_schema_text: $ctx.dispatch_source.xml_schema_text,
+                    xml_decode: $ctx.dispatch_source.xml_decode,
+                    byte_index_slot: $ctx.dispatch_source.byte_index_slot,
+                    source_index_prepare: $ctx.dispatch_source.source_index_prepare,
+                    source_index_publish: $ctx.dispatch_source.source_index_publish,
+                    source_index_truncate: $ctx.dispatch_source.source_index_truncate,
+                    byte_index_unique: $ctx.dispatch_source.byte_index_unique,
+                    function_link_range: $ctx.dispatch_source.function_link_range,
+                    source_link_tail: $ctx.dispatch_source.source_link_tail,
+                    source_link_preparation:
+                        $ctx.dispatch_source.source_link_preparation,
+                    source_link_publication:
+                        $ctx.dispatch_source.source_link_publication,
+                    source_index_fixed_capacity:
+                        $ctx.dispatch_source.source_index_fixed_capacity
+                }}
+            />
+        </Case>
+
+        <Case value={Dispatch.Group.Artifact}>
+            <Call module="dispatch_artifact" in={$in} />
+
+            <Return
+                value={{
+                    external_interface_delivery:
+                        $ctx.dispatch_artifact.external_interface_delivery,
+                    source_initializer_prepare:
+                        $ctx.dispatch_artifact.source_initializer_prepare,
+                    artifact_binding: $ctx.dispatch_artifact.artifact_binding,
+                    artifact_node_mapping: $ctx.dispatch_artifact.artifact_node_mapping,
+                    artifact_program_publication:
+                        $ctx.dispatch_artifact.artifact_program_publication,
+                    initializer_registry_merge:
+                        $ctx.dispatch_artifact.initializer_registry_merge,
+                    compiled_library: $ctx.dispatch_artifact.compiled_library,
+                    compiled_library_publish:
+                        $ctx.dispatch_artifact.compiled_library_publish,
+                    compiled_validation: $ctx.dispatch_artifact.compiled_validation,
+                    compiled_linked_validation:
+                        $ctx.dispatch_artifact.compiled_linked_validation,
+                    compiled_header: $ctx.dispatch_artifact.compiled_header,
+                    native_interface_delivery:
+                        $ctx.dispatch_artifact.native_interface_delivery,
+                    artifact_json_depth: $ctx.dispatch_artifact.artifact_json_depth
+                }}
+            />
+        </Case>
+
+        <Case value={Dispatch.Group.Project}>
+            <Call module="dispatch_project" in={$in} />
+
+            <Return
+                value={{
+                    specifier: $ctx.dispatch_project.specifier,
+                    module_path: $ctx.dispatch_project.module_path,
+                    project_source_selection:
+                        $ctx.dispatch_project.project_source_selection,
+                    project_import_direction:
+                        $ctx.dispatch_project.project_import_direction,
+                    project_file_resolution:
+                        $ctx.dispatch_project.project_file_resolution,
+                    project_package_admission:
+                        $ctx.dispatch_project.project_package_admission,
+                    project_package_select: $ctx.dispatch_project.project_package_select,
+                    project_package_owner: $ctx.dispatch_project.project_package_owner,
+                    project_package_boundary:
+                        $ctx.dispatch_project.project_package_boundary,
+                    module_record_import: $ctx.dispatch_project.module_record_import,
+                    compiled_import_resolution:
+                        $ctx.dispatch_project.compiled_import_resolution,
+                    compiled_import_find: $ctx.dispatch_project.compiled_import_find,
+                    project_binding_delivery:
+                        $ctx.dispatch_project.project_binding_delivery,
+                    project_public_exports: $ctx.dispatch_project.project_public_exports
+                }}
+            />
+        </Case>
+
+        <Case value={Dispatch.Group.Types}>
+            <Call module="dispatch_types" in={$in} />
+
+            <Return
+                value={{
+                    origin_validation: $ctx.dispatch_types.origin_validation,
+                    origin_materialization: $ctx.dispatch_types.origin_materialization,
+                    type_merge: $ctx.dispatch_types.type_merge,
+                    type_merge_publication: $ctx.dispatch_types.type_merge_publication,
+                    type_resolution: $ctx.dispatch_types.type_resolution,
+                    resolved_name_lookup: $ctx.dispatch_types.resolved_name_lookup,
+                    type_batch_resolution: $ctx.dispatch_types.type_batch_resolution,
+                    type_construction: $ctx.dispatch_types.type_construction,
+                    type_query: $ctx.dispatch_types.type_query,
+                    ownership: $ctx.dispatch_types.ownership,
+                    ownership_native: $ctx.dispatch_types.ownership_native,
+                    ir_validation: $ctx.dispatch_types.ir_validation
+                }}
+            />
+        </Case>
+
+        <Case value={Dispatch.Group.Cache}>
+            <Call module="dispatch_cache" in={$in} />
+
+            <Return
+                value={{
+                    parse_cache_probe: $ctx.dispatch_cache.parse_cache_probe,
+                    cache_retention_publish: $ctx.dispatch_cache.cache_retention_publish,
+                    native_artifact_publish: $ctx.dispatch_cache.native_artifact_publish,
+                    native_restore: $ctx.dispatch_cache.native_restore,
+                    semantic_restore: $ctx.dispatch_cache.semantic_restore,
+                    semantic_cache_layout: $ctx.dispatch_cache.semantic_cache_layout,
+                    semantic_cache_discovery:
+                        $ctx.dispatch_cache.semantic_cache_discovery,
+                    semantic_context_encode: $ctx.dispatch_cache.semantic_context_encode,
+                    semantic_file_key: $ctx.dispatch_cache.semantic_file_key,
+                    semantic_cache_admit: $ctx.dispatch_cache.semantic_cache_admit,
+                    semantic_cache_open: $ctx.dispatch_cache.semantic_cache_open,
+                    semantic_cache_lookup: $ctx.dispatch_cache.semantic_cache_lookup,
+                    semantic_cache_seal: $ctx.dispatch_cache.semantic_cache_seal,
+                    semantic_cache_version: $ctx.dispatch_cache.semantic_cache_version
+                }}
+            />
+        </Case>
+
+        <Case value={Dispatch.Group.Analysis}>
+            <Call module="dispatch_analysis" in={$in} />
+
+            <Return
+                value={{
+                    integer: $ctx.dispatch_analysis.integer,
+                    native_modules: $ctx.dispatch_analysis.native_modules,
+                    native_context_copy: $ctx.dispatch_analysis.native_context_copy,
+                    native_syntax: $ctx.dispatch_analysis.native_syntax,
+                    recursive_forward_entry:
+                        $ctx.dispatch_analysis.recursive_forward_entry,
+                    analyzer: $ctx.dispatch_analysis.analyzer,
+                    analysis_publish_body: $ctx.dispatch_analysis.analysis_publish_body,
+                    source_signature: $ctx.dispatch_analysis.source_signature,
+                    project_finish_signature:
+                        $ctx.dispatch_analysis.project_finish_signature,
+                    expression_analysis: $ctx.dispatch_analysis.expression_analysis,
+                    binding_path_valid: $ctx.dispatch_analysis.binding_path_valid,
+                    binding_path_overlaps: $ctx.dispatch_analysis.binding_path_overlaps,
+                    binding_path_write: $ctx.dispatch_analysis.binding_path_write,
+                    constant_input: $ctx.dispatch_analysis.constant_input
+                }}
+            />
         </Case>
     </Switch>
-
-    <Return value={{}} />
 </Module>

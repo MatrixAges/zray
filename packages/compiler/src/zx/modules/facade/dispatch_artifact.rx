@@ -1,0 +1,207 @@
+<Module>
+    <Type from="model" as="Facade" />
+    <Type from="group" as="Dispatch" />
+
+    <Args in={Facade.Request} out={Dispatch.ArtifactResponse} />
+
+    <Switch on={$in.op}>
+        <Case value={Facade.Operation.ExternalInterfaceDelivery}>
+            <If on={$in.external_interface_delivery != null}>
+                <Call
+                    module="../external/delivery/run.rx"
+                    in={$in.external_interface_delivery}
+                />
+
+                <Return
+                    value={{
+                        external_interface_delivery: $ctx.run
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Operation.SourceInitializerPrepare}>
+            <If on={$in.source_initializer_prepare != null}>
+                <Call
+                    module="../link/initializer/prepare.rx"
+                    in={$in.source_initializer_prepare}
+                />
+
+                <Return
+                    value={{
+                        source_initializer_prepare: $ctx.prepare
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Operation.ArtifactBinding}>
+            <If on={$in.artifact_binding != null}>
+                <Call
+                    module="../link/artifact/bind.rx"
+                    in={$in.artifact_binding}
+                />
+
+                <Return
+                    value={{
+                        artifact_binding: $ctx.bind
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Operation.ArtifactNodeMapping}>
+            <If on={$in.artifact_node_mapping != null}>
+                <Call
+                    fn="../artifact/remapping/mapping"
+                    in={$in.artifact_node_mapping}
+                />
+
+                <Return
+                    value={{
+                        artifact_node_mapping: $ctx.mapping
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Operation.ArtifactProgramPublication}>
+            <If on={$in.artifact_program_publication != null}>
+                <Call
+                    module="../link/result/publication/publish.rx"
+                    in={$in.artifact_program_publication}
+                />
+
+                <Return
+                    value={{
+                        artifact_program_publication: {
+                            value: $ctx.publish
+                        }
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Operation.InitializerRegistryMerge}>
+            <If on={$in.initializer_registry_merge != null}>
+                <Call
+                    module="../compiled/initializer_registry/merge.rx"
+                    in={$in.initializer_registry_merge}
+                />
+
+                <Return
+                    value={{
+                        initializer_registry_merge: $ctx.merge
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Operation.CompiledLibrary}>
+            <If on={$in.compiled_library != null}>
+                <Call
+                    module="../compiled/execute.rx"
+                    in={$in.compiled_library}
+                />
+
+                <Return
+                    value={{
+                        compiled_library: $ctx.execute
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Operation.CompiledLibraryPublish}>
+            <If on={$in.compiled_library_publish != null}>
+                <Call
+                    module="../compiled/loading/install/publish.rx"
+                    in={$in.compiled_library_publish}
+                />
+
+                <Return
+                    value={{
+                        compiled_library_publish: $ctx.publish
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Operation.CompiledValidation}>
+            <If on={$in.compiled_validation != null}>
+                <Call
+                    module="../compiled/validate.rx"
+                    in={$in.compiled_validation}
+                />
+
+                <Return
+                    value={{
+                        compiled_validation: $ctx.validate
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Operation.CompiledLinkedValidation}>
+            <If on={$in.compiled_linked_validation != null}>
+                <Call
+                    module="../compiled/validation/linked/check.rx"
+                    in={$in.compiled_linked_validation}
+                />
+
+                <Return
+                    value={{
+                        compiled_linked_validation: $ctx.check
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Operation.CompiledHeader}>
+            <If on={$in.compiled_header != null}>
+                <Call
+                    fn="../compiled/validation/publication"
+                    in={$in.compiled_header}
+                />
+
+                <Return
+                    value={{
+                        compiled_header: $ctx.publication
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Operation.NativeInterfaceDelivery}>
+            <If on={$in.native_interface_delivery != null}>
+                <Call
+                    module="../native/delivery/run.rx"
+                    in={$in.native_interface_delivery}
+                />
+
+                <Return
+                    value={{
+                        native_interface_delivery: $ctx.run
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Operation.ArtifactJsonDepth}>
+            <If on={$in.artifact_json_depth != null}>
+                <Call
+                    fn="../../artifact_codec/depth"
+                    in={$in.artifact_json_depth}
+                />
+
+                <Return
+                    value={{
+                        artifact_json_depth: $ctx.depth
+                    }}
+                />
+            </If>
+        </Case>
+    </Switch>
+
+    <Return value={{}} />
+</Module>

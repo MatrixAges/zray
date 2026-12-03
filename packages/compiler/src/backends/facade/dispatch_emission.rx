@@ -1,0 +1,174 @@
+<Module>
+    <Type from="model" as="Model" />
+    <Type from="request" as="Requests" />
+    <Type from="group" as="Dispatch" />
+
+    <Args in={Requests.Request} out={Dispatch.EmissionResponse} />
+
+    <Switch on={$in.op}>
+        <Case value={Model.Operation.HardwareBinaryTraits}>
+            <If on={$in.hardware_binary_traits != null}>
+                <Call fn="../hardware/binary/traits" in={$in.hardware_binary_traits} />
+
+                <Return
+                    value={{
+                        hardware_binary_traits: $ctx.traits
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Model.Operation.VerificationRequirements}>
+            <If on={$in.verification_requirements != null}>
+                <Call
+                    fn="../../verification/requirements"
+                    in={$in.verification_requirements}
+                />
+
+                <Return
+                    value={{
+                        verification_requirements: $ctx.requirements
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Model.Operation.GenerationCacheWritePublication}>
+            <If on={$in.generation_cache_write_publication != null}>
+                <Call
+                    fn="../zig/cache/writes/publication"
+                    in={$in.generation_cache_write_publication}
+                />
+
+                <Return
+                    value={{
+                        generation_cache_write_publication: $ctx.publication
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Model.Operation.GenerationCacheWriteResults}>
+            <If on={$in.generation_cache_write_results != null}>
+                <Call
+                    fn="../zig/cache/write_results"
+                    in={$in.generation_cache_write_results}
+                />
+
+                <Return
+                    value={{
+                        generation_cache_write_results: $ctx.write_results
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Model.Operation.GenerationKeyFunction}>
+            <If on={$in.generation_key_function != null}>
+                <Call
+                    module="../zig/fingerprint/unit/function_key"
+                    in={$in.generation_key_function}
+                />
+
+                <Return
+                    value={{
+                        generation_key_function: $ctx.function_key
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Model.Operation.NativeCatalogWrite}>
+            <If on={$in.native_catalog_write != null}>
+                <Call fn="../zig/native_catalog/write" in={$in.native_catalog_write} />
+
+                <Return
+                    value={{
+                        native_catalog_write: $ctx.write
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Model.Operation.SourceAbi}>
+            <If on={$in.source_abi != null}>
+                <Call module="../zig/source_abi/select" in={$in.source_abi} />
+
+                <Return
+                    value={{
+                        source_abi: {
+                            value: $ctx.select
+                        }
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Model.Operation.GatewayRoutePublish}>
+            <If on={$in.gateway_route_publish != null}>
+                <Call fn="../zig/gateway/routes/publish" in={$in.gateway_route_publish} />
+
+                <Return
+                    value={{
+                        gateway_route_publish: {
+                            value: $ctx.publish
+                        }
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Model.Operation.RegularCallsIndex}>
+            <If on={$in.regular_calls_index != null}>
+                <Call module="../zig/regular_calls/index" in={$in.regular_calls_index} />
+
+                <Return
+                    value={{
+                        regular_calls_index: $ctx.index
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Model.Operation.FunctionUnitPlan}>
+            <If on={$in.function_unit_plan != null}>
+                <Call fn="../zig/function_units/plan" in={$in.function_unit_plan} />
+
+                <Return
+                    value={{
+                        function_unit_plan: $ctx.plan
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Model.Operation.FunctionFilesRegister}>
+            <If on={$in.function_files_register != null}>
+                <Call
+                    module="../zig/function_files/register"
+                    in={$in.function_files_register}
+                />
+
+                <Return
+                    value={{
+                        function_files_register: $ctx.register
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Model.Operation.StateAvailable}>
+            <If on={$in.state_available != null}>
+                <Call module="../zig/state/available" in={$in.state_available} />
+
+                <Return
+                    value={{
+                        state_available: $ctx.available
+                    }}
+                />
+            </If>
+        </Case>
+    </Switch>
+
+    <Return value={{}} />
+</Module>

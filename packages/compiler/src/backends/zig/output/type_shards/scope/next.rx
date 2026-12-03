@@ -6,10 +6,12 @@
     <Call
         fn="read_files"
         in={{
-            files: $in.sources[$in.row],
+            files: $in.sources,
+            first: $in.source_starts[$in.row],
+            count: $in.source_counts[$in.row],
             sources: {
-                abi: $in.catalog.types,
-                signatures: $in.signatures
+                abi: $in.catalog.types.index,
+                signatures: $in.signatures.index
             }
         }}
     />
@@ -26,8 +28,8 @@
         fn="scan"
         in={{
             sources: {
-                abi: $in.catalog.types,
-                signatures: $in.signatures
+                abi: $in.catalog.types.index,
+                signatures: $in.signatures.index
             },
             scope: $ctx.read_files,
             body: $ctx.signatures

@@ -1,10 +1,16 @@
-import type { Declaration } from "./source/model"
+import type { Source } from "./source/model"
 
-export type Input = Declaration[]
+export type Input = Source.Pick(
+    "dep_targets",
+    "dep_starts",
+    "dep_counts"
+)
 
 export type Output = {
     owner: u64[],
-    clusters: u64[][]
+    cluster_members: u64[],
+    cluster_starts: u64[],
+    cluster_counts: u64[]
 }
 
 export type Frame = {
@@ -13,11 +19,12 @@ export type Frame = {
 }
 
 export default function (in: Input): Output {
+    const { dep_targets, dep_starts, dep_counts } = in
+
     const unseen: u64? = null
     const frames: Frame[] = []
-    const stack: u64[] = []
-    const clusters: u64[][] = []
-    const unassigned = in.length
+    const empty: u64[] = []
+    const unassigned = dep_counts.length
     const zero: u64 = 0
 
     // A frame remembers the next edge so a child can finish before updating its parent.
@@ -25,19 +32,21 @@ export default function (in: Input): Output {
         root: 0,
         serial: 0,
         frames,
-        stack,
-        clusters,
-        owner: in.map(declaration => unassigned)[0],
-        order: in.map(declaration => unseen)[0],
-        low: in.map(declaration => zero)[0]
+        stack: empty,
+        cluster_members: empty,
+        cluster_starts: empty,
+        cluster_counts: empty,
+        owner: dep_counts.map(count => unassigned)[0],
+        order: dep_counts.map(count => unseen)[0],
+        low: dep_counts.map(count => zero)[0]
     }, {
-        while: state => state.root < in.length || state.frames.length != 0,
+        while: state => state.root < unassigned || state.frames.length != 0,
         next: state => {
             if (state.frames.length == 0) {
                 if (state.order[state.root] == null) {
                     state.frames = state.frames.push({
                         row: state.root,
-                        edge: 0
+                        edge: dep_starts[state.root]
                     })[0]
                 }
 
@@ -47,15 +56,15 @@ export default function (in: Input): Output {
                 const frame = state.frames[at]
                 const row = frame.row
                 const order = state.order[row]
-                const edges = in[row].dependencies
+                const end = dep_starts[row] + dep_counts[row]
 
                 if (order == null) {
                     state.order[row] = state.serial
                     state.low[row] = state.serial
                     state.serial += 1
                     state.stack = state.stack.push(row)[0]
-                } else if (frame.edge < edges.length) {
-                    const target = edges[frame.edge]
+                } else if (frame.edge < end) {
+                    const target = dep_targets[frame.edge]
                     const seen = state.order[target]
 
                     state.frames[at] = {
@@ -66,7 +75,7 @@ export default function (in: Input): Output {
                     if (seen == null) {
                         state.frames = state.frames.push({
                             row: target,
-                            edge: 0
+                            edge: dep_starts[target]
                         })[0]
                     } else if (
                         state.owner[target] == unassigned && seen < state.low[row]
@@ -77,12 +86,12 @@ export default function (in: Input): Output {
                     const low = state.low[row]
 
                     if (low == order) {
-                        const members: u64[] = []
+                        const cluster = state.cluster_starts.length
 
                         const closed = loop({
                             stack: state.stack,
                             owner: state.owner,
-                            members,
+                            members: empty,
                             done: false
                         }, {
                             while: part => !part.done,
@@ -90,7 +99,7 @@ export default function (in: Input): Output {
                                 const member = part.stack[part.stack.length - 1]
 
                                 part.stack = part.stack.pop()[0]
-                                part.owner[member] = state.clusters.length
+                                part.owner[member] = cluster
                                 part.members = part.members.push(member)[0]
                                 part.done = member == row
                             }
@@ -98,8 +107,25 @@ export default function (in: Input): Output {
 
                         state.stack = closed.stack
                         state.owner = closed.owner
-                        state.clusters =
-                            state.clusters.push(closed.members.sort()[0])[0]
+
+                        const members = closed.members.sort()[0]
+
+                        state.cluster_starts =
+                            state.cluster_starts.push(state.cluster_members.length)[0]
+                        state.cluster_counts =
+                            state.cluster_counts.push(members.length)[0]
+                        state.cluster_members = loop({
+                            row: 0,
+                            members: state.cluster_members
+                        }, {
+                            while: part => part.row < members.length,
+                            next: part => {
+                                part.members =
+                                    part.members.push(members[part.row])[0]
+                                part.row += 1
+                            },
+                            return: part => part.members
+                        })
                     }
 
                     state.frames = state.frames.pop()[0]
@@ -116,7 +142,9 @@ export default function (in: Input): Output {
         },
         return: state => ({
             owner: state.owner,
-            clusters: state.clusters
+            cluster_members: state.cluster_members,
+            cluster_starts: state.cluster_starts,
+            cluster_counts: state.cluster_counts
         })
     })
 }

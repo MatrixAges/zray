@@ -1,0 +1,205 @@
+<Module>
+    <Type from="model" as="Facade" />
+    <Type from="group" as="Dispatch" />
+
+    <Args in={Facade.Request} out={Dispatch.InferenceResponse} />
+
+    <Switch on={$in.op}>
+        <Case value={Facade.Operation.RxStoreTypeDiagnostic}>
+            <If on={$in.rx_store_type_diagnostic != null}>
+                <Call
+                    fn="../store/type/diagnostic"
+                    in={$in.rx_store_type_diagnostic}
+                />
+
+                <Return
+                    value={{
+                        rx_store_type_diagnostic: $ctx.diagnostic
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Operation.RxExpressionScope}>
+            <If on={$in.rx_expression_scope != null}>
+                <Call
+                    module="../expression_scope/select.rx"
+                    in={$in.rx_expression_scope}
+                />
+
+                <Return
+                    value={{
+                        rx_expression_scope: $ctx.select
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Operation.RxKnownLookup}>
+            <If on={$in.rx_known_lookup != null}>
+                <Call
+                    fn="../inference/known/find"
+                    in={$in.rx_known_lookup}
+                />
+
+                <Return
+                    value={{
+                        rx_known_lookup: $ctx.find
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Operation.RxEnumMember}>
+            <If on={$in.rx_enum_member != null}>
+                <Call
+                    fn="../inference/expression/enum_member"
+                    in={$in.rx_enum_member}
+                />
+
+                <Return
+                    value={{
+                        rx_enum_member: $ctx.enum_member
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Operation.RxInferenceOperands}>
+            <If on={$in.rx_inference_operands != null}>
+                <Call
+                    fn="../inference/expression/operands"
+                    in={$in.rx_inference_operands}
+                />
+
+                <Return
+                    value={{
+                        rx_inference_operands: $ctx.operands
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Operation.RxScopeRooted}>
+            <If on={$in.rx_scope_rooted != null}>
+                <Call
+                    fn="../inference/scope/rooted"
+                    in={$in.rx_scope_rooted}
+                />
+
+                <Return
+                    value={{
+                        rx_scope_rooted: $ctx.rooted
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Operation.RxValuePolicy}>
+            <If on={$in.rx_value_policy != null}>
+                <Call
+                    fn="../value_rules/walk"
+                    in={$in.rx_value_policy}
+                />
+
+                <Return
+                    value={{
+                        rx_value_policy: $ctx.walk
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Operation.RxInferenceContainers}>
+            <If on={$in.rx_inference_containers != null}>
+                <Call
+                    fn="../inference/nodes/write_containers"
+                    in={$in.rx_inference_containers}
+                />
+
+                <Return
+                    value={{
+                        rx_inference_containers: $ctx.write_containers
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Operation.RxForestRoot}>
+            <If on={$in.rx_forest_root != null}>
+                <Call
+                    fn="../inference/forest/borrowed_root"
+                    in={$in.rx_forest_root}
+                />
+
+                <Return
+                    value={{
+                        rx_forest_root: $ctx.borrowed_root
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Operation.RxScalarOperator}>
+            <If on={$in.rx_scalar_operator != null}>
+                <Call
+                    fn="../inference/scalar/operator"
+                    in={$in.rx_scalar_operator}
+                />
+
+                <Return
+                    value={{
+                        rx_scalar_operator: $ctx.operator
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Operation.RxScalarRestriction}>
+            <If on={$in.rx_scalar_restriction != null}>
+                <Call
+                    module="../inference/scalar/apply.rx"
+                    in={$in.rx_scalar_restriction}
+                />
+
+                <Return
+                    value={{
+                        rx_scalar_restriction: $ctx.apply
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Operation.RxObjectView}>
+            <If on={$in.rx_object_view != null}>
+                <Call
+                    fn="../inference/fields/view"
+                    in={$in.rx_object_view}
+                />
+
+                <Return
+                    value={{
+                        rx_object_view: $ctx.view
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Operation.ObjectConstructionHints}>
+            <If on={$in.object_construction_hints != null}>
+                <Call
+                    fn="../inference/construction/hints"
+                    in={$in.object_construction_hints}
+                />
+
+                <Return
+                    value={{
+                        object_construction_hints: $ctx.hints
+                    }}
+                />
+            </If>
+        </Case>
+    </Switch>
+
+    <Return value={{}} />
+</Module>

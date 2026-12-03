@@ -1,0 +1,188 @@
+<Module>
+    <Type from="model" as="Model" />
+    <Type from="request" as="Requests" />
+    <Type from="group" as="Dispatch" />
+
+    <Args in={Requests.Request} out={Dispatch.CacheResponse} />
+
+    <Switch on={$in.op}>
+        <Case value={Model.Operation.InputResidentReuse}>
+            <If on={$in.input_resident_reuse != null}>
+                <Call fn="../../inputs/snapshot/resident" in={$in.input_resident_reuse} />
+
+                <Return
+                    value={{
+                        input_resident_reuse: {
+                            value: $ctx.resident
+                        }
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Model.Operation.ResidentCommand}>
+            <If on={$in.resident_command != null}>
+                <Call fn="../../inputs/resident/command" in={$in.resident_command} />
+
+                <Return
+                    value={{
+                        resident_command: $ctx.command
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Model.Operation.ResidentAdmit}>
+            <If on={$in.resident_admit != null}>
+                <Call fn="../../inputs/resident/admit" in={$in.resident_admit} />
+
+                <Return
+                    value={{
+                        resident_admit: $ctx.admit
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Model.Operation.ResidentExpired}>
+            <If on={$in.resident_expired != null}>
+                <Call fn="../../inputs/resident/expired" in={$in.resident_expired} />
+
+                <Return
+                    value={{
+                        resident_expired: $ctx.expired
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Model.Operation.ResidentSend}>
+            <If on={$in.resident_send != null}>
+                <Call
+                    module="../../inputs/resident/request/send"
+                    in={$in.resident_send}
+                />
+
+                <Return
+                    value={{
+                        resident_send: $ctx.send
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Model.Operation.ResidentReceive}>
+            <If on={$in.resident_receive != null}>
+                <Call
+                    module="../../inputs/resident/request/receive"
+                    in={$in.resident_receive}
+                />
+
+                <Return
+                    value={{
+                        resident_receive: $ctx.receive
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Model.Operation.ResidentReply}>
+            <If on={$in.resident_reply != null}>
+                <Call module="../../inputs/resident/reply/send" in={$in.resident_reply} />
+
+                <Return
+                    value={{
+                        resident_reply: $ctx.send
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Model.Operation.ResidentSummary}>
+            <If on={$in.resident_summary != null}>
+                <Call
+                    module="../../inputs/resident/reply/receive"
+                    in={$in.resident_summary}
+                />
+
+                <Return
+                    value={{
+                        resident_summary: $ctx.receive
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Model.Operation.GenerationCachePath}>
+            <If on={$in.generation_cache_path != null}>
+                <Call fn="../zig/cache/envelope/path" in={$in.generation_cache_path} />
+
+                <Return
+                    value={{
+                        generation_cache_path: $ctx.path
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Model.Operation.GenerationCacheLookup}>
+            <If on={$in.generation_cache_lookup != null}>
+                <Call fn="../zig/cache/entries/lookup" in={$in.generation_cache_lookup} />
+
+                <Return
+                    value={{
+                        generation_cache_lookup: $ctx.lookup
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Model.Operation.GenerationCacheResident}>
+            <If on={$in.generation_cache_resident != null}>
+                <Call fn="../zig/cache/resident" in={$in.generation_cache_resident} />
+
+                <Return
+                    value={{
+                        generation_cache_resident: $ctx.resident
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Model.Operation.GenerationCacheEnvelope}>
+            <If on={$in.generation_cache_envelope != null}>
+                <Call
+                    module="../zig/cache/envelope/frame"
+                    in={$in.generation_cache_envelope}
+                />
+
+                <Return
+                    value={{
+                        generation_cache_envelope: {
+                            value: $ctx.frame
+                        }
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Model.Operation.GenerationCacheInspect}>
+            <If on={$in.generation_cache_inspect != null}>
+                <Call
+                    module="../zig/cache/envelope/inspect"
+                    in={$in.generation_cache_inspect}
+                />
+
+                <Return
+                    value={{
+                        generation_cache_inspect: {
+                            value: $ctx.inspect
+                        }
+                    }}
+                />
+            </If>
+        </Case>
+    </Switch>
+
+    <Return value={{}} />
+</Module>

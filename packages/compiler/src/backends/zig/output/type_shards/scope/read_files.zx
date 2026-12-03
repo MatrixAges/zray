@@ -4,28 +4,32 @@ import type { Scope as Output, Sources } from "./model"
 
 export type Input = {
     sources: Sources,
-    files: string[]
+    files: string[],
+    first: u64,
+    count: u64
 }
 
 export default function (in: Input): Output {
-    const { sources, files } = in
+    const { sources, files, first, count } = in
+
+    const end = first + count
 
     const initial: Output = {
         abi: {
-            used: sources.abi.declarations.map(declaration => false)[0],
+            used: sources.abi.values.map(row => false)[0],
             whole: false
         },
         signatures: {
-            used: sources.signatures.declarations.map(declaration => false)[0],
+            used: sources.signatures.values.map(row => false)[0],
             whole: false
         }
     }
 
     return loop({
-        row: 0,
+        row: first,
         scope: initial
     }, {
-        while: state => state.row < files.length,
+        while: state => state.row < end,
         next: state => {
             state.scope = scan({
                 sources,

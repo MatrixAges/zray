@@ -1,0 +1,192 @@
+<Module>
+    <Type from="model" as="Model" />
+    <Type from="request" as="Requests" />
+    <Type from="group" as="Dispatch" />
+
+    <Args in={Requests.Request} out={Dispatch.LibraryResponse} />
+
+    <Switch on={$in.op}>
+        <Case value={Model.Operation.LibraryEnvelopeOpen}>
+            <If on={$in.library_envelope_open != null}>
+                <Call
+                    module="../../library/envelope/open"
+                    in={$in.library_envelope_open}
+                />
+
+                <Return
+                    value={{
+                        library_envelope_open: {
+                            value: $ctx.open
+                        }
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Model.Operation.LibraryEnvelopeSeal}>
+            <If on={$in.library_envelope_seal != null}>
+                <Call
+                    module="../../library/envelope/seal"
+                    in={$in.library_envelope_seal}
+                />
+
+                <Return
+                    value={{
+                        library_envelope_seal: $ctx.seal
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Model.Operation.LibraryEnvelopeHeader}>
+            <If on={$in.library_envelope_header != null}>
+                <Call
+                    fn="../../library/envelope/header"
+                    in={$in.library_envelope_header}
+                />
+
+                <Return
+                    value={{
+                        library_envelope_header: $ctx.header
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Model.Operation.LibraryEnvelopeVersions}>
+            <If on={$in.library_envelope_versions != null}>
+                <Call
+                    fn="../../library/envelope/versions"
+                    in={$in.library_envelope_versions}
+                />
+
+                <Return
+                    value={{
+                        library_envelope_versions: $ctx.versions
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Model.Operation.LibrarySourceExports}>
+            <If on={$in.library_source_exports != null}>
+                <Call
+                    module="../../library/publication/publish"
+                    in={$in.library_source_exports}
+                />
+
+                <Return
+                    value={{
+                        library_source_exports: $ctx.publish
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Model.Operation.LibraryExportAdmission}>
+            <If on={$in.library_export_admission != null}>
+                <Call
+                    module="../../library/admission/admit"
+                    in={$in.library_export_admission}
+                />
+
+                <Return
+                    value={{
+                        library_export_admission: $ctx.admit
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Model.Operation.LibraryEntryView}>
+            <If on={$in.library_entry_view != null}>
+                <Call
+                    module="../../library/entry_view/select"
+                    in={$in.library_entry_view}
+                />
+
+                <Return
+                    value={{
+                        library_entry_view: {
+                            value: $ctx.select
+                        }
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Model.Operation.LibraryFunctionFileNames}>
+            <If on={$in.library_function_file_names != null}>
+                <Call
+                    fn="../zig/library_publication/file_names"
+                    in={$in.library_function_file_names}
+                />
+
+                <Return
+                    value={{
+                        library_function_file_names: $ctx.file_names
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Model.Operation.LibraryPublication}>
+            <If on={$in.library_publication != null}>
+                <Call
+                    module="../zig/library_publication/build"
+                    in={$in.library_publication}
+                />
+
+                <Return
+                    value={{
+                        library_publication: $ctx.build
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Model.Operation.StoreInitializerValidation}>
+            <If on={$in.store_initializer_validation != null}>
+                <Call
+                    module="../zig/store_initializers/validation/validate"
+                    in={$in.store_initializer_validation}
+                />
+
+                <Return
+                    value={{
+                        store_initializer_validation: $ctx.validate
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Model.Operation.PublicationName}>
+            <If on={$in.publication_name != null}>
+                <Call module="../zig/publication/name" in={$in.publication_name} />
+
+                <Return
+                    value={{
+                        publication_name: $ctx.name
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Model.Operation.StoreInitializerSelection}>
+            <If on={$in.store_initializer_selection != null}>
+                <Call
+                    module="../zig/store_initializers/selection/build"
+                    in={$in.store_initializer_selection}
+                />
+
+                <Return
+                    value={{
+                        store_initializer_selection: $ctx.build
+                    }}
+                />
+            </If>
+        </Case>
+    </Switch>
+
+    <Return value={{}} />
+</Module>

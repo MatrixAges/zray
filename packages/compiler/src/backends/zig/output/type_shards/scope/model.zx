@@ -1,3 +1,4 @@
+import type { Index } from "core/bytes/index/model"
 import type { File } from "../../assembly/model"
 import type { Catalog } from "../model"
 import type { Source } from "../source/model"
@@ -13,14 +14,16 @@ export type Scope = {
 }
 
 export type Sources = {
-    abi: Source,
-    signatures: Source
+    abi: Index,
+    signatures: Index
 }
 
 export type Partitions = {
     catalog: Catalog,
     signatures: Source,
-    sources: string[][],
+    sources: string[],
+    source_starts: u64[],
+    source_counts: u64[],
     files: File[],
     row: u64,
     valid: bool
