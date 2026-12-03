@@ -118,7 +118,7 @@ fn literalIndex(self: *Expression, source: anytype) zx.Error!?u64 {
     };
 }
 
-const rule = @import("generated_rx_resolve_index");
+const rule = zx.facade.Operation(@import("generated_execution_rx_facade"), "RxResolveIndex", "rx_resolve_index");
 const Input = std.meta.Child(rule.Input);
 
 fn register(graph: *Graph, pending: Index) zx.Error!void {

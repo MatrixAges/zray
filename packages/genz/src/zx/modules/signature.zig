@@ -46,7 +46,7 @@ pub fn Buffers(comptime Result: type) type {
 }
 
 pub fn lowerUnits(self: *Lower, names: []const []const u8, units: []const Module.FunctionUnit) Module.Error!@import("../../node/stored.zig").Declarations {
-    const entry = @import("generated_lower_module_signatures");
+    const entry = zx.facade.Operation(@import("generated_execution_genz_facade"), "LowerModuleSignatures", "lower_module_signatures");
     const Input = std.meta.Child(entry.Input);
     const columns = borrow.borrowReadFields(.{ .ids = "id", .regular = "regular" }, units);
     const storage = ast.Writer.init(self);

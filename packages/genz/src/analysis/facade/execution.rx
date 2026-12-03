@@ -1,0 +1,543 @@
+<Module>
+    <Type from="execution_model" as="Facade" />
+    <Type from="execution_response" as="Result" />
+
+    <Args in={Facade.Request} out={Result.Response} />
+
+    <Switch on={$in.op}>
+        <Case value={Facade.Op.SharedState}>
+            <If on={$in.shared_state != null}>
+                <Call module="../types/cache/prepare" in={$in.shared_state} />
+
+                <Return
+                    value={{
+                        shared_state: {
+                            value: $ctx.prepare
+                        }
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Op.NativeDeclarations}>
+            <If on={$in.native_declarations != null}>
+                <Call
+                    module="../native_namespaces/emit/build"
+                    in={$in.native_declarations}
+                />
+
+                <Return
+                    value={{
+                        native_declarations: $ctx.build
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Op.PublicExports}>
+            <If on={$in.public_exports != null}>
+                <Call module="../public_exports/build" in={$in.public_exports} />
+
+                <Return
+                    value={{
+                        public_exports: $ctx.build
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Op.ObjectUpdateExpression}>
+            <If on={$in.object_update_expression != null}>
+                <Call
+                    module="../object_update/emit/expression"
+                    in={$in.object_update_expression}
+                />
+
+                <Return
+                    value={{
+                        object_update_expression: $ctx.expression
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Op.RunCollectionOperation}>
+            <If on={$in.run_collection_operation != null}>
+                <Call
+                    module="../collections/workflow/run"
+                    in={$in.run_collection_operation}
+                />
+
+                <Return
+                    value={{
+                        run_collection_operation: $ctx.run
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Op.StateList}>
+            <If on={$in.state_list != null}>
+                <Call module="../state/list/execute" in={$in.state_list} />
+
+                <Return
+                    value={{
+                        state_list: $ctx.execute
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Op.GrowthDelivery}>
+            <If on={$in.growth_delivery != null}>
+                <Call
+                    module="../iteration_value/growth/finish"
+                    in={$in.growth_delivery}
+                />
+
+                <Return
+                    value={{
+                        growth_delivery: $ctx.finish
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Op.StateEntryEmit}>
+            <If on={$in.state_entry_emit != null}>
+                <Call module="../state/entry/emit/execute" in={$in.state_entry_emit} />
+
+                <Return
+                    value={{
+                        state_entry_emit: $ctx.execute
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Op.StateConversionEmit}>
+            <If on={$in.state_conversion_emit != null}>
+                <Call
+                    module="../state/conversion/emit/execute"
+                    in={$in.state_conversion_emit}
+                />
+
+                <Return
+                    value={{
+                        state_conversion_emit: $ctx.execute
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Op.DirectAstRange}>
+            <If on={$in.direct_ast_range != null}>
+                <Call fn="../node_headers/direct" in={$in.direct_ast_range} />
+
+                <Return
+                    value={{
+                        direct_ast_range: $ctx.direct
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Op.OwnershipProjection}>
+            <If on={$in.ownership_projection != null}>
+                <Call
+                    module="../state/ownership/projection/execute"
+                    in={$in.ownership_projection}
+                />
+
+                <Return
+                    value={{
+                        ownership_projection: $ctx.execute
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Op.AnalysisWorkflow}>
+            <If on={$in.analysis_workflow != null}>
+                <Call module="../facts/workflow/analyze" in={$in.analysis_workflow} />
+
+                <Return
+                    value={{
+                        analysis_workflow: $ctx.analyze
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Op.AnalysisReentry}>
+            <If on={$in.analysis_reentry != null}>
+                <Call module="../facts/workflow/reentry" in={$in.analysis_reentry} />
+
+                <Return
+                    value={{
+                        analysis_reentry: $ctx.reentry
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Op.BasisWorkflow}>
+            <If on={$in.basis_workflow != null}>
+                <Call module="../facts/workflow/basis" in={$in.basis_workflow} />
+
+                <Return
+                    value={{
+                        basis_workflow: $ctx.basis
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Op.LowerModuleSignatures}>
+            <If on={$in.lower_module_signatures != null}>
+                <Call
+                    module="../module/workflow/execute/signatures"
+                    in={$in.lower_module_signatures}
+                />
+
+                <Return
+                    value={{
+                        lower_module_signatures: $ctx.signatures
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Op.LowerFunctionBody}>
+            <If on={$in.lower_function_body != null}>
+                <Call
+                    module="../functions/body/execute/run"
+                    in={$in.lower_function_body}
+                />
+
+                <Return
+                    value={{
+                        lower_function_body: $ctx.run
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Op.ExecuteStatementTraversal}>
+            <If on={$in.execute_statement_traversal != null}>
+                <Call
+                    module="../statements/traversal/execute/run"
+                    in={$in.execute_statement_traversal}
+                />
+
+                <Return
+                    value={{
+                        execute_statement_traversal: $ctx.run
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Op.LowerEntryDeclarations}>
+            <If on={$in.lower_entry_declarations != null}>
+                <Call
+                    module="../module/workflow/execute/entry"
+                    in={$in.lower_entry_declarations}
+                />
+
+                <Return
+                    value={{
+                        lower_entry_declarations: $ctx.entry
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Op.LowerFunctionDeclarations}>
+            <If on={$in.lower_function_declarations != null}>
+                <Call
+                    module="../module/workflow/execute/function_declarations"
+                    in={$in.lower_function_declarations}
+                />
+
+                <Return
+                    value={{
+                        lower_function_declarations: $ctx.function_declarations
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Op.LowerInvocation}>
+            <If on={$in.lower_invocation != null}>
+                <Call module="../invocation/execution/run" in={$in.lower_invocation} />
+
+                <Return
+                    value={{
+                        lower_invocation: $ctx.run
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Op.IterationTypesEmit}>
+            <If on={$in.iteration_types_emit != null}>
+                <Call
+                    module="../iteration/types/emit/execute"
+                    in={$in.iteration_types_emit}
+                />
+
+                <Return
+                    value={{
+                        iteration_types_emit: $ctx.execute
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Op.Construction}>
+            <If on={$in.construction != null}>
+                <Call module="../construction/execute" in={$in.construction} />
+
+                <Return
+                    value={{
+                        construction: $ctx.execute
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Op.TupleOrigin}>
+            <If on={$in.tuple_origin != null}>
+                <Call fn="../construction/origin/execute" in={$in.tuple_origin} />
+
+                <Return
+                    value={{
+                        tuple_origin: $ctx.execute
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Op.MaterializeBorrowedArgument}>
+            <If on={$in.materialize_borrowed_argument != null}>
+                <Call
+                    module="../value/call/argument/materialize/run"
+                    in={$in.materialize_borrowed_argument}
+                />
+
+                <Return
+                    value={{
+                        materialize_borrowed_argument: $ctx.run
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Op.LowerIterationCall}>
+            <If on={$in.lower_iteration_call != null}>
+                <Call
+                    module="../invocation/execution/iteration"
+                    in={$in.lower_iteration_call}
+                />
+
+                <Return
+                    value={{
+                        lower_iteration_call: $ctx.iteration
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Op.ExecuteTaskWorker}>
+            <If on={$in.execute_task_worker != null}>
+                <Call module="../tasks/worker/execute/run" in={$in.execute_task_worker} />
+
+                <Return
+                    value={{
+                        execute_task_worker: $ctx.run
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Op.ExecuteTaskStart}>
+            <If on={$in.execute_task_start != null}>
+                <Call module="../tasks/start/execute/run" in={$in.execute_task_start} />
+
+                <Return
+                    value={{
+                        execute_task_start: $ctx.run
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Op.LowerParallel}>
+            <If on={$in.lower_parallel != null}>
+                <Call module="../tasks/parallel/execute/run" in={$in.lower_parallel} />
+
+                <Return
+                    value={{
+                        lower_parallel: $ctx.run
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Op.LowerLoop}>
+            <If on={$in.lower_loop != null}>
+                <Call module="../iteration/workflow/execute/run" in={$in.lower_loop} />
+
+                <Return
+                    value={{
+                        lower_loop: $ctx.run
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Op.LowerMatchResult}>
+            <If on={$in.lower_match_result != null}>
+                <Call module="../match/execute" in={$in.lower_match_result} />
+
+                <Return
+                    value={{
+                        lower_match_result: $ctx.execute
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Op.LowerScopeBindings}>
+            <If on={$in.lower_scope_bindings != null}>
+                <Call module="../scope/bindings/run" in={$in.lower_scope_bindings} />
+
+                <Return
+                    value={{
+                        lower_scope_bindings: $ctx.run
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Op.IterationLiterals}>
+            <If on={$in.iteration_literals != null}>
+                <Call module="../iteration/literals/build" in={$in.iteration_literals} />
+
+                <Return
+                    value={{
+                        iteration_literals: $ctx.build
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Op.LowerValue}>
+            <If on={$in.lower_value != null}>
+                <Call fn="../expressions/evaluate/value" in={$in.lower_value} />
+
+                <Return
+                    value={{
+                        lower_value: $ctx.value
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Op.LowerBuffered}>
+            <If on={$in.lower_buffered != null}>
+                <Call module="../expressions/evaluate/buffered" in={$in.lower_buffered} />
+
+                <Return
+                    value={{
+                        lower_buffered: $ctx.buffered
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Op.ExecuteTransform}>
+            <If on={$in.execute_transform != null}>
+                <Call module="../transform/execute/run" in={$in.execute_transform} />
+
+                <Return
+                    value={{
+                        execute_transform: $ctx.run
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Op.ExecuteSortWorker}>
+            <If on={$in.execute_sort_worker != null}>
+                <Call
+                    module="../sorting/worker/execute/run"
+                    in={$in.execute_sort_worker}
+                />
+
+                <Return
+                    value={{
+                        execute_sort_worker: $ctx.run
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Op.ExecuteSimd}>
+            <If on={$in.execute_simd != null}>
+                <Call module="../simd/execute/run" in={$in.execute_simd} />
+
+                <Return
+                    value={{
+                        execute_simd: $ctx.run
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Op.UniquenessProgram}>
+            <If on={$in.uniqueness_program != null}>
+                <Call module="../uniqueness/program/run" in={$in.uniqueness_program} />
+
+                <Return
+                    value={{
+                        uniqueness_program: $ctx.run
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Op.UniquenessFlowSolve}>
+            <If on={$in.uniqueness_flow_solve != null}>
+                <Call
+                    module="../uniqueness/flow/solve/run"
+                    in={$in.uniqueness_flow_solve}
+                />
+
+                <Return
+                    value={{
+                        uniqueness_flow_solve: $ctx.run
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Op.IterationTypeCacheApply}>
+            <If on={$in.iteration_type_cache_apply != null}>
+                <Call
+                    fn="../iteration/resources/apply_cache"
+                    in={$in.iteration_type_cache_apply}
+                />
+
+                <Return
+                    value={{
+                        iteration_type_cache_apply: $ctx.apply_cache
+                    }}
+                />
+            </If>
+        </Case>
+    </Switch>
+
+    <Return value={{}} />
+</Module>

@@ -5,7 +5,7 @@ const Flow = @import("flow.zig");
 const Memo = @import("memo.zig");
 const Slots = @import("slots.zig");
 const Self = @This();
-const analyzing_effects = @import("generated_uniqueness_effects");
+const analyzing_effects = zx.facade.Operation(@import("generated_genz_analysis_facade"), "UniquenessEffects", "uniqueness_effects");
 const publication = @import("../construction/publication.zig");
 const identity = @import("identity.zig");
 const Error = std.mem.Allocator.Error;
@@ -24,7 +24,7 @@ contents: []const [32]u8 = &.{},
 types: [32]u8 = @splat(0),
 pub fn create(allocator: std.mem.Allocator, workspace: std.mem.Allocator, program: ir.Program, memo: ?*Memo) Error!Self {
     const kept = if (memo) |value| if (value.persistent) value else null else null;
-    const entry = @import("generated_basis_workflow");
+    const entry = zx.facade.Operation(@import("generated_execution_genz_facade"), "BasisWorkflow", "basis_workflow");
     const Input = std.meta.Child(entry.Input);
     const Functions = std.meta.Child(@FieldType(Input, "functions"));
     const FlowRows = std.meta.Child(@typeInfo(@FieldType(Input, "flow")).optional.child);

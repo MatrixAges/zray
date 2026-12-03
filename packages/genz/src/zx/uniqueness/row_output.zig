@@ -10,7 +10,7 @@ pub fn Target(comptime Input: type, comptime field: []const u8) type {
 }
 
 pub const Result = struct {
-    pub const entry = @import("generated_uniqueness_result_retain");
+    pub const entry = zx.facade.Operation(@import("generated_genz_analysis_facade"), "UniquenessResultRetain", "uniqueness_result_retain");
     pub const Input = std.meta.Child(entry.Input);
     pub const Settlement = Target(Input, "settlement");
     pub const Marks = Target(Input, "marks");

@@ -1,18 +1,19 @@
 const std = @import("std");
+const zx = @import("zx");
 const Lower = @import("../lower.zig");
 const failure = @import("../construction/publication.zig").failure;
-const allocating = @import("generated_function_context_reserve");
+const allocating = zx.facade.Operation(@import("generated_genz_analysis_facade"), "FunctionContextReserve", "function_context_reserve");
 const ResetForm = enum { Body, Adapter, StateView };
 
 pub inline fn reset(self: *Lower, comptime form: ResetForm) void {
     self.reference_storage = .empty;
 
-    const entry = @import("generated_function_context_reset");
+    const entry = zx.facade.Operation(@import("generated_genz_analysis_facade"), "FunctionContextReset", "function_context_reset");
 
     const plan = comptime blk: {
-        var fixed = std.heap.FixedBufferAllocator.init(&.{});
+        const input: entry.Input = @fromBackingInt(@backingInt(form));
 
-        break :blk entry.executeValue(fixed.allocator(), @fromBackingInt(@backingInt(form))) catch unreachable;
+        break :blk @import("../comptime_operation.zig").executeValue(@import("generated_genz_analysis_facade"), "FunctionContextReset", "function_context_reset", input);
     };
 
     inline for (@typeInfo(std.meta.Child(entry.Output)).@"struct".field_names) |field| {
@@ -35,8 +36,9 @@ pub fn allocate(self: *Lower, allocator: std.mem.Allocator, names: @FieldType(st
         .name_source = names,
     };
 
-    var fixed = std.heap.FixedBufferAllocator.init(&.{});
-    const plan = allocating.executeValue(fixed.allocator(), &input) catch |err| return failure(err);
+    var storage: [1024]u8 = undefined;
+    var fixed = std.heap.FixedBufferAllocator.init(&storage);
+    const plan = allocating.executeValue(fixed.allocator(), input) catch |err| return failure(err);
 
     if (plan.names_count != 0) {
         self.names = try allocator.alloc([]const u8, @intCast(plan.names_count));
@@ -49,8 +51,9 @@ pub fn allocate(self: *Lower, allocator: std.mem.Allocator, names: @FieldType(st
 }
 
 pub fn clear(self: *Lower) Lower.Error!void {
-    const entry = @import("generated_function_context_clear");
-    var fixed = std.heap.FixedBufferAllocator.init(&.{});
+    const entry = zx.facade.Operation(@import("generated_genz_emit_facade"), "FunctionContextClear", "function_context_clear");
+    var storage: [1024]u8 = undefined;
+    var fixed = std.heap.FixedBufferAllocator.init(&storage);
 
     const result = entry.executeValue(fixed.allocator(), .{
         .used_count = self.used.len,
@@ -68,7 +71,7 @@ pub fn selectPlan(self: *Lower, id: @import("zx").ir.FunctionId) void {
 }
 
 pub fn prepare(self: *Lower, errors: ?[]const []const u8) Lower.Error!void {
-    const entry = @import("generated_function_context_prepare");
+    const entry = zx.facade.Operation(@import("generated_genz_emit_facade"), "FunctionContextPrepare", "function_context_prepare");
 
     const input: std.meta.Child(entry.Input) = .{
         .errors = errors,
@@ -77,7 +80,7 @@ pub fn prepare(self: *Lower, errors: ?[]const []const u8) Lower.Error!void {
         .read_count = self.cache_reads.len,
     };
 
-    const result = entry.executeValue(self.allocator, &input) catch |err| return failure(err);
+    const result = entry.executeValue(self.allocator, input) catch |err| return failure(err);
 
     @memcpy(self.names, result.names);
     @memset(self.used, result.used_fill);

@@ -3,10 +3,10 @@ const zx = @import("zx");
 const ir = zx.ir;
 pub const Uniqueness = @import("uniqueness/root.zig");
 const Self = @This();
-pub const LayoutType = std.meta.Elem(@FieldType(std.meta.Child(@import("generated_execute_loop_layout").Input), "layouts"));
+pub const LayoutType = std.meta.Elem(@FieldType(std.meta.Child(zx.facade.Operation(@import("generated_genz_analysis_facade"), "ExecuteLoopLayout", "execute_loop_layout").Input), "layouts"));
 
 pub const Entry = struct {
-    pub const Flags = std.meta.Child(@import("generated_entry_flags").Output);
+    pub const Flags = std.meta.Child(zx.facade.Operation(@import("generated_genz_emit_facade"), "EntryFlags", "entry_flags").Output);
 
     pub const Functions = struct {
         self_function: ?ir.FunctionId = null,
@@ -19,7 +19,7 @@ pub const Entry = struct {
     pub fn analyze(workspace: std.mem.Allocator, program: ir.Program, functions: Functions) std.mem.Allocator.Error!Flags {
         _ = workspace;
 
-        const generated = @import("generated_analysis_reentry");
+        const generated = zx.facade.Operation(@import("generated_execution_genz_facade"), "AnalysisReentry", "analysis_reentry");
         const Input = std.meta.Child(generated.Input);
         var scratch = std.heap.ArenaAllocator.init(std.heap.page_allocator);
 
@@ -79,7 +79,7 @@ pub fn hasValueEntry(self: Self) bool {
 }
 
 pub fn hasStateEntry(self: Self, program: ir.Program) bool {
-    const entry = @import("generated_public_entry_policy");
+    const entry = zx.facade.Operation(@import("generated_genz_emit_facade"), "PublicEntryPolicy", "public_entry_policy");
 
     const input: std.meta.Child(entry.Input) = .{
         .tasks = self.entry_flags.tasks,
@@ -90,7 +90,8 @@ pub fn hasStateEntry(self: Self, program: ir.Program) bool {
         .output_kind = @fromBackingInt(@intCast(program.types.kinds[@backingInt(program.output_type)])),
     };
 
-    var scratch = std.heap.FixedBufferAllocator.init(&.{});
+    var storage: [1024]u8 = undefined;
+    var scratch = std.heap.FixedBufferAllocator.init(&storage);
     const policy = zx.columns.invoke(entry.executeValue, scratch.allocator(), &input) catch unreachable;
 
     return policy.state;
@@ -99,9 +100,10 @@ pub fn hasStateEntry(self: Self, program: ir.Program) bool {
 /// Whether the entry of `program` has `executeIn`: a body that starts tasks shares its allocator between threads, so
 /// it runs in the arena `execute` lends alone.
 pub fn hasAllocatorEntry(self: Self) bool {
-    const entry = @import("generated_public_entry_base");
+    const entry = zx.facade.Operation(@import("generated_genz_emit_facade"), "PublicEntryBase", "public_entry_base");
     const input: std.meta.Child(entry.Input) = .{ .tasks = self.entry_flags.tasks };
-    var scratch = std.heap.FixedBufferAllocator.init(&.{});
+    var storage: [1024]u8 = undefined;
+    var scratch = std.heap.FixedBufferAllocator.init(&storage);
     const policy = zx.columns.invoke(entry.executeValue, scratch.allocator(), &input) catch unreachable;
 
     return policy.forward;
@@ -192,14 +194,15 @@ fn analyzeFrom(allocator: std.mem.Allocator, workspace: std.mem.Allocator, progr
     return value;
 }
 
-const schedule_entry = @import("generated_analysis_workflow");
-const Schedule = @typeInfo(@typeInfo(@TypeOf(schedule_entry.executeValue)).@"fn".return_type.?).error_union.payload;
+const schedule_entry = zx.facade.Operation(@import("generated_execution_genz_facade"), "AnalysisWorkflow", "analysis_workflow");
+const Schedule = std.meta.Child(schedule_entry.Output);
 
 fn schedule(source: Source, concurrent: bool) Schedule {
-    var fixed = std.heap.FixedBufferAllocator.init(&.{});
+    var storage: [1024]u8 = undefined;
+    var fixed = std.heap.FixedBufferAllocator.init(&storage);
     const input: std.meta.Child(schedule_entry.Input) = .{ .build = source == .build, .concurrent = concurrent };
 
-    return zx.columns.invoke(schedule_entry.executeValue, fixed.allocator(), &input) catch unreachable;
+    return (zx.columns.invoke(schedule_entry.executeValue, fixed.allocator(), &input) catch unreachable).*;
 }
 
 pub const BasisBuild = struct {

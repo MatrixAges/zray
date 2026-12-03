@@ -43,7 +43,7 @@ pub fn resolveParsed(types: *Types, input: anytype, constants: []const ir.Consta
 }
 
 pub fn publish(project: *@import("project.zig").Project, frame: *const @import("project.zig").LoadFrame, signature: *Result) zx.Error!void {
-    const rule = @import("generated_project_finish_signature");
+    const rule = zx.facade.Operation(@import("generated_frontend_modules_facade"), "ProjectFinishSignature", "project_finish_signature");
     const Facts = std.meta.Child(@FieldType(std.meta.Child(@FieldType(std.meta.Child(rule.Input), "native_bindings")), "facts"));
     const Source = std.meta.Child(@FieldType(Facts, "members"));
     const rows = @import("public_exports.zig");
@@ -105,7 +105,7 @@ pub const Project = struct {
     pub const missing_entry: zx.Diagnostic = .{ .code = .module, .span = .{ .start = 0, .end = 0 }, .message = "signature entry module is missing" };
 
     pub fn runGenerated(state: *@import("project.zig").Project, entries: Entries, registered: bool, modules: []Module) std.mem.Allocator.Error!?zx.Diagnostic {
-        const rule = @import("generated_project_signatures_batch");
+        const rule = zx.facade.Operation(@import("generated_execution_frontend_facade"), "ProjectSignaturesBatch", "project_signatures_batch");
         const Walk = @import("project/load/host.zig").Walk;
         var arena = std.heap.ArenaAllocator.init(state.arena.child_allocator);
 
@@ -199,7 +199,7 @@ pub const Project = struct {
 
 pub const Generated = struct {
     const Origins = @import("nominal_origins.zig");
-    const generated = @import("generated_source_signature");
+    const generated = zx.facade.Operation(@import("generated_frontend_modules_facade"), "SourceSignature", "source_signature");
     const borrow = @import("zx").columns;
     const interface = @import("../analysis/analyzer/host/root.zig").Published;
     const Input = std.meta.Child(generated.Input);

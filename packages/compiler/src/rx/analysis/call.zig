@@ -110,10 +110,10 @@ pub const result_name = struct {
     pub const Binding = union(enum) { name: []const u8, invalid, reserved };
 
     pub fn bind(allocator: std.mem.Allocator, name: []const u8, task: bool) std.mem.Allocator.Error!Binding {
-        const rule = @import("generated_rx_result_binding");
+        const rule = zx.facade.Operation(@import("generated_rx_analysis_facade"), "RxResultBinding", "rx_result_binding");
         const input: std.meta.Child(rule.Input) = .{ .name = name, .task = task };
 
-        const output = zx.columns.invoke(rule.executeValue, allocator, &input) catch |err| switch (@as(anyerror, err)) {
+        const output = zx.columns.invoke(rule.executeIn, allocator, &input) catch |err| switch (@as(anyerror, err)) {
             error.InvalidUtf8 => return .invalid,
             error.OutOfMemory, error.Overflow, error.IntegerOverflow => return error.OutOfMemory,
             else => unreachable,
@@ -137,10 +137,11 @@ pub const result_name = struct {
 
     pub fn resolveCall(attribute: rx.ast.Attribute) Resolved {
         const function_target = std.mem.eql(u8, attribute.name, "fn");
-        const rule = @import("generated_rx_result_name");
-        var empty = std.heap.FixedBufferAllocator.init(&.{});
+        const rule = zx.facade.Operation(@import("generated_rx_analysis_facade"), "RxResultName", "rx_result_name");
+        var buffer: [2048]u8 = undefined;
+        var scratch = std.heap.FixedBufferAllocator.init(&buffer);
         const input: std.meta.Child(rule.Input) = .{ .reference = attribute.value, .function_target = function_target };
-        const name = zx.columns.invoke(rule.executeValue, empty.allocator(), &input) catch unreachable;
+        const name = zx.columns.invoke(rule.executeIn, scratch.allocator(), &input) catch unreachable;
 
         return .{ .name = name, .attribute = attribute };
     }
@@ -167,12 +168,12 @@ pub const named = struct {
     const Selection = struct { row: ?u64, has_store: bool };
 
     pub fn linked(modules: @FieldType(frontend.AnalysisResult, "modules"), path: []const u8, name: []const u8) ?zx.ir.FunctionId {
-        const entry = @import("generated_rx_named_record");
+        const entry = zx.facade.OperationWith(@import("generated_rx_analysis_facade"), "RxNamedRecord", "rx_named_record", .{ .wrap_out = true });
         const Input = std.meta.Child(entry.Input);
         const paths = zx.memory.borrowTextColumn("path", modules);
         const members = MemberColumns.borrow(&.{ "reexports", "functions" }, modules);
-        var buffer: [512]u8 = undefined;
-        var empty = std.heap.FixedBufferAllocator.init(&buffer);
+        var buffer: [2048]u8 = undefined;
+        var scratch = std.heap.FixedBufferAllocator.init(&buffer);
 
         const input: std.meta.Child(entry.Input) = .{
             .paths = @ptrCast(&paths),
@@ -181,7 +182,7 @@ pub const named = struct {
             .name = name,
         };
 
-        const id = entry.executeIn(empty.allocator(), &input) catch unreachable;
+        const id = entry.executeIn(scratch.allocator(), &input) catch unreachable;
 
         return if (id) |value| @fromBackingInt(value) else null;
     }
@@ -196,14 +197,14 @@ pub const named = struct {
     pub fn inspect(calls: anytype, modules: anytype, path: []const u8) Check {
         if (calls.len == 0) return .{};
 
-        const entry = @import("generated_rx_named_requests");
+        const entry = zx.facade.Operation(@import("generated_rx_analysis_facade"), "RxNamedRequests", "rx_named_requests");
         const signed = @hasField(std.meta.Elem(@TypeOf(modules)), "signature");
         const member_path: []const []const u8 = if (signed) &.{ "signature", "members" } else &.{ "reexports", "functions" };
         const paths = zx.memory.borrowTextColumn("path", modules);
         const members = zx.memory.borrowListFields(member_path, .{ .names = "name", .values = if (signed) "kind" else "id" }, modules);
         const requests = zx.memory.borrowReadColumn(?[]const u8, "member", calls);
         const stores = if (signed) zx.memory.borrowListPath(bool, member_path, &.{"has_store"}, modules) else {};
-        var buffer: [512]u8 = undefined;
+        var buffer: [2048]u8 = undefined;
         var scratch = std.heap.FixedBufferAllocator.init(&buffer);
 
         const input: std.meta.Child(entry.Input) = .{
@@ -220,9 +221,9 @@ pub const named = struct {
         return .{ .default_call = result.default_call, .rejected = result.rejected };
     }
     fn position(comptime field: []const u8, rows: anytype, name: []const u8) ?usize {
-        const entry = @import("generated_rx_named_position");
+        const entry = zx.facade.OperationWith(@import("generated_rx_analysis_facade"), "RxNamedPosition", "rx_named_position", .{ .wrap_out = true });
         const names = zx.memory.borrowTextColumn(field, rows);
-        var buffer: [512]u8 = undefined;
+        var buffer: [2048]u8 = undefined;
         var scratch = std.heap.FixedBufferAllocator.init(&buffer);
 
         const input: std.meta.Child(entry.Input) = .{

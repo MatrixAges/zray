@@ -103,7 +103,7 @@ pub const Call = struct {
 };
 
 pub fn writeForward(allocator: std.mem.Allocator, program: *ir.Program, call: Call) std.mem.Allocator.Error!void {
-    const generated = @import("generated_recursive_forward_entry");
+    const generated = zx.facade.Operation(@import("generated_frontend_modules_facade"), "RecursiveForwardEntry", "recursive_forward_entry");
     const Input = std.meta.Child(generated.Input);
     const Parameter = std.meta.Child(@FieldType(Input, "parameter"));
     const Ownership = @FieldType(Parameter, "ownership");
@@ -130,7 +130,7 @@ pub fn writeForward(allocator: std.mem.Allocator, program: *ir.Program, call: Ca
         .store_types = call.store_types,
     };
 
-    const wrapper = zx.columns.invoke(generated.executeValue, allocator, &input) catch |err| switch (@as(anyerror, err)) {
+    const wrapper = zx.columns.invoke(generated.executeIn, allocator, &input) catch |err| switch (@as(anyerror, err)) {
         error.OutOfMemory, error.IntegerOverflow, error.Overflow => return error.OutOfMemory,
         else => unreachable,
     };

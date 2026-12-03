@@ -4,7 +4,7 @@ const ir = zx.ir;
 
 /// The types every list slot derives from.
 pub fn types(value: ir.TypeTable) [32]u8 {
-    const entry = @import("generated_uniqueness_types_identity");
+    const entry = zx.facade.Operation(@import("generated_genz_analysis_facade"), "UniquenessTypesIdentity", "uniqueness_types_identity");
     const Types = std.meta.Child(@FieldType(std.meta.Child(entry.Input), "types"));
 
     return generatedDigest(entry, &.{ .types = &ir.TypeTable.borrow(Types, value) });
@@ -33,7 +33,7 @@ const Hashing = struct {
         return work.result;
     }
     fn run(self: *Hashing, _: usize) void {
-        const entry = @import("generated_uniqueness_content_identity");
+        const entry = zx.facade.Operation(@import("generated_genz_analysis_facade"), "UniquenessContentIdentity", "uniqueness_content_identity");
         const Input = std.meta.Child(entry.Input);
         const Program = std.meta.Child(@FieldType(Input, "program"));
         const Entry = std.meta.Child(@FieldType(Program, "entry"));

@@ -1,0 +1,67 @@
+import type {
+    WalkRequest as WalkSymbolicBlockInput
+} from "../../verification/execution/block/step_model"
+import type {
+    DeliveryRequest as WalkSymbolicExpressionInput
+} from "../../verification/execution/expression/step_model"
+import type {
+    Request as VerifySymbolicProgramInput,
+    Preparation as PrepareSymbolicParametersInput,
+    Request as CallSymbolicProgramInput
+} from "../../verification/execution/program/model"
+import type {
+    Publication as EmitSymbolicQueryInput
+} from "../../verification/query/model"
+import type {
+    Output as PublishHardwareGraphInput,
+    Program as BuildHardwareGraphInput
+} from "../hardware/construction/workflow/model"
+import type { Scan as ValidateHardwareGraphInput } from "../hardware/graph/model"
+import type { Input as RenderVerilogInput } from "../verilog/workflow/model"
+import type {
+    Input as StoreGenerationCacheRecordInput
+} from "../zig/cache/entries/store_model"
+import type { Input as RunGenerationCacheWriterInput } from "../zig/cache/writes/model"
+import type {
+    Input as RunFunctionSourcesInput
+} from "../zig/function_sources/workflow/model"
+import type { Input as GatewayBundleInput } from "../zig/gateway/workflow/model"
+import type {
+    Input as PublishGatewayFilesInput
+} from "../zig/gateway/workflow/publication/model"
+import type { Faces as LibraryPublishEntriesInput } from "../zig/library_entries/range"
+import type { Input as BootstrapMirrorInput } from "../zig/output/mirror/model"
+import type { Input as BootstrapTreeInput } from "../zig/output/tree/model"
+import type { State as PublishStateInput } from "../zig/state/publication/model"
+import type {
+    StepInput as ApplicationInitializerWorkflowInput
+} from "../zig/store_initializers/workflow/model"
+import type {
+    Table as LibraryInitializerWorkflowInput
+} from "../zig/store_initializers/workflow/prepare_library"
+import type { Operation } from "./model"
+
+export type Request = {
+    op: Operation,
+    gateway_bundle?: GatewayBundleInput,
+    publish_gateway_files?: PublishGatewayFilesInput,
+    publish_hardware_graph?: PublishHardwareGraphInput,
+    publish_state?: PublishStateInput,
+    run_function_sources?: RunFunctionSourcesInput,
+    walk_symbolic_block?: WalkSymbolicBlockInput,
+    walk_symbolic_expression?: WalkSymbolicExpressionInput,
+    verify_symbolic_program?: VerifySymbolicProgramInput,
+    prepare_symbolic_parameters?: PrepareSymbolicParametersInput,
+    emit_symbolic_query?: EmitSymbolicQueryInput,
+    call_symbolic_program?: CallSymbolicProgramInput,
+    build_hardware_graph?: BuildHardwareGraphInput,
+    validate_hardware_graph?: ValidateHardwareGraphInput,
+    render_verilog?: RenderVerilogInput,
+    bootstrap_tree?: BootstrapTreeInput,
+    bootstrap_mirror?: BootstrapMirrorInput,
+    application_initializer_workflow?: ApplicationInitializerWorkflowInput,
+    library_initializer_workflow?: LibraryInitializerWorkflowInput,
+    run_generation_cache_writer?: RunGenerationCacheWriterInput,
+    store_generation_cache_record?: StoreGenerationCacheRecordInput,
+    library_publish_entries?: LibraryPublishEntriesInput
+}

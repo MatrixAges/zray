@@ -1,4 +1,5 @@
 const std = @import("std");
+const zx = @import("zx");
 
 pub const Retention = struct {
     keep_on_publish: bool,
@@ -16,9 +17,10 @@ pub const Clock = struct {
         return .{ .keep_on_publish = mark != 0, .keep_on_abort = mark != 0 and mark <= self.published };
     }
     pub fn publish(self: *Clock) void {
-        const rule = @import("generated_cache_retention_publish");
-        var empty = std.heap.FixedBufferAllocator.init(&.{});
-        const result = rule.executeValue(empty.allocator(), self.current) catch unreachable;
+        const rule = zx.facade.Operation(@import("generated_frontend_modules_facade"), "CacheRetentionPublish", "cache_retention_publish");
+        var buffer: [2048]u8 = undefined;
+        var scratch = std.heap.FixedBufferAllocator.init(&buffer);
+        const result = rule.executeIn(scratch.allocator(), self.current) catch unreachable;
 
         self.* = .{ .current = result.current, .published = result.published };
     }

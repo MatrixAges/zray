@@ -1,0 +1,170 @@
+import type {
+    Request as GraphSelectionInput,
+    Output as GraphSelectionOutput
+} from "../analysis/project/source_graph/validation/model"
+import type {
+    Input as RxAttributeCoordinatesInput,
+    Output as RxAttributeCoordinatesOutput
+} from "../analysis/project/source_position/locate"
+import type {
+    Input as RxAstReferenceNextInput,
+    Output as RxAstReferenceNextOutput
+} from "../dependency_graph/reference/tree/next"
+import type {
+    Input as RxStoreSchemaInput,
+    Output as RxStoreSchemaOutput
+} from "../features/store/schema/model"
+import type {
+    Input as RxStoreUniqueInput,
+    Output as RxStoreUniqueOutput
+} from "../features/store/schema/unique_field"
+import type {
+    Input as PathKindInput,
+    Output as PathKindOutput
+} from "../path_kind/check"
+import type { Request as PathsInput, Plan } from "../path_segments/model"
+import type {
+    Input as RxBindAttributesInput,
+    Output as RxBindAttributesOutput
+} from "../schema/attribute/bind"
+import type {
+    Attributes,
+    Output as RxAttributeSchemaOutput
+} from "../schema/attribute/model"
+import type {
+    Input as AttributeRoleInput,
+    Output as AttributeRoleOutput
+} from "../schema/attribute/role"
+import type { Output as RxCallInputTreeOutput } from "../schema/call/input/tree"
+import type {
+    Input as RxSchemaNativeTextInput,
+    Output as RxSchemaNativeTextOutput
+} from "../schema/content/text/native"
+import type {
+    Input as RxExecutionTagInput,
+    Output as RxExecutionTagOutput
+} from "../schema/execution/model"
+import type { Input as FileKindInput, Admission } from "../schema/file/model"
+import type { Input as RxModuleSchemaInput } from "../schema/module/check"
+import type { Output as RxModuleSchemaOutput } from "../schema/module/model"
+import type { Output as RxIfSchemaOutput } from "../schema/selection/model"
+import type { Input as RxSwitchSchemaInput } from "../schema/selection/switch_layout"
+import type {
+    Input as RxSchemaChildCountInput,
+    Output as RxSchemaChildCountOutput
+} from "../schema/structure/child_count"
+import type {
+    Input as RxSchemaPositionInput,
+    Output as RxSchemaPositionOutput
+} from "../schema/structure/position"
+import type { Input as RxIfSchemaInput } from "../schema/tree/model"
+import type {
+    Input as RxAttributeOffsetInput,
+    Output as RxAttributeOffsetOutput
+} from "../syntax/attribute_position/offset"
+
+export type RxIfSchemaResult = {
+    value: RxIfSchemaOutput
+}
+
+export type RxSwitchSchemaResult = {
+    value: RxIfSchemaOutput
+}
+
+export type RxCallInputTreeResult = {
+    value: RxCallInputTreeOutput
+}
+
+export type RxAttributeSchemaResult = {
+    value: RxAttributeSchemaOutput
+}
+
+export type RxSchemaPositionResult = {
+    value: RxSchemaPositionOutput
+}
+
+export type RxSchemaChildCountResult = {
+    value: RxSchemaChildCountOutput
+}
+
+export type RxSchemaNativeTextResult = {
+    value: RxSchemaNativeTextOutput
+}
+
+export type RxModuleSchemaResult = {
+    value: RxModuleSchemaOutput
+}
+
+export type RxStoreUniqueResult = {
+    value: RxStoreUniqueOutput
+}
+
+export enum Operation {
+    Paths,
+    GraphSelection,
+    RxAstReferenceNext,
+    RxStoreSchema,
+    RxExecutionTag,
+    RxIfSchema,
+    RxSwitchSchema,
+    RxCallInputTree,
+    RxAttributeSchema,
+    RxBindAttributes,
+    RxSchemaPosition,
+    RxSchemaChildCount,
+    RxSchemaNativeText,
+    RxModuleSchema,
+    RxStoreUnique,
+    RxAttributeCoordinates,
+    RxAttributeOffset,
+    AttributeRole,
+    PathKind,
+    FileKind
+}
+
+export type Request = {
+    op: Operation,
+    paths?: PathsInput,
+    graph_selection?: GraphSelectionInput,
+    rx_ast_reference_next?: RxAstReferenceNextInput,
+    rx_store_schema?: RxStoreSchemaInput,
+    rx_execution_tag?: RxExecutionTagInput,
+    rx_if_schema?: RxIfSchemaInput,
+    rx_switch_schema?: RxSwitchSchemaInput,
+    rx_call_input_tree?: RxIfSchemaInput,
+    rx_attribute_schema?: Attributes,
+    rx_bind_attributes?: RxBindAttributesInput,
+    rx_schema_position?: RxSchemaPositionInput,
+    rx_schema_child_count?: RxSchemaChildCountInput,
+    rx_schema_native_text?: RxSchemaNativeTextInput,
+    rx_module_schema?: RxModuleSchemaInput,
+    rx_store_unique?: RxStoreUniqueInput,
+    rx_attribute_coordinates?: RxAttributeCoordinatesInput,
+    rx_attribute_offset?: RxAttributeOffsetInput,
+    attribute_role?: AttributeRoleInput,
+    path_kind?: PathKindInput,
+    file_kind?: FileKindInput
+}
+
+export type Response = {
+    paths?: Plan,
+    graph_selection?: GraphSelectionOutput,
+    rx_ast_reference_next?: RxAstReferenceNextOutput,
+    rx_store_schema?: RxStoreSchemaOutput,
+    rx_execution_tag?: RxExecutionTagOutput,
+    rx_if_schema?: RxIfSchemaResult,
+    rx_switch_schema?: RxSwitchSchemaResult,
+    rx_call_input_tree?: RxCallInputTreeResult,
+    rx_attribute_schema?: RxAttributeSchemaResult,
+    rx_bind_attributes?: RxBindAttributesOutput,
+    rx_schema_position?: RxSchemaPositionResult,
+    rx_schema_child_count?: RxSchemaChildCountResult,
+    rx_schema_native_text?: RxSchemaNativeTextResult,
+    rx_module_schema?: RxModuleSchemaResult,
+    rx_store_unique?: RxStoreUniqueResult,
+    rx_attribute_coordinates?: RxAttributeCoordinatesOutput,
+    rx_attribute_offset?: RxAttributeOffsetOutput,
+    attribute_role?: AttributeRoleOutput,
+    path_kind?: PathKindOutput,
+    file_kind?: Admission
+}

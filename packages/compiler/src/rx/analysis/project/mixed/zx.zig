@@ -61,10 +61,11 @@ pub fn compile(state: *State, cache: *frontend.project.ParseCache, sources: []co
 
     if (setter != null) {
         {
-            const rule = @import("generated_rx_compile_mixed_zx");
-            var empty = std.heap.FixedBufferAllocator.init(&.{});
+            const rule = zx.facade.OperationWith(@import("generated_execution_rx_facade"), "RxCompileMixedZx", "rx_compile_mixed_zx", .{ .wrap_out = true });
+            var buffer: [512]u8 = undefined;
+            var buffered = std.heap.FixedBufferAllocator.init(&buffer);
 
-            const message = rule.executeIn(empty.allocator(), &.{
+            const message = rule.executeIn(buffered.allocator(), &.{
                 .declared = work.preparation.signature.signature.has_store,
                 .slots = work.outcome.analyzed.result.value.ir.stores.count(),
             }) catch unreachable;

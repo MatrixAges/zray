@@ -1,0 +1,67 @@
+import type { State } from "core/integer/map/model"
+import type {
+    Output as CounterIncrementOutput
+} from "../../../../core/integer/counter/increment"
+import type {
+    Increment as CounterIncrementInput
+} from "../../../../core/integer/counter/model"
+import type {
+    Restore as CacheRestoreEntryInput,
+    Put as CacheOverwriteInput
+} from "../../../../core/integer/map/model"
+import type {
+    Input as CacheRemoveKeysInput
+} from "../../../../core/integer/map/remove_keys"
+import type { Input as CacheRestoreInput } from "../../../../core/integer/map/restore"
+import type {
+    Input as CacheSnapshotInput,
+    Output as CacheSnapshotOutput
+} from "../../../../core/integer/map/snapshot"
+import type {
+    Input as AggregateObserveOperandInput,
+    Output as AggregateObserveOperandOutput
+} from "../../aggregate/operands/observe"
+import type {
+    Input as ExpressionCacheReadInput,
+    Output as ExpressionCacheReadOutput
+} from "../../expressions/cache/read"
+import type { Input as StateEntryPublishInput } from "../../state/entry/publish"
+
+export enum Op {
+    AggregateObserveOperand,
+    ExpressionCacheRead,
+    StateEntryPublish,
+    CounterIncrement,
+    CacheRestoreEntry,
+    CacheRemoveKeys,
+    CacheOverwrite,
+    CacheSnapshot,
+    CacheRestore
+}
+
+export type Request = {
+    op: Op,
+    state: State,
+    aggregate_observe_operand?: AggregateObserveOperandInput.Omit("state"),
+    expression_cache_read?: ExpressionCacheReadInput.Omit("state"),
+    state_entry_publish?: StateEntryPublishInput,
+    counter_increment?: CounterIncrementInput,
+    cache_restore_entry?: CacheRestoreEntryInput.Omit("state"),
+    cache_remove_keys?: CacheRemoveKeysInput.Omit("state"),
+    cache_overwrite?: CacheOverwriteInput.Omit("state"),
+    cache_snapshot?: CacheSnapshotInput.Omit("state"),
+    cache_restore?: CacheRestoreInput.Omit("state"),
+}
+
+export type Response = {
+    state: State,
+    aggregate_observe_operand?: AggregateObserveOperandOutput.Pick("previous", "prior"),
+    expression_cache_read?: ExpressionCacheReadOutput,
+    counter_increment?: {
+        value: CounterIncrementOutput
+    },
+    cache_overwrite?: {
+        value?: bool
+    },
+    cache_snapshot?: CacheSnapshotOutput,
+}

@@ -1,4 +1,5 @@
 const std = @import("std");
+const zx = @import("zx");
 const node = @import("../node.zig");
 const Rows = @import("columns.zig").Rows;
 const Columns = @import("columns.zig").Columns;
@@ -59,7 +60,7 @@ pub fn declarations(self: *Self, allocator: std.mem.Allocator, values: []const n
 }
 
 fn appendDirect(self: *Self, allocator: std.mem.Allocator, comptime field: []const u8, values: anytype) std.mem.Allocator.Error!u32 {
-    const entry = @import("generated_direct_ast_range");
+    const entry = zx.facade.Operation(@import("generated_execution_genz_facade"), "DirectAstRange", "direct_ast_range");
     const table = &@field(self, field);
     const start = table.tags.items.len;
 

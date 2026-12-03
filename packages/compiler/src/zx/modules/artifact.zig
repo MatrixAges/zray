@@ -24,7 +24,7 @@ pub fn extractValidated(allocator: std.mem.Allocator, _: std.mem.Allocator, anal
     errdefer arena.deinit();
 
     const owned = arena.allocator();
-    const rule = @import("generated_artifact_extract");
+    const rule = zx.facade.Operation(@import("generated_execution_frontend_facade"), "ArtifactExtract", "artifact_extract");
     const Input = std.meta.Child(rule.Input);
     const Prep = std.meta.Child(@FieldType(Input, "preparation"));
     const Source = std.meta.Child(@FieldType(Prep, "source"));
@@ -271,11 +271,12 @@ pub const Json = struct {
     pub const DepthError = error{JsonDepthExceeded};
 
     pub fn parse(comptime T: type, allocator: std.mem.Allocator, bytes: []const u8, maximum_depth: usize, options: std.json.ParseOptions) (std.json.ParseError(Parser) || DepthError)!T {
-        const depth = @import("generated_artifact_json_depth");
+        const depth = zx.facade.Operation(@import("generated_frontend_modules_facade"), "ArtifactJsonDepth", "artifact_json_depth");
         const input: std.meta.Child(depth.Input) = .{ .source = bytes, .maximum = maximum_depth };
-        var scratch = std.heap.FixedBufferAllocator.init(&.{});
+        var buffer: [2048]u8 = undefined;
+        var scratch = std.heap.FixedBufferAllocator.init(&buffer);
 
-        if (!(zx.columns.invoke(depth.executeValue, scratch.allocator(), &input) catch unreachable)) return error.JsonDepthExceeded;
+        if (!(zx.columns.invoke(depth.executeIn, scratch.allocator(), &input) catch unreachable)) return error.JsonDepthExceeded;
 
         var resolved = options;
         resolved.max_value_len = bytes.len;

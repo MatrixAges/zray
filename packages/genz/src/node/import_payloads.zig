@@ -7,9 +7,26 @@ const payloads = @This();
 pub const Error = std.mem.Allocator.Error || error{InvalidAst};
 pub const scratch_backing = if (@import("builtin").single_threaded) std.heap.page_allocator else std.heap.smp_allocator;
 const Layout = enum { dense, selected };
-const payload_entry = @import("generated_node_payload_import");
+const payload_entry = zx.facade.Operation(@import("generated_genz_emit_facade"), "NodePayloadImport", "node_payload_import");
 const PayloadInput = @typeInfo(@TypeOf(payload_entry.executeValue)).@"fn".param_types[1].?;
 const GroupsView = @FieldType(PayloadInput, "groups");
+
+fn GroupDescription(comptime group_count: usize, comptime column_count: usize) type {
+    const Group = std.meta.Child(std.meta.Elem(GroupsView));
+
+    return struct {
+        columns: transfer.Description([]const Group, group_count, column_count) = .{},
+        views: [group_count]*const Group = undefined,
+        fn bind(self: *@This(), allocator: *const std.mem.Allocator, groups: transfer.Groups) GroupsView {
+            const values = self.columns.bind(allocator, groups);
+
+            for (values, &self.views) |*value, *view| view.* = value;
+
+            return &self.views;
+        }
+    };
+}
+
 const field_count = @typeInfo(node.Field).@"struct".field_names.len;
 
 pub const Dense = struct {
@@ -37,7 +54,7 @@ pub const Plain = struct {
 
     columns: []const transfer.Column = undefined,
     initial: usize = undefined,
-    description: transfer.Description(GroupsView, 1, field_count) = .{},
+    description: GroupDescription(1, field_count) = .{},
     pub fn bind(self: *Plain, comptime Input: type, allocator: *const std.mem.Allocator, columns: []const transfer.Column, lengths: []?u64, count: usize, existing: usize, borrowed: bool) Input {
         self.columns = columns;
         self.initial = existing;
@@ -49,10 +66,10 @@ pub const Plain = struct {
         rollbackGroups(allocator.*, &.{self.columns}, &.{self.initial});
     }
     pub fn append(allocator: std.mem.Allocator, columns: anytype, count: usize, existing: usize, borrowed: bool) Error!void {
-        const entry = @import("generated_node_plain_append");
+        const entry = zx.facade.Operation(@import("generated_genz_emit_facade"), "NodePlainAppend", "node_plain_append");
         const Input = @typeInfo(@TypeOf(entry.executeValue)).@"fn".param_types[1].?;
         var lengths: [columns.len]?u64 = undefined;
-        var description: transfer.Description(GroupsView, 1, columns.len) = .{};
+        var description: GroupDescription(1, columns.len) = .{};
         const input = plainInput(Input, description.bind(&allocator, &.{columns}), columns, &lengths, count, existing, borrowed);
 
         return invoke(entry.executeValue, input);
@@ -161,7 +178,7 @@ pub fn Binding(comptime Target: type, comptime View: type, comptime layout: Layo
         source_lengths: [width]?u64 = undefined,
         source_groups: [names.len][]const ?u64 = undefined,
         initial: [names.len]usize = undefined,
-        description: transfer.Description(GroupsView, names.len, width) = .{},
+        description: GroupDescription(names.len, width) = .{},
         pub fn bind(self: *Self, comptime Input: type, allocator: *const std.mem.Allocator, target: Target, source: *const View, comptime copy_payloads: bool, comptime borrow_text: bool) Input {
             @setEvalBranchQuota(100_000);
 

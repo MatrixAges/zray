@@ -1,7 +1,7 @@
 const std = @import("std");
 const zx = @import("zx");
 const syntax = zx.syntax.borrow;
-const write_rule = @import("generated_binding_path_write");
+const write_rule = zx.facade.OperationWith(@import("generated_frontend_modules_facade"), "BindingPathWrite", "binding_path_write", .{ .wrap_out = true });
 pub const IndexedNodes = @FieldType(std.meta.Child(write_rule.Input), "nodes");
 
 pub const Path = struct {
@@ -16,18 +16,20 @@ pub const Path = struct {
 };
 
 pub fn valid(name: []const u8) bool {
-    var empty = std.heap.FixedBufferAllocator.init(&.{});
+    var buffer: [2048]u8 = undefined;
+    var scratch = std.heap.FixedBufferAllocator.init(&buffer);
 
-    return @import("generated_binding_path_valid").executeIn(empty.allocator(), name) catch |err| switch (err) {
+    return zx.facade.Operation(@import("generated_frontend_modules_facade"), "BindingPathValid", "binding_path_valid").executeIn(scratch.allocator(), name) catch |err| switch (err) {
         error.InvalidUtf8 => false,
         else => unreachable,
     };
 }
 
 pub fn overlaps(left: []const u8, right: []const u8) bool {
-    var empty = std.heap.FixedBufferAllocator.init(&.{});
+    var buffer: [2048]u8 = undefined;
+    var scratch = std.heap.FixedBufferAllocator.init(&buffer);
 
-    return @import("generated_binding_path_overlaps").executeIn(empty.allocator(), &.{ .left = left, .right = right }) catch unreachable;
+    return zx.facade.Operation(@import("generated_frontend_modules_facade"), "BindingPathOverlaps", "binding_path_overlaps").executeIn(scratch.allocator(), &.{ .left = left, .right = right }) catch unreachable;
 }
 
 /// Identifiers and contiguous field paths borrow or format the parsed expression source.
@@ -100,7 +102,7 @@ fn writeIndexed(allocator: std.mem.Allocator, source: []const u8, nodes: Indexed
         .force_render = force_render,
     };
 
-    const rendered = (zx.columns.invoke(write_rule.executeValue, scratch.allocator(), &input) catch |err| switch (@as(anyerror, err)) {
+    const rendered = (zx.columns.invoke(write_rule.executeIn, scratch.allocator(), &input) catch |err| switch (@as(anyerror, err)) {
         error.OutOfMemory, error.InvalidRange => return error.OutOfMemory,
         else => unreachable,
     }) orelse return null;

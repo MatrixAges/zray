@@ -341,7 +341,7 @@ const OpenState = union(enum) {
 };
 
 fn openShared(allocator: std.mem.Allocator, context: *const Analysis.Context) std.mem.Allocator.Error!OpenState {
-    const generated = @import("generated_project_state_open");
+    const generated = zx.facade.Operation(@import("generated_execution_frontend_facade"), "ProjectStateOpen", "project_state_open");
     const Input = std.meta.Child(generated.Input);
     const table = ir.TypeTable.borrow(std.meta.Child(@FieldType(Input, "table")), context.types);
     const modules = zx.columns.pointer(@FieldType(Input, "modules"), &context.native_modules);
@@ -356,7 +356,7 @@ fn openShared(allocator: std.mem.Allocator, context: *const Analysis.Context) st
         .maximum_count = std.math.maxInt(u32),
     };
 
-    const opened = zx.columns.invoke(generated.executeValue, allocator, &input) catch |err| return switch (@as(anyerror, err)) {
+    const opened = zx.columns.invoke(generated.executeIn, allocator, &input) catch |err| return switch (@as(anyerror, err)) {
         error.OutOfMemory, error.Overflow, error.IntegerOverflow => error.OutOfMemory,
         else => unreachable,
     };

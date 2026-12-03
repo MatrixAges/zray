@@ -1,0 +1,626 @@
+<Module>
+    <Type from="analysis_model" as="Facade" />
+    <Type from="analysis_response" as="Result" />
+
+    <Args in={Facade.Request} out={Result.Response} />
+
+    <Switch on={$in.op}>
+        <Case value={Facade.Op.FunctionFacts}>
+            <If on={$in.function_facts != null}>
+                <Call module="../facts/analyze" in={$in.function_facts} />
+
+                <Return
+                    value={{
+                        function_facts: $ctx.analyze
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Op.UniquenessEffects}>
+            <If on={$in.uniqueness_effects != null}>
+                <Call fn="../uniqueness/sites/effects" in={$in.uniqueness_effects} />
+
+                <Return
+                    value={{
+                        uniqueness_effects: $ctx.effects
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Op.UniquenessListType}>
+            <If on={$in.uniqueness_list_type != null}>
+                <Call fn="../uniqueness/slots/list_type" in={$in.uniqueness_list_type} />
+
+                <Return
+                    value={{
+                        uniqueness_list_type: $ctx.list_type
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Op.UniquenessTypesIdentity}>
+            <If on={$in.uniqueness_types_identity != null}>
+                <Call
+                    module="../uniqueness/identity/types/build"
+                    in={$in.uniqueness_types_identity}
+                />
+
+                <Return
+                    value={{
+                        uniqueness_types_identity: $ctx.build
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Op.UniquenessContentIdentity}>
+            <If on={$in.uniqueness_content_identity != null}>
+                <Call
+                    module="../uniqueness/identity/content/build"
+                    in={$in.uniqueness_content_identity}
+                />
+
+                <Return
+                    value={{
+                        uniqueness_content_identity: $ctx.build
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Op.UniquenessPrepareProgram}>
+            <If on={$in.uniqueness_prepare_program != null}>
+                <Call
+                    module="../uniqueness/program/prepare"
+                    in={$in.uniqueness_prepare_program}
+                />
+
+                <Return
+                    value={{
+                        uniqueness_prepare_program: $ctx.prepare
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Op.UniquenessReplayCreate}>
+            <If on={$in.uniqueness_replay_create != null}>
+                <Call
+                    module="../uniqueness/replay/create"
+                    in={$in.uniqueness_replay_create}
+                />
+
+                <Return
+                    value={{
+                        uniqueness_replay_create: $ctx.create
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Op.UniquenessTraceAppend}>
+            <If on={$in.uniqueness_trace_append != null}>
+                <Call
+                    module="../uniqueness/replay/record/publish"
+                    in={$in.uniqueness_trace_append}
+                />
+
+                <Return
+                    value={{
+                        uniqueness_trace_append: $ctx.publish
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Op.UniquenessTracePublication}>
+            <If on={$in.uniqueness_trace_publication != null}>
+                <Call
+                    module="../uniqueness/replay/publication/build"
+                    in={$in.uniqueness_trace_publication}
+                />
+
+                <Return
+                    value={{
+                        uniqueness_trace_publication: $ctx.build
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Op.UniquenessShortcutScan}>
+            <If on={$in.uniqueness_shortcut_scan != null}>
+                <Call
+                    module="../uniqueness/replay/shortcut/scan/run"
+                    in={$in.uniqueness_shortcut_scan}
+                />
+
+                <Return
+                    value={{
+                        uniqueness_shortcut_scan: $ctx.run
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Op.UniquenessShortcutPublish}>
+            <If on={$in.uniqueness_shortcut_publish != null}>
+                <Call
+                    module="../uniqueness/replay/shortcut/publish"
+                    in={$in.uniqueness_shortcut_publish}
+                />
+
+                <Return
+                    value={{
+                        uniqueness_shortcut_publish: $ctx.publish
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Op.UniquenessMemoUnused}>
+            <If on={$in.uniqueness_memo_unused != null}>
+                <Call
+                    fn="../uniqueness/memo/table/unused"
+                    in={$in.uniqueness_memo_unused}
+                />
+
+                <Return
+                    value={{
+                        uniqueness_memo_unused: $ctx.unused
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Op.UniquenessMemoDiskInspect}>
+            <If on={$in.uniqueness_memo_disk_inspect != null}>
+                <Call
+                    module="../uniqueness/memo/disk/inspect"
+                    in={$in.uniqueness_memo_disk_inspect}
+                />
+
+                <Return
+                    value={{
+                        uniqueness_memo_disk_inspect: {
+                            value: $ctx.inspect
+                        }
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Op.UniquenessMemoWrite}>
+            <If on={$in.uniqueness_memo_write != null}>
+                <Call
+                    module="../uniqueness/memo/disk/write/run"
+                    in={$in.uniqueness_memo_write}
+                />
+
+                <Return
+                    value={{
+                        uniqueness_memo_write: $ctx.run
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Op.UniquenessVisitIntake}>
+            <If on={$in.uniqueness_visit_intake != null}>
+                <Call
+                    module="../uniqueness/program/visit/intake/run"
+                    in={$in.uniqueness_visit_intake}
+                />
+
+                <Return
+                    value={{
+                        uniqueness_visit_intake: $ctx.run
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Op.UniquenessVisitReuse}>
+            <If on={$in.uniqueness_visit_reuse != null}>
+                <Call
+                    module="../uniqueness/program/visit/reuse"
+                    in={$in.uniqueness_visit_reuse}
+                />
+
+                <Return
+                    value={{
+                        uniqueness_visit_reuse: {
+                            value: $ctx.reuse
+                        }
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Op.UniquenessVisitAdoptPlan}>
+            <If on={$in.uniqueness_visit_adopt_plan != null}>
+                <Call
+                    module="../uniqueness/program/visit/adopt_plan"
+                    in={$in.uniqueness_visit_adopt_plan}
+                />
+
+                <Return
+                    value={{
+                        uniqueness_visit_adopt_plan: $ctx.adopt_plan
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Op.UniquenessMemoProbe}>
+            <If on={$in.uniqueness_memo_probe != null}>
+                <Call
+                    module="../uniqueness/memo/encoding/body/probe"
+                    in={$in.uniqueness_memo_probe}
+                />
+
+                <Return
+                    value={{
+                        uniqueness_memo_probe: $ctx.probe
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Op.UniquenessFunctionVisit}>
+            <If on={$in.uniqueness_function_visit != null}>
+                <Call
+                    module="../uniqueness/function/visit/execute"
+                    in={$in.uniqueness_function_visit}
+                />
+
+                <Return
+                    value={{
+                        uniqueness_function_visit: $ctx.execute
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Op.UniquenessResultRetain}>
+            <If on={$in.uniqueness_result_retain != null}>
+                <Call
+                    fn="../uniqueness/function/result/retain"
+                    in={$in.uniqueness_result_retain}
+                />
+
+                <Return
+                    value={{
+                        uniqueness_result_retain: $ctx.retain
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Op.UniquenessRetainFlow}>
+            <If on={$in.uniqueness_retain_flow != null}>
+                <Call fn="../uniqueness/retain/flow" in={$in.uniqueness_retain_flow} />
+
+                <Return
+                    value={{
+                        uniqueness_retain_flow: $ctx.flow
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Op.UniquenessFunctionPrepare}>
+            <If on={$in.uniqueness_function_prepare != null}>
+                <Call
+                    module="../uniqueness/function/prepare/build"
+                    in={$in.uniqueness_function_prepare}
+                />
+
+                <Return
+                    value={{
+                        uniqueness_function_prepare: $ctx.build
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Op.FunctionContextReserve}>
+            <If on={$in.function_context_reserve != null}>
+                <Call fn="../binding/context/reserve" in={$in.function_context_reserve} />
+
+                <Return
+                    value={{
+                        function_context_reserve: $ctx.reserve
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Op.FunctionContextScope}>
+            <If on={$in.function_context_scope != null}>
+                <Call fn="../binding/scope/select" in={$in.function_context_scope} />
+
+                <Return
+                    value={{
+                        function_context_scope: $ctx.select
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Op.StoreState}>
+            <If on={$in.store_state != null}>
+                <Call module="../capability/state/render" in={$in.store_state} />
+
+                <Return
+                    value={{
+                        store_state: {
+                            value: $ctx.render
+                        }
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Op.InlinePrepare}>
+            <If on={$in.inline_prepare != null}>
+                <Call module="../inline/prepare" in={$in.inline_prepare} />
+
+                <Return
+                    value={{
+                        inline_prepare: $ctx.prepare
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Op.InlinePublish}>
+            <If on={$in.inline_publish != null}>
+                <Call module="../inline/publication/run" in={$in.inline_publish} />
+
+                <Return
+                    value={{
+                        inline_publish: $ctx.run
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Op.ExecuteLoopLayout}>
+            <If on={$in.execute_loop_layout != null}>
+                <Call module="../iteration/layout/execute" in={$in.execute_loop_layout} />
+
+                <Return
+                    value={{
+                        execute_loop_layout: $ctx.execute
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Op.AbiDefinitions}>
+            <If on={$in.abi_definitions != null}>
+                <Call module="../types/definitions/build" in={$in.abi_definitions} />
+
+                <Return
+                    value={{
+                        abi_definitions: {
+                            value: $ctx.build
+                        }
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Op.TypeScratchPlan}>
+            <If on={$in.type_scratch_plan != null}>
+                <Call fn="../types/cache/scratch/plan" in={$in.type_scratch_plan} />
+
+                <Return
+                    value={{
+                        type_scratch_plan: {
+                            value: $ctx.plan
+                        }
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Op.TypeScratchReset}>
+            <If on={$in.type_scratch_reset != null}>
+                <Call fn="../types/cache/scratch/reset" in={$in.type_scratch_reset} />
+
+                <Return
+                    value={{
+                        type_scratch_reset: $ctx.reset
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Op.AbiTypeNames}>
+            <If on={$in.abi_type_names != null}>
+                <Call module="../abi/names/build" in={$in.abi_type_names} />
+
+                <Return
+                    value={{
+                        abi_type_names: $ctx.build
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Op.AbiView}>
+            <If on={$in.abi_view != null}>
+                <Call module="../abi/view/build" in={$in.abi_view} />
+
+                <Return
+                    value={{
+                        abi_view: $ctx.build
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Op.StateQuery}>
+            <If on={$in.state_query != null}>
+                <Call fn="../state/queries/read" in={$in.state_query} />
+
+                <Return
+                    value={{
+                        state_query: $ctx.read
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Op.ScalarType}>
+            <If on={$in.scalar_type != null}>
+                <Call fn="../../../core/type_table/scalar" in={$in.scalar_type} />
+
+                <Return
+                    value={{
+                        scalar_type: $ctx.scalar
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Op.StableTypeNames}>
+            <If on={$in.stable_type_names != null}>
+                <Call module="../names/type_names" in={$in.stable_type_names} />
+
+                <Return
+                    value={{
+                        stable_type_names: $ctx.type_names
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Op.StableNames}>
+            <If on={$in.stable_names != null}>
+                <Call module="../names/analyze" in={$in.stable_names} />
+
+                <Return
+                    value={{
+                        stable_names: $ctx.analyze
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Op.ReferenceGraph}>
+            <If on={$in.reference_graph != null}>
+                <Call module="../references/discover" in={$in.reference_graph} />
+
+                <Return
+                    value={{
+                        reference_graph: $ctx.discover
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Op.ReferenceImports}>
+            <If on={$in.reference_imports != null}>
+                <Call module="../references/imports" in={$in.reference_imports} />
+
+                <Return
+                    value={{
+                        reference_imports: $ctx.imports
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Op.LoopFields}>
+            <If on={$in.loop_fields != null}>
+                <Call module="../iteration/fields/plan" in={$in.loop_fields} />
+
+                <Return
+                    value={{
+                        loop_fields: $ctx.plan
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Op.FunctionContextReset}>
+            <If on={$in.function_context_reset != null}>
+                <Call fn="../binding/context/reset" in={$in.function_context_reset} />
+
+                <Return
+                    value={{
+                        function_context_reset: $ctx.reset
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Op.FunctionFactsRetain}>
+            <If on={$in.function_facts_retain != null}>
+                <Call fn="../facts/retain" in={$in.function_facts_retain} />
+
+                <Return
+                    value={{
+                        function_facts_retain: $ctx.retain
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Op.TypeDescendant}>
+            <If on={$in.type_descendant != null}>
+                <Call fn="../types/descendant" in={$in.type_descendant} />
+
+                <Return
+                    value={{
+                        type_descendant: $ctx.descendant
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Op.TypeShared}>
+            <If on={$in.type_shared != null}>
+                <Call fn="../value/shares_aggregate" in={$in.type_shared} />
+
+                <Return
+                    value={{
+                        type_shared: $ctx.shares_aggregate
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Op.LoweringScope}>
+            <If on={$in.lowering_scope != null}>
+                <Call fn="../state/entry/scope" in={$in.lowering_scope} />
+
+                <Return
+                    value={{
+                        lowering_scope: $ctx.scope
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Op.ExpressionGrowth}>
+            <If on={$in.expression_growth != null}>
+                <Call fn="../expressions/growth" in={$in.expression_growth} />
+
+                <Return
+                    value={{
+                        expression_growth: $ctx.growth
+                    }}
+                />
+            </If>
+        </Case>
+    </Switch>
+
+    <Return value={{}} />
+</Module>

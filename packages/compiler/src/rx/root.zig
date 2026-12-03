@@ -1,4 +1,5 @@
 const std = @import("std");
+const zx = @import("zx");
 const dsl = @import("dsl");
 const schema = @import("schema.zig").builders;
 const checks = @import("checks.zig");
@@ -87,9 +88,10 @@ const File = struct {
 const FileAdmission = struct { expected: ?[]const u8 = null, message: ?[]const u8 = null };
 
 fn fileAdmission(basename: []const u8, element: []const u8) FileAdmission {
-    const rule = @import("generated_file_kind");
-    var empty = std.heap.FixedBufferAllocator.init(&.{});
-    const result = rule.executeValue(empty.allocator(), &.{ .basename = basename, .element = element }) catch unreachable;
+    const rule = zx.facade.Operation(@import("generated_rx_facade"), "FileKind", "file_kind");
+    var buffer: [512]u8 = undefined;
+    var scratch = std.heap.FixedBufferAllocator.init(&buffer);
+    const result = rule.executeIn(scratch.allocator(), &.{ .basename = basename, .element = element }) catch unreachable;
 
     return .{ .expected = result.expected, .message = result.message };
 }
@@ -148,9 +150,10 @@ const AttributePosition = struct {
     fn resolve(attribute: ast.Attribute, offset: usize, end_bias: bool, locate_position: bool) ?ast.Location {
         const raw = attribute.raw_value orelse return null;
         const start = attribute.value_location;
-        var empty = std.heap.FixedBufferAllocator.init(&.{});
+        var buffer: [512]u8 = undefined;
+        var scratch = std.heap.FixedBufferAllocator.init(&buffer);
 
-        const result = @import("generated_rx_attribute_offset").executeValue(empty.allocator(), .{
+        const result = zx.facade.Operation(@import("generated_rx_facade"), "RxAttributeOffset", "rx_attribute_offset").executeIn(scratch.allocator(), &.{
             .raw = raw,
             .decoded = attribute.value,
             .offset = offset,
@@ -164,15 +167,17 @@ const AttributePosition = struct {
 
         return .{ .offset = @intCast(result.offset orelse return null), .line = @intCast(result.line), .column = @intCast(result.column) };
     }
+
     pub fn rawLocation(raw: []const u8, start: ast.Location, offset: usize, xml_newlines: bool) ast.Location {
         if (offset == start.offset) return start;
 
         return locateRaw(raw, start, offset, xml_newlines, false);
     }
     fn locateRaw(raw: []const u8, start: ast.Location, offset: usize, xml_newlines: bool, from_source: bool) ast.Location {
-        var empty = std.heap.FixedBufferAllocator.init(&.{});
+        var buffer: [512]u8 = undefined;
+        var scratch = std.heap.FixedBufferAllocator.init(&buffer);
 
-        const coords = @import("generated_rx_attribute_coordinates").executeValue(empty.allocator(), &.{
+        const coords = zx.facade.Operation(@import("generated_rx_facade"), "RxAttributeCoordinates", "rx_attribute_coordinates").executeIn(scratch.allocator(), &.{
             .raw = raw,
             .start = start.offset,
             .offset = offset,
@@ -277,7 +282,7 @@ pub const StoreSchema = struct {
         defer arena.deinit();
 
         const temporary = arena.allocator();
-        const rule = @import("generated_rx_store_schema");
+        const rule = zx.facade.Operation(@import("generated_rx_facade"), "RxStoreSchema", "rx_store_schema");
         var input: std.meta.Child(rule.Input) = undefined;
         const result = try tree.invoke(rule, temporary, node, &input);
 
@@ -315,7 +320,7 @@ pub const StoreSchema = struct {
         if (count < 2) return;
         if (count > std.math.maxInt(u32)) return error.OutOfMemory;
 
-        const found = try tree.run(@import("generated_rx_store_unique"), allocator, node) orelse return;
+        const found = try tree.run(zx.facade.OperationWith(@import("generated_rx_facade"), "RxStoreUnique", "rx_store_unique", .{ .wrap_out = true }), allocator, node) orelse return;
 
         return checks.fail(tree.at(node, found), "name", "Duplicate RX declaration", reporter);
     }
@@ -362,23 +367,24 @@ pub const Paths = struct {
         return resolvePath(allocator, owner, reference, .FunctionReference, "");
     }
 
-    const check_rule = @import("generated_path_kind");
-    const path_rule = @import("generated_paths");
-    const PathParameter = @typeInfo(@TypeOf(path_rule.executeValue)).@"fn".param_types[1].?;
-    const PathRequest = if (@typeInfo(PathParameter) == .pointer) std.meta.Child(PathParameter) else PathParameter;
+    const check_rule = zx.facade.Operation(@import("generated_rx_facade"), "PathKind", "path_kind");
+    const path_rule = zx.facade.Operation(@import("generated_rx_facade"), "Paths", "paths");
+    const PathRequest = std.meta.Child(path_rule.Input);
     const Kind = @FieldType(PathRequest, "kind");
     const CheckKind = @FieldType(std.meta.Child(check_rule.Input), "kind");
-    const PathResult = @typeInfo(@TypeOf(path_rule.executeValue(undefined, undefined))).error_union.payload;
+    const PathResult = @typeInfo(@TypeOf(path_rule.executeIn(undefined, undefined))).error_union.payload;
 
     fn check(path: []const u8, suffix: []const u8, kind: CheckKind) bool {
-        var empty = std.heap.FixedBufferAllocator.init(&.{});
+        var buffer: [512]u8 = undefined;
+        var scratch = std.heap.FixedBufferAllocator.init(&buffer);
 
-        return check_rule.executeValue(empty.allocator(), &.{ .path = path, .suffix = suffix, .kind = kind }) catch unreachable;
+        return check_rule.executeIn(scratch.allocator(), &.{ .path = path, .suffix = suffix, .kind = kind }) catch unreachable;
     }
     fn validateKind(path: []const u8, kind: Kind, suffix: []const u8) Error!void {
-        var empty = std.heap.FixedBufferAllocator.init(&.{});
+        var buffer: [512]u8 = undefined;
+        var scratch = std.heap.FixedBufferAllocator.init(&buffer);
 
-        _ = try run(empty.allocator(), &.{ .directory = &.{}, .owner = null, .path = path, .kind = kind, .suffix = suffix, .collect = false, .spelling = null });
+        _ = try run(scratch.allocator(), &.{ .directory = &.{}, .owner = null, .path = path, .kind = kind, .suffix = suffix, .collect = false, .spelling = null });
     }
     fn resolvePath(allocator: std.mem.Allocator, owner: ?[]const u8, path: []const u8, kind: Kind, suffix: []const u8) Error![]const u8 {
         var arena = std.heap.ArenaAllocator.init(allocator);
@@ -392,7 +398,7 @@ pub const Paths = struct {
         return allocator.dupe(u8, result.text);
     }
     fn run(allocator: std.mem.Allocator, input: *const PathRequest) Error!PathResult {
-        const result = path_rule.executeValue(allocator, if (@typeInfo(PathParameter) == .pointer) input else input.*) catch |err| switch (@as(anyerror, err)) {
+        const result = path_rule.executeIn(allocator, input) catch |err| switch (@as(anyerror, err)) {
             error.Overflow, error.OutOfMemory => return error.OutOfMemory,
             else => unreachable,
         };

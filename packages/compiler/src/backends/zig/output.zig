@@ -15,7 +15,7 @@ pub const tree = struct {
     }
 
     fn generated(scratch: std.mem.Allocator, bundle: *const Bundle, partitions: u32) !Mirror.Sections {
-        const entry = @import("generated_bootstrap_tree");
+        const entry = zx.facade.OperationWith(@import("generated_execution_compiler_facade"), "BootstrapTree", "bootstrap_tree", .{ .wrap_out = true });
         const TreeInput = std.meta.Child(entry.Input);
         const AssemblyInput = std.meta.Child(@FieldType(TreeInput, "assembly"));
         const modules = zx.memory.borrowReadFields(.{ .names = "name", .bodies = "source" }, bundle.modules);
@@ -61,7 +61,7 @@ const Mirror = struct {
     const parallel = Workers;
     const File = Partition.File;
     const manifest_name = ".zxc-files";
-    const Sections = std.meta.Child(@FieldType(std.meta.Child(@import("generated_bootstrap_mirror").Input), "sections"));
+    const Sections = std.meta.Child(@FieldType(std.meta.Child(zx.facade.Operation(@import("generated_execution_compiler_facade"), "BootstrapMirror", "bootstrap_mirror").Input), "sections"));
     const FileRows = @FieldType(Sections, "head");
 
     /// Publishes a generated tree while preserving unchanged files and their timestamps.
@@ -95,7 +95,7 @@ const Mirror = struct {
             defer scratch.deinit();
 
             const allocator = scratch.allocator();
-            const entry = @import("generated_bootstrap_mirror");
+            const entry = zx.facade.Operation(@import("generated_execution_compiler_facade"), "BootstrapMirror", "bootstrap_mirror");
 
             const input: std.meta.Child(entry.Input) = .{
                 .sections = &self.files,
@@ -176,7 +176,7 @@ const Mirror = struct {
         }
     };
     const Writing = struct {
-        files: @FieldType(std.meta.Child(@import("generated_bootstrap_mirror").Output), "files"),
+        files: @FieldType(std.meta.Child(zx.facade.Operation(@import("generated_execution_compiler_facade"), "BootstrapMirror", "bootstrap_mirror").Output), "files"),
         output: Writer,
         fn step(self: *const Writing, _: std.mem.Allocator, row: usize) !void {
             const file = self.files[row];

@@ -1,0 +1,125 @@
+import type {
+    Input as AnalysisPublishModuleInput,
+    Output as AnalysisPublishModuleOutput
+} from "../../analysis/publication/module/model"
+import type {
+    Input as ArtifactExtractInput,
+    Result as ArtifactExtractOutput
+} from "../artifact/prepared/model"
+import type {
+    Input as CompiledImportExecuteInput,
+    Result as CompiledImportExecuteOutput
+} from "../compiled/imports/model"
+import type {
+    Input as ArtifactLinkExecuteInput,
+    Output as ArtifactLinkExecuteOutput
+} from "../link/graph/model"
+import type {
+    Input as SourceSurfaceInput,
+    Output as SourceSurfaceOutput
+} from "../link/source/surface/model"
+import type {
+    Input as ParseCacheDrainInput,
+    Result
+} from "../parse_cache/publication/drain_model"
+import type {
+    Input as ParseCacheReplacementInput,
+    Output as ParseCacheReplacementOutput
+} from "../parse_cache/replacement"
+import type {
+    Input as ParseCacheRetireInput,
+    Output as ParseCacheRetireOutput
+} from "../parse_cache/retire"
+import type { Batch, Work } from "../parse_cache/worker/model"
+import type {
+    Input as ProjectImportDeliveryInput,
+    Outcome
+} from "../project/execution/delivery/model"
+import type { StepInput, Effect } from "../project/execution/load/model"
+import type { Body, BodyResult, Entry, EntryResult } from "../project/execution/model"
+import type { Registration, Registered } from "../project/execution/native/model"
+import type {
+    Batch as ProjectSignaturesBatchInput
+} from "../project/execution/signatures/model"
+import type {
+    Output as ProjectSignaturesBatchOutput
+} from "../project/execution/signatures/modules"
+import type { Shared, Open } from "../project/state/model"
+import type {
+    Output as ProjectPublishEntryCacheOutput
+} from "../semantic_cache/slot/commit"
+import type {
+    Input as ProjectPublishEntryCacheInput
+} from "../semantic_cache/slot/probe"
+import type {
+    Input as SemanticCacheLoadNativeInput,
+    Plan
+} from "../semantic_cache/using_native/model"
+
+export type SourceSurfaceResult = {
+    value?: SourceSurfaceOutput
+}
+
+export enum Operation {
+    ParseCacheReplacement,
+    ParseCacheRetire,
+    ParseCacheDrain,
+    ParseCacheWorker,
+    AnalysisPublishModule,
+    SourceSurface,
+    CompiledImportExecute,
+    ArtifactLinkExecute,
+    ProjectRegisterNative,
+    SemanticCacheLoadNative,
+    ProjectStateOpen,
+    ProjectExecuteLoad,
+    ProjectImportDelivery,
+    ProjectSignaturesBatch,
+    ProjectExecuteBody,
+    ProjectExecuteEntry,
+    ProjectPublishEntryCache,
+    ArtifactExtract
+}
+
+export type Request = {
+    op: Operation,
+    parse_cache_replacement?: ParseCacheReplacementInput,
+    parse_cache_retire?: ParseCacheRetireInput,
+    parse_cache_drain?: ParseCacheDrainInput,
+    parse_cache_worker?: Batch,
+    analysis_publish_module?: AnalysisPublishModuleInput,
+    source_surface?: SourceSurfaceInput,
+    compiled_import_execute?: CompiledImportExecuteInput,
+    artifact_link_execute?: ArtifactLinkExecuteInput,
+    project_register_native?: Registration,
+    semantic_cache_load_native?: SemanticCacheLoadNativeInput,
+    project_state_open?: Shared,
+    project_execute_load?: StepInput,
+    project_import_delivery?: ProjectImportDeliveryInput,
+    project_signatures_batch?: ProjectSignaturesBatchInput,
+    project_execute_body?: Body,
+    project_execute_entry?: Entry,
+    project_publish_entry_cache?: ProjectPublishEntryCacheInput,
+    artifact_extract?: ArtifactExtractInput
+}
+
+export type Response = {
+    parse_cache_replacement?: ParseCacheReplacementOutput,
+    parse_cache_retire?: ParseCacheRetireOutput,
+    parse_cache_drain?: Result,
+    parse_cache_worker?: Work,
+    analysis_publish_module?: AnalysisPublishModuleOutput,
+    source_surface?: SourceSurfaceResult,
+    compiled_import_execute?: CompiledImportExecuteOutput,
+    artifact_link_execute?: ArtifactLinkExecuteOutput,
+    project_register_native?: Registered,
+    semantic_cache_load_native?: Plan,
+    project_state_open?: Open,
+    project_execute_load?: Effect,
+    project_import_delivery?: Outcome,
+    project_signatures_batch?: ProjectSignaturesBatchOutput,
+    project_execute_body?: BodyResult,
+    project_execute_entry?: EntryResult,
+    project_publish_entry_cache?: ProjectPublishEntryCacheOutput,
+    artifact_extract?: ArtifactExtractOutput
+}

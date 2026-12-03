@@ -1,10 +1,11 @@
 const std = @import("std");
+const zx = @import("zx");
 const memory = @import("zx").memory;
 const compiled = @import("../compiled.zig");
 const Index = ExportIndex;
 const Destination = @import("../compiled.zig").Loading.Destination;
 const Project = @import("../project.zig").Options;
-const Rule = @import("generated_compiled_import_execute");
+const Rule = zx.facade.Operation(@import("generated_execution_frontend_facade"), "CompiledImportExecute", "compiled_import_execute");
 const Input = std.meta.Child(Rule.Input);
 pub const Initializers = std.ArrayList(compiled.StoreInitializer);
 pub const Error = std.mem.Allocator.Error || error{ MissingLibrary, ConflictingArtifact, InvalidLibrary, MissingPublicModule };
@@ -37,7 +38,7 @@ pub fn load(allocator: std.mem.Allocator, project: *const Project, target: compi
     const Member = std.meta.Child(@typeInfo(@FieldType(Input, "added")).optional.child);
     const added_member = if (added) |unit| unit.names.borrow(Member, &added_names, target.name) else null;
     const inherited_member = if (inherited) |unit| unit.names.borrow(Member, &inherited_names, target.name) else null;
-    var buffer: [256]u8 = undefined;
+    var buffer: [2048]u8 = undefined;
     var scratch = std.heap.FixedBufferAllocator.init(&buffer);
 
     const input: Input = .{
@@ -116,7 +117,6 @@ pub fn message(err: Error) []const u8 {
 }
 
 pub const ExportIndex = struct {
-    const zx = @import("zx");
     const Export = @import("../compiled.zig").Export;
     const Names = @import("../source_index.zig").Fixed;
     const Self = @This();
@@ -141,10 +141,10 @@ pub const ExportIndex = struct {
         return .{ .names = @ptrCast(names), .buckets = @ptrCast(storage), .capacity = storage.len, .count = names.count, .name = name };
     }
     pub fn find(self: *const Self, exports: []const Export, name: []const u8) ?usize {
-        const rule = @import("generated_compiled_import_find");
+        const rule = zx.facade.OperationWith(@import("generated_frontend_modules_facade"), "CompiledImportFind", "compiled_import_find", .{ .wrap_out = true });
         const names = zx.memory.borrowTextColumn("name", exports);
         const input = self.borrow(std.meta.Child(rule.Input), &names, name);
-        var buffer: [512]u8 = undefined;
+        var buffer: [2048]u8 = undefined;
         var scratch = std.heap.FixedBufferAllocator.init(&buffer);
         const row = rule.executeIn(scratch.allocator(), &input) catch unreachable;
 

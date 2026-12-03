@@ -11,7 +11,7 @@ const restore = @import("../../semantic_cache/restoring/run.zig");
 const CacheEntry = @import("../../semantic_cache/entries.zig").Entry;
 const SemanticCache = @import("../../semantic_cache.zig");
 const errorSet = project_api.executionError;
-const entry = @import("generated_project_execute_body");
+const entry = zx.facade.Operation(@import("generated_execution_frontend_facade"), "ProjectExecuteBody", "project_execute_body");
 
 const Body = struct {
     project: *Project,

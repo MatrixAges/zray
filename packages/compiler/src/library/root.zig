@@ -1,4 +1,5 @@
 const std = @import("std");
+const facade_scratch = @import("../backends/facade/scratch.zig");
 const frontend = @import("frontend");
 const zx = @import("zx");
 const ir = zx.ir;
@@ -133,7 +134,7 @@ pub fn program(types: ir.TypeTable, functions: ir.FunctionTable, native_modules:
 }
 
 pub fn applyEntry(target: *ir.Program, function: ?ir.FunctionId, initializer: bool) void {
-    const entry = @import("generated_library_entry_view");
+    const entry = zx.facade.OperationWith(@import("generated_compiler_facade"), "LibraryEntryView", "library_entry_view", .{ .wrap_out = true });
     const columns = zx.columns;
     const EntryInput = std.meta.Child(entry.Input);
     const Functions = std.meta.Child(@FieldType(EntryInput, "functions"));
@@ -154,9 +155,9 @@ pub fn applyEntry(target: *ir.Program, function: ?ir.FunctionId, initializer: bo
 
     const Row = std.meta.Child(@typeInfo(entry.Output).optional.child);
     const Workspace = struct { body: Row, empty_stores: ir.StoreTable };
-    var buffer: [@sizeOf(Workspace)]u8 align(@alignOf(Workspace)) = undefined;
+    var buffer: [@sizeOf(Workspace) + facade_scratch.compiler + facade_scratch.bytes(entry.Output)]u8 align(@alignOf(Workspace)) = undefined;
     var fixed = std.heap.FixedBufferAllocator.init(&buffer);
-    const body = (columns.invoke(entry.executeValue, fixed.allocator(), &input) catch unreachable) orelse return;
+    const body = (columns.invoke(entry.executeIn, fixed.allocator(), &input) catch unreachable) orelse return;
 
     frontend.applyFunctionBody(target, body);
 }
@@ -252,7 +253,7 @@ pub fn link(allocator: std.mem.Allocator, inputs: []const Input) Error!Result {
 }
 
 const Link = struct {
-    const rule = @import("generated_library_export_admission");
+    const rule = zx.facade.Operation(@import("generated_compiler_facade"), "LibraryExportAdmission", "library_export_admission");
     const StepInput = std.meta.Child(rule.Input);
     const RuleInput = std.meta.Child(@FieldType(StepInput, "input"));
     const Entry = std.meta.Child(@typeInfo(@FieldType(StepInput, "entry")).optional.child);
@@ -303,7 +304,7 @@ const Link = struct {
         const allocator = self.owned;
         const nodes = &self.nodes;
         const program_ir = &source.analysis.value.ir;
-        const renderer = @import("generated_library_source_exports");
+        const renderer = zx.facade.Operation(@import("generated_compiler_facade"), "LibrarySourceExports", "library_source_exports");
         const Request = std.meta.Child(renderer.Input);
         const type_rows = ir.Export.borrowNames(program_ir.exports);
         const values = frontend.ConstantRows.borrow(program_ir.constant_exports);
@@ -372,12 +373,12 @@ const Link = struct {
 
 pub const codec = struct {
     const ExportIndex = compiled.ExportIndex;
-    const constants = @import("generated_library_envelope_constants").@"zx.constants";
-    const opening = @import("generated_library_envelope_open");
-    const sealing = @import("generated_library_envelope_seal");
-    const header = @import("generated_library_envelope_header");
-    const versions_rule = @import("generated_library_envelope_versions");
-    const Admission = @typeInfo(@typeInfo(@TypeOf(opening.executeValue)).@"fn".return_type.?).error_union.payload;
+    const constants = @import("generated_bootstrap_constants").@"zx.constants";
+    const opening = zx.facade.OperationWith(@import("generated_compiler_facade"), "LibraryEnvelopeOpen", "library_envelope_open", .{ .wrap_out = true });
+    const sealing = zx.facade.Operation(@import("generated_compiler_facade"), "LibraryEnvelopeSeal", "library_envelope_seal");
+    const header = zx.facade.Operation(@import("generated_compiler_facade"), "LibraryEnvelopeHeader", "library_envelope_header");
+    const versions_rule = zx.facade.Operation(@import("generated_compiler_facade"), "LibraryEnvelopeVersions", "library_envelope_versions");
+    const Admission = std.meta.Child(@typeInfo(opening.Output).optional.child);
     const Versions = struct { ir_version: u32, program: struct { version: u32 } };
 
     const Payload = struct {
@@ -395,16 +396,16 @@ pub const codec = struct {
         try compiled.validate(allocator, library.graph());
 
         const value = payloadOf(library);
-        const width = constants.header_width;
+        const width = constants.library_envelope_header_width;
         var out = try frontend.artifact_json.write(allocator, value, width);
 
         errdefer out.deinit();
 
         const encoded = out.writer.buffered();
-        var buffer: [512]u8 = undefined;
+        var buffer: [512 + facade_scratch.compiler]u8 = undefined;
         var scratch = std.heap.FixedBufferAllocator.init(&buffer);
 
-        const text = sealing.executeValue(scratch.allocator(), encoded[width..]) catch |err| {
+        const text = sealing.executeIn(scratch.allocator(), encoded[width..]) catch |err| {
             std.debug.panic("library header could not be written: {s}", .{@errorName(err)});
         };
 
@@ -416,7 +417,7 @@ pub const codec = struct {
     pub fn writeFile(io: std.Io, file: std.Io.File, allocator: std.mem.Allocator, library: *const Result) !void {
         try compiled.validate(allocator, library.graph());
 
-        const width = constants.header_width;
+        const width = constants.library_envelope_header_width;
         var writer = file.writer(io, &.{});
 
         try writer.seekToUnbuffered(width);
@@ -428,9 +429,9 @@ pub const codec = struct {
         hashed.writer.flush() catch return writer.err.?;
 
         const digest = hashed.hasher.finalResult();
-        var scratch_buffer: [256]u8 = undefined;
+        var scratch_buffer: [256 + facade_scratch.compiler]u8 = undefined;
         var scratch = std.heap.FixedBufferAllocator.init(&scratch_buffer);
-        const text = header.executeValue(scratch.allocator(), &digest) catch unreachable;
+        const text = header.executeIn(scratch.allocator(), &digest) catch unreachable;
 
         std.debug.assert(text.len == width);
 
@@ -491,7 +492,7 @@ pub const codec = struct {
 
         return result;
     }
-    fn checkVersions(allocator: std.mem.Allocator, frame: std.meta.Child(Admission)) CodecError!void {
+    fn checkVersions(allocator: std.mem.Allocator, frame: Admission) CodecError!void {
         const options: std.json.ParseOptions = .{ .ignore_unknown_fields = true };
 
         const versions = frontend.artifact_json.parse(Versions, allocator, frame.bytes, @intCast(frame.maximum_depth), options) catch |err| switch (err) {
@@ -501,17 +502,20 @@ pub const codec = struct {
 
         if (!compatibleVersions(versions)) return error.IncompatibleLibraryVersion;
     }
-    fn open(source: []const u8) Admission {
-        var buffer: [256]u8 = undefined;
+    fn open(source: []const u8) ?Admission {
+        var buffer: [256 + facade_scratch.compiler + facade_scratch.bytes(opening.Output)]u8 = undefined;
         var scratch = std.heap.FixedBufferAllocator.init(&buffer);
         const input: std.meta.Child(opening.Input) = .{ .source = source, .ir_version = zx.ir_version };
 
-        return opening.executeValue(scratch.allocator(), &input) catch |err| {
+        const result = opening.executeIn(scratch.allocator(), &input) catch |err| {
             std.debug.panic("library header could not be checked: {s}", .{@errorName(err)});
         };
+
+        return if (result) |admission| admission.* else null;
     }
     fn compatibleVersions(versions: Versions) bool {
-        var empty = std.heap.FixedBufferAllocator.init(&.{});
+        var buffer: [facade_scratch.compiler]u8 = undefined;
+        var scratch = std.heap.FixedBufferAllocator.init(&buffer);
 
         const input: std.meta.Child(versions_rule.Input) = .{
             .outer = versions.ir_version,
@@ -519,6 +523,6 @@ pub const codec = struct {
             .expected = zx.ir_version,
         };
 
-        return versions_rule.executeValue(empty.allocator(), &input) catch unreachable;
+        return versions_rule.executeIn(scratch.allocator(), &input) catch unreachable;
     }
 };

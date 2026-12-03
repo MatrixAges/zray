@@ -1,0 +1,721 @@
+<Module>
+    <Type from="model" as="Model" />
+    <Type from="request" as="Requests" />
+
+    <Args in={Requests.Request} out={Model.Response} />
+
+    <Switch on={$in.op}>
+        <Case value={Model.Operation.HardwareBinaryTraits}>
+            <If on={$in.hardware_binary_traits != null}>
+                <Call fn="../hardware/binary/traits" in={$in.hardware_binary_traits} />
+
+                <Return
+                    value={{
+                        hardware_binary_traits: $ctx.traits
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Model.Operation.VerificationRequirements}>
+            <If on={$in.verification_requirements != null}>
+                <Call
+                    fn="../../verification/requirements"
+                    in={$in.verification_requirements}
+                />
+
+                <Return
+                    value={{
+                        verification_requirements: $ctx.requirements
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Model.Operation.LibraryEnvelopeOpen}>
+            <If on={$in.library_envelope_open != null}>
+                <Call
+                    module="../../library/envelope/open"
+                    in={$in.library_envelope_open}
+                />
+
+                <Return
+                    value={{
+                        library_envelope_open: {
+                            value: $ctx.open
+                        }
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Model.Operation.LibraryEnvelopeSeal}>
+            <If on={$in.library_envelope_seal != null}>
+                <Call
+                    module="../../library/envelope/seal"
+                    in={$in.library_envelope_seal}
+                />
+
+                <Return
+                    value={{
+                        library_envelope_seal: $ctx.seal
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Model.Operation.LibraryEnvelopeHeader}>
+            <If on={$in.library_envelope_header != null}>
+                <Call
+                    fn="../../library/envelope/header"
+                    in={$in.library_envelope_header}
+                />
+
+                <Return
+                    value={{
+                        library_envelope_header: $ctx.header
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Model.Operation.LibraryEnvelopeVersions}>
+            <If on={$in.library_envelope_versions != null}>
+                <Call
+                    fn="../../library/envelope/versions"
+                    in={$in.library_envelope_versions}
+                />
+
+                <Return
+                    value={{
+                        library_envelope_versions: $ctx.versions
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Model.Operation.LibrarySourceExports}>
+            <If on={$in.library_source_exports != null}>
+                <Call
+                    module="../../library/publication/publish"
+                    in={$in.library_source_exports}
+                />
+
+                <Return
+                    value={{
+                        library_source_exports: $ctx.publish
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Model.Operation.LibraryExportAdmission}>
+            <If on={$in.library_export_admission != null}>
+                <Call
+                    module="../../library/admission/admit"
+                    in={$in.library_export_admission}
+                />
+
+                <Return
+                    value={{
+                        library_export_admission: $ctx.admit
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Model.Operation.InputSnapshotAccept}>
+            <If on={$in.input_snapshot_accept != null}>
+                <Call
+                    fn="../../inputs/snapshot/envelope/accept"
+                    in={$in.input_snapshot_accept}
+                />
+
+                <Return
+                    value={{
+                        input_snapshot_accept: {
+                            value: $ctx.accept
+                        }
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Model.Operation.InputSnapshotSeal}>
+            <If on={$in.input_snapshot_seal != null}>
+                <Call
+                    module="../../inputs/snapshot/envelope/seal"
+                    in={$in.input_snapshot_seal}
+                />
+
+                <Return
+                    value={{
+                        input_snapshot_seal: {
+                            value: $ctx.seal
+                        }
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Model.Operation.InputSnapshotDigest}>
+            <If on={$in.input_snapshot_digest != null}>
+                <Call
+                    fn="../../inputs/fingerprint/snapshot"
+                    in={$in.input_snapshot_digest}
+                />
+
+                <Return
+                    value={{
+                        input_snapshot_digest: $ctx.snapshot
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Model.Operation.InputResidentReuse}>
+            <If on={$in.input_resident_reuse != null}>
+                <Call fn="../../inputs/snapshot/resident" in={$in.input_resident_reuse} />
+
+                <Return
+                    value={{
+                        input_resident_reuse: {
+                            value: $ctx.resident
+                        }
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Model.Operation.InputFileUpdate}>
+            <If on={$in.input_file_update != null}>
+                <Call
+                    module="../../inputs/file_versions/update"
+                    in={$in.input_file_update}
+                />
+
+                <Return
+                    value={{
+                        input_file_update: $ctx.update
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Model.Operation.InputFileRetire}>
+            <If on={$in.input_file_retire != null}>
+                <Call fn="../../inputs/file_versions/retire" in={$in.input_file_retire} />
+
+                <Return
+                    value={{
+                        input_file_retire: $ctx.retire
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Model.Operation.InputFileDigest}>
+            <If on={$in.input_file_digest != null}>
+                <Call fn="../../inputs/file_versions/digest" in={$in.input_file_digest} />
+
+                <Return
+                    value={{
+                        input_file_digest: $ctx.digest
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Model.Operation.InputModuleVersions}>
+            <If on={$in.input_module_versions != null}>
+                <Call
+                    module="../../inputs/module_versions/prepare"
+                    in={$in.input_module_versions}
+                />
+
+                <Return
+                    value={{
+                        input_module_versions: $ctx.prepare
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Model.Operation.InputModuleTransition}>
+            <If on={$in.input_module_transition != null}>
+                <Call
+                    fn="../../inputs/module_versions/transition"
+                    in={$in.input_module_transition}
+                />
+
+                <Return
+                    value={{
+                        input_module_transition: $ctx.transition
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Model.Operation.GenerationEntries}>
+            <If on={$in.generation_entries != null}>
+                <Call fn="../../inputs/generation/entries" in={$in.generation_entries} />
+
+                <Return
+                    value={{
+                        generation_entries: $ctx.entries
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Model.Operation.GenerationReport}>
+            <If on={$in.generation_report != null}>
+                <Call
+                    module="../../inputs/generation/report/write"
+                    in={$in.generation_report}
+                />
+
+                <Return
+                    value={{
+                        generation_report: $ctx.write
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Model.Operation.ResidentCommand}>
+            <If on={$in.resident_command != null}>
+                <Call fn="../../inputs/resident/command" in={$in.resident_command} />
+
+                <Return
+                    value={{
+                        resident_command: $ctx.command
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Model.Operation.ResidentAdmit}>
+            <If on={$in.resident_admit != null}>
+                <Call fn="../../inputs/resident/admit" in={$in.resident_admit} />
+
+                <Return
+                    value={{
+                        resident_admit: $ctx.admit
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Model.Operation.ResidentExpired}>
+            <If on={$in.resident_expired != null}>
+                <Call fn="../../inputs/resident/expired" in={$in.resident_expired} />
+
+                <Return
+                    value={{
+                        resident_expired: $ctx.expired
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Model.Operation.ResidentSend}>
+            <If on={$in.resident_send != null}>
+                <Call
+                    module="../../inputs/resident/request/send"
+                    in={$in.resident_send}
+                />
+
+                <Return
+                    value={{
+                        resident_send: $ctx.send
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Model.Operation.ResidentReceive}>
+            <If on={$in.resident_receive != null}>
+                <Call
+                    module="../../inputs/resident/request/receive"
+                    in={$in.resident_receive}
+                />
+
+                <Return
+                    value={{
+                        resident_receive: $ctx.receive
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Model.Operation.ResidentReply}>
+            <If on={$in.resident_reply != null}>
+                <Call module="../../inputs/resident/reply/send" in={$in.resident_reply} />
+
+                <Return
+                    value={{
+                        resident_reply: $ctx.send
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Model.Operation.ResidentSummary}>
+            <If on={$in.resident_summary != null}>
+                <Call
+                    module="../../inputs/resident/reply/receive"
+                    in={$in.resident_summary}
+                />
+
+                <Return
+                    value={{
+                        resident_summary: $ctx.receive
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Model.Operation.GenerationCachePath}>
+            <If on={$in.generation_cache_path != null}>
+                <Call fn="../zig/cache/envelope/path" in={$in.generation_cache_path} />
+
+                <Return
+                    value={{
+                        generation_cache_path: $ctx.path
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Model.Operation.GenerationCacheLookup}>
+            <If on={$in.generation_cache_lookup != null}>
+                <Call fn="../zig/cache/entries/lookup" in={$in.generation_cache_lookup} />
+
+                <Return
+                    value={{
+                        generation_cache_lookup: $ctx.lookup
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Model.Operation.GenerationCacheWritePublication}>
+            <If on={$in.generation_cache_write_publication != null}>
+                <Call
+                    fn="../zig/cache/writes/publication"
+                    in={$in.generation_cache_write_publication}
+                />
+
+                <Return
+                    value={{
+                        generation_cache_write_publication: $ctx.publication
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Model.Operation.GenerationCacheResident}>
+            <If on={$in.generation_cache_resident != null}>
+                <Call fn="../zig/cache/resident" in={$in.generation_cache_resident} />
+
+                <Return
+                    value={{
+                        generation_cache_resident: $ctx.resident
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Model.Operation.GenerationCacheWriteResults}>
+            <If on={$in.generation_cache_write_results != null}>
+                <Call
+                    fn="../zig/cache/write_results"
+                    in={$in.generation_cache_write_results}
+                />
+
+                <Return
+                    value={{
+                        generation_cache_write_results: $ctx.write_results
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Model.Operation.GenerationCacheEnvelope}>
+            <If on={$in.generation_cache_envelope != null}>
+                <Call
+                    module="../zig/cache/envelope/frame"
+                    in={$in.generation_cache_envelope}
+                />
+
+                <Return
+                    value={{
+                        generation_cache_envelope: {
+                            value: $ctx.frame
+                        }
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Model.Operation.GenerationCacheInspect}>
+            <If on={$in.generation_cache_inspect != null}>
+                <Call
+                    module="../zig/cache/envelope/inspect"
+                    in={$in.generation_cache_inspect}
+                />
+
+                <Return
+                    value={{
+                        generation_cache_inspect: {
+                            value: $ctx.inspect
+                        }
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Model.Operation.GenerationKeyFunction}>
+            <If on={$in.generation_key_function != null}>
+                <Call
+                    module="../zig/fingerprint/unit/function_key"
+                    in={$in.generation_key_function}
+                />
+
+                <Return
+                    value={{
+                        generation_key_function: $ctx.function_key
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Model.Operation.NativeCatalogWrite}>
+            <If on={$in.native_catalog_write != null}>
+                <Call fn="../zig/native_catalog/write" in={$in.native_catalog_write} />
+
+                <Return
+                    value={{
+                        native_catalog_write: $ctx.write
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Model.Operation.SourceAbi}>
+            <If on={$in.source_abi != null}>
+                <Call module="../zig/source_abi/select" in={$in.source_abi} />
+
+                <Return
+                    value={{
+                        source_abi: {
+                            value: $ctx.select
+                        }
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Model.Operation.GatewayRoutePublish}>
+            <If on={$in.gateway_route_publish != null}>
+                <Call fn="../zig/gateway/routes/publish" in={$in.gateway_route_publish} />
+
+                <Return
+                    value={{
+                        gateway_route_publish: {
+                            value: $ctx.publish
+                        }
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Model.Operation.LibraryEntryView}>
+            <If on={$in.library_entry_view != null}>
+                <Call
+                    module="../../library/entry_view/select"
+                    in={$in.library_entry_view}
+                />
+
+                <Return
+                    value={{
+                        library_entry_view: {
+                            value: $ctx.select
+                        }
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Model.Operation.LibraryFunctionFileNames}>
+            <If on={$in.library_function_file_names != null}>
+                <Call
+                    fn="../zig/library_publication/file_names"
+                    in={$in.library_function_file_names}
+                />
+
+                <Return
+                    value={{
+                        library_function_file_names: $ctx.file_names
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Model.Operation.LibraryPublication}>
+            <If on={$in.library_publication != null}>
+                <Call
+                    module="../zig/library_publication/build"
+                    in={$in.library_publication}
+                />
+
+                <Return
+                    value={{
+                        library_publication: $ctx.build
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Model.Operation.RegularCallsIndex}>
+            <If on={$in.regular_calls_index != null}>
+                <Call module="../zig/regular_calls/index" in={$in.regular_calls_index} />
+
+                <Return
+                    value={{
+                        regular_calls_index: $ctx.index
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Model.Operation.FunctionUnitPlan}>
+            <If on={$in.function_unit_plan != null}>
+                <Call fn="../zig/function_units/plan" in={$in.function_unit_plan} />
+
+                <Return
+                    value={{
+                        function_unit_plan: $ctx.plan
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Model.Operation.FunctionFilesRegister}>
+            <If on={$in.function_files_register != null}>
+                <Call
+                    module="../zig/function_files/register"
+                    in={$in.function_files_register}
+                />
+
+                <Return
+                    value={{
+                        function_files_register: $ctx.register
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Model.Operation.StoreInitializerValidation}>
+            <If on={$in.store_initializer_validation != null}>
+                <Call
+                    module="../zig/store_initializers/validation/validate"
+                    in={$in.store_initializer_validation}
+                />
+
+                <Return
+                    value={{
+                        store_initializer_validation: $ctx.validate
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Model.Operation.PublicationName}>
+            <If on={$in.publication_name != null}>
+                <Call module="../zig/publication/name" in={$in.publication_name} />
+
+                <Return
+                    value={{
+                        publication_name: $ctx.name
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Model.Operation.StoreInitializerSelection}>
+            <If on={$in.store_initializer_selection != null}>
+                <Call
+                    module="../zig/store_initializers/selection/build"
+                    in={$in.store_initializer_selection}
+                />
+
+                <Return
+                    value={{
+                        store_initializer_selection: $ctx.build
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Model.Operation.StateAvailable}>
+            <If on={$in.state_available != null}>
+                <Call module="../zig/state/available" in={$in.state_available} />
+
+                <Return
+                    value={{
+                        state_available: $ctx.available
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Model.Operation.GenerationFingerprint}>
+            <If on={$in.generation_fingerprint != null}>
+                <Call
+                    module="../zig/fingerprint/unit/request/digest"
+                    in={$in.generation_fingerprint}
+                />
+
+                <Return
+                    value={{
+                        generation_fingerprint: $ctx.digest
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Model.Operation.InputTimestampOrder}>
+            <If on={$in.input_timestamp_order != null}>
+                <Call
+                    fn="../../inputs/snapshot/timestamp_order"
+                    in={$in.input_timestamp_order}
+                />
+
+                <Return
+                    value={{
+                        input_timestamp_order: $ctx.timestamp_order
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Model.Operation.InputSnapshotReuse}>
+            <If on={$in.input_snapshot_reuse != null}>
+                <Call
+                    module="../../inputs/snapshot/reuse"
+                    in={$in.input_snapshot_reuse}
+                />
+
+                <Return
+                    value={{
+                        input_snapshot_reuse: $ctx.reuse
+                    }}
+                />
+            </If>
+        </Case>
+    </Switch>
+
+    <Return value={{}} />
+</Module>

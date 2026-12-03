@@ -1,7 +1,7 @@
 const std = @import("std");
 const zx = @import("zx");
 const expression = @import("../expression.zig");
-const entry = @import("generated_rx_check_value_attributes");
+const entry = zx.facade.Operation(@import("generated_execution_rx_facade"), "RxCheckValueAttributes", "rx_check_value_attributes");
 const Input = std.meta.Child(entry.Input);
 
 pub fn run(allocator: std.mem.Allocator, node: anytype, owner: []const u8) std.mem.Allocator.Error!?expression.Diagnostic {

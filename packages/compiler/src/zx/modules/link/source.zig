@@ -107,7 +107,7 @@ fn appendBody(body: *const Body, replace_prefix: bool, type_prefix: ?usize, valu
 }
 
 fn publishSurface(body: *const Body, nodes: *Nodes, tail: *const ir.FunctionTable, type_prefix: usize, values: []const Initializer) program_link.Error!void {
-    const rule = @import("generated_source_surface");
+    const rule = zx.facade.OperationWith(@import("generated_execution_frontend_facade"), "SourceSurface", "source_surface", .{ .wrap_out = true });
     const InputShape = std.meta.Child(rule.Input);
     const Declarations = std.meta.Child(@FieldType(InputShape, "declarations"));
     const InitializerInput = std.meta.Child(@FieldType(InputShape, "initializers"));
@@ -188,7 +188,7 @@ pub const Initializers = struct {
     const publication = @import("source/workflow/host.zig");
     const projection = @import("../../ir/compare/function.zig").Projection;
     const merge = @import("../../analysis/semantic/merging/commit.zig");
-    const plan = @import("generated_source_initializer_prepare");
+    const plan = zx.facade.Operation(@import("generated_frontend_modules_facade"), "SourceInitializerPrepare", "source_initializer_prepare");
     const Comparison = std.meta.Child(@FieldType(std.meta.Child(plan.Input), "comparison"));
     const Request = std.meta.Child(plan.Input);
     const Program = std.meta.Child(@FieldType(Request, "program"));

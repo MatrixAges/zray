@@ -30,7 +30,7 @@ const Frame = struct {
     binding: Binding.Window = undefined,
 };
 
-const Rule = @import("generated_artifact_link_execute");
+const Rule = zx.facade.Operation(@import("generated_execution_frontend_facade"), "ArtifactLinkExecute", "artifact_link_execute");
 
 pub fn link(allocator: std.mem.Allocator, modules: []const model.Module, entry: []const u8) Error!Result {
     var frame: Frame = .{
@@ -132,7 +132,7 @@ const EntryPublication = struct {
     const validation = @import("../ir/validate.zig");
     const Retained = @import("link/artifact/binding/host.zig").Retained;
     const destination = model.FunctionPublication.Descriptors;
-    const rule = @import("generated_artifact_program_publication");
+    const rule = zx.facade.OperationWith(@import("generated_frontend_modules_facade"), "ArtifactProgramPublication", "artifact_program_publication", .{ .wrap_out = true });
     const Input = std.meta.Child(rule.Input);
     const Store = std.meta.Child(@FieldType(Input, "store_source"));
     const Empty = std.meta.Child(@FieldType(Input, "empty"));

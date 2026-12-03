@@ -37,13 +37,14 @@ pub fn get(entries: *const Map, path: []const u8, source_digest: [32]u8, context
 
 pub fn find(entries: *const Map, path: []const u8, source_digest: *const [32]u8, context_digest: *const [32]u8) ?*Entry {
     const entry = entries.get(path) orelse return null;
-    const rule = @import("generated_semantic_cache_lookup");
+    const rule = zx.facade.Operation(@import("generated_frontend_modules_facade"), "SemanticCacheLookup", "semantic_cache_lookup");
     const Input = std.meta.Child(rule.Input);
     const candidate = entry.digestView(std.meta.Child(std.meta.Child(@FieldType(Input, "candidate"))));
     const input: Input = .{ .candidate = &candidate, .source = source_digest, .context = context_digest };
-    var scratch = std.heap.FixedBufferAllocator.init(&.{});
+    var buffer: [2048]u8 = undefined;
+    var scratch = std.heap.FixedBufferAllocator.init(&buffer);
 
-    return if (zx.columns.invoke(rule.executeValue, scratch.allocator(), &input) catch unreachable) entry else null;
+    return if (zx.columns.invoke(rule.executeIn, scratch.allocator(), &input) catch unreachable) entry else null;
 }
 
 pub fn put(allocator: std.mem.Allocator, entries: *Map, result: Artifact.Result, context_digest: [32]u8) std.mem.Allocator.Error!void {

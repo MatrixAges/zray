@@ -1,0 +1,324 @@
+<Module>
+    <Type from="model" as="Facade" />
+
+    <Args in={Facade.Request} out={Facade.Response} />
+
+    <Switch on={$in.op}>
+        <Case value={Facade.Operation.Lexer}>
+            <If on={$in.lexer != null}>
+                <Call
+                    fn="../lexer/scan"
+                    in={$in.lexer}
+                />
+
+                <Return
+                    value={{
+                        lexer: $ctx.scan
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Operation.Program}>
+            <If on={$in.program != null}>
+                <Call
+                    module="../parser/program.rx"
+                    in={$in.program}
+                />
+
+                <Return
+                    value={{
+                        program: $ctx.program
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Operation.Expression}>
+            <If on={$in.expression != null}>
+                <Call
+                    module="../expression_input/parse.rx"
+                    in={$in.expression}
+                />
+
+                <Return
+                    value={{
+                        expression: $ctx.parse
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Operation.ProgramRetention}>
+            <If on={$in.program_retention != null}>
+                <Call
+                    fn="../parser/syntax/retention/program"
+                    in={$in.program_retention}
+                />
+
+                <Return
+                    value={{
+                        program_retention: $ctx.program
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Operation.ExpressionRetention}>
+            <If on={$in.expression_retention != null}>
+                <Call
+                    fn="../parser/syntax/retention/expression"
+                    in={$in.expression_retention}
+                />
+
+                <Return
+                    value={{
+                        expression_retention: $ctx.expression
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Operation.NativeProgramHeader}>
+            <If on={$in.native_program_header != null}>
+                <Call
+                    fn="../parser/syntax/native/program"
+                    in={$in.native_program_header}
+                />
+
+                <Return
+                    value={{
+                        native_program_header: $ctx.program
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Operation.NativeSyntaxTables}>
+            <If on={$in.native_syntax_tables != null}>
+                <Call
+                    module="../parser/syntax/native/tables.rx"
+                    in={$in.native_syntax_tables}
+                />
+
+                <Return
+                    value={{
+                        native_syntax_tables: $ctx.tables
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Operation.ProgramInspection}>
+            <If on={$in.program_inspection != null}>
+                <Call
+                    fn="../parser/syntax/native/inspect"
+                    in={$in.program_inspection}
+                />
+
+                <Return
+                    value={{
+                        program_inspection: $ctx.inspect
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Operation.SyntaxExpressionProjection}>
+            <If on={$in.syntax_expression_projection != null}>
+                <Call
+                    fn="../syntax/program/view/expression"
+                    in={$in.syntax_expression_projection}
+                />
+
+                <Return
+                    value={{
+                        syntax_expression_projection: $ctx.expression
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Operation.SyntaxStatementProjection}>
+            <If on={$in.syntax_statement_projection != null}>
+                <Call
+                    fn="../syntax/program/view/statement"
+                    in={$in.syntax_statement_projection}
+                />
+
+                <Return
+                    value={{
+                        syntax_statement_projection: $ctx.statement
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Operation.ExpressionQuote}>
+            <If on={$in.expression_quote != null}>
+                <Call
+                    fn="../expression_input/quote"
+                    in={$in.expression_quote}
+                />
+
+                <Return
+                    value={{
+                        expression_quote: $ctx.quote
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Operation.XmlDocument}>
+            <If on={$in.xml_document != null}>
+                <Call
+                    module="../parse_xml/document.rx"
+                    in={$in.xml_document}
+                />
+
+                <Return
+                    value={{
+                        xml_document: $ctx.document
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Operation.XmlFormatText}>
+            <If on={$in.xml_format_text != null}>
+                <Call
+                    module="../parse_xml/format_text.rx"
+                    in={$in.xml_format_text}
+                />
+
+                <Return
+                    value={{
+                        xml_format_text: $ctx.format_text
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Operation.XmlAttribute}>
+            <If on={$in.xml_attribute != null}>
+                <Call
+                    fn="../parse_xml/attribute"
+                    in={$in.xml_attribute}
+                />
+
+                <Return
+                    value={{
+                        xml_attribute: $ctx.attribute
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Operation.ResourceReferences}>
+            <If on={$in.resource_references != null}>
+                <Call
+                    module="../resources/prepare/references.rx"
+                    in={$in.resource_references}
+                />
+
+                <Return
+                    value={{
+                        resource_references: $ctx.references
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Operation.ResourcePrepare}>
+            <If on={$in.resource_prepare != null}>
+                <Call
+                    module="../resources/prepare/batch.rx"
+                    in={$in.resource_prepare}
+                />
+
+                <Return
+                    value={{
+                        resource_prepare: $ctx.batch
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Operation.ResourceResolve}>
+            <If on={$in.resource_resolve != null}>
+                <Call
+                    fn="../resources/resolve"
+                    in={$in.resource_resolve}
+                />
+
+                <Return
+                    value={{
+                        resource_resolve: $ctx.resolve
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Operation.ResourceLocate}>
+            <If on={$in.resource_locate != null}>
+                <Call
+                    fn="../resources/locate"
+                    in={$in.resource_locate}
+                />
+
+                <Return
+                    value={{
+                        resource_locate: $ctx.locate
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Operation.SyntaxOrder}>
+            <If on={$in.syntax_order != null}>
+                <Call
+                    module="../syntax/program/order/syntax_order.rx"
+                    in={$in.syntax_order}
+                />
+
+                <Return
+                    value={{
+                        syntax_order: $ctx.syntax_order
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Operation.SyntaxDocument}>
+            <If on={$in.syntax_document != null}>
+                <Call
+                    module="../syntax/program/order/document.rx"
+                    in={$in.syntax_document}
+                />
+
+                <Return
+                    value={{
+                        syntax_document: $ctx.document
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Operation.SyntaxSelection}>
+            <If on={$in.syntax_selection != null}>
+                <Call
+                    fn="../syntax/program/order/selection"
+                    in={$in.syntax_selection}
+                />
+
+                <Return
+                    value={{
+                        syntax_selection: $ctx.selection
+                    }}
+                />
+            </If>
+        </Case>
+    </Switch>
+
+    <Return value={{}} />
+</Module>

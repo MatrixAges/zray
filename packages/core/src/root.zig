@@ -4,6 +4,7 @@ pub const syntax = @import("syntax.zig");
 pub const ast = @import("ast.zig");
 pub const ir = @import("ir.zig");
 pub const columns = @import("columns.zig");
+pub const facade = @import("facade.zig");
 pub const memory = @import("memory");
 pub const error_effects = @import("error_effects.zig");
 pub const parallel = @import("parallel.zig");

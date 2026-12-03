@@ -58,7 +58,7 @@ pub const verilog = struct {
 
         try view.init(allocator, module);
 
-        const render = @import("generated_render_verilog");
+        const render = zx.facade.OperationWith(@import("generated_execution_compiler_facade"), "RenderVerilog", "render_verilog", .{ .wrap_out = true });
 
         const text = render.executeIn(allocator, &.{ .circuit = &view.scan(), .clocked = clocked }) catch |err| switch (err) {
             error.OutOfMemory => return error.OutOfMemory,

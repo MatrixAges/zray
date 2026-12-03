@@ -1,4 +1,5 @@
 const std = @import("std");
+const zx = @import("zx");
 const ir = @import("zx").ir;
 const node = @import("../node.zig");
 const Lower = @import("lower.zig");
@@ -25,10 +26,9 @@ fn lowerMode(self: *Lower, scope: ir.ScopeRow, layout: bool) Lower.Error!node.Ex
 
 pub const GeneratedScope = struct {
     const AstWriterStorage = @import("construction/publication.zig").Writer;
-    const zx = @import("zx");
     const Iteration = @import("iteration_value/root.zig");
     const reuse = @import("scope/reuse.zig");
-    const entry = @import("generated_lower_scope_bindings");
+    const entry = zx.facade.Operation(@import("generated_execution_genz_facade"), "LowerScopeBindings", "lower_scope_bindings");
     const Error = Lower.Error;
     const inline_span_count = 32;
     const inline_preparation_words = 4;

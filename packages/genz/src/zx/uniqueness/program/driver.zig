@@ -8,7 +8,7 @@ const Bodies = @import("bodies.zig");
 const Storage = @import("../summaries.zig").Storage;
 const Context = @import("../root.zig").Context;
 const Result = Analysis.Result;
-const program = @import("generated_uniqueness_program");
+const program = zx.facade.Operation(@import("generated_execution_genz_facade"), "UniquenessProgram", "uniqueness_program");
 const ProgramRun = std.meta.Child(program.Input);
 const ProgramInput = std.meta.Child(@FieldType(ProgramRun, "source"));
 const Progress = std.meta.Child(@typeInfo(@FieldType(ProgramRun, "progress")).optional.child);
@@ -365,7 +365,7 @@ const Replay = struct {
     const Publication = struct {
         const Function = @import("../function.zig");
         const Reads = Trace.OrderedRows.Binding("planned");
-        const publishing = @import("generated_uniqueness_shortcut_publish");
+        const publishing = zx.facade.Operation(@import("generated_genz_analysis_facade"), "UniquenessShortcutPublish", "uniqueness_shortcut_publish");
         const Input = std.meta.Child(publishing.Input);
 
         pub fn apply(ctx: *Context, replacements: Replacements) Error!Result {
@@ -406,7 +406,7 @@ const Replay = struct {
     };
     const Scan = struct {
         const updates = @import("../summaries.zig").Updates;
-        const scanning = @import("generated_uniqueness_shortcut_scan");
+        const scanning = zx.facade.Operation(@import("generated_genz_analysis_facade"), "UniquenessShortcutScan", "uniqueness_shortcut_scan");
         const Input = std.meta.Child(scanning.Input);
         const Tables = std.meta.Child(@FieldType(Input, "tables"));
         const Settlement = std.meta.Child(@FieldType(Tables, "settled"));

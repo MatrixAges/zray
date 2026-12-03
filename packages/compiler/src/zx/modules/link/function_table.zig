@@ -33,7 +33,7 @@ pub const Shared = struct {
 pub const Extension = struct { tail: ir.FunctionTable, total: u64, types: usize };
 
 pub fn extend(backing: std.mem.Allocator, table: ir.FunctionTable, prefix: ir.FunctionTable, separate: ?*const ir.FunctionTable, shared: ?Shared) error{ InvalidModule, OutOfMemory }!Extension {
-    const rule = @import("generated_source_link_tail");
+    const rule = zx.facade.OperationWith(@import("generated_frontend_modules_facade"), "SourceLinkTail", "source_link_tail", .{ .wrap_out = true });
     const Input = std.meta.Child(rule.Input);
     const Functions = std.meta.Child(@FieldType(Input, "functions"));
     const view = @import("zx").columns.view;
@@ -105,7 +105,7 @@ pub const Range = struct {
 };
 
 pub fn range(first: usize, count: usize, prefix: usize, types: usize, native_modules: usize) std.mem.Allocator.Error!Range {
-    const rule = @import("generated_function_link_range");
+    const rule = zx.facade.OperationWith(@import("generated_frontend_modules_facade"), "FunctionLinkRange", "function_link_range", .{ .wrap_out = true });
 
     const input: std.meta.Child(rule.Input) = .{
         .first = first,
@@ -115,9 +115,10 @@ pub fn range(first: usize, count: usize, prefix: usize, types: usize, native_mod
         .native_modules = native_modules,
     };
 
-    var scratch = std.heap.FixedBufferAllocator.init(&.{});
+    var buffer: [2048]u8 = undefined;
+    var scratch = std.heap.FixedBufferAllocator.init(&buffer);
 
-    const result = zx.columns.invoke(rule.executeValue, scratch.allocator(), &input) catch |err| switch (@as(anyerror, err)) {
+    const result = zx.columns.invoke(rule.executeIn, scratch.allocator(), &input) catch |err| switch (@as(anyerror, err)) {
         error.OutOfMemory, error.Overflow, error.IntegerOverflow => return error.OutOfMemory,
         else => unreachable,
     };

@@ -1,0 +1,83 @@
+<Module>
+    <Type from="model" as="Facade" />
+
+    <Args in={Facade.Request} out={Facade.Response} />
+
+    <Switch on={$in.op}>
+        <Case value={Facade.Op.AuxiliaryCreate}>
+            <Call fn="../create" in={{}} />
+
+            <Return
+                value={{
+                    state: $ctx.create
+                }}
+            />
+        </Case>
+
+        <Case value={Facade.Op.AuxiliaryConstant}>
+            <If on={$in.auxiliary_constant != null}>
+                <Call
+                    fn="../batch"
+                    in={{
+                        ...$in.auxiliary_constant,
+                        state: $in.state
+                    }}
+                />
+
+                <Return
+                    value={{
+                        state: $ctx.batch.state,
+                        auxiliary_constant: $ctx.batch.pick(["valid"])
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Op.AuxiliaryFunction}>
+            <If on={$in.auxiliary_function != null}>
+                <Call
+                    fn="model.appendFunction"
+                    in={{
+                        ...$in.auxiliary_function,
+                        state: $in.state
+                    }}
+                />
+
+                <Return
+                    value={{
+                        state: $ctx.appendFunction.state,
+                        auxiliary_function: $ctx.appendFunction.pick(["valid"])
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Op.AuxiliaryReplace}>
+            <If on={$in.auxiliary_replace != null}>
+                <Call
+                    fn="../../../../analysis/binding/auxiliary/replace"
+                    in={{
+                        ...$in.auxiliary_replace,
+                        state: $in.state
+                    }}
+                />
+
+                <Return
+                    value={{
+                        state: $ctx.replace.state,
+                        auxiliary_replace: $ctx.replace.pick([
+                            "name",
+                            "valid"
+                        ])
+                    }}
+                />
+            </If>
+        </Case>
+    </Switch>
+
+    <Return
+        value={{
+            state: $in.state
+        }}
+    />
+</Module>

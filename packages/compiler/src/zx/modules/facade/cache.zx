@@ -1,0 +1,79 @@
+import type {
+    Input as ConstantInputInput,
+    Output as ConstantInputOutput
+} from "../../analysis/constants/borrowed_values"
+import type {
+    Input as ArtifactJsonDepthInput,
+    Output as ArtifactJsonDepthOutput
+} from "../../artifact_codec/depth"
+import type {
+    Input as SemanticCacheDiscoveryInput
+} from "../semantic_cache/discovery/model"
+import type {
+    Input as SemanticCacheLayoutInput
+} from "../semantic_cache/envelope/layout"
+import type { Layout, Open, Payload, Seal } from "../semantic_cache/envelope/model"
+import type {
+    Input as SemanticContextEncodeInput
+} from "../semantic_cache/fingerprint/context/model"
+import type {
+    Input as SemanticFileKeyInput,
+    Output as SemanticFileKeyOutput
+} from "../semantic_cache/fingerprint/file_key"
+import type {
+    Input as SemanticCacheLookupInput,
+    Output as SemanticCacheLookupOutput
+} from "../semantic_cache/state/lookup"
+import type {
+    Request as SemanticCacheAdmitInput
+} from "../semantic_cache/validation/model"
+import type {
+    Input as SemanticCacheVersionInput,
+    Output as SemanticCacheVersionOutput
+} from "../semantic_cache/validation/version"
+import type {
+    Input as SourceIndexFixedCapacityInput,
+    Output as SourceIndexFixedCapacityOutput
+} from "../source_index/fixed_capacity"
+
+export type SemanticCacheOpenResult = {
+    value?: Payload
+}
+
+export type ConstantInputResult = {
+    value: ConstantInputOutput
+}
+
+export type SourceIndexFixedCapacityResult = {
+    value: SourceIndexFixedCapacityOutput
+}
+
+export type Request = {
+    semantic_cache_layout?: SemanticCacheLayoutInput,
+    semantic_cache_discovery?: SemanticCacheDiscoveryInput,
+    semantic_context_encode?: SemanticContextEncodeInput,
+    semantic_file_key?: SemanticFileKeyInput,
+    semantic_cache_admit?: SemanticCacheAdmitInput,
+    semantic_cache_open?: Open,
+    semantic_cache_lookup?: SemanticCacheLookupInput,
+    semantic_cache_seal?: Seal,
+    semantic_cache_version?: SemanticCacheVersionInput,
+    artifact_json_depth?: ArtifactJsonDepthInput,
+    constant_input?: ConstantInputInput,
+    source_index_fixed_capacity?: SourceIndexFixedCapacityInput
+}
+
+export type Response = {
+    semantic_cache_layout?: Layout,
+    semantic_cache_discovery?: string[],
+    semantic_context_encode?: u8[],
+    semantic_file_key?: SemanticFileKeyOutput,
+    semantic_cache_admit?: bool,
+    semantic_cache_open?: SemanticCacheOpenResult,
+    semantic_cache_lookup?: SemanticCacheLookupOutput,
+    semantic_cache_seal?: u8[],
+    semantic_cache_version?: SemanticCacheVersionOutput,
+    artifact_json_depth?: ArtifactJsonDepthOutput,
+    constant_input?: ConstantInputResult,
+    source_index_fixed_capacity?: SourceIndexFixedCapacityResult
+}

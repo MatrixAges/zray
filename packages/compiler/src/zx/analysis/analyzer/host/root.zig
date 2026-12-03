@@ -34,8 +34,8 @@ const store_columns = .{
 };
 
 const interface = Published;
-const entry = @import("generated_analysis_publish_module");
-const generated = @import("generated_analyzer");
+const entry = zx.facade.Operation(@import("generated_execution_frontend_facade"), "AnalysisPublishModule", "analysis_publish_module");
+const generated = zx.facade.Operation(@import("generated_frontend_modules_facade"), "Analyzer", "analyzer");
 const borrow = @import("zx").columns;
 const diagnostic = @import("../../../frontend/parse.zig").Diagnostics;
 const Input = std.meta.Child(generated.Input);

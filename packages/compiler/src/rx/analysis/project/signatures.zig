@@ -137,7 +137,7 @@ pub const SignatureIndex = struct {
         return .{ .graph = graph, .modules = modules, .indices = indices, .forwards = forwards };
     }
 
-    const publish_rule = @import("generated_rx_publish_signature_index");
+    const publish_rule = zx.facade.Operation(@import("generated_rx_analysis_facade"), "RxPublishSignatureIndex", "rx_publish_signature_index");
 
     fn publishIndex(allocator: std.mem.Allocator, modules: []const SignatureModule, paths: *const Index, sources: Sources) std.mem.Allocator.Error!@typeInfo(@TypeOf(publish_rule.executeIn(undefined, undefined))).error_union.payload {
         const memory = @import("zx").memory;

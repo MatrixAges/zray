@@ -37,7 +37,7 @@ pub fn reportDuplicate(allocator: std.mem.Allocator, reporter: *zx.Reporter, nam
 pub fn invalidRootName(allocator: std.mem.Allocator, roots: anytype) std.mem.Allocator.Error!?usize {
     if (roots.len == 0) return null;
 
-    const generated = @import("generated_project_public_exports");
+    const generated = zx.facade.OperationWith(@import("generated_frontend_modules_facade"), "ProjectPublicExports", "project_public_exports", .{ .wrap_out = true });
     const names = zx.memory.borrowTextColumn("name", roots);
     var arena = std.heap.ArenaAllocator.init(allocator);
 
@@ -46,7 +46,7 @@ pub fn invalidRootName(allocator: std.mem.Allocator, roots: anytype) std.mem.All
     var buffer: [512]u8 = undefined;
     var scratch = std.heap.BufferFirstAllocator.init(&buffer, arena.allocator());
 
-    const invalid = zx.columns.invoke(generated.executeValue, scratch.allocator(), &names) catch |err| switch (@as(anyerror, err)) {
+    const invalid = zx.columns.invoke(generated.executeIn, scratch.allocator(), &names) catch |err| switch (@as(anyerror, err)) {
         error.OutOfMemory, error.IntegerOverflow, error.Overflow => return error.OutOfMemory,
         error.IndexOutOfBounds => unreachable,
         else => unreachable,

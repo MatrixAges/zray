@@ -11,7 +11,7 @@ const zx = @import("zx");
 const Graph = @import("source_graph/model.zig");
 const Signatures = @import("signatures.zig").SignatureIndex;
 pub const Callee = union(enum) { module: usize, signature: frontend.project.signature_project.Ports };
-const CalleeInput = std.meta.Child(@import("generated_rx_mixed_callees").Input);
+const CalleeInput = std.meta.Child(zx.facade.Operation(@import("generated_execution_rx_facade"), "RxMixedCallees", "rx_mixed_callees").Input);
 const CalleeTargets = std.meta.Child(@FieldType(CalleeInput, "calls"));
 pub const CalleeKind = std.meta.Child(@FieldType(CalleeTargets, "kinds"));
 
@@ -271,7 +271,7 @@ const InvocationPreparation = struct {
     const void_type = @import("zx").ir.Scalar.void;
     const Error = Loader.Error;
     const memory = @import("zx").memory;
-    const entry = @import("generated_rx_prepare_flow");
+    const entry = zx.facade.Operation(@import("generated_execution_rx_facade"), "RxPrepareFlow", "rx_prepare_flow");
 
     const Opt = struct {
         fn child(comptime T: type, comptime field: []const u8) type {
@@ -774,7 +774,7 @@ const InvocationPreparation = struct {
 };
 
 pub const Declarations = struct {
-    const entry = @import("generated_rx_visit_declarations");
+    const entry = zx.facade.Operation(@import("generated_execution_rx_facade"), "RxVisitDeclarations", "rx_visit_declarations");
     const Input = std.meta.Child(entry.Input);
     pub const Kind = @FieldType(Input, "kind");
     pub const Error = std.mem.Allocator.Error || error{InvalidFlow};
@@ -986,7 +986,7 @@ pub const TypeImports = struct {
     }
 
     const memory = zx.memory;
-    const entry = @import("generated_rx_publish_type_imports");
+    const entry = zx.facade.Operation(@import("generated_execution_rx_facade"), "RxPublishTypeImports", "rx_publish_type_imports");
     const Export = zx.ir.Export;
 
     fn generatedValues(allocator: std.mem.Allocator, exports: []const Export, kinds: []const u8) std.mem.Allocator.Error!expressions.BindingColumns {

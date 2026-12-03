@@ -2,7 +2,7 @@ const std = @import("std");
 const zx = @import("zx");
 const ir = zx.ir;
 const Lower = @import("../lower.zig");
-const entry = @import("generated_lower_scope_bindings");
+const entry = zx.facade.Operation(@import("generated_execution_genz_facade"), "LowerScopeBindings", "lower_scope_bindings");
 const Input = std.meta.Child(entry.Input);
 const Environment = std.meta.Child(std.meta.Child(@FieldType(Input, "matching")));
 

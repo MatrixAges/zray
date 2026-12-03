@@ -1,4 +1,5 @@
 const std = @import("std");
+const zx = @import("zx");
 const ir = @import("zx").ir;
 const Function = @import("../function.zig");
 const Growth = @import("../row_output.zig").Growth;
@@ -66,8 +67,7 @@ pub const View = struct {
 };
 
 pub const Prepared = struct {
-    const zx = @import("zx");
-    const generated = @import("generated_uniqueness_function_prepare");
+    const generated = zx.facade.Operation(@import("generated_genz_analysis_facade"), "UniquenessFunctionPrepare", "uniqueness_function_prepare");
     const Input = std.meta.Child(generated.Input);
     pub const Facts = std.meta.Child(generated.Output);
 

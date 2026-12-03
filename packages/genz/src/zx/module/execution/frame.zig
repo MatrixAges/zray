@@ -218,7 +218,7 @@ pub fn lower(self: *Lower) Lower.Error!Stored {
 
     frame.install();
 
-    const entry = @import("generated_lower_entry_declarations");
+    const entry = zx.facade.Operation(@import("generated_execution_genz_facade"), "LowerEntryDeclarations", "lower_entry_declarations");
     const Input = std.meta.Child(entry.Input);
     const constants = zx.memory.borrowReadFields(.{ .names = "name", .types = "type_id", .values = "value" }, self.program.constant_exports);
     const exports = zx.memory.borrowReadFields(.{ .names = "name", .types = "type_id" }, self.program.exports);
@@ -291,7 +291,7 @@ pub fn lowerFunction(self: *Lower, id: ir.FunctionId, regular: bool) Lower.Error
     const index = @backingInt(id);
     const native_module = self.program.functions.native_modules[index];
     const value = self.value_functions[index];
-    const entry = @import("generated_lower_function_declarations");
+    const entry = zx.facade.Operation(@import("generated_execution_genz_facade"), "LowerFunctionDeclarations", "lower_function_declarations");
     const Input = std.meta.Child(entry.Input);
     const ast_writer = @import("../../construction/publication.zig").Writer.init(self);
     const writer = ast_writer.bind();

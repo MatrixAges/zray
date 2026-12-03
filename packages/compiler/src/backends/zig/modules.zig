@@ -1,4 +1,5 @@
 const std = @import("std");
+const zx = @import("zx");
 const Modules = @This();
 const Analysis = @import("frontend").AnalysisResult;
 const generating = @import("genz").zx.modules;
@@ -137,8 +138,7 @@ pub fn functionFilesFrom(owned: std.mem.Allocator, batch: *const Batch, units: [
 fn registerFunctionFiles(owned: std.mem.Allocator, batch: *const Batch, units: []const generating.FunctionUnit, sources: []const []const u8, native_names: []const []const u8, initializers: []const File) Error![]const File {
     if (units.len == 0) return initializers;
 
-    const zx = @import("zx");
-    const registration = @import("generated_function_files_register");
+    const registration = zx.facade.Operation(@import("generated_compiler_facade"), "FunctionFilesRegister", "function_files_register");
     const functions = &batch.program.functions;
     const function_names = batch.names.functions;
     var scratch = std.heap.ArenaAllocator.init(std.heap.page_allocator);
@@ -187,17 +187,16 @@ pub fn typeNamesAnalyzed(owned: std.mem.Allocator, workspace: std.mem.Allocator,
 }
 
 pub fn nativeModules(owned: std.mem.Allocator, program: @import("zx").ir.Program) std.mem.Allocator.Error!@import("zx").ir.NativeModuleTable {
-    const zx = @import("zx");
     const modules = program.native_modules;
     const count = modules.count();
 
     if (count == 0) return .{};
 
-    const write = @import("generated_native_catalog_write");
+    const write = zx.facade.Operation(@import("generated_compiler_facade"), "NativeCatalogWrite", "native_catalog_write");
     const Names = std.meta.Child(write.Input);
     const source: Names = .{ .identities = modules.identities, .import_names = modules.import_names, .specifiers = modules.specifiers };
 
-    const result = zx.columns.invoke(write.executeValue, owned, &source) catch |err| switch (@as(anyerror, err)) {
+    const result = zx.columns.invoke(write.executeIn, owned, &source) catch |err| switch (@as(anyerror, err)) {
         error.OutOfMemory, error.Overflow, error.IntegerOverflow => return error.OutOfMemory,
         else => unreachable,
     };
@@ -206,7 +205,6 @@ pub fn nativeModules(owned: std.mem.Allocator, program: @import("zx").ir.Program
 }
 
 pub fn publishFunctionUnits(allocator: std.mem.Allocator, graph: @import("genz").zx.references.Reachability, regular: []const u8) std.mem.Allocator.Error![]generating.FunctionUnit {
-    const zx = @import("zx");
     const Function = generating.FunctionUnit;
     const needed = graph.needed;
     var buffer: [2048]u8 align(@alignOf(u64)) = undefined;
@@ -215,11 +213,11 @@ pub fn publishFunctionUnits(allocator: std.mem.Allocator, graph: @import("genz")
 
     defer scratch.deinit();
 
-    const plan = @import("generated_function_unit_plan");
+    const plan = zx.facade.Operation(@import("generated_compiler_facade"), "FunctionUnitPlan", "function_unit_plan");
     const Input = std.meta.Child(plan.Input);
     const input: Input = .{ .count = graph.count, .needed = needed, .regular = regular };
 
-    const planned = zx.columns.invoke(plan.executeValue, scratch.allocator(), &input) catch |err| switch (@as(anyerror, err)) {
+    const planned = zx.columns.invoke(plan.executeIn, scratch.allocator(), &input) catch |err| switch (@as(anyerror, err)) {
         error.OutOfMemory, error.IntegerOverflow, error.Overflow => return error.OutOfMemory,
         else => unreachable,
     };
@@ -311,7 +309,6 @@ pub const Batch = struct {
 };
 
 pub const Sources = struct {
-    const zx = @import("zx");
     /// One unit to generate and the batch whose program and facts it comes from.
     const Job = struct { batch: *const Batch, unit: generating.Unit };
 
@@ -625,7 +622,7 @@ pub const Sources = struct {
         }
     };
     const Workflow = struct {
-        const entry = @import("generated_run_function_sources");
+        const entry = zx.facade.Operation(@import("generated_execution_compiler_facade"), "RunFunctionSources", "run_function_sources");
         const Input = std.meta.Child(entry.Input);
         const Output = std.meta.Child(entry.Output);
         const Packed = std.meta.Child(@typeInfo(@FieldType(Output, "packing")).optional.child);
@@ -664,7 +661,7 @@ pub const Sources = struct {
         if (code != 0) return @errorCast(@errorFromInt(@as(u16, @intCast(code))));
     }
 
-    const indexing = @import("generated_regular_calls_index");
+    const indexing = zx.facade.Operation(@import("generated_compiler_facade"), "RegularCallsIndex", "regular_calls_index");
     const StepInput = std.meta.Child(indexing.Input);
     const BuildInput = std.meta.Child(@FieldType(StepInput, "request"));
 
@@ -732,7 +729,6 @@ pub const Sources = struct {
 
 pub const state = struct {
     const frontend = @import("frontend");
-    const zx = @import("zx");
     const state_codegen = @import("genz").zx.state;
     pub const Options = struct { analysis: *const frontend.AnalysisResult, cache: ?*Cache = null };
     pub const Error = names.Error || error{ InvalidAnalysis, MissingInitializer, InvalidInitializer, DuplicateState };
@@ -829,19 +825,21 @@ pub const state = struct {
         return state_codegen.renderColumns(allocator, columns, capabilities, true);
     }
     fn available(allocator: std.mem.Allocator, bundle: *const Modules.Bundle, analysis: *const frontend.AnalysisResult) state.Error!bool {
-        const entry = @import("generated_state_available");
+        const entry = zx.facade.Operation(@import("generated_compiler_facade"), "StateAvailable", "state_available");
         const valid_ir = analysis.value == .ir;
         const count = if (valid_ir) analysis.value.ir.stores.count() else 0;
-        const Parameter = @typeInfo(@TypeOf(entry.executeValue)).@"fn".param_types[1].?;
-        const Input = if (@typeInfo(Parameter) == .pointer) std.meta.Child(Parameter) else Parameter;
+        const Input = std.meta.Child(entry.Input);
+        var scratch = std.heap.ArenaAllocator.init(allocator);
+
+        defer scratch.deinit();
 
         const input: Input = .{
             .valid_ir = valid_ir,
             .store_count = count,
-            .modules = zx.columns.slice(@FieldType(Input, "modules"), bundle.modules),
+            .modules = try zx.columns.pointers(@FieldType(Input, "modules"), scratch.allocator(), bundle.modules),
         };
 
-        const status = entry.executeValue(allocator, if (comptime @typeInfo(Parameter) == .pointer) &input else input) catch |err| return failure(err);
+        const status = entry.executeIn(scratch.allocator(), &input) catch |err| return failure(err);
 
         return switch (status) {
             .Ready => true,
@@ -859,7 +857,7 @@ pub const state = struct {
         };
     }
     const Publication = struct {
-        const entry = @import("generated_publish_state");
+        const entry = zx.facade.Operation(@import("generated_execution_compiler_facade"), "PublishState", "publish_state");
 
         fn appendFile(bundle: *Modules.Bundle, file: Modules.File) std.mem.Allocator.Error!void {
             const old = bundle.modules;
@@ -876,7 +874,6 @@ pub const state = struct {
 
 pub const Backend = struct {
     pub const file_ledger = @import("output.zig");
-    const zx = @import("zx");
     const modules = Modules;
     const library = @import("library.zig");
     pub const LibraryBundle = library.Bundle;

@@ -25,9 +25,9 @@ const Replay = std.meta.Child(@FieldType(Solve, "bindings"));
 const Topology = std.meta.Child(@FieldType(Replay, "topology"));
 const View = std.meta.Child(@FieldType(Topology, "graph"));
 const Collisions = std.meta.Child(@FieldType(Replay, "collisions"));
-const require_rule = @import("generated_rx_require_binding_value");
+const require_rule = zx.facade.Operation(@import("generated_execution_rx_facade"), "RxRequireBindingValue", "rx_require_binding_value");
 const Requirement = std.meta.Child(require_rule.Input);
-const Required = @typeInfo(@typeInfo(@TypeOf(require_rule.executeValue)).@"fn".return_type.?).error_union.payload;
+const Required = std.meta.Child(require_rule.Output);
 
 pub const Frame = struct {
     graph: *Graph,
@@ -96,9 +96,11 @@ pub fn inspect(graph: *const Graph, value: Graph.Id) zx.Error!Required {
         .value = @backingInt(value),
     };
 
-    var empty = std.heap.FixedBufferAllocator.init(&.{});
+    var buffer: [512]u8 = undefined;
+    var scratch = std.heap.FixedBufferAllocator.init(&buffer);
+    const required = require_rule.executeIn(scratch.allocator(), &input) catch |err| return @import("frontend").project.executionError(err);
 
-    return zx.columns.invoke(require_rule.executeValue, empty.allocator(), &input) catch |err| return @import("frontend").project.executionError(err);
+    return required.*;
 }
 
 pub fn require(graph: *Graph, value: Graph.Id, span: zx.Span) zx.Error!void {

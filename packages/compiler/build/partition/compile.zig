@@ -1,6 +1,9 @@
 const std = @import("std");
 const Driver = @import("driver.zig");
+const facade = @import("zx").facade;
 const rules = @import("partition_rules");
+const request_rule = facade.OperationWith(rules.host_facade, "PartitionRequestParse", "partition_request_parse", .{ .wrap_out = true });
+const selection_rule = facade.Operation(rules.host_facade, "PartitionCacheSelection", "partition_cache_selection");
 
 /// Compiles the partitions of a generated tree into one object each, in a directory kept across builds:
 ///
@@ -13,13 +16,13 @@ const rules = @import("partition_rules");
 pub fn main(init: std.process.Init) !void {
     const allocator = init.arena.allocator();
     const args = try init.minimal.args.toSlice(allocator);
-    const request = try rules.partition_request_parse.executeValue(allocator, args) orelse return error.MissingArguments;
+    const request = try request_rule.executeValue(allocator, args) orelse return error.MissingArguments;
     const count = try std.fmt.parseInt(u32, request.count, 10);
     const cwd = std.Io.Dir.cwd();
     const manifest_path = try std.fs.path.join(allocator, &.{ request.generated, ".zxc-files" });
     const text = try cwd.readFileAlloc(init.io, manifest_path, allocator, .unlimited);
 
-    const selected = try rules.partition_cache_selection.executeValue(allocator, &.{
+    const selected = try selection_rule.executeIn(allocator, &.{
         .text = text,
         .count = count,
     });

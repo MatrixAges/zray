@@ -20,8 +20,8 @@ pub fn prepareWithWorkspace(allocator: std.mem.Allocator, workspace: std.mem.All
     _ = workspace;
 
     const ir = zx.ir;
-    const plan = @import("generated_inline_prepare");
-    const publish = @import("generated_inline_publish");
+    const plan = zx.facade.Operation(@import("generated_genz_analysis_facade"), "InlinePrepare", "inline_prepare");
+    const publish = zx.facade.Operation(@import("generated_genz_analysis_facade"), "InlinePublish", "inline_publish");
     const BatchOutput = std.meta.Child(publish.Output);
     const Rebuilt = std.meta.Elem(@FieldType(BatchOutput, "functions"));
     var plan_scratch = zx.Arena.init(std.heap.page_allocator);
@@ -232,7 +232,7 @@ pub const partition = struct {
         members: []const []const u32,
     };
     pub fn plan(allocator: std.mem.Allocator, graph: Input) std.mem.Allocator.Error!Plan {
-        const entry = @import("generated_partition_groups");
+        const entry = zx.facade.Operation(@import("generated_genz_emit_facade"), "PartitionGroups", "partition_groups");
 
         const output = zx.columns.invoke(entry.executeValue, allocator, &graph) catch |err| switch (err) {
             error.OutOfMemory => return error.OutOfMemory,

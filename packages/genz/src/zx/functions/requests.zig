@@ -1,27 +1,37 @@
 const std = @import("std");
 const zx = @import("zx");
 const ir = zx.ir;
-const creating = @import("generated_function_requests_create");
-const pushing = @import("generated_function_requests_push");
-const State = @typeInfo(@typeInfo(@TypeOf(creating.executeState)).@"fn".return_type.?).error_union.payload;
+const facade = @import("generated_requests_facade");
+const Request = @typeInfo(@TypeOf(facade.executeState)).@"fn".param_types[1].?;
+const State = @FieldType(Request, "state");
 const Self = @This();
 pub const Variant = enum { regular, value, thread };
 
 state: State,
 pub fn init(allocator: std.mem.Allocator, size: usize) std.mem.Allocator.Error!Self {
-    return .{ .state = creating.executeState(allocator, size) catch |err| return failure(err) };
+    const result = facade.executeState(allocator, std.mem.zeroInit(Request, .{
+        .op = .FunctionRequestsCreate,
+        .function_requests_create = size,
+    })) catch |err| return failure(err);
+
+    return .{ .state = result.state };
 }
 
 pub fn add(self: *Self, allocator: std.mem.Allocator, id: ir.FunctionId, variant: Variant) std.mem.Allocator.Error!void {
-    self.state = pushing.executeState(allocator, .{
+    const result = facade.executeState(allocator, std.mem.zeroInit(Request, .{
+        .op = .FunctionRequestsPush,
         .state = self.state,
-        .id = @backingInt(id),
-        .variant = switch (variant) {
-            .regular => .Regular,
-            .value => .Value,
-            .thread => .Thread,
-        },
-    }) catch |err| return failure(err);
+        .function_requests_push = @as(@typeInfo(@FieldType(Request, "function_requests_push")).optional.child, &.{
+            .id = @backingInt(id),
+            .variant = switch (variant) {
+                .regular => .Regular,
+                .value => .Value,
+                .thread => .Thread,
+            },
+        }),
+    })) catch |err| return failure(err);
+
+    self.state = result.state;
 }
 
 pub fn threadEligible(self: *const @import("../lower.zig"), id: ir.FunctionId) bool {

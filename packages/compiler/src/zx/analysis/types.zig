@@ -140,7 +140,7 @@ pub fn reportConstruction(types: *Self, span: zx.Span, code: []const u8, message
 }
 
 const Construction = struct {
-    const rule = @import("generated_type_construction");
+    const rule = zx.facade.Operation(@import("generated_frontend_modules_facade"), "TypeConstruction", "type_construction");
     const Input = std.meta.Child(rule.Input);
     const Kind = @FieldType(Input, "kind");
     const Table = std.meta.Child(@FieldType(Input, "base"));
@@ -151,7 +151,7 @@ const Construction = struct {
 
         defer arena.deinit();
 
-        const result = zx.columns.invoke(rule.executeValue, arena.allocator(), &input) catch |err| switch (err) {
+        const result = zx.columns.invoke(rule.executeIn, arena.allocator(), &input) catch |err| switch (err) {
             error.OutOfMemory, error.IntegerOverflow, error.Overflow => return error.OutOfMemory,
             else => unreachable,
         };

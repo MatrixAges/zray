@@ -44,12 +44,7 @@ pub fn build(b: *std.Build) void {
     });
 
     lint.addImport("zx", core);
-
-    for (@import("build/entries.zig").main) |entry| {
-        if (entry.owner == .lint) {
-            lint.import_table.get(entry.name).?.addImport("generated", natives.generated);
-        }
-    }
+    lint.import_table.get("lint_facade").?.addImport("generated", natives.generated);
 
     const parser_modules = parser.modules(b, target, optimize, core, parser_source, natives, generated_strip);
 
@@ -57,7 +52,7 @@ pub fn build(b: *std.Build) void {
         if (binding.metadata.entry.owner == .core) core.addImport(binding.metadata.import_name, binding.module);
     }
 
-    const modules = @import("build/compiler.zig").create(b, target, optimize, core, lexer.module(b, target, optimize, core, parser_modules.get("lexer")), parser_modules, lint);
+    const modules = @import("build/compiler.zig").create(b, target, optimize, core, lexer.module(b, target, optimize, core, parser_modules.get("frontend_syntax_facade")), parser_modules, lint);
 
     b.addNamedLazyPath("host_metadata_tool", parser_modules.host_metadata.getEmittedBin());
 
@@ -85,6 +80,7 @@ pub fn build(b: *std.Build) void {
     });
 
     rx.addImport("zxc_standard", parser_modules.standard);
+    rx.addImport("generated_execution_rx_facade", parser_modules.get("execution_rx_facade"));
 
     const rx_analysis = b.addModule("rx_analysis", .{
         .root_source_file = b.path("src/rx/analysis/root.zig"),
@@ -153,23 +149,12 @@ pub fn build(b: *std.Build) void {
     const run_rx_tests = b.addRunArtifact(rx_tests);
 
     b.step("test-rx", "Run RX syntax and dependency graph tests").dependOn(&run_rx_tests.step);
-    b.step("bootstrap-lexer", "Install the generated ZX lexer entry").dependOn(&b.addInstallFile(parser_source.main.path(b, "lexer.zig"), "bootstrap/lexer.zig").step);
+    b.step("bootstrap-lexer", "Install the generated ZX lexer entry").dependOn(&b.addInstallFile(parser_source.main.path(b, "frontend_syntax_facade.zig"), "bootstrap/frontend_syntax_facade.zig").step);
 
     const bootstrap_parser = b.step("bootstrap-parser", "Generate RX and ZX syntax parsers with the selected stage0");
 
-    bootstrap_parser.dependOn(&b.addInstallFile(parser_source.main.path(b, "program.zig"), "bootstrap/parser.zig").step);
-    bootstrap_parser.dependOn(&b.addInstallFile(parser_source.main.path(b, "expression.zig"), "bootstrap/expression.zig").step);
-    bootstrap_parser.dependOn(&b.addInstallFile(parser_source.main.path(b, "xml_document.zig"), "bootstrap/xml_document.zig").step);
-    bootstrap_parser.dependOn(&b.addInstallFile(parser_source.main.path(b, "xml_attribute.zig"), "bootstrap/xml_attribute.zig").step);
-    bootstrap_parser.dependOn(&b.addInstallFile(parser_source.main.path(b, "paths.zig"), "bootstrap/paths.zig").step);
-    bootstrap_parser.dependOn(&b.addInstallFile(parser_source.main.path(b, "graph.zig"), "bootstrap/graph.zig").step);
-    bootstrap_parser.dependOn(&b.addInstallFile(parser_source.main.path(b, "attribute_role.zig"), "bootstrap/attribute_role.zig").step);
-    bootstrap_parser.dependOn(&b.addInstallFile(parser_source.main.path(b, "attribute_content.zig"), "bootstrap/attribute_content.zig").step);
-    bootstrap_parser.dependOn(&b.addInstallFile(parser_source.main.path(b, "call_rule.zig"), "bootstrap/call_rule.zig").step);
-    bootstrap_parser.dependOn(&b.addInstallFile(parser_source.main.path(b, "path_kind.zig"), "bootstrap/path_kind.zig").step);
-    bootstrap_parser.dependOn(&b.addInstallFile(parser_source.main.path(b, "file_kind.zig"), "bootstrap/file_kind.zig").step);
-    bootstrap_parser.dependOn(&b.addInstallFile(parser_source.main.path(b, "specifier.zig"), "bootstrap/specifier.zig").step);
-    bootstrap_parser.dependOn(&b.addInstallFile(parser_source.main.path(b, "integer.zig"), "bootstrap/integer.zig").step);
+    bootstrap_parser.dependOn(&b.addInstallFile(parser_source.main.path(b, "frontend_syntax_facade.zig"), "bootstrap/frontend_syntax_facade.zig").step);
+    bootstrap_parser.dependOn(&b.addInstallFile(parser_source.main.path(b, "rx_facade.zig"), "bootstrap/rx_facade.zig").step);
     standard.addImport("zxc_abi", b.createModule(.{ .root_source_file = parser_source.standard_abi, .target = target, .optimize = optimize }));
 
     const library = b.addLibrary(.{ .name = "zxc_compiler", .root_module = module });

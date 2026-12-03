@@ -9,7 +9,7 @@ const Self = @This();
 pub const entry_store = @import("semantic_cache/entries.zig");
 const NativeCache = @import("semantic_cache/native.zig");
 pub const codec = @import("semantic_cache/codec.zig");
-pub const maximum_file_size: usize = @import("generated_semantic_cache_constants").@"zx.constants".maximum_file_size;
+pub const maximum_file_size: usize = @import("generated_bootstrap_constants").@"zx.constants".semantic_cache_maximum_file_size;
 
 allocator: std.mem.Allocator,
 parse_cache: ParseCache,
@@ -39,10 +39,10 @@ pub fn put(self: *Self, result: Artifact.Result, context_digest: [32]u8) std.mem
 }
 
 pub fn filePath(allocator: std.mem.Allocator, directory: []const u8, key: []const u8, native: bool) std.mem.Allocator.Error![]u8 {
-    const entry = @import("generated_semantic_file_key");
+    const entry = zx.facade.Operation(@import("generated_frontend_modules_facade"), "SemanticFileKey", "semantic_file_key");
     const input: std.meta.Child(entry.Input) = .{ .directory = directory, .native = native, .key = key };
 
-    const path = zx.columns.invoke(entry.executeValue, allocator, &input) catch |err| switch (@as(anyerror, err)) {
+    const path = zx.columns.invoke(entry.executeIn, allocator, &input) catch |err| switch (@as(anyerror, err)) {
         error.OutOfMemory, error.IntegerOverflow, error.Overflow => return error.OutOfMemory,
         else => unreachable,
     };
@@ -80,7 +80,7 @@ pub fn contextDigest(allocator: std.mem.Allocator, context: Context) std.mem.All
 
     defer arena.deinit();
 
-    const entry = @import("generated_semantic_context_encode");
+    const entry = zx.facade.Operation(@import("generated_frontend_modules_facade"), "SemanticContextEncode", "semantic_context_encode");
     var view: ContextView(std.meta.Child(entry.Input)) = undefined;
 
     view.bind(context);
@@ -121,7 +121,7 @@ pub fn prefetch(header: anytype, path: []const u8, project: *const Options, call
 
     defer scratch.deinit();
 
-    const rule = @import("generated_semantic_cache_discovery");
+    const rule = zx.facade.Operation(@import("generated_frontend_modules_facade"), "SemanticCacheDiscovery", "semantic_cache_discovery");
     const Input = std.meta.Child(rule.Input);
     const Paths = std.meta.Child(@FieldType(Input, "paths"));
     const Registry = std.meta.Child(@FieldType(Input, "standard"));

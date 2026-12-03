@@ -1,9 +1,10 @@
 const std = @import("std");
+const facade_scratch = @import("../backends/facade/scratch.zig");
 const zx = @import("zx");
 const InputDigest = Fingerprint.Digest;
-const settings = @import("generated_generation_constants").@"zx.constants";
-pub const stamp_name = settings.stamp_name;
-pub const stamp_width = settings.stamp_width;
+const settings = @import("generated_bootstrap_constants").@"zx.constants";
+pub const stamp_name = settings.generation_stamp_name;
+pub const stamp_width = settings.generation_stamp_width;
 pub const Stamp = [stamp_width]u8;
 
 pub fn stamp(digest: *const InputDigest) Stamp {
@@ -13,7 +14,7 @@ pub fn stamp(digest: *const InputDigest) Stamp {
 pub fn entries(allocator: std.mem.Allocator, source: anytype, roots: [][]const u8, exports: anytype) void {
     const memory = zx.memory;
     const columns = memory.borrowReadFields(.{ .paths = "path", .names = "name" }, source);
-    const rule = @import("generated_generation_entries");
+    const rule = zx.facade.Operation(@import("generated_compiler_facade"), "GenerationEntries", "generation_entries");
     var buffer: [2048]u8 = undefined;
     var arena = std.heap.ArenaAllocator.init(allocator);
 
@@ -42,7 +43,7 @@ pub const Counts = struct {
 pub const Durations = struct { infer: u64, emit: u64, write: u64 };
 
 pub fn report(allocator: std.mem.Allocator, counts: Counts, durations: Durations) ![]const u8 {
-    const rule = @import("generated_generation_report");
+    const rule = zx.facade.Operation(@import("generated_compiler_facade"), "GenerationReport", "generation_report");
     const Input = std.meta.Child(rule.Input);
     var buffer: [1024]u8 = undefined;
     var backing = std.heap.BufferFirstAllocator.init(&buffer, allocator);
@@ -73,8 +74,8 @@ pub const Fingerprint = struct {
         return hash.finalResult();
     }
     pub fn snapshot(generator: *const Digest, partitions: u32, directory: []const u8, manifest: []const u8) Digest {
-        const rule = @import("generated_input_snapshot_digest");
-        var buffer: [512]u8 = undefined;
+        const rule = zx.facade.Operation(@import("generated_compiler_facade"), "InputSnapshotDigest", "input_snapshot_digest");
+        var buffer: [512 + facade_scratch.compiler]u8 = undefined;
         var scratch = std.heap.FixedBufferAllocator.init(&buffer);
 
         const digest = rule.executeIn(scratch.allocator(), &.{
@@ -114,11 +115,11 @@ pub const FileVersions = struct {
 
     pub const Update = struct { reuse: bool, mark: u64, previous: ?retention.Retention, counters: Counters };
     pub const Retired = struct { count: usize = 0, bytes: usize = 0 };
-    const digest_rule = @import("generated_input_file_digest");
+    const digest_rule = zx.facade.Operation(@import("generated_compiler_facade"), "InputFileDigest", "input_file_digest");
     pub const Digest = digest_rule.Output;
 
     pub fn update(read: Read) Update {
-        const rule = @import("generated_input_file_update");
+        const rule = zx.facade.Operation(@import("generated_compiler_facade"), "InputFileUpdate", "input_file_update");
         const Input = std.meta.Child(rule.Input);
         const Previous = std.meta.Child(@typeInfo(@FieldType(Input, "previous")).optional.child);
 
@@ -130,9 +131,9 @@ pub const FileVersions = struct {
             .counters = &.{ .active = read.counters.active, .publishable = read.counters.publishable, .abortable = read.counters.abortable },
         };
 
-        var buffer: [1024]u8 = undefined;
+        var buffer: [1024 + facade_scratch.compiler]u8 = undefined;
         var scratch = std.heap.FixedBufferAllocator.init(&buffer);
-        const result = zx.columns.invoke(rule.executeValue, scratch.allocator(), &input) catch unreachable;
+        const result = zx.columns.invoke(rule.executeIn, scratch.allocator(), &input) catch unreachable;
 
         return .{
             .reuse = result.reuse,
@@ -148,7 +149,7 @@ pub const FileVersions = struct {
     pub fn retire(pending: anytype, kept: [][]u8, published: bool) Retired {
         if (pending.len == 0) return .{};
 
-        const rule = @import("generated_input_file_retire");
+        const rule = zx.facade.Operation(@import("generated_compiler_facade"), "InputFileRetire", "input_file_retire");
         const texts = memory.borrowReadColumn([]u8, "text", pending);
         const publish = memory.borrowNestedColumn(bool, &.{ "retention", "keep_on_publish" }, pending);
         const abort = memory.borrowNestedColumn(bool, &.{ "retention", "keep_on_abort" }, pending);
@@ -181,9 +182,10 @@ pub const FileVersions = struct {
     }
     pub fn digest(stored: []const u8, text: []const u8, cached: bool) Digest {
         const input: std.meta.Child(digest_rule.Input) = .{ .stored = stored, .text = text, .cached = cached };
-        var scratch = std.heap.FixedBufferAllocator.init(&.{});
+        var buffer: [facade_scratch.compiler]u8 = undefined;
+        var scratch = std.heap.FixedBufferAllocator.init(&buffer);
 
-        return zx.columns.invoke(digest_rule.executeValue, scratch.allocator(), &input) catch unreachable;
+        return zx.columns.invoke(digest_rule.executeIn, scratch.allocator(), &input) catch unreachable;
     }
 };
 
@@ -201,7 +203,7 @@ pub const ModuleVersions = struct {
         }
     };
     pub fn prepare(allocator: std.mem.Allocator, before: anytype, sources: anytype, previous_packages: ?*const [32]u8, packages: *const [32]u8) !Plan {
-        const rule = @import("generated_input_module_versions");
+        const rule = zx.facade.Operation(@import("generated_compiler_facade"), "InputModuleVersions", "input_module_versions");
         const Input = std.meta.Child(rule.Input);
         const previous_paths = memory.borrowReferencedTextColumn("path", before);
         const previous_texts = memory.borrowReferencedTextPath(&.{ "parsed", "xml", "source" }, before);
@@ -220,7 +222,7 @@ pub const ModuleVersions = struct {
         return .{ .whole = result.whole, .prefix = @intCast(result.prefix), .tail = result.tail };
     }
 
-    const transition_rule = @import("generated_input_module_transition");
+    const transition_rule = zx.facade.Operation(@import("generated_compiler_facade"), "InputModuleTransition", "input_module_transition");
     const TransitionInput = std.meta.Child(transition_rule.Input);
     pub const Operation = @FieldType(TransitionInput, "operation");
     pub const Slot = @FieldType(Transition, "next");
@@ -228,7 +230,7 @@ pub const ModuleVersions = struct {
 
     pub fn transition(operation: Operation, pending: bool, already_current: bool) Transition {
         const input: TransitionInput = .{ .operation = operation, .pending = pending, .already_current = already_current };
-        var memory_buffer: [128]u8 = undefined;
+        var memory_buffer: [128 + facade_scratch.compiler]u8 = undefined;
         var scratch = std.heap.FixedBufferAllocator.init(&memory_buffer);
 
         return (transition_rule.executeIn(scratch.allocator(), &input) catch unreachable).*;
@@ -236,11 +238,11 @@ pub const ModuleVersions = struct {
 };
 
 pub const Snapshot = struct {
-    const reuse_rule = @import("generated_input_snapshot");
+    const reuse_rule = zx.facade.Operation(@import("generated_compiler_facade"), "InputSnapshotReuse", "input_snapshot_reuse");
     pub const Input = std.meta.Child(reuse_rule.Input);
     pub const Files = std.meta.Child(@FieldType(Input, "current"));
     pub const Snapshot = std.meta.Child(@FieldType(Input, "previous"));
-    pub const storage_limit: usize = @import("generated_input_snapshot_constants").@"zx.constants".snapshot_limit;
+    pub const storage_limit: usize = settings.input_snapshot_snapshot_limit;
     const Hash = std.crypto.hash.Blake3;
     const Tag = [Hash.digest_length * 2]u8;
     pub const Time = struct { high: u32, low: u64 };
@@ -271,13 +273,13 @@ pub const Snapshot = struct {
         }
     };
     pub fn open(allocator: std.mem.Allocator, bytes: []const u8) std.mem.Allocator.Error!?[]const u8 {
-        const accept = @import("generated_input_snapshot_accept");
+        const accept = zx.facade.OperationWith(@import("generated_compiler_facade"), "InputSnapshotAccept", "input_snapshot_accept", .{ .wrap_out = true });
 
         return accept.executeIn(allocator, bytes) catch |err| return envelopeFailure(err);
     }
     pub fn seal(payload: []const u8) ?Tag {
-        const rule = @import("generated_input_snapshot_seal");
-        var buffer: [4096]u8 = undefined;
+        const rule = zx.facade.OperationWith(@import("generated_compiler_facade"), "InputSnapshotSeal", "input_snapshot_seal", .{ .wrap_out = true });
+        var buffer: [4096 + facade_scratch.compiler + facade_scratch.bytes(rule.Output)]u8 = undefined;
         var scratch = std.heap.FixedBufferAllocator.init(&buffer);
         const tag = rule.executeIn(scratch.allocator(), payload) catch unreachable;
 
@@ -291,22 +293,24 @@ pub const Snapshot = struct {
     }
     pub fn timestamp(value: i96) Time {
         const parts = timeParts(value);
-        const rule = @import("generated_input_timestamp_order");
-        var scratch = std.heap.FixedBufferAllocator.init(&.{});
+        const rule = zx.facade.Operation(@import("generated_compiler_facade"), "InputTimestampOrder", "input_timestamp_order");
+        var buffer: [facade_scratch.compiler]u8 = undefined;
+        var scratch = std.heap.FixedBufferAllocator.init(&buffer);
 
-        return .{ .high = rule.executeValue(scratch.allocator(), parts.high) catch unreachable, .low = parts.low };
+        return .{ .high = rule.executeIn(scratch.allocator(), parts.high) catch unreachable, .low = parts.low };
     }
 
     pub const Borrow = struct { previous: u64 = 0, current: u64 = 0, borrowable: bool = false };
 
     pub fn residentMark(stored: Metadata, observed: Metadata, read: i96, borrow: Borrow) ?u64 {
-        const rule = @import("generated_input_resident_reuse");
+        const rule = zx.facade.OperationWith(@import("generated_compiler_facade"), "InputResidentReuse", "input_resident_reuse", .{ .wrap_out = true });
         const Fields = std.meta.Child(rule.Input);
         const File = std.meta.Child(@FieldType(Fields, "stored"));
         const Span = std.meta.Child(@FieldType(File, "modified"));
-        var empty = std.heap.FixedBufferAllocator.init(&.{});
+        var buffer: [facade_scratch.compiler + facade_scratch.bytes(rule.Output)]u8 = undefined;
+        var scratch = std.heap.FixedBufferAllocator.init(&buffer);
 
-        return rule.executeValue(empty.allocator(), &.{
+        return rule.executeIn(scratch.allocator(), &.{
             .stored = &.{
                 .inode = stored.inode,
                 .size = stored.size,
@@ -329,7 +333,7 @@ pub const Snapshot = struct {
         return .{ .high = @truncate(bits >> 64), .low = @truncate(bits) };
     }
     pub fn reuse(allocator: std.mem.Allocator, input: Input) std.mem.Allocator.Error!bool {
-        return zx.columns.invoke(reuse_rule.executeValue, allocator, &input) catch |err| switch (err) {
+        return zx.columns.invoke(reuse_rule.executeIn, allocator, &input) catch |err| switch (err) {
             error.OutOfMemory => return error.OutOfMemory,
             else => return false,
         };

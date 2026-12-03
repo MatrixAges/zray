@@ -91,7 +91,7 @@ pub fn failure(allocator: std.mem.Allocator, path: []const u8, location: rx.ast.
 }
 
 const Initializer = frontend.project.SourceStoreInitializer.Borrowed;
-const rule = @import("generated_rx_store_initializer_selection");
+const rule = zx.facade.Operation(@import("generated_rx_analysis_facade"), "RxStoreInitializerSelection", "rx_store_initializer_selection");
 const SelectionError = std.mem.Allocator.Error || error{InvalidAnalysis};
 
 pub fn collectLibraryInitializers(allocator: std.mem.Allocator, scratch: std.mem.Allocator, contract: *const @import("module.zig").Contract) SelectionError![]const Initializer {
@@ -186,7 +186,7 @@ const Preparation = struct {
         const grouped = try Layout.group(frame.temporary, frame.options.node, frame.groups);
 
         {
-            const definition_rule = @import("generated_rx_prepare_store_definition");
+            const definition_rule = zx.facade.Operation(@import("generated_execution_rx_facade"), "RxPrepareStoreDefinition", "rx_prepare_store_definition");
             const Input = std.meta.Child(definition_rule.Input);
             const Shared = std.meta.Child(@FieldType(Input, "shared"));
             const Table = std.meta.Child(@FieldType(Input, "table"));

@@ -1,4 +1,5 @@
 const std = @import("std");
+const zx = @import("zx");
 const dsl = @import("dsl");
 const rx = @import("rx");
 const target = @import("call/target.zig");
@@ -57,7 +58,7 @@ fn analyzeIn(allocator: std.mem.Allocator, backing: std.mem.Allocator, options: 
 
     defer scratch.deinit();
 
-    const entry = @import("generated_rx_gateway_routes");
+    const entry = zx.facade.Operation(@import("generated_rx_analysis_facade"), "RxGatewayRoutes", "rx_gateway_routes");
     const Layout = std.meta.Child(@FieldType(std.meta.Child(entry.Input), "layout"));
     const endpoint = attributes.listen orelse "127.0.0.1:8080";
 

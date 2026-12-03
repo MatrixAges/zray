@@ -1,4 +1,5 @@
 const std = @import("std");
+const facade_scratch = @import("../backends/facade/scratch.zig");
 const zx = @import("zx");
 const frontend = @import("frontend");
 
@@ -7,7 +8,7 @@ pub fn hasContracts(program: *const zx.ir.Program) bool {
 }
 
 pub fn requiresProof(program: *const zx.ir.Program, skip: bool, force: bool) bool {
-    const rule = @import("generated_verification_requirements");
+    const rule = zx.facade.Operation(@import("generated_compiler_facade"), "VerificationRequirements", "verification_requirements");
     const Input = std.meta.Child(rule.Input);
 
     const input: Input = .{
@@ -17,9 +18,11 @@ pub fn requiresProof(program: *const zx.ir.Program, skip: bool, force: bool) boo
         .functions = zx.columns.slice(@FieldType(Input, "functions"), program.functions.contracts),
     };
 
-    var scratch = std.heap.FixedBufferAllocator.init(&.{});
+    var scratch = zx.Arena.init(std.heap.page_allocator);
 
-    return zx.columns.invoke(rule.executeValue, scratch.allocator(), &input) catch unreachable;
+    defer scratch.deinit();
+
+    return zx.columns.invoke(rule.executeIn, scratch.allocator(), &input) catch unreachable;
 }
 
 pub const Result = struct {
@@ -135,7 +138,7 @@ pub const Conditions = struct {
         }) catch |err| return ContractExecution.failure(err)).*;
     }
 
-    pub const hardware_graph = @import("generated_build_hardware_graph");
+    pub const hardware_graph = zx.facade.Operation(@import("generated_execution_compiler_facade"), "BuildHardwareGraph", "build_hardware_graph");
 
     pub fn constructGraph(self: *Self, allocator: std.mem.Allocator) zx.Error!hardware_graph.Output {
         const parameters = try workflow.prepare(self, allocator, false);
@@ -183,10 +186,10 @@ pub const Conditions = struct {
         return self.graph.?.materialize(outcome.merged.?, .{ .start = 0, .end = 0 });
     }
     const workflow = struct {
-        const verify = @import("generated_verify_symbolic_program");
-        const called = @import("generated_call_symbolic_program");
-        const emit = @import("generated_emit_symbolic_query");
-        const parameters = @import("generated_prepare_symbolic_parameters");
+        const verify = zx.facade.Operation(@import("generated_execution_compiler_facade"), "VerifySymbolicProgram", "verify_symbolic_program");
+        const called = zx.facade.Operation(@import("generated_execution_compiler_facade"), "CallSymbolicProgram", "call_symbolic_program");
+        const emit = zx.facade.Operation(@import("generated_execution_compiler_facade"), "EmitSymbolicQuery", "emit_symbolic_query");
+        const parameters = zx.facade.Operation(@import("generated_execution_compiler_facade"), "PrepareSymbolicParameters", "prepare_symbolic_parameters");
         const Parameters = @typeInfo(@FieldType(std.meta.Child(parameters.Output), "parameters")).optional.child;
         const Parameter = std.meta.Elem(@FieldType(std.meta.Child(Parameters), "rows"));
 
@@ -288,7 +291,7 @@ pub const Conditions = struct {
 
 pub const ContractExecution = struct {
     const terms = Expression;
-    const walk = @import("generated_walk_symbolic_block");
+    const walk = zx.facade.Operation(@import("generated_execution_compiler_facade"), "WalkSymbolicBlock", "walk_symbolic_block");
     const BlockRequest = std.meta.Child(walk.Input);
     const BlockInput = std.meta.Child(@FieldType(BlockRequest, "block"));
     const BlockReply = std.meta.Child(@typeInfo(@FieldType(BlockRequest, "reply")).optional.child);
@@ -424,7 +427,7 @@ pub const ContractExecution = struct {
 
 pub const Expression = struct {
     const ir = zx.ir;
-    const rule = @import("generated_walk_symbolic_expression");
+    const rule = zx.facade.Operation(@import("generated_execution_compiler_facade"), "WalkSymbolicExpression", "walk_symbolic_expression");
     const Input = std.meta.Child(rule.Input);
     pub const Columns = std.meta.Child(@FieldType(Input, "columns"));
     pub const Types = std.meta.Child(@FieldType(Input, "types"));

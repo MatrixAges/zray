@@ -5,8 +5,8 @@ const Flow = @import("../flow.zig");
 const Slots = @import("../slots.zig");
 const Memo = @import("../memo.zig");
 const Retain = @import("../row_output.zig").Retain;
-const entry = @import("generated_uniqueness_flow_solve");
-const retaining = @import("generated_uniqueness_retain_flow");
+const entry = zx.facade.Operation(@import("generated_execution_genz_facade"), "UniquenessFlowSolve", "uniqueness_flow_solve");
+const retaining = zx.facade.Operation(@import("generated_genz_analysis_facade"), "UniquenessRetainFlow", "uniqueness_retain_flow");
 const Error = std.mem.Allocator.Error;
 const Input = std.meta.Child(entry.Input);
 const MemoView = std.meta.Child(std.meta.Child(@FieldType(Input, "memo")));
@@ -45,8 +45,9 @@ pub fn solve(options: Request) Error!Flow {
     };
 
     const output = entry.executeIn(arena.allocator(), &input) catch |err| return allocationError(err);
-    const Tables = std.meta.Child(@FieldType(Retention, "tables"));
-    const retained = (try Retain.retain(retaining, options.allocator, Retention{ .tables = zx.columns.view(Tables, output.*), .publication = null })).tables.?;
+    const Tables = std.meta.Child(std.meta.Child(@FieldType(Retention, "tables")));
+    const tables = zx.columns.view(Tables, output.*);
+    const retained = (try Retain.retain(retaining, options.allocator, Retention{ .tables = &tables, .publication = null })).tables.?;
     const held = try options.allocator.dupe([]const bool, retained.held);
     const text_held = try options.allocator.dupe([]const bool, retained.text_held);
     const written = try options.allocator.dupe([]const bool, retained.written);

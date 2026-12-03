@@ -1,0 +1,42 @@
+import type {
+    Input as RxCompileParallelTaskInput,
+    Output as RxCompileParallelTaskOutput
+} from "../parallel_task/model"
+import type {
+    Request as RxInlineExpressionInput,
+    Output as RxInlineExpressionOutput
+} from "../program/linking/workflow"
+import type {
+    Request as RxExecuteStatementsInput,
+    Outcome
+} from "../program/statements/traversal/workflow"
+import type {
+    Request as RxProgramStoreBindInput,
+    Output as RxProgramStoreBindOutput
+} from "../program/store/model"
+import type {
+    Request as RxCompileStoreInitializerInput,
+    Outcome as RxCompileStoreInitializerOutput
+} from "../store/initializer/workflow"
+import type {
+    Request as RxPrepareStoreDefinitionInput,
+    Plan
+} from "../store/prepare/model"
+
+export type Request = {
+    rx_compile_parallel_task?: RxCompileParallelTaskInput,
+    rx_execute_statements?: RxExecuteStatementsInput,
+    rx_inline_expression?: RxInlineExpressionInput,
+    rx_program_store_bind?: RxProgramStoreBindInput,
+    rx_compile_store_initializer?: RxCompileStoreInitializerInput,
+    rx_prepare_store_definition?: RxPrepareStoreDefinitionInput
+}
+
+export type Response = {
+    rx_compile_parallel_task?: RxCompileParallelTaskOutput,
+    rx_execute_statements?: Outcome,
+    rx_inline_expression?: RxInlineExpressionOutput,
+    rx_program_store_bind?: RxProgramStoreBindOutput,
+    rx_compile_store_initializer?: RxCompileStoreInitializerOutput,
+    rx_prepare_store_definition?: Plan
+}

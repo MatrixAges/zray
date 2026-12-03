@@ -1,0 +1,18 @@
+import type { Input as FunctionRequestsCreateInput } from "../create"
+import type { State, Push as FunctionRequestsPushInput } from "../model"
+
+export enum Op {
+    FunctionRequestsCreate,
+    FunctionRequestsPush
+}
+
+export type Request = {
+    op: Op,
+    state: State,
+    function_requests_create?: FunctionRequestsCreateInput,
+    function_requests_push?: FunctionRequestsPushInput.Omit("state"),
+}
+
+export type Response = {
+    state: State,
+}

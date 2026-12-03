@@ -1,0 +1,57 @@
+import type { Render as PrinterInput } from "../../../printer/model"
+import type {
+    SourceSelection as PrinterSelectionInput,
+    ChunkBatch as PrinterSelectionOutput
+} from "../../../printer/selection/model"
+import type {
+    Input as PartitionRequestParseInput,
+    Output as PartitionRequestParseOutput
+} from "../../partition/cache/request/parse"
+import type {
+    Request as PartitionCacheSelectionInput,
+    Selection as PartitionCacheSelectionOutput
+} from "../../partition/cache/selection/model"
+import type { Input as HostBindingSourceInput } from "../bindings/source/model"
+import type { Input as HostCatalogInput } from "../metadata/catalog/model"
+import type { Input as HostResourcesInput } from "../metadata/resources/model"
+
+export enum Op {
+    HostCatalog,
+    HostResources,
+    Printer,
+    PrinterSelection,
+    PartitionCacheSelection,
+    PartitionRequestParse,
+    HostBindingSource
+}
+
+export type Request = {
+    op: Op,
+    host_catalog?: HostCatalogInput,
+    host_resources?: HostResourcesInput,
+    printer?: PrinterInput,
+    printer_selection?: PrinterSelectionInput,
+    partition_cache_selection?: PartitionCacheSelectionInput,
+    partition_request_parse?: PartitionRequestParseInput,
+    host_binding_source?: HostBindingSourceInput,
+}
+
+export type Response = {
+    host_catalog?: {
+        value?: u8[][]
+    },
+    host_resources?: {
+        value?: u8[][]
+    },
+    printer?: u8[][],
+    printer_selection?: {
+        value?: PrinterSelectionOutput
+    },
+    partition_cache_selection?: PartitionCacheSelectionOutput,
+    partition_request_parse?: {
+        value: PartitionRequestParseOutput
+    },
+    host_binding_source?: {
+        value?: u8[][]
+    },
+}

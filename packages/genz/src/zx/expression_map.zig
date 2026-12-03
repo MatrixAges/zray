@@ -1,8 +1,13 @@
 const std = @import("std");
 const zx = @import("zx");
 const node = @import("../node.zig");
-const writing = @import("generated_aggregate_observe_operand");
-const restoring = @import("generated_cache_restore_entry");
+pub const Facade = @import("generated_cache_facade");
+pub const Request = @typeInfo(@TypeOf(Facade.executeState)).@"fn".param_types[1].?;
+const State = @FieldType(Request, "state");
+
+fn Argument(comptime field: []const u8) type {
+    return std.meta.Child(@typeInfo(@FieldType(Request, field)).optional.child);
+}
 
 pub const Probe = struct {
     checked: bool = false,
@@ -20,7 +25,6 @@ pub fn Map(comptime Key: type) type {
     }
 
     return struct {
-        const State = @typeInfo(@typeInfo(@TypeOf(restoring.executeState)).@"fn".return_type.?).error_union.payload;
         const Self = @This();
         const WriteResult = struct { previous: ?u32, prior: u64 };
 
@@ -43,22 +47,24 @@ pub fn Map(comptime Key: type) type {
         fn write(self: *Self, allocator: std.mem.Allocator, key: Key, value: node.ExpressionId, dense: ?[]const u64, sparse: ?*const ReadCounter) std.mem.Allocator.Error!WriteResult {
             self.allocator = allocator;
 
-            const Parameter = @typeInfo(@TypeOf(writing.executeState)).@"fn".param_types[1].?;
-            const Input = if (@typeInfo(Parameter) == .pointer) std.meta.Child(Parameter) else Parameter;
+            const Input = Argument("aggregate_observe_operand");
             const Counter = std.meta.Child(@typeInfo(@FieldType(Input, "sparse")).optional.child);
             const Index = std.meta.Child(@FieldType(Counter, "index"));
             const index = if (sparse) |reads| reads.indexView(Index) else undefined;
             const counter: Counter = if (sparse) |reads| .{ .index = &index, .values = reads.state.values.items } else undefined;
 
             const input: Input = .{
-                .state = zx.columns.view(@FieldType(Input, "state"), self.state),
                 .key = @backingInt(key),
                 .value = @backingInt(value),
-                .dense = if (dense) |reads| .{ .items = reads, .storage = .plain } else null,
+                .dense = dense,
                 .sparse = if (sparse != null) &counter else null,
             };
 
-            const result = writing.executeState(allocator, if (@typeInfo(Parameter) == .pointer) &input else input) catch |err| {
+            const result = Facade.executeState(allocator, std.mem.zeroInit(Request, .{
+                .op = .AggregateObserveOperand,
+                .state = self.state,
+                .aggregate_observe_operand = &input,
+            })) catch |err| {
                 if (err == error.OutOfMemory and dense == null and sparse == null) {
                     if (self.get(key)) |previous| {
                         if (self.overwrite(key, value)) return .{ .previous = @backingInt(previous), .prior = 0 };
@@ -68,9 +74,11 @@ pub fn Map(comptime Key: type) type {
                 return @import("construction/publication.zig").failure(err);
             };
 
-            self.state = zx.columns.view(State, result.state);
+            self.state = result.state;
 
-            return .{ .previous = result.previous, .prior = result.prior };
+            const output = result.aggregate_observe_operand.?;
+
+            return .{ .previous = output.previous, .prior = output.prior };
         }
         pub const Binding = struct {
             map: *Self,
@@ -94,30 +102,37 @@ pub fn Map(comptime Key: type) type {
         pub fn restoreEntry(self: *Self, allocator: std.mem.Allocator, key: Key, previous: ?node.ExpressionId) void {
             self.allocator = allocator;
 
-            self.state = restoring.executeState(allocator, .{
+            const result = Facade.executeState(allocator, std.mem.zeroInit(Request, .{
+                .op = .CacheRestoreEntry,
                 .state = self.state,
-                .key = @backingInt(key),
-                .previous = if (previous) |value| @backingInt(value) else null,
-            }) catch |err| {
+                .cache_restore_entry = @as(@typeInfo(@FieldType(Request, "cache_restore_entry")).optional.child, &.{
+                    .key = @backingInt(key),
+                    .previous = if (previous) |value| @backingInt(value) else null,
+                }),
+            })) catch |err| {
                 if (err == error.OutOfMemory) if (previous) |value| {
                     if (self.overwrite(key, value)) return;
                 };
 
                 unreachable;
             };
+
+            self.state = result.state;
         }
         fn overwrite(self: *Self, key: Key, value: node.ExpressionId) bool {
             if (self.state.count == 0) return false;
 
             var fixed = std.heap.FixedBufferAllocator.init(&.{});
 
-            const result = @import("generated_cache_overwrite").executeState(self.allocator orelse fixed.allocator(), .{
+            const result = Facade.executeState(self.allocator orelse fixed.allocator(), std.mem.zeroInit(Request, .{
+                .op = .CacheOverwrite,
                 .state = self.state,
-                .key = @backingInt(key),
-                .value = @backingInt(value),
-            }) catch unreachable;
+                .cache_overwrite = @as(@typeInfo(@FieldType(Request, "cache_overwrite")).optional.child, &.{ .key = @backingInt(key), .value = @backingInt(value) }),
+            })) catch unreachable;
 
-            self.state = result orelse return false;
+            if (result.cache_overwrite.?.value == null) return false;
+
+            self.state = result.state;
 
             return true;
         }
@@ -131,16 +146,21 @@ pub fn Map(comptime Key: type) type {
             if (probe.checked and probe.value == null) return null;
             if (!probe.checked and self.state.count == 0) return null;
 
-            const entry = @import("generated_expression_cache_read");
-            const Input = std.meta.Child(entry.Input);
-            const state = self.view(std.meta.Child(@FieldType(Input, "state")));
-            const input: Input = .{ .state = &state, .key = @backingInt(key), .reads = reads, .probe = &probe.view(std.meta.Child(@FieldType(Input, "probe"))) };
+            const Input = Argument("expression_cache_read");
+            const input: Input = .{ .key = @backingInt(key), .reads = reads, .probe = &probe.view(std.meta.Child(@FieldType(Input, "probe"))) };
             var fixed = std.heap.FixedBufferAllocator.init(&.{});
-            const result = zx.columns.invoke(entry.executeValue, fixed.allocator(), &input) catch unreachable;
 
-            if (result.reads) |next| reads.?[@backingInt(key)] = next;
+            const result = Facade.executeState(fixed.allocator(), std.mem.zeroInit(Request, .{
+                .op = .ExpressionCacheRead,
+                .state = self.state,
+                .expression_cache_read = &input,
+            })) catch unreachable;
 
-            return if (result.value) |id| @fromBackingInt(id) else null;
+            const output = result.expression_cache_read.?;
+
+            if (output.reads) |next| reads.?[@backingInt(key)] = next;
+
+            return if (output.value) |id| @fromBackingInt(id) else null;
         }
         pub fn contains(self: *const Self, key: Key) bool {
             return self.get(key) != null;
@@ -154,36 +174,40 @@ pub fn Map(comptime Key: type) type {
 
             var fixed = std.heap.FixedBufferAllocator.init(&.{});
 
-            self.state = @import("generated_cache_remove_keys").executeState(self.allocator orelse fixed.allocator(), .{
+            const result = Facade.executeState(self.allocator orelse fixed.allocator(), std.mem.zeroInit(Request, .{
+                .op = .CacheRemoveKeys,
                 .state = self.state,
-                .keys = .{ .items = keys, .storage = .plain },
-            }) catch unreachable;
+                .cache_remove_keys = @as(@typeInfo(@FieldType(Request, "cache_remove_keys")).optional.child, &.{ .keys = keys }),
+            })) catch unreachable;
+
+            self.state = result.state;
         }
         pub fn snapshot(self: *const Self, allocator: std.mem.Allocator, keys: []const Key) std.mem.Allocator.Error![]const ?u32 {
             if (keys.len == 0) return &.{};
 
-            const entry = @import("generated_cache_snapshot");
-            const Input = std.meta.Child(entry.Input);
-            const state = self.view(std.meta.Child(@FieldType(Input, "state")));
-            const input: Input = .{ .state = &state, .keys = rawKeys(keys) };
-
-            return zx.columns.invoke(entry.executeValue, allocator, &input) catch |err| switch (err) {
+            const result = Facade.executeState(allocator, std.mem.zeroInit(Request, .{
+                .op = .CacheSnapshot,
+                .state = self.state,
+                .cache_snapshot = @as(@typeInfo(@FieldType(Request, "cache_snapshot")).optional.child, &.{ .keys = rawKeys(keys) }),
+            })) catch |err| switch (err) {
                 error.OutOfMemory => return error.OutOfMemory,
                 else => unreachable,
             };
+
+            return result.cache_snapshot.?.items;
         }
         pub fn restore(self: *Self, allocator: std.mem.Allocator, keys: []const Key, values: []const ?u32) void {
             if (keys.len == 0) return;
 
             self.allocator = allocator;
 
-            const entry = @import("generated_cache_restore");
-
-            self.state = entry.executeState(allocator, .{
+            const result = Facade.executeState(allocator, std.mem.zeroInit(Request, .{
+                .op = .CacheRestore,
                 .state = self.state,
-                .keys = .{ .items = rawKeys(keys), .storage = .plain },
-                .previous = .{ .items = values, .storage = .plain },
-            }) catch unreachable;
+                .cache_restore = @as(@typeInfo(@FieldType(Request, "cache_restore")).optional.child, &.{ .keys = rawKeys(keys), .previous = values }),
+            })) catch unreachable;
+
+            self.state = result.state;
         }
 
         fn rawKeys(keys: []const Key) []const u32 {
@@ -202,12 +226,11 @@ pub fn Map(comptime Key: type) type {
 
 pub const ReadCounter = struct {
     const ir = zx.ir;
-    const incrementing = @import("generated_counter_increment");
-    const Result = @typeInfo(@typeInfo(@TypeOf(incrementing.executeState)).@"fn".return_type.?).error_union.payload;
-    const State = @typeInfo(Result).optional.child;
+    const CounterInput = @typeInfo(@FieldType(Request, "counter_increment")).optional.child;
+    const CounterState = @FieldType(CounterInput, "state");
     const Self = @This();
 
-    state: State = .{
+    state: CounterState = .{
         .index = .{
             .count = 0,
             .keys = .{ .items = &.{}, .storage = .plain },
@@ -223,12 +246,15 @@ pub const ReadCounter = struct {
         return .{ .count = index.count, .keys = index.keys.items, .buckets = index.buckets.items };
     }
     pub fn increment(self: *Self, allocator: std.mem.Allocator, key: ir.ExprId) std.mem.Allocator.Error!void {
-        const result = incrementing.executeState(allocator, .{ .state = self.state, .key = @backingInt(key), .maximum = std.math.maxInt(usize) }) catch |err| switch (err) {
+        const result = Facade.executeState(allocator, std.mem.zeroInit(Request, .{
+            .op = .CounterIncrement,
+            .counter_increment = @as(@typeInfo(@FieldType(Request, "counter_increment")).optional.child, .{ .state = self.state, .key = @backingInt(key), .maximum = std.math.maxInt(usize) }),
+        })) catch |err| switch (err) {
             error.OutOfMemory, error.IntegerOverflow => return error.OutOfMemory,
             else => unreachable,
         };
 
-        self.state = result orelse unreachable;
+        self.state = result.counter_increment.?.value orelse unreachable;
     }
 
     pub fn get(self: *const Self, key: ir.ExprId) ?usize {

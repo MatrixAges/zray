@@ -115,7 +115,7 @@ fn retire(self: *Self, published: bool) void {
     if (versions.len == 0) return;
 
     {
-        const rule = @import("generated_parse_cache_retire");
+        const rule = zx.facade.Operation(@import("generated_execution_frontend_facade"), "ParseCacheRetire", "parse_cache_retire");
         const memory = zx.memory;
 
         const marks = if (published)
@@ -133,7 +133,9 @@ fn retire(self: *Self, published: bool) void {
                 .first = first,
             };
 
-            const batch = zx.columns.invoke(rule.executeValue, .failing, &input) catch unreachable;
+            var buffer: [2048]u8 = undefined;
+            var scratch = std.heap.FixedBufferAllocator.init(&buffer);
+            const batch = rule.executeIn(scratch.allocator(), &input) catch unreachable;
             const end: usize = @intCast(batch.end);
             var retained = batch.retained;
 
@@ -277,7 +279,7 @@ const ParseWork = struct {
     staging: []std.heap.ArenaAllocator,
     next: std.atomic.Value(usize) = .init(0),
     failed: std.atomic.Value(bool) = .init(false),
-    const rule = @import("generated_parse_cache_worker");
+    const rule = zx.facade.Operation(@import("generated_execution_frontend_facade"), "ParseCacheWorker", "parse_cache_worker");
     fn run(work: *ParseWork, participant: usize) void {
         var scratch = zx.Arena.init(std.heap.page_allocator);
 
@@ -376,7 +378,7 @@ const PrefetchPublisher = struct {
     work: *const ParseWork,
     committed: usize = 0,
     fn drain(self: *PrefetchPublisher) std.mem.Allocator.Error!void {
-        const rule = @import("generated_parse_cache_drain");
+        const rule = zx.facade.Operation(@import("generated_execution_frontend_facade"), "ParseCacheDrain", "parse_cache_drain");
         const results = self.work.results;
         var arena = std.heap.ArenaAllocator.init(self.cache.allocator);
 
@@ -416,7 +418,7 @@ const Replacement = struct {
     retention: retention.Retention = .{ .keep_on_publish = false, .keep_on_abort = false },
     reserve: usize = 0,
     fn plan(cache: *const Self, mark: u64) Replacement {
-        const rule = @import("generated_parse_cache_replacement");
+        const rule = zx.facade.Operation(@import("generated_execution_frontend_facade"), "ParseCacheReplacement", "parse_cache_replacement");
 
         const input: std.meta.Child(rule.Input) = .{
             .keeps_replaced = cache.keeps_replaced,
@@ -426,7 +428,9 @@ const Replacement = struct {
             .pending = cache.transient.items.len,
         };
 
-        const decision = zx.columns.invoke(rule.executeValue, .failing, &input) catch unreachable;
+        var buffer: [2048]u8 = undefined;
+        var scratch = std.heap.FixedBufferAllocator.init(&buffer);
+        const decision = rule.executeIn(scratch.allocator(), &input) catch unreachable;
 
         return .{
             .action = switch (decision.action) {
@@ -507,8 +511,8 @@ fn getEntry(self: *Self, comptime native: bool, source: []const u8, path: []cons
     return self.adopt(path, found, &prepared);
 }
 
-const Probe = @import("generated_parse_cache_probe");
-const Action = @FieldType(@typeInfo(@TypeOf(Probe.executeValue(undefined, undefined))).error_union.payload, "action");
+const Probe = zx.facade.Operation(@import("generated_frontend_modules_facade"), "ParseCacheProbe", "parse_cache_probe");
+const Action = @FieldType(std.meta.Child(Probe.Output), "action");
 
 fn lookup(entry: ?*const Entry, source: []const u8, native: bool, digest: *Digest) Action {
     const Input = std.meta.Child(Probe.Input);
@@ -521,9 +525,9 @@ fn lookup(entry: ?*const Entry, source: []const u8, native: bool, digest: *Diges
     } else undefined;
 
     const input: Input = .{ .source = source, .native = native, .cached = if (entry != null) &cached else null };
-    var buffer: [256]u8 = undefined;
+    var buffer: [2048]u8 = undefined;
     var fixed = std.heap.FixedBufferAllocator.init(&buffer);
-    const result = zx.columns.invoke(Probe.executeValue, fixed.allocator(), &input) catch unreachable;
+    const result = zx.columns.invoke(Probe.executeIn, fixed.allocator(), &input) catch unreachable;
 
     if (result.digest) |value| digest.* = value[0..digest.len].*;
 

@@ -78,7 +78,7 @@ fn inferFields(self: *Expression, fields: anytype, expected: ?Graph.Id, first: u
 fn markHints(allocator: std.mem.Allocator, fields: anytype) std.mem.Allocator.Error![]const bool {
     const context = fields.context;
 
-    return @import("generated_object_construction_hints").executeValue(allocator, &.{
+    return zx.facade.Operation(@import("generated_rx_analysis_facade"), "ObjectConstructionHints", "object_construction_hints").executeIn(allocator, &.{
         .source = context.source,
         .fields = context.storage.expressions.fields,
         .order = context.order.edges[fields.first..][0..fields.len],

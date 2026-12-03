@@ -1,4 +1,5 @@
 const std = @import("std");
+const zx = @import("zx");
 const AstWriterStorage = @import("../construction/publication.zig").Writer;
 const ir = @import("zx").ir;
 const node = @import("../../node.zig");
@@ -31,8 +32,7 @@ reads: @import("../expression_map.zig").ReadCounter = .empty,
 argument: ?struct { id: ir.ExprId, value: node.ExpressionId } = null,
 argument_binding: ?@import("../expression_map.zig").Map(ir.ExprId).Binding = null,
 pub const Literals = struct {
-    const zx = @import("zx");
-    const entry = @import("generated_iteration_literals");
+    const entry = zx.facade.Operation(@import("generated_execution_genz_facade"), "IterationLiterals", "iteration_literals");
     const Input = std.meta.Child(entry.Input);
 
     pub fn lower(context: *Self, id: ir.ExprId, row: ir.ExpressionRow) Lower.Error!node.ExpressionId {

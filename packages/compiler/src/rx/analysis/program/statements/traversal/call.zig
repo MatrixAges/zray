@@ -1,4 +1,5 @@
 const State = @import("../../statements.zig").TraversalHost.State;
+const zx = @import("zx");
 const Error = @import("../../statements.zig").Error;
 const ExprId = @import("zx").ir.ExprId;
 
@@ -86,7 +87,6 @@ fn registerResult(state: *State, value: u32, parallel: bool) Error!?u32 {
 }
 
 pub const Invocation = struct {
-    const zx = @import("zx");
     const ir = zx.ir;
     const Module = @import("../../../module.zig");
     const Builder = @import("../../../program.zig").Builder;
@@ -166,7 +166,7 @@ pub const Invocation = struct {
             self.addition.?.nodes.appendProgram(&builder.functions, &call.callee, builder.linking_scratch.allocator()) catch |err| return Builder.linkFailure(err);
         }
 
-        const rule = @import("generated_rx_program_check_function");
+        const rule = zx.facade.Operation(@import("generated_rx_analysis_facade"), "RxProgramCheckFunction", "rx_program_check_function");
         const Reuse = rule.Output;
 
         fn checkShared(builder: *const Builder, call: *const Module.Call, id: ir.FunctionId) Reuse {
@@ -180,7 +180,8 @@ pub const Invocation = struct {
             const Headers = std.meta.Child(@FieldType(Input, "actual"));
             const Header = std.meta.Child(@FieldType(Input, "expected"));
             const Stores = @FieldType(Header, "stores");
-            var scratch = std.heap.FixedBufferAllocator.init(&.{});
+            var buffer: [512]u8 = undefined;
+            var scratch = std.heap.FixedBufferAllocator.init(&buffer);
 
             const input: Input = .{
                 .actual = &.{
@@ -204,7 +205,7 @@ pub const Invocation = struct {
                 .initializers = &.{ .count = initializers.len, .verified = verified.len, .same_storage = same_storage },
             };
 
-            return zx.columns.invoke(rule.executeValue, scratch.allocator(), &input) catch .Invalid;
+            return zx.columns.invoke(rule.executeIn, scratch.allocator(), &input) catch .Invalid;
         }
     };
 
@@ -229,7 +230,6 @@ pub const Invocation = struct {
 };
 
 pub const Link = struct {
-    const zx = @import("zx");
     const ir = zx.ir;
     const Builder = @import("../../../program.zig").Builder;
 

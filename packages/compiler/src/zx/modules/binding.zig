@@ -17,7 +17,7 @@ pub const Lists = struct {
 };
 
 pub fn deliver(allocator: std.mem.Allocator, temporary: std.mem.Allocator, item: anytype, symbols: *const Symbols, reporter: *zx.Reporter, lists: Lists) zx.Error!void {
-    const rule = @import("generated_project_binding_delivery");
+    const rule = zx.facade.Operation(@import("generated_frontend_modules_facade"), "ProjectBindingDelivery", "project_binding_delivery");
     const Input = std.meta.Child(rule.Input);
     var storage: Request.Storage = undefined;
     var publisher: Publisher.Publication = undefined;

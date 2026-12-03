@@ -1,0 +1,34 @@
+import type {
+    Input as AuxiliaryReplaceInput,
+    Output as AuxiliaryReplaceOutput
+} from "../../../../analysis/binding/auxiliary/replace"
+import type {
+    Table as State,
+    ConstantBatch as AuxiliaryConstantInput,
+    Result as AuxiliaryConstantOutput,
+    FunctionInput as AuxiliaryFunctionInput
+} from "../model"
+
+export enum Op {
+    AuxiliaryCreate,
+    AuxiliaryConstant,
+    AuxiliaryFunction,
+    AuxiliaryReplace
+}
+
+export type Request = {
+    op: Op,
+    state: State,
+    auxiliary_constant?: AuxiliaryConstantInput.Omit("state"),
+    auxiliary_function?: AuxiliaryFunctionInput.Omit("state"),
+    auxiliary_replace?: AuxiliaryReplaceInput.Omit("state"),
+}
+
+export type Response = {
+    state: State,
+    auxiliary_constant?: AuxiliaryConstantOutput.Pick("valid"),
+    auxiliary_function?: AuxiliaryConstantOutput.Pick("valid"),
+    auxiliary_replace?: AuxiliaryReplaceOutput.Pick("name", "valid"),
+}
+
+export { default as appendFunction } from "../function"

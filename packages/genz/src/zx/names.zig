@@ -13,7 +13,7 @@ pub fn create(allocator: std.mem.Allocator, workspace: std.mem.Allocator, progra
 pub fn createWith(allocator: std.mem.Allocator, workspace: std.mem.Allocator, program: ir.Program, origins: anytype, known: ?Capabilities) Error!Names {
     _ = workspace;
 
-    const generated = @import("generated_stable_names");
+    const generated = zx.facade.Operation(@import("generated_genz_analysis_facade"), "StableNames", "stable_names");
     const Input = std.meta.Child(generated.Input);
     var scratch = std.heap.ArenaAllocator.init(std.heap.page_allocator);
 
@@ -56,7 +56,7 @@ pub fn createTypes(allocator: std.mem.Allocator, workspace: std.mem.Allocator, p
 }
 
 pub fn typeNamesIn(scratch: std.mem.Allocator, program: *const ir.Program, origins: anytype) Error![]const []const u8 {
-    const entry = @import("generated_stable_type_names");
+    const entry = zx.facade.Operation(@import("generated_genz_analysis_facade"), "StableTypeNames", "stable_type_names");
     const Input = std.meta.Child(entry.Input);
     const tables = TypeInputs(Input).borrow(program, origins);
     const input: Input = .{ .types = &tables.types, .modules = &tables.modules, .origins = &tables.origins };

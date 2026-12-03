@@ -16,7 +16,7 @@ pub const TypeMap = union(enum) {
     }
 };
 
-const mapping_rule = @import("generated_artifact_node_mapping");
+const mapping_rule = zx.facade.Operation(@import("generated_frontend_modules_facade"), "ArtifactNodeMapping", "artifact_node_mapping");
 const MappingInput = std.meta.Child(mapping_rule.Input);
 
 pub fn typeMapping(comptime Target: type, value: TypeMap) Target {
@@ -47,9 +47,9 @@ pub fn idMapping(comptime Target: type, value: anytype) Target {
 
 fn bindMapping(comptime Target: type, input: *const MappingInput) Target {
     const Output = std.meta.Child(mapping_rule.Output);
-    var buffer: [@sizeOf(Output)]u8 align(@alignOf(Output)) = undefined;
+    var buffer: [1024]u8 align(@alignOf(Output)) = undefined;
     var scratch = std.heap.FixedBufferAllocator.init(&buffer);
-    const selected = zx.columns.invoke(mapping_rule.executeValue, scratch.allocator(), input) catch unreachable;
+    const selected = zx.columns.invoke(mapping_rule.executeIn, scratch.allocator(), input) catch unreachable;
 
     return zx.columns.view(Target, selected);
 }

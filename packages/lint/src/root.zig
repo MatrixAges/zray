@@ -14,7 +14,7 @@ pub const source = @import("source.zig");
 pub const length = configuration.length;
 
 pub const configuration = struct {
-    const generated = @import("lint_config");
+    const generated = zx.facade.Operation(@import("lint_facade"), "LintConfig", "lint_config");
     const Input = std.meta.Child(generated.Input);
     const FieldItem = std.meta.Child(std.meta.Child(@FieldType(Input, "fields")));
 
@@ -32,7 +32,7 @@ pub const configuration = struct {
         }
     };
     fn checkLength(text: []const u8, maximum: ?usize) ?usize {
-        var storage: [256]u8 = undefined;
+        var storage: [1024]u8 = undefined;
         var fixed = std.heap.FixedBufferAllocator.init(&storage);
 
         const output = generated.executeValue(fixed.allocator(), .{
@@ -61,7 +61,7 @@ pub const configuration = struct {
             item.* = .{ .start = field.span.start, .end = field.span.end, .preserve_trailing = field.preserve_trailing };
         }
 
-        const output = generated.executeValue(temporary, .{ .mode = mode, .source = text, .maximum = null, .fields = items }) catch |err| switch (err) {
+        const output = generated.executeValue(temporary, .{ .mode = mode, .source = text, .maximum = null, .fields = try zx.columns.pointers(@FieldType(Input, "fields"), temporary, @as([]const FieldItem, items)) }) catch |err| switch (err) {
             error.OutOfMemory => return error.OutOfMemory,
             else => unreachable,
         };
@@ -93,7 +93,7 @@ pub const configuration = struct {
     };
 };
 
-const naming = @import("naming");
+const naming = zx.facade.OperationWith(@import("lint_facade"), "Naming", "naming", .{ .wrap_out = true });
 pub const NameKind = enum { value, callable, type_decl, imported_value };
 
 pub fn checkName(name: []const u8, kind: NameKind) bool {
@@ -101,7 +101,8 @@ pub fn checkName(name: []const u8, kind: NameKind) bool {
 }
 
 fn bindingMessage(name: []const u8, kind: NameKind) ?[]const u8 {
-    var fixed = std.heap.FixedBufferAllocator.init(&.{});
+    var storage: [1024]u8 = undefined;
+    var fixed = std.heap.FixedBufferAllocator.init(&storage);
 
     return naming.executeIn(fixed.allocator(), &.{ .name = name, .kind = switch (kind) {
         .value => .Value,
@@ -127,7 +128,7 @@ pub fn checkRxExpression(expression: anytype) ?zx.Diagnostic {
 pub const nested_rx_conditional = "nested conditional values are not allowed in RX; use If or Switch, or move the decision to ZX and use Call.fn";
 
 pub const layout = struct {
-    const generated = @import("lint_layout");
+    const generated = zx.facade.Operation(@import("lint_facade"), "LintLayout", "lint_layout");
     pub const use_default_width = 0;
 
     pub fn format(allocator: std.mem.Allocator, text: []const u8, projection: *const Projection, width: usize, level: usize) std.mem.Allocator.Error![]u8 {
@@ -242,15 +243,15 @@ pub const layout = struct {
         suffix: usize = 0,
     };
     pub fn attributeRequired(text: []const u8, level: usize, prefix: usize) bool {
-        var storage: [256]u8 = undefined;
+        var storage: [1024]u8 = undefined;
         var fixed = std.heap.FixedBufferAllocator.init(&storage);
 
         const output = generated.executeValue(fixed.allocator(), .{
             .source = text,
             .newline = "\n",
-            .layout = .{ .width = 0, .level = level, .indent_only = false, .prefix = prefix, .suffix = 0 },
+            .layout = &.{ .width = 0, .level = level, .indent_only = false, .prefix = prefix, .suffix = 0 },
             .check_attribute = true,
-            .projection = .{ .source_text = "", .raw_tokens = &.{}, .raw_comments = &.{}, .ops = &.{} },
+            .projection = &.{ .source_text = "", .raw_tokens = &.{}, .raw_comments = &.{}, .ops = &.{} },
         }) catch unreachable;
 
         return output.required;
@@ -263,7 +264,7 @@ pub const layout = struct {
         const temporary = arena.allocator();
 
         const output = generated.executeValue(temporary, .{
-            .projection = .{
+            .projection = &.{
                 .source_text = text,
                 .raw_tokens = try zx.columns.pointers(@FieldType(ProjectionInput, "raw_tokens"), temporary, projection.raw_tokens),
                 .raw_comments = try zx.columns.pointers(@FieldType(ProjectionInput, "raw_comments"), temporary, projection.raw_comments),
@@ -271,7 +272,7 @@ pub const layout = struct {
             },
             .source = text,
             .newline = newline,
-            .layout = .{ .width = options.width, .level = options.level, .indent_only = options.indent_only, .prefix = options.prefix, .suffix = options.suffix },
+            .layout = &.{ .width = options.width, .level = options.level, .indent_only = options.indent_only, .prefix = options.prefix, .suffix = options.suffix },
             .check_attribute = false,
         }) catch |err| switch (err) {
             error.OutOfMemory => return error.OutOfMemory,
@@ -284,7 +285,7 @@ pub const layout = struct {
 
 pub const rx = struct {
     const dsl = @import("dsl");
-    const generated = @import("lint_rx");
+    const generated = zx.facade.Operation(@import("lint_facade"), "LintRx", "lint_rx");
     const width = layout.use_default_width;
 
     pub fn format(allocator: std.mem.Allocator, text: []const u8, node: dsl.ast.Node) std.mem.Allocator.Error![]u8 {

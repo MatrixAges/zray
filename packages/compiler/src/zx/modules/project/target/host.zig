@@ -63,10 +63,11 @@ pub fn resolveIndexed(memory: Memory, from: []const u8, path: []const u8, route:
 }
 
 pub fn checkImportDirection(allow_rx: bool, target: []const u8, reporter: *zx.Reporter, span: zx.Span) zx.Error!void {
-    const rule = @import("generated_project_import_direction");
+    const rule = zx.facade.OperationWith(@import("generated_frontend_modules_facade"), "ProjectImportDirection", "project_import_direction", .{ .wrap_out = true });
     const input: std.meta.Child(rule.Input) = .{ .path = target, .allow_rx = allow_rx };
-    var empty = std.heap.FixedBufferAllocator.init(&.{});
-    const issue = zx.columns.invoke(rule.executeValue, empty.allocator(), &input) catch unreachable;
+    var buffer: [2048]u8 = undefined;
+    var scratch = std.heap.FixedBufferAllocator.init(&buffer);
+    const issue = zx.columns.invoke(rule.executeIn, scratch.allocator(), &input) catch unreachable;
 
     if (issue) |message| return reporter.fail(.module, span, message);
 
@@ -74,7 +75,7 @@ pub fn checkImportDirection(allow_rx: bool, target: []const u8, reporter: *zx.Re
 }
 
 fn resolveFile(allocator: std.mem.Allocator, from: []const u8, path: []const u8, root: []const u8, index: ?*const source_index.Map, scope: Scope, allow_rx: bool, check_direction: bool, reporter: *zx.Reporter, span: zx.Span) zx.Error!Resolved {
-    const rule = @import("generated_project_file_resolution");
+    const rule = zx.facade.Operation(@import("generated_frontend_modules_facade"), "ProjectFileResolution", "project_file_resolution");
     var view: FileView(std.meta.Child(rule.Input)) = undefined;
 
     view.bind(.{ .from = from, .path = path, .root = root, .table = index orelse &source_index.Map.empty, .scope = scope, .allow_rx = allow_rx, .check_direction = check_direction });
@@ -140,7 +141,7 @@ fn dependency(memory: Memory, root: []const u8, packages: []const scopes.Package
 }
 
 fn resolvePackage(memory: Memory, root: []const u8, package: ?*const scopes.Package, duplicate: bool, allow_rx: bool, reporter: *zx.Reporter, span: zx.Span) zx.Error!Target {
-    const rule = @import("generated_project_package_admission");
+    const rule = zx.facade.Operation(@import("generated_frontend_modules_facade"), "ProjectPackageAdmission", "project_package_admission");
     const compiled_target = if (package) |value| value.compiled else null;
     const allocator = if (compiled_target != null) memory.compiled else memory.source;
 
@@ -158,7 +159,7 @@ fn resolvePackage(memory: Memory, root: []const u8, package: ?*const scopes.Pack
         .root = root,
     };
 
-    const result = zx.columns.invoke(rule.executeValue, allocator, &input) catch |err| switch (@as(anyerror, err)) {
+    const result = zx.columns.invoke(rule.executeIn, allocator, &input) catch |err| switch (@as(anyerror, err)) {
         error.OutOfMemory => return error.OutOfMemory,
         else => unreachable,
     };
@@ -191,15 +192,15 @@ pub fn checkFile(from: []const u8, target: []const u8, packages: []const scopes.
 }
 
 pub const Specifier = struct {
-    const rule = @import("generated_specifier");
-    const Result = @typeInfo(@TypeOf(rule.executeValue(undefined, undefined))).error_union.payload;
+    const rule = zx.facade.Operation(@import("generated_frontend_modules_facade"), "Specifier", "specifier");
+    const Result = @typeInfo(@TypeOf(rule.executeIn(undefined, undefined))).error_union.payload;
     const Classification = if (@typeInfo(Result) == .pointer) std.meta.Child(Result) else Result;
     pub const Kind = enum { file, package, zig, c, standard, legacy_library };
 
     fn lookup(path: []const u8) Classification {
-        var buffer: [256]u8 = undefined;
+        var buffer: [2048]u8 = undefined;
         var scratch = std.heap.FixedBufferAllocator.init(&buffer);
-        const output = rule.executeValue(scratch.allocator(), path) catch unreachable;
+        const output = rule.executeIn(scratch.allocator(), path) catch unreachable;
 
         return if (@typeInfo(@TypeOf(output)) == .pointer) output.* else output;
     }
@@ -217,19 +218,19 @@ pub const Specifier = struct {
 };
 
 pub const Paths = struct {
-    const path_rule = @import("generated_module_path");
+    const path_rule = zx.facade.Operation(@import("generated_frontend_modules_facade"), "ModulePath", "module_path");
     const Input = std.meta.Child(path_rule.Input);
-    const Execution = @TypeOf(path_rule.executeValue(undefined, undefined));
+    const Execution = @TypeOf(path_rule.executeIn(undefined, undefined));
     const Result = @typeInfo(Execution).error_union.payload;
     const Output = if (@typeInfo(Result) == .pointer) std.meta.Child(Result) else Result;
 
     fn inspect(allocator: std.mem.Allocator, input: Input) @typeInfo(Execution).error_union.error_set!Output {
-        const result = try zx.columns.invoke(path_rule.executeValue, allocator, &input);
+        const result = try zx.columns.invoke(path_rule.executeIn, allocator, &input);
 
         return if (@typeInfo(Result) == .pointer) result.* else result;
     }
     fn metadata(action: @FieldType(Input, "action"), path: []const u8, basename: []const u8) Output {
-        var buffer: [256]u8 = undefined;
+        var buffer: [2048]u8 = undefined;
         var scratch = std.heap.FixedBufferAllocator.init(&buffer);
 
         return inspect(scratch.allocator(), .{ .action = action, .path = path, .basename = basename, .rx = false }) catch unreachable;
@@ -322,7 +323,7 @@ pub const Paths = struct {
 
         defer scratch.deinit();
 
-        const rule = @import("generated_project_source_selection");
+        const rule = zx.facade.Operation(@import("generated_frontend_modules_facade"), "ProjectSourceSelection", "project_source_selection");
         const workspace = if (member_width != null) scratch.allocator() else allocator;
 
         const input: std.meta.Child(rule.Input) = .{

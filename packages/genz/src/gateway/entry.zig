@@ -28,7 +28,7 @@ fn renderGenerated(allocator: std.mem.Allocator, options: Options, bound: ?Servi
     defer arena.deinit();
 
     const workspace = arena.allocator();
-    const entry = @import("generated_gateway_entry_source");
+    const entry = zx.facade.Operation(@import("generated_genz_emit_facade"), "GatewayEntrySource", "gateway_entry_source");
     const Input = std.meta.Child(entry.Input);
     const Bound = std.meta.Child(@typeInfo(@FieldType(Input, "bound")).optional.child);
     const Types = std.meta.Child(@FieldType(Bound, "types"));

@@ -185,7 +185,7 @@ fn allocate(self: *Self, allocator: std.mem.Allocator, comptime names: []const [
 pub const Plan = struct {
     const Shape = @import("../../program.zig").Flow;
     const Layout = @This();
-    const rule = @import("generated_rx_control_layout");
+    const rule = zx.facade.Operation(@import("generated_rx_analysis_facade"), "RxControlLayout", "rx_control_layout");
     const Capture = @FieldType(std.meta.Child(rule.Output), "capture");
 
     // The packed planning rows use the lane order in const.zx.

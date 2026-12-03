@@ -1,0 +1,103 @@
+import type {
+    Input as ProjectBindingDeliveryInput,
+    Outcome
+} from "../binding/delivery/model"
+import type { Clock } from "../cache_retention/model"
+import type { Input as CacheRetentionPublishInput } from "../cache_retention/publish"
+import type {
+    Input as CompiledImportFindInput,
+    Output as CompiledImportFindOutput
+} from "../compiled/imports/find"
+import type {
+    Input as CompiledImportResolutionInput,
+    Selection
+} from "../compiled/resolution/model"
+import type {
+    Input as ModuleRecordImportInput,
+    Output as ModuleRecordImportOutput
+} from "../module_record/import_record"
+import type { Probe, Result } from "../parse_cache/model"
+import type {
+    Input as ModulePathInput,
+    Output as ModulePathOutput
+} from "../path/request"
+import type {
+    Input as ProjectSourceSelectionInput,
+    Output as ProjectSourceSelectionOutput
+} from "../path/select_source"
+import type {
+    Input as ProjectPublicExportsInput,
+    Output as ProjectPublicExportsOutput
+} from "../project/exports/roots"
+import type {
+    Input as ProjectImportDirectionInput,
+    Output as ProjectImportDirectionOutput
+} from "../project/target/direction"
+import type {
+    Input as ProjectFileResolutionInput,
+    Output as ProjectFileResolutionOutput
+} from "../project/target/file/scoped"
+import type { PackageRequest, PackageTarget } from "../project/target/model"
+import type {
+    Input as ProjectPackageBoundaryInput,
+    Output as ProjectPackageBoundaryOutput
+} from "../project/target/scope/check"
+import type {
+    Input as ProjectPackageOwnerInput,
+    Output as ProjectPackageOwnerOutput
+} from "../project/target/scope/owner"
+import type {
+    Input as ProjectPackageSelectInput,
+    Output as ProjectPackageSelectOutput
+} from "../project/target/select"
+import type { Classification } from "../specifier/model"
+
+export type ProjectImportDirectionResult = {
+    value: ProjectImportDirectionOutput
+}
+
+export type CompiledImportFindResult = {
+    value: CompiledImportFindOutput
+}
+
+export type ProjectPublicExportsResult = {
+    value: ProjectPublicExportsOutput
+}
+
+export type Request = {
+    specifier?: string,
+    module_path?: ModulePathInput,
+    project_source_selection?: ProjectSourceSelectionInput,
+    project_import_direction?: ProjectImportDirectionInput,
+    project_file_resolution?: ProjectFileResolutionInput,
+    project_package_admission?: PackageRequest,
+    project_package_select?: ProjectPackageSelectInput,
+    project_package_owner?: ProjectPackageOwnerInput,
+    project_package_boundary?: ProjectPackageBoundaryInput,
+    module_record_import?: ModuleRecordImportInput,
+    compiled_import_resolution?: CompiledImportResolutionInput,
+    compiled_import_find?: CompiledImportFindInput,
+    parse_cache_probe?: Probe,
+    cache_retention_publish?: CacheRetentionPublishInput,
+    project_binding_delivery?: ProjectBindingDeliveryInput,
+    project_public_exports?: ProjectPublicExportsInput
+}
+
+export type Response = {
+    specifier?: Classification,
+    module_path?: ModulePathOutput,
+    project_source_selection?: ProjectSourceSelectionOutput,
+    project_import_direction?: ProjectImportDirectionResult,
+    project_file_resolution?: ProjectFileResolutionOutput,
+    project_package_admission?: PackageTarget,
+    project_package_select?: ProjectPackageSelectOutput,
+    project_package_owner?: ProjectPackageOwnerOutput,
+    project_package_boundary?: ProjectPackageBoundaryOutput,
+    module_record_import?: ModuleRecordImportOutput,
+    compiled_import_resolution?: Selection,
+    compiled_import_find?: CompiledImportFindResult,
+    parse_cache_probe?: Result,
+    cache_retention_publish?: Clock,
+    project_binding_delivery?: Outcome,
+    project_public_exports?: ProjectPublicExportsResult
+}

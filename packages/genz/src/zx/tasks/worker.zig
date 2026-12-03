@@ -6,7 +6,7 @@ const Lower = @import("../lower.zig");
 const rows = @import("../construction/publication.zig");
 const reuse = @import("../scope/reuse.zig");
 const scope = @import("../functions/scope.zig");
-const entry = @import("generated_execute_task_worker");
+const entry = zx.facade.Operation(@import("generated_execution_genz_facade"), "ExecuteTaskWorker", "execute_task_worker");
 
 fn lower(self: *Lower, id: ir.ExprId, process: bool) Lower.Error!std.meta.Child(Completed(entry)) {
     const Input = Source(entry);
@@ -119,7 +119,7 @@ fn execute(comptime fragment: type, parent: *Lower, worker: *Lower, allocator: s
 pub const Comparator = struct { declaration: u32, io: bool, process: bool };
 
 pub fn lowerComparator(self: *Lower, id: u32, child: u32, errors: ?[]const []const u8) Lower.Error!Comparator {
-    const fragment = @import("generated_execute_sort_worker");
+    const fragment = zx.facade.Operation(@import("generated_execution_genz_facade"), "ExecuteSortWorker", "execute_sort_worker");
     var worker = scope.inherit(self, .Sort);
 
     try scope.reserve(&worker, self.allocator, .Sort);
@@ -178,7 +178,7 @@ pub const TaskStart = struct {
         return rows.unpackSpan((try run(self, id, concurrent, name)).span);
     }
 
-    const workflow = @import("generated_execute_task_start");
+    const workflow = zx.facade.Operation(@import("generated_execution_genz_facade"), "ExecuteTaskStart", "execute_task_start");
     const Prepared = std.meta.Child(workflow.Input);
     pub const LaunchSource = @FieldType(Prepared, "source");
 

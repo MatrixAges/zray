@@ -5,7 +5,7 @@ const Loading = @import("../../load/host.zig");
 const Target = @import("../../target/host.zig");
 const External = @import("../../../interface.zig").External;
 const binding = @import("frame.zig").Delivery;
-const entry = @import("generated_project_import_delivery");
+const entry = zx.facade.Operation(@import("generated_execution_frontend_facade"), "ProjectImportDelivery", "project_import_delivery");
 const DeliveryInput = std.meta.Child(entry.Input);
 const RouteView = Loading.RouteView(std.meta.Child(std.meta.Child(@FieldType(DeliveryInput, "route"))));
 const SelectedPackage = std.meta.Child(@typeInfo(@FieldType(DeliveryInput, "selected_package")).optional.child);
@@ -264,7 +264,7 @@ pub const Delivery = struct {
         return true;
     }
     fn register(project: *Project, source: []const u8, identity: ?[]const u8, name: []const u8, span: zx.Span) zx.Error!zx.ir.NativeModuleId {
-        const rule = @import("generated_project_register_native");
+        const rule = zx.facade.Operation(@import("generated_execution_frontend_facade"), "ProjectRegisterNative", "project_register_native");
         const Input = std.meta.Child(rule.Input);
 
         const request: Input = .{
@@ -317,7 +317,7 @@ pub const Delivery = struct {
         const entry_row = &frame.externals[@intCast(row)];
         const span = frame.itemSpan();
         const id = try register(project, entry_row.specifier, entry_row.identity, entry_row.implementation.module, span);
-        const rule = @import("generated_external_interface_delivery");
+        const rule = zx.facade.Operation(@import("generated_frontend_modules_facade"), "ExternalInterfaceDelivery", "external_interface_delivery");
         const TypeTail = @import("../../../../analysis/semantic/merging/publication/view.zig");
         const Input = std.meta.Child(rule.Input);
         const Analysis = std.meta.Child(@FieldType(Input, "analysis"));

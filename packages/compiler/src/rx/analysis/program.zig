@@ -259,7 +259,7 @@ pub const Builder = struct {
 
 pub const StoreBindings = struct {
     const Binding = @import("store.zig").Binding;
-    const rule = @import("generated_rx_program_store_bind");
+    const rule = zx.facade.Operation(@import("generated_execution_rx_facade"), "RxProgramStoreBind", "rx_program_store_bind");
     const Input = std.meta.Child(rule.Input);
     const Source = std.meta.Child(@FieldType(Input, "source"));
     const Slots = std.meta.Child(@FieldType(Source, "slots"));
@@ -375,7 +375,7 @@ pub const StoreBindings = struct {
 pub const inlineValue = Linker.inlineValue;
 
 const Linker = struct {
-    const entry = @import("generated_rx_inline_expression");
+    const entry = zx.facade.Operation(@import("generated_execution_rx_facade"), "RxInlineExpression", "rx_inline_expression");
     const Request = std.meta.Child(entry.Input);
     const Control = std.meta.Child(@FieldType(Request, "control"));
     const Publication = std.meta.Child(std.meta.Child(@FieldType(std.meta.Child(entry.Output), "publication")));

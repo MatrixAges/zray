@@ -1,0 +1,134 @@
+import type {
+    Input as ByteIndexSlotInput,
+    Output as ByteIndexSlotOutput
+} from "core/bytes/index/slot"
+import type {
+    Input as XmlSchemaTextInput,
+    Output as XmlSchemaTextOutput
+} from "../../../rx/schema/content/text/indexed"
+import type {
+    Input as XmlDecodeInput,
+    Output as XmlDecodeOutput
+} from "../../../rx/syntax_adapter/materialize"
+import type {
+    Input as XmlPublishTreeInput,
+    Output as XmlPublishTreeOutput
+} from "../../../rx/syntax_adapter/model"
+import type {
+    Input as ArtifactNodeMappingInput,
+    Output as ArtifactNodeMappingOutput
+} from "../artifact/remapping/mapping"
+import type {
+    Input as InitializerRegistryMergeInput
+} from "../compiled/initializer_registry/model"
+import type {
+    Output as InitializerRegistryMergeOutput
+} from "../compiled/initializer_registry/publication"
+import type {
+    Input as ExternalInterfaceDeliveryInput,
+    Output as ExternalInterfaceDeliveryOutput
+} from "../external/delivery/model"
+import type {
+    Input as ArtifactBindingInput,
+    Output as ArtifactBindingOutput
+} from "../link/artifact/binding"
+import type {
+    Input as FunctionLinkRangeInput,
+    Output as FunctionLinkRangeOutput
+} from "../link/function_range/plan"
+import type {
+    Input as SourceInitializerPrepareInput,
+    Plan as SourceInitializerPrepareOutput
+} from "../link/initializer/model"
+import type {
+    Input as ArtifactProgramPublicationInput,
+    Output as ArtifactProgramPublicationOutput
+} from "../link/result/publication/model"
+import type {
+    Request as SourceLinkTailInput,
+    Plan
+} from "../link/source/extension/model"
+import type {
+    Check,
+    Output as SourceLinkPreparationOutput,
+    Input as SourceLinkPublicationInput,
+    Publication
+} from "../link/source/workflow/model"
+import type {
+    Input as SourceIndexPrepareInput,
+    Prepared
+} from "../source_index/prepare_model"
+import type {
+    Input as SourceIndexPublishInput,
+    Output as SourceIndexPublishOutput
+} from "../source_index/publish"
+import type {
+    Input as SourceIndexTruncateInput,
+    Output as SourceIndexTruncateOutput
+} from "../source_index/truncate"
+import type {
+    Input as ByteIndexUniqueInput,
+    Output as ByteIndexUniqueOutput
+} from "../source_index/unique"
+
+export type XmlSchemaTextResult = {
+    value: XmlSchemaTextOutput
+}
+
+export type SourceIndexPrepareResult = {
+    value?: Prepared
+}
+
+export type FunctionLinkRangeResult = {
+    value: FunctionLinkRangeOutput
+}
+
+export type SourceLinkTailResult = {
+    value?: Plan
+}
+
+export type ArtifactProgramPublicationResult = {
+    value?: ArtifactProgramPublicationOutput
+}
+
+export type Request = {
+    external_interface_delivery?: ExternalInterfaceDeliveryInput,
+    xml_publish_tree?: XmlPublishTreeInput,
+    xml_schema_text?: XmlSchemaTextInput,
+    xml_decode?: XmlDecodeInput,
+    byte_index_slot?: ByteIndexSlotInput,
+    source_index_prepare?: SourceIndexPrepareInput,
+    source_index_publish?: SourceIndexPublishInput,
+    source_index_truncate?: SourceIndexTruncateInput,
+    byte_index_unique?: ByteIndexUniqueInput,
+    function_link_range?: FunctionLinkRangeInput,
+    source_link_tail?: SourceLinkTailInput,
+    source_link_preparation?: Check,
+    source_link_publication?: SourceLinkPublicationInput,
+    source_initializer_prepare?: SourceInitializerPrepareInput,
+    artifact_binding?: ArtifactBindingInput,
+    artifact_node_mapping?: ArtifactNodeMappingInput,
+    artifact_program_publication?: ArtifactProgramPublicationInput,
+    initializer_registry_merge?: InitializerRegistryMergeInput
+}
+
+export type Response = {
+    external_interface_delivery?: ExternalInterfaceDeliveryOutput,
+    xml_publish_tree?: XmlPublishTreeOutput,
+    xml_schema_text?: XmlSchemaTextResult,
+    xml_decode?: XmlDecodeOutput,
+    byte_index_slot?: ByteIndexSlotOutput,
+    source_index_prepare?: SourceIndexPrepareResult,
+    source_index_publish?: SourceIndexPublishOutput,
+    source_index_truncate?: SourceIndexTruncateOutput,
+    byte_index_unique?: ByteIndexUniqueOutput,
+    function_link_range?: FunctionLinkRangeResult,
+    source_link_tail?: SourceLinkTailResult,
+    source_link_preparation?: SourceLinkPreparationOutput,
+    source_link_publication?: Publication,
+    source_initializer_prepare?: SourceInitializerPrepareOutput,
+    artifact_binding?: ArtifactBindingOutput,
+    artifact_node_mapping?: ArtifactNodeMappingOutput,
+    artifact_program_publication?: ArtifactProgramPublicationResult,
+    initializer_registry_merge?: InitializerRegistryMergeOutput
+}

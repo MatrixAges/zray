@@ -31,7 +31,10 @@ pub fn validate(expression: anytype) ?zx.Diagnostic {
 
 pub fn validateAt(expression: anytype, offset: usize) ?zx.Diagnostic {
     if (comptime @typeInfo(@TypeOf(expression)) == .@"struct" and @hasDecl(@TypeOf(expression), "selection")) {
-        return (expression.selection(.failing, offset, false) catch unreachable).issue;
+        var buffer: [2048]u8 = undefined;
+        var scratch = std.heap.FixedBufferAllocator.init(&buffer);
+
+        return (expression.selection(scratch.allocator(), offset, false) catch unreachable).issue;
     }
 
     const call = syntax.value(expression).call;

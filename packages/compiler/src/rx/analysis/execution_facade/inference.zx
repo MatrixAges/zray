@@ -1,0 +1,55 @@
+import type {
+    Request as RxRegisterAssignmentSeriesInput,
+    Publication
+} from "../inference/assignment/registration/workflow"
+import type {
+    Use,
+    Output as RxRequireBindingValueOutput
+} from "../inference/bindings/requirement"
+import type { Read, Outcome as RxReadFieldOutput } from "../inference/fields/workflow"
+import type {
+    Immediate,
+    Outcome as RxResolveIndexOutput
+} from "../inference/index/workflow"
+import type {
+    Request as RxRegisterKnownTypesInput,
+    Result
+} from "../inference/known/workflow"
+import type { Update, UpdateOutcome } from "../inference/object_closure/model"
+import type {
+    Request as RxOptionalQueryInput,
+    Result as RxOptionalQueryOutput
+} from "../inference/optional/request"
+import type { Input as RxScopeLookupInput } from "../inference/scope/lookup"
+import type { LookupResult } from "../inference/scope/model"
+import type {
+    Input as RxScopeRegisterInput,
+    Output as RxScopeRegisterOutput
+} from "../inference/scope/registration"
+import type { MergeInput, Outcome } from "../inference/unify/model"
+
+export type Request = {
+    rx_register_known_types?: RxRegisterKnownTypesInput,
+    rx_register_assignment_series?: RxRegisterAssignmentSeriesInput,
+    rx_scope_register?: RxScopeRegisterInput,
+    rx_scope_lookup?: RxScopeLookupInput,
+    rx_merge_unification?: MergeInput,
+    rx_read_field?: Read,
+    rx_update_object_readiness?: Update,
+    rx_require_binding_value?: Use,
+    rx_optional_query?: RxOptionalQueryInput,
+    rx_resolve_index?: Immediate
+}
+
+export type Response = {
+    rx_register_known_types?: Result,
+    rx_register_assignment_series?: Publication,
+    rx_scope_register?: RxScopeRegisterOutput,
+    rx_scope_lookup?: LookupResult,
+    rx_merge_unification?: Outcome,
+    rx_read_field?: RxReadFieldOutput,
+    rx_update_object_readiness?: UpdateOutcome,
+    rx_require_binding_value?: RxRequireBindingValueOutput,
+    rx_optional_query?: RxOptionalQueryOutput,
+    rx_resolve_index?: RxResolveIndexOutput
+}

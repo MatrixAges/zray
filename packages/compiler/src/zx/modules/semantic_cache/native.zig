@@ -54,7 +54,7 @@ pub fn load(self: *Self, allocator: std.mem.Allocator, entry: Native, current: C
     errdefer if (request.slot.value) |*value| value.result.deinit();
     errdefer request.slot.cancel();
 
-    const generated = @import("generated_semantic_cache_load_native");
+    const generated = zx.facade.Operation(@import("generated_execution_frontend_facade"), "SemanticCacheLoadNative", "semantic_cache_load_native");
     const Input = std.meta.Child(generated.Input);
     const Lookup = std.meta.Child(@FieldType(Input, "lookup"));
     const Candidate = std.meta.Child(@FieldType(Lookup, "candidate"));
@@ -110,7 +110,7 @@ fn restoreEntry(request: *Request, cached: *const entries.Entry) std.mem.Allocat
 }
 
 fn buildNativeCacheEntry(request: *Request, fingerprint: [32]u8) zx.Error!void {
-    const rule = @import("generated_native_artifact_publish");
+    const rule = zx.facade.Operation(@import("generated_frontend_modules_facade"), "NativeArtifactPublish", "native_artifact_publish");
     const TypeTail = @import("../../analysis/semantic/merging/publication/view.zig");
     const native = request.native;
     var arena = std.heap.ArenaAllocator.init(request.cache.allocator);

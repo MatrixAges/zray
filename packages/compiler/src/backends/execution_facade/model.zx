@@ -1,0 +1,91 @@
+import type {
+    WalkResult as WalkSymbolicBlockOutput
+} from "../../verification/execution/block/step_model"
+import type {
+    DeliveryResult as WalkSymbolicExpressionOutput
+} from "../../verification/execution/expression/step_model"
+import type {
+    Verification as VerifySymbolicProgramOutput,
+    Prepared as PrepareSymbolicParametersOutput,
+    Query as EmitSymbolicQueryOutput,
+    Called as CallSymbolicProgramOutput
+} from "../../verification/execution/program/model"
+import type {
+    Result as BuildHardwareGraphOutput
+} from "../hardware/construction/workflow/model"
+import type {
+    Output as PublishHardwareGraphOutput
+} from "../hardware/graph/publication/model"
+import type {
+    Plan as StoreGenerationCacheRecordOutput
+} from "../zig/cache/entries/store_model"
+import type { Plan as RunGenerationCacheWriterOutput } from "../zig/cache/writes/model"
+import type {
+    Output as RunFunctionSourcesOutput
+} from "../zig/function_sources/workflow/model"
+import type { Output as GatewayBundleOutput } from "../zig/gateway/workflow/model"
+import type {
+    Output as PublishGatewayFilesOutput
+} from "../zig/gateway/workflow/publication/model"
+import type { Entry as LibraryPublishEntriesOutput } from "../zig/library_entries/range"
+import type { Plan as BootstrapMirrorOutput } from "../zig/output/mirror/model"
+import type { Output as BootstrapTreeOutput } from "../zig/output/tree/model"
+import type { Bound as PublishStateOutput } from "../zig/state/publication/model"
+import type {
+    StepOutput as ApplicationInitializerWorkflowOutput
+} from "../zig/store_initializers/workflow/model"
+import type {
+    Initializer as LibraryInitializerWorkflowOutput
+} from "../zig/store_initializers/workflow/prepare_library"
+
+export enum Operation {
+    GatewayBundle,
+    PublishGatewayFiles,
+    PublishHardwareGraph,
+    PublishState,
+    RunFunctionSources,
+    WalkSymbolicBlock,
+    WalkSymbolicExpression,
+    VerifySymbolicProgram,
+    PrepareSymbolicParameters,
+    EmitSymbolicQuery,
+    CallSymbolicProgram,
+    BuildHardwareGraph,
+    ValidateHardwareGraph,
+    RenderVerilog,
+    BootstrapTree,
+    BootstrapMirror,
+    ApplicationInitializerWorkflow,
+    LibraryInitializerWorkflow,
+    RunGenerationCacheWriter,
+    StoreGenerationCacheRecord,
+    LibraryPublishEntries,
+}
+
+export type Response = {
+    gateway_bundle?: GatewayBundleOutput,
+    publish_gateway_files?: PublishGatewayFilesOutput,
+    publish_hardware_graph?: PublishHardwareGraphOutput,
+    publish_state?: PublishStateOutput,
+    run_function_sources?: RunFunctionSourcesOutput,
+    walk_symbolic_block?: WalkSymbolicBlockOutput,
+    walk_symbolic_expression?: WalkSymbolicExpressionOutput,
+    verify_symbolic_program?: VerifySymbolicProgramOutput,
+    prepare_symbolic_parameters?: PrepareSymbolicParametersOutput,
+    emit_symbolic_query?: EmitSymbolicQueryOutput,
+    call_symbolic_program?: CallSymbolicProgramOutput,
+    build_hardware_graph?: BuildHardwareGraphOutput,
+    validate_hardware_graph?: bool,
+    render_verilog?: {
+        value?: string
+    },
+    bootstrap_tree?: {
+        value?: BootstrapTreeOutput
+    },
+    bootstrap_mirror?: BootstrapMirrorOutput,
+    application_initializer_workflow?: ApplicationInitializerWorkflowOutput,
+    library_initializer_workflow?: LibraryInitializerWorkflowOutput[],
+    run_generation_cache_writer?: RunGenerationCacheWriterOutput,
+    store_generation_cache_record?: StoreGenerationCacheRecordOutput,
+    library_publish_entries?: LibraryPublishEntriesOutput[]
+}

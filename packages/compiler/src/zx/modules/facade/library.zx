@@ -1,0 +1,58 @@
+import type {
+    Request as CompiledLibraryInput,
+    Execution,
+    Publication,
+    Published
+} from "../compiled/loading/install/model"
+import type { Validation, ValidationResult } from "../compiled/model"
+import type {
+    Input as CompiledLinkedValidationInput,
+    Status
+} from "../compiled/validation/linked/model"
+import type {
+    Input as CompiledHeaderInput,
+    Output as CompiledHeaderOutput
+} from "../compiled/validation/publication"
+import type {
+    Input as NativeInterfaceDeliveryInput,
+    Output as NativeInterfaceDeliveryOutput
+} from "../native/delivery/model"
+import type { Build, Result } from "../semantic_cache/native_artifact/model"
+import type {
+    Input as SemanticRestoreInput,
+    Output as SemanticRestoreOutput
+} from "../semantic_cache/restoring/model"
+import type {
+    Output as NativeRestoreOutput
+} from "../semantic_cache/restoring/native/publish_model"
+import type {
+    Input as NativeRestoreInput
+} from "../semantic_cache/restoring/native/restore_input"
+
+export type SemanticRestoreResult = {
+    value?: SemanticRestoreOutput
+}
+
+export type Request = {
+    compiled_library?: CompiledLibraryInput,
+    compiled_library_publish?: Publication,
+    compiled_validation?: Validation,
+    compiled_linked_validation?: CompiledLinkedValidationInput,
+    compiled_header?: CompiledHeaderInput,
+    native_interface_delivery?: NativeInterfaceDeliveryInput,
+    native_artifact_publish?: Build,
+    native_restore?: NativeRestoreInput,
+    semantic_restore?: SemanticRestoreInput
+}
+
+export type Response = {
+    compiled_library?: Execution,
+    compiled_library_publish?: Published,
+    compiled_validation?: ValidationResult,
+    compiled_linked_validation?: Status,
+    compiled_header?: CompiledHeaderOutput,
+    native_interface_delivery?: NativeInterfaceDeliveryOutput,
+    native_artifact_publish?: Result,
+    native_restore?: NativeRestoreOutput,
+    semantic_restore?: SemanticRestoreResult
+}

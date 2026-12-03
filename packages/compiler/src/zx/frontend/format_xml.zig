@@ -40,8 +40,8 @@ fn parseDocument(allocator: std.mem.Allocator, source: []const u8, comptime with
 
     const document = try adapter.convert(
         .{
-            .decode = @import("generated_xml_decode").executeValue,
-            .publish = @import("generated_xml_publish_tree").executeValue,
+            .decode = zx.facade.Operation(@import("generated_frontend_modules_facade"), "XmlDecode", "xml_decode").executeIn,
+            .publish = zx.facade.Operation(@import("generated_frontend_modules_facade"), "XmlPublishTree", "xml_publish_tree").executeIn,
         },
         arena.allocator(),
         parsed.arena.allocator(),
@@ -73,7 +73,7 @@ pub fn formatText(allocator: std.mem.Allocator, source: []const u8) std.mem.Allo
 
 fn formatIndexedText(allocator: std.mem.Allocator, source: []const u8, document: ?*const IndexedSyntax.Document) std.mem.Allocator.Error!Result {
     const Diagnostics = @import("parse.zig").Diagnostics;
-    const rule = @import("generated_xml_format_text");
+    const rule = zx.facade.Operation(@import("generated_parser"), "XmlFormatText", "xml_format_text");
     const Input = std.meta.Child(rule.Input);
     var scratch = std.heap.ArenaAllocator.init(allocator);
 
@@ -150,7 +150,7 @@ pub fn release(parsed: *?Parsed) void {
 
 pub const IndexedSyntax = struct {
     const ast = dsl.ast;
-    const generated = @import("generated_xml_document");
+    const generated = zx.facade.Operation(@import("generated_parser"), "XmlDocument", "xml_document");
     const Output = std.meta.Child(generated.Output);
     const Document = std.meta.Child(std.meta.Child(@FieldType(Output, "document")));
     const Tree = std.meta.Child(@FieldType(std.meta.Child(@FieldType(Document, "syntax")), "tree"));
@@ -195,11 +195,13 @@ pub const IndexedSyntax = struct {
         }
 
         pub fn schemaAttribute(self: IndexedSyntax.Node, index: usize) ast.Attribute {
-            const rule = @import("generated_xml_attribute");
+            const rule = zx.facade.Operation(@import("generated_parser"), "XmlAttribute", "xml_attribute");
             const document = self.document;
             const attribute = document.syntax.tree.attributes[@as(usize, @intCast(self.row().attribute_start)) + index];
+            var buffer: [2048]u8 = undefined;
+            var scratch = std.heap.FixedBufferAllocator.init(&buffer);
 
-            const item = rule.executeValue(.failing, &.{
+            const item = rule.executeIn(scratch.allocator(), &.{
                 .source = document.source,
                 .decoded = document.decoded,
                 .row = zx.columns.pointer(@FieldType(std.meta.Child(rule.Input), "row"), attribute),
@@ -253,8 +255,9 @@ pub const IndexedSyntax = struct {
 
             if (head == 0) return null;
 
-            const rule = @import("generated_xml_schema_text");
-            var empty = std.heap.FixedBufferAllocator.init(&.{});
+            const rule = zx.facade.OperationWith(@import("generated_frontend_modules_facade"), "XmlSchemaText", "xml_schema_text", .{ .wrap_out = true });
+            var buffer: [2048]u8 = undefined;
+            var scratch = std.heap.FixedBufferAllocator.init(&buffer);
 
             const input: std.meta.Child(rule.Input) = .{
                 .source = document.source,
@@ -264,7 +267,7 @@ pub const IndexedSyntax = struct {
                 .any = false,
             };
 
-            const row_index = @import("zx").columns.invoke(rule.executeValue, empty.allocator(), &input) catch unreachable orelse return null;
+            const row_index = @import("zx").columns.invoke(rule.executeIn, scratch.allocator(), &input) catch unreachable orelse return null;
 
             return adapter.location(document.syntax.tree.text[@intCast(row_index)].location);
         }

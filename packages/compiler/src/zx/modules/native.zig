@@ -129,7 +129,7 @@ pub const Installation = struct {
     }
 
     pub fn restore(self: Installation, origins: *Origins, artifact: *const @import("artifact.zig").Module, declaration: Native, admitted: bool) @import("semantic_cache/native.zig").RestoreError!Result {
-        const rule = @import("generated_native_restore");
+        const rule = zx.facade.Operation(@import("generated_frontend_modules_facade"), "NativeRestore", "native_restore");
         const Input = std.meta.Child(rule.Input);
         const Destination = std.meta.Child(@FieldType(Input, "destination"));
         const Staging = std.meta.Child(@FieldType(Destination, "members"));
@@ -182,7 +182,7 @@ pub const Installation = struct {
 };
 
 pub fn deliver(project: *@import("project.zig").Project, entry: *const Native, module: ir.NativeModuleId, span: zx.Span) zx.Error!Result {
-    const generated = @import("generated_native_interface_delivery");
+    const generated = zx.facade.Operation(@import("generated_frontend_modules_facade"), "NativeInterfaceDelivery", "native_interface_delivery");
     const Input = std.meta.Child(generated.Input);
     const MembersInput = std.meta.Child(@FieldType(Input, "member_targets"));
     const destination = @import("artifact.zig").FunctionPublication.Descriptors;
@@ -232,7 +232,7 @@ pub const Target = struct {
 
 pub const Context = struct {
     pub fn valid(types: ir.TypeTable, modules: ir.NativeModuleTable) bool {
-        const rule = @import("generated_native_modules");
+        const rule = zx.facade.Operation(@import("generated_frontend_modules_facade"), "NativeModules", "native_modules");
         const Input = std.meta.Child(rule.Input);
         const table = ir.TypeTable.borrow(std.meta.Child(@FieldType(Input, "table")), types);
 
@@ -241,9 +241,10 @@ pub const Context = struct {
             .modules = zx.columns.pointer(@FieldType(Input, "modules"), &modules),
         };
 
-        var scratch = std.heap.FixedBufferAllocator.init(&.{});
+        var buffer: [2048]u8 = undefined;
+        var scratch = std.heap.FixedBufferAllocator.init(&buffer);
 
-        return zx.columns.invoke(rule.executeValue, scratch.allocator(), &input) catch unreachable;
+        return zx.columns.invoke(rule.executeIn, scratch.allocator(), &input) catch unreachable;
     }
     pub fn copy(allocator: std.mem.Allocator, modules: ir.NativeModuleTable) std.mem.Allocator.Error!ir.NativeModuleTable {
         var result = try storage(allocator, modules);
@@ -251,7 +252,7 @@ pub const Context = struct {
         return result.view();
     }
     pub fn storage(allocator: std.mem.Allocator, modules: ir.NativeModuleTable) std.mem.Allocator.Error!ir.NativeModuleStorage {
-        const entry = @import("generated_native_context_copy");
+        const entry = zx.facade.Operation(@import("generated_frontend_modules_facade"), "NativeContextCopy", "native_context_copy");
         const Parameter = @typeInfo(@TypeOf(entry.executeIn)).@"fn".param_types[1].?;
         const Input = if (@typeInfo(Parameter) == .pointer) std.meta.Child(Parameter) else Parameter;
         const source = zx.columns.columns(Input, modules);

@@ -1,5 +1,6 @@
 const std = @import("std");
 const entries = @import("entries.zig");
+const source_graph = @import("source_graph/root.zig");
 const memory_columns = "memory/columns";
 const lowering_declarations = "analysis/expressions/evaluate/";
 
@@ -70,6 +71,8 @@ pub fn generate(b: *std.Build, optimize: std.builtin.OptimizeMode, stage0: []con
         inputs.* = sourceInputs(b, root, directory) catch @panic("unable to track RX and ZX bootstrap sources");
     }
 
+    var dependencies = source_graph.Graph.index(b, &manifest_roots, &tracked) catch @panic("unable to index bootstrap sources");
+
     const interfaces = [_]manifest.Interface{
         .{ .path = declarations.index_path, .module = "memory" },
         .{ .path = declarations.columns_path, .module = memory_columns },
@@ -97,24 +100,7 @@ pub fn generate(b: *std.Build, optimize: std.builtin.OptimizeMode, stage0: []con
 
         const project = manifest.Project{
             .roots = switch (set) {
-                .collections => &.{ manifest_roots[2], .{
-                    .path = b.fmt("{s}/analysis/state/locals", .{directories[3]}),
-                    .prefix = "genz/analysis/state/locals/",
-                }, .{
-                    .path = b.fmt("{s}/analysis/state/queries", .{directories[3]}),
-                    .prefix = "genz/analysis/state/queries/",
-                }, .{
-                    .path = b.fmt("{s}/analysis/members", .{directories[3]}),
-                    .prefix = "genz/analysis/members/",
-                }, .{
-                    .path = b.fmt("{s}/analysis/iteration/transfer/history", .{directories[3]}),
-                    .prefix = "genz/analysis/iteration/transfer/history/",
-                }, .{
-                    .path = b.fmt("{s}/analysis/iteration/result/projection", .{directories[3]}),
-                    .prefix = "genz/analysis/iteration/result/projection/",
-                } },
-                .execution => &.{ manifest_roots[0], manifest_roots[1], manifest_roots[2], manifest_roots[3] },
-                .growth, .host => manifest_roots[2..],
+                .collections, .growth, .host => manifest_roots[2..],
                 else => &manifest_roots,
             },
             .entries = entries.of(set),
@@ -144,68 +130,15 @@ pub fn generate(b: *std.Build, optimize: std.builtin.OptimizeMode, stage0: []con
         run.addFileInput(declarations.columns);
         run.addFileInput(ast_rows);
 
-        switch (set) {
-            .collections => {
-                addSources(run, tracked[2]);
-                inline for (collection_roots) |path| addSubtree(run, tracked[3], path);
-            },
-            .execution => {
-                run.addFileInput(lowering);
-                run.addFileInput(project_interface);
-                addSubtree(run, tracked[0], "zx/modules");
-                addSubtree(run, tracked[0], "zx/analysis/publication");
-                addSubtree(run, tracked[0], "zx/analysis/binding_path");
-                addSubtree(run, tracked[0], "zx/frontend/retention");
-                addSubtree(run, tracked[0], "zx/ir/canonical");
-                addSubtree(run, tracked[0], "rx/analysis/inference");
-                addSubtree(run, tracked[0], "rx/analysis/expression");
-                addSubtree(run, tracked[0], "rx/analysis/condition");
-                addSubtree(run, tracked[0], "rx/analysis/selection");
-                addSubtree(run, tracked[0], "rx/analysis/parallel_task");
-                addSubtree(run, tracked[0], "rx/analysis/project/flow");
-                addSubtree(run, tracked[0], "rx/analysis/project/declarations");
-                addSubtree(run, tracked[0], "rx/analysis/project/type_imports");
-                addSubtree(run, tracked[0], "rx/analysis/project/references");
-                addSubtree(run, tracked[0], "rx/analysis/store/initializer");
-                addSubtree(run, tracked[0], "rx/analysis/store/references");
-                addSubtree(run, tracked[0], "rx/schema");
-                addSubtree(run, tracked[0], "zx/analysis/expression_program/bindings/path");
-                addSubtree(run, tracked[0], "rx/analysis/project/prepare/flow");
-                addSubtree(run, tracked[0], "rx/analysis/project/prepare/invocation");
-                addSubtree(run, tracked[0], "rx/analysis/call");
-                addSubtree(run, tracked[0], "rx/analysis/program/linking");
-                addSubtree(run, tracked[0], "rx/analysis/project/prepare/selection");
-                addSubtree(run, tracked[0], "rx/schema/tree");
-                addSubtree(run, tracked[0], "rx/syntax/document");
-                addSubtree(run, tracked[0], "rx/syntax/tree");
-                addSubtree(run, tracked[0], "rx/analysis/program/statements");
-                addSubtree(run, tracked[0], "rx/analysis/project/workflow");
-                addSubtree(run, tracked[0], "rx/analysis/project/signatures");
-                addSubtree(run, tracked[0], "rx/analysis/project/mixed");
-                addSubtree(run, tracked[0], "rx/analysis/project/source_graph");
-                addSubtree(run, tracked[0], "rx/dependency_graph");
-                addSubtree(run, tracked[0], "rx/path_kind");
-                addSubtree(run, tracked[0], "rx/path_segments");
-                addSubtree(run, tracked[0], "inputs/generation");
-                addSubtree(run, tracked[0], "inputs/fingerprint");
-                addSubtree(run, tracked[0], "inputs/snapshot");
-                addSubtree(run, tracked[0], "inputs/collection");
-                addSubtree(run, tracked[0], "backends/zig");
-                addSubtree(run, tracked[0], "backends/hardware");
-                addSubtree(run, tracked[0], "backends/verilog");
-                addSubtree(run, tracked[0], "library/admission");
-                addSubtree(run, tracked[0], "library/entry_view");
-                addSubtree(run, tracked[0], "library/publication");
-                addSubtree(run, tracked[0], "verification");
-                addSources(run, tracked[2]);
-                addSubtree(run, tracked[3], "analysis");
-                addSubtree(run, tracked[3], "ast");
-                addSubtree(run, tracked[3], "printer");
-            },
-            .host => for (tracked[2..]) |inputs| addSources(run, inputs),
-            .growth => for (tracked[2..]) |inputs| addSources(run, inputs),
-            else => for (tracked) |inputs| addSources(run, inputs),
+        if (set == .main or set == .execution) run.addFileInput(b.path("src/backends/hardware/graph/view.d.zx"));
+
+        if (set == .execution) {
+            run.addFileInput(lowering);
+            run.addFileInput(project_interface);
+            run.addFileInput(b.path("src/backends/zig/output_host.d.zx"));
         }
+
+        dependencies.add(b, run, project.entries) catch |err| std.debug.panic("unable to track bootstrap dependencies: {t}", .{err});
 
         const directory = run.addOutputDirectoryArg(@tagName(set));
 
@@ -228,7 +161,9 @@ pub fn generate(b: *std.Build, optimize: std.builtin.OptimizeMode, stage0: []con
         }
     }
 
-    sources.partition_tool = partitionTool(b, sources.host);
+    const host_core = b.dependency("core", .{ .target = target, .optimize = .small, .standalone = true }).module("core");
+
+    sources.partition_tool = partitionTool(b, sources.host, host_core);
 
     b.addNamedLazyPath("partition_object_tool", sources.partition_tool);
 
@@ -251,26 +186,7 @@ fn generatorRun(b: *std.Build, seed: ?std.Build.LazyPath, stage0: []const u8) *s
     return run;
 }
 
-const collection_roots = [_][]const u8{ "analysis/state/locals", "analysis/state/queries", "analysis/members", "analysis/iteration/transfer/history", "analysis/iteration/result/projection" };
-const SourceInput = struct { relative: []const u8, path: std.Build.LazyPath };
-
-fn addSubtree(run: *std.Build.Step.Run, inputs: []const SourceInput, comptime directory: []const u8) void {
-    const prefix = comptime blk: {
-        var text = (directory ++ "/").*;
-
-        std.mem.replaceScalar(u8, &text, '/', std.fs.path.sep);
-
-        break :blk text;
-    };
-
-    for (inputs) |input| {
-        if (std.mem.startsWith(u8, input.relative, &prefix)) run.addFileInput(input.path);
-    }
-}
-
-fn addSources(run: *std.Build.Step.Run, inputs: []const SourceInput) void {
-    for (inputs) |input| run.addFileInput(input.path);
-}
+const SourceInput = source_graph.Input;
 
 fn sourceInputs(b: *std.Build, root: std.Build.LazyPath, absolute: []const u8) ![]const SourceInput {
     var directory = try std.Io.Dir.cwd().openDir(b.graph.io, absolute, .{ .iterate = true });
@@ -296,7 +212,7 @@ fn sourceInputs(b: *std.Build, root: std.Build.LazyPath, absolute: []const u8) !
 
     const inputs = try b.allocator.alloc(SourceInput, paths.items.len);
 
-    for (paths.items, inputs) |path, *input| input.* = .{ .relative = path, .path = root.path(b, path) };
+    for (paths.items, inputs) |path, *input| input.* = .{ .relative = path, .path = root.path(b, path), .absolute = try std.fs.path.join(b.allocator, &.{ absolute, path }) };
 
     return inputs;
 }
@@ -450,14 +366,17 @@ fn cachedPartitionObjects(b: *std.Build, target: std.Build.ResolvedTarget, optim
     return objects;
 }
 
-fn partitionTool(b: *std.Build, host: std.Build.LazyPath) std.Build.LazyPath {
+fn partitionTool(b: *std.Build, host: std.Build.LazyPath, core: *std.Build.Module) std.Build.LazyPath {
     const rules = @import("host_metadata.zig").generated(b, host, b.graph.host, .small, true, null);
 
     const driver = b.createModule(.{
         .root_source_file = b.path("build/partition/compile.zig"),
         .target = b.graph.host,
         .optimize = .small,
-        .imports = &.{.{ .name = "partition_rules", .module = rules }},
+        .imports = &.{
+            .{ .name = "partition_rules", .module = rules },
+            .{ .name = "zx", .module = core },
+        },
     });
 
     return b.addExecutable(.{ .name = "partition-objects", .root_module = driver }).getEmittedBin();

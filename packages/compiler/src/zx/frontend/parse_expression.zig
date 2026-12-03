@@ -1,5 +1,6 @@
 const std = @import("std");
 const zx = @import("zx");
+const ExpressionRule = zx.facade.Operation(@import("generated_parser"), "Expression", "expression");
 const diagnostic = @import("parse.zig").Diagnostics;
 const retention = @import("parse.zig").Retention;
 
@@ -9,7 +10,7 @@ pub const Parsed = struct {
     lexed: zx.syntax.Lexed,
     expression: *const zx.ast.Expression,
     analysis: union(enum) {
-        indexed: @import("generated_expression").Output,
+        indexed: ExpressionRule.Output,
         literal: []const u8,
     },
 };
@@ -32,7 +33,7 @@ pub fn string(allocator: std.mem.Allocator, value: []const u8, file_name: []cons
     const temporary = arena.allocator();
     const node = try temporary.create(zx.ast.Expression);
 
-    const quoted = @import("generated_expression_quote").executeValue(temporary, value) catch |err| switch (@as(anyerror, err)) {
+    const quoted = zx.facade.Operation(@import("generated_parser"), "ExpressionQuote", "expression_quote").executeIn(temporary, value) catch |err| switch (@as(anyerror, err)) {
         error.OutOfMemory, error.IntegerOverflow, error.Overflow => return error.OutOfMemory,
         else => unreachable,
     };
@@ -55,14 +56,14 @@ const NativeResult = Result;
 
 pub const ExpressionInput = struct {
     const program = @import("module_result.zig").IndexedSyntax;
-    pub const View = program.View(@import("generated_expression").Output);
+    pub const View = program.View(ExpressionRule.Output);
 
     pub const Indexed = struct {
         arena: std.heap.ArenaAllocator,
         syntax_arena: zx.Arena,
         source: []const u8,
         file_name: []const u8,
-        output: @import("generated_expression").Output,
+        output: ExpressionRule.Output,
         order_words: ?program.Order = null,
         pub fn prepareOrder(self: *@This()) std.mem.Allocator.Error!void {
             if (self.order_words != null) return;
@@ -124,7 +125,7 @@ fn parseWithMode(comptime indexed: bool, copy_input: bool, allocator: std.mem.Al
     const temporary = arena.allocator();
     const owned_source = if (copy_input) try temporary.dupe(u8, source) else source;
     const owned_name = if (copy_input) try temporary.dupe(u8, file_name) else file_name;
-    const generated = @import("generated_expression");
+    const generated = ExpressionRule;
     const adapter = @import("parse.zig").NativeTree;
     var scratch = zx.Arena.init(retention.scratch_backing);
 
@@ -138,7 +139,7 @@ fn parseWithMode(comptime indexed: bool, copy_input: bool, allocator: std.mem.Al
     if (output.diagnostic) |issue| return failed(arena, try diagnostic.publish(temporary, issue));
 
     if (indexed) {
-        const retained = try retention.retain(@import("generated_expression_retention"), allocator, output);
+        const retained = try retention.retain(zx.facade.Operation(@import("generated_parser"), "ExpressionRetention", "expression_retention"), allocator, output);
 
         return .{ .indexed = .{
             .arena = arena,
@@ -151,7 +152,7 @@ fn parseWithMode(comptime indexed: bool, copy_input: bool, allocator: std.mem.Al
 
     const expression = try adapter.expression(temporary, scratch.allocator(), owned_source, output);
     const tokens = try adapter.materialize(.{ .allocator = temporary }, zx.syntax.Lexed, output);
-    const retained = try retention.copyInto(@import("generated_expression_retention"), temporary, output, false);
+    const retained = try retention.copyInto(zx.facade.Operation(@import("generated_parser"), "ExpressionRetention", "expression_retention"), temporary, output, false);
 
     return .{ .native = .{ .arena = arena, .value = .{ .parsed = .{
         .source = owned_source,
@@ -167,5 +168,9 @@ fn failed(arena: std.heap.ArenaAllocator, issue: zx.Diagnostic) InputResult {
 }
 
 pub fn parseInteger(_: std.mem.Allocator, source: []const u8) std.mem.Allocator.Error!?u64 {
-    return @import("generated_integer").executeValue(.failing, source) catch unreachable;
+    const rule = zx.facade.OperationWith(@import("generated_frontend_modules_facade"), "Integer", "integer", .{ .wrap_out = true });
+    var buffer: [2048]u8 = undefined;
+    var scratch = std.heap.FixedBufferAllocator.init(&buffer);
+
+    return rule.executeIn(scratch.allocator(), source) catch unreachable;
 }

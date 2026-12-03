@@ -69,7 +69,7 @@ fn fail(graph: *Graph, source: Source, source_map: SourceMap, issue: zx.Diagnost
     return graph.reporter.fail(issue.code, source.span(source_map, issue.span.start), try graph.allocator.dupe(u8, issue.message));
 }
 
-const validation = @import("generated_rx_args_validate");
+const validation = zx.facade.Operation(@import("generated_rx_analysis_facade"), "RxArgsValidate", "rx_args_validate");
 const ValidationInput = std.meta.Child(validation.Input);
 const Names = std.meta.Child(@FieldType(ValidationInput, "names"));
 
@@ -92,8 +92,9 @@ pub fn validateIndexed(text: []const u8, output: anytype, expected: []const []co
         .names = &names,
     };
 
-    var empty = std.heap.FixedBufferAllocator.init(&.{});
-    const result = zx.columns.invoke(validation.executeValue, empty.allocator(), &input) catch unreachable;
+    var buffer: [2048]u8 = undefined;
+    var scratch = std.heap.FixedBufferAllocator.init(&buffer);
+    const result = zx.columns.invoke(validation.executeIn, scratch.allocator(), &input) catch unreachable;
 
     return .{ .valid = result.valid, .mismatch = if (result.mismatch) |row| @intCast(row) else null };
 }
@@ -104,8 +105,8 @@ const PortSource = struct {
     const Flow = @import("flow.zig");
     const Self = @This();
     const Entry = struct { module: u64, location: @FieldType(rx.ast.Node, "location"), attribute: *const rx.ast.Attribute, expression: []const u8 };
-    const assemble = @import("generated_rx_args_source");
-    const Output = @typeInfo(@TypeOf(assemble.executeValue(undefined, undefined))).error_union.payload;
+    const assemble = zx.facade.Operation(@import("generated_rx_analysis_facade"), "RxArgsSource", "rx_args_source");
+    const Output = std.meta.Child(assemble.Output);
 
     allocator: std.mem.Allocator,
     text: []const u8 = &.{},
@@ -125,7 +126,7 @@ const PortSource = struct {
             .layout = &comptime rx.astLayout(Layout),
         };
 
-        const result = zx.columns.invoke(assemble.executeValue, self.allocator, &input) catch |err| switch (@as(anyerror, err)) {
+        const result = zx.columns.invoke(assemble.executeIn, self.allocator, &input) catch |err| switch (@as(anyerror, err)) {
             error.OutOfMemory, error.Overflow, error.IntegerOverflow => return error.OutOfMemory,
             else => unreachable,
         };
@@ -168,9 +169,10 @@ const PortSource = struct {
     const Location = struct { index: usize, relative: ?usize };
 
     fn locate(self: Self, offset: usize) Location {
-        var empty = std.heap.FixedBufferAllocator.init(&.{});
+        var buffer: [2048]u8 = undefined;
+        var scratch = std.heap.FixedBufferAllocator.init(&buffer);
 
-        const result = @import("generated_rx_args_location").executeValue(empty.allocator(), &.{
+        const result = zx.facade.Operation(@import("generated_rx_analysis_facade"), "RxArgsLocation", "rx_args_location").executeIn(scratch.allocator(), &.{
             .expressions = self.expressions,
             .ends = self.ends,
             .offset = offset,

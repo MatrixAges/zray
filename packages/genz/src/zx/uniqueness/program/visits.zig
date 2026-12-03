@@ -48,7 +48,7 @@ pub fn foreground(comptime kind: Memo.Kind, ctx: *Context, round: *std.heap.Aren
 }
 
 const Reuse = struct {
-    const entry = @import("generated_uniqueness_visit_reuse");
+    const entry = zx.facade.OperationWith(@import("generated_genz_analysis_facade"), "UniquenessVisitReuse", "uniqueness_visit_reuse", .{ .wrap_out = true });
     const Input = std.meta.Child(entry.Input);
     const Settled = rows.Target(Input, "settlement");
     const Demanded = rows.Target(Input, "demand");
@@ -134,7 +134,7 @@ const Intake = struct {
     const Trace = @import("../trace.zig");
     const BodyRows = @import("../memo.zig").BodyRows;
     const target = @import("../row_output.zig").Target;
-    const entry = @import("generated_uniqueness_visit_intake");
+    const entry = zx.facade.Operation(@import("generated_genz_analysis_facade"), "UniquenessVisitIntake", "uniqueness_visit_intake");
     const Input = std.meta.Child(entry.Input);
     const Probe = target(Input, "memo");
     const Reads = std.meta.Child(@typeInfo(@FieldType(Input, "ahead_reads")).optional.child);
@@ -224,7 +224,7 @@ pub const Analysis = struct {
     const Bodies = @import("bodies.zig");
     const Slots = @import("../slots.zig");
     const Summaries = @import("../summaries.zig");
-    const generated = @import("generated_uniqueness_function_visit");
+    const generated = zx.facade.Operation(@import("generated_genz_analysis_facade"), "UniquenessFunctionVisit", "uniqueness_function_visit");
     const Input = std.meta.Child(generated.Input);
     const Body = rows.Target(Input, "body");
     pub const Passed = rows.Target(std.meta.Child(generated.Output), "passed");

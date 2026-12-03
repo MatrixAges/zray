@@ -1,6 +1,7 @@
 const std = @import("std");
+const zx = @import("zx");
 const rx = @import("rx");
-const traversal = @import("generated_rx_traverse_flow");
+const traversal = zx.facade.Operation(@import("generated_execution_rx_facade"), "RxTraverseFlow", "rx_traverse_flow");
 pub const Kind = std.meta.Elem(@FieldType(std.meta.Child(traversal.Input), "kinds"));
 pub const Unit = rx.IndexedFlow.Unit;
 
@@ -215,9 +216,8 @@ pub fn borrow(comptime Value: type, bytes: []const u8) *const Value {
 }
 
 pub const Shorthand = struct {
-    const zx = @import("zx");
     const target = @import("../call/target.zig");
-    const rule = @import("generated_rx_shortcut_lower");
+    const rule = zx.facade.Operation(@import("generated_rx_analysis_facade"), "RxShortcutLower", "rx_shortcut_lower");
     pub const call_index = 0;
 
     pub fn call(node: rx.ast.Node) rx.ast.Node {
@@ -254,10 +254,10 @@ pub const Shorthand = struct {
         };
     }
 
-    const Route = @typeInfo(@TypeOf(rule.executeValue(undefined, undefined))).error_union.payload;
+    const Route = @typeInfo(@TypeOf(rule.executeIn(undefined, undefined))).error_union.payload;
 
     fn describe(allocator: std.mem.Allocator, node: rx.ast.Node, input_type: zx.ir.TypeId, output_type: zx.ir.TypeId) std.mem.Allocator.Error!Route {
-        return rule.executeValue(allocator, &.{
+        return rule.executeIn(allocator, &.{
             .ports = &.{ .input_type = @backingInt(input_type), .output_type = @backingInt(output_type) },
             .function_name = @import("../call.zig").result_name.resolve(node).name,
         }) catch |err| switch (@as(anyerror, err)) {
@@ -278,7 +278,6 @@ pub const Shorthand = struct {
 };
 
 const TraversalRuntime = struct {
-    const zx = @import("zx");
     const Inference = @import("constraints.zig").Traversal.Host;
     const Lowering = @import("../flow_compile/traversal.zig").Host;
     const InferCall = @import("constraints.zig").Call;

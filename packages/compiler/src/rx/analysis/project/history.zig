@@ -68,7 +68,7 @@ pub const Checkpoint = extern struct {
         return result;
     }
     pub fn start(target: *Checkpoint, state: *const @import("mixed/state.zig"), previous: ?*const Retained, shape: *const [32]u8) std.mem.Allocator.Error!bool {
-        const rule = @import("generated_rx_mixed_history_start");
+        const rule = zx.facade.Operation(@import("generated_execution_rx_facade"), "RxMixedHistoryStart", "rx_mixed_history_start");
         const Input = std.meta.Child(rule.Input);
         const Capture = std.meta.Child(@FieldType(Input, "capture"));
         const Earlier = std.meta.Child(std.meta.Child(@FieldType(Input, "earlier")));
@@ -174,14 +174,16 @@ pub const History = struct {
     /// Set when the analysis takes the earlier signatures, which then outlive it.
     signatures_reused: bool = false,
     pub fn exceedsBudget(capacities: []const u64) bool {
-        var empty = std.heap.FixedBufferAllocator.init(&.{});
+        var buffer: [2048]u8 = undefined;
+        var scratch = std.heap.FixedBufferAllocator.init(&buffer);
 
-        return @import("generated_rx_history_budget").executeValue(empty.allocator(), capacities) catch unreachable;
+        return zx.facade.Operation(@import("generated_rx_analysis_facade"), "RxHistoryBudget", "rx_history_budget").executeIn(scratch.allocator(), capacities) catch unreachable;
     }
     pub fn borrowsPrevious(self: *const History) bool {
-        var empty = std.heap.FixedBufferAllocator.init(&.{});
+        var buffer: [2048]u8 = undefined;
+        var scratch = std.heap.FixedBufferAllocator.init(&buffer);
 
-        return @import("generated_rx_history_borrows").executeValue(empty.allocator(), &.{
+        return zx.facade.Operation(@import("generated_rx_analysis_facade"), "RxHistoryBorrows", "rx_history_borrows").executeIn(scratch.allocator(), &.{
             .modules = self.reused,
             .frame = self.bodies_only,
             .signatures = self.signatures_reused,
@@ -207,7 +209,7 @@ pub const History = struct {
 };
 
 fn checkBodyEdits(history: *const History, earlier: *const Retained, current: []const frontend.project.Source, cache: *frontend.project.ParseCache) std.mem.Allocator.Error!bool {
-    const rule = @import("generated_rx_history_body_edits");
+    const rule = zx.facade.Operation(@import("generated_execution_rx_facade"), "RxHistoryBodyEdits", "rx_history_body_edits");
     const Input = std.meta.Child(rule.Input);
     const Pair = std.meta.Child(@FieldType(Input, "sources"));
     const View = std.meta.Child(@FieldType(Pair, "earlier"));
@@ -255,14 +257,14 @@ fn sameSignatures(history: *const History, earlier: *const Retained, sources: []
     const before = &earlier.derived.dependencies;
     const earlier_paths = before.modules.items(.path)[0..before.sources.zx_count];
     const current_paths = after.modules.items(.path)[0..after.sources.zx_count];
-    const rule = @import("generated_rx_history_signatures");
+    const rule = zx.facade.Operation(@import("generated_rx_analysis_facade"), "RxHistorySignatures", "rx_history_signatures");
     const Input = std.meta.Child(rule.Input);
     const Pair = std.meta.Child(@FieldType(Input, "sources"));
     const View = std.meta.Child(@FieldType(Pair, "earlier"));
     const order = zx.memory.borrowReadColumn(usize, "value", std.mem.bytesAsSlice(Word, std.mem.sliceAsBytes(before.order)));
     const old_sources = zx.memory.borrowReadFields(source_fields, earlier.sources);
     const new_sources = zx.memory.borrowReadFields(source_fields, sources);
-    var buffer: [512]u8 = undefined;
+    var buffer: [2048]u8 = undefined;
     var scratch = std.heap.FixedBufferAllocator.init(&buffer);
 
     return rule.executeIn(scratch.allocator(), &.{
@@ -288,7 +290,7 @@ pub const DigestPublication = struct {
     const project = @import("frontend").project;
 
     pub fn collect(allocator: std.mem.Allocator, cache: *const project.ParseCache, graph: *const Graph, sources: []const project.Source, rx_digests: []const Digest, retained: ?*const Retained) std.mem.Allocator.Error!SourceDigests {
-        const rule = @import("generated_rx_history_digest_source");
+        const rule = zx.facade.Operation(@import("generated_rx_analysis_facade"), "RxHistoryDigestSource", "rx_history_digest_source");
         const Input = std.meta.Child(rule.Input);
         const Borrowed = std.meta.Child(@typeInfo(@FieldType(Input, "retained")).optional.child);
         const entries = &cache.entries;
@@ -337,7 +339,7 @@ pub const Resident = struct {
     const memory = zx.memory;
     const Source = frontend.project.Source;
     const Error = std.mem.Allocator.Error;
-    const rule = @import("generated_rx_history_parent");
+    const rule = zx.facade.Operation(@import("generated_rx_analysis_facade"), "RxHistoryParent", "rx_history_parent");
     const Input = std.meta.Child(rule.Input);
     pub const Selection = struct { parent_count: usize = 0, rx_only: bool = false, same_input: bool = false };
 
@@ -351,10 +353,10 @@ pub const Resident = struct {
     /// Returns the latest prefix with this fingerprint.
     pub fn exact(epochs: anytype, fingerprint: *const [32]u8) usize {
         const rows = memory.borrowReadColumn([32]u8, "fingerprint", epochs);
-        var bytes: [512]u8 = undefined;
-        var empty = std.heap.FixedBufferAllocator.init(&bytes);
+        var bytes: [2048]u8 = undefined;
+        var scratch = std.heap.FixedBufferAllocator.init(&bytes);
 
-        const result = rule.executeIn(empty.allocator(), &.{
+        const result = rule.executeIn(scratch.allocator(), &.{
             .fingerprints = &.{ .count = epochs.len, .rows = @ptrCast(&rows), .current = fingerprint },
             .select = null,
             .commit = null,
@@ -392,7 +394,7 @@ pub const Resident = struct {
             .frame = frame,
         };
 
-        var buffer: [512]u8 = undefined;
+        var buffer: [2048]u8 = undefined;
         var scratch = std.heap.FixedBufferAllocator.init(&buffer);
 
         const result = rule.executeIn(scratch.allocator(), &.{

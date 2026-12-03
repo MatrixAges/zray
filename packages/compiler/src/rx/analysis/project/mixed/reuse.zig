@@ -61,7 +61,7 @@ pub fn reuse(self: *Self, state: *State, first: usize, limit: usize) std.mem.All
 /// Records the new module and whether its tables still align with the earlier analysis.
 pub fn analyzed(self: *Self, state: *State, index: usize, position: usize) std.mem.Allocator.Error!void {
     const owner = self.record orelse return;
-    const rule = @import("generated_rx_mixed_history_record");
+    const rule = zx.facade.Operation(@import("generated_execution_rx_facade"), "RxMixedHistoryRecord", "rx_mixed_history_record");
     const Input = std.meta.Child(rule.Input);
     const Capture = std.meta.Child(@FieldType(Input, "capture"));
     const Analysis = std.meta.Child(std.meta.Child(@FieldType(Input, "analysis")));
@@ -131,7 +131,7 @@ const HistoryReplay = struct {
     const Module = @import("rx").ModuleSource;
     const Transfer = zx.memory.column_transfer;
     const Checkpoint = History.Checkpoint;
-    const rule = @import("generated_rx_mixed_history_replay");
+    const rule = zx.facade.Operation(@import("generated_execution_rx_facade"), "RxMixedHistoryReplay", "rx_mixed_history_replay");
     const Window = std.meta.Child(@FieldType(std.meta.Child(rule.Input), "window"));
     pub const ScanHistory = std.meta.Child(@FieldType(Window, "history"));
     const function_count = @typeInfo(zx.ir.FunctionStorage).@"struct".field_names.len;

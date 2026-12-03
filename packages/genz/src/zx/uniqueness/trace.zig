@@ -1,4 +1,5 @@
 const std = @import("std");
+const zx = @import("zx");
 const Memo = @import("memo.zig");
 const Self = @This();
 /// The results every body met in one analysis of a program, visit by visit, with the states it met them in. An
@@ -51,7 +52,7 @@ pub const Replay = struct {
     /// Follows `previous` when it ran for the same program shape with every body calling the same functions, so the
     /// worklist meets the bodies in the same order as long as their results agree.
     pub fn init(allocator: std.mem.Allocator, backing: std.mem.Allocator, previous: ?*const Self, key: Digest, identities: []const Digest, callees: []const []const u32) std.mem.Allocator.Error!Replay {
-        const creating = @import("generated_uniqueness_replay_create");
+        const creating = zx.facade.Operation(@import("generated_genz_analysis_facade"), "UniquenessReplayCreate", "uniqueness_replay_create");
 
         const input: std.meta.Child(creating.Input) = .{
             .previous = if (previous) |trace| &.{
@@ -247,8 +248,7 @@ pub const OrderedRows = struct {
 };
 
 const Publication = struct {
-    const zx = @import("zx");
-    const build = @import("generated_uniqueness_trace_publication");
+    const build = zx.facade.Operation(@import("generated_genz_analysis_facade"), "UniquenessTracePublication", "uniqueness_trace_publication");
     const Input = std.meta.Child(build.Input);
 
     pub fn capture(allocator: std.mem.Allocator, replay: *const Self.Replay, trace: *Self) std.mem.Allocator.Error!void {
@@ -284,7 +284,7 @@ const Publication = struct {
 };
 
 const Recording = struct {
-    const writing = @import("generated_uniqueness_trace_append");
+    const writing = zx.facade.Operation(@import("generated_genz_analysis_facade"), "UniquenessTraceAppend", "uniqueness_trace_append");
     const Input = std.meta.Child(writing.Input);
     const target = @import("row_output.zig").Target;
     const views = OrderedRows;

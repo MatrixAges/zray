@@ -98,7 +98,7 @@ fn compileStage(allocator: std.mem.Allocator, parsed: anytype, options: Options,
 }
 
 const Generated = struct {
-    const generated = @import("generated_expression_analysis");
+    const generated = zx.facade.Operation(@import("generated_frontend_modules_facade"), "ExpressionAnalysis", "expression_analysis");
     const borrow = @import("zx").columns;
     const diagnostic = @import("../frontend/parse.zig").Diagnostics;
     const Input = std.meta.Child(generated.Input);
@@ -136,7 +136,7 @@ const Generated = struct {
             .diagnostic = try diagnostic.publish(arena.allocator(), issue),
         } };
 
-        const rule = @import("generated_analysis_publish_body");
+        const rule = zx.facade.Operation(@import("generated_frontend_modules_facade"), "AnalysisPublishBody", "analysis_publish_body");
         const PublishInput = std.meta.Child(rule.Input);
         const native_modules = borrow.columns(std.meta.Child(@FieldType(PublishInput, "native_modules")), options.native_modules);
 
@@ -148,7 +148,7 @@ const Generated = struct {
             .borrow_native_modules = options.borrow_native_modules,
         };
 
-        const published = borrow.invoke(rule.executeValue, arena.allocator(), &input) catch |err| switch (@as(anyerror, err)) {
+        const published = borrow.invoke(rule.executeIn, arena.allocator(), &input) catch |err| switch (@as(anyerror, err)) {
             error.OutOfMemory, error.Overflow, error.IntegerOverflow => return error.OutOfMemory,
             else => unreachable,
         };

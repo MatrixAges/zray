@@ -1,11 +1,10 @@
 const std = @import("std");
+const zx = @import("zx");
 const ir = @import("zx").ir;
 const node = @import("../node.zig");
 const Lower = @import("lower.zig");
 
 pub const RenewalWorkspace = struct {
-    const zx = @import("zx");
-
     pub const Request = struct {
         type_id: ir.TypeId,
         roots: []const u32,
@@ -40,9 +39,8 @@ pub const RenewalWorkspace = struct {
 };
 
 const Delivery = struct {
-    const zx = @import("zx");
     const publication = @import("construction/publication.zig");
-    const generated = @import("generated_growth_delivery");
+    const generated = zx.facade.Operation(@import("generated_execution_genz_facade"), "GrowthDelivery", "growth_delivery");
     const Input = std.meta.Child(generated.Input);
 
     fn finish(self: *Lower, id: ir.ExprId, value: node.ExpressionId, normalize: bool) Lower.Error!node.ExpressionId {
@@ -79,7 +77,7 @@ const Delivery = struct {
 };
 
 const Flags = @import("uniqueness/root.zig").Flags;
-const GrowthMode = @typeInfo(@typeInfo(@TypeOf(@import("generated_expression_growth").executeValue)).@"fn".return_type.?).error_union.payload;
+const growth_rule = zx.facade.Operation(@import("generated_genz_analysis_facade"), "ExpressionGrowth", "expression_growth");
 
 pub inline fn finish(self: *Lower, id: ir.ExprId, value: node.ExpressionId) Lower.Error!node.ExpressionId {
     const getters = self.placement.ephemeral_getters;
@@ -90,6 +88,9 @@ pub inline fn finish(self: *Lower, id: ir.ExprId, value: node.ExpressionId) Lowe
     return Delivery.finish(self, id, value, mode == .Normalize);
 }
 
-inline fn selectGrowth(flags: Flags, borrowed_store: bool) GrowthMode {
-    return @import("generated_expression_growth").executeValue(.failing, &.{ .flags = @as(u8, @bitCast(flags)), .borrowed_store = borrowed_store }) catch unreachable;
+inline fn selectGrowth(flags: Flags, borrowed_store: bool) growth_rule.Output {
+    var storage: [1024]u8 = undefined;
+    var scratch = std.heap.FixedBufferAllocator.init(&storage);
+
+    return growth_rule.executeValue(scratch.allocator(), .{ .flags = @as(u8, @bitCast(flags)), .borrowed_store = borrowed_store }) catch unreachable;
 }

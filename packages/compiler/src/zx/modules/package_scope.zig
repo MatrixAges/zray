@@ -21,10 +21,10 @@ pub fn owner(scopes: []const Scope, path: []const u8) ?usize {
 fn generatedOwner(scopes: []const Scope, path: []const u8) ?usize {
     if (scopes.len == 0) return null;
 
-    const generated = @import("generated_project_package_owner");
+    const generated = zx.facade.Operation(@import("generated_frontend_modules_facade"), "ProjectPackageOwner", "project_package_owner");
     const Input = std.meta.Child(generated.Input);
     const roots = @import("zx").memory.borrowTextColumn("root", scopes);
-    var buffer: [512]u8 = undefined;
+    var buffer: [1024]u8 = undefined;
     var scratch = std.heap.FixedBufferAllocator.init(&buffer);
 
     const input: Input = .{
@@ -56,7 +56,7 @@ fn separator(byte: u8) bool {
 
 pub const ImportScope = struct {
     const registry = @import("package_scope.zig");
-    const boundary = @import("generated_project_package_boundary");
+    const boundary = zx.facade.Operation(@import("generated_frontend_modules_facade"), "ProjectPackageBoundary", "project_package_boundary");
     pub const Boundary = boundary.Output;
     const Self = @This();
     scopes: []const registry.Scope,
@@ -98,7 +98,7 @@ pub const ImportScope = struct {
             .windows = builtin.os.tag == .windows,
         };
 
-        var buffer: [512]u8 = undefined;
+        var buffer: [1024]u8 = undefined;
         var scratch = std.heap.FixedBufferAllocator.init(&buffer);
         const status = boundary.executeIn(scratch.allocator(), &input) catch unreachable;
 

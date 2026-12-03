@@ -8,7 +8,7 @@ const LoadFrame = project_api.LoadFrame;
 const Publication = PublicationView;
 const surface_view = @import("../../artifact/surface.zig");
 const validation = @import("../../../ir/validate.zig");
-const generated = @import("generated_semantic_restore");
+const generated = zx.facade.OperationWith(@import("generated_frontend_modules_facade"), "SemanticRestore", "semantic_restore", .{ .wrap_out = true });
 const scalar_rows = @import("../../../analysis/semantic/merging/commit.zig").scalar_rows;
 const Input = std.meta.Child(generated.Input);
 const Cached = std.meta.Child(@FieldType(Input, "cached"));

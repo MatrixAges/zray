@@ -1,4 +1,5 @@
 const std = @import("std");
+const zx = @import("zx");
 const ir = @import("zx").ir;
 const node = @import("../../node.zig");
 const Lower = @import("../lower.zig");
@@ -6,7 +7,7 @@ pub const items = Emission.items;
 
 pub const Emission = struct {
     const view = @import("../../node/view.zig");
-    const generated = @import("generated_state_list");
+    const generated = zx.facade.Operation(@import("generated_execution_genz_facade"), "StateList", "state_list");
     const Call = std.meta.Child(generated.Input);
     const Query = std.meta.Child(@FieldType(Call, "request"));
     pub const Ast = std.meta.Child(@FieldType(Query, "ast"));

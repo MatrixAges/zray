@@ -1,11 +1,8 @@
 const std = @import("std");
 const zx = @import("zx");
-const generated = @import("lint_source");
-const Request = std.meta.Child(generated.Input);
-const BorrowedParam = @typeInfo(@TypeOf(generated.executeValue)).@"fn".param_types[1].?;
-const BorrowedRequest = if (@typeInfo(BorrowedParam) == .pointer) std.meta.Child(BorrowedParam) else BorrowedParam;
-const BorrowedOutput = @typeInfo(@typeInfo(@TypeOf(generated.executeValue)).@"fn".return_type.?).error_union.payload;
-const EditRows = @typeInfo(@FieldType(Request, "edits")).optional.child;
+const generated = zx.facade.Operation(@import("lint_facade"), "LintSource", "lint_source");
+const BorrowedRequest = generated.ValueInput;
+const EditRows = @typeInfo(@FieldType(BorrowedRequest, "edits")).optional.child;
 const AbiEdit = std.meta.Child(std.meta.Elem(EditRows));
 
 pub const Edit = struct {
@@ -115,8 +112,8 @@ pub fn formatView(allocator: std.mem.Allocator, source: []const u8, _: anytype, 
     return allocator.dupe(u8, output.formatted);
 }
 
-fn execute(temporary: std.mem.Allocator, request: BorrowedRequest) std.mem.Allocator.Error!BorrowedOutput {
-    return generated.executeValue(temporary, if (@typeInfo(BorrowedParam) == .pointer) &request else request) catch |err| switch (err) {
+fn execute(temporary: std.mem.Allocator, request: BorrowedRequest) std.mem.Allocator.Error!generated.Output {
+    return generated.executeValue(temporary, request) catch |err| switch (err) {
         error.OutOfMemory => return error.OutOfMemory,
         else => unreachable,
     };

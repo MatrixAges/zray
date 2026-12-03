@@ -1,4 +1,5 @@
 const std = @import("std");
+const zx = @import("zx");
 const ir = @import("zx").ir;
 const Self = @This();
 
@@ -18,10 +19,15 @@ pub fn inlineRows(self: Self, id: ir.TypeId) bool {
 }
 
 pub const Queries = struct {
-    pub const Kind = @FieldType(std.meta.Child(@import("generated_state_query").Input), "value");
-    const Property = @FieldType(std.meta.Child(@import("generated_state_query").Input), "property");
+    const entry = zx.facade.Operation(@import("generated_genz_analysis_facade"), "StateQuery", "state_query");
+    const Input = std.meta.Child(entry.Input);
+    pub const Kind = @FieldType(Input, "value");
+    const Property = @FieldType(Input, "property");
 
     pub fn read(value: Kind, property: Property) bool {
-        return @import("generated_state_query").executeValue(.failing, .{ .value = value, .property = property }) catch unreachable;
+        var storage: [1024]u8 = undefined;
+        var scratch = std.heap.FixedBufferAllocator.init(&storage);
+
+        return entry.executeValue(scratch.allocator(), .{ .value = value, .property = property }) catch unreachable;
     }
 };

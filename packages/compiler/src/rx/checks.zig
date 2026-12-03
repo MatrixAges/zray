@@ -1,8 +1,10 @@
 const std = @import("std");
+const zx = @import("zx");
 const dsl = @import("dsl");
 const tree = @import("schema.zig").Tree;
 const rows = @import("schema.zig").AttributeRows;
-const rule = @import("generated_rx_attribute_schema");
+const rule = zx.facade.OperationWith(@import("generated_rx_facade"), "RxAttributeSchema", "rx_attribute_schema", .{ .wrap_out = true });
+
 pub const Policy = enum { Common, Module, Call, Import, Type, Field, StoreField, Route };
 
 pub fn fail(input: anytype, key: []const u8, message: []const u8, reporter: *dsl.Reporter) dsl.Error {
@@ -122,12 +124,12 @@ fn source(node: anytype, store_field: bool, reporter: *dsl.Reporter) dsl.Error!v
 pub fn checkModule(allocator: std.mem.Allocator, node: anytype, reporter: *dsl.Reporter) dsl.Error!void {
     if (node.childCount() < 2) return;
 
-    return checkChildren(@import("generated_rx_module_schema"), allocator, node, reporter);
+    return checkChildren(zx.facade.OperationWith(@import("generated_rx_facade"), "RxModuleSchema", "rx_module_schema", .{ .wrap_out = true }), allocator, node, reporter);
 }
 
 pub fn checkIf(allocator: std.mem.Allocator, node: anytype, reporter: *dsl.Reporter) dsl.Error!void {
     if (comptime tree.supports(@TypeOf(node))) {
-        return checkChildren(@import("generated_rx_if_schema"), allocator, node, reporter);
+        return checkChildren(zx.facade.OperationWith(@import("generated_rx_facade"), "RxIfSchema", "rx_if_schema", .{ .wrap_out = true }), allocator, node, reporter);
     }
 
     var children = node.children();
@@ -156,7 +158,7 @@ pub fn checkSwitch(allocator: std.mem.Allocator, node: anytype, reporter: *dsl.R
     if (node.childCount() < 2) return;
 
     if (comptime tree.supports(@TypeOf(node))) {
-        return checkChildren(@import("generated_rx_switch_schema"), allocator, node, reporter);
+        return checkChildren(zx.facade.OperationWith(@import("generated_rx_facade"), "RxSwitchSchema", "rx_switch_schema", .{ .wrap_out = true }), allocator, node, reporter);
     }
 
     try uniqueChildren(node, "Case", "value", reporter);
@@ -219,7 +221,7 @@ pub fn checkCallSequence(allocator: std.mem.Allocator, parent: anytype, context:
     if (comptime tree.supports(@TypeOf(parent))) {
         if (parent.childCount() == 0) return;
 
-        const found = try tree.run(@import("generated_rx_call_input_tree"), allocator, parent) orelse return;
+        const found = try tree.run(zx.facade.OperationWith(@import("generated_rx_facade"), "RxCallInputTree", "rx_call_input_tree", .{ .wrap_out = true }), allocator, parent) orelse return;
 
         return missingCallInput(tree.location(parent, found), reporter, found.message);
     }

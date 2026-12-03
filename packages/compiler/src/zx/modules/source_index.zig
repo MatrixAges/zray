@@ -55,10 +55,11 @@ pub const Fixed = struct {
         return buckets;
     }
     fn fixedCapacity(count: usize) std.mem.Allocator.Error!usize {
-        const rule = @import("generated_source_index_fixed_capacity");
+        const rule = zx.facade.OperationWith(@import("generated_frontend_modules_facade"), "SourceIndexFixedCapacity", "source_index_fixed_capacity", .{ .wrap_out = true });
         const input: std.meta.Child(rule.Input) = .{ .rows = count, .maximum = std.math.maxInt(usize) };
-        var scratch = std.heap.FixedBufferAllocator.init(&.{});
-        const capacity = zx.columns.invoke(rule.executeValue, scratch.allocator(), &input) catch unreachable;
+        var buffer: [2048]u8 = undefined;
+        var scratch = std.heap.FixedBufferAllocator.init(&buffer);
+        const capacity = zx.columns.invoke(rule.executeIn, scratch.allocator(), &input) catch unreachable;
 
         return @intCast(capacity orelse return error.OutOfMemory);
     }
@@ -71,7 +72,7 @@ pub const Fixed = struct {
         if (self.owns_keys) allocator.free(self.keys);
     }
     pub fn claim(self: *Self, row: usize, key: []const u8) bool {
-        const rule = @import("generated_source_index_truncate");
+        const rule = zx.facade.Operation(@import("generated_frontend_modules_facade"), "SourceIndexTruncate", "source_index_truncate");
 
         const input: std.meta.Child(rule.Input) = .{
             .keys = self.keys,
@@ -81,7 +82,7 @@ pub const Fixed = struct {
             .key = key,
         };
 
-        var buffer: [256]u8 = undefined;
+        var buffer: [2048]u8 = undefined;
         var scratch = std.heap.FixedBufferAllocator.init(&buffer);
         const update = rule.executeIn(scratch.allocator(), &input) catch unreachable;
 
@@ -95,7 +96,7 @@ pub const Fixed = struct {
     }
     /// Registers the borrowed paths in an empty index and identifies the first duplicate.
     pub fn registerPaths(self: *Self, allocator: std.mem.Allocator, paths: *const @import("zx").memory.TextColumn) std.mem.Allocator.Error!?usize {
-        const unique = @import("generated_byte_index_unique");
+        const unique = zx.facade.Operation(@import("generated_frontend_modules_facade"), "ByteIndexUnique", "byte_index_unique");
         var arena = std.heap.ArenaAllocator.init(allocator);
 
         defer arena.deinit();
@@ -164,7 +165,7 @@ pub fn Growing(comptime Value: type) type {
             try self.keys.ensureUnusedCapacity(allocator, 1);
             try self.values.ensureUnusedCapacity(allocator, 1);
 
-            const rule = @import("generated_source_index_prepare");
+            const rule = zx.facade.OperationWith(@import("generated_frontend_modules_facade"), "SourceIndexPrepare", "source_index_prepare", .{ .wrap_out = true });
 
             const input: std.meta.Child(rule.Input) = .{
                 .keys = self.keys.items,
@@ -200,10 +201,11 @@ pub fn Growing(comptime Value: type) type {
             std.debug.assert(self.buckets[slot] == 0);
 
             const entry_index = index: {
-                const rule = @import("generated_source_index_publish");
-                var scratch = std.heap.FixedBufferAllocator.init(&.{});
+                const rule = zx.facade.Operation(@import("generated_frontend_modules_facade"), "SourceIndexPublish", "source_index_publish");
+                var buffer: [2048]u8 = undefined;
+                var scratch = std.heap.FixedBufferAllocator.init(&buffer);
 
-                break :index rule.executeValue(scratch.allocator(), &.{ .length = self.keys.items.len }) catch unreachable;
+                break :index rule.executeIn(scratch.allocator(), &.{ .length = self.keys.items.len }) catch unreachable;
             };
 
             self.keys.appendAssumeCapacity(key);
@@ -218,9 +220,9 @@ pub fn Growing(comptime Value: type) type {
             self.values.shrinkRetainingCapacity(count);
             @memset(self.buckets, 0);
 
-            const rule = @import("generated_source_index_truncate");
+            const rule = zx.facade.Operation(@import("generated_frontend_modules_facade"), "SourceIndexTruncate", "source_index_truncate");
             const view: []const u64 = self.buckets;
-            var buffer: [256]u8 = undefined;
+            var buffer: [1024]u8 = undefined;
 
             for (0..count) |row| {
                 var scratch = std.heap.FixedBufferAllocator.init(&buffer);
@@ -249,7 +251,7 @@ pub fn Growing(comptime Value: type) type {
 const Located = struct { slot: usize, entry: u64 };
 
 fn locate(keys: []const []const u8, buckets: []const u64, path: []const u8) Located {
-    const rule = @import("generated_byte_index_slot");
+    const rule = zx.facade.Operation(@import("generated_frontend_modules_facade"), "ByteIndexSlot", "byte_index_slot");
 
     const input: std.meta.Child(rule.Input) = .{
         .keys = keys,
@@ -259,7 +261,7 @@ fn locate(keys: []const []const u8, buckets: []const u64, path: []const u8) Loca
         .key = path,
     };
 
-    var buffer: [512]u8 = undefined;
+    var buffer: [2048]u8 = undefined;
     var scratch = std.heap.FixedBufferAllocator.init(&buffer);
     const found = rule.executeIn(scratch.allocator(), &input) catch unreachable;
 

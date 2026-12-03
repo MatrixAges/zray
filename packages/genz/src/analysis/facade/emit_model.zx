@@ -1,0 +1,166 @@
+import type { Render as PrinterInput } from "../../printer/model"
+import type {
+    SourceSelection as PrinterSelectionInput,
+    ChunkBatch as PrinterSelectionOutput
+} from "../../printer/selection/model"
+import type { Input as EntryFlagsInput, Flags as EntryFlagsOutput } from "../entry/model"
+import type {
+    Input as PublicEntryBaseInput,
+    Output as PublicEntryBaseOutput
+} from "../entry/public/base"
+import type {
+    Input as PublicEntryPolicyInput,
+    Output as PublicEntryPolicyOutput
+} from "../entry/public/policy"
+import type {
+    Input as FunctionContextPrepareAllocation,
+    Output as FunctionContextPrepareAllocationAllocation
+} from "../functions/allocation"
+import type {
+    Input as FunctionScopeEffectsInput,
+    Output as FunctionScopeEffectsOutput
+} from "../functions/context/effects"
+import type {
+    Input as FunctionContextPrepareInitialize,
+    Output as FunctionContextClearOutput
+} from "../functions/context/initialize"
+import type {
+    Input as AppendReferencesInput,
+    Output as AppendReferencesOutput
+} from "../functions/references/model"
+import type {
+    Target as FunctionContextPrepareNames,
+    Output as FunctionContextPrepareNamesPublish
+} from "../functions/symbol_names/publish"
+import type { Input as GatewayEntrySourceInput } from "../gateway/entry/model"
+import type { Render as GatewayHostInput } from "../gateway/host/model"
+import type { Output as GatewayEntrySourceOutput } from "../gateway/output/model"
+import type { Render as GatewayStorageInput } from "../gateway/storage/model"
+import type { Input as CliHostInput } from "../host/input"
+import type {
+    Input as LibraryBuildInput,
+    Rendered as LibraryBuildOutput
+} from "../host/library/model"
+import type { Input as NodeHostInput } from "../host/node/model"
+import type {
+    RenderInput as NodeNapiInput,
+    Rendered as NodeNapiOutput
+} from "../host/node/napi/module/model"
+import type {
+    Input as NodeBlockCollectInput,
+    Output as NodeBlockCollectOutput
+} from "../node_headers/block/collect/model"
+import type { Output as NodeSpanMergeOutput } from "../node_headers/block/sequence/merge"
+import type { Extend as NodeSpanMergeInput } from "../node_headers/block/sequence/model"
+import type { Check as NodePlainAppendOutput } from "../node_headers/model"
+import type {
+    Output as NodeModuleCommitOutput
+} from "../node_headers/module/commit/model"
+import type { Input as NodeModuleCommitInput } from "../node_headers/module/model"
+import type {
+    Bound as NodePayloadImportInput,
+    Published as NodePayloadImportOutput
+} from "../node_headers/payload/model"
+import type { Input as NodePlainAppendInput } from "../node_headers/plain/model"
+import type {
+    Graph as PartitionGroupsInput,
+    Plan as PartitionGroupsOutput
+} from "../partition/model"
+
+export enum Op {
+    Printer,
+    PrinterSelection,
+    NodePayloadImport,
+    NodePlainAppend,
+    FunctionContextPrepare,
+    FunctionContextClear,
+    FunctionScopeEffects,
+    AppendReferences,
+    GatewayStorage,
+    GatewayHost,
+    LibraryBuild,
+    CliHost,
+    NodeNapi,
+    NodeHost,
+    WasmHost,
+    EntryFlags,
+    PublicEntryBase,
+    PublicEntryPolicy,
+    GatewayEntrySource,
+    NodeBlockCollect,
+    NodeSpanMerge,
+    NodeModuleCommit,
+    PartitionGroups
+}
+
+export type Request = {
+    op: Op,
+    printer?: PrinterInput,
+    printer_selection?: PrinterSelectionInput,
+    node_payload_import?: NodePayloadImportInput,
+    node_plain_append?: NodePlainAppendInput,
+    function_context_prepare?:
+        FunctionContextPrepareAllocation & FunctionContextPrepareNames &
+        FunctionContextPrepareInitialize,
+    function_context_clear?: FunctionContextPrepareInitialize,
+    function_scope_effects?: FunctionScopeEffectsInput,
+    append_references?: AppendReferencesInput,
+    gateway_storage?: GatewayStorageInput,
+    gateway_host?: GatewayHostInput,
+    library_build?: LibraryBuildInput,
+    cli_host?: CliHostInput,
+    node_napi?: NodeNapiInput,
+    node_host?: NodeHostInput,
+    wasm_host?: CliHostInput,
+    entry_flags?: EntryFlagsInput,
+    public_entry_base?: PublicEntryBaseInput,
+    public_entry_policy?: PublicEntryPolicyInput,
+    gateway_entry_source?: GatewayEntrySourceInput,
+    node_block_collect?: NodeBlockCollectInput,
+    node_span_merge?: NodeSpanMergeInput,
+    node_module_commit?: NodeModuleCommitInput,
+    partition_groups?: PartitionGroupsInput,
+}
+
+export type Response = {
+    printer?: u8[][],
+    printer_selection?: {
+        value?: PrinterSelectionOutput
+    },
+    node_payload_import?: NodePayloadImportOutput,
+    node_plain_append?: NodePlainAppendOutput,
+    function_context_prepare?: {
+        allows_allocation: FunctionContextPrepareAllocationAllocation,
+        names: FunctionContextPrepareNamesPublish,
+        used_fill: bool,
+        read_fill: u64
+    },
+    function_context_clear?: FunctionContextClearOutput,
+    function_scope_effects?: FunctionScopeEffectsOutput,
+    append_references?: AppendReferencesOutput,
+    gateway_storage?: {
+        value?: u8[][]
+    },
+    gateway_host?: {
+        value?: u8[][]
+    },
+    library_build?: LibraryBuildOutput,
+    cli_host?: {
+        value?: u8[][]
+    },
+    node_napi?: NodeNapiOutput,
+    node_host?: {
+        value?: u8[][]
+    },
+    wasm_host?: {
+        value?: u8[][]
+    },
+    entry_flags?: EntryFlagsOutput,
+    public_entry_base?: PublicEntryBaseOutput,
+    public_entry_policy?: PublicEntryPolicyOutput,
+    gateway_entry_source?: GatewayEntrySourceOutput,
+    node_block_collect?: NodeBlockCollectOutput,
+    node_span_merge?: NodeSpanMergeOutput,
+    node_module_commit?: NodeModuleCommitOutput,
+    partition_groups?: PartitionGroupsOutput,
+}

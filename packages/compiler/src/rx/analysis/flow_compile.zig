@@ -488,7 +488,7 @@ pub const ParallelTask = struct {
             .environment = frontend.expressions.BindingColumns.view(parent.bindings.slice()),
         };
 
-        const entry = @import("generated_rx_compile_parallel_task");
+        const entry = zx.facade.Operation(@import("generated_execution_rx_facade"), "RxCompileParallelTask", "rx_compile_parallel_task");
         const Input = std.meta.Child(entry.Input);
         const Prepare = std.meta.Child(@typeInfo(@FieldType(Input, "prepare")).optional.child);
         const Tables = std.meta.Child(@FieldType(Prepare, "tables"));
@@ -686,7 +686,7 @@ pub const ParallelTask = struct {
     fn buildArgument(work: *Work) Error!void {
         const parent = work.parent;
         const allocator = parent.metadataAllocator();
-        const rule = @import("generated_rx_capture_argument");
+        const rule = zx.facade.Operation(@import("generated_rx_analysis_facade"), "RxCaptureArgument", "rx_capture_argument");
         const span = work.span();
 
         const result = rule.executeIn(allocator, &.{

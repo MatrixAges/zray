@@ -1,4 +1,5 @@
 const std = @import("std");
+const zx = @import("zx");
 const AstWriterStorage = @import("../construction/publication.zig").Writer;
 const ir = @import("zx").ir;
 const node = @import("../../node.zig");
@@ -52,9 +53,8 @@ pub fn convertPointer(self: *Lower, id: ir.TypeId, expr: node.ExpressionId) Lowe
 }
 
 pub const Emission = struct {
-    const zx = @import("zx");
     const failure = @import("../construction/publication.zig").failure;
-    const emitter = @import("generated_state_conversion_emit");
+    const emitter = zx.facade.Operation(@import("generated_execution_genz_facade"), "StateConversionEmit", "state_conversion_emit");
     const Call = std.meta.Child(emitter.Input);
     const Source = std.meta.Child(@FieldType(Call, "source"));
     pub const Types = std.meta.Child(@FieldType(Source, "types"));
@@ -108,7 +108,7 @@ pub const Emission = struct {
 
 pub const Origin = struct {
     pub fn tuple(self: *Lower, id: ir.TypeId, value: node.ExpressionId) Lower.Error!node.ExpressionId {
-        const entry = @import("generated_tuple_origin");
+        const entry = zx.facade.Operation(@import("generated_execution_genz_facade"), "TupleOrigin", "tuple_origin");
         const Input = std.meta.Child(entry.Input);
         const ast = @import("../construction/publication.zig").borrowExpressionColumns(std.meta.Child(@FieldType(Input, "table")), self);
         const types = ir.TypeTable.borrow(std.meta.Child(@FieldType(Input, "types")), self.program.types);

@@ -32,7 +32,7 @@ fn Spans(comptime Span: type, comptime field: []const u8) type {
             return self.merge(suffix.parts.items, suffix.last, self == suffix);
         }
         fn merge(self: *Self, parts: []const u64, last: u64, aliases: bool) std.mem.Allocator.Error!void {
-            const entry = @import("generated_node_span_merge");
+            const entry = zx.facade.Operation(@import("generated_genz_emit_facade"), "NodeSpanMerge", "node_span_merge");
 
             const input: std.meta.Child(entry.Input) = .{
                 .last = self.last,
@@ -40,7 +40,8 @@ fn Spans(comptime Span: type, comptime field: []const u8) type {
                 .tail = last,
             };
 
-            var fixed = std.heap.FixedBufferAllocator.init(&.{});
+            var storage: [1024]u8 = undefined;
+            var fixed = std.heap.FixedBufferAllocator.init(&storage);
             const result = zx.columns.invoke(entry.executeValue, fixed.allocator(), &input) catch unreachable;
 
             try self.parts.ensureUnusedCapacity(self.scratch, @intCast(result.count));
@@ -88,7 +89,7 @@ pub fn appendSpans(allocator: std.mem.Allocator, storage: *Storage, request: any
 }
 
 fn build(comptime Span: type, allocator: std.mem.Allocator, rows: anytype, starts: []const u32, counts: []const u32, parts: []const u64, last: u64, at_tail: bool, append_count: ?u64) std.mem.Allocator.Error!Span {
-    const entry = @import("generated_node_block_collect");
+    const entry = zx.facade.Operation(@import("generated_genz_emit_facade"), "NodeBlockCollect", "node_block_collect");
     var arena = std.heap.ArenaAllocator.init(allocator);
 
     defer arena.deinit();

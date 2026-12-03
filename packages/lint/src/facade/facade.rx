@@ -1,0 +1,99 @@
+<Module>
+    <Type from="model" as="Facade" />
+
+    <Args in={Facade.Request} out={Facade.Response} />
+
+    <Switch on={$in.op}>
+        <Case value={Facade.Op.LoopPostfix}>
+            <If on={$in.loop_postfix != null}>
+                <Call module="../loop/postfix" in={$in.loop_postfix} />
+
+                <Return
+                    value={{
+                        loop_postfix: {
+                            value: $ctx.postfix
+                        }
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Op.ConditionPolicy}>
+            <If on={$in.condition_policy != null}>
+                <Call module="../condition/policy" in={$in.condition_policy} />
+
+                <Return
+                    value={{
+                        condition_policy: {
+                            value: $ctx.policy
+                        }
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Op.LintLayout}>
+            <If on={$in.lint_layout != null}>
+                <Call module="../layout/entry" in={$in.lint_layout} />
+
+                <Return
+                    value={{
+                        lint_layout: $ctx.entry
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Op.LintRx}>
+            <If on={$in.lint_rx != null}>
+                <Call module="../rx/entry" in={$in.lint_rx} />
+
+                <Return
+                    value={{
+                        lint_rx: $ctx.entry
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Op.Naming}>
+            <If on={$in.naming != null}>
+                <Call module="../naming/check" in={$in.naming} />
+
+                <Return
+                    value={{
+                        naming: {
+                            value: $ctx.check
+                        }
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Op.LintConfig}>
+            <If on={$in.lint_config != null}>
+                <Call module="../configuration/entry" in={$in.lint_config} />
+
+                <Return
+                    value={{
+                        lint_config: $ctx.entry
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Op.LintSource}>
+            <If on={$in.lint_source != null}>
+                <Call module="../source/entry" in={$in.lint_source} />
+
+                <Return
+                    value={{
+                        lint_source: $ctx.entry
+                    }}
+                />
+            </If>
+        </Case>
+    </Switch>
+
+    <Return value={{}} />
+</Module>

@@ -1,15 +1,21 @@
 const std = @import("std");
 const zx = @import("zx");
 const stored = @import("../node/stored.zig");
-const creating = @import("generated_auxiliary_create");
-const State = Payload(creating.executeState);
+const facade = @import("generated_auxiliary_facade");
+const Request = @typeInfo(@TypeOf(facade.executeState)).@"fn".param_types[1].?;
+const Response = Payload(facade.executeState);
+const State = @FieldType(Request, "state");
 const Self = @This();
 
 state: State,
 pub fn init() Self {
     var fixed = std.heap.FixedBufferAllocator.init(&.{});
 
-    return .{ .state = zx.columns.invoke(creating.executeState, fixed.allocator(), &.{}) catch unreachable };
+    const result = facade.executeState(fixed.allocator(), std.mem.zeroInit(Request, .{
+        .op = .AuxiliaryCreate,
+    })) catch unreachable;
+
+    return .{ .state = result.state };
 }
 
 pub fn count(self: *const Self) usize {
@@ -21,21 +27,19 @@ pub fn appendConstants(self: *Self, allocator: std.mem.Allocator, source: anytyp
 
     if (source.offsets.len == 0) return self.state.constant_name.items[first..];
 
-    const entry = @import("generated_auxiliary_constant");
-    _ = try self.apply(allocator, entry, .{ .source = source.*, .borrow_text = borrow_text });
+    _ = try self.apply(allocator, "AuxiliaryConstant", "auxiliary_constant", .{ .source = source.*, .borrow_text = borrow_text });
 
     return self.state.constant_name.items[first..];
 }
 
 pub fn replaceConstant(self: *Self, allocator: std.mem.Allocator, index: usize, source: anytype) std.mem.Allocator.Error![]const u8 {
-    const entry = @import("generated_auxiliary_replace");
-    const result = try self.apply(allocator, entry, .{ .source = source.*, .index = index });
+    const result = try self.apply(allocator, "AuxiliaryReplace", "auxiliary_replace", .{ .source = source.*, .index = index });
 
     return zx.columns.view([]const u8, result.name);
 }
 
 pub fn appendFunction(self: *Self, allocator: std.mem.Allocator, source: anytype, parameter_base: u32) std.mem.Allocator.Error!void {
-    _ = try self.apply(allocator, @import("generated_auxiliary_function"), .{ .value = source.*, .parameter_base = parameter_base });
+    _ = try self.apply(allocator, "AuxiliaryFunction", "auxiliary_function", .{ .value = source.*, .parameter_base = parameter_base });
 }
 
 pub fn functionNames(self: *const Self) []const []const u8 {
@@ -43,7 +47,7 @@ pub fn functionNames(self: *const Self) []const []const u8 {
 }
 
 pub fn store(self: *const Self, allocator: std.mem.Allocator, nodes: *@import("../node/storage.zig")) std.mem.Allocator.Error!stored.Declarations {
-    const View = Child(creating.Output);
+    const View = Child(@FieldType(Child(facade.Output), "state"));
     var columns: View = undefined;
 
     inline for (@typeInfo(View).@"struct".field_names) |name| @field(columns, name) = @field(self.state, name).items;
@@ -58,29 +62,34 @@ pub fn store(self: *const Self, allocator: std.mem.Allocator, nodes: *@import(".
     return .{ .start = start, .len = @intCast(self.count()) };
 }
 
-fn apply(self: *Self, allocator: std.mem.Allocator, comptime entry: type, factors: anytype) std.mem.Allocator.Error!Payload(entry.executeState) {
-    const Parameter = @typeInfo(@TypeOf(entry.executeState)).@"fn".param_types[1].?;
-    const Request = Child(Parameter);
-    var input: Request = undefined;
-    const column = if (@hasField(Request, "source")) "source" else "value";
-    const Field = @FieldType(Request, column);
+fn apply(self: *Self, allocator: std.mem.Allocator, comptime tag: []const u8, comptime field: []const u8, factors: anytype) std.mem.Allocator.Error!@typeInfo(@FieldType(Response, field)).optional.child {
+    const Argument = Child(@typeInfo(@FieldType(Request, field)).optional.child);
+    const column = if (@hasField(Argument, "source")) "source" else "value";
+    const Field = @FieldType(Argument, column);
     const descriptor = borrow(Child(Field), @field(factors, column));
+    var argument: Argument = undefined;
 
-    input.state = zx.columns.view(@FieldType(Request, "state"), self.state);
-
-    @field(input, column) = if (@typeInfo(Field) == .pointer) &descriptor else descriptor;
+    @field(argument, column) = if (@typeInfo(Field) == .pointer) &descriptor else descriptor;
 
     inline for (@typeInfo(@TypeOf(factors)).@"struct".field_names) |name| {
-        if (comptime !std.mem.eql(u8, name, column)) @field(input, name) = @field(factors, name);
+        if (comptime !std.mem.eql(u8, name, column)) @field(argument, name) = @field(factors, name);
     }
 
-    const result = entry.executeState(allocator, if (@typeInfo(Parameter) == .pointer) &input else input) catch |err| return failure(err);
+    var request = std.mem.zeroInit(Request, .{
+        .op = @field(@FieldType(Request, "op"), tag),
+        .state = self.state,
+    });
 
-    if (!result.valid) return error.OutOfMemory;
+    @field(request, field) = &argument;
 
-    self.state = zx.columns.view(State, result.state);
+    const result = facade.executeState(allocator, request) catch |err| return failure(err);
+    const output = @field(result, field).?;
 
-    return result;
+    if (!output.valid) return error.OutOfMemory;
+
+    self.state = result.state;
+
+    return output;
 }
 
 fn Payload(comptime function: anytype) type {

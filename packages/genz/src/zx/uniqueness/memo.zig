@@ -34,7 +34,7 @@ pub const Planned = struct {
 pub const Flowed = FlowStorage.Row;
 
 const FlowStorage = struct {
-    const Input = std.meta.Child(@import("generated_uniqueness_flow_solve").Input);
+    const Input = std.meta.Child(zx.facade.Operation(@import("generated_execution_genz_facade"), "UniquenessFlowSolve", "uniqueness_flow_solve").Input);
     const View = std.meta.Child(std.meta.Child(@FieldType(Input, "memo")));
     const Row = std.meta.Child(std.meta.Elem(@FieldType(View, "rows")));
 };
@@ -89,7 +89,7 @@ pub fn stale(self: *const Self) bool {
     if (self.changed) return true;
 
     const maps = .{ &self.settled, &self.demanded, &self.planned, &self.flowed };
-    const usage = @import("generated_uniqueness_memo_unused");
+    const usage = zx.facade.Operation(@import("generated_genz_analysis_facade"), "UniquenessMemoUnused", "uniqueness_memo_unused");
     const TableUsage = std.meta.Child(std.meta.Elem(usage.Input));
     var columns: [maps.len]zx.memory.ReadColumn = undefined;
     var tables: [maps.len]TableUsage = undefined;
@@ -101,7 +101,7 @@ pub fn stale(self: *const Self) bool {
         parameter.* = table;
     }
 
-    var buffer: [512]u8 = undefined;
+    var buffer: [2048]u8 = undefined;
     var scratch = std.heap.FixedBufferAllocator.init(&buffer);
 
     return usage.executeIn(scratch.allocator(), &input) catch unreachable;
@@ -157,8 +157,8 @@ pub fn load(self: *Self, bytes: []const u8) std.mem.Allocator.Error!void {
 }
 
 const Disk = struct {
-    const read = @import("generated_uniqueness_memo_disk_inspect");
-    const write = @import("generated_uniqueness_memo_write");
+    const read = zx.facade.OperationWith(@import("generated_genz_analysis_facade"), "UniquenessMemoDiskInspect", "uniqueness_memo_disk_inspect", .{ .wrap_out = true });
+    const write = zx.facade.Operation(@import("generated_genz_analysis_facade"), "UniquenessMemoWrite", "uniqueness_memo_write");
     const Write = std.meta.Child(write.Input);
     const Index = std.meta.Child(@FieldType(std.meta.Child(read.Input), "settled"));
     const tables = .{ "settled", "demanded", "planned", "flowed" };

@@ -30,7 +30,7 @@ pub fn orderedRows(allocator: std.mem.Allocator, graph: *const Graph, kind: enum
     if (first >= end or graph.order.len == 0) return &.{};
 
     if (comptime @bitSizeOf(usize) == 64 and @alignOf(usize) >= @alignOf(u64)) {
-        const rule = @import("generated_source_graph_ordered_rows");
+        const rule = zx.facade.Operation(@import("generated_rx_analysis_facade"), "SourceGraphOrderedRows", "source_graph_ordered_rows");
         var arena = std.heap.ArenaAllocator.init(allocator);
 
         defer arena.deinit();
@@ -44,7 +44,7 @@ pub fn orderedRows(allocator: std.mem.Allocator, graph: *const Graph, kind: enum
             .end = end,
         };
 
-        const rows = zx.columns.invoke(rule.executeValue, scratch.allocator(), &input) catch |err| switch (@as(anyerror, err)) {
+        const rows = zx.columns.invoke(rule.executeIn, scratch.allocator(), &input) catch |err| switch (@as(anyerror, err)) {
             error.OutOfMemory => return error.OutOfMemory,
             else => unreachable,
         };
@@ -169,7 +169,7 @@ const Construction = struct {
             allocator.free(self.adjacency.starts);
         }
         fn generate(self: *Build, explicit: anytype) Error!model.Value {
-            const rule = @import("generated_rx_construct_source_graph");
+            const rule = zx.facade.Operation(@import("generated_execution_rx_facade"), "RxConstructSourceGraph", "rx_construct_source_graph");
             const memory = zx.memory;
             const opts = self.opts;
             const Element = std.meta.Elem(@TypeOf(explicit));

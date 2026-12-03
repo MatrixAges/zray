@@ -81,7 +81,7 @@ const Traversal = struct {
     const std = @import("std");
     const Statements = Self;
     const host_api = TraversalHost;
-    const rule = @import("generated_rx_execute_statements");
+    const rule = zx.facade.Operation(@import("generated_execution_rx_facade"), "RxExecuteStatements", "rx_execute_statements");
     pub const Input = std.meta.Child(rule.Input);
     const Output = rule.Output;
 

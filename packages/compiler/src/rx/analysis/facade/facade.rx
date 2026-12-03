@@ -1,0 +1,598 @@
+<Module>
+    <Type from="model" as="Facade" />
+
+    <Args in={Facade.Request} out={Facade.Response} />
+
+    <Switch on={$in.op}>
+        <Case value={Facade.Operation.SourceGraphOrderedRows}>
+            <If on={$in.source_graph_ordered_rows != null}>
+                <Call
+                    fn="../project/source_graph/ordered_rows"
+                    in={$in.source_graph_ordered_rows}
+                />
+
+                <Return
+                    value={{
+                        source_graph_ordered_rows: $ctx.ordered_rows
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Operation.RxNamedRequests}>
+            <If on={$in.rx_named_requests != null}>
+                <Call
+                    fn="../call/named/requests"
+                    in={$in.rx_named_requests}
+                />
+
+                <Return
+                    value={{
+                        rx_named_requests: $ctx.requests
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Operation.RxNamedPosition}>
+            <If on={$in.rx_named_position != null}>
+                <Call
+                    fn="../../../zx/modules/binding/public_position"
+                    in={$in.rx_named_position}
+                />
+
+                <Return
+                    value={{
+                        rx_named_position: {
+                            value: $ctx.public_position
+                        }
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Operation.RxNamedRecord}>
+            <If on={$in.rx_named_record != null}>
+                <Call
+                    module="../call/named/record.rx"
+                    in={$in.rx_named_record}
+                />
+
+                <Return
+                    value={{
+                        rx_named_record: {
+                            value: $ctx.record
+                        }
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Operation.RxResultName}>
+            <If on={$in.rx_result_name != null}>
+                <Call
+                    fn="../result_name/select"
+                    in={$in.rx_result_name}
+                />
+
+                <Return
+                    value={{
+                        rx_result_name: $ctx.select
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Operation.RxCompiledAdmission}>
+            <If on={$in.rx_compiled_admission != null}>
+                <Call
+                    fn="../call/compiled_admission"
+                    in={$in.rx_compiled_admission}
+                />
+
+                <Return
+                    value={{
+                        rx_compiled_admission: $ctx.compiled_admission
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Operation.RxPublishSignatureIndex}>
+            <If on={$in.rx_publish_signature_index != null}>
+                <Call
+                    fn="../project/references/index/publish"
+                    in={$in.rx_publish_signature_index}
+                />
+
+                <Return
+                    value={{
+                        rx_publish_signature_index: $ctx.publish
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Operation.RxStoreInitializerSelection}>
+            <If on={$in.rx_store_initializer_selection != null}>
+                <Call
+                    fn="../store/selection/collect"
+                    in={$in.rx_store_initializer_selection}
+                />
+
+                <Return
+                    value={{
+                        rx_store_initializer_selection: $ctx.collect
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Operation.RxStoreTypeDiagnostic}>
+            <If on={$in.rx_store_type_diagnostic != null}>
+                <Call
+                    fn="../store/type/diagnostic"
+                    in={$in.rx_store_type_diagnostic}
+                />
+
+                <Return
+                    value={{
+                        rx_store_type_diagnostic: $ctx.diagnostic
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Operation.RxStoreScopeBindings}>
+            <If on={$in.rx_store_scope_bindings != null}>
+                <Call
+                    fn="../store/bindings/scope"
+                    in={$in.rx_store_scope_bindings}
+                />
+
+                <Return
+                    value={{
+                        rx_store_scope_bindings: $ctx.scope
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Operation.RxGatewayRoutes}>
+            <If on={$in.rx_gateway_routes != null}>
+                <Call
+                    module="../gateway/routes/analyze.rx"
+                    in={$in.rx_gateway_routes}
+                />
+
+                <Return
+                    value={{
+                        rx_gateway_routes: $ctx.analyze
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Operation.RxArgsSource}>
+            <If on={$in.rx_args_source != null}>
+                <Call
+                    module="../project/contracts/assemble.rx"
+                    in={$in.rx_args_source}
+                />
+
+                <Return
+                    value={{
+                        rx_args_source: $ctx.assemble
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Operation.RxArgsLocation}>
+            <If on={$in.rx_args_location != null}>
+                <Call
+                    fn="../project/contracts/location"
+                    in={$in.rx_args_location}
+                />
+
+                <Return
+                    value={{
+                        rx_args_location: $ctx.location
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Operation.RxArgsValidate}>
+            <If on={$in.rx_args_validate != null}>
+                <Call
+                    module="../project/contracts/validate.rx"
+                    in={$in.rx_args_validate}
+                />
+
+                <Return
+                    value={{
+                        rx_args_validate: $ctx.validate
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Operation.RxHistoryDigestSource}>
+            <If on={$in.rx_history_digest_source != null}>
+                <Call
+                    fn="../project/history/digest/source"
+                    in={$in.rx_history_digest_source}
+                />
+
+                <Return
+                    value={{
+                        rx_history_digest_source: $ctx.source
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Operation.RxHistorySignatures}>
+            <If on={$in.rx_history_signatures != null}>
+                <Call
+                    module="../project/history/signatures.rx"
+                    in={$in.rx_history_signatures}
+                />
+
+                <Return
+                    value={{
+                        rx_history_signatures: $ctx.signatures
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Operation.RxHistoryBudget}>
+            <If on={$in.rx_history_budget != null}>
+                <Call
+                    fn="../project/history/budget"
+                    in={$in.rx_history_budget}
+                />
+
+                <Return
+                    value={{
+                        rx_history_budget: $ctx.budget
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Operation.RxHistoryBorrows}>
+            <If on={$in.rx_history_borrows != null}>
+                <Call
+                    fn="../project/history/borrows"
+                    in={$in.rx_history_borrows}
+                />
+
+                <Return
+                    value={{
+                        rx_history_borrows: $ctx.borrows
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Operation.RxHistoryParent}>
+            <If on={$in.rx_history_parent != null}>
+                <Call
+                    module="../project/history/resident/choose.rx"
+                    in={$in.rx_history_parent}
+                />
+
+                <Return
+                    value={{
+                        rx_history_parent: $ctx.choose
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Operation.RxMixedBodyAccept}>
+            <If on={$in.rx_mixed_body_accept != null}>
+                <Call
+                    fn="../project/mixed/body/accept"
+                    in={$in.rx_mixed_body_accept}
+                />
+
+                <Return
+                    value={{
+                        rx_mixed_body_accept: $ctx.accept
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Operation.RxSourceModule}>
+            <If on={$in.rx_source_module != null}>
+                <Call
+                    fn="../source_map/module_at"
+                    in={$in.rx_source_module}
+                />
+
+                <Return
+                    value={{
+                        rx_source_module: $ctx.module_at
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Operation.RxShortcutLower}>
+            <If on={$in.rx_shortcut_lower != null}>
+                <Call
+                    module="../project/shorthand/lower.rx"
+                    in={$in.rx_shortcut_lower}
+                />
+
+                <Return
+                    value={{
+                        rx_shortcut_lower: $ctx.lower
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Operation.RxResultBinding}>
+            <If on={$in.rx_result_binding != null}>
+                <Call
+                    fn="../result_name/bind"
+                    in={$in.rx_result_binding}
+                />
+
+                <Return
+                    value={{
+                        rx_result_binding: $ctx.bind
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Operation.RxExpressionScope}>
+            <If on={$in.rx_expression_scope != null}>
+                <Call
+                    module="../expression_scope/select.rx"
+                    in={$in.rx_expression_scope}
+                />
+
+                <Return
+                    value={{
+                        rx_expression_scope: $ctx.select
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Operation.RxRelocateExpressionSpans}>
+            <If on={$in.rx_relocate_expression_spans != null}>
+                <Call
+                    fn="../expression/relocate"
+                    in={$in.rx_relocate_expression_spans}
+                />
+
+                <Return
+                    value={{
+                        rx_relocate_expression_spans: $ctx.relocate
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Operation.RxCaptureArgument}>
+            <If on={$in.rx_capture_argument != null}>
+                <Call
+                    module="../program/capture/argument.rx"
+                    in={$in.rx_capture_argument}
+                />
+
+                <Return
+                    value={{
+                        rx_capture_argument: $ctx.argument
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Operation.RxControlLayout}>
+            <If on={$in.rx_control_layout != null}>
+                <Call
+                    module="../program/control/plan.rx"
+                    in={$in.rx_control_layout}
+                />
+
+                <Return
+                    value={{
+                        rx_control_layout: $ctx.plan
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Operation.RxProgramCheckFunction}>
+            <If on={$in.rx_program_check_function != null}>
+                <Call
+                    module="../program/functions/check.rx"
+                    in={$in.rx_program_check_function}
+                />
+
+                <Return
+                    value={{
+                        rx_program_check_function: $ctx.check
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Operation.RxKnownLookup}>
+            <If on={$in.rx_known_lookup != null}>
+                <Call
+                    fn="../inference/known/find"
+                    in={$in.rx_known_lookup}
+                />
+
+                <Return
+                    value={{
+                        rx_known_lookup: $ctx.find
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Operation.RxEnumMember}>
+            <If on={$in.rx_enum_member != null}>
+                <Call
+                    fn="../inference/expression/enum_member"
+                    in={$in.rx_enum_member}
+                />
+
+                <Return
+                    value={{
+                        rx_enum_member: $ctx.enum_member
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Operation.RxInferenceOperands}>
+            <If on={$in.rx_inference_operands != null}>
+                <Call
+                    fn="../inference/expression/operands"
+                    in={$in.rx_inference_operands}
+                />
+
+                <Return
+                    value={{
+                        rx_inference_operands: $ctx.operands
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Operation.RxScopeRooted}>
+            <If on={$in.rx_scope_rooted != null}>
+                <Call
+                    fn="../inference/scope/rooted"
+                    in={$in.rx_scope_rooted}
+                />
+
+                <Return
+                    value={{
+                        rx_scope_rooted: $ctx.rooted
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Operation.RxValuePolicy}>
+            <If on={$in.rx_value_policy != null}>
+                <Call
+                    fn="../value_rules/walk"
+                    in={$in.rx_value_policy}
+                />
+
+                <Return
+                    value={{
+                        rx_value_policy: $ctx.walk
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Operation.RxInferenceContainers}>
+            <If on={$in.rx_inference_containers != null}>
+                <Call
+                    fn="../inference/nodes/write_containers"
+                    in={$in.rx_inference_containers}
+                />
+
+                <Return
+                    value={{
+                        rx_inference_containers: $ctx.write_containers
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Operation.RxForestRoot}>
+            <If on={$in.rx_forest_root != null}>
+                <Call
+                    fn="../inference/forest/borrowed_root"
+                    in={$in.rx_forest_root}
+                />
+
+                <Return
+                    value={{
+                        rx_forest_root: $ctx.borrowed_root
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Operation.RxScalarOperator}>
+            <If on={$in.rx_scalar_operator != null}>
+                <Call
+                    fn="../inference/scalar/operator"
+                    in={$in.rx_scalar_operator}
+                />
+
+                <Return
+                    value={{
+                        rx_scalar_operator: $ctx.operator
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Operation.RxScalarRestriction}>
+            <If on={$in.rx_scalar_restriction != null}>
+                <Call
+                    module="../inference/scalar/apply.rx"
+                    in={$in.rx_scalar_restriction}
+                />
+
+                <Return
+                    value={{
+                        rx_scalar_restriction: $ctx.apply
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Operation.RxObjectView}>
+            <If on={$in.rx_object_view != null}>
+                <Call
+                    fn="../inference/fields/view"
+                    in={$in.rx_object_view}
+                />
+
+                <Return
+                    value={{
+                        rx_object_view: $ctx.view
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Operation.ObjectConstructionHints}>
+            <If on={$in.object_construction_hints != null}>
+                <Call
+                    fn="../inference/construction/hints"
+                    in={$in.object_construction_hints}
+                />
+
+                <Return
+                    value={{
+                        object_construction_hints: $ctx.hints
+                    }}
+                />
+            </If>
+        </Case>
+    </Switch>
+
+    <Return value={{}} />
+</Module>

@@ -1,8 +1,9 @@
 const std = @import("std");
 const zx = @import("zx");
 const ir = zx.ir;
-const adding = @import("generated_members_add");
-const State = @typeInfo(@typeInfo(@TypeOf(adding.executeState)).@"fn".return_type.?).error_union.payload;
+const facade = @import("generated_members_facade");
+const Request = @typeInfo(@TypeOf(facade.executeState)).@"fn".param_types[1].?;
+const State = @FieldType(Request, "state");
 const Self = @This();
 
 state: State = .{
@@ -29,9 +30,14 @@ pub fn restore(self: *Self, before: Checkpoint) void {
     if (before == state.count) return;
 
     var fixed = std.heap.FixedBufferAllocator.init(&.{});
-    const next = execute(@import("generated_members_trim").executeState, target.allocator orelse fixed.allocator(), state.*, .{ .first = before }) catch unreachable;
 
-    state.* = zx.columns.view(State, next);
+    const result = facade.executeState(target.allocator orelse fixed.allocator(), std.mem.zeroInit(Request, .{
+        .op = .MembersTrim,
+        .state = state.*,
+        .members_trim = @as(@typeInfo(@FieldType(Request, "members_trim")).optional.child, &.{ .first = before }),
+    })) catch unreachable;
+
+    state.* = result.state;
 }
 
 pub fn inherit(self: *Self) Self {
@@ -41,7 +47,14 @@ pub fn inherit(self: *Self) Self {
 pub fn put(self: *Self, allocator: std.mem.Allocator, key: ir.SymbolId, _: void) std.mem.Allocator.Error!void {
     const target = self.owner();
     target.allocator = allocator;
-    target.state = try change(adding.executeState, allocator, target.state, .{ .key = @backingInt(key) });
+
+    const result = facade.executeState(allocator, std.mem.zeroInit(Request, .{
+        .op = .MembersAdd,
+        .state = target.state,
+        .members_add = @as(@typeInfo(@FieldType(Request, "members_add")).optional.child, &.{ .key = @backingInt(key) }),
+    })) catch |err| return @import("construction/publication.zig").failure(err);
+
+    target.state = result.state;
 }
 
 pub fn remove(self: *Self, key: ir.SymbolId) bool {
@@ -51,28 +64,43 @@ pub fn remove(self: *Self, key: ir.SymbolId) bool {
     if (state.count == 0) return false;
 
     var fixed = std.heap.FixedBufferAllocator.init(&.{});
-    const result = execute(@import("generated_members_remove").executeState, target.allocator orelse fixed.allocator(), state.*, .{ .key = @backingInt(key) }) catch unreachable;
 
-    state.* = zx.columns.view(State, result.index);
+    const result = facade.executeState(target.allocator orelse fixed.allocator(), std.mem.zeroInit(Request, .{
+        .op = .MembersRemove,
+        .state = state.*,
+        .members_remove = @as(@typeInfo(@FieldType(Request, "members_remove")).optional.child, &.{ .key = @backingInt(key) }),
+    })) catch unreachable;
 
-    return result.changed;
+    state.* = result.state;
+
+    return result.members_remove.?.changed;
 }
 
 /// Reserve the complete batch before writing live keys and buckets.
 pub fn addMany(self: *Self, allocator: std.mem.Allocator, keys: []const ir.SymbolId) std.mem.Allocator.Error!void {
     const target = self.owner();
     target.allocator = allocator;
-    target.state = try change(@import("generated_members_add_many").executeState, allocator, target.state, .{ .keys = @import("../node/view.zig").slice([]const u32, keys) });
+
+    const result = facade.executeState(allocator, std.mem.zeroInit(Request, .{
+        .op = .MembersAddMany,
+        .state = target.state,
+        .members_add_many = @as(@typeInfo(@FieldType(Request, "members_add_many")).optional.child, &.{ .keys = @import("../node/view.zig").slice([]const u32, keys) }),
+    })) catch |err| return @import("construction/publication.zig").failure(err);
+
+    target.state = result.state;
 }
 
 pub fn contains(self: *const Self, key: ir.SymbolId) bool {
-    const entry = @import("generated_members_get");
-    const Input = std.meta.Child(entry.Input);
-    const index = self.view(std.meta.Child(@FieldType(Input, "index")));
-    const input: Input = .{ .index = &index, .key = @backingInt(key) };
+    const state = if (self.borrowed) |parent| &parent.state else &self.state;
     var fixed = std.heap.FixedBufferAllocator.init(&.{});
 
-    return zx.columns.invoke(entry.executeValue, fixed.allocator(), &input) catch unreachable;
+    const result = facade.executeState(fixed.allocator(), std.mem.zeroInit(Request, .{
+        .op = .MembersGet,
+        .state = state.*,
+        .members_get = @as(@typeInfo(@FieldType(Request, "members_get")).optional.child, &.{ .key = @backingInt(key) }),
+    })) catch unreachable;
+
+    return result.members_get.?;
 }
 
 pub fn view(self: *const Self, comptime Target: type) Target {
@@ -87,31 +115,4 @@ fn owner(self: *Self) *Self {
 
 pub fn current(self: *Self) *State {
     return &self.owner().state;
-}
-
-fn change(comptime entry: anytype, allocator: std.mem.Allocator, state: State, fields: anytype) std.mem.Allocator.Error!State {
-    const next = execute(entry, allocator, state, fields) catch |err| return @import("construction/publication.zig").failure(err);
-
-    return zx.columns.view(State, next);
-}
-
-fn execute(comptime entry: anytype, allocator: std.mem.Allocator, state: State, fields: anytype) @typeInfo(@TypeOf(entry)).@"fn".return_type.? {
-    const Parameter = @typeInfo(@TypeOf(entry)).@"fn".param_types[1].?;
-    const indirect = @typeInfo(Parameter) == .pointer;
-    const Input = if (indirect) std.meta.Child(Parameter) else Parameter;
-    var input: Input = undefined;
-
-    input.index = zx.columns.view(@FieldType(Input, "index"), state);
-
-    if (@hasField(Input, "zx_origin")) input.zx_origin = null;
-
-    inline for (@typeInfo(@TypeOf(fields)).@"struct".field_names) |name| {
-        @field(input, name) = if (comptime std.mem.eql(u8, name, "keys"))
-            .{ .items = fields.keys, .storage = .plain }
-
-        else
-            @field(fields, name);
-    }
-
-    return entry(allocator, if (indirect) &input else input);
 }

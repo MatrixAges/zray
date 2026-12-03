@@ -3,8 +3,10 @@ const zx = @import("zx");
 const ir = zx.ir;
 const Lower = @import("../lower.zig");
 const context = @import("context.zig");
-const entry = @import("generated_function_context_scope");
-const Rule = @typeInfo(@typeInfo(@TypeOf(entry.executeValue)).@"fn".return_type.?).error_union.payload;
+const entry = zx.facade.Operation(@import("generated_genz_analysis_facade"), "FunctionContextScope", "function_context_scope");
+const facade = @import("generated_genz_analysis_facade");
+const compile_time = @import("../comptime_operation.zig");
+const Rule = compile_time.Output(facade, "function_context_scope");
 
 pub inline fn inherit(parent: *Lower, comptime form: entry.Input) Lower {
     @setEvalBranchQuota(10_000);
@@ -71,7 +73,7 @@ pub fn installFunction(program: *ir.Program, index: usize, comptime form: enum {
 
 pub inline fn publish(parent: *Lower, child: *const Lower, comptime form: entry.Input) void {
     const flags = comptime rule(form).publish;
-    const entry_effects = @import("generated_function_scope_effects");
+    const entry_effects = zx.facade.Operation(@import("generated_genz_emit_facade"), "FunctionScopeEffects", "function_scope_effects");
     const Input = std.meta.Child(entry_effects.Input);
     const Effects = std.meta.Child(@FieldType(Input, "parent"));
     var before: Effects = undefined;
@@ -84,7 +86,8 @@ pub inline fn publish(parent: *Lower, child: *const Lower, comptime form: entry.
         @field(enabled, field) = @field(flags, field);
     }
 
-    var fixed = std.heap.FixedBufferAllocator.init(&.{});
+    var storage: [1024]u8 = undefined;
+    var fixed = std.heap.FixedBufferAllocator.init(&storage);
     const request: Input = .{ .parent = &before, .child = &after, .publish = &enabled };
     const result = zx.columns.invoke(entry_effects.executeValue, fixed.allocator(), &request) catch unreachable;
 
@@ -103,7 +106,5 @@ pub inline fn publish(parent: *Lower, child: *const Lower, comptime form: entry.
 }
 
 fn rule(comptime form: entry.Input) Rule {
-    var fixed = std.heap.FixedBufferAllocator.init(&.{});
-
-    return entry.executeValue(fixed.allocator(), form) catch unreachable;
+    return compile_time.executeValue(facade, "FunctionContextScope", "function_context_scope", form);
 }

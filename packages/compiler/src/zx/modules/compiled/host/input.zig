@@ -1,11 +1,12 @@
 const std = @import("std");
+const zx = @import("zx");
 const ir = @import("zx").ir;
 const memory = @import("zx").memory;
 const model = @import("../../compiled.zig");
 const load = @import("../../compiled.zig").Loading;
 const Origins = @import("../../nominal_origins.zig");
 const borrow = @import("zx").columns;
-const generated = @import("generated_compiled_library");
+const generated = zx.facade.Operation(@import("generated_frontend_modules_facade"), "CompiledLibrary", "compiled_library");
 const Request = std.meta.Child(generated.Input);
 const Input = std.meta.Child(@FieldType(Request, "plan"));
 const Graph = std.meta.Child(@FieldType(Input, "graph"));
@@ -120,7 +121,6 @@ pub const GraphView = struct {
 };
 
 pub const Validation = struct {
-    const zx = @import("zx");
     const View = @import("input.zig").GraphView.View;
     pub const Error = std.mem.Allocator.Error || error{InvalidLibrary};
     pub const LinkError = Error || error{ InvalidIr, ConflictingStore };
@@ -134,7 +134,7 @@ pub const Validation = struct {
         defer scratch.deinit();
 
         const temporary = scratch.allocator();
-        const rule = @import("generated_compiled_validation");
+        const rule = zx.facade.Operation(@import("generated_frontend_modules_facade"), "CompiledValidation", "compiled_validation");
         const ValidationInput = std.meta.Child(rule.Input);
         var graph: View(std.meta.Child(@FieldType(ValidationInput, "graph"))) = undefined;
 
@@ -157,7 +157,7 @@ pub const Validation = struct {
         defer scratch.deinit();
 
         const temporary = scratch.allocator();
-        const rule = @import("generated_compiled_linked_validation");
+        const rule = zx.facade.Operation(@import("generated_frontend_modules_facade"), "CompiledLinkedValidation", "compiled_linked_validation");
         const ValidationInput = std.meta.Child(rule.Input);
         var graph: View(std.meta.Child(@FieldType(ValidationInput, "graph"))) = undefined;
 
@@ -188,7 +188,7 @@ pub const Validation = struct {
         };
     }
     pub fn validateHeader(program: *const ir.Program, public_count: usize) error{InvalidLibrary}!void {
-        const rule = @import("generated_compiled_header");
+        const rule = zx.facade.Operation(@import("generated_frontend_modules_facade"), "CompiledHeader", "compiled_header");
 
         const input: std.meta.Child(rule.Input) = .{
             .type_only = program.type_only,
@@ -198,7 +198,8 @@ pub const Validation = struct {
             .public_count = public_count,
         };
 
-        var scratch = std.heap.FixedBufferAllocator.init(&.{});
+        var buffer: [2048]u8 = undefined;
+        var scratch = std.heap.FixedBufferAllocator.init(&buffer);
 
         if (!(rule.executeIn(scratch.allocator(), &input) catch unreachable)) return error.InvalidLibrary;
     }

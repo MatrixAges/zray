@@ -1,4 +1,5 @@
 const std = @import("std");
+const zx = @import("zx");
 const publication = @import("construction/publication.zig");
 const AstWriterStorage = publication.Writer;
 const ir = @import("zx").ir;
@@ -28,7 +29,7 @@ fn objectMode(self: *Lower, id: ir.ExprId, value: Object, layout: bool) Lower.Er
 }
 
 fn lowerGeneratedObject(self: *Lower, temporary: std.mem.Allocator, id: ir.ExprId, source: Object, layout_only: bool) Lower.Error!node.ExpressionId {
-    const entry = @import("generated_object_update_expression");
+    const entry = zx.facade.Operation(@import("generated_execution_genz_facade"), "ObjectUpdateExpression", "object_update_expression");
     const Input = std.meta.Child(entry.Input);
     const ast_writer = AstWriterStorage.init(self);
     const writer = ast_writer.bind();

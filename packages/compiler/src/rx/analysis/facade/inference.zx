@@ -1,0 +1,102 @@
+import type {
+    Input as RxRelocateExpressionSpansInput,
+    Output as RxRelocateExpressionSpansOutput
+} from "../expression/relocate"
+import type {
+    Input as RxExpressionScopeInput,
+    Selection
+} from "../expression_scope/model"
+import type {
+    Input as ObjectConstructionHintsInput,
+    Output as ObjectConstructionHintsOutput
+} from "../inference/construction/hints"
+import type {
+    Input as RxEnumMemberInput,
+    Output as RxEnumMemberOutput
+} from "../inference/expression/enum_member"
+import type {
+    Input as RxInferenceOperandsInput,
+    Output as RxInferenceOperandsOutput
+} from "../inference/expression/operands"
+import type {
+    Input as RxObjectViewInput,
+    Output as RxObjectViewOutput
+} from "../inference/fields/view"
+import type {
+    Input as RxForestRootInput,
+    Output as RxForestRootOutput
+} from "../inference/forest/borrowed_root"
+import type {
+    Input as RxKnownLookupInput,
+    Output as RxKnownLookupOutput
+} from "../inference/known/find"
+import type {
+    Input as RxInferenceContainersInput,
+    Output as RxInferenceContainersOutput
+} from "../inference/nodes/write_containers"
+import type {
+    Input as RxScalarOperatorInput,
+    Output as RxScalarOperatorOutput
+} from "../inference/scalar/operator"
+import type {
+    Request as RxScalarRestrictionInput,
+    Outcome
+} from "../inference/scalar/publication/model"
+import type {
+    Input as RxScopeRootedInput,
+    Output as RxScopeRootedOutput
+} from "../inference/scope/rooted"
+import type { Argument, ArgumentOutput } from "../program/capture/model"
+import type {
+    Input as RxControlLayoutInput,
+    Output as RxControlLayoutOutput
+} from "../program/control/model"
+import type { Shared, Reuse } from "../program/functions/model"
+import type {
+    Input as RxResultBindingInput,
+    Output as RxResultBindingOutput
+} from "../result_name/bind"
+import type {
+    Input as RxValuePolicyInput,
+    Output as RxValuePolicyOutput
+} from "../value_rules/model"
+
+export type Request = {
+    rx_result_binding?: RxResultBindingInput,
+    rx_expression_scope?: RxExpressionScopeInput,
+    rx_relocate_expression_spans?: RxRelocateExpressionSpansInput,
+    rx_capture_argument?: Argument,
+    rx_control_layout?: RxControlLayoutInput,
+    rx_program_check_function?: Shared,
+    rx_known_lookup?: RxKnownLookupInput,
+    rx_enum_member?: RxEnumMemberInput,
+    rx_inference_operands?: RxInferenceOperandsInput,
+    rx_scope_rooted?: RxScopeRootedInput,
+    rx_value_policy?: RxValuePolicyInput,
+    rx_inference_containers?: RxInferenceContainersInput,
+    rx_forest_root?: RxForestRootInput,
+    rx_scalar_operator?: RxScalarOperatorInput,
+    rx_scalar_restriction?: RxScalarRestrictionInput,
+    rx_object_view?: RxObjectViewInput,
+    object_construction_hints?: ObjectConstructionHintsInput
+}
+
+export type Response = {
+    rx_result_binding?: RxResultBindingOutput,
+    rx_expression_scope?: Selection,
+    rx_relocate_expression_spans?: RxRelocateExpressionSpansOutput,
+    rx_capture_argument?: ArgumentOutput,
+    rx_control_layout?: RxControlLayoutOutput,
+    rx_program_check_function?: Reuse,
+    rx_known_lookup?: RxKnownLookupOutput,
+    rx_enum_member?: RxEnumMemberOutput,
+    rx_inference_operands?: RxInferenceOperandsOutput,
+    rx_scope_rooted?: RxScopeRootedOutput,
+    rx_value_policy?: RxValuePolicyOutput,
+    rx_inference_containers?: RxInferenceContainersOutput,
+    rx_forest_root?: RxForestRootOutput,
+    rx_scalar_operator?: RxScalarOperatorOutput,
+    rx_scalar_restriction?: Outcome,
+    rx_object_view?: RxObjectViewOutput,
+    object_construction_hints?: ObjectConstructionHintsOutput
+}

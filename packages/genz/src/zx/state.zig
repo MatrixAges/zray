@@ -30,7 +30,7 @@ pub fn renderColumns(allocator: std.mem.Allocator, objects: ObjectColumns, requi
 
     defer arena.deinit();
 
-    const entry = @import("generated_store_state");
+    const entry = zx.facade.OperationWith(@import("generated_genz_analysis_facade"), "StoreState", "store_state", .{ .wrap_out = true });
     const Input = std.meta.Child(entry.Input);
     const view = objects.bind(std.meta.Child(@FieldType(Input, "objects")));
 

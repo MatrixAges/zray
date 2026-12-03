@@ -6,7 +6,7 @@ const Lower = @import("../lower.zig");
 const publication = @import("../construction/publication.zig");
 const Ast = @import("execution_abi").layouts.@"zig:ast_rows";
 const Operation = @FieldType(@FieldType(ir.ExpressionRow, "value"), "call");
-const entry = @import("generated_lower_invocation");
+const entry = zx.facade.Operation(@import("generated_execution_genz_facade"), "LowerInvocation", "lower_invocation");
 const Input = std.meta.Child(entry.Input);
 const Local = std.meta.Child(std.meta.Child(@FieldType(Input, "local")));
 const Error = Lower.Error;
@@ -25,7 +25,7 @@ pub fn value(lowering: *Lower, operation: anytype, pointer: ?bool) Error!node.Ex
 
 pub fn iteration(context: *@import("../iteration_value/root.zig"), allocator: std.mem.Allocator, writer: *const Ast.AstWriter, id: ir.ExprId, value_call: bool) Error!node.ExpressionId {
     const self = context.lowering;
-    const workflow = @import("generated_lower_iteration_call");
+    const workflow = zx.facade.Operation(@import("generated_execution_genz_facade"), "LowerIterationCall", "lower_iteration_call");
     const Request = std.meta.Child(workflow.Input);
     const Source = std.meta.Child(@FieldType(Request, "source"));
     const Borrow = std.meta.Child(@FieldType(Source, "borrow"));
@@ -160,7 +160,7 @@ pub const Value = struct {
 
 pub const BorrowedArgument = struct {
     const StateConversion = Ast.StateConversion;
-    const materialization = @import("generated_materialize_borrowed_argument");
+    const materialization = zx.facade.Operation(@import("generated_execution_genz_facade"), "MaterializeBorrowedArgument", "materialize_borrowed_argument");
     const Run = std.meta.Child(materialization.Input);
     const Materialization = std.meta.Child(@FieldType(Run, "source"));
     const Resolution = std.meta.Child(@typeInfo(@FieldType(Run, "resolution")).optional.child);

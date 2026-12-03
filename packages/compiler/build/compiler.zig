@@ -64,8 +64,6 @@ pub fn create(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.bui
         .imports = &.{.{ .name = "zx", .module = core }},
     });
 
-    genz.addImport("generated_partition_groups", parser.get("partition_groups"));
-
     const module = b.createModule(.{
         .root_source_file = b.path("src/root.zig"),
         .target = target,
@@ -81,6 +79,7 @@ pub fn create(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.bui
 
     genz.addImport("zxc_standard", parser.standard);
     module.addImport("zxc_standard", parser.standard);
+    module.addImport("generated_bootstrap_constants", parser.get("bootstrap_constants"));
     module.addImport("output_execution_abi", parser.execution.import_table.get("zxc_abi").?);
     parser.execution.addImport("output_host", module);
     parser.execution.addImport("hardware_graph_host", module);

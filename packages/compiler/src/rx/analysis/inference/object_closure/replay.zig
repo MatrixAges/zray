@@ -277,7 +277,7 @@ pub const Construction = struct {
 };
 
 fn updateReadiness(self: *Self, request: anytype) std.mem.Allocator.Error!bool {
-    const update = @import("generated_rx_update_object_readiness");
+    const update = zx.facade.Operation(@import("generated_execution_rx_facade"), "RxUpdateObjectReadiness", "rx_update_object_readiness");
     const Update = std.meta.Child(update.Input);
     const Layout = std.meta.Child(@FieldType(Update, "layout"));
     const graph = self.graph;

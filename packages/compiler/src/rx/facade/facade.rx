@@ -1,0 +1,327 @@
+<Module>
+    <Type from="model" as="Facade" />
+
+    <Args in={Facade.Request} out={Facade.Response} />
+
+    <Switch on={$in.op}>
+        <Case value={Facade.Operation.Paths}>
+            <If on={$in.paths != null}>
+                <Call
+                    fn="../path_segments/normalize"
+                    in={$in.paths}
+                />
+
+                <Return
+                    value={{
+                        paths: $ctx.normalize
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Operation.GraphSelection}>
+            <If on={$in.graph_selection != null}>
+                <Call
+                    module="../analysis/project/source_graph/validation/run.rx"
+                    in={$in.graph_selection}
+                />
+
+                <Return
+                    value={{
+                        graph_selection: $ctx.run
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Operation.RxAstReferenceNext}>
+            <If on={$in.rx_ast_reference_next != null}>
+                <Call
+                    fn="../dependency_graph/reference/tree/next"
+                    in={$in.rx_ast_reference_next}
+                />
+
+                <Return
+                    value={{
+                        rx_ast_reference_next: $ctx.next
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Operation.RxStoreSchema}>
+            <If on={$in.rx_store_schema != null}>
+                <Call
+                    module="../features/store/schema/check.rx"
+                    in={$in.rx_store_schema}
+                />
+
+                <Return
+                    value={{
+                        rx_store_schema: $ctx.check
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Operation.RxExecutionTag}>
+            <If on={$in.rx_execution_tag != null}>
+                <Call
+                    fn="../schema/execution/admit"
+                    in={$in.rx_execution_tag}
+                />
+
+                <Return
+                    value={{
+                        rx_execution_tag: $ctx.admit
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Operation.RxIfSchema}>
+            <If on={$in.rx_if_schema != null}>
+                <Call
+                    fn="../schema/selection/if_layout"
+                    in={$in.rx_if_schema}
+                />
+
+                <Return
+                    value={{
+                        rx_if_schema: {
+                            value: $ctx.if_layout
+                        }
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Operation.RxSwitchSchema}>
+            <If on={$in.rx_switch_schema != null}>
+                <Call
+                    fn="../schema/selection/switch_layout"
+                    in={$in.rx_switch_schema}
+                />
+
+                <Return
+                    value={{
+                        rx_switch_schema: {
+                            value: $ctx.switch_layout
+                        }
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Operation.RxCallInputTree}>
+            <If on={$in.rx_call_input_tree != null}>
+                <Call
+                    fn="../schema/call/input/tree"
+                    in={$in.rx_call_input_tree}
+                />
+
+                <Return
+                    value={{
+                        rx_call_input_tree: {
+                            value: $ctx.tree
+                        }
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Operation.RxAttributeSchema}>
+            <If on={$in.rx_attribute_schema != null}>
+                <Call
+                    module="../schema/attribute/validate.rx"
+                    in={$in.rx_attribute_schema}
+                />
+
+                <Return
+                    value={{
+                        rx_attribute_schema: {
+                            value: $ctx.validate
+                        }
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Operation.RxBindAttributes}>
+            <If on={$in.rx_bind_attributes != null}>
+                <Call
+                    fn="../schema/attribute/bind"
+                    in={$in.rx_bind_attributes}
+                />
+
+                <Return
+                    value={{
+                        rx_bind_attributes: $ctx.bind
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Operation.RxSchemaPosition}>
+            <If on={$in.rx_schema_position != null}>
+                <Call
+                    fn="../schema/structure/position"
+                    in={$in.rx_schema_position}
+                />
+
+                <Return
+                    value={{
+                        rx_schema_position: {
+                            value: $ctx.position
+                        }
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Operation.RxSchemaChildCount}>
+            <If on={$in.rx_schema_child_count != null}>
+                <Call
+                    fn="../schema/structure/child_count"
+                    in={$in.rx_schema_child_count}
+                />
+
+                <Return
+                    value={{
+                        rx_schema_child_count: {
+                            value: $ctx.child_count
+                        }
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Operation.RxSchemaNativeText}>
+            <If on={$in.rx_schema_native_text != null}>
+                <Call
+                    fn="../schema/content/text/native"
+                    in={$in.rx_schema_native_text}
+                />
+
+                <Return
+                    value={{
+                        rx_schema_native_text: {
+                            value: $ctx.native
+                        }
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Operation.RxModuleSchema}>
+            <If on={$in.rx_module_schema != null}>
+                <Call
+                    fn="../schema/module/check"
+                    in={$in.rx_module_schema}
+                />
+
+                <Return
+                    value={{
+                        rx_module_schema: {
+                            value: $ctx.check
+                        }
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Operation.RxStoreUnique}>
+            <If on={$in.rx_store_unique != null}>
+                <Call
+                    fn="../features/store/schema/unique_field"
+                    in={$in.rx_store_unique}
+                />
+
+                <Return
+                    value={{
+                        rx_store_unique: {
+                            value: $ctx.unique_field
+                        }
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Operation.RxAttributeCoordinates}>
+            <If on={$in.rx_attribute_coordinates != null}>
+                <Call
+                    fn="../analysis/project/source_position/locate"
+                    in={$in.rx_attribute_coordinates}
+                />
+
+                <Return
+                    value={{
+                        rx_attribute_coordinates: $ctx.locate
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Operation.RxAttributeOffset}>
+            <If on={$in.rx_attribute_offset != null}>
+                <Call
+                    fn="../syntax/attribute_position/offset"
+                    in={$in.rx_attribute_offset}
+                />
+
+                <Return
+                    value={{
+                        rx_attribute_offset: $ctx.offset
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Operation.AttributeRole}>
+            <If on={$in.attribute_role != null}>
+                <Call
+                    module="../schema/attribute/classify.rx"
+                    in={$in.attribute_role}
+                />
+
+                <Return
+                    value={{
+                        attribute_role: $ctx.classify
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Operation.PathKind}>
+            <If on={$in.path_kind != null}>
+                <Call
+                    module="../path_kind/validate.rx"
+                    in={$in.path_kind}
+                />
+
+                <Return
+                    value={{
+                        path_kind: $ctx.validate
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Operation.FileKind}>
+            <If on={$in.file_kind != null}>
+                <Call
+                    module="../schema/file/classify.rx"
+                    in={$in.file_kind}
+                />
+
+                <Return
+                    value={{
+                        file_kind: $ctx.classify
+                    }}
+                />
+            </If>
+        </Case>
+    </Switch>
+
+    <Return value={{}} />
+</Module>

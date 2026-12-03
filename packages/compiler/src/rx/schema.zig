@@ -64,7 +64,7 @@ pub const AttributeRows = struct {
 };
 
 const Structure = struct {
-    const binding = @import("generated_rx_bind_attributes");
+    const binding = zx.facade.Operation(@import("generated_rx_facade"), "RxBindAttributes", "rx_bind_attributes");
     const BindOutput = std.meta.Child(binding.Output);
     pub const supports = AttributeRows.supports;
 
@@ -88,12 +88,12 @@ const Structure = struct {
         return .{ .issue = finding.issue, .row = @intCast(finding.row) };
     }
     pub fn select(name: []const u8, names: []const []const u8) ?usize {
-        const row = execute(@import("generated_rx_schema_position"), &.{ .name = name, .names = names }) orelse return null;
+        const row = execute(zx.facade.OperationWith(@import("generated_rx_facade"), "RxSchemaPosition", "rx_schema_position", .{ .wrap_out = true }), &.{ .name = name, .names = names }) orelse return null;
 
         return @intCast(row);
     }
     pub fn childCount(count: usize, min: usize, max: usize) ?usize {
-        const row = execute(@import("generated_rx_schema_child_count"), &.{ .count = count, .min = min, .max = max }) orelse return null;
+        const row = execute(zx.facade.OperationWith(@import("generated_rx_facade"), "RxSchemaChildCount", "rx_schema_child_count", .{ .wrap_out = true }), &.{ .count = count, .min = min, .max = max }) orelse return null;
 
         return @intCast(row);
     }
@@ -105,7 +105,7 @@ const Structure = struct {
         if (text.len == 0) return null;
 
         const values = zx.memory.borrowTextColumn("value", text);
-        const rule = @import("generated_rx_schema_native_text");
+        const rule = zx.facade.OperationWith(@import("generated_rx_facade"), "RxSchemaNativeText", "rx_schema_native_text", .{ .wrap_out = true });
         var buffer: [512]u8 = undefined;
         var scratch = std.heap.FixedBufferAllocator.init(&buffer);
         const row = (rule.executeIn(scratch.allocator(), &.{ .text = @ptrCast(&values), .count = text.len }) catch unreachable) orelse return null;
@@ -113,10 +113,11 @@ const Structure = struct {
         return text[@intCast(row)].location;
     }
 
-    fn execute(comptime Rule: type, input: *const std.meta.Child(Rule.Input)) @typeInfo(@TypeOf(Rule.executeValue(undefined, undefined))).error_union.payload {
-        var empty = std.heap.FixedBufferAllocator.init(&.{});
+    fn execute(comptime Rule: type, input: *const std.meta.Child(Rule.Input)) @typeInfo(@TypeOf(Rule.executeIn(undefined, undefined))).error_union.payload {
+        var buffer: [512]u8 = undefined;
+        var scratch = std.heap.FixedBufferAllocator.init(&buffer);
 
-        return zx.columns.invoke(Rule.executeValue, empty.allocator(), input) catch unreachable;
+        return zx.columns.invoke(Rule.executeIn, scratch.allocator(), input) catch unreachable;
     }
 };
 
@@ -161,7 +162,7 @@ pub const Tree = struct {
 
         const request: *const Input = input;
 
-        return zx.columns.invoke(Rule.executeValue, allocator, request) catch |err| switch (@as(anyerror, err)) {
+        return zx.columns.invoke(Rule.executeIn, allocator, request) catch |err| switch (@as(anyerror, err)) {
             error.OutOfMemory, error.Overflow, error.IntegerOverflow => return error.OutOfMemory,
             else => unreachable,
         };
@@ -186,7 +187,7 @@ pub const Tree = struct {
         return if (@typeInfo(Present) == .pointer) std.meta.Child(Present) else Present;
     }
     fn TreeResult(comptime Rule: type) type {
-        return @typeInfo(@TypeOf(Rule.executeValue(undefined, undefined))).error_union.payload;
+        return @typeInfo(@TypeOf(Rule.executeIn(undefined, undefined))).error_union.payload;
     }
 
     pub fn at(node: anytype, found: anytype) @TypeOf(node) {
@@ -205,15 +206,16 @@ pub const Tree = struct {
 };
 
 pub const attribute_roles = struct {
-    const Role = @import("generated_attribute_role").Output;
+    const Role = zx.facade.Operation(@import("generated_rx_facade"), "AttributeRole", "attribute_role").Output;
 
     pub fn typeValue(element: []const u8, attribute: []const u8) bool {
         return role(element, attribute) == .Type;
     }
     pub fn role(element: []const u8, attribute: []const u8) Role {
-        const rule = @import("generated_attribute_role");
-        var empty = std.heap.FixedBufferAllocator.init(&.{});
+        const rule = zx.facade.Operation(@import("generated_rx_facade"), "AttributeRole", "attribute_role");
+        var buffer: [512]u8 = undefined;
+        var scratch = std.heap.FixedBufferAllocator.init(&buffer);
 
-        return rule.executeValue(empty.allocator(), .{ .element = element, .attribute = attribute }) catch unreachable;
+        return rule.executeIn(scratch.allocator(), &.{ .element = element, .attribute = attribute }) catch unreachable;
     }
 };

@@ -1,4 +1,5 @@
 const std = @import("std");
+const zx = @import("zx");
 const AstWriterStorage = @import("../construction/publication.zig").Writer;
 const ir = @import("zx").ir;
 const node = @import("../../node.zig");
@@ -6,7 +7,7 @@ const Lower = @import("../lower.zig");
 
 pub const Projection = struct {
     const Ast = @import("execution_abi").layouts.@"zig:ast_rows";
-    const emitter = @import("generated_ownership_projection");
+    const emitter = zx.facade.Operation(@import("generated_execution_genz_facade"), "OwnershipProjection", "ownership_projection");
 
     pub fn publish(self: *Lower, type_id: ?u32, value: u32, ownership: *const Ast.OwnershipRequest) Lower.Error!Ast.ConvertedValue {
         const Request = std.meta.Child(emitter.Input);

@@ -247,9 +247,9 @@ fn descriptor(allocator: std.mem.Allocator, value: anytype) std.mem.Allocator.Er
 
 const Publication = struct {
     const columns = @import("../columns.zig");
-    const generated = @import("generated_function_table_publish");
-    const OptionalNative = @typeInfo(@TypeOf(generated.executeValue)).@"fn".param_types[1].?;
-    const Native = std.meta.Child(OptionalNative);
+    const generated = @import("../facade.zig").OperationWith(@import("generated_core_facade"), "FunctionTablePublish", "function_table_publish", .{ .wrap_in = true });
+    const OptionalNative = generated.Input;
+    const Native = std.meta.Child(std.meta.Child(OptionalNative));
     const Body = Layouts.FunctionBodyRow;
 
     pub fn append(storage: *ir.FunctionStorage, signature: ir.Signature, store_mode: ir.StoreMode, control: ir.ControlBody, owned: ir.FunctionStorage.Descriptors) void {
@@ -267,7 +267,7 @@ const Publication = struct {
             .stores = columns.pointer(@FieldType(Body, "stores"), owned.stores orelse &ir.FunctionStorage.empty_stores),
         };
 
-        const native = if (signature.external) |external| Native{
+        const native: ?Native = if (signature.external) |external| .{
             .native_inputs = if (external.input) |input| input.names else null,
             .native_modules = @backingInt(external.module),
             .native_members = external.member,
@@ -279,16 +279,16 @@ const Publication = struct {
             .native_fallible = external.fallible,
             .native_errors = external.errors,
             .native_concurrent = external.concurrent,
-            .zx_origin = null,
         } else null;
 
-        Publication.publishBody(storage, &body, native);
+        Publication.publishBody(storage, &body, if (native) |*value| value else null);
     }
     pub fn publishBody(storage: *ir.FunctionStorage, body: anytype, native: OptionalNative) void {
-        var scratch = std.heap.FixedBufferAllocator.init(&.{});
+        var bytes: [1024]u8 = undefined;
+        var scratch = std.heap.FixedBufferAllocator.init(&bytes);
         const binding = generated.executeValue(scratch.allocator(), native) catch unreachable;
 
         storage.publishColumns(body, null);
-        storage.publishColumns(&binding, null);
+        storage.publishColumns(binding, null);
     }
 };

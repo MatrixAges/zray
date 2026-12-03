@@ -137,8 +137,10 @@ fn range(first: usize, len: usize, total: usize) bool {
     return first <= total and len <= total - first;
 }
 
-const retained = @import("generated_type_retained_payload");
-const first_rule = @import("generated_type_delta_first");
+const facade = @import("../facade.zig");
+const generated = @import("generated_core_facade");
+const retained = facade.Operation(generated, "TypeRetainedPayload", "type_retained_payload");
+const first_rule = facade.Operation(generated, "TypeDeltaFirst", "type_delta_first");
 const FirstInput = std.meta.Child(first_rule.Input);
 const Offsets = std.meta.Child(@typeInfo(@FieldType(FirstInput, "offsets")).optional.child);
 
@@ -149,7 +151,8 @@ fn layout(table: *const Self, length: usize, validate: bool) Ends {
         .validate = validate,
     };
 
-    var scratch = std.heap.FixedBufferAllocator.init(&.{});
+    var storage: [1024]u8 = undefined;
+    var scratch = std.heap.FixedBufferAllocator.init(&storage);
     const result = @import("../columns.zig").invoke(retained.executeValue, scratch.allocator(), &request) catch unreachable;
 
     return .{ .children = @intCast(result.children), .fields = @intCast(result.fields), .names = @intCast(result.names), .valid = result.valid };

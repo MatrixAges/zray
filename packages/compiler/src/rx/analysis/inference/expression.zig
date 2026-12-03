@@ -142,7 +142,7 @@ fn findEnumMember(self: *const Self, owner: paths.Path, name: []const u8) struct
     const aliases = self.aliases;
     const active = self.bindings.items(.name);
     const types = &self.graph.types.items;
-    const generated = @import("generated_rx_enum_member");
+    const generated = zx.facade.Operation(@import("generated_rx_analysis_facade"), "RxEnumMember", "rx_enum_member");
 
     const input: std.meta.Child(generated.Input) = .{
         .aliases = &.{ .names = aliases.names, .ids = @ptrCast(aliases.types) },
@@ -152,8 +152,9 @@ fn findEnumMember(self: *const Self, owner: paths.Path, name: []const u8) struct
         .name = name,
     };
 
-    var empty = std.heap.FixedBufferAllocator.init(&.{});
-    const result = zx.columns.invoke(generated.executeValue, empty.allocator(), &input) catch unreachable;
+    var buffer: [512]u8 = undefined;
+    var scratch = std.heap.FixedBufferAllocator.init(&buffer);
+    const result = zx.columns.invoke(generated.executeIn, scratch.allocator(), &input) catch unreachable;
 
     return .{ .type_id = if (result.type_id) |id| @fromBackingInt(id) else null, .member = result.member };
 }
@@ -183,7 +184,7 @@ fn visit(comptime kind: Composition, self: *Self, items: anytype, hints: if (kin
     if (comptime @typeInfo(@TypeOf(items)) == .@"struct") {
         if (items.len == 0) return;
 
-        const rule = @import("generated_rx_inference_operands");
+        const rule = zx.facade.Operation(@import("generated_rx_analysis_facade"), "RxInferenceOperands", "rx_inference_operands");
         const Input = std.meta.Child(rule.Input);
         const context = items.context;
         var arena = std.heap.ArenaAllocator.init(self.graph.allocator);
@@ -203,7 +204,7 @@ fn visit(comptime kind: Composition, self: *Self, items: anytype, hints: if (kin
             .result = if (kind == .Match) @backingInt(hints.result) else null,
         };
 
-        const values = zx.columns.invoke(rule.executeValue, scratch.allocator(), &input) catch |err| switch (@as(anyerror, err)) {
+        const values = zx.columns.invoke(rule.executeIn, scratch.allocator(), &input) catch |err| switch (@as(anyerror, err)) {
             error.OutOfMemory => return error.OutOfMemory,
             else => unreachable,
         };

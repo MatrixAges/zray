@@ -29,7 +29,7 @@ pub fn compile(allocator: std.mem.Allocator, backing: std.mem.Allocator, options
 }
 
 const Declarations = @import("../project/prepare.zig").Declarations;
-const entry = @import("generated_rx_compile_store_initializer");
+const entry = zx.facade.Operation(@import("generated_execution_rx_facade"), "RxCompileStoreInitializer", "rx_compile_store_initializer");
 const Request = std.meta.Child(entry.Input);
 const Collect = std.meta.Child(@typeInfo(@FieldType(Request, "collect")).optional.child);
 const Fields = std.meta.Child(@FieldType(Collect, "fields"));
@@ -402,10 +402,11 @@ pub const FieldTypes = struct {
     const Location = struct { field: usize, relative: usize };
 
     fn locate(layout: Layout, offset: usize) Location {
-        const rule = @import("generated_rx_store_type_diagnostic");
+        const rule = zx.facade.Operation(@import("generated_rx_analysis_facade"), "RxStoreTypeDiagnostic", "rx_store_type_diagnostic");
         const input: std.meta.Child(rule.Input) = .{ .ends = layout.ends, .expressions = layout.expressions, .offset = offset };
-        var empty = std.heap.FixedBufferAllocator.init(&.{});
-        const position = zx.columns.invoke(rule.executeValue, empty.allocator(), &input) catch unreachable;
+        var buffer: [512]u8 = undefined;
+        var scratch = std.heap.FixedBufferAllocator.init(&buffer);
+        const position = zx.columns.invoke(rule.executeIn, scratch.allocator(), &input) catch unreachable;
 
         return .{ .field = @intCast(position.field), .relative = @intCast(position.relative) };
     }

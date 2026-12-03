@@ -6,9 +6,9 @@ const ir = zx.ir;
 const node = @import("../../node.zig");
 const Lower = @import("../lower.zig");
 const Iteration = @import("../iteration_value/root.zig");
-const regular_entry = @import("generated_lower_parallel");
-const buffered_entry = @import("generated_lower_buffered");
-const value_entry = @import("generated_lower_value");
+const regular_entry = zx.facade.Operation(@import("generated_execution_genz_facade"), "LowerParallel", "lower_parallel");
+const buffered_entry = zx.facade.Operation(@import("generated_execution_genz_facade"), "LowerBuffered", "lower_buffered");
+const value_entry = zx.facade.Operation(@import("generated_execution_genz_facade"), "LowerValue", "lower_value");
 const Probe = @import("../expression_map.zig").Probe;
 pub const Api = @import("execution_abi").layouts.@"zig:lowering_host";
 
@@ -266,7 +266,7 @@ fn lowerMatch(self: *Lower, id: ir.ExprId, layout: bool) Lower.Error!node.Expres
         if (self.cache.get(key) != previous) self.cache.restoreEntry(self.allocator, key, previous);
     };
 
-    const entry = @import("generated_lower_match_result");
+    const entry = zx.facade.Operation(@import("generated_execution_genz_facade"), "LowerMatchResult", "lower_match_result");
     const Input = std.meta.Child(entry.Input);
     const Source = std.meta.Child(@FieldType(Input, "source"));
     const types = ir.TypeTable.borrow(std.meta.Child(@FieldType(Source, "types")), self.program.types);

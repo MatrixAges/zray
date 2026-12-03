@@ -75,7 +75,7 @@ pub fn mutableFields(self: *const Self, column: []const u32) Fields {
 }
 
 pub const add = Nodes.append;
-const known_rule = @import("generated_rx_register_known_types");
+const known_rule = zx.facade.Operation(@import("generated_execution_rx_facade"), "RxRegisterKnownTypes", "rx_register_known_types");
 const KnownTable = @FieldType(std.meta.Child(known_rule.Output), "table");
 
 const KnownStorage = struct {
@@ -128,12 +128,13 @@ pub fn knownView(self: *const Self, comptime Table: type) Table {
 }
 
 pub fn known(self: *Self, type_id: zx.ir.TypeId, span: zx.Span) zx.Error!Id {
-    const lookup = @import("generated_rx_known_lookup");
+    const lookup = zx.facade.Operation(@import("generated_rx_analysis_facade"), "RxKnownLookup", "rx_known_lookup");
     const Lookup = std.meta.Child(lookup.Input);
     const table = self.knownView(std.meta.Child(@FieldType(Lookup, "known")));
-    var scratch = std.heap.FixedBufferAllocator.init(&.{});
+    var buffer: [512]u8 = undefined;
+    var scratch = std.heap.FixedBufferAllocator.init(&buffer);
 
-    const existing = zx.columns.invoke(lookup.executeValue, scratch.allocator(), &Lookup{
+    const existing = zx.columns.invoke(lookup.executeIn, scratch.allocator(), &Lookup{
         .known = &table,
         .type_id = @backingInt(type_id),
         .type_count = self.types.items.count(),
@@ -199,9 +200,10 @@ pub fn root(self: *const Self, id: Id) Id {
 
     if (first == index or links[first] == first) return @fromBackingInt(first);
 
-    var empty = std.heap.FixedBufferAllocator.init(&.{});
+    var buffer: [512]u8 = undefined;
+    var scratch = std.heap.FixedBufferAllocator.init(&buffer);
 
-    const result = @import("generated_rx_forest_root").executeValue(empty.allocator(), .{
+    const result = zx.facade.Operation(@import("generated_rx_analysis_facade"), "RxForestRoot", "rx_forest_root").executeIn(scratch.allocator(), &.{
         .parents = links,
         .value = index,
     }) catch unreachable;
@@ -254,7 +256,7 @@ pub fn expectMany(self: *Self, values: []const Id, spans: []const zx.Span, targe
 
     if (values.len == 0) return;
 
-    const rule = @import("generated_rx_register_assignment_series");
+    const rule = zx.facade.Operation(@import("generated_execution_rx_facade"), "RxRegisterAssignmentSeries", "rx_register_assignment_series");
 
     const input: std.meta.Child(rule.Input) = .{
         .storage = &.{
@@ -446,7 +448,7 @@ pub const Fields = struct {
 };
 
 const Unification = struct {
-    const rule = @import("generated_rx_merge_unification");
+    const rule = zx.facade.Operation(@import("generated_execution_rx_facade"), "RxMergeUnification", "rx_merge_unification");
     const Input = std.meta.Child(rule.Input);
     const View = std.meta.Child(@FieldType(Input, "view"));
     const Forest = std.meta.Child(@FieldType(Input, "forest"));
@@ -616,7 +618,7 @@ const Unification = struct {
 };
 
 pub const Scalar = struct {
-    const rule = @import("generated_rx_scalar_operator");
+    const rule = zx.facade.Operation(@import("generated_rx_analysis_facade"), "RxScalarOperator", "rx_scalar_operator");
     const Query = std.meta.Child(rule.Input);
     const Response = valueType(rule.Output);
     pub const Domain = enum { numeric, signed, floating };
@@ -688,7 +690,7 @@ pub const Scalar = struct {
     }
 
     const Graph = Self;
-    const restriction = @import("generated_rx_scalar_restriction");
+    const restriction = zx.facade.Operation(@import("generated_rx_analysis_facade"), "RxScalarRestriction", "rx_scalar_restriction");
     const RestrictionInput = std.meta.Child(restriction.Input);
     const RestrictionTarget = std.meta.Child(@FieldType(RestrictionInput, "target"));
     pub const RestrictionView = std.meta.Child(@FieldType(RestrictionTarget, "graph"));
@@ -708,14 +710,15 @@ pub const Scalar = struct {
     }
 
     pub fn applyRestriction(graph: *Graph, id: Graph.Id, allowed: Mask, span: zx.Span) zx.Error!void {
-        var scratch = std.heap.FixedBufferAllocator.init(&.{});
+        var buffer: [512]u8 = undefined;
+        var scratch = std.heap.FixedBufferAllocator.init(&buffer);
 
         const input: RestrictionInput = .{
             .target = &.{ .graph = &borrowRestriction(graph, graph.parents()), .node = @backingInt(id) },
             .requested = allowed.bits.mask,
         };
 
-        const outcome = zx.columns.invoke(restriction.executeValue, scratch.allocator(), &input) catch unreachable;
+        const outcome = zx.columns.invoke(restriction.executeIn, scratch.allocator(), &input) catch unreachable;
 
         if (outcome.allowed) |mask| graph.nodes.items(.allowed)[outcome.root] = mask;
         if (outcome.changed) graph.revision += 1;
@@ -726,7 +729,7 @@ pub const Scalar = struct {
 pub const FieldAccess = struct {
     const Graph = Self;
     const execution = @import("../project.zig").execution;
-    const rule = @import("generated_rx_read_field");
+    const rule = zx.facade.Operation(@import("generated_execution_rx_facade"), "RxReadField", "rx_read_field");
     const Input = std.meta.Child(rule.Input);
     const Site = std.meta.Child(@FieldType(Input, "site"));
     const Receiver = std.meta.Child(@FieldType(Site, "receiver"));
@@ -826,10 +829,10 @@ pub const FieldAccess = struct {
         return read(graph, root_id, root_id, name, span, true);
     }
     pub const View = struct {
-        const entry = @import("generated_rx_object_view");
+        const entry = zx.facade.Operation(@import("generated_rx_analysis_facade"), "RxObjectView", "rx_object_view");
         const ViewInput = std.meta.Child(entry.Input);
         const TypeRows = std.meta.Child(@FieldType(ViewInput, "types"));
-        const Summary = @typeInfo(@TypeOf(entry.executeValue(undefined, undefined))).error_union.payload;
+        const Summary = std.meta.Child(entry.Output);
         pub const Mode = @FieldType(Summary, "mode");
         const Extent = std.meta.Child(std.meta.Child(@FieldType(ViewInput, "previous")));
 
@@ -856,9 +859,10 @@ pub const FieldAccess = struct {
                 .previous = previous,
             };
 
-            var scratch = std.heap.FixedBufferAllocator.init(&.{});
+            var buffer: [512]u8 = undefined;
+            var scratch = std.heap.FixedBufferAllocator.init(&buffer);
 
-            return entry.executeValue(scratch.allocator(), &input) catch unreachable;
+            return (entry.executeIn(scratch.allocator(), &input) catch unreachable).*;
         }
     };
 
@@ -1018,7 +1022,7 @@ pub fn readNonNull(graph: *Self, source: Id, span: zx.Span) zx.Error!Id {
     return value;
 }
 
-const query_rule = @import("generated_rx_optional_query");
+const query_rule = zx.facade.Operation(@import("generated_execution_rx_facade"), "RxOptionalQuery", "rx_optional_query");
 const QueryInput = std.meta.Child(query_rule.Input);
 const QueryView = std.meta.Child(@FieldType(QueryInput, "view"));
 

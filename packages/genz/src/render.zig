@@ -74,7 +74,7 @@ pub fn measuredBytes(allocator: std.mem.Allocator, chunks: []const []const u8, s
 }
 
 pub const Generated = struct {
-    const selection = @import("generated_printer_selection");
+    const selection = zx.facade.OperationWith(@import("generated_host_facade"), "PrinterSelection", "printer_selection", .{ .wrap_out = true });
     const Selection = std.meta.Child(selection.Input);
     const Ast = std.meta.Child(std.meta.Elem(@FieldType(Selection, "ast")));
     const Batch = @typeInfo(@typeInfo(@TypeOf(selection.executeValue)).@"fn".return_type.?).error_union.payload;

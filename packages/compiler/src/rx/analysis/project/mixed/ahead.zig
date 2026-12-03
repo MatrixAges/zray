@@ -66,7 +66,7 @@ pub fn deinit(self: *Self) void {
 fn clearResults(self: *Self) void {
     if (self.items.len == 0) return;
 
-    const rule = @import("generated_rx_retire_mixed_results");
+    const rule = zx.facade.Operation(@import("generated_execution_rx_facade"), "RxRetireMixedResults", "rx_retire_mixed_results");
     const results = self.items.items(.result);
 
     var input: std.meta.Child(rule.Input) = .{
@@ -74,10 +74,10 @@ fn clearResults(self: *Self) void {
         .first = 0,
     };
 
-    var empty = std.heap.FixedBufferAllocator.init(&.{});
-
     while (input.first < results.len) {
-        const row = rule.executeIn(empty.allocator(), &input) catch unreachable;
+        var buffer: [512]u8 = undefined;
+        var scratch = std.heap.FixedBufferAllocator.init(&buffer);
+        const row = rule.executeIn(scratch.allocator(), &input) catch unreachable;
 
         if (row == results.len) break;
 
@@ -185,7 +185,7 @@ const Preparation = struct {
 };
 
 fn executeWindow(frame: *Preparation, reuse: *const Reuse, window: Window) std.mem.Allocator.Error!usize {
-    const collect_plan = @import("generated_rx_mixed_collect");
+    const collect_plan = zx.facade.Operation(@import("generated_execution_rx_facade"), "RxMixedCollect", "rx_mixed_collect");
     const Input = std.meta.Child(collect_plan.Input);
     const Selection = std.meta.Child(@FieldType(Input, "selection"));
     const state = frame.state;

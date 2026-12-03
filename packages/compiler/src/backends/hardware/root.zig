@@ -64,7 +64,7 @@ fn diagnostic(message: []const u8) zx.Diagnostic {
 }
 
 fn publish(comptime Graph: type, allocator: std.mem.Allocator, graph: anytype) std.mem.Allocator.Error!Graph {
-    const publication = @import("generated_publish_hardware_graph");
+    const publication = zx.facade.Operation(@import("generated_execution_compiler_facade"), "PublishHardwareGraph", "publish_hardware_graph");
 
     const published = publication.executeIn(allocator, graph) catch |err| switch (@as(anyerror, err)) {
         error.OutOfMemory, error.IntegerOverflow, error.Overflow => return error.OutOfMemory,
@@ -106,7 +106,7 @@ pub const ir = struct {
         }
     };
 
-    pub const Operator = @import("generated_hardware_binary_traits").Input;
+    pub const Operator = zx.facade.Operation(@import("generated_compiler_facade"), "HardwareBinaryTraits", "hardware_binary_traits").Input;
 
     pub const Node = struct {
         sort: Sort,
@@ -128,7 +128,7 @@ pub const ir = struct {
 
 pub const GraphView = struct {
     const memory = @import("zx").memory;
-    const validate_graph = @import("generated_validate_hardware_graph");
+    const validate_graph = zx.facade.Operation(@import("generated_execution_compiler_facade"), "ValidateHardwareGraph", "validate_hardware_graph");
     pub const Scan = std.meta.Child(validate_graph.Input);
     const Ports = std.meta.Child(@FieldType(Scan, "inputs"));
     const NodeColumns = std.meta.Child(@FieldType(Scan, "nodes"));

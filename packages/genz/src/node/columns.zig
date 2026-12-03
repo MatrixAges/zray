@@ -1,4 +1,5 @@
 const std = @import("std");
+const zx = @import("zx");
 const view = @import("view.zig");
 
 pub fn Columns(comptime Value: type, comptime Layout: type, comptime path: []const u8) type {
@@ -82,7 +83,7 @@ fn Scalar(comptime Value: type, comptime Element: type) type {
 }
 
 pub const Schema = struct {
-    const printer = @import("generated_printer_selection");
+    const printer = zx.facade.OperationWith(@import("generated_host_facade"), "PrinterSelection", "printer_selection", .{ .wrap_out = true });
     pub const Ast = std.meta.Child(std.meta.Elem(@FieldType(std.meta.Child(printer.Input), "ast")));
     pub const Expressions = table("expressions");
     pub const Statements = table("statements");

@@ -9,7 +9,7 @@ pub const Location = struct { path: []const u8, source: []const u8, offset: usiz
 pub fn references(allocator: std.mem.Allocator, source: []const u8, reporter: *zx.Reporter) zx.Error![]const Reference {
     const diagnostics = @import("../parse.zig").Diagnostics;
 
-    const output = @import("generated_resource_references").executeValue(allocator, source) catch |err| {
+    const output = zx.facade.Operation(@import("generated_parser"), "ResourceReferences", "resource_references").executeIn(allocator, source) catch |err| {
         const issue = try diagnostics.generatedFailure(allocator, "resource scanner", err);
 
         return reporter.fail(issue.code, issue.span, issue.message);
@@ -32,7 +32,7 @@ const Indexed = struct {
     fn resolve(allocator: std.mem.Allocator, owner: []const u8, reference: Reference, options: project.Options, reporter: *zx.Reporter) zx.Error![]const u8 {
         const roots = zx.memory.borrowTextColumn("root", options.package_scopes);
 
-        const target = @import("generated_resource_resolve").executeIn(allocator, &.{
+        const target = zx.facade.Operation(@import("generated_parser"), "ResourceResolve", "resource_resolve").executeIn(allocator, &.{
             .roots = &.{ .items = @ptrCast(&roots), .length = roots.count },
             .root = options.root_dir,
             .owner = owner,
@@ -64,8 +64,8 @@ const Indexed = struct {
         };
     }
 
-    const preparation = @import("generated_resource_prepare");
-    const Batch = @typeInfo(@typeInfo(@TypeOf(preparation.executeValue)).@"fn".return_type.?).error_union.payload;
+    const preparation = zx.facade.Operation(@import("generated_parser"), "ResourcePrepare", "resource_prepare");
+    const Batch = @typeInfo(@typeInfo(@TypeOf(preparation.executeIn)).@"fn".return_type.?).error_union.payload;
 
     fn batch(allocator: std.mem.Allocator, inputs: []const project.Source, options: project.Options, refs: ?[]const Reference) std.mem.Allocator.Error!Batch {
         const Input = std.meta.Child(preparation.Input);
@@ -91,7 +91,7 @@ const Indexed = struct {
             } else null,
         };
 
-        return zx.columns.invoke(preparation.executeValue, allocator, &input) catch |err| expansionError(err);
+        return zx.columns.invoke(preparation.executeIn, allocator, &input) catch |err| expansionError(err);
     }
     fn prepare(allocator: std.mem.Allocator, inputs: []const project.Source, options: project.Options) std.mem.Allocator.Error!Preparation {
         const output = try batch(allocator, inputs, options, null);
@@ -121,8 +121,8 @@ const Indexed = struct {
         };
     }
 
-    const locator = @import("generated_resource_locate");
-    const Remapped = @typeInfo(@typeInfo(@TypeOf(locator.executeValue)).@"fn".return_type.?).error_union.payload;
+    const locator = zx.facade.Operation(@import("generated_parser"), "ResourceLocate", "resource_locate");
+    const Remapped = @typeInfo(@typeInfo(@TypeOf(locator.executeIn)).@"fn".return_type.?).error_union.payload;
 
     fn remap(allocator: std.mem.Allocator, source: project.Source, offset: usize, issue: ?zx.Diagnostic) std.mem.Allocator.Error!Remapped {
         const Input = std.meta.Child(locator.Input);
@@ -152,7 +152,7 @@ const Indexed = struct {
             } else null,
         };
 
-        return zx.columns.invoke(locator.executeValue, allocator, &input) catch |err| expansionError(err);
+        return zx.columns.invoke(locator.executeIn, allocator, &input) catch |err| expansionError(err);
     }
 };
 
@@ -167,7 +167,9 @@ pub fn expandReferences(allocator: std.mem.Allocator, source: project.Source, re
 }
 
 pub fn locate(source: project.Source, offset: usize) Location {
-    const picked = Indexed.remap(.failing, source, offset, null) catch unreachable;
+    var buffer: [2048]u8 = undefined;
+    var scratch = std.heap.FixedBufferAllocator.init(&buffer);
+    const picked = Indexed.remap(scratch.allocator(), source, offset, null) catch unreachable;
 
     return .{
         .path = picked.path,

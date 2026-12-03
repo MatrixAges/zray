@@ -1,4 +1,5 @@
 const std = @import("std");
+const zx = @import("zx");
 const Ahead = @import("ahead.zig");
 const Memo = @import("memo.zig");
 const Error = std.mem.Allocator.Error;
@@ -8,7 +9,7 @@ pub const Dispatch = struct {
     const updates = @import("summaries.zig").Updates;
     const BodyRows = Memo.BodyRows;
     const Schedule = Ahead.Schedule;
-    const probe_entry = @import("generated_uniqueness_memo_probe");
+    const probe_entry = zx.facade.Operation(@import("generated_genz_analysis_facade"), "UniquenessMemoProbe", "uniqueness_memo_probe");
     const ProbeInput = std.meta.Child(probe_entry.Input);
     const RowsType = std.meta.Child(@FieldType(ProbeInput, "rows"));
     const SummariesType = std.meta.Child(@FieldType(ProbeInput, "summaries"));

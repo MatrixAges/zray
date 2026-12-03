@@ -146,7 +146,7 @@ pub fn RouteView(comptime Input: type) type {
 pub const Walk = struct {
     const owner = @import("../../project.zig");
     const Project = owner.Project;
-    const entry = @import("generated_project_execute_load");
+    const entry = zx.facade.Operation(@import("generated_execution_frontend_facade"), "ProjectExecuteLoad", "project_execute_load");
 
     const Cursor = struct {
         row: u64,

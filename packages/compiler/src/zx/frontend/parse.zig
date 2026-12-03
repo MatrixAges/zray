@@ -7,7 +7,7 @@ pub const Parsed = struct {
     lexed: zx.syntax.Lexed,
     ast: zx.ast.Program,
     /// The generated analyzer borrows the original syntax for the lifetime of this result.
-    output: @import("generated_parser").Output,
+    output: zx.facade.Operation(@import("generated_parser"), "Program", "program").Output,
     pub fn header(self: Parsed) zx.syntax.header.Native {
         return .{ .program = self.ast };
     }
@@ -53,7 +53,7 @@ fn parseWithMode(comptime mode: Mode, allocator: std.mem.Allocator, reused: ?*zx
 
     const owned_source = try arena.allocator().dupe(u8, source);
     const owned_name = try arena.allocator().dupe(u8, file_name);
-    const generated = @import("generated_parser");
+    const generated = zx.facade.Operation(@import("generated_parser"), "Program", "program");
     var temporary = zx.Arena.init(Retention.scratch_backing);
     const scratch = reused orelse &temporary;
 
@@ -76,7 +76,7 @@ fn parseWithMode(comptime mode: Mode, allocator: std.mem.Allocator, reused: ?*zx
     }
 
     if (mode != .native) {
-        const retained = try Retention.retain(@import("generated_program_retention"), allocator, output);
+        const retained = try Retention.retain(zx.facade.Operation(@import("generated_parser"), "ProgramRetention", "program_retention"), allocator, output);
 
         return .{ .indexed = .{
             .arena = arena,
@@ -89,7 +89,7 @@ fn parseWithMode(comptime mode: Mode, allocator: std.mem.Allocator, reused: ?*zx
 
     const tree = try NativeTree.convert(arena.allocator(), scratch.allocator(), owned_source, output);
     const tokens = try NativeTree.materialize(.{ .allocator = arena.allocator() }, zx.syntax.Lexed, output);
-    const retained = try Retention.copyInto(@import("generated_program_retention"), arena.allocator(), output, false);
+    const retained = try Retention.copyInto(zx.facade.Operation(@import("generated_parser"), "ProgramRetention", "program_retention"), arena.allocator(), output, false);
 
     return .{ .native = .{ .arena = arena, .value = .{ .parsed = .{
         .source = owned_source,
@@ -135,7 +135,7 @@ pub const Diagnostics = struct {
 pub const NativeTree = struct {
     pub fn convert(allocator: std.mem.Allocator, scratch: std.mem.Allocator, source: []const u8, output: anytype) !zx.ast.Program {
         const context = try convertTables(allocator, scratch, source, output);
-        const entry = @import("generated_native_program_header");
+        const entry = zx.facade.Operation(@import("generated_parser"), "NativeProgramHeader", "native_program_header");
         const Input = std.meta.Child(entry.Input);
 
         const header = entry.executeIn(scratch, &.{
@@ -233,7 +233,7 @@ pub const NativeTree = struct {
     };
     fn convertTables(allocator: std.mem.Allocator, scratch: std.mem.Allocator, source: []const u8, tables: anytype) !Context {
         const IndexedSyntax = @import("module_result.zig").IndexedSyntax;
-        const entry = @import("generated_native_syntax_tables");
+        const entry = zx.facade.Operation(@import("generated_parser"), "NativeSyntaxTables", "native_syntax_tables");
         const Input = std.meta.Child(entry.Input);
 
         const publication = entry.executeIn(scratch, &.{
@@ -365,9 +365,10 @@ pub const Retention = struct {
         const Layout = std.meta.Child(@typeInfo(@FieldType(Input, "layout")).optional.child);
         const shape = comptime RetentionLayout.of(Layout, std.meta.Child(@TypeOf(syntax)));
         const source = zx.columns.pointer(@FieldType(Input, "syntax"), syntax);
-        var empty = std.heap.FixedBufferAllocator.init(&.{});
+        var buffer: [2048]u8 = undefined;
+        var scratch = std.heap.FixedBufferAllocator.init(&buffer);
         const sizing: Input = .{ .syntax = source, .layout = &shape, .keep_lexical = true };
-        const measure = zx.columns.invoke(rule.executeValue, empty.allocator(), &sizing) catch |err| return retentionError(err);
+        const measure = zx.columns.invoke(rule.executeIn, scratch.allocator(), &sizing) catch |err| return retentionError(err);
         var arena = try zx.Arena.initCapacity(allocator, @intCast(measure.capacity));
 
         errdefer arena.deinit();
@@ -385,7 +386,7 @@ pub const Retention = struct {
             .keep_lexical = keep_lexical,
         };
 
-        const result = zx.columns.invoke(rule.executeValue, allocator, &input) catch |err| return retentionError(err);
+        const result = zx.columns.invoke(rule.executeIn, allocator, &input) catch |err| return retentionError(err);
         const Syntax = std.meta.Child(@TypeOf(syntax));
         const output = try allocator.create(Syntax);
         output.* = zx.columns.view(Syntax, result.retained.?);

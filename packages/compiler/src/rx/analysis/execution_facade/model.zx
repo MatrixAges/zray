@@ -1,0 +1,69 @@
+import type {
+    Request as InferenceRequest,
+    Response as InferenceResponse
+} from "./inference"
+import type {
+    Request as ProgramRequest,
+    Response as ProgramResponse
+} from "./program"
+import type {
+    Request as ProjectRequest,
+    Response as ProjectResponse
+} from "./project"
+
+export enum Operation {
+    RxConditionWalk,
+    RxStoreReferenceColumns,
+    RxCheckValueAttributes,
+    RxMixedHistoryReplay,
+    RxMixedHistoryStart,
+    RxMixedHistoryRecord,
+    RxHistoryBodyEdits,
+    RxRegisterGraphModules,
+    RxConstructSourceGraph,
+    RxScanSourceGraph,
+    RxExecuteInference,
+    RxTraverseFlow,
+    RxVisitDeclarations,
+    RxPublishTypeImports,
+    RxPrepareFlow,
+    RxCompileParallelTask,
+    RxExecuteStatements,
+    RxInlineExpression,
+    RxProgramStoreBind,
+    RxCompileStoreInitializer,
+    RxPrepareStoreDefinition,
+    RxRegisterKnownTypes,
+    RxRegisterAssignmentSeries,
+    RxScopeRegister,
+    RxScopeLookup,
+    RxMergeUnification,
+    RxReadField,
+    RxUpdateObjectReadiness,
+    RxRequireBindingValue,
+    RxOptionalQuery,
+    RxResolveIndex,
+    RxExecuteMixed,
+    RxOpenMixedState,
+    RxMixedExports,
+    RxCaptureMixedObservations,
+    RxMixedCollect,
+    RxRetireMixedResults,
+    RxMixedCallees,
+    RxMixedImportBindings,
+    RxMixedBodyLink,
+    RxCompileMixedZx
+}
+
+export type Request =
+    ProjectRequest &
+    ProgramRequest &
+    InferenceRequest &
+    {
+        op: Operation
+    }
+
+export type Response =
+    ProjectResponse &
+    ProgramResponse &
+    InferenceResponse

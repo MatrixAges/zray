@@ -1,7 +1,8 @@
 const std = @import("std");
 const zx = @import("zx");
 const Artifact = @import("../artifact.zig");
-pub const marker = @import("generated_semantic_cache_constants").@"zx.constants".marker;
+pub const marker = @import("generated_bootstrap_constants").@"zx.constants".semantic_cache_marker;
+
 const Payload = struct { ir_version: u32, context_digest: [32]u8, module: Artifact.Module };
 pub const Decoded = struct { result: Artifact.Result, context_digest: [32]u8 };
 pub const Error = std.mem.Allocator.Error || error{InvalidCache};
@@ -18,11 +19,16 @@ pub fn encode(allocator: std.mem.Allocator, module: Artifact.Module, context_dig
 
 pub fn encodeInto(out: *std.Io.Writer.Allocating, module: Artifact.Module, context_digest: [32]u8, compiler_digest: [32]u8) std.mem.Allocator.Error!void {
     const value = Payload{ .ir_version = zx.ir_version, .context_digest = context_digest, .module = module };
-    const layout = @import("generated_semantic_cache_layout");
-    const sealing = @import("generated_semantic_cache_seal");
-    var empty = std.heap.FixedBufferAllocator.init(&.{});
-    const shape = layout.executeValue(empty.allocator(), compiler_digest.len) catch unreachable;
-    const payload_start: usize = @intCast(shape.payload_start);
+    const layout = zx.facade.Operation(@import("generated_frontend_modules_facade"), "SemanticCacheLayout", "semantic_cache_layout");
+    const sealing = zx.facade.Operation(@import("generated_frontend_modules_facade"), "SemanticCacheSeal", "semantic_cache_seal");
+
+    const payload_start: usize = start: {
+        var buffer: [2048]u8 = undefined;
+        var scratch = std.heap.FixedBufferAllocator.init(&buffer);
+        const shape = layout.executeIn(scratch.allocator(), compiler_digest.len) catch unreachable;
+
+        break :start @intCast(shape.payload_start);
+    };
 
     try Artifact.Json.writeInto(out, value, payload_start);
 
@@ -33,7 +39,7 @@ pub fn encodeInto(out: *std.Io.Writer.Allocating, module: Artifact.Module, conte
         .payload = encoded[payload_start..],
     };
 
-    var buffer: [1024]u8 = undefined;
+    var buffer: [2048]u8 = undefined;
     var scratch = std.heap.FixedBufferAllocator.init(&buffer);
 
     const header = sealing.executeIn(scratch.allocator(), &input) catch |err| {
@@ -49,7 +55,7 @@ pub fn decode(allocator: std.mem.Allocator, bytes: []const u8, compiler_digest: 
 }
 
 pub fn decodeForPath(allocator: std.mem.Allocator, bytes: []const u8, compiler_digest: [32]u8, expected: ?[]const u8) Error!Decoded {
-    const opening = @import("generated_semantic_cache_open");
+    const opening = zx.facade.OperationWith(@import("generated_frontend_modules_facade"), "SemanticCacheOpen", "semantic_cache_open", .{ .wrap_out = true });
 
     const input: std.meta.Child(opening.Input) = .{
         .source = bytes,
@@ -57,10 +63,10 @@ pub fn decodeForPath(allocator: std.mem.Allocator, bytes: []const u8, compiler_d
         .ir_version = zx.ir_version,
     };
 
-    var buffer: [320]u8 = undefined;
+    var buffer: [2048]u8 = undefined;
     var scratch = std.heap.FixedBufferAllocator.init(&buffer);
 
-    const payload = (zx.columns.invoke(opening.executeValue, scratch.allocator(), &input) catch |err| {
+    const payload = (zx.columns.invoke(opening.executeIn, scratch.allocator(), &input) catch |err| {
         std.debug.panic("semantic cache header could not be checked: {s}", .{@errorName(err)});
     }) orelse return error.InvalidCache;
 
@@ -78,10 +84,15 @@ pub fn decodeForPath(allocator: std.mem.Allocator, bytes: []const u8, compiler_d
             else => return error.InvalidCache,
         };
 
-        const rule = @import("generated_semantic_cache_version");
+        const rule = zx.facade.Operation(@import("generated_frontend_modules_facade"), "SemanticCacheVersion", "semantic_cache_version");
         const version_input: std.meta.Child(rule.Input) = .{ .actual = version.ir_version, .expected = zx.ir_version };
 
-        if (!(rule.executeValue(memory, &version_input) catch unreachable)) return error.InvalidCache;
+        const ok = rule.executeIn(memory, &version_input) catch |err| switch (@as(anyerror, err)) {
+            error.OutOfMemory, error.Overflow, error.IntegerOverflow => return error.OutOfMemory,
+            else => unreachable,
+        };
+
+        if (!ok) return error.InvalidCache;
     }
 
     const parsed = scanner.parse(Payload, memory, payload.bytes, maximum_depth, .{ .allocate = .alloc_always }) catch |err| switch (err) {
@@ -98,7 +109,7 @@ const Admission = struct {
     const ir = zx.ir;
     const columns = zx.columns;
     const FunctionImport = @import("../function_import.zig");
-    const rule = @import("generated_semantic_cache_admit");
+    const rule = zx.facade.Operation(@import("generated_frontend_modules_facade"), "SemanticCacheAdmit", "semantic_cache_admit");
     const Input = std.meta.Child(rule.Input);
     const Header = std.meta.Child(@FieldType(Input, "header"));
     const Function = std.meta.Child(@typeInfo(@FieldType(Input, "function_body")).optional.child);

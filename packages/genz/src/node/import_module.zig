@@ -28,7 +28,8 @@ pub fn appendBorrowed(allocator: std.mem.Allocator, target: *Storage, comptime M
     return appendModule(allocator, target, Module, source, .borrowed);
 }
 
-fn appendModule(allocator: std.mem.Allocator, target: *Storage, comptime Module: type, source: anytype, comptime mode: Mode) Error!void {
+fn appendModule(allocator: std.mem.Allocator, target: *Storage, comptime Source: type, source: anytype, comptime mode: Mode) Error!void {
+    const Module = Descriptor(Source);
     const expressions = expressionColumns(Module, source);
     const statements = statementColumns(Module, source);
     const declarations = declarationColumns(Module, source);
@@ -48,10 +49,10 @@ fn appendModule(allocator: std.mem.Allocator, target: *Storage, comptime Module:
 
 /// Publishes already bound column views, with each payload borrowing or owning its data.
 pub fn appendColumns(allocator: std.mem.Allocator, target: *Storage, source: anytype, comptime modes: Modes) Error!void {
-    const entry = @import("generated_node_module_commit");
+    const entry = zx.facade.Operation(@import("generated_genz_emit_facade"), "NodeModuleCommit", "node_module_commit");
     const Input = @typeInfo(@TypeOf(entry.executeValue)).@"fn".param_types[1].?;
-    const Rows = @FieldType(Input, "expressions");
-    const Field = std.meta.Child(@FieldType(Input, "fields"));
+    const Rows = std.meta.Child(@FieldType(Input, "expressions"));
+    const Field = std.meta.Child(@typeInfo(@FieldType(Input, "fields")).optional.child);
     const expressions = source.expressions;
     const statements = source.statements;
     const declarations = source.declarations;
@@ -80,10 +81,10 @@ pub fn appendColumns(allocator: std.mem.Allocator, target: *Storage, source: any
     else {};
 
     const input: Input = .{
-        .expressions = expression_view,
-        .statements = if (@TypeOf(statements) != void) statement_view else null,
-        .fields = if (has_fields) field_view else null,
-        .declarations = if (@TypeOf(declarations) != void) declaration_view else null,
+        .expressions = &expression_view,
+        .statements = if (@TypeOf(statements) != void) &statement_view else null,
+        .fields = if (has_fields) &field_view else null,
+        .declarations = if (@TypeOf(declarations) != void) &declaration_view else null,
     };
 
     var scratch_buf: [2048]u8 = undefined;

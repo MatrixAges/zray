@@ -1,4 +1,5 @@
 const std = @import("std");
+const zx = @import("zx");
 const frontend = @import("frontend");
 const rx = @import("rx");
 const Module = @import("../../module.zig");
@@ -41,8 +42,7 @@ pub fn init(allocator: std.mem.Allocator, backing: std.mem.Allocator, graph: Sou
     try self.initializers.appendSlice(allocator, signatures.store_initializers);
 
     {
-        const rule = @import("generated_rx_open_mixed_state");
-        const zx = @import("zx");
+        const rule = zx.facade.OperationWith(@import("generated_execution_rx_facade"), "RxOpenMixedState", "rx_open_mixed_state", .{ .wrap_out = true });
         const Origins = @TypeOf(self.types.origins);
         const Input = std.meta.Child(rule.Input);
         const table = ir.TypeTable.borrow(std.meta.Child(@FieldType(Input, "table")), types);

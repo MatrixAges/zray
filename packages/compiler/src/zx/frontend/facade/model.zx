@@ -1,0 +1,151 @@
+import type {
+    Input as ExpressionInput,
+    Output as ExpressionOutput
+} from "../expression_input/parse_model"
+import type {
+    Input as ExpressionQuoteInput,
+    Output as ExpressionQuoteOutput
+} from "../expression_input/quote"
+import type { Result } from "../lexer/model"
+import type { Input as LexerInput } from "../lexer/scan"
+import type {
+    Input as XmlAttributeInput,
+    Output as XmlAttributeOutput
+} from "../parse_xml/attribute"
+import type {
+    Input as XmlDocumentInput,
+    Output as XmlDocumentOutput,
+    TextInput,
+    Text
+} from "../parse_xml/document_model"
+import type { Program } from "../parser/syntax/model"
+import type {
+    Input as ProgramInspectionInput,
+    Output as ProgramInspectionOutput
+} from "../parser/syntax/native/inspect"
+import type {
+    Output as NativePatternTable
+} from "../parser/syntax/native/patterns"
+import type {
+    Input as NativeProgramHeaderInput,
+    Output as NativeProgramHeaderOutput
+} from "../parser/syntax/native/program"
+import type {
+    Input as NativeSyntaxTablesInput,
+    Output as NativeTypeTable
+} from "../parser/syntax/native/types"
+import type {
+    Input as ExpressionRetentionInput,
+    Output as ExpressionRetentionOutput
+} from "../parser/syntax/retention/expression"
+import type {
+    Input as ProgramRetentionInput,
+    Output as ProgramRetentionOutput
+} from "../parser/syntax/retention/program"
+import type {
+    Input as ResourceLocateInput,
+    Output as ResourceLocateOutput
+} from "../resources/locate"
+import type { Scanned, ResourcePath, Resolved } from "../resources/model"
+import type {
+    Input as ResourcePrepareInput,
+    Output as ResourcePrepareOutput
+} from "../resources/prepare/model"
+import type { Request as ProgramInput } from "../storage"
+import type {
+    Input as SyntaxDocumentInput,
+    Result as SyntaxDocumentOutput
+} from "../syntax/program/order/document_model"
+import type { Trees } from "../syntax/program/order/model"
+import type {
+    Input as SyntaxSelectionInput,
+    Output as SyntaxSelectionOutput
+} from "../syntax/program/order/selection"
+import type { Output as NativeTypeOrder } from "../syntax/program/order/slices"
+import type {
+    Input as SyntaxExpressionProjectionInput,
+    Output as SyntaxExpressionProjectionOutput
+} from "../syntax/program/view/expression"
+import type {
+    Input as SyntaxStatementProjectionInput,
+    Output as SyntaxStatementProjectionOutput
+} from "../syntax/program/view/statement"
+
+export type NativeSyntaxTablesResponse = {
+    types: NativeTypeTable,
+    patterns: NativePatternTable,
+    order: NativeTypeOrder
+}
+
+export enum Operation {
+    Lexer,
+    Program,
+    Expression,
+    ProgramRetention,
+    ExpressionRetention,
+    NativeProgramHeader,
+    NativeSyntaxTables,
+    ProgramInspection,
+    SyntaxExpressionProjection,
+    SyntaxStatementProjection,
+    ExpressionQuote,
+    XmlDocument,
+    XmlFormatText,
+    XmlAttribute,
+    ResourceReferences,
+    ResourcePrepare,
+    ResourceResolve,
+    ResourceLocate,
+    SyntaxOrder,
+    SyntaxDocument,
+    SyntaxSelection
+}
+
+export type Request = {
+    op: Operation,
+    lexer?: LexerInput,
+    program?: ProgramInput,
+    expression?: ExpressionInput,
+    program_retention?: ProgramRetentionInput,
+    expression_retention?: ExpressionRetentionInput,
+    native_program_header?: NativeProgramHeaderInput,
+    native_syntax_tables?: NativeSyntaxTablesInput & Trees,
+    program_inspection?: ProgramInspectionInput,
+    syntax_expression_projection?: SyntaxExpressionProjectionInput,
+    syntax_statement_projection?: SyntaxStatementProjectionInput,
+    expression_quote?: ExpressionQuoteInput,
+    xml_document?: XmlDocumentInput,
+    xml_format_text?: TextInput,
+    xml_attribute?: XmlAttributeInput,
+    resource_references?: u8[],
+    resource_prepare?: ResourcePrepareInput,
+    resource_resolve?: ResourcePath,
+    resource_locate?: ResourceLocateInput,
+    syntax_order?: Trees,
+    syntax_document?: SyntaxDocumentInput,
+    syntax_selection?: SyntaxSelectionInput
+}
+
+export type Response = {
+    lexer?: Result,
+    program?: Program,
+    expression?: ExpressionOutput,
+    program_retention?: ProgramRetentionOutput,
+    expression_retention?: ExpressionRetentionOutput,
+    native_program_header?: NativeProgramHeaderOutput,
+    native_syntax_tables?: NativeSyntaxTablesResponse,
+    program_inspection?: ProgramInspectionOutput,
+    syntax_expression_projection?: SyntaxExpressionProjectionOutput,
+    syntax_statement_projection?: SyntaxStatementProjectionOutput,
+    expression_quote?: ExpressionQuoteOutput,
+    xml_document?: XmlDocumentOutput,
+    xml_format_text?: Text,
+    xml_attribute?: XmlAttributeOutput,
+    resource_references?: Scanned,
+    resource_prepare?: ResourcePrepareOutput,
+    resource_resolve?: Resolved,
+    resource_locate?: ResourceLocateOutput,
+    syntax_order?: NativeTypeOrder,
+    syntax_document?: SyntaxDocumentOutput,
+    syntax_selection?: SyntaxSelectionOutput
+}

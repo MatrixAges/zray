@@ -3,7 +3,7 @@ const zx = @import("zx");
 const ir = zx.ir;
 
 pub fn marshal(comptime Table: type, allocator: std.mem.Allocator, constants: []const ir.Constant) std.mem.Allocator.Error!?*const Table {
-    const rule = @import("generated_constant_input");
+    const rule = zx.facade.OperationWith(@import("generated_frontend_modules_facade"), "ConstantInput", "constant_input", .{ .wrap_out = true });
     const rows = Rows.borrow(constants);
     const input = rows.view(std.meta.Child(rule.Input));
 

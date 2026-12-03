@@ -84,7 +84,7 @@ pub fn compileParsed(allocator: std.mem.Allocator, parsed: *const frontend.Expre
 }
 
 fn relocate(arena: std.mem.Allocator, attribute: rx.ast.Attribute, program: *zx.ir.Program) std.mem.Allocator.Error!void {
-    const rule = @import("generated_rx_relocate_expression_spans");
+    const rule = zx.facade.Operation(@import("generated_rx_analysis_facade"), "RxRelocateExpressionSpans", "rx_relocate_expression_spans");
 
     const result = rule.executeIn(arena, &.{
         .raw = attribute.raw_value orelse &.{},
@@ -144,7 +144,7 @@ pub const Scope = struct {
         };
     }
     fn indexed(allocator: std.mem.Allocator, source: []const u8, nodes: frontend.binding_path.IndexedNodes, bindings: Bindings, facts: []const []const u8) std.mem.Allocator.Error!Selection {
-        const rule = @import("generated_rx_expression_scope");
+        const rule = zx.facade.Operation(@import("generated_rx_analysis_facade"), "RxExpressionScope", "rx_expression_scope");
 
         const request: std.meta.Child(rule.Input) = .{
             .source = source,
@@ -154,7 +154,7 @@ pub const Scope = struct {
             .facts = facts,
         };
 
-        const selected = zx.columns.invoke(rule.executeValue, allocator, &request) catch |err| switch (@as(anyerror, err)) {
+        const selected = zx.columns.invoke(rule.executeIn, allocator, &request) catch |err| switch (@as(anyerror, err)) {
             error.OutOfMemory, error.IntegerOverflow, error.Overflow => return error.OutOfMemory,
             else => unreachable,
         };
@@ -237,7 +237,7 @@ pub const Attribute = struct {
         const object_selection = frontend.object_selection;
         pub const message = "RX values cannot contain calls or callbacks; move logic to ZX and use Call.fn or Call.module";
         pub fn indexed(allocator: std.mem.Allocator, view: *const frontend.ExpressionInput.View, root: u64) std.mem.Allocator.Error!?zx.Diagnostic {
-            const rule = @import("generated_rx_value_policy");
+            const rule = zx.facade.Operation(@import("generated_rx_analysis_facade"), "RxValuePolicy", "rx_value_policy");
             const Input = std.meta.Child(rule.Input);
             const tree = view.storage.expressions;
             var arena = std.heap.ArenaAllocator.init(allocator);
@@ -254,7 +254,7 @@ pub const Attribute = struct {
                 .root = root,
             };
 
-            const result = zx.columns.invoke(rule.executeValue, scratch.allocator(), &input) catch |err| switch (@as(anyerror, err)) {
+            const result = zx.columns.invoke(rule.executeIn, scratch.allocator(), &input) catch |err| switch (@as(anyerror, err)) {
                 error.OutOfMemory, error.IntegerOverflow, error.Overflow => return error.OutOfMemory,
                 else => unreachable,
             };
@@ -332,9 +332,9 @@ pub const Condition = struct {
         return switch (parsed.*) {
             .native => |result| if (result.value.parsed.expression.value == .boolean) result.value.parsed.expression.value.boolean else null,
             .indexed => |result| block: {
-                const rule = @import("generated_rx_condition_walk");
+                const rule = zx.facade.Operation(@import("generated_execution_rx_facade"), "RxConditionWalk", "rx_condition_walk");
                 const Input = std.meta.Child(rule.Input);
-                var buffer: [256]u8 = undefined;
+                var buffer: [2048]u8 = undefined;
                 var scratch = std.heap.FixedBufferAllocator.init(&buffer);
 
                 const value = rule.executeIn(scratch.allocator(), &.{
@@ -374,7 +374,7 @@ pub const Condition = struct {
 
         var buffer: [2048]u8 = undefined;
         var scratch = std.heap.BufferFirstAllocator.init(&buffer, arena.allocator());
-        const rule = @import("generated_rx_condition_walk");
+        const rule = zx.facade.Operation(@import("generated_execution_rx_facade"), "RxConditionWalk", "rx_condition_walk");
 
         const outcome = rule.executeIn(scratch.allocator(), &.{
             .source = source,

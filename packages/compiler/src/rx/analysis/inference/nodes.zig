@@ -1,7 +1,7 @@
 const std = @import("std");
 const zx = @import("zx");
 const Graph = @import("types.zig");
-const generated = @import("generated_rx_object_view");
+const generated = zx.facade.Operation(@import("generated_rx_analysis_facade"), "RxObjectView", "rx_object_view");
 pub const Kind = @FieldType(std.meta.Child(generated.Input), "kind");
 
 const Row = struct {
@@ -131,7 +131,7 @@ pub fn appendContainers(graph: *Graph, payload: ?Graph.Id, kind: Container, coun
 
     const rows_count = std.math.add(usize, count, @intFromBool(payload == null)) catch return error.OutOfMemory;
     const reservation = try reserve(graph, rows_count);
-    const writer = @import("generated_rx_inference_containers");
+    const writer = zx.facade.Operation(@import("generated_rx_analysis_facade"), "RxInferenceContainers", "rx_inference_containers");
     const Input = std.meta.Child(writer.Input);
 
     const input: Input = .{
@@ -148,7 +148,7 @@ pub fn appendContainers(graph: *Graph, payload: ?Graph.Id, kind: Container, coun
     var buf: [1024]u8 = undefined;
     var scratch = std.heap.BufferFirstAllocator.init(&buf, arena.allocator());
 
-    const result = zx.columns.invoke(writer.executeValue, scratch.allocator(), &input) catch |err| switch (@as(anyerror, err)) {
+    const result = zx.columns.invoke(writer.executeIn, scratch.allocator(), &input) catch |err| switch (@as(anyerror, err)) {
         error.OutOfMemory, error.Overflow, error.IntegerOverflow => return error.OutOfMemory,
         else => unreachable,
     };

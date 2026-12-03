@@ -1,4 +1,5 @@
 const std = @import("std");
+const zx = @import("zx");
 const ir = @import("zx").ir;
 const Self = @This();
 /// Numbers the list positions of every type depth first, so a sub-value at a path covers a contiguous slot range.
@@ -76,11 +77,12 @@ pub fn bindGenerated(types: ir.TypeTable, output: anytype) Self {
 }
 
 fn generatedListType(slots: *const Self, type_id: ir.TypeId, slot: u32) ir.TypeId {
-    const generated = @import("generated_uniqueness_list_type");
+    const generated = zx.facade.Operation(@import("generated_genz_analysis_facade"), "UniquenessListType", "uniqueness_list_type");
     const Input = std.meta.Child(generated.Input);
     const Layout = std.meta.Child(@FieldType(Input, "layout"));
     const layout = Layout{ .offsets = slots.offsets, .members = @ptrCast(slots.members), .unwrapped = @ptrCast(slots.unwrapped) };
-    var memory = std.heap.FixedBufferAllocator.init(&.{});
+    var storage: [1024]u8 = undefined;
+    var memory = std.heap.FixedBufferAllocator.init(&storage);
     const value = generated.executeIn(memory.allocator(), &.{ .layout = &layout, .kinds = slots.types.kinds, .type_id = @backingInt(type_id), .slot = slot }) catch |err| std.debug.panic("allocation-free slot query failed: {s}", .{@errorName(err)});
 
     return @fromBackingInt(value);

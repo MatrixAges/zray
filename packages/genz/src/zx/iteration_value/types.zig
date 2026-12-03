@@ -11,7 +11,7 @@ pub fn get(self: *Context, id: ir.TypeId) Lower.Error!node.ExpressionId {
     if (self.types.get(id)) |value| return value;
 
     const lowering = self.lowering;
-    const preparation = @import("generated_iteration_types_emit");
+    const preparation = zx.facade.Operation(@import("generated_execution_genz_facade"), "IterationTypesEmit", "iteration_types_emit");
     const Prepare = std.meta.Child(preparation.Input);
     const PlanInput = std.meta.Child(@FieldType(Prepare, "source"));
     const types = ir.TypeTable.borrow(std.meta.Child(@FieldType(PlanInput, "types")), lowering.program.types);
@@ -42,7 +42,7 @@ pub fn get(self: *Context, id: ir.TypeId) Lower.Error!node.ExpressionId {
     const published = preparation.executeIn(buffered.allocator(), &call) catch |err| return publication.failure(err);
 
     if (published.types.len != 0) {
-        const apply = @import("generated_iteration_type_cache_apply");
+        const apply = zx.facade.Operation(@import("generated_execution_genz_facade"), "IterationTypeCacheApply", "iteration_type_cache_apply");
         const state = self.types.view(std.meta.Child(@FieldType(std.meta.Child(apply.Input), "state")));
 
         const updated = apply.executeIn(lowering.allocator, &.{

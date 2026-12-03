@@ -67,7 +67,7 @@ body: union(enum) { types, entry, function: zx.ir.FunctionId },
 own_function: ?zx.ir.FunctionId = null,
 /// Source targets borrow the normalized unit path held by the project arena.
 pub fn copyImport(allocator: std.mem.Allocator, item: anytype, target: Target.Wire, identity: ?[]const u8) std.mem.Allocator.Error!Import {
-    const rule = @import("generated_module_record_import");
+    const rule = zx.facade.Operation(@import("generated_frontend_modules_facade"), "ModuleRecordImport", "module_record_import");
     const Input = std.meta.Child(rule.Input);
     const destination = Target.from(target);
     var names_storage: @import("binding/input.zig").Storage = undefined;
@@ -81,7 +81,7 @@ pub fn copyImport(allocator: std.mem.Allocator, item: anytype, target: Target.Wi
         .compiled = destination.kind == .compiled,
     };
 
-    const owned = zx.columns.invoke(rule.executeValue, allocator, &input) catch |err| switch (@as(anyerror, err)) {
+    const owned = zx.columns.invoke(rule.executeIn, allocator, &input) catch |err| switch (@as(anyerror, err)) {
         error.OutOfMemory => return error.OutOfMemory,
         else => unreachable,
     };

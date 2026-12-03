@@ -1,4 +1,5 @@
 const std = @import("std");
+const zx = @import("zx");
 const ir = @import("zx").ir;
 const Lower = @import("../lower.zig");
 pub const Analysis = @import("analysis.zig");
@@ -22,9 +23,11 @@ pub fn selected(lowering: *const Lower, id: ir.TypeId) bool {
 }
 
 pub const Scope = struct {
-    const entry = @import("generated_lowering_scope");
+    const entry = zx.facade.Operation(@import("generated_genz_analysis_facade"), "LoweringScope", "lowering_scope");
     const Form = entry.Input;
-    const Plan = @typeInfo(@typeInfo(@TypeOf(entry.executeValue)).@"fn".return_type.?).error_union.payload;
+    const facade = @import("generated_genz_analysis_facade");
+    const compile_time = @import("../comptime_operation.zig");
+    const Plan = compile_time.Output(facade, "lowering_scope");
     const Field = @FieldType(Plan, "first");
 
     pub fn Frame(comptime form: Form) type {
@@ -90,15 +93,12 @@ pub const Scope = struct {
         return if (grouping.second) |second| &.{ grouping.first, second } else &.{grouping.first};
     }
     fn plan(comptime form: Form) Plan {
-        var fixed = std.heap.FixedBufferAllocator.init(&.{});
-
-        return entry.executeValue(fixed.allocator(), form) catch unreachable;
+        return compile_time.executeValue(facade, "LoweringScope", "lowering_scope", form);
     }
 };
 
 pub const Represent = struct {
     const AstWriterStorage = @import("../construction/publication.zig").Writer;
-    const zx = @import("zx");
     const emission = @import("conversion.zig").Emission;
 
     pub fn activate(self: *Lower) Lower.Error!Scope.Frame(.Represented) {
@@ -108,7 +108,7 @@ pub const Represent = struct {
         return Scope.activate(self, .Represented, .{ .cache = cache, .state_active = true });
     }
     fn represent(self: *Lower) Lower.Error!Cache {
-        const entry = @import("generated_state_entry_emit");
+        const entry = zx.facade.Operation(@import("generated_execution_genz_facade"), "StateEntryEmit", "state_entry_emit");
         const Input = std.meta.Child(entry.Input);
         const Facts = std.meta.Child(@FieldType(Input, "facts"));
         var arena = std.heap.ArenaAllocator.init(self.workspace);
@@ -138,11 +138,14 @@ pub const Represent = struct {
         return publish(self.allocator, facts.keys, result.slots, result.values);
     }
     fn publish(allocator: std.mem.Allocator, keys: []const u32, slots: []const u64, values: []const u32) Lower.Error!Cache {
-        const entry = @import("generated_state_entry_publish");
-        const input: std.meta.Child(entry.Input) = .{ .keys = keys, .slots = slots, .values = values };
-        const output = entry.executeState(allocator, &input) catch |err| return failure(err);
+        const cache = @import("../expression_map.zig");
 
-        return .{ .state = zx.columns.view(@FieldType(Cache, "state"), output) };
+        const result = cache.Facade.executeState(allocator, std.mem.zeroInit(cache.Request, .{
+            .op = .StateEntryPublish,
+            .state_entry_publish = @as(@typeInfo(@FieldType(cache.Request, "state_entry_publish")).optional.child, &.{ .keys = keys, .slots = slots, .values = values }),
+        })) catch |err| return failure(err);
+
+        return .{ .state = result.state };
     }
     fn failure(err: anyerror) Lower.Error {
         return switch (err) {

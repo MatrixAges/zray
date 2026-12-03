@@ -21,14 +21,15 @@ pub fn same(left: Origin, right: Origin) bool {
 }
 
 pub fn valid(types: ir.TypeTable, values: Table) std.mem.Allocator.Error!bool {
-    const rule = @import("generated_origin_validation");
+    const rule = zx.facade.Operation(@import("generated_frontend_modules_facade"), "OriginValidation", "origin_validation");
     const Input = std.meta.Child(rule.Input);
     const TypeColumns = std.meta.Child(@FieldType(Input, "table"));
     const Bindings = @typeInfo(@FieldType(Input, "origins")).pointer.child;
     const table = ir.TypeTable.borrow(TypeColumns, types);
     const bindings = Table.borrow(Bindings, values);
     const input: Input = .{ .table = &table, .origins = &bindings, .names = values.names };
-    var fixed = std.heap.FixedBufferAllocator.init(&.{});
+    var buffer: [1024]u8 = undefined;
+    var fixed = std.heap.FixedBufferAllocator.init(&buffer);
     var arena = std.heap.ArenaAllocator.init(fixed.allocator());
 
     defer arena.deinit();
@@ -61,7 +62,7 @@ pub fn copy(allocator: std.mem.Allocator, values: Table) std.mem.Allocator.Error
 }
 
 pub const Materialize = struct {
-    const materialization = @import("generated_origin_materialization");
+    const materialization = zx.facade.Operation(@import("generated_frontend_modules_facade"), "OriginMaterialization", "origin_materialization");
     const Input = std.meta.Child(materialization.Input);
     const Error = std.mem.Allocator.Error;
 
@@ -77,7 +78,7 @@ pub const Materialize = struct {
 
         defer scratch.deinit();
 
-        const plan = zx.columns.invoke(materialization.executeValue, scratch.allocator(), &input) catch |err| switch (@as(anyerror, err)) {
+        const plan = zx.columns.invoke(materialization.executeIn, scratch.allocator(), &input) catch |err| switch (@as(anyerror, err)) {
             error.OutOfMemory => return error.OutOfMemory,
             else => unreachable,
         };

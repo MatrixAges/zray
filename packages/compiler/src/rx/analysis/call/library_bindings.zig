@@ -121,17 +121,17 @@ pub fn build(allocator: std.mem.Allocator, input: Input) std.mem.Allocator.Error
 }
 
 pub const Rejection = struct { code: []const u8, message: []const u8 };
-const rule = @import("generated_rx_compiled_admission");
-const Admission = @typeInfo(@TypeOf(rule.executeValue(undefined, undefined))).error_union.payload;
+const rule = zx.facade.Operation(@import("generated_rx_analysis_facade"), "RxCompiledAdmission", "rx_compiled_admission");
+const Admission = @typeInfo(@TypeOf(rule.executeIn(undefined, undefined))).error_union.payload;
 
 pub fn reject(function: ?ir.FunctionId, functions: *const ir.FunctionStorage, setter: bool) ?Rejection {
     const Facts = std.meta.Child(rule.Input);
     const Member = std.meta.Child(std.meta.Child(@FieldType(Facts, "member")));
     const member = if (function) |id| bindMember(Member, id, functions) else undefined;
-    var bytes: [256]u8 = undefined;
+    var bytes: [512]u8 = undefined;
     var scratch = std.heap.FixedBufferAllocator.init(&bytes);
     const input: Facts = .{ .member = if (function != null) &member else null, .setter = setter };
-    const inspected: Admission = zx.columns.invoke(rule.executeValue, scratch.allocator(), &input) catch unreachable;
+    const inspected: Admission = zx.columns.invoke(rule.executeIn, scratch.allocator(), &input) catch unreachable;
 
     return if (inspected.message) |message| .{ .code = inspected.code, .message = message } else null;
 }

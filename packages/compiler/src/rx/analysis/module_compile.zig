@@ -27,11 +27,11 @@ pub const Metadata = struct {
         const functions = options.shared_functions.count();
 
         {
-            const rule = @import("generated_rx_capture_mixed_observations");
+            const rule = zx.facade.Operation(@import("generated_execution_rx_facade"), "RxCaptureMixedObservations", "rx_capture_mixed_observations");
             const lists = functionRows(calls);
             var input: std.meta.Child(rule.Input) = .{ .functions = @ptrCast(&lists), .first = 0, .count = calls.len, .shared_functions = functions };
             const descriptor: *const std.meta.Child(rule.Input) = &input;
-            var buffer: [512]u8 = undefined;
+            var buffer: [2048]u8 = undefined;
             var scratch = std.heap.FixedBufferAllocator.init(&buffer);
 
             while (input.first < input.count) {

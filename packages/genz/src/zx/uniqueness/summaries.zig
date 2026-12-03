@@ -1,5 +1,6 @@
 const Summaries = @This();
 const std = @import("std");
+const zx = @import("zx");
 const ir = @import("zx").ir;
 const Basis = @import("basis.zig");
 const Self = @This();
@@ -34,8 +35,7 @@ pub const Updates = struct {
 };
 
 pub const Storage = struct {
-    const zx = @import("zx");
-    const creating = @import("generated_uniqueness_prepare_program");
+    const creating = zx.facade.Operation(@import("generated_genz_analysis_facade"), "UniquenessPrepareProgram", "uniqueness_prepare_program");
     const Calls = @import("root.zig").Calls;
     const Prepared = std.meta.Child(creating.Output);
     const Cells = @FieldType(Prepared, "cells");

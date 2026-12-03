@@ -26,7 +26,7 @@ pub const InitializerRegistry = struct {
     pub fn merge(self: *Self, allocator: std.mem.Allocator, values: []const StoreInitializer, range: Range, functions: *const Functions, own: bool) Error!void {
         if (values.len == 0) return;
 
-        const rule = @import("generated_initializer_registry_merge");
+        const rule = zx.facade.Operation(@import("generated_frontend_modules_facade"), "InitializerRegistryMerge", "initializer_registry_merge");
         const Input = std.meta.Child(rule.Input);
         const Columns = std.meta.Child(@FieldType(Input, "source"));
         const incoming = readRows(values);
@@ -80,7 +80,7 @@ pub const resolve = struct {
     pub const Result = union(enum) { found: usize, missing, conflict };
 
     pub fn cached(libraries: []const Library, target: Target) Result {
-        var buffer: [256]u8 = undefined;
+        var buffer: [1024]u8 = undefined;
         var scratch = std.heap.FixedBufferAllocator.init(&buffer);
 
         return select(scratch.allocator(), libraries, null, target) catch unreachable;
@@ -96,7 +96,7 @@ pub const resolve = struct {
         return select(scratch.allocator(), libraries, root, target);
     }
     fn select(allocator: std.mem.Allocator, libraries: []const Library, root: ?[]const u8, target: Target) std.mem.Allocator.Error!Result {
-        const rule = @import("generated_compiled_import_resolution");
+        const rule = zx.facade.Operation(@import("generated_frontend_modules_facade"), "CompiledImportResolution", "compiled_import_resolution");
         const instances = zx.memory.borrowTextColumn("instance", libraries);
         const artifacts = zx.memory.borrowTextColumn("artifact", libraries);
 

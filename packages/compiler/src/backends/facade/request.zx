@@ -1,0 +1,143 @@
+import type { Input as InputFileDigestInput } from "../../inputs/file_versions/digest"
+import type {
+    Read as InputFileUpdateInput,
+    Retire as InputFileRetireInput
+} from "../../inputs/file_versions/model"
+import type {
+    Input as InputSnapshotDigestInput
+} from "../../inputs/fingerprint/snapshot"
+import type { Input as GenerationEntriesInput } from "../../inputs/generation/entries"
+import type {
+    Report as GenerationReportInput
+} from "../../inputs/generation/report/model"
+import type {
+    Input as InputModuleVersionsInput
+} from "../../inputs/module_versions/model"
+import type {
+    Input as InputModuleTransitionInput
+} from "../../inputs/module_versions/transition"
+import type {
+    Arguments as ResidentCommandInput,
+    Admission as ResidentAdmitInput,
+    Idle as ResidentExpiredInput,
+    Envelope as ResidentSendInput,
+    Reply as ResidentReplyInput
+} from "../../inputs/resident/model"
+import type {
+    Input as ResidentSummaryInput
+} from "../../inputs/resident/reply/read_status"
+import type { Raw as ResidentReceiveInput } from "../../inputs/resident/request/fields"
+import type {
+    Input as InputSnapshotAcceptInput
+} from "../../inputs/snapshot/envelope/accept"
+import type { Input as InputSnapshotReuseInput } from "../../inputs/snapshot/model"
+import type { Input as InputResidentReuseInput } from "../../inputs/snapshot/resident"
+import type {
+    Input as InputTimestampOrderInput
+} from "../../inputs/snapshot/timestamp_order"
+import type {
+    StepInput as LibraryExportAdmissionInput
+} from "../../library/admission/link_model"
+import type { Input as LibraryEntryViewInput } from "../../library/entry_view/model"
+import type { Input as LibraryEnvelopeHeaderInput } from "../../library/envelope/header"
+import type {
+    Input as LibraryEnvelopeVersionsInput
+} from "../../library/envelope/versions"
+import type { Input as LibrarySourceExportsInput } from "../../library/publication/model"
+import type {
+    Input as VerificationRequirementsInput
+} from "../../verification/requirements"
+import type {
+    Program as StoreInitializerValidationInput
+} from "../../zx/ir/canonical/validation/model"
+import type { Input as HardwareBinaryTraitsInput } from "../hardware/binary/traits"
+import type { Input as GenerationCacheLookupInput } from "../zig/cache/entries/lookup"
+import type {
+    Frame as GenerationCacheEnvelopeInput,
+    Recorded as GenerationCacheInspectInput
+} from "../zig/cache/envelope/model"
+import type { Input as GenerationCachePathInput } from "../zig/cache/envelope/path"
+import type { Input as GenerationCacheResidentInput } from "../zig/cache/resident"
+import type {
+    Input as GenerationCacheWriteResultsInput
+} from "../zig/cache/write_results"
+import type {
+    Input as GenerationCacheWritePublicationInput
+} from "../zig/cache/writes/publication"
+import type {
+    Input as GenerationKeyFunctionInput,
+    Input as GenerationFingerprintInput
+} from "../zig/fingerprint/unit/request/model"
+import type { Assembly as FunctionFilesRegisterInput } from "../zig/function_files/model"
+import type { Input as FunctionUnitPlanInput } from "../zig/function_units/model"
+import type { Input as GatewayRoutePublishInput } from "../zig/gateway/routes/publish"
+import type {
+    Input as LibraryFunctionFileNamesInput
+} from "../zig/library_publication/file_names"
+import type { Input as LibraryPublicationInput } from "../zig/library_publication/model"
+import type { Names as NativeCatalogWriteInput } from "../zig/native_catalog/model"
+import type { Input as PublicationNameInput } from "../zig/publication/model"
+import type { StepInput as RegularCallsIndexInput } from "../zig/regular_calls/model"
+import type { Input as SourceAbiInput } from "../zig/source_abi/model"
+import type { Availability as StateAvailableInput } from "../zig/state/model"
+import type {
+    Input as StoreInitializerSelectionInput
+} from "../zig/store_initializers/selection/model"
+import type { Operation } from "./model"
+
+export type Request = {
+    op: Operation,
+    hardware_binary_traits?: HardwareBinaryTraitsInput,
+    verification_requirements?: VerificationRequirementsInput,
+    library_envelope_open?: {
+        source: string,
+        ir_version: u32
+    },
+    library_envelope_seal?: string,
+    library_envelope_header?: LibraryEnvelopeHeaderInput,
+    library_envelope_versions?: LibraryEnvelopeVersionsInput,
+    library_source_exports?: LibrarySourceExportsInput,
+    library_export_admission?: LibraryExportAdmissionInput,
+    input_snapshot_accept?: InputSnapshotAcceptInput,
+    input_snapshot_seal?: u8[],
+    input_snapshot_digest?: InputSnapshotDigestInput,
+    input_resident_reuse?: InputResidentReuseInput,
+    input_file_update?: InputFileUpdateInput,
+    input_file_retire?: InputFileRetireInput,
+    input_file_digest?: InputFileDigestInput,
+    input_module_versions?: InputModuleVersionsInput,
+    input_module_transition?: InputModuleTransitionInput,
+    generation_entries?: GenerationEntriesInput,
+    generation_report?: GenerationReportInput,
+    resident_command?: ResidentCommandInput,
+    resident_admit?: ResidentAdmitInput,
+    resident_expired?: ResidentExpiredInput,
+    resident_send?: ResidentSendInput,
+    resident_receive?: ResidentReceiveInput,
+    resident_reply?: ResidentReplyInput,
+    resident_summary?: ResidentSummaryInput,
+    generation_cache_path?: GenerationCachePathInput,
+    generation_cache_lookup?: GenerationCacheLookupInput,
+    generation_cache_write_publication?: GenerationCacheWritePublicationInput,
+    generation_cache_resident?: GenerationCacheResidentInput,
+    generation_cache_write_results?: GenerationCacheWriteResultsInput,
+    generation_cache_envelope?: GenerationCacheEnvelopeInput,
+    generation_cache_inspect?: GenerationCacheInspectInput,
+    generation_key_function?: GenerationKeyFunctionInput,
+    native_catalog_write?: NativeCatalogWriteInput,
+    source_abi?: SourceAbiInput,
+    gateway_route_publish?: GatewayRoutePublishInput,
+    library_entry_view?: LibraryEntryViewInput,
+    library_function_file_names?: LibraryFunctionFileNamesInput,
+    library_publication?: LibraryPublicationInput,
+    regular_calls_index?: RegularCallsIndexInput,
+    function_unit_plan?: FunctionUnitPlanInput,
+    function_files_register?: FunctionFilesRegisterInput,
+    store_initializer_validation?: StoreInitializerValidationInput,
+    publication_name?: PublicationNameInput,
+    store_initializer_selection?: StoreInitializerSelectionInput,
+    state_available?: StateAvailableInput,
+    generation_fingerprint?: GenerationFingerprintInput,
+    input_timestamp_order?: InputTimestampOrderInput,
+    input_snapshot_reuse?: InputSnapshotReuseInput
+}

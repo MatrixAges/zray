@@ -1,12 +1,24 @@
 const std = @import("std");
 const zx = @import("zx");
+const ProgramRule = zx.facade.Operation(@import("generated_parser"), "Program", "program");
 const lint = @import("lint");
 const parser = @import("parse.zig");
 const Header = zx.syntax.header;
-const inspection = @import("generated_program_inspection");
+const inspection = zx.facade.Operation(@import("generated_parser"), "ProgramInspection", "program_inspection");
 const InspectionInput = std.meta.Child(inspection.Input);
 
-fn inspect(source: []const u8, storage: anytype, query: @FieldType(InspectionInput, "query"), row: usize, binding: usize) @typeInfo(@typeInfo(@TypeOf(inspection.executeValue)).@"fn".return_type.?).error_union.payload {
+const Inspection = struct {
+    body_start: ?u64,
+    exported: ?bool,
+    function_start: ?u64,
+    has_store: ?bool,
+    kind: ?u8,
+    span: ?zx.Span,
+    text: ?[]const u8,
+    wildcard: ?bool,
+};
+
+fn inspect(source: []const u8, storage: anytype, query: @FieldType(InspectionInput, "query"), row: usize, binding: usize) Inspection {
     const input: InspectionInput = .{
         .source = source,
         .program = zx.columns.pointer(@FieldType(InspectionInput, "program"), storage),
@@ -15,7 +27,20 @@ fn inspect(source: []const u8, storage: anytype, query: @FieldType(InspectionInp
         .binding = binding,
     };
 
-    return zx.columns.invoke(inspection.executeValue, .failing, &input) catch unreachable;
+    var buffer: [2048]u8 = undefined;
+    var scratch = std.heap.FixedBufferAllocator.init(&buffer);
+    const result = inspection.executeIn(scratch.allocator(), &input) catch unreachable;
+
+    return .{
+        .body_start = result.body_start,
+        .exported = result.exported,
+        .function_start = result.function_start,
+        .has_store = result.has_store,
+        .kind = result.kind,
+        .span = if (result.span) |span| Header.span(span) else null,
+        .text = result.text,
+        .wildcard = result.wildcard,
+    };
 }
 
 pub fn HeaderView(comptime Storage: type) type {
@@ -37,7 +62,7 @@ pub fn HeaderView(comptime Storage: type) type {
                 .exported = item.exported.?,
                 .wildcard = item.wildcard.?,
                 .path = item.text.?,
-                .span = Header.span(item.span.?),
+                .span = item.span.?,
             };
         }
 
@@ -56,7 +81,7 @@ pub fn HeaderView(comptime Storage: type) type {
         fn inspectName(self: Self, query: @FieldType(InspectionInput, "query"), row: usize, binding: usize) ?zx.ast.Name {
             const name = inspect(self.source, self.storage, query, row, binding);
 
-            return if (name.text) |text| .{ .text = text, .span = Header.span(name.span.?) } else null;
+            return if (name.text) |text| .{ .text = text, .span = name.span.? } else null;
         }
     };
 }
@@ -66,8 +91,8 @@ pub const Indexed = struct {
     syntax_arena: zx.Arena,
     source: []const u8,
     file_name: []const u8,
-    output: @import("generated_parser").Output,
-    pub fn header(self: *const @This()) HeaderView(@import("generated_parser").Output) {
+    output: ProgramRule.Output,
+    pub fn header(self: *const @This()) HeaderView(ProgramRule.Output) {
         return .{ .source = self.source, .storage = self.output };
     }
 };
@@ -137,7 +162,7 @@ pub const Result = union(enum) {
 
         return .{
             .code = .style,
-            .span = Header.span(outline.span.?),
+            .span = outline.span.?,
             .message = message,
         };
     }
@@ -162,9 +187,9 @@ pub const Result = union(enum) {
         return allocator.dupe(u8, output.formatted.?);
     }
 
-    const document_rule = @import("generated_syntax_document");
+    const document_rule = zx.facade.Operation(@import("generated_parser"), "SyntaxDocument", "syntax_document");
 
-    fn syntax(self: *const Self) @import("generated_parser").Output {
+    fn syntax(self: *const Self) ProgramRule.Output {
         return if (self.* == .native) self.native.value.parsed.output else self.indexed.output;
     }
     fn document(self: *const Self, allocator: std.mem.Allocator, check_source: bool) std.mem.Allocator.Error!document_rule.Output {
@@ -180,7 +205,7 @@ pub const Result = union(enum) {
 
 pub const IndexedSyntax = struct {
     const operator = BinaryOperator;
-    const build = @import("generated_syntax_order");
+    const build = zx.facade.Operation(@import("generated_parser"), "SyntaxOrder", "syntax_order");
     pub const Order = std.meta.Child(build.Output);
 
     pub fn retainOrder(allocator: std.mem.Allocator, storage: anytype) std.mem.Allocator.Error!Order {
@@ -287,8 +312,8 @@ pub const IndexedSyntax = struct {
                     object: Sequence(.fields),
                 };
 
-                const selection_rule = @import("generated_syntax_selection");
-                const Selection = @typeInfo(@typeInfo(@TypeOf(selection_rule.executeValue)).@"fn".return_type.?).error_union.payload;
+                const selection_rule = zx.facade.Operation(@import("generated_parser"), "SyntaxSelection", "syntax_selection");
+                const Selection = @typeInfo(@typeInfo(@TypeOf(selection_rule.executeIn)).@"fn".return_type.?).error_union.payload;
                 const SelectionQuery = struct { offset: usize = 0, decode: bool = false, recognize: bool = false };
                 fn selectionResult(self: Expression, allocator: std.mem.Allocator, query: SelectionQuery) std.mem.Allocator.Error!Selection {
                     const Input = std.meta.Child(selection_rule.Input);
@@ -308,10 +333,12 @@ pub const IndexedSyntax = struct {
                         .value_offset = @offsetOf(Item, "value"),
                     };
 
-                    return zx.columns.invoke(selection_rule.executeValue, allocator, &input) catch |err| generationError(err);
+                    return zx.columns.invoke(selection_rule.executeIn, allocator, &input) catch |err| generationError(err);
                 }
                 pub fn isObjectSelection(self: Expression) bool {
-                    const result = self.selectionResult(.failing, .{ .recognize = true }) catch unreachable;
+                    var buffer: [2048]u8 = undefined;
+                    var scratch = std.heap.FixedBufferAllocator.init(&buffer);
+                    const result = self.selectionResult(scratch.allocator(), .{ .recognize = true }) catch unreachable;
 
                     return result.recognized == true;
                 }
@@ -328,7 +355,7 @@ pub const IndexedSyntax = struct {
                     const node = context.storage.expressions.nodes[self.index];
                     const first = if (node.count == 0) 0 else context.order.expressions[self.index];
 
-                    return readProjection(@import("generated_syntax_expression_projection"), Value, context, node, first);
+                    return readProjection(zx.facade.Operation(@import("generated_parser"), "SyntaxExpressionProjection", "syntax_expression_projection"), Value, context, node, first);
                 }
             };
             pub const BindingPattern = struct {
@@ -411,14 +438,16 @@ pub const IndexedSyntax = struct {
     fn readProjection(comptime rule: type, comptime Value: type, context: anytype, node: anytype, first: u64) Value {
         const Input = std.meta.Child(rule.Input);
         const input: Input = .{ .source = context.source, .node = zx.columns.pointer(@FieldType(Input, "node"), node) };
-        const projection = zx.columns.invoke(rule.executeValue, .failing, &input) catch unreachable;
+        var buffer: [2048]u8 = undefined;
+        var scratch = std.heap.FixedBufferAllocator.init(&buffer);
+        const projection = rule.executeIn(scratch.allocator(), &input) catch unreachable;
         const slot = .{ .first = first, .count = node.count, .name = node.name, .text = projection.text };
 
         return switch (projection.kind) {
             inline else => |kind| value: {
                 const name = @tagName(kind);
                 const Target = @FieldType(Value, name);
-                const payload = if (@hasField(@TypeOf(projection), name)) @field(projection, name) else {};
+                const payload = if (@hasField(std.meta.Child(@TypeOf(projection)), name)) @field(projection.*, name) else {};
                 const data = if (@typeInfo(@TypeOf(payload)) == .optional and @typeInfo(Target) != .optional) payload.? else payload;
 
                 break :value @unionInit(Value, name, attach(context, Target, data, slot));
@@ -448,11 +477,12 @@ pub const IndexedSyntax = struct {
         };
 
         var value: Target = undefined;
+        const fields = if (@typeInfo(@TypeOf(data)) == .pointer) data.* else data;
 
         inline for (@typeInfo(Target).@"struct".field_names) |name| {
             const Field = @FieldType(Target, name);
 
-            @field(value, name) = attach(context, Field, if (@hasField(@TypeOf(data), name)) @field(data, name) else {}, slot);
+            @field(value, name) = attach(context, Field, if (@hasField(@TypeOf(fields), name)) @field(fields, name) else {}, slot);
         }
 
         return value;
@@ -497,7 +527,7 @@ pub const IndexedSyntax = struct {
         const node = context.storage.blocks.statements[index];
 
         var value = readProjection(
-            @import("generated_syntax_statement_projection"),
+            zx.facade.Operation(@import("generated_parser"), "SyntaxStatementProjection", "syntax_statement_projection"),
             @FieldType(@TypeOf(context.*).Model.Statement, "value"),
             context,
             node,
@@ -525,7 +555,7 @@ pub fn formatNative(allocator: std.mem.Allocator, source: []const u8) std.mem.Al
 
     defer arena.deinit();
 
-    const parsed = @import("generated_native_syntax").executeIn(arena.allocator(), source) catch |err| switch (@as(anyerror, err)) {
+    const parsed = zx.facade.Operation(@import("generated_frontend_modules_facade"), "NativeSyntax", "native_syntax").executeIn(arena.allocator(), source) catch |err| switch (@as(anyerror, err)) {
         error.OutOfMemory, error.IntegerOverflow, error.Overflow => return error.OutOfMemory,
         else => unreachable,
     };

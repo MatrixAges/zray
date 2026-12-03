@@ -1,6 +1,6 @@
 const std = @import("std");
 const zx = @import("zx");
-const generated = @import("generated");
+const generated = zx.facade.Operation(@import("generated"), "Lexer", "lexer");
 
 pub fn lex(allocator: std.mem.Allocator, source: []const u8, reporter: *zx.Reporter) zx.Error!zx.syntax.Lexed {
     var arena = std.heap.ArenaAllocator.init(allocator);

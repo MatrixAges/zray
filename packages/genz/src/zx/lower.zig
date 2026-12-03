@@ -179,7 +179,7 @@ pub fn scratchFor(self: *Self, id: ?ir.ExprId) ?bool {
 }
 
 pub fn construct(self: *Self, id: ir.TypeId, value: node.ExpressionId) Error!node.ExpressionId {
-    const entry = @import("generated_construction");
+    const entry = zx.facade.Operation(@import("generated_execution_genz_facade"), "Construction", "construction");
     const publication = @import("construction/publication.zig");
     const Input = std.meta.Child(entry.Input);
     const Preparation = std.meta.Child(@FieldType(Input, "preparation"));
@@ -250,13 +250,13 @@ pub const References = struct {
         if (source.tags.len == 0) return;
         try self.reference_storage.ensureUnusedCapacity(self.allocator, 1);
 
-        const entry = @import("generated_append_references");
+        const entry = zx.facade.Operation(@import("generated_genz_emit_facade"), "AppendReferences", "append_references");
         const Input = @typeInfo(@TypeOf(entry.executeValue)).@"fn".param_types[1].?;
-        const Payload = @FieldType(Input, "payload");
+        const Payload = std.meta.Child(@FieldType(Input, "payload"));
         const target = &self.builder.nodes.statements;
         var binding: payloads.Binding(@TypeOf(target), std.meta.Child(@TypeOf(source)), .selected) = .{};
         const payload = binding.bind(Payload, &self.allocator, target, source, true, false);
-        const input: Input = .{ .payload = payload };
+        const input: Input = .{ .payload = &payload };
         var scratch_buf: [2048]u8 = undefined;
         var arena = std.heap.ArenaAllocator.init(self.allocator);
 

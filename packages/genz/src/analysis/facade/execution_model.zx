@@ -1,0 +1,157 @@
+import type {
+    Request as RunCollectionOperationInput
+} from "../collections/workflow/run_model"
+import type { Execute as ConstructionInput } from "../construction/execute_model"
+import type { Input as TupleOriginInput } from "../construction/origin/execute"
+import type { Input as AnalysisReentryInput } from "../entry/model"
+import type { Input as LowerBufferedInput } from "../expressions/evaluate/buffered_model"
+import type { Input as LowerValueInput } from "../expressions/evaluate/value_model"
+import type {
+    Analysis as AnalysisWorkflowInput,
+    Basis as BasisWorkflowInput
+} from "../facts/workflow/model"
+import type { Input as LowerFunctionBodyInput } from "../functions/body/execute/phase"
+import type {
+    IterationRequest as LowerIterationCallInput
+} from "../invocation/execution/iteration_model"
+import type { Dispatch as LowerInvocationInput } from "../invocation/execution/model"
+import type {
+    Request as IterationLiteralsInput
+} from "../iteration/literals/evaluate_model"
+import type {
+    Input as IterationTypeCacheApplyInput
+} from "../iteration/resources/apply_cache"
+import type {
+    Execute as IterationTypesEmitInput
+} from "../iteration/types/emit/execute_model"
+import type { Input as LowerLoopInput } from "../iteration/workflow/execute/flow_model"
+import type { Input as GrowthDeliveryInput } from "../iteration_value/growth/model"
+import type { Execution as LowerMatchResultInput } from "../match/workflow"
+import type {
+    Input as LowerEntryDeclarationsInput
+} from "../module/workflow/execute/entry_program"
+import type {
+    Input as LowerFunctionDeclarationsInput
+} from "../module/workflow/execute/function_program"
+import type {
+    Request as LowerModuleSignaturesInput
+} from "../module/workflow/execute/signature/workflow"
+import type { Target as NativeDeclarationsInput } from "../native_namespaces/emit/model"
+import type { Input as DirectAstRangeInput } from "../node_headers/direct"
+import type { Input as ObjectUpdateExpressionInput } from "../object_update/emit/request"
+import type { Input as PublicExportsInput } from "../public_exports/model"
+import type { Request as LowerScopeBindingsInput } from "../scope/bindings/step_model"
+import type { Request as ExecuteSimdInput } from "../simd/execute/model"
+import type {
+    Request as ExecuteSortWorkerInput
+} from "../sorting/worker/execute/step_model"
+import type {
+    Execute as StateConversionEmitInput
+} from "../state/conversion/emit/execute_model"
+import type { Execute as StateEntryEmitInput } from "../state/entry/emit/execute_model"
+import type { Execute as StateListInput } from "../state/list/execute_model"
+import type {
+    Request as OwnershipProjectionInput
+} from "../state/ownership/projection/execute_model"
+import type {
+    Request as ExecuteStatementTraversalInput
+} from "../statements/traversal/execute/model"
+import type { Evaluation as LowerParallelInput } from "../tasks/parallel/execute/model"
+import type { Prepared as ExecuteTaskStartInput } from "../tasks/start/execute/request"
+import type {
+    Request as ExecuteTaskWorkerInput
+} from "../tasks/worker/execute/step_model"
+import type { Request as ExecuteTransformInput } from "../transform/execute/run_model"
+import type { Input as SharedStateInput } from "../types/cache/prepare_model"
+import type { Input as UniquenessFlowSolveInput } from "../uniqueness/flow/solve/model"
+import type { Run as UniquenessProgramInput } from "../uniqueness/program/driver/model"
+import type {
+    Run as MaterializeBorrowedArgumentInput
+} from "../value/call/argument/materialize/model"
+
+export enum Op {
+    SharedState,
+    NativeDeclarations,
+    PublicExports,
+    ObjectUpdateExpression,
+    RunCollectionOperation,
+    StateList,
+    GrowthDelivery,
+    StateEntryEmit,
+    StateConversionEmit,
+    DirectAstRange,
+    OwnershipProjection,
+    AnalysisWorkflow,
+    AnalysisReentry,
+    BasisWorkflow,
+    LowerModuleSignatures,
+    LowerFunctionBody,
+    ExecuteStatementTraversal,
+    LowerEntryDeclarations,
+    LowerFunctionDeclarations,
+    LowerInvocation,
+    IterationTypesEmit,
+    Construction,
+    TupleOrigin,
+    MaterializeBorrowedArgument,
+    LowerIterationCall,
+    ExecuteTaskWorker,
+    ExecuteTaskStart,
+    LowerParallel,
+    LowerLoop,
+    LowerMatchResult,
+    LowerScopeBindings,
+    IterationLiterals,
+    LowerValue,
+    LowerBuffered,
+    ExecuteTransform,
+    ExecuteSortWorker,
+    ExecuteSimd,
+    UniquenessProgram,
+    UniquenessFlowSolve,
+    IterationTypeCacheApply
+}
+
+export type Request = {
+    op: Op,
+    shared_state?: SharedStateInput,
+    native_declarations?: NativeDeclarationsInput,
+    public_exports?: PublicExportsInput,
+    object_update_expression?: ObjectUpdateExpressionInput,
+    run_collection_operation?: RunCollectionOperationInput,
+    state_list?: StateListInput,
+    growth_delivery?: GrowthDeliveryInput,
+    state_entry_emit?: StateEntryEmitInput,
+    state_conversion_emit?: StateConversionEmitInput,
+    direct_ast_range?: DirectAstRangeInput,
+    ownership_projection?: OwnershipProjectionInput,
+    analysis_workflow?: AnalysisWorkflowInput,
+    analysis_reentry?: AnalysisReentryInput,
+    basis_workflow?: BasisWorkflowInput,
+    lower_module_signatures?: LowerModuleSignaturesInput,
+    lower_function_body?: LowerFunctionBodyInput,
+    execute_statement_traversal?: ExecuteStatementTraversalInput,
+    lower_entry_declarations?: LowerEntryDeclarationsInput,
+    lower_function_declarations?: LowerFunctionDeclarationsInput,
+    lower_invocation?: LowerInvocationInput,
+    iteration_types_emit?: IterationTypesEmitInput,
+    construction?: ConstructionInput,
+    tuple_origin?: TupleOriginInput,
+    materialize_borrowed_argument?: MaterializeBorrowedArgumentInput,
+    lower_iteration_call?: LowerIterationCallInput,
+    execute_task_worker?: ExecuteTaskWorkerInput,
+    execute_task_start?: ExecuteTaskStartInput,
+    lower_parallel?: LowerParallelInput,
+    lower_loop?: LowerLoopInput,
+    lower_match_result?: LowerMatchResultInput,
+    lower_scope_bindings?: LowerScopeBindingsInput,
+    iteration_literals?: IterationLiteralsInput,
+    lower_value?: LowerValueInput,
+    lower_buffered?: LowerBufferedInput,
+    execute_transform?: ExecuteTransformInput,
+    execute_sort_worker?: ExecuteSortWorkerInput,
+    execute_simd?: ExecuteSimdInput,
+    uniqueness_program?: UniquenessProgramInput,
+    uniqueness_flow_solve?: UniquenessFlowSolveInput,
+    iteration_type_cache_apply?: IterationTypeCacheApplyInput,
+}

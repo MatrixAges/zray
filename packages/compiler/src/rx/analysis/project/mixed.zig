@@ -1,4 +1,5 @@
 const std = @import("std");
+const zx = @import("zx");
 const frontend = @import("frontend");
 const rx = @import("rx");
 const Module = @import("../module.zig");
@@ -67,7 +68,7 @@ const Transaction = struct {
     entry: ?*Metadata = null,
     output: *Module.Contract,
     fn execute(self: *Transaction) Error!void {
-        const entry = @import("generated_rx_execute_mixed");
+        const entry = zx.facade.Operation(@import("generated_execution_rx_facade"), "RxExecuteMixed", "rx_execute_mixed");
         const Request = std.meta.Child(entry.Input);
         const Cursor = std.meta.Child(@typeInfo(@FieldType(Request, "batch")).optional.child);
         const Publish = std.meta.Child(@typeInfo(@FieldType(Request, "publish")).optional.child);
@@ -318,7 +319,7 @@ fn collectExports(state: *State, requested: []const Export, roots: []const usize
 
     if (!state.scratch.reset(.retain_capacity)) return error.OutOfMemory;
 
-    const rule = @import("generated_rx_mixed_exports");
+    const rule = zx.facade.Operation(@import("generated_execution_rx_facade"), "RxMixedExports", "rx_mixed_exports");
     const memory = @import("zx").memory;
     const names = memory.borrowTextColumn("name", requested);
     const rows = memory.borrowReadColumn(usize, "value", std.mem.bytesAsSlice(History.Word, std.mem.sliceAsBytes(roots)));
@@ -360,13 +361,13 @@ fn materialize(state: *const State, exported: Export, function: ?@import("zx").i
 }
 
 pub const Body = struct {
-    const zx = @import("zx");
     const Finished = @import("mixed/state.zig").Finished;
     pub const Action = enum { Skip, MissingSignature, AnalyzeZX, LowerRX };
 
     pub fn accept(state: *const State, original_native_modules: usize, original_initializers: usize, original_functions: usize, lowered_functions: ?usize) bool {
-        const rule = @import("generated_rx_mixed_body_accept");
-        var empty = std.heap.FixedBufferAllocator.init(&.{});
+        const rule = zx.facade.Operation(@import("generated_rx_analysis_facade"), "RxMixedBodyAccept", "rx_mixed_body_accept");
+        var buffer: [2048]u8 = undefined;
+        var scratch = std.heap.FixedBufferAllocator.init(&buffer);
 
         const input: std.meta.Child(rule.Input) = .{
             .native_modules = state.native_modules.count(),
@@ -378,7 +379,7 @@ pub const Body = struct {
             .lowered_functions = if (lowered_functions) |count| count else null,
         };
 
-        return @import("zx").columns.invoke(rule.executeValue, empty.allocator(), &input) catch unreachable;
+        return @import("zx").columns.invoke(rule.executeIn, scratch.allocator(), &input) catch unreachable;
     }
 
     const SourceLink = frontend.project.artifact.source_link;
@@ -401,7 +402,7 @@ pub const Body = struct {
         const location = flow_location orelse rx.ast.Location{ .offset = 0, .line = 1, .column = 1 };
 
         const plan = generated_plan: {
-            const rule = @import("generated_rx_mixed_body_link");
+            const rule = zx.facade.Operation(@import("generated_execution_rx_facade"), "RxMixedBodyLink", "rx_mixed_body_link");
 
             const input: std.meta.Child(rule.Input) = .{
                 .source = source,
@@ -412,12 +413,13 @@ pub const Body = struct {
                 },
             };
 
-            var scratch = std.heap.FixedBufferAllocator.init(&.{});
+            var buffer: [2048]u8 = undefined;
+            var scratch = std.heap.FixedBufferAllocator.init(&buffer);
 
-            break :generated_plan zx.columns.invoke(rule.executeValue, scratch.allocator(), &input) catch |err| switch (err) {
+            break :generated_plan (rule.executeIn(scratch.allocator(), &input) catch |err| switch (err) {
                 error.OutOfMemory => return error.OutOfMemory,
                 else => unreachable,
-            };
+            }).*;
         };
 
         const initializers = if (plan.share_initializers) publication.shared_initializers else body.store_initializers;

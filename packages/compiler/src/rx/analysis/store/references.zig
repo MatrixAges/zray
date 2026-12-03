@@ -6,7 +6,7 @@ const Store = @import("../store.zig");
 const target = @import("../call/target.zig");
 const Graph = @import("../project/source_graph/model.zig");
 const Declarations = @import("../project/prepare.zig").Declarations;
-const scope_rule = @import("generated_rx_store_scope_bindings");
+const scope_rule = zx.facade.Operation(@import("generated_rx_analysis_facade"), "RxStoreScopeBindings", "rx_store_scope_bindings");
 const ScopeInput = std.meta.Child(scope_rule.Input);
 
 const Row = struct {
@@ -62,10 +62,10 @@ const Work = struct {
     pub fn publishPlanned(self: *Work, entries: anytype) std.mem.Allocator.Error!void {
         if (entries.len == 0) return;
 
-        const entry = @import("generated_rx_store_reference_columns");
+        const entry = zx.facade.Operation(@import("generated_execution_rx_facade"), "RxStoreReferenceColumns", "rx_store_reference_columns");
         const source = zx.columns.slice(entry.Input, entries);
 
-        const columns = entry.executeValue(self.allocator, source) catch |err| switch (@as(anyerror, err)) {
+        const columns = entry.executeIn(self.allocator, source) catch |err| switch (@as(anyerror, err)) {
             error.OutOfMemory, error.Overflow, error.IntegerOverflow => return error.OutOfMemory,
             else => unreachable,
         };

@@ -1,13 +1,13 @@
 const std = @import("std");
+const zx = @import("zx");
 const ir = @import("zx").ir;
 const node = @import("../node.zig");
 const Lower = @import("lower.zig");
 pub const Consumer = struct { symbol: ir.SymbolId, result: ir.ExprId, layout: bool = false };
 
 pub const Execution = struct {
-    const zx = @import("zx");
     const publication = @import("construction/publication.zig");
-    const entry = @import("generated_execute_simd");
+    const entry = zx.facade.Operation(@import("generated_execution_genz_facade"), "ExecuteSimd", "execute_simd");
     const Request = std.meta.Child(entry.Input);
     const Progress = std.meta.Child(@typeInfo(@FieldType(Request, "consumer")).optional.child);
     const Facts = std.meta.Child(@FieldType(Progress, "facts"));

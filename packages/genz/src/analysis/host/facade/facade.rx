@@ -1,0 +1,112 @@
+<Module>
+    <Type from="model" as="Facade" />
+
+    <Args in={Facade.Request} out={Facade.Response} />
+
+    <Switch on={$in.op}>
+        <Case value={Facade.Op.HostCatalog}>
+            <If on={$in.host_catalog != null}>
+                <Call module="../metadata/catalog/build" in={$in.host_catalog} />
+
+                <Return
+                    value={{
+                        host_catalog: {
+                            value: $ctx.build
+                        }
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Op.HostResources}>
+            <If on={$in.host_resources != null}>
+                <Call module="../metadata/resources/build" in={$in.host_resources} />
+
+                <Return
+                    value={{
+                        host_resources: {
+                            value: $ctx.build
+                        }
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Op.Printer}>
+            <If on={$in.printer != null}>
+                <Call module="../../../printer/render" in={$in.printer} />
+
+                <Return
+                    value={{
+                        printer: $ctx.render
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Op.PrinterSelection}>
+            <If on={$in.printer_selection != null}>
+                <Call
+                    module="../../../printer/selection/render"
+                    in={$in.printer_selection}
+                />
+
+                <Return
+                    value={{
+                        printer_selection: {
+                            value: $ctx.render
+                        }
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Op.PartitionCacheSelection}>
+            <If on={$in.partition_cache_selection != null}>
+                <Call
+                    module="../../partition/cache/selection/plan"
+                    in={$in.partition_cache_selection}
+                />
+
+                <Return
+                    value={{
+                        partition_cache_selection: $ctx.plan
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Op.PartitionRequestParse}>
+            <If on={$in.partition_request_parse != null}>
+                <Call
+                    fn="../../partition/cache/request/parse"
+                    in={$in.partition_request_parse}
+                />
+
+                <Return
+                    value={{
+                        partition_request_parse: {
+                            value: $ctx.parse
+                        }
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Op.HostBindingSource}>
+            <If on={$in.host_binding_source != null}>
+                <Call module="../bindings/source/render" in={$in.host_binding_source} />
+
+                <Return
+                    value={{
+                        host_binding_source: {
+                            value: $ctx.render
+                        }
+                    }}
+                />
+            </If>
+        </Case>
+    </Switch>
+
+    <Return value={{}} />
+</Module>

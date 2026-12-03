@@ -1,4 +1,5 @@
 const std = @import("std");
+const zx = @import("zx");
 const frontend = @import("frontend");
 const ir = @import("zx").ir;
 const State = @import("state.zig");
@@ -152,7 +153,6 @@ pub fn link(state: *State, prepared: Prepared, body: Compilation.Body) State.Err
 
 pub const Callees = struct {
     const rx = @import("rx");
-    const zx = @import("zx");
     const result_name = @import("../../call.zig").result_name;
     const missing_rx = "RX call target has not been lowered";
     const missing_zx = "source call target has not been analyzed in its required context";
@@ -162,7 +162,7 @@ pub const Callees = struct {
     pub fn load(state: *State, allocator: std.mem.Allocator, cache: *frontend.project.ParseCache, sources: []const frontend.project.Source, module: Loading.Module) State.Error![]const ir.FunctionId {
         if (module.calls.len == 0) return &.{};
 
-        const rule = @import("generated_rx_mixed_callees");
+        const rule = zx.facade.Operation(@import("generated_execution_rx_facade"), "RxMixedCallees", "rx_mixed_callees");
         const Input = std.meta.Child(rule.Input);
         const Reply = std.meta.Child(@typeInfo(@FieldType(Input, "reply")).optional.child);
         const Imported = std.meta.Child(@typeInfo(@FieldType(Reply, "library")).optional.child);

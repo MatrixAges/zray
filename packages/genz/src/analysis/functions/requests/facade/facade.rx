@@ -1,0 +1,43 @@
+<Module>
+    <Type from="model" as="Facade" />
+
+    <Args in={Facade.Request} out={Facade.Response} />
+
+    <Switch on={$in.op}>
+        <Case value={Facade.Op.FunctionRequestsCreate}>
+            <If on={$in.function_requests_create != null}>
+                <Call fn="../create" in={$in.function_requests_create} />
+
+                <Return
+                    value={{
+                        state: $ctx.create
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Op.FunctionRequestsPush}>
+            <If on={$in.function_requests_push != null}>
+                <Call
+                    fn="../push"
+                    in={{
+                        ...$in.function_requests_push,
+                        state: $in.state
+                    }}
+                />
+
+                <Return
+                    value={{
+                        state: $ctx.push
+                    }}
+                />
+            </If>
+        </Case>
+    </Switch>
+
+    <Return
+        value={{
+            state: $in.state
+        }}
+    />
+</Module>

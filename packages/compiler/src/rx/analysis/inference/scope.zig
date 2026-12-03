@@ -15,10 +15,11 @@ pub const Reference = struct {
 pub fn rooted(names: []const []const u8, path: paths.Path, implicit_input: bool) bool {
     if (names.len == 0 and !implicit_input) return false;
 
-    const rule = @import("generated_rx_scope_rooted");
-    var empty = std.heap.FixedBufferAllocator.init(&.{});
+    const rule = zx.facade.Operation(@import("generated_rx_analysis_facade"), "RxScopeRooted", "rx_scope_rooted");
+    var buffer: [512]u8 = undefined;
+    var scratch = std.heap.FixedBufferAllocator.init(&buffer);
 
-    return rule.executeValue(empty.allocator(), .{ .names = names, .path = path.text, .implicit_input = implicit_input }) catch unreachable;
+    return rule.executeIn(scratch.allocator(), &.{ .names = names, .path = path.text, .implicit_input = implicit_input }) catch unreachable;
 }
 
 pub fn read(graph: *Graph, rows: Storage.Slice, facts: []const []const u8, name: []const u8, identifier: bool, span: zx.Span) zx.Error!Reference {
@@ -42,7 +43,7 @@ pub fn publishParallel(graph: *Graph, active_scope: *Storage, allocator: std.mem
 }
 
 const binding_host = @import("bindings.zig");
-const registration = @import("generated_rx_scope_register");
+const registration = zx.facade.Operation(@import("generated_execution_rx_facade"), "RxScopeRegister", "rx_scope_register");
 const Input = std.meta.Child(registration.Input);
 const Topology = std.meta.Child(@FieldType(Input, "topology"));
 const Active = std.meta.Child(@FieldType(Input, "active"));
@@ -67,7 +68,7 @@ fn register(graph: *Graph, active: Active, incoming: Active, spans: []const zx.S
     defer arena.deinit();
 
     var scratch = std.heap.BufferFirstAllocator.init(&buf, arena.allocator());
-    const result = zx.columns.invoke(registration.executeValue, scratch.allocator(), &input) catch |err| return @import("frontend").project.executionError(err);
+    const result = zx.columns.invoke(registration.executeIn, scratch.allocator(), &input) catch |err| return @import("frontend").project.executionError(err);
 
     for (result.deferred) |item| {
         try graph.pending.binding_collisions.append(graph.pending.allocator, .{
@@ -95,7 +96,7 @@ fn register(graph: *Graph, active: Active, incoming: Active, spans: []const zx.S
     }
 }
 
-const lookup = @import("generated_rx_scope_lookup");
+const lookup = zx.facade.Operation(@import("generated_execution_rx_facade"), "RxScopeLookup", "rx_scope_lookup");
 const LookupInput = std.meta.Child(lookup.Input);
 const LookupTopology = std.meta.Child(@FieldType(LookupInput, "topology"));
 
@@ -109,7 +110,7 @@ fn readGenerated(graph: *Graph, rows: Storage.Slice, facts: []const []const u8, 
         .identifier = identifier,
     };
 
-    const result = zx.columns.invoke(lookup.executeValue, graph.pending.allocator, &query) catch |err| return @import("frontend").project.executionError(err);
+    const result = zx.columns.invoke(lookup.executeIn, graph.pending.allocator, &query) catch |err| return @import("frontend").project.executionError(err);
 
     if (result.candidates) |list| {
         const value = try graph.add(.unknown, span);

@@ -2,7 +2,7 @@ const std = @import("std");
 const zx = @import("zx");
 const ir = zx.ir;
 const Types = @import("../types.zig");
-const generated = @import("generated_type_resolution");
+const generated = zx.facade.Operation(@import("generated_frontend_modules_facade"), "TypeResolution", "type_resolution");
 const Origins = @import("../../modules/nominal_origins.zig");
 const TypeTail = @import("../semantic/merging/publication/view.zig");
 const Diagnostics = @import("../../frontend/parse.zig").Diagnostics;
@@ -137,7 +137,7 @@ pub const Abi = struct {
 };
 
 pub const NameCache = struct {
-    const lookup = @import("generated_resolved_name_lookup");
+    const lookup = zx.facade.OperationWith(@import("generated_frontend_modules_facade"), "ResolvedNameLookup", "resolved_name_lookup", .{ .wrap_out = true });
     pub const Cache = Abi.Cache;
     const Self = @This();
 
@@ -153,7 +153,8 @@ pub const NameCache = struct {
         return .{ .names = self.columns.names.items, .ids = self.columns.ids.items };
     }
     pub fn get(self: *const Self, name: []const u8) ?zx.ir.TypeId {
-        var scratch = std.heap.FixedBufferAllocator.init(&.{});
+        var buffer: [2048]u8 = undefined;
+        var scratch = std.heap.FixedBufferAllocator.init(&buffer);
         const cache = self.view(std.meta.Child(@FieldType(std.meta.Child(lookup.Input), "cache")));
         const result = lookup.executeIn(scratch.allocator(), &.{ .cache = &cache, .name = name }) catch unreachable;
 
@@ -281,7 +282,7 @@ const NativeInput = struct {
 };
 
 pub const Batch = struct {
-    const rule = @import("generated_type_batch_resolution");
+    const rule = zx.facade.Operation(@import("generated_frontend_modules_facade"), "TypeBatchResolution", "type_batch_resolution");
     const Input = std.meta.Child(rule.Input);
     const Source = std.meta.Child(@FieldType(Input, "source"));
     const Aliases = std.meta.Child(@FieldType(Input, "aliases"));

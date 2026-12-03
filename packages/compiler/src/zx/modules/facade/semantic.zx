@@ -1,0 +1,172 @@
+import type { Body } from "core/ir/body"
+import type { Modules } from "core/native_module_table/model"
+import type { Ownership } from "core/symbol_table/model"
+import type { HostInput as AnalyzerInput } from "../../analysis/analyzer/context"
+import type { HostOutput as AnalyzerOutput } from "../../analysis/analyzer/output"
+import type {
+    Input as BindingPathWriteInput,
+    Output as BindingPathWriteOutput
+} from "../../analysis/binding_path/write"
+import type {
+    Input as BindingPathOverlapsInput,
+    Output as BindingPathOverlapsOutput
+} from "../../analysis/expression_program/bindings/path/overlaps"
+import type {
+    Input as BindingPathValidInput,
+    Output as BindingPathValidOutput
+} from "../../analysis/expression_program/bindings/path/valid"
+import type {
+    Mode,
+    HostInput as ExpressionAnalysisInput
+} from "../../analysis/expression_program/input"
+import type { HostResult } from "../../analysis/expression_program/model"
+import type {
+    Input as IntegerInput,
+    Output as IntegerOutput
+} from "../../analysis/integer/parse"
+import type {
+    HostInput as TypeConstructionInput,
+    HostPublication
+} from "../../analysis/semantic/constructing/model"
+import type { Append, Registration } from "../../analysis/semantic/merging/model"
+import type {
+    Input as TypeMergePublicationInput,
+    Plan as TypeMergePublicationOutput
+} from "../../analysis/semantic/merging/publication/model"
+import type {
+    Input as TypeQueryInput,
+    Output as TypeQueryOutput
+} from "../../analysis/semantic/querying/execute"
+import type {
+    HostInput,
+    HostOutput
+} from "../../analysis/semantic/resolving/batch/model"
+import type { Diagnostic } from "../../analysis/semantic/resolving/model"
+import type {
+    Input as ResolvedNameLookupInput,
+    Output as ResolvedNameLookupOutput
+} from "../../analysis/semantic/resolving/publication/lookup"
+import type {
+    Input as TypeResolutionInput,
+    Output as TypeResolutionOutput
+} from "../../analysis/semantic/resolving/publication_model"
+import type {
+    Input as OriginValidationInput
+} from "../../analysis/semantic/types/nominal/validate"
+import type { Context } from "../../ir/canonical/native/model"
+import type { Verification } from "../../ir/canonical/validation/model"
+import type { VerificationResult } from "../../ir/canonical/validation/prefix"
+import type { NativeInput } from "../../ownership/ir/input_model"
+import type { Input as OwnershipInput } from "../../ownership/ir/references"
+import type { Output as OwnershipOutput } from "../../ownership/result"
+import type {
+    Input as RecursiveForwardEntryInput,
+    Output as RecursiveForwardEntryOutput
+} from "../forward_entry/model"
+import type { Output as NativeSyntaxOutput } from "../native/layout_model"
+import type {
+    Input as NativeContextCopyInput,
+    Output as NativeContextCopyOutput
+} from "../native_context/copy"
+import type { Input as OriginMaterializationInput, Plan } from "../nominal_origins/model"
+import type {
+    Input as ProjectFinishSignatureInput,
+    Output as ProjectFinishSignatureOutput
+} from "../project/execution/signatures/publication_model"
+import type { Input as SourceSignatureInput, Result } from "../source_signature/model"
+
+export type IntegerResult = {
+    value: IntegerOutput
+}
+
+export type ResolvedNameLookupResult = {
+    value: ResolvedNameLookupOutput
+}
+
+export type OwnershipNativeResponse = {
+    ownership: Ownership,
+    stores_owned: bool,
+    diagnostic: Diagnostic?
+}
+
+export type AnalysisPublishBodyRequest = {
+    analysis: HostResult,
+    mode: Mode,
+    file_name: string,
+    native_modules: Modules,
+    borrow_native_modules: bool
+}
+
+export type AnalysisPublishBodyResponse = {
+    expression?: Body.Pick("symbols", "expressions") & {
+        value: u32
+    },
+    program?: {
+        body: Body,
+        file_name: string,
+        native_modules: Modules,
+        input_type: u32,
+        output_type: u32,
+        output_ownership: Ownership
+    }
+}
+
+export type BindingPathWriteResult = {
+    value: BindingPathWriteOutput
+}
+
+export type Request = {
+    integer?: IntegerInput,
+    origin_validation?: OriginValidationInput,
+    origin_materialization?: OriginMaterializationInput,
+    type_merge?: Append,
+    type_merge_publication?: TypeMergePublicationInput,
+    type_resolution?: TypeResolutionInput,
+    resolved_name_lookup?: ResolvedNameLookupInput,
+    type_batch_resolution?: HostInput,
+    type_construction?: TypeConstructionInput,
+    type_query?: TypeQueryInput,
+    ownership?: OwnershipInput,
+    ownership_native?: NativeInput,
+    native_modules?: Context,
+    native_context_copy?: NativeContextCopyInput,
+    native_syntax?: u8[],
+    recursive_forward_entry?: RecursiveForwardEntryInput,
+    analyzer?: AnalyzerInput,
+    analysis_publish_body?: AnalysisPublishBodyRequest,
+    source_signature?: SourceSignatureInput,
+    project_finish_signature?: ProjectFinishSignatureInput,
+    expression_analysis?: ExpressionAnalysisInput,
+    binding_path_valid?: BindingPathValidInput,
+    binding_path_overlaps?: BindingPathOverlapsInput,
+    binding_path_write?: BindingPathWriteInput,
+    ir_validation?: Verification
+}
+
+export type Response = {
+    integer?: IntegerResult,
+    origin_validation?: bool,
+    origin_materialization?: Plan,
+    type_merge?: Registration,
+    type_merge_publication?: TypeMergePublicationOutput,
+    type_resolution?: TypeResolutionOutput,
+    resolved_name_lookup?: ResolvedNameLookupResult,
+    type_batch_resolution?: HostOutput,
+    type_construction?: HostPublication,
+    type_query?: TypeQueryOutput,
+    ownership?: OwnershipOutput,
+    ownership_native?: OwnershipNativeResponse,
+    native_modules?: bool,
+    native_context_copy?: NativeContextCopyOutput,
+    native_syntax?: NativeSyntaxOutput,
+    recursive_forward_entry?: RecursiveForwardEntryOutput,
+    analyzer?: AnalyzerOutput,
+    analysis_publish_body?: AnalysisPublishBodyResponse,
+    source_signature?: Result,
+    project_finish_signature?: ProjectFinishSignatureOutput,
+    expression_analysis?: HostResult,
+    binding_path_valid?: BindingPathValidOutput,
+    binding_path_overlaps?: BindingPathOverlapsOutput,
+    binding_path_write?: BindingPathWriteResult,
+    ir_validation?: VerificationResult
+}

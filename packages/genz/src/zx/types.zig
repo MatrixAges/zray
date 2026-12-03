@@ -1,4 +1,5 @@
 const std = @import("std");
+const zx = @import("zx");
 const ir = @import("zx").ir;
 const node = @import("../node.zig");
 const module = @import("../node/import_module.zig");
@@ -26,7 +27,7 @@ pub fn get(self: *Lower, table: []const node.ExpressionId, id: ir.TypeId) Lower.
 
 const SharedTypes = struct {
     const borrow = @import("../node/view.zig").slice;
-    const entry = @import("generated_shared_state");
+    const entry = zx.facade.OperationWith(@import("generated_execution_genz_facade"), "SharedState", "shared_state", .{ .wrap_out = true });
     const Input = std.meta.Child(entry.Input);
     const Abi = std.meta.Child(@FieldType(Input, "abi"));
     const Request = std.meta.Child(@FieldType(Input, "request"));
@@ -84,7 +85,7 @@ const SharedTypes = struct {
 };
 
 const TypeDefinitions = struct {
-    const generated = @import("generated_abi_definitions");
+    const generated = zx.facade.OperationWith(@import("generated_genz_analysis_facade"), "AbiDefinitions", "abi_definitions", .{ .wrap_out = true });
 
     pub fn build(self: *Lower, declarations: ?*@import("../node/blocks.zig").DeclarationSequence.Batch, exported: bool) Lower.Error!void {
         const Input = std.meta.Child(generated.Input);
@@ -132,7 +133,7 @@ pub const ExportNames = struct {
     const Analysis = @import("state_value/analysis.zig");
 
     pub fn build(owned: std.mem.Allocator, _: std.mem.Allocator, program: ir.Program, base_names: []const []const u8, state_plan: Analysis) std.mem.Allocator.Error![]const []const u8 {
-        const generated = @import("generated_abi_type_names");
+        const generated = zx.facade.Operation(@import("generated_genz_analysis_facade"), "AbiTypeNames", "abi_type_names");
         const Input = std.meta.Child(generated.Input);
 
         const input: Input = .{
@@ -151,8 +152,9 @@ pub const ExportNames = struct {
 
 pub const Scalar = struct {
     pub fn check(types: ir.TypeTable, type_id: ir.TypeId) bool {
-        const generated = @import("generated_scalar_type");
-        var memory = std.heap.FixedBufferAllocator.init(&.{});
+        const generated = zx.facade.Operation(@import("generated_genz_analysis_facade"), "ScalarType", "scalar_type");
+        var storage: [1024]u8 = undefined;
+        var memory = std.heap.FixedBufferAllocator.init(&storage);
 
         return generated.executeIn(memory.allocator(), &.{ .kinds = types.kinds, .first = types.first, .type_id = @backingInt(type_id) }) catch |err| std.debug.panic("scalar type query failed: {s}", .{@errorName(err)});
     }
@@ -181,10 +183,14 @@ pub const TypeScratch = struct {
     pub fn prepare(self: *Self, count: usize) std.mem.Allocator.Error!Columns {
         std.debug.assert(self.dirty == 0);
 
-        const plan = (try @import("generated_type_scratch_plan").executeValue(.failing, &.{
+        const entry = zx.facade.OperationWith(@import("generated_genz_analysis_facade"), "TypeScratchPlan", "type_scratch_plan", .{ .wrap_out = true });
+        var storage: [1024]u8 = undefined;
+        var scratch = std.heap.FixedBufferAllocator.init(&storage);
+
+        const plan = (entry.executeValue(scratch.allocator(), .{
             .length = self.items.len,
             .count = count,
-        })) orelse return error.OutOfMemory;
+        }) catch |err| return @import("construction/publication.zig").failure(err)) orelse return error.OutOfMemory;
 
         if (plan.cells != 0) {
             const cells = std.math.cast(usize, plan.cells) orelse return error.OutOfMemory;
@@ -213,9 +219,11 @@ pub const TypeScratch = struct {
     pub fn reset(self: *Self) void {
         if (self.dirty == 0) return;
 
-        const entry = @import("generated_type_scratch_reset");
+        const entry = zx.facade.Operation(@import("generated_genz_analysis_facade"), "TypeScratchReset", "type_scratch_reset");
+        var storage: [1024]u8 = undefined;
+        var scratch = std.heap.FixedBufferAllocator.init(&storage);
 
-        const result = entry.executeValue(.failing, &.{
+        const result = entry.executeValue(scratch.allocator(), .{
             .touched = self.columns.touched,
             .dirty = self.dirty,
         }) catch unreachable;

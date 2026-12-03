@@ -1,7 +1,7 @@
 const std = @import("std");
 const zx = @import("zx");
 const ir = zx.ir;
-const generated = @import("generated_ir_validation");
+const generated = zx.facade.Operation(@import("generated_frontend_modules_facade"), "IrValidation", "ir_validation");
 const Request = std.meta.Child(generated.Input);
 /// IR produced inside this process is trusted; only debug builds re-check it. Loaded libraries and caches are validated at their boundary.
 pub const internal = @import("builtin").mode == .debug;
@@ -90,20 +90,20 @@ pub fn verifyIn(scratch: std.mem.Allocator, program: *const ir.Program, verified
 }
 
 pub fn validateTypes(types: ir.TypeTable) bool {
-    const Value = @typeInfo(@TypeOf(generated.executeValue)).@"fn".param_types[1].?;
-    const Input = @typeInfo(@FieldType(Value, "types")).optional.child;
+    const Input = std.meta.Child(@typeInfo(@FieldType(Request, "types")).optional.child);
     const Table = std.meta.Child(@FieldType(Input, "table"));
     const table = ir.TypeTable.borrow(Table, types);
-    var fixed = std.heap.FixedBufferAllocator.init(&.{});
+    var buffer: [2048]u8 = undefined;
+    var fixed = std.heap.FixedBufferAllocator.init(&buffer);
 
-    const input: Value = .{
-        .types = .{ .table = &table, .scalar_count = std.enums.values(ir.Scalar).len, .maximum_count = std.math.maxInt(u32), .trusted = false, .prefix = null },
+    const input: Request = .{
+        .types = &.{ .table = &table, .scalar_count = std.enums.values(ir.Scalar).len, .maximum_count = std.math.maxInt(u32), .trusted = false, .prefix = null },
         .program = null,
         .comparison = null,
         .purity = null,
     };
 
-    const result = generated.executeValue(fixed.allocator(), input) catch unreachable;
+    const result = generated.executeIn(fixed.allocator(), &input) catch unreachable;
 
     return result.valid;
 }
@@ -121,9 +121,8 @@ pub fn programPureWithSuffix(allocator: std.mem.Allocator, program: ir.Program, 
     const Functions = std.meta.Child(@FieldType(Input, "functions"));
     const functions = zx.columns.view(Functions, program.functions);
     const suffix_view = if (suffix) |tail| zx.columns.view(Functions, tail.*) else null;
-    const Value = @typeInfo(@TypeOf(generated.executeValue)).@"fn".param_types[1].?;
 
-    const input: Value = .{
+    const input: Request = .{
         .purity = &.{
             .functions = &functions,
             .suffix = if (suffix_view) |*tail| tail else null,
@@ -135,7 +134,7 @@ pub fn programPureWithSuffix(allocator: std.mem.Allocator, program: ir.Program, 
         .types = null,
     };
 
-    const result = generated.executeValue(arena.allocator(), input) catch |err| switch (err) {
+    const result = generated.executeIn(arena.allocator(), &input) catch |err| switch (err) {
         error.OutOfMemory => return error.OutOfMemory,
         else => return false,
     };

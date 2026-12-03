@@ -1,4 +1,5 @@
 const std = @import("std");
+const zx = @import("zx");
 const dsl = @import("dsl");
 const flow = @import("steps.zig").flow;
 const ModuleSyntax = @This();
@@ -128,8 +129,7 @@ fn validateAs(comptime Item: type, allocator: std.mem.Allocator, sources: []cons
 }
 
 const Decode = struct {
-    const rule = @import("generated_rx_register_graph_modules");
-
+    const rule = zx.facade.Operation(@import("generated_execution_rx_facade"), "RxRegisterGraphModules", "rx_register_graph_modules");
     allocator: std.mem.Allocator,
     schemas: std.mem.Allocator,
     modules: ?[]Module,
@@ -137,7 +137,6 @@ const Decode = struct {
     row: usize = 0,
     reporter: dsl.Reporter = .{},
     fn run(self: *Decode, backing: std.mem.Allocator, selection: ?*Selection) dsl.Error!struct { []const usize, []const []const u8 } {
-        const zx = @import("zx");
         const source_paths = zx.memory.borrowTextColumn("path", self.sources);
         const Registry = @import("frontend").project.source_index.Map;
         var buffer: [512]u8 align(@alignOf(u64)) = undefined;
@@ -202,10 +201,9 @@ const DependencyGraph = struct {
 
         const temporary = arena.allocator();
         const sources = decode.sources;
-        const rule = @import("generated_graph_selection");
+        const rule = zx.facade.Operation(@import("generated_rx_facade"), "GraphSelection", "graph_selection");
         const Request = std.meta.Child(rule.Input);
         const Input = std.meta.Child(@FieldType(Request, "sources"));
-        const zx = @import("zx");
         const memory = zx.memory;
         const layout = comptime @import("root.zig").astLayout(std.meta.Child(@FieldType(Input, "layout")));
         const nodes = memory.borrowReadColumn(dsl.ast.Node, "node", sources);
@@ -224,7 +222,7 @@ const DependencyGraph = struct {
         const Entry = std.meta.Child(@typeInfo(@FieldType(Request, "selection")).optional.child);
         const spellings = zx.columns.view(std.meta.Child(@FieldType(Entry, "spellings")), memory.borrowTextColumn("path", sources));
 
-        const result = rule.executeValue(temporary, &.{
+        const result = rule.executeIn(temporary, &.{
             .sources = &.{
                 .nodes = @ptrCast(&nodes),
                 .packages = @ptrCast(&packages),
@@ -397,9 +395,8 @@ pub const References = struct {
         }
     };
     pub const Tree = struct {
-        const zx = @import("zx");
         const layout = @import("root.zig").astLayout;
-        const rule = @import("generated_rx_ast_reference_next");
+        const rule = zx.facade.Operation(@import("generated_rx_facade"), "RxAstReferenceNext", "rx_ast_reference_next");
         const SeekInput = std.meta.Child(rule.Input);
 
         pub const Cursor = struct {
@@ -448,7 +445,7 @@ pub const References = struct {
                     .skip = skip,
                 };
 
-                const step = zx.columns.invoke(rule.executeValue, arena.allocator(), &request) catch |err| switch (@as(anyerror, err)) {
+                const step = zx.columns.invoke(rule.executeIn, arena.allocator(), &request) catch |err| switch (@as(anyerror, err)) {
                     error.OutOfMemory, error.Overflow => return error.OutOfMemory,
                     else => unreachable,
                 };
@@ -473,7 +470,7 @@ pub const References = struct {
 
             defer arena.deinit();
 
-            const result = zx.columns.invoke(rule.executeValue, arena.allocator(), &SeekInput{
+            const result = zx.columns.invoke(rule.executeIn, arena.allocator(), &SeekInput{
                 .cursor = null,
                 .indexed = &.{ .graph = @ptrCast(&graph), .count = entries.len },
                 .graph_only = graph_only,

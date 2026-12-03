@@ -1,4 +1,5 @@
 const std = @import("std");
+const facade_scratch = @import("../facade/scratch.zig");
 const zx = @import("zx");
 const memory = zx.memory;
 const Batch = modules.Batch;
@@ -169,7 +170,7 @@ pub const PublicationPlan = struct {
 
 fn planPublication(workspace: std.mem.Allocator, exports: []const Export, function_count: usize, type_only: bool) std.mem.Allocator.Error!PublicationPlan {
     const ids = memory.borrowListColumn(?u32, "members", "id", exports);
-    const rule = @import("generated_library_publication");
+    const rule = zx.facade.Operation(@import("generated_compiler_facade"), "LibraryPublication", "library_publication");
     const Input = std.meta.Child(rule.Input);
     const Source = std.meta.Child(@FieldType(Input, "source"));
     const defaults = memory.borrowOptionalU32Column("function", exports);
@@ -208,9 +209,9 @@ fn planPublication(workspace: std.mem.Allocator, exports: []const Export, functi
 fn functionFileNames(allocator: std.mem.Allocator, names: []const []const u8) std.mem.Allocator.Error![]const []const u8 {
     if (names.len == 0) return &.{};
 
-    const publish = @import("generated_library_function_file_names");
+    const publish = zx.facade.Operation(@import("generated_compiler_facade"), "LibraryFunctionFileNames", "library_function_file_names");
 
-    return publish.executeValue(allocator, names) catch |err| switch (@as(anyerror, err)) {
+    return publish.executeIn(allocator, names) catch |err| switch (@as(anyerror, err)) {
         error.OutOfMemory, error.Overflow => return error.OutOfMemory,
         else => unreachable,
     };
@@ -244,7 +245,7 @@ fn publishEntries(owned: std.mem.Allocator, workspace: std.mem.Allocator, librar
     };
 
     {
-        const rule = @import("generated_library_publish_entries");
+        const rule = zx.facade.Operation(@import("generated_execution_compiler_facade"), "LibraryPublishEntries", "library_publish_entries");
         const Input = std.meta.Child(rule.Input);
         const names = memory.borrowTextColumn("name", library.exports);
         const defaults = memory.borrowOptionalU32Column("function", library.exports);
@@ -327,18 +328,18 @@ pub const InitializerPublication = struct {
         };
     }
     pub const Identity = struct {
-        const entry = @import("generated_publication_name");
+        const entry = zx.facade.Operation(@import("generated_compiler_facade"), "PublicationName", "publication_name");
         const Kind = @FieldType(std.meta.Child(entry.Input), "kind");
         const Self = @This();
         identity: []const u8,
         module: []const u8,
         pub fn create(allocator: std.mem.Allocator, comptime kind: Kind, name: []const u8) std.mem.Allocator.Error!Self {
             const width = zx.Sha256.digest_length;
-            var bytes: [width + width * 2]u8 = undefined;
+            var bytes: [width + width * 2 + facade_scratch.compiler + facade_scratch.bytes(std.meta.Child(entry.Output))]u8 = undefined;
             var scratch = std.heap.FixedBufferAllocator.init(&bytes);
             const input: std.meta.Child(entry.Input) = .{ .kind = kind, .identity = name };
 
-            const parts = zx.columns.invoke(entry.executeValue, scratch.allocator(), &input) catch |err| switch (@as(anyerror, err)) {
+            const parts = zx.columns.invoke(entry.executeIn, scratch.allocator(), &input) catch |err| switch (@as(anyerror, err)) {
                 error.OutOfMemory => return error.OutOfMemory,
                 else => unreachable,
             };
@@ -360,7 +361,7 @@ pub const InitializerPublication = struct {
         const entries = try allocator.alloc(modules.StoreInitializer, count);
 
         {
-            const rule = @import("generated_library_initializer_workflow");
+            const rule = zx.facade.Operation(@import("generated_execution_compiler_facade"), "LibraryInitializerWorkflow", "library_initializer_workflow");
             const Input = std.meta.Child(rule.Input);
             const identities = zx.memory.borrowTextColumn("identity", initializers);
             const functions = zx.memory.borrowReadColumn(zx.ir.FunctionId, "function", initializers);
@@ -425,7 +426,7 @@ pub const Gateway = struct {
 
     /// Gateway analysis and library linking both publish services in input order.
     pub fn bindRoutes(allocator: std.mem.Allocator, definition: anytype, exports: []const Export) RouteError![]const Route {
-        const route_rule = @import("generated_gateway_route_publish");
+        const route_rule = zx.facade.OperationWith(@import("generated_compiler_facade"), "GatewayRoutePublish", "gateway_route_publish", .{ .wrap_out = true });
         const rows = definition.routes;
         const Method = @typeInfo(@FieldType(std.meta.Child(@TypeOf(rows)), "method")).optional.child;
 
@@ -486,7 +487,7 @@ pub const Gateway = struct {
         return assemble(&arena, null, null, options);
     }
 
-    const rule = @import("generated_gateway_bundle");
+    const rule = zx.facade.Operation(@import("generated_execution_compiler_facade"), "GatewayBundle", "gateway_bundle");
     const Request = std.meta.Child(rule.Input);
     const Bindings = std.meta.Child(@typeInfo(@FieldType(Request, "library")).optional.child);
     const BindingError = name_generator.Error || error{ UnsupportedHostReference, InvalidModule, ConflictingStore, MissingInitializer, InvalidInitializer };
@@ -522,7 +523,7 @@ pub const Gateway = struct {
 
         if (emitted.invalid_route) @panic("invalid Gateway method group");
 
-        const publication = @import("generated_publish_gateway_files");
+        const publication = zx.facade.Operation(@import("generated_execution_compiler_facade"), "PublishGatewayFiles", "publish_gateway_files");
         const layout = emitted.files orelse return error.OutOfMemory;
         const Publication = std.meta.Child(publication.Input);
         const Columns = std.meta.Child(@FieldType(Publication, "existing"));
@@ -625,7 +626,7 @@ pub const Gateway = struct {
 
 pub const store_initializers = struct {
     const names = @import("genz").zx.names;
-    const workflow = @import("generated_application_initializer_workflow");
+    const workflow = zx.facade.Operation(@import("generated_execution_compiler_facade"), "ApplicationInitializerWorkflow", "application_initializer_workflow");
     const StepInput = std.meta.Child(workflow.Input);
     const Input = std.meta.Child(@FieldType(StepInput, "input"));
     const Plan = std.meta.Child(@FieldType(Input, "plan"));
@@ -791,10 +792,10 @@ pub const store_initializers = struct {
         return .{ .identity = initial.identity, .schema_version = initial.schema_version, .program = program };
     }
 
-    const SelectionResult = @import("generated_store_initializer_selection").Output;
+    const SelectionResult = zx.facade.Operation(@import("generated_compiler_facade"), "StoreInitializerSelection", "store_initializer_selection").Output;
 
     fn selectInitializers(scratch: std.mem.Allocator, application: *const zx.ir.Program, initializers: []const frontend.project.compiled.StoreInitializer, owned: usize, borrowed: usize, files: usize) (std.mem.Allocator.Error || error{InvalidInitializer})!SelectionResult {
-        const selection = @import("generated_store_initializer_selection");
+        const selection = zx.facade.Operation(@import("generated_compiler_facade"), "StoreInitializerSelection", "store_initializer_selection");
         const paths = application.stores.paths;
         const path_keys = memory.borrowTextSlice(paths);
         const keys = memory.borrowTextColumn("identity", initializers);
@@ -821,7 +822,7 @@ pub const store_initializers = struct {
     fn validateInitializer(workspace: std.mem.Allocator, program: *const zx.ir.Program) std.mem.Allocator.Error!bool {
         _ = workspace;
 
-        const entry = @import("generated_store_initializer_validation");
+        const entry = zx.facade.Operation(@import("generated_compiler_facade"), "StoreInitializerValidation", "store_initializer_validation");
         const Storage = frontend.ir_validation_input.Storage(std.meta.Child(entry.Input));
         var arena = std.heap.ArenaAllocator.init(std.heap.page_allocator);
 

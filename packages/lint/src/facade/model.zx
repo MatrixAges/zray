@@ -1,0 +1,57 @@
+import type {
+    Input as ConditionPolicyInput,
+    Output as ConditionPolicyOutput
+} from "../condition/check"
+import type {
+    EntryInput as LintConfigInput,
+    EntryOutput as LintConfigOutput
+} from "../configuration/yaml/model"
+import type {
+    EntryInput as LintLayoutInput,
+    EntryOutput as LintLayoutOutput
+} from "../layout/model"
+import type {
+    Input as LoopPostfixInput,
+    Output as LoopPostfixOutput
+} from "../loop/check"
+import type { Input as NamingInput } from "../naming/check"
+import type { EntryInput as LintRxInput, EntryOutput as LintRxOutput } from "../rx/model"
+import type { Output as LintSourceOutput } from "../source/model"
+import type { Input as LintSourceInput } from "../syntax/input"
+
+export enum Op {
+    LoopPostfix,
+    ConditionPolicy,
+    LintLayout,
+    LintRx,
+    Naming,
+    LintConfig,
+    LintSource,
+}
+
+export type Request = {
+    op: Op,
+    loop_postfix?: LoopPostfixInput,
+    condition_policy?: ConditionPolicyInput,
+    lint_layout?: LintLayoutInput,
+    lint_rx?: LintRxInput,
+    naming?: NamingInput,
+    lint_config?: LintConfigInput,
+    lint_source?: LintSourceInput,
+}
+
+export type Response = {
+    loop_postfix?: {
+        value: LoopPostfixOutput
+    },
+    condition_policy?: {
+        value: ConditionPolicyOutput
+    },
+    lint_layout?: LintLayoutOutput,
+    lint_rx?: LintRxOutput,
+    naming?: {
+        value: string?
+    },
+    lint_config?: LintConfigOutput,
+    lint_source?: LintSourceOutput,
+}

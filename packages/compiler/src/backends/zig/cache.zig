@@ -1,11 +1,12 @@
 const std = @import("std");
-const lookup = @import("generated_generation_cache_lookup");
+const facade_scratch = @import("../facade/scratch.zig");
+const lookup = zx.facade.Operation(@import("generated_compiler_facade"), "GenerationCacheLookup", "generation_cache_lookup");
 const Route = lookup.Output;
-const writer_rule = @import("generated_run_generation_cache_writer");
+const writer_rule = zx.facade.Operation(@import("generated_execution_compiler_facade"), "RunGenerationCacheWriter", "run_generation_cache_writer");
 const WriterMode = @FieldType(std.meta.Child(writer_rule.Input), "mode");
 const WriterAction = @FieldType(std.meta.Child(writer_rule.Output), "finish");
-const resident = @import("generated_generation_cache_resident");
-const Resident = Result(resident);
+const resident = zx.facade.Operation(@import("generated_compiler_facade"), "GenerationCacheResident", "generation_cache_resident");
+const Resident = std.meta.Child(resident.Output);
 const zx = @import("zx");
 const memory = zx.memory;
 const Self = @This();
@@ -196,7 +197,7 @@ fn runWriter(self: *Self, mode: WriterMode) void {
             .waiting = waiting,
         };
 
-        var buffer: [2048]u8 = undefined;
+        var buffer: [2048 + facade_scratch.execution]u8 = undefined;
         var scratch = std.heap.FixedBufferAllocator.init(&buffer);
 
         break :schedule (writer_rule.executeIn(scratch.allocator(), &input) catch unreachable).*;
@@ -247,12 +248,12 @@ fn completeWrites(self: *Self, action: WriterAction) void {
 }
 
 fn publishWrites(self: *Self) void {
-    const rule = @import("generated_generation_cache_write_publication");
+    const rule = zx.facade.Operation(@import("generated_compiler_facade"), "GenerationCacheWritePublication", "generation_cache_write_publication");
     const Input = std.meta.Child(rule.Input);
     const records = self.writing.queue.records.items;
     const flags = memory.borrowReadColumn(bool, "retired", records);
     var input: Input = .{ .flags = @ptrCast(&flags), .first = 0, .count = records.len, .capacity = 32 };
-    var buffer: [4096]u8 = undefined;
+    var buffer: [4096 + facade_scratch.compiler]u8 = undefined;
     var fixed = std.heap.FixedBufferAllocator.init(&buffer);
 
     while (input.first < input.count) {
@@ -321,10 +322,11 @@ fn writeAllInto(storage: Storage, writing: *Writing) void {
     const code = batch.last_io_error[0];
 
     const last_error: ?u32 = totals: {
-        const summary = @import("generated_generation_cache_write_results");
+        const summary = zx.facade.Operation(@import("generated_compiler_facade"), "GenerationCacheWriteResults", "generation_cache_write_results");
         const input: std.meta.Child(summary.Input) = .{ .written = written, .failures = failures, .last_error = code };
-        var fixed = std.heap.FixedBufferAllocator.init(&.{});
-        const result = zx.columns.invoke(summary.executeValue, fixed.allocator(), &input) catch unreachable;
+        var buffer: [facade_scratch.compiler + facade_scratch.bytes(std.meta.Child(summary.Output))]u8 = undefined;
+        var fixed = std.heap.FixedBufferAllocator.init(&buffer);
+        const result = zx.columns.invoke(summary.executeIn, fixed.allocator(), &input) catch unreachable;
         writing.written += @intCast(result.written);
         writing.io_errors += @intCast(result.failures);
 
@@ -383,7 +385,7 @@ fn store(self: *Self, name: []const u8, value: Entry, enqueue: bool) std.mem.All
     const queued: Unwritten = .{ .key = value.key, .source = value.source, .owner = value.owner };
 
     const plan = generated: {
-        const rule = @import("generated_store_generation_cache_record");
+        const rule = zx.facade.Operation(@import("generated_execution_compiler_facade"), "StoreGenerationCacheRecord", "store_generation_cache_record");
         const Input = std.meta.Child(rule.Input);
         const Prior = std.meta.Child(@typeInfo(@FieldType(Input, "previous")).optional.child);
         const prior: Prior = if (previous) |entry| .{ .pending = entry.pending, .source = entry.source } else undefined;
@@ -399,7 +401,7 @@ fn store(self: *Self, name: []const u8, value: Entry, enqueue: bool) std.mem.All
             .needs_write = enqueue,
         };
 
-        var buffer: [2048]u8 = undefined;
+        var buffer: [2048 + facade_scratch.execution]u8 = undefined;
         var scratch = std.heap.FixedBufferAllocator.init(&buffer);
 
         break :generated (rule.executeIn(scratch.allocator(), &input) catch |err| switch (@as(anyerror, err)) {
@@ -425,21 +427,18 @@ fn store(self: *Self, name: []const u8, value: Entry, enqueue: bool) std.mem.All
 
 pub fn residentPlan(existing: ?[]const u8, path: []const u8, keep_trace: bool) Resident {
     const input: std.meta.Child(resident.Input) = .{ .existing = existing, .path = path, .resident = keep_trace };
-    var buffer: [128]u8 = undefined;
+    var buffer: [128 + facade_scratch.compiler]u8 = undefined;
     var scratch = std.heap.FixedBufferAllocator.init(&buffer);
 
-    return zx.columns.invoke(resident.executeValue, scratch.allocator(), &input) catch unreachable;
+    return (resident.executeIn(scratch.allocator(), &input) catch unreachable).*;
 }
 
 fn fetchRoute(cached: ?*const [32]u8, key: *const [32]u8, storage: bool) Route {
     const input: std.meta.Child(lookup.Input) = .{ .resident = if (cached) |old| old else null, .key = key, .storage = storage };
-    var fixed = std.heap.FixedBufferAllocator.init(&.{});
+    var buffer: [facade_scratch.compiler]u8 = undefined;
+    var fixed = std.heap.FixedBufferAllocator.init(&buffer);
 
-    return zx.columns.invoke(lookup.executeValue, fixed.allocator(), &input) catch unreachable;
-}
-
-fn Result(comptime entry: type) type {
-    return @typeInfo(@typeInfo(@TypeOf(entry.executeValue)).@"fn".return_type.?).error_union.payload;
+    return zx.columns.invoke(lookup.executeIn, fixed.allocator(), &input) catch unreachable;
 }
 
 fn recordError(self: *Self, err: anyerror) void {
@@ -500,11 +499,11 @@ const Storage = struct {
     const path_capacity = 512;
 
     const header_width = width: {
-        const constants = @import("generated_generation_cache_constants").@"zx.constants";
+        const constants = @import("generated_bootstrap_constants").@"zx.constants";
 
-        std.debug.assert(constants.marker.len == constants.marker_width);
+        std.debug.assert(constants.generation_cache_marker.len == constants.generation_cache_marker_width);
 
-        break :width constants.header_width;
+        break :width constants.generation_cache_header_width;
     };
     io: std.Io,
     directory: []const u8,
@@ -516,7 +515,7 @@ const Storage = struct {
 
         defer arena.deinit();
 
-        const location = try @import("generated_generation_cache_path").executeIn(
+        const location = try zx.facade.Operation(@import("generated_compiler_facade"), "GenerationCachePath", "generation_cache_path").executeIn(
             scratch.allocator(),
             &.{ .directory = self.directory, .key = &key },
         );
@@ -535,10 +534,11 @@ const Storage = struct {
         const length = try file.readPositionalAll(self.io, &recorded, 0);
 
         const size: usize = checked: {
-            const inspect = @import("generated_generation_cache_inspect");
-            var empty = std.heap.FixedBufferAllocator.init(&.{});
+            const inspect = zx.facade.OperationWith(@import("generated_compiler_facade"), "GenerationCacheInspect", "generation_cache_inspect", .{ .wrap_out = true });
+            var buffer: [facade_scratch.compiler + facade_scratch.bytes(inspect.Output)]u8 = undefined;
+            var scratch_header = std.heap.FixedBufferAllocator.init(&buffer);
 
-            const payload = (inspect.executeValue(empty.allocator(), &.{
+            const payload = (inspect.executeIn(scratch_header.allocator(), &.{
                 .header = recorded[0..length],
                 .compiler = &self.compiler_hex,
                 .key = location.key,
@@ -568,7 +568,7 @@ const Storage = struct {
         defer arena.deinit();
 
         const frame: Frame = generated: {
-            const encode = @import("generated_generation_cache_envelope");
+            const encode = zx.facade.OperationWith(@import("generated_compiler_facade"), "GenerationCacheEnvelope", "generation_cache_envelope", .{ .wrap_out = true });
 
             const encoded = (encode.executeIn(scratch.allocator(), &.{
                 .directory = self.directory,
@@ -652,8 +652,8 @@ pub const Fingerprint = struct {
             var buffer: [8192]u8 = undefined;
             var local = std.heap.BufferFirstAllocator.init(&buffer, scratch_backing orelse arena.allocator());
             const scratch = local.allocator();
-            const rule = @import("generated_generation_fingerprint");
-            const function_rule = @import("generated_generation_key_function");
+            const rule = zx.facade.Operation(@import("generated_compiler_facade"), "GenerationFingerprint", "generation_fingerprint");
+            const function_rule = zx.facade.Operation(@import("generated_compiler_facade"), "GenerationKeyFunction", "generation_key_function");
             const Input = std.meta.Child(rule.Input);
             const EntryData = std.meta.Child(@typeInfo(@FieldType(Input, "entry")).optional.child);
             const Members = std.meta.Child(@FieldType(EntryData, "members"));
@@ -712,8 +712,8 @@ pub const Fingerprint = struct {
             };
 
             const identity = (switch (unit) {
-                .entry, .types => zx.columns.invoke(rule.executeValue, scratch, &input),
-                .function, .regular => zx.columns.invoke(function_rule.executeValue, scratch, &input),
+                .entry, .types => zx.columns.invoke(rule.executeIn, scratch, &input),
+                .function, .regular => zx.columns.invoke(function_rule.executeIn, scratch, &input),
             }) catch |err| return switch (@as(anyerror, err)) {
                 error.OutOfMemory => error.OutOfMemory,
                 else => std.debug.panic("generation fingerprint failed: {s}", .{@errorName(err)}),

@@ -6,9 +6,9 @@ const Validate = @import("../../../ir/validate.zig");
 const cache_publication = @import("../../semantic_cache.zig").Publication;
 const cache_entries = @import("../../semantic_cache/entries.zig");
 const Artifact = @import("../../artifact.zig");
-const Rule = @import("generated_project_execute_entry");
+const Rule = zx.facade.Operation(@import("generated_execution_frontend_facade"), "ProjectExecuteEntry", "project_execute_entry");
 const Input = std.meta.Child(Rule.Input);
-const CacheRule = @import("generated_project_publish_entry_cache");
+const CacheRule = zx.facade.Operation(@import("generated_execution_frontend_facade"), "ProjectPublishEntryCache", "project_publish_entry_cache");
 const ExtractStatus = enum { Ready, MissingOrigin, Invalid };
 
 const Entry = struct {

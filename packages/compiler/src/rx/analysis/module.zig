@@ -114,9 +114,10 @@ pub const SourceMap = struct {
         };
     }
     fn moduleAt(self: Self, offset: usize) usize {
-        var empty = std.heap.FixedBufferAllocator.init(&.{});
+        var buffer: [2048]u8 = undefined;
+        var scratch = std.heap.FixedBufferAllocator.init(&buffer);
 
-        return @intCast(@import("generated_rx_source_module").executeValue(empty.allocator(), &.{
+        return @intCast(zx.facade.Operation(@import("generated_rx_analysis_facade"), "RxSourceModule", "rx_source_module").executeIn(scratch.allocator(), &.{
             .ends = self.ends,
             .offset = offset,
         }) catch unreachable);

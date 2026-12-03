@@ -1,0 +1,321 @@
+<Module>
+    <Type from="emit_model" as="Facade" />
+
+    <Args in={Facade.Request} out={Facade.Response} />
+
+    <Switch on={$in.op}>
+        <Case value={Facade.Op.Printer}>
+            <If on={$in.printer != null}>
+                <Call module="../../printer/render" in={$in.printer} />
+
+                <Return
+                    value={{
+                        printer: $ctx.render
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Op.PrinterSelection}>
+            <If on={$in.printer_selection != null}>
+                <Call
+                    module="../../printer/selection/render"
+                    in={$in.printer_selection}
+                />
+
+                <Return
+                    value={{
+                        printer_selection: {
+                            value: $ctx.render
+                        }
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Op.NodePayloadImport}>
+            <If on={$in.node_payload_import != null}>
+                <Call
+                    module="../node_headers/payload/validated"
+                    in={$in.node_payload_import}
+                />
+
+                <Return
+                    value={{
+                        node_payload_import: $ctx.validated
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Op.NodePlainAppend}>
+            <If on={$in.node_plain_append != null}>
+                <Call module="../node_headers/plain/append" in={$in.node_plain_append} />
+
+                <Return
+                    value={{
+                        node_plain_append: $ctx.append
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Op.FunctionContextPrepare}>
+            <If on={$in.function_context_prepare != null}>
+                <Call
+                    module="../functions/context/prepare"
+                    in={$in.function_context_prepare}
+                />
+
+                <Return
+                    value={{
+                        function_context_prepare: $ctx.prepare
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Op.FunctionContextClear}>
+            <If on={$in.function_context_clear != null}>
+                <Call
+                    fn="../functions/context/initialize"
+                    in={$in.function_context_clear}
+                />
+
+                <Return
+                    value={{
+                        function_context_clear: $ctx.initialize
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Op.FunctionScopeEffects}>
+            <If on={$in.function_scope_effects != null}>
+                <Call fn="../functions/context/effects" in={$in.function_scope_effects} />
+
+                <Return
+                    value={{
+                        function_scope_effects: $ctx.effects
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Op.AppendReferences}>
+            <If on={$in.append_references != null}>
+                <Call
+                    module="../functions/references/append"
+                    in={$in.append_references}
+                />
+
+                <Return
+                    value={{
+                        append_references: $ctx.append
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Op.GatewayStorage}>
+            <If on={$in.gateway_storage != null}>
+                <Call module="../gateway/storage/build" in={$in.gateway_storage} />
+
+                <Return
+                    value={{
+                        gateway_storage: {
+                            value: $ctx.build
+                        }
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Op.GatewayHost}>
+            <If on={$in.gateway_host != null}>
+                <Call module="../gateway/host/build" in={$in.gateway_host} />
+
+                <Return
+                    value={{
+                        gateway_host: {
+                            value: $ctx.build
+                        }
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Op.LibraryBuild}>
+            <If on={$in.library_build != null}>
+                <Call module="../host/library/build" in={$in.library_build} />
+
+                <Return
+                    value={{
+                        library_build: $ctx.build
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Op.CliHost}>
+            <If on={$in.cli_host != null}>
+                <Call module="../host/cli/build" in={$in.cli_host} />
+
+                <Return
+                    value={{
+                        cli_host: {
+                            value: $ctx.build
+                        }
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Op.NodeNapi}>
+            <If on={$in.node_napi != null}>
+                <Call module="../host/node/napi/module/render" in={$in.node_napi} />
+
+                <Return
+                    value={{
+                        node_napi: $ctx.render
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Op.NodeHost}>
+            <If on={$in.node_host != null}>
+                <Call module="../host/node/render" in={$in.node_host} />
+
+                <Return
+                    value={{
+                        node_host: {
+                            value: $ctx.render
+                        }
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Op.WasmHost}>
+            <If on={$in.wasm_host != null}>
+                <Call module="../host/wasm/build" in={$in.wasm_host} />
+
+                <Return
+                    value={{
+                        wasm_host: {
+                            value: $ctx.build
+                        }
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Op.EntryFlags}>
+            <If on={$in.entry_flags != null}>
+                <Call module="../entry/analyze" in={$in.entry_flags} />
+
+                <Return
+                    value={{
+                        entry_flags: $ctx.analyze
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Op.PublicEntryBase}>
+            <If on={$in.public_entry_base != null}>
+                <Call fn="../entry/public/base" in={$in.public_entry_base} />
+
+                <Return
+                    value={{
+                        public_entry_base: $ctx.base
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Op.PublicEntryPolicy}>
+            <If on={$in.public_entry_policy != null}>
+                <Call fn="../entry/public/policy" in={$in.public_entry_policy} />
+
+                <Return
+                    value={{
+                        public_entry_policy: $ctx.policy
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Op.GatewayEntrySource}>
+            <If on={$in.gateway_entry_source != null}>
+                <Call module="../gateway/output/render" in={$in.gateway_entry_source} />
+
+                <Return
+                    value={{
+                        gateway_entry_source: $ctx.render
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Op.NodeBlockCollect}>
+            <If on={$in.node_block_collect != null}>
+                <Call
+                    module="../node_headers/block/collect/run"
+                    in={$in.node_block_collect}
+                />
+
+                <Return
+                    value={{
+                        node_block_collect: $ctx.run
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Op.NodeSpanMerge}>
+            <If on={$in.node_span_merge != null}>
+                <Call
+                    fn="../node_headers/block/sequence/merge"
+                    in={$in.node_span_merge}
+                />
+
+                <Return
+                    value={{
+                        node_span_merge: $ctx.merge
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Op.NodeModuleCommit}>
+            <If on={$in.node_module_commit != null}>
+                <Call
+                    module="../node_headers/module/commit/run"
+                    in={$in.node_module_commit}
+                />
+
+                <Return
+                    value={{
+                        node_module_commit: $ctx.run
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Op.PartitionGroups}>
+            <If on={$in.partition_groups != null}>
+                <Call module="../partition/plan" in={$in.partition_groups} />
+
+                <Return
+                    value={{
+                        partition_groups: $ctx.plan
+                    }}
+                />
+            </If>
+        </Case>
+    </Switch>
+
+    <Return value={{}} />
+</Module>

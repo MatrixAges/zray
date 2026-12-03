@@ -1,4 +1,5 @@
 const std = @import("std");
+const zx = @import("zx");
 const ir = @import("zx").ir;
 
 pub fn functions(allocator: std.mem.Allocator, program: ir.Program) std.mem.Allocator.Error![]bool {
@@ -31,14 +32,12 @@ pub fn containsDescendant(program: ir.Program, parent: ir.TypeId, root: ir.TypeI
 }
 
 const Relations = struct {
-    const zx = @import("zx");
-
     pub fn descendant(program: ir.Program, parent: ir.TypeId, root: ir.TypeId) bool {
-        return query(@import("generated_type_descendant"), program, .{ .parent = @backingInt(parent), .root = @backingInt(root) });
+        return query(zx.facade.Operation(@import("generated_genz_analysis_facade"), "TypeDescendant", "type_descendant"), program, .{ .parent = @backingInt(parent), .root = @backingInt(root) });
     }
 
     pub fn shared(program: ir.Program, input: ir.TypeId, output: ir.TypeId) bool {
-        return query(@import("generated_type_shared"), program, .{ .input = @backingInt(input), .output = @backingInt(output) });
+        return query(zx.facade.Operation(@import("generated_genz_analysis_facade"), "TypeShared", "type_shared"), program, .{ .input = @backingInt(input), .output = @backingInt(output) });
     }
 
     fn query(comptime entry: type, program: ir.Program, arguments: anytype) bool {
@@ -54,7 +53,8 @@ const Relations = struct {
             break :input value;
         };
 
-        var fixed = std.heap.FixedBufferAllocator.init(&.{});
+        var storage: [1024]u8 = undefined;
+        var fixed = std.heap.FixedBufferAllocator.init(&storage);
 
         return zx.columns.invoke(entry.executeValue, fixed.allocator(), &input) catch @panic("invalid type relation query");
     }

@@ -1,4 +1,5 @@
 const std = @import("std");
+const zx = @import("zx");
 const ir = @import("zx").ir;
 const Lower = @import("lower.zig");
 pub const Analysis = @import("function_analysis.zig");
@@ -51,9 +52,8 @@ pub fn publicEntry(allocator: std.mem.Allocator, backing: std.mem.Allocator, pro
 
 fn appendPublicExports(lower: *Lower, names: Names, members: []const PublicMember) Error!@import("../node/stored.zig").Declarations {
     const ast = @import("construction/publication.zig");
-    const entry_module = @import("generated_public_exports");
+    const entry_module = zx.facade.Operation(@import("generated_execution_genz_facade"), "PublicExports", "public_exports");
     const Input = std.meta.Child(entry_module.Input);
-    const zx = @import("zx");
     const member_names = zx.memory.borrowTextColumn("name", members);
     const functions = zx.memory.borrowReadColumn(ir.FunctionId, "function", members);
     const storage = ast.Writer.init(lower);
@@ -171,9 +171,8 @@ fn initialize(allocator: std.mem.Allocator, backing: std.mem.Allocator, program:
 }
 
 const AbiView = struct {
-    const zx = @import("zx");
     const printer = @import("../render.zig").Generated;
-    const abi_generator = @import("generated_abi_view");
+    const abi_generator = zx.facade.Operation(@import("generated_genz_analysis_facade"), "AbiView", "abi_view");
     const AbiInput = std.meta.Child(abi_generator.Input);
     pub const Alias = std.meta.Child(std.meta.Child(@FieldType(AbiInput, "aliases")));
 
@@ -202,7 +201,6 @@ const AbiView = struct {
 };
 
 pub const TypeBundle = struct {
-    const zx = @import("zx");
     const printer = @import("../render.zig");
     const Range = @import("../node/stored.zig").Declarations;
 
@@ -221,7 +219,7 @@ pub const TypeBundle = struct {
     }
     fn appendNamespaces(self: *Lower) Lower.Error!Range {
         const ast = @import("construction/publication.zig");
-        const entry_module = @import("generated_native_declarations");
+        const entry_module = zx.facade.Operation(@import("generated_execution_genz_facade"), "NativeDeclarations", "native_declarations");
         const Input = std.meta.Child(entry_module.Input);
         const modules = zx.columns.borrow(std.meta.Child(@FieldType(Input, "modules")), @as(*const ir.NativeModuleTable, &self.program.native_modules));
         const functions = zx.columns.borrow(std.meta.Child(@FieldType(Input, "functions")), @as(*const ir.FunctionTable, &self.program.functions));

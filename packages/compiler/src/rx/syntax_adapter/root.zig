@@ -51,16 +51,20 @@ pub fn convert(comptime rules: anytype, allocator: std.mem.Allocator, temporary:
     const text = try allocator.alloc(ast.Text, tree.text.len);
     const Parameter = @typeInfo(@TypeOf(rules.publish)).@"fn".param_types[1].?;
     const Input = if (@typeInfo(Parameter) == .pointer) std.meta.Child(Parameter) else Parameter;
+    const TreeField = @FieldType(Input, "tree");
+    const tree_is_ptr = @typeInfo(TreeField) == .pointer;
+
+    const tree_value: if (tree_is_ptr) std.meta.Child(TreeField) else TreeField = .{
+        .attributes = tree.attributes,
+        .nodes = tree.nodes,
+        .parts = tree.parts,
+        .text = tree.text,
+    };
 
     const publication: Input = .{
         .source = source,
         .decoded = decoded,
-        .tree = .{
-            .attributes = tree.attributes,
-            .nodes = tree.nodes,
-            .parts = tree.parts,
-            .text = tree.text,
-        },
+        .tree = if (tree_is_ptr) &tree_value else tree_value,
         .root = input.control.result,
         .indexed = indexed,
     };

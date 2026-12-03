@@ -30,7 +30,7 @@ pub fn storesOwnValues(allocator: std.mem.Allocator, program: ir.Program) std.me
 }
 
 const Generated = struct {
-    const generated = @import("generated_ownership_native");
+    const generated = zx.facade.Operation(@import("generated_frontend_modules_facade"), "OwnershipNative", "ownership_native");
     const Input = std.meta.Child(generated.Input);
     const FunctionColumns = std.meta.Child(@FieldType(Input, "prefix"));
     const borrow = zx.columns;

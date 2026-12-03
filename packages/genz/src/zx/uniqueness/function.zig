@@ -1,4 +1,5 @@
 const std = @import("std");
+const zx = @import("zx");
 const ir = @import("zx").ir;
 pub const Passes = @import("program/bodies.zig").Prepared.Facts;
 pub const PassesRef = *const Passes;
@@ -43,7 +44,7 @@ pub const Plan = struct {
         });
     }
     pub fn copy(self: Plan, allocator: std.mem.Allocator) std.mem.Allocator.Error!Plan {
-        const entry = @import("generated_uniqueness_visit_adopt_plan");
+        const entry = zx.facade.Operation(@import("generated_genz_analysis_facade"), "UniquenessVisitAdoptPlan", "uniqueness_visit_adopt_plan");
         const rows = @import("row_output.zig");
         const Input = std.meta.Child(entry.Input);
 
