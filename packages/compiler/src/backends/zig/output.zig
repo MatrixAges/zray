@@ -3,19 +3,20 @@ const zx = @import("zx");
 
 pub const tree = struct {
     const Bundle = @import("library.zig").Bundle;
+    const facade = @import("generated_execution_compiler_facade");
 
     pub fn write(io: std.Io, allocator: std.mem.Allocator, output: []const u8, bundle: Bundle, partitions: u32) !void {
-        var scratch = std.heap.ArenaAllocator.init(std.heap.page_allocator);
+        var tree_scratch = std.heap.ArenaAllocator.init(std.heap.page_allocator);
 
-        defer scratch.deinit();
+        defer tree_scratch.deinit();
 
-        const files = try generated(scratch.allocator(), &bundle, partitions);
+        const files = try generated(tree_scratch.allocator(), &bundle, partitions);
 
         try Mirror.write(io, allocator, output, files);
     }
 
     fn generated(scratch: std.mem.Allocator, bundle: *const Bundle, partitions: u32) !Mirror.Sections {
-        const entry = zx.facade.OperationWith(@import("generated_execution_compiler_facade"), "BootstrapTree", "bootstrap_tree", .{ .wrap_out = true });
+        const entry = zx.facade.OperationWith(facade, "BootstrapTree", "bootstrap_tree", .{ .wrap_out = true });
         const TreeInput = std.meta.Child(entry.Input);
         const AssemblyInput = std.meta.Child(@FieldType(TreeInput, "assembly"));
         const modules = zx.memory.borrowReadFields(.{ .names = "name", .bodies = "source" }, bundle.modules);
@@ -50,16 +51,79 @@ pub const tree = struct {
 
         try Partition.Scanning.valid(published.status);
 
-        return .{
+        return shards(scratch, .{
             .head = zx.columns.slice(Mirror.FileRows, published.head),
             .functions = zx.columns.slice(Mirror.FileRows, published.functions),
-        };
+        }, partitions);
+    }
+
+    fn shards(scratch: std.mem.Allocator, sections: Mirror.Sections, partitions: u32) !Mirror.Sections {
+        const prepare = zx.facade.OperationWith(facade, "TypeShardsPrepare", "type_shards_prepare", .{ .wrap_out = true });
+        const batch = zx.facade.OperationWith(facade, "TypeShardsBatch", "type_shards_batch", .{ .wrap_out = true });
+        const finish = zx.facade.OperationWith(facade, "TypeShardsFinish", "type_shards_finish", .{ .wrap_out = true });
+        var prep_arena = std.heap.ArenaAllocator.init(std.heap.page_allocator);
+
+        defer prep_arena.deinit();
+
+        const prepared = (prepare.execute(&prep_arena, &.{ .head = sections.head }) catch |err| return Mirror.generationFailure(err)) orelse return error.OutOfMemory;
+        const count = prepared.components.cluster_counts.len;
+        const Row = std.meta.Child(std.meta.Elem(Mirror.FileRows));
+        const shard_files = try scratch.alloc(Row, count);
+        const shard_paths = try scratch.alloc([]const u8, count);
+        var batch_arena = std.heap.ArenaAllocator.init(std.heap.page_allocator);
+
+        defer batch_arena.deinit();
+
+        const batch_size = 512;
+        var start: usize = 0;
+
+        while (start < count) : (start += batch_size) {
+            const end = @min(start + batch_size, count);
+
+            const rendered = (batch.execute(&batch_arena, &.{
+                .types = prepared.types,
+                .components = prepared.components,
+                .prior_paths = shard_paths[0..start],
+                .start = start,
+                .end = end,
+            }) catch |err| return Mirror.generationFailure(err)) orelse return error.OutOfMemory;
+
+            for (rendered.files, shard_files[start..end], shard_paths[start..end]) |file, *row, *path| {
+                row.* = .{ .path = try scratch.dupe(u8, file.path), .source = try scratch.dupe(u8, file.source) };
+                path.* = row.path;
+            }
+
+            _ = batch_arena.reset(.{ .retain_with_limit = 4 << 20 });
+        }
+
+        _ = batch_arena.reset(.free_all);
+
+        var finish_arena = std.heap.ArenaAllocator.init(std.heap.page_allocator);
+
+        defer finish_arena.deinit();
+
+        const finished = (finish.execute(&finish_arena, &.{
+            .types = prepared.types,
+            .index = prepared.index,
+            .components = prepared.components,
+            .paths = shard_paths,
+            .head = sections.head,
+            .functions = sections.functions,
+            .partitions = partitions,
+            .signatures = prepared.signatures,
+        }) catch |err| return Mirror.generationFailure(err)) orelse return error.OutOfMemory;
+
+        const head = try scratch.alloc(Row, finished.len + count);
+
+        for (finished, head[0..finished.len]) |file, *row| row.* = .{ .path = try scratch.dupe(u8, file.path), .source = try scratch.dupe(u8, file.source) };
+
+        @memcpy(head[finished.len..], shard_files);
+
+        return .{ .head = try zx.columns.pointers(Mirror.FileRows, scratch, head), .functions = sections.functions };
     }
 };
 
 const Mirror = struct {
-    const parallel = Workers;
-    const File = Partition.File;
     const manifest_name = ".zxc-files";
     const Sections = std.meta.Child(@FieldType(std.meta.Child(zx.facade.Operation(@import("generated_execution_compiler_facade"), "BootstrapMirror", "bootstrap_mirror").Input), "sections"));
     const FileRows = @FieldType(Sections, "head");
@@ -75,11 +139,13 @@ const Mirror = struct {
         defer directory.close(io);
 
         const text = try recorded(io, allocator, directory);
+        var it = directory.iterate();
 
         const frame: Frame = .{
             .io = io,
             .directory = directory,
             .files = files,
+            .initially_empty = text == null and (try it.next(io)) == null,
         };
 
         return frame.publish(text);
@@ -89,6 +155,7 @@ const Mirror = struct {
         io: std.Io,
         directory: std.Io.Dir,
         files: Sections,
+        initially_empty: bool,
         fn publish(self: *const Frame, previous: ?[]const u8) !void {
             var scratch = std.heap.ArenaAllocator.init(std.heap.page_allocator);
 
@@ -116,23 +183,17 @@ const Mirror = struct {
                 if (plan.files.len == 1) {
                     try output.write(plan.files[0].path, plan.files[0].source);
                 } else {
-                    const arenas = try parallel.Arenas.init(self.io, allocator, plan.files.len);
+                    const arenas = try Workers.Arenas.init(self.io, allocator, plan.files.len);
 
                     defer arenas.deinit();
 
-                    try parallel.each(arenas, plan.files.len, &Writing{ .files = plan.files, .output = output });
+                    try Workers.each(arenas, plan.files.len, &Writing{ .files = plan.files, .output = output });
                 }
             }
 
-            const remove_paths = if (plan.needs_scan) blk: {
-                const listed = try self.listFiles(allocator);
-
-                const scan_input: std.meta.Child(entry.Input) = .{
-                    .sections = &self.files,
-                    .previous = previous,
-                    .manifest_path = manifest_name,
-                    .scanned_files = listed,
-                };
+            const remove_paths = if (plan.needs_scan and !self.initially_empty) blk: {
+                var scan_input = input;
+                scan_input.scanned_files = try self.listFiles(allocator);
 
                 const trimmed = entry.executeIn(allocator, &scan_input) catch |err| return generationFailure(err);
 
@@ -161,6 +222,7 @@ const Mirror = struct {
             return files.items;
         }
     };
+
     fn generationFailure(err: anyerror) anyerror {
         return switch (err) {
             error.IntegerOverflow, error.Overflow => error.OutOfMemory,

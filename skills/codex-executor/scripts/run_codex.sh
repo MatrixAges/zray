@@ -225,6 +225,10 @@ if [[ -n "${_CFG_CONC:-}" ]]; then
   MAX_CONCURRENT="$_CFG_CONC"
 fi
 
+case "$SERVICE_TIER" in
+  ultra-fast|ultra_fast) SERVICE_TIER="ultrafast" ;;
+esac
+
 if [[ "$SERVICE_TIER_EXPLICIT" -eq 0 && "$MODEL" == *-astra* ]]; then
   SERVICE_TIER="default"
 fi

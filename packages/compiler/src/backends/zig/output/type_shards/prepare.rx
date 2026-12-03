@@ -1,0 +1,33 @@
+<Module>
+    <Type from="model" as="Shards" />
+
+    <Args in={Shards.PrepareInput} out={Shards.Prepared?} />
+
+    <Call fn="head_sources" in={$in.head} />
+
+    <If on={$ctx.head_sources.types != null}>
+        <Call fn="source/parse" in={$ctx.head_sources.types} />
+
+        <If on={$ctx.parse != null}>
+            <Call
+                fn="components"
+                in={$ctx.parse.pick([
+                    "dep_targets",
+                    "dep_starts",
+                    "dep_counts"
+                ])}
+            />
+
+            <Return
+                value={{
+                    types: $ctx.parse.omit(["index"]),
+                    index: $ctx.parse.index,
+                    components: $ctx.components,
+                    signatures: $ctx.head_sources.signatures
+                }}
+            />
+        </If>
+    </If>
+
+    <Return value={null} />
+</Module>

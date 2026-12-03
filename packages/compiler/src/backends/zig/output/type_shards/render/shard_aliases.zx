@@ -1,33 +1,27 @@
 import bytes from "std:bytes"
 import path from "std:path"
 
-import { shard_chunk_size } from "../const"
 import identifierName from "../lex/identifier_name"
 import privateName from "./private_name"
 
+import type { Batch } from "../model"
 import type { Alias } from "./model"
 
-export type Input = {
-    names: string[],
-    exported: bool[],
-    dep_targets: u64[],
-    dep_starts: u64[],
-    dep_counts: u64[],
-    owner: u64[],
-    cluster_members: u64[],
-    cluster_starts: u64[],
-    cluster_counts: u64[],
-    path_chunks: string[][],
-    path_tail: string[],
-    cluster: u64
-}
+export type Input = Batch.Pick(
+    "types",
+    "components",
+    "prior_paths",
+    "start",
+    "paths",
+    "row"
+)
 
 export type Output = Alias[]
 
 export default function (in: Input): Output {
-    const { cluster, cluster_members, cluster_starts, cluster_counts } = in
-    const { owner, dep_targets, dep_starts, dep_counts } = in
-    const { names, exported, path_chunks, path_tail } = in
+    const { cluster_members, cluster_starts, cluster_counts, owner } = in.components
+    const { names, exported, dep_targets, dep_starts, dep_counts } = in.types
+    const { row: cluster, start, prior_paths, paths } = in
 
     const first = cluster_starts[cluster]
     const end = first + cluster_counts[cluster]
@@ -72,11 +66,9 @@ export default function (in: Input): Output {
     const imports = distinct.map(target => {
         const name = identifierName(bytes.fromText(names[target]))
         const target_cluster = owner[target]
-        const block = target_cluster / shard_chunk_size
-        const offset = target_cluster % shard_chunk_size
         const target_path = match {
-            block < path_chunks.length => path_chunks[block][offset],
-            _ => path_tail[offset]
+            target_cluster < start => prior_paths[target_cluster],
+            _ => paths[target_cluster - start]
         }
 
         const item: Alias = {

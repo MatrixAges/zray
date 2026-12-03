@@ -1,28 +1,51 @@
+import type { Index } from "core/bytes/index/model"
 import type { File } from "../assembly/model"
 import type { Output as Components } from "./components"
 import type { Source } from "./source/model"
+
+export type PrepareInput = {
+    head: File[]
+}
+
+export type Catalog = {
+    types: Source.Omit("index"),
+    index: Index,
+    components: Components,
+    paths: string[]
+}
+
+export type Prepared = Catalog.Omit("paths") & {
+    signatures?: string
+}
+
+export type BatchInput = Catalog.Pick("types", "components") & {
+    prior_paths: string[],
+    start: u64,
+    end: u64
+}
+
+export type Batch = BatchInput & {
+    paths: string[],
+    files: File[],
+    row: u64,
+    valid: bool
+}
+
+export type BatchOutput = Batch.Pick("files", "paths")
+
+export type FinishInput = Catalog & {
+    head: File[],
+    functions: File[],
+    partitions: u32,
+    signatures?: string
+}
+
+export type FinishOutput = File[]
 
 export type Input = {
     head: File[],
     functions: File[],
     partitions: u32
-}
-
-export type Catalog = {
-    types: Source,
-    components: Components,
-    paths: string[]
-}
-
-export type Shards = {
-    types: Source.Omit("index"),
-    components: Components,
-    path_chunks: string[][],
-    path_tail: string[],
-    file_chunks: File[][],
-    file_tail: File[],
-    row: u64,
-    valid: bool
 }
 
 export type Output = File[]?

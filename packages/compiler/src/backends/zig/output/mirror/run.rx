@@ -4,14 +4,14 @@
     <Args in={Mirror.Input} out={Mirror.Plan} />
 
     <If on={$in.scanned_files != null}>
-        <Call fn="hash" in={$in.sections} />
+        <Call fn="paths" in={$in.sections} />
 
         <Call
             module="trim"
             in={{
                 prune: Mirror.Prune.Directory,
                 files: $in.scanned_files,
-                paths: $ctx.hash.paths
+                paths: $ctx.paths
             }}
         />
 

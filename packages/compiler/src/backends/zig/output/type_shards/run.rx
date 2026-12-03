@@ -3,87 +3,50 @@
 
     <Args in={Shards.Input} out={Shards.Output} />
 
-    <Call fn="head_sources" in={$in.head} />
+    <Call
+        module="prepare"
+        in={{
+            head: $in.head
+        }}
+    />
 
-    <If on={$ctx.head_sources.types != null}>
-        <Call fn="source/parse" in={$ctx.head_sources.types} />
+    <If on={$ctx.prepare != null}>
+        <Call
+            module="batch"
+            in={{
+                types: $ctx.prepare.types,
+                components: $ctx.prepare.components,
+                prior_paths: [],
+                start: 0,
+                end: $ctx.prepare.components.cluster_counts.length
+            }}
+        />
 
-        <If on={$ctx.parse != null}>
+        <If on={$ctx.batch != null}>
             <Call
-                fn="components"
-                in={$ctx.parse.pick([
-                    "dep_targets",
-                    "dep_starts",
-                    "dep_counts"
-                ])}
+                module="finish"
+                in={{
+                    types: $ctx.prepare.types,
+                    index: $ctx.prepare.index,
+                    components: $ctx.prepare.components,
+                    paths: $ctx.batch.paths,
+                    head: $in.head,
+                    functions: $in.functions,
+                    partitions: $in.partitions,
+                    signatures: $ctx.prepare.signatures
+                }}
             />
 
-            <Call
-                fn="render/initialize"
-                in={[
-                    $ctx.parse,
-                    $ctx.components
-                ]}
-            />
-
-            <Loop on={$in.valid && $in.row < $in.components.cluster_counts.length}>
-                <Call module="render/shard" />
-            </Loop>
-
-            <If on={$ctx.shard.valid}>
+            <If on={$ctx.finish != null}>
                 <Call
-                    fn="render/finalize"
+                    fn="combine"
                     in={[
-                        $ctx.shard,
-                        $ctx.parse.index
+                        $ctx.finish,
+                        $ctx.batch.files
                     ]}
                 />
 
-                <Call
-                    fn="render/facade_aliases"
-                    in={[
-                        $ctx.finalize.catalog,
-                        null
-                    ]}
-                />
-
-                <Call
-                    module="render/file"
-                    in={{
-                        aliases: $ctx.facade_aliases,
-                        declarations: []
-                    }}
-                />
-
-                <If on={$ctx.file != null}>
-                    <Call
-                        fn="replace_types"
-                        in={[
-                            $ctx.finalize.files,
-                            $in.head,
-                            $ctx.file
-                        ]}
-                    />
-
-                    <If on={$in.partitions == 0}>
-                        <Return value={$ctx.replace_types} />
-                    </If>
-
-                    <If on={$ctx.head_sources.signatures != null}>
-                        <Call
-                            module="scope/append"
-                            in={{
-                                catalog: $ctx.finalize.catalog,
-                                signatures: $ctx.head_sources.signatures,
-                                files: $ctx.replace_types,
-                                functions: $in.functions,
-                                partitions: $in.partitions
-                            }}
-                        />
-
-                        <Return value={$ctx.append} />
-                    </If>
-                </If>
+                <Return value={$ctx.combine} />
             </If>
         </If>
     </If>

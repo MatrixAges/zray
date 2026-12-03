@@ -9,7 +9,23 @@
 
     <Switch on={$ctx.group}>
         <Case value={Dispatch.Group.UniquenessReplay}>
-            <Call module="dispatch_uniqueness_replay" in={$in} />
+            <Call
+                module="dispatch_uniqueness_replay"
+                in={$in.pick([
+                    "op",
+                    "uniqueness_types_identity",
+                    "uniqueness_content_identity",
+                    "uniqueness_replay_create",
+                    "uniqueness_trace_append",
+                    "uniqueness_trace_publication",
+                    "uniqueness_shortcut_scan",
+                    "uniqueness_shortcut_publish",
+                    "uniqueness_memo_unused",
+                    "uniqueness_memo_disk_inspect",
+                    "uniqueness_memo_write",
+                    "uniqueness_memo_probe"
+                ])}
+            />
 
             <Return
                 value={{
@@ -40,7 +56,24 @@
         </Case>
 
         <Case value={Dispatch.Group.UniquenessVisit}>
-            <Call module="dispatch_uniqueness_visit" in={$in} />
+            <Call
+                module="dispatch_uniqueness_visit"
+                in={$in.pick([
+                    "op",
+                    "function_facts",
+                    "uniqueness_effects",
+                    "uniqueness_list_type",
+                    "uniqueness_prepare_program",
+                    "uniqueness_visit_intake",
+                    "uniqueness_visit_reuse",
+                    "uniqueness_visit_adopt_plan",
+                    "uniqueness_function_visit",
+                    "uniqueness_result_retain",
+                    "uniqueness_retain_flow",
+                    "uniqueness_function_prepare",
+                    "function_facts_retain"
+                ])}
+            />
 
             <Return
                 value={{
@@ -72,7 +105,23 @@
         </Case>
 
         <Case value={Dispatch.Group.Types}>
-            <Call module="dispatch_types" in={$in} />
+            <Call
+                module="dispatch_types"
+                in={$in.pick([
+                    "op",
+                    "store_state",
+                    "abi_definitions",
+                    "type_scratch_plan",
+                    "type_scratch_reset",
+                    "abi_type_names",
+                    "abi_view",
+                    "state_query",
+                    "scalar_type",
+                    "stable_type_names",
+                    "type_descendant",
+                    "type_shared"
+                ])}
+            />
 
             <Return
                 value={{
@@ -92,7 +141,24 @@
         </Case>
 
         <Case value={Dispatch.Group.Lowering}>
-            <Call module="dispatch_lowering" in={$in} />
+            <Call
+                module="dispatch_lowering"
+                in={$in.pick([
+                    "op",
+                    "function_context_reserve",
+                    "function_context_scope",
+                    "inline_prepare",
+                    "inline_publish",
+                    "execute_loop_layout",
+                    "stable_names",
+                    "reference_graph",
+                    "reference_imports",
+                    "loop_fields",
+                    "function_context_reset",
+                    "lowering_scope",
+                    "expression_growth"
+                ])}
+            />
 
             <Return
                 value={{

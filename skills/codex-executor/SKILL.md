@@ -55,9 +55,9 @@ independent verification, and completion accounting.
 
 ## Defaults & Hard Constraints
 
-- **Default command**: `codex exec --yolo -m gpt-6.2-sol -c 'model_reasoning_effort="high"' -c 'service_tier="<CODEX_SPEED_TIER>"' --disable sleep_tool --disable goals --disable multi_agent --disable multi_agent_v2` (both `CODEX_SPEED_TIER` and `CODEX_CONCURRENT` are read automatically from `AGENTS.md`; currently `default` and `6`)
+- **Default command**: `codex exec --yolo -m gpt-6.2-sol -c 'model_reasoning_effort="high"' -c 'service_tier="<CODEX_SPEED_TIER>"' --disable sleep_tool --disable goals --disable multi_agent --disable multi_agent_v2` (both `CODEX_SPEED_TIER` and `CODEX_CONCURRENT` are read automatically from `AGENTS.md`; currently `ultrafast` and `6`)
 - **Model tiering & token budget**:
-    - **Default (`gpt-6.2-sol`, `high`, `CODEX_SPEED_TIER` from `AGENTS.md`, currently `default`)**: mandatory default for all
+    - **Default (`gpt-6.2-sol`, `high`, `CODEX_SPEED_TIER` from `AGENTS.md`, currently `ultrafast`)**: mandatory default for all
       routine implementation, bulk refactoring, migration, debugging, builds,
       tests, cleanup, and wave docs.
     - **High-order research only (`gpt-6.2-astra`, `high`, `service_tier="default"`,

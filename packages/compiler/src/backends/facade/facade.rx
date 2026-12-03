@@ -9,7 +9,25 @@
 
     <Switch on={$ctx.group}>
         <Case value={Dispatch.Group.Inputs}>
-            <Call module="dispatch_inputs" in={$in} />
+            <Call
+                module="dispatch_inputs"
+                in={$in.pick([
+                    "op",
+                    "input_snapshot_accept",
+                    "input_snapshot_seal",
+                    "input_snapshot_digest",
+                    "input_file_update",
+                    "input_file_retire",
+                    "input_file_digest",
+                    "input_module_versions",
+                    "input_module_transition",
+                    "generation_entries",
+                    "generation_report",
+                    "generation_fingerprint",
+                    "input_timestamp_order",
+                    "input_snapshot_reuse"
+                ])}
+            />
 
             <Return
                 value={{
@@ -32,7 +50,25 @@
         </Case>
 
         <Case value={Dispatch.Group.Cache}>
-            <Call module="dispatch_cache" in={$in} />
+            <Call
+                module="dispatch_cache"
+                in={$in.pick([
+                    "op",
+                    "input_resident_reuse",
+                    "resident_command",
+                    "resident_admit",
+                    "resident_expired",
+                    "resident_send",
+                    "resident_receive",
+                    "resident_reply",
+                    "resident_summary",
+                    "generation_cache_path",
+                    "generation_cache_lookup",
+                    "generation_cache_resident",
+                    "generation_cache_envelope",
+                    "generation_cache_inspect"
+                ])}
+            />
 
             <Return
                 value={{
@@ -57,7 +93,24 @@
         </Case>
 
         <Case value={Dispatch.Group.Library}>
-            <Call module="dispatch_library" in={$in} />
+            <Call
+                module="dispatch_library"
+                in={$in.pick([
+                    "op",
+                    "library_envelope_open",
+                    "library_envelope_seal",
+                    "library_envelope_header",
+                    "library_envelope_versions",
+                    "library_source_exports",
+                    "library_export_admission",
+                    "library_entry_view",
+                    "library_function_file_names",
+                    "library_publication",
+                    "store_initializer_validation",
+                    "publication_name",
+                    "store_initializer_selection"
+                ])}
+            />
 
             <Return
                 value={{
@@ -84,7 +137,24 @@
         </Case>
 
         <Case value={Dispatch.Group.Emission}>
-            <Call module="dispatch_emission" in={$in} />
+            <Call
+                module="dispatch_emission"
+                in={$in.pick([
+                    "op",
+                    "hardware_binary_traits",
+                    "verification_requirements",
+                    "generation_cache_write_publication",
+                    "generation_cache_write_results",
+                    "generation_key_function",
+                    "native_catalog_write",
+                    "source_abi",
+                    "gateway_route_publish",
+                    "regular_calls_index",
+                    "function_unit_plan",
+                    "function_files_register",
+                    "state_available"
+                ])}
+            />
 
             <Return
                 value={{

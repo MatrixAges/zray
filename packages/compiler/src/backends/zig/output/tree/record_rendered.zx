@@ -1,21 +1,41 @@
-import type { File } from "../../partition/emission/render_model"
+import bytes from "std:bytes"
+import encoding from "std:encoding"
+
+import type { File as Patch } from "../../partition/emission/render_model"
 import type { Output } from "./render_range"
 
-export type Input = [Output, File[]?]
+export type Input = [Output, Patch[]?]
 
 export default function (in: Input): Output {
-    const [range, files] = in
+    const [range, patches] = in
 
-    if (files == null) {
+    if (patches == null) {
         return {
             ...range,
             valid: false
         }
     }
 
+    const files = loop({
+        row: 0,
+        files: range.files
+    }, {
+        while: state => state.row < patches.length,
+        next: state => {
+            const patch = patches[state.row]
+
+            state.files = state.files.push({
+                row: patch.destination,
+                source: encoding.decodeUtf8(bytes.concatAll(patch.chunks))
+            })[0]
+            state.row += 1
+        },
+        return: state => state.files
+    })
+
     return {
         ...range,
         row: range.row + 1,
-        files: range.files.concat(files)[0]
+        files
     }
 }

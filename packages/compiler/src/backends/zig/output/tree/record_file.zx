@@ -1,4 +1,5 @@
 import bytes from "std:bytes"
+import encoding from "std:encoding"
 
 import type { Rendered } from "./model"
 
@@ -11,6 +12,6 @@ export default function (in: Input): Output {
 
     return rendered.push({
         row,
-        source: bytes.join([], chunks)
+        source: encoding.decodeUtf8(bytes.concatAll(chunks))
     })[0]
 }

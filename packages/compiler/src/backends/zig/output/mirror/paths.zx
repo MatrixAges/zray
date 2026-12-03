@@ -1,0 +1,28 @@
+import type { Sections as Input } from "../parallel/model"
+
+export type Output = string[]
+
+export default function (in: Input): Output {
+    const { head, functions } = in
+
+    const paths: string[] = []
+    const count = head.length + functions.length
+
+    return loop({
+        row: 0,
+        paths
+    }, {
+        while: state => state.row < count,
+        next: state => {
+            const row = state.row
+            const path = match {
+                row < head.length => head[row].path,
+                _ => functions[row - head.length].path
+            }
+
+            state.paths = state.paths.push(path)[0]
+            state.row += 1
+        },
+        return: state => state.paths
+    })
+}

@@ -1,0 +1,22 @@
+<Module>
+    <Type from="model" as="Shards" />
+
+    <Args in={Shards.BatchInput} out={Shards.BatchOutput?} />
+
+    <Call fn="render/initialize" in={$in} />
+
+    <Loop on={$in.valid && $in.row < $in.end}>
+        <Call module="render/shard" />
+    </Loop>
+
+    <If on={$ctx.shard.valid}>
+        <Return
+            value={$ctx.shard.pick([
+                "files",
+                "paths"
+            ])}
+        />
+    </If>
+
+    <Return value={null} />
+</Module>

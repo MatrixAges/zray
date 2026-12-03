@@ -1,24 +1,18 @@
 <Module>
     <Type from="../model" as="Shards" />
 
-    <Args in={Shards.Shards} out={Shards.Shards} />
+    <Args in={Shards.Batch} out={Shards.Batch} />
 
     <Call
         fn="shard_aliases"
-        in={{
-            names: $in.types.names,
-            exported: $in.types.exported,
-            dep_targets: $in.types.dep_targets,
-            dep_starts: $in.types.dep_starts,
-            dep_counts: $in.types.dep_counts,
-            owner: $in.components.owner,
-            cluster_members: $in.components.cluster_members,
-            cluster_starts: $in.components.cluster_starts,
-            cluster_counts: $in.components.cluster_counts,
-            path_chunks: $in.path_chunks,
-            path_tail: $in.path_tail,
-            cluster: $in.row
-        }}
+        in={$in.pick([
+            "types",
+            "components",
+            "prior_paths",
+            "start",
+            "paths",
+            "row"
+        ])}
     />
 
     <Call

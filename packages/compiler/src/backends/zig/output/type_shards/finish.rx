@@ -1,0 +1,60 @@
+<Module>
+    <Type from="model" as="Shards" />
+
+    <Args in={Shards.FinishInput} out={Shards.FinishOutput?} />
+
+    <Call
+        fn="render/facade_aliases"
+        in={[
+            $in.pick([
+                "types",
+                "index",
+                "components",
+                "paths"
+            ]),
+            null
+        ]}
+    />
+
+    <Call
+        module="render/file"
+        in={{
+            aliases: $ctx.facade_aliases,
+            declarations: []
+        }}
+    />
+
+    <If on={$ctx.file != null}>
+        <Call
+            fn="replace_types"
+            in={[
+                $in.head,
+                $ctx.file
+            ]}
+        />
+
+        <If on={$in.partitions != 0 && $in.signatures != null}>
+            <Call
+                module="scope/append"
+                in={{
+                    catalog: $in.pick([
+                        "types",
+                        "index",
+                        "components",
+                        "paths"
+                    ]),
+                    signatures: $in.signatures,
+                    files: $ctx.replace_types,
+                    functions: $in.functions,
+                    partitions: $in.partitions
+                }}
+            />
+
+            <Return value={$ctx.append} />
+        </If>
+
+        <Return value={$ctx.replace_types} />
+    </If>
+
+    <Return value={null} />
+</Module>

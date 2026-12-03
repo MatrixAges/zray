@@ -30,6 +30,11 @@ import type {
 import type { Entry as LibraryPublishEntriesOutput } from "../zig/library_entries/range"
 import type { Plan as BootstrapMirrorOutput } from "../zig/output/mirror/model"
 import type { Output as BootstrapTreeOutput } from "../zig/output/tree/model"
+import type {
+    Prepared as TypeShardsPrepared,
+    BatchOutput as TypeShardsBatchOutput,
+    FinishOutput as TypeShardsFinishOutput
+} from "../zig/output/type_shards/model"
 import type { Bound as PublishStateOutput } from "../zig/state/publication/model"
 import type {
     StepOutput as ApplicationInitializerWorkflowOutput
@@ -60,6 +65,9 @@ export enum Operation {
     RunGenerationCacheWriter,
     StoreGenerationCacheRecord,
     LibraryPublishEntries,
+    TypeShardsPrepare,
+    TypeShardsBatch,
+    TypeShardsFinish,
 }
 
 export type Response = {
@@ -87,5 +95,14 @@ export type Response = {
     library_initializer_workflow?: LibraryInitializerWorkflowOutput[],
     run_generation_cache_writer?: RunGenerationCacheWriterOutput,
     store_generation_cache_record?: StoreGenerationCacheRecordOutput,
-    library_publish_entries?: LibraryPublishEntriesOutput[]
+    library_publish_entries?: LibraryPublishEntriesOutput[],
+    type_shards_prepare?: {
+        value?: TypeShardsPrepared
+    },
+    type_shards_batch?: {
+        value?: TypeShardsBatchOutput
+    },
+    type_shards_finish?: {
+        value?: TypeShardsFinishOutput
+    }
 }

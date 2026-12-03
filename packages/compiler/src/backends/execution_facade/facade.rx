@@ -308,6 +308,57 @@
                 />
             </If>
         </Case>
+
+        <Case value={Model.Operation.TypeShardsPrepare}>
+            <If on={$in.type_shards_prepare != null}>
+                <Call
+                    module="../zig/output/type_shards/prepare"
+                    in={$in.type_shards_prepare}
+                />
+
+                <Return
+                    value={{
+                        type_shards_prepare: {
+                            value: $ctx.prepare
+                        }
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Model.Operation.TypeShardsBatch}>
+            <If on={$in.type_shards_batch != null}>
+                <Call
+                    module="../zig/output/type_shards/batch"
+                    in={$in.type_shards_batch}
+                />
+
+                <Return
+                    value={{
+                        type_shards_batch: {
+                            value: $ctx.batch
+                        }
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Model.Operation.TypeShardsFinish}>
+            <If on={$in.type_shards_finish != null}>
+                <Call
+                    module="../zig/output/type_shards/finish"
+                    in={$in.type_shards_finish}
+                />
+
+                <Return
+                    value={{
+                        type_shards_finish: {
+                            value: $ctx.finish
+                        }
+                    }}
+                />
+            </If>
+        </Case>
     </Switch>
 
     <Return value={{}} />
