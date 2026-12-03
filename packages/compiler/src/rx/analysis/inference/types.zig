@@ -492,6 +492,12 @@ const Unification = struct {
         };
     }
     fn run(graph: *Self, left: Id, right: Id, span: zx.Span) zx.Error!void {
+        var arena = std.heap.ArenaAllocator.init(graph.scratch);
+
+        defer arena.deinit();
+
+        var buffer: [4096]u8 = undefined;
+        var scratch = std.heap.BufferFirstAllocator.init(&buffer, arena.allocator());
         var work: Unification = .{ .graph = graph, .span = span };
 
         work.bind();
@@ -514,7 +520,7 @@ const Unification = struct {
         var cursor: ?*const Cursor = null;
 
         while (true) {
-            const out = rule.executeIn(graph.scratch, &input) catch |err| return @import("frontend").project.executionError(err);
+            const out = rule.executeIn(scratch.allocator(), &input) catch |err| return @import("frontend").project.executionError(err);
 
             cursor = out.cursor;
             input.left = null;
@@ -526,14 +532,18 @@ const Unification = struct {
 
             switch (out.action) {
                 .Done => {
-                    if (out.publish) |effect| try publishNode(graph, span, effect, effect.members);
+                    if (out.publish) |effect| {
+                        const members = if (effect.members.len != 0) try graph.allocator.dupe(u32, effect.members) else &.{};
+
+                        try publishNode(graph, span, effect, members);
+                    }
 
                     return;
                 },
                 .Reject => {
                     const issue = out.diagnostic.?;
 
-                    return graph.reporter.fail(if (issue.depth) .unsupported else .type_mismatch, span, issue.message);
+                    return graph.reporter.fail(if (issue.depth) .unsupported else .type_mismatch, span, try graph.allocator.dupe(u8, issue.message));
                 },
                 .PushAlignment => {
                     const alignment = out.alignment.?;
@@ -557,8 +567,8 @@ const Unification = struct {
                         .field_names = right_fields.names,
                         .field_values = @ptrCast(right_fields.values),
                         .prefix = left_fields.len,
-                        .field_capacity = if (left_fields.buffer) |buffer| buffer.rows.len else 0,
-                        .published = if (left_fields.buffer) |buffer| buffer.published else 0,
+                        .field_capacity = if (left_fields.buffer) |buffer_ptr| buffer_ptr.rows.len else 0,
+                        .published = if (left_fields.buffer) |buffer_ptr| buffer_ptr.published else 0,
                     };
 
                     input.fields = &fields_buf;
@@ -569,7 +579,12 @@ const Unification = struct {
 
                     try publishNode(graph, span, out.publish.?, @ptrCast(merged));
                 },
-                .Publish => try publishNode(graph, span, out.publish.?, out.publish.?.members),
+                .Publish => {
+                    const effect = out.publish.?;
+                    const members = if (effect.members.len != 0) try graph.allocator.dupe(u32, effect.members) else &.{};
+
+                    try publishNode(graph, span, effect, members);
+                },
                 .Intern => {
                     const scan = out.scan.?;
                     const id = @backingInt(try graph.known(@fromBackingInt(scan.right), span));
@@ -601,7 +616,7 @@ const Unification = struct {
         graph.revision += 1;
         graph.object_revision += 1;
 
-        if (effect.message) |message| return graph.reporter.fail(.type_mismatch, span, message);
+        if (effect.message) |message| return graph.reporter.fail(.type_mismatch, span, try graph.allocator.dupe(u8, message));
     }
     fn publishFields(graph: *Self, left: Fields, length: u64, reserved: ?u64, additions: anytype) std.mem.Allocator.Error![]const Id {
         if (length == left.len) return left.view().values;
@@ -610,7 +625,7 @@ const Unification = struct {
         const published = try Fields.grow(&graph.field_buffers, graph.allocator, left, @intCast(length), capacity);
 
         for (additions) |item| {
-            published.set(@intCast(item.position), item.name, @fromBackingInt(item.value));
+            published.set(@intCast(item.position), try graph.types.allocator.dupe(u8, item.name), @fromBackingInt(item.value));
         }
 
         return published.view().values;
@@ -761,11 +776,17 @@ pub const FieldAccess = struct {
     };
 
     fn read(graph: *Graph, target: Graph.Id, root_id: Graph.Id, name: []const u8, span: zx.Span, allow_open: bool) zx.Error!Graph.Id {
+        var arena = std.heap.ArenaAllocator.init(graph.scratch);
+
+        defer arena.deinit();
+
+        var buffer: [2048]u8 = undefined;
+        var scratch = std.heap.BufferFirstAllocator.init(&buffer, arena.allocator());
         var frame: Frame = .{ .graph = graph, .target = target, .root_id = root_id, .span = span };
         _ = frame.prepare(null);
 
         const input: Input = .{ .site = &frame.site, .name = name, .open = allow_open };
-        const outcome = rule.executeIn(graph.scratch, &input) catch |err| return @import("frontend").project.executionError(err);
+        const outcome = rule.executeIn(scratch.allocator(), &input) catch |err| return @import("frontend").project.executionError(err);
 
         return applyOutcome(&frame, outcome);
     }
@@ -786,7 +807,7 @@ pub const FieldAccess = struct {
                 return frame.graph.known(@fromBackingInt(outcome.value), frame.span);
             },
             .RegisterType => frame.graph.known(@fromBackingInt(outcome.value), frame.span),
-            .Reject => frame.graph.reporter.fail(.type_mismatch, frame.span, outcome.message.?),
+            .Reject => frame.graph.reporter.fail(.type_mismatch, frame.span, try frame.graph.allocator.dupe(u8, outcome.message.?)),
         };
     }
     fn appendFieldMember(frame: *Frame, name: []const u8, capacity: ?u64, revise: bool) zx.Error!u32 {
