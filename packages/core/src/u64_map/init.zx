@@ -1,3 +1,5 @@
+import bytes from "std:bytes"
+
 import {
     slot_free,
     initial_capacity,
@@ -14,7 +16,6 @@ export default function (in: Input): Output {
     if (in == 0) {
         return {
             count: 0,
-            tombstones: 0,
             states: [],
             keys: [],
             values: []
@@ -31,27 +32,24 @@ export default function (in: Input): Output {
         return: state => state.value
     })
 
-    const empty_states: u8[] = []
+    const states = bytes.repeat(capacity, slot_free)
     const empty_keys: u64[] = []
     const empty_values: u32[] = []
     const zero_key: u64 = 0
     const zero_value: u32 = 0
 
     return loop({
-        states: empty_states,
         keys: empty_keys,
         values: empty_values
     }, {
-        while: state => state.states.length < capacity,
+        while: state => state.keys.length < capacity,
         next: state => {
-            state.states = state.states.push(slot_free)[0]
             state.keys = state.keys.push(zero_key)[0]
             state.values = state.values.push(zero_value)[0]
         },
         return: state => ({
             count: 0,
-            tombstones: 0,
-            states: state.states,
+            states,
             keys: state.keys,
             values: state.values
         })

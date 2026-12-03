@@ -1,0 +1,12 @@
+import { Verdict } from "../model"
+
+import type { Report as Output } from "../model"
+import type { Solved as Input } from "./model"
+
+export default function (in: Input): Output {
+    return {
+        verdict: in.verdict,
+        status: in.verdict == Verdict.Infeasible ? in.pre_status : in.status,
+        model: in.model
+    }
+}

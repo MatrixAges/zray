@@ -1,0 +1,95 @@
+import bytes from "std:bytes"
+
+import binary from "../../../ast/context/binary"
+import identifier from "../../../ast/context/identifier"
+import integerNode from "../../../ast/context/integer"
+import branch from "../../../ast/statements/builder/branch"
+import open from "../../../ast/statements/builder/open"
+import { ExpressionsBinaryOperator as B } from "../../../printer/model/expressions"
+import integerText from "../../../printer/text/integer"
+import { capture_prefix, comma_byte, index_prefix, open_bracket_byte } from "./const"
+import writeByte from "./write_byte"
+
+import type { Scope } from "../../../ast/statements/builder/model"
+import type { State } from "./model"
+
+export type Input = State
+
+export type Output = {
+    state: State,
+    scope: Scope,
+    item_name: u8[],
+    index_name: u8[],
+    item_id: u32
+}
+
+export default function (in: Input): Output {
+    const opened = writeByte({
+        state: in,
+        byte: open_bracket_byte
+    })
+
+    const item_name = integerText({
+        output: bytes.fromText(capture_prefix),
+        value: opened.sequence
+    })
+
+    const index_name = integerText({
+        output: bytes.fromText(index_prefix),
+        value: opened.sequence
+    })
+
+    const item = identifier({
+        state: opened.context,
+        name: item_name
+    })
+
+    const idx = identifier({
+        state: item.state,
+        name: index_name
+    })
+
+    const zero = integerNode({
+        state: idx.state,
+        value: 0
+    })
+
+    const not_first = binary({
+        state: zero.state,
+        operator: B.NotEqual,
+        left: idx.id,
+        right: zero.id
+    })
+
+    const scope = open(opened.statements)
+    const comma_scope = open(scope.state)
+
+    const comma_written = writeByte({
+        state: {
+            ...opened,
+            context: not_first.state,
+            statements: comma_scope.state,
+            sequence: opened.sequence + 1
+        },
+        byte: comma_byte
+    })
+
+    const comma_checked = branch({
+        scope: {
+            ...comma_scope,
+            state: comma_written.statements
+        },
+        condition: not_first.id
+    })
+
+    return {
+        state: {
+            ...comma_written,
+            statements: comma_checked
+        },
+        scope,
+        item_name,
+        index_name,
+        item_id: item.id
+    }
+}

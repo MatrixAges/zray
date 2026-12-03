@@ -1,0 +1,57 @@
+import bytes from "std:bytes"
+
+import builtin from "../../../ast/context/builtin"
+import call from "../../../ast/context/call"
+import field from "../../../ast/context/field"
+import evaluate from "../../../ast/statements/builder/evaluate"
+import { ExpressionsBuiltinName as Builtin } from "../../../printer/model/expressions"
+import { quote_byte, write_all_name } from "./const"
+import writeByte from "./write_byte"
+
+import type { State } from "./model"
+
+export type Input = {
+    state: State,
+    value: u32
+}
+
+export type Output = State
+
+export default function (in: Input): Output {
+    const opened = writeByte({
+        state: in.state,
+        byte: quote_byte
+    })
+
+    const tag = builtin({
+        state: opened.context,
+        name: Builtin.TagName,
+        arguments: [in.value]
+    })
+
+    const callee = field({
+        state: tag.state,
+        target: opened.source.writer,
+        name: bytes.fromText(write_all_name)
+    })
+
+    const written = call({
+        state: callee.state,
+        callee: callee.id,
+        arguments: [tag.id],
+        fallible: true
+    })
+
+    return writeByte({
+        state: {
+            ...opened,
+            context: written.state,
+            statements: evaluate({
+                state: opened.statements,
+                value: written.id,
+                discard: false
+            })
+        },
+        byte: quote_byte
+    })
+}

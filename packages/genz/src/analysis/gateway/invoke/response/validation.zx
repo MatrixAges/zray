@@ -1,16 +1,93 @@
+import bytes from "std:bytes"
+
+import address from "../../../../ast/context/address"
+import identifier from "../../../../ast/context/identifier"
+import member from "../../../../ast/context/member_path"
+import method from "../../../../ast/context/method"
+import standard from "../../../../ast/context/standard"
+import binding from "../../../../ast/statements/builder/binding"
+import header from "../../../../ast/statements/builder/header"
 import open from "../../../../ast/statements/builder/open"
+import { StatementsKind as S } from "../../../../printer/model/statements"
+import {
+    allocating_name,
+    child_allocator_name,
+    deinit_name,
+    init_name,
+    io_type_name,
+    response_writer_name,
+    writer_name,
+    writer_type_name
+} from "../const"
 
 import type { State as Input, Validation as Output } from "../model"
 
 export default function (in: Input): Output {
-    const scope = open(in.statements)
+    const allocator = member({
+        state: in.context,
+        target: in.symbols.arena,
+        path: [child_allocator_name]
+    })
+
+    const created = standard({
+        state: allocator.state,
+        path: [
+            io_type_name,
+            writer_type_name,
+            allocating_name,
+            init_name
+        ],
+        arguments: [allocator.id],
+        fallible: false
+    })
+
+    const writer = identifier({
+        state: created.state,
+        name: bytes.fromText(response_writer_name)
+    })
+
+    const declared = binding({
+        state: in.statements,
+        name: bytes.fromText(response_writer_name),
+        value: created.id,
+        mutable: true
+    })
+
+    const cleanup = method({
+        state: writer.state,
+        target: writer.id,
+        path: [deinit_name],
+        arguments: []
+    })
+
+    const deferred = header({
+        state: declared,
+        kind: S.DeferExpression,
+        offset: in.deferred.length
+    })
+
+    const interface = member({
+        state: cleanup.state,
+        target: writer.id,
+        path: [writer_name]
+    })
+
+    const destination = address({
+        state: interface.state,
+        value: interface.id
+    })
+
+    const scope = open(deferred)
 
     return {
         state: {
             ...in,
-            statements: scope.state
+            context: destination.state,
+            statements: scope.state,
+            deferred: in.deferred.push(cleanup.id)[0]
         },
         parent_tags: scope.parent_tags,
-        parent_offsets: scope.parent_offsets
+        parent_offsets: scope.parent_offsets,
+        writer: destination.id
     }
 }

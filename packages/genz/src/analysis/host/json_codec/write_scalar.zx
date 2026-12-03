@@ -1,0 +1,130 @@
+import bytes from "std:bytes"
+import { scalar_bool, scalar_string, scalar_void } from "core/type_table/const"
+
+import call from "../../../ast/context/call"
+import conditional from "../../../ast/context/conditional"
+import empty from "../../../ast/context/empty_object"
+import field from "../../../ast/context/field"
+import standardField from "../../../ast/context/standard_field"
+import text from "../../../ast/context/text"
+import evaluate from "../../../ast/statements/builder/evaluate"
+import { ExpressionsKind as K } from "../../../printer/model/expressions"
+import {
+    encode_string_name,
+    false_text,
+    json_name,
+    null_text,
+    stringify_name,
+    true_text,
+    write_all_name
+} from "./const"
+import writeNumber from "./write_number"
+import writeText from "./write_text"
+
+import type { State } from "./model"
+
+export type Input = {
+    state: State,
+    scalar: u32,
+    value: u32
+}
+
+export type Output = State
+
+export default function (in: Input): Output {
+    if (in.scalar == scalar_void) {
+        const discarded = {
+            ...in.state,
+            statements: evaluate({
+                state: in.state.statements,
+                value: in.value,
+                discard: true
+            })
+        }
+
+        return writeText({
+            state: discarded,
+            data: bytes.fromText(null_text)
+        })
+    }
+
+    if (in.scalar == scalar_bool) {
+        const yes = text({
+            state: in.state.context,
+            kind: K.String,
+            value: bytes.fromText(true_text)
+        })
+
+        const no = text({
+            state: yes.state,
+            kind: K.String,
+            value: bytes.fromText(false_text)
+        })
+
+        const chosen = conditional({
+            state: no.state,
+            condition: in.value,
+            yes: yes.id,
+            no: no.id
+        })
+
+        const callee = field({
+            state: chosen.state,
+            target: in.state.source.writer,
+            name: bytes.fromText(write_all_name)
+        })
+
+        const written = call({
+            state: callee.state,
+            callee: callee.id,
+            arguments: [chosen.id],
+            fallible: true
+        })
+
+        return {
+            ...in.state,
+            context: written.state,
+            statements: evaluate({
+                state: in.state.statements,
+                value: written.id,
+                discard: false
+            })
+        }
+    }
+
+    if (in.scalar == scalar_string) {
+        const options = empty(in.state.context)
+
+        const callee = standardField({
+            state: options.state,
+            path: [
+                json_name,
+                stringify_name,
+                encode_string_name
+            ]
+        })
+
+        const written = call({
+            state: callee.state,
+            callee: callee.id,
+            arguments: [
+                in.value,
+                options.id,
+                in.state.source.writer
+            ],
+            fallible: true
+        })
+
+        return {
+            ...in.state,
+            context: written.state,
+            statements: evaluate({
+                state: in.state.statements,
+                value: written.id,
+                discard: false
+            })
+        }
+    }
+
+    return writeNumber(in)
+}

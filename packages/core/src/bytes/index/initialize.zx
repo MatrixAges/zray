@@ -1,4 +1,4 @@
-import { bucket_ratio } from "./const"
+import { bucket_ratio, capacity_growth, initial_capacity } from "./const"
 
 import type { Index } from "./model"
 
@@ -7,12 +7,21 @@ export type Input = u64
 export type Output = Index
 
 export default function (in: Input): Output {
+    const target = in * bucket_ratio + 1
+
+    const capacity = loop(initial_capacity, {
+        while: size => size < target,
+        next: size => {
+            size *= capacity_growth
+        }
+    })
+
     const initial: u32?[] = []
 
     const buckets = loop({
         values: initial
     }, {
-        while: current => current.values.length < in * bucket_ratio + 1,
+        while: current => current.values.length < capacity,
         next: current => {
             current.values = current.values.push(null)[0]
         },

@@ -1,11 +1,7 @@
-import bytes from "std:bytes"
 import integers from "std:integer"
 
 import object from "../../../ast/context/object"
 import path from "../../../ast/context/path"
-import text from "../../../ast/context/text"
-import field from "../../../ast/fields/append"
-import { ExpressionsKind as K } from "../../../printer/model/expressions"
 import invoke from "../tree/invoke"
 import {
     std_name,
@@ -14,10 +10,7 @@ import {
     allocator_name,
     input_type,
     json_name,
-    parse_name,
-    allocate_name,
-    alloc_always,
-    input_value
+    parse_name
 } from "./const"
 
 import type { State as Input, State as Output } from "./model"
@@ -41,26 +34,13 @@ export default function (in: Input): Output {
         path: [input_name]
     })
 
-    const mode = text({
-        state: input_value.state,
-        kind: K.EnumLiteral,
-        value: bytes.fromText(alloc_always)
-    })
-
     const options_first = integers.narrow(in.tree.ast.fields.name.length)
 
-    const options_field_0 = field({
-        table: in.tree.ast.fields,
-        name: bytes.fromText(allocate_name),
-        value: mode.id,
-        comptime_parameter: false
-    })
-
     const options = object({
-        state: mode.state,
+        state: input_value.state,
         type_expr: null,
         first: options_first,
-        count: 1
+        count: 0
     })
 
     const parsed = invoke({
@@ -68,8 +48,7 @@ export default function (in: Input): Output {
             ...in.tree,
             ast: {
                 ...in.tree.ast,
-                context: options.state,
-                fields: options_field_0
+                context: options.state
             },
             extra: in.tree.extra
         },
@@ -88,17 +67,14 @@ export default function (in: Input): Output {
     })
 
     return {
-        ...{
-            ...in,
-            tree: {
-                ...in.tree,
-                ast: {
-                    ...in.tree.ast,
-                    context: parsed.state.ast.context,
-                    fields: options_field_0
-                },
-                extra: in.tree.extra
-            }
+        ...in,
+        tree: {
+            ...in.tree,
+            ast: {
+                ...in.tree.ast,
+                context: parsed.state.ast.context
+            },
+            extra: in.tree.extra
         },
         parsed_input: parsed.id
     }

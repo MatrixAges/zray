@@ -1,0 +1,84 @@
+import fieldPath from "../../ports/path"
+import enumWidth from "../../scalar/enum_width"
+import { invalid_parameter_type } from "../program/const"
+import leaf from "./leaf"
+
+import type { Plan, Walked } from "./model"
+
+export type Input = {
+    type_id: u32,
+    path: string,
+    proof: bool,
+    position: u64,
+    count: u64,
+    plan: Plan
+}
+
+export type Output = {
+    walked: Walked,
+    first_child: u64
+}
+
+export default function (in: Input): Output {
+    const { type_id, path, proof, position, count, plan } = in
+
+    const first_child = plan.size
+
+    const tag_pub = leaf({
+        type_id,
+        path: fieldPath({
+            parent: path,
+            field: "tag",
+            index: 0
+        }),
+        index: plan.inputs.length,
+        proof,
+        width: enumWidth(count),
+        members: count
+    })
+
+    if (tag_pub == null) {
+        return {
+            walked: {
+                plan,
+                diagnostic: invalid_parameter_type
+            },
+            first_child
+        }
+    }
+
+    const tag_decl = match {
+        tag_pub.declaration != null => plan.declarations.push(tag_pub.declaration)[0],
+        _ => plan.declarations
+    }
+
+    const declarations = match {
+        tag_pub.domain != null => tag_decl.push(tag_pub.domain)[0],
+        _ => tag_decl
+    }
+
+    return {
+        walked: {
+            plan: {
+                size: first_child + 1 + count,
+                rows: plan.rows.push({
+                    position,
+                    first: first_child,
+                    fields: 1 + count
+                })[0].push({
+                    position: first_child,
+                    first: 0,
+                    fields: 0,
+                    symbol: tag_pub.symbol
+                })[0],
+                inputs: plan.inputs.push({
+                    symbol: tag_pub.symbol,
+                    path: tag_pub.path,
+                    type_id
+                })[0],
+                declarations
+            }
+        },
+        first_child
+    }
+}

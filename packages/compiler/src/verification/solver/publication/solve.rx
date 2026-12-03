@@ -21,9 +21,16 @@
             }}
         />
 
-        <Call module="../check" />
+        <Call
+            module="../resolve"
+            in={{
+                proof: $ctx.prepare,
+                output: $in.output,
+                solved: $in.solved
+            }}
+        />
 
-        <Switch on={$ctx.check.verdict}>
+        <Switch on={$ctx.resolve.verdict}>
             <Case value={Solver.Verdict.Proved}>
                 <Call fn="proved" in={$ctx.prepare.path} />
 
@@ -39,7 +46,7 @@
                 <Call
                     fn="counterexample"
                     in={{
-                        model: $ctx.check.model,
+                        model: $ctx.resolve.model,
                         bindings: $in.query.inputs
                     }}
                 />
@@ -56,7 +63,7 @@
                 <Call
                     fn="unproved"
                     in={{
-                        text: $ctx.check.status,
+                        text: $ctx.resolve.status,
                         preconditions: true
                     }}
                 />
@@ -73,7 +80,7 @@
                 <Call
                     fn="unproved"
                     in={{
-                        text: $ctx.check.status,
+                        text: $ctx.resolve.status,
                         preconditions: false
                     }}
                 />
@@ -87,7 +94,7 @@
             </Case>
         </Switch>
 
-        <Call fn="failure" in={$ctx.check.verdict} />
+        <Call fn="failure" in={$ctx.resolve.verdict} />
 
         <Return
             value={{

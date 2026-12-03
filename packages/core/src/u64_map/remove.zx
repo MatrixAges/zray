@@ -1,4 +1,6 @@
-import { slot_tombstone } from "./const"
+import integers from "std:integer"
+
+import { slot_free } from "./const"
 import probe from "./probe"
 
 import type { Lookup as Input, RemoveResult as Output } from "./model"
@@ -26,16 +28,48 @@ export default function (in: Input): Output {
         }
     }
 
-    const previous = in.map.values[result.slot]
+    const { count, states, keys, values } = in.map
+
+    const slot = result.slot
+    const previous = values[slot]
+    const capacity = states.length
+    const mask = capacity - 1
+
+    const map = loop({
+        states,
+        keys,
+        values,
+        hole: slot,
+        scan: integers.andBits(slot + 1, mask)
+    }, {
+        while: current =>
+            current.scan != slot && current.states[current.scan] != slot_free,
+        next: current => {
+            const { hole, scan } = current
+            const key = current.keys[scan]
+            const ideal = integers.andBits(integers.mix64(key), mask)
+            const hole_distance = integers.andBits(hole + capacity - ideal, mask)
+            const scan_distance = integers.andBits(scan + capacity - ideal, mask)
+
+            if (hole_distance < scan_distance) {
+                current.keys[hole] = key
+                current.values[hole] = current.values[scan]
+                current.states[hole] = current.states[scan]
+                current.hole = scan
+            }
+
+            current.scan = integers.andBits(scan + 1, mask)
+        },
+        return: current => ({
+            count: count - 1,
+            states: current.states.with(current.hole, slot_free),
+            keys: current.keys,
+            values: current.values
+        })
+    })
 
     return {
-        map: {
-            count: in.map.count - 1,
-            tombstones: in.map.tombstones + 1,
-            states: in.map.states.with(result.slot, slot_tombstone),
-            keys: in.map.keys,
-            values: in.map.values
-        },
+        map,
         previous,
         removed: true
     }

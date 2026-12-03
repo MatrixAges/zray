@@ -1,0 +1,43 @@
+<Module>
+    <Type from="model" as="Solver" />
+    <Type from="publication/model" as="Publication" />
+
+    <Args
+        in={{
+            proof: Solver.Proof,
+            solved: Publication.Solved
+        }}
+        out={bool}
+    />
+
+    <Call fn="paths" in={$in.proof.path} />
+
+    <Call
+        fn="artifact_writes"
+        in={{
+            proof: $in.proof,
+            paths: $ctx.paths,
+            solved: $in.solved
+        }}
+    />
+
+    <Call fn="files.writeFileAtomic" in={$ctx.artifact_writes.correctness} />
+    <Call fn="files.writeFileAtomic" in={$ctx.artifact_writes.feasibility} />
+
+    <If on={$in.proof.evidence.length != 0}>
+        <Call fn="files.writeFileAtomic" in={$ctx.artifact_writes.source} />
+    </If>
+
+    <If on={$in.solved.version.length != 0}>
+        <Call fn="files.writeFileAtomic" in={$ctx.artifact_writes.version} />
+    </If>
+
+    <If on={$in.solved.pre_status != ""}>
+        <Call fn="files.writeFileAtomic" in={$ctx.artifact_writes.conditions} />
+    </If>
+
+    <Call fn="files.writeFileAtomic" in={$ctx.artifact_writes.result} />
+    <Call fn="files.writeFileAtomic" in={$ctx.artifact_writes.model} />
+
+    <Return value={true} />
+</Module>

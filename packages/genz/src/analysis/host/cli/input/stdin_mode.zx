@@ -1,0 +1,215 @@
+import bytes from "std:bytes"
+
+import binary from "../../../../ast/context/binary"
+import integer from "../../../../ast/context/integer"
+import invoke from "../../../../ast/context/invoke"
+import path from "../../../../ast/context/path"
+import primitive from "../../../../ast/context/primitive"
+import index from "../../../../ast/context/subscript"
+import text from "../../../../ast/context/text"
+import unary from "../../../../ast/context/unary"
+import binding from "../../../../ast/statements/builder/binding"
+import branch from "../../../../ast/statements/builder/branch"
+import breakValue from "../../../../ast/statements/builder/break_value"
+import open from "../../../../ast/statements/builder/open"
+import result from "../../../../ast/statements/builder/result"
+import {
+    ExpressionsBinaryOperator as B,
+    ExpressionsKind as K,
+    ExpressionsPrimitive as P,
+    ExpressionsUnaryOperator as U
+} from "../../../../printer/model/expressions"
+import {
+    args_name,
+    dash_text,
+    eql_name,
+    input_argument,
+    json_input_argc,
+    json_input_error,
+    length_name,
+    mem_name,
+    no_input_argc,
+    source_block_name,
+    standard_name,
+    use_stdin_name
+} from "../const"
+
+import type { Scope } from "../../../../ast/statements/builder/model"
+import type { State } from "../model"
+
+export type Input = State
+
+export type Output = {
+    state: State,
+    outer: Scope,
+    u8_type: u32,
+    is_one: u32,
+    failure: u32
+}
+
+export default function (in: Input): Output {
+    const label = bytes.fromText(source_block_name)
+
+    const args_len = path({
+        state: in.context,
+        path: [
+            args_name,
+            length_name
+        ]
+    })
+
+    const one = integer({
+        state: args_len.state,
+        value: no_input_argc
+    })
+
+    const two = integer({
+        state: one.state,
+        value: json_input_argc
+    })
+
+    const is_one = binary({
+        state: two.state,
+        operator: B.Equal,
+        left: args_len.id,
+        right: one.id
+    })
+
+    const is_two = binary({
+        state: is_one.state,
+        operator: B.Equal,
+        left: args_len.id,
+        right: two.id
+    })
+
+    const not_two = binary({
+        state: is_two.state,
+        operator: B.NotEqual,
+        left: args_len.id,
+        right: two.id
+    })
+
+    const u8_type = primitive({
+        state: not_two.state,
+        value: P.U8
+    })
+
+    const args_node = path({
+        state: u8_type.state,
+        path: [args_name]
+    })
+
+    const arg_pos = integer({
+        state: args_node.state,
+        value: input_argument
+    })
+
+    const arg_one = index({
+        state: arg_pos.state,
+        target: args_node.id,
+        index: arg_pos.id
+    })
+
+    const dash = text({
+        state: arg_one.state,
+        kind: K.String,
+        value: bytes.fromText(dash_text)
+    })
+
+    const is_dash = invoke({
+        state: dash.state,
+        path: [
+            standard_name,
+            mem_name,
+            eql_name
+        ],
+        arguments: [
+            u8_type.id,
+            arg_one.id,
+            dash.id
+        ],
+        fallible: false
+    })
+
+    const two_dash = binary({
+        state: is_dash.state,
+        operator: B.LogicalAnd,
+        left: is_two.id,
+        right: is_dash.id
+    })
+
+    const use_stdin_expr = binary({
+        state: two_dash.state,
+        operator: B.LogicalOr,
+        left: is_one.id,
+        right: two_dash.id
+    })
+
+    const use_stdin_ref = path({
+        state: use_stdin_expr.state,
+        path: [use_stdin_name]
+    })
+
+    const not_stdin = unary({
+        state: use_stdin_ref.state,
+        operator: U.Not,
+        operand: use_stdin_ref.id
+    })
+
+    const failure = text({
+        state: not_stdin.state,
+        kind: K.ErrorValue,
+        value: bytes.fromText(json_input_error)
+    })
+
+    const outer = open(in.statements)
+
+    const st0 = binding({
+        state: outer.state,
+        name: bytes.fromText(use_stdin_name),
+        value: use_stdin_expr.id,
+        mutable: false
+    })
+
+    const arg_scope = open(st0)
+    const bad_argc_scope = open(arg_scope.state)
+
+    const bad_argc = branch({
+        scope: {
+            ...bad_argc_scope,
+            state: result({
+                state: bad_argc_scope.state,
+                value: failure.id
+            })
+        },
+        condition: not_two.id
+    })
+
+    const arg_break = breakValue({
+        state: bad_argc,
+        columns: in.breaks,
+        label,
+        value: arg_one.id
+    })
+
+    const st1 = branch({
+        scope: {
+            ...arg_scope,
+            state: arg_break.state
+        },
+        condition: not_stdin.id
+    })
+
+    return {
+        state: {
+            ...in,
+            context: failure.state,
+            statements: st1,
+            breaks: arg_break.columns
+        },
+        outer,
+        u8_type: u8_type.id,
+        is_one: is_one.id,
+        failure: failure.id
+    }
+}

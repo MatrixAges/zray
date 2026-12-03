@@ -8,13 +8,14 @@
     <Call fn="validation" />
 
     <Call
-        fn="../../json_output/check"
+        fn="../../json_codec/encode"
         in={{
             state: {
                 source: {
                     bases: $ctx.validation.output.state.context.source,
                     types: $in.types,
                     type_id: $in.output_type,
+                    writer: $ctx.validation.writer,
                     failure_first: $ctx.validation.failure_first,
                     failure_count: $ctx.validation.failure_count
                 },
@@ -32,7 +33,7 @@
         fn="validated"
         in={{
             prepared: $ctx.validation,
-            checked: $ctx.check
+            checked: $ctx.encode
         }}
     />
 

@@ -1,6 +1,6 @@
 import integers from "std:integer"
 
-import { free, tombstone, used_flag, fingerprint_scale } from "./const"
+import { free } from "./const"
 
 import type { Search as Output } from "./model"
 
@@ -12,14 +12,13 @@ export type Input = {
 
 export default function (in: Input): Output {
     const capacity = in.metadata.length
-    const hash = integers.hash32(in.key)
-    const tag = integers.narrowByte(used_flag + hash / fingerprint_scale)
-    const absent: u64? = null
+    const mask = capacity - 1
+    const hash = integers.mix64(integers.widen(in.key))
+    const tag = integers.h2Tag(hash)
 
     return loop({
-        slot: hash % capacity,
+        slot: integers.andBits(hash, mask),
         remaining: capacity,
-        first: absent,
         found: false,
         done: false
     }, {
@@ -29,21 +28,17 @@ export default function (in: Input): Output {
 
             if (mark == free) {
                 state.done = true
-                state.slot = state.first == null ? state.slot : state.first
             } else if (mark == tag && in.keys[state.slot] == in.key) {
                 state.done = true
                 state.found = true
             } else {
-                if (mark == tombstone && state.first == null) {
-                    state.first = state.slot
-                }
-
                 state.remaining -= 1
-                state.slot = (state.slot + 1) % capacity
 
                 if (state.remaining == 0) {
                     state.done = true
-                    state.slot = state.first == null ? capacity : state.first
+                    state.slot = capacity
+                } else {
+                    state.slot = integers.andBits(state.slot + 1, mask)
                 }
             }
         },

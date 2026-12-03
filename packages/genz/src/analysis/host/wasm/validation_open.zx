@@ -1,9 +1,12 @@
 import bytes from "std:bytes"
 
+import address from "../../../ast/context/address"
 import builtin from "../../../ast/context/builtin"
 import field from "../../../ast/context/field"
+import invoke from "../../../ast/context/invoke"
 import path from "../../../ast/context/path"
 import text from "../../../ast/context/text"
+import binding from "../../../ast/statements/builder/binding"
 import close from "../../../ast/statements/builder/close"
 import open from "../../../ast/statements/builder/open"
 import result from "../../../ast/statements/builder/result"
@@ -11,8 +14,20 @@ import {
     ExpressionsBuiltinName as Builtin,
     ExpressionsKind as K
 } from "../../../printer/model/expressions"
-import { non_finite_error } from "../json_output/const"
-import { output_name, result_module, emit_name } from "./const"
+import { non_finite_error } from "../json_codec/const"
+import {
+    allocating_name,
+    allocator_name,
+    emit_name,
+    init_name,
+    io_type,
+    json_writer_name,
+    output_name,
+    result_module,
+    std_name,
+    writer_name,
+    writer_type
+} from "./const"
 
 import type { State as Input, Validation as Output } from "./model"
 
@@ -66,8 +81,46 @@ export default function (in: Input): Output {
         "parent_offsets"
     ])
 
-    const output_value = path({
+    const allocator = path({
         state: invalid.state,
+        path: [allocator_name]
+    })
+
+    const created = invoke({
+        state: allocator.state,
+        path: [
+            std_name,
+            io_type,
+            writer_type,
+            allocating_name,
+            init_name
+        ],
+        arguments: [allocator.id],
+        fallible: false
+    })
+
+    const declared = binding({
+        state: validation_parent_opened.state,
+        name: bytes.fromText(json_writer_name),
+        value: created.id,
+        mutable: true
+    })
+
+    const writer_field = path({
+        state: created.state,
+        path: [
+            json_writer_name,
+            writer_name
+        ]
+    })
+
+    const writer_ptr = address({
+        state: writer_field.state,
+        value: writer_field.id
+    })
+
+    const output_value = path({
+        state: writer_ptr.state,
         path: [output_name]
     })
 
@@ -79,7 +132,7 @@ export default function (in: Input): Output {
                 ast: {
                     ...in.tree.ast,
                     context: output_value.state,
-                    statements: validation_parent_opened.state
+                    statements: declared
                 },
                 extra: in.tree.extra
             }
@@ -89,6 +142,7 @@ export default function (in: Input): Output {
         parent_offsets: validation_parent.parent_offsets,
         failure_first: failure_body.first,
         failure_count: failure_body.count,
+        writer: writer_ptr.id,
         value: output_value.id
     }
 }

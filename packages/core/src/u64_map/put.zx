@@ -1,6 +1,6 @@
+import integers from "std:integer"
+
 import {
-    slot_occupied,
-    slot_tombstone,
     initial_capacity,
     growth_factor,
     load_numerator,
@@ -32,7 +32,6 @@ export default function (in: Input): Output {
         return {
             map: {
                 count: in.map.count,
-                tombstones: in.map.tombstones,
                 states: in.map.states,
                 keys: in.map.keys,
                 values: in.map.values.with(initial_probe.slot, in.value)
@@ -42,7 +41,7 @@ export default function (in: Input): Output {
         }
     }
 
-    const active = in.map.count + in.map.tombstones + 1
+    const active = in.map.count + 1
     const needs_rehash = active * load_denominator > capacity * load_numerator
 
     const prepared = match {
@@ -50,7 +49,6 @@ export default function (in: Input): Output {
             map: in.map,
             capacity: match {
                 capacity == 0 => initial_capacity,
-                in.map.count * growth_factor < capacity => capacity,
                 _ => capacity * growth_factor
             }
         }),
@@ -66,18 +64,12 @@ export default function (in: Input): Output {
         _ => initial_probe.slot
     }
 
-    const reused_tombstone = prepared.states[slot] == slot_tombstone
-
-    const tombstones = match {
-        reused_tombstone => prepared.tombstones - 1,
-        _ => prepared.tombstones
-    }
+    const tag = integers.h2Tag(integers.mix64(in.key))
 
     return {
         map: {
             count: prepared.count + 1,
-            tombstones,
-            states: prepared.states.with(slot, slot_occupied),
+            states: prepared.states.with(slot, tag),
             keys: prepared.keys.with(slot, in.key),
             values: prepared.values.with(slot, in.value)
         },

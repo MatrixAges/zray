@@ -11,8 +11,10 @@ export type Input = {
 export type Output = u64
 
 export default function (in: Input): Output {
+    const mask = in.index.buckets.length - 1
+
     return loop({
-        slot: bytes.hash(in.key) % in.index.buckets.length,
+        slot: integers.andBits(bytes.hash(in.key), mask),
         found: false
     }, {
         while: current => !current.found,
@@ -29,7 +31,7 @@ export default function (in: Input): Output {
             ) {
                 current.found = true
             } else {
-                current.slot = (current.slot + 1) % in.index.buckets.length
+                current.slot = integers.andBits(current.slot + 1, mask)
             }
         },
         return: current => current.slot

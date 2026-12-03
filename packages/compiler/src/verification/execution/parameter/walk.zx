@@ -1,5 +1,5 @@
 import integers from "std:integer"
-import { max_u64 } from "core/const"
+import { max_u64, type_id_bool } from "core/const"
 import { scalar_void } from "core/type_table/const"
 import kind from "core/type_table/kind"
 import { Kind } from "core/type_table/model"
@@ -9,6 +9,7 @@ import enumWidth from "../../scalar/enum_width"
 import symbolicWidth from "../../scalar/symbolic_width"
 import { invalid_parameter_type } from "../program/const"
 import leaf from "./leaf"
+import taggedUnion from "./tagged_union"
 
 import type { Input, Walked } from "./model"
 
@@ -62,6 +63,91 @@ export default function walk(in: Input): Output {
                     path: child_path,
                     proof,
                     position: first_child + state.field,
+                    plan: state.walked.plan
+                })
+                state.field += 1
+            },
+            return: state => state.walked
+        })
+    }
+
+    if (shape == Kind.Optional) {
+        const first_child = plan.size
+
+        const with_node: Walked = {
+            plan: {
+                ...plan,
+                size: first_child + 2,
+                rows: plan.rows.push({
+                    position,
+                    first: first_child,
+                    fields: 2
+                })[0]
+            }
+        }
+
+        const with_tag = walk({
+            types,
+            type_id: type_id_bool,
+            path: fieldPath({
+                parent: path,
+                field: "present",
+                index: 0
+            }),
+            proof,
+            position: first_child,
+            plan: with_node.plan
+        })
+
+        if (with_tag.diagnostic != null) {
+            return with_tag
+        }
+
+        return walk({
+            types,
+            type_id: start,
+            path: fieldPath({
+                parent: path,
+                field: "value",
+                index: 1
+            }),
+            proof,
+            position: first_child + 1,
+            plan: with_tag.plan
+        })
+    }
+
+    if (shape == Kind.TaggedUnion) {
+        const first = integers.widen(start)
+        const count = integers.widen(types.second[row])
+
+        const started = taggedUnion({
+            type_id,
+            path,
+            proof,
+            position,
+            count,
+            plan
+        })
+
+        return loop({
+            field: 0,
+            walked: started.walked
+        }, {
+            while: state => state.field < count && state.walked.diagnostic == null,
+            next: state => {
+                const child_path = fieldPath({
+                    parent: path,
+                    field: types.field_names[first + state.field],
+                    index: state.field
+                })
+
+                state.walked = walk({
+                    types,
+                    type_id: types.field_types[first + state.field],
+                    path: child_path,
+                    proof,
+                    position: started.first_child + 1 + state.field,
                     plan: state.walked.plan
                 })
                 state.field += 1

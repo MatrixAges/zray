@@ -27,12 +27,12 @@ fn runOnce(memory: std.mem.Allocator) !void {
     try std.testing.expectEqual(@as(?u32, 20), actual.max_after_zero_remove);
     try std.testing.expectEqual(@as(u64, 241), actual.final_count);
     try std.testing.expect(actual.final_capacity >= 512);
-    try std.testing.expect(actual.rehash_cleared_tombstones);
+    try std.testing.expect(actual.zero_tombstones);
     try std.testing.expect(actual.all_churn_valid);
     try std.testing.expect(actual.deterministic_equal);
 }
 
-test "U64Map handles sentinels, collisions, upserts, tombstone reuse/rehash, and resizing" {
+test "U64Map handles sentinels, collisions, upserts, backward-shift deletion, and resizing" {
     try runOnce(std.testing.allocator);
 }
 

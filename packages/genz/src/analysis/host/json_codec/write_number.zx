@@ -1,0 +1,82 @@
+import bytes from "std:bytes"
+import { scalar_f32, scalar_f64 } from "core/type_table/const"
+
+import call from "../../../ast/context/call"
+import field from "../../../ast/context/field"
+import text from "../../../ast/context/text"
+import tuple from "../../../ast/context/tuple"
+import evaluate from "../../../ast/statements/builder/evaluate"
+import { ExpressionsKind as K } from "../../../printer/model/expressions"
+import checkFinite from "./check_finite"
+import { format_value, print_name } from "./const"
+import widenFloat from "./widen_float"
+
+import type { State } from "./model"
+
+export type Input = {
+    state: State,
+    scalar: u32,
+    value: u32
+}
+
+export type Output = State
+
+export default function (in: Input): Output {
+    const is_float = in.scalar == scalar_f32 || in.scalar == scalar_f64
+
+    const checked = match {
+        is_float => checkFinite({
+            state: in.state,
+            value: in.value
+        }),
+        _ => in.state
+    }
+
+    const printed = match {
+        in.scalar == scalar_f32 => widenFloat({
+            context: checked.context,
+            value: in.value
+        }),
+        _ => {
+            state: checked.context,
+            id: in.value
+        }
+    }
+
+    const format = text({
+        state: printed.state,
+        kind: K.String,
+        value: bytes.fromText(format_value)
+    })
+
+    const args = tuple({
+        state: format.state,
+        values: [printed.id]
+    })
+
+    const callee = field({
+        state: args.state,
+        target: checked.source.writer,
+        name: bytes.fromText(print_name)
+    })
+
+    const written = call({
+        state: callee.state,
+        callee: callee.id,
+        arguments: [
+            format.id,
+            args.id
+        ],
+        fallible: true
+    })
+
+    return {
+        ...checked,
+        context: written.state,
+        statements: evaluate({
+            state: checked.statements,
+            value: written.id,
+            discard: false
+        })
+    }
+}

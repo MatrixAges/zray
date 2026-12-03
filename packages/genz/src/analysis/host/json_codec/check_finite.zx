@@ -1,16 +1,21 @@
 import call from "../../../ast/context/call"
-import standard from "../../../ast/context/standard_field"
+import standardField from "../../../ast/context/standard_field"
 import unary from "../../../ast/context/unary"
 import selection from "../../../ast/statements/builder/selection"
-import { ExpressionsUnaryOperator } from "../../../printer/model/expressions"
+import { ExpressionsUnaryOperator as U } from "../../../printer/model/expressions"
 import { finite_name, math_name } from "./const"
 
-import type { Visit as Input, State as Output } from "./model"
+import type { State } from "./model"
+
+export type Input = {
+    state: State,
+    value: u32
+}
+
+export type Output = State
 
 export default function (in: Input): Output {
-    const source = in.state.source
-
-    const path = standard({
+    const path = standardField({
         state: in.state.context,
         path: [
             math_name,
@@ -27,7 +32,7 @@ export default function (in: Input): Output {
 
     const condition = unary({
         state: finite.state,
-        operator: ExpressionsUnaryOperator.Not,
+        operator: U.Not,
         operand: finite.id
     })
 
@@ -37,9 +42,9 @@ export default function (in: Input): Output {
         statements: selection({
             state: in.state.statements,
             condition: condition.id,
-            yes_first: source.failure_first,
-            yes_count: source.failure_count,
-            no_first: source.failure_first + source.failure_count,
+            yes_first: in.state.source.failure_first,
+            yes_count: in.state.source.failure_count,
+            no_first: in.state.source.failure_first + in.state.source.failure_count,
             no_count: 0
         })
     }

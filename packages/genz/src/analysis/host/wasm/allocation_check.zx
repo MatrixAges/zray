@@ -1,26 +1,21 @@
 import bytes from "std:bytes"
 
 import binary from "../../../ast/context/binary"
-import builtin from "../../../ast/context/builtin"
 import integer from "../../../ast/context/integer"
 import path from "../../../ast/context/path"
-import primitive from "../../../ast/context/primitive"
 import text from "../../../ast/context/text"
 import assignment from "../../../ast/statements/builder/assignment"
 import branch from "../../../ast/statements/builder/branch"
 import open from "../../../ast/statements/builder/open"
 import result from "../../../ast/statements/builder/result"
 import {
-    ExpressionsPrimitive as P,
     ExpressionsBinaryOperator as B,
-    ExpressionsBuiltinName as Builtin,
     ExpressionsKind as K
 } from "../../../printer/model/expressions"
 import {
     result_name,
     length_name,
-    largest_block,
-    overhead_name,
+    max_allocation_bytes,
     out_of_memory,
     null_pointer
 } from "./const"
@@ -33,42 +28,16 @@ export default function (in: Input): Output {
         path: [length_name]
     })
 
-    const wide_type = primitive({
+    const limit = integer({
         state: length.state,
-        value: P.U64
-    })
-
-    const wide_length = builtin({
-        state: wide_type.state,
-        name: Builtin.As,
-        arguments: [
-            wide_type.id,
-            length.id
-        ]
-    })
-
-    const overhead = path({
-        state: wide_length.state,
-        path: [overhead_name]
-    })
-
-    const required = binary({
-        state: overhead.state,
-        operator: B.Add,
-        left: wide_length.id,
-        right: overhead.id
-    })
-
-    const largest = path({
-        state: required.state,
-        path: [largest_block]
+        value: max_allocation_bytes
     })
 
     const overflow = binary({
-        state: largest.state,
+        state: limit.state,
         operator: B.Greater,
-        left: required.id,
-        right: largest.id
+        left: length.id,
+        right: limit.id
     })
 
     const overflow_scope_opened = open(in.tree.ast.statements)

@@ -67,6 +67,8 @@ pub const Options = struct {
     output: ?[]const u8 = null,
 };
 
+const solver_session = @import("solver/session.zig");
+
 pub fn check(io: std.Io, backing_allocator: std.mem.Allocator, program: zx.ir.Program, sources: []const frontend.project.Source, entry: []const u8, options: Options, writer: *std.Io.Writer) !bool {
     var arena = std.heap.ArenaAllocator.init(backing_allocator);
 
@@ -80,6 +82,19 @@ pub fn check(io: std.Io, backing_allocator: std.mem.Allocator, program: zx.ir.Pr
     const proof = @import("generated_publish_verification_proof");
     const Request = std.meta.Child(proof.Input);
     const Evidence = std.meta.Child(@typeInfo(@FieldType(Request, "evidence")).optional.child);
+    const Solved = std.meta.Child(@typeInfo(@FieldType(Request, "solved")).optional.child);
+
+    const solved_val: ?Solved = if (generated.value == .query) blk: {
+        const q = generated.value.query;
+        const out = try solver_session.solve(io, allocator, options.solver, q.feasibility, q.correctness);
+
+        const v: @FieldType(Solved, "verdict") = switch (out.verdict) {
+            .proved => .Proved, .counterexample => .Counterexample, .infeasible => .Infeasible, .unknown => .Unknown,
+            .version_failed => .VersionFailed, .solver_failed => .SolverFailed, .invalid_response => .InvalidResponse,
+        };
+
+        break :blk .{ .verdict = v, .version = out.version, .pre_status = out.pre_status, .status = out.status, .model = out.model };
+    } else null;
 
     const input: Request = .{
         .diagnostic = if (generated.value == .diagnostic) generated.value.diagnostic.message else null,
@@ -87,6 +102,7 @@ pub fn check(io: std.Io, backing_allocator: std.mem.Allocator, program: zx.ir.Pr
         .solver = options.solver,
         .query = if (generated.value == .query) zx.columns.pointer(@typeInfo(@FieldType(Request, "query")).optional.child, @as(*const Conditions.Query, &generated.value.query)) else null,
         .evidence = if (generated.value == .query and options.output != null) &try encodeEvidence(Evidence, allocator, sources, entry, &program) else null,
+        .solved = if (solved_val) |*s| s else null,
     };
 
     const report = try proof.executeIn(allocator, &input, io);
@@ -128,14 +144,44 @@ pub const Conditions = struct {
     pub const Query = std.meta.Child(workflow.emit.Output);
 
     pub fn generate(self: *Self, result_allocator: std.mem.Allocator, _: std.mem.Allocator) zx.Error!Query {
+        if (self.program.contracts.count() == 0 and self.program.body.block().len == 1) {
+            const b = self.program.body.block();
+
+            if (b.control.statement_kinds[b.first] == .Result) if (b.control.results[b.control.statement_payloads[b.first]]) |eid| {
+                if (self.program.expressions.kinds[eid] == .Call and self.program.expressions.kinds[self.program.expressions.extra[self.program.expressions.lhs[eid] + 1]] == .Reference) {
+                    const target = self.program.expressions.extra[self.program.expressions.lhs[eid]];
+
+                    if (self.program.functions.contracts[target].count() != 0) @import("../library/root.zig").applyEntry(&self.program, @fromBackingInt(target), false);
+                }
+            };
+        }
+
         const parameters = try workflow.prepare(self, result_allocator, true);
         const verified = try workflow.execute(self, workflow.verify);
 
-        return (workflow.emit.executeIn(result_allocator, &.{
+        const decls = if (self.graph.?.extra_decls.items.len == 0) parameters.declarations else blk: {
+            const out = try result_allocator.alloc([]const u8, parameters.declarations.len + self.graph.?.extra_decls.items.len);
+
+            @memcpy(out[0..parameters.declarations.len], parameters.declarations);
+            @memcpy(out[parameters.declarations.len..], self.graph.?.extra_decls.items);
+
+            break :blk out;
+        };
+
+        var query = (workflow.emit.executeIn(result_allocator, &.{
             .proof = verified.proof.?,
             .inputs = parameters.inputs,
-            .declarations = parameters.declarations,
+            .declarations = decls,
         }) catch |err| return ContractExecution.failure(err)).*;
+
+        if (self.graph.?.extra_assumptions.items.len != 0) {
+            if (std.mem.lastIndexOf(u8, query.correctness, "\n(assert ")) |cut| {
+                const extra = try std.mem.concat(result_allocator, u8, self.graph.?.extra_assumptions.items);
+                query.correctness = try std.mem.concat(result_allocator, u8, &.{ query.correctness[0..cut], extra, query.correctness[cut..] });
+            }
+        }
+
+        return query;
     }
 
     pub const hardware_graph = zx.facade.Operation(@import("generated_execution_compiler_facade"), "BuildHardwareGraph", "build_hardware_graph");
@@ -464,6 +510,7 @@ pub const Expression = struct {
         const functions: Functions = .{
             .expressions = zx.columns.slice(@FieldType(Functions, "expressions"), table.expressions),
             .stores = zx.columns.slice(@FieldType(Functions, "stores"), table.stores),
+            .contracts = zx.columns.slice(@FieldType(Functions, "contracts"), table.contracts),
             .native_modules = table.native_modules,
         };
 
@@ -563,6 +610,9 @@ pub const Expression = struct {
             return .{ .safe = self.safe, .text = self.value.scalar, .fields = std.mem.sliceAsBytes(self.value.fields) };
         }
     };
+
+    pub const empty_memo: Memo = &.{ .index = &.{ .count = 0, .keys = &.{}, .buckets = &.{} }, .values = &.{} };
+
     pub const Evaluator = struct {
         const Self = @This();
         allocator: std.mem.Allocator,
@@ -571,12 +621,14 @@ pub const Expression = struct {
         environment: Environment,
         reporter: *zx.Reporter,
         graph: *Graph,
-        memo: Memo = &.{ .index = &.{ .count = 0, .keys = &.{}, .buckets = &.{} }, .values = &.{} },
+        memo: Memo = empty_memo,
         columns: ?Columns = null,
         types: ?Types = null,
         depth: usize = 0,
         call_depth: usize = 0,
         pub fn evaluate(self: *Self, id: ir.ExprId) zx.Error!Evaluation {
+            if (try @import("execution/extended.zig").tryEvaluate(self, id)) |res| return res;
+
             const table = &self.program.expressions;
             const first = @as(usize, @backingInt(id)) * 2;
             const span: zx.Span = .{ .start = @intCast(table.spans[first]), .end = @intCast(table.spans[first + 1]) };
@@ -604,6 +656,8 @@ pub const Expression = struct {
             .call_depth = evaluator.call_depth + 1,
         };
 
+        if (program.contracts.count() != 0) return @import("execution/call/modular.zig").apply(&conditions, argument);
+
         return conditions.call();
     }
     pub const Graph = struct {
@@ -622,6 +676,9 @@ pub const Expression = struct {
             .buckets = &.{},
         },
         calls: CallCache = &.{ .count = 0, .keys = &.{}, .results = &.{}, .buckets = &.{}, .steps = 0 },
+        extra_decls: std.ArrayListUnmanaged([]const u8) = .empty,
+        extra_assumptions: std.ArrayListUnmanaged([]const u8) = .empty,
+        skolem_counter: u64 = 0,
         fn materialize(self: *Self, outcome: anytype, span: zx.Span) zx.Error!Evaluation {
             if (outcome.failure) |failure| {
                 const message = failure.message orelse return error.InvalidSource;

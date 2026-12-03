@@ -1,6 +1,6 @@
 import integers from "std:integer"
 
-import { slot_free, slot_occupied, slot_tombstone } from "./const"
+import { slot_free } from "./const"
 
 import type { ProbeInput as Input, Probe as Output } from "./model"
 
@@ -14,13 +14,13 @@ export default function (in: Input): Output {
         }
     }
 
-    const hash = integers.hash(in.key)
-    const absent: u64? = null
+    const mask = capacity - 1
+    const hash = integers.mix64(in.key)
+    const tag = integers.h2Tag(hash)
 
     return loop({
-        slot: hash % capacity,
+        slot: integers.andBits(hash, mask),
         remaining: capacity,
-        first_tombstone: absent,
         found: false,
         done: false
     }, {
@@ -30,22 +30,17 @@ export default function (in: Input): Output {
 
             if (mark == slot_free) {
                 state.done = true
-                state.slot = state.first_tombstone ?? state.slot
-            } else if (mark == slot_occupied && in.keys[state.slot] == in.key) {
+            } else if (mark == tag && in.keys[state.slot] == in.key) {
                 state.done = true
                 state.found = true
             } else {
-                if (mark == slot_tombstone && state.first_tombstone == null) {
-                    state.first_tombstone = state.slot
-                }
-
                 state.remaining -= 1
 
                 if (state.remaining == 0) {
                     state.done = true
-                    state.slot = state.first_tombstone ?? capacity
+                    state.slot = capacity
                 } else {
-                    state.slot = (state.slot + 1) % capacity
+                    state.slot = integers.andBits(state.slot + 1, mask)
                 }
             }
         },

@@ -1,4 +1,5 @@
 import integers from "std:integer"
+import { type_id_bool } from "core/const"
 import kind from "core/type_table/kind"
 import { Kind } from "core/type_table/model"
 import columns from "memory/columns"
@@ -98,9 +99,9 @@ export default function select(in: Input): Output {
     })
 
     const row = integers.widen(type_id)
-    const object = kind(types.kinds[row]) == Kind.Object
+    const shape = kind(types.kinds[row])
     const first = integers.widen(types.first[row])
-    const children = object ? types.field_types : types.children
+    const children = shape == Kind.Object ? types.field_types : types.children
 
     return loop({
         index: 0,
@@ -139,9 +140,16 @@ export default function select(in: Input): Output {
                 _ => previous[no.first + index]
             }
 
+            const child_type = match shape {
+                Kind.Optional => index == 0 ? type_id_bool : types.first[row],
+                Kind.TaggedUnion =>
+                    index == 0 ? type_id : types.field_types[first + index - 1],
+                _ => children[first + index]
+            }
+
             state.plan = select({
                 types,
-                type_id: children[first + index],
+                type_id: child_type,
                 condition,
                 yes: left,
                 no: operand,

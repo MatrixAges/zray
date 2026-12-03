@@ -1,0 +1,37 @@
+import builtin from "../../../ast/context/builtin"
+import primitive from "../../../ast/context/primitive"
+import {
+    ExpressionsBuiltinName as Builtin,
+    ExpressionsPrimitive as P
+} from "../../../printer/model/expressions"
+
+import type { Node, State as Context } from "../../../ast/context/model"
+
+export type Input = {
+    context: Context,
+    value: u32
+}
+
+export type Output = Node
+
+export default function (in: Input): Output {
+    const wide_type = primitive({
+        state: in.context,
+        value: P.F64
+    })
+
+    const cast_value = builtin({
+        state: wide_type.state,
+        name: Builtin.FloatCast,
+        arguments: [in.value]
+    })
+
+    return builtin({
+        state: cast_value.state,
+        name: Builtin.As,
+        arguments: [
+            wide_type.id,
+            cast_value.id
+        ]
+    })
+}

@@ -6,13 +6,14 @@
     <Call fn="validation_open" in={$in} />
 
     <Call
-        fn="../json_output/check"
+        fn="../json_codec/encode"
         in={{
             state: {
                 source: {
                     bases: $ctx.validation_open.state.tree.ast.context.source,
                     types: $in.source.types,
                     type_id: $in.source.output_type,
+                    writer: $ctx.validation_open.writer,
                     failure_first: $ctx.validation_open.failure_first,
                     failure_count: $ctx.validation_open.failure_count
                 },
@@ -30,7 +31,7 @@
         fn="validation_close"
         in={{
             prepared: $ctx.validation_open,
-            checked: $ctx.check
+            checked: $ctx.encode
         }}
     />
 

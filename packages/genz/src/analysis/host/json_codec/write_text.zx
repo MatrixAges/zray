@@ -1,0 +1,48 @@
+import bytes from "std:bytes"
+
+import call from "../../../ast/context/call"
+import field from "../../../ast/context/field"
+import text from "../../../ast/context/text"
+import evaluate from "../../../ast/statements/builder/evaluate"
+import { ExpressionsKind as K } from "../../../printer/model/expressions"
+import { write_all_name } from "./const"
+
+import type { State } from "./model"
+
+export type Input = {
+    state: State,
+    data: u8[]
+}
+
+export type Output = State
+
+export default function (in: Input): Output {
+    const literal = text({
+        state: in.state.context,
+        kind: K.String,
+        value: in.data
+    })
+
+    const callee = field({
+        state: literal.state,
+        target: in.state.source.writer,
+        name: bytes.fromText(write_all_name)
+    })
+
+    const written = call({
+        state: callee.state,
+        callee: callee.id,
+        arguments: [literal.id],
+        fallible: true
+    })
+
+    return {
+        ...in.state,
+        context: written.state,
+        statements: evaluate({
+            state: in.state.statements,
+            value: written.id,
+            discard: false
+        })
+    }
+}

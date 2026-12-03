@@ -1,4 +1,5 @@
 const std = @import("std");
+const fast = @import("bytes_backend");
 const stdio = @import("process_stdio.zig");
 pub const readStdin = stdio.readStdin;
 pub const readStdinText = stdio.readStdinText;
@@ -21,7 +22,7 @@ pub fn argv(allocator: std.mem.Allocator, process: std.process.Init.Minimal) ![]
     }
 
     while (iterator.next()) |value| {
-        if (!std.unicode.utf8ValidateSlice(value)) return error.InvalidUtf8;
+        if (!fast.isValidUtf8(value)) return error.InvalidUtf8;
 
         const owned = try allocator.dupe(u8, value);
 
@@ -35,7 +36,7 @@ pub fn argv(allocator: std.mem.Allocator, process: std.process.Init.Minimal) ![]
 
 pub fn getEnv(allocator: std.mem.Allocator, process: std.process.Init.Minimal, key: []const u8) !?[]const u8 {
     if (key.len == 0 or std.mem.indexOfAny(u8, key, "\x00=") != null) return error.InvalidEnvironmentKey;
-    if (!std.unicode.utf8ValidateSlice(key)) return error.InvalidUtf8;
+    if (!fast.isValidUtf8(key)) return error.InvalidUtf8;
 
     const value = process.environ.getAlloc(allocator, key) catch |err| switch (err) {
         error.EnvironmentVariableMissing => return null,
@@ -44,7 +45,7 @@ pub fn getEnv(allocator: std.mem.Allocator, process: std.process.Init.Minimal, k
 
     errdefer allocator.free(value);
 
-    if (!std.unicode.utf8ValidateSlice(value)) return error.InvalidUtf8;
+    if (!fast.isValidUtf8(value)) return error.InvalidUtf8;
 
     return value;
 }
@@ -54,7 +55,7 @@ pub fn cwd(allocator: std.mem.Allocator, io: std.Io) ![]const u8 {
     const length = try std.process.currentPath(io, &buffer);
     const value = buffer[0..length];
 
-    if (!std.unicode.utf8ValidateSlice(value)) return error.InvalidUtf8;
+    if (!fast.isValidUtf8(value)) return error.InvalidUtf8;
 
     return allocator.dupe(u8, value);
 }

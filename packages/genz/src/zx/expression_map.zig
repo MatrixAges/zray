@@ -98,7 +98,14 @@ const Table = struct {
 };
 
 fn hashKey(key: u32) u64 {
-    return std.hash.Wyhash.hash(0, std.mem.asBytes(&key));
+    var x: u64 = key;
+    x ^= x >> 30;
+    x *%= 0xbf58476d1ce4e5b9;
+    x ^= x >> 27;
+    x *%= 0x94d049bb133111eb;
+    x ^= x >> 31;
+
+    return x;
 }
 
 pub fn Map(comptime Key: type) type {
@@ -127,7 +134,7 @@ pub fn Map(comptime Key: type) type {
 
             const capacity: u64 = self.state.metadata.items.len;
 
-            if (self.state.count + 1 > capacity * 4 / 5) try self.state.grow(allocator);
+            if ((self.state.count + 1) * 8 > capacity * 7) try self.state.grow(allocator);
 
             const hash = hashKey(raw);
             const tag = Table.fingerprint(hash);

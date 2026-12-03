@@ -1,5 +1,6 @@
 import integers from "std:integer"
 
+import { capacity_growth, initial_capacity } from "./const"
 import probe from "./probe"
 
 import type { Index } from "./model"
@@ -12,19 +13,26 @@ export type Input = {
 export type Output = Index
 
 export default function (in: Input): Output {
+    const capacity = loop(initial_capacity, {
+        while: size => size < in.capacity,
+        next: size => {
+            size *= capacity_growth
+        }
+    })
+
     const empty: u32?[] = []
 
     const buckets = loop({
         values: empty
     }, {
-        while: state => state.values.length < in.capacity,
+        while: state => state.values.length < capacity,
         next: state => {
             state.values = state.values.push(null)[0]
         },
         return: state => state.values
     })
 
-    const filled = loop({
+    return loop({
         index: {
             ...in.index,
             buckets
@@ -46,6 +54,4 @@ export default function (in: Input): Output {
         },
         return: state => state.index
     })
-
-    return filled
 }

@@ -1,12 +1,13 @@
+import integers from "std:integer"
+
 import {
     initial_capacity,
     capacity_growth,
     load_numerator,
     load_denominator
 } from "./const"
-import get from "./get"
 import grow from "./grow"
-import put from "./put"
+import probe from "./probe"
 
 import type { Index } from "./model"
 
@@ -19,31 +20,53 @@ export type Input = {
 export type Output = Index
 
 export default function (in: Input): Output {
-    const previous = get(in.pick([
-        "index",
-        "key"
-    ]))
+    const capacity = in.index.buckets.length
 
-    if (previous != null) {
-        return put(in)
-    }
-
-    const count = in.index.keys.length + 1
-    const limit = in.index.buckets.length * load_numerator / load_denominator
-
-    const prepared = match {
-        count > limit => grow({
+    if (capacity > 0) {
+        const slot = probe({
             index: in.index,
-            capacity: match {
-                in.index.buckets.length == 0 => initial_capacity,
-                _ => in.index.buckets.length * capacity_growth
+            key: in.key
+        })
+
+        const existing = in.index.buckets[slot]
+
+        if (existing != null) {
+            return {
+                ...in.index,
+                values: in.index.values.with(integers.widen(existing), in.value)
             }
-        }),
-        _ => in.index
+        }
+
+        const count = in.index.keys.length
+
+        if ((count + 1) * load_denominator <= capacity * load_numerator) {
+            return {
+                keys: in.index.keys.push(in.key)[0],
+                values: in.index.values.push(in.value)[0],
+                buckets: in.index.buckets.with(slot, integers.narrow(count))
+            }
+        }
     }
 
-    return put({
-        ...in,
-        index: prepared
+    const prepared = grow({
+        index: in.index,
+        capacity: match {
+            capacity == 0 => initial_capacity,
+            _ => capacity * capacity_growth
+        }
     })
+
+    const slot = probe({
+        index: prepared,
+        key: in.key
+    })
+
+    return {
+        keys: prepared.keys.push(in.key)[0],
+        values: prepared.values.push(in.value)[0],
+        buckets: prepared.buckets.with(
+            slot,
+            integers.narrow(prepared.keys.length)
+        )
+    }
 }

@@ -1,24 +1,75 @@
 import bytes from "std:bytes"
 
+import address from "../../../../ast/context/address"
+import invoke from "../../../../ast/context/invoke"
 import path from "../../../../ast/context/path"
 import text from "../../../../ast/context/text"
+import binding from "../../../../ast/statements/builder/binding"
 import close from "../../../../ast/statements/builder/close"
 import open from "../../../../ast/statements/builder/open"
 import result from "../../../../ast/statements/builder/result"
 import { ExpressionsKind } from "../../../../printer/model/expressions"
-import { non_finite_error } from "../../json_output/const"
-import { output_name } from "../const"
+import { non_finite_error } from "../../json_codec/const"
+import {
+    allocating_name,
+    allocator_name,
+    init_name,
+    io_type,
+    json_writer_name,
+    output_name,
+    standard_name,
+    writer_name,
+    writer_type
+} from "../const"
 
 import type { Gated as Input, Prepared as Output } from "../model"
 
 export default function (in: Input): Output {
-    const failure = text({
+    const allocator = path({
         state: in.state.context,
+        path: [allocator_name]
+    })
+
+    const created = invoke({
+        state: allocator.state,
+        path: [
+            standard_name,
+            io_type,
+            writer_type,
+            allocating_name,
+            init_name
+        ],
+        arguments: [allocator.id],
+        fallible: false
+    })
+
+    const declared = binding({
+        state: in.state.statements,
+        name: bytes.fromText(json_writer_name),
+        value: created.id,
+        mutable: true
+    })
+
+    const writer_field = path({
+        state: created.state,
+        path: [
+            json_writer_name,
+            writer_name
+        ]
+    })
+
+    const writer_ptr = address({
+        state: writer_field.state,
+        value: writer_field.id
+    })
+
+    const failure = text({
+        state: writer_ptr.state,
         kind: ExpressionsKind.ErrorValue,
         value: bytes.fromText(non_finite_error)
     })
 
-    const outer = open(in.state.statements)
+    const outer = open(declared)
 
     const body = close(result({
         state: outer.state,
@@ -49,6 +100,7 @@ export default function (in: Input): Output {
         parent_offsets: scope.parent_offsets,
         failure_first: body.first,
         failure_count: body.count,
+        writer: writer_ptr.id,
         value: value.id
     }
 }

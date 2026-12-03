@@ -1,6 +1,6 @@
 import integers from "std:integer"
 
-import { free, tombstone } from "./const"
+import { free } from "./const"
 import lookup from "./lookup"
 
 import type { Key as Input, Removed as Output } from "./model"
@@ -21,35 +21,33 @@ export default function (in: Input): Output {
     const { count, keys, values, metadata } = in.state
 
     const capacity = metadata.length
+    const mask = capacity - 1
 
     const state = loop({
         keys,
         values,
         metadata,
         hole: slot,
-        scan: (slot + 1) % capacity
+        scan: integers.andBits(slot + 1, mask)
     }, {
         while: current =>
             current.scan != slot && current.metadata[current.scan] != free,
         next: current => {
             const { hole, scan } = current
-            const mark = current.metadata[scan]
+            const key = current.keys[scan]
+            const ideal =
+                integers.andBits(integers.mix64(integers.widen(key)), mask)
+            const hole_distance = integers.andBits(hole + capacity - ideal, mask)
+            const scan_distance = integers.andBits(scan + capacity - ideal, mask)
 
-            if (mark != tombstone) {
-                const key = current.keys[scan]
-                const ideal = integers.hash32(key) % capacity
-                const hole_distance = (hole + capacity - ideal) % capacity
-                const scan_distance = (scan + capacity - ideal) % capacity
-
-                if (hole_distance < scan_distance) {
-                    current.keys[hole] = key
-                    current.values[hole] = current.values[scan]
-                    current.metadata[hole] = mark
-                    current.hole = scan
-                }
+            if (hole_distance < scan_distance) {
+                current.keys[hole] = key
+                current.values[hole] = current.values[scan]
+                current.metadata[hole] = current.metadata[scan]
+                current.hole = scan
             }
 
-            current.scan = (scan + 1) % capacity
+            current.scan = integers.andBits(scan + 1, mask)
         },
         return: current => ({
             count: count - 1,

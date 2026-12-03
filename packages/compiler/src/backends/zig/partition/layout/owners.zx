@@ -9,9 +9,42 @@ export type Input = {
 export type Output = u32[]
 
 export default function (in: Input): Output {
-    return in.paths.map(
-        path => integers.narrow(
-            bytes.hash(path) % integers.widen(in.count)
-        )
-    )[0]
+    const slash: u8 = 47
+    const golden_gamma: u64 = 11400714819323198485
+    const jump_scale: u64 = 2147483648
+    const limit = integers.widen(in.count)
+
+    return in.paths.map(path => {
+        const start = path.length > 0 && path[0] == slash ? 1 : 0
+        const first = bytes.indexOfScalar(path, start, slash)
+
+        const second = match {
+            first == null => null,
+            _ => bytes.indexOfScalar(path, first + 1, slash)
+        }
+
+        const prefix = match {
+            second == null => path,
+            _ => bytes.slice(path, 0, second)
+        }
+
+        const bucket = loop({
+            key: bytes.hash(prefix),
+            bucket: 0,
+            next: 0
+        }, {
+            while: state => state.next < limit,
+            next: state => {
+                state.bucket = state.next
+                state.key = integers.mix64(integers.xorBits(state.key, golden_gamma))
+
+                const divisor = integers.shiftRight(state.key, 33) + 1
+
+                state.next = (state.bucket + 1) * jump_scale / divisor
+            },
+            return: state => state.bucket
+        })
+
+        return integers.narrow(bucket)
+    })[0]
 }

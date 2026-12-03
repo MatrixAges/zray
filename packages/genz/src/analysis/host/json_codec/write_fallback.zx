@@ -1,0 +1,48 @@
+import call from "../../../ast/context/call"
+import empty from "../../../ast/context/empty_object"
+import standardField from "../../../ast/context/standard_field"
+import evaluate from "../../../ast/statements/builder/evaluate"
+import { json_name, stringify_name, value_name } from "./const"
+
+import type { State } from "./model"
+
+export type Input = {
+    state: State,
+    value: u32
+}
+
+export type Output = State
+
+export default function (in: Input): Output {
+    const options = empty(in.state.context)
+
+    const callee = standardField({
+        state: options.state,
+        path: [
+            json_name,
+            stringify_name,
+            value_name
+        ]
+    })
+
+    const written = call({
+        state: callee.state,
+        callee: callee.id,
+        arguments: [
+            in.value,
+            options.id,
+            in.state.source.writer
+        ],
+        fallible: true
+    })
+
+    return {
+        ...in.state,
+        context: written.state,
+        statements: evaluate({
+            state: in.state.statements,
+            value: written.id,
+            discard: false
+        })
+    }
+}

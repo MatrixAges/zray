@@ -428,7 +428,7 @@ pub const Sources = struct {
 
         if (count == 0) return sources;
 
-        const arenas = try temporary.alloc(zx.Arena, @min(count, zx.parallel.width(), 4));
+        const arenas = try temporary.alloc(zx.Arena, @min(count, zx.parallel.width(), 16));
 
         for (arenas) |*arena| arena.* = .init(default_backing);
 

@@ -1,0 +1,161 @@
+import bytes from "std:bytes"
+
+import binary from "../../../../ast/context/binary"
+import integer from "../../../../ast/context/integer"
+import invoke from "../../../../ast/context/invoke"
+import path from "../../../../ast/context/path"
+import text from "../../../../ast/context/text"
+import block from "../../../../ast/expressions/block"
+import binding from "../../../../ast/statements/builder/binding"
+import branch from "../../../../ast/statements/builder/branch"
+import breakValue from "../../../../ast/statements/builder/break_value"
+import close from "../../../../ast/statements/builder/close"
+import open from "../../../../ast/statements/builder/open"
+import result from "../../../../ast/statements/builder/result"
+import {
+    ExpressionsBinaryOperator as B,
+    ExpressionsKind as K
+} from "../../../../printer/model/expressions"
+import {
+    alloc_remaining_name,
+    allocator_name,
+    interface_name,
+    length_name,
+    source_block_name,
+    stdin_bytes_name,
+    stdin_reader_name,
+    unlimited_name
+} from "../const"
+import stdinMode from "./stdin_mode"
+import stdinReader from "./stdin_reader"
+
+import type { State } from "../model"
+
+export type Input = State
+
+export type Output = {
+    state: State,
+    id: u32
+}
+
+export default function (in: Input): Output {
+    const label = bytes.fromText(source_block_name)
+    const mode = stdinMode(in)
+
+    const ready = stdinReader({
+        state: mode.state,
+        u8_type: mode.u8_type
+    })
+
+    const allocator_ref = path({
+        state: ready.context,
+        path: [allocator_name]
+    })
+
+    const unlimited = text({
+        state: allocator_ref.state,
+        kind: K.EnumLiteral,
+        value: bytes.fromText(unlimited_name)
+    })
+
+    const read_all = invoke({
+        state: unlimited.state,
+        path: [
+            stdin_reader_name,
+            interface_name,
+            alloc_remaining_name
+        ],
+        arguments: [
+            allocator_ref.id,
+            unlimited.id
+        ],
+        fallible: true
+    })
+
+    const st4 = binding({
+        state: ready.statements,
+        name: bytes.fromText(stdin_bytes_name),
+        value: read_all.id,
+        mutable: false
+    })
+
+    const bytes_len = path({
+        state: read_all.state,
+        path: [
+            stdin_bytes_name,
+            length_name
+        ]
+    })
+
+    const zero = integer({
+        state: bytes_len.state,
+        value: 0
+    })
+
+    const is_empty = binary({
+        state: zero.state,
+        operator: B.Equal,
+        left: bytes_len.id,
+        right: zero.id
+    })
+
+    const missing_stdin = binary({
+        state: is_empty.state,
+        operator: B.LogicalAnd,
+        left: mode.is_one,
+        right: is_empty.id
+    })
+
+    const empty_scope = open(st4)
+
+    const st5 = branch({
+        scope: {
+            ...empty_scope,
+            state: result({
+                state: empty_scope.state,
+                value: mode.failure
+            })
+        },
+        condition: missing_stdin.id
+    })
+
+    const bytes_ref = path({
+        state: missing_stdin.state,
+        path: [stdin_bytes_name]
+    })
+
+    const stdin_break = breakValue({
+        state: st5,
+        columns: ready.breaks,
+        label,
+        value: bytes_ref.id
+    })
+
+    const closed = close(stdin_break.state)
+
+    const expr = block({
+        table: bytes_ref.state.expressions,
+        base: 0,
+        label,
+        start: closed.first,
+        count: closed.count
+    })
+
+    return {
+        id: expr.id,
+        state: {
+            ...ready,
+            context: {
+                ...bytes_ref.state,
+                expressions: expr.table,
+                valid: bytes_ref.state.valid && expr.valid
+            },
+            statements: {
+                ...closed.state,
+                root_tags: mode.outer.parent_tags,
+                root_offsets: mode.outer.parent_offsets
+            },
+            breaks: stdin_break.columns
+        }
+    }
+}

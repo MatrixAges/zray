@@ -54,10 +54,35 @@ pub fn orBits(left: u64, right: u64) u64 {
     return left | right;
 }
 
+pub fn xorBits(left: u64, right: u64) u64 {
+    return left ^ right;
+}
+
 pub fn shiftLeft(value: u64, amount: u64) error{IntegerOverflow}!u64 {
     if (amount >= @bitSizeOf(u64)) return error.IntegerOverflow;
 
     return value << @as(u6, @intCast(amount));
+}
+
+pub fn shiftRight(value: u64, amount: u8) u64 {
+    if (amount >= @bitSizeOf(u64)) return 0;
+
+    return value >> @as(u6, @intCast(amount));
+}
+
+pub fn mix64(value: u64) u64 {
+    var x = value;
+    x ^= x >> 30;
+    x *%= 0xbf58476d1ce4e5b9;
+    x ^= x >> 27;
+    x *%= 0x94d049bb133111eb;
+    x ^= x >> 31;
+
+    return x;
+}
+
+pub fn h2Tag(value: u64) u8 {
+    return @intCast((value >> 57) | 0x80);
 }
 
 pub fn hash(value: u64) u64 {

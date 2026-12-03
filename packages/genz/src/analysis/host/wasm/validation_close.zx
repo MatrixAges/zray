@@ -1,6 +1,13 @@
-import branch from "../../../ast/statements/builder/branch"
+import invoke from "../../../ast/context/invoke"
+import path from "../../../ast/context/path"
+import text from "../../../ast/context/text"
+import assignment from "../../../ast/statements/builder/assignment"
+import close from "../../../ast/statements/builder/close"
+import elseBranch from "../../../ast/statements/builder/else_branch"
+import { ExpressionsKind as K } from "../../../printer/model/expressions"
+import { json_writer_name, result_name, written_name } from "./const"
 
-import type { State as Checked } from "../json_output/model"
+import type { State as Checked } from "../json_codec/model"
 import type { Validation, State as Output } from "./model"
 
 export type Input = {
@@ -11,6 +18,41 @@ export type Input = {
 export default function (in: Input): Output {
     const state = in.prepared.state
 
+    const written = invoke({
+        state: in.checked.context,
+        path: [
+            json_writer_name,
+            written_name
+        ],
+        arguments: [],
+        fallible: false
+    })
+
+    const result_target = path({
+        state: written.state,
+        path: [result_name]
+    })
+
+    const yes_assigned = assignment({
+        state: in.checked.statements,
+        target: result_target.id,
+        value: written.id
+    })
+
+    const yes_closed = close(yes_assigned)
+
+    const empty_text = text({
+        state: result_target.state,
+        kind: K.String,
+        value: []
+    })
+
+    const no_assigned = assignment({
+        state: yes_closed.state,
+        target: result_target.id,
+        value: empty_text.id
+    })
+
     return {
         ...state,
         loops: in.checked.loops,
@@ -18,14 +60,16 @@ export default function (in: Input): Output {
             ...state.tree,
             ast: {
                 ...state.tree.ast,
-                context: in.checked.context,
-                statements: branch({
+                context: empty_text.state,
+                statements: elseBranch({
                     scope: {
-                        state: in.checked.statements,
+                        state: no_assigned,
                         parent_tags: in.prepared.parent_tags,
                         parent_offsets: in.prepared.parent_offsets
                     },
-                    condition: in.prepared.enabled
+                    condition: in.prepared.enabled,
+                    yes_first: yes_closed.first,
+                    yes_count: yes_closed.count
                 })
             }
         }

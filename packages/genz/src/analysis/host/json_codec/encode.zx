@@ -1,0 +1,238 @@
+import bytes from "std:bytes"
+import integers from "std:integer"
+import kind from "core/type_table/kind"
+import { Kind } from "core/type_table/model"
+
+import field from "../../../ast/context/field"
+import identifier from "../../../ast/context/identifier"
+import close from "../../../ast/statements/builder/close"
+import elseBranch from "../../../ast/statements/builder/else_branch"
+import evaluate from "../../../ast/statements/builder/evaluate"
+import forLoop from "../../../ast/statements/builder/for_loop"
+import open from "../../../ast/statements/builder/open"
+import integerText from "../../../printer/text/integer"
+import {
+    capture_prefix,
+    close_brace_byte,
+    close_bracket_byte,
+    comma_byte,
+    empty_object,
+    null_text,
+    open_bracket_byte
+} from "./const"
+import openList from "./open_list"
+import writeByte from "./write_byte"
+import writeEnum from "./write_enum"
+import writeFallback from "./write_fallback"
+import writeKey from "./write_key"
+import writeScalar from "./write_scalar"
+import writeText from "./write_text"
+
+import type { Visit as Input, State as Output } from "./model"
+
+export default function encode(in: Input): Output {
+    const types = in.state.source.types
+    const row = integers.widen(in.type_id)
+    const category = kind(types.kinds[row])
+
+    if (category == Kind.Scalar) {
+        return writeScalar({
+            state: in.state,
+            scalar: types.first[row],
+            value: in.value
+        })
+    }
+
+    if (category == Kind.Enumeration) {
+        return writeEnum({
+            state: in.state,
+            value: in.value
+        })
+    }
+
+    if (category == Kind.Optional) {
+        const name = integerText({
+            output: bytes.fromText(capture_prefix),
+            value: in.state.sequence
+        })
+
+        const item = identifier({
+            state: in.state.context,
+            name
+        })
+
+        const yes_scope = open(in.state.statements)
+
+        const encoded = encode({
+            state: {
+                ...in.state,
+                context: item.state,
+                statements: yes_scope.state,
+                sequence: in.state.sequence + 1
+            },
+            type_id: types.first[row],
+            value: item.id
+        })
+
+        const yes_closed = close(encoded.statements)
+
+        const no_encoded = writeText({
+            state: {
+                ...encoded,
+                statements: yes_closed.state
+            },
+            data: bytes.fromText(null_text)
+        })
+
+        return {
+            ...no_encoded,
+            statements: elseBranch({
+                scope: {
+                    ...yes_scope,
+                    state: no_encoded.statements
+                },
+                condition: in.value,
+                capture: name,
+                yes_first: yes_closed.first,
+                yes_count: yes_closed.count
+            })
+        }
+    }
+
+    if (category == Kind.List) {
+        const opened = openList(in.state)
+
+        const nested = encode({
+            state: opened.state,
+            type_id: types.first[row],
+            value: opened.item_id
+        })
+
+        const looped = forLoop({
+            scope: {
+                ...opened.scope,
+                state: nested.statements
+            },
+            columns: nested.loops,
+            iterable: in.value,
+            capture: opened.item_name,
+            index: opened.index_name
+        })
+
+        return writeByte({
+            state: {
+                ...nested,
+                statements: looped.state,
+                loops: looped.columns
+            },
+            byte: close_bracket_byte
+        })
+    }
+
+    if (category == Kind.Object || category == Kind.Tuple) {
+        const first = integers.widen(types.first[row])
+        const count = integers.widen(types.second[row])
+        const is_tuple = category == Kind.Tuple
+
+        if (count == 0) {
+            const discarded = {
+                ...in.state,
+                statements: evaluate({
+                    state: in.state.statements,
+                    value: in.value,
+                    discard: true
+                })
+            }
+
+            if (!is_tuple) {
+                return writeText({
+                    state: discarded,
+                    data: bytes.fromText(empty_object)
+                })
+            }
+
+            const opened = writeByte({
+                state: discarded,
+                byte: open_bracket_byte
+            })
+
+            return writeByte({
+                state: opened,
+                byte: close_bracket_byte
+            })
+        }
+
+        const started = match {
+            is_tuple => writeByte({
+                state: in.state,
+                byte: open_bracket_byte
+            }),
+            _ => in.state
+        }
+
+        const body = loop({
+            state: started,
+            index: 0
+        }, {
+            while: current => current.index < count,
+            next: current => {
+                const position = first + current.index
+
+                const prefixed = match {
+                    is_tuple && current.index > 0 => writeByte({
+                        state: current.state,
+                        byte: comma_byte
+                    }),
+                    !is_tuple => writeText({
+                        state: current.state,
+                        data: writeKey({
+                            name: types.field_names[position],
+                            first: current.index == 0
+                        })
+                    }),
+                    _ => current.state
+                }
+
+                const member_name = match {
+                    is_tuple => integerText({
+                        output: [],
+                        value: current.index
+                    }),
+                    _ => bytes.fromText(types.field_names[position])
+                }
+
+                const member = field({
+                    state: prefixed.context,
+                    target: in.value,
+                    name: member_name
+                })
+
+                const member_type = match {
+                    is_tuple => types.children[position],
+                    _ => types.field_types[position]
+                }
+
+                current.state = encode({
+                    state: {
+                        ...prefixed,
+                        context: member.state
+                    },
+                    type_id: member_type,
+                    value: member.id
+                })
+                current.index += 1
+            },
+            return: current => current.state
+        })
+
+        return writeByte({
+            state: body,
+            byte: is_tuple ? close_bracket_byte : close_brace_byte
+        })
+    }
+
+    return writeFallback({
+        state: in.state,
+        value: in.value
+    })
+}

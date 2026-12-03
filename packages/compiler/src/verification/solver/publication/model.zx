@@ -1,14 +1,23 @@
 import type { Binding } from "../../execution/parameter/model"
 import type { Query } from "../../execution/program/model"
-import type { Proof } from "../model"
+import type { Proof, Report, Verdict } from "../model"
 import type { Input as Evidence } from "./evidence/write"
+
+export type Solved = {
+    verdict: Verdict,
+    version: u8[],
+    pre_status: string,
+    status: string,
+    model: u8[]
+}
 
 export type Input = {
     diagnostic?: string,
     output?: string,
     solver?: string,
     query?: Query,
-    evidence?: Evidence.Omit("bindings")
+    evidence?: Evidence.Omit("bindings"),
+    solved?: Solved
 }
 
 export type Prepare =

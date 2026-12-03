@@ -14,6 +14,7 @@ export type Input = {
     target: u32,
     stores: u64,
     external: bool,
+    has_contracts: bool,
     depth: u64
 }
 
@@ -26,6 +27,10 @@ export default function (in: Input): Output {
 
     if (in.external) {
         return external_call_message
+    }
+
+    if (in.has_contracts) {
+        return null
     }
 
     const candidate = recursive({

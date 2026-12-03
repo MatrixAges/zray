@@ -1,0 +1,116 @@
+import bytes from "std:bytes"
+
+import address from "../../../../ast/context/address"
+import call from "../../../../ast/context/call"
+import fixedArray from "../../../../ast/context/fixed_array"
+import integer from "../../../../ast/context/integer"
+import invoke from "../../../../ast/context/invoke"
+import path from "../../../../ast/context/path"
+import text from "../../../../ast/context/text"
+import undefinedValue from "../../../../ast/context/undefined"
+import binding from "../../../../ast/statements/builder/binding"
+import { ExpressionsKind as K } from "../../../../printer/model/expressions"
+import {
+    buffer_size,
+    file_type,
+    init_name,
+    io_name,
+    io_type,
+    reader_type,
+    standard_name,
+    stdin_buffer_name,
+    stdin_name,
+    stdin_reader_name,
+    streaming_name
+} from "../const"
+
+import type { State } from "../model"
+
+export type Input = {
+    state: State,
+    u8_type: u32
+}
+
+export type Output = State
+
+export default function (in: Input): Output {
+    const buf_len = integer({
+        state: in.state.context,
+        value: buffer_size
+    })
+
+    const buf_type = fixedArray({
+        state: buf_len.state,
+        length: buf_len.id,
+        element: in.u8_type
+    })
+
+    const undef = undefinedValue(buf_type.state)
+
+    const declared_buf = binding({
+        state: in.state.statements,
+        name: bytes.fromText(stdin_buffer_name),
+        type_expr: buf_type.id,
+        value: undef.id,
+        mutable: true
+    })
+
+    const stdin_lit = text({
+        state: undef.state,
+        kind: K.EnumLiteral,
+        value: bytes.fromText(stdin_name)
+    })
+
+    const stdin_handle = call({
+        state: stdin_lit.state,
+        callee: stdin_lit.id,
+        arguments: [],
+        fallible: false
+    })
+
+    const io_node = path({
+        state: stdin_handle.state,
+        path: [
+            init_name,
+            io_name
+        ]
+    })
+
+    const buf_ref = path({
+        state: io_node.state,
+        path: [stdin_buffer_name]
+    })
+
+    const buf_ptr = address({
+        state: buf_ref.state,
+        value: buf_ref.id
+    })
+
+    const reader_init = invoke({
+        state: buf_ptr.state,
+        path: [
+            standard_name,
+            io_type,
+            file_type,
+            reader_type,
+            streaming_name
+        ],
+        arguments: [
+            stdin_handle.id,
+            io_node.id,
+            buf_ptr.id
+        ],
+        fallible: false
+    })
+
+    return {
+        ...in.state,
+        context: reader_init.state,
+        statements: binding({
+            state: declared_buf,
+            name: bytes.fromText(stdin_reader_name),
+            value: reader_init.id,
+            mutable: true
+        })
+    }
+}

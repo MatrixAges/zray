@@ -1,0 +1,33 @@
+<Module>
+    <Type from="model" as="Solver" />
+    <Type from="publication/model" as="Publication" />
+
+    <Args
+        in={{
+            proof: Solver.Proof,
+            output?: string,
+            solved?: Publication.Solved
+        }}
+        out={Solver.Report}
+    />
+
+    <If on={$in.solved != null}>
+        <If on={$in.output != null}>
+            <Call
+                module="save_artifacts"
+                in={{
+                    proof: $in.proof,
+                    solved: $in.solved
+                }}
+            />
+        </If>
+
+        <Call fn="publication/report" in={$in.solved} />
+
+        <Return value={$ctx.report} />
+    </If>
+
+    <Call module="check" in={$in.proof} />
+
+    <Return value={$ctx.check} />
+</Module>

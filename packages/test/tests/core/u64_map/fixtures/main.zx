@@ -21,7 +21,7 @@ export type Output = {
     max_after_zero_remove?: u32,
     final_count: u64,
     final_capacity: u64,
-    rehash_cleared_tombstones: bool,
+    zero_tombstones: bool,
     all_churn_valid: bool,
     deterministic_equal: bool
 }
@@ -125,7 +125,6 @@ export default function (in: Input): Output {
     })
 
     const check_loop = loop({
-        map: reinserted,
         step: 0,
         ok: true
     }, {
@@ -134,11 +133,11 @@ export default function (in: Input): Output {
             const deleted_key = (state.step + 1) * 16
             const new_key = (state.step + 1) * 64 + 1
             const old_hit = find({
-                map: state.map,
+                map: reinserted,
                 key: deleted_key
             })
             const new_hit = find({
-                map: state.map,
+                map: reinserted,
                 key: new_key
             })
 
@@ -182,6 +181,28 @@ export default function (in: Input): Output {
         key: probe_key
     })
 
+    const zero_tombstones = loop({
+        slot: 0,
+        occupied: 0,
+        valid: true
+    }, {
+        while: state => state.slot < reinserted.states.length && state.valid,
+        next: state => {
+            const mark = reinserted.states[state.slot]
+
+            if (mark != 0) {
+                if (integers.widenByte(mark) < 128) {
+                    state.valid = false
+                } else {
+                    state.occupied += 1
+                }
+            }
+
+            state.slot += 1
+        },
+        return: state => state.valid && state.occupied == reinserted.count
+    })
+
     return {
         pre_sized_capacity: sized.states.length,
         zero_val: find({
@@ -205,7 +226,7 @@ export default function (in: Input): Output {
         max_after_zero_remove,
         final_count: reinserted.count,
         final_capacity: reinserted.states.length,
-        rehash_cleared_tombstones: reinserted.tombstones < in.churn_count,
+        zero_tombstones,
         all_churn_valid: check_loop,
         deterministic_equal: replay_val == orig_val && replay_val != null
     }

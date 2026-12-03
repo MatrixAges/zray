@@ -106,8 +106,6 @@ fn schemeEnd(input: []const u8) ?usize {
 }
 
 fn clean(allocator: std.mem.Allocator, input: []const u8) ![]const u8 {
-    if (!std.unicode.utf8ValidateSlice(input)) return error.InvalidUrl;
-
     var start: usize = 0;
     var end = input.len;
 

@@ -1,4 +1,6 @@
-import { slot_free, slot_occupied } from "./const"
+import bytes from "std:bytes"
+
+import { slot_free } from "./const"
 import probe from "./probe"
 
 import type { Map } from "./model"
@@ -11,25 +13,23 @@ export type Input = {
 export type Output = Map
 
 export default function (in: Input): Output {
-    const empty_states: u8[] = []
+    const states = bytes.repeat(in.capacity, slot_free)
     const empty_keys: u64[] = []
     const empty_values: u32[] = []
     const zero_key: u64 = 0
     const zero_value: u32 = 0
 
     const prepared = loop({
-        states: empty_states,
         keys: empty_keys,
         values: empty_values
     }, {
-        while: state => state.states.length < in.capacity,
+        while: state => state.keys.length < in.capacity,
         next: state => {
-            state.states = state.states.push(slot_free)[0]
             state.keys = state.keys.push(zero_key)[0]
             state.values = state.values.push(zero_value)[0]
         },
         return: state => ({
-            states: state.states,
+            states,
             keys: state.keys,
             values: state.values
         })
@@ -45,7 +45,9 @@ export default function (in: Input): Output {
     }, {
         while: state => state.position < source_length,
         next: state => {
-            if (in.map.states[state.position] == slot_occupied) {
+            const mark = in.map.states[state.position]
+
+            if (mark != slot_free) {
                 const key = in.map.keys[state.position]
                 const value = in.map.values[state.position]
 
@@ -55,7 +57,7 @@ export default function (in: Input): Output {
                     key
                 })
 
-                state.states[result.slot] = slot_occupied
+                state.states[result.slot] = mark
                 state.keys[result.slot] = key
                 state.values[result.slot] = value
             }
@@ -64,7 +66,6 @@ export default function (in: Input): Output {
         },
         return: state => ({
             count: in.map.count,
-            tombstones: 0,
             states: state.states,
             keys: state.keys,
             values: state.values

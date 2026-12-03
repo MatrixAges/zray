@@ -1,3 +1,4 @@
+import bytes from "std:bytes"
 import { NodeTarget } from "native_build_host"
 
 import { freestanding, wasm32, wasm64, windows } from "./const"
@@ -12,10 +13,16 @@ export type Output = {
 export default function (in: Input): Output {
     const arch = in.arch ?? in.host_arch
     const os = in.os ?? in.host_os
-    const wasm = in.arch == wasm32 && in.os == freestanding
+    const arch_bytes = bytes.fromText(arch)
+
+    const is_wasm_arch =
+        bytes.startsWithText(arch_bytes, 0, wasm32) ||
+        bytes.startsWithText(arch_bytes, 0, wasm64)
+
+    const wasm = is_wasm_arch && os == freestanding
 
     const node = match {
-        arch == wasm32 || arch == wasm64 => NodeTarget.UnsupportedNodeTarget,
+        is_wasm_arch => NodeTarget.UnsupportedNodeTarget,
         os == windows && in.node_library == null => NodeTarget.NodeImportLibraryRequired,
         _ => NodeTarget.Ready
     }
