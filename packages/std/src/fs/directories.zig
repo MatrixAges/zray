@@ -2,6 +2,7 @@ const std = @import("std");
 const builtin = @import("builtin");
 const darwin = @import("darwin_directory.zig");
 const api = @import("zxc_abi").native.@"std:fs";
+const fast = @import("bytes_backend");
 const path = @import("path.zig");
 const metadata = @import("metadata.zig");
 const Allocator = std.mem.Allocator;
@@ -32,7 +33,7 @@ pub fn readdir(allocator: Allocator, io: std.Io, input: []const u8) ![]const []c
     var iterator = directory.iterate();
 
     while (try iterator.next(io)) |entry| {
-        if (!std.unicode.utf8ValidateSlice(entry.name)) return error.InvalidUtf8;
+        if (!fast.isValidUtf8(entry.name)) return error.InvalidUtf8;
         try entries.ensureUnusedCapacity(allocator, 1);
 
         entries.appendAssumeCapacity(try allocator.dupe(u8, entry.name));
@@ -81,6 +82,7 @@ fn listMetadata(allocator: Allocator, io: std.Io, input: []const u8, comptime bu
 
         while (try iterator.next()) |entry| {
             if (std.mem.eql(u8, entry.name, ".") or std.mem.eql(u8, entry.name, "..")) continue;
+            if (!fast.isValidUtf8(entry.name)) return error.InvalidPath;
 
             const info: EntryStat = if (entry.stat) |stat| .{
                 .inode = stat.inode,
@@ -95,6 +97,8 @@ fn listMetadata(allocator: Allocator, io: std.Io, input: []const u8, comptime bu
         var iterator = directory.iterate();
 
         while (try iterator.next(io)) |entry| {
+            if (!fast.isValidUtf8(entry.name)) return error.InvalidPath;
+
             const info = try entryStat(io, directory, entry.name, entry.inode);
 
             try appendMetadata(allocator, &entries, entry.name, entry.kind, info);

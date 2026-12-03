@@ -1,5 +1,6 @@
 const std = @import("std");
 const api = @import("zxc_abi").native.@"std:fs";
+const fast = @import("bytes_backend");
 const path = @import("path.zig");
 const Allocator = std.mem.Allocator;
 
@@ -46,7 +47,7 @@ pub fn readText(allocator: Allocator, io: std.Io, input: api.readText.Input) ![]
 
     errdefer allocator.free(bytes);
 
-    if (!std.unicode.utf8ValidateSlice(bytes)) return error.InvalidUtf8;
+    if (!fast.isValidUtf8(bytes)) return error.InvalidUtf8;
 
     return bytes;
 }
@@ -69,7 +70,7 @@ pub fn writeFileAtomic(io: std.Io, input: anytype) !void {
 
 pub fn writeText(io: std.Io, input: api.writeText.Input) !void {
     try path.validate(input.path);
-    if (!std.unicode.utf8ValidateSlice(input.text)) return error.InvalidUtf8;
+    if (!fast.isValidUtf8(input.text)) return error.InvalidUtf8;
 
     try std.Io.Dir.cwd().writeFile(io, .{ .sub_path = input.path, .data = input.text });
 }

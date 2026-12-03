@@ -1,5 +1,6 @@
 const std = @import("std");
 const api = @import("zxc_abi").native.@"std:child_process";
+const fast = @import("bytes_backend");
 const Self = @This();
 
 allocator: std.mem.Allocator,
@@ -45,7 +46,7 @@ pub fn deinit(self: *Self) void {
 
 fn validate(value: []const u8) !void {
     if (std.mem.indexOfScalar(u8, value, 0) != null) return error.InvalidProcessArgument;
-    if (!std.unicode.utf8ValidateSlice(value)) return error.InvalidUtf8;
+    if (!fast.isValidUtf8(value)) return error.InvalidUtf8;
 }
 
 pub fn validateArgv(argv: []const []const u8) error{ EmptyCommand, InvalidProcessArgument }!void {

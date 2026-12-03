@@ -1,0 +1,54 @@
+import { ExpressionsKind } from "../../../../printer/model/expressions"
+import { Operation } from "../model"
+import member from "./operand_member"
+import describe from "./operand_shape"
+
+import type { Step } from "./model"
+
+export type Input = {
+    step: Step,
+    original?: u32
+}
+
+export type Output = bool
+
+export default function (in: Input): Output {
+    if (in.original == null) {
+        return false
+    }
+
+    const { source, node } = in.step
+
+    const shape = describe({
+        step: in.step,
+        value: in.original
+    })
+
+    if (shape == null) {
+        return false
+    }
+
+    const kind = source.plan.kinds[node]
+    const count = source.plan.count[node]
+
+    const origin: u32? = match {
+        kind == Operation.Object && shape.kind == ExpressionsKind.Object => member({
+            shape,
+            name: source.origins[node]
+        }),
+        kind == Operation.Tuple && shape.kind == ExpressionsKind.Tuple =>
+            count < shape.items.length ? shape.items[count] : null,
+        _ => null
+    }
+
+    if (origin == null) {
+        return kind == Operation.Object && shape.kind == ExpressionsKind.Object
+    }
+
+    const value = describe({
+        step: in.step,
+        value: origin
+    })
+
+    return value != null && value.kind == ExpressionsKind.NullValue
+}

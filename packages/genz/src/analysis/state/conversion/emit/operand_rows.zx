@@ -1,0 +1,20 @@
+import type { AstProjectionRows as Output } from "ast_rows"
+import type { State as Input } from "./model"
+
+export default function (in: Input): Output {
+    return {
+        ...in.context.expressions.pick([
+            "tags",
+            "offsets",
+            "builtin_name",
+            "builtin_arguments"
+        ]),
+        ...in.context.forms.pick([
+            "object_fields_start",
+            "object_fields_len",
+            "tuple"
+        ]),
+        member_names: in.fields.name,
+        member_values: in.fields.value
+    }
+}

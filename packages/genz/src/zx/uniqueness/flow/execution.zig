@@ -24,7 +24,7 @@ const Request = struct {
 };
 
 pub fn solve(options: Request) Error!Flow {
-    var arena = std.heap.ArenaAllocator.init(std.heap.page_allocator);
+    var arena = std.heap.ArenaAllocator.init(options.workspace);
 
     defer arena.deinit();
 
@@ -51,12 +51,12 @@ pub fn solve(options: Request) Error!Flow {
     const held = try options.allocator.dupe([]const bool, retained.held);
     const text_held = try options.allocator.dupe([]const bool, retained.text_held);
     const written = try options.allocator.dupe([]const bool, retained.written);
-    var step_arena = std.heap.ArenaAllocator.init(std.heap.page_allocator);
+    var step_arena = std.heap.ArenaAllocator.init(options.workspace);
 
     defer step_arena.deinit();
 
     if (output.plan) |plan| {
-        var memo_arena = std.heap.ArenaAllocator.init(std.heap.page_allocator);
+        var memo_arena = std.heap.ArenaAllocator.init(options.workspace);
 
         defer memo_arena.deinit();
 

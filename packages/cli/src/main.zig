@@ -141,12 +141,27 @@ fn compile(init: std.process.Init, args: []const []const u8, stdout: *std.Io.Wri
         return false;
     }).*;
 
+    const backing = std.heap.smp_allocator;
+
     if (options.run) {
-        try @import("cli/watch/interrupt.zig").run(init.io, std.heap.page_allocator, options, init.environ_map, stdout, stderr);
+        try @import("cli/watch/interrupt.zig").run(init.io, backing, options, init.environ_map, stdout, stderr);
     } else if (options.watch) {
-        try @import("cli/watch.zig").run(init.io, std.heap.page_allocator, options, init.environ_map, stdout, stderr);
+        try @import("cli/watch.zig").run(init.io, backing, options, init.environ_map, stdout, stderr);
     } else {
-        const result = try @import("cli/compilation/state.zig").run(.{ .io = init.io, .allocator = init.arena.allocator(), .backing = init.gpa, .concurrent_analysis = true, .options = options, .environment = init.environ_map, .stdout = stdout, .stderr = stderr });
+        var arena = std.heap.ArenaAllocator.init(backing);
+
+        defer arena.deinit();
+
+        const result = try @import("cli/compilation/state.zig").run(.{
+            .io = init.io,
+            .allocator = arena.allocator(),
+            .backing = backing,
+            .concurrent_analysis = true,
+            .options = options,
+            .environment = init.environ_map,
+            .stdout = stdout,
+            .stderr = stderr,
+        });
 
         return result == .success;
     }

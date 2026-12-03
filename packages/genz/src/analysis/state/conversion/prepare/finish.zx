@@ -1,3 +1,5 @@
+import { readAstProjectionRows } from "ast_rows"
+
 import origin from "../../../../ast/rows/origin"
 import resolve from "../../resources/resolve"
 
@@ -21,6 +23,7 @@ export default function (in: Input): Output {
     })
 
     const bases = origin(writer)
+    const operands = readAstProjectionRows(writer)
 
     return {
         ...bases,
@@ -28,6 +31,7 @@ export default function (in: Input): Output {
         plan,
         referenced,
         unboxed,
+        operands,
         value: request.value,
         shared
     }

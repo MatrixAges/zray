@@ -1,4 +1,5 @@
 const std = @import("std");
+const default_backing = if (@import("builtin").single_threaded) std.heap.page_allocator else std.heap.smp_allocator;
 const zx = @import("zx");
 const Modules = @This();
 const Analysis = @import("frontend").AnalysisResult;
@@ -141,7 +142,7 @@ fn registerFunctionFiles(owned: std.mem.Allocator, batch: *const Batch, units: [
     const registration = zx.facade.Operation(@import("generated_compiler_facade"), "FunctionFilesRegister", "function_files_register");
     const functions = &batch.program.functions;
     const function_names = batch.names.functions;
-    var scratch = std.heap.ArenaAllocator.init(std.heap.page_allocator);
+    var scratch = std.heap.ArenaAllocator.init(default_backing);
 
     defer scratch.deinit();
 
@@ -256,9 +257,9 @@ pub const Batch = struct {
     pub const Lookup = struct { name: []const u8, key: [32]u8, source: ?[]const u8 };
 
     pub fn emit(self: *const Batch, owned: std.mem.Allocator, unit: generating.Unit) generating.Error![]const u8 {
-        if (self.cache == null) return self.generate(owned, std.heap.page_allocator, unit, null);
+        if (self.cache == null) return self.generate(owned, default_backing, unit, null);
 
-        var scratch = std.heap.ArenaAllocator.init(std.heap.page_allocator);
+        var scratch = std.heap.ArenaAllocator.init(default_backing);
 
         defer scratch.deinit();
 
@@ -266,7 +267,7 @@ pub const Batch = struct {
 
         if (found.source) |source| return owned.dupe(u8, source);
 
-        const source = try self.generate(owned, std.heap.page_allocator, unit, null);
+        const source = try self.generate(owned, default_backing, unit, null);
 
         errdefer owned.free(source);
 
@@ -364,7 +365,7 @@ pub const Sources = struct {
         next: std.atomic.Value(usize) = .init(0),
         failure: std.atomic.Value(u32) = .init(0),
         fn run(self: *Search, arena: *std.heap.ArenaAllocator) void {
-            var scratch = zx.Arena.init(std.heap.page_allocator);
+            var scratch = zx.Arena.init(default_backing);
 
             defer scratch.deinit();
 
@@ -399,8 +400,8 @@ pub const Sources = struct {
             var context = RenderWorker{
                 .task = self,
                 .output = arena.allocator(),
-                .scratch = .init(std.heap.page_allocator),
-                .types = .init(std.heap.page_allocator),
+                .scratch = .init(default_backing),
+                .types = .init(default_backing),
             };
 
             defer context.scratch.deinit();
@@ -415,7 +416,7 @@ pub const Sources = struct {
         types: generating.TypeScratch,
         fn step(self: *RenderWorker, row: usize, job: Job) generating.Error!void {
             const scratch = self.scratch.allocator();
-            const backing = if (job.unit == .types) std.heap.page_allocator else scratch;
+            const backing = if (job.unit == .types) default_backing else scratch;
             const cache_owned = job.batch.cache != null;
             const source = try job.batch.generate(if (cache_owned) std.heap.smp_allocator else self.output, backing, job.unit, &self.types);
 
@@ -427,7 +428,7 @@ pub const Sources = struct {
     /// Sources of `jobs` in order: cached units are copied into one buffer, the rest are generated; the search, the copies
     /// and the generation run on all cores.
     pub fn createJobs(owned: std.mem.Allocator, jobs: Jobs) generating.Error![][]const u8 {
-        var scratch = std.heap.ArenaAllocator.init(std.heap.page_allocator);
+        var scratch = std.heap.ArenaAllocator.init(default_backing);
 
         defer scratch.deinit();
 
@@ -436,7 +437,7 @@ pub const Sources = struct {
         const sources = try owned.alloc([]const u8, count);
         const arenas = try temporary.alloc(std.heap.ArenaAllocator, @min(zx.parallel.width(), 4));
 
-        for (arenas) |*arena| arena.* = .init(std.heap.page_allocator);
+        for (arenas) |*arena| arena.* = .init(default_backing);
 
         defer for (arenas) |*arena| arena.deinit();
 
@@ -685,7 +686,7 @@ pub const Sources = struct {
     pub fn completeRegularCalls(owned: std.mem.Allocator, batch: *const Batch, roots: []const []const u8, initializers: []const File, units: []generating.FunctionUnit, sources: [][]const u8) generating.Error!void {
         if (units.len == 0) return;
 
-        var scratch = std.heap.ArenaAllocator.init(std.heap.page_allocator);
+        var scratch = std.heap.ArenaAllocator.init(default_backing);
 
         defer scratch.deinit();
 

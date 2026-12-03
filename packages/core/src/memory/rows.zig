@@ -47,11 +47,14 @@ pub const ListColumn = struct {
         };
     }
     fn list(self: *const ListColumn, comptime T: type, index: u64) error{IndexOutOfBounds}!T {
-        if (index >= self.count) return error.IndexOutOfBounds;
+        const lists: ReadColumn = .{
+            .bytes = self.bytes,
+            .count = self.count,
+            .offset = self.list_offset,
+            .stride = self.list_stride,
+        };
 
-        const offset: usize = @intCast(index * self.list_stride + self.list_offset);
-
-        return std.mem.bytesToValue(T, self.bytes[offset..][0..@sizeOf(T)]);
+        return std.mem.bytesToValue(T, try columnBytes(T, &lists, index));
     }
 };
 
@@ -280,11 +283,7 @@ pub inline fn readColumnU32Lists(source: *const anyopaque, index: u64) error{Ind
 pub inline fn readFixedBytes(source: *const anyopaque, index: u64, width: u64) error{IndexOutOfBounds}![]const u8 {
     const column: *const ReadColumn = @ptrCast(@alignCast(source));
 
-    if (index >= column.count or width > column.stride - column.offset) return error.IndexOutOfBounds;
-
-    const first: usize = @intCast(index * column.stride + column.offset);
-
-    return column.bytes[first..][0..@intCast(width)];
+    return checkedBytes(column, index, width);
 }
 
 pub inline fn readColumnOptionalU32(source: *const anyopaque, index: u64) error{IndexOutOfBounds}!?u32 {
@@ -319,8 +318,9 @@ pub inline fn readOptionalTextListItem(source: *const anyopaque, index: u64, mem
 inline fn readPresentListMember(comptime T: type, source: *const anyopaque, index: u64, member: u64) error{IndexOutOfBounds}!T {
     const column: *const ListColumn = @ptrCast(@alignCast(source));
     const list = try column.list(?[]const u8, index) orelse return error.IndexOutOfBounds;
+    const items = try listItems(column, list);
 
-    return readColumn(T, &listItems(column, list), member);
+    return readColumn(T, &items, member);
 }
 
 pub inline fn readListText(source: *const anyopaque, index: u64, member: u64) error{IndexOutOfBounds}![]const u8 {
@@ -336,24 +336,11 @@ pub inline fn readListOptionalText(source: *const anyopaque, index: u64, member:
 }
 
 pub inline fn borrowListBytes(source: *const anyopaque, index: u64) error{IndexOutOfBounds}![]const u8 {
-    const column: *const ListColumn = @ptrCast(@alignCast(source));
-    const width = @sizeOf([]const u8);
+    const column = try listColumn(source, index);
 
-    if (index >= column.count) return error.IndexOutOfBounds;
+    if (column.count == 0) return column.bytes;
 
-    const step = std.math.mul(u64, index, column.list_stride) catch return error.IndexOutOfBounds;
-    const position = std.math.add(u64, step, column.list_offset) catch return error.IndexOutOfBounds;
-
-    if (position > column.bytes.len or width > column.bytes.len - position) return error.IndexOutOfBounds;
-
-    const list = std.mem.bytesToValue([]const u8, column.bytes[@intCast(position)..][0..width]);
-    const stride = std.math.cast(usize, column.stride) orelse return error.IndexOutOfBounds;
-    const size = std.math.mul(usize, list.len, stride) catch return error.IndexOutOfBounds;
-
-    if (list.len == 0) return list[0..0];
-    if (column.offset > size) return error.IndexOutOfBounds;
-
-    return list.ptr[0..size][@intCast(column.offset)..];
+    return column.bytes[@intCast(column.offset)..];
 }
 
 pub inline fn readListBool(source: *const anyopaque, index: u64, member: u64) error{IndexOutOfBounds}!bool {
@@ -385,9 +372,14 @@ pub inline fn listColumn(source: *const anyopaque, index: u64) error{IndexOutOfB
     return listItems(column, list);
 }
 
-inline fn listItems(column: *const ListColumn, list: []const u8) ReadColumn {
+inline fn listItems(column: *const ListColumn, list: []const u8) error{IndexOutOfBounds}!ReadColumn {
+    if (column.offset > column.stride) return error.IndexOutOfBounds;
+
+    const size = std.math.mul(u64, list.len, column.stride) catch return error.IndexOutOfBounds;
+    const length = std.math.cast(usize, size) orelse return error.IndexOutOfBounds;
+
     return .{
-        .bytes = list.ptr[0..@intCast(list.len * column.stride)],
+        .bytes = list.ptr[0..length],
         .count = list.len,
         .stride = column.stride,
         .offset = column.offset,
@@ -423,9 +415,24 @@ pub inline fn borrowScalarPayload(source: *const anyopaque, index: u64) error{In
 }
 
 inline fn columnBytes(comptime T: type, column: *const ReadColumn, index: u64) error{IndexOutOfBounds}!*const [@sizeOf(T)]u8 {
+    const bytes = try checkedBytes(column, index, @sizeOf(T));
+
+    return bytes[0..@sizeOf(T)];
+}
+
+inline fn checkedBytes(column: *const ReadColumn, index: u64, width: u64) error{IndexOutOfBounds}![]const u8 {
     if (index >= column.count) return error.IndexOutOfBounds;
 
-    const offset: usize = @intCast(index * column.stride + column.offset);
+    if (column.stride != 0 or column.count > 1) {
+        const available = std.math.sub(u64, column.stride, column.offset) catch return error.IndexOutOfBounds;
 
-    return column.bytes[offset..][0..@sizeOf(T)];
+        if (width > available) return error.IndexOutOfBounds;
+    }
+
+    const step = std.math.mul(u64, index, column.stride) catch return error.IndexOutOfBounds;
+    const first = std.math.add(u64, step, column.offset) catch return error.IndexOutOfBounds;
+
+    if (first > column.bytes.len or width > column.bytes.len - first) return error.IndexOutOfBounds;
+
+    return column.bytes[@intCast(first)..][0..@intCast(width)];
 }

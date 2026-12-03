@@ -5,6 +5,23 @@
 //! hashes paths, source texts and outputs, or keys maps by them, it goes through these instead.
 const std = @import("std");
 
+pub fn isValidUtf8(bytes: []const u8) bool {
+    const Chunk = @Vector(32, u8);
+    var index: usize = 0;
+
+    while (bytes.len - index >= 32) : (index += 32) {
+        const chunk: Chunk = bytes[index..][0..32].*;
+
+        if (@reduce(.Max, chunk) & 0x80 != 0) break;
+    }
+
+    return std.unicode.utf8ValidateSlice(bytes[index..]);
+}
+
+pub fn isUtf8Boundary(bytes: []const u8, index: usize) bool {
+    return index == 0 or index == bytes.len or (index < bytes.len and (bytes[index] & 0xC0) != 0x80);
+}
+
 pub fn equal(left: []const u8, right: []const u8) bool {
     if (left.len != right.len) return false;
     if (left.ptr == right.ptr) return true;

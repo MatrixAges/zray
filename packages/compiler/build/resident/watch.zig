@@ -1,94 +1,125 @@
 const std = @import("std");
 const protocol = @import("compiler").resident_protocol;
-const Resident = @import("state.zig");
 const Self = @This();
-const active = std.math.maxInt(u64);
-const stopping = active - 1;
+const active_timeout = 2 * protocol.settings.idle_nanoseconds;
 
 io: std.Io,
 path: []const u8,
-resident: *Resident,
+socket_inode: std.Io.File.INode,
+wake: std.Io.File,
+mutex: std.Io.Mutex = .init,
+phase: enum { idle, active, stopping } = .active,
+last: u64 = 0,
+stream: ?std.Io.net.Stream = null,
+pub fn begin(self: *Self, stream: std.Io.net.Stream) bool {
+    self.mutex.lockUncancelable(self.io);
+    defer self.mutex.unlock(self.io);
 
-socket_inode: ?std.Io.File.INode = null,
-state: std.atomic.Value(u64) = .init(active),
-/// Only the serving thread enters or finishes a request. The watcher may claim an unchanged idle state.
-pub fn begin(self: *Self) bool {
-    const last = self.state.load(.acquire);
+    if (self.phase == .stopping) return false;
 
-    return last != stopping and self.state.cmpxchgStrong(last, active, .acq_rel, .acquire) == null;
+    self.phase = .active;
+    self.last = self.now();
+    self.stream = stream;
+
+    return true;
 }
 
 pub fn finish(self: *Self) void {
-    self.state.store(self.now(), .release);
+    self.mutex.lockUncancelable(self.io);
+
+    defer self.mutex.unlock(self.io);
+
+    self.stream = null;
+
+    if (self.phase == .stopping) return;
+
+    self.phase = .idle;
+    self.last = self.now();
 }
 
-pub fn startParentWatch(self: *Self) void {
+pub fn start(self: *Self, group: *std.Io.Group) !void {
+    self.last = self.now();
+
+    try group.concurrent(self.io, run, .{self});
+
     const stat = std.Io.File.stdin().stat(self.io) catch return;
 
-    if (stat.kind != .named_pipe and stat.kind != .unix_domain_socket) return;
-
-    const thread = std.Thread.spawn(.{}, watchStdin, .{self}) catch return;
-
-    thread.detach();
-}
-
-pub fn run(self: *Self) void {
-    while (true) {
-        self.io.sleep(.fromSeconds(@intCast(protocol.settings.check_interval_seconds)), .awake) catch {};
-
-        const last = self.state.load(.acquire);
-
-        if (last == active) continue;
-
-        const owned = self.ownsSocket();
-
-        if (owned and !protocol.expired(last, self.now())) continue;
-        if (self.state.cmpxchgStrong(last, stopping, .acq_rel, .acquire) != null) continue;
-
-        self.shutdown(owned);
+    if (stat.kind == .named_pipe or stat.kind == .unix_domain_socket) {
+        try group.concurrent(self.io, watchStdin, .{self});
     }
 }
 
-fn watchStdin(self: *Self) void {
+pub fn accept(self: *const Self, server: *std.Io.net.Server, wake: std.Io.File.Handle) !?std.Io.net.Stream {
+    var fds = [_]std.posix.pollfd{
+        .{ .fd = server.socket.handle, .events = std.posix.POLL.IN, .revents = 0 },
+        .{ .fd = wake, .events = std.posix.POLL.IN, .revents = 0 },
+    };
+
+    while (true) {
+        _ = try std.posix.poll(&fds, -1);
+
+        if (fds[1].revents != 0) return null;
+
+        return server.accept(self.io) catch |err| switch (err) {
+            error.ConnectionAborted => continue,
+            else => return err,
+        };
+    }
+}
+
+fn run(self: *Self) std.Io.Cancelable!void {
+    while (true) {
+        try self.io.sleep(.fromSeconds(@intCast(protocol.settings.check_interval_seconds)), .awake);
+
+        const owned = self.ownsSocket();
+
+        self.mutex.lockUncancelable(self.io);
+        defer self.mutex.unlock(self.io);
+
+        const now_ns = self.now();
+
+        const expired = switch (self.phase) {
+            .idle => protocol.expired(self.last, now_ns),
+            .active => now_ns -| self.last >= active_timeout,
+            .stopping => return,
+        };
+
+        if (!owned or expired) return self.stop();
+    }
+}
+
+fn watchStdin(self: *Self) std.Io.Cancelable!void {
     var buffer: [64]u8 = undefined;
 
     while (true) {
-        const count = std.Io.File.stdin().readStreaming(self.io, &.{&buffer}) catch break;
+        const count = std.Io.File.stdin().readStreaming(self.io, &.{&buffer}) catch |err| switch (err) {
+            error.Canceled => return error.Canceled,
+            else => break,
+        };
 
         if (count == 0) break;
     }
 
-    var attempts: usize = 0;
-
-    while (attempts < 20) : (attempts += 1) {
-        const last = self.state.load(.acquire);
-
-        if (last == stopping) return;
-
-        if (last != active) {
-            if (self.state.cmpxchgStrong(last, stopping, .acq_rel, .acquire) == null) break;
-
-            continue;
-        }
-
-        self.io.sleep(.fromMilliseconds(50), .awake) catch {};
-    } else if (self.state.swap(stopping, .acq_rel) == stopping) return;
-
-    self.shutdown(true);
+    self.mutex.lockUncancelable(self.io);
+    defer self.mutex.unlock(self.io);
+    self.stop();
 }
 
-fn ownsSocket(self: *const Self) bool {
-    const expected = self.socket_inode orelse return true;
-    const stat = std.Io.Dir.cwd().statFile(self.io, self.path, .{}) catch return false;
+pub fn ownsSocket(self: *const Self) bool {
+    const stat = std.Io.Dir.cwd().statFile(self.io, self.path, .{ .follow_symlinks = false }) catch return false;
 
-    return stat.inode == expected;
+    return stat.kind == .unix_domain_socket and stat.inode == self.socket_inode;
 }
 
-fn shutdown(self: *Self, unlink_own: bool) noreturn {
-    if (unlink_own and self.ownsSocket()) std.Io.Dir.cwd().deleteFile(self.io, self.path) catch {};
+/// Called with the mutex held so the serving thread cannot close a stream while it is interrupted.
+fn stop(self: *Self) void {
+    if (self.phase == .stopping) return;
 
-    self.resident.persist();
-    std.process.exit(0);
+    self.phase = .stopping;
+
+    self.wake.writeStreamingAll(self.io, "x") catch {};
+
+    if (self.stream) |stream| stream.shutdown(self.io, .both) catch {};
 }
 
 fn now(self: *const Self) u64 {

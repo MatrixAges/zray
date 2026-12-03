@@ -59,7 +59,7 @@ pub fn generate(io: std.Io, allocator: std.mem.Allocator, resident: *Resident, r
     const Input = std.meta.Child(@FieldType(StepInput, "input"));
     const columns = @import("zx").memory.borrowReadFields(.{ .specifiers = "specifier", .entries = "entry" }, project.packages);
     const packages = columns.bind(std.meta.Child(@FieldType(Input, "packages")));
-    var arena = std.heap.ArenaAllocator.init(std.heap.page_allocator);
+    var arena = std.heap.ArenaAllocator.init(if (@import("builtin").single_threaded) std.heap.page_allocator else std.heap.smp_allocator);
 
     defer arena.deinit();
 

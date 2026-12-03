@@ -1,5 +1,6 @@
 const std = @import("std");
 const api = @import("zxc_abi").native.@"std:fs";
+const fast = @import("bytes_backend");
 const path = @import("path.zig");
 const Allocator = std.mem.Allocator;
 
@@ -33,7 +34,7 @@ pub fn realpath(allocator: Allocator, io: std.Io, input: []const u8) ![]const u8
     var buffer: [std.fs.max_path_bytes]u8 = undefined;
     const length = try std.Io.Dir.cwd().realPathFile(io, input, &buffer);
 
-    if (!std.unicode.utf8ValidateSlice(buffer[0..length])) return error.InvalidUtf8;
+    if (!fast.isValidUtf8(buffer[0..length])) return error.InvalidUtf8;
 
     return allocator.dupe(u8, buffer[0..length]);
 }
@@ -44,7 +45,7 @@ pub fn readlink(allocator: Allocator, io: std.Io, input: []const u8) ![]const u8
     var buffer: [std.fs.max_path_bytes]u8 = undefined;
     const length = try std.Io.Dir.cwd().readLink(io, input, &buffer);
 
-    if (!std.unicode.utf8ValidateSlice(buffer[0..length])) return error.InvalidUtf8;
+    if (!fast.isValidUtf8(buffer[0..length])) return error.InvalidUtf8;
 
     return allocator.dupe(u8, buffer[0..length]);
 }

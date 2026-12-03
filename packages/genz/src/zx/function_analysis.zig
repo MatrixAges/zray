@@ -16,12 +16,11 @@ pub const Entry = struct {
         process: []const bool,
         tasks: []const bool,
     };
-    pub fn analyze(workspace: std.mem.Allocator, program: ir.Program, functions: Functions) std.mem.Allocator.Error!Flags {
-        _ = workspace;
 
+    pub fn analyze(workspace: std.mem.Allocator, program: ir.Program, functions: Functions) std.mem.Allocator.Error!Flags {
         const generated = zx.facade.Operation(@import("generated_execution_genz_facade"), "AnalysisReentry", "analysis_reentry");
         const Input = std.meta.Child(generated.Input);
-        var scratch = std.heap.ArenaAllocator.init(std.heap.page_allocator);
+        var scratch = std.heap.ArenaAllocator.init(workspace);
 
         defer scratch.deinit();
 
@@ -139,7 +138,7 @@ pub fn createRememberedConcurrent(backing: std.mem.Allocator, program: ir.Progra
 }
 
 fn createWithConcurrency(backing: std.mem.Allocator, program: ir.Program, exported: []const ir.FunctionId, memo: ?*Uniqueness.Memo, comptime concurrent: bool) std.mem.Allocator.Error!Owned {
-    var arena = std.heap.ArenaAllocator.init(std.heap.page_allocator);
+    var arena = std.heap.ArenaAllocator.init(backing);
 
     errdefer arena.deinit();
 

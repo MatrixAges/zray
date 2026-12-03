@@ -14,7 +14,13 @@ pub fn read(comptime T: type, comptime shape: anytype, allocator: std.mem.Alloca
             break :result result;
         },
         .int, .float => value_api.number(T, env, value),
-        .@"enum" => std.meta.stringToEnum(T, try value_api.string(allocator, env, value)) orelse error.InvalidEnumMember,
+        .@"enum" => {
+            const name = try value_api.string(allocator, env, value);
+
+            defer allocator.free(name);
+
+            return std.meta.stringToEnum(T, name) orelse error.InvalidEnumMember;
+        },
         .error_set => |info| result: {
             const name = try value_api.string(allocator, env, value);
 

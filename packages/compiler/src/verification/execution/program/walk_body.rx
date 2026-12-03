@@ -155,16 +155,31 @@
             />
         </If>
 
+        <Call
+            module="../block/violation"
+            in={{
+                path: $ctx.walk.path.path,
+                safe: "false",
+                violations: $ctx.walk.path.violations,
+                file: $in.entry.file,
+                table: $ctx.walk.table
+            }}
+        />
+
         <Return
             value={{
                 phase: Program.Phase.Done,
-                flow: $ctx.walk.path,
+                flow: {
+                    path: $ctx.walk.path.path,
+                    violations: $ctx.violation.violations
+                },
                 precondition: $in.precondition,
                 precondition_count: $in.precondition_count,
                 unsupported: false,
                 bindings: $ctx.walk.bindings,
                 returns: $ctx.walk.returns,
-                table: $ctx.walk.table
+                table: $ctx.violation.table,
+                failure: $ctx.violation.failure
             }}
         />
     </If>

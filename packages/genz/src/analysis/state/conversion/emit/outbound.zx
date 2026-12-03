@@ -20,41 +20,22 @@ export default function (in: Input): Output {
     const unboxed = in.source
         .unboxed[integers.widen(in.source.plan.types[in.node])]
 
-    if (unboxed) {
-        if (mode == Mode.Pointer) {
-            const allocated = allocate(in)
-
-            return {
-                ...allocated,
-                body: {
-                    tags: outer.tags.concat(allocated.body.tags)[0],
-                    offsets: outer.offsets.concat(allocated.body.offsets)[0]
-                }
-            }
-        }
-
-        return {
-            ...in.state,
-            body: {
-                tags: outer.tags.concat(in.state.body.tags)[0],
-                offsets: outer.offsets.concat(in.state.body.offsets)[0]
-            }
-        }
-    }
-
-    if (mode == Mode.RowLayout) {
-        return {
-            ...in.state,
-            body: {
-                tags: outer.tags.concat(in.state.body.tags)[0],
-                offsets: outer.offsets.concat(in.state.body.offsets)[0]
-            }
-        }
-    }
-
     const state = match mode {
         Mode.Pointer => allocate(in),
         _ => in.state
+    }
+
+    const fallback_only = unboxed || mode == Mode.RowLayout ||
+        state.nodes[in.node].absent_origin
+
+    if (fallback_only) {
+        return {
+            ...state,
+            body: {
+                tags: outer.tags.concat(state.body.tags)[0],
+                offsets: outer.offsets.concat(state.body.offsets)[0]
+            }
+        }
     }
 
     const origin = field({

@@ -6,14 +6,14 @@ const builtin = @import("builtin");
 /// (error values are numbered per unit).
 export fn zxc_host_main(minimal: *const std.process.Init.Minimal) callconv(.c) u8 {
     const checked = builtin.mode == .debug or builtin.mode == .safe;
-    var safe_allocator: std.heap.SafeAllocator = .init(std.heap.page_allocator, .{});
+    var safe_allocator: std.heap.SafeAllocator = .init(std.heap.smp_allocator, .{});
 
     defer if (checked) {
         _ = safe_allocator.deinit();
     };
 
     const gpa = if (checked) safe_allocator.allocator() else std.heap.c_allocator;
-    var arena = std.heap.ArenaAllocator.init(std.heap.page_allocator);
+    var arena = std.heap.ArenaAllocator.init(std.heap.smp_allocator);
 
     defer arena.deinit();
 

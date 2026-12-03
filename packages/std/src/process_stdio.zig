@@ -1,4 +1,5 @@
 const std = @import("std");
+const fast = @import("bytes_backend");
 
 pub fn readStdin(allocator: std.mem.Allocator, io: std.Io, max_bytes: u64) ![]const u8 {
     var buffer: [4096]u8 = undefined;
@@ -12,7 +13,7 @@ pub fn readStdinText(allocator: std.mem.Allocator, io: std.Io, max_bytes: u64) !
 
     errdefer allocator.free(bytes);
 
-    if (!std.unicode.utf8ValidateSlice(bytes)) return error.InvalidUtf8;
+    if (!fast.isValidUtf8(bytes)) return error.InvalidUtf8;
 
     return bytes;
 }
@@ -22,7 +23,7 @@ pub fn writeStdout(io: std.Io, data: []const u8) !void {
 }
 
 pub fn writeStdoutText(io: std.Io, text: []const u8) !void {
-    if (!std.unicode.utf8ValidateSlice(text)) return error.InvalidUtf8;
+    if (!fast.isValidUtf8(text)) return error.InvalidUtf8;
 
     try writeStdout(io, text);
 }
@@ -32,7 +33,7 @@ pub fn writeStderr(io: std.Io, data: []const u8) !void {
 }
 
 pub fn writeStderrText(io: std.Io, text: []const u8) !void {
-    if (!std.unicode.utf8ValidateSlice(text)) return error.InvalidUtf8;
+    if (!fast.isValidUtf8(text)) return error.InvalidUtf8;
 
     try writeStderr(io, text);
 }

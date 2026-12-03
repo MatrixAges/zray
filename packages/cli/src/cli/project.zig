@@ -82,7 +82,7 @@ pub fn loadWithInputs(io: std.Io, allocator: std.mem.Allocator, entry: []const u
         if (artifact) |*library| library.deinit();
 
         artifact = null;
-        artifact = try @import("library/inputs.zig").openArtifact(std.heap.page_allocator, .{ .io = io, .path = request.path.?, .scopes = packages.scopes, .inputs = inputs });
+        artifact = try @import("library/inputs.zig").openArtifact(std.heap.smp_allocator, .{ .io = io, .path = request.path.?, .scopes = packages.scopes, .inputs = inputs });
         modules = zx.columns.columns(@TypeOf(modules), artifact.?.program.native_modules);
         compiled = .{ .modules = &modules, .instance = request.window.?.scope.owner };
         request.library = &compiled;

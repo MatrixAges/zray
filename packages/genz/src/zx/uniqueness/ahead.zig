@@ -8,6 +8,7 @@ const compute = @import("program/visits.zig").Analysis;
 const BodyRows = @import("memo.zig").BodyRows;
 const Error = std.mem.Allocator.Error;
 const Self = @This();
+const default_backing = if (@import("builtin").single_threaded) std.heap.page_allocator else std.heap.smp_allocator;
 
 /// Body analyses run ahead of the worklist on background threads. The worklist visits one body at a time, and a visit
 /// may weaken what later visits read, so background threads analyze the next bodies of the queue against the summaries
@@ -21,6 +22,7 @@ summaries: *Summaries,
 bodies: *const Bodies,
 /// Where each body's analysis ahead stands; a background thread owns the body while it runs.
 states: []u32,
+in_ring: []std.atomic.Value(bool),
 recursive: []const bool,
 /// Bodies whose summaries changed since their analysis ahead was requested, so that it is likely stale.
 dirty: []bool,
@@ -39,8 +41,11 @@ pub fn init(allocator: std.mem.Allocator, pool: *Pool, slots: Slots, summaries: 
     const count = bodies.units.len;
     const states = try allocator.alloc(u32, count);
     const dirty = try allocator.alloc(bool, count);
+    const in_ring = try allocator.alloc(std.atomic.Value(bool), if (pool.count() == 0) 0 else count);
 
     Schedule.reset(states, dirty);
+
+    @memset(in_ring, .init(false));
 
     return .{
         .pool = pool,
@@ -48,6 +53,7 @@ pub fn init(allocator: std.mem.Allocator, pool: *Pool, slots: Slots, summaries: 
         .summaries = summaries,
         .bodies = bodies,
         .states = states,
+        .in_ring = in_ring,
         .recursive = recursive,
         .dirty = dirty,
         .results = try allocator.alloc(Result, if (pool.count() == 0) 0 else count),
@@ -65,6 +71,7 @@ pub fn finish(self: *Self) void {
     self.pool.drain();
     self.pool.forget();
     Schedule.reset(self.states, self.dirty);
+    @memset(self.in_ring, .init(false));
 }
 
 /// Where the calling thread builds the passes over a body it analyzes itself.
@@ -88,7 +95,11 @@ fn Task(comptime kind: Memo.Kind) type {
             };
         }
         fn execute(self: *Self, worker: *Pool.Worker, index: usize) Error!void {
-            if (!Schedule.transition(self.states, index, .Claim)) return;
+            const claimed = Schedule.transition(self.states, index, .Claim);
+
+            self.in_ring[index].store(false, .release);
+
+            if (!claimed) return;
 
             var growth: Growth.Rows = undefined;
 
@@ -207,7 +218,7 @@ pub const Pool = struct {
         const workers = try allocator.alloc(Worker, cores);
         const ring = try Ring.init(allocator);
 
-        for (workers) |*worker| worker.* = .{ .lasting = .init(std.heap.page_allocator), .scratch = .init(std.heap.page_allocator), .kept = .init(std.heap.page_allocator) };
+        for (workers) |*worker| worker.* = .{ .lasting = .init(default_backing), .scratch = .init(default_backing), .kept = .init(default_backing) };
 
         return .{ .workers = workers, .threads = try allocator.alloc(std.Thread, cores - 1), .ring = ring };
     }
@@ -261,7 +272,7 @@ pub const Pool = struct {
             _ = worker.kept.reset(.free_all);
             _ = worker.scratch.reset(.free_all);
 
-            worker.kept_bytes.store(0, .monotonic);
+            worker.kept_bytes.store(0, .release);
         }
     }
 

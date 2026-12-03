@@ -165,7 +165,7 @@ pub const FileVersions = struct {
         };
 
         var buffer: [4096]u8 = undefined;
-        var arena = std.heap.ArenaAllocator.init(std.heap.page_allocator);
+        var arena = std.heap.ArenaAllocator.init(if (@import("builtin").single_threaded) std.heap.page_allocator else std.heap.smp_allocator);
 
         defer arena.deinit();
 

@@ -1,4 +1,5 @@
 const std = @import("std");
+const default_backing = if (@import("builtin").single_threaded) std.heap.page_allocator else std.heap.smp_allocator;
 const zx = @import("zx");
 
 pub const tree = struct {
@@ -6,7 +7,7 @@ pub const tree = struct {
     const facade = @import("generated_execution_compiler_facade");
 
     pub fn write(io: std.Io, allocator: std.mem.Allocator, output: []const u8, bundle: Bundle, partitions: u32) !void {
-        var tree_scratch = std.heap.ArenaAllocator.init(std.heap.page_allocator);
+        var tree_scratch = std.heap.ArenaAllocator.init(default_backing);
 
         defer tree_scratch.deinit();
 
@@ -61,7 +62,7 @@ pub const tree = struct {
         const prepare = zx.facade.OperationWith(facade, "TypeShardsPrepare", "type_shards_prepare", .{ .wrap_out = true });
         const batch = zx.facade.OperationWith(facade, "TypeShardsBatch", "type_shards_batch", .{ .wrap_out = true });
         const finish = zx.facade.OperationWith(facade, "TypeShardsFinish", "type_shards_finish", .{ .wrap_out = true });
-        var prep_arena = std.heap.ArenaAllocator.init(std.heap.page_allocator);
+        var prep_arena = std.heap.ArenaAllocator.init(default_backing);
 
         defer prep_arena.deinit();
 
@@ -70,7 +71,7 @@ pub const tree = struct {
         const Row = std.meta.Child(std.meta.Elem(Mirror.FileRows));
         const shard_files = try scratch.alloc(Row, count);
         const shard_paths = try scratch.alloc([]const u8, count);
-        var batch_arena = std.heap.ArenaAllocator.init(std.heap.page_allocator);
+        var batch_arena = std.heap.ArenaAllocator.init(default_backing);
 
         defer batch_arena.deinit();
 
@@ -98,7 +99,7 @@ pub const tree = struct {
 
         _ = batch_arena.reset(.free_all);
 
-        var finish_arena = std.heap.ArenaAllocator.init(std.heap.page_allocator);
+        var finish_arena = std.heap.ArenaAllocator.init(default_backing);
 
         defer finish_arena.deinit();
 
@@ -157,7 +158,7 @@ const Mirror = struct {
         files: Sections,
         initially_empty: bool,
         fn publish(self: *const Frame, previous: ?[]const u8) !void {
-            var scratch = std.heap.ArenaAllocator.init(std.heap.page_allocator);
+            var scratch = std.heap.ArenaAllocator.init(default_backing);
 
             defer scratch.deinit();
 
@@ -270,7 +271,7 @@ pub const Workers = struct {
         pub fn init(io: std.Io, allocator: std.mem.Allocator, jobs: usize) std.mem.Allocator.Error!Arenas {
             const items = try allocator.alloc(std.heap.ArenaAllocator, @max(@min(std.Thread.getCpuCount() catch 1, jobs), 1));
 
-            for (items) |*arena| arena.* = .init(std.heap.page_allocator);
+            for (items) |*arena| arena.* = .init(default_backing);
 
             return .{ .io = io, .items = items };
         }

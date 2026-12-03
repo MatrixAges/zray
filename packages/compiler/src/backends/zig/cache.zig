@@ -583,23 +583,16 @@ const Storage = struct {
             break :generated zx.columns.view(Frame, encoded);
         };
 
-        const directory = std.Io.Dir.cwd();
+        var file = try std.Io.Dir.cwd().createFileAtomic(self.io, frame.path, .{ .make_path = true, .replace = true });
 
-        const file = directory.createFile(self.io, frame.path, .{}) catch |err| switch (err) {
-            error.FileNotFound => created: {
-                try directory.createDirPath(self.io, self.directory);
+        defer file.deinit(self.io);
 
-                break :created try directory.createFile(self.io, frame.path, .{});
-            },
-            else => return err,
-        };
-
-        defer file.close(self.io);
-
-        var writer = file.writerStreaming(self.io, &.{});
+        var writer = file.file.writerStreaming(self.io, &.{});
         var parts = frame.chunks[0..2].*;
 
         writer.interface.writeVecAll(&parts) catch return writer.err.?;
+
+        try file.replace(self.io);
 
         return true;
     }
@@ -645,7 +638,7 @@ pub const Fingerprint = struct {
             return result;
         }
         fn identify(allocator: std.mem.Allocator, scratch_backing: ?std.mem.Allocator, program: *const ir.Program, names: Names, unit: Unit, facts: *const Facts, public_members: []const @import("genz").zx.modules.PublicMember) std.mem.Allocator.Error!Identity {
-            var arena = if (scratch_backing == null) std.heap.ArenaAllocator.init(std.heap.page_allocator) else undefined;
+            var arena = if (scratch_backing == null) std.heap.ArenaAllocator.init(if (@import("builtin").single_threaded) std.heap.page_allocator else std.heap.smp_allocator) else undefined;
 
             defer if (scratch_backing == null) arena.deinit();
 

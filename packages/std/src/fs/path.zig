@@ -1,8 +1,9 @@
 const std = @import("std");
+const fast = @import("bytes_backend");
 
 pub fn validate(path: []const u8) !void {
     try validateBytes(path);
-    if (!std.unicode.utf8ValidateSlice(path)) return error.InvalidUtf8;
+    if (!fast.isValidUtf8(path)) return error.InvalidUtf8;
 }
 
 pub fn validateBytes(path: []const u8) error{InvalidPath}!void {

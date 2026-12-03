@@ -1,0 +1,86 @@
+import integers from "std:integer"
+
+import {
+    ExpressionsBuiltinName,
+    ExpressionsKind
+} from "../../../../printer/model/expressions"
+import rows from "./operand_rows"
+
+import type { AstProjectionRows } from "ast_rows"
+import type { Step } from "./model"
+
+export type Input = {
+    step: Step,
+    value: u32
+}
+
+export type Shape = {
+    kind: ExpressionsKind,
+    items: u32[],
+    names: u8[][],
+    members: u32[],
+    start: u64,
+    end: u64
+}
+
+export type Output = Shape?
+
+export default function describe(in: Input): Output {
+    const { source, state } = in.step
+
+    const base = state.context.source.expression_base
+    const local = in.value >= base
+
+    const table: AstProjectionRows? = match {
+        local => rows(state),
+        _ => source.operands
+    }
+
+    if (table == null) {
+        return null
+    }
+
+    const row = integers.widen(local ? in.value - base : in.value)
+    const kind = table.tags[row]
+    const offset = integers.widen(table.offsets[row])
+
+    if (kind == ExpressionsKind.Builtin) {
+        if (table.builtin_name[offset] == ExpressionsBuiltinName.As) {
+            const value = table.builtin_arguments[offset][1]
+
+            return describe({
+                step: in.step,
+                value
+            })
+        }
+    }
+
+    const items: u32[] = match kind {
+        ExpressionsKind.Tuple => table.tuple[offset],
+        _ => []
+    }
+
+    if (kind == ExpressionsKind.Object) {
+        const first = table.object_fields_start[offset]
+        const start = integers.widen(local ? first - source.field_base : first)
+        const end = start + integers.widen(table.object_fields_len[offset])
+
+        return {
+            kind,
+            items,
+            names: table.member_names,
+            members: table.member_values,
+            start,
+            end
+        }
+    }
+
+    return {
+        kind,
+        items,
+        names: [],
+        members: [],
+        start: 0,
+        end: 0
+    }
+}

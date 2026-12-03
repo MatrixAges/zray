@@ -201,7 +201,7 @@ pub fn Binding(comptime Target: type, comptime View: type, comptime layout: Layo
                     length.* = descriptor.sourceLength();
                 }
 
-                count.* = if (group.len == 0) 0 else group.*[0].storage.items.len;
+                count.* = if (group.len == 0) 0 else group.*[0].length.*;
                 first = end;
             }
 
@@ -236,10 +236,10 @@ fn rollbackGroups(allocator: std.mem.Allocator, groups: transfer.Groups, initial
     for (groups, initial) |group, count| {
         if (group.len == 0) continue;
 
-        const added = group[0].storage.items.len - count;
+        const added = group[0].length.* - count;
 
         if (added == 0) continue;
-        for (group) |column| column.storage.items.len = count;
+        for (group) |column| column.length.* = count;
 
         transfer.discard(allocator, group, added);
     }

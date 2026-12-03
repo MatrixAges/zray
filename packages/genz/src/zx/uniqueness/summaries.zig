@@ -27,9 +27,8 @@ pub const Updates = struct {
     pub fn commit(inputs: [][]Level, outputs: [][]Level, updates: anytype) void {
         for (updates) |update| {
             const target = if (update.output) outputs else inputs;
-            const byte: *u8 = @ptrCast(&target[update.row][update.slot]);
 
-            @atomicStore(u8, byte, update.value, .monotonic);
+            target[update.row][update.slot].store(@bitCast(update.value));
         }
     }
 };
@@ -131,10 +130,11 @@ pub const Storage = struct {
 /// What is known about one list slot of a value: a `headered` buffer came from a growth allocation and carries the
 /// header an append consults to extend it in place at its frontier; a `unique` buffer is mutable and no other live
 /// value sees it, so its elements may be written in place.
-pub const Level = packed struct(u3) {
+pub const Level = packed struct(u8) {
     headered: bool,
     unique: bool,
     deferred: bool = false,
+    padding: u5 = 0,
     pub const none: Level = .{ .headered = false, .unique = false };
     pub const all: Level = .{ .headered = true, .unique = true };
     pub const fresh: Level = .{ .headered = false, .unique = true };
@@ -164,6 +164,6 @@ pub const Level = packed struct(u3) {
     }
 
     pub fn store(value: *Level, next: Level) void {
-        @atomicStore(u8, @as(*u8, @ptrCast(value)), @as(u3, @bitCast(next)), .monotonic);
+        @atomicStore(u8, @as(*u8, @ptrCast(value)), @bitCast(next), .release);
     }
 };

@@ -1,8 +1,9 @@
 const std = @import("std");
 const api = @import("zxc_abi").native.@"std:http";
+const fast = @import("bytes_backend");
 
 pub fn validate(input: api.Options) !std.Uri {
-    if (!std.unicode.utf8ValidateSlice(input.url)) return error.InvalidUtf8;
+    if (!fast.isValidUtf8(input.url)) return error.InvalidUtf8;
 
     for (input.url) |byte| if (byte <= 0x20 or byte == 0x7f) return error.InvalidUrl;
     if (input.max_header_bytes == 0 or input.max_header_bytes > 16 * 1024 * 1024) return error.InvalidHeaderLimit;

@@ -368,7 +368,7 @@ const LibraryProof = struct {
 
         self.reply = .{ .work = null, .accepted = !work.executable or try compiler.verification.check(
             context.io,
-            std.heap.page_allocator,
+            std.heap.smp_allocator,
             try self.library.module(index),
             self.sources,
             self.library.exports[index].path,

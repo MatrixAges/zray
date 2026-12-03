@@ -10,6 +10,7 @@ const generator = @import("../generate_parser.zig");
 const protocol = @import("compiler").resident_protocol;
 const settings = protocol.settings;
 const Watch = @import("watch.zig");
+const SocketIo = @import("socket_io.zig");
 const Request = generator.Request;
 const Identity = protocol.Identity;
 const Status = protocol.Status;
@@ -38,23 +39,52 @@ pub fn run(init: std.process.Init, request: Request) !void {
 /// analyzing `warm`. Requests arriving meanwhile wait on the socket.
 pub fn serve(init: std.process.Init, cache: []const u8, warm: ?Request) !void {
     const io = init.io;
-    const path = try socketPath(init.arena.allocator(), cache);
+    const allocator = init.arena.allocator();
+    const path = try socketPath(allocator, cache);
     const address = std.Io.net.UnixAddress.init(path) catch return;
+    const dir = std.Io.Dir.cwd();
+    const lock_path = try std.mem.concat(allocator, u8, &.{ path, ".lock" });
+    const lock_file = try dir.createFile(io, lock_path, .{ .truncate = false });
 
-    std.Io.Dir.cwd().deleteFile(io, path) catch {};
+    // Keep the lock inode in place so competing opens always lock the same file.
+    defer lock_file.close(io);
+
+    if (!try lock_file.tryLock(io, .exclusive)) return;
+
+    if (dir.statFile(io, path, .{ .follow_symlinks = false })) |stat| {
+        if (stat.kind != .unix_domain_socket) return error.PathAlreadyExists;
+
+        try dir.deleteFile(io, path);
+    } else |err| if (err != error.FileNotFound) return err;
+
+    const wake = try std.Io.Threaded.pipe2(.{ .CLOEXEC = true });
+    const wake_read: std.Io.File = .{ .handle = wake[0], .flags = .{ .nonblocking = false } };
+    const wake_write: std.Io.File = .{ .handle = wake[1], .flags = .{ .nonblocking = false } };
+
+    defer wake_read.close(io);
+    defer wake_write.close(io);
 
     var server = address.listen(io, .{}) catch return;
 
     defer server.deinit(io);
 
-    const socket_inode = if (std.Io.Dir.cwd().statFile(io, path, .{})) |stat| stat.inode else |_| null;
-    var resident = try Resident.init(io, init.gpa);
-    resident.profile_memory = if (init.environ_map.get(settings.memory_name)) |value| std.mem.eql(u8, value, settings.memory_value) else false;
-    const identity = try ownIdentity(io, init.arena.allocator());
-    var watch = Watch{ .io = io, .path = path, .resident = &resident, .socket_inode = socket_inode };
-    const thread = try std.Thread.spawn(.{}, Watch.run, .{&watch});
+    const socket_inode = (try dir.statFile(io, path, .{ .follow_symlinks = false })).inode;
+    var watch: Watch = .{ .io = io, .path = path, .socket_inode = socket_inode, .wake = wake_write };
 
-    watch.startParentWatch();
+    defer if (watch.ownsSocket()) dir.deleteFile(io, path) catch {};
+
+    var resident = try Resident.init(io, init.gpa);
+
+    defer resident.deinit();
+    defer resident.persist();
+
+    resident.profile_memory = if (init.environ_map.get(settings.memory_name)) |value| std.mem.eql(u8, value, settings.memory_value) else false;
+    const identity = try ownIdentity(io, allocator);
+    var watchers: std.Io.Group = .init;
+
+    defer watchers.cancel(io);
+
+    try watch.start(&watchers);
 
     if (warm) |request| {
         _ = generator.generate(io, resident.requestAllocator(), &resident, request) catch {};
@@ -64,27 +94,19 @@ pub fn serve(init: std.process.Init, cache: []const u8, warm: ?Request) !void {
 
     watch.finish();
 
-    while (true) {
-        const stream = server.accept(io) catch continue;
-
-        if (!watch.begin()) {
-            stream.close(io);
-            thread.join();
-            unreachable;
-        }
-
+    while (try watch.accept(&server, wake_read.handle)) |stream| {
         defer stream.close(io);
+
+        if (!watch.begin(stream)) break;
+
+        defer watch.finish();
+        setTimeouts(stream) catch continue;
 
         const status = answer(io, &resident, &identity, stream) catch .Failed;
 
         resident.logMemory();
 
-        if (status == .Stale) {
-            std.Io.Dir.cwd().deleteFile(io, path) catch {};
-            std.process.exit(0);
-        }
-
-        watch.finish();
+        if (status == .Stale) break;
     }
 }
 
@@ -96,9 +118,8 @@ fn answer(io: std.Io, resident: *Resident, identity: *const Identity, stream: st
 
     var input_buffer: [4096]u8 = undefined;
     var output_buffer: [4096]u8 = undefined;
-    var reader = stream.reader(io, &input_buffer);
-    var writer = stream.writer(io, &output_buffer);
-    const message = try protocol.receive(allocator, &reader.interface);
+    var socket = SocketIo.init(stream, &input_buffer, &output_buffer);
+    const message = try protocol.receive(allocator, &socket.reader);
     const here = try std.process.currentPathAlloc(io, allocator);
     var status = protocol.admit(identity, &message, here);
     var summary: []const u8 = "";
@@ -109,8 +130,8 @@ fn answer(io: std.Io, resident: *Resident, identity: *const Identity, stream: st
         } else |_| status = .Failed;
     }
 
-    try protocol.reply(allocator, &writer.interface, status, summary);
-    try writer.interface.flush();
+    try protocol.reply(allocator, &socket.writer, status, summary);
+    try socket.writer.flush();
 
     return status;
 }
@@ -124,23 +145,26 @@ fn forward(io: std.Io, allocator: std.mem.Allocator, request: Request) !?[]const
     defer stream.close(io);
 
     // A resident generator that stops answering must not hold up the build: past the limit the request runs here.
-    for ([_]u32{ std.c.SO.RCVTIMEO, std.c.SO.SNDTIMEO }) |option| {
-        const limit = std.c.timeval{ .sec = @intCast(settings.reply_timeout_seconds), .usec = 0 };
-
-        std.posix.setsockopt(stream.socket.handle, std.c.SOL.SOCKET, option, std.mem.asBytes(&limit)) catch return null;
-    }
+    setTimeouts(stream) catch return null;
 
     const identity = try ownIdentity(io, allocator);
     var input_buffer: [4096]u8 = undefined;
     var output_buffer: [4096]u8 = undefined;
-    var writer = stream.writer(io, &output_buffer);
-    var reader = stream.reader(io, &input_buffer);
+    var socket = SocketIo.init(stream, &input_buffer, &output_buffer);
     const cwd = try std.process.currentPathAlloc(io, allocator);
 
-    protocol.send(allocator, &writer.interface, identity, cwd, request) catch return null;
-    writer.interface.flush() catch return null;
+    protocol.send(allocator, &socket.writer, identity, cwd, request) catch return null;
+    socket.writer.flush() catch return null;
 
-    return protocol.readSummary(allocator, &reader.interface) catch null;
+    return protocol.readSummary(allocator, &socket.reader) catch null;
+}
+
+fn setTimeouts(stream: std.Io.net.Stream) !void {
+    const limit = std.c.timeval{ .sec = @intCast(settings.reply_timeout_seconds), .usec = 0 };
+
+    for ([_]u32{ std.c.SO.RCVTIMEO, std.c.SO.SNDTIMEO }) |option| {
+        try std.posix.setsockopt(stream.socket.handle, std.c.SOL.SOCKET, option, std.mem.asBytes(&limit));
+    }
 }
 
 /// Starts a resident copy of this executable for later builds, detached from the build that ran `request`.

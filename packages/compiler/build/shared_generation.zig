@@ -1,4 +1,5 @@
 const std = @import("std");
+const default_backing = if (@import("builtin").single_threaded) std.heap.page_allocator else std.heap.smp_allocator;
 const compiler = @import("compiler");
 const analysis = @import("rx_analysis");
 const Entry = @import("entries.zig").Entry;
@@ -92,7 +93,7 @@ pub fn run(target: Target, owned: std.mem.Allocator, entries: []const Entry, inp
     const selected = if (history.bodies_only) history.previous.?.modules else modules: {
         var reachable: []const ModuleSource = undefined;
 
-        var graph = try analysis.project.source_graph.build(std.heap.page_allocator, .{
+        var graph = try analysis.project.source_graph.build(default_backing, .{
             .entry = roots[0],
             .additional_roots = roots[1..],
             .modules = partitioned.modules,
@@ -117,7 +118,7 @@ pub fn run(target: Target, owned: std.mem.Allocator, entries: []const Entry, inp
     };
 
     // Retired analysis epochs and temporary analysis/graph arenas release pages immediately back to the OS.
-    const analysis_allocator = std.heap.page_allocator;
+    const analysis_allocator = default_backing;
 
     var analyzed = try analysis.project.infer(analysis_allocator, .{
         .entry = roots[0],
@@ -126,7 +127,7 @@ pub fn run(target: Target, owned: std.mem.Allocator, entries: []const Entry, inp
         .stores = partitioned.stores,
         .sources = inputs.sources,
         .project = project,
-        .scratch_allocator = std.heap.page_allocator,
+        .scratch_allocator = default_backing,
         .parse_cache = parse_cache,
         .history = history,
     });

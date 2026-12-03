@@ -365,30 +365,85 @@ fn compatible(comptime Target: type, comptime Source: type) void {
     }
 }
 
-/// Copies every column of a borrowed table into the allocator, including the bytes of text columns.
+/// Copies borrowed columns and their nested slices into the allocator. Replacements are used as supplied.
 pub fn own(allocator: std.mem.Allocator, source: anytype, replacements: anytype) std.mem.Allocator.Error!@TypeOf(source) {
     @setEvalBranchQuota(100_000);
 
     const Table = @TypeOf(source);
+    const fields = @typeInfo(Table).@"struct".field_names;
     var result: Table = undefined;
+    var completed: usize = 0;
 
-    inline for (@typeInfo(Table).@"struct".field_names) |name| {
+    errdefer inline for (0..fields.len) |offset| {
+        const index = fields.len - 1 - offset;
+        const name = fields[index];
+
+        if (comptime !@hasField(@TypeOf(replacements), name)) {
+            if (index < completed) releaseSlices(allocator, @field(result, name));
+        }
+    };
+
+    inline for (fields, 0..) |name, index| {
         if (comptime @hasField(@TypeOf(replacements), name)) {
             @field(result, name) = @field(replacements, name);
         } else {
-            const values = @field(source, name);
-            const Child = @typeInfo(@TypeOf(values)).pointer.child;
-            const owned = try allocator.dupe(Child, values);
-
-            if (comptime Child == []const u8) {
-                for (owned) |*text| text.* = try allocator.dupe(u8, text.*);
-            }
-
-            @field(result, name) = owned;
+            @field(result, name) = try cloneSlices(allocator, @field(source, name));
         }
+
+        completed = index + 1;
     }
 
     return result;
+}
+
+fn cloneSlices(allocator: std.mem.Allocator, value: anytype) std.mem.Allocator.Error!@TypeOf(value) {
+    const info = @typeInfo(@TypeOf(value));
+
+    if (info == .optional) return if (value) |item| try cloneSlices(allocator, item) else null;
+    if (info != .pointer or info.pointer.size != .slice) return value;
+
+    const pointer_info = info.pointer;
+    const sentinel: ?*const pointer_info.child = @ptrCast(@alignCast(pointer_info.sentinel_ptr));
+    const alignment = if (pointer_info.attrs.@"align") |a| std.mem.Alignment.fromByteUnits(a) else null;
+    const output = try allocator.allocWithOptions(pointer_info.child, value.len, alignment, if (sentinel) |ptr| ptr.* else null);
+    const child = @typeInfo(pointer_info.child);
+
+    if (child != .pointer and child != .optional) {
+        @memcpy(output, value);
+
+        return output;
+    }
+
+    var initialized: usize = 0;
+
+    errdefer {
+        var items = std.mem.reverseIterator(output[0..initialized]);
+
+        while (items.next()) |item| releaseSlices(allocator, item);
+
+        allocator.free(output);
+    }
+
+    for (value, output) |item, *slot| {
+        slot.* = try cloneSlices(allocator, item);
+        initialized += 1;
+    }
+
+    return output;
+}
+
+fn releaseSlices(allocator: std.mem.Allocator, value: anytype) void {
+    const info = @typeInfo(@TypeOf(value));
+
+    if (info == .optional) {
+        if (value) |item| releaseSlices(allocator, item);
+    } else if (info == .pointer and info.pointer.size == .slice) {
+        var items = std.mem.reverseIterator(value);
+
+        while (items.next()) |item| releaseSlices(allocator, item);
+
+        allocator.free(value);
+    }
 }
 
 /// Bridges structurally matching values across distinct generated ABI nominal types.

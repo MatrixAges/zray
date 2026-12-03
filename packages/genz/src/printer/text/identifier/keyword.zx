@@ -1,3 +1,4 @@
+import bytes from "std:bytes"
 import {
     ascii_lower_b,
     ascii_lower_c,
@@ -22,11 +23,27 @@ import {
     token_and,
     token_else,
     token_export,
+    token_false,
+    token_null,
     token_or,
     token_orelse,
     token_return,
+    token_true,
+    token_undefined
 } from "../token/const"
-import { token_anytype, token_unreachable } from "../token/names/const"
+import {
+    token_anyerror,
+    token_anyopaque,
+    token_anytype,
+    token_bool,
+    token_c_int,
+    token_f32,
+    token_f64,
+    token_type,
+    token_unreachable,
+    token_usize,
+    token_void
+} from "../token/names/const"
 import {
     keyword_addrspace,
     keyword_align,
@@ -65,8 +82,25 @@ import {
     keyword_union,
     keyword_var,
     keyword_volatile,
-    keyword_while
+    keyword_while,
+    primitive_c_char,
+    primitive_c_long,
+    primitive_c_longdouble,
+    primitive_c_longlong,
+    primitive_c_short,
+    primitive_c_uint,
+    primitive_c_ulong,
+    primitive_c_ulonglong,
+    primitive_c_ushort,
+    primitive_comptime_float,
+    primitive_comptime_int,
+    primitive_f16,
+    primitive_f80,
+    primitive_f128,
+    primitive_isize,
+    primitive_noreturn
 } from "./const"
+import isIntegerPrimitive from "./integer"
 
 export type Input = u8[]
 
@@ -80,17 +114,35 @@ export default function (in: Input): Output {
                 keyword_align,
                 keyword_allowzero,
                 token_and,
+                token_anyerror,
                 keyword_anyframe,
+                token_anyopaque,
+                token_anytype,
                 keyword_asm
             ],
-        ascii_lower_b => [keyword_break],
+        ascii_lower_b => [
+            token_bool,
+            keyword_break
+        ],
         ascii_lower_c =>
             [
                 keyword_callconv,
                 keyword_catch,
                 keyword_comptime,
+                primitive_comptime_float,
+                primitive_comptime_int,
                 keyword_const,
-                keyword_continue
+                keyword_continue,
+                primitive_c_char,
+                token_c_int,
+                primitive_c_long,
+                primitive_c_longdouble,
+                primitive_c_longlong,
+                primitive_c_short,
+                primitive_c_uint,
+                primitive_c_ulong,
+                primitive_c_ulonglong,
+                primitive_c_ushort
             ],
         ascii_lower_d => [keyword_defer],
         ascii_lower_e =>
@@ -103,18 +155,27 @@ export default function (in: Input): Output {
                 keyword_extern
             ],
         ascii_lower_f => [
+            token_false,
+            primitive_f16,
+            token_f32,
+            token_f64,
+            primitive_f80,
+            primitive_f128,
             keyword_fn,
             keyword_for
         ],
         ascii_lower_i => [
             keyword_if,
-            keyword_inline
+            keyword_inline,
+            primitive_isize
         ],
         ascii_lower_l => [keyword_linksection],
         ascii_lower_n => [
             keyword_noalias,
             keyword_noinline,
-            keyword_nosuspend
+            primitive_noreturn,
+            keyword_nosuspend,
+            token_null
         ],
         ascii_lower_o => [
             keyword_opaque,
@@ -137,54 +198,25 @@ export default function (in: Input): Output {
         ascii_lower_t => [
             keyword_test,
             keyword_threadlocal,
-            keyword_try
+            token_true,
+            keyword_try,
+            token_type
         ],
         ascii_lower_u => [
+            token_undefined,
             keyword_union,
+            token_unreachable,
+            token_usize
         ],
         ascii_lower_v => [
             keyword_var,
+            token_void,
             keyword_volatile
         ],
         ascii_lower_w => [keyword_while],
-        _ => [],
+        _ => []
     }
 
-    const found = loop({
-        bytes: in,
-        candidates,
-        index: 0,
-        keyword: false
-    }, {
-        while: current =>
-            current.index < current.candidates.length && !current.keyword,
-        next: current => {
-            const word = current.candidates[current.index]
-
-            if (word.length == current.bytes.length) {
-                const compared = loop({
-                    bytes: current.bytes,
-                    word,
-                    index: 0,
-                    equal: true
-                }, {
-                    while: comparison =>
-                        comparison.index < comparison.bytes.length &&
-                        comparison.equal,
-                    next: comparison => {
-                        comparison.equal =
-                            comparison.bytes[comparison.index] ==
-                            comparison.word[comparison.index]
-                        comparison.index += 1
-                    }
-                })
-
-                current.keyword = compared.equal
-            }
-
-            current.index += 1
-        }
-    })
-
-    return found.keyword
+    return candidates.some(word => bytes.equals(in, bytes.fromText(word))) ||
+        isIntegerPrimitive(in)
 }

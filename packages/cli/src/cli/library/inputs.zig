@@ -5,7 +5,7 @@ const Inputs = @import("watch_inputs").Inputs;
 const Self = @This();
 const codec = compiler.library.codec;
 const constants = @import("cli_source").compiled_artifact_constants.@"zx.constants";
-const raw = std.heap.page_allocator;
+const raw = std.heap.smp_allocator;
 
 allocator: std.mem.Allocator,
 libraries: std.ArrayList(compiler.project.compiled.Library) = .empty,

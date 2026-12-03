@@ -1,4 +1,5 @@
 const std = @import("std");
+const fast = @import("bytes_backend");
 const Allocator = std.mem.Allocator;
 
 pub fn encodeBase64(allocator: Allocator, bytes: []const u8) Allocator.Error![]const u8 {
@@ -42,19 +43,20 @@ pub fn decodeHex(allocator: Allocator, text: []const u8) ![]const u8 {
 }
 
 pub fn encodeUtf8(text: []const u8) ![]const u8 {
-    if (!std.unicode.utf8ValidateSlice(text)) return error.InvalidUtf8;
+    if (!fast.isValidUtf8(text)) return error.InvalidUtf8;
 
     return text;
 }
 
 pub fn decodeUtf8(bytes: []const u8) ![]const u8 {
-    if (!std.unicode.utf8ValidateSlice(bytes)) return error.InvalidUtf8;
+    if (!fast.isValidUtf8(bytes)) return error.InvalidUtf8;
 
     return bytes;
 }
 
 pub fn sliceBytes(text: []const u8, start: u64, end: u64) error{InvalidRange}![]const u8 {
     if (start > end or end > text.len) return error.InvalidRange;
+    if (!fast.isUtf8Boundary(text, @intCast(start)) or !fast.isUtf8Boundary(text, @intCast(end))) return error.InvalidRange;
 
     return text[@intCast(start)..@intCast(end)];
 }

@@ -14,7 +14,7 @@ pub const InitializerRegistry = struct {
     pub const Error = std.mem.Allocator.Error || error{ InvalidModule, ConflictingInitializer };
 
     rows: std.ArrayList(StoreInitializer) = .empty,
-    allocator: std.mem.Allocator = std.heap.page_allocator,
+    allocator: std.mem.Allocator = if (@import("builtin").single_threaded) std.heap.page_allocator else std.heap.smp_allocator,
     buckets: []u32 = &.{},
     pub fn deinit(self: *Self) void {
         self.allocator.free(self.buckets);

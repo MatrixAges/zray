@@ -69,41 +69,8 @@ export default function (in: Input): Output {
     const unboxed = in.source
         .unboxed[integers.widen(in.source.plan.types[in.node])]
 
-    if (unboxed) {
-        const pointer = address({
-            state: assigned.context,
-            value: slot.id
-        })
-
-        const fallback = finish({
-            state: pointer.state,
-            body: assigned.body,
-            value: pointer.id
-        })
-
-        return {
-            ...in.state,
-            context: fallback.state,
-            body: frame.outer,
-            borrow_storage: declared.statements.pick([
-                "tags",
-                "offsets"
-            ]),
-            nodes: in.state.nodes.with(in.node, {
-                ...frame,
-                result: fallback.id
-            })
-        }
-    }
-
-    const origin = field({
-        state: assigned.context,
-        target: frame.input,
-        name: in.source.origins[in.node]
-    })
-
     const pointer = address({
-        state: origin.state,
+        state: assigned.context,
         value: slot.id
     })
 
@@ -113,12 +80,26 @@ export default function (in: Input): Output {
         value: pointer.id
     })
 
-    const result = binary({
-        state: fallback.state,
-        operator: ExpressionsBinaryOperator.Coalesce,
-        left: origin.id,
-        right: fallback.id
-    })
+    const reuse_origin = !unboxed && !frame.absent_origin
+
+    const origin = match {
+        reuse_origin => field({
+            state: fallback.state,
+            target: frame.input,
+            name: in.source.origins[in.node]
+        }),
+        _ => fallback
+    }
+
+    const result = match {
+        reuse_origin => binary({
+            state: origin.state,
+            operator: ExpressionsBinaryOperator.Coalesce,
+            left: origin.id,
+            right: fallback.id
+        }),
+        _ => fallback
+    }
 
     return {
         ...in.state,

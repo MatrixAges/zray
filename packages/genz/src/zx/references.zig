@@ -20,13 +20,11 @@ pub fn discover(allocator: std.mem.Allocator, workspace: std.mem.Allocator, func
 pub const Reachability = struct { needed: []const bool, count: usize };
 
 pub fn plan(allocator: std.mem.Allocator, workspace: std.mem.Allocator, functions: ir.FunctionTable, roots: []const *const ir.Program, members: []const ir.FunctionId) std.mem.Allocator.Error!Reachability {
-    _ = workspace;
-
     const generated = zx.facade.Operation(@import("generated_genz_analysis_facade"), "ReferenceGraph", "reference_graph");
     const Input = std.meta.Child(generated.Input);
     const Functions = std.meta.Child(@FieldType(Input, "functions"));
     const Roots = std.meta.Child(@FieldType(Input, "roots"));
-    var scratch = std.heap.ArenaAllocator.init(std.heap.page_allocator);
+    var scratch = std.heap.ArenaAllocator.init(workspace);
 
     defer scratch.deinit();
 
@@ -60,11 +58,9 @@ pub fn plan(allocator: std.mem.Allocator, workspace: std.mem.Allocator, function
 }
 
 pub fn imports(allocator: std.mem.Allocator, workspace: std.mem.Allocator, expressions: ir.ExpressionTable, contracts: ir.ContractTable, names: []const []const u8, members: []const ir.FunctionId) std.mem.Allocator.Error![]const []const u8 {
-    _ = workspace;
-
     const generated = zx.facade.Operation(@import("generated_genz_analysis_facade"), "ReferenceImports", "reference_imports");
     const Input = std.meta.Child(generated.Input);
-    var scratch = std.heap.ArenaAllocator.init(std.heap.page_allocator);
+    var scratch = std.heap.ArenaAllocator.init(workspace);
 
     defer scratch.deinit();
 

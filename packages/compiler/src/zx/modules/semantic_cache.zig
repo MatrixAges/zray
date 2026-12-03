@@ -117,7 +117,7 @@ pub fn prefetch(header: anytype, path: []const u8, project: *const Options, call
 
     if (total == 0) return;
 
-    var scratch = std.heap.ArenaAllocator.init(std.heap.page_allocator);
+    var scratch = std.heap.ArenaAllocator.init(if (@import("builtin").single_threaded) std.heap.page_allocator else std.heap.smp_allocator);
 
     defer scratch.deinit();
 

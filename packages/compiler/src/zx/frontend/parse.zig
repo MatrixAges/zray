@@ -395,7 +395,7 @@ pub const Retention = struct {
     }
 
     /// Scratch backing for generated parser runs. Releasing the arena returns its memory to the heap.
-    pub const scratch_backing = std.heap.page_allocator;
+    pub const scratch_backing = if (@import("builtin").single_threaded) std.heap.page_allocator else std.heap.smp_allocator;
 
     fn retentionError(err: anyerror) std.mem.Allocator.Error {
         return switch (err) {

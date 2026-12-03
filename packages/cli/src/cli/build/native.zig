@@ -162,10 +162,13 @@ pub fn run(context: *const Compile.Context, bundle: *const compiler.zig.ModuleBu
             .RenderBindings => {
                 const signature = bundle.signature.?;
 
-                invocation.declaration = try @import("napi_declarations").render(scratch, signature.types, signature.input, signature.output);
+                invocation.declaration = @import("napi_declarations").render(scratch, signature.types, signature.input, signature.output) catch |err|
+                    return reportNodeRenderFailure(context, err);
             },
             .RenderResources => {
-                node_sources = try renderNodeSources(scratch, bundle.signature.?, step.stateful.?);
+                node_sources = renderNodeSources(scratch, bundle.signature.?, step.stateful.?) catch |err|
+                    return reportNodeRenderFailure(context, err);
+
                 invocation.node_sources = &node_sources;
             },
             .RenderWorkspace => {
@@ -292,6 +295,13 @@ fn reportTranslationFailure(io: std.Io, diagnostic: DiagnosticParts) !void {
 
     try backend.report(diagnostic, &stderr.interface);
     try stderr.interface.flush();
+}
+
+fn reportNodeRenderFailure(context: *const Compile.Context, err: error{ OutOfMemory, UnsupportedNodeType }) !Compile.Status {
+    if (err != error.UnsupportedNodeType) return err;
+    try context.stderr.print("{s}: {t}: Node.js bindings do not support a type in the application input or output\n", .{ context.options.input, err });
+
+    return .failed;
 }
 
 fn json(allocator: std.mem.Allocator, value: anytype) ![]const u8 {

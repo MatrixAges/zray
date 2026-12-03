@@ -1,23 +1,65 @@
 import unwrap from "../../../../ast/context/optional_unwrap"
-import { Operation } from "../model"
+import isInput from "../is_input"
+import isView from "../is_view"
+import { Mode, Operation } from "../model"
+import absentOrigin from "./absent_origin"
+import bind from "./bind_operand"
+import operandOriginal from "./operand_original"
 import project from "./project"
 
 import type { Step as Input, State as Output } from "./model"
 
 export default function (in: Input): Output {
-    const value = project(in)
+    const projected = project(in)
     const category = in.source.plan.kinds[in.node]
+    const aggregate = category == Operation.Object || category == Operation.Tuple
+    const mode = in.source.plan.modes[in.node]
+
+    const step = {
+        ...in,
+        state: {
+            ...in.state,
+            context: projected.state
+        }
+    }
+
+    const outbound = !isInput(mode) && !isView(mode)
+    const tracks_origin = outbound && (aggregate || category == Operation.Optional)
+
+    const original: u32? = match {
+        tracks_origin => operandOriginal({
+            step,
+            value: projected.id
+        }),
+        _ => null
+    }
+
+    const checks_origin = aggregate && outbound && mode != Mode.RowLayout
+
+    const absent_origin = checks_origin && absentOrigin({
+        step,
+        original
+    })
+
+    const { value, body } = bind({
+        step,
+        value: projected,
+        absent_origin
+    })
 
     const frame = {
         ...in.state.nodes[in.node],
         input: value.id,
+        original,
+        absent_origin,
         result: value.id,
-        outer: in.state.body
+        outer: body
     }
 
     const state = {
         ...in.state,
         context: value.state,
+        body,
         nodes: in.state.nodes.with(in.node, frame)
     }
 
@@ -40,8 +82,6 @@ export default function (in: Input): Output {
             }
         }
     }
-
-    const aggregate = category == Operation.Object || category == Operation.Tuple
 
     return {
         ...state,

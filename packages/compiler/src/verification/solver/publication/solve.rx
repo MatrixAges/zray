@@ -4,27 +4,20 @@
 
     <Args in={Publication.Input} out={Publication.Output} />
 
-    <If on={$in.query != null && $in.evidence != null}>
-        <Call
-            fn="evidence/write"
-            in={{
-                ...$in.evidence,
-                bindings: $in.query.inputs
-            }}
-        />
-
+    <If on={$in.query != null}>
         <Call
             fn="prepare"
             in={{
                 ...$in.pick([
                     "output",
-                    "solver"
+                    "solver",
+                    "evidence"
                 ]),
                 ...$in.query.pick([
                     "feasibility",
                     "correctness"
                 ]),
-                evidence: $ctx.write
+                bindings: $in.query.inputs
             }}
         />
 

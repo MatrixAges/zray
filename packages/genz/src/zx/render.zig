@@ -17,14 +17,12 @@ pub fn prepare(allocator: std.mem.Allocator, program: zx.ir.Program) std.mem.All
 
 /// Unchanged columns borrow the input program. Replacements belong to the output allocator.
 pub fn prepareWithWorkspace(allocator: std.mem.Allocator, workspace: std.mem.Allocator, program: zx.ir.Program) std.mem.Allocator.Error!zx.ir.Program {
-    _ = workspace;
-
     const ir = zx.ir;
     const plan = zx.facade.Operation(@import("generated_genz_analysis_facade"), "InlinePrepare", "inline_prepare");
     const publish = zx.facade.Operation(@import("generated_genz_analysis_facade"), "InlinePublish", "inline_publish");
     const BatchOutput = std.meta.Child(publish.Output);
     const Rebuilt = std.meta.Elem(@FieldType(BatchOutput, "functions"));
-    var plan_scratch = zx.Arena.init(std.heap.page_allocator);
+    var plan_scratch = zx.Arena.init(workspace);
 
     defer plan_scratch.deinit();
 
@@ -33,7 +31,7 @@ pub fn prepareWithWorkspace(allocator: std.mem.Allocator, workspace: std.mem.All
     const failure = @import("construction/publication.zig").failure;
     const planned = plan.executeIn(plan_scratch.allocator(), &.{ .program = &source, .plan = null, .window = null }) catch |err| return failure(err);
     const inline_plan = planned.plan orelse return program;
-    var unit_scratch = zx.Arena.init(std.heap.page_allocator);
+    var unit_scratch = zx.Arena.init(workspace);
 
     defer unit_scratch.deinit();
 

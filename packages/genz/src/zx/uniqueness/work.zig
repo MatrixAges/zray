@@ -36,11 +36,14 @@ pub const Dispatch = struct {
 
         const prefetch = chosen.prefetch orelse return;
         const pool = ahead.pool;
+
+        if (pool.count() == 0) return;
+
         const body_rows = if (prefetch.probe) ahead.memo_rows.view(RowsType) else undefined;
         const summary = if (prefetch.probe) BodyRows.summaries(SummariesType, ahead.summaries) else undefined;
         const table_probe = if (prefetch.probe) @field(memo, @tagName(kind)).probe(TableType) else undefined;
         var probe_buf: [16384]u8 = undefined;
-        var probe_arena = std.heap.ArenaAllocator.init(std.heap.page_allocator);
+        var probe_arena = std.heap.ArenaAllocator.init(memo.arena.child_allocator);
 
         defer probe_arena.deinit();
 
@@ -48,7 +51,10 @@ pub const Dispatch = struct {
 
         for (prefetch.bodies) |body| {
             const index: usize = @intCast(body);
+            const in_ring = &ahead.in_ring[index];
 
+            // A foreground visit can withdraw the request before the worker takes its slot.
+            if (in_ring.load(.acquire)) continue;
             if (!Schedule.canOffer(ahead.states, ahead.dirty, index)) continue;
 
             if (prefetch.probe) {
@@ -76,10 +82,14 @@ pub const Dispatch = struct {
                 }
             }
 
+            in_ring.store(true, .release);
+
             _ = Schedule.transition(ahead.states, index, .Queue);
 
             if (!pool.submit(@intCast(index))) {
                 _ = Schedule.transition(ahead.states, index, .Withdraw);
+
+                in_ring.store(false, .release);
 
                 return;
             }

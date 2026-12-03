@@ -18,7 +18,7 @@ pub fn requiresProof(program: *const zx.ir.Program, skip: bool, force: bool) boo
         .functions = zx.columns.slice(@FieldType(Input, "functions"), program.functions.contracts),
     };
 
-    var scratch = zx.Arena.init(std.heap.page_allocator);
+    var scratch = zx.Arena.init(if (@import("builtin").single_threaded) std.heap.page_allocator else std.heap.smp_allocator);
 
     defer scratch.deinit();
 
@@ -86,7 +86,7 @@ pub fn check(io: std.Io, backing_allocator: std.mem.Allocator, program: zx.ir.Pr
         .output = options.output,
         .solver = options.solver,
         .query = if (generated.value == .query) zx.columns.pointer(@typeInfo(@FieldType(Request, "query")).optional.child, @as(*const Conditions.Query, &generated.value.query)) else null,
-        .evidence = if (generated.value == .query) &try encodeEvidence(Evidence, allocator, sources, entry, &program) else null,
+        .evidence = if (generated.value == .query and options.output != null) &try encodeEvidence(Evidence, allocator, sources, entry, &program) else null,
     };
 
     const report = try proof.executeIn(allocator, &input, io);
@@ -359,12 +359,9 @@ pub const ContractExecution = struct {
 
         return conditions.reporter.fail(.unsupported, .{ .start = 0, .end = 0 }, "verification does not yet model this statement");
     }
+
     fn runBlock(comptime rule: type, conditions: *Conditions, frame: ?*Frame, bindings: ?*Bindings, input: std.meta.Child(rule.Input)) zx.Error!(if (rule == walk) ?Path else rule.Output) {
         var request = input;
-        var value_buf: EvalValue = undefined;
-        var clause_buf: ClauseReply = undefined;
-        var child_buf: ChildReply = undefined;
-        var reply_buf: BlockReply = undefined;
 
         while (true) {
             const outcome = rule.executeIn(conditions.allocator, &request) catch |err| return failure(err);
@@ -379,21 +376,23 @@ pub const ContractExecution = struct {
                 return conditions.reporter.fail(.unsupported, .{ .start = 0, .end = 0 }, message);
             }
 
+            const reply = try conditions.allocator.create(BlockReply);
+
             if (outcome.evaluate) |eval_req| {
                 const evaluator = &frame.?.evaluator;
 
                 evaluator.environment = zx.columns.slice(terms.Environment, eval_req.environment);
 
                 const value = try evaluator.evaluate(@fromBackingInt(eval_req.row));
-
-                value_buf = value.descriptor(EvalValue);
-                reply_buf = .{ .value = &value_buf, .clause = null, .child = null };
+                const eval_value = try conditions.allocator.create(EvalValue);
+                eval_value.* = value.descriptor(EvalValue);
+                reply.* = .{ .value = eval_value, .clause = null, .child = null };
             } else if (outcome.clause) |clause_req| {
                 const clause = conditions.program.contracts.at(clause_req.row);
                 const evaluated = try conditions.evaluateContract(clause, zx.columns.slice(terms.Environment, clause_req.environment));
-
-                clause_buf = .{ .safe = evaluated.safe, .term = evaluated.value.scalar.? };
-                reply_buf = .{ .value = null, .clause = &clause_buf, .child = null };
+                const clause_reply = try conditions.allocator.create(ClauseReply);
+                clause_reply.* = .{ .safe = evaluated.safe, .term = evaluated.value.scalar.? };
+                reply.* = .{ .value = null, .clause = clause_reply, .child = null };
             } else if (outcome.child) |child_req| {
                 var child_bindings = outcome.bindings;
 
@@ -402,8 +401,9 @@ pub const ContractExecution = struct {
                     .violations = child_req.violations,
                 });
 
-                child_buf = .{ .path = continued.path, .violations = continued.violations, .bindings = child_bindings };
-                reply_buf = .{ .value = null, .clause = null, .child = &child_buf };
+                const child_reply = try conditions.allocator.create(ChildReply);
+                child_reply.* = .{ .path = continued.path, .violations = continued.violations, .bindings = child_bindings };
+                reply.* = .{ .value = null, .clause = null, .child = child_reply };
             } else {
                 return if (comptime rule == walk) (if (outcome.path) |flow| flow.* else null) else outcome;
             }
@@ -412,7 +412,7 @@ pub const ContractExecution = struct {
             request.returns = conditions.returns;
             request.bindings = outcome.bindings;
             request.state = outcome.state;
-            request.reply = &reply_buf;
+            request.reply = reply;
         }
     }
 
@@ -485,8 +485,6 @@ pub const Expression = struct {
             .reply = null,
         };
 
-        var reply_buf: ReplyValue = undefined;
-
         while (true) {
             const outcome = rule.executeIn(evaluator.allocator, &input) catch |err| return ContractExecution.failure(err);
 
@@ -502,30 +500,32 @@ pub const Expression = struct {
 
             if (outcome.value) |value| return Evaluation.fromView(value);
 
+            const reply = try evaluator.allocator.create(ReplyValue);
+
             if (outcome.evaluate) |row| {
                 const value = try evaluator.evaluate(@fromBackingInt(row));
 
-                reply_buf = value.descriptor(ReplyValue);
+                reply.* = value.descriptor(ReplyValue);
             } else if (outcome.execute_call) |call_req| {
                 const value = try executeCallee(evaluator, call_req.target, Evaluation.fromView(call_req.argument).value);
 
-                reply_buf = value.descriptor(ReplyValue);
+                reply.* = value.descriptor(ReplyValue);
             } else if (outcome.merged) |merged| {
                 const selected = try evaluator.graph.materialize(merged, span);
-                reply_buf = selected.descriptor(ReplyValue);
+                reply.* = selected.descriptor(ReplyValue);
             } else if (outcome.materialize) |mat| {
                 const fields = try evaluator.allocator.alloc(Value, mat.fields.len);
 
                 for (mat.fields) |field| fields[field.index] = Value.borrow(field.text, field.fields);
 
-                reply_buf = (Evaluation{ .value = .{ .fields = fields }, .safe = mat.safe }).descriptor(ReplyValue);
+                reply.* = (Evaluation{ .value = .{ .fields = fields }, .safe = mat.safe }).descriptor(ReplyValue);
             } else unreachable;
 
             input.memo = evaluator.memo;
             input.calls = evaluator.graph.calls;
             input.definitions = evaluator.graph.definitions;
             input.state = outcome.state;
-            input.reply = &reply_buf;
+            input.reply = reply;
         }
     }
     pub const Value = struct {

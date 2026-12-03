@@ -2,15 +2,18 @@ const std = @import("std");
 const ir = @import("zx").ir;
 
 pub fn render(allocator: std.mem.Allocator, types: ir.TypeTable, input: ir.TypeId, output: ir.TypeId) (std.mem.Allocator.Error || error{UnsupportedNodeType})![]u8 {
-    if (try ir.containsNativeReference(allocator, types, input) or try ir.containsNativeReference(allocator, types, output)) return error.UnsupportedNodeType;
+    const seen = try allocator.alloc(bool, types.count());
+
+    defer allocator.free(seen);
+    @memset(seen, false);
+    mark(types, input, seen);
+    mark(types, output, seen);
+
+    if (hasUnsupportedType(types, seen)) return error.UnsupportedNodeType;
 
     var text: std.Io.Writer.Allocating = .init(allocator);
 
     errdefer text.deinit();
-
-    const seen = try allocator.alloc(bool, types.count());
-
-    defer allocator.free(seen);
     write(&text.writer, types, input, output, seen) catch return error.OutOfMemory;
 
     return text.toOwnedSlice();
@@ -41,6 +44,19 @@ fn write(writer: *std.Io.Writer, types: ir.TypeTable, input: ir.TypeId, output: 
     try writer.writeAll(if (types.at(@backingInt(input)) == .scalar and types.at(@backingInt(input)).scalar == .void) "export function executeAsync(): Promise<Output>;\n" else "export function executeAsync(input: Input): Promise<Output>;\n");
 }
 
+fn hasUnsupportedType(types: ir.TypeTable, seen: []const bool) bool {
+    for (seen, 0..) |reachable, index| {
+        if (!reachable) continue;
+
+        switch (types.at(index)) {
+            .task, .native_reference, .tagged_union => return true,
+            else => {},
+        }
+    }
+
+    return false;
+}
+
 fn mark(types: ir.TypeTable, id: ir.TypeId, seen: []bool) void {
     const index = @backingInt(id);
 
@@ -52,6 +68,7 @@ fn mark(types: ir.TypeTable, id: ir.TypeId, seen: []bool) void {
         .optional, .list => |child| mark(types, child, seen),
         .tuple => |children| for (0..children.len) |position| mark(types, children.at(position), seen),
         .object => |fields| for (0..fields.len) |position| mark(types, fields.at(position).type_id, seen),
+        .tagged_union => |tagged| for (0..tagged.variants.len) |position| mark(types, tagged.variants.at(position).type_id, seen),
         else => {},
     }
 }

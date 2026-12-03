@@ -1,4 +1,5 @@
 const std = @import("std");
+const default_backing = if (@import("builtin").single_threaded) std.heap.page_allocator else std.heap.smp_allocator;
 const zx = @import("zx");
 const parser = @import("../frontend/parse.zig");
 const retention = @import("cache_retention.zig");
@@ -252,7 +253,7 @@ fn prefetchInto(self: *Self, requests: Registered, output: []*const Entry) std.m
     defer self.allocator.free(staging);
     defer for (staging) |*arena| arena.deinit();
     @memset(results, null);
-    @memset(staging, .init(std.heap.page_allocator));
+    @memset(staging, .init(default_backing));
 
     var work: ParseWork = .{
         .cache = self,
@@ -281,14 +282,14 @@ const ParseWork = struct {
     failed: std.atomic.Value(bool) = .init(false),
     const rule = zx.facade.Operation(@import("generated_execution_frontend_facade"), "ParseCacheWorker", "parse_cache_worker");
     fn run(work: *ParseWork, participant: usize) void {
-        var scratch = zx.Arena.init(std.heap.page_allocator);
+        var scratch = zx.Arena.init(default_backing);
 
         defer scratch.deinit();
 
         const staged = work.staging[participant].allocator();
         const width = @min(max_parse_batch, @max(1, work.results.len / work.staging.len));
         var batch_view: BatchView = undefined;
-        var batch_arena = std.heap.ArenaAllocator.init(std.heap.page_allocator);
+        var batch_arena = std.heap.ArenaAllocator.init(default_backing);
 
         batch_view.bind(work);
         defer batch_arena.deinit();

@@ -1,0 +1,104 @@
+import integers from "std:integer"
+
+import binding from "../../../../ast/body/binding"
+import address from "../../../../ast/context/address"
+import { operand_prefix } from "../../../../ast/context/const"
+import dereference from "../../../../ast/context/dereference"
+import identifier from "../../../../ast/context/identifier"
+import fresh from "../../../../ast/fresh"
+import { ExpressionsKind } from "../../../../printer/model/expressions"
+import { Mode, Operation } from "../model"
+
+import type { Body } from "../../../../ast/body/model"
+import type { Node } from "../../../../ast/context/model"
+import type { Step } from "./model"
+
+export type Input = {
+    step: Step,
+    value: Node,
+    absent_origin: bool
+}
+
+export type Output = {
+    value: Node,
+    body: Body
+}
+
+export default function (in: Input): Output {
+    const { source, state, node } = in.step
+    const { value } = in
+
+    const body = state.body
+    const category = source.plan.kinds[node]
+    const mode = source.plan.modes[node]
+
+    const aggregate = category == Operation.Object || category == Operation.Tuple
+    const omits_source = in.absent_origin && source.plan.count[node] == 0
+    const needs_operand = aggregate || category == Operation.Optional
+
+    if (!needs_operand || omits_source) {
+        return {
+            value,
+            body
+        }
+    }
+
+    const base = state.context.source.expression_base
+
+    const kind = match {
+        value.id >= base =>
+            value.state.expressions.tags[integers.widen(value.id - base)],
+        source.operands != null => source.operands.tags[integers.widen(value.id)],
+        _ => ExpressionsKind.UndefinedValue
+    }
+
+    if (kind == ExpressionsKind.Identifier) {
+        return {
+            value,
+            body
+        }
+    }
+
+    const by_address = mode == Mode.ValueLayout
+
+    const operand = match {
+        by_address => address({
+            state: value.state,
+            value: value.id
+        }),
+        _ => value
+    }
+
+    const name = fresh({
+        serial: operand.state.serial,
+        prefix: operand_prefix
+    })
+
+    const bound = binding({
+        state: {
+            context: {
+                ...operand.state,
+                serial: name.serial
+            },
+            body
+        },
+        name: name.name,
+        value: operand.id
+    })
+
+    const local = identifier({
+        state: bound.context,
+        name: name.name
+    })
+
+    return {
+        value: match {
+            by_address => dereference({
+                state: local.state,
+                value: local.id
+            }),
+            _ => local
+        },
+        body: bound.body
+    }
+}

@@ -4,7 +4,7 @@
 pub fn load(in: *const anyopaque, row: u64, index: u64) error{IndexOutOfBounds}!u8 {
     const target = try cell(in, row, index);
 
-    return @atomicLoad(u8, target, .monotonic);
+    return @atomicLoad(u8, target, .acquire);
 }
 
 fn cell(in: *const anyopaque, row: u64, index: u64) error{IndexOutOfBounds}!*u8 {

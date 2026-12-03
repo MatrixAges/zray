@@ -213,7 +213,7 @@ pub const GraphView = struct {
     }
 
     pub fn validate(module: ir.Module) bool {
-        var scratch: std.heap.ArenaAllocator = .init(std.heap.page_allocator);
+        var scratch: std.heap.ArenaAllocator = .init(if (@import("builtin").single_threaded) std.heap.page_allocator else std.heap.smp_allocator);
 
         defer scratch.deinit();
 

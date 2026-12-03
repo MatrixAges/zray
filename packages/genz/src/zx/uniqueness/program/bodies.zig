@@ -73,7 +73,7 @@ pub const Prepared = struct {
 
     pub fn build(owner: std.mem.Allocator, body: View, slots: Slots, summaries: *const Summaries) std.mem.Allocator.Error!*const Facts {
         var buf: [8192]u8 = undefined;
-        var arena = std.heap.ArenaAllocator.init(std.heap.page_allocator);
+        var arena = std.heap.ArenaAllocator.init(if (@import("builtin").single_threaded) std.heap.page_allocator else std.heap.smp_allocator);
 
         defer arena.deinit();
 

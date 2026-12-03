@@ -1,8 +1,9 @@
 const std = @import("std");
+const fast = @import("bytes_backend");
 const Allocator = std.mem.Allocator;
 
 pub fn encode(allocator: Allocator, input: []const u8) ![]const u8 {
-    if (!std.unicode.utf8ValidateSlice(input)) return error.InvalidUtf8;
+    if (!fast.isValidUtf8(input)) return error.InvalidUtf8;
 
     var output: std.ArrayList(u8) = .empty;
 
@@ -45,7 +46,7 @@ pub fn decode(allocator: Allocator, input: []const u8, plus_space: bool) ![]cons
         try bytes.append(allocator, if (plus_space and byte == '+') ' ' else byte);
     }
 
-    if (std.unicode.utf8ValidateSlice(bytes.items)) return bytes.toOwnedSlice(allocator);
+    if (fast.isValidUtf8(bytes.items)) return bytes.toOwnedSlice(allocator);
 
     return @import("utf8.zig").replaceInvalid(allocator, bytes.items);
 }

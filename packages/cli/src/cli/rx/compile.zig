@@ -75,7 +75,7 @@ pub const State = struct {
             .project = self.loaded.project,
             .generation_cache = self.generationCache(),
             .solver = options.solver,
-            .verification_allocator = std.heap.page_allocator,
+            .verification_allocator = std.heap.smp_allocator,
             .writer = context.stderr,
             .type_output = if (options.output != null) &self.type_output.writer else null,
         };
@@ -225,7 +225,7 @@ fn verifyRxApplication(self: *State) !bool {
     const context = self.context;
     const prepared = &self.prepared.?;
 
-    return compiler.verification.check(context.io, std.heap.page_allocator, prepared.analysis.value.ir, prepared.sources, self.loaded.project.entry, .{
+    return compiler.verification.check(context.io, std.heap.smp_allocator, prepared.analysis.value.ir, prepared.sources, self.loaded.project.entry, .{
         .solver = context.options.solver,
         .output = context.options.output,
     }, context.stderr) catch |err| return self.reportFailure(err);
@@ -341,7 +341,7 @@ fn emitGatewayBuildServices(self: *State) !bool {
         .project = self.loaded.project,
         .generation_cache = if (options.cache) &self.cache.? else null,
         .solver = options.solver,
-        .verification_allocator = std.heap.page_allocator,
+        .verification_allocator = std.heap.smp_allocator,
         .writer = context.stderr,
     }, &build.linked.?);
 

@@ -251,3 +251,27 @@ pub fn borrowExpressionColumns(comptime Target: type, self: *const Lower) Target
         .conditional_error_capture = view.slice(@FieldType(Target, "conditional_error_capture"), conditional.error_capture.values.items),
     };
 }
+
+pub fn readAstProjectionRows(allocator: std.mem.Allocator, writer: *const Ast.AstWriter) Lower.Error!*const Ast.AstProjectionRows {
+    const nodes = borrow(writer.sink).builder.nodes;
+    const rows = &nodes.expressions;
+    const builtin = &rows.payloads.builtin.fields;
+    const object = &rows.payloads.object.fields.fields.fields;
+    const fields = &nodes.field_columns.fields;
+    const Result = Ast.AstProjectionRows;
+    const result = try allocator.create(Result);
+
+    result.* = .{
+        .tags = view.slice(@FieldType(Result, "tags"), rows.tags.items),
+        .offsets = rows.offsets.items,
+        .builtin_name = view.slice(@FieldType(Result, "builtin_name"), builtin.name.values.items),
+        .builtin_arguments = view.slice(@FieldType(Result, "builtin_arguments"), builtin.arguments.values.items),
+        .object_fields_start = object.start.values.items,
+        .object_fields_len = object.len.values.items,
+        .tuple = view.slice(@FieldType(Result, "tuple"), rows.payloads.tuple.values.items),
+        .member_names = view.slice(@FieldType(Result, "member_names"), fields.name.values.items),
+        .member_values = view.slice(@FieldType(Result, "member_values"), fields.value.values.items),
+    };
+
+    return result;
+}

@@ -1,4 +1,6 @@
-import { tombstone } from "./const"
+import integers from "std:integer"
+
+import { free, tombstone } from "./const"
 import lookup from "./lookup"
 
 import type { Key as Input, Removed as Output } from "./model"
@@ -16,13 +18,49 @@ export default function (in: Input): Output {
         }
     }
 
-    return {
-        state: {
-            count: in.state.count - 1,
-            keys: in.state.keys,
-            values: in.state.values,
-            metadata: in.state.metadata.with(slot, tombstone)
+    const { count, keys, values, metadata } = in.state
+
+    const capacity = metadata.length
+
+    const state = loop({
+        keys,
+        values,
+        metadata,
+        hole: slot,
+        scan: (slot + 1) % capacity
+    }, {
+        while: current =>
+            current.scan != slot && current.metadata[current.scan] != free,
+        next: current => {
+            const { hole, scan } = current
+            const mark = current.metadata[scan]
+
+            if (mark != tombstone) {
+                const key = current.keys[scan]
+                const ideal = integers.hash32(key) % capacity
+                const hole_distance = (hole + capacity - ideal) % capacity
+                const scan_distance = (scan + capacity - ideal) % capacity
+
+                if (hole_distance < scan_distance) {
+                    current.keys[hole] = key
+                    current.values[hole] = current.values[scan]
+                    current.metadata[hole] = mark
+                    current.hole = scan
+                }
+            }
+
+            current.scan = (scan + 1) % capacity
         },
+        return: current => ({
+            count: count - 1,
+            keys: current.keys,
+            values: current.values,
+            metadata: current.metadata.with(current.hole, free)
+        })
+    })
+
+    return {
+        state,
         removed: true
     }
 }

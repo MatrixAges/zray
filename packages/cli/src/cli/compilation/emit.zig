@@ -29,7 +29,7 @@ pub fn verifyCompilationProgram(self: *State) !bool {
 
     const options = self.options();
 
-    return compiler.verification.check(self.context.io, std.heap.page_allocator, self.analyzed.?.value.ir, self.sources, self.loaded.project.entry, .{ .solver = options.solver, .output = options.output }, self.context.stderr);
+    return compiler.verification.check(self.context.io, std.heap.smp_allocator, self.analyzed.?.value.ir, self.sources, self.loaded.project.entry, .{ .solver = options.solver, .output = options.output }, self.context.stderr);
 }
 
 pub fn generateCompilationFpga(self: *State) !bool {
@@ -57,7 +57,7 @@ fn configuration(self: *State, type_output: ?*std.Io.Writer) compiler.CompileOpt
         .semantic_cache = if (options.cache) &self.semantic.? else null,
         .generation_cache = if (self.generation) |*cache| cache else null,
         .solver = options.solver,
-        .verification_allocator = std.heap.page_allocator,
+        .verification_allocator = std.heap.smp_allocator,
         .writer = context.stderr,
         .type_output = type_output,
     };
@@ -187,7 +187,7 @@ pub fn runFpga(context: Compilation.Context, program: *const compiler.ir.Program
 
         switch (step.stage) {
             .Start => unreachable,
-            .Verify => input.accepted = try compiler.verification.check(context.io, std.heap.page_allocator, program.*, sources, entry, .{
+            .Verify => input.accepted = try compiler.verification.check(context.io, std.heap.smp_allocator, program.*, sources, entry, .{
                 .solver = context.options.solver,
             }, context.stderr),
             .Lower => {
@@ -296,7 +296,7 @@ pub fn generateLibraryBundle(self: *State, build: *Compilation.LibraryResources)
         .project = self.loaded.project,
         .generation_cache = if (context.options.cache) &self.generation.? else null,
         .solver = context.options.solver,
-        .verification_allocator = std.heap.page_allocator,
+        .verification_allocator = std.heap.smp_allocator,
         .writer = context.stderr,
     }, &build.library.?);
 

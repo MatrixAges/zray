@@ -14,16 +14,18 @@ pub fn kind(env: api.Env, value: api.Value) !api.Kind {
     return result;
 }
 
-pub fn string(allocator: std.mem.Allocator, env: api.Env, value: api.Value) ![]const u8 {
+pub fn string(allocator: std.mem.Allocator, env: api.Env, value: api.Value) ![:0]const u8 {
     var size: usize = 0;
 
     try check(api.napi_get_value_string_utf8(env, value, null, 0, &size));
 
-    const bytes = try allocator.alloc(u8, try std.math.add(usize, size, 1));
+    const bytes = try allocator.allocSentinel(u8, size, 0);
 
-    try check(api.napi_get_value_string_utf8(env, value, bytes.ptr, bytes.len, &size));
+    errdefer allocator.free(bytes);
 
-    return bytes[0..size];
+    try check(api.napi_get_value_string_utf8(env, value, bytes.ptr, bytes.len + 1, &size));
+
+    return bytes;
 }
 
 pub fn length(env: api.Env, value: api.Value) !u32 {

@@ -1,0 +1,24 @@
+import { ascii_lower_i, ascii_lower_u } from "core/ascii/const"
+import { ascii_digit_first, ascii_digit_last } from "core/const"
+
+export type Input = u8[]
+
+export type Output = bool
+
+export default function isIntegerPrimitive(in: Input): Output {
+    if (in.length < 2) {
+        return false
+    }
+
+    const prefix = in[0]
+
+    const integer_prefix = prefix == ascii_lower_i || prefix == ascii_lower_u
+
+    return integer_prefix && in.every(
+        (byte, index) => {
+            const digit = byte >= ascii_digit_first && byte <= ascii_digit_last
+
+            return index == 0 || digit
+        }
+    )
+}

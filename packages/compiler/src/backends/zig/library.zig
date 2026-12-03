@@ -1,4 +1,5 @@
 const std = @import("std");
+const default_backing = if (@import("builtin").single_threaded) std.heap.page_allocator else std.heap.smp_allocator;
 const facade_scratch = @import("../facade/scratch.zig");
 const zx = @import("zx");
 const memory = zx.memory;
@@ -77,7 +78,7 @@ fn create(allocator: std.mem.Allocator, output: std.mem.Allocator, library: *con
 
     errdefer arena.deinit();
 
-    var publication_arena = std.heap.ArenaAllocator.init(std.heap.page_allocator);
+    var publication_arena = std.heap.ArenaAllocator.init(default_backing);
 
     defer publication_arena.deinit();
 
@@ -86,7 +87,7 @@ fn create(allocator: std.mem.Allocator, output: std.mem.Allocator, library: *con
     const program = try @import("genz").zx.prepareWithWorkspace(workspace, allocator, library.program);
     const publication = try planPublication(workspace, library.exports, program.functions.count(), program.type_only);
     const keeps_memo = if (cache) |store| store.keeps_memo else false;
-    var loaded = if (keeps_memo) null else try Cache.loadMemo(cache, std.heap.page_allocator);
+    var loaded = if (keeps_memo) null else try Cache.loadMemo(cache, default_backing);
 
     defer if (loaded) |*value| value.deinit();
 
@@ -114,7 +115,7 @@ fn create(allocator: std.mem.Allocator, output: std.mem.Allocator, library: *con
     defer batch.deinit();
 
     if (loaded) |*value| {
-        try Cache.saveMemo(cache, std.heap.page_allocator, value);
+        try Cache.saveMemo(cache, default_backing, value);
 
         value.deinit();
 
@@ -378,7 +379,7 @@ pub const InitializerPublication = struct {
             const identities = zx.memory.borrowTextColumn("identity", initializers);
             const functions = zx.memory.borrowReadColumn(zx.ir.FunctionId, "function", initializers);
             const versions = zx.memory.borrowReadColumn(u32, "schema_version", initializers);
-            var arena = std.heap.ArenaAllocator.init(std.heap.page_allocator);
+            var arena = std.heap.ArenaAllocator.init(default_backing);
 
             defer arena.deinit();
 
@@ -407,7 +408,7 @@ pub const InitializerPublication = struct {
         return .{ .files = files, .entries = entries };
     }
     fn emitFromBatch(allocator: std.mem.Allocator, parent: *const Batch, identity: Identity, version: u32, body: anytype) modules.Error!@This() {
-        var scratch = std.heap.ArenaAllocator.init(std.heap.page_allocator);
+        var scratch = std.heap.ArenaAllocator.init(default_backing);
 
         defer scratch.deinit();
 
@@ -451,7 +452,7 @@ pub const Gateway = struct {
             break :block result;
         };
 
-        var scratch = std.heap.ArenaAllocator.init(std.heap.page_allocator);
+        var scratch = std.heap.ArenaAllocator.init(default_backing);
 
         defer scratch.deinit();
 
@@ -504,7 +505,7 @@ pub const Gateway = struct {
     const Bindings = std.meta.Child(@typeInfo(@FieldType(Request, "library")).optional.child);
     const BindingError = name_generator.Error || error{ UnsupportedHostReference, InvalidModule, ConflictingStore, MissingInitializer, InvalidInitializer };
     fn assemble(arena: *std.heap.ArenaAllocator, bundle: ?*const Bundle, library: ?*const Library, options: Gateway.Options) BindingError!modules.Bundle {
-        var scratch = std.heap.ArenaAllocator.init(std.heap.page_allocator);
+        var scratch = std.heap.ArenaAllocator.init(default_backing);
 
         defer scratch.deinit();
 
@@ -837,7 +838,7 @@ pub const store_initializers = struct {
 
         const entry = zx.facade.Operation(@import("generated_compiler_facade"), "StoreInitializerValidation", "store_initializer_validation");
         const Storage = frontend.ir_validation_input.Storage(std.meta.Child(entry.Input));
-        var arena = std.heap.ArenaAllocator.init(std.heap.page_allocator);
+        var arena = std.heap.ArenaAllocator.init(default_backing);
 
         defer arena.deinit();
 

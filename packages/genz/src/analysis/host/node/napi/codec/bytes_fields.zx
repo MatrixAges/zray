@@ -1,6 +1,5 @@
 import bytes from "std:bytes"
 
-import identifier from "../../../../../ast/context/identifier"
 import integer from "../../../../../ast/context/integer"
 import nullValue from "../../../../../ast/context/null_value"
 import path from "../../../../../ast/context/path"
@@ -15,8 +14,7 @@ import {
     byte_count_name,
     bytes_name,
     buffer_name,
-    offset_name,
-    c_int_type
+    offset_name
 } from "./const"
 import manyType from "./many_type"
 
@@ -28,9 +26,9 @@ export default function (in: Input): Output {
         value: 0
     })
 
-    const kind_type = identifier({
+    const kind_type = primitive({
         state: zero.state,
-        name: bytes.fromText(c_int_type)
+        value: P.CInt
     })
 
     const kind_field = binding({

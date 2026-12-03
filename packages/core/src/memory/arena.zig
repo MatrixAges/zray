@@ -31,7 +31,7 @@ pub fn initSmall(child: std.mem.Allocator) Self {
 
 /// Starts with one chunk of `size` bytes, for a caller that knows how much it will allocate.
 pub fn initCapacity(child: std.mem.Allocator, size: usize) std.mem.Allocator.Error!Self {
-    const memory = child.rawAlloc(header + size, .of(Chunk), @returnAddress()) orelse return error.OutOfMemory;
+    const memory = child.rawAlloc(header + size, .@"16", @returnAddress()) orelse return error.OutOfMemory;
     const chunk: *Chunk = @ptrCast(@alignCast(memory));
     chunk.* = .{ .next = null, .size = size };
 
@@ -106,7 +106,7 @@ fn release(self: *Self, from: ?*Chunk) void {
     while (next) |chunk| {
         next = chunk.next;
 
-        self.child.rawFree(bytes(chunk), .of(Chunk), @returnAddress());
+        self.child.rawFree(bytes(chunk), .@"16", @returnAddress());
     }
 }
 
@@ -120,39 +120,43 @@ fn base(chunk: *Chunk) usize {
 
 fn alloc(context: *anyopaque, len: usize, alignment: std.mem.Alignment, _: usize) ?[*]u8 {
     const self: *Self = @ptrCast(@alignCast(context));
+    var current = self.current;
+    var end = self.end;
 
-    while (self.current) |chunk| {
-        const start = alignment.forward(base(chunk) + self.end);
+    while (current) |chunk| {
+        const start = alignment.forward(base(chunk) + end);
 
         if (start + len <= base(chunk) + chunk.size) {
+            self.current = chunk;
             self.end = start + len - base(chunk);
 
             return @ptrFromInt(start);
         }
 
-        self.current = chunk.next orelse break;
-        self.end = 0;
+        current = chunk.next orelse break;
+        end = 0;
     }
 
-    const previous = if (self.current) |chunk| chunk.size else 0;
+    const previous = if (current) |chunk| chunk.size else 0;
     const size = @max(len + alignment.toByteUnits(), previous + previous / 2, self.minimum_chunk);
 
     if (self.minimum_chunk == 0) {
-        if (self.current) |chunk| {
-            const start = alignment.forward(base(chunk) + self.end);
+        if (current) |chunk| {
+            const start = alignment.forward(base(chunk) + end);
             const required = start - base(chunk) + len;
             const grown = @max(required, size);
 
-            const capacity = if (self.child.rawResize(bytes(chunk), .of(Chunk), header + grown, @returnAddress()))
+            const capacity = if (self.child.rawResize(bytes(chunk), .@"16", header + grown, @returnAddress()))
                 grown
 
-            else if (grown != required and self.child.rawResize(bytes(chunk), .of(Chunk), header + required, @returnAddress()))
+            else if (grown != required and self.child.rawResize(bytes(chunk), .@"16", header + required, @returnAddress()))
                 required
             else
                 0;
 
             if (capacity != 0) {
                 chunk.size = capacity;
+                self.current = chunk;
                 self.end = required;
 
                 return @ptrFromInt(start);
@@ -160,12 +164,12 @@ fn alloc(context: *anyopaque, len: usize, alignment: std.mem.Alignment, _: usize
         }
     }
 
-    const memory = self.child.rawAlloc(header + size, .of(Chunk), @returnAddress()) orelse return null;
+    const memory = self.child.rawAlloc(header + size, .@"16", @returnAddress()) orelse return null;
     const chunk: *Chunk = @ptrCast(@alignCast(memory));
 
     chunk.* = .{ .next = null, .size = size };
 
-    if (self.current) |tail| tail.next = chunk else self.first = chunk;
+    if (current) |tail| tail.next = chunk else self.first = chunk;
 
     self.current = chunk;
 

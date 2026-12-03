@@ -12,8 +12,10 @@ export type Input = {
 }
 
 export type Prepare =
-    Proof.Pick("evidence", "feasibility", "correctness") &
-    Input.Pick("solver", "output")
+    Proof.Pick("feasibility", "correctness") &
+    Input.Pick("solver", "output", "evidence") & {
+        bindings: Binding[]
+    }
 
 export type Path = Proof.Pick("feasibility", "correctness", "evidence")
 

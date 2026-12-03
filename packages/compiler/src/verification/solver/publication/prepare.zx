@@ -1,11 +1,20 @@
 import { default_solver } from "./const"
+import write from "./evidence/write"
 import path from "./path"
 
 import type { Proof as Output } from "../model"
 import type { Prepare as Input } from "./model"
 
 export default function (in: Input): Output {
-    const { evidence, feasibility, correctness } = in
+    const { feasibility, correctness } = in
+
+    const evidence: u8[] = match {
+        in.evidence != null => write({
+            ...in.evidence,
+            bindings: in.bindings
+        }),
+        _ => []
+    }
 
     const output = in.output ?? path({
         evidence,

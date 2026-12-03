@@ -124,8 +124,7 @@ pub const Result = union(enum) {
     pub fn releaseSyntax(self: *Self) void {
         if (self.* == .indexed) {
             self.indexed.syntax_arena.deinit();
-
-            self.indexed.syntax_arena = zx.Arena.init(std.heap.page_allocator);
+            self.indexed.syntax_arena = zx.Arena.init(if (@import("builtin").single_threaded) std.heap.page_allocator else std.heap.smp_allocator);
         }
     }
 

@@ -80,14 +80,14 @@ pub fn run(ctx: *Context, preparation: Preparation) Error!Result {
     };
 
     const commit = execute: {
-        var scratch = std.heap.ArenaAllocator.init(std.heap.page_allocator);
+        var scratch = std.heap.ArenaAllocator.init(ctx.workspace);
         var buffer: [std.heap.page_size_min]u8 = undefined;
         var memory = std.heap.BufferFirstAllocator.init(&buffer, scratch.allocator());
 
         defer scratch.deinit();
 
         const temporary = memory.allocator();
-        var step_arenas = [2]std.heap.ArenaAllocator{ .init(std.heap.page_allocator), .init(std.heap.page_allocator) };
+        var step_arenas = [2]std.heap.ArenaAllocator{ .init(ctx.workspace), .init(ctx.workspace) };
 
         defer for (&step_arenas) |*arena| arena.deinit();
 
@@ -156,7 +156,7 @@ const Host = struct {
                 return next;
             },
             .BeginRound => {
-                frame.active = .{ .round = .{ .arena = .init(std.heap.page_allocator) } };
+                frame.active = .{ .round = .{ .arena = .init(ctx.workspace) } };
                 const rounds = &ctx.rounds.?;
 
                 try frame.active.round.open(ctx, effect.kind.?, effect.initial.?);
@@ -216,7 +216,7 @@ const Host = struct {
                     .ScanReplay => {
                         const cursor = effect.cursor.?.*;
 
-                        if (cursor.phase == .Start) frame.active = .{ .replay = .{ .scratch = .init(std.heap.page_allocator) } };
+                        if (cursor.phase == .Start) frame.active = .{ .replay = .{ .scratch = .init(ctx.workspace) } };
 
                         const scan = try frame.active.replay.advance(ctx, &cursor, effect.recovered);
                         const position = try host.temporary.create(Cursor);

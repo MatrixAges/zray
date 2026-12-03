@@ -3,19 +3,10 @@
 
     <Args in={Elements.Work} out={Elements.Work} />
 
-    <If on={$in.source.choice.bind || $in.source.choice.stored}>
+    <If on={$in.source.choice.stored}>
         <Call fn="bind" in={$in} />
 
-        <If on={$in.source.choice.stored}>
-            <Call fn="stored" in={$ctx.bind} />
-
-            <Call fn="finish" />
-
-            <Return value={$ctx.finish} />
-        </If>
-
-        <Call module="convert" in={$ctx.bind} />
-
+        <Call fn="stored" />
         <Call fn="finish" />
 
         <Return value={$ctx.finish} />

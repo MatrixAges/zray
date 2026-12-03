@@ -44,6 +44,7 @@ pub fn spawnBatchSync(allocator: Allocator, io: Io, commands: []const []const []
     errdefer {
         for (results[0..written]) |result| {
             if (result) |failure| {
+                if (failure.spawn_error) |name| allocator.free(name);
                 if (failure.termination) |termination| allocator.free(termination);
 
                 allocator.free(failure.stderr);
@@ -91,17 +92,45 @@ const Work = struct {
 fn capture(io: Io, argv: []const []const u8) !?Failure {
     try @import("options.zig").validateArgv(argv);
 
-    const result = try std.process.run(scratch, io, .{ .argv = argv });
+    var child = try std.process.spawn(io, .{
+        .argv = argv,
+        .stdin = .ignore,
+        .stdout = .ignore,
+        .stderr = .pipe,
+        .create_no_window = true,
+    });
 
-    scratch.free(result.stdout);
+    errdefer child.kill(io);
 
-    if (result.term.success()) {
-        scratch.free(result.stderr);
+    const stderr = captured: {
+        const pipe = child.stderr.?;
+
+        defer {
+            pipe.close(io);
+
+            child.stderr = null;
+        }
+
+        var buffer: [4096]u8 = undefined;
+        var reader = pipe.readerStreaming(io, &buffer);
+
+        break :captured reader.interface.allocRemaining(scratch, .limited(16 * 1024 * 1024)) catch |err| switch (err) {
+            error.ReadFailed => return reader.err.?,
+            else => |failure| return failure,
+        };
+    };
+
+    errdefer scratch.free(stderr);
+
+    const term = try child.wait(io);
+
+    if (term.success()) {
+        scratch.free(stderr);
 
         return null;
     }
 
-    return .{ .terminated = .{ .term = result.term, .stderr = result.stderr } };
+    return .{ .terminated = .{ .term = term, .stderr = stderr } };
 }
 
 fn materialize(allocator: Allocator, failure: Failure) !api.BatchFailure {
@@ -111,7 +140,7 @@ fn materialize(allocator: Allocator, failure: Failure) !api.BatchFailure {
 
     switch (failure) {
         .spawn_error => |name| result.* = .{
-            .spawn_error = name,
+            .spawn_error = try allocator.dupe(u8, name),
             .termination = null,
             .stderr = &.{},
         },

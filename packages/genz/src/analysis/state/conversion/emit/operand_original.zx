@@ -1,0 +1,79 @@
+import integers from "std:integer"
+import { max_u32 } from "core/const"
+
+import { ExpressionsKind } from "../../../../printer/model/expressions"
+import isInput from "../is_input"
+import isView from "../is_view"
+import { Operation } from "../model"
+import member from "./operand_member"
+import describe from "./operand_shape"
+
+import type { Step } from "./model"
+
+export type Input = {
+    step: Step,
+    value: u32
+}
+
+export type Output = u32?
+
+export default function (in: Input): Output {
+    const { source, state, node } = in.step
+
+    const parent = source.plan.parents[node]
+
+    if (parent == max_u32) {
+        return in.value
+    }
+
+    const row = integers.widen(parent)
+    const original = state.nodes[row].original
+    const category = source.plan.kinds[row]
+
+    if (category == Operation.Optional) {
+        return original
+    }
+
+    if (category == Operation.Rows || original == null) {
+        return in.value
+    }
+
+    const mode = source.plan.modes[row]
+    const type_id = integers.widen(source.plan.types[row])
+
+    const outbound = !isInput(mode) && !isView(mode)
+
+    if (outbound && source.unboxed[type_id]) {
+        return original
+    }
+
+    const shape = describe({
+        step: in.step,
+        value: original
+    })
+
+    if (shape == null) {
+        return in.value
+    }
+
+    if (shape.kind == ExpressionsKind.Object) {
+        return member({
+            shape,
+            name: source.plan.names[node]
+        })
+    }
+
+    if (shape.kind == ExpressionsKind.Tuple) {
+        const first = source.plan.first[row]
+        const child = integers.narrow(node)
+
+        const slot = loop(0, {
+            while: index => source.plan.children[first + index] != child,
+            next: index => { index += 1 }
+        })
+
+        return slot < shape.items.length ? shape.items[slot] : null
+    }
+
+    return in.value
+}

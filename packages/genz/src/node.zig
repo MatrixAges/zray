@@ -31,7 +31,7 @@ pub const Expression = union(enum) {
     float: f64,
     string: []const u8,
     boolean: bool,
-    primitive: enum { @"anytype", type, anyerror, anyopaque, void, bool, u8, u16, u32, u64, usize, i32, i33, i64, i65, f32, f64 },
+    primitive: enum { @"anytype", type, anyerror, anyopaque, void, bool, u8, u16, u32, u64, usize, i32, i33, i64, i65, f32, f64, c_int },
     dereference: ExpressionId,
     optional_unwrap: ExpressionId,
     selection: struct { subject: ExpressionId, arms: []const SelectionArm },

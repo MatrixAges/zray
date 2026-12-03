@@ -3,6 +3,7 @@ pub const source = @import("source.zig");
 pub const syntax = @import("syntax.zig");
 pub const ast = @import("ast.zig");
 pub const ir = @import("ir.zig");
+pub const utf8 = @import("utf8.zig");
 pub const columns = @import("columns.zig");
 pub const facade = @import("facade.zig");
 pub const memory = @import("memory");
@@ -30,7 +31,6 @@ pub const bytes = struct {
 };
 
 pub const Sha256 = @import("sha256_backend").Sha256;
-pub const Refinement = @import("refinement.zig");
 pub const Diagnostic = source.Diagnostic;
 pub const Reporter = source.Reporter;
 pub const Error = source.Error;

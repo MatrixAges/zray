@@ -4,6 +4,7 @@
 //! the run added. A module this skips, whose analysis fails, or whose tables changed in ways the link cannot account
 //! for is analyzed at its turn.
 const std = @import("std");
+const default_backing = if (@import("builtin").single_threaded) std.heap.page_allocator else std.heap.smp_allocator;
 const frontend = @import("frontend");
 const rx = @import("rx");
 const zx = @import("zx");
@@ -22,7 +23,7 @@ pub const Window = struct { first: usize, end: usize };
 
 arenas: []std.heap.ArenaAllocator = &.{},
 /// Holds the prepared bindings of the current run.
-bindings: std.heap.ArenaAllocator = .init(std.heap.page_allocator),
+bindings: std.heap.ArenaAllocator = .init(default_backing),
 items: std.MultiArrayList(Item) = .empty,
 const Item = struct {
     position: u64,
@@ -52,7 +53,7 @@ fn initArenas(self: *Self, allocator: std.mem.Allocator) std.mem.Allocator.Error
 
     self.arenas = try allocator.alloc(std.heap.ArenaAllocator, zx.parallel.width());
 
-    for (self.arenas) |*arena| arena.* = .init(std.heap.page_allocator);
+    for (self.arenas) |*arena| arena.* = .init(default_backing);
 }
 
 pub fn deinit(self: *Self) void {
