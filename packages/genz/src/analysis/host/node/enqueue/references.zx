@@ -3,7 +3,13 @@ import binary from "../../../../ast/context/binary"
 import integer from "../../../../ast/context/integer"
 import path from "../../../../ast/context/path"
 import index from "../../../../ast/context/subscript"
-import { ExpressionsBinaryOperator as B } from "../../../../printer/model/expressions"
+import unary from "../../../../ast/context/unary"
+import branch from "../../../../ast/statements/builder/branch"
+import open from "../../../../ast/statements/builder/open"
+import {
+    ExpressionsBinaryOperator as B,
+    ExpressionsUnaryOperator as U
+} from "../../../../printer/model/expressions"
 import { env_name, task_capture } from "../context/const"
 import check from "../task/check"
 import { resolve_name, reject_name } from "../task/const"
@@ -11,7 +17,8 @@ import {
     arguments_name,
     input_count_name,
     retained_reference_count,
-    create_reference
+    create_reference,
+    is_deferred_name
 } from "./const"
 
 import type { State as Input, State as Output } from "./model"
@@ -22,8 +29,33 @@ export default function (in: Input): Output {
         reject_name
     ]
 
-    return loop({
-        state: in,
+    const is_deferred = path({
+        state: in.tree.ast.context,
+        path: [is_deferred_name]
+    })
+
+    const not_deferred = unary({
+        state: is_deferred.state,
+        operator: U.Not,
+        operand: is_deferred.id
+    })
+
+    const scope = open(in.tree.ast.statements)
+
+    const initial: Input = {
+        ...in,
+        tree: {
+            ...in.tree,
+            ast: {
+                ...in.tree.ast,
+                context: not_deferred.state,
+                statements: scope.state
+            }
+        }
+    }
+
+    const built = loop({
+        state: initial,
         offset: 0
     }, {
         while: current => current.offset < names.length,
@@ -105,4 +137,21 @@ export default function (in: Input): Output {
         },
         return: current => current.state
     })
+
+    return {
+        ...built,
+        tree: {
+            ...built.tree,
+            ast: {
+                ...built.tree.ast,
+                statements: branch({
+                    scope: {
+                        ...scope,
+                        state: built.tree.ast.statements
+                    },
+                    condition: not_deferred.id
+                })
+            }
+        }
+    }
 }

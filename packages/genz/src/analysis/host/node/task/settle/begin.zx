@@ -1,5 +1,7 @@
 import bytes from "std:bytes"
 
+import address from "../../../../../ast/context/address"
+import boolean from "../../../../../ast/context/boolean"
 import conditional from "../../../../../ast/context/conditional"
 import invoke from "../../../../../ast/context/invoke"
 import nullValue from "../../../../../ast/context/null_value"
@@ -8,7 +10,13 @@ import binding from "../../../../../ast/statements/builder/binding"
 import branch from "../../../../../ast/statements/builder/branch"
 import open from "../../../../../ast/statements/builder/open"
 import result from "../../../../../ast/statements/builder/result"
-import { self_name, closing_name, env_name, api_name } from "../../context/const"
+import {
+    self_name,
+    closing_name,
+    env_name,
+    api_name,
+    cache_name
+} from "../../context/const"
 import {
     context_name,
     output_name,
@@ -18,9 +26,10 @@ import {
     value_type,
     result_name,
     reference_name,
-    resolve_name
+    resolve_name,
+    rejected_name,
+    error_capture
 } from "../const"
-import { error_capture } from "../const"
 
 import type { State as Input, State as Output } from "../../../tree/model"
 
@@ -59,8 +68,22 @@ export default function (in: Input): Output {
         path: [env_name]
     })
 
-    const output = path({
+    const cache = path({
         state: env.state,
+        path: [
+            self_name,
+            context_name,
+            cache_name
+        ]
+    })
+
+    const cache_pointer = address({
+        state: cache.state,
+        value: cache.id
+    })
+
+    const output = path({
+        state: cache_pointer.state,
         path: [output_name]
     })
 
@@ -72,6 +95,7 @@ export default function (in: Input): Output {
         ],
         arguments: [
             env.id,
+            cache_pointer.id,
             output.id
         ],
         fallible: false
@@ -124,15 +148,27 @@ export default function (in: Input): Output {
         ]
     })
 
+    const reference_bound = binding({
+        state: stored,
+        name: bytes.fromText(reference_name),
+        value: reference.id,
+        mutable: true
+    })
+
+    const no = boolean({
+        state: reference.state,
+        value: false
+    })
+
     return {
         ...in,
         ast: {
             ...in.ast,
-            context: reference.state,
+            context: no.state,
             statements: binding({
-                state: stored,
-                name: bytes.fromText(reference_name),
-                value: reference.id,
+                state: reference_bound,
+                name: bytes.fromText(rejected_name),
+                value: no.id,
                 mutable: true
             })
         }

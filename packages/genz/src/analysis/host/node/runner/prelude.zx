@@ -5,9 +5,14 @@ import imported from "../../../../ast/context/import_path"
 import path from "../../../../ast/context/path"
 import constant from "../../../../ast/declarations/table/constant"
 import { std_name, api_name, napi_module } from "../context/const"
-import { enqueue_name } from "../enqueue/const"
+import { enqueue_name, promise_name } from "../enqueue/const"
 import { application_name, napi_name, context_type, callback_name } from "../task/const"
-import { stateful_name, context_module, enqueue_module } from "./const"
+import {
+    stateful_name,
+    context_module,
+    enqueue_module,
+    enqueue_promise_name
+} from "./const"
 
 import type { State as Input, State as Output } from "./model"
 
@@ -102,10 +107,26 @@ export default function (in: Input): Output {
         }
     })
 
+    const enqueue_promise = imported({
+        state: enqueue.state,
+        module: enqueue_module,
+        path: [promise_name]
+    })
+
+    const promise_declaration = constant({
+        state: enqueue_declaration.state,
+        value: {
+            name: bytes.fromText(enqueue_promise_name),
+            value: enqueue_promise.id,
+            exported: false
+        }
+    })
+
     const valid = (
         - imports.valid
         - and api_declaration.valid
         - and enqueue_declaration.valid
+        - and promise_declaration.valid
     )
 
     return {
@@ -114,8 +135,8 @@ export default function (in: Input): Output {
             ...in.tree,
             ast: {
                 ...in.tree.ast,
-                context: enqueue.state,
-                declarations: enqueue_declaration.state,
+                context: enqueue_promise.state,
+                declarations: promise_declaration.state,
                 valid
             }
         }

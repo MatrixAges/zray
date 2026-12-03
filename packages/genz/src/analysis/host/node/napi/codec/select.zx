@@ -1,3 +1,8 @@
+import address from "../../../../../ast/context/address"
+import path from "../../../../../ast/context/path"
+import evaluate from "../../../../../ast/statements/builder/evaluate"
+import { cache_name } from "../../context/const"
+import { bridge_name } from "../../task/const"
 import classify from "./classify"
 
 import type { Selection as Input, State as Output } from "./model"
@@ -9,9 +14,33 @@ export default function (in: Input): Output {
         reading: in.reading
     }
 
+    const param = path({
+        state: in.state.tree.ast.context,
+        path: [in.reading ? bridge_name : cache_name]
+    })
+
+    const param_ptr = address({
+        state: param.state,
+        value: param.id
+    })
+
+    const discarded = evaluate({
+        state: in.state.tree.ast.statements,
+        value: param_ptr.id,
+        discard: true
+    })
+
     return {
         ...in.state,
         source,
+        tree: {
+            ...in.state.tree,
+            ast: {
+                ...in.state.tree.ast,
+                context: param_ptr.state,
+                statements: discarded
+            }
+        },
         ...classify(source)
     }
 }

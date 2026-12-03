@@ -3,6 +3,7 @@ import bytes from "std:bytes"
 import binary from "../../../../ast/context/binary"
 import conditional from "../../../../ast/context/conditional"
 import integer from "../../../../ast/context/integer"
+import nullValue from "../../../../ast/context/null_value"
 import path from "../../../../ast/context/path"
 import primitive from "../../../../ast/context/primitive"
 import binding from "../../../../ast/statements/builder/binding"
@@ -10,8 +11,15 @@ import {
     ExpressionsPrimitive as P,
     ExpressionsBinaryOperator as B
 } from "../../../../printer/model/expressions"
-import { application_name, input_type } from "../task/const"
-import { input_count_name, count_name, callback_count, invalid_argc } from "./const"
+import { application_name, input_type, deferred_name } from "../task/const"
+import {
+    input_count_name,
+    extra_count_name,
+    count_name,
+    callback_count,
+    invalid_argc,
+    is_deferred_name
+} from "./const"
 import guard from "./guard"
 
 import type { State as Input, State as Output } from "./model"
@@ -67,8 +75,34 @@ export default function (in: Input): Output {
         mutable: false
     })
 
-    const input_count = path({
+    const deferred = path({
         state: size_type.state,
+        path: [deferred_name]
+    })
+
+    const nil = nullValue(deferred.state)
+
+    const has_deferred = binary({
+        state: nil.state,
+        operator: B.NotEqual,
+        left: deferred.id,
+        right: nil.id
+    })
+
+    const declared_deferred = binding({
+        state: declared,
+        name: bytes.fromText(is_deferred_name),
+        value: has_deferred.id,
+        mutable: false
+    })
+
+    const is_deferred = path({
+        state: has_deferred.state,
+        path: [is_deferred_name]
+    })
+
+    const input_count = path({
+        state: is_deferred.state,
         path: [input_count_name]
     })
 
@@ -77,11 +111,31 @@ export default function (in: Input): Output {
         value: callback_count
     })
 
-    const expected = binary({
+    const extra_count = conditional({
         state: callbacks.state,
+        condition: is_deferred.id,
+        yes: zero.id,
+        no: callbacks.id
+    })
+
+    const declared_extra = binding({
+        state: declared_deferred,
+        name: bytes.fromText(extra_count_name),
+        type_expr: size_type.id,
+        value: extra_count.id,
+        mutable: false
+    })
+
+    const extra_ref = path({
+        state: extra_count.state,
+        path: [extra_count_name]
+    })
+
+    const expected = binary({
+        state: extra_ref.state,
         operator: B.Add,
         left: input_count.id,
-        right: callbacks.id
+        right: extra_ref.id
     })
 
     const count = path({
@@ -104,7 +158,7 @@ export default function (in: Input): Output {
                 ast: {
                     ...in.tree.ast,
                     context: wrong.state,
-                    statements: declared
+                    statements: declared_extra
                 }
             }
         },

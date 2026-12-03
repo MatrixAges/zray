@@ -1,5 +1,6 @@
 import bytes from "std:bytes"
 
+import nullValue from "../../../../ast/context/null_value"
 import path from "../../../../ast/context/path"
 import text from "../../../../ast/context/text"
 import open from "../../../../ast/statements/builder/open"
@@ -25,18 +26,21 @@ export default function (in: Input): Output {
         path: [info_name]
     })
 
+    const nil = nullValue(info.state)
+
     const called = invoke({
         state: {
             ...in.tree,
             ast: {
                 ...in.tree.ast,
-                context: info.state
+                context: nil.state
             }
         },
         path: [enqueue_name],
         arguments: [
             env.id,
-            info.id
+            info.id,
+            nil.id
         ],
         fallible: false
     })

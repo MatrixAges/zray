@@ -76,7 +76,8 @@ pub fn keysAt(allocator: std.mem.Allocator, expression: anytype, reporter: *zx.R
     for (result, 0..) |*key, index| {
         const source = syntax.item(values, index);
         const text = syntax.value(source).string;
-        key.* = try @import("parser.zig").StringLiteral.decode(allocator, text[1 .. text.len - 1]);
+
+        key.* = try decodeString(allocator, text[1 .. text.len - 1]);
 
         for (result[0..index]) |previous| {
             if (std.mem.eql(u8, previous, key.*)) return reporter.fail(.name, source.span, duplicate_message);
@@ -84,6 +85,34 @@ pub fn keysAt(allocator: std.mem.Allocator, expression: anytype, reporter: *zx.R
     }
 
     return result;
+}
+
+fn decodeString(allocator: std.mem.Allocator, text: []const u8) std.mem.Allocator.Error![]const u8 {
+    var output: std.ArrayList(u8) = .empty;
+    var index: usize = 0;
+
+    while (index < text.len) {
+        const byte = text[index];
+
+        index += 1;
+
+        if (byte == '\\' and index < text.len) {
+            const escaped = text[index];
+
+            index += 1;
+
+            try output.append(allocator, switch (escaped) {
+                'n' => '\n',
+                'r' => '\r',
+                't' => '\t',
+                else => escaped,
+            });
+        } else {
+            try output.append(allocator, byte);
+        }
+    }
+
+    return output.toOwnedSlice(allocator);
 }
 
 fn issue(span: zx.Span, message: []const u8) zx.Diagnostic {

@@ -1,31 +1,20 @@
 import bytes from "std:bytes"
 
-import address from "../../../../../ast/context/address"
 import binary from "../../../../../ast/context/binary"
 import dereference from "../../../../../ast/context/dereference"
-import integer from "../../../../../ast/context/integer"
-import nullValue from "../../../../../ast/context/null_value"
 import path from "../../../../../ast/context/path"
 import text from "../../../../../ast/context/text"
-import binding from "../../../../../ast/statements/builder/binding"
 import branch from "../../../../../ast/statements/builder/branch"
 import open from "../../../../../ast/statements/builder/open"
 import result from "../../../../../ast/statements/builder/result"
-import closeScope from "../../../../../ast/statements/builder/scope"
 import {
     ExpressionsKind as K,
     ExpressionsBinaryOperator as B
 } from "../../../../../printer/model/expressions"
-import { api_name, env_name } from "../../context/const"
-import {
-    value_name,
-    value_type,
-    result_name,
-    create_string
-} from "../../task/const"
+import { env_name, cache_name } from "../../context/const"
+import { value_name, result_name } from "../../task/const"
 import check from "../value/check_call"
-import { item_name, tag_field_name } from "./const"
-import writeProperty from "./write_property"
+import { define_tag_property } from "./const"
 import writePayload from "./write_union_payload"
 
 import type { State, State as Output } from "./model"
@@ -61,103 +50,54 @@ export default function (in: Input): Output {
     })
 
     const scope = open(in.state.tree.ast.statements)
-    const tag_scope = open(scope.state)
-    const nil = nullValue(matched.state)
 
-    const value_type_node = path({
-        state: nil.state,
-        path: [
-            api_name,
-            value_type
-        ]
-    })
-
-    const declared_tag = binding({
-        state: tag_scope.state,
-        name: bytes.fromText(item_name),
-        value: nil.id,
-        mutable: true,
-        type_expr: value_type_node.id
-    })
-
-    const item = path({
-        state: value_type_node.state,
-        path: [item_name]
-    })
-
-    const pointer = address({
-        state: item.state,
-        value: item.id
+    const cache = path({
+        state: matched.state,
+        path: [cache_name]
     })
 
     const env = path({
-        state: pointer.state,
+        state: cache.state,
         path: [env_name]
     })
 
-    const label = text({
+    const result_var = path({
         state: env.state,
+        path: [result_name]
+    })
+
+    const label = text({
+        state: result_var.state,
         kind: K.String,
         value: bytes.fromText(in.variant_name)
     })
 
-    const length = integer({
-        state: label.state,
-        value: in.variant_name.length
-    })
-
-    const created_tag = check({
+    const with_tag = check({
         state: {
             ...in.state.tree,
             ast: {
                 ...in.state.tree.ast,
-                context: length.state,
-                statements: declared_tag
+                context: label.state,
+                statements: scope.state
             }
         },
-        name: create_string,
+        name: define_tag_property,
         arguments: [
+            cache.id,
             env.id,
-            label.id,
-            length.id,
-            pointer.id
+            result_var.id,
+            label.id
         ]
-    })
-
-    const with_tag = writeProperty({
-        state: created_tag,
-        tuple: false,
-        position: 0,
-        key: bytes.fromText(tag_field_name)
-    })
-
-    const closed_tag = closeScope({
-        scope: {
-            ...tag_scope,
-            state: with_tag.ast.statements
-        },
-        columns: in.state.scopes
     })
 
     const after_payload = writePayload({
         state: in.state,
-        tree: {
-            ...with_tag,
-            ast: {
-                ...with_tag.ast,
-                statements: closed_tag.state
-            }
-        },
-        scopes: closed_tag.columns,
+        tree: with_tag,
+        scopes: in.state.scopes,
         variant_name: in.variant_name,
         child: in.child,
         value_id: value.id,
         env_id: env.id
-    })
-
-    const result_var = path({
-        state: after_payload.tree.ast.context,
-        path: [result_name]
     })
 
     const returned = result({
@@ -179,7 +119,6 @@ export default function (in: Input): Output {
             ...after_payload.tree,
             ast: {
                 ...after_payload.tree.ast,
-                context: result_var.state,
                 statements: branched
             }
         },

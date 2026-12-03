@@ -20,7 +20,8 @@ import {
     host_allocator_name,
     destroy_name,
     arena_name,
-    sync_arena_name
+    sync_arena_name,
+    cache_name
 } from "./const"
 import invoke from "./invoke"
 import method from "./method"
@@ -154,8 +155,19 @@ export default function (in: Input): Output {
         _ => unhooked
     }
 
-    const released = invoke({
+    const cache_released = invoke({
         state: destroyed,
+        path: [
+            self_name,
+            cache_name,
+            deinit_name
+        ],
+        arguments: [env.id],
+        discard: false
+    })
+
+    const released = invoke({
+        state: cache_released,
         path: [
             self_name,
             arena_name,

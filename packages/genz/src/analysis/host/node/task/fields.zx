@@ -1,14 +1,21 @@
 import bytes from "std:bytes"
 import integers from "std:integer"
 
+import fixedArray from "../../../../ast/context/fixed_array"
+import integer from "../../../../ast/context/integer"
 import nullValue from "../../../../ast/context/null_value"
+import object from "../../../../ast/context/object"
 import path from "../../../../ast/context/path"
 import pointer from "../../../../ast/context/pointer"
+import primitive from "../../../../ast/context/primitive"
 import text from "../../../../ast/context/text"
 import undefinedValue from "../../../../ast/context/undefined"
 import append from "../../../../ast/fields/append"
 import { DeclarationsKind as D } from "../../../../printer/model/declarations"
-import { ExpressionsKind as K } from "../../../../printer/model/expressions"
+import {
+    ExpressionsKind as K,
+    ExpressionsPrimitive as P
+} from "../../../../printer/model/expressions"
 import errorUnion from "../../tree/error_union"
 import optional from "../../tree/optional"
 import {
@@ -28,6 +35,12 @@ import {
     request_type,
     work_type,
     ref_type,
+    job_arena_type,
+    inline_buf_name,
+    backing_name,
+    inline_buf_bytes,
+    pin_list_type,
+    deferred_type,
     work_not_executed,
     context_name,
     input_name,
@@ -35,7 +48,9 @@ import {
     request_name,
     work_name,
     resolve_name,
-    reject_name
+    reject_name,
+    pins_name,
+    deferred_name
 } from "./const"
 
 import type { State as Input, State as Output } from "../../tree/model"
@@ -51,8 +66,33 @@ export default function (in: Input): Output {
         value: context.id
     })
 
-    const arena = path({
+    const byte = primitive({
         state: pointed.state,
+        value: P.U8
+    })
+
+    const buf_len = integer({
+        state: byte.state,
+        value: integers.widen(inline_buf_bytes)
+    })
+
+    const inline_buf = fixedArray({
+        state: buf_len.state,
+        length: buf_len.id,
+        element: byte.id
+    })
+
+    const backing = path({
+        state: inline_buf.state,
+        path: [
+            std_name,
+            heap_name,
+            job_arena_type
+        ]
+    })
+
+    const arena = path({
+        state: backing.state,
         path: [
             std_name,
             heap_name,
@@ -60,8 +100,24 @@ export default function (in: Input): Output {
         ]
     })
 
-    const input = path({
+    const pins = path({
         state: arena.state,
+        path: [
+            api_name,
+            pin_list_type
+        ]
+    })
+
+    const deferred = path({
+        state: pins.state,
+        path: [
+            api_name,
+            deferred_type
+        ]
+    })
+
+    const input = path({
+        state: deferred.state,
         path: [
             application_name,
             input_type
@@ -145,13 +201,23 @@ export default function (in: Input): Output {
 
     const nil = nullValue(unexecuted.state)
 
+    const empty_object = object({
+        state: nil.state,
+        first: 0,
+        count: 0
+    })
+
     const names = [
         context_name,
+        inline_buf_name,
+        backing_name,
         arena_name,
+        pins_name,
         input_name,
         output_name,
         request_name,
         work_name,
+        deferred_name,
         resolve_name,
         reject_name,
         next_name
@@ -159,11 +225,15 @@ export default function (in: Input): Output {
 
     const types = [
         pointed.id,
+        inline_buf.id,
+        backing.id,
         arena.id,
+        pins.id,
         input.id,
         returned.id,
         nullable.id,
         work.id,
+        deferred.id,
         reference.id,
         reference.id,
         next.id
@@ -171,9 +241,13 @@ export default function (in: Input): Output {
 
     const defaults: u32?[] = [
         null,
-        null,
+        missing.id,
+        missing.id,
+        missing.id,
+        empty_object.id,
         missing.id,
         unexecuted.id,
+        nil.id,
         nil.id,
         nil.id,
         nil.id,
@@ -184,7 +258,7 @@ export default function (in: Input): Output {
     const ast = loop({
         ast: {
             ...next.state,
-            context: nil.state
+            context: empty_object.state
         },
         index: 0
     }, {

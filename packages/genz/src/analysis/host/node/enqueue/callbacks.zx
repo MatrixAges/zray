@@ -5,13 +5,16 @@ import binary from "../../../../ast/context/binary"
 import path from "../../../../ast/context/path"
 import slice from "../../../../ast/context/slice"
 import text from "../../../../ast/context/text"
+import unary from "../../../../ast/context/unary"
 import undefinedValue from "../../../../ast/context/undefined"
 import binding from "../../../../ast/statements/builder/binding"
+import branch from "../../../../ast/statements/builder/branch"
 import forLoop from "../../../../ast/statements/builder/for_loop"
 import open from "../../../../ast/statements/builder/open"
 import {
     ExpressionsKind as K,
-    ExpressionsBinaryOperator as B
+    ExpressionsBinaryOperator as B,
+    ExpressionsUnaryOperator as U
 } from "../../../../printer/model/expressions"
 import { api_name, env_name } from "../context/const"
 import check from "../task/check"
@@ -24,7 +27,8 @@ import {
     kind_type,
     typeof_name,
     function_tag,
-    expected_function
+    expected_function,
+    is_deferred_name
 } from "./const"
 import guard from "./guard"
 
@@ -62,7 +66,20 @@ export default function (in: Input): Output {
     })
 
     const missing = undefinedValue(kind_type_node.state)
-    const scope = open(in.tree.ast.statements)
+
+    const is_deferred = path({
+        state: missing.state,
+        path: [is_deferred_name]
+    })
+
+    const not_deferred = unary({
+        state: is_deferred.state,
+        operator: U.Not,
+        operand: is_deferred.id
+    })
+
+    const outer = open(in.tree.ast.statements)
+    const scope = open(outer.state)
 
     const declared = binding({
         state: scope.state,
@@ -73,7 +90,7 @@ export default function (in: Input): Output {
     })
 
     const env = path({
-        state: missing.state,
+        state: not_deferred.state,
         path: [env_name]
     })
 
@@ -147,13 +164,21 @@ export default function (in: Input): Output {
         capture: bytes.fromText(callback_value)
     })
 
+    const branched = branch({
+        scope: {
+            ...outer,
+            state: loop.state
+        },
+        condition: not_deferred.id
+    })
+
     return {
         ...guarded,
         tree: {
             ...guarded.tree,
             ast: {
                 ...guarded.tree.ast,
-                statements: loop.state
+                statements: branched
             }
         },
         loops: loop.columns

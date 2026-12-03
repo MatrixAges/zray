@@ -1,16 +1,26 @@
 import call from "../../../../../ast/context/call"
 import identifier from "../../../../../ast/context/identifier"
 import path from "../../../../../ast/context/path"
+import pointer from "../../../../../ast/context/pointer"
 import result from "../../../../../ast/statements/builder/result"
 import errorUnion from "../../../tree/error_union"
 import method from "../../../tree/method"
-import { api_name, env_name, env_type, std_name } from "../../context/const"
+import {
+    api_name,
+    env_name,
+    env_type,
+    std_name,
+    cache_name,
+    cache_type
+} from "../../context/const"
 import {
     allocator_name,
     value_name,
     value_type,
     read_name,
-    write_name
+    write_name,
+    bridge_name,
+    read_bridge_type
 } from "../../task/const"
 import { mem_name, allocator_type, read_prefix, write_prefix } from "../codec/const"
 import name from "../codec/name"
@@ -35,8 +45,13 @@ export default function (in: Input): Output {
         path: [allocator_name]
     })
 
-    const fn_name = identifier({
+    const extra_arg = path({
         state: allocator.state,
+        path: [in.reading ? bridge_name : cache_name]
+    })
+
+    const fn_name = identifier({
+        state: extra_arg.state,
         name: name({
             prefix: in.reading ? read_prefix : write_prefix,
             id: in.id
@@ -50,10 +65,12 @@ export default function (in: Input): Output {
             true => [
                 allocator.id,
                 env.id,
+                extra_arg.id,
                 value.id
             ],
             _ => [
                 env.id,
+                extra_arg.id,
                 value.id
             ]
         },
@@ -82,8 +99,29 @@ export default function (in: Input): Output {
         ]
     })
 
-    const value_type_node = path({
+    const bridge_type_node = path({
         state: env_type_node.state,
+        path: [
+            api_name,
+            read_bridge_type
+        ]
+    })
+
+    const cache_type_base = path({
+        state: bridge_type_node.state,
+        path: [
+            api_name,
+            cache_type
+        ]
+    })
+
+    const cache_type_node = pointer({
+        state: cache_type_base.state,
+        value: cache_type_base.id
+    })
+
+    const value_type_node = path({
+        state: cache_type_node.state,
         path: [
             api_name,
             value_type
@@ -122,6 +160,10 @@ export default function (in: Input): Output {
                 value: env_type_node.id
             },
             {
+                name: bridge_name,
+                value: bridge_type_node.id
+            },
+            {
                 name: value_name,
                 value: value_type_node.id
             }
@@ -130,6 +172,10 @@ export default function (in: Input): Output {
             {
                 name: env_name,
                 value: env_type_node.id
+            },
+            {
+                name: cache_name,
+                value: cache_type_node.id
             },
             {
                 name: value_name,

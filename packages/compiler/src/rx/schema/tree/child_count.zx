@@ -1,0 +1,29 @@
+import next from "./next"
+
+import type { Cursor, Tree } from "./model"
+
+export type Input = {
+    tree: Tree,
+    first: Cursor
+}
+
+export type Output = u64
+
+export default function (in: Input): Output {
+    const { tree, first } = in
+
+    return loop({
+        node: first,
+        count: 0
+    }, {
+        while: state => state.node.rows.length != 0 || state.node.head != 0,
+        next: state => {
+            state.node = next({
+                tree,
+                node: state.node
+            })
+            state.count += 1
+        },
+        return: state => state.count
+    })
+}

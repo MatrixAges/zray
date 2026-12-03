@@ -7,7 +7,13 @@ import assignment from "../../../../../ast/statements/builder/assignment"
 import binding from "../../../../../ast/statements/builder/binding"
 import { self_name, env_name } from "../../context/const"
 import check from "../check"
-import { reference_name, reject_name, pending_name, exception_pending } from "../const"
+import {
+    reference_name,
+    reject_name,
+    rejected_name,
+    pending_name,
+    exception_pending
+} from "../const"
 import exception from "./exception"
 
 import type { State as Input, State as Output } from "../../../tree/model"
@@ -32,13 +38,29 @@ export default function (in: Input): Output {
         value: reject.id
     })
 
-    const no = boolean({
+    const rejected = path({
         state: reject.state,
+        path: [rejected_name]
+    })
+
+    const yes = boolean({
+        state: rejected.state,
+        value: true
+    })
+
+    const marked = assignment({
+        state: assigned,
+        target: rejected.id,
+        value: yes.id
+    })
+
+    const no = boolean({
+        state: yes.state,
         value: false
     })
 
     const declared = binding({
-        state: assigned,
+        state: marked,
         name: bytes.fromText(pending_name),
         value: no.id,
         mutable: true

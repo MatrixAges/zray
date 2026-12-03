@@ -2,6 +2,7 @@ import { max_nesting_depth } from "core/const"
 
 import { Keyword } from "../../../lexer/keyword_model"
 import { Kind, Symbol } from "../../../lexer/token_model"
+import isLambda from "../prepare/lambda"
 import consume from "../state/consume"
 import fail from "../state/fail"
 import frame from "../state/frame"
@@ -134,11 +135,23 @@ export default function (in: Input): Output {
         })
     }
 
-    if (state.control.allow_lambda && state.control.hint.lambda) {
-        return startLambda({
-            state,
-            updating: false
-        })
+    if (state.control.allow_lambda) {
+        const tokens = match {
+            state.control.stream == 0 => state.prepared.lexical.lexed.tokens,
+            _ =>
+                state.prepared.lexical.interpolations[state.control.stream -
+                    1].lexed.tokens
+        }
+
+        if (isLambda({
+            tokens,
+            index: state.control.index
+        })) {
+            return startLambda({
+                state,
+                updating: false
+            })
+        }
     }
 
     if (state.control.token.symbol == Symbol.OpenParen) {

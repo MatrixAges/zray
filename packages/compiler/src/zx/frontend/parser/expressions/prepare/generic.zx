@@ -1,0 +1,17 @@
+import { Keyword } from "../../../lexer/keyword_model"
+
+export type Input = Keyword
+
+export type Output = bool
+
+export default function (in: Input): Output {
+    return match in {
+        Keyword.QueryOne => true,
+        Keyword.QueryMany => true,
+        Keyword.Insert => true,
+        Keyword.Update => true,
+        Keyword.Delete => true,
+        Keyword.Transaction => true,
+        _ => false
+    }
+}

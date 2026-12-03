@@ -1,12 +1,10 @@
 import type { Token } from "../../../lexer/token_model"
-import type { Hint } from "../prepare/model"
 import type { ExprState } from "./model"
 
 export type Input = ExprState
 
 export type Output = {
     token: Token,
-    hint: Hint,
     template: u64
 }
 
@@ -17,11 +15,6 @@ export default function (in: Input): Output {
     const token = match {
         stream == 0 => in.prepared.lexical.lexed.tokens[index],
         _ => in.prepared.lexical.interpolations[stream - 1].lexed.tokens[index]
-    }
-
-    const hint = match {
-        stream == 0 => in.prepared.hints[index],
-        _ => in.prepared.interpolation_hints[stream - 1][index]
     }
 
     const template = match {
@@ -40,15 +33,6 @@ export default function (in: Input): Output {
             },
             line_break: token.line_break,
             dollar: token.dollar
-        },
-        hint: {
-            lambda: hint.lambda,
-            generic: hint.generic,
-            binary: {
-                operator: hint.binary.operator,
-                precedence: hint.binary.precedence,
-                family: hint.binary.family
-            }
         },
         template: template
     }

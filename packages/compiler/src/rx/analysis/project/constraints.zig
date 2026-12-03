@@ -42,7 +42,7 @@ pub const Walker = struct {
     }
 
     pub fn inferReturn(self: *Walker, attribute: rx.ast.Attribute) zx.Error!void {
-        _ = try inferAttribute(self.expression, self.module.source.path, attribute, self.output);
+        _ = try self.inferAttr(attribute, self.output);
     }
     pub fn enterParallelTask(self: *Walker, entry: *const Flow.Task) zx.Error!void {
         self.output = try self.expression.graph.add(.unknown, self.taskSpan(entry));
@@ -52,7 +52,17 @@ pub const Walker = struct {
     pub fn taskOutput(self: *Walker, entry: *const Flow.Task) zx.Error!?Graph.Id {
         const attribute = entry.output orelse return null;
 
-        return try inferAttribute(self.expression, self.module.source.path, attribute.*, null);
+        return try self.inferAttr(attribute.*, null);
+    }
+
+    pub fn inferAttr(self: *Walker, attribute: rx.ast.Attribute, expected: ?Graph.Id) zx.Error!Graph.Id {
+        if (self.arguments.cache) |cache| {
+            const parsed = try cache.getOrParse(attribute, self.module.source.path);
+
+            return inferParsedAttribute(self.expression, parsed, attribute, expected);
+        }
+
+        return inferAttribute(self.expression, self.module.source.path, attribute, expected);
     }
     pub fn constrainTaskOutput(self: *Walker, entry: *const Flow.Task, type_id: zx.ir.TypeId) zx.Error!void {
         const graph = self.expression.graph;
@@ -212,8 +222,14 @@ pub const Traversal = struct {
     const Selection = struct {
         cases: []Flow.Case,
         subject: Graph.Id,
-        parsed: frontend.ExpressionInput.Result,
+        parsed: union(enum) { borrowed: *const frontend.ExpressionInput.Result, owned: frontend.ExpressionInput.Result },
         labels: condition.Cases,
+        fn parsedPtr(self: *const Selection) *const frontend.ExpressionInput.Result {
+            return switch (self.parsed) {
+                .borrowed => |ptr| ptr,
+                .owned => |*val| val,
+            };
+        }
     };
 
     const Payload = union(Region) {
@@ -232,7 +248,8 @@ pub const Traversal = struct {
             switch (self.payload) {
                 .Selection => |*selection| {
                     selection.labels.deinit();
-                    selection.parsed.deinit();
+
+                    if (selection.parsed == .owned) selection.parsed.owned.deinit();
                 },
                 .Parallel => |*outputs| outputs.deinit(allocator),
                 else => {},
@@ -297,11 +314,21 @@ pub const Traversal = struct {
             const selected = &plan.selections[item];
             const owner = walker.module.source.path;
             const scope = walker.expression.scope;
-            var parsed = try @import("../expression.zig").Attribute.parseBorrowed(scope, selected.subject.*, owner);
 
-            errdefer parsed.deinit();
+            var parsed: @FieldType(Selection, "parsed") = if (walker.arguments.cache) |cache|
+                .{ .borrowed = try cache.getOrParse(selected.subject.*, owner) }
 
-            const subject = try walker.inferParsed(&parsed, selected.subject.*, null);
+            else
+                .{ .owned = try @import("../expression.zig").Attribute.parseBorrowed(scope, selected.subject.*, owner) };
+
+            errdefer if (parsed == .owned) parsed.owned.deinit();
+
+            const parsed_ptr: *const frontend.ExpressionInput.Result = switch (parsed) {
+                .borrowed => |ptr| ptr,
+                .owned => |*val| val,
+            };
+
+            const subject = try walker.inferParsed(parsed_ptr, selected.subject.*, null);
             const child = try self.stack.addOne(self.memory);
 
             child.* = .{ .cursor = Cursor.cases(selected.cases.len), .payload = .{ .Selection = .{
@@ -335,6 +362,14 @@ pub const Traversal = struct {
             const selected = &current.payload.Selection;
             const case = &selected.cases[first];
             const attribute = case.label.attribute() orelse return null;
+
+            if (self.walker.arguments.cache) |cache| {
+                const parsed = try cache.getOrParse(attribute, self.walker.module.source.path);
+                _ = try self.walker.inferParsed(parsed, attribute, selected.subject);
+
+                return condition.boolean(parsed);
+            }
+
             var label = try selected.labels.label(attribute);
 
             defer label.deinit();
@@ -348,7 +383,7 @@ pub const Traversal = struct {
             const expression = self.walker.expression;
 
             if (selected.cases[first].truth) |present| {
-                try condition.assumeParsed(expression.graph.scratch, &selected.parsed, present, expression.conditionScope());
+                try condition.assumeParsed(expression.graph.scratch, selected.parsedPtr(), present, expression.conditionScope());
             }
         }
         pub fn pushCase(self: *Host, current: *Frame, first: usize, bindings: usize, facts: usize) zx.Error!void {

@@ -1,0 +1,166 @@
+import bytes from "std:bytes"
+
+import { ExprKind } from "../../../../zx/frontend/parser/expressions/state/model"
+import node from "../../../../zx/frontend/parser/expressions/state/node"
+import build from "./build"
+import parseAtom from "./parse_atom"
+import skipWs from "./skip_ws"
+
+import type {
+    ExprNode,
+    Item
+} from "../../../../zx/frontend/parser/expressions/state/model"
+import type { Input, Output } from "./model"
+
+export default function (in: Input): Output {
+    const src = bytes.fromText(in)
+
+    const start = skipWs({
+        src,
+        start: 0
+    })
+
+    if (start >= src.length) {
+        return {
+            matched: false,
+            is_list: false
+        }
+    }
+
+    const empty_nodes: ExprNode[] = []
+    const empty_items: Item[] = []
+
+    if (src[start] == 91) {
+        const after_open = skipWs({
+            src,
+            start: start + 1
+        })
+
+        if (after_open >= src.length || src[after_open] == 93) {
+            return {
+                matched: false,
+                is_list: false
+            }
+        }
+
+        const list = loop({
+            ok: true,
+            done: false,
+            pos: after_open,
+            nodes: empty_nodes,
+            items: empty_items,
+            head: 0,
+            max_depth: 0
+        }, {
+            while: state => state.ok && !state.done,
+            next: state => {
+                const atom = parseAtom({
+                    src,
+                    start: state.pos,
+                    nodes: state.nodes
+                })
+
+                if (!atom.ok) {
+                    state.ok = false
+                } else {
+                    const elem_depth = atom.nodes[atom.root].depth
+
+                    if (elem_depth > state.max_depth) {
+                        state.max_depth = elem_depth
+                    }
+
+                    const next_head = state.items.length + 1
+
+                    state.items = state.items.push({
+                        value: atom.root,
+                        previous: state.head
+                    })[0]
+                    state.head = next_head
+                    state.nodes = atom.nodes
+
+                    const ws = skipWs({
+                        src,
+                        start: atom.end
+                    })
+
+                    if (ws >= src.length) {
+                        state.ok = false
+                    } else if (src[ws] == 44) {
+                        const after_comma = skipWs({
+                            src,
+                            start: ws + 1
+                        })
+
+                        if (
+                            after_comma >= src.length || src[after_comma] == 93
+                        ) {
+                            state.ok = false
+                        } else {
+                            state.pos = after_comma
+                        }
+                    } else if (src[ws] == 93) {
+                        state.pos = ws + 1
+                        state.done = true
+                    } else {
+                        state.ok = false
+                    }
+                }
+            }
+        })
+
+        if (
+            !list.ok ||
+                skipWs({
+                    src,
+                    start: list.pos
+                }) != src.length
+        ) {
+            return {
+                matched: false,
+                is_list: false
+            }
+        }
+
+        const list_node: ExprNode = {
+            ...node({
+                kind: ExprKind.List,
+                start,
+                end: list.pos,
+                depth: list.max_depth + 1
+            }),
+            head: list.head,
+            count: list.items.length
+        }
+
+        return build({
+            is_list: true,
+            nodes: list.nodes.push(list_node)[0],
+            items: list.items
+        })
+    }
+
+    const atom = parseAtom({
+        src,
+        start,
+        nodes: empty_nodes
+    })
+
+    if (
+        !atom.ok ||
+            skipWs({
+                src,
+                start: atom.end
+            }) != src.length
+    ) {
+        return {
+            matched: false,
+            is_list: false
+        }
+    }
+
+    return build({
+        is_list: false,
+        nodes: atom.nodes,
+        items: empty_items
+    })
+}

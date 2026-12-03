@@ -10,6 +10,7 @@ import primary from "./grammar/primary"
 import resume from "./grammar/resume"
 import startLambda from "./grammar/start_lambda"
 import template from "./grammar/template"
+import isLambda from "./prepare/lambda"
 import current from "./state/current"
 import fail from "./state/fail"
 import { Phase } from "./state/model"
@@ -35,7 +36,6 @@ export default function (in: Input): Output {
         control: {
             ...in.control,
             token: at.token,
-            hint: at.hint,
             template: at.template
         }
     }
@@ -72,13 +72,26 @@ export default function (in: Input): Output {
         case Phase.LambdaSeparator: return lambda(state)
         case Phase.LambdaArrow: return lambda(state)
         case Phase.LambdaBody: return lambda(state)
-        case Phase.Callback: return match {
-            state.control.hint.lambda => startLambda({
-                state,
-                updating: true
-            }),
-            _ => beginBinary(state)
-        }
+        case Phase.Callback:
+            const tokens = match {
+                state.control.stream == 0 => state.prepared.lexical.lexed.tokens,
+                _ =>
+                    state.prepared.lexical.interpolations[state.control.stream -
+                        1].lexed.tokens
+            }
+
+            const callback_lambda = isLambda({
+                tokens,
+                index: state.control.index
+            })
+
+            return match {
+                callback_lambda => startLambda({
+                    state,
+                    updating: true
+                }),
+                _ => beginBinary(state)
+            }
         case Phase.StateBlock: return fail({
             state,
             code: "contract",

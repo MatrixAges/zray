@@ -1,0 +1,204 @@
+import bytes from "std:bytes"
+import encoding from "std:encoding"
+import rowList from "core/column_view/row_list"
+import memory from "memory"
+import columns from "memory/columns"
+
+import value from "../../syntax/document/publication/value"
+import {
+    from_attribute,
+    function_attribute,
+    module_attribute,
+    setter_attribute
+} from "../attribute/const"
+import diagnostic from "../attribute/diagnostic"
+import { Issue, Policy, Role } from "../attribute/model"
+import reference from "../attribute/reference"
+import classify from "../attribute/role"
+import hasContent from "../content/check"
+
+import type { Output } from "../attribute/model"
+import type { Visit } from "./model"
+
+export type Input = Visit & {
+    element: string,
+    has_children: bool
+}
+
+export default function (in: Input): Output {
+    const layout = in.tree.layout
+    const empty_bytes: u8[] = []
+
+    const native_rows = match {
+        layout != null => rowList({
+            row: in.node.rows,
+            offset: layout.node_attributes,
+            width: layout.attribute_width
+        }),
+        _ => empty_bytes
+    }
+
+    const count = match {
+        layout != null => native_rows.length / layout.attribute_width,
+        _ => in.tree.nodes[in.node.head - 1].attribute_count
+    }
+
+    const policy = match in.element {
+        "Call" => Policy.Call,
+        "Import" => Policy.Import,
+        _ => Policy.Common
+    }
+
+    if (count == 0 && policy == Policy.Common) {
+        return null
+    }
+
+    const missing_ref: string? = null
+
+    const scan = loop({
+        row: 0,
+        issue: Issue.None,
+        index: 0,
+        invalid_kind: false,
+        ref_value: missing_ref,
+        has_function: false,
+        has_setter: false
+    }, {
+        while: state => !state.invalid_kind && state.row < count,
+        next: state => {
+            const key = match {
+                layout != null =>
+                    columns.readBorrowedRowText(
+                        memory.borrowU8Range(
+                            native_rows,
+                            state.row * layout.attribute_width,
+                            layout.attribute_width
+                        ),
+                        layout.attribute_name,
+                        false
+                    ) ?? "",
+                _ => encoding.sliceBytes(
+                    in.tree.source,
+                    in.tree
+                        .attributes[
+                            in.tree.nodes[in.node.head - 1].attribute_start + state.row
+                        ].name.start,
+                    in.tree
+                        .attributes[
+                            in.tree.nodes[in.node.head - 1].attribute_start + state.row
+                        ].name.end
+                )
+            }
+
+            const val = match {
+                layout != null =>
+                    columns.readBorrowedRowText(
+                        memory.borrowU8Range(
+                            native_rows,
+                            state.row * layout.attribute_width,
+                            layout.attribute_width
+                        ),
+                        layout.attribute_value,
+                        false
+                    ) ?? "",
+                _ => value({
+                    original: encoding.sliceBytes(
+                        in.tree.source,
+                        in.tree
+                            .attributes[
+                                in.tree.nodes[in.node.head - 1].attribute_start +
+                                    state.row
+                            ].value.span.start,
+                        in.tree
+                            .attributes[
+                                in.tree.nodes[in.node.head - 1].attribute_start +
+                                    state.row
+                            ].value.span.end
+                    ),
+                    decoded: in.tree.decoded,
+                    ...in.tree
+                        .attributes[
+                            in.tree.nodes[in.node.head - 1].attribute_start + state.row
+                        ].value.pick([
+                            "decoded_start",
+                            "decoded_end"
+                        ])
+                })
+            }
+
+            const expression = match {
+                layout != null =>
+                    memory.borrowU8Range(
+                        native_rows,
+                        state.row * layout.attribute_width,
+                        layout.attribute_width
+                    )[layout.attribute_kind] != 0,
+                _ =>
+                    in.tree
+                    .attributes[
+                        in.tree.nodes[in.node.head - 1].attribute_start + state.row
+                    ].expression
+            }
+
+            const role = classify({
+                element: in.element,
+                attribute: key
+            })
+
+            const braced = role == Role.Type || role == Role.Expression
+
+            if (role != Role.Value && expression != braced) {
+                state.issue = braced ? Issue.Expression : Issue.Static
+                state.index = state.row
+                state.invalid_kind = true
+            } else {
+                const check_empty =
+                    state.issue == Issue.None && (expression || role != Role.Value)
+
+                if (check_empty && !hasContent(bytes.fromText(val))) {
+                    state.issue = Issue.Empty
+                    state.index = state.row
+                }
+            }
+
+            if (policy == Policy.Call) {
+                if (key == module_attribute) {
+                    state.ref_value = val
+                } else if (key == function_attribute) {
+                    state.has_function = true
+                } else if (key == setter_attribute) {
+                    state.has_setter = true
+                }
+            } else if (policy == Policy.Import && key == from_attribute) {
+                state.ref_value = val
+            }
+
+            state.row += 1
+        }
+    })
+
+    if (scan.issue != Issue.None) {
+        return diagnostic({
+            issue: scan.issue,
+            index: scan.index
+        })
+    }
+
+    if (policy == Policy.Common) {
+        return null
+    }
+
+    const ref_issue = reference({
+        policy,
+        has_children: in.has_children,
+        reference: scan.ref_value,
+        identifier: "",
+        has_function: scan.has_function,
+        has_setter: scan.has_setter
+    })
+
+    return diagnostic({
+        issue: ref_issue,
+        index: scan.index
+    })
+}

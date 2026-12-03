@@ -1,21 +1,27 @@
+import bytes from "std:bytes"
+
 import address from "../../../../../ast/context/address"
 import binary from "../../../../../ast/context/binary"
-import conditional from "../../../../../ast/context/conditional"
 import integer from "../../../../../ast/context/integer"
 import unwrap from "../../../../../ast/context/optional_unwrap"
 import path from "../../../../../ast/context/path"
-import primitive from "../../../../../ast/context/primitive"
 import slice from "../../../../../ast/context/slice"
 import tuple from "../../../../../ast/context/tuple"
+import branch from "../../../../../ast/statements/builder/branch"
+import evaluate from "../../../../../ast/statements/builder/evaluate"
+import open from "../../../../../ast/statements/builder/open"
 import result from "../../../../../ast/statements/builder/result"
-import {
-    ExpressionsPrimitive as P,
-    ExpressionsBinaryOperator as B
-} from "../../../../../printer/model/expressions"
+import { ExpressionsBinaryOperator as B } from "../../../../../printer/model/expressions"
 import invoke from "../../../tree/invoke"
-import { allocator_name } from "../../task/const"
-import { dupe_name } from "./const"
-import { byte_count_name, bytes_name } from "./const"
+import { env_name } from "../../context/const"
+import { allocator_name, bridge_name, pins_name } from "../../task/const"
+import {
+    byte_count_name,
+    bytes_name,
+    buffer_name,
+    pin_name,
+    pin_capture
+} from "./const"
 
 import type { State as Input, State as Output } from "./model"
 
@@ -37,67 +43,112 @@ export default function (in: Input): Output {
         right: zero.id
     })
 
-    const tuple = tuple({
+    const empty_tuple = tuple({
         state: empty.state,
         values: []
     })
 
-    const nil = address({
-        state: tuple.state,
-        value: tuple.id
+    const empty_slice = address({
+        state: empty_tuple.state,
+        value: empty_tuple.id
     })
 
-    const bytes = path({
-        state: nil.state,
+    const empty_scope = open(in.tree.ast.statements)
+
+    const empty_return = result({
+        state: empty_scope.state,
+        value: empty_slice.id
+    })
+
+    const after_empty = branch({
+        scope: {
+            ...empty_scope,
+            state: empty_return
+        },
+        condition: empty.id
+    })
+
+    const pins_field = path({
+        state: empty_slice.state,
+        path: [
+            bridge_name,
+            pins_name
+        ]
+    })
+
+    const allocator = path({
+        state: pins_field.state,
+        path: [allocator_name]
+    })
+
+    const env = path({
+        state: allocator.state,
+        path: [env_name]
+    })
+
+    const buffer = path({
+        state: env.state,
+        path: [buffer_name]
+    })
+
+    const pin_scope = open(after_empty)
+
+    const pinned = invoke({
+        state: {
+            ...in.tree,
+            ast: {
+                ...in.tree.ast,
+                context: buffer.state,
+                statements: pin_scope.state
+            }
+        },
+        path: [
+            pin_capture,
+            pin_name
+        ],
+        arguments: [
+            allocator.id,
+            env.id,
+            buffer.id
+        ],
+        fallible: true
+    })
+
+    const pin_eval = evaluate({
+        state: pin_scope.state,
+        value: pinned.id,
+        discard: false
+    })
+
+    const after_pin = branch({
+        scope: {
+            ...pin_scope,
+            state: pin_eval
+        },
+        condition: pins_field.id,
+        capture: bytes.fromText(pin_capture)
+    })
+
+    const byte_ptr = path({
+        state: pinned.state.ast.context,
         path: [bytes_name]
     })
 
     const unwrapped = unwrap({
-        state: bytes.state,
-        value: bytes.id
+        state: byte_ptr.state,
+        value: byte_ptr.id
     })
 
-    const slice = slice({
+    const borrowed = slice({
         state: unwrapped.state,
         target: unwrapped.id,
         start: zero.id,
         end: count.id
     })
 
-    const byte = primitive({
-        state: slice.state,
-        value: P.U8
-    })
-
-    const copied = invoke({
-        state: {
-            ...in.tree,
-            ast: {
-                ...in.tree.ast,
-                context: byte.state
-            }
-        },
-        path: [
-            allocator_name,
-            dupe_name
-        ],
-        arguments: [
-            byte.id,
-            slice.id
-        ],
-        fallible: false
-    })
-
-    const value_result = conditional({
-        state: copied.state.ast.context,
-        condition: empty.id,
-        yes: nil.id,
-        no: copied.id
-    })
-
     const returned = result({
-        state: in.tree.ast.statements,
-        value: value_result.id
+        state: after_pin,
+        value: borrowed.id
     })
 
     return {
@@ -106,7 +157,7 @@ export default function (in: Input): Output {
             ...in.tree,
             ast: {
                 ...in.tree.ast,
-                context: value_result.state,
+                context: borrowed.state,
                 statements: returned
             }
         }

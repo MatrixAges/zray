@@ -37,7 +37,48 @@ pub fn checkValues(allocator: std.mem.Allocator, input: anytype, owner: []const 
     return null;
 }
 
+fn tryFastPath(allocator: std.mem.Allocator, source: []const u8, owner: []const u8, comptime borrowed: bool) std.mem.Allocator.Error!?struct { result: frontend.ExpressionInput.Result, is_list: bool } {
+    const rule = zx.facade.Operation(@import("generated_rx_analysis_facade"), "RxFastPathExpression", "rx_fast_path_expression");
+    var arena = std.heap.ArenaAllocator.init(allocator);
+
+    errdefer arena.deinit();
+
+    const alloc = arena.allocator();
+    const owned_source = if (borrowed) source else try alloc.dupe(u8, source);
+    const owned_name = if (borrowed) owner else try alloc.dupe(u8, owner);
+
+    const out = rule.executeIn(alloc, owned_source) catch |err| switch (@as(anyerror, err)) {
+        error.OutOfMemory, error.Overflow, error.IntegerOverflow => return error.OutOfMemory,
+        else => unreachable,
+    };
+
+    if (!out.matched) {
+        arena.deinit();
+
+        return null;
+    }
+
+    return .{ .result = .{ .indexed = .{ .arena = arena, .syntax_arena = zx.Arena.init(allocator), .source = owned_source, .file_name = owned_name, .output = out.expression.?, .order_words = out.order.?.* } }, .is_list = out.is_list };
+}
+
 pub fn checkAttribute(allocator: std.mem.Allocator, attribute: rx.ast.Attribute, owner: []const u8) std.mem.Allocator.Error!?Diagnostic {
+    if (attribute.kind == .expression) if (try tryFastPath(allocator, attribute.value, owner, true)) |matched| {
+        var parsed = matched.result;
+
+        defer parsed.deinit();
+
+        if (!matched.is_list) return null;
+
+        var scratch = std.heap.ArenaAllocator.init(allocator);
+
+        defer scratch.deinit();
+
+        const view = try parsed.indexed.view(scratch.allocator());
+        const issue = @import("lint").checkReadableExpression(parsed.indexed.source, view.expression(parsed.indexed.output.result)) orelse return null;
+
+        return diagnostic(attribute, try issue.clone(allocator));
+    };
+
     var parsed = try Attribute.readInput(allocator, attribute, owner, true);
 
     defer parsed.deinit();
@@ -172,7 +213,12 @@ pub const Attribute = struct {
     pub fn parseBorrowed(allocator: std.mem.Allocator, attribute: rx.ast.Attribute, owner: []const u8) std.mem.Allocator.Error!frontend.ExpressionInput.Result {
         return parseWithOwnership(allocator, attribute, owner, true);
     }
+
     fn parseWithOwnership(allocator: std.mem.Allocator, attribute: rx.ast.Attribute, owner: []const u8, comptime borrowed: bool) std.mem.Allocator.Error!frontend.ExpressionInput.Result {
+        if (attribute.kind == .expression) {
+            if (try tryFastPath(allocator, attribute.value, owner, borrowed)) |matched| return matched.result;
+        }
+
         var result = try readInput(allocator, attribute, owner, borrowed);
 
         errdefer result.deinit();
@@ -332,6 +378,11 @@ pub const Condition = struct {
         return switch (parsed.*) {
             .native => |result| if (result.value.parsed.expression.value == .boolean) result.value.parsed.expression.value.boolean else null,
             .indexed => |result| block: {
+                const root = result.output.expressions.nodes[@intCast(result.output.result)];
+
+                if (root.kind == .Boolean) break :block root.flag;
+                if (root.kind == .Identifier or root.kind == .Field or root.kind == .Null or root.kind == .List or root.kind == .Number or root.kind == .String or root.kind == .Object) break :block null;
+
                 const rule = zx.facade.Operation(@import("generated_execution_rx_facade"), "RxConditionWalk", "rx_condition_walk");
                 const Input = std.meta.Child(rule.Input);
                 var buffer: [2048]u8 = undefined;

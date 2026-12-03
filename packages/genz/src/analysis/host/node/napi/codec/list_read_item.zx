@@ -13,7 +13,7 @@ import {
     ExpressionsBuiltinName as Builtin
 } from "../../../../../printer/model/expressions"
 import { api_name, env_name } from "../../context/const"
-import { value_name, value_type, allocator_name, read_name } from "../../task/const"
+import { value_name, value_type, allocator_name, bridge_name } from "../../task/const"
 import check from "../value/check_call"
 import { read_prefix, item_name, index_name, input_name, get_element } from "./const"
 import typeName from "./name"
@@ -93,8 +93,13 @@ export default function (in: Input): Output {
         path: [allocator_name]
     })
 
-    const read_name = identifier({
+    const bridge = path({
         state: allocator.state,
+        path: [bridge_name]
+    })
+
+    const read_name = identifier({
+        state: bridge.state,
         name: typeName({
             prefix: read_prefix,
             id: in.child
@@ -107,6 +112,7 @@ export default function (in: Input): Output {
         arguments: [
             allocator.id,
             env.id,
+            bridge.id,
             input.id
         ],
         fallible: true

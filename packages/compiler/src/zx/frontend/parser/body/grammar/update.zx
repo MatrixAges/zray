@@ -1,5 +1,6 @@
 import { Symbol } from "../../../lexer/token_model"
 import { Operator } from "../../expressions/prepare/model"
+import operator from "../../expressions/prepare/operator"
 import { ExprKind } from "../../expressions/state/model"
 import { StatementKind, Phase } from "../model"
 import consume from "../state/consume"
@@ -23,7 +24,7 @@ export default function (in: Input): Output {
     }
 
     const result = in.expression.control.result
-    const operator = in.expression.control.hint.binary.operator
+    const binary_operator = operator(in.expression.control.token.symbol).operator
 
     const kind = match {
         in.control.phase == Phase.StoreAssign => StatementKind.StoreSet,
@@ -55,7 +56,7 @@ export default function (in: Input): Output {
         })
     }
 
-    if (operator == Operator.None) {
+    if (binary_operator == Operator.None) {
         const expression_kind = state.expression.tree.nodes[result].kind
 
         const condition = (
@@ -111,7 +112,7 @@ export default function (in: Input): Output {
     }
 
     const condition_2 = (
-        match operator {
+        match binary_operator {
             Operator.Add => false,
             Operator.Subtract => false,
             Operator.Multiply => false,
@@ -137,7 +138,7 @@ export default function (in: Input): Output {
             suspended: state.suspended,
             frame: {
                 ...state.frame,
-                operator
+                operator: binary_operator
             },
             control: state.control
         },

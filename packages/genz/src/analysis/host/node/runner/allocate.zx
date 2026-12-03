@@ -7,6 +7,7 @@ import path from "../../../../ast/context/path"
 import field from "../../../../ast/fields/append"
 import assignment from "../../../../ast/statements/builder/assignment"
 import binding from "../../../../ast/statements/builder/binding"
+import evaluate from "../../../../ast/statements/builder/evaluate"
 import invoke from "../../tree/invoke"
 import {
     std_name,
@@ -16,6 +17,7 @@ import {
     host_allocator_name,
     arena_name,
     sync_arena_name,
+    cache_name,
     arena_type,
     release_name
 } from "../context/const"
@@ -161,14 +163,31 @@ export default function (in: Input): Output {
         id: release.id
     })
 
+    const cache_init = invoke({
+        state: deferred,
+        path: [
+            context_name,
+            cache_name,
+            init_name
+        ],
+        arguments: [environment.id],
+        fallible: true
+    })
+
+    const cache_done = evaluate({
+        state: deferred.ast.statements,
+        value: cache_init.id,
+        discard: false
+    })
+
     return {
         ...in,
         tree: {
             ...in.tree,
             ast: {
                 ...in.tree.ast,
-                context: deferred.ast.context,
-                statements: deferred.ast.statements,
+                context: cache_init.state.ast.context,
+                statements: cache_done,
                 fields: env_field
             },
             extra: deferred.extra

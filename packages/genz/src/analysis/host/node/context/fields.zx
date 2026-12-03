@@ -4,6 +4,7 @@ import integers from "std:integer"
 import boolean from "../../../../ast/context/boolean"
 import integer from "../../../../ast/context/integer"
 import nullValue from "../../../../ast/context/null_value"
+import object from "../../../../ast/context/object"
 import path from "../../../../ast/context/path"
 import pointer from "../../../../ast/context/pointer"
 import primitive from "../../../../ast/context/primitive"
@@ -22,6 +23,8 @@ import {
     task_name,
     arena_name,
     sync_arena_name,
+    cache_name,
+    cache_type,
     state_field,
     env_name,
     references_name,
@@ -100,9 +103,24 @@ export default function (in: Input): Output {
 
     const nil = nullValue(no.state)
 
+    const cache = path({
+        state: nil.state,
+        path: [
+            api_name,
+            cache_type
+        ]
+    })
+
+    const empty_object = object({
+        state: cache.state,
+        first: 0,
+        count: 0
+    })
+
     const names = [
         arena_name,
         sync_arena_name,
+        cache_name,
         state_field,
         env_name,
         references_name,
@@ -117,6 +135,7 @@ export default function (in: Input): Output {
     const types = [
         arena.id,
         arena.id,
+        cache.id,
         state.id,
         env.id,
         count.id,
@@ -131,6 +150,7 @@ export default function (in: Input): Output {
     const defaults: u32?[] = [
         null,
         null,
+        empty_object.id,
         missing.id,
         null,
         one.id,
@@ -145,7 +165,7 @@ export default function (in: Input): Output {
     return loop({
         state: {
             ...nullable.state,
-            context: nil.state
+            context: empty_object.state
         },
         index: 0
     }, {

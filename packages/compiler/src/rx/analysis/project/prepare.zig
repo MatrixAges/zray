@@ -165,12 +165,59 @@ pub const Loader = struct {
     }
 };
 
-/// Prepared Call arguments are shared by inference and lowering.
+/// Single-pass per-module cache of parsed RX `{...}` attributes shared across prepare, inference, and lowering.
+pub const ParsedRxAttrs = struct {
+    const Parsed = frontend.ExpressionInput.Result;
+
+    const Key = struct {
+        offset: usize,
+        kind: @FieldType(rx.ast.Attribute, "kind"),
+        value: []const u8,
+        const Context = struct {
+            pub fn hash(_: Context, k: Key) u64 {
+                var h = std.hash.Wyhash.init(@as(u64, k.offset) ^ (@as(u64, @intFromEnum(k.kind)) << 63));
+
+                h.update(k.value);
+
+                return h.final();
+            }
+            pub fn eql(_: Context, a: Key, b: Key) bool {
+                return a.offset == b.offset and a.kind == b.kind and std.mem.eql(u8, a.value, b.value);
+            }
+        };
+    };
+    arena: *std.heap.ArenaAllocator,
+    entries: std.HashMapUnmanaged(Key, *const Parsed, Key.Context, 80) = .empty,
+    pub fn get(self: *const ParsedRxAttrs, attribute: rx.ast.Attribute) ?*const Parsed {
+        return self.entries.get(.{ .offset = attribute.value_location.offset, .kind = attribute.kind, .value = attribute.value });
+    }
+    pub fn getOrParse(self: *ParsedRxAttrs, attribute: rx.ast.Attribute, owner: []const u8) std.mem.Allocator.Error!*const Parsed {
+        const key: Key = .{ .offset = attribute.value_location.offset, .kind = attribute.kind, .value = attribute.value };
+
+        if (self.entries.get(key)) |cached| return cached;
+
+        const alloc = self.arena.allocator();
+        const result = try alloc.create(Parsed);
+        result.* = try @import("../expression.zig").Attribute.parseBorrowed(alloc, attribute, owner);
+
+        try self.entries.put(alloc, key, result);
+
+        return result;
+    }
+};
+
+/// Prepared Call arguments and cached RX attributes are shared by inference and lowering.
 pub const CallInputs = struct {
     const Self = @This();
     const Parsed = frontend.ExpressionInput.Result;
-    pub const Module = []const ?*const Parsed;
 
+    pub const Module = struct {
+        calls: []const ?*const Parsed = &.{},
+        cache: ?*ParsedRxAttrs = null,
+        pub fn get(self: @This(), attribute: rx.ast.Attribute) ?*const Parsed {
+            return if (self.cache) |cache| cache.get(attribute) else null;
+        }
+    };
     arena: std.heap.ArenaAllocator,
     modules: []Self.Module = &.{},
     pub fn parse(self: *Self, attribute: rx.ast.Attribute, owner: []const u8) std.mem.Allocator.Error!*const Parsed {
@@ -180,24 +227,27 @@ pub const CallInputs = struct {
 
         return result;
     }
-    pub fn publish(self: *Self, count: usize, index: usize, inputs: Self.Module) std.mem.Allocator.Error!void {
-        if (inputs.len == 0) return;
+    pub fn publish(self: *Self, count: usize, index: usize, inputs: []const ?*const Parsed) std.mem.Allocator.Error!void {
+        const alloc = self.arena.allocator();
 
         if (self.modules.len == 0) {
-            self.modules = try self.arena.allocator().alloc(Self.Module, count);
+            self.modules = try alloc.alloc(Self.Module, count);
 
-            @memset(self.modules, &.{});
+            @memset(self.modules, .{});
         }
 
-        self.modules[index] = inputs;
+        const cache = try alloc.create(ParsedRxAttrs);
+
+        cache.* = .{ .arena = &self.arena };
+        self.modules[index] = .{ .calls = inputs, .cache = cache };
     }
 
     pub fn module(self: *const Self, index: usize) Self.Module {
-        return if (self.modules.len != 0) self.modules[index] else &.{};
+        return if (index < self.modules.len) self.modules[index] else .{};
     }
 
     pub fn input(inputs: Self.Module, index: usize) ?*const Parsed {
-        return if (index < inputs.len) inputs[index] else null;
+        return if (index < inputs.calls.len) inputs.calls[index] else null;
     }
 };
 

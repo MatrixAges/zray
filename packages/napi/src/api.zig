@@ -1,10 +1,11 @@
-pub const allocator = if (@import("builtin").link_libc) @import("std").heap.c_allocator else @import("std").heap.smp_allocator;
+const std = @import("std");
+pub const allocator = if (@import("builtin").link_libc) std.heap.c_allocator else std.heap.smp_allocator;
 
-pub fn resetSyncArena(arena: *@import("std").heap.ArenaAllocator) void {
+pub fn resetSyncArena(arena: *std.heap.ArenaAllocator) void {
     _ = arena.reset(.{ .retain_with_limit = 128 << 10 });
 }
 
-pub fn readString(mem: @import("std").mem.Allocator, env: Env, value: Value) ![]const u8 {
+pub fn readString(mem: std.mem.Allocator, env: Env, value: Value) ![]const u8 {
     var stack: [256]u8 = undefined;
     var size: usize = 0;
     const first = napi_get_value_string_utf8(env, value, &stack, stack.len, &size);
@@ -18,7 +19,7 @@ pub fn readString(mem: @import("std").mem.Allocator, env: Env, value: Value) ![]
     if (query == .pending_exception) return error.PendingException;
     if (query != .ok) return error.InvalidNodeValue;
 
-    const bytes = try mem.alloc(u8, try @import("std").math.add(usize, size, 1));
+    const bytes = try mem.alloc(u8, try std.math.add(usize, size, 1));
 
     errdefer mem.free(bytes);
 
@@ -28,6 +29,82 @@ pub fn readString(mem: @import("std").mem.Allocator, env: Env, value: Value) ![]
     if (second != .ok) return error.InvalidNodeValue;
 
     return bytes[0..size];
+}
+
+pub const Cache = struct {
+    table: Ref = null,
+    keys: [32][]const u8 = undefined,
+    count: usize = 0,
+    pub fn init(self: *Cache, env: Env) !void {
+        errdefer self.deinit(env);
+
+        var arr: Value = null;
+
+        if (napi_create_array_with_length(env, 35, &arr) != .ok or napi_create_reference(env, arr, 1, &self.table) != .ok) return error.InvalidNodeValue;
+
+        inline for ([_][]const u8{ "zxc.execute", "tag", "value" }, 0..) |s, i| {
+            var v: Value = null;
+
+            if (napi_create_string_utf8(env, s.ptr, s.len, &v) != .ok or napi_set_element(env, arr, i, v) != .ok) return error.InvalidNodeValue;
+        }
+    }
+
+    pub fn deinit(self: *Cache, env: Env) void { if (self.table) |r| { _ = napi_delete_reference(env, r); self.table = null; } self.count = 0; }
+
+    pub fn getAsyncResourceName(self: *const Cache, env: Env) !Value { return self.at(env, 0); }
+
+    pub fn getKey(self: *Cache, env: Env, key: []const u8) !Value {
+        for (self.keys[0..self.count], 0..) |k, i| if (k.ptr == key.ptr and k.len == key.len) return self.at(env, @intCast(3 + i));
+
+        var v: Value = null; var arr: Value = null;
+
+        if (napi_create_string_utf8(env, key.ptr, key.len, &v) != .ok) return error.InvalidNodeValue;
+        if (self.count < 32 and napi_get_reference_value(env, self.table, &arr) == .ok and napi_set_element(env, arr, @intCast(3 + self.count), v) == .ok) { self.keys[self.count] = key; self.count += 1; }
+
+        return v;
+    }
+
+    fn at(self: *const Cache, env: Env, idx: u32) !Value { var arr: Value = null; var v: Value = null; return if (napi_get_reference_value(env, self.table, &arr) == .ok and napi_get_element(env, arr, idx, &v) == .ok) v else error.InvalidNodeValue; }
+};
+
+pub const PinList = struct {
+    items: std.ArrayListUnmanaged(Ref) = .empty,
+    pub fn pin(self: *PinList, mem: std.mem.Allocator, env: Env, value: Value) !void {
+        var r: Ref = null;
+
+        if (napi_create_reference(env, value, 1, &r) != .ok) return error.InvalidNodeValue;
+
+        errdefer _ = napi_delete_reference(env, r);
+
+        try self.items.append(mem, r);
+    }
+
+    pub fn deinit(self: *PinList, env: Env) void { for (self.items.items) |r| _ = napi_delete_reference(env, r); self.items.items.len = 0; }
+};
+
+pub const ReadBridge = struct { cache: *Cache, pins: ?*PinList = null };
+
+pub fn getCachedProperty(c: *Cache, env: Env, obj: Value, key: []const u8, out: *Value) Status { return napi_get_property(env, obj, c.getKey(env, key) catch return @enumFromInt(1), out); }
+
+pub fn getTagProperty(c: *const Cache, env: Env, obj: Value, out: *Value) Status { return napi_get_property(env, obj, c.at(env, 1) catch return @enumFromInt(1), out); }
+pub fn getValueProperty(c: *const Cache, env: Env, obj: Value, out: *Value) Status { return napi_get_property(env, obj, c.at(env, 2) catch return @enumFromInt(1), out); }
+
+pub fn defineCachedProperty(c: *Cache, env: Env, obj: Value, key: []const u8, val: Value) Status { const p = Property{ .name = c.getKey(env, key) catch return @enumFromInt(1), .value = val }; return napi_define_properties(env, obj, 1, @ptrCast(&p)); }
+
+pub fn defineTagProperty(c: *Cache, env: Env, obj: Value, tag: []const u8) Status { const p = Property{ .name = c.at(env, 1) catch return @enumFromInt(1), .value = c.getKey(env, tag) catch return @enumFromInt(1) }; return napi_define_properties(env, obj, 1, @ptrCast(&p)); }
+pub fn defineValueProperty(c: *const Cache, env: Env, obj: Value, val: Value) Status { const p = Property{ .name = c.at(env, 2) catch return @enumFromInt(1), .value = val }; return napi_define_properties(env, obj, 1, @ptrCast(&p)); }
+pub fn settleDeferred(env: Env, d: Deferred, rejected: bool, val: Value) Status { return if (rejected) napi_reject_deferred(env, d, val) else napi_resolve_deferred(env, d, val); }
+
+pub fn rejectDeferredError(env: Env, d: Deferred, err: anyerror) void {
+    var pending = false; var reason: Value = null; var msg: Value = null;
+
+    if (napi_is_exception_pending(env, &pending) == .ok and pending and napi_get_and_clear_last_exception(env, &reason) == .ok) { _ = napi_reject_deferred(env, d, reason); return; }
+
+    const n = @errorName(err);
+
+    if (napi_create_string_utf8(env, n.ptr, n.len, &msg) == .ok and napi_create_error(env, null, msg, &reason) == .ok) { _ = napi_reject_deferred(env, d, reason); return; }
+
+    _ = napi_get_undefined(env, &reason); _ = napi_reject_deferred(env, d, reason);
 }
 
 pub const Env = ?*opaque {};

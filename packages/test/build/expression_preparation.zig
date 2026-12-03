@@ -5,6 +5,7 @@ pub fn add(b: *std.Build, programs: @import("parser_programs.zig").Programs, com
     const semantics_step = b.step("test-expression-preparation-semantics", "Validate expression lookahead classification and stream alignment");
     const resources_step = b.step("test-expression-preparation-resources", "Validate expression preparation allocation failures and result lifetime");
     const frontend = compiler.module("frontend");
+    const generated_objects = compiler.builder.modules.get("generated_objects");
 
     for ([_][]const u8{ "direct", "module" }) |route| {
         const program = programs.byteInput(b, b.fmt("expression_{s}", .{route}));
@@ -19,6 +20,8 @@ pub fn add(b: *std.Build, programs: @import("parser_programs.zig").Programs, com
                 .{ .name = "lexer", .module = frontend.import_table.get("lexer").? },
             },
         }) });
+
+        if (generated_objects) |objects| tests.root_module.addImport("zxc_generated_objects", objects);
 
         semantics_step.dependOn(&b.addRunArtifact(tests).step);
 

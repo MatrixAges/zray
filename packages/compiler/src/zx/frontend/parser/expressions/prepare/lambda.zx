@@ -1,0 +1,60 @@
+import { Kind, Symbol } from "../../../lexer/token_model"
+
+import type { Token } from "../../../lexer/token_model"
+
+export type Input = {
+    tokens: Token[],
+    index: u64
+}
+
+export type Output = bool
+
+export default function (in: Input): Output {
+    if (in.index + 1 >= in.tokens.length) {
+        return false
+    }
+
+    const first = in.tokens[in.index]
+
+    if (first.kind == Kind.Identifier) {
+        return in.tokens[in.index + 1].symbol == Symbol.Arrow
+    }
+
+    if (first.symbol != Symbol.OpenParen) {
+        return false
+    }
+
+    return loop({
+        cursor: in.index + 1,
+        done: false,
+        matched: false
+    }, {
+        while: current => !current.done,
+        next: current => {
+            if (current.cursor >= in.tokens.length) {
+                current.done = true
+            } else if (in.tokens[current.cursor].symbol == Symbol.CloseParen) {
+                const next = current.cursor + 1
+
+                current.matched = next < in.tokens.length &&
+                    in.tokens[next].symbol == Symbol.Arrow
+                current.done = true
+            } else if (in.tokens[current.cursor].kind != Kind.Identifier) {
+                current.done = true
+            } else {
+                const after = current.cursor + 1
+
+                if (after >= in.tokens.length) {
+                    current.done = true
+                } else if (in.tokens[after].symbol == Symbol.Comma) {
+                    current.cursor = after + 1
+                } else if (in.tokens[after].symbol == Symbol.CloseParen) {
+                    current.cursor = after
+                } else {
+                    current.done = true
+                }
+            }
+        },
+        return: state => state.matched
+    })
+}

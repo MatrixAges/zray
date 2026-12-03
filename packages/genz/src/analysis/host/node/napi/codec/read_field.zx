@@ -14,10 +14,16 @@ import binding from "../../../../../ast/statements/builder/binding"
 import open from "../../../../../ast/statements/builder/open"
 import closeScope from "../../../../../ast/statements/builder/scope"
 import { ExpressionsKind as K } from "../../../../../printer/model/expressions"
-import { api_name, env_name } from "../../context/const"
-import { value_name, value_type, result_name, allocator_name } from "../../task/const"
+import { api_name, env_name, cache_name } from "../../context/const"
+import {
+    value_name,
+    value_type,
+    result_name,
+    allocator_name,
+    bridge_name
+} from "../../task/const"
 import check from "../value/check_call"
-import { read_prefix, item_name, get_element, get_property } from "./const"
+import { read_prefix, item_name, get_element, get_cached_property } from "./const"
 import member from "./member"
 import typeName from "./name"
 
@@ -69,7 +75,7 @@ export default function (in: Input): Output {
     const key = text({
         state: pointer.state,
         kind: K.String,
-        value: info.key
+        value: info.name
     })
 
     const index_value = integer({
@@ -77,22 +83,39 @@ export default function (in: Input): Output {
         value: in.position
     })
 
+    const cache = path({
+        state: index_value.state,
+        path: [
+            bridge_name,
+            cache_name
+        ]
+    })
+
     const read = check({
         state: {
             ...in.state.tree,
             ast: {
                 ...in.state.tree.ast,
-                context: index_value.state,
+                context: cache.state,
                 statements: declared
             }
         },
-        name: in.state.kind == Kind.Tuple ? get_element : get_property,
-        arguments: [
-            env.id,
-            value.id,
-            in.state.kind == Kind.Tuple ? index_value.id : key.id,
-            pointer.id
-        ]
+        name: in.state.kind == Kind.Tuple ? get_element : get_cached_property,
+        arguments: match in.state.kind == Kind.Tuple {
+            true => [
+                env.id,
+                value.id,
+                index_value.id,
+                pointer.id
+            ],
+            _ => [
+                cache.id,
+                env.id,
+                value.id,
+                key.id,
+                pointer.id
+            ]
+        }
     })
 
     const allocator = path({
@@ -100,8 +123,13 @@ export default function (in: Input): Output {
         path: [allocator_name]
     })
 
-    const converted_name = identifier({
+    const bridge = path({
         state: allocator.state,
+        path: [bridge_name]
+    })
+
+    const converted_name = identifier({
+        state: bridge.state,
         name: typeName({
             prefix: read_prefix,
             id: info.child
@@ -114,6 +142,7 @@ export default function (in: Input): Output {
         arguments: [
             allocator.id,
             env.id,
+            bridge.id,
             item.id
         ],
         fallible: true

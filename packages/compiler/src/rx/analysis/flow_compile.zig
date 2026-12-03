@@ -605,6 +605,8 @@ pub const ParallelTask = struct {
         if (frontend.checks_internal_ir) try validateProgram(&work);
         try buildArgument(&work);
 
+        work.parent.next_binding = @intCast(checked_program.result_row + 1);
+
         return try work.publish(work.parent.selectedResult(checked_program.result_row, checked_program.visible));
     }
     fn executeTask(comptime entry: type, allocator: std.mem.Allocator, input: *const std.meta.Child(entry.Input)) anyerror!@typeInfo(@TypeOf(entry.executeIn(allocator, input))).error_union.payload {

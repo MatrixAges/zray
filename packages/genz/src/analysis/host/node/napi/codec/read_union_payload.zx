@@ -9,18 +9,17 @@ import call from "../../../../../ast/context/call"
 import identifier from "../../../../../ast/context/identifier"
 import nullValue from "../../../../../ast/context/null_value"
 import path from "../../../../../ast/context/path"
-import text from "../../../../../ast/context/text"
 import unit from "../../../../../ast/context/unit"
 import binding from "../../../../../ast/statements/builder/binding"
-import { ExpressionsKind as K } from "../../../../../printer/model/expressions"
-import { api_name, env_name } from "../../context/const"
+import { api_name, env_name, cache_name } from "../../context/const"
 import {
     value_name,
     value_type,
-    allocator_name
+    allocator_name,
+    bridge_name
 } from "../../task/const"
 import check from "../value/check_call"
-import { get_property, item_name, read_prefix } from "./const"
+import { get_value_property, item_name, read_prefix } from "./const"
 import typeName from "./name"
 
 import type { State as Tree } from "../../../tree/model"
@@ -97,10 +96,12 @@ export default function (in: Input): Output {
         path: [value_name]
     })
 
-    const key = text({
+    const cache = path({
         state: value.state,
-        kind: K.String,
-        value: bytes.fromText(value_name)
+        path: [
+            bridge_name,
+            cache_name
+        ]
     })
 
     const read_prop = check({
@@ -108,15 +109,15 @@ export default function (in: Input): Output {
             ...in.tree,
             ast: {
                 ...in.tree.ast,
-                context: key.state,
+                context: cache.state,
                 statements: declared_item
             }
         },
-        name: get_property,
+        name: get_value_property,
         arguments: [
+            cache.id,
             env.id,
             value.id,
-            key.id,
             pointer.id
         ]
     })
@@ -126,8 +127,13 @@ export default function (in: Input): Output {
         path: [allocator_name]
     })
 
-    const callee = identifier({
+    const bridge = path({
         state: allocator.state,
+        path: [bridge_name]
+    })
+
+    const callee = identifier({
+        state: bridge.state,
         name: typeName({
             prefix: read_prefix,
             id: in.child
@@ -140,6 +146,7 @@ export default function (in: Input): Output {
         arguments: [
             allocator.id,
             env.id,
+            bridge.id,
             item.id
         ],
         fallible: true

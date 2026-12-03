@@ -8,7 +8,7 @@ import close from "../../../../../ast/statements/builder/close"
 import elseBranch from "../../../../../ast/statements/builder/else_branch"
 import open from "../../../../../ast/statements/builder/open"
 import result from "../../../../../ast/statements/builder/result"
-import { env_name } from "../../context/const"
+import { env_name, cache_name } from "../../context/const"
 import { value_name, result_name } from "../../task/const"
 import check from "../value/check_call"
 import { write_prefix, child_name, get_null } from "./const"
@@ -29,8 +29,13 @@ export default function (in: Input): Output {
         path: [env_name]
     })
 
-    const child = path({
+    const cache = path({
         state: env.state,
+        path: [cache_name]
+    })
+
+    const child = path({
+        state: cache.state,
         path: [child_name]
     })
 
@@ -47,6 +52,7 @@ export default function (in: Input): Output {
         callee: written_name.id,
         arguments: [
             env.id,
+            cache.id,
             child.id
         ],
         fallible: false

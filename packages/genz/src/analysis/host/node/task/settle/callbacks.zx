@@ -1,10 +1,15 @@
 import bytes from "std:bytes"
 
 import address from "../../../../../ast/context/address"
+import binary from "../../../../../ast/context/binary"
 import nullValue from "../../../../../ast/context/null_value"
 import path from "../../../../../ast/context/path"
 import binding from "../../../../../ast/statements/builder/binding"
-import { env_name, api_name } from "../../context/const"
+import branch from "../../../../../ast/statements/builder/branch"
+import open from "../../../../../ast/statements/builder/open"
+import result from "../../../../../ast/statements/builder/result"
+import { ExpressionsBinaryOperator as B } from "../../../../../printer/model/expressions"
+import { self_name, env_name, api_name } from "../../context/const"
 import check from "../check"
 import {
     value_type,
@@ -13,6 +18,9 @@ import {
     ignored_name,
     reference_name,
     value_name,
+    deferred_name,
+    rejected_name,
+    settle_deferred,
     get_reference,
     get_undefined
 } from "../const"
@@ -21,15 +29,77 @@ import callCallback from "./call_callback"
 import type { State as Input, State as Output } from "../../../tree/model"
 
 export default function (in: Input): Output {
-    const value_type_node = path({
+    const deferred_field = path({
         state: in.ast.context,
+        path: [
+            self_name,
+            deferred_name
+        ]
+    })
+
+    const nil = nullValue(deferred_field.state)
+
+    const has_deferred = binary({
+        state: nil.state,
+        operator: B.NotEqual,
+        left: deferred_field.id,
+        right: nil.id
+    })
+
+    const env_first = path({
+        state: has_deferred.state,
+        path: [env_name]
+    })
+
+    const rejected = path({
+        state: env_first.state,
+        path: [rejected_name]
+    })
+
+    const value_node = path({
+        state: rejected.state,
+        path: [value_name]
+    })
+
+    const deferred_scope = open(in.ast.statements)
+
+    const settled_deferred = check({
+        state: {
+            ...in,
+            ast: {
+                ...in.ast,
+                context: value_node.state,
+                statements: deferred_scope.state
+            }
+        },
+        name: settle_deferred,
+        arguments: [
+            env_first.id,
+            deferred_field.id,
+            rejected.id,
+            value_node.id
+        ]
+    })
+
+    const deferred_returned = result({
+        state: settled_deferred.ast.statements
+    })
+
+    const after_deferred = branch({
+        scope: {
+            ...deferred_scope,
+            state: deferred_returned
+        },
+        condition: has_deferred.id
+    })
+
+    const value_type_node = path({
+        state: settled_deferred.ast.context,
         path: [
             api_name,
             value_type
         ]
     })
-
-    const nil = nullValue(value_type_node.state)
 
     const names = [
         callback_name,
@@ -38,7 +108,7 @@ export default function (in: Input): Output {
     ]
 
     const bindings = loop({
-        statements: in.ast.statements,
+        statements: after_deferred,
         index: 0
     }, {
         while: current => current.index < names.length,
@@ -56,7 +126,7 @@ export default function (in: Input): Output {
     })
 
     const env = path({
-        state: nil.state,
+        state: value_type_node.state,
         path: [env_name]
     })
 
@@ -77,9 +147,9 @@ export default function (in: Input): Output {
 
     const resolved = check({
         state: {
-            ...in,
+            ...settled_deferred,
             ast: {
-                ...in.ast,
+                ...settled_deferred.ast,
                 context: callback_pointer.state,
                 statements: bindings
             }

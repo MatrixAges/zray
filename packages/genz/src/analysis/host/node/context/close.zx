@@ -13,9 +13,12 @@ import {
     tail_name,
     close_name,
     next_name,
-    destroy_name
+    destroy_name,
+    cache_name,
+    deinit_name,
+    env_name,
+    task_capture
 } from "./const"
-import { task_capture } from "./const"
 import invoke from "./invoke"
 import method from "./method"
 import parameter from "./self_parameter"
@@ -108,13 +111,32 @@ export default function (in: Input): Output {
         value: nil.id
     })
 
-    return method({
+    const env = path({
+        state: nil.state,
+        path: [
+            self_name,
+            env_name
+        ]
+    })
+
+    const cache_cleared = invoke({
         state: {
             ...destroyed,
-            context: nil.state,
+            context: env.state,
             statements: cleared,
             loops: looped.columns
         },
+        path: [
+            self_name,
+            cache_name,
+            deinit_name
+        ],
+        arguments: [env.id],
+        discard: false
+    })
+
+    return method({
+        state: cache_cleared,
         name: close_name,
         parameter_type: self.id,
         parameter_name: self_name

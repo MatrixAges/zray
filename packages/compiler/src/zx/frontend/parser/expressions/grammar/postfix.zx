@@ -1,5 +1,6 @@
 import { Kind, Symbol } from "../../../lexer/token_model"
 import typeInitial from "../../types/initial"
+import isGeneric from "../prepare/generic"
 import consume from "../state/consume"
 import emit from "../state/emit"
 import fail from "../state/fail"
@@ -40,7 +41,7 @@ export default function (in: Input): Output {
                 start: in.control.token.span.start,
                 end: in.control.token.span.end
             },
-            flag: in.control.hint.generic
+            flag: isGeneric(in.control.token.word)
         }
 
         return emit({

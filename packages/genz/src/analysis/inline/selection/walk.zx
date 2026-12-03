@@ -1,6 +1,8 @@
 import integers from "std:integer"
 import { StatementKind } from "core/control_table/model"
+import { ExpressionKind } from "core/expression_table/kinds"
 
+import children from "../../ir/children"
 import consume from "../consume"
 import iteration from "../iteration"
 import consumedSuffix from "./suffix"
@@ -156,10 +158,20 @@ export default function (in: Input): Output {
                         }, {
                             while: items => items.item < parallel_end,
                             next: items => {
-                                items.finds =
-                                    items.finds.push(
-                                        control.parallel_values[items.item]
-                                    )[0]
+                                const branch = control.parallel_values[items.item]
+                                const branch_id = integers.widen(branch)
+
+                                if (
+                                    table.kinds[branch_id] == ExpressionKind.Call
+                                ) {
+                                    items.finds = items.finds.concat(children({
+                                        table,
+                                        id: branch_id
+                                    }))[0]
+                                } else {
+                                    items.finds = items.finds.push(branch)[0]
+                                }
+
                                 items.item += 1
                             },
                             return: state => state.finds

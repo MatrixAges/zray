@@ -74,8 +74,19 @@ fn find(input: anytype, name: []const u8) ?dsl.ast.Attribute {
     return null;
 }
 
+fn isModuleElement(comptime name: []const u8) bool {
+    inline for (.{ "Call", "Task", "Loop", "Case", "Return", "Emit", "Import", "Args", "If", "Switch" }) |tag| {
+        if (std.mem.eql(u8, name, tag)) return true;
+    }
+
+    return false;
+}
+
 pub fn validate(comptime name: []const u8, comptime store_field: bool, input: anytype, reporter: *dsl.Reporter) dsl.Error!void {
     const node = dsl.ast.view(input);
+
+    if (comptime !store_field and tree.supports(@TypeOf(node)) and isModuleElement(name)) return;
+
     const policy = comptime std.meta.stringToEnum(Policy, name) orelse .Common;
 
     if (node.attributeCount() == 0 and (policy == .Common or policy == .Module)) return;
@@ -122,15 +133,35 @@ fn source(node: anytype, store_field: bool, reporter: *dsl.Reporter) dsl.Error!v
 }
 
 pub fn checkModule(allocator: std.mem.Allocator, node: anytype, reporter: *dsl.Reporter) dsl.Error!void {
-    if (node.childCount() < 2) return;
+    if (node.childCount() == 0) return;
 
-    return checkChildren(zx.facade.OperationWith(@import("generated_rx_facade"), "RxModuleSchema", "rx_module_schema", .{ .wrap_out = true }), allocator, node, reporter);
+    const finding = try tree.run(zx.facade.OperationWith(@import("generated_rx_facade"), "RxValidateTree", "rx_validate_tree", .{ .wrap_out = true }), allocator, node) orelse return;
+    const target = tree.at(node, finding);
+
+    if (finding.index) |index| {
+        const item = target.schemaAttribute(@intCast(index));
+
+        return reporter.fail(.{
+            .code = if (finding.invalid_kind) .invalid_attribute else .context,
+            .location = item.value_location,
+            .element = target.name(),
+            .attribute = item.name,
+            .message = finding.message,
+        });
+    }
+
+    if (finding.attribute) |key| return fail(target, key, finding.message, reporter);
+
+    return reporter.fail(.{
+        .code = .context,
+        .location = target.location(),
+        .element = target.name(),
+        .message = finding.message,
+    });
 }
 
-pub fn checkIf(allocator: std.mem.Allocator, node: anytype, reporter: *dsl.Reporter) dsl.Error!void {
-    if (comptime tree.supports(@TypeOf(node))) {
-        return checkChildren(zx.facade.OperationWith(@import("generated_rx_facade"), "RxIfSchema", "rx_if_schema", .{ .wrap_out = true }), allocator, node, reporter);
-    }
+pub fn checkIf(_: std.mem.Allocator, node: anytype, reporter: *dsl.Reporter) dsl.Error!void {
+    if (comptime tree.supports(@TypeOf(node))) return;
 
     var children = node.children();
     var index: usize = 0;
@@ -154,13 +185,9 @@ fn misplacedElse(input: anytype, reporter: *dsl.Reporter) dsl.Error {
     });
 }
 
-pub fn checkSwitch(allocator: std.mem.Allocator, node: anytype, reporter: *dsl.Reporter) dsl.Error!void {
+pub fn checkSwitch(_: std.mem.Allocator, node: anytype, reporter: *dsl.Reporter) dsl.Error!void {
     if (node.childCount() < 2) return;
-
-    if (comptime tree.supports(@TypeOf(node))) {
-        return checkChildren(zx.facade.OperationWith(@import("generated_rx_facade"), "RxSwitchSchema", "rx_switch_schema", .{ .wrap_out = true }), allocator, node, reporter);
-    }
-
+    if (comptime tree.supports(@TypeOf(node))) return;
     try uniqueChildren(node, "Case", "value", reporter);
 
     var default_seen = false;
@@ -184,20 +211,6 @@ fn repeatedDefault(input: anytype, reporter: *dsl.Reporter) dsl.Error {
         .location = child.location(),
         .element = child.name(),
         .message = "Switch allows at most one Default",
-    });
-}
-
-fn checkChildren(comptime Rule: type, allocator: std.mem.Allocator, node: anytype, reporter: *dsl.Reporter) dsl.Error!void {
-    const finding = try tree.run(Rule, allocator, node) orelse return;
-    const child = dsl.ast.view(dsl.ast.childAt(node, @intCast(finding.index)));
-
-    if (finding.key) |key| return fail(child, key, finding.message, reporter);
-
-    return reporter.fail(.{
-        .code = .context,
-        .location = child.location(),
-        .element = child.name(),
-        .message = finding.message,
     });
 }
 

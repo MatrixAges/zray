@@ -3,24 +3,22 @@ import bytes from "std:bytes"
 import address from "../../../../../ast/context/address"
 import nullValue from "../../../../../ast/context/null_value"
 import path from "../../../../../ast/context/path"
-import text from "../../../../../ast/context/text"
 import binding from "../../../../../ast/statements/builder/binding"
-import { ExpressionsKind as K } from "../../../../../printer/model/expressions"
 import invoke from "../../../tree/invoke"
-import { api_name, env_name } from "../../context/const"
+import { api_name, env_name, cache_name } from "../../context/const"
 import {
     value_name,
     value_type,
     allocator_name,
-    name_name
+    name_name,
+    bridge_name
 } from "../../task/const"
 import deferValue from "../../task/defer_value"
 import check from "../value/check_call"
 import {
     string_name,
     free_name,
-    get_property,
-    tag_field_name,
+    get_tag_property,
     tag_value_name
 } from "./const"
 import recordGuard from "./record_guard"
@@ -80,10 +78,12 @@ export default function (in: Input): Output {
         value: tag_var.id
     })
 
-    const key = text({
+    const cache = path({
         state: pointer.state,
-        kind: K.String,
-        value: bytes.fromText(tag_field_name)
+        path: [
+            bridge_name,
+            cache_name
+        ]
     })
 
     const read_tag = check({
@@ -91,16 +91,16 @@ export default function (in: Input): Output {
             ...in.tree,
             ast: {
                 ...in.tree.ast,
-                context: key.state,
+                context: cache.state,
                 statements: declared_tag
             },
             extra: guarded.extra
         },
-        name: get_property,
+        name: get_tag_property,
         arguments: [
+            cache.id,
             env.id,
             value.id,
-            key.id,
             pointer.id
         ]
     })

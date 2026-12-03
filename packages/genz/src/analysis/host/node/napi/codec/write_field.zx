@@ -8,7 +8,7 @@ import path from "../../../../../ast/context/path"
 import binding from "../../../../../ast/statements/builder/binding"
 import open from "../../../../../ast/statements/builder/open"
 import closeScope from "../../../../../ast/statements/builder/scope"
-import { env_name } from "../../context/const"
+import { env_name, cache_name } from "../../context/const"
 import { value_name } from "../../task/const"
 import { write_prefix, item_name } from "./const"
 import member from "./member"
@@ -38,8 +38,13 @@ export default function (in: Input): Output {
         name: info.name
     })
 
-    const converted_name = identifier({
+    const cache = path({
         state: value_field.state,
+        path: [cache_name]
+    })
+
+    const converted_name = identifier({
+        state: cache.state,
         name: typeName({
             prefix: write_prefix,
             id: info.child
@@ -51,6 +56,7 @@ export default function (in: Input): Output {
         callee: converted_name.id,
         arguments: [
             env.id,
+            cache.id,
             value_field.id
         ],
         fallible: true
@@ -74,7 +80,7 @@ export default function (in: Input): Output {
         },
         tuple: in.state.kind == Kind.Tuple,
         position: in.position,
-        key: info.key
+        key: info.name
     })
 
     const closed = closeScope({

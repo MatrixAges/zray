@@ -1,12 +1,14 @@
+import address from "../../../../ast/context/address"
 import path from "../../../../ast/context/path"
 import result from "../../../../ast/statements/builder/result"
 import errorUnion from "../../tree/error_union"
 import invoke from "../../tree/invoke"
 import method from "../../tree/method"
-import { api_name, env_name, env_type } from "../context/const"
+import { api_name, env_name, env_type, cache_name } from "../context/const"
 import { info_name, info_type } from "../enqueue/const"
 import {
     napi_name,
+    context_name,
     value_type,
     execute_name,
     output_name,
@@ -21,8 +23,21 @@ export default function (in: Input): Output {
         path: [env_name]
     })
 
-    const output = path({
+    const cache = path({
         state: env.state,
+        path: [
+            context_name,
+            cache_name
+        ]
+    })
+
+    const cache_ptr = address({
+        state: cache.state,
+        value: cache.id
+    })
+
+    const output = path({
+        state: cache_ptr.state,
         path: [output_name]
     })
 
@@ -40,6 +55,7 @@ export default function (in: Input): Output {
         ],
         arguments: [
             env.id,
+            cache_ptr.id,
             output.id
         ],
         fallible: false

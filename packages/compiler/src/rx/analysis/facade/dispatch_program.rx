@@ -159,6 +159,21 @@
             </If>
         </Case>
 
+        <Case value={Facade.Operation.RxFastPathExpression}>
+            <If on={$in.rx_fast_path_expression != null}>
+                <Call
+                    fn="../expression/fast_path/parse"
+                    in={$in.rx_fast_path_expression}
+                />
+
+                <Return
+                    value={{
+                        rx_fast_path_expression: $ctx.parse
+                    }}
+                />
+            </If>
+        </Case>
+
         <Case value={Facade.Operation.RxCaptureArgument}>
             <If on={$in.rx_capture_argument != null}>
                 <Call

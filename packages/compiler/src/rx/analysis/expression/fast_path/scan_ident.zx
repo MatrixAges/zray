@@ -1,0 +1,30 @@
+export type Input = {
+    src: u8[],
+    start: u64
+}
+
+export type Output = u64
+
+export default function (in: Input): Output {
+    const { src, start } = in
+
+    return loop({
+        pos: start + 1
+    }, {
+        while: state => {
+            const inside = state.pos < src.length
+            const c = inside ? src[state.pos] : 0
+            const lower = c >= 97 && c <= 122
+            const upper = c >= 65 && c <= 90
+            const digit = c >= 48 && c <= 57
+            const alpha = lower || upper
+            const alnum = alpha || digit
+
+            return inside && (alnum || c == 95)
+        },
+        next: state => {
+            state.pos += 1
+        },
+        return: state => state.pos
+    })
+}

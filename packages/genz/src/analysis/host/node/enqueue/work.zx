@@ -1,91 +1,63 @@
 import bytes from "std:bytes"
 
 import address from "../../../../ast/context/address"
-import integer from "../../../../ast/context/integer"
 import nullValue from "../../../../ast/context/null_value"
 import path from "../../../../ast/context/path"
-import text from "../../../../ast/context/text"
 import binding from "../../../../ast/statements/builder/binding"
-import { ExpressionsKind as K } from "../../../../printer/model/expressions"
-import { env_name, api_name, task_name, task_capture } from "../context/const"
+import invoke from "../../tree/invoke"
+import { env_name, task_name, task_capture, cache_name } from "../context/const"
 import check from "../task/check"
 import {
-    value_type,
+    context_name,
     name_name,
-    create_string,
+    get_async_resource_name,
     execute_name,
     complete_name,
     work_name
 } from "../task/const"
-import { work_label, create_async } from "./const"
+import { create_async } from "./const"
 
 import type { State as Input, State as Output } from "./model"
 
 export default function (in: Input): Output {
-    const value_type_node = path({
-        state: in.tree.ast.context,
-        path: [
-            api_name,
-            value_type
-        ]
-    })
-
-    const nil = nullValue(value_type_node.state)
-
-    const declared = binding({
-        state: in.tree.ast.statements,
-        name: bytes.fromText(name_name),
-        type_expr: value_type_node.id,
-        value: nil.id,
-        mutable: true
-    })
-
-    const name = path({
-        state: nil.state,
-        path: [name_name]
-    })
-
-    const pointer = address({
-        state: name.state,
-        value: name.id
-    })
-
-    const label = text({
-        state: pointer.state,
-        kind: K.String,
-        value: bytes.fromText(work_label)
-    })
-
-    const length = integer({
-        state: label.state,
-        value: work_label.length
-    })
-
     const env = path({
-        state: length.state,
+        state: in.tree.ast.context,
         path: [env_name]
     })
 
-    const named = check({
+    const cached = invoke({
         state: {
             ...in.tree,
             ast: {
                 ...in.tree.ast,
-                context: env.state,
-                statements: declared
+                context: env.state
             }
         },
-        name: create_string,
-        arguments: [
-            env.id,
-            label.id,
-            length.id,
-            pointer.id
-        ]
+        path: [
+            context_name,
+            cache_name,
+            get_async_resource_name
+        ],
+        arguments: [env.id],
+        fallible: true
     })
 
+    const declared = binding({
+        state: in.tree.ast.statements,
+        name: bytes.fromText(name_name),
+        value: cached.id,
+        mutable: false
+    })
+
+    const name = path({
+        state: cached.state.ast.context,
+        path: [name_name]
+    })
+
+    const nil = nullValue(name.state)
+
     const execute = path({
-        state: named.ast.context,
+        state: nil.state,
         path: [
             task_name,
             execute_name
@@ -120,10 +92,11 @@ export default function (in: Input): Output {
 
     const tree = check({
         state: {
-            ...named,
+            ...cached.state,
             ast: {
-                ...named.ast,
-                context: output.state
+                ...cached.state.ast,
+                context: output.state,
+                statements: declared
             }
         },
         name: create_async,

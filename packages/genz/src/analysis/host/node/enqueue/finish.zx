@@ -3,7 +3,7 @@ import result from "../../../../ast/statements/builder/result"
 import errorUnion from "../../tree/error_union"
 import method from "../../tree/method"
 import { api_name, env_name, env_type } from "../context/const"
-import { value_type } from "../task/const"
+import { value_type, deferred_name, deferred_type } from "../task/const"
 import { info_name, info_type, undefined_name, enqueue_name } from "./const"
 
 import type { State as Input, State as Output } from "./model"
@@ -35,8 +35,16 @@ export default function (in: Input): Output {
         ]
     })
 
-    const payload = path({
+    const deferred = path({
         state: info.state,
+        path: [
+            api_name,
+            deferred_type
+        ]
+    })
+
+    const payload = path({
+        state: deferred.state,
         path: [
             api_name,
             value_type
@@ -67,6 +75,10 @@ export default function (in: Input): Output {
             {
                 name: info_name,
                 value: info.id
+            },
+            {
+                name: deferred_name,
+                value: deferred.id
             }
         ],
         return_type: returned_type.id,

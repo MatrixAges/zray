@@ -1,0 +1,286 @@
+import bytes from "std:bytes"
+
+import address from "../../../../ast/context/address"
+import binary from "../../../../ast/context/binary"
+import nullValue from "../../../../ast/context/null_value"
+import path from "../../../../ast/context/path"
+import text from "../../../../ast/context/text"
+import binding from "../../../../ast/statements/builder/binding"
+import branch from "../../../../ast/statements/builder/branch"
+import evaluate from "../../../../ast/statements/builder/evaluate"
+import open from "../../../../ast/statements/builder/open"
+import result from "../../../../ast/statements/builder/result"
+import {
+    ExpressionsKind as K,
+    ExpressionsBinaryOperator as B
+} from "../../../../printer/model/expressions"
+import caught from "../../tree/catch"
+import invoke from "../../tree/invoke"
+import method from "../../tree/method"
+import { api_name, env_name, env_type, c_convention } from "../context/const"
+import {
+    value_type,
+    deferred_name,
+    deferred_type,
+    create_promise,
+    reject_deferred_error,
+    ok_tag,
+    error_capture
+} from "../task/const"
+import {
+    enqueue_name,
+    info_name,
+    info_type,
+    promise_name,
+    promise_value_name
+} from "./const"
+
+import type { State as Input, State as Output } from "./model"
+
+export default function (in: Input): Output {
+    const deferred_type_node = path({
+        state: in.tree.ast.context,
+        path: [
+            api_name,
+            deferred_type
+        ]
+    })
+
+    const nil = nullValue(deferred_type_node.state)
+
+    const declared_deferred = binding({
+        state: in.tree.ast.statements,
+        name: bytes.fromText(deferred_name),
+        type_expr: deferred_type_node.id,
+        value: nil.id,
+        mutable: true
+    })
+
+    const value_type_node = path({
+        state: nil.state,
+        path: [
+            api_name,
+            value_type
+        ]
+    })
+
+    const declared_promise = binding({
+        state: declared_deferred,
+        name: bytes.fromText(promise_value_name),
+        type_expr: value_type_node.id,
+        value: nil.id,
+        mutable: true
+    })
+
+    const env = path({
+        state: value_type_node.state,
+        path: [env_name]
+    })
+
+    const deferred = path({
+        state: env.state,
+        path: [deferred_name]
+    })
+
+    const deferred_ptr = address({
+        state: deferred.state,
+        value: deferred.id
+    })
+
+    const promise_val = path({
+        state: deferred_ptr.state,
+        path: [promise_value_name]
+    })
+
+    const promise_ptr = address({
+        state: promise_val.state,
+        value: promise_val.id
+    })
+
+    const created = invoke({
+        state: {
+            ...in.tree,
+            ast: {
+                ...in.tree.ast,
+                context: promise_ptr.state,
+                statements: declared_promise
+            }
+        },
+        path: [
+            api_name,
+            create_promise
+        ],
+        arguments: [
+            env.id,
+            deferred_ptr.id,
+            promise_ptr.id
+        ],
+        fallible: false
+    })
+
+    const ok = text({
+        state: created.state.ast.context,
+        kind: K.EnumLiteral,
+        value: bytes.fromText(ok_tag)
+    })
+
+    const failed_create = binary({
+        state: ok.state,
+        operator: B.NotEqual,
+        left: created.id,
+        right: ok.id
+    })
+
+    const guard_scope = open(declared_promise)
+
+    const guard_ret = result({
+        state: guard_scope.state,
+        value: nil.id
+    })
+
+    const guarded = branch({
+        scope: {
+            ...guard_scope,
+            state: guard_ret
+        },
+        condition: failed_create.id
+    })
+
+    const info = path({
+        state: failed_create.state,
+        path: [info_name]
+    })
+
+    const called = invoke({
+        state: {
+            ...created.state,
+            ast: {
+                ...created.state.ast,
+                context: info.state,
+                statements: guarded
+            }
+        },
+        path: [enqueue_name],
+        arguments: [
+            env.id,
+            info.id,
+            deferred.id
+        ],
+        fallible: false
+    })
+
+    const err_node = path({
+        state: called.state.ast.context,
+        path: [error_capture]
+    })
+
+    const rejected = invoke({
+        state: {
+            ...called.state,
+            ast: {
+                ...called.state.ast,
+                context: err_node.state
+            }
+        },
+        path: [
+            api_name,
+            reject_deferred_error
+        ],
+        arguments: [
+            env.id,
+            deferred.id,
+            err_node.id
+        ],
+        fallible: false
+    })
+
+    const catch_scope = open(guarded)
+
+    const catch_eval = evaluate({
+        state: catch_scope.state,
+        value: rejected.id,
+        discard: false
+    })
+
+    const catch_ret = result({
+        state: catch_eval,
+        value: promise_val.id
+    })
+
+    const handled = caught({
+        state: {
+            ...rejected.state,
+            ast: {
+                ...rejected.state.ast,
+                statements: catch_ret
+            }
+        },
+        parent_tags: catch_scope.parent_tags,
+        parent_offsets: catch_scope.parent_offsets,
+        value: called.id,
+        capture: bytes.fromText(error_capture)
+    })
+
+    const discarded = evaluate({
+        state: handled.state.ast.statements,
+        value: handled.id,
+        discard: true
+    })
+
+    const returned = result({
+        state: discarded,
+        value: promise_val.id
+    })
+
+    const environment_type = path({
+        state: handled.state.ast.context,
+        path: [
+            api_name,
+            env_type
+        ]
+    })
+
+    const information_type = path({
+        state: environment_type.state,
+        path: [
+            api_name,
+            info_type
+        ]
+    })
+
+    const convention = text({
+        state: information_type.state,
+        kind: K.EnumLiteral,
+        value: bytes.fromText(c_convention)
+    })
+
+    const tree = method({
+        state: {
+            ...handled.state,
+            ast: {
+                ...handled.state.ast,
+                context: convention.state,
+                statements: returned
+            }
+        },
+        name: promise_name,
+        parameters: [
+            {
+                name: env_name,
+                value: environment_type.id
+            },
+            {
+                name: info_name,
+                value: information_type.id
+            }
+        ],
+        return_type: value_type_node.id,
+        exported: true,
+        convention: convention.id
+    })
+
+    return {
+        ...in,
+        tree
+    }
+}

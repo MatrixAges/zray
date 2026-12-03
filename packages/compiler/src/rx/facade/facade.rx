@@ -230,6 +230,23 @@
             </If>
         </Case>
 
+        <Case value={Facade.Operation.RxValidateTree}>
+            <If on={$in.rx_validate_tree != null}>
+                <Call
+                    fn="../schema/tree/validate"
+                    in={$in.rx_validate_tree}
+                />
+
+                <Return
+                    value={{
+                        rx_validate_tree: {
+                            value: $ctx.validate
+                        }
+                    }}
+                />
+            </If>
+        </Case>
+
         <Case value={Facade.Operation.RxStoreUnique}>
             <If on={$in.rx_store_unique != null}>
                 <Call

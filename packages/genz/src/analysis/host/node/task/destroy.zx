@@ -29,7 +29,7 @@ import {
     work_name,
     resolve_name,
     reject_name,
-    request_name,
+    pins_name,
     delete_async,
     delete_ref
 } from "./const"
@@ -144,9 +144,20 @@ export default function (in: Input): Output {
         return: current => current.ast
     })
 
+    const unpinned = invokeStatement({
+        state: released,
+        path: [
+            self_name,
+            pins_name,
+            deinit_name
+        ],
+        arguments: [environment.id],
+        discard: false
+    })
+
     const requested = destroyRequest({
         ...in,
-        ast: released
+        ast: unpinned
     })
 
     const freed = invokeStatement({

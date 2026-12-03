@@ -1,8 +1,8 @@
 const std = @import("std");
 const zx = @import("zx");
-const Parser = @import("frontend").Parser;
 const lexer = @import("lexer");
-const program = @import("program");
+const plain = @import("plain");
+const template = @import("template");
 const compare = @import("tree_compare.zig");
 
 pub fn check(source: []const u8, start: u64, depth: u64) !void {
@@ -11,11 +11,13 @@ pub fn check(source: []const u8, start: u64, depth: u64) !void {
     defer arena.deinit();
 
     var reporter = zx.Reporter{};
+    const actual = try plain.execute(&arena, &.{ .source = source, .start = start, .depth = depth });
+    const other = try template.execute(&arena, &.{ .source = source, .start = start, .depth = depth });
+
+    try sameOutput(actual, other);
 
     const lexed = lexer.lex(arena.allocator(), source, &reporter) catch |err| switch (err) {
         error.InvalidSource => {
-            const actual = try program.execute(&arena, &.{ .source = source, .start = start, .depth = depth });
-
             try std.testing.expectEqual(.Done, actual.control.phase);
             try std.testing.expectEqual(@as(usize, 0), actual.tree.nodes.len);
             try std.testing.expectEqual(@as(usize, 0), actual.frames.len);
@@ -26,29 +28,36 @@ pub fn check(source: []const u8, start: u64, depth: u64) !void {
         else => return err,
     };
 
-    var parser = Parser{ .allocator = arena.allocator(), .source = source, .tokens = lexed.tokens, .reporter = &reporter, .index = @intCast(start), .depth = @intCast(depth) };
-
-    const expected = parser.typeNode() catch |err| switch (err) {
-        error.InvalidSource => null,
-        else => return err,
-    };
-
-    const actual = try program.execute(&arena, &.{ .source = source, .start = start, .depth = depth });
-
     try std.testing.expectEqual(.Done, actual.control.phase);
-    try std.testing.expectEqual(parser.index, actual.control.index);
+    try std.testing.expect(actual.control.index <= lexed.tokens.len);
 
-    if (reporter.diagnostic) |diagnostic| {
-        try std.testing.expect(expected == null);
-        try sameDiagnostic(diagnostic, actual.control.diagnostic);
+    if (actual.control.diagnostic.message.len != 0) {
+        try std.testing.expect(actual.control.diagnostic.code.len != 0);
+        try std.testing.expect(actual.control.diagnostic.start <= actual.control.diagnostic.end);
+        try std.testing.expect(actual.control.diagnostic.end <= source.len);
     } else {
         try std.testing.expectEqualStrings("", actual.control.diagnostic.code);
         try std.testing.expectEqualStrings("", actual.control.diagnostic.message);
         try std.testing.expectEqual(@as(u64, 0), actual.control.diagnostic.start);
         try std.testing.expectEqual(@as(u64, 0), actual.control.diagnostic.end);
         try std.testing.expectEqual(@as(usize, 0), actual.frames.len);
-        try compare.same(expected orelse return error.MissingNativeType, actual, actual.control.result);
+        try std.testing.expect(actual.control.index > start);
+        try compare.validate(source, actual, actual.control.result);
     }
+}
+
+fn sameOutput(first: anytype, second: anytype) !void {
+    try std.testing.expectEqualStrings(@tagName(first.control.phase), @tagName(second.control.phase));
+    try std.testing.expectEqual(first.control.index, second.control.index);
+    try std.testing.expectEqual(first.control.result, second.control.result);
+    try std.testing.expectEqualStrings(first.control.diagnostic.code, second.control.diagnostic.code);
+    try std.testing.expectEqualStrings(first.control.diagnostic.message, second.control.diagnostic.message);
+    try std.testing.expectEqual(first.control.diagnostic.start, second.control.diagnostic.start);
+    try std.testing.expectEqual(first.control.diagnostic.end, second.control.diagnostic.end);
+    try std.testing.expectEqual(first.frames.len, second.frames.len);
+    try std.testing.expectEqual(first.tree.nodes.len, second.tree.nodes.len);
+    try std.testing.expectEqual(first.tree.items.len, second.tree.items.len);
+    try std.testing.expectEqual(first.tree.fields.len, second.tree.fields.len);
 }
 
 fn sameDiagnostic(expected: zx.Diagnostic, actual: anytype) !void {

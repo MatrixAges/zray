@@ -10,14 +10,11 @@ fn check(source: []const u8, counts: Counts) !void {
 
     const expected = try program.execute(&arena, source);
 
-    try std.testing.expectEqual(counts.root, expected.hints.len);
     try std.testing.expectEqual(counts.root, expected.lexical.lexed.tokens.len);
     try std.testing.expectEqual(counts.root == 0, expected.lexical.lexed.diagnostic.message.len != 0);
-    try std.testing.expectEqual(counts.interpolations.len, expected.interpolation_hints.len);
     try std.testing.expectEqual(counts.interpolations.len, expected.lexical.interpolations.len);
 
-    for (counts.interpolations, expected.interpolation_hints, expected.lexical.interpolations) |count, hints, interpolation| {
-        try std.testing.expectEqual(count, hints.len);
+    for (counts.interpolations, expected.lexical.interpolations) |count, interpolation| {
         try std.testing.expectEqual(count, interpolation.lexed.tokens.len);
         try std.testing.expectEqual(count == 0, interpolation.lexed.diagnostic.message.len != 0);
     }
@@ -39,8 +36,7 @@ fn run(allocator: std.mem.Allocator, source: []const u8, expected: program.Outpu
     };
 
     try std.testing.expectEqualStrings("", repeated.lexical.lexed.diagnostic.message);
-    try std.testing.expectEqual(@as(usize, 4), repeated.hints.len);
-    try std.testing.expect(repeated.hints[0].lambda);
+    try std.testing.expectEqual(@as(usize, 4), repeated.lexical.lexed.tokens.len);
     try std.testing.expectEqualDeep(expected.*, original.*);
 }
 

@@ -1,0 +1,196 @@
+import {
+    arguments_tag,
+    call_tag,
+    case_tag,
+    emit_tag,
+    if_tag,
+    import_tag,
+    loop_tag,
+    return_tag,
+    switch_tag,
+    task_tag
+} from "../execution/const"
+import checkModule from "../module/check"
+import checkIf from "../selection/if_layout"
+import checkSwitch from "../selection/switch_layout"
+import childAt from "./child_at"
+import childCount from "./child_count"
+import children from "./children"
+import name from "./name"
+import next from "./next"
+import nodeAttributes from "./node_attributes"
+
+import type { Cursor, Input } from "./model"
+
+export type Finding = Cursor & {
+    index?: u64,
+    attribute?: string,
+    invalid_kind: bool,
+    message: string
+}
+
+export type Output = Finding?
+
+export default function (in: Input): Output {
+    const { tree } = in
+
+    const parents: Cursor[] = []
+    const none: Output = null
+
+    const walked = loop({
+        current: in.first,
+        parents,
+        finding: none,
+        done: false
+    }, {
+        while: state => !state.done && state.finding == null,
+        next: state => {
+            const node = state.current
+
+            if (node.rows.length == 0 && node.head == 0) {
+                if (state.parents.length == 0) {
+                    state.done = true
+                } else {
+                    state.current = state.parents[state.parents.length - 1]
+                    state.parents = state.parents.pop()[0]
+                }
+            } else {
+                const visit = {
+                    tree,
+                    node
+                }
+
+                const tag = name(visit)
+                const nested = children(visit)
+                const has_children = nested.rows.length != 0 || nested.head != 0
+
+                state.current = next(visit)
+
+                const is_module_el = match tag {
+                    call_tag => true,
+                    task_tag => true,
+                    loop_tag => true,
+                    case_tag => true,
+                    return_tag => true,
+                    emit_tag => true,
+                    import_tag => true,
+                    arguments_tag => true,
+                    if_tag => true,
+                    switch_tag => true,
+                    _ => false
+                }
+
+                if (is_module_el) {
+                    const attr_issue = nodeAttributes({
+                        tree,
+                        node,
+                        element: tag,
+                        has_children
+                    })
+
+                    if (attr_issue != null) {
+                        state.finding = {
+                            ...node,
+                            index: attr_issue.index,
+                            attribute: attr_issue.attribute,
+                            invalid_kind: attr_issue.invalid_kind,
+                            message: attr_issue.message
+                        }
+                    }
+                }
+
+                if (state.finding == null && has_children) {
+                    if (tag == if_tag) {
+                        const total = childCount({
+                            tree,
+                            first: nested
+                        })
+
+                        const issue = checkIf({
+                            tree,
+                            first: nested,
+                            count: total
+                        })
+
+                        if (issue != null) {
+                            const bad = childAt({
+                                tree,
+                                first: nested,
+                                target: issue.index
+                            })
+
+                            state.finding = {
+                                ...bad,
+                                attribute: issue.key,
+                                invalid_kind: false,
+                                message: issue.message
+                            }
+                        }
+                    } else if (tag == switch_tag) {
+                        const total = childCount({
+                            tree,
+                            first: nested
+                        })
+
+                        if (total >= 2) {
+                            const issue = checkSwitch({
+                                tree,
+                                first: nested,
+                                count: total
+                            })
+
+                            if (issue != null) {
+                                const bad = childAt({
+                                    tree,
+                                    first: nested,
+                                    target: issue.index
+                                })
+
+                                state.finding = {
+                                    ...bad,
+                                    attribute: issue.key,
+                                    invalid_kind: false,
+                                    message: issue.message
+                                }
+                            }
+                        }
+                    }
+
+                    if (state.finding == null) {
+                        if (
+                            state.current.rows.length != 0 || state.current.head != 0
+                        ) {
+                            state.parents = state.parents.push(state.current)[0]
+                        }
+
+                        state.current = nested
+                    }
+                }
+            }
+        },
+        return: state => state.finding
+    })
+
+    if (walked != null || in.count < 2) {
+        return walked
+    }
+
+    const module_issue = checkModule(in)
+
+    if (module_issue == null) {
+        return null
+    }
+
+    const bad = childAt({
+        tree,
+        first: in.first,
+        target: module_issue.index
+    })
+
+    return {
+        ...bad,
+        attribute: module_issue.key,
+        invalid_kind: false,
+        message: module_issue.message
+    }
+}

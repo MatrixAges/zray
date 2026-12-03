@@ -1,17 +1,21 @@
 import bytes from "std:bytes"
+import integers from "std:integer"
 
+import address from "../../../../ast/context/address"
 import binary from "../../../../ast/context/binary"
 import call from "../../../../ast/context/call"
 import conditional from "../../../../ast/context/conditional"
 import field from "../../../../ast/context/field"
 import integer from "../../../../ast/context/integer"
 import nullValue from "../../../../ast/context/null_value"
+import object from "../../../../ast/context/object"
 import path from "../../../../ast/context/path"
 import index from "../../../../ast/context/subscript"
+import appendField from "../../../../ast/fields/append"
 import binding from "../../../../ast/statements/builder/binding"
 import { ExpressionsBinaryOperator as B } from "../../../../printer/model/expressions"
 import invoke from "../../tree/invoke"
-import { env_name, arena_name, sync_arena_name } from "../context/const"
+import { env_name, arena_name, sync_arena_name, cache_name } from "../context/const"
 import { arguments_name } from "../enqueue/const"
 import {
     napi_name,
@@ -94,12 +98,41 @@ export default function (in: Input): Output {
         no: argument.id
     })
 
+    const cache = path({
+        state: selected.state,
+        path: [
+            context_name,
+            cache_name
+        ]
+    })
+
+    const cache_ptr = address({
+        state: cache.state,
+        value: cache.id
+    })
+
+    const bridge_start = integers.narrow(in.tree.ast.fields.name.length)
+
+    const with_cache = appendField({
+        table: in.tree.ast.fields,
+        name: bytes.fromText(cache_name),
+        value: cache_ptr.id,
+        comptime_parameter: false
+    })
+
+    const bridge = object({
+        state: cache_ptr.state,
+        first: bridge_start,
+        count: 1
+    })
+
     const read = invoke({
         state: {
             ...in.tree,
             ast: {
                 ...in.tree.ast,
-                context: selected.state
+                context: bridge.state,
+                fields: with_cache
             }
         },
         path: [
@@ -109,6 +142,7 @@ export default function (in: Input): Output {
         arguments: [
             memory.id,
             env.id,
+            bridge.id,
             selected.id
         ],
         fallible: true
@@ -128,6 +162,7 @@ export default function (in: Input): Output {
             ast: {
                 ...in.tree.ast,
                 context: read.state.ast.context,
+                fields: with_cache,
                 statements: bound
             }
         }

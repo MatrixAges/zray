@@ -4,10 +4,12 @@ pub fn add(b: *std.Build, programs: @import("parser_programs.zig").Programs, com
     const step = b.step("test-type-parser", "Validate generated ZX type parser semantics and resources");
     const resources_step = b.step("test-type-parser-resources", "Validate generated ZX type parser allocation failure cleanup and result lifetime");
     const parity_step = b.step("test-type-parser-parity", "Compare generated ZX type grammar with the native parser");
+    const frontend = compiler.module("frontend");
+    const generated_objects = compiler.builder.modules.get("generated_objects");
+    const plain = programs.entry(b, "type_plain");
+    const template = programs.entry(b, "type_template");
 
-    for ([_][]const u8{ "plain", "template" }) |route| {
-        const program = programs.entry(b, b.fmt("type_{s}", .{route}));
-
+    for ([_]*std.Build.Module{ plain, template }) |program| {
         const tests = b.addTest(.{ .root_module = b.createModule(.{
             .root_source_file = b.path("tests/bootstrap/type_parser/resources_test.zig"),
             .target = target,
@@ -17,24 +19,24 @@ pub fn add(b: *std.Build, programs: @import("parser_programs.zig").Programs, com
 
         tests.root_module.addAnonymousImport("allocation_testing", .{ .root_source_file = b.path("tests/support/allocation_testing.zig"), .target = target, .optimize = optimize });
         resources_step.dependOn(&b.addRunArtifact(tests).step);
+    }
 
-        const frontend = compiler.module("frontend");
+    for ([_][]const u8{ "parity", "short_tokens" }) |name| {
+        const parity = b.addTest(.{ .root_module = b.createModule(.{
+            .root_source_file = b.path(b.fmt("tests/bootstrap/type_parser/{s}_test.zig", .{name})),
+            .target = target,
+            .optimize = optimize,
+            .imports = &.{
+                .{ .name = "plain", .module = plain },
+                .{ .name = "template", .module = template },
+                .{ .name = "lexer", .module = frontend.import_table.get("lexer").? },
+                .{ .name = "zx", .module = frontend.import_table.get("zx").? },
+            },
+        }) });
 
-        for ([_][]const u8{ "parity", "short_tokens" }) |name| {
-            const parity = b.addTest(.{ .root_module = b.createModule(.{
-                .root_source_file = b.path(b.fmt("tests/bootstrap/type_parser/{s}_test.zig", .{name})),
-                .target = target,
-                .optimize = optimize,
-                .imports = &.{
-                    .{ .name = "program", .module = program },
-                    .{ .name = "frontend", .module = frontend },
-                    .{ .name = "lexer", .module = frontend.import_table.get("lexer").? },
-                    .{ .name = "zx", .module = frontend.import_table.get("zx").? },
-                },
-            }) });
+        if (generated_objects) |objects| parity.root_module.addImport("zxc_generated_objects", objects);
 
-            parity_step.dependOn(&b.addRunArtifact(parity).step);
-        }
+        parity_step.dependOn(&b.addRunArtifact(parity).step);
     }
 
     step.dependOn(resources_step);

@@ -3,7 +3,7 @@ import scope from "../../../../ast/statements/builder/scope"
 import { enqueue_name } from "../enqueue/const"
 import { execute_name, callback_name } from "../task/const"
 import binding from "./binding"
-import { execute_task } from "./const"
+import { execute_task, execute_async, enqueue_promise_name } from "./const"
 import property from "./property"
 
 import type { State as Input, State as Output } from "./model"
@@ -11,12 +11,14 @@ import type { State as Input, State as Output } from "./model"
 export default function (in: Input): Output {
     const names = [
         execute_name,
-        execute_task
+        execute_task,
+        execute_async
     ]
 
     const callbacks = [
         callback_name,
-        enqueue_name
+        enqueue_name,
+        enqueue_promise_name
     ]
 
     return loop({

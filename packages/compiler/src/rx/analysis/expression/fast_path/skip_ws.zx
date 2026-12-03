@@ -1,0 +1,29 @@
+export type Input = {
+    src: u8[],
+    start: u64
+}
+
+export type Output = u64
+
+export default function (in: Input): Output {
+    const { src, start } = in
+
+    return loop({
+        pos: start
+    }, {
+        while: state => match {
+            state.pos < src.length => match src[state.pos] {
+                32 => true,
+                9 => true,
+                13 => true,
+                10 => true,
+                _ => false
+            },
+            _ => false
+        },
+        next: state => {
+            state.pos += 1
+        },
+        return: state => state.pos
+    })
+}

@@ -1,5 +1,6 @@
 import { Symbol } from "../../../lexer/token_model"
 import { Operator, Family } from "../prepare/model"
+import operator from "../prepare/operator"
 import consume from "../state/consume"
 import emit from "../state/emit"
 import fail from "../state/fail"
@@ -76,7 +77,7 @@ export default function (in: Input): Output {
     }
 
     const control = state.control
-    const binary = control.hint.binary
+    const binary = operator(control.token.symbol)
     const boundary = control.index == control.boundary
     const same_stream = control.stream == control.boundary_stream
     const at_boundary = boundary && same_stream
@@ -91,7 +92,7 @@ export default function (in: Input): Output {
     )
 
     if (condition) {
-        const next_family = state.control.hint.binary.family
+        const next_family = binary.family
         const current_family = state.control.family
 
         const condition_2 = (
@@ -109,19 +110,19 @@ export default function (in: Input): Output {
         }
 
         const family = match {
-            state.control.hint.binary.operator == Operator.Pipeline => Family.None,
+            binary.operator == Operator.Pipeline => Family.None,
             next_family == Family.None => state.control.family,
             _ => next_family
         }
 
-        const minimum: u8 = state.control.hint.binary.precedence + 1
+        const minimum: u8 = binary.precedence + 1
         const allow_lambda = in.frame.allow_lambda
 
         const continuation = {
             ...in.frame,
             kind: FrameKind.BinaryRight,
             first: state.control.result,
-            operator: state.control.hint.binary.operator
+            operator: binary.operator
         }
 
         const frames = state.frames.push(continuation)[0]

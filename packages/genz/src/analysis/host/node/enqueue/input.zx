@@ -1,14 +1,27 @@
+import bytes from "std:bytes"
+import integers from "std:integer"
+
+import address from "../../../../ast/context/address"
 import binary from "../../../../ast/context/binary"
 import conditional from "../../../../ast/context/conditional"
 import integer from "../../../../ast/context/integer"
 import nullValue from "../../../../ast/context/null_value"
+import object from "../../../../ast/context/object"
 import path from "../../../../ast/context/path"
 import index from "../../../../ast/context/subscript"
+import field from "../../../../ast/fields/append"
 import assignment from "../../../../ast/statements/builder/assignment"
 import { ExpressionsBinaryOperator as B } from "../../../../printer/model/expressions"
 import invoke from "../../tree/invoke"
-import { env_name, task_capture, arena_name } from "../context/const"
-import { input_name, napi_name, read_name, allocator_name } from "../task/const"
+import { env_name, task_capture, arena_name, cache_name } from "../context/const"
+import {
+    context_name,
+    input_name,
+    napi_name,
+    read_name,
+    allocator_name,
+    pins_name
+} from "../task/const"
 import { arguments_name, input_count_name } from "./const"
 
 import type { State as Input, State as Output } from "./model"
@@ -73,8 +86,63 @@ export default function (in: Input): Output {
         fallible: false
     })
 
+    const cache = path({
+        state: allocator.state.ast.context,
+        path: [
+            context_name,
+            cache_name
+        ]
+    })
+
+    const cache_ptr = address({
+        state: cache.state,
+        value: cache.id
+    })
+
+    const pins = path({
+        state: cache_ptr.state,
+        path: [
+            task_capture,
+            pins_name
+        ]
+    })
+
+    const pins_ptr = address({
+        state: pins.state,
+        value: pins.id
+    })
+
+    const bridge_start = integers.narrow(in.tree.ast.fields.name.length)
+
+    const with_cache = field({
+        table: in.tree.ast.fields,
+        name: bytes.fromText(cache_name),
+        value: cache_ptr.id,
+        comptime_parameter: false
+    })
+
+    const with_pins = field({
+        table: with_cache,
+        name: bytes.fromText(pins_name),
+        value: pins_ptr.id,
+        comptime_parameter: false
+    })
+
+    const bridge = object({
+        state: pins_ptr.state,
+        first: bridge_start,
+        count: 2
+    })
+
     const read = invoke({
-        state: allocator.state,
+        state: {
+            ...allocator.state,
+            ast: {
+                ...allocator.state.ast,
+                context: bridge.state,
+                fields: with_pins
+            }
+        },
         path: [
             napi_name,
             read_name
@@ -82,6 +150,7 @@ export default function (in: Input): Output {
         arguments: [
             allocator.id,
             env.id,
+            bridge.id,
             selected.id
         ],
         fallible: true

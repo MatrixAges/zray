@@ -7,13 +7,15 @@ import { Kind } from "core/type_table/model"
 import call from "../../../../../ast/context/call"
 import field from "../../../../../ast/context/field"
 import identifier from "../../../../../ast/context/identifier"
+import path from "../../../../../ast/context/path"
 import binding from "../../../../../ast/statements/builder/binding"
 import open from "../../../../../ast/statements/builder/open"
 import closeScope from "../../../../../ast/statements/builder/scope"
-import { value_name } from "../../task/const"
-import { write_prefix, item_name } from "./const"
+import { cache_name } from "../../context/const"
+import { result_name } from "../../task/const"
+import check from "../value/check_call"
+import { write_prefix, item_name, define_value_property } from "./const"
 import typeName from "./name"
-import writeProperty from "./write_property"
 
 import type { Columns as Scopes } from "../../../../../ast/statements/builder/scope"
 import type { State as Tree } from "../../../tree/model"
@@ -56,8 +58,13 @@ export default function (in: Input): Output {
         name: bytes.fromText(in.variant_name)
     })
 
-    const callee = identifier({
+    const cache = path({
         state: payload_field.state,
+        path: [cache_name]
+    })
+
+    const callee = identifier({
+        state: cache.state,
         name: typeName({
             prefix: write_prefix,
             id: in.child
@@ -69,6 +76,7 @@ export default function (in: Input): Output {
         callee: callee.id,
         arguments: [
             in.env_id,
+            cache.id,
             payload_field.id
         ],
         fallible: true
@@ -81,18 +89,32 @@ export default function (in: Input): Output {
         mutable: false
     })
 
-    const written = writeProperty({
+    const result_var = path({
+        state: converted.state,
+        path: [result_name]
+    })
+
+    const item = path({
+        state: result_var.state,
+        path: [item_name]
+    })
+
+    const written = check({
         state: {
             ...in.tree,
             ast: {
                 ...in.tree.ast,
-                context: converted.state,
+                context: item.state,
                 statements: declared_payload
             }
         },
-        tuple: false,
-        position: 1,
-        key: bytes.fromText(value_name)
+        name: define_value_property,
+        arguments: [
+            cache.id,
+            in.env_id,
+            result_var.id,
+            item.id
+        ]
     })
 
     const closed = closeScope({

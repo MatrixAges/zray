@@ -1,6 +1,7 @@
 import bytes from "std:bytes"
 import integers from "std:integer"
 
+import address from "../../../../ast/context/address"
 import dereference from "../../../../ast/context/dereference"
 import object from "../../../../ast/context/object"
 import path from "../../../../ast/context/path"
@@ -18,7 +19,15 @@ import {
     arena_name,
     arena_type
 } from "../context/const"
-import { context_name, init_name } from "../task/const"
+import {
+    context_name,
+    deferred_name,
+    init_name,
+    job_arena_type,
+    inline_buf_name,
+    backing_name,
+    allocator_name
+} from "../task/const"
 import { create_name } from "./const"
 
 import type { State as Input, State as Output } from "./model"
@@ -75,57 +84,191 @@ export default function (in: Input): Output {
         comptime_parameter: false
     })
 
-    const allocator = path({
+    const deferred = path({
         state: context.state,
-        path: [
-            api_name,
-            host_allocator_name
-        ]
-    })
-
-    const arena = invoke({
-        state: {
-            ...created.state,
-            ast: {
-                ...created.state.ast,
-                context: allocator.state
-            }
-        },
-        path: [
-            std_name,
-            heap_name,
-            arena_type,
-            init_name
-        ],
-        arguments: [allocator.id],
-        fallible: false
+        path: [deferred_name]
     })
 
     const initialized = object({
-        state: arena.state.ast.context,
+        state: deferred.state,
         first: integers.narrow(in.tree.ast.fields.name.length),
         count: 2
     })
 
     const members = field({
         table: fields,
-        name: bytes.fromText(arena_name),
-        value: arena.id,
+        name: bytes.fromText(deferred_name),
+        value: deferred.id,
         comptime_parameter: false
+    })
+
+    const assigned = assignment({
+        state: declared,
+        target: target.id,
+        value: initialized.id
+    })
+
+    if (in.tree.ast.stateful) {
+        const host_alloc = path({
+            state: initialized.state,
+            path: [
+                api_name,
+                host_allocator_name
+            ]
+        })
+
+        const arena_init = invoke({
+            state: {
+                ...created.state,
+                ast: {
+                    ...created.state.ast,
+                    context: host_alloc.state,
+                    fields: members,
+                    statements: assigned
+                }
+            },
+            path: [
+                std_name,
+                heap_name,
+                arena_type,
+                init_name
+            ],
+            arguments: [host_alloc.id],
+            fallible: false
+        })
+
+        const arena_target = path({
+            state: arena_init.state.ast.context,
+            path: [
+                task_capture,
+                arena_name
+            ]
+        })
+
+        return {
+            ...in,
+            tree: {
+                ...arena_init.state,
+                ast: {
+                    ...arena_init.state.ast,
+                    context: arena_target.state,
+                    statements: assignment({
+                        state: assigned,
+                        target: arena_target.id,
+                        value: arena_init.id
+                    })
+                }
+            }
+        }
+    }
+
+    const buf_field = path({
+        state: initialized.state,
+        path: [
+            task_capture,
+            inline_buf_name
+        ]
+    })
+
+    const buf_ptr = address({
+        state: buf_field.state,
+        value: buf_field.id
+    })
+
+    const host_alloc = path({
+        state: buf_ptr.state,
+        path: [
+            api_name,
+            host_allocator_name
+        ]
+    })
+
+    const backing_init = invoke({
+        state: {
+            ...created.state,
+            ast: {
+                ...created.state.ast,
+                context: host_alloc.state,
+                fields: members,
+                statements: assigned
+            }
+        },
+        path: [
+            std_name,
+            heap_name,
+            job_arena_type,
+            init_name
+        ],
+        arguments: [
+            buf_ptr.id,
+            host_alloc.id
+        ],
+        fallible: false
+    })
+
+    const backing_target = path({
+        state: backing_init.state.ast.context,
+        path: [
+            task_capture,
+            backing_name
+        ]
+    })
+
+    const backing_assigned = assignment({
+        state: assigned,
+        target: backing_target.id,
+        value: backing_init.id
+    })
+
+    const backing_alloc = invoke({
+        state: {
+            ...backing_init.state,
+            ast: {
+                ...backing_init.state.ast,
+                context: backing_target.state,
+                statements: backing_assigned
+            }
+        },
+        path: [
+            task_capture,
+            backing_name,
+            allocator_name
+        ],
+        arguments: [],
+        fallible: false
+    })
+
+    const arena_init = invoke({
+        state: backing_alloc.state,
+        path: [
+            std_name,
+            heap_name,
+            arena_type,
+            init_name
+        ],
+        arguments: [backing_alloc.id],
+        fallible: false
+    })
+
+    const arena_target = path({
+        state: arena_init.state.ast.context,
+        path: [
+            task_capture,
+            arena_name
+        ]
     })
 
     return {
         ...in,
         tree: {
-            ...arena.state,
+            ...arena_init.state,
             ast: {
-                ...arena.state.ast,
-                context: initialized.state,
-                fields: members,
+                ...arena_init.state.ast,
+                context: arena_target.state,
                 statements: assignment({
-                    state: declared,
-                    target: target.id,
-                    value: initialized.id
+                    state: backing_assigned,
+                    target: arena_target.id,
+                    value: arena_init.id
                 })
             }
         }

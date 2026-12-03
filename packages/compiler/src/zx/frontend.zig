@@ -1,12 +1,10 @@
 pub const ir = @import("zx").ir;
-pub const grammar = @import("dsl").grammar(Parser, @import("zx").syntax.Token, @import("zx").Error);
 
 pub const resolveNative = @import("zx").native_lookup.Resolver(&.{
     @This(),
     @import("modules/compiled/imports.zig"),
 }).resolve;
 
-pub const Parser = @import("frontend/parser.zig");
 pub const parse = @import("frontend/parse.zig").parse;
 pub const parseModule = @import("frontend/parse.zig").parseModule;
 pub const parseAnalysisModule = @import("frontend/parse.zig").parseAnalysisModule;

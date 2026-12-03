@@ -1,0 +1,75 @@
+import type {
+    ExprNode,
+    Item
+} from "../../../../zx/frontend/parser/expressions/state/model"
+import type { Output } from "./model"
+
+export type Input = {
+    is_list: bool,
+    nodes: ExprNode[],
+    items: Item[]
+}
+
+export default function (in: Input): Output {
+    const { is_list, nodes, items } = in
+
+    const empty_u64: u64[] = []
+
+    const expr_offsets = loop({
+        out: empty_u64
+    }, {
+        while: state => state.out.length < nodes.length,
+        next: state => {
+            state.out = state.out.push(0)[0]
+        },
+        return: state => state.out
+    })
+
+    const edges = loop({
+        out: empty_u64
+    }, {
+        while: state => state.out.length < items.length,
+        next: state => {
+            state.out = state.out.push(state.out.length)[0]
+        },
+        return: state => state.out
+    })
+
+    return {
+        matched: true,
+        is_list,
+        expression: {
+            types: {
+                nodes: [],
+                fields: [],
+                items: []
+            },
+            type_order: [],
+            expressions: {
+                nodes,
+                items,
+                fields: [],
+                parameters: [],
+                parts: [],
+                arms: []
+            },
+            blocks: {
+                blocks: [],
+                statements: [],
+                items: [],
+                names: [],
+                cases: []
+            },
+            tokens: [],
+            comments: [],
+            result: nodes.length - 1
+        },
+        order: {
+            expressions: expr_offsets,
+            blocks: [],
+            statements: [],
+            patterns: [],
+            edges
+        }
+    }
+}
