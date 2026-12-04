@@ -1,0 +1,43 @@
+import integers from "std:integer"
+
+import type { CollectState } from "./collect_model"
+
+export type Input = {
+    state: CollectState,
+    id: u32,
+    type_count: u64
+}
+
+export type Output = CollectState
+
+export default function (in: Input): Output {
+    if (!in.state.valid) {
+        return in.state
+    }
+
+    const idx = integers.widen(in.id)
+
+    if (idx >= in.type_count) {
+        return {
+            ...in.state,
+            valid: false
+        }
+    }
+
+    if (in.state.type_seen[idx]) {
+        return in.state
+    }
+
+    return loop({
+        cur: in.state,
+        done: false
+    }, {
+        while: it => !it.done,
+        next: it => {
+            it.cur.type_seen[idx] = true
+            it.cur.stack = it.cur.stack.push(in.id)[0]
+            it.done = true
+        },
+        return: it => it.cur
+    })
+}

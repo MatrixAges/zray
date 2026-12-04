@@ -1,0 +1,64 @@
+import readPorts from "../../binding/read_ports"
+import markFn from "./mark_fn"
+import markType from "./mark_type"
+
+import type { Complete } from "core/function_table/complete"
+import type { Modules } from "core/native_module_table/model"
+import type { PortRows } from "../../binding/model"
+import type { CollectState } from "./collect_model"
+
+export type Input = {
+    state: CollectState,
+    rows: PortRows,
+    functions: Complete,
+    natives: Modules,
+    type_count: u64
+}
+
+export type Output = CollectState
+
+export default function (in: Input): Output {
+    return loop({
+        cur: in.state,
+        index: 0
+    }, {
+        while: it => it.cur.valid && it.index < in.rows.count,
+        next: it => {
+            const port = readPorts({
+                source: in.rows,
+                row: it.index
+            })
+
+            if (port.input_type != null) {
+                it.cur = markType({
+                    state: it.cur,
+                    id: port.input_type,
+                    type_count: in.type_count
+                })
+            }
+
+            if (it.cur.valid && port.output_type != null) {
+                it.cur = markType({
+                    state: it.cur,
+                    id: port.output_type,
+                    type_count: in.type_count
+                })
+            }
+
+            if (it.cur.valid && port.intrinsic == null) {
+                if (port.id != null) {
+                    it.cur = markFn({
+                        state: it.cur,
+                        id: port.id,
+                        functions: in.functions,
+                        natives: in.natives,
+                        type_count: in.type_count
+                    })
+                }
+            }
+
+            it.index += 1
+        },
+        return: it => it.cur
+    })
+}

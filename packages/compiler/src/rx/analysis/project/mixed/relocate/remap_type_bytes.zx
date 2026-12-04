@@ -1,0 +1,37 @@
+import bytes from "std:bytes"
+
+import mapType from "./map_type"
+
+export type Input = {
+    raw: u8[],
+    little_endian: bool,
+    type_map: u32[],
+    t0: u64,
+    before_t: u32
+}
+
+export type Output = u32[]
+
+export default function (in: Input): Output {
+    const count = in.raw.length / 4
+    const init: u32[] = []
+
+    return loop({
+        row: 0,
+        out: init
+    }, {
+        while: state => state.row < count,
+        next: state => {
+            const id = bytes.readU32(in.raw, state.row * 4, in.little_endian)
+            const mapped = mapType({
+                type_map: in.type_map,
+                t0: in.t0,
+                before_t: in.before_t,
+                id
+            })
+            state.out = state.out.push(mapped)[0]
+            state.row += 1
+        },
+        return: state => state.out
+    })
+}

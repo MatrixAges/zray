@@ -35,7 +35,7 @@ independent verification, and completion accounting.
   direct `edit_file`/`write_file` source edits, `<= 3` `bootstrap-stage`
   retries, and `<= 15m` solo debugging; if multi-file rework is needed or 2
   rebuilds fail to converge, dispatch scoped rework back to Codex workers
-  instead of looping solo. Also enforce the **90-minute / 2-compaction hard
+  instead of looping solo. Also enforce the **90-minute / 3-compaction hard
   wave ceiling** (never raise goalposts or launch open-ended micro-tuning once
   core deliverables pass).
 - **Worker (Codex — Scoped Coding & Rework Mode)**: executes assigned
@@ -169,7 +169,7 @@ Standard `OUTCOME / SUMMARY / FILES_MODIFIED / VERIFICATION / BLOCKERS` return f
     Codex rework task (respecting max 1 reuse per session) until `--wave-gate`
     passes 100%, then run Orchestrator closeout (`wNNN` verification, docs, cleanup).
 5. **Fixed 1-Wave `/goal` Session Relay (`HANDOFF.md`) with 90m / 2-Compaction Ceiling**:
-   target 45–60 min per wave, hard cap **90 min or 2 compactions** (once reached
+   target 45–60 min per wave, hard cap **90 min or 3 compactions** (once reached
    with core correctness passing, stop adding scope/micro-tuning and close out).
    After committing and pushing the wave (overwriting `docs/自举执行计划/HANDOFF.md`,
    clean git working tree, 0 unpushed commits, 0 active Codex slots, 0 `--serve`

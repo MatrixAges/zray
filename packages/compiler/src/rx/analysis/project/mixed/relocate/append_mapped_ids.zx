@@ -1,0 +1,38 @@
+import integers from "std:integer"
+
+import mapType from "./map_type"
+
+export type Input = {
+    dst: u32[],
+    src: u32[],
+    first: u32,
+    count: u32,
+    type_map: u32[],
+    t0: u64,
+    before_t: u32
+}
+
+export type Output = u32[]
+
+export default function (in: Input): Output {
+    const start = integers.widen(in.first)
+    const len = integers.widen(in.count)
+
+    return loop({
+        row: 0,
+        out: in.dst
+    }, {
+        while: state => state.row < len,
+        next: state => {
+            const mapped = mapType({
+                type_map: in.type_map,
+                t0: in.t0,
+                before_t: in.before_t,
+                id: in.src[start + state.row]
+            })
+            state.out = state.out.push(mapped)[0]
+            state.row += 1
+        },
+        return: state => state.out
+    })
+}

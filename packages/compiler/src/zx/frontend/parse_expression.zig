@@ -126,9 +126,17 @@ fn parseWithMode(comptime indexed: bool, copy_input: bool, allocator: std.mem.Al
     const output = generated.executeIn(scratch.allocator(), &.{
         .source = owned_source,
         .indexed = indexed,
-    }) catch |err| return failed(arena, try diagnostic.generatedFailure(temporary, "expression parser", err));
+    }) catch |err| {
+        const issue = try diagnostic.generatedFailure(temporary, "expression parser", err);
 
-    if (output.diagnostic) |issue| return failed(arena, try diagnostic.publish(temporary, issue));
+        return failed(arena, issue);
+    };
+
+    if (output.diagnostic) |issue| {
+        const published = try diagnostic.publish(temporary, issue);
+
+        return failed(arena, published);
+    }
 
     if (indexed) {
         const retained = try retention.retain(zx.facade.Operation(@import("generated_parser"), "ExpressionRetention", "expression_retention"), allocator, output);

@@ -1,0 +1,36 @@
+import integers from "std:integer"
+
+import okType from "./ok_type"
+
+export type Input = {
+    ids: u32[],
+    first: u32,
+    count: u32,
+    type_map: u32[],
+    t0: u64,
+    limit: u64
+}
+
+export type Output = bool
+
+export default function (in: Input): Output {
+    const start = integers.widen(in.first)
+    const len = integers.widen(in.count)
+
+    return loop({
+        row: 0,
+        ok: true
+    }, {
+        while: state => state.ok && state.row < len,
+        next: state => {
+            state.ok = okType({
+                type_map: in.type_map,
+                id: in.ids[start + state.row],
+                t0: in.t0,
+                t1: in.limit
+            })
+            state.row += 1
+        },
+        return: state => state.ok
+    })
+}

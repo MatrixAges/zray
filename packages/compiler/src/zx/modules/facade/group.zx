@@ -40,7 +40,9 @@ export type ArtifactResponse = Response.Pick(
     "compiled_linked_validation",
     "compiled_header",
     "native_interface_delivery",
-    "artifact_json_depth"
+    "artifact_json_depth",
+    "type_builder_init",
+    "type_builder_isolate"
 )
 
 export type ProjectResponse = Response.Pick(
@@ -143,6 +145,8 @@ export default function group(in: Input): Output {
         Operation.CompiledHeader => Group.Artifact,
         Operation.NativeInterfaceDelivery => Group.Artifact,
         Operation.ArtifactJsonDepth => Group.Artifact,
+        Operation.TypeBuilderInit => Group.Artifact,
+        Operation.TypeBuilderIsolate => Group.Artifact,
 
         Operation.Specifier => Group.Project,
         Operation.ModulePath => Group.Project,

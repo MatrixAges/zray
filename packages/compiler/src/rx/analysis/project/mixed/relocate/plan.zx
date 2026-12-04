@@ -1,0 +1,27 @@
+import canReuseGreen from "./guard"
+import remapBody from "./remap_body"
+import remapSurface from "./remap_surface"
+import remapTypes from "./remap_types"
+
+import type { Input, Output } from "./model"
+
+export default function (in: Input): Output {
+    if (!canReuseGreen(in)) {
+        return {
+            reusable: false
+        }
+    }
+
+    const type_delta = remapTypes(in)
+    const functions = remapBody(in)
+    const surf = remapSurface(in)
+
+    return {
+        reusable: true,
+        types: type_delta.types,
+        origin_ids: type_delta.origin_ids,
+        functions,
+        surface: surf.surface,
+        finished_function: surf.finished_function
+    }
+}

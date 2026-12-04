@@ -60,7 +60,7 @@ fn check(change: variant.Change) !void {
                 try @field(table.items, name).appendSlice(allocator, @field(first.types, name));
             }
 
-            try table.origins.seed(first.types, first.nominal_types);
+            try table.origins.borrow(first.types, first.nominal_types);
         }
 
         const repeated = try load(allocator, original, route, &table, &functions, &natives);

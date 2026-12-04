@@ -1,0 +1,100 @@
+import integers from "std:integer"
+import memory from "memory"
+
+import pairType from "./pair_type"
+
+import type { Table as TypeTable } from "core/type_table/model"
+import type { BindingColumns } from "../../../../../zx/modules/binding/model"
+import type { IdPair } from "./model"
+import type { State } from "./pair_type"
+
+export type Input = {
+    old_members: BindingColumns,
+    new_members: BindingColumns,
+    old_types: TypeTable,
+    new_types: TypeTable,
+    state: State,
+    funcs: IdPair[],
+    func_map_len: u64
+}
+
+export type Output = {
+    type_pairs: IdPair[],
+    func_pairs: IdPair[]
+}
+
+export default function (in: Input): Output {
+    const { old_members, new_members, old_types, new_types, func_map_len } = in
+
+    const mem_a = old_members.count
+    const mem_b = new_members.count
+    const member_count = mem_a < mem_b ? mem_a : mem_b
+
+    return loop({
+        row: 0,
+        state: in.state,
+        funcs: in.funcs
+    }, {
+        while: cur => cur.row < member_count,
+        next: cur => {
+            const row = cur.row
+            const old_fn = memory.readColumnOptionalU32(old_members.id, row)
+            const new_fn = memory.readColumnOptionalU32(new_members.id, row)
+            const pair_fn = (
+                - old_fn != null
+                - and new_fn != null
+            )
+
+            if (pair_fn && integers.widen(old_fn) < func_map_len) {
+                cur.funcs = cur.funcs.push({
+                    old_id: old_fn,
+                    new_id: new_fn
+                })[0]
+            }
+
+            const old_in = memory.readColumnOptionalU32(
+                old_members.input_type,
+                row
+            )
+            const new_in = memory.readColumnOptionalU32(
+                new_members.input_type,
+                row
+            )
+
+            if (old_in != null && new_in != null) {
+                cur.state = pairType({
+                    state: cur.state,
+                    old_types,
+                    new_types,
+                    old_id: old_in,
+                    new_id: new_in
+                })
+            }
+
+            const old_out = memory.readColumnOptionalU32(
+                old_members.output_type,
+                row
+            )
+            const new_out = memory.readColumnOptionalU32(
+                new_members.output_type,
+                row
+            )
+
+            if (old_out != null && new_out != null) {
+                cur.state = pairType({
+                    state: cur.state,
+                    old_types,
+                    new_types,
+                    old_id: old_out,
+                    new_id: new_out
+                })
+            }
+
+            cur.row += 1
+        },
+        return: cur => ({
+            type_pairs: cur.state.pairs,
+            func_pairs: cur.funcs
+        })
+    })
+}

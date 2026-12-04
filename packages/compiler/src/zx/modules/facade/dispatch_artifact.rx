@@ -202,6 +202,36 @@
                 />
             </If>
         </Case>
+
+        <Case value={Facade.Operation.TypeBuilderInit}>
+            <If on={$in.type_builder_init != null}>
+                <Call
+                    fn="../artifact/type_builder/init"
+                    in={$in.type_builder_init}
+                />
+
+                <Return
+                    value={{
+                        type_builder_init: $ctx.init
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Operation.TypeBuilderIsolate}>
+            <If on={$in.type_builder_isolate != null}>
+                <Call
+                    fn="../artifact/type_builder/isolate"
+                    in={$in.type_builder_isolate}
+                />
+
+                <Return
+                    value={{
+                        type_builder_isolate: $ctx.isolate
+                    }}
+                />
+            </If>
+        </Case>
     </Switch>
 
     <Return value={{}} />

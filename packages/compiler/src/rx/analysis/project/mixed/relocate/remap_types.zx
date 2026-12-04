@@ -1,0 +1,172 @@
+import integers from "std:integer"
+import kindOf from "core/type_table/kind"
+import { Kind } from "core/type_table/model"
+
+import appendMappedIds from "./append_mapped_ids"
+import appendStrings from "./append_strings"
+import mapType from "./map_type"
+
+import type { Table as TypeTable } from "core/type_table/model"
+import type { Input } from "./model"
+
+export type Output = {
+    types: TypeTable,
+    origin_ids: u32[]
+}
+
+export default function (in: Input): Output {
+    const { t0, t1, o0, o1 } = in.bounds
+    const { prev_types, type_map, extents } = in
+
+    const before_t = extents.types_count
+
+    const kinds_init: u8[] = []
+    const first_init: u32[] = []
+    const second_init: u32[] = []
+    const labels_init: string[] = []
+    const children_init: u32[] = []
+    const field_types_init: u32[] = []
+    const field_names_init: string[] = []
+    const names_init: string[] = []
+
+    const types = loop({
+        gid: t0,
+        kinds: kinds_init,
+        first: first_init,
+        second: second_init,
+        labels: labels_init,
+        children: children_init,
+        field_types: field_types_init,
+        field_names: field_names_init,
+        names: names_init
+    }, {
+        while: state => state.gid < t1,
+        next: state => {
+            const gid = state.gid
+            const code = prev_types.kinds[gid]
+            const old_first = prev_types.first[gid]
+            const old_second = prev_types.second[gid]
+            const kind = kindOf(code)
+
+            state.kinds = state.kinds.push(code)[0]
+            state.labels = state.labels.push(prev_types.labels[gid])[0]
+
+            if (kind == Kind.Optional || kind == Kind.List) {
+                state.first = state.first.push(
+                    mapType({
+                        type_map,
+                        t0,
+                        before_t,
+                        id: old_first
+                    })
+                )[0]
+                state.second = state.second.push(0)[0]
+            } else if (kind == Kind.Task) {
+                state.first = state.first.push(
+                    mapType({
+                        type_map,
+                        t0,
+                        before_t,
+                        id: old_first
+                    })
+                )[0]
+                state.second = state.second.push(
+                    mapType({
+                        type_map,
+                        t0,
+                        before_t,
+                        id: old_second
+                    })
+                )[0]
+            } else if (kind == Kind.Tuple) {
+                const base =
+                    extents.children_count +
+                    integers.narrow(state.children.length)
+                state.first = state.first.push(base)[0]
+                state.second = state.second.push(old_second)[0]
+                state.children = appendMappedIds({
+                    dst: state.children,
+                    src: prev_types.children,
+                    first: old_first,
+                    count: old_second,
+                    type_map,
+                    t0,
+                    before_t
+                })
+            } else if (kind == Kind.Object || kind == Kind.TaggedUnion) {
+                const base =
+                    extents.fields_count +
+                    integers.narrow(state.field_types.length)
+                state.first = state.first.push(base)[0]
+                state.second = state.second.push(old_second)[0]
+                state.field_types = appendMappedIds({
+                    dst: state.field_types,
+                    src: prev_types.field_types,
+                    first: old_first,
+                    count: old_second,
+                    type_map,
+                    t0,
+                    before_t
+                })
+                state.field_names = appendStrings({
+                    dst: state.field_names,
+                    src: prev_types.field_names,
+                    first: old_first,
+                    count: old_second
+                })
+            } else if (kind == Kind.ErrorSet || kind == Kind.Enumeration) {
+                const base =
+                    extents.names_count +
+                    integers.narrow(state.names.length)
+                state.first = state.first.push(base)[0]
+                state.second = state.second.push(old_second)[0]
+                state.names = appendStrings({
+                    dst: state.names,
+                    src: prev_types.names,
+                    first: old_first,
+                    count: old_second
+                })
+            } else {
+                state.first = state.first.push(old_first)[0]
+                state.second = state.second.push(old_second)[0]
+            }
+
+            state.gid += 1
+        },
+        return: state => ({
+            kinds: state.kinds,
+            first: state.first,
+            second: state.second,
+            labels: state.labels,
+            children: state.children,
+            field_types: state.field_types,
+            field_names: state.field_names,
+            names: state.names
+        })
+    })
+
+    const origin_init: u32[] = []
+
+    const origin_ids = loop({
+        oid: o0,
+        out: origin_init
+    }, {
+        while: state => state.oid < o1,
+        next: state => {
+            const mapped = mapType({
+                type_map,
+                t0,
+                before_t,
+                id: in.prev_origin_ids[state.oid]
+            })
+            state.out = state.out.push(mapped)[0]
+            state.oid += 1
+        },
+        return: state => state.out
+    })
+
+    return {
+        types,
+        origin_ids
+    }
+}

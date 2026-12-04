@@ -1,0 +1,20 @@
+import mapU32s from "./map_u32s"
+
+import type { Symbols } from "core/symbol_table/model"
+
+export type Input = {
+    source: Symbols,
+    type_map: u32[]
+}
+
+export type Output = Symbols
+
+export default function (in: Input): Output {
+    return {
+        ...in.source,
+        types: mapU32s({
+            values: in.source.types,
+            map: in.type_map
+        })
+    }
+}

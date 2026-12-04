@@ -1,0 +1,192 @@
+import bytes from "std:bytes"
+import readU32 from "core/column_view/u32"
+import readRowId from "core/named_rows/id"
+import memory from "memory"
+
+import decodeSurface from "../history/surface"
+import mapFn from "./map_fn"
+import mapType from "./map_type"
+
+import type { Input, RemappedMember, RemappedSurface } from "./model"
+
+export type Output = {
+    surface: RemappedSurface,
+    finished_function?: u32
+}
+
+export default function (in: Input): Output {
+    const { t0, f0 } = in.bounds
+    const { type_map, func_map, initializer_layout } = in
+
+    const before_t = in.extents.types_count
+    const before_f = in.extents.functions_count
+
+    const side = decodeSurface([
+        in.prev_surface,
+        in.surface_layout
+    ])
+
+    const exp_init: u32[] = []
+
+    const export_types = loop({
+        row: 0,
+        out: exp_init
+    }, {
+        while: state => state.row < side.exports.count,
+        next: state => {
+            const tid = readRowId({
+                rows: side.exports,
+                index: state.row
+            })
+            state.out = state.out.push(
+                mapType({
+                    type_map,
+                    t0,
+                    before_t,
+                    id: tid
+                })
+            )[0]
+            state.row += 1
+        },
+        return: state => state.out
+    })
+
+    const const_init: u32[] = []
+
+    const constant_types = loop({
+        row: 0,
+        out: const_init
+    }, {
+        while: state => state.row < side.constants.count,
+        next: state => {
+            const tid = readU32({
+                ...side.constants.types,
+                row: state.row
+            })
+            state.out = state.out.push(
+                mapType({
+                    type_map,
+                    t0,
+                    before_t,
+                    id: tid
+                })
+            )[0]
+            state.row += 1
+        },
+        return: state => state.out
+    })
+
+    const init_fns_seed: u32[] = []
+
+    const initializer_fns = loop({
+        row: 0,
+        out: init_fns_seed
+    }, {
+        while: state => state.row < side.initializers.count,
+        next: state => {
+            const offset =
+                state.row * initializer_layout.stride +
+                initializer_layout.function_id
+            const fid = bytes.readU32(
+                side.initializers.data,
+                offset,
+                initializer_layout.little_endian
+            )
+            state.out = state.out.push(
+                mapFn({
+                    func_map,
+                    f0,
+                    before_f,
+                    id: fid
+                })
+            )[0]
+            state.row += 1
+        },
+        return: state => state.out
+    })
+
+    const mem_init: RemappedMember[] = []
+
+    const members = loop({
+        row: 0,
+        out: mem_init
+    }, {
+        while: state => state.row < side.members.count,
+        next: state => {
+            const row = state.row
+            const fid = memory.readColumnOptionalU32(side.members.id, row)
+            const in_t = memory.readColumnOptionalU32(side.members.input_type, row)
+            const out_t = memory.readColumnOptionalU32(side.members.output_type, row)
+
+            const mapped_id: u32? = match {
+                fid != null => mapFn({
+                    func_map,
+                    f0,
+                    before_f,
+                    id: fid
+                }),
+                _ => null
+            }
+            const mapped_in: u32? = match {
+                in_t != null => mapType({
+                    type_map,
+                    t0,
+                    before_t,
+                    id: in_t
+                }),
+                _ => null
+            }
+            const mapped_out: u32? = match {
+                out_t != null => mapType({
+                    type_map,
+                    t0,
+                    before_t,
+                    id: out_t
+                }),
+                _ => null
+            }
+
+            state.out = state.out.push({
+                id: mapped_id,
+                input_type: mapped_in,
+                output_type: mapped_out
+            })[0]
+            state.row += 1
+        },
+        return: state => state.out
+    })
+
+    const port_fn = side.port.function
+
+    const finished_function: u32? = match {
+        port_fn != null => mapFn({
+            func_map,
+            f0,
+            before_f,
+            id: port_fn
+        }),
+        _ => null
+    }
+
+    return {
+        surface: {
+            input_type: mapType({
+                type_map,
+                t0,
+                before_t,
+                id: side.port.input_type
+            }),
+            output_type: mapType({
+                type_map,
+                t0,
+                before_t,
+                id: side.port.output_type
+            }),
+            export_types,
+            constant_types,
+            initializer_fns,
+            members
+        },
+        finished_function
+    }
+}

@@ -1,0 +1,101 @@
+import readReferencedBytes from "core/column_view/referenced_bytes"
+import rowList from "core/column_view/row_list"
+
+import borrow from "../../../../../zx/ir/compare/referenced/borrow"
+import remapExtra from "./remap_extra"
+import remapTypeBytes from "./remap_type_bytes"
+
+import type { BodyLayout, RemappedContract } from "./model"
+
+export type Input = {
+    ctr_bytes: u8[],
+    layout: BodyLayout,
+    type_map: u32[],
+    func_map: u32[],
+    t0: u64,
+    before_t: u32,
+    f0: u64,
+    before_f: u32
+}
+
+export type Output = RemappedContract[]
+
+export default function (in: Input): Output {
+    const {
+        ctr_bytes,
+        layout,
+        type_map,
+        func_map,
+        t0,
+        before_t,
+        f0,
+        before_f
+    } = in
+
+    const c_syms = borrow({
+        row: ctr_bytes,
+        offset: layout.contract_symbols,
+        row_size: layout.symbol_size,
+        pointer_size: layout.pointer_size
+    })
+
+    const c_exprs = borrow({
+        row: ctr_bytes,
+        offset: layout.contract_expressions,
+        row_size: layout.expr_size,
+        pointer_size: layout.pointer_size
+    })
+
+    const init: RemappedContract[] = []
+
+    return loop({
+        row: 0,
+        out: init
+    }, {
+        while: state => state.row < c_syms.count,
+        next: state => {
+            const s_bytes = readReferencedBytes({
+                column: c_syms,
+                index: state.row
+            })
+            const e_bytes = readReferencedBytes({
+                column: c_exprs,
+                index: state.row
+            })
+
+            state.out = state.out.push({
+                symbol_types: remapTypeBytes({
+                    raw: rowList({
+                        row: s_bytes,
+                        offset: layout.symbol_types,
+                        width: 4
+                    }),
+                    little_endian: layout.little_endian,
+                    type_map,
+                    t0,
+                    before_t
+                }),
+                expr_types: remapTypeBytes({
+                    raw: rowList({
+                        row: e_bytes,
+                        offset: layout.expr_types,
+                        width: 4
+                    }),
+                    little_endian: layout.little_endian,
+                    type_map,
+                    t0,
+                    before_t
+                }),
+                expr_extra: remapExtra({
+                    expr_bytes: e_bytes,
+                    layout,
+                    func_map,
+                    f0,
+                    before_f
+                })
+            })[0]
+            state.row += 1
+        },
+        return: state => state.out
+    })
+}

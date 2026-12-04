@@ -10,7 +10,6 @@ const zx = @import("zx");
 const State = @import("state.zig");
 const history = @import("../history.zig");
 const Cutoff = @import("cutoff.zig");
-const CutoffPair = @import("cutoff_pair.zig");
 const Relocate = @import("relocate.zig");
 const project = @import("frontend").project;
 const Self = @This();
@@ -142,7 +141,7 @@ pub fn analyzed(self: *Self, state: *State, index: usize, position: usize) std.m
     self.redone[index] = result.recorded.redone;
     self.aligned = result.recorded.aligned;
 
-    CutoffPair.onAnalyzed(self, state, index);
+    Cutoff.onAnalyzed(self, state, index);
 }
 
 /// Leaves this analysis for the next one.

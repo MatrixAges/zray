@@ -1,0 +1,58 @@
+import integers from "std:integer"
+
+import markType from "./mark_type"
+
+import type { Modules } from "core/native_module_table/model"
+import type { CollectState } from "./collect_model"
+
+export type Input = {
+    state: CollectState,
+    id: u32,
+    natives: Modules,
+    type_count: u64
+}
+
+export type Output = CollectState
+
+export default function (in: Input): Output {
+    if (!in.state.valid) {
+        return in.state
+    }
+
+    const idx = integers.widen(in.id)
+
+    if (idx >= in.natives.specifiers.length) {
+        return {
+            ...in.state,
+            valid: false
+        }
+    }
+
+    if (in.state.native_seen[idx]) {
+        return in.state
+    }
+
+    const tids = in.natives.type_ids[idx]
+
+    return loop({
+        cur: in.state,
+        marked: false,
+        index: 0
+    }, {
+        while: it => it.cur.valid && (!it.marked || it.index < tids.length),
+        next: it => {
+            if (!it.marked) {
+                it.cur.native_seen[idx] = true
+                it.marked = true
+            } else {
+                it.cur = markType({
+                    state: it.cur,
+                    id: tids[it.index],
+                    type_count: in.type_count
+                })
+                it.index += 1
+            }
+        },
+        return: it => it.cur
+    })
+}

@@ -1,48 +1,6 @@
 const std = @import("std");
 const rules = @import("pkgs_source");
 const memory = @import("memory");
-const workspace = @import("workspace.zig");
-
-pub fn validName(name: []const u8) bool {
-    var empty = std.heap.FixedBufferAllocator.init(&.{});
-
-    return rules.package_name.executeIn(empty.allocator(), name) catch unreachable;
-}
-
-pub const version = struct {
-    pub fn matches(text: []const u8, candidate: std.SemanticVersion) error{InvalidRange}!bool {
-        var empty = std.heap.FixedBufferAllocator.init(&.{});
-
-        const result = rules.version_matches.executeIn(empty.allocator(), &.{
-            .text = text,
-            .major = candidate.major,
-            .minor = candidate.minor,
-            .patch = candidate.patch,
-            .pre = candidate.pre orelse "",
-            .prerelease = candidate.pre != null,
-            .limit = std.math.maxInt(usize),
-        }) catch unreachable;
-
-        return result orelse error.InvalidRange;
-    }
-    pub fn accepts(range: []const u8, version_text: []const u8) error{ InvalidRange, InvalidVersion, Overflow }!bool {
-        var empty = std.heap.FixedBufferAllocator.init(&.{});
-
-        const decision = rules.version_accepts.executeIn(empty.allocator(), &.{
-            .range = range,
-            .version = version_text,
-            .limit = std.math.maxInt(usize),
-        }) catch unreachable;
-
-        return switch (decision) {
-            .Accepted => true,
-            .Rejected => false,
-            .InvalidRange => error.InvalidRange,
-            .InvalidVersion => error.InvalidVersion,
-            .Overflow => error.Overflow,
-        };
-    }
-};
 
 pub const Index = struct {
     pub const Release = struct { version: []const u8, archive: []const u8, sha256: []const u8 };
@@ -64,7 +22,13 @@ pub const Index = struct {
     const Columns = std.meta.Child(@FieldType(Input, "columns"));
 
     pub fn validate(self: Index) !void {
-        const result = self.run(.failing, null) catch unreachable;
+        var arena = std.heap.ArenaAllocator.init(std.heap.page_allocator);
+
+        defer arena.deinit();
+
+        var buffer: [512]u8 = undefined;
+        var scratch = std.heap.BufferFirstAllocator.init(&buffer, arena.allocator());
+        const result = try self.run(scratch.allocator(), null);
 
         switch (result.status) {
             .Valid => {},
@@ -118,6 +82,10 @@ pub const Lock = struct {
     pub const maximum_dependencies = rules.lock_constants.@"zx.constants".maximum_dependencies;
     format_version: u32,
     packages: []const Package,
+    const rule = rules.lock_validate;
+    const Input = std.meta.Child(rule.Input);
+    const Edges = std.meta.Child(std.meta.Child(@FieldType(Input, "edges")));
+
     pub fn parse(allocator: std.mem.Allocator, source: []const u8) !std.json.Parsed(Lock) {
         const parsed = try std.json.parseFromSlice(Lock, allocator, source, .{ .allocate = .alloc_always });
 
@@ -128,21 +96,23 @@ pub const Lock = struct {
         return parsed;
     }
     pub fn validate(self: Lock, allocator: std.mem.Allocator) !void {
+        _ = try self.run(allocator, null);
+    }
+    pub fn workspaceTarget(self: Lock, allocator: std.mem.Allocator, owner: usize, name: []const u8, requirement: []const u8) !usize {
+        return self.run(allocator, &.{ .owner = owner, .name = name, .requirement = requirement });
+    }
+    fn run(self: Lock, allocator: std.mem.Allocator, workspace: @FieldType(Input, "workspace")) !usize {
+        var arena = std.heap.ArenaAllocator.init(allocator);
+
+        defer arena.deinit();
+
+        var buffer: [2048]u8 = undefined;
+        var scratch = std.heap.BufferFirstAllocator.init(&buffer, arena.allocator());
+        const scratch_allocator = scratch.allocator();
         const packages = self.packages;
-        const root = if (packages.len != 0 and packages[0].source == .workspace) packages[0].source.workspace else null;
-        var empty = std.heap.FixedBufferAllocator.init(&.{});
+        const marks = try scratch_allocator.alloc(u8, packages.len);
 
-        try checkStatus(rules.lock_header.executeIn(empty.allocator(), &.{
-            .format = self.format_version,
-            .count = packages.len,
-            .maximum = Lock.maximum_packages,
-            .root = root,
-        }) catch unreachable);
-
-        const marks = try allocator.alloc(u8, packages.len);
-
-        defer allocator.free(marks);
-        workspace.markLocal(marks, packages);
+        for (packages, marks) |package, *mark| mark.* = @intFromBool(package.source == .workspace);
 
         var sample: Lock.Package = undefined;
         sample.source = .{ .workspace = undefined };
@@ -154,14 +124,14 @@ pub const Lock = struct {
         const names = memory.borrowTextColumn("name", packages);
         const versions = memory.borrowTextColumn("version", packages);
         const edge_columns = memory.borrowListFields(&.{"dependencies"}, .{ .targets = "target", .edge_names = "name", .requirements = "requirement", .development = "development" }, packages);
-        var arena = std.heap.ArenaAllocator.init(allocator);
+        const edges = edge_columns.bind(Edges);
+        const root = if (packages.len != 0 and packages[0].source == .workspace) packages[0].source.workspace else null;
 
-        defer arena.deinit();
-
-        var buffer: [2048]u8 = undefined;
-        var scratch = std.heap.BufferFirstAllocator.init(&buffer, arena.allocator());
-
-        const result = rules.lock_validate.executeIn(scratch.allocator(), &.{
+        const result = rule.executeIn(scratch_allocator, &.{
+            .format = self.format_version,
+            .root = root,
+            .maximum_packages = Lock.maximum_packages,
+            .maximum_edges = Lock.maximum_dependencies,
             .packages = &.{
                 .names = @ptrCast(&names),
                 .versions = @ptrCast(&versions),
@@ -172,23 +142,16 @@ pub const Lock = struct {
                 .count = packages.len,
                 .limit = std.math.maxInt(usize),
             },
-            .edges = &edge_columns.bind(std.meta.Child(@FieldType(std.meta.Child(rules.lock_validate.Input), "edges"))),
-            .maximum_edges = Lock.maximum_dependencies,
+            .edges = if (workspace == null) &edges else null,
+            .workspace = workspace,
         }) catch |err| switch (err) {
             error.OutOfMemory => return error.OutOfMemory,
             else => unreachable,
         };
 
-        try checkStatus(result);
-    }
-
-    fn checkStatus(status: rules.lock_header.Output) !void {
-        switch (status) {
-            .Valid => {},
-            inline else => |failure| return @field(anyerror, @tagName(failure)),
-        }
-    }
-    pub fn workspaceTarget(self: Lock, allocator: std.mem.Allocator, owner: usize, name: []const u8, requirement: []const u8) !usize {
-        return workspace.find(allocator, self.packages, owner, name, requirement);
+        return switch (result.status) {
+            .Valid => @intCast(result.row),
+            inline else => |failure| @field(anyerror, @tagName(failure)),
+        };
     }
 };

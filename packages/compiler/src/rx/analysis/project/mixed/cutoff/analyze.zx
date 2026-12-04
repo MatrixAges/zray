@@ -1,0 +1,88 @@
+import bytes from "std:bytes"
+import crypto from "std:crypto/blake3"
+import encoding from "std:encoding"
+
+import decodeSurface from "../history/surface"
+import hashSurface from "./hash_surface"
+import pairSurface from "./pair_surface"
+
+import type { Side } from "../history/link_model"
+import type { Input, Output } from "./model"
+
+export default function (in: Input): Output {
+    const side: Side? = match {
+        in.present && in.surface != null => decodeSurface([
+            in.surface,
+            in.layout
+        ]),
+        _ => null
+    }
+
+    const parts: u8[][] = match {
+        side != null => hashSurface({
+            side,
+            initializers: in.initializers,
+            types: in.types,
+            functions: in.functions
+        }),
+        _ => [[0]]
+    }
+
+    const digest = encoding.decodeHex(
+        encoding.decodeUtf8(
+            crypto.blake3FinalHex(
+                crypto.blake3Init(
+                    bytes.concatAll(
+                        parts
+                    )
+                )
+            )
+        )
+    )
+
+    const previous = in.previous
+
+    if (previous == null || !bytes.equals(previous.digest, digest)) {
+        return {
+            digest,
+            changed: true,
+            type_pairs: [],
+            func_pairs: []
+        }
+    }
+
+    const missing_surface = (
+        - side == null
+        - or !previous.present
+        - or previous.surface == null
+    )
+
+    if (missing_surface) {
+        return {
+            digest,
+            changed: false,
+            type_pairs: [],
+            func_pairs: []
+        }
+    }
+
+    const paired = pairSurface({
+        old_side: decodeSurface([
+            previous.surface,
+            in.layout
+        ]),
+        new_side: side,
+        initializers: in.initializers,
+        old_types: previous.types,
+        new_types: in.types,
+        type_map: previous.type_map,
+        func_map_len: previous.func_map_len
+    })
+
+    return {
+        digest,
+        changed: false,
+        type_pairs: paired.type_pairs,
+        func_pairs: paired.func_pairs
+    }
+}

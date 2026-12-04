@@ -1,0 +1,89 @@
+import bytes from "std:bytes"
+
+import allMapped from "./check"
+
+import type { Input } from "./model"
+
+export type Output = bool
+
+export default function (in: Input): Output {
+    const blocked = (
+        - in.index == in.entry
+        - or in.compiled_dependency
+        - or in.index >= in.rx_end
+    )
+
+    if (blocked) {
+        return false
+    }
+
+    const deps_clean = loop({
+        pos: in.dep_start,
+        ok: true
+    }, {
+        while: state => state.ok && state.pos < in.dep_end,
+        next: state => {
+            const dep = in.dep_targets[state.pos]
+            state.ok = !in.interface_changed[dep]
+            state.pos += 1
+        },
+        return: state => state.ok
+    })
+
+    if (!deps_clean) {
+        return false
+    }
+
+    const present = (
+        - in.prev_finished_present
+        - and in.prev_digest_present
+        - and in.curr_digest_present
+    )
+
+    if (!present || !bytes.equals(in.prev_digest, in.curr_digest)) {
+        return false
+    }
+
+    if (in.index >= in.zx_count) {
+        const rx_mismatch = (
+            - in.index < in.prev_zx_count
+            - or in.index >= in.prev_rx_end
+            - or in.has_signatures
+        )
+
+        if (rx_mismatch) {
+            return false
+        }
+    }
+
+    const b = in.bounds
+    const e = in.extents
+
+    const natives_ok =
+        b.prev_natives0 == e.native_modules_count &&
+        b.prev_natives1 == b.prev_natives0
+
+    const inits_ok =
+        b.prev_inits0 == e.initializers_count &&
+        b.prev_inits1 == b.prev_inits0
+
+    const libs_ok =
+        b.prev_libs0 == e.libraries_count &&
+        b.prev_libs1 == b.prev_libs0
+
+    const extents_ok = (
+        - natives_ok
+        - and inits_ok
+        - and libs_ok
+    )
+
+    if (!extents_ok) {
+        return false
+    }
+
+    if (b.t1 > in.type_map.length || b.f1 > in.func_map.length) {
+        return false
+    }
+
+    return allMapped(in)
+}

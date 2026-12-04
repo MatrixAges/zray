@@ -1,0 +1,81 @@
+import integers from "std:integer"
+
+import mapU32s from "./map_u32s"
+
+import type { Modules } from "core/native_module_table/model"
+
+export type Input = {
+    source: Modules,
+    nat_list: u32[],
+    type_map: u32[]
+}
+
+export type Output = {
+    natives: Modules,
+    native_map: u32[]
+}
+
+export default function (in: Input): Output {
+    const { source, nat_list, type_map } = in
+
+    const zero = integers.narrow(0)
+
+    const empty_opt_str: string?[] = []
+    const empty_str: string[] = []
+    const empty_u32_lists: u32[][] = []
+    const empty_str_lists: string[][] = []
+
+    const native_map = loop({
+        map: source.specifiers.map(value => zero)[0],
+        index: 0
+    }, {
+        while: it => it.index < nat_list.length,
+        next: it => {
+            const gid = integers.widen(nat_list[it.index])
+
+            it.map[gid] = integers.narrow(it.index)
+            it.index += 1
+        },
+        return: it => it.map
+    })
+
+    const natives = loop({
+        identities: empty_opt_str,
+        import_names: empty_str,
+        specifiers: empty_str,
+        type_ids: empty_u32_lists,
+        type_names: empty_str_lists,
+        type_namespaces: empty_str_lists,
+        index: 0
+    }, {
+        while: it => it.index < nat_list.length,
+        next: it => {
+            const gid = integers.widen(nat_list[it.index])
+
+            it.identities = it.identities.push(source.identities[gid])[0]
+            it.import_names = it.import_names.push(source.import_names[gid])[0]
+            it.specifiers = it.specifiers.push(source.specifiers[gid])[0]
+            it.type_ids = it.type_ids.push(mapU32s({
+                values: source.type_ids[gid],
+                map: type_map
+            }))[0]
+            it.type_names = it.type_names.push(source.type_names[gid])[0]
+            it.type_namespaces =
+                it.type_namespaces.push(source.type_namespaces[gid])[0]
+            it.index += 1
+        },
+        return: it => ({
+            identities: it.identities,
+            import_names: it.import_names,
+            specifiers: it.specifiers,
+            type_ids: it.type_ids,
+            type_names: it.type_names,
+            type_namespaces: it.type_namespaces
+        })
+    })
+
+    return {
+        natives,
+        native_map
+    }
+}

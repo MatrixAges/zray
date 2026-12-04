@@ -1,0 +1,180 @@
+import bytes from "std:bytes"
+import integers from "std:integer"
+import readU32 from "core/column_view/u32"
+import readRowId from "core/named_rows/id"
+
+import pairMembers from "./pair_members"
+import pairType from "./pair_type"
+
+import type { Table as TypeTable } from "core/type_table/model"
+import type {
+    Layout as InitializerLayout,
+    Side
+} from "../history/link_model"
+import type { IdPair } from "./model"
+
+export type Input = {
+    old_side: Side,
+    new_side: Side,
+    initializers: InitializerLayout,
+    old_types: TypeTable,
+    new_types: TypeTable,
+    type_map: u32[],
+    func_map_len: u64
+}
+
+export type Output = {
+    type_pairs: IdPair[],
+    func_pairs: IdPair[]
+}
+
+export default function (in: Input): Output {
+    const {
+        old_side,
+        new_side,
+        initializers,
+        old_types,
+        new_types,
+        func_map_len
+    } = in
+
+    const after_in = pairType({
+        state: {
+            type_map: in.type_map,
+            pairs: []
+        },
+        old_types,
+        new_types,
+        old_id: old_side.port.input_type,
+        new_id: new_side.port.input_type
+    })
+
+    const after_out = pairType({
+        state: after_in,
+        old_types,
+        new_types,
+        old_id: old_side.port.output_type,
+        new_id: new_side.port.output_type
+    })
+
+    const exp_a = old_side.exports.count
+    const exp_b = new_side.exports.count
+    const exp_count = exp_a < exp_b ? exp_a : exp_b
+
+    const after_exports = loop({
+        row: 0,
+        state: after_out
+    }, {
+        while: cur => cur.row < exp_count,
+        next: cur => {
+            cur.state = pairType({
+                state: cur.state,
+                old_types,
+                new_types,
+                old_id: readRowId({
+                    rows: old_side.exports,
+                    index: cur.row
+                }),
+                new_id: readRowId({
+                    rows: new_side.exports,
+                    index: cur.row
+                })
+            })
+            cur.row += 1
+        },
+        return: cur => cur.state
+    })
+
+    const const_a = old_side.constants.count
+    const const_b = new_side.constants.count
+    const const_count = const_a < const_b ? const_a : const_b
+
+    const after_consts = loop({
+        row: 0,
+        state: after_exports
+    }, {
+        while: cur => cur.row < const_count,
+        next: cur => {
+            cur.state = pairType({
+                state: cur.state,
+                old_types,
+                new_types,
+                old_id: readU32({
+                    ...old_side.constants.types,
+                    row: cur.row
+                }),
+                new_id: readU32({
+                    ...new_side.constants.types,
+                    row: cur.row
+                })
+            })
+            cur.row += 1
+        },
+        return: cur => cur.state
+    })
+
+    const init_a = old_side.initializers.count
+    const init_b = new_side.initializers.count
+    const init_count = init_a < init_b ? init_a : init_b
+    const empty_fns: IdPair[] = []
+
+    const init_fns = loop({
+        row: 0,
+        pairs: empty_fns
+    }, {
+        while: cur => cur.row < init_count,
+        next: cur => {
+            const offset = cur.row * initializers.stride + initializers.function_id
+            const old_fn = bytes.readU32(
+                old_side.initializers.data,
+                offset,
+                initializers.little_endian
+            )
+            const new_fn = bytes.readU32(
+                new_side.initializers.data,
+                offset,
+                initializers.little_endian
+            )
+
+            if (integers.widen(old_fn) < func_map_len) {
+                cur.pairs = cur.pairs.push({
+                    old_id: old_fn,
+                    new_id: new_fn
+                })[0]
+            }
+
+            cur.row += 1
+        },
+        return: cur => cur.pairs
+    })
+
+    const after_members = pairMembers({
+        old_members: old_side.members,
+        new_members: new_side.members,
+        old_types,
+        new_types,
+        state: after_consts,
+        funcs: init_fns,
+        func_map_len
+    })
+
+    const old_port_fn = old_side.port.function
+    const new_port_fn = new_side.port.function
+
+    const can_pair_port = (
+        - old_port_fn != null
+        - and new_port_fn != null
+    )
+
+    if (can_pair_port && integers.widen(old_port_fn) < func_map_len) {
+        return {
+            type_pairs: after_members.type_pairs,
+            func_pairs: after_members.func_pairs.push({
+                old_id: old_port_fn,
+                new_id: new_port_fn
+            })[0]
+        }
+    }
+
+    return after_members
+}

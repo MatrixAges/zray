@@ -1,0 +1,178 @@
+import bytes from "std:bytes"
+import readU32 from "core/column_view/u32"
+import readRowId from "core/named_rows/id"
+import memory from "memory"
+
+import decodeSurface from "../history/surface"
+import okFn from "./ok_fn"
+import okType from "./ok_type"
+
+import type { Input } from "./model"
+
+export type Output = bool
+
+export default function (in: Input): Output {
+    const { t0, t1, f0, f1 } = in.bounds
+    const { type_map, func_map, initializer_layout } = in
+
+    const side = decodeSurface([
+        in.prev_surface,
+        in.surface_layout
+    ])
+
+    if (
+        !okType({
+            type_map,
+            id: side.port.input_type,
+            t0,
+            t1
+        }) ||
+            !okType({
+                type_map,
+                id: side.port.output_type,
+                t0,
+                t1
+            })
+    ) {
+        return false
+    }
+
+    const ok_exports = loop({
+        row: 0,
+        ok: true
+    }, {
+        while: state => state.ok && state.row < side.exports.count,
+        next: state => {
+            const tid = readRowId({
+                rows: side.exports,
+                index: state.row
+            })
+            state.ok = okType({
+                type_map,
+                id: tid,
+                t0,
+                t1
+            })
+            state.row += 1
+        },
+        return: state => state.ok
+    })
+
+    if (!ok_exports) {
+        return false
+    }
+
+    const ok_consts = loop({
+        row: 0,
+        ok: true
+    }, {
+        while: state => state.ok && state.row < side.constants.count,
+        next: state => {
+            const tid = readU32({
+                ...side.constants.types,
+                row: state.row
+            })
+            state.ok = okType({
+                type_map,
+                id: tid,
+                t0,
+                t1
+            })
+            state.row += 1
+        },
+        return: state => state.ok
+    })
+
+    if (!ok_consts) {
+        return false
+    }
+
+    const ok_inits = loop({
+        row: 0,
+        ok: true
+    }, {
+        while: state => state.ok && state.row < side.initializers.count,
+        next: state => {
+            const offset =
+                state.row * initializer_layout.stride +
+                initializer_layout.function_id
+            const fid = bytes.readU32(
+                side.initializers.data,
+                offset,
+                initializer_layout.little_endian
+            )
+            state.ok = okFn({
+                func_map,
+                id: fid,
+                f0,
+                f1
+            })
+            state.row += 1
+        },
+        return: state => state.ok
+    })
+
+    if (!ok_inits) {
+        return false
+    }
+
+    const ok_members = loop({
+        row: 0,
+        ok: true
+    }, {
+        while: state => state.ok && state.row < side.members.count,
+        next: state => {
+            const row = state.row
+            const fid = memory.readColumnOptionalU32(side.members.id, row)
+            const in_t = memory.readColumnOptionalU32(side.members.input_type, row)
+            const out_t = memory.readColumnOptionalU32(side.members.output_type, row)
+
+            if (fid != null && !okFn({
+                func_map,
+                id: fid,
+                f0,
+                f1
+            })) {
+                state.ok = false
+            }
+
+            if (state.ok && in_t != null) {
+                state.ok = okType({
+                    type_map,
+                    id: in_t,
+                    t0,
+                    t1
+                })
+            }
+
+            if (state.ok && out_t != null) {
+                state.ok = okType({
+                    type_map,
+                    id: out_t,
+                    t0,
+                    t1
+                })
+            }
+
+            state.row += 1
+        },
+        return: state => state.ok
+    })
+
+    if (!ok_members) {
+        return false
+    }
+
+    const port_fn = side.port.function
+
+    if (port_fn == null) {
+        return true
+    }
+
+    return okFn({
+        func_map,
+        id: port_fn,
+        f0,
+        f1
+    })
+}

@@ -1,0 +1,33 @@
+import integers from "std:integer"
+import readU32 from "core/column_view/u32"
+
+import type { ReadColumn } from "memory"
+
+export type Input = {
+    column: ReadColumn,
+    type_map: u32[]
+}
+
+export type Output = u32[]
+
+export default function (in: Input): Output {
+    const empty: u32[] = []
+
+    return loop({
+        items: empty,
+        row: 0
+    }, {
+        while: state => state.row < in.column.count,
+        next: state => {
+            const raw = readU32({
+                ...in.column,
+                row: state.row
+            })
+            const mapped = in.type_map[integers.widen(raw)]
+
+            state.items = state.items.push(mapped)[0]
+            state.row += 1
+        },
+        return: state => state.items
+    })
+}

@@ -1,0 +1,74 @@
+import integers from "std:integer"
+
+import markNative from "./mark_native"
+import markType from "./mark_type"
+
+import type { Complete } from "core/function_table/complete"
+import type { Modules } from "core/native_module_table/model"
+import type { CollectState } from "./collect_model"
+
+export type Input = {
+    state: CollectState,
+    id: u32,
+    functions: Complete,
+    natives: Modules,
+    type_count: u64
+}
+
+export type Output = CollectState
+
+export default function (in: Input): Output {
+    if (!in.state.valid) {
+        return in.state
+    }
+
+    const idx = integers.widen(in.id)
+
+    if (idx >= in.functions.files.length) {
+        return {
+            ...in.state,
+            valid: false
+        }
+    }
+
+    if (in.state.func_seen[idx]) {
+        return in.state
+    }
+
+    const marked = loop({
+        cur: in.state,
+        done: false
+    }, {
+        while: it => !it.done,
+        next: it => {
+            it.cur.func_seen[idx] = true
+            it.done = true
+        },
+        return: it => it.cur
+    })
+
+    const s1 = markType({
+        state: marked,
+        id: in.functions.input_types[idx],
+        type_count: in.type_count
+    })
+
+    const s2 = markType({
+        state: s1,
+        id: in.functions.output_types[idx],
+        type_count: in.type_count
+    })
+
+    const nid = in.functions.native_modules[idx]
+
+    if (s2.valid && nid != null) {
+        return markNative({
+            state: s2,
+            id: nid,
+            natives: in.natives,
+            type_count: in.type_count
+        })
+    }
+
+    return s2
+}

@@ -1,0 +1,219 @@
+import integers from "std:integer"
+import readU32 from "core/column_view/u32"
+import {
+    kind_list,
+    kind_object,
+    kind_optional,
+    kind_tagged_union,
+    kind_task,
+    kind_tuple
+} from "core/type_table/const"
+
+import collectFns from "./collect_fns"
+import markType from "./mark_type"
+
+import type { ReadColumn } from "memory"
+import type { CollectState, Collected } from "./collect_model"
+import type { Request } from "./model"
+
+export type Input = Request
+
+export type Output = Collected
+
+export default function (in: Input): Output {
+    const { table, functions, natives, record, scalars } = in
+
+    const type_count = table.kinds.length
+    const empty_u32: u32[] = []
+
+    const initial: CollectState = {
+        type_seen: table.kinds.map(value => false)[0],
+        func_seen: functions.files.map(value => false)[0],
+        native_seen: natives.specifiers.map(value => false)[0],
+        stack: empty_u32,
+        valid: true
+    }
+
+    const columns: ReadColumn[] = [
+        record.export_types,
+        record.type_import_types,
+        record.constant_export_types,
+        record.constant_import_types
+    ]
+
+    const s1 = loop({
+        cur: initial,
+        col: 0
+    }, {
+        while: it => it.cur.valid && it.col < columns.length,
+        next: it => {
+            const column = columns[it.col]
+
+            it.cur = loop({
+                cur: it.cur,
+                row: 0
+            }, {
+                while: inner => inner.cur.valid && inner.row < column.count,
+                next: inner => {
+                    const id = readU32({
+                        ...column,
+                        row: inner.row
+                    })
+
+                    inner.cur = markType({
+                        state: inner.cur,
+                        id,
+                        type_count
+                    })
+                    inner.row += 1
+                },
+                return: inner => inner.cur
+            })
+
+            it.col += 1
+        },
+        return: it => it.cur
+    })
+
+    const s2 = collectFns({
+        state: s1,
+        request: in
+    })
+
+    const drained = loop({
+        cur: s2,
+        cursor: 0
+    }, {
+        while: it => it.cur.valid && it.cursor < it.cur.stack.length,
+        next: it => {
+            const tid = integers.widen(it.cur.stack[it.cursor])
+            const tag = table.kinds[tid]
+            const first = table.first[tid]
+            const second = table.second[tid]
+
+            if (tag == kind_optional || tag == kind_list) {
+                it.cur = markType({
+                    state: it.cur,
+                    id: first,
+                    type_count
+                })
+            } else if (tag == kind_task) {
+                const t1 = markType({
+                    state: it.cur,
+                    id: first,
+                    type_count
+                })
+
+                it.cur = markType({
+                    state: t1,
+                    id: second,
+                    type_count
+                })
+            } else if (tag == kind_tuple) {
+                const start = integers.widen(first)
+                const len = integers.widen(second)
+
+                it.cur = loop({
+                    cur: it.cur,
+                    offset: 0
+                }, {
+                    while: inner => inner.cur.valid && inner.offset < len,
+                    next: inner => {
+                        inner.cur = markType({
+                            state: inner.cur,
+                            id: table.children[start + inner.offset],
+                            type_count
+                        })
+                        inner.offset += 1
+                    },
+                    return: inner => inner.cur
+                })
+            } else if (tag == kind_object || tag == kind_tagged_union) {
+                const start = integers.widen(first)
+                const len = integers.widen(second)
+
+                it.cur = loop({
+                    cur: it.cur,
+                    offset: 0
+                }, {
+                    while: inner => inner.cur.valid && inner.offset < len,
+                    next: inner => {
+                        inner.cur = markType({
+                            state: inner.cur,
+                            id: table.field_types[start + inner.offset],
+                            type_count
+                        })
+                        inner.offset += 1
+                    },
+                    return: inner => inner.cur
+                })
+            }
+
+            it.cursor += 1
+        },
+        return: it => it.cur
+    })
+
+    if (!drained.valid) {
+        return {
+            valid: false,
+            ext_types: empty_u32,
+            fns: empty_u32,
+            nat_list: empty_u32
+        }
+    }
+
+    const ext_types = loop({
+        items: empty_u32,
+        index: scalars
+    }, {
+        while: it => it.index < type_count,
+        next: it => {
+            const outside = it.index < record.type_start || it.index >= record.type_end
+
+            if (outside && drained.type_seen[it.index]) {
+                it.items = it.items.push(integers.narrow(it.index))[0]
+            }
+
+            it.index += 1
+        },
+        return: it => it.items
+    })
+
+    const fns = loop({
+        items: empty_u32,
+        index: 0
+    }, {
+        while: it => it.index < drained.func_seen.length,
+        next: it => {
+            if (drained.func_seen[it.index]) {
+                it.items = it.items.push(integers.narrow(it.index))[0]
+            }
+
+            it.index += 1
+        },
+        return: it => it.items
+    })
+
+    const nat_list = loop({
+        items: empty_u32,
+        index: 0
+    }, {
+        while: it => it.index < drained.native_seen.length,
+        next: it => {
+            if (drained.native_seen[it.index]) {
+                it.items = it.items.push(integers.narrow(it.index))[0]
+            }
+
+            it.index += 1
+        },
+        return: it => it.items
+    })
+
+    return {
+        valid: true,
+        ext_types,
+        fns,
+        nat_list
+    }
+}

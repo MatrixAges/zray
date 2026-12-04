@@ -1,0 +1,48 @@
+import type { Request } from "./model"
+
+export type Input = Request
+
+export type Output = bool
+
+export default function (in: Input): Output {
+    const count = in.table.kinds.length
+
+    const { type_start, type_end } = in.record
+    const { origins } = in
+
+    const bounds_ok = count >= in.scalars && type_start >= in.scalars
+    const slice_ok = type_start <= type_end && type_end <= count
+
+    if (!bounds_ok || !slice_ok) {
+        return false
+    }
+
+    const n = origins.ids.length
+
+    const row_ok = origins.kinds.length == n && origins.owners.length == n
+    const tail_ok = origins.members.length == n && origins.names.length == n
+
+    if (!row_ok || !tail_ok) {
+        return false
+    }
+
+    return loop({
+        index: 0,
+        valid: true
+    }, {
+        while: state => state.valid && state.index < n,
+        next: state => {
+            const kind = origins.kinds[state.index]
+            const member_len = origins.members[state.index].length
+
+            const bad_member = kind != 2 && member_len != 0
+
+            if (kind > 2 || bad_member) {
+                state.valid = false
+            }
+
+            state.index += 1
+        },
+        return: state => state.valid
+    })
+}

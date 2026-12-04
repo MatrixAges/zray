@@ -1,0 +1,82 @@
+import bytes from "std:bytes"
+import integers from "std:integer"
+import rowList from "core/column_view/row_list"
+
+import mapFn from "./map_fn"
+
+import type { BodyLayout } from "./model"
+
+export type Input = {
+    expr_bytes: u8[],
+    layout: BodyLayout,
+    func_map: u32[],
+    f0: u64,
+    before_f: u32
+}
+
+export type Output = u32[]
+
+export default function (in: Input): Output {
+    const { expr_bytes, layout, func_map, f0, before_f } = in
+
+    const kinds = rowList({
+        row: expr_bytes,
+        offset: layout.expr_kinds,
+        width: 1
+    })
+
+    const lhs_raw = rowList({
+        row: expr_bytes,
+        offset: layout.expr_lhs,
+        width: 4
+    })
+
+    const extra_raw = rowList({
+        row: expr_bytes,
+        offset: layout.expr_extra,
+        width: 4
+    })
+
+    const extra_count = extra_raw.length / 4
+    const init: u32[] = []
+
+    const copied = loop({
+        row: 0,
+        out: init
+    }, {
+        while: state => state.row < extra_count,
+        next: state => {
+            const val = bytes.readU32(extra_raw, state.row * 4, layout.little_endian)
+            state.out = state.out.push(val)[0]
+            state.row += 1
+        },
+        return: state => state.out
+    })
+
+    return loop({
+        row: 0,
+        extra: copied
+    }, {
+        while: state => state.row < kinds.length,
+        next: state => {
+            if (kinds[state.row] == layout.call_kind) {
+                const slot = integers.widen(
+                    bytes.readU32(
+                        lhs_raw,
+                        state.row * 4,
+                        layout.little_endian
+                    )
+                )
+                state.extra[slot] = mapFn({
+                    func_map,
+                    f0,
+                    before_f,
+                    id: state.extra[slot]
+                })
+            }
+
+            state.row += 1
+        },
+        return: state => state.extra
+    })
+}

@@ -1,0 +1,199 @@
+import integers from "std:integer"
+import readByte from "core/column_view/byte"
+import memory from "memory"
+
+import markBindings from "./mark_bindings"
+import markBody from "./mark_body"
+import markFn from "./mark_fn"
+import markNative from "./mark_native"
+import markType from "./mark_type"
+import { BodyKind } from "./model"
+
+import type { CollectState } from "./collect_model"
+import type { Request } from "./model"
+
+export type Input = {
+    state: CollectState,
+    request: Request
+}
+
+export type Output = CollectState
+
+export default function (in: Input): Output {
+    const { request } = in
+    const { functions, natives, record, entry } = request
+
+    const type_count = request.table.kinds.length
+
+    const s1 = markBindings({
+        state: in.state,
+        rows: record.function_imports,
+        functions,
+        natives,
+        type_count
+    })
+
+    const s2 = markBindings({
+        state: s1,
+        rows: record.reexport_functions,
+        functions,
+        natives,
+        type_count
+    })
+
+    const s3 = loop({
+        cur: s2,
+        index: 0
+    }, {
+        while: it => it.cur.valid && it.index < record.imports.count,
+        next: it => {
+            const target = readByte({
+                column: record.imports.target_kind,
+                row: it.index
+            })
+
+            if (target == record.imports.native_kind) {
+                const spec =
+                    memory.readTextColumn(record.imports.specifier, it.index, false) ?? ""
+                const ident =
+                    memory.readTextColumn(record.imports.identity, it.index, true)
+                const key = ident ?? spec
+
+                it.cur = loop({
+                    cur: it.cur,
+                    nidx: 0
+                }, {
+                    while: inner =>
+                        inner.cur.valid && inner.nidx < natives.specifiers.length,
+                    next: inner => {
+                        const nspec = natives.specifiers[inner.nidx]
+                        const nident = natives.identities[inner.nidx]
+                        const nkey = nident ?? nspec
+
+                        if (nkey == key || nspec == spec) {
+                            inner.cur = markNative({
+                                state: inner.cur,
+                                id: integers.narrow(inner.nidx),
+                                natives,
+                                type_count
+                            })
+                        }
+
+                        inner.nidx += 1
+                    },
+                    return: inner => inner.cur
+                })
+            }
+
+            it.index += 1
+        },
+        return: it => it.cur
+    })
+
+    const s4 = match {
+        record.body_kind == BodyKind.Function && record.body_function != null =>
+            markFn({
+                state: s3,
+                id: record.body_function,
+                functions,
+                natives,
+                type_count
+            }),
+        _ => s3
+    }
+
+    const s5 = match {
+        record.own_function != null =>
+            markFn({
+                state: s4,
+                id: record.own_function,
+                functions,
+                natives,
+                type_count
+            }),
+        _ => s4
+    }
+
+    const entry_full =
+        record.body_kind == BodyKind.Entry && record.own_function == null
+
+    const s5_in = match {
+        entry_full =>
+            markType({
+                state: s5,
+                id: entry.input_type,
+                type_count
+            }),
+        _ => s5
+    }
+
+    const s5_out = match {
+        entry_full =>
+            markType({
+                state: s5_in,
+                id: entry.output_type,
+                type_count
+            }),
+        _ => s5_in
+    }
+
+    const s6 = match {
+        entry_full =>
+            markBody({
+                state: s5_out,
+                symbols: entry.symbols,
+                expressions: entry.expressions,
+                contracts: entry.contracts,
+                store_types: entry.stores.types,
+                functions,
+                natives,
+                type_count
+            }),
+        record.body_kind == BodyKind.Entry =>
+            loop({
+                cur: s5_out,
+                index: 0
+            }, {
+                while: it => it.cur.valid && it.index < entry.stores.types.length,
+                next: it => {
+                    it.cur = markType({
+                        state: it.cur,
+                        id: entry.stores.types[it.index],
+                        type_count
+                    })
+                    it.index += 1
+                },
+                return: it => it.cur
+            }),
+        _ => s5_out
+    }
+
+    const body_fn = match {
+        record.body_kind == BodyKind.Function => record.body_function,
+        _ => record.own_function
+    }
+
+    if (!s6.valid || body_fn == null) {
+        return s6
+    }
+
+    const fid = integers.widen(body_fn)
+
+    if (fid >= functions.files.length) {
+        return {
+            ...s6,
+            valid: false
+        }
+    }
+
+    return markBody({
+        state: s6,
+        symbols: functions.symbols[fid],
+        expressions: functions.expressions[fid],
+        contracts: functions.contracts[fid],
+        store_types: functions.stores[fid].types,
+        functions,
+        natives,
+        type_count
+    })
+}

@@ -1,0 +1,50 @@
+import type { Table as TypeTable } from "core/type_table/model"
+import type {
+    Layout as InitializerLayout,
+    Surface,
+    SurfaceLayout
+} from "../history/link_model"
+
+export const no_intrinsic: u64 = 18446744073709551615
+
+export type FunctionSignatures = {
+    files: string[],
+    input_types: u32[],
+    output_types: u32[],
+    ownership: u8[],
+    store_modes: u8[],
+    native_modules: u32?[],
+    native_exports: string?[]
+}
+
+export type Previous = {
+    digest: u8[],
+    present: bool,
+    surface?: Surface,
+    types: TypeTable,
+    type_map_len: u64,
+    func_map_len: u64,
+    type_map: u32[]
+}
+
+export type IdPair = {
+    old_id: u32,
+    new_id: u32
+}
+
+export type Input = {
+    present: bool,
+    surface?: Surface,
+    layout: SurfaceLayout,
+    initializers: InitializerLayout,
+    types: TypeTable,
+    functions: FunctionSignatures,
+    previous?: Previous
+}
+
+export type Output = {
+    digest: u8[],
+    changed: bool,
+    type_pairs: IdPair[],
+    func_pairs: IdPair[]
+}

@@ -1,0 +1,80 @@
+import type { Contracts } from "core/contract_table/model"
+import type { Control } from "core/control_table/model"
+import type { Expressions } from "core/expression_table/model"
+import type { Stores } from "core/store_table/model"
+import type { Symbols } from "core/symbol_table/model"
+
+export type Input = void
+
+export type Output = {
+    symbols: Symbols,
+    expressions: Expressions,
+    contracts: Contracts,
+    control: Control,
+    stores: Stores
+}
+
+export default function (in: Input): Output {
+    return {
+        symbols: {
+            names: [],
+            types: [],
+            span_start: [],
+            span_end: [],
+            ownership: []
+        },
+        expressions: {
+            kinds: [],
+            types: [],
+            lhs: [],
+            rhs: [],
+            extra: [],
+            spans: [],
+            strings: []
+        },
+        contracts: {
+            kinds: [],
+            predicates: [],
+            symbols: [],
+            expressions: [],
+            span_start: [],
+            span_end: []
+        },
+        control: {
+            statement_kinds: [],
+            statement_payloads: [],
+            evaluations: [],
+            constant_symbols: [],
+            constant_values: [],
+            parallel_first: [],
+            parallel_count: [],
+            parallel_symbols: [],
+            parallel_values: [],
+            destructure_values: [],
+            destructure_first: [],
+            destructure_count: [],
+            destructure_symbols: [],
+            branch_conditions: [],
+            branch_yes: [],
+            branch_no: [],
+            selection_subjects: [],
+            selection_first: [],
+            selection_count: [],
+            selection_exhaustive: [],
+            case_values: [],
+            case_bodies: [],
+            setter_slots: [],
+            setter_values: [],
+            results: [],
+            block_first: [],
+            block_count: []
+        },
+        stores: {
+            paths: [],
+            types: [],
+            handles: [],
+            readable: [],
+            writable: []
+        }
+    }
+}

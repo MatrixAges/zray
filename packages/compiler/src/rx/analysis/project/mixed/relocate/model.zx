@@ -1,0 +1,130 @@
+import type { Table as TypeTable } from "core/type_table/model"
+import type {
+    Layout as InitializerLayout,
+    Surface,
+    SurfaceLayout
+} from "../history/link_model"
+
+export const no_map: u32 = 4294967295
+
+export type BodyLayout = {
+    pointer_size: u64,
+    symbol_size: u64,
+    symbol_types: u64,
+    expr_size: u64,
+    expr_kinds: u64,
+    expr_lhs: u64,
+    expr_types: u64,
+    expr_extra: u64,
+    call_kind: u8,
+    contract_size: u64,
+    contract_symbols: u64,
+    contract_expressions: u64,
+    store_size: u64,
+    store_types: u64,
+    fn_symbols: u64,
+    fn_expressions: u64,
+    fn_contracts: u64,
+    fn_stores: u64,
+    little_endian: bool
+}
+
+export type Bounds = {
+    t0: u64,
+    t1: u64,
+    o0: u64,
+    o1: u64,
+    f0: u64,
+    f1: u64,
+    prev_natives0: u64,
+    prev_natives1: u64,
+    prev_inits0: u64,
+    prev_inits1: u64,
+    prev_libs0: u64,
+    prev_libs1: u64
+}
+
+export type CurrentExtents = {
+    types_count: u32,
+    children_count: u32,
+    fields_count: u32,
+    names_count: u32,
+    functions_count: u32,
+    native_modules_count: u64,
+    initializers_count: u64,
+    libraries_count: u64
+}
+
+export type RemappedContract = {
+    symbol_types: u32[],
+    expr_types: u32[],
+    expr_extra: u32[]
+}
+
+export type RemappedFunction = {
+    input_type: u32,
+    output_type: u32,
+    symbol_types: u32[],
+    expr_types: u32[],
+    expr_extra: u32[],
+    store_types: u32[],
+    contracts: RemappedContract[]
+}
+
+export type RemappedMember = {
+    id?: u32,
+    input_type?: u32,
+    output_type?: u32
+}
+
+export type RemappedSurface = {
+    input_type: u32,
+    output_type: u32,
+    export_types: u32[],
+    constant_types: u32[],
+    initializer_fns: u32[],
+    members: RemappedMember[]
+}
+
+export type Input = {
+    index: u64,
+    entry: u64,
+    compiled_dependency: bool,
+    zx_count: u64,
+    rx_end: u64,
+    prev_zx_count: u64,
+    prev_rx_end: u64,
+    has_signatures: bool,
+    dep_targets: u64[],
+    dep_start: u64,
+    dep_end: u64,
+    interface_changed: bool[],
+    prev_finished_present: bool,
+    prev_digest_present: bool,
+    curr_digest_present: bool,
+    prev_digest: u8[],
+    curr_digest: u8[],
+    bounds: Bounds,
+    extents: CurrentExtents,
+    type_map: u32[],
+    func_map: u32[],
+    prev_types: TypeTable,
+    prev_origin_ids: u32[],
+    prev_fn_bytes: u8[],
+    prev_fn_input_types: u32[],
+    prev_fn_output_types: u32[],
+    prev_fn_native_modules: u32?[],
+    prev_surface: Surface,
+    surface_layout: SurfaceLayout,
+    initializer_layout: InitializerLayout,
+    body_layout: BodyLayout
+}
+
+export type Output = {
+    reusable: bool,
+    types?: TypeTable,
+    origin_ids?: u32[],
+    functions?: RemappedFunction[],
+    surface?: RemappedSurface,
+    finished_function?: u32
+}

@@ -1,0 +1,192 @@
+import bytes from "std:bytes"
+import integers from "std:integer"
+import readReferencedBytes from "core/column_view/referenced_bytes"
+import rowList from "core/column_view/row_list"
+
+import borrow from "../../../../../zx/ir/compare/referenced/borrow"
+import checkTypesRaw from "./check_types_raw"
+import okFn from "./ok_fn"
+
+import type { BodyLayout } from "./model"
+
+export type Input = {
+    sym_bytes: u8[],
+    expr_bytes: u8[],
+    ctr_bytes?: u8[],
+    store_bytes?: u8[],
+    layout: BodyLayout,
+    type_map: u32[],
+    func_map: u32[],
+    t0: u64,
+    t1: u64,
+    f0: u64,
+    f1: u64
+}
+
+export type Output = bool
+
+export default function okBody(in: Input): Output {
+    const {
+        sym_bytes,
+        expr_bytes,
+        ctr_bytes,
+        store_bytes,
+        layout,
+        type_map,
+        func_map,
+        t0,
+        t1,
+        f0,
+        f1
+    } = in
+
+    const sym_types = rowList({
+        row: sym_bytes,
+        offset: layout.symbol_types,
+        width: 4
+    })
+
+    if (!checkTypesRaw({
+        raw: sym_types,
+        little_endian: layout.little_endian,
+        type_map,
+        t0,
+        t1
+    })) {
+        return false
+    }
+
+    const expr_types = rowList({
+        row: expr_bytes,
+        offset: layout.expr_types,
+        width: 4
+    })
+
+    if (!checkTypesRaw({
+        raw: expr_types,
+        little_endian: layout.little_endian,
+        type_map,
+        t0,
+        t1
+    })) {
+        return false
+    }
+
+    const kinds = rowList({
+        row: expr_bytes,
+        offset: layout.expr_kinds,
+        width: 1
+    })
+
+    const lhs_raw = rowList({
+        row: expr_bytes,
+        offset: layout.expr_lhs,
+        width: 4
+    })
+
+    const extra_raw = rowList({
+        row: expr_bytes,
+        offset: layout.expr_extra,
+        width: 4
+    })
+
+    const calls_ok = loop({
+        row: 0,
+        ok: true
+    }, {
+        while: state => state.ok && state.row < kinds.length,
+        next: state => {
+            if (kinds[state.row] == layout.call_kind) {
+                const slot = integers.widen(
+                    bytes.readU32(
+                        lhs_raw,
+                        state.row * 4,
+                        layout.little_endian
+                    )
+                )
+                const callee = bytes.readU32(
+                    extra_raw,
+                    slot * 4,
+                    layout.little_endian
+                )
+                state.ok = okFn({
+                    func_map,
+                    id: callee,
+                    f0,
+                    f1
+                })
+            }
+
+            state.row += 1
+        },
+        return: state => state.ok
+    })
+
+    if (!calls_ok) {
+        return false
+    }
+
+    if (store_bytes != null) {
+        const store_types = rowList({
+            row: store_bytes,
+            offset: layout.store_types,
+            width: 4
+        })
+
+        if (!checkTypesRaw({
+            raw: store_types,
+            little_endian: layout.little_endian,
+            type_map,
+            t0,
+            t1
+        })) {
+            return false
+        }
+    }
+
+    if (ctr_bytes == null) {
+        return true
+    }
+
+    const c_syms = borrow({
+        row: ctr_bytes,
+        offset: layout.contract_symbols,
+        row_size: layout.symbol_size,
+        pointer_size: layout.pointer_size
+    })
+
+    const c_exprs = borrow({
+        row: ctr_bytes,
+        offset: layout.contract_expressions,
+        row_size: layout.expr_size,
+        pointer_size: layout.pointer_size
+    })
+
+    return loop({
+        row: 0,
+        ok: true
+    }, {
+        while: state => state.ok && state.row < c_syms.count,
+        next: state => {
+            state.ok = okBody({
+                sym_bytes: readReferencedBytes({
+                    column: c_syms,
+                    index: state.row
+                }),
+                expr_bytes: readReferencedBytes({
+                    column: c_exprs,
+                    index: state.row
+                }),
+                layout,
+                type_map,
+                func_map,
+                t0,
+                t1,
+                f0,
+                f1
+            })
+            state.row += 1
+        },
+        return: state => state.ok
+    })
+}

@@ -1,0 +1,136 @@
+import integers from "std:integer"
+import kindOf from "core/type_table/kind"
+import { Kind } from "core/type_table/model"
+
+import type { Table as TypeTable } from "core/type_table/model"
+import type { IdPair } from "./model"
+
+export type State = {
+    type_map: u32[],
+    pairs: IdPair[]
+}
+
+export type Input = {
+    state: State,
+    old_types: TypeTable,
+    new_types: TypeTable,
+    old_id: u32,
+    new_id: u32
+}
+
+export type Output = State
+
+export default function pairType(in: Input): Output {
+    const { old_types, new_types, old_id, new_id } = in
+
+    const old_idx = integers.widen(old_id)
+    const new_idx = integers.widen(new_id)
+
+    const map_len = in.state.type_map.length
+    const old_len = old_types.kinds.length
+    const new_len = new_types.kinds.length
+
+    const out_of_range = (
+        - old_idx >= map_len
+        - or old_idx >= old_len
+        - or new_idx >= new_len
+    )
+
+    if (out_of_range || in.state.type_map[old_idx] == new_id) {
+        return in.state
+    }
+
+    const updated = loop({
+        done: false,
+        map: in.state.type_map
+    }, {
+        while: cur => !cur.done,
+        next: cur => {
+            cur.map[old_idx] = new_id
+            cur.done = true
+        },
+        return: cur => cur.map
+    })
+
+    const next_state: State = {
+        type_map: updated,
+        pairs: in.state.pairs.push({
+            old_id,
+            new_id
+        })[0]
+    }
+
+    const old_code = old_types.kinds[old_idx]
+
+    if (old_code != new_types.kinds[new_idx]) {
+        return next_state
+    }
+
+    const kind = kindOf(old_code)
+    const old_first = old_types.first[old_idx]
+    const new_first = new_types.first[new_idx]
+
+    if (kind == Kind.Optional || kind == Kind.List) {
+        return pairType({
+            state: next_state,
+            old_types,
+            new_types,
+            old_id: old_first,
+            new_id: new_first
+        })
+    }
+
+    if (kind == Kind.Task) {
+        const after_res = pairType({
+            state: next_state,
+            old_types,
+            new_types,
+            old_id: old_first,
+            new_id: new_first
+        })
+
+        return pairType({
+            state: after_res,
+            old_types,
+            new_types,
+            old_id: old_types.second[old_idx],
+            new_id: new_types.second[new_idx]
+        })
+    }
+
+    const is_composite = (
+        - kind == Kind.Tuple
+        - or kind == Kind.Object
+        - or kind == Kind.TaggedUnion
+    )
+
+    if (!is_composite) {
+        return next_state
+    }
+
+    const old_arity = integers.widen(old_types.second[old_idx])
+    const new_arity = integers.widen(new_types.second[new_idx])
+    const count = old_arity < new_arity ? old_arity : new_arity
+    const old_base = integers.widen(old_first)
+    const new_base = integers.widen(new_first)
+    const old_ids = kind == Kind.Tuple ? old_types.children : old_types.field_types
+    const new_ids = kind == Kind.Tuple ? new_types.children : new_types.field_types
+
+    return loop({
+        row: 0,
+        state: next_state
+    }, {
+        while: cur => cur.row < count,
+        next: cur => {
+            cur.state = pairType({
+                state: cur.state,
+                old_types,
+                new_types,
+                old_id: old_ids[old_base + cur.row],
+                new_id: new_ids[new_base + cur.row]
+            })
+            cur.row += 1
+        },
+        return: cur => cur.state
+    })
+}

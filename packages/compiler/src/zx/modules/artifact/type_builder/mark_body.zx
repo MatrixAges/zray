@@ -1,0 +1,167 @@
+import integers from "std:integer"
+import { ExpressionKind } from "core/expression_table/kinds"
+
+import markFn from "./mark_fn"
+import markType from "./mark_type"
+
+import type { Contracts } from "core/contract_table/model"
+import type { Expressions } from "core/expression_table/model"
+import type { Complete } from "core/function_table/complete"
+import type { Modules } from "core/native_module_table/model"
+import type { Symbols } from "core/symbol_table/model"
+import type { CollectState } from "./collect_model"
+
+export type Input = {
+    state: CollectState,
+    symbols: Symbols,
+    expressions: Expressions,
+    contracts: Contracts,
+    store_types: u32[],
+    functions: Complete,
+    natives: Modules,
+    type_count: u64
+}
+
+export type Output = CollectState
+
+export default function (in: Input): Output {
+    const s1 = loop({
+        cur: in.state,
+        index: 0
+    }, {
+        while: it => it.cur.valid && it.index < in.symbols.types.length,
+        next: it => {
+            it.cur = markType({
+                state: it.cur,
+                id: in.symbols.types[it.index],
+                type_count: in.type_count
+            })
+            it.index += 1
+        },
+        return: it => it.cur
+    })
+
+    const s2 = loop({
+        cur: s1,
+        index: 0
+    }, {
+        while: it => it.cur.valid && it.index < in.expressions.types.length,
+        next: it => {
+            it.cur = markType({
+                state: it.cur,
+                id: in.expressions.types[it.index],
+                type_count: in.type_count
+            })
+            it.index += 1
+        },
+        return: it => it.cur
+    })
+
+    const s3 = loop({
+        cur: s2,
+        index: 0
+    }, {
+        while: it => it.cur.valid && it.index < in.expressions.kinds.length,
+        next: it => {
+            if (in.expressions.kinds[it.index] == ExpressionKind.Call) {
+                const slot = integers.widen(in.expressions.lhs[it.index])
+
+                it.cur = markFn({
+                    state: it.cur,
+                    id: in.expressions.extra[slot],
+                    functions: in.functions,
+                    natives: in.natives,
+                    type_count: in.type_count
+                })
+            }
+
+            it.index += 1
+        },
+        return: it => it.cur
+    })
+
+    const s4 = loop({
+        cur: s3,
+        index: 0
+    }, {
+        while: it => it.cur.valid && it.index < in.store_types.length,
+        next: it => {
+            it.cur = markType({
+                state: it.cur,
+                id: in.store_types[it.index],
+                type_count: in.type_count
+            })
+            it.index += 1
+        },
+        return: it => it.cur
+    })
+
+    return loop({
+        cur: s4,
+        ci: 0
+    }, {
+        while: it => it.cur.valid && it.ci < in.contracts.symbols.length,
+        next: it => {
+            const csyms = in.contracts.symbols[it.ci]
+            const cexprs = in.contracts.expressions[it.ci]
+
+            const c1 = loop({
+                cur: it.cur,
+                index: 0
+            }, {
+                while: inner => inner.cur.valid && inner.index < csyms.types.length,
+                next: inner => {
+                    inner.cur = markType({
+                        state: inner.cur,
+                        id: csyms.types[inner.index],
+                        type_count: in.type_count
+                    })
+                    inner.index += 1
+                },
+                return: inner => inner.cur
+            })
+
+            const c2 = loop({
+                cur: c1,
+                index: 0
+            }, {
+                while: inner => inner.cur.valid && inner.index < cexprs.types.length,
+                next: inner => {
+                    inner.cur = markType({
+                        state: inner.cur,
+                        id: cexprs.types[inner.index],
+                        type_count: in.type_count
+                    })
+                    inner.index += 1
+                },
+                return: inner => inner.cur
+            })
+
+            it.cur = loop({
+                cur: c2,
+                index: 0
+            }, {
+                while: inner => inner.cur.valid && inner.index < cexprs.kinds.length,
+                next: inner => {
+                    if (cexprs.kinds[inner.index] == ExpressionKind.Call) {
+                        const slot = integers.widen(cexprs.lhs[inner.index])
+
+                        inner.cur = markFn({
+                            state: inner.cur,
+                            id: cexprs.extra[slot],
+                            functions: in.functions,
+                            natives: in.natives,
+                            type_count: in.type_count
+                        })
+                    }
+
+                    inner.index += 1
+                },
+                return: inner => inner.cur
+            })
+
+            it.ci += 1
+        },
+        return: it => it.cur
+    })
+}

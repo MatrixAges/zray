@@ -1,0 +1,85 @@
+import bytes from "std:bytes"
+import crypto from "std:crypto/blake3"
+import integers from "std:integer"
+
+import hashType from "./hash_type"
+
+import type { Table as TypeTable } from "core/type_table/model"
+import type { FunctionSignatures } from "./model"
+
+export type Input = {
+    types: TypeTable,
+    functions: FunctionSignatures,
+    fid: u32
+}
+
+export type Output = u8[]
+
+export default function (in: Input): Output {
+    const { types, functions, fid } = in
+
+    const index = integers.widen(fid)
+
+    if (index >= functions.files.length) {
+        return bytes.encodeU64Le(index)
+    }
+
+    const name = bytes.fromText(functions.files[index])
+
+    const in_h = hashType({
+        types,
+        tid: functions.input_types[index],
+        depth: 0
+    })
+
+    const out_h = hashType({
+        types,
+        tid: functions.output_types[index],
+        depth: 0
+    })
+
+    const own = bytes.encodeU64Le(integers.widenByte(functions.ownership[index]))
+
+    const mode = bytes.encodeU64Le(
+        integers.widenByte(functions.store_modes[index])
+    )
+
+    const module_id = functions.native_modules[index]
+
+    if (module_id == null) {
+        return crypto.blake3FinalHex(
+            crypto.blake3Init(
+                bytes.concatAll([
+                    bytes.encodeU64Le(
+                        name.length
+                    ),
+                    name,
+                    in_h,
+                    out_h,
+                    own,
+                    mode
+                ])
+            )
+        )
+    }
+
+    const exp = bytes.fromText(functions.native_exports[index] ?? "")
+
+    return crypto.blake3FinalHex(
+        crypto.blake3Init(
+            bytes.concatAll([
+                bytes.encodeU64Le(
+                    name.length
+                ),
+                name,
+                in_h,
+                out_h,
+                own,
+                mode,
+                bytes.encodeU64Le(exp.length),
+                exp,
+                bytes.encodeU64Le(integers.widen(module_id))
+            ])
+        )
+    )
+}

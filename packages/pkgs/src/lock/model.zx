@@ -72,8 +72,23 @@ export type NativeDependencies = {
     development: ListColumn
 }
 
+export type WorkspaceQuery = {
+    owner: u64,
+    name: string,
+    requirement: string
+}
+
 export type Native = {
+    format: u32,
+    root?: string,
+    maximum_packages: u64,
+    maximum_edges: u64,
     packages: NativePackages,
-    edges: NativeDependencies,
-    maximum_edges: u64
+    edges?: NativeDependencies,
+    workspace?: WorkspaceQuery
+}
+
+export type NativeResult = {
+    status: Status,
+    row: u64
 }

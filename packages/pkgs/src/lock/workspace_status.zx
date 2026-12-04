@@ -1,0 +1,27 @@
+import { Status as SelectionStatus } from "../workspace/target/model"
+import { Status } from "./model"
+
+import type { Result } from "../workspace/target/model"
+import type { NativeResult } from "./model"
+
+export type Input = Result
+
+export type Output = NativeResult
+
+export default function (in: Input): Output {
+    const status = match in.status {
+        SelectionStatus.Found => Status.Valid,
+        SelectionStatus.Missing => Status.InvalidLockWorkspaceTarget,
+        SelectionStatus.LockVersionMismatch => Status.LockVersionMismatch,
+        SelectionStatus.InvalidVersion => Status.InvalidVersion,
+        SelectionStatus.InvalidRange => Status.InvalidRange,
+        SelectionStatus.Overflow => Status.Overflow,
+        SelectionStatus.InvalidLockWorkspacePath => Status.InvalidLockWorkspacePath,
+        _ => Status.InvalidLockWorkspaceTarget
+    }
+
+    return {
+        status,
+        row: in.row
+    }
+}

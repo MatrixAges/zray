@@ -1,7 +1,6 @@
 const std = @import("std");
 const zx = @import("zx");
 const dsl = @import("dsl");
-const lint = @import("lint");
 const adapter = @import("xml_adapter");
 pub const Parsed = IndexedSyntax.Result;
 pub const references = adapter.references;
@@ -89,27 +88,15 @@ fn formatIndexedText(allocator: std.mem.Allocator, source: []const u8, document:
     return .{ .source = try allocator.dupe(u8, output.source.?) };
 }
 
-pub fn format(allocator: std.mem.Allocator, source: []const u8, node: dsl.ast.Node) std.mem.Allocator.Error![]u8 {
-    {
-        switch (try formatText(allocator, source)) {
-            .source => |text| return text,
-            .diagnostic => |issue| issue.deinit(),
-        }
-    }
+pub fn format(allocator: std.mem.Allocator, source: []const u8, _: dsl.ast.Node) std.mem.Allocator.Error![]u8 {
+    return switch (try formatText(allocator, source)) {
+        .source => |text| text,
+        .diagnostic => |issue| {
+            issue.deinit();
 
-    var scratch = std.heap.ArenaAllocator.init(allocator);
-
-    defer scratch.deinit();
-
-    const structured = try lint.rx.structureView(scratch.allocator(), source, .{ .node = node });
-
-    if (std.mem.eql(u8, source, structured)) return lint.rx.format(allocator, source, node);
-
-    var document = try parseXml(allocator, structured);
-
-    defer document.deinit();
-
-    return lint.rx.format(allocator, structured, document.value.node);
+            return allocator.dupe(u8, source);
+        },
+    };
 }
 
 pub fn schemaRoot(parsed: *const Parsed) IndexedSyntax.Node {
@@ -286,11 +273,13 @@ pub const IndexedSyntax = struct {
         const output = generated.executeIn(arena.allocator(), &.{ .source = source, .schema = schema, .format = null, .prepared = null }) catch |err| switch (@as(anyerror, err)) {
             error.OutOfMemory, error.Overflow, error.IntegerOverflow => return error.OutOfMemory,
             else => {
+                const message = try failureMessage(arena.allocator(), err);
+
                 return .{ .arena = arena, .value = .{ .diagnostic = .{
                     .code = .syntax,
                     .location = .{ .offset = 0, .line = 1, .column = 1 },
                     .element = "",
-                    .message = try failureMessage(arena.allocator(), err),
+                    .message = message,
                 } } };
             },
         };

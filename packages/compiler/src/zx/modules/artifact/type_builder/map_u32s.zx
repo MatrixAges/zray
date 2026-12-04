@@ -1,0 +1,26 @@
+import integers from "std:integer"
+
+export type Input = {
+    values: u32[],
+    map: u32[]
+}
+
+export type Output = u32[]
+
+export default function (in: Input): Output {
+    const empty: u32[] = []
+
+    return loop({
+        items: empty,
+        index: 0
+    }, {
+        while: state => state.index < in.values.length,
+        next: state => {
+            const mapped = in.map[integers.widen(in.values[state.index])]
+
+            state.items = state.items.push(mapped)[0]
+            state.index += 1
+        },
+        return: state => state.items
+    })
+}

@@ -1,0 +1,205 @@
+import bytes from "std:bytes"
+import integers from "std:integer"
+import readU32 from "core/column_view/u32"
+import { scalar_boolean, scalar_string } from "core/constant/const"
+import payloadWord from "core/constant/payload_word"
+import readRowId from "core/named_rows/id"
+import readRowName from "core/named_rows/name"
+import memory from "memory"
+import { readBorrowedRowText } from "memory/columns"
+
+import hashFn from "./hash_fn"
+import hashMembers from "./hash_members"
+import hashType from "./hash_type"
+
+import type { Table as TypeTable } from "core/type_table/model"
+import type {
+    Layout as InitializerLayout,
+    Side
+} from "../history/link_model"
+import type { FunctionSignatures } from "./model"
+
+export type Input = {
+    side: Side,
+    initializers: InitializerLayout,
+    types: TypeTable,
+    functions: FunctionSignatures
+}
+
+export type Output = u8[][]
+
+export default function (in: Input): Output {
+    const { side, initializers, types, functions } = in
+
+    const in_h = hashType({
+        types,
+        tid: side.port.input_type,
+        depth: 0
+    })
+
+    const out_h = hashType({
+        types,
+        tid: side.port.output_type,
+        depth: 0
+    })
+
+    const start_parts: u8[][] = [
+        [1],
+        in_h,
+        out_h,
+        bytes.encodeU64Le(side.exports.count)
+    ]
+
+    const with_exports = loop({
+        row: 0,
+        parts: start_parts
+    }, {
+        while: state => state.row < side.exports.count,
+        next: state => {
+            const raw = bytes.fromText(
+                readRowName({
+                    rows: side.exports,
+                    index: state.row
+                })
+            )
+            const tid = readRowId({
+                rows: side.exports,
+                index: state.row
+            })
+            state.parts = state.parts.push(bytes.encodeU64Le(raw.length))[0]
+            state.parts = state.parts.push(raw)[0]
+            state.parts = state.parts.push(
+                hashType({
+                    types,
+                    tid,
+                    depth: 0
+                })
+            )[0]
+            state.row += 1
+        },
+        return: state => state.parts
+    })
+
+    const with_constants = loop({
+        row: 0,
+        parts: with_exports.push(bytes.encodeU64Le(side.constants.count))[0]
+    }, {
+        while: state => state.row < side.constants.count,
+        next: state => {
+            const row = state.row
+            const raw = bytes.fromText(
+                memory.readTextColumn(
+                    side.constants.names,
+                    row,
+                    false
+                ) ?? ""
+            )
+            const tid = readU32({
+                ...side.constants.types,
+                row
+            })
+            const kind = memory.readScalarKind(side.constants.values, row)
+            const payload = memory.borrowScalarPayload(side.constants.values, row)
+
+            state.parts = state.parts.push(bytes.encodeU64Le(raw.length))[0]
+            state.parts = state.parts.push(raw)[0]
+            state.parts = state.parts.push(
+                hashType({
+                    types,
+                    tid,
+                    depth: 0
+                })
+            )[0]
+            state.parts = state.parts.push([kind])[0]
+
+            if (kind == scalar_string) {
+                const sraw = bytes.fromText(
+                    readBorrowedRowText(payload, 0, false) ?? ""
+                )
+                state.parts = state.parts.push(bytes.encodeU64Le(sraw.length))[0]
+                state.parts = state.parts.push(sraw)[0]
+            } else if (kind == scalar_boolean) {
+                state.parts = state.parts.push([payload[0]])[0]
+            } else {
+                state.parts = state.parts.push(
+                    bytes.encodeU64Le(
+                        payloadWord({
+                            payload,
+                            kind
+                        })
+                    )
+                )[0]
+            }
+
+            state.row += 1
+        },
+        return: state => state.parts
+    })
+
+    const with_inits = loop({
+        row: 0,
+        parts: with_constants.push(bytes.encodeU64Le(side.initializers.count))[0]
+    }, {
+        while: state => state.row < side.initializers.count,
+        next: state => {
+            const base = state.row * initializers.stride
+            const id_raw = bytes.fromText(
+                readBorrowedRowText(
+                    side.initializers.data,
+                    base + initializers.identity_offset,
+                    false
+                ) ?? ""
+            )
+            const version = bytes.readU32(
+                side.initializers.data,
+                base + initializers.schema_version,
+                initializers.little_endian
+            )
+            const fid = bytes.readU32(
+                side.initializers.data,
+                base + initializers.function_id,
+                initializers.little_endian
+            )
+
+            state.parts = state.parts.push(bytes.encodeU64Le(id_raw.length))[0]
+            state.parts = state.parts.push(id_raw)[0]
+            state.parts = state.parts.push(
+                bytes.encodeU64Le(integers.widen(
+                    version
+                ))
+            )[0]
+            state.parts = state.parts.push(
+                hashFn({
+                    types,
+                    functions,
+                    fid
+                })
+            )[0]
+            state.row += 1
+        },
+        return: state => state.parts
+    })
+
+    const with_members = with_inits.push(
+        hashMembers({
+            members: side.members,
+            types
+        })
+    )[0]
+
+    const fn_id = side.port.function
+
+    if (fn_id == null) {
+        return with_members.push([0])[0]
+    }
+
+    const with_tag = with_members.push([1])[0]
+
+    return with_tag.push(
+        hashFn({
+            types,
+            functions,
+            fid: fn_id
+        })
+    )[0]
+}

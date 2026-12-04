@@ -94,6 +94,36 @@
             </If>
         </Case>
 
+        <Case value={Facade.Operation.RxMixedCutoffAnalyze}>
+            <If on={$in.rx_mixed_cutoff_analyze != null}>
+                <Call
+                    fn="../project/mixed/cutoff/analyze"
+                    in={$in.rx_mixed_cutoff_analyze}
+                />
+
+                <Return
+                    value={{
+                        rx_mixed_cutoff_analyze: $ctx.analyze
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Operation.RxMixedRelocatePlan}>
+            <If on={$in.rx_mixed_relocate_plan != null}>
+                <Call
+                    fn="../project/mixed/relocate/plan"
+                    in={$in.rx_mixed_relocate_plan}
+                />
+
+                <Return
+                    value={{
+                        rx_mixed_relocate_plan: $ctx.plan
+                    }}
+                />
+            </If>
+        </Case>
+
         <Case value={Facade.Operation.RxHistoryBodyEdits}>
             <If on={$in.rx_history_body_edits != null}>
                 <Call

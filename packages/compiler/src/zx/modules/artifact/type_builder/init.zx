@@ -1,0 +1,48 @@
+import integers from "std:integer"
+import { max_u32 } from "core/const"
+
+import type { InitRequest, OriginIndex } from "./model"
+
+export type Input = InitRequest
+
+export type Output = OriginIndex
+
+export default function (in: Input): Output {
+    const empty_u32: u32[] = []
+
+    const head = loop({
+        items: empty_u32,
+        index: 0
+    }, {
+        while: state => state.index < in.type_count,
+        next: state => {
+            state.items = state.items.push(max_u32)[0]
+            state.index += 1
+        },
+        return: state => state.items
+    })
+
+    const next: u32[] = in.origin_ids.map(value => max_u32)[0]
+
+    return loop({
+        head,
+        next,
+        index: 0
+    }, {
+        while: state => state.index < in.origin_ids.length,
+        next: state => {
+            const id = integers.widen(in.origin_ids[state.index])
+
+            if (id < state.head.length) {
+                state.next[state.index] = state.head[id]
+                state.head[id] = integers.narrow(state.index)
+            }
+
+            state.index += 1
+        },
+        return: state => ({
+            head: state.head,
+            next: state.next
+        })
+    })
+}

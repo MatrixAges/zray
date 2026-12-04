@@ -1,40 +1,94 @@
 <Module>
     <Type from="model" as="Lock" />
 
-    <Args in={Lock.Native} out={Lock.Status} />
+    <Args in={Lock.Native} out={Lock.NativeResult} />
+
+    <If on={$in.workspace != null}>
+        <Call
+            module="../workspace/target/resolve"
+            in={{
+                owner: $in.workspace.owner,
+                name: $in.workspace.name,
+                requirement: $in.workspace.requirement,
+                names: $in.packages.names,
+                paths: $in.packages.paths,
+                versions: $in.packages.versions,
+                count: $in.packages.count,
+                local: $in.packages.flags,
+                limit: $in.packages.limit
+            }}
+        />
+
+        <Call fn="workspace_status" />
+
+        <Return value={$ctx.workspace_status} />
+    </If>
 
     <Call
-        module="validate"
+        fn="header"
         in={{
-            packages: {
-                names: {
-                    native: $in.packages.names
-                },
-                versions: {
-                    native: $in.packages.versions
-                },
-                paths: {
-                    native: $in.packages.paths
-                },
-                archives: {
-                    native: $in.packages.archives
-                },
-                digests: {
-                    native: $in.packages.digests
-                },
-                flags: $in.packages.flags,
-                count: $in.packages.count,
-                limit: $in.packages.limit
-            },
-            edges: {
-                ...$in.edges.omit(["targets"]),
-                targets: {
-                    native: $in.edges.targets
-                }
-            },
-            maximum_edges: $in.maximum_edges
+            format: $in.format,
+            count: $in.packages.count,
+            maximum: $in.maximum_packages,
+            root: $in.root
         }}
     />
 
-    <Return value={$ctx.validate} />
+    <If on={$ctx.header != Lock.Status.Valid}>
+        <Return
+            value={{
+                status: $ctx.header,
+                row: 0
+            }}
+        />
+    </If>
+
+    <If on={$in.edges != null}>
+        <Call
+            module="validate"
+            in={{
+                packages: {
+                    names: {
+                        native: $in.packages.names
+                    },
+                    versions: {
+                        native: $in.packages.versions
+                    },
+                    paths: {
+                        native: $in.packages.paths
+                    },
+                    archives: {
+                        native: $in.packages.archives
+                    },
+                    digests: {
+                        native: $in.packages.digests
+                    },
+                    flags: $in.packages.flags,
+                    count: $in.packages.count,
+                    limit: $in.packages.limit
+                },
+                edges: {
+                    ...$in.edges.omit(["targets"]),
+                    targets: {
+                        native: $in.edges.targets
+                    }
+                },
+                maximum_edges: $in.maximum_edges
+            }}
+        />
+
+        <Return
+            value={{
+                status: $ctx.validate,
+                row: 0
+            }}
+        />
+    </If>
+
+    <Return
+        value={{
+            status: Lock.Status.Valid,
+            row: 0
+        }}
+    />
 </Module>

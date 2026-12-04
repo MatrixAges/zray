@@ -1,0 +1,230 @@
+import integers from "std:integer"
+import {
+    kind_enumeration,
+    kind_error_set,
+    kind_list,
+    kind_native_reference,
+    kind_object,
+    kind_optional,
+    kind_scalar,
+    kind_tagged_union,
+    kind_task,
+    kind_tuple
+} from "core/type_table/const"
+
+import type { Table } from "core/type_table/model"
+
+export type Input = {
+    source: Table,
+    scalars: u64,
+    ext_types: u32[],
+    type_start: u64,
+    type_end: u64
+}
+
+export type Output = {
+    table: Table,
+    type_map: u32[],
+    own_start: u64,
+    own_end: u64
+}
+
+export default function (in: Input): Output {
+    const { source, scalars, ext_types, type_start, type_end } = in
+
+    const zero = integers.narrow(0)
+    const empty_u8: u8[] = []
+    const empty_u32: u32[] = []
+    const empty_str: string[] = []
+
+    const order = loop({
+        items: empty_u32,
+        index: 0
+    }, {
+        while: it => it.index < scalars,
+        next: it => {
+            it.items = it.items.push(integers.narrow(it.index))[0]
+            it.index += 1
+        },
+        return: it => it.items
+    })
+
+    const order_ext = loop({
+        items: order,
+        index: 0
+    }, {
+        while: it => it.index < ext_types.length,
+        next: it => {
+            it.items = it.items.push(ext_types[it.index])[0]
+            it.index += 1
+        },
+        return: it => it.items
+    })
+
+    const own_start = order_ext.length
+
+    const full_order = loop({
+        items: order_ext,
+        index: type_start
+    }, {
+        while: it => it.index < type_end,
+        next: it => {
+            it.items = it.items.push(integers.narrow(it.index))[0]
+            it.index += 1
+        },
+        return: it => it.items
+    })
+
+    const own_end = full_order.length
+
+    const type_map = loop({
+        map: source.kinds.map(value => zero)[0],
+        index: 0
+    }, {
+        while: it => it.index < full_order.length,
+        next: it => {
+            const gid = integers.widen(full_order[it.index])
+
+            it.map[gid] = integers.narrow(it.index)
+            it.index += 1
+        },
+        return: it => it.map
+    })
+
+    const table = loop({
+        kinds: empty_u8,
+        first: empty_u32,
+        second: empty_u32,
+        labels: empty_str,
+        children: empty_u32,
+        field_types: empty_u32,
+        field_names: empty_str,
+        names: empty_str,
+        index: 0
+    }, {
+        while: it => it.index < full_order.length,
+        next: it => {
+            const gid = integers.widen(full_order[it.index])
+            const kind = source.kinds[gid]
+            const src_first = source.first[gid]
+            const src_second = source.second[gid]
+
+            it.kinds = it.kinds.push(kind)[0]
+
+            if (kind == kind_scalar) {
+                it.first = it.first.push(src_first)[0]
+                it.second = it.second.push(zero)[0]
+                it.labels = it.labels.push("")[0]
+            } else if (kind == kind_native_reference) {
+                it.first = it.first.push(zero)[0]
+                it.second = it.second.push(zero)[0]
+                it.labels = it.labels.push(source.labels[gid])[0]
+            } else if (kind == kind_optional || kind == kind_list) {
+                it.first = it.first.push(type_map[integers.widen(src_first)])[0]
+                it.second = it.second.push(zero)[0]
+                it.labels = it.labels.push("")[0]
+            } else if (kind == kind_task) {
+                it.first = it.first.push(type_map[integers.widen(src_first)])[0]
+                it.second =
+                    it.second.push(type_map[integers.widen(src_second)])[0]
+                it.labels = it.labels.push("")[0]
+            } else if (kind == kind_tuple) {
+                const start = integers.widen(src_first)
+                const len = integers.widen(src_second)
+
+                it.first = it.first.push(integers.narrow(it.children.length))[0]
+                it.second = it.second.push(src_second)[0]
+                it.labels = it.labels.push("")[0]
+                it.children = loop({
+                    items: it.children,
+                    offset: 0
+                }, {
+                    while: inner => inner.offset < len,
+                    next: inner => {
+                        const child =
+                            integers.widen(source.children[start + inner.offset])
+
+                        inner.items = inner.items.push(type_map[child])[0]
+                        inner.offset += 1
+                    },
+                    return: inner => inner.items
+                })
+            } else if (kind == kind_object || kind == kind_tagged_union) {
+                const start = integers.widen(src_first)
+                const len = integers.widen(src_second)
+                const label = kind == kind_tagged_union ? source.labels[gid] : ""
+
+                it.first = it.first.push(integers.narrow(it.field_types.length))[0]
+                it.second = it.second.push(src_second)[0]
+                it.labels = it.labels.push(label)[0]
+
+                const fields = loop({
+                    ftypes: it.field_types,
+                    fnames: it.field_names,
+                    offset: 0
+                }, {
+                    while: inner => inner.offset < len,
+                    next: inner => {
+                        const ftype =
+                            integers.widen(
+                                source.field_types[start + inner.offset]
+                            )
+
+                        inner.ftypes = inner.ftypes.push(type_map[ftype])[0]
+                        inner.fnames =
+                            inner.fnames.push(
+                                source.field_names[start + inner.offset]
+                            )[0]
+                        inner.offset += 1
+                    },
+                    return: inner => ({
+                        ftypes: inner.ftypes,
+                        fnames: inner.fnames
+                    })
+                })
+
+                it.field_types = fields.ftypes
+                it.field_names = fields.fnames
+            } else {
+                const start = integers.widen(src_first)
+                const len = integers.widen(src_second)
+                const label = kind == kind_enumeration ? source.labels[gid] : ""
+
+                it.first = it.first.push(integers.narrow(it.names.length))[0]
+                it.second = it.second.push(src_second)[0]
+                it.labels = it.labels.push(label)[0]
+                it.names = loop({
+                    items: it.names,
+                    offset: 0
+                }, {
+                    while: inner => inner.offset < len,
+                    next: inner => {
+                        inner.items =
+                            inner.items.push(source.names[start + inner.offset])[0]
+                        inner.offset += 1
+                    },
+                    return: inner => inner.items
+                })
+            }
+
+            it.index += 1
+        },
+        return: it => ({
+            kinds: it.kinds,
+            first: it.first,
+            second: it.second,
+            labels: it.labels,
+            children: it.children,
+            field_types: it.field_types,
+            field_names: it.field_names,
+            names: it.names
+        })
+    })
+
+    return {
+        table,
+        type_map,
+        own_start,
+        own_end
+    }
+}

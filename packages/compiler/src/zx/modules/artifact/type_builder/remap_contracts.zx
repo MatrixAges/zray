@@ -1,0 +1,60 @@
+import remapExprs from "./remap_exprs"
+import remapSymbols from "./remap_symbols"
+
+import type { Contracts } from "core/contract_table/model"
+import type { Expressions } from "core/expression_table/model"
+import type { Symbols } from "core/symbol_table/model"
+
+export type Input = {
+    source: Contracts,
+    type_map: u32[],
+    func_map: u32[]
+}
+
+export type Output = Contracts
+
+export default function (in: Input): Output {
+    const empty_syms: Symbols[] = []
+    const empty_exprs: Expressions[] = []
+
+    const symbols = loop({
+        items: empty_syms,
+        index: 0
+    }, {
+        while: state => state.index < in.source.symbols.length,
+        next: state => {
+            const mapped = remapSymbols({
+                source: in.source.symbols[state.index],
+                type_map: in.type_map
+            })
+
+            state.items = state.items.push(mapped)[0]
+            state.index += 1
+        },
+        return: state => state.items
+    })
+
+    const expressions = loop({
+        items: empty_exprs,
+        index: 0
+    }, {
+        while: state => state.index < in.source.expressions.length,
+        next: state => {
+            const mapped = remapExprs({
+                source: in.source.expressions[state.index],
+                type_map: in.type_map,
+                func_map: in.func_map
+            })
+
+            state.items = state.items.push(mapped)[0]
+            state.index += 1
+        },
+        return: state => state.items
+    })
+
+    return {
+        ...in.source,
+        symbols,
+        expressions
+    }
+}

@@ -1,0 +1,20 @@
+import integers from "std:integer"
+
+export type Input = {
+    type_map: u32[],
+    t0: u64,
+    before_t: u32,
+    id: u32
+}
+
+export type Output = u32
+
+export default function (in: Input): Output {
+    const idx = integers.widen(in.id)
+
+    if (idx >= in.t0) {
+        return in.before_t + integers.narrow(idx - in.t0)
+    }
+
+    return in.type_map[idx]
+}

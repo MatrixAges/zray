@@ -1,0 +1,84 @@
+import bytes from "std:bytes"
+import crypto from "std:crypto/blake3"
+import integers from "std:integer"
+import memory from "memory"
+
+import hashType from "./hash_type"
+import { no_intrinsic } from "./model"
+
+import type { Table as TypeTable } from "core/type_table/model"
+import type { BindingColumns } from "../../../../../zx/modules/binding/model"
+
+export type Input = {
+    members: BindingColumns,
+    types: TypeTable
+}
+
+export type Output = u8[]
+
+export default function (in: Input): Output {
+    const { members, types } = in
+
+    const parts = loop({
+        row: 0,
+        parts: [bytes.encodeU64Le(members.count)]
+    }, {
+        while: state => state.row < members.count,
+        next: state => {
+            const row = state.row
+            const ns = bytes.fromText(
+                memory.readTextColumn(
+                    members.namespace,
+                    row,
+                    true
+                ) ?? ""
+            )
+            const name = bytes.fromText(
+                memory.readTextColumn(members.name, row, false) ?? ""
+            )
+            const intrinsic = memory.readColumnOptionalU8(
+                members.intrinsic,
+                row
+            )
+            const op = match {
+                intrinsic != null => integers.widenByte(intrinsic),
+                _ => no_intrinsic
+            }
+            const in_t = memory.readColumnOptionalU32(members.input_type, row)
+            const out_t = memory.readColumnOptionalU32(members.output_type, row)
+
+            state.parts = state.parts.push(bytes.encodeU64Le(ns.length))[0]
+            state.parts = state.parts.push(ns)[0]
+            state.parts = state.parts.push(bytes.encodeU64Le(name.length))[0]
+            state.parts = state.parts.push(name)[0]
+            state.parts = state.parts.push(bytes.encodeU64Le(op))[0]
+
+            if (in_t != null) {
+                state.parts = state.parts.push(
+                    hashType({
+                        types,
+                        tid: in_t,
+                        depth: 0
+                    })
+                )[0]
+            }
+
+            if (out_t != null) {
+                state.parts = state.parts.push(
+                    hashType({
+                        types,
+                        tid: out_t,
+                        depth: 0
+                    })
+                )[0]
+            }
+
+            state.row += 1
+        },
+        return: state => state.parts
+    })
+
+    return crypto.blake3FinalHex(crypto.blake3Init(bytes.concatAll(
+        parts
+    )))
+}

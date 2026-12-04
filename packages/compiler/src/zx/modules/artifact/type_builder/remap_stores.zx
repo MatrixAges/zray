@@ -1,0 +1,20 @@
+import mapU32s from "./map_u32s"
+
+import type { Stores } from "core/store_table/model"
+
+export type Input = {
+    source: Stores,
+    type_map: u32[]
+}
+
+export type Output = Stores
+
+export default function (in: Input): Output {
+    return {
+        ...in.source,
+        types: mapU32s({
+            values: in.source.types,
+            map: in.type_map
+        })
+    }
+}

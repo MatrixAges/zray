@@ -132,9 +132,11 @@ const Generated = struct {
             return .{ .arena = arena, .value = .{ .diagnostic = issue } };
         };
 
-        if (output.diagnostic) |issue| return .{ .arena = arena, .value = .{
-            .diagnostic = try diagnostic.publish(arena.allocator(), issue),
-        } };
+        if (output.diagnostic) |issue| {
+            const published = try diagnostic.publish(arena.allocator(), issue);
+
+            return .{ .arena = arena, .value = .{ .diagnostic = published } };
+        }
 
         const rule = zx.facade.Operation(@import("generated_frontend_modules_facade"), "AnalysisPublishBody", "analysis_publish_body");
         const PublishInput = std.meta.Child(rule.Input);

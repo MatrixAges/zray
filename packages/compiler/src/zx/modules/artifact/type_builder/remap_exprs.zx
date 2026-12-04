@@ -1,0 +1,45 @@
+import integers from "std:integer"
+import { ExpressionKind } from "core/expression_table/kinds"
+
+import mapU32s from "./map_u32s"
+
+import type { Expressions } from "core/expression_table/model"
+
+export type Input = {
+    source: Expressions,
+    type_map: u32[],
+    func_map: u32[]
+}
+
+export type Output = Expressions
+
+export default function (in: Input): Output {
+    const types = mapU32s({
+        values: in.source.types,
+        map: in.type_map
+    })
+
+    const extra = loop({
+        items: in.source.extra.slice(),
+        index: 0
+    }, {
+        while: state => state.index < in.source.kinds.length,
+        next: state => {
+            if (in.source.kinds[state.index] == ExpressionKind.Call) {
+                const slot = integers.widen(in.source.lhs[state.index])
+                const callee = integers.widen(state.items[slot])
+
+                state.items[slot] = in.func_map[callee]
+            }
+
+            state.index += 1
+        },
+        return: state => state.items
+    })
+
+    return {
+        ...in.source,
+        types,
+        extra
+    }
+}

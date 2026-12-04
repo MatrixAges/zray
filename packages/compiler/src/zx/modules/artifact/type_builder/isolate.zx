@@ -1,0 +1,188 @@
+import integers from "std:integer"
+
+import validBounds from "./bounds"
+import collect from "./collect"
+import emitFns from "./emit_fns"
+import emitNatives from "./emit_natives"
+import emitOrigins from "./emit_origins"
+import emitTypes from "./emit_types"
+import emptyTables from "./empty_tables"
+import { BodyKind } from "./model"
+import remapBindings from "./remap_bindings"
+import remapColumnTypes from "./remap_column_types"
+import remapContracts from "./remap_contracts"
+import remapExprs from "./remap_exprs"
+import remapStores from "./remap_stores"
+import remapSymbols from "./remap_symbols"
+
+import type { Request, Response } from "./model"
+
+export type Input = Request
+
+export type Output = Response
+
+export default function (in: Input): Output {
+    if (!validBounds(in)) {
+        return {}
+    }
+
+    const collected = collect(in)
+
+    if (!collected.valid) {
+        return {}
+    }
+
+    const { record, entry } = in
+
+    const emitted_types = emitTypes({
+        source: in.table,
+        scalars: in.scalars,
+        ext_types: collected.ext_types,
+        type_start: record.type_start,
+        type_end: record.type_end
+    })
+
+    const { type_map } = emitted_types
+
+    const origins = emitOrigins({
+        source: in.origins,
+        origin_index: in.origin_index,
+        scalars: in.scalars,
+        ext_types: collected.ext_types,
+        type_start: record.type_start,
+        type_end: record.type_end,
+        type_map
+    })
+
+    const emitted_natives = emitNatives({
+        source: in.natives,
+        nat_list: collected.nat_list,
+        type_map
+    })
+
+    const body_gid: u32? = match {
+        record.body_kind == BodyKind.Function => record.body_function,
+        _ => record.own_function
+    }
+
+    const emitted_fns = emitFns({
+        source: in.functions,
+        fns: collected.fns,
+        body_gid,
+        type_map,
+        native_map: emitted_natives.native_map
+    })
+
+    const { func_map } = emitted_fns
+
+    const empty = emptyTables()
+    const zero = integers.narrow(0)
+
+    const keep_entry_body =
+        record.body_kind == BodyKind.Entry && record.own_function == null
+
+    const entry_input_type = match {
+        keep_entry_body => type_map[integers.widen(entry.input_type)],
+        _ => zero
+    }
+
+    const entry_output_type = match {
+        keep_entry_body => type_map[integers.widen(entry.output_type)],
+        _ => zero
+    }
+
+    const entry_symbols = match {
+        keep_entry_body =>
+            remapSymbols({
+                source: entry.symbols,
+                type_map
+            }),
+        _ => empty.symbols
+    }
+
+    const entry_expressions = match {
+        keep_entry_body =>
+            remapExprs({
+                source: entry.expressions,
+                type_map,
+                func_map
+            }),
+        _ => empty.expressions
+    }
+
+    const entry_contracts = match {
+        keep_entry_body =>
+            remapContracts({
+                source: entry.contracts,
+                type_map,
+                func_map
+            }),
+        _ => empty.contracts
+    }
+
+    const entry_stores = match {
+        record.body_kind == BodyKind.Entry =>
+            remapStores({
+                source: entry.stores,
+                type_map
+            }),
+        _ => empty.stores
+    }
+
+    const body_function: u32? = match {
+        record.body_kind == BodyKind.Function && record.body_function != null =>
+            func_map[integers.widen(record.body_function)],
+        _ => null
+    }
+
+    const own_function: u32? = match {
+        record.own_function != null => func_map[integers.widen(record.own_function)],
+        _ => null
+    }
+
+    return {
+        value: {
+            table: emitted_types.table,
+            origins,
+            natives: emitted_natives.natives,
+            functions: emitted_fns.functions,
+            entry_input_type,
+            entry_output_type,
+            entry_symbols,
+            entry_expressions,
+            entry_contracts,
+            entry_stores,
+            keep_entry_body,
+            own_start: emitted_types.own_start,
+            own_end: emitted_types.own_end,
+            export_types: remapColumnTypes({
+                column: record.export_types,
+                type_map
+            }),
+            type_import_types: remapColumnTypes({
+                column: record.type_import_types,
+                type_map
+            }),
+            constant_export_types: remapColumnTypes({
+                column: record.constant_export_types,
+                type_map
+            }),
+            constant_import_types: remapColumnTypes({
+                column: record.constant_import_types,
+                type_map
+            }),
+            function_imports: remapBindings({
+                rows: record.function_imports,
+                type_map,
+                func_map
+            }),
+            reexport_functions: remapBindings({
+                rows: record.reexport_functions,
+                type_map,
+                func_map
+            }),
+            body_function,
+            own_function
+        }
+    }
+}

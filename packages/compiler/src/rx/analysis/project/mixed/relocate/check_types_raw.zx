@@ -1,0 +1,35 @@
+import bytes from "std:bytes"
+
+import okType from "./ok_type"
+
+export type Input = {
+    raw: u8[],
+    little_endian: bool,
+    type_map: u32[],
+    t0: u64,
+    t1: u64
+}
+
+export type Output = bool
+
+export default function (in: Input): Output {
+    const count = in.raw.length / 4
+
+    return loop({
+        row: 0,
+        ok: true
+    }, {
+        while: state => state.ok && state.row < count,
+        next: state => {
+            const id = bytes.readU32(in.raw, state.row * 4, in.little_endian)
+            state.ok = okType({
+                type_map: in.type_map,
+                id,
+                t0: in.t0,
+                t1: in.t1
+            })
+            state.row += 1
+        },
+        return: state => state.ok
+    })
+}

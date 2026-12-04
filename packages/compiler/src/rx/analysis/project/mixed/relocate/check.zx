@@ -1,0 +1,210 @@
+import integers from "std:integer"
+import readReferencedBytes from "core/column_view/referenced_bytes"
+import kindOf from "core/type_table/kind"
+import { Kind } from "core/type_table/model"
+
+import borrow from "../../../../../zx/ir/compare/referenced/borrow"
+import okBody from "./check_body"
+import checkSurface from "./check_surface"
+import checkTypeRange from "./check_type_range"
+import okType from "./ok_type"
+
+import type { Input } from "./model"
+
+export type Output = bool
+
+export default function (in: Input): Output {
+    const { t0, t1, o0, o1, f0, f1 } = in.bounds
+
+    const types = in.prev_types
+
+    const ok_types = loop({
+        tid: t0,
+        ok: true
+    }, {
+        while: state => state.ok && state.tid < t1,
+        next: state => {
+            const tid = state.tid
+            const first = types.first[tid]
+            const second = types.second[tid]
+
+            state.ok = match kindOf(types.kinds[tid]) {
+                Kind.Optional => okType({
+                    type_map: in.type_map,
+                    id: first,
+                    t0,
+                    t1: tid
+                }),
+                Kind.List => okType({
+                    type_map: in.type_map,
+                    id: first,
+                    t0,
+                    t1: tid
+                }),
+                Kind.Task =>
+                    okType({
+                        type_map: in.type_map,
+                        id: first,
+                        t0,
+                        t1: tid
+                    }) &&
+                    okType({
+                        type_map: in.type_map,
+                        id: second,
+                        t0,
+                        t1: tid
+                    }),
+                Kind.Tuple => checkTypeRange({
+                    ids: types.children,
+                    first,
+                    count: second,
+                    type_map: in.type_map,
+                    t0,
+                    limit: tid
+                }),
+                Kind.Object => checkTypeRange({
+                    ids: types.field_types,
+                    first,
+                    count: second,
+                    type_map: in.type_map,
+                    t0,
+                    limit: tid
+                }),
+                Kind.TaggedUnion => checkTypeRange({
+                    ids: types.field_types,
+                    first,
+                    count: second,
+                    type_map: in.type_map,
+                    t0,
+                    limit: tid
+                }),
+                _ => true
+            }
+            state.tid += 1
+        },
+        return: state => state.ok
+    })
+
+    if (!ok_types) {
+        return false
+    }
+
+    const ok_origins = loop({
+        oid: o0,
+        ok: true
+    }, {
+        while: state => state.ok && state.oid < o1,
+        next: state => {
+            state.ok = okType({
+                type_map: in.type_map,
+                id: in.prev_origin_ids[state.oid],
+                t0,
+                t1
+            })
+            state.oid += 1
+        },
+        return: state => state.ok
+    })
+
+    if (!ok_origins) {
+        return false
+    }
+
+    const layout = in.body_layout
+
+    const syms_col = borrow({
+        row: in.prev_fn_bytes,
+        offset: layout.fn_symbols,
+        row_size: layout.symbol_size,
+        pointer_size: layout.pointer_size
+    })
+
+    const exprs_col = borrow({
+        row: in.prev_fn_bytes,
+        offset: layout.fn_expressions,
+        row_size: layout.expr_size,
+        pointer_size: layout.pointer_size
+    })
+
+    const ctrs_col = borrow({
+        row: in.prev_fn_bytes,
+        offset: layout.fn_contracts,
+        row_size: layout.contract_size,
+        pointer_size: layout.pointer_size
+    })
+
+    const stores_col = borrow({
+        row: in.prev_fn_bytes,
+        offset: layout.fn_stores,
+        row_size: layout.store_size,
+        pointer_size: layout.pointer_size
+    })
+
+    const ok_fns = loop({
+        fid: f0,
+        ok: true
+    }, {
+        while: state => state.ok && state.fid < f1,
+        next: state => {
+            const fid = state.fid
+            const nid = in.prev_fn_native_modules[fid]
+
+            if (
+                nid != null &&
+                    integers.widen(nid) >= in.extents.native_modules_count
+            ) {
+                state.ok = false
+            } else if (
+                !okType({
+                    type_map: in.type_map,
+                    id: in.prev_fn_input_types[fid],
+                    t0,
+                    t1
+                }) ||
+                    !okType({
+                        type_map: in.type_map,
+                        id: in.prev_fn_output_types[fid],
+                        t0,
+                        t1
+                    })
+            ) {
+                state.ok = false
+            } else {
+                state.ok = okBody({
+                    sym_bytes: readReferencedBytes({
+                        column: syms_col,
+                        index: fid
+                    }),
+                    expr_bytes: readReferencedBytes({
+                        column: exprs_col,
+                        index: fid
+                    }),
+                    ctr_bytes: readReferencedBytes({
+                        column: ctrs_col,
+                        index: fid
+                    }),
+                    store_bytes: readReferencedBytes({
+                        column: stores_col,
+                        index: fid
+                    }),
+                    layout,
+                    type_map: in.type_map,
+                    func_map: in.func_map,
+                    t0,
+                    t1,
+                    f0,
+                    f1
+                })
+            }
+
+            state.fid += 1
+        },
+        return: state => state.ok
+    })
+
+    if (!ok_fns) {
+        return false
+    }
+
+    return checkSurface(in)
+}

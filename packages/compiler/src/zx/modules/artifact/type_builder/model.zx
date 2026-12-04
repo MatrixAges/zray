@@ -1,0 +1,94 @@
+import type { Contracts } from "core/contract_table/model"
+import type { Expressions } from "core/expression_table/model"
+import type { Complete } from "core/function_table/complete"
+import type { Modules } from "core/native_module_table/model"
+import type { Stores } from "core/store_table/model"
+import type { Symbols } from "core/symbol_table/model"
+import type { Table } from "core/type_table/model"
+import type { Bindings } from "core/type_table/nominal"
+import type { ReadColumn } from "memory"
+import type { PortRows, PortShape } from "../../binding/model"
+import type { Header } from "../../module_record/model"
+
+export enum BodyKind {
+    Types,
+    Entry,
+    Function
+}
+
+export type OriginIndex = {
+    head: u32[],
+    next: u32[]
+}
+
+export type InitRequest = {
+    type_count: u64,
+    origin_ids: u32[]
+}
+
+export type Origins = Bindings & {
+    names: string[]
+}
+
+export type RecordInput = {
+    type_start: u64,
+    type_end: u64,
+    export_types: ReadColumn,
+    type_import_types: ReadColumn,
+    constant_export_types: ReadColumn,
+    constant_import_types: ReadColumn,
+    function_imports: PortRows,
+    reexport_functions: PortRows,
+    imports: Header,
+    body_kind: BodyKind,
+    body_function?: u32,
+    own_function?: u32
+}
+
+export type EntryInput = {
+    input_type: u32,
+    output_type: u32,
+    symbols: Symbols,
+    expressions: Expressions,
+    contracts: Contracts,
+    stores: Stores
+}
+
+export type Request = {
+    table: Table,
+    functions: Complete,
+    natives: Modules,
+    entry: EntryInput,
+    origins: Origins,
+    origin_index: OriginIndex,
+    record: RecordInput,
+    scalars: u64
+}
+
+export type Isolated = {
+    table: Table,
+    origins: Origins,
+    natives: Modules,
+    functions: Complete,
+    entry_input_type: u32,
+    entry_output_type: u32,
+    entry_symbols: Symbols,
+    entry_expressions: Expressions,
+    entry_contracts: Contracts,
+    entry_stores: Stores,
+    keep_entry_body: bool,
+    own_start: u64,
+    own_end: u64,
+    export_types: u32[],
+    type_import_types: u32[],
+    constant_export_types: u32[],
+    constant_import_types: u32[],
+    function_imports: PortShape[],
+    reexport_functions: PortShape[],
+    body_function?: u32,
+    own_function?: u32
+}
+
+export type Response = {
+    value?: Isolated
+}
