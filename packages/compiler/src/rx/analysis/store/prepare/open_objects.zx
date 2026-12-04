@@ -1,15 +1,16 @@
 import type { ObjectPlan, Objects as Output, Table } from "./model"
 
-export type Input = [Table, string]
+export type Input = [Table, string, u8[][]]
 
 export default function (in: Input): Output {
-    const [table, owner] = in
+    const [table, owner, fields] = in
 
     const objects: ObjectPlan[] = []
 
     return {
         table,
         owner,
+        fields,
         count: table.starts.length,
         row: 0,
         objects

@@ -1,0 +1,27 @@
+import type { BatchState, Outcome } from "./model"
+
+export type Input = [BatchState, Outcome]
+
+export type Output = BatchState
+
+export default function (in: Input): Output {
+    const [state, outcome] = in
+
+    if (outcome.message != null) {
+        return {
+            entries: state.entries,
+            position: state.position,
+            functions: outcome.functions,
+            published: outcome.published,
+            failed_row: state.entries[state.position].row,
+            message: outcome.message
+        }
+    }
+
+    return {
+        entries: state.entries,
+        position: state.position + 1,
+        functions: outcome.functions,
+        published: outcome.published
+    }
+}

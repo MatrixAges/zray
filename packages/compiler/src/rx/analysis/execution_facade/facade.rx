@@ -94,31 +94,16 @@
             </If>
         </Case>
 
-        <Case value={Facade.Operation.RxMixedCutoffAnalyze}>
-            <If on={$in.rx_mixed_cutoff_analyze != null}>
-                <Call
-                    fn="../project/mixed/cutoff/analyze"
-                    in={$in.rx_mixed_cutoff_analyze}
-                />
-
-                <Return
-                    value={{
-                        rx_mixed_cutoff_analyze: $ctx.analyze
-                    }}
-                />
-            </If>
-        </Case>
-
         <Case value={Facade.Operation.RxMixedRelocatePlan}>
             <If on={$in.rx_mixed_relocate_plan != null}>
                 <Call
-                    fn="../project/mixed/relocate/plan"
+                    fn="../project/mixed/relocate/window"
                     in={$in.rx_mixed_relocate_plan}
                 />
 
                 <Return
                     value={{
-                        rx_mixed_relocate_plan: $ctx.plan
+                        rx_mixed_relocate_plan: $ctx.window
                     }}
                 />
             </If>
@@ -609,13 +594,13 @@
         <Case value={Facade.Operation.RxMixedImportBindings}>
             <If on={$in.rx_mixed_import_bindings != null}>
                 <Call
-                    module="../project/mixed/imports/collect.rx"
+                    module="../project/mixed/imports/collect_batch.rx"
                     in={$in.rx_mixed_import_bindings}
                 />
 
                 <Return
                     value={{
-                        rx_mixed_import_bindings: $ctx.collect
+                        rx_mixed_import_bindings: $ctx.collect_batch
                     }}
                 />
             </If>

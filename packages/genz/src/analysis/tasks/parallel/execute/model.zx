@@ -7,6 +7,10 @@ import type {
     Expressions as Updates
 } from "../../../collections/update/workflow"
 import type {
+    LoopFields as CollectionLoopFields
+} from "../../../collections/workflow/prepare_operation"
+import type { Work as CollectionWork } from "../../../collections/workflow/run_model"
+import type {
     Cursor as SequenceCursor
 } from "../../../expressions/aggregate/execute/sequence_run_model"
 import type { Pending as Conditional } from "../../../expressions/evaluate/conditional"
@@ -17,6 +21,9 @@ import type { Output as Operands } from "../../../expressions/evaluate/operator"
 import type { Input as RegularInput } from "../../../expressions/evaluate/regular"
 import type { Receipt, Request as Work } from "../../../expressions/evaluate/requests"
 import type { Cursor as ReadCursor } from "../../../expressions/read/progress"
+import type {
+    Cursor as TaggedUnionCursor
+} from "../../../expressions/tagged_union/model"
 import type { Sequence } from "../../../node_headers/block/sequence/model"
 
 export { ReadAction } from "../../../expressions/read/model"
@@ -54,7 +61,13 @@ export type Evaluation = RegularInput.Omit(
     ) & {
         may_grow: bool,
         shared: bool
-    }
+    },
+    collection_loop?: CollectionLoopFields,
+    collection_layout?: u32,
+    collection_removed?: bool,
+    union_layout?: bool,
+    named: bool,
+    comparisons: u32[]
 }
 
 export type Input = Source & {
@@ -105,7 +118,10 @@ export type Dispatch = RegularOutput & {
     sequence?: SequenceCursor,
     update_progress?: UpdateCursor,
     read_progress?: ReadCursor,
-    parallel?: Pending
+    parallel?: Pending,
+    collection?: CollectionWork,
+    tagged_union?: TaggedUnionCursor,
+    comparison?: u32
 }
 
 export type OperatorInput = {

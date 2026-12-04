@@ -1,0 +1,16 @@
+import type { BatchState, Input as CollectInput } from "./model"
+
+export type Input = BatchState
+
+export type Output = CollectInput
+
+export default function (in: Input): Output {
+    const entry = in.entries[in.position]
+
+    return {
+        functions: in.functions,
+        published: in.published,
+        rows: entry.rows,
+        symbols: entry.symbols
+    }
+}

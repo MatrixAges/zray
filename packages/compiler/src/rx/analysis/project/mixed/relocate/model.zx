@@ -1,4 +1,5 @@
 import type { Table as TypeTable } from "core/type_table/model"
+import type { ReadColumn } from "memory"
 import type {
     Layout as InitializerLayout,
     Surface,
@@ -127,4 +128,66 @@ export type Output = {
     functions?: RemappedFunction[],
     surface?: RemappedSurface,
     finished_function?: u32
+}
+
+export type WindowInput = {
+    first: u64,
+    limit: u64,
+    order: ReadColumn,
+    entry: u64,
+    compiled_dependencies: bool[],
+    zx_count: u64,
+    rx_end: u64,
+    prev_zx_count: u64,
+    prev_rx_end: u64,
+    has_signatures: bool,
+    dep_targets: u64[],
+    dep_starts: u64[],
+    dep_ends: u64[],
+    interface_changed: bool[],
+    prev_finished_present: bool[],
+    prev_digest_present: bool[],
+    curr_digest_present: bool[],
+    prev_digest_data: u8[],
+    curr_digest_data: u8[],
+    boundary_words: ReadColumn,
+    boundary_stride: u64,
+    origin_offset: u64,
+    func_offset: u64,
+    extents: CurrentExtents,
+    type_map: u32[],
+    func_map: u32[],
+    prev_types: TypeTable,
+    prev_origin_ids: u32[],
+    prev_fn_bytes: u8[],
+    prev_fn_input_types: u32[],
+    prev_fn_output_types: u32[],
+    prev_fn_native_modules: u32?[],
+    prev_surfaces_bytes: u8[],
+    prev_surface_stride: u64,
+    prev_finished_functions: u32?[],
+    surface_layout: SurfaceLayout,
+    initializer_layout: InitializerLayout,
+    body_layout: BodyLayout
+}
+
+export type RelocatedModule = {
+    pos: u64,
+    index: u64,
+    t0: u64,
+    t1: u64,
+    o0: u64,
+    o1: u64,
+    f0: u64,
+    f1: u64,
+    types: TypeTable,
+    origin_ids: u32[],
+    functions: RemappedFunction[],
+    surface: RemappedSurface,
+    finished_function?: u32
+}
+
+export type WindowOutput = {
+    end_pos: u64,
+    items: RelocatedModule[]
 }

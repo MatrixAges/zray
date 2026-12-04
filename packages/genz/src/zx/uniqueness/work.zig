@@ -144,24 +144,22 @@ pub const Round = struct {
             return state;
         }
         pub fn unchanged(self: *Revisions, comptime kind: Memo.Kind, callees: []const u32, body: usize) bool {
-            const previous = self.visited[body];
+            var storage: [256]u8 = undefined;
+            var fixed = std.heap.FixedBufferAllocator.init(&storage);
 
-            if (previous == 0) return false;
-            if (previous == self.epoch) return true;
+            const ok = @import("generated_genz_exports").uniqueness_revisions_unchanged(fixed.allocator(), &.{
+                .demanded = kind == .demanded,
+                .inputs = self.inputs,
+                .outputs = self.outputs,
+                .visited = self.visited,
+                .epoch = self.epoch,
+                .callees = callees,
+                .body = body,
+            }) catch unreachable;
 
-            // Settle reads guarantees flowing out of calls. Demand reads wants flowing into calls.
-            const own = if (kind == .demanded) self.outputs else self.inputs;
-            const called = if (kind == .demanded) self.inputs else self.outputs;
+            if (ok) self.visited[body] = self.epoch;
 
-            if (own[body] > previous) return false;
-
-            for (callees) |callee| {
-                if (called[callee] > previous) return false;
-            }
-
-            self.visited[body] = self.epoch;
-
-            return true;
+            return ok;
         }
     };
     pub const PlanTarget = struct {

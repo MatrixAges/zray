@@ -170,16 +170,35 @@ pub const Entry = struct {
     }
 };
 
+pub fn surfaceLayout(comptime Layout: type) *const Layout {
+    const S = Source.Surface;
+    const E, const C, const I, const M = .{ std.meta.Elem(@FieldType(S, "exports")), std.meta.Elem(@FieldType(S, "constant_exports")), std.meta.Elem(@FieldType(S, "store_initializers")), std.meta.Elem(@FieldType(S, "members")) };
+
+    return comptime &Layout{
+        .input_type = @offsetOf(S, "input_type"),
+        .output_type = @offsetOf(S, "output_type"),
+        .exports = &.{ .offset = @offsetOf(S, "exports"), .width = @sizeOf(E), .id = @offsetOf(E, "type_id"), .name = @offsetOf(E, "name") },
+        .constants = &.{ .offset = @offsetOf(S, "constant_exports"), .width = @sizeOf(C), .type_id = @offsetOf(C, "type_id"), .name = @offsetOf(C, "name"), .value = @offsetOf(C, "value") },
+        .initializers = &.{ .offset = @offsetOf(S, "store_initializers"), .width = @sizeOf(I) },
+        .members = &.{ .offset = @offsetOf(S, "members"), .width = @sizeOf(M), .namespace = @offsetOf(M, "namespace"), .name = @offsetOf(M, "name"), .id = @offsetOf(M, "id"), .input_type = @offsetOf(M, "input_type"), .output_type = @offsetOf(M, "output_type"), .intrinsic = @offsetOf(M, "intrinsic") },
+    };
+}
+
+pub fn initializerLayout(comptime Initializers: type) *const Initializers {
+    const I = std.meta.Elem(@FieldType(Source.Surface, "store_initializers"));
+
+    return comptime &Initializers{
+        .stride = @sizeOf(I),
+        .identity_offset = @offsetOf(I, "identity"),
+        .function_id = @offsetOf(I, "function"),
+        .schema_version = @offsetOf(I, "schema_version"),
+        .little_endian = @import("builtin").target.cpu.arch.endian() == .little,
+    };
+}
+
 pub fn historySurfaces(comptime Target: type, current: *const Finished, previous: *const Finished, row: usize, sides: *[2]std.meta.Child(@FieldType(Target, "left"))) ?Target {
     const left = current.get(row) orelse return null;
     const right = previous.get(row) orelse return null;
-    const Surface = @TypeOf(left.*);
-    const Layout = std.meta.Child(@FieldType(Target, "layout"));
-    const Export = std.meta.Elem(@FieldType(Surface, "exports"));
-    const Constant = std.meta.Elem(@FieldType(Surface, "constant_exports"));
-    const Initializer = std.meta.Elem(@FieldType(Surface, "store_initializers"));
-    const Member = std.meta.Elem(@FieldType(Surface, "members"));
-    const Initializers = std.meta.Child(@FieldType(Target, "initializers"));
 
     sides.* = .{
         .{ .bytes = std.mem.asBytes(left), .function = current.functions[row] },
@@ -189,30 +208,8 @@ pub fn historySurfaces(comptime Target: type, current: *const Finished, previous
     return .{
         .left = &sides[0],
         .right = &sides[1],
-        .layout = &comptime Layout{
-            .input_type = @offsetOf(Surface, "input_type"),
-            .output_type = @offsetOf(Surface, "output_type"),
-            .exports = &.{ .offset = @offsetOf(Surface, "exports"), .width = @sizeOf(Export), .id = @offsetOf(Export, "type_id"), .name = @offsetOf(Export, "name") },
-            .constants = &.{ .offset = @offsetOf(Surface, "constant_exports"), .width = @sizeOf(Constant), .type_id = @offsetOf(Constant, "type_id"), .name = @offsetOf(Constant, "name"), .value = @offsetOf(Constant, "value") },
-            .initializers = &.{ .offset = @offsetOf(Surface, "store_initializers"), .width = @sizeOf(Initializer) },
-            .members = &.{
-                .offset = @offsetOf(Surface, "members"),
-                .width = @sizeOf(Member),
-                .namespace = @offsetOf(Member, "namespace"),
-                .name = @offsetOf(Member, "name"),
-                .id = @offsetOf(Member, "id"),
-                .input_type = @offsetOf(Member, "input_type"),
-                .output_type = @offsetOf(Member, "output_type"),
-                .intrinsic = @offsetOf(Member, "intrinsic"),
-            },
-        },
-        .initializers = &comptime Initializers{
-            .stride = @sizeOf(Initializer),
-            .identity_offset = @offsetOf(Initializer, "identity"),
-            .function_id = @offsetOf(Initializer, "function"),
-            .schema_version = @offsetOf(Initializer, "schema_version"),
-            .little_endian = @import("builtin").target.cpu.arch.endian() == .little,
-        },
+        .layout = surfaceLayout(std.meta.Child(@FieldType(Target, "layout"))),
+        .initializers = initializerLayout(std.meta.Child(@FieldType(Target, "initializers"))),
     };
 }
 

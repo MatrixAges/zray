@@ -1,0 +1,19 @@
+<Module>
+    <Type from="model" as="Imports" />
+
+    <Args in={Imports.BatchState} out={Imports.BatchState} />
+
+    <Call fn="step_input" in={$in} />
+
+    <Call module="collect" />
+
+    <Call
+        fn="advance_batch"
+        in={[
+            $in,
+            $ctx.collect
+        ]}
+    />
+
+    <Return value={$ctx.advance_batch} />
+</Module>

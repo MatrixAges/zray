@@ -1,0 +1,213 @@
+import integers from "std:integer"
+import { AstPayloadOwnership } from "ast_rows"
+
+import emptyExpressions from "../../../ast/expressions/empty"
+import emptyForms from "../../../ast/expressions/forms/empty"
+import { astExpressionCount } from "../../../ast/rows/counts"
+import publishAstRows from "../../../ast/rows/publish"
+import { ExpressionsKind } from "../../../printer/model/expressions"
+import emitDereference from "../read/emit_dereference"
+import emitDiscard from "./emit_discard"
+import emitSelection from "./emit_selection"
+import emitValue from "./emit_value"
+
+import type { Dispatch } from "../../tasks/parallel/execute/model"
+import type { Cursor, MatchCursor } from "./model"
+
+export type Input = {
+    cursor: Cursor,
+    value: u32,
+    capture_unused: bool
+}
+
+export type Output = Dispatch
+
+export default function (in: Input): Output {
+    const { cursor, value, capture_unused } = in
+
+    if (cursor.value != null) {
+        return {
+            expression: emitValue({
+                cursor: cursor.value,
+                payload: value
+            }),
+            uses_context: false,
+            uses_io: false
+        }
+    }
+
+    const active = cursor.match_cursor
+
+    if (active == null) {
+        return {
+            uses_context: false,
+            uses_io: false
+        }
+    }
+
+    if (active.subject == null) {
+        const subject = emitDereference({
+            writer: active.writer,
+            value
+        })
+
+        const next_cursor: MatchCursor = {
+            ...active,
+            subject
+        }
+
+        if (active.results.length > 0) {
+            return {
+                tagged_union: {
+                    match_cursor: next_cursor
+                },
+                work: {
+                    expression: {
+                        id: active.results[0],
+                        layout: active.layout,
+                        capture_symbol: active.symbols[0]
+                    }
+                },
+                uses_context: false,
+                uses_io: false
+            }
+        }
+
+        if (active.fallback != null) {
+            return {
+                tagged_union: {
+                    match_cursor: next_cursor
+                },
+                work: {
+                    expression: {
+                        id: active.fallback,
+                        layout: active.layout
+                    }
+                },
+                uses_context: false,
+                uses_io: false
+            }
+        }
+
+        return {
+            expression: emitSelection({
+                writer: active.writer,
+                subject,
+                values: active.arm_values,
+                captures: active.arm_captures,
+                results: active.arm_results
+            }),
+            uses_context: false,
+            uses_io: false
+        }
+    }
+
+    if (active.arm_index < active.results.length) {
+        const symbol = active.symbols[active.arm_index]
+
+        const capture: u8[]? = match {
+            symbol == null => null,
+            _ => active.names[integers.widen(symbol)]
+        }
+
+        const wrapped: u32 = match {
+            capture != null && capture_unused => emitDiscard({
+                frame: active.frame,
+                writer: active.writer,
+                name: capture,
+                result: value
+            }),
+            _ => value
+        }
+
+        const enum_id = astExpressionCount(active.writer)
+
+        const published = publishAstRows([
+            active.writer,
+            {
+                expression: {
+                    source: {
+                        ...emptyExpressions({}),
+                        tags: [ExpressionsKind.EnumLiteral],
+                        offsets: [0]
+                    },
+                    forms: {
+                        ...emptyForms({}),
+                        enum_literal: [active.variant_names[active.arm_index]]
+                    },
+                    ownership: AstPayloadOwnership.BorrowingText
+                }
+            }
+        ])
+
+        const next_index = active.arm_index + 1
+        const next_values = active.arm_values.push(enum_id)[0]
+        const next_captures = active.arm_captures.push(capture)[0]
+        const next_results = active.arm_results.push(wrapped)[0]
+
+        const next_cursor: MatchCursor = {
+            ...active,
+            arm_index: next_index,
+            arm_values: next_values,
+            arm_captures: next_captures,
+            arm_results: next_results
+        }
+
+        if (next_index < active.results.length) {
+            return {
+                tagged_union: {
+                    match_cursor: next_cursor
+                },
+                work: {
+                    expression: {
+                        id: active.results[next_index],
+                        layout: active.layout,
+                        capture_symbol: active.symbols[next_index]
+                    }
+                },
+                uses_context: false,
+                uses_io: false
+            }
+        }
+
+        if (active.fallback != null) {
+            return {
+                tagged_union: {
+                    match_cursor: next_cursor
+                },
+                work: {
+                    expression: {
+                        id: active.fallback,
+                        layout: active.layout
+                    }
+                },
+                uses_context: false,
+                uses_io: false
+            }
+        }
+
+        return {
+            expression: emitSelection({
+                writer: active.writer,
+                subject: active.subject,
+                values: next_values,
+                captures: next_captures,
+                results: next_results
+            }),
+            uses_context: false,
+            uses_io: false
+        }
+    }
+
+    return {
+        expression: emitSelection({
+            writer: active.writer,
+            subject: active.subject,
+            values: active.arm_values.push(null)[0],
+            captures: active.arm_captures.push(null)[0],
+            results: active.arm_results.push(value)[0]
+        }),
+        uses_context: false,
+        uses_io: false
+    }
+}

@@ -66,14 +66,6 @@ fn lowerGeneratedObject(self: *Lower, temporary: std.mem.Allocator, id: ir.ExprI
     return @fromBackingInt(emitted.expression.?);
 }
 
-pub fn discard(self: *Lower, name: []const u8, result: node.ExpressionId) Lower.Error!node.ExpressionId {
-    var body: std.ArrayList(node.Statement) = .empty;
-
-    try body.append(self.allocator, .{ .discard = try self.builder.identifier(name) });
-
-    return finishStored(self, try self.builder.statements(body.items), result);
-}
-
 /// The block ends at the current statement tail.
 pub fn finishStored(self: *Lower, body: node.Block, result: node.ExpressionId) Lower.Error!node.ExpressionId {
     std.debug.assert(@as(usize, body.start) + body.len == self.builder.nodes.statements.tags.items.len);

@@ -61,33 +61,6 @@
             </If>
         </Case>
 
-        <Case value={Facade.Op.RunCollectionOperation}>
-            <If on={$in.run_collection_operation != null}>
-                <Call
-                    module="../collections/workflow/run"
-                    in={$in.run_collection_operation}
-                />
-
-                <Return
-                    value={{
-                        run_collection_operation: $ctx.run
-                    }}
-                />
-            </If>
-        </Case>
-
-        <Case value={Facade.Op.StateList}>
-            <If on={$in.state_list != null}>
-                <Call module="../state/list/execute" in={$in.state_list} />
-
-                <Return
-                    value={{
-                        state_list: $ctx.execute
-                    }}
-                />
-            </If>
-        </Case>
-
         <Case value={Facade.Op.GrowthDelivery}>
             <If on={$in.growth_delivery != null}>
                 <Call
@@ -137,21 +110,6 @@
                 <Return
                     value={{
                         direct_ast_range: $ctx.direct
-                    }}
-                />
-            </If>
-        </Case>
-
-        <Case value={Facade.Op.OwnershipProjection}>
-            <If on={$in.ownership_projection != null}>
-                <Call
-                    module="../state/ownership/projection/execute"
-                    in={$in.ownership_projection}
-                />
-
-                <Return
-                    value={{
-                        ownership_projection: $ctx.execute
                     }}
                 />
             </If>
@@ -302,18 +260,6 @@
                 <Return
                     value={{
                         construction: $ctx.execute
-                    }}
-                />
-            </If>
-        </Case>
-
-        <Case value={Facade.Op.TupleOrigin}>
-            <If on={$in.tuple_origin != null}>
-                <Call fn="../construction/origin/execute" in={$in.tuple_origin} />
-
-                <Return
-                    value={{
-                        tuple_origin: $ctx.execute
                     }}
                 />
             </If>

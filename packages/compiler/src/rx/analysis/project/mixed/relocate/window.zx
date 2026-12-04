@@ -1,0 +1,153 @@
+import integers from "std:integer"
+import memory from "memory"
+
+import plan from "./plan"
+
+import type {
+    Bounds,
+    RelocatedModule,
+    WindowInput as Input,
+    WindowOutput as Output
+} from "./model"
+
+export default function (in: Input): Output {
+    const empty: RelocatedModule[] = []
+
+    return loop({
+        pos: in.first,
+        extents: in.extents,
+        items: empty,
+        active: true
+    }, {
+        while: state => state.active && state.pos < in.limit,
+        next: state => {
+            const idx = memory.readColumnIndex(in.order, state.pos)
+            const base0 = state.pos * in.boundary_stride
+            const base1 = base0 + in.boundary_stride
+            const w = in.boundary_words
+            const o = in.origin_offset
+            const f = in.func_offset
+
+            const bounds: Bounds = {
+                t0: memory.readColumnIndex(w, base0),
+                t1: memory.readColumnIndex(w, base1),
+                o0: memory.readColumnIndex(w, base0 + o),
+                o1: memory.readColumnIndex(w, base1 + o),
+                f0: memory.readColumnIndex(w, base0 + f),
+                f1: memory.readColumnIndex(w, base1 + f),
+                prev_natives0: memory.readColumnIndex(w, base0 + f + 1),
+                prev_natives1: memory.readColumnIndex(w, base1 + f + 1),
+                prev_inits0: memory.readColumnIndex(w, base0 + f + 2),
+                prev_inits1: memory.readColumnIndex(w, base1 + f + 2),
+                prev_libs0: memory.readColumnIndex(w, base0 + f + 3),
+                prev_libs1: memory.readColumnIndex(w, base1 + f + 3)
+            }
+
+            const digest_start = idx * 32
+            const surf_start = idx * in.prev_surface_stride
+
+            const res = plan({
+                index: idx,
+                entry: in.entry,
+                compiled_dependency: in.compiled_dependencies[idx],
+                zx_count: in.zx_count,
+                rx_end: in.rx_end,
+                prev_zx_count: in.prev_zx_count,
+                prev_rx_end: in.prev_rx_end,
+                has_signatures: in.has_signatures,
+                dep_targets: in.dep_targets,
+                dep_start: in.dep_starts[idx],
+                dep_end: in.dep_ends[idx],
+                interface_changed: in.interface_changed,
+                prev_finished_present: in.prev_finished_present[idx],
+                prev_digest_present: in.prev_digest_present[idx],
+                curr_digest_present: in.curr_digest_present[idx],
+                prev_digest:
+                    memory.borrowU8Range(in.prev_digest_data, digest_start, 32),
+                curr_digest:
+                    memory.borrowU8Range(in.curr_digest_data, digest_start, 32),
+                bounds,
+                extents: state.extents,
+                type_map: in.type_map,
+                func_map: in.func_map,
+                prev_types: in.prev_types,
+                prev_origin_ids: in.prev_origin_ids,
+                prev_fn_bytes: in.prev_fn_bytes,
+                prev_fn_input_types: in.prev_fn_input_types,
+                prev_fn_output_types: in.prev_fn_output_types,
+                prev_fn_native_modules: in.prev_fn_native_modules,
+                prev_surface: {
+                    bytes: memory.borrowU8Range(
+                        in.prev_surfaces_bytes,
+                        surf_start,
+                        in.prev_surface_stride
+                    ),
+                    function: in.prev_finished_functions[idx]
+                },
+                surface_layout: in.surface_layout,
+                initializer_layout: in.initializer_layout,
+                body_layout: in.body_layout
+            })
+
+            if (!res.reusable) {
+                state.active = false
+            } else {
+                const types = res.types
+                const origin_ids = res.origin_ids
+                const functions = res.functions
+                const surface = res.surface
+
+                if (types == null || origin_ids == null) {
+                    state.active = false
+                } else if (functions == null || surface == null) {
+                    state.active = false
+                } else {
+                    const item: RelocatedModule = {
+                        pos: state.pos,
+                        index: idx,
+                        t0: bounds.t0,
+                        t1: bounds.t1,
+                        o0: bounds.o0,
+                        o1: bounds.o1,
+                        f0: bounds.f0,
+                        f1: bounds.f1,
+                        types,
+                        origin_ids,
+                        functions,
+                        surface,
+                        finished_function: res.finished_function
+                    }
+
+                    state.items = state.items.push(item)[0]
+
+                    state.extents = {
+                        types_count:
+                            state.extents.types_count +
+                            integers.narrow(types.kinds.length),
+                        children_count:
+                            state.extents.children_count +
+                            integers.narrow(types.children.length),
+                        fields_count:
+                            state.extents.fields_count +
+                            integers.narrow(types.field_types.length),
+                        names_count:
+                            state.extents.names_count +
+                            integers.narrow(types.names.length),
+                        functions_count:
+                            state.extents.functions_count +
+                            integers.narrow(functions.length),
+                        native_modules_count: state.extents.native_modules_count,
+                        initializers_count: state.extents.initializers_count,
+                        libraries_count: state.extents.libraries_count
+                    }
+
+                    state.pos += 1
+                }
+            }
+        },
+        return: state => ({
+            end_pos: state.pos,
+            items: state.items
+        })
+    })
+}

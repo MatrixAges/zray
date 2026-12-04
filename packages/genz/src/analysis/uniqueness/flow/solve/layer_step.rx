@@ -1,0 +1,19 @@
+<Module>
+    <Type from="model" as="Flow" />
+
+    <Args in={Flow.LayeredWork} out={Flow.LayeredWork} />
+
+    <Call fn="open_batch" in={$in} />
+
+    <Call module="spread" />
+
+    <Call
+        fn="apply_layer"
+        in={[
+            $in,
+            $ctx.spread.visits
+        ]}
+    />
+
+    <Return value={$ctx.apply_layer} />
+</Module>

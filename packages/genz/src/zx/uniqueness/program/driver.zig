@@ -5,7 +5,6 @@ const Analysis = @import("../root.zig");
 const Identity = @import("../identity.zig");
 const Trace = @import("../trace.zig");
 const Bodies = @import("bodies.zig");
-const Cold = @import("cold.zig");
 const Storage = @import("../summaries.zig").Storage;
 const Context = @import("../root.zig").Context;
 const Result = Analysis.Result;
@@ -152,7 +151,12 @@ const Host = struct {
                 ctx.rounds = .{
                     .ahead = ahead,
                     .queue = .{ .queued = try memory.alloc(u8, count), .slots = try memory.alloc(u64, count) },
-                    .cold = if (ctx.memo.persistent) null else try Cold.init(memory, ctx.workspace, count, ctx.summaries.storage.?.guarantees),
+                    .cold = if (ctx.memo.persistent) null else .{
+                        .memo = Analysis.Memo.init(ctx.workspace, false),
+                        .settled = try Analysis.Work.Round.Revisions.init(memory, count),
+                        .demanded = try Analysis.Work.Round.Revisions.init(memory, count),
+                        .demand_guarantees = try memory.dupe(u8, ctx.summaries.storage.?.guarantees),
+                    },
                 };
 
                 return next;
@@ -299,7 +303,7 @@ const Round = struct {
         @memcpy(rounds.queue.slots[0..count], initial.slots[0..count]);
 
         if (initial.guarantees) |guarantees| {
-            if (rounds.cold) |*cold| cold.reset(ctx.summaries, guarantees, ctx.calls.callees);
+            if (rounds.cold) |*cold| _ = try reviseCold(ctx, cold.settled, guarantees, true);
 
             @memcpy(ctx.summaries.storage.?.guarantees, guarantees);
         }
@@ -317,13 +321,55 @@ const Round = struct {
             .dirty = ahead.dirty,
             .revisions = if (rounds.cold) |*cold| switch (kind) {
                 .Settle => cold.settled,
-                .Demand => cold.beginDemand(ctx.summaries),
+                .Demand => demand: {
+                    if (try reviseCold(ctx, cold.demanded, cold.demand_guarantees, false))
+                        @memcpy(cold.demand_guarantees, ctx.summaries.storage.?.guarantees);
+
+                    break :demand cold.demanded;
+                },
                 .Plan => null,
             } else null,
             .plans = if (kind == .Plan) self.plans.target() else null,
         };
     }
+    fn reviseCold(ctx: *Context, state: *WorkRound.Revisions, other: []const u8, settled: bool) Error!bool {
+        var scratch = std.heap.ArenaAllocator.init(ctx.workspace);
 
+        defer scratch.deinit();
+
+        const allocator = scratch.allocator();
+        const input_lengths = try allocator.alloc(u64, ctx.summaries.input.len);
+        const output_lengths = try allocator.alloc(u64, ctx.summaries.output.len);
+
+        for (ctx.summaries.input, input_lengths) |row, *len| len.* = row.len;
+        for (ctx.summaries.output, output_lengths) |row, *len| len.* = row.len;
+
+        const result = @import("generated_genz_exports").uniqueness_cold_revise(allocator, &.{
+            .current = ctx.summaries.storage.?.guarantees,
+            .other = other,
+            .input_lengths = input_lengths,
+            .output_lengths = output_lengths,
+            .settled = settled,
+            .epoch = state.epoch,
+            .inputs = state.inputs,
+            .outputs = state.outputs,
+            .visited = state.visited,
+            .callees = ctx.calls.callees,
+        }) catch |err| return switch (@as(anyerror, err)) {
+            error.OutOfMemory, error.Overflow, error.IntegerOverflow => error.OutOfMemory,
+            else => unreachable,
+        };
+
+        if (!result.changed) return false;
+
+        state.epoch = @intCast(result.epoch);
+
+        @memcpy(state.inputs, result.inputs);
+        @memcpy(state.outputs, result.outputs);
+        @memcpy(state.visited, result.visited);
+
+        return true;
+    }
     pub fn close(self: *Round, ctx: *Context) void {
         if (self.started) ctx.rounds.?.ahead.finish();
 

@@ -18,7 +18,7 @@ pub const RequestsFrame = struct {
 
 lowering: *Lower,
 output: publication.Batch,
-comparisons: @import("../../collections/workflow.zig").Comparisons = .{},
+comparisons: std.ArrayList(ir.TypeId) = .empty,
 tasks: Auxiliary,
 requests: ?*RequestsFrame = null,
 
@@ -163,7 +163,7 @@ fn Delivery(comptime Record: type) type {
                 },
                 .Suffix => {
                     receipt.uses_parallel = frame.lowering.uses_parallel;
-                    receipt.comparisons = @ptrCast(frame.comparisons.rows.items);
+                    receipt.comparisons = @ptrCast(frame.comparisons.items);
                     receipt.scalars = frame.lowering.program.types.first;
                     receipt.named = frame.lowering.type_names != null;
                 },

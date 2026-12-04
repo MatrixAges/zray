@@ -321,7 +321,7 @@ fn collectReferenceEvents(self: *State, file: *const CollectionDocument, is_zx: 
     const row: usize = @intCast(file.row);
 
     if (is_zx) {
-        self.documents.items[row] = .{ .zx = .{ .path = file.relative, .source = file.source } };
+        self.documents.items[row] = .{ .zx = .{ .path = try self.allocator.dupe(u8, file.relative), .source = file.source } };
 
         const parsed = try self.cache.getModule(file.source, file.absolute);
 
@@ -386,7 +386,7 @@ fn parseCollectionXml(self: *State, file: *const CollectionDocument) !bool {
 
     const scope = compiler.project.ImportScope.init(self.project.package_scopes, file.absolute);
     const packages = scope.dependencies(self.project.packages);
-    const module: rx.ModuleSource = .{ .path = file.relative, .node = parsed.value.node, .packages = packages, .references = document.references };
+    const module: rx.ModuleSource = .{ .path = try self.allocator.dupe(u8, file.relative), .node = parsed.value.node, .packages = packages, .references = document.references };
 
     self.documents.items[@intCast(file.row)] = .{ .xml = .{ .module = module, .bytes = file.source } };
 

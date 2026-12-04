@@ -3,7 +3,6 @@ const std = @import("std");
 const zx = @import("zx");
 const ir = @import("zx").ir;
 const Basis = @import("basis.zig");
-const Kind = @import("memo.zig").Kind;
 const Revisions = @import("work.zig").Round.Revisions;
 const Self = @This();
 
@@ -22,28 +21,6 @@ effects: Basis.Effects,
 storage: ?Storage.Model = null,
 pub fn independent(basis: *const Basis) Self {
     return .{ .held = basis.flow.held, .written = basis.flow.written, .return_only = basis.return_only, .effects = basis.effects };
-}
-
-pub fn reviseGuarantees(self: *const Self, comptime kind: Kind, state: *Revisions, other: []const u8) ?usize {
-    const current = self.storage.?.guarantees;
-
-    if (std.mem.eql(u8, current, other)) return null;
-
-    state.epoch += 1;
-    var offset: usize = 0;
-    const revisions = if (kind == .settled) .{ state.inputs, state.outputs } else .{ state.outputs, state.inputs };
-
-    inline for (.{ self.input, self.output }, revisions) |rows, stamps| {
-        for (rows, stamps[0..rows.len]) |row, *stamp| {
-            const end = offset + row.len;
-
-            if (!std.mem.eql(u8, current[offset..end], other[offset..end])) stamp.* = state.epoch;
-
-            offset = end;
-        }
-    }
-
-    return state.epoch;
 }
 
 pub const Updates = struct {
@@ -177,29 +154,6 @@ pub const Level = packed struct(u8) {
     pub const all: Level = .{ .headered = true, .unique = true };
     pub const fresh: Level = .{ .headered = false, .unique = true };
 
-    pub fn join(left: Level, right: Level) Level {
-        const headered = left.headered or right.headered;
-
-        return .{ .headered = headered, .unique = left.unique or right.unique, .deferred = !headered and (left.deferred or right.deferred) };
-    }
-    pub fn meet(left: Level, right: Level) Level {
-        const headered = left.headered and right.headered;
-
-        return .{ .headered = headered, .unique = left.unique and right.unique, .deferred = !headered and (left.deferred or right.deferred or left.headered or right.headered) };
-    }
-
-    pub fn lacks(value: Level, want: Level) bool {
-        return (want.headered and !value.headered and !value.deferred) or (want.unique and !value.unique);
-    }
-
-    pub fn materialized(value: Level, want: Level, linear: bool) Level {
-        if (want.unique) return .{ .headered = true, .unique = linear };
-
-        return .{ .headered = value.headered, .unique = value.unique, .deferred = true };
-    }
-    pub fn written(value: Level) Level {
-        return if (value.unique) value else .{ .headered = value.headered, .unique = true };
-    }
     pub fn load(value: *const Level) u8 {
         return @atomicLoad(u8, @as(*const u8, @ptrCast(value)), .monotonic);
     }

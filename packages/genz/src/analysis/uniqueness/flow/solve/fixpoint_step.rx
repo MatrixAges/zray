@@ -1,0 +1,23 @@
+<Module>
+    <Type from="model" as="Flow" />
+
+    <Args in={Flow.FixpointWork} out={Flow.FixpointWork} />
+
+    <Call fn="fixpoint_pop" in={$in} />
+
+    <If on={$ctx.fixpoint_pop.body != null}>
+        <Call module="memo_row" in={$ctx.fixpoint_pop.body} />
+
+        <Call
+            fn="fixpoint_apply"
+            in={[
+                $ctx.fixpoint_pop.work,
+                $ctx.memo_row
+            ]}
+        />
+
+        <Return value={$ctx.fixpoint_apply} />
+    </If>
+
+    <Return value={$ctx.fixpoint_pop.work} />
+</Module>

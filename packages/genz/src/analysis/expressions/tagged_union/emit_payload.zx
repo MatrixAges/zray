@@ -1,0 +1,80 @@
+import { AstPayloadOwnership, convertStateValue, StateValueMode } from "ast_rows"
+
+import emptyExpressions from "../../../ast/expressions/empty"
+import collectAstSpans from "../../../ast/rows/collect_spans"
+import { astExpressionCount } from "../../../ast/rows/counts"
+import publishAstRows from "../../../ast/rows/publish"
+import { ExpressionsKind } from "../../../printer/model/expressions"
+import finishStored from "../../aggregate/execute/finish_stored"
+
+import type { AstWriter } from "ast_rows"
+import type { Lowering } from "lowering_host"
+
+export type Input = {
+    frame: Lowering,
+    writer: AstWriter,
+    state_active: bool,
+    payload_type?: u32,
+    payload?: u32
+}
+
+export type Output = u32
+
+export default function (in: Input): Output {
+    const { frame, writer } = in
+
+    if (in.payload == null) {
+        const unit_base = astExpressionCount(writer)
+
+        const emitted_unit = publishAstRows([
+            writer,
+            {
+                expression: {
+                    source: {
+                        ...emptyExpressions({}),
+                        tags: [ExpressionsKind.Unit],
+                        offsets: [0]
+                    },
+                    ownership: AstPayloadOwnership.Borrowed
+                }
+            }
+        ])
+
+        return unit_base
+    }
+
+    if (!in.state_active || in.payload_type == null) {
+        return in.payload
+    }
+
+    const converted = convertStateValue(
+        writer,
+        in.payload_type,
+        in.payload,
+        StateValueMode.Pointer,
+        true,
+        null
+    )
+
+    if (converted.parts.length == 0 && converted.last == 0) {
+        return converted.root
+    }
+
+    const span = collectAstSpans([
+        writer,
+        [],
+        [],
+        converted.parts,
+        converted.last,
+        true,
+        false
+    ])
+
+    return finishStored([
+        frame,
+        writer,
+        span,
+        converted.root,
+        null
+    ])
+}

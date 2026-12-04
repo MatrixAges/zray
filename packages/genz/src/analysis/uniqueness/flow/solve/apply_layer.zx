@@ -1,0 +1,59 @@
+import integers from "std:integer"
+
+import batchPublish from "./batch_publish"
+
+import type { LayeredWork as Output, Visit } from "./model"
+
+export type Input = [Output, Visit[]]
+
+export default function (in: Input): Output {
+    const [work, visits] = in
+
+    const rows = loop({
+        held: work.rows.held,
+        text_held: work.rows.text_held,
+        written: work.rows.written,
+        position: 0
+    }, {
+        while: state => state.position < visits.length,
+        next: state => {
+            const visit = visits[state.position]
+
+            if (visit.rows.changed || visit.rows.hit) {
+                const index = integers.widen(visit.index)
+
+                state.held = state.held.with(index, visit.rows.held)
+                state.text_held = state.text_held.with(index, visit.rows.text_held)
+                state.written = state.written.with(index, visit.rows.written)
+            }
+
+            state.position += 1
+        },
+        return: state => state.omit(["position"])
+    })
+
+    const next_layer = work.layer + 1
+    const next_start = work.plan.ends[work.layer]
+
+    if (work.input.memo != null) {
+        const delta = batchPublish(visits)
+
+        return {
+            ...work,
+            rows,
+            layer: next_layer,
+            start: next_start,
+            running: next_layer < work.plan.ends.length,
+            keep: work.keep.concat(delta.keep)[0],
+            publish: work.publish.concat(delta.publish)[0]
+        }
+    }
+
+    return {
+        ...work,
+        rows,
+        layer: next_layer,
+        start: next_start,
+        running: next_layer < work.plan.ends.length
+    }
+}

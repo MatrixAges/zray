@@ -15,11 +15,38 @@
     />
 
     <Call
+        module="../initializer/fields/plan"
+        in={{
+            layout: {
+                offsets: $in.table.offsets,
+                next: $in.table.next
+            },
+            first: $in.table.starts[$in.row]
+        }}
+    />
+
+    <Call
+        fn="../initializer/fields/collect"
+        in={[
+            {
+                offsets: $in.table.offsets,
+                next: $in.table.next
+            },
+            {
+                nodes: $in.fields,
+                layout: $in.table.layout
+            },
+            $ctx.plan
+        ]}
+    />
+
+    <Call
         fn="compile_object"
         in={[
             $in,
             $ctx.object_name,
-            $ctx.slot_name
+            $ctx.slot_name,
+            $ctx.collect
         ]}
     />
 

@@ -3,78 +3,6 @@
 
     <Args in={Flow.Input} out={Flow.Output} />
 
-    <If on={$in.batch != null}>
-        <Call
-            fn="open_batch"
-            in={{
-                input: $in,
-                batch: $in.batch
-            }}
-        />
-
-        <Call module="spread" />
-
-        <If on={$in.memo != null}>
-            <Call fn="batch_publish" in={$ctx.spread.visits} />
-
-            <If on={$ctx.batch_publish.publish.length != 0}>
-                <Call fn="memo_digests" in={$ctx.batch_publish.publish} />
-
-                <Call
-                    fn="memo_batch"
-                    in={[
-                        $in.memo,
-                        $ctx.memo_digests
-                    ]}
-                />
-
-                <Call module="../../memo/table/batch/prepare" />
-
-                <Return
-                    value={{
-                        held: [],
-                        text_held: [],
-                        written: [],
-                        plan: null,
-                        queue: null,
-                        visits: $ctx.spread.visits,
-                        keep: $ctx.batch_publish.keep,
-                        publish: $ctx.batch_publish.publish,
-                        publication: $ctx.prepare
-                    }}
-                />
-            </If>
-
-            <Return
-                value={{
-                    held: [],
-                    text_held: [],
-                    written: [],
-                    plan: null,
-                    queue: null,
-                    visits: $ctx.spread.visits,
-                    keep: $ctx.batch_publish.keep,
-                    publish: [],
-                    publication: null
-                }}
-            />
-        </If>
-
-        <Return
-            value={{
-                held: [],
-                text_held: [],
-                written: [],
-                plan: null,
-                queue: null,
-                visits: $ctx.spread.visits,
-                keep: [],
-                publish: [],
-                publication: null
-            }}
-        />
-    </If>
-
     <Call
         module="../initial/build"
         in={{
@@ -99,13 +27,44 @@
     />
 
     <If on={$ctx.plan != null}>
+        <Call
+            fn="open_layers"
+            in={{
+                input: $in,
+                rows: $ctx.build,
+                plan: $ctx.plan
+            }}
+        />
+
+        <Call module="solve_layers" />
+
+        <If on={$in.memo != null && $ctx.solve_layers.publish.length != 0}>
+            <Call fn="memo_digests" in={$ctx.solve_layers.publish} />
+
+            <Call
+                fn="memo_batch"
+                in={[
+                    $in.memo,
+                    $ctx.memo_digests
+                ]}
+            />
+
+            <Call module="../../memo/table/batch/prepare" />
+
+            <Return
+                value={{
+                    ...$ctx.solve_layers.rows,
+                    keep: $ctx.solve_layers.keep,
+                    publish: $ctx.solve_layers.publish,
+                    publication: $ctx.prepare
+                }}
+            />
+        </If>
+
         <Return
             value={{
-                ...$ctx.build,
-                plan: $ctx.plan,
-                queue: null,
-                visits: [],
-                keep: [],
+                ...$ctx.solve_layers.rows,
+                keep: $ctx.solve_layers.keep,
                 publish: [],
                 publication: null
             }}
@@ -123,12 +82,20 @@
         }}
     />
 
+    <Call
+        fn="open_fixpoint"
+        in={{
+            input: $in,
+            rows: $ctx.build,
+            queue: $ctx.create
+        }}
+    />
+
+    <Call module="solve_fixpoint" />
+
     <Return
         value={{
-            ...$ctx.build,
-            plan: null,
-            queue: $ctx.create,
-            visits: [],
+            ...$ctx.solve_fixpoint.rows,
             keep: [],
             publish: [],
             publication: null

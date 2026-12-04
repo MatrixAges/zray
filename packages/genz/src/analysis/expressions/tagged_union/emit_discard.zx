@@ -1,0 +1,64 @@
+import integers from "std:integer"
+import { AstPayloadOwnership } from "ast_rows"
+
+import emptyExpressions from "../../../ast/expressions/empty"
+import { astExpressionCount, astStatementCount } from "../../../ast/rows/counts"
+import publishAstRows from "../../../ast/rows/publish"
+import emptyStatements from "../../../ast/statements/empty"
+import { ExpressionsKind } from "../../../printer/model/expressions"
+import { StatementsKind } from "../../../printer/model/statements"
+import finishStored from "../../aggregate/execute/finish_stored"
+import { word_radix } from "../../node_headers/block/const"
+
+import type { AstWriter } from "ast_rows"
+import type { Lowering } from "lowering_host"
+
+export type Input = {
+    frame: Lowering,
+    writer: AstWriter,
+    name: u8[],
+    result: u32
+}
+
+export type Output = u32
+
+export default function (in: Input): Output {
+    const { frame, writer, name, result } = in
+
+    const expr_base = astExpressionCount(writer)
+    const stmt_base = astStatementCount(writer)
+
+    const published = publishAstRows([
+        writer,
+        {
+            expression: {
+                source: {
+                    ...emptyExpressions({}),
+                    tags: [ExpressionsKind.Identifier],
+                    offsets: [0],
+                    identifier: [name]
+                },
+                ownership: AstPayloadOwnership.BorrowingText
+            },
+            statement: {
+                source: {
+                    ...emptyStatements({}),
+                    tags: [StatementsKind.Discard],
+                    offsets: [0],
+                    discard: [expr_base]
+                },
+                ownership: AstPayloadOwnership.Borrowed
+            }
+        }
+    ])
+
+    const span = integers.widen(stmt_base) * word_radix + 1
+
+    return finishStored([
+        frame,
+        writer,
+        span,
+        result,
+        null
+    ])
+}

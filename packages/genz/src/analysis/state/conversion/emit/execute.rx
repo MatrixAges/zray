@@ -3,10 +3,100 @@
 
     <Args in={Conversion.Execute} out={Conversion.Emitted} />
 
+    <If on={$in.projection != null}>
+        <Call
+            module="../../ownership/projection/execute"
+            in={{
+                frame: $in.source.frame,
+                writer: $in.source.writer,
+                ownership: $in.projection.ownership,
+                type_id: $in.type_id,
+                facts: {
+                    types: $in.source.types,
+                    selected: $in.source.selected,
+                    counts: $in.projection.counts,
+                    first: $in.projection.first,
+                    transfers: $in.projection.transfers
+                },
+                referenced: $in.source.referenced,
+                names: $in.projection.names,
+                existing_names: $in.projection.existing_names,
+                key: $in.projection.key,
+                layouts: $in.source.tables.state_layouts,
+                value: $in.value,
+                declaration_base: $in.projection.declaration_base
+            }}
+        />
+
+        <Return
+            value={{
+                root: $ctx.execute.root,
+                parts: [$ctx.execute.binding],
+                last: $ctx.execute.body
+            }}
+        />
+    </If>
+
+    <If on={$in.list_ast != null}>
+        <Call
+            module="../../list/execute"
+            in={{
+                lower: $in.source.frame,
+                writer: $in.source.writer,
+                type_id: $in.type_id,
+                request: {
+                    operation: Conversion.ListOperation.Items,
+                    value: $in.value,
+                    ast: $in.list_ast
+                },
+                state_active: $in.state_active ?? false,
+                represented: $in.source.selected,
+                type_kinds: $in.source.types.kinds,
+                flag: false
+            }}
+        />
+
+        <Return
+            value={{
+                root: $ctx.execute,
+                parts: [],
+                last: 0
+            }}
+        />
+    </If>
+
+    <If on={$in.origin_table != null}>
+        <Call
+            fn="../../../construction/origin/execute"
+            in={{
+                writer: $in.source.writer,
+                table: $in.origin_table,
+                types: $in.source.types,
+                value: $in.value,
+                type_id: $in.type_id,
+                active: $in.state_active ?? false,
+                selected: $in.source.selected
+            }}
+        />
+
+        <Return
+            value={{
+                root: $ctx.execute,
+                parts: [],
+                last: 0
+            }}
+        />
+    </If>
+
     <Call
         module="../prepare/run"
         in={{
-            ...$in.omit(["bind"]),
+            ...$in.pick([
+                "source",
+                "type_id",
+                "mode",
+                "value"
+            ]),
             check_view: true
         }}
     />

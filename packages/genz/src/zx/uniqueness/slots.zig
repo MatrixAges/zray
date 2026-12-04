@@ -1,5 +1,4 @@
 const std = @import("std");
-const zx = @import("zx");
 const ir = @import("zx").ir;
 const Self = @This();
 /// Numbers the list positions of every type depth first, so a sub-value at a path covers a contiguous slot range.
@@ -14,54 +13,22 @@ pub fn count(self: *const Self, type_id: ir.TypeId) u32 {
     return self.counts[@backingInt(type_id)];
 }
 
-/// Slot range and type of the member `step` of a value; optionals are transparent.
-pub fn member(self: *const Self, type_id: ir.TypeId, step: u32) struct { offset: u32, type_id: ir.TypeId } {
-    const owner = self.unwrap(type_id);
-
-    return .{ .offset = self.offsets[@backingInt(owner)][step], .type_id = self.members[@backingInt(owner)][step] };
-}
-
-/// The member of an object or tuple whose slot range holds `slot`: the last one starting at or before it.
-fn locate(self: *const Self, owner: ir.TypeId, slot: u32) u32 {
-    const starts = self.offsets[@backingInt(owner)];
-    var low: usize = 0;
-    var high: usize = starts.len;
-
-    while (high - low > 1) {
-        const middle = low + (high - low) / 2;
-
-        if (starts[middle] <= slot) low = middle else high = middle;
-    }
-
-    return @intCast(low);
-}
-
-pub fn unwrap(self: *const Self, type_id: ir.TypeId) ir.TypeId {
-    return self.unwrapped[@backingInt(type_id)];
-}
-
-/// The list type stored at slot `slot` of a value of `type_id`.
 pub fn listType(self: *const Self, type_id: ir.TypeId, slot: u32) ir.TypeId {
-    return generatedListType(self, type_id, slot);
+    var storage: [1024]u8 = undefined;
+    var memory = std.heap.FixedBufferAllocator.init(&storage);
+    const list_type = @import("generated_genz_exports").uniqueness_list_type;
+    const value = query(list_type, memory.allocator(), self, type_id, slot) catch |err| std.debug.panic("allocation-free slot query failed: {s}", .{@errorName(err)});
+
+    return @fromBackingInt(value);
 }
 
-/// Member indices leading from a value of `type_id` to slot `slot`.
 pub fn path(self: *const Self, allocator: std.mem.Allocator, type_id: ir.TypeId, slot: u32) std.mem.Allocator.Error![]const u32 {
-    var steps: std.ArrayList(u32) = .empty;
-    var current = self.unwrap(type_id);
-    var remaining = slot;
+    const slot_path = @import("generated_genz_exports").uniqueness_slot_path;
 
-    while (self.types.get(current) != .list) {
-        const step = self.locate(current, remaining);
-        const selected = self.member(current, step);
-
-        try steps.append(allocator, step);
-
-        remaining -= selected.offset;
-        current = self.unwrap(selected.type_id);
-    }
-
-    return steps.toOwnedSlice(allocator);
+    return query(slot_path, allocator, self, type_id, slot) catch |err| switch (@as(anyerror, err)) {
+        error.OutOfMemory, error.Overflow, error.IntegerOverflow => error.OutOfMemory,
+        else => unreachable,
+    };
 }
 
 pub fn bindGenerated(types: ir.TypeTable, output: anytype) Self {
@@ -76,14 +43,10 @@ pub fn bindGenerated(types: ir.TypeTable, output: anytype) Self {
     };
 }
 
-fn generatedListType(slots: *const Self, type_id: ir.TypeId, slot: u32) ir.TypeId {
-    const list_type = @import("generated_genz_exports").uniqueness_list_type;
-    const Input = std.meta.Child(@typeInfo(@TypeOf(list_type)).@"fn".param_types[1].?);
+fn query(comptime function: anytype, allocator: std.mem.Allocator, slots: *const Self, type_id: ir.TypeId, slot: u32) @typeInfo(@TypeOf(function)).@"fn".return_type.? {
+    const Input = std.meta.Child(@typeInfo(@TypeOf(function)).@"fn".param_types[1].?);
     const Layout = std.meta.Child(@FieldType(Input, "layout"));
     const layout = Layout{ .offsets = slots.offsets, .members = @ptrCast(slots.members), .unwrapped = @ptrCast(slots.unwrapped) };
-    var storage: [1024]u8 = undefined;
-    var memory = std.heap.FixedBufferAllocator.init(&storage);
-    const value = list_type(memory.allocator(), &.{ .layout = &layout, .kinds = slots.types.kinds, .type_id = @backingInt(type_id), .slot = slot }) catch |err| std.debug.panic("allocation-free slot query failed: {s}", .{@errorName(err)});
 
-    return @fromBackingInt(value);
+    return function(allocator, &.{ .layout = &layout, .kinds = slots.types.kinds, .type_id = @backingInt(type_id), .slot = slot });
 }

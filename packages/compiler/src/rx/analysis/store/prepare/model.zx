@@ -1,5 +1,6 @@
 import type { Shared } from "../../../../zx/modules/project/state/model"
 import type { Layout } from "../../../syntax/tree/layout"
+import type { Item as FieldItem } from "../initializer/fields/collect"
 import type { Output as Fields } from "../layout/model"
 import type { Input as AliasCheck } from "../type/aliases"
 
@@ -12,6 +13,7 @@ export type Table = {
     fragments: u8[],
     starts: u32[],
     offsets: u64[],
+    next: u32?[],
     layout: Layout
 }
 
@@ -24,7 +26,8 @@ export type ObjectPlan = {
     row: u64,
     first: u32,
     name: string,
-    identity: string
+    identity: string,
+    fields: FieldItem[]
 }
 
 export type Plan = {
@@ -36,6 +39,7 @@ export type Plan = {
 export type Objects = {
     table: Table,
     owner: string,
+    fields: u8[][],
     count: u64,
     row: u64,
     objects: ObjectPlan[]

@@ -1,0 +1,17 @@
+import type { Advance } from "../fixpoint/model"
+import type { FixpointWork as Output, Input as Source, Rows } from "./model"
+
+export type Input = {
+    input: Source,
+    rows: Rows,
+    queue: Advance
+}
+
+export default function (in: Input): Output {
+    return {
+        input: in.input,
+        rows: in.rows,
+        queue: in.queue,
+        running: in.queue.count > 0
+    }
+}

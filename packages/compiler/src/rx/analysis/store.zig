@@ -203,8 +203,10 @@ const Preparation = struct {
                 .fragments = std.mem.sliceAsBytes(grouped.fragments),
                 .starts = grouped.starts,
                 .offsets = grouped.offsets,
+                .next = grouped.next,
                 .layout = &comptime rx.astLayout(NodeLayout),
             };
+
             const plan = definition_rule.executeIn(arena.allocator(), &.{
                 .shared = &.{
                     .table = &table,
@@ -238,7 +240,7 @@ const Preparation = struct {
         try reserveObjects(frame, plan.objects.len);
 
         for (plan.objects) |object| {
-            try compileObject(frame, layout, object.row, object.first, object.name, object.identity);
+            try compileObject(frame, layout, object);
         }
 
         frame.complete = frame.types.view();
@@ -262,22 +264,22 @@ const Preparation = struct {
         frame.natives = try frontend.native_context.copy(frame.allocator, frame.options.native_modules);
         frame.objects = try frame.allocator.alloc(Object, count);
     }
-    fn compileObject(frame: *Preparation, layout: Layout, row: u64, first: u32, name: []const u8, identity: []const u8) Error!void {
+    fn compileObject(frame: *Preparation, layout: Layout, object: anytype) Error!void {
         const initialized = try InitializerModule.compile(frame.allocator, frame.backing, .{
             .owner = frame.path,
             .layout = layout,
-            .first = first,
+            .first = object.first,
             .field_types = frame.field_types,
             .types = &frame.types,
             .native_modules = frame.natives,
             .aliases = frame.values,
-        });
+        }, object.fields);
 
         if (initialized == .diagnostic) return frame.diagnostic(initialized.diagnostic);
 
-        frame.objects[@intCast(row)] = .{
-            .name = try frame.allocator.dupe(u8, name),
-            .identity = try frame.allocator.dupe(u8, identity),
+        frame.objects[@intCast(object.row)] = .{
+            .name = try frame.allocator.dupe(u8, object.name),
+            .identity = try frame.allocator.dupe(u8, object.identity),
             .initial = initialized.program,
         };
     }

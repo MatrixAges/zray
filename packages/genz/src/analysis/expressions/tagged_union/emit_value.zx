@@ -1,0 +1,82 @@
+import { AstPayloadOwnership, convertStateValue, StateValueMode } from "ast_rows"
+
+import emptyExpressions from "../../../ast/expressions/empty"
+import emptyForms from "../../../ast/expressions/forms/empty"
+import { astExpressionCount, astFieldCount } from "../../../ast/rows/counts"
+import publishAstRows from "../../../ast/rows/publish"
+import { ExpressionsKind } from "../../../printer/model/expressions"
+import typeExpression from "../../types/type_expression"
+import emitPayload from "./emit_payload"
+
+import type { ValueCursor } from "./model"
+
+export type Input = {
+    cursor: ValueCursor,
+    payload?: u32
+}
+
+export type Output = u32
+
+export default function (in: Input): Output {
+    const { cursor } = in
+    const { frame, writer } = cursor
+
+    const payload_id = emitPayload({
+        frame,
+        writer,
+        state_active: cursor.state_active,
+        payload_type: cursor.payload_type,
+        payload: in.payload
+    })
+
+    const type_expr = typeExpression([
+        frame,
+        cursor.type_id,
+        true
+    ])
+
+    const field_base = astFieldCount(writer)
+    const obj_base = astExpressionCount(writer)
+
+    const published = publishAstRows([
+        writer,
+        {
+            field: {
+                source: {
+                    name: [cursor.variant_name],
+                    value: [payload_id],
+                    default_value: [null],
+                    comptime_parameter: [false]
+                },
+                borrow_text: true
+            },
+            expression: {
+                source: {
+                    ...emptyExpressions({}),
+                    tags: [ExpressionsKind.Object],
+                    offsets: [0]
+                },
+                forms: {
+                    ...emptyForms({}),
+                    object_type_expr: [type_expr],
+                    object_fields_start: [field_base],
+                    object_fields_len: [1]
+                },
+                ownership: AstPayloadOwnership.Borrowed
+            }
+        }
+    ])
+
+    if (cursor.layout) {
+        return obj_base
+    }
+
+    return convertStateValue(
+        writer,
+        cursor.type_id,
+        obj_base,
+        StateValueMode.Construct,
+        false,
+        null
+    ).root
+}

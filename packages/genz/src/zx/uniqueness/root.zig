@@ -41,10 +41,16 @@ pub const Context = struct {
     round_memory: ?std.heap.ArenaAllocator = null,
     pool: ?Pool = null,
     rounds: ?Rounds = null,
+    pub const Cold = struct {
+        memo: Memo,
+        settled: *Work.Round.Revisions,
+        demanded: *Work.Round.Revisions,
+        demand_guarantees: []u8,
+    };
     const Rounds = struct {
         ahead: Ahead,
         queue: Work.Buffers,
-        cold: ?@import("program/cold.zig"),
+        cold: ?Cold,
     };
     pub fn roundMemory(self: *Context) std.mem.Allocator {
         if (self.round_memory == null) self.round_memory = .init(self.workspace);

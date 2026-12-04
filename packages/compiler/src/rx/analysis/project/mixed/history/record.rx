@@ -4,6 +4,7 @@
     <Args in={History.Record} out={History.RecordResult} />
 
     <Call fn="snapshot" in={$in.capture} />
+    <Call fn="../cutoff/analyze" in={$in.cutoff} />
 
     <If on={$in.analysis != null}>
         <Call
@@ -22,7 +23,8 @@
             in={[
                 $in.target,
                 $ctx.snapshot,
-                $ctx.assess
+                $ctx.assess,
+                $ctx.analyze
             ]}
         />
 
@@ -34,7 +36,8 @@
         in={[
             $in.target,
             $ctx.snapshot,
-            null
+            null,
+            $ctx.analyze
         ]}
     />
 

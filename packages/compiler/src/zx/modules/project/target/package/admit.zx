@@ -31,6 +31,13 @@ export default function (in: Input): Output {
         }
     }
 
+    if (in.duplicate) {
+        return {
+            issue: duplicate_package,
+            path: ""
+        }
+    }
+
     const { entry, members } = in
 
     if (members == null) {
@@ -65,13 +72,6 @@ export default function (in: Input): Output {
     if (kind == PackageShape.InvalidCompiled) {
         return {
             issue: invalid_package_library,
-            path: ""
-        }
-    }
-
-    if (in.duplicate) {
-        return {
-            issue: duplicate_package,
             path: ""
         }
     }

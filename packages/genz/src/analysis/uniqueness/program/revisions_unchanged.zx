@@ -1,0 +1,49 @@
+import integers from "std:integer"
+
+export type Input = {
+    demanded: bool,
+    inputs: u64[],
+    outputs: u64[],
+    visited: u64[],
+    epoch: u64,
+    callees: u32[],
+    body: u64
+}
+
+export type Output = bool
+
+export default function (in: Input): Output {
+    const previous = in.visited[in.body]
+
+    if (previous == 0) {
+        return false
+    }
+
+    if (previous == in.epoch) {
+        return true
+    }
+
+    const own = in.demanded ? in.outputs : in.inputs
+    const called = in.demanded ? in.inputs : in.outputs
+
+    if (own[in.body] > previous) {
+        return false
+    }
+
+    return loop({
+        position: 0,
+        ok: true
+    }, {
+        while: state => state.ok && state.position < in.callees.length,
+        next: state => {
+            const callee = integers.widen(in.callees[state.position])
+
+            if (called[callee] > previous) {
+                state.ok = false
+            }
+
+            state.position += 1
+        },
+        return: state => state.ok
+    })
+}

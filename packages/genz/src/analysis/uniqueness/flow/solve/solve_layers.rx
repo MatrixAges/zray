@@ -1,0 +1,11 @@
+<Module>
+    <Type from="model" as="Flow" />
+
+    <Args in={Flow.LayeredWork} out={Flow.LayeredWork} />
+
+    <Loop on={$in.running}>
+        <Call module="layer_step" in={$in} />
+    </Loop>
+
+    <Return value={$ctx.layer_step} />
+</Module>

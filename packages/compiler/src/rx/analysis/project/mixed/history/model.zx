@@ -1,5 +1,9 @@
 import type { Range as ComparedRange } from "../../../../../zx/ir/compare/range"
 import type { Inputs as SourceInputs } from "../../history/model"
+import type {
+    Input as CutoffInput,
+    Output as CutoffOutput
+} from "../cutoff/model"
 import type { Input as Dependencies } from "./changed"
 import type { Surfaces } from "./link_model"
 import type { Input as Capture } from "./snapshot"
@@ -26,7 +30,8 @@ export type RecordTarget = {
 
 export type RecordResult = {
     checkpoint: u64[],
-    recorded: Recorded
+    recorded: Recorded,
+    cutoff: CutoffOutput
 }
 
 export type Recorded = {
@@ -40,7 +45,8 @@ export type Record = {
     position: u64,
     first: u64,
     target: RecordTarget,
-    analysis?: Reanalysis
+    analysis?: Reanalysis,
+    cutoff: CutoffInput
 }
 
 export type AssessmentInput = [Capture, Reanalysis, u64[], u64, u64]

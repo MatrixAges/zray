@@ -1,0 +1,30 @@
+<Module>
+    <Type from="model" as="Imports" />
+
+    <Args in={Imports.BatchInput} out={Imports.BatchOutcome} />
+
+    <If on={$in.edge_count != $in.import_count}>
+        <Return
+            value={{
+                functions: [],
+                published: [],
+                message: "source import declarations do not match the dependency graph"
+            }}
+        />
+    </If>
+
+    <Call fn="open_batch" in={$in} />
+
+    <Loop on={$in.position < $in.entries.length && $in.message == null}>
+        <Call module="step" />
+    </Loop>
+
+    <Return
+        value={{
+            functions: $ctx.step.functions,
+            published: $ctx.step.published,
+            failed_row: $ctx.step.failed_row,
+            message: $ctx.step.message
+        }}
+    />
+</Module>

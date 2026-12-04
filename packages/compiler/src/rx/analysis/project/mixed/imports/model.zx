@@ -24,3 +24,27 @@ export type Input = Result & {
 export type Outcome = Result & {
     message?: string
 }
+
+export type Entry = {
+    row: u64,
+    rows: Rows,
+    symbols: Symbols
+}
+
+export type BatchInput = {
+    edge_count: u64,
+    import_count: u64,
+    entries: Entry[]
+}
+
+export type BatchState = Result & {
+    entries: Entry[],
+    position: u64,
+    failed_row?: u64,
+    message?: string
+}
+
+export type BatchOutcome = Result & {
+    failed_row?: u64,
+    message?: string
+}

@@ -1,0 +1,11 @@
+<Module>
+    <Type from="model" as="Flow" />
+
+    <Args in={Flow.FixpointWork} out={Flow.FixpointWork} />
+
+    <Loop on={$in.running}>
+        <Call module="fixpoint_step" in={$in} />
+    </Loop>
+
+    <Return value={$ctx.fixpoint_step} />
+</Module>

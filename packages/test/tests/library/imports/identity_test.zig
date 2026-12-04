@@ -29,7 +29,8 @@ test "compiled analysis owns library data after decoded input release" {
 
     defer bundle.deinit();
 
-    try std.testing.expect(bundle.modules.len > 0);
+    try std.testing.expect(bundle.entry.source.len > 0);
+    try std.testing.expect(std.mem.indexOf(u8, bundle.entry.source, "pub fn") != null);
     try std.testing.expect(bundle.types.len > 0);
 }
 

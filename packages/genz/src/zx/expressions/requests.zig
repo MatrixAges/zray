@@ -19,7 +19,18 @@ pub fn resolve(self: *Lower, allocator: std.mem.Allocator, request: anytype, com
     } else if (request.consumer) |pending| {
         receipt.consumer = try consumer.consume(self, allocator, zx.columns.pointer(consumer.Source, pending));
     } else {
-        receipt.expression = @backingInt(try @import("operand.zig").lower(self, request.expression.?));
+        const expr = request.expression.?;
+
+        if (@hasField(@TypeOf(expr.*), "capture_symbol") and expr.capture_symbol != null) {
+            const sym = expr.capture_symbol.?;
+            const prev_used = self.used[sym];
+            self.used[sym] = false;
+            receipt.expression = @backingInt(try @import("operand.zig").lower(self, expr));
+            receipt.capture_unused = !self.used[sym];
+            self.used[sym] = prev_used or self.used[sym];
+        } else {
+            receipt.expression = @backingInt(try @import("operand.zig").lower(self, expr));
+        }
     }
 
     return receipt;

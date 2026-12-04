@@ -3,55 +3,22 @@
 
     <Args in={Initializer.Request} out={Initializer.Outcome} />
 
-    <If on={$in.collect != null}>
-        <Call
-            module="fields/plan"
-            in={{
-                layout: $in.collect.layout,
-                first: $in.collect.first
-            }}
-        />
+    <Call
+        fn="../layout/field_positions"
+        in={$in.pick([
+            "source",
+            "canonical"
+        ])}
+    />
 
-        <Call
-            fn="fields/collect"
-            in={[
-                $in.collect.layout,
-                $in.collect.fields,
-                $ctx.plan
-            ]}
-        />
+    <Call
+        fn="object_rows"
+        in={[
+            $in.target,
+            $ctx.field_positions,
+            $in.evaluation
+        ]}
+    />
 
-        <Return
-            value={{
-                fields: $ctx.collect
-            }}
-        />
-    </If>
-
-    <If on={$in.resolve != null}>
-        <Call
-            fn="../layout/field_positions"
-            in={$in.resolve.pick([
-                "source",
-                "canonical"
-            ])}
-        />
-
-        <Call
-            fn="object_rows"
-            in={[
-                $in.resolve.target,
-                $ctx.field_positions,
-                $in.resolve.evaluation
-            ]}
-        />
-
-        <Return
-            value={{
-                rows: $ctx.object_rows
-            }}
-        />
-    </If>
-
-    <Return value={{}} />
+    <Return value={$ctx.object_rows} />
 </Module>

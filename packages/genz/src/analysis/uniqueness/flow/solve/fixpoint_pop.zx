@@ -1,0 +1,98 @@
+import integers from "std:integer"
+
+import bodySource from "./body_source"
+
+import type { Body, FixpointWork } from "./model"
+
+export type Input = FixpointWork
+
+export type Output = {
+    work: FixpointWork,
+    body?: Body
+}
+
+export default function (in: Input): Output {
+    const next_count = in.queue.count - 1
+    const index = in.queue.indices[next_count]
+    const slot = integers.widen(index)
+
+    const queued = in.queue.queued.with(slot, 0)
+
+    const queue = {
+        ...in.queue,
+        queued,
+        count: next_count
+    }
+
+    const work = {
+        ...in,
+        queue,
+        running: next_count > 0
+    }
+
+    const held = in.rows.held[slot]
+    const text_held = in.rows.text_held[slot]
+    const written = in.rows.written[slot]
+
+    const saturated = loop({
+        position: 0,
+        ok: true
+    }, {
+        while: state => state.ok && state.position < held.length,
+        next: state => {
+            if (!held[state.position]) {
+                state.ok = false
+            }
+
+            state.position += 1
+        },
+        return: state => state.ok
+    }) &&
+        loop({
+            position: 0,
+            ok: true
+        }, {
+            while: state => state.ok && state.position < text_held.length,
+            next: state => {
+                if (!text_held[state.position]) {
+                    state.ok = false
+                }
+
+                state.position += 1
+            },
+            return: state => state.ok
+        }) &&
+        loop({
+            position: 0,
+            ok: true
+        }, {
+            while: state => state.ok && state.position < written.length,
+            next: state => {
+                if (!written[state.position]) {
+                    state.ok = false
+                }
+
+                state.position += 1
+            },
+            return: state => state.ok
+        })
+
+    if (saturated) {
+        return {
+            work
+        }
+    }
+
+    return {
+        work,
+        body: {
+            index,
+            source: bodySource({
+                functions: in.input.functions,
+                index
+            }),
+            environment: in.input.environment,
+            rows: in.rows
+        }
+    }
+}

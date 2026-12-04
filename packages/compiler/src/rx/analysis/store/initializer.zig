@@ -3,7 +3,8 @@ const frontend = @import("frontend");
 const rx = @import("rx");
 const zx = @import("zx");
 const expression = @import("../expression.zig");
-
+const Declarations = @import("../project/prepare.zig").Declarations;
+const Builder = @import("../program.zig").Builder;
 pub const Value = union(enum) { program: zx.ir.Program, diagnostic: expression.Diagnostic };
 
 pub const Options = struct {
@@ -16,127 +17,125 @@ pub const Options = struct {
     aliases: frontend.expressions.BindingColumns,
 };
 
-pub fn compile(allocator: std.mem.Allocator, backing: std.mem.Allocator, options: Options) std.mem.Allocator.Error!Value {
+const entry = zx.facade.Operation(@import("generated_execution_rx_facade"), "RxCompileStoreInitializer", "rx_compile_store_initializer");
+const span: zx.Span = .{ .start = 0, .end = 0 };
+const input_type = frontend.types.scalarId(.void);
+
+pub fn compile(allocator: std.mem.Allocator, backing: std.mem.Allocator, options: Options, items: anytype) std.mem.Allocator.Error!Value {
     var scratch = std.heap.ArenaAllocator.init(backing);
 
     defer scratch.deinit();
 
-    var state = State.init(allocator, backing, scratch.allocator(), &options);
-
-    defer state.deinit();
-
-    return run(&state);
-}
-
-const Declarations = @import("../project/prepare.zig").Declarations;
-const entry = zx.facade.Operation(@import("generated_execution_rx_facade"), "RxCompileStoreInitializer", "rx_compile_store_initializer");
-const Request = std.meta.Child(entry.Input);
-const Collect = std.meta.Child(@typeInfo(@FieldType(Request, "collect")).optional.child);
-const Fields = std.meta.Child(@FieldType(Collect, "fields"));
-const FieldLayout = std.meta.Child(@FieldType(Fields, "layout"));
-const Resolve = std.meta.Child(@typeInfo(@FieldType(Request, "resolve")).optional.child);
-const ObjectTarget = std.meta.Child(@FieldType(Resolve, "target"));
-const Error = std.mem.Allocator.Error;
-
-fn run(state: *State) Error!Value {
-    const options = state.options;
     var buffer: [4096]u8 = undefined;
-    var scratch = std.heap.BufferFirstAllocator.init(&buffer, state.temporary);
-    const allocator = scratch.allocator();
+    var local = std.heap.BufferFirstAllocator.init(&buffer, scratch.allocator());
+    const temp = local.allocator();
+    var builder: Builder = .{ .allocator = allocator, .types = options.types.view(), .native_modules = options.native_modules };
 
-    const collected = entry.executeIn(allocator, &.{
-        .collect = &.{
-            .layout = &.{ .offsets = options.layout.offsets, .next = options.layout.next },
-            .fields = &.{
-                .nodes = options.layout.fields,
-                .layout = &comptime rx.astLayout(FieldLayout),
-            },
-            .first = options.first,
-        },
-        .resolve = null,
-    }) catch |err| switch (@as(anyerror, err)) {
-        error.OutOfMemory, error.IntegerOverflow, error.Overflow => return error.OutOfMemory,
-        else => unreachable,
-    };
+    defer builder.linking_scratch.deinit();
 
-    const items = collected.fields.?;
+    var fields = try frontend.types.Fields.init(allocator, items.len);
 
-    try state.prepare(items.len);
-
-    const evaluation = try allocator.alloc(u32, items.len);
+    _ = try builder.symbol("in", input_type, span);
+    const evaluation = try temp.alloc(u32, items.len);
     var invalid_link = false;
 
     for (items, 0..) |item, position| {
-        try state.openField(@intCast(item.index), Declarations.attribute(item.name), Declarations.attribute(item.value));
+        const name_attr = Declarations.attribute(item.name);
+        const value_attr = Declarations.attribute(item.value);
+        const type_id = options.field_types[@intCast(item.index)];
+        var parsed = try expression.Attribute.parseBorrowed(backing, value_attr.*, options.owner);
 
-        const valid = try state.compileField();
+        defer parsed.deinit();
 
-        if (!valid) {
-            state.releaseField();
+        var initial = try expression.compileParsed(backing, &parsed, value_attr.*, .{
+            .types = options.types.view(), .borrow_types = true, .type_storage = options.types, .type_allocator = allocator,
+            .native_modules = options.native_modules, .alias_columns = options.aliases, .expected = type_id, .scratch_backing = backing,
+        }, false);
 
-            return .{ .diagnostic = state.diagnostic.? };
+        defer initial.deinit();
+
+        if (initial.value == .diagnostic) {
+            var issue = initial.value.diagnostic;
+            issue.issue = try issue.issue.clone(allocator);
+
+            return .{ .diagnostic = issue };
         }
 
-        defer state.releaseField();
-
-        try state.recordField(position);
+        fields.set(position, try allocator.dupe(u8, name_attr.value), type_id);
 
         if (!invalid_link) {
-            if (try state.linkExpression()) |id| {
-                evaluation[position] = id;
-            } else {
+            const linked = @import("../program.zig").inlineValue(&builder, initial.value.ir, false) catch |err| {
+                if (err == error.OutOfMemory) return error.OutOfMemory;
+
                 invalid_link = true;
-            }
+
+                continue;
+            };
+
+            evaluation[position] = @backingInt(linked);
         }
     }
 
-    finishRun(state, allocator, evaluation, invalid_link) catch |err| switch (err) {
+    var reporter: zx.Reporter = .{};
+    var table: frontend.types = .{ .allocator = allocator, .reporter = &reporter, .declarations = &.{}, .items = options.types.* };
+    defer options.types.* = table.items;
+
+    const program = finish(&builder, &table, &reporter, &options, fields, evaluation, invalid_link, temp) catch |err| switch (err) {
         error.OutOfMemory => return error.OutOfMemory,
-        error.InvalidSource => return .{ .diagnostic = try state.report() },
+        error.InvalidSource => return .{ .diagnostic = .{ .location = options.layout.fragments[options.first].location, .issue = try reporter.diagnostic.?.clone(allocator) } },
     };
 
-    return if (state.diagnostic) |issue| .{ .diagnostic = issue } else .{ .program = state.program };
+    return .{ .program = program };
 }
 
-fn finishRun(state: *State, allocator: std.mem.Allocator, evaluation: []const u32, invalid_link: bool) zx.Error!void {
-    try state.resolveType();
-    if (invalid_link) return state.invalidLink();
+fn finish(builder: *Builder, table: *frontend.types, reporter: *zx.Reporter, options: *const Options, fields: frontend.types.Fields, evaluation: []const u32, invalid_link: bool, temp: std.mem.Allocator) zx.Error!zx.ir.Program {
+    const output = try table.object(fields);
 
-    const storage = &state.builder.expressions;
+    if (invalid_link) return reporter.fail(.contract, span, "Store initializer expression cannot be linked");
 
-    const target: ObjectTarget = .{
-        .expression = storage.count(),
-        .extra = storage.extra.items.len,
-        .type_id = @backingInt(state.output),
-    };
+    const storage = &builder.expressions;
 
-    const resolved = entry.executeIn(allocator, &.{
-        .collect = null,
-        .resolve = &.{
-            .source = state.names,
-            .canonical = state.table.?.get(state.output).object.names,
-            .target = &target,
-            .evaluation = evaluation,
-        },
+    const rows = entry.executeIn(temp, &.{
+        .source = fields.names,
+        .canonical = table.get(output).object.names,
+        .target = &.{ .expression = storage.count(), .extra = storage.extra.items.len, .type_id = @backingInt(output) },
+        .evaluation = evaluation,
     }) catch |err| switch (@as(anyerror, err)) {
         error.OutOfMemory, error.IntegerOverflow, error.Overflow => return error.OutOfMemory,
         else => unreachable,
     };
 
-    try state.finishObject(resolved.rows.?);
-    try state.analyzeOwnership();
-    try state.verifyProgram();
+    try storage.reserveObject(builder.allocator, rows.indices.len, rows.values.len);
+
+    storage.extra.appendAssumeCapacity(rows.evaluation_count);
+    storage.extra.appendSliceAssumeCapacity(rows.indices);
+    storage.extra.appendSliceAssumeCapacity(rows.values);
+    storage.extra.appendSliceAssumeCapacity(rows.values);
+
+    _ = storage.appendHeader(@fromBackingInt(@backingInt(rows.kind)), rows.lhs, rows.rhs, @fromBackingInt(rows.type_id), span);
+
+    var program: zx.ir.Program = .{
+        .file_name = options.owner,
+        .types = table.items.view(),
+        .native_modules = options.native_modules,
+        .symbols = builder.symbols.view(),
+        .expressions = builder.expressions.view(),
+        .input_type = input_type,
+        .output_type = output,
+        .body = try zx.ir.ControlBody.fromValues(builder.allocator, &.{.{ .result = @fromBackingInt(rows.root) }}),
+    };
+
+    program.output_ownership = try frontend.analyzeOwnership(builder.allocator, program, reporter);
+
+    if (try frontend.validateIr(builder.allocator, program)) |issue| return reporter.fail(issue.code, issue.span, issue.message);
+
+    return program;
 }
 
 pub const Layout = struct {
-    const Self = @This();
-    const Field = []const u8;
     fragments: []const rx.ast.Node,
-    offsets: []const u64,
-    fields: []const Field,
+    fields: []const []const u8,
     expressions: []const []const u8,
-    starts: []const u32,
-    next: []const ?u32,
     names: []const []const u8,
     ends: []const u64,
     text: []const u8,
@@ -146,210 +145,30 @@ pub const Layout = struct {
         starts: []const u32,
         next: []const ?u32,
     };
-
-    pub fn group(allocator: std.mem.Allocator, store: rx.ast.Node, grouping: rx.store.Groups) std.mem.Allocator.Error!Grouped {
-        const fragments = store.children[grouping.first..];
-
-        return .{
-            .fragments = fragments,
-            .offsets = grouping.offsets orelse try allocator.dupe(u64, &.{ 0, fragments[0].children.len }),
-            .starts = grouping.starts,
-            .next = grouping.next,
-        };
-    }
-
-    pub fn fromColumns(grouped: Grouped, columns: Columns) Self {
-        return .{
-            .fragments = grouped.fragments,
-            .offsets = grouped.offsets,
-            .fields = columns.fields,
-            .expressions = columns.expressions,
-            .starts = grouped.starts,
-            .next = grouped.next,
-            .names = columns.names,
-            .ends = columns.ends,
-            .text = columns.text,
-        };
-    }
     pub const Columns = struct {
-        fields: []const Field,
+        fields: []const []const u8,
         expressions: []const []const u8,
         names: []const []const u8,
         ends: []const u64,
         text: []const u8,
     };
-    pub fn field(self: Self, index: usize) *const rx.ast.Node {
+    pub fn group(allocator: std.mem.Allocator, store: rx.ast.Node, grouping: rx.store.Groups) std.mem.Allocator.Error!Grouped {
+        const fragments = store.children[grouping.first..];
+
+        return .{ .fragments = fragments, .offsets = grouping.offsets orelse try allocator.dupe(u64, &.{ 0, fragments[0].children.len }), .starts = grouping.starts, .next = grouping.next };
+    }
+
+    pub fn fromColumns(grouped: Grouped, columns: Columns) Layout {
+        return .{ .fragments = grouped.fragments, .fields = columns.fields, .expressions = columns.expressions, .names = columns.names, .ends = columns.ends, .text = columns.text };
+    }
+    pub fn field(self: Layout, index: usize) *const rx.ast.Node {
         return @ptrCast(@alignCast(self.fields[index].ptr));
-    }
-
-    pub fn typeStart(self: Self, index: usize) usize {
-        return @as(usize, @intCast(self.ends[index])) - 1 - self.expressions[index].len;
-    }
-};
-
-pub const State = struct {
-    const Builder = @import("../program.zig").Builder;
-    const Self = @This();
-    pub const span: zx.Span = .{ .start = 0, .end = 0 };
-
-    const input_type = frontend.types.scalarId(.void);
-
-    const Field = struct {
-        name: *const rx.ast.Attribute = undefined,
-        value: *const rx.ast.Attribute = undefined,
-        type_id: zx.ir.TypeId = undefined,
-        parsed: ?frontend.ExpressionInput.Result = null,
-        initial: ?expression.Result = null,
-    };
-    options: *const Options,
-    backing: std.mem.Allocator,
-    temporary: std.mem.Allocator,
-    builder: Builder,
-    fields: frontend.types.Fields = undefined,
-    names: [][]const u8 = undefined,
-    field: Field = .{},
-    table: ?frontend.types = null,
-    reporter: zx.Reporter = .{},
-    output: zx.ir.TypeId = undefined,
-    program: zx.ir.Program = undefined,
-    diagnostic: ?expression.Diagnostic = null,
-    pub fn init(allocator: std.mem.Allocator, backing: std.mem.Allocator, temporary: std.mem.Allocator, options: *const Options) Self {
-        return .{
-            .options = options,
-            .backing = backing,
-            .temporary = temporary,
-            .builder = .{ .allocator = allocator, .types = options.types.view(), .native_modules = options.native_modules },
-        };
-    }
-
-    pub fn deinit(self: *Self) void {
-        self.releaseField();
-        self.builder.linking_scratch.deinit();
-
-        if (self.table) |*table| self.options.types.* = table.items;
-    }
-
-    pub fn prepare(self: *Self, count: usize) std.mem.Allocator.Error!void {
-        self.fields = try frontend.types.Fields.init(self.builder.allocator, count);
-        self.names = self.fields.names;
-        _ = try self.builder.symbol("in", input_type, span);
-    }
-
-    pub fn openField(self: *Self, row: usize, name: *const rx.ast.Attribute, value: *const rx.ast.Attribute) std.mem.Allocator.Error!void {
-        self.field.name = name;
-        self.field.value = value;
-        self.field.type_id = self.options.field_types[row];
-        self.field.parsed = try @import("../expression.zig").Attribute.parseBorrowed(self.backing, value.*, self.options.owner);
-    }
-
-    pub fn compileField(self: *Self) std.mem.Allocator.Error!bool {
-        const options = self.options;
-        const field = &self.field;
-
-        field.initial = try expression.compileParsed(self.backing, &field.parsed.?, field.value.*, .{
-            .types = options.types.view(),
-            .borrow_types = true,
-            .type_storage = options.types,
-            .type_allocator = self.builder.allocator,
-            .native_modules = options.native_modules,
-            .alias_columns = options.aliases,
-            .expected = field.type_id,
-            .scratch_backing = self.backing,
-        }, false);
-
-        if (field.initial.?.value == .diagnostic) {
-            var issue = field.initial.?.value.diagnostic;
-            issue.issue = try issue.issue.clone(self.builder.allocator);
-            self.diagnostic = issue;
-
-            return false;
-        }
-
-        return true;
-    }
-    pub fn recordField(self: *Self, position: usize) std.mem.Allocator.Error!void {
-        const name = try self.builder.allocator.dupe(u8, self.field.name.value);
-
-        self.fields.set(position, name, self.field.type_id);
-    }
-    fn linkExpression(self: *Self) std.mem.Allocator.Error!?u32 {
-        const linked = @import("../program.zig").inlineValue(&self.builder, self.field.initial.?.value.ir, false) catch |err| {
-            if (err == error.OutOfMemory) return error.OutOfMemory;
-
-            return null;
-        };
-
-        return @backingInt(linked);
-    }
-    pub fn releaseField(self: *Self) void {
-        if (self.field.initial) |*initial| initial.deinit();
-        if (self.field.parsed) |*parsed| parsed.deinit();
-
-        self.field.initial = null;
-        self.field.parsed = null;
-    }
-
-    pub fn resolveType(self: *Self) zx.Error!void {
-        self.table = .{
-            .allocator = self.builder.allocator,
-            .reporter = &self.reporter,
-            .declarations = &.{},
-            .items = self.options.types.*,
-        };
-
-        self.output = try self.table.?.object(self.fields);
-    }
-
-    pub fn invalidLink(self: *Self) zx.Error {
-        return self.reporter.fail(.contract, span, "Store initializer expression cannot be linked");
-    }
-    fn finishObject(self: *Self, rows: anytype) std.mem.Allocator.Error!void {
-        const storage = &self.builder.expressions;
-
-        try storage.reserveObject(self.builder.allocator, rows.indices.len, rows.values.len);
-
-        storage.extra.appendAssumeCapacity(rows.evaluation_count);
-        storage.extra.appendSliceAssumeCapacity(rows.indices);
-        storage.extra.appendSliceAssumeCapacity(rows.values);
-        storage.extra.appendSliceAssumeCapacity(rows.values);
-
-        _ = storage.appendHeader(@fromBackingInt(@backingInt(rows.kind)), rows.lhs, rows.rhs, @fromBackingInt(rows.type_id), span);
-
-        try self.finishProgram(@fromBackingInt(rows.root));
-    }
-    pub fn finishProgram(self: *Self, root: zx.ir.ExprId) std.mem.Allocator.Error!void {
-        self.program = .{
-            .file_name = self.options.owner,
-            .types = self.table.?.items.view(),
-            .native_modules = self.options.native_modules,
-            .symbols = self.builder.symbols.view(),
-            .expressions = self.builder.expressions.view(),
-            .input_type = input_type,
-            .output_type = self.output,
-            .body = try zx.ir.ControlBody.fromValues(self.builder.allocator, &.{.{ .result = root }}),
-        };
-    }
-
-    pub fn analyzeOwnership(self: *Self) zx.Error!void {
-        self.program.output_ownership = try frontend.analyzeOwnership(self.builder.allocator, self.program, &self.reporter);
-    }
-
-    pub fn verifyProgram(self: *Self) zx.Error!void {
-        if (try frontend.validateIr(self.builder.allocator, self.program)) |issue| return self.reporter.fail(issue.code, issue.span, issue.message);
-    }
-
-    pub fn report(self: *const Self) std.mem.Allocator.Error!expression.Diagnostic {
-        return .{
-            .location = self.options.layout.fragments[self.options.first].location,
-            .issue = try self.reporter.diagnostic.?.clone(self.builder.allocator),
-        };
     }
 };
 
 pub const FieldTypes = struct {
     const target = @import("../call/target.zig");
-    const Diagnostic = @import("../expression.zig").Diagnostic;
-    pub const Resolved = union(enum) { resolved: struct { types: zx.ir.TypeStorage, fields: []const zx.ir.TypeId }, diagnostic: Diagnostic };
+    pub const Resolved = union(enum) { resolved: struct { types: zx.ir.TypeStorage, fields: []const zx.ir.TypeId }, diagnostic: expression.Diagnostic };
 
     pub fn resolve(allocator: std.mem.Allocator, temporary: std.mem.Allocator, owner: []const u8, layout: Layout, base: zx.ir.TypeTable, aliases: []const zx.ir.Export) std.mem.Allocator.Error!Resolved {
         var parsed = try frontend.parseModule(temporary, layout.text, owner);
@@ -361,56 +180,36 @@ pub const FieldTypes = struct {
         const indexed = parsed.indexed;
         const admission = @import("../project/contracts.zig").validateIndexed(indexed.source, indexed.output, layout.names, layout.ends);
 
-        if (!admission.valid) return invalid(temporary, layout);
+        if (!admission.valid) {
+            const offset = @as(usize, @intCast(layout.ends[0])) - 1 - layout.expressions[0].len;
 
-        return resolveIndexed(allocator, temporary, layout, base, aliases, indexed.source, indexed.output, admission.mismatch);
-    }
-    fn resolveIndexed(allocator: std.mem.Allocator, temporary: std.mem.Allocator, layout: Layout, base: zx.ir.TypeTable, aliases: []const zx.ir.Export, text: []const u8, output: anytype, mismatch: ?usize) std.mem.Allocator.Error!Resolved {
+            return .{ .diagnostic = try mapped(temporary, layout, .{ .code = .syntax, .span = .{ .start = offset, .end = offset }, .message = "Field.type must contain exactly one ZX type expression" }) };
+        }
+
         var types = try frontend.type_table.storage(allocator, base);
         const fields = try temporary.alloc(zx.ir.TypeId, layout.fields.len);
         var scratch = std.heap.ArenaAllocator.init(temporary);
 
         defer scratch.deinit();
 
-        const request: frontend.type_batch.Request = .{
-            .allocator = allocator,
-            .target = &types,
-            .ids = fields,
-            .aliases = aliases,
-            .store = .{ .mismatch = mismatch, .ends = layout.ends, .expressions = layout.expressions },
-        };
-
-        if (try frontend.type_batch.resolve(&scratch, request, text, output)) |issue| {
+        if (try frontend.type_batch.resolve(&scratch, .{ .allocator = allocator, .target = &types, .ids = fields, .aliases = aliases, .store = .{ .mismatch = admission.mismatch, .ends = layout.ends, .expressions = layout.expressions } }, indexed.source, indexed.output)) |issue| {
             return .{ .diagnostic = try mapped(temporary, layout, issue) };
         }
 
         return .{ .resolved = .{ .types = types, .fields = fields } };
     }
-    fn invalid(allocator: std.mem.Allocator, layout: Layout) std.mem.Allocator.Error!Resolved {
-        const offset = layout.typeStart(0);
-
-        return .{ .diagnostic = try mapped(allocator, layout, .{ .code = .syntax, .span = .{ .start = offset, .end = offset }, .message = "Field.type must contain exactly one ZX type expression" }) };
-    }
-    fn mapped(allocator: std.mem.Allocator, layout: Layout, issue: zx.Diagnostic) std.mem.Allocator.Error!Diagnostic {
-        const position = locate(layout, issue.span.start);
-        const attribute = target.attribute(layout.field(position.field).*, "type");
-        const location = rx.attributeLocation(attribute, position.relative) orelse attribute.value_location;
-
-        return .{ .location = location, .issue = .{ .code = issue.code, .span = .{ .start = location.offset, .end = location.offset }, .message = try allocator.dupe(u8, issue.message) } };
-    }
-
-    const Location = struct { field: usize, relative: usize };
-
-    fn locate(layout: Layout, offset: usize) Location {
+    fn mapped(allocator: std.mem.Allocator, layout: Layout, issue: zx.Diagnostic) std.mem.Allocator.Error!expression.Diagnostic {
         const rule = zx.facade.Operation(@import("generated_rx_analysis_facade"), "RxStoreTypeDiagnostic", "rx_store_type_diagnostic");
-        const input: std.meta.Child(rule.Input) = .{ .ends = layout.ends, .expressions = layout.expressions, .offset = offset };
+        const input: std.meta.Child(rule.Input) = .{ .ends = layout.ends, .expressions = layout.expressions, .offset = issue.span.start };
         var buffer: [512]u8 = undefined;
         var scratch = std.heap.FixedBufferAllocator.init(&buffer);
         const position = zx.columns.invoke(rule.executeIn, scratch.allocator(), &input) catch unreachable;
+        const attribute = target.attribute(layout.field(@intCast(position.field)).*, "type");
+        const location = rx.attributeLocation(attribute, @intCast(position.relative)) orelse attribute.value_location;
 
-        return .{ .field = @intCast(position.field), .relative = @intCast(position.relative) };
+        return .{ .location = location, .issue = .{ .code = issue.code, .span = .{ .start = location.offset, .end = location.offset }, .message = try allocator.dupe(u8, issue.message) } };
     }
-    pub fn contextDiagnostic(allocator: std.mem.Allocator, layout: Layout, message: []const u8) std.mem.Allocator.Error!Diagnostic {
+    pub fn contextDiagnostic(allocator: std.mem.Allocator, layout: Layout, message: []const u8) std.mem.Allocator.Error!expression.Diagnostic {
         return mapped(allocator, layout, .{ .code = .contract, .span = .{ .start = 0, .end = 0 }, .message = message });
     }
 };

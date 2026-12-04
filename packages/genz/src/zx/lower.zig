@@ -81,7 +81,7 @@ function_modules: ?[]const []const u8 = null,
 
 local_regular_function: bool = false,
 function_requests: *@import("functions/requests.zig") = undefined,
-comparisons: *@import("collections/workflow.zig").Comparisons = undefined,
+comparisons: *std.ArrayList(ir.TypeId) = undefined,
 task_declarations: *@import("auxiliary.zig") = undefined,
 pub inline fn borrowFrame(frame: *anyopaque) *Self {
     return @ptrCast(@alignCast(frame));

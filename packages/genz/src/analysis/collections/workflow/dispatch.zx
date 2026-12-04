@@ -1,0 +1,44 @@
+import nextComparison from "./next_comparison"
+
+import type { Dispatch } from "../../tasks/parallel/execute/model"
+import type { Outcome } from "./run_model"
+
+export type Input = {
+    outcome: Outcome,
+    comparisons: u32[]
+}
+
+export type Output = Dispatch
+
+export default function (in: Input): Output {
+    const { outcome } = in
+
+    if (outcome.work != null) {
+        return {
+            collection: outcome.work,
+            work: {
+                expression: {
+                    id: outcome.work.child,
+                    layout: false
+                }
+            },
+            uses_context: false,
+            uses_io: false
+        }
+    }
+
+    const comparison: u32? = match {
+        outcome.comparison == null => null,
+        _ => nextComparison({
+            registered: in.comparisons,
+            child: outcome.comparison
+        })
+    }
+
+    return {
+        expression: outcome.root,
+        comparison,
+        uses_context: false,
+        uses_io: false
+    }
+}

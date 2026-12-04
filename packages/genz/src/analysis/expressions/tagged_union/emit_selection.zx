@@ -1,0 +1,58 @@
+import integers from "std:integer"
+import { AstPayloadOwnership } from "ast_rows"
+
+import emptyExpressions from "../../../ast/expressions/empty"
+import emptyForms from "../../../ast/expressions/forms/empty"
+import astArmCount from "../../../ast/rows/count/arms"
+import { astExpressionCount } from "../../../ast/rows/counts"
+import publishAstRows from "../../../ast/rows/publish"
+import { ExpressionsKind } from "../../../printer/model/expressions"
+
+import type { AstWriter } from "ast_rows"
+
+export type Input = {
+    writer: AstWriter,
+    subject: u32,
+    values: u32?[],
+    captures: u8[]?[],
+    results: u32[]
+}
+
+export type Output = u32
+
+export default function (in: Input): Output {
+    const arm_base = integers.narrow(astArmCount(in.writer))
+    const expr_base = astExpressionCount(in.writer)
+    const count = integers.narrow(in.results.length)
+
+    const published = publishAstRows([
+        in.writer,
+        {
+            expression: {
+                source: {
+                    ...emptyExpressions({}),
+                    tags: [ExpressionsKind.Selection],
+                    offsets: [0]
+                },
+                forms: emptyForms({}),
+                ownership: AstPayloadOwnership.Borrowed,
+                details: {
+                    selection: {
+                        columns: {
+                            selection_subject: [in.subject],
+                            selection_arms_start: [arm_base],
+                            selection_arms_len: [count]
+                        },
+                        arms: {
+                            value: in.values,
+                            capture: in.captures,
+                            result: in.results
+                        }
+                    }
+                }
+            }
+        }
+    ])
+
+    return expr_base
+}

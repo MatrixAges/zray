@@ -1,7 +1,7 @@
 const std = @import("std");
 const zx = @import("zx");
 const frontend = @import("frontend");
-const ir = @import("zx").ir;
+const ir = zx.ir;
 const State = @import("state.zig");
 const Loading = @import("../prepare.zig");
 const Inputs = @import("../prepare.zig").CallInputs;
@@ -30,76 +30,33 @@ pub fn compile(state: *State, cache: *frontend.project.ParseCache, sources: []co
     state.owner = index;
     var buffer: [std.heap.page_size_min / 8]u8 = undefined;
     var temporary = std.heap.BufferFirstAllocator.init(&buffer, state.scratch.child_allocator);
+    const temp = temporary.allocator();
+    const ids = try Callees.load(state, temp, cache, sources, module);
 
-    var work: Serial = .{
-        .state = state,
-        .cache = cache,
-        .sources = sources,
-        .index = index,
-        .module = module,
-        .signature = signature,
-        .arguments = arguments,
-        .temporary = temporary.allocator(),
-    };
+    defer temp.free(ids);
 
-    defer if (work.ids) |ids| work.temporary.free(ids);
+    const is_entry = index == state.graph.entry;
 
-    try work.bind();
-    if (!try work.run(index == state.graph.entry)) return work.report();
-    try work.finish();
+    if (!is_entry) _ = state.scratch.reset(.retain_capacity);
 
-    return work.metadata;
-}
+    const prepared = try prepare(state, index, module, signature, ids, arguments, state.functions.view());
+    const result = try lower(state, if (is_entry) state.allocator else state.scratch.allocator(), prepared);
 
-const Serial = struct {
-    state: *State,
-    cache: *frontend.project.ParseCache,
-    sources: []const frontend.project.Source,
-    index: usize,
-    module: Loading.Module,
-    signature: Signature,
-    arguments: Inputs.Module,
-    temporary: std.mem.Allocator,
-    ids: ?[]const ir.FunctionId = null,
-    prepared: Prepared = undefined,
-    result: Compilation.Value = undefined,
-    metadata: ?*Compilation.Metadata = null,
-    fn bind(self: *Serial) State.Error!void {
-        self.ids = try Callees.load(self.state, self.temporary, self.cache, self.sources, self.module);
-    }
-    fn run(self: *Serial, entry: bool) State.Error!bool {
-        const state = self.state;
+    if (result != .body) {
+        const copied = try @import("../../call/target.zig").failure(state.allocator, result.diagnostic);
 
-        if (!entry) _ = state.scratch.reset(.retain_capacity);
-
-        const allocator = if (entry) state.allocator else state.scratch.allocator();
-
-        self.prepared = try prepare(state, self.index, self.module, self.signature, self.ids.?, self.arguments, state.functions.view());
-        self.result = try lower(state, allocator, self.prepared);
-
-        return self.result == .body;
-    }
-
-    fn report(self: *Serial) State.Error {
-        const copied = try @import("../../call/target.zig").failure(self.state.allocator, self.result.diagnostic);
-
-        self.state.issue = copied.diagnostic;
+        state.issue = copied.diagnostic;
 
         return error.InvalidSourceGraph;
     }
 
-    fn finish(self: *Serial) State.Error!void {
-        self.metadata = try link(self.state, self.prepared, self.result.body);
-    }
-};
+    return link(state, prepared, result.body);
+}
 
-/// Binds the calls of `module` to the functions `ids` names, over the shared tables as they stand.
 pub fn prepare(state: *State, index: usize, module: Loading.Module, signature: Signature, ids: []const ir.FunctionId, arguments: Inputs.Module, base: ir.FunctionTable) State.Error!Prepared {
     return .{ .index = index, .module = module, .signature = signature, .base = base, .ids = ids, .arguments = arguments, .functions = base.count(), .types = state.types.items.count(), .native_modules = state.native_modules.count(), .initializers = state.initializers.items.len };
 }
 
-/// Lowers a prepared module against the shared tables, which it only reads, so modules that depend on none of each
-/// other may lower at once.
 pub fn lower(state: *const State, allocator: std.mem.Allocator, prepared: Prepared) std.mem.Allocator.Error!Compilation.Value {
     return Compilation.compile(allocator, state.scratch.child_allocator, .{
         .entry = prepared.index == state.graph.entry,
@@ -122,16 +79,10 @@ pub fn lower(state: *const State, allocator: std.mem.Allocator, prepared: Prepar
     });
 }
 
-/// Whether a module lowered earlier can still be linked as it is: the tables it read may only have gained types, and
-/// functions when it adds none of its own.
 pub fn current(state: *const State, prepared: Prepared, body: Compilation.Body) bool {
-    const count = body.lowered.program.functions.count() + body.lowered.function_suffix.count();
-
-    return @import("../mixed.zig").Body.accept(state, prepared.native_modules, prepared.initializers, prepared.functions, count);
+    return Body.accept(state, prepared.native_modules, prepared.initializers, prepared.functions, body.lowered.program.functions.count() + body.lowered.function_suffix.count());
 }
 
-/// Links a lowered module. The tables may have grown, and moved, since it was lowered, but the rows it read are
-/// unchanged, so the module refers to them where they are now.
 pub fn link(state: *State, prepared: Prepared, body: Compilation.Body) State.Error!?*Compilation.Metadata {
     const input: Source.Input = .{
         .program = body.lowered.program,
@@ -140,25 +91,12 @@ pub fn link(state: *State, prepared: Prepared, body: Compilation.Body) State.Err
         .store_initializers = body.lowered.store_initializers,
     };
 
-    try Body.link(
-        state,
-        &input,
-        .{ .functions = prepared.functions, .types = prepared.types },
-        prepared.module.source.node.location,
-        state.finished.destination(prepared.index),
-    );
+    try Body.link(state, &input, .{ .functions = prepared.functions, .types = prepared.types }, prepared.module.source.node.location, state.finished.destination(prepared.index));
 
     return body.metadata;
 }
 
 pub const Callees = struct {
-    const rx = @import("rx");
-    const result_name = @import("../../call.zig").result_name;
-    const missing_rx = "RX call target has not been lowered";
-    const missing_zx = "source call target has not been analyzed in its required context";
-    const not_executable_rx = "Call.module requires an executable source module";
-    const not_executable_zx = "Call requires an executable source module";
-
     pub fn load(state: *State, allocator: std.mem.Allocator, cache: *frontend.project.ParseCache, sources: []const frontend.project.Source, module: Loading.Module) State.Error![]const ir.FunctionId {
         if (module.calls.len == 0) return &.{};
 
@@ -168,7 +106,6 @@ pub const Callees = struct {
         const Imported = std.meta.Child(@typeInfo(@FieldType(Reply, "library")).optional.child);
         const Member = std.meta.Child(@typeInfo(@FieldType(Imported, "member")).optional.child);
         const Bindings = @import("../../call/library_bindings.zig");
-        const graph = &state.graph;
         const targets = zx.memory.borrowReadColumn(usize, "value", std.mem.bytesAsSlice(@import("../history.zig").Word, std.mem.sliceAsBytes(module.calls.items(.target))));
         const references = zx.memory.borrowReferencedTextColumn("value", module.calls.items(.name_source));
         const members = @import("../../call.zig").named.MemberColumns.borrow(&.{"members"}, state.finished.surfaces);
@@ -177,8 +114,6 @@ pub const Callees = struct {
 
         defer arena.deinit();
 
-        // Binding a short call list needs only temporary IDs and the facade result.
-        // Authorized callees may reset state.scratch while this buffer is live.
         var buffer: [2048]u8 = undefined;
         var scratch = std.heap.BufferFirstAllocator.init(&buffer, arena.allocator());
         const owner = state.owner;
@@ -191,26 +126,22 @@ pub const Callees = struct {
         var member: Member = undefined;
 
         while (true) {
-            const input: Input = .{
+            const out = rule.executeIn(scratch.allocator(), &.{
                 .calls = &.{ .kinds = module.calls.items(.target_kind), .rows = @ptrCast(&targets), .references = @ptrCast(&references) },
                 .published = &.{ .present = state.finished.present, .functions = state.finished.functions, .members = &members.view(std.meta.Child(@FieldType(Published, "members"))) },
-                .zx_count = graph.sources.zx_count,
-                .rx_end = graph.sources.rx_end,
+                .zx_count = state.graph.sources.zx_count,
+                .rx_end = state.graph.sources.rx_end,
                 .position = position,
                 .function_count = state.functions.count(),
                 .required_functions = required_functions,
                 .ids = ids,
                 .reply = reply,
-            };
-
-            const out = rule.executeIn(scratch.allocator(), &input) catch |err| switch (@as(anyerror, err)) {
+            }) catch |err| switch (@as(anyerror, err)) {
                 error.OutOfMemory, error.IntegerOverflow, error.Overflow => return error.OutOfMemory,
                 else => unreachable,
             };
 
-            ids = out.ids;
-            required_functions = out.required_functions;
-            position = out.effect.position;
+            ids, required_functions, position = .{ out.ids, out.required_functions, out.effect.position };
 
             switch (out.effect.kind) {
                 .Done => return allocator.dupe(ir.FunctionId, @ptrCast(ids)),
@@ -222,21 +153,17 @@ pub const Callees = struct {
 
                     if (export_.function) |id| member = Bindings.bindMember(Member, id, &state.functions);
 
-                    imported = .{
-                        .function_id = index,
-                        .setter = module.calls.items(.setter)[row] != null,
-                        .member = if (index != null) &member else null,
-                    };
-
+                    imported = .{ .function_id = index, .setter = module.calls.items(.setter)[row] != null, .member = if (index != null) &member else null };
                     reply_val = .{ .library = &imported, .setter = null };
                     reply = &reply_val;
                 },
                 .CompileSetter => {
-                    const setter = module.calls.items(.setter)[@intCast(position)].?;
-                    const id = try compileAuthorized(state, cache, sources, @intCast(out.effect.target.?), setter);
+                    var loaded: frontend.project.artifact.source_link.Loaded = undefined;
+
+                    try @import("zx.zig").compile(state, cache, sources, @intCast(out.effect.target.?), module.calls.items(.setter)[@intCast(position)].?, .{ .value = loaded.destination() });
 
                     state.owner = owner;
-                    reply_val = .{ .library = null, .setter = id };
+                    reply_val = .{ .library = null, .setter = loaded.function };
                     reply = &reply_val;
                 },
                 .Reject => {
@@ -248,20 +175,5 @@ pub const Callees = struct {
                 .OutsideFunctions => return state.fail(.{ .offset = 0, .line = 1, .column = 1 }, outside_functions),
             }
         }
-    }
-
-    fn compileSetter(state: *State, cache: *frontend.project.ParseCache, sources: []const frontend.project.Source, owner: usize, index: usize, setter: @import("../../call/target.zig").Setter, location: rx.ast.Location) State.Error!ir.FunctionId {
-        const function = try compileAuthorized(state, cache, sources, index, setter);
-
-        state.owner = owner;
-
-        return if (function) |id| @fromBackingInt(id) else state.fail(location, not_executable_zx);
-    }
-    fn compileAuthorized(state: *State, cache: *frontend.project.ParseCache, sources: []const frontend.project.Source, index: usize, setter: @import("../../call/target.zig").Setter) State.Error!?u32 {
-        var loaded: frontend.project.artifact.source_link.Loaded = undefined;
-
-        try @import("zx.zig").compile(state, cache, sources, index, setter, .{ .value = loaded.destination() });
-
-        return loaded.function;
     }
 };

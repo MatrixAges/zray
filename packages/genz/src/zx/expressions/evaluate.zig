@@ -20,14 +20,14 @@ const Outcome = union(enum) {
 
 pub fn lower(self: *Lower, id: ir.ExprId, active: ?*Iteration, probe: Probe) Lower.Error!node.ExpressionId {
     var outcome = if (active) |context|
-        try evaluate(buffered_entry, self, id, context, probe)
+        try evaluate(buffered_entry, self, id, context, probe, null, false, false)
     else
-        try evaluate(regular_entry, self, id, null, probe);
+        try evaluate(regular_entry, self, id, null, probe, null, false, false);
 
     if (outcome == .regular) {
         if (self.cache.read(id, self.cache_reads, outcome.regular)) |expression| return expression;
 
-        outcome = try evaluate(regular_entry, self, id, null, .{});
+        outcome = try evaluate(regular_entry, self, id, null, .{}, null, false, false);
     }
 
     return switch (outcome) {
@@ -53,7 +53,7 @@ fn emptyInput(comptime T: type) T {
     return result;
 }
 
-fn evaluate(comptime entry: type, self: *Lower, id: ir.ExprId, active: ?*Iteration, probe: Probe) Lower.Error!Outcome {
+fn evaluate(comptime entry: type, self: *Lower, id: ir.ExprId, active: ?*Iteration, probe: Probe, collection_layout: ?node.ExpressionId, collection_removed: bool, union_layout: bool) Lower.Error!Outcome {
     const Input = std.meta.Child(entry.Input);
     const References = std.meta.Child(@FieldType(Input, "references"));
     const Member = std.meta.Child(@FieldType(References, "stack"));
@@ -184,11 +184,27 @@ fn evaluate(comptime entry: type, self: *Lower, id: ir.ExprId, active: ?*Iterati
             .shared = self.shared_types,
         };
 
+        const CollectionLoop = std.meta.Child(std.meta.Child(@FieldType(Input, "collection_loop")));
+
+        const collection_loop: CollectionLoop = if (self.loop_fields) |fields| .{
+            .type_id = fields.type_id,
+            .seed = fields.seed,
+            .capacity = if (fields.capacity) |limit| &.{ .operation = limit.operation, .source = limit.source } else null,
+        } else undefined;
+
+        input.collection_loop = if (self.loop_fields != null) &collection_loop else null;
+        input.collection_layout = if (collection_layout) |target| @backingInt(target) else null;
+        input.collection_removed = collection_removed;
+        input.union_layout = union_layout;
+        input.named = self.type_names != null;
+        input.comparisons = @ptrCast(self.comparisons.items);
+
         const output = try @import("regular.zig").regular(entry, self, allocator, &input);
 
         self.uses_context = self.uses_context or output.uses_context;
         self.uses_io = self.uses_io or output.uses_io;
 
+        if (output.comparison) |child| try self.comparisons.append(self.allocator, @fromBackingInt(child));
         if (output.used_symbol) |symbol| self.used[symbol] = true;
         if (output.term) |term| return .{ .term = .{ .operation = term.operation, .id = @fromBackingInt(term.id) } };
 
@@ -321,25 +337,26 @@ fn lowerMatch(self: *Lower, id: ir.ExprId, layout: bool) Lower.Error!node.Expres
 const Terms = struct {
     const Error = Lower.Error;
     const aggregate = @import("../aggregate.zig");
-    const collections = @import("../collections/workflow.zig");
     const scope = @import("../scope.zig");
     const mode_types = @import("../iteration_value/types.zig");
     const invocation = @import("../invocation/execute.zig");
 
+    fn collection(self: *Lower, id: ir.ExprId, layout: ?node.ExpressionId, removed_only: bool) Error!node.ExpressionId {
+        return (try evaluate(regular_entry, self, id, null, .{}, layout, removed_only, false)).ready;
+    }
     fn term(self: *Lower, expression: ir.ExprId, operation: Api.LowerTerm) Error!node.ExpressionId {
         const row = self.program.expression(expression);
 
         return switch (operation) {
             .Match, .ValueMatch => try lowerMatch(self, expression, operation == .ValueMatch),
-            .UnionValue, .ValueUnionValue => try @import("../tagged_union.zig").value(self, expression, operation == .ValueUnionValue),
-            .UnionMatch, .ValueUnionMatch => try @import("../tagged_union.zig").matchExpr(self, expression, operation == .ValueUnionMatch),
+            .UnionValue, .ValueUnionValue, .UnionMatch, .ValueUnionMatch => (try evaluate(regular_entry, self, expression, null, .{}, null, false, operation == .ValueUnionValue or operation == .ValueUnionMatch)).ready,
             .Object => try aggregate.object(self, expression, row.value.object),
             .ValueObject => try aggregate.objectValue(self, expression),
             .BufferedList, .BufferedAggregate => try Iteration.Literals.lower(self.iteration_value.?, expression, row),
-            .Collection => try collections.run(self, expression, null, false),
-            .CollectionLayout => try collections.run(self, expression, try self.layoutExpr(row.type_id), false),
-            .BufferedCollection => try collections.run(self, expression, try mode_types.get(self.iteration_value.?, row.type_id), false),
-            .RemovedCollection => try collections.run(self, expression, null, true),
+            .Collection => try collection(self, expression, null, false),
+            .CollectionLayout => try collection(self, expression, try self.layoutExpr(row.type_id), false),
+            .BufferedCollection => try collection(self, expression, try mode_types.get(self.iteration_value.?, row.type_id), false),
+            .RemovedCollection => try collection(self, expression, null, true),
             .Transform => try @import("../transform.zig").lower(self, expression, row.value.transform),
             .Scope => try scope.lower(self, row.value.scope),
             .ValueScope => try scope.lowerValue(self, row.value.scope),

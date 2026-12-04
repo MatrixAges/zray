@@ -6,6 +6,45 @@
 
     <If on={$in.resume != null}>
         <If
+            on={$in.resume.state.tagged_union != null &&
+                $in.resume.receipt.expression != null}
+        >
+            <Call
+                fn="../../../expressions/tagged_union/resume"
+                in={{
+                    cursor: $in.resume.state.tagged_union,
+                    value: $in.resume.receipt.expression,
+                    capture_unused: $in.resume.receipt.capture_unused ?? false
+                }}
+            />
+
+            <Return value={$ctx.resume} />
+        </If>
+
+        <If
+            on={$in.resume.state.collection != null &&
+                $in.resume.receipt.expression != null}
+        >
+            <Call
+                module="../../../collections/workflow/resume"
+                in={{
+                    work: $in.resume.state.collection,
+                    value: $in.resume.receipt.expression
+                }}
+            />
+
+            <Call
+                fn="../../../collections/workflow/dispatch"
+                in={{
+                    outcome: $ctx.resume,
+                    comparisons: $in.comparisons
+                }}
+            />
+
+            <Return value={$ctx.dispatch} />
+        </If>
+
+        <If
             on={$in.resume.state.read_progress != null &&
                 $in.resume.receipt.expression != null}
         >
@@ -567,13 +606,93 @@
         <Return value={$ctx.dispatch} />
     </If>
 
+    <If
+        on={$in.collection_layout != null ||
+            ($in.collection_removed ?? false) ||
+            $ctx.header.kind == Parallel.ExpressionKind.ListOperation}
+    >
+        <Call
+            module="../../../collections/workflow/lower"
+            in={{
+                id: $in.id,
+                ast: {
+                    lower: $in.frame,
+                    writer: $in.writer,
+                    conversion: $in.conversion,
+                    elements: {
+                        types: $in.types,
+                        active: $in.store.active,
+                        selected: $in.projection.selected,
+                        element_storage: $in.projection.element_storage
+                    }
+                },
+                rows: $in.expressions.pick([
+                    "types",
+                    "lhs",
+                    "extra",
+                    "rhs"
+                ]),
+                flags: $in.projection.flags,
+                loop_fields: $in.collection_loop,
+                store_backed: $in.update.store_backed,
+                shared: $in.update.shared,
+                removed_only: $in.collection_removed ?? false,
+                named: $in.named,
+                layout: $in.collection_layout
+            }}
+        />
+
+        <Call
+            fn="../../../collections/workflow/dispatch"
+            in={{
+                outcome: $ctx.lower,
+                comparisons: $in.comparisons
+            }}
+        />
+
+        <Return value={$ctx.dispatch} />
+    </If>
+
+    <If
+        on={$ctx.header.kind == Parallel.ExpressionKind.UnionValue ||
+            $ctx.header.kind == Parallel.ExpressionKind.UnionMatch}
+    >
+        <Call
+            fn="../../../expressions/tagged_union/start"
+            in={{
+                frame: $in.frame,
+                writer: $in.writer,
+                expressions: $in.expressions.pick([
+                    "kinds",
+                    "types",
+                    "lhs",
+                    "rhs",
+                    "extra"
+                ]),
+                types: $in.types,
+                names: $in.references.names,
+                id: $in.id,
+                state_active: $in.store.active,
+                layout: $in.union_layout ?? false
+            }}
+        />
+
+        <Return value={$ctx.start} />
+    </If>
+
     <Call
         fn="../../../expressions/evaluate/regular"
         in={{
             ...$in.omit([
                 "expressions",
                 "update",
-                "resume"
+                "resume",
+                "collection_loop",
+                "collection_layout",
+                "collection_removed",
+                "union_layout",
+                "named",
+                "comparisons"
             ]),
             expressions: $in.expressions,
             ...$ctx.header,

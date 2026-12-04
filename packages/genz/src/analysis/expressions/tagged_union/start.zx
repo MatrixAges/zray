@@ -1,0 +1,162 @@
+import bytes from "std:bytes"
+import integers from "std:integer"
+import decodeOptional from "core/expression_table/decode/optional"
+import { ExpressionKind } from "core/expression_table/kinds"
+
+import emitValue from "./emit_value"
+
+import type { AstWriter } from "ast_rows"
+import type { Expressions } from "core/expression_table/model"
+import type { Table } from "core/type_table/model"
+import type { Lowering } from "lowering_host"
+import type { Dispatch } from "../../tasks/parallel/execute/model"
+
+export type Input = {
+    frame: Lowering,
+    writer: AstWriter,
+    expressions: Expressions.Pick(
+        "kinds",
+        "types",
+        "lhs",
+        "rhs",
+        "extra"
+    ),
+    types: Table,
+    names: u8[][],
+    id: u32,
+    state_active: bool,
+    layout: bool
+}
+
+export type Output = Dispatch
+
+export default function (in: Input): Output {
+    const { frame, writer, expressions, types, id, state_active, layout } = in
+
+    const row = integers.widen(id)
+    const kind = expressions.kinds[row]
+
+    if (kind == ExpressionKind.UnionValue) {
+        const type_id = expressions.types[row]
+        const variant = integers.widen(expressions.lhs[row])
+        const payload_ir = decodeOptional(expressions.rhs[row])
+
+        const name_index =
+            integers.widen(types.first[integers.widen(type_id)]) + variant
+
+        const variant_name = bytes.fromText(types.field_names[name_index])
+
+        const payload_type: u32? = match {
+            payload_ir == null => null,
+            _ => expressions.types[integers.widen(payload_ir)]
+        }
+
+        const cursor = {
+            frame,
+            writer,
+            type_id,
+            payload_type,
+            variant_name,
+            state_active,
+            layout
+        }
+
+        if (payload_ir == null) {
+            return {
+                expression: emitValue({
+                    cursor,
+                    payload: null
+                }),
+                uses_context: false,
+                uses_io: false
+            }
+        }
+
+        return {
+            tagged_union: {
+                value: cursor
+            },
+            work: {
+                expression: {
+                    id: payload_ir,
+                    layout: false
+                }
+            },
+            uses_context: false,
+            uses_io: false
+        }
+    }
+
+    const offset = integers.widen(expressions.lhs[row])
+    const count = integers.widen(expressions.rhs[row])
+    const subject_ir = expressions.extra[offset]
+    const fallback = decodeOptional(expressions.extra[offset + 1])
+
+    const subject_type =
+        integers.widen(expressions.types[integers.widen(subject_ir)])
+
+    const variant_first = integers.widen(types.first[subject_type])
+
+    const empty_names: u8[][] = []
+    const empty_symbols: u32?[] = []
+    const empty_results: u32[] = []
+
+    const arms = loop({
+        position: 0,
+        variant_names: empty_names,
+        symbols: empty_symbols,
+        results: empty_results
+    }, {
+        while: state => state.position < count,
+        next: state => {
+            const variant =
+                integers.widen(expressions.extra[offset + 2 + state.position])
+            const symbol = decodeOptional(
+                expressions.extra[offset + 2 + count + state.position]
+            )
+            const result = expressions.extra[offset + 2 + 2 * count + state.position]
+
+            state.variant_names = state.variant_names.push(
+                bytes.fromText(
+                    types.field_names[variant_first + variant]
+                )
+            )[0]
+            state.symbols = state.symbols.push(symbol)[0]
+            state.results = state.results.push(result)[0]
+            state.position += 1
+        },
+        return: state => state.omit(["position"])
+    })
+
+    const empty_arm_values: u32?[] = []
+    const empty_arm_captures: u8[]?[] = []
+    const empty_arm_results: u32[] = []
+
+    return {
+        tagged_union: {
+            match_cursor: {
+                frame,
+                writer,
+                layout,
+                names: in.names,
+                variant_names: arms.variant_names,
+                symbols: arms.symbols,
+                results: arms.results,
+                fallback,
+                subject: null,
+                arm_index: 0,
+                arm_values: empty_arm_values,
+                arm_captures: empty_arm_captures,
+                arm_results: empty_arm_results
+            }
+        },
+        work: {
+            expression: {
+                id: subject_ir,
+                layout: false
+            }
+        },
+        uses_context: false,
+        uses_io: false
+    }
+}

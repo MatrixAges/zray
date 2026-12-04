@@ -1,11 +1,12 @@
 import { Assessment } from "./model"
 
+import type { Output as CutoffOutput } from "../cutoff/model"
 import type { RecordResult as Output, RecordTarget } from "./model"
 
-export type Input = [RecordTarget, u64[], Assessment?]
+export type Input = [RecordTarget, u64[], Assessment?, CutoffOutput]
 
 export default function (in: Input): Output {
-    const [target, checkpoint, assessment] = in
+    const [target, checkpoint, assessment, cutoff] = in
 
     return {
         checkpoint,
@@ -13,6 +14,7 @@ export default function (in: Input): Output {
             analyzed: target.analyzed + 1,
             redone: assessment != Assessment.Unchanged,
             aligned: target.aligned && assessment != Assessment.Misaligned
-        }
+        },
+        cutoff
     }
 }

@@ -1,6 +1,8 @@
 const std = @import("std");
 const zx = @import("zx");
-const AstWriterStorage = @import("../construction/publication.zig").Writer;
+const publication = @import("../construction/publication.zig");
+const AstWriterStorage = publication.Writer;
+const view = @import("../../node/view.zig");
 const ir = @import("zx").ir;
 const node = @import("../../node.zig");
 const Lower = @import("../lower.zig");
@@ -9,37 +11,22 @@ const Ast = @import("execution_abi").layouts.@"zig:ast_rows";
 pub fn convertStateValue(allocator: std.mem.Allocator, frame: *const Ast.AstWriter, type_id: ?u32, value_id: u32, mode: Ast.StateValueMode, bind: bool, ownership: ?*const Ast.OwnershipRequest) Lower.Error!*const Ast.StateConversion {
     const self = Lower.borrowFrame(frame.sink);
     const result = try allocator.create(Ast.StateConversion);
+    const expression: node.ExpressionId = @fromBackingInt(value_id);
+    const target: ir.TypeId = @fromBackingInt(type_id orelse self.program.expressions.types[ownership.?.origin.?]);
 
-    if (mode == .ProjectOwnership) {
-        const output = try @import("ownership.zig").Projection.publish(self, type_id, value_id, ownership.?);
-        const parts = try allocator.dupe(u64, &.{output.binding});
-
-        result.* = .{ .root = output.root, .parts = parts, .last = output.body };
+    if (mode == .Construct) {
+        result.* = .{ .root = @backingInt(try self.construct(target, expression)), .parts = &.{}, .last = 0 };
 
         return result;
     }
 
-    const expression: node.ExpressionId = @fromBackingInt(value_id);
-    const target: ir.TypeId = @fromBackingInt(type_id orelse self.program.expressions.types[ownership.?.origin.?]);
-
-    const value = switch (mode) {
-        .Construct => try self.construct(target, expression),
-        .ListItems => try @import("list.zig").items(self, target, expression),
-        .TupleOrigin => try Origin.tuple(self, target, expression),
-        else => {
-            result.* = try Emission.lower(self, allocator, target, expression, mode, bind);
-
-            return result;
-        },
-    };
-
-    result.* = .{ .root = @backingInt(value), .parts = &.{}, .last = 0 };
+    result.* = try Emission.lower(self, allocator, target, expression, mode, bind, ownership);
 
     return result;
 }
 
 pub fn convertPointer(self: *Lower, id: ir.TypeId, expr: node.ExpressionId) Lower.Error!node.ExpressionId {
-    const conv = try Emission.lower(self, self.allocator, id, expr, .Pointer, true);
+    const conv = try Emission.lower(self, self.allocator, id, expr, .Pointer, true, null);
 
     if (conv.parts.len == 0 and conv.last == 0) return @fromBackingInt(conv.root);
 
@@ -53,14 +40,16 @@ pub fn convertPointer(self: *Lower, id: ir.TypeId, expr: node.ExpressionId) Lowe
 }
 
 pub const Emission = struct {
-    const failure = @import("../construction/publication.zig").failure;
     const emitter = zx.facade.Operation(@import("generated_execution_genz_facade"), "StateConversionEmit", "state_conversion_emit");
     const Call = std.meta.Child(emitter.Input);
     const Source = std.meta.Child(@FieldType(Call, "source"));
+    const ListAst = std.meta.Child(std.meta.Child(@FieldType(Call, "list_ast")));
+    const OriginTable = std.meta.Child(std.meta.Child(@FieldType(Call, "origin_table")));
+    const Projection = std.meta.Child(std.meta.Child(@FieldType(Call, "projection")));
     pub const Types = std.meta.Child(@FieldType(Source, "types"));
     pub const Tables = std.meta.Child(@FieldType(Source, "tables"));
 
-    pub fn lower(self: *Lower, allocator: std.mem.Allocator, id: ir.TypeId, value: node.ExpressionId, mode: Ast.StateValueMode, bind: bool) Lower.Error!Ast.StateConversion {
+    pub fn lower(self: *Lower, allocator: std.mem.Allocator, id: ir.TypeId, value: node.ExpressionId, mode: Ast.StateValueMode, bind: bool, ownership: ?*const Ast.OwnershipRequest) Lower.Error!Ast.StateConversion {
         var scratch = zx.Arena.initSmall(self.expr_scratch.child);
 
         defer scratch.deinit();
@@ -71,16 +60,46 @@ pub const Emission = struct {
         var tables: Tables = undefined;
         const ast_writer = AstWriterStorage.init(self);
         const writer = ast_writer.bind();
+        const rows = &self.builder.nodes.expressions;
+        const object = &rows.payloads.object.fields.fields.fields;
+        const fields = &self.builder.nodes.field_columns.fields;
+
+        const list_ast: ListAst = if (mode == .ListItems) .{
+            .tags = view.slice(@FieldType(ListAst, "tags"), rows.tags.items),
+            .offsets = rows.offsets.items,
+            .boolean = rows.payloads.boolean.values.items,
+            .object_start = object.start.values.items,
+            .object_count = object.len.values.items,
+            .field_name = view.slice(@FieldType(ListAst, "field_name"), fields.name.values.items),
+            .field_value = view.slice(@FieldType(ListAst, "field_value"), fields.value.values.items),
+        } else undefined;
+
+        const origin_table: OriginTable = if (mode == .TupleOrigin) publication.borrowExpressionColumns(OriginTable, self) else undefined;
+
+        const projection: Projection = if (mode == .ProjectOwnership) .{
+            .ownership = zx.columns.pointer(@FieldType(Projection, "ownership"), ownership.?),
+            .counts = self.slot_counts,
+            .first = self.plan.slot_first,
+            .transfers = self.plan.transfers,
+            .names = self.type_names,
+            .existing_names = self.task_declarations.functionNames(),
+            .key = &self.state_plan.keys[@backingInt(id)],
+            .declaration_base = @intCast(self.task_declarations.count()),
+        } else undefined;
 
         const call: Call = .{
             .source = &borrowSource(self, &writer, &types, &tables),
             .type_id = @backingInt(id),
-            .mode = std.meta.stringToEnum(@FieldType(Call, "mode"), @tagName(mode)).?,
+            .mode = std.meta.stringToEnum(@FieldType(Call, "mode"), @tagName(mode)) orelse .Value,
             .bind = bind,
             .value = @backingInt(value),
+            .state_active = self.state_active,
+            .list_ast = if (mode == .ListItems) &list_ast else null,
+            .origin_table = if (mode == .TupleOrigin) &origin_table else null,
+            .projection = if (mode == .ProjectOwnership) &projection else null,
         };
 
-        const published = emitter.executeIn(buffered.allocator(), &call) catch |err| return failure(err);
+        const published = emitter.executeIn(buffered.allocator(), &call) catch |err| return publication.failure(err);
 
         return .{ .root = published.root, .parts = try allocator.dupe(u64, published.parts), .last = published.last };
     }
@@ -107,28 +126,5 @@ pub const Emission = struct {
             .tables = tables,
             .shared = self.shared_types,
         };
-    }
-};
-
-pub const Origin = struct {
-    pub fn tuple(self: *Lower, id: ir.TypeId, value: node.ExpressionId) Lower.Error!node.ExpressionId {
-        const entry = zx.facade.Operation(@import("generated_execution_genz_facade"), "TupleOrigin", "tuple_origin");
-        const Input = std.meta.Child(entry.Input);
-        const ast = @import("../construction/publication.zig").borrowExpressionColumns(std.meta.Child(@FieldType(Input, "table")), self);
-        const types = ir.TypeTable.borrow(std.meta.Child(@FieldType(Input, "types")), self.program.types);
-        const ast_writer = AstWriterStorage.init(self);
-        const writer = ast_writer.bind();
-
-        const input: Input = .{
-            .writer = @ptrCast(&writer),
-            .table = &ast,
-            .types = &types,
-            .value = @backingInt(value),
-            .type_id = @backingInt(id),
-            .active = self.state_active,
-            .selected = self.state_plan.selected,
-        };
-
-        return @import("../expressions/evaluate.zig").invokeBuffered(self, entry, &input);
     }
 };

@@ -1,20 +1,17 @@
-import type { Batch, Input as Source, Work as Output } from "./model"
+import type { LayeredWork, Work as Output } from "./model"
 
-export type Input = {
-    input: Source,
-    batch: Batch
-}
+export type Input = LayeredWork
 
 export default function (in: Input): Output {
-    const { input, batch } = in
+    const end = in.plan.ends[in.layer]
 
     return {
-        input,
-        rows: batch.rows,
-        order: batch.order,
-        position: batch.first,
-        end: batch.end,
-        running: batch.first < batch.end,
+        input: in.input,
+        rows: in.rows,
+        order: in.plan.order,
+        position: in.start,
+        end,
+        running: in.start < end,
         visits: []
     }
 }

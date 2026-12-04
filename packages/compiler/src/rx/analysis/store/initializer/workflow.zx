@@ -1,27 +1,10 @@
-import type { Fields } from "./fields/attributes"
-import type { Item } from "./fields/collect"
-import type { Layout } from "./fields/model"
 import type { Output as ObjectRows, Target } from "./object_rows"
 
-export type Collect = {
-    layout: Layout,
-    fields: Fields,
-    first: u32
-}
-
-export type Resolve = {
+export type Request = {
     source: string[],
     canonical: string[],
     target: Target,
     evaluation: u32[]
 }
 
-export type Request = {
-    collect?: Collect,
-    resolve?: Resolve
-}
-
-export type Outcome = {
-    fields?: Item[],
-    rows?: ObjectRows
-}
+export type Outcome = ObjectRows

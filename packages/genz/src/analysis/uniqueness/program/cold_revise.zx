@@ -1,0 +1,172 @@
+import bytes from "std:bytes"
+import integers from "std:integer"
+
+export type Input = {
+    current: u8[],
+    other: u8[],
+    input_lengths: u64[],
+    output_lengths: u64[],
+    settled: bool,
+    epoch: u64,
+    inputs: u64[],
+    outputs: u64[],
+    visited: u64[],
+    callees: u32[][]
+}
+
+export type Output = {
+    changed: bool,
+    epoch: u64,
+    inputs: u64[],
+    outputs: u64[],
+    visited: u64[]
+}
+
+export default function (in: Input): Output {
+    if (bytes.equals(in.current, in.other)) {
+        return {
+            changed: false,
+            epoch: in.epoch,
+            inputs: in.inputs,
+            outputs: in.outputs,
+            visited: in.visited
+        }
+    }
+
+    const epoch = in.epoch + 1
+
+    const first_stamps = in.settled ? in.inputs : in.outputs
+    const second_stamps = in.settled ? in.outputs : in.inputs
+
+    const first_pass = loop({
+        offset: 0,
+        row: 0,
+        stamps: first_stamps
+    }, {
+        while: state => state.row < in.input_lengths.length,
+        next: state => {
+            const end = state.offset + in.input_lengths[state.row]
+
+            const changed = loop({
+                position: state.offset,
+                diff: false
+            }, {
+                while: inner => !inner.diff && inner.position < end,
+                next: inner => {
+                    if (
+                        in.current[inner.position] != in.other[inner.position]
+                    ) {
+                        inner.diff = true
+                    }
+
+                    inner.position += 1
+                },
+                return: inner => inner.diff
+            })
+
+            if (changed) {
+                state.stamps = state.stamps.with(state.row, epoch)
+            }
+
+            state.offset = end
+            state.row += 1
+        },
+        return: state => state.omit(["row"])
+    })
+
+    const second_pass = loop({
+        offset: first_pass.offset,
+        row: 0,
+        stamps: second_stamps
+    }, {
+        while: state => state.row < in.output_lengths.length,
+        next: state => {
+            const end = state.offset + in.output_lengths[state.row]
+
+            const changed = loop({
+                position: state.offset,
+                diff: false
+            }, {
+                while: inner => !inner.diff && inner.position < end,
+                next: inner => {
+                    if (
+                        in.current[inner.position] != in.other[inner.position]
+                    ) {
+                        inner.diff = true
+                    }
+
+                    inner.position += 1
+                },
+                return: inner => inner.diff
+            })
+
+            if (changed) {
+                state.stamps = state.stamps.with(state.row, epoch)
+            }
+
+            state.offset = end
+            state.row += 1
+        },
+        return: state => state.stamps
+    })
+
+    const next_inputs = in.settled ? first_pass.stamps : second_pass
+    const next_outputs = in.settled ? second_pass : first_pass.stamps
+
+    if (!in.settled) {
+        return {
+            changed: true,
+            epoch,
+            inputs: next_inputs,
+            outputs: next_outputs,
+            visited: in.visited
+        }
+    }
+
+    const next_visited = loop({
+        body: 0,
+        visited: in.visited
+    }, {
+        while: state => state.body < state.visited.length,
+        next: state => {
+            if (state.visited[state.body] != 0) {
+                const invalidated = next_outputs[state.body] == epoch ||
+                    loop({
+                        position: 0,
+                        hit: false
+                    }, {
+                        while: inner =>
+                            !inner.hit &&
+                            inner.position < in.callees[state.body].length,
+                        next: inner => {
+                            const callee = integers.widen(
+                                in.callees[state.body][inner.position]
+                            )
+
+                            if (next_inputs[callee] == epoch) {
+                                inner.hit = true
+                            }
+
+                            inner.position += 1
+                        },
+                        return: inner => inner.hit
+                    })
+
+                if (invalidated) {
+                    state.visited = state.visited.with(state.body, 0)
+                }
+            }
+
+            state.body += 1
+        },
+        return: state => state.visited
+    })
+
+    return {
+        changed: true,
+        epoch,
+        inputs: next_inputs,
+        outputs: next_outputs,
+        visited: next_visited
+    }
+}

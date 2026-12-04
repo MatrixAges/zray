@@ -311,8 +311,6 @@ const Transaction = struct {
 };
 
 const Surface = frontend.project.artifact.source_link.Surface;
-const invalid_name = "public module names must be nonempty and unique";
-const missing_root = "public module was not compiled in the shared source graph";
 
 fn collectExports(state: *State, requested: []const Export, roots: []const usize) State.Error![]const frontend.project.compiled.Export {
     if (requested.len == 0) return &.{};
@@ -364,7 +362,6 @@ fn materialize(state: *const State, exported: Export, function: ?@import("zx").i
 
 pub const Body = struct {
     const Finished = @import("mixed/state.zig").Finished;
-    pub const Action = enum { Skip, MissingSignature, AnalyzeZX, LowerRX };
 
     pub fn accept(state: *const State, original_native_modules: usize, original_initializers: usize, original_functions: usize, lowered_functions: ?usize) bool {
         const rule = zx.facade.Operation(@import("generated_rx_analysis_facade"), "RxMixedBodyAccept", "rx_mixed_body_accept");

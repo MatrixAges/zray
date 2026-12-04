@@ -9,14 +9,6 @@ const Declarations = @import("../project/prepare.zig").Declarations;
 const scope_rule = zx.facade.Operation(@import("generated_rx_analysis_facade"), "RxStoreScopeBindings", "rx_store_scope_bindings");
 const ScopeInput = std.meta.Child(scope_rule.Input);
 
-const Row = struct {
-    name: []const u8,
-    path: []const u8,
-    type_id: u32,
-};
-
-pub const Storage = std.MultiArrayList(Row);
-
 /// The bindings and name descriptors are local to preparation. The strings themselves
 /// are owned by the result so published getters and setters can keep using them.
 pub const Scope = struct {

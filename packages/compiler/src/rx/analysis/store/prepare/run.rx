@@ -3,7 +3,14 @@
 
     <Args in={Definition.Request} out={Definition.Plan} />
 
-    <Call module="../layout/plan" in={$in.table.omit(["starts"])} />
+    <Call
+        module="../layout/plan"
+        in={$in.table.omit([
+            "starts",
+            "next"
+        ])}
+    />
+
     <Call module="../../../../zx/modules/project/state/check" in={$in.shared} />
 
     <Call
@@ -28,7 +35,8 @@
         fn="open_objects"
         in={[
             $in.table,
-            $in.owner
+            $in.owner,
+            $ctx.plan.fields
         ]}
     />
 

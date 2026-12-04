@@ -26,18 +26,10 @@ export type Bodies = Functions & {
     symbols: Symbols[]
 }
 
-export type Batch = {
-    order: u32[],
-    first: u64,
-    end: u64,
-    rows: Rows
-}
-
 export type Input = {
     functions: Bodies,
     environment: Environment,
     initial: Initial.Omit("native_modules", "counts", "kinds", "layout"),
-    batch?: Batch,
     memo?: Memo
 }
 
@@ -53,12 +45,27 @@ export type MemoWrite = {
 }
 
 export type Output = Rows & {
-    plan?: Plan,
-    queue?: Advance,
-    visits: Visit[],
     keep: u32[],
     publish: MemoWrite[],
     publication?: BatchPlan
+}
+
+export type LayeredWork = {
+    input: Input,
+    rows: Rows,
+    plan: Plan,
+    layer: u64,
+    start: u64,
+    running: bool,
+    keep: u32[],
+    publish: MemoWrite[]
+}
+
+export type FixpointWork = {
+    input: Input,
+    rows: Rows,
+    queue: Advance,
+    running: bool
 }
 
 export type VisitBody = {

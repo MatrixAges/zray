@@ -1,0 +1,24 @@
+import type { Plan } from "../../layers/model"
+import type { Input as Source, LayeredWork as Output, MemoWrite, Rows } from "./model"
+
+export type Input = {
+    input: Source,
+    rows: Rows,
+    plan: Plan
+}
+
+export default function (in: Input): Output {
+    const empty_keep: u32[] = []
+    const empty_publish: MemoWrite[] = []
+
+    return {
+        input: in.input,
+        rows: in.rows,
+        plan: in.plan,
+        layer: 0,
+        start: 0,
+        running: in.plan.ends.length > 0,
+        keep: empty_keep,
+        publish: empty_publish
+    }
+}

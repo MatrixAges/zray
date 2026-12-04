@@ -1,9 +1,33 @@
-import type { AstWriter, StateConversion, StatementValue } from "ast_rows"
+import type {
+    AstWriter,
+    OwnershipRequest,
+    StateConversion,
+    StatementValue
+} from "ast_rows"
+import type { Ast as OriginAst } from "../../../construction/model"
+import type { Ast as ListAst } from "../../list/model"
 import type { Input as Preparation } from "../prepare/model"
 import type { Output } from "./model"
 
+export { Operation as ListOperation } from "../../list/const"
+
+export type ProjectionExtra = {
+    ownership: OwnershipRequest,
+    counts: u32[],
+    first: u32[],
+    transfers: u64[],
+    names?: string[],
+    existing_names: u8[][],
+    key: u8[],
+    declaration_base: u32
+}
+
 export type Execute = Preparation.Omit("check_view") & {
-    bind: bool
+    bind: bool,
+    state_active?: bool,
+    list_ast?: ListAst,
+    origin_table?: OriginAst,
+    projection?: ProjectionExtra
 }
 
 export type Bound = StatementValue
