@@ -1,0 +1,86 @@
+import columns from "memory/columns"
+
+import attributeRow from "../../schema/tree/attribute_row"
+import select from "./select"
+
+import type { Layout } from "../../syntax/tree/layout"
+
+export type Input = {
+    node: u8[],
+    layout: Layout
+}
+
+export type Output = {
+    name: string,
+    attribute: u8[]
+}
+
+export default function (in: Input): Output {
+    const { node, layout } = in
+
+    const tag = columns.readBorrowedRowText(node, layout.node_name, false) ?? ""
+
+    if (tag == "Task") {
+        const attr = attributeRow({
+            layout,
+            node,
+            key: "name"
+        })
+
+        if (attr != null) {
+            return {
+                name:
+                    columns.readBorrowedRowText(attr, layout.attribute_value, false) ??
+                    "",
+                attribute: attr
+            }
+        }
+
+        columns.requireColumnBounds(false)
+    }
+
+    const fn_attr = attributeRow({
+        layout,
+        node,
+        key: "fn"
+    })
+
+    if (fn_attr != null) {
+        const reference =
+            columns.readBorrowedRowText(fn_attr, layout.attribute_value, false) ?? ""
+
+        return {
+            name: select({
+                reference,
+                function_target: true
+            }),
+            attribute: fn_attr
+        }
+    }
+
+    const mod_attr = attributeRow({
+        layout,
+        node,
+        key: "module"
+    })
+
+    if (mod_attr != null) {
+        const reference =
+            columns.readBorrowedRowText(mod_attr, layout.attribute_value, false) ?? ""
+
+        return {
+            name: select({
+                reference,
+                function_target: false
+            }),
+            attribute: mod_attr
+        }
+    }
+
+    columns.requireColumnBounds(false)
+
+    return {
+        name: "",
+        attribute: []
+    }
+}

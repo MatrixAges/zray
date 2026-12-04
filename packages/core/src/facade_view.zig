@@ -2,13 +2,11 @@ const std = @import("std");
 const columns = @import("columns.zig");
 
 fn isSliceWrap(comptime Target: type, comptime Source: type) bool {
-    if (comptime columns.isHeadlessSlice(Target)) {
-        const source = @typeInfo(Source);
+    if (comptime !columns.isHeadlessSlice(Target)) return false;
 
-        return source == .pointer and source.pointer.size == .slice and source.pointer.child == std.meta.Child(@FieldType(Target, "ptr"));
-    }
+    const source = @typeInfo(Source);
 
-    return @typeInfo(Target) == .@"struct" and @hasField(Target, "items") and @hasField(Target, "storage") and @FieldType(Target, "items") == Source;
+    return source == .pointer and source.pointer.size == .slice and source.pointer.child == std.meta.Child(@FieldType(Target, "ptr"));
 }
 
 pub fn canView(comptime Target: type, comptime Source: type) bool {

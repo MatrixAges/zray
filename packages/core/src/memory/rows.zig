@@ -94,31 +94,6 @@ pub inline fn borrowTextSlice(items: []const []const u8) TextColumn {
     return .{ .bytes = std.mem.sliceAsBytes(items), .count = items.len, .stride = @sizeOf([]const u8), .offset = 0 };
 }
 
-/// Non-null pointers must keep their text fields alive for the life of this view.
-pub inline fn borrowIndirectText(comptime field: []const u8, comptime text: []const u8, items: anytype) IndirectTextColumn {
-    const Item = std.meta.Child(@TypeOf(items));
-    const Optional = @FieldType(Item, field);
-    const Pointer = @typeInfo(Optional).optional.child;
-    const target = @typeInfo(Pointer).pointer;
-
-    comptime {
-        if (target.size != .one or target.attrs.@"allowzero" or @FieldType(target.child, text) != []const u8) {
-            @compileError("Incompatible indirect text field");
-        }
-    }
-
-    const pointers = borrowColumn(Optional, field, items);
-
-    return .{
-        .items = pointers.bytes,
-        .count = pointers.count,
-        .offset = @offsetOf(target.child, text),
-        .pointer_offset = pointers.offset,
-        .size = @sizeOf([]const u8),
-        .stride = pointers.stride,
-    };
-}
-
 pub inline fn borrowReferencedText(comptime field: []const u8, items: anytype) IndirectTextColumn {
     return borrowReferencedTextPath(&.{field}, items);
 }

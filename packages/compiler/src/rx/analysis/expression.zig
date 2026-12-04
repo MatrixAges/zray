@@ -352,8 +352,6 @@ pub const ParsedAttribute = union(enum) {
 };
 
 pub const Condition = struct {
-    const syntax = zx.syntax.borrow;
-
     pub const Facts = struct {
         allocator: std.mem.Allocator,
         bindings: []const []const u8,

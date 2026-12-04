@@ -3,7 +3,7 @@
     <Type from="../unification/model" as="Admission" />
     <Type from="../unification/application/model" as="Application" />
 
-    <Args in={Walk.ChildInput} out={Walk.Outcome} />
+    <Args in={Walk.ChildInput} out={Walk.StepState} />
 
     <Call
         fn="child_request"
@@ -23,12 +23,13 @@
     <If on={$ctx.diagnose != null}>
         <Return
             value={{
-                action: Walk.MergeAction.Reject,
-                position: 0,
-                length: 0,
-                additions: [],
-                diagnostic: $ctx.diagnose,
-                visit_epoch: $ctx.prepare.visit_epoch
+                running: false,
+                outcome: {
+                    action: Walk.MergeAction.Reject,
+                    length: 0,
+                    additions: [],
+                    diagnostic: $ctx.diagnose
+                }
             }}
         />
     </If>
@@ -49,12 +50,8 @@
 
         <Return
             value={{
-                action: Walk.MergeAction.Step,
-                cursor: $ctx.update_cursor,
-                position: 0,
-                length: 0,
-                additions: [],
-                visit_epoch: $ctx.prepare.visit_epoch
+                running: true,
+                cursor: $ctx.update_cursor
             }}
         />
     </If>
@@ -84,13 +81,14 @@
 
         <Return
             value={{
-                action: Walk.MergeAction.Publish,
-                cursor: $ctx.update_cursor,
-                position: 0,
-                publish: $ctx.commit,
-                length: 0,
-                additions: [],
-                visit_epoch: $ctx.prepare.visit_epoch
+                running: false,
+                outcome: {
+                    action: Walk.MergeAction.Publish,
+                    cursor: $ctx.update_cursor,
+                    publish: $ctx.commit,
+                    length: 0,
+                    additions: []
+                }
             }}
         />
     </If>
@@ -99,22 +97,31 @@
         on={$ctx.prepare.frame.action == Application.Action.Object ||
             $ctx.prepare.frame.action == Application.Action.KnownObject}
     >
-        <Call fn="alignment_request" in={$ctx.prepare.frame} />
+        <Call
+            module="align_fields"
+            in={{
+                view: $in.cursor.view,
+                frame: $ctx.prepare.frame
+            }}
+        />
 
-        <Return
-            value={{
-                action: Walk.MergeAction.PushAlignment,
-                cursor: {
+        <Call
+            fn="update_cursor"
+            in={[
+                {
                     ...$in.cursor,
                     seen_epoch: $ctx.prepare.seen_epoch,
                     visit_epoch: $ctx.prepare.visit_epoch
                 },
-                frame: $ctx.prepare.frame,
-                position: $in.scan.position,
-                alignment: $ctx.alignment_request,
-                length: 0,
-                additions: [],
-                visit_epoch: $ctx.prepare.visit_epoch
+                $in.scan.position,
+                $ctx.align_fields
+            ]}
+        />
+
+        <Return
+            value={{
+                running: true,
+                cursor: $ctx.update_cursor
             }}
         />
     </If>
@@ -142,12 +149,8 @@
 
     <Return
         value={{
-            action: Walk.MergeAction.Step,
-            cursor: $ctx.update_cursor,
-            position: 0,
-            length: 0,
-            additions: [],
-            visit_epoch: $ctx.prepare.visit_epoch
+            running: true,
+            cursor: $ctx.update_cursor
         }}
     />
 </Module>

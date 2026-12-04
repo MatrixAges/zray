@@ -20,26 +20,6 @@ pub fn same(left: Origin, right: Origin) bool {
     };
 }
 
-pub fn valid(types: ir.TypeTable, values: Table) std.mem.Allocator.Error!bool {
-    const rule = zx.facade.Operation(@import("generated_frontend_modules_facade"), "OriginValidation", "origin_validation");
-    const Input = std.meta.Child(rule.Input);
-    const TypeColumns = std.meta.Child(@FieldType(Input, "table"));
-    const Bindings = @typeInfo(@FieldType(Input, "origins")).pointer.child;
-    const table = ir.TypeTable.borrow(TypeColumns, types);
-    const bindings = Table.borrow(Bindings, values);
-    const input: Input = .{ .table = &table, .origins = &bindings, .names = values.names };
-    var buffer: [1024]u8 = undefined;
-    var fixed = std.heap.FixedBufferAllocator.init(&buffer);
-    var arena = std.heap.ArenaAllocator.init(fixed.allocator());
-
-    defer arena.deinit();
-
-    return rule.execute(&arena, &input) catch |err| switch (err) {
-        error.OutOfMemory => return error.OutOfMemory,
-        else => unreachable,
-    };
-}
-
 /// Seeds from a trusted shared table that outlives this one, borrowing its origin strings.
 pub fn borrow(self: *Self, types: ir.TypeTable, values: Table) std.mem.Allocator.Error!void {
     return @import("nominal_origins.zig").Materialize.append(self.allocator, &self.items, values, types.labels, false);

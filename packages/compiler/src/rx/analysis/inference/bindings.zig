@@ -1,23 +1,9 @@
 const zx = @import("zx");
 const Graph = @import("types.zig");
-const CollisionAction = enum { Ignore, Defer, Conflict };
-pub const missing_message = "flow value is not defined in this scope";
+
 pub const Use = struct { value: Graph.Id, span: zx.Span };
 pub const Collision = struct { left: Graph.Id, right: Graph.Id, span: zx.Span, message: []const u8 };
 pub const Lookup = struct { candidates: []const Graph.Id, value: Graph.Id, span: zx.Span };
-
-pub fn requireValue(graph: *Graph, value: Graph.Id, span: zx.Span) zx.Error!void {
-    return require(graph, value, span);
-}
-
-pub fn distinct(graph: *Graph, left: Graph.Id, right: Graph.Id, span: zx.Span, message: []const u8, action: CollisionAction) zx.Error!void {
-    switch (action) {
-        .Ignore => {},
-        .Conflict => return graph.reporter.fail(.name, span, message),
-        .Defer => try graph.pending.binding_collisions.append(graph.pending.allocator, .{ .left = left, .right = right, .span = span, .message = message }),
-    }
-}
-
 const std = @import("std");
 const Kind = @import("nodes.zig").Kind;
 const Solve = @import("../project/constraints.zig").Solver.Solve;
@@ -27,7 +13,6 @@ const View = std.meta.Child(@FieldType(Topology, "graph"));
 const Collisions = std.meta.Child(@FieldType(Replay, "collisions"));
 const require_rule = zx.facade.Operation(@import("generated_execution_rx_facade"), "RxRequireBindingValue", "rx_require_binding_value");
 const Requirement = std.meta.Child(require_rule.Input);
-const Required = std.meta.Child(require_rule.Output);
 
 pub const Frame = struct {
     graph: *Graph,
@@ -45,9 +30,8 @@ pub const Frame = struct {
         const uses = pending.value_uses.slice();
 
         self.graph = graph;
-
-        self.bindTopology();
-
+        self.nodes = view(Topology, graph);
+        self.topology = .{ .graph = &self.nodes, .parents = graph.parents() };
         self.collision_spans = collisions.items(.span);
         self.lookup_spans = lookups.items(.span);
         self.use_spans = uses.items(.span);
@@ -66,14 +50,6 @@ pub const Frame = struct {
             .uses = @ptrCast(uses.items(.value)),
         };
     }
-    fn bindTopology(self: *Frame) void {
-        self.nodes = view(Topology, self.graph);
-        self.topology = .{ .graph = &self.nodes, .parents = self.graph.parents() };
-    }
-
-    pub fn refresh(self: *Frame) void {
-        self.bindTopology();
-    }
     pub fn unify(self: *Frame, row: usize, value: u32) zx.Error!void {
         try self.graph.unify(@fromBackingInt(self.view.values[row]), @fromBackingInt(value), self.lookup_spans[row]);
     }
@@ -88,7 +64,7 @@ pub const Frame = struct {
     }
 };
 
-pub fn inspect(graph: *const Graph, value: Graph.Id) zx.Error!Required {
+pub fn require(graph: *Graph, value: Graph.Id, span: zx.Span) zx.Error!void {
     const RequireTopology = std.meta.Child(@FieldType(Requirement, "topology"));
 
     const input: Requirement = .{
@@ -98,13 +74,7 @@ pub fn inspect(graph: *const Graph, value: Graph.Id) zx.Error!Required {
 
     var buffer: [512]u8 = undefined;
     var scratch = std.heap.FixedBufferAllocator.init(&buffer);
-    const required = require_rule.executeIn(scratch.allocator(), &input) catch |err| return @import("frontend").project.executionError(err);
-
-    return required.*;
-}
-
-pub fn require(graph: *Graph, value: Graph.Id, span: zx.Span) zx.Error!void {
-    const result = try inspect(graph, value);
+    const result = require_rule.executeIn(scratch.allocator(), &input) catch |err| return @import("frontend").project.executionError(err);
 
     if (result.message) |message| return graph.reporter.fail(.name, span, message);
     if (result.pending) try graph.pending.value_uses.append(graph.pending.allocator, .{ .value = value, .span = span });

@@ -17,20 +17,6 @@ plan: Plan,
 writer: *Writer,
 calls: []const Module.Call,
 retain_metadata: bool,
-pub fn evaluateValue(self: *const Self, row: usize, borrow: bool) Error!ir.ExprId {
-    return inlineValue(self.builder, self.flow.steps.items(.value)[row].?.*, borrow);
-}
-
-pub fn taskSymbol(self: *const Self, row: usize, value: ir.ExprId) Error!ir.SymbolId {
-    const builder = self.builder;
-
-    return builder.symbol(self.flow.steps.items(.name)[row].?, builder.expressionType(value), builder.expressionSpan(value));
-}
-
-pub fn publishBinding(self: *const Self, symbol: ir.SymbolId) Error!void {
-    try self.builder.bindings.append(self.builder.allocator, symbol);
-}
-
 pub fn restoreBindings(self: *const Self, count: usize) void {
     self.builder.bindings.shrinkRetainingCapacity(count);
 }
@@ -196,18 +182,19 @@ pub const TraversalHost = struct {
 
             if (effect.case_member) |item| writer.commitCase(item.position, item.block, item.label);
             if (effect.restore) |count| statements.restoreBindings(@intCast(count));
-            if (effect.binding) |symbol| try statements.publishBinding(@fromBackingInt(symbol));
+            if (effect.binding) |symbol| try statements.builder.bindings.append(statements.builder.allocator, @fromBackingInt(symbol));
         }
     };
     fn fulfill(state: *State, out: Traversal.Output, reply_val: *Reply, value_reply: anytype, label_reply: anytype, call_prepared: anytype, call_published: anytype) Error!?*const Reply {
         inline for (@typeInfo(Reply).@"struct".field_names) |name| @field(reply_val, name) = null;
 
         if (out.evaluate_value) |ev| {
-            const value = try state.statements.evaluateValue(ev.row, ev.borrowed);
+            const builder = state.statements.builder;
+            const value = try inlineValue(builder, state.statements.flow.steps.items(.value)[ev.row].?.*, ev.borrowed);
 
             value_reply.* = .{
                 .id = @backingInt(value),
-                .symbol = if (ev.define_task) @backingInt(try state.statements.taskSymbol(ev.row, value)) else null,
+                .symbol = if (ev.define_task) @backingInt(try builder.symbol(state.statements.flow.steps.items(.name)[ev.row].?, builder.expressionType(value), builder.expressionSpan(value))) else null,
             };
 
             reply_val.value = value_reply;

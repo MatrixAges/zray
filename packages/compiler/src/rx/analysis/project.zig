@@ -147,7 +147,7 @@ const InferencePhase = struct {
             var reuse_req = Solver.empty(Solver.RuleInput);
             reuse_req.history = &.{ .previous = previous, .bodies_only = bodies_only, .stores = stores };
 
-            const reuse = (try Solver.call(arena.allocator(), reuse_req)).reuse;
+            const reuse = (try Solver.callBorrowed(arena.allocator(), &reuse_req)).reuse;
 
             try self.normalize();
 
@@ -158,14 +158,15 @@ const InferencePhase = struct {
                 const paths = try derivation.modules();
                 var entry_req = Solver.empty(Solver.RuleInput);
                 entry_req.entry = self.options.entry;
-                const is_zx = (try Solver.call(arena.allocator(), entry_req)).zx_entry;
+                const is_zx = (try Solver.callBorrowed(arena.allocator(), &entry_req)).zx_entry;
 
                 try derivation.normalizeEntry(is_zx);
 
                 if (!is_zx) {
                     var lookup_req = Solver.empty(Solver.RuleInput);
                     lookup_req.lookup = &.{ .path = derivation.entry, .modules = paths };
-                    const lookup = (try Solver.call(arena.allocator(), lookup_req)).entry_row;
+
+                    const lookup = (try Solver.callBorrowed(arena.allocator(), &lookup_req)).entry_row;
 
                     try derivation.recordEntry(if (lookup) |row| @intCast(row) else null);
                 }
@@ -181,7 +182,7 @@ const InferencePhase = struct {
                 const shortcuts = derivation.shortcuts;
                 var shortcut_req = Solver.empty(Solver.RuleInput);
                 shortcut_req.shortcuts = zx.columns.pointer(@typeInfo(@FieldType(Solver.RuleInput, "shortcuts")).optional.child, &shortcuts);
-                const rows = (try Solver.call(arena.allocator(), shortcut_req)).shortcuts;
+                const rows = (try Solver.callBorrowed(arena.allocator(), &shortcut_req)).shortcuts;
 
                 for (rows) |row| try derivation.completeShortcut(@intCast(row));
 

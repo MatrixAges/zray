@@ -119,10 +119,6 @@ pub fn validateTypes(types: ir.TypeTable) bool {
 }
 
 pub fn programPure(allocator: std.mem.Allocator, program: ir.Program) std.mem.Allocator.Error!bool {
-    return programPureWithSuffix(allocator, program, null);
-}
-
-pub fn programPureWithSuffix(allocator: std.mem.Allocator, program: ir.Program, suffix: ?*const ir.FunctionTable) std.mem.Allocator.Error!bool {
     var arena = std.heap.ArenaAllocator.init(allocator);
 
     defer arena.deinit();
@@ -130,11 +126,10 @@ pub fn programPureWithSuffix(allocator: std.mem.Allocator, program: ir.Program, 
     const Input = std.meta.Child(@typeInfo(@FieldType(Request, "purity")).optional.child);
     const Functions = std.meta.Child(@FieldType(Input, "functions"));
     const functions = zx.columns.view(Functions, program.functions);
-    const suffix_view = if (suffix) |tail| zx.columns.view(Functions, tail.*) else null;
 
     const purity_in: Input = .{
         .functions = &functions,
-        .suffix = if (suffix_view) |*tail| tail else null,
+        .suffix = null,
         .stores = zx.columns.pointer(@FieldType(Input, "stores"), &program.stores),
         .expressions = zx.columns.pointer(@FieldType(Input, "expressions"), &program.expressions),
     };

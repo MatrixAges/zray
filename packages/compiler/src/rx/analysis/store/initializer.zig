@@ -89,19 +89,20 @@ pub fn compile(allocator: std.mem.Allocator, backing: std.mem.Allocator, options
 
 fn finish(builder: *Builder, table: *frontend.types, reporter: *zx.Reporter, options: *const Options, fields: frontend.types.Fields, evaluation: []const u32, invalid_link: bool, temp: std.mem.Allocator) zx.Error!zx.ir.Program {
     const output = try table.object(fields);
-
-    if (invalid_link) return reporter.fail(.contract, span, "Store initializer expression cannot be linked");
-
     const storage = &builder.expressions;
 
-    const rows = entry.executeIn(temp, &.{
+    const out = entry.executeIn(temp, &.{
         .source = fields.names, .canonical = table.get(output).object.names,
         .target = &.{ .expression = storage.count(), .extra = storage.extra.items.len, .type_id = @backingInt(output) },
-        .evaluation = evaluation,
+        .evaluation = evaluation, .invalid_link = invalid_link,
     }) catch |err| switch (@as(anyerror, err)) {
         error.OutOfMemory, error.IntegerOverflow, error.Overflow => return error.OutOfMemory,
         else => unreachable,
     };
+
+    if (out.message) |message| return reporter.fail(.contract, span, message);
+
+    const rows = out.rows.?;
 
     try storage.reserveObject(builder.allocator, rows.rhs, rows.evaluation_count);
 
@@ -127,7 +128,6 @@ const prepare = zx.facade.Operation(@import("generated_execution_rx_facade"), "R
 const Layout = @FieldType(std.meta.Child(prepare.Output), "layout");
 
 pub const FieldTypes = struct {
-    const target = @import("../call/target.zig");
     pub const Resolved = union(enum) { resolved: struct { types: zx.ir.TypeStorage, fields: []const zx.ir.TypeId }, diagnostic: expression.Diagnostic };
 
     pub fn resolve(allocator: std.mem.Allocator, temporary: std.mem.Allocator, owner: []const u8, layout: Layout, base: zx.ir.TypeTable, aliases: []const zx.ir.Export) std.mem.Allocator.Error!Resolved {
@@ -160,8 +160,7 @@ pub const FieldTypes = struct {
         var buffer: [512]u8 = undefined;
         var scratch = std.heap.FixedBufferAllocator.init(&buffer);
         const position = zx.columns.invoke(rule.executeIn, scratch.allocator(), &input) catch unreachable;
-        const field = @import("../project/flow.zig").borrow(rx.ast.Node, layout.fields[@intCast(position.field)]);
-        const attribute = target.attribute(field.*, "type");
+        const attribute = Declarations.attribute(layout.attributes[@intCast(position.field)]).*;
         const location = rx.attributeLocation(attribute, @intCast(position.relative)) orelse attribute.value_location;
 
         return .{ .location = location, .issue = .{ .code = issue.code, .span = .{ .start = location.offset, .end = location.offset }, .message = try allocator.dupe(u8, issue.message) } };

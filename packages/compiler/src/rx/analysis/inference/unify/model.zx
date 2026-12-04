@@ -1,4 +1,5 @@
 import type { State as KnownTypes } from "core/integer/map/model"
+import type { Storage } from "../fields/shape"
 import type { Rooted } from "../unification/admission/model"
 import type { Action, Operands, Step } from "../unification/application/model"
 import type { Output as Alignment } from "../unification/fields/model"
@@ -7,7 +8,12 @@ import type { Kind, Route } from "../unification/model"
 
 export type View = Rooted.Omit("left", "right") & {
     allowed: u16?[],
-    fallback: u8?[]
+    fallback: u8?[],
+    fields: Storage?[],
+    ranks: u8[],
+    readiness_keys: u32?[],
+    readiness_producers: bool[],
+    void_type: u32
 }
 
 export type Frame = Operands & {
@@ -64,12 +70,12 @@ export type Forest = {
 }
 
 export type Request = Merge & {
-    forest: Forest,
-    seen_epoch: u32[],
-    visit_epoch: u32
+    forest: Forest
 }
 
 export type Cursor = Request & {
+    seen_epoch: u32[],
+    visit_epoch: u32,
     frames: Row[],
     diagnostic?: Diagnostic
 }
@@ -91,17 +97,30 @@ export type Diagnostic = {
 export enum MergeAction {
     Done,
     Reject,
-    PushAlignment,
-    DescribeFields,
     PublishFields,
     Publish,
-    Intern,
-    Step
+    Intern
+}
+
+export enum WatchAction {
+    None,
+    Splice,
+    WakeParent,
+    WakeChild,
+    WakeBoth
 }
 
 export type PublishEffect = {
     parent: u32,
     child: u32,
+    bump_rank: bool,
+    rewired: bool,
+    object_revision: bool,
+    void_revision: bool,
+    parent_key?: u32,
+    clear_child_key: bool,
+    parent_producer: bool,
+    watch: WatchAction,
     kind: Kind,
     argument: u32,
     members: u32[],
@@ -110,32 +129,9 @@ export type PublishEffect = {
     message?: string
 }
 
-export type AlignmentRequest = {
-    existing_names?: string[],
-    existing_values: u32[],
-    incoming_values: u32[],
-    closed: bool
-}
-
 export type StartInput = Request & {
     left: u32,
     right: u32
-}
-
-export type PushInput = {
-    frame: Frame,
-    position: u64,
-    existing: string[],
-    incoming: string[]
-}
-
-export type FieldsInput = {
-    left_names: string[],
-    field_names: string[],
-    field_values: u32[],
-    prefix: u64,
-    field_capacity: u64,
-    published: u64
 }
 
 export type ChildInput = {
@@ -148,8 +144,6 @@ export type MergeInput = Request & {
     left?: u32,
     right?: u32,
     cursor?: Cursor,
-    push?: PushInput,
-    fields?: FieldsInput,
     child?: ChildInput.Pick("scan", "right")
 }
 
@@ -157,13 +151,21 @@ export type Outcome = {
     action: MergeAction,
     cursor?: Cursor,
     frame?: Frame,
-    position: u64,
     scan?: Scan,
-    alignment?: AlignmentRequest,
     publish?: PublishEffect,
     length: u64,
     capacity?: u64,
     additions: Addition[],
-    diagnostic?: Diagnostic,
-    visit_epoch: u32
+    diagnostic?: Diagnostic
+}
+
+export type StepState = {
+    running: bool,
+    cursor?: Cursor,
+    outcome?: Outcome
+}
+
+export type AlignInput = {
+    view: View,
+    frame: Frame
 }

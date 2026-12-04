@@ -420,13 +420,6 @@ pub const ParallelTask = struct {
 
             self.types.items = .{};
         }
-        fn rejectCapture(self: *Work) Error {
-            return self.fail(.{
-                .code = .ownership,
-                .span = .{ .start = 0, .end = 0 },
-                .message = "tasks cannot be placed in tuples",
-            });
-        }
         fn span(self: *const Work) zx.Span {
             const offset = self.branch.node.location.offset;
 
@@ -509,7 +502,7 @@ pub const ParallelTask = struct {
         const base = ir.TypeTable.borrow(Table, parent.types);
         const delta = ir.TypeTable.borrow(Table, .{});
 
-        const prepared = executeTask(entry, temp, &.{
+        const prepared = entry.executeIn(temp, &.{
             .prepare = &.{
                 .label = &.{ .parent = parent.owner, .task = branch.id.? },
                 .tables = &.{ .base = &base, .delta = &delta },
@@ -522,9 +515,17 @@ pub const ParallelTask = struct {
             .program = null,
         }) catch |err| return taskError(err);
 
-        if (!prepared.admitted) return work.rejectCapture();
+        if (!prepared.admitted) return work.fail(.{ .code = .ownership, .span = .{ .start = 0, .end = 0 }, .message = "tasks cannot be placed in tuples" });
+
         try work.bind(@ptrCast(prepared.scope_types));
-        try compileBody(&work);
+
+        _ = work.nested.root(work.branch.body) catch |err| {
+            work.parent.issue = work.nested.issue;
+
+            return err;
+        };
+
+        work.parent.next_binding = work.nested.next_binding;
 
         if (work.nested.calls.items.len != 0) {
             const binds = try temp.alloc(PurityBind, work.nested.calls.items.len);
@@ -536,7 +537,7 @@ pub const ParallelTask = struct {
                 slot.* = if (compiled.getters.len == 0) bind_slot.bind(&compiled.callee, compiled.callee_suffix) else null;
             }
 
-            const checked_calls = executeTask(entry, temp, &.{
+            const checked_calls = entry.executeIn(temp, &.{
                 .prepare = null,
                 .calls = &.{ .purities = purities },
                 .capture = null,
@@ -555,7 +556,7 @@ pub const ParallelTask = struct {
             .marked = work.captures.marked,
         };
 
-        const captured = executeTask(entry, temp, &.{
+        const captured = entry.executeIn(temp, &.{
             .prepare = null,
             .calls = null,
             .capture = &capture_input,
@@ -574,46 +575,34 @@ pub const ParallelTask = struct {
 
         var program_purity: PurityBind = .{};
 
-        const checked_program = executeTask(entry, temp, &.{
+        const checked_program = entry.executeIn(temp, &.{
             .prepare = null,
             .calls = null,
             .capture = null,
             .program = &.{
-                .purity = program_purity.bind(&work.program, task_suffix(&work)),
+                .purity = program_purity.bind(&work.program, work.suffix),
                 .result_row = work.parent.next_binding,
                 .result_types = @ptrCast(parent.results.types),
             },
         }) catch |err| return taskError(err);
 
         if (!checked_program.pure) return work.rejectEffects();
-        try analyzeOwnership(&work);
-        if (frontend.checks_internal_ir) try validateProgram(&work);
+
+        const suffix: zx.ir.FunctionTable = if (work.suffix) |tail| tail.* else .{};
+        work.program.output_ownership = frontend.analyzeOwnershipWithSuffix(work.parent.allocator, work.program, suffix, &work.reporter) catch |err| return work.diagnostic(err);
+
+        if (frontend.checks_internal_ir) if (try frontend.validateIrExtending(work.parent.allocator, work.program, work.parent.verified_functions)) |issue| return work.fail(issue);
         try buildArgument(&work);
 
         work.parent.next_binding = @intCast(checked_program.result_row + 1);
 
         return try work.publish(work.parent.selectedResult(checked_program.result_row, checked_program.visible));
     }
-    fn executeTask(comptime entry: type, allocator: std.mem.Allocator, input: *const std.meta.Child(entry.Input)) anyerror!@typeInfo(@TypeOf(entry.executeIn(allocator, input))).error_union.payload {
-        return entry.executeIn(allocator, input);
-    }
-    fn task_suffix(work: *const Work) ?*const ir.FunctionTable {
-        return work.suffix;
-    }
     fn taskError(err: anyerror) Error {
         return switch (err) {
             error.OutOfMemory, error.IntegerOverflow, error.Overflow => error.OutOfMemory,
             else => unreachable,
         };
-    }
-    fn compileBody(work: *Work) Error!void {
-        _ = work.nested.root(work.branch.body) catch |err| {
-            work.parent.issue = work.nested.issue;
-
-            return err;
-        };
-
-        work.parent.next_binding = work.nested.next_binding;
     }
     fn resolveCaptures(work: *Work, layout: Layout) Error!void {
         work.layout = layout;
@@ -662,13 +651,6 @@ pub const ParallelTask = struct {
             tail.* = lowered.function_suffix;
             work.suffix = tail;
         }
-    }
-    fn analyzeOwnership(work: *Work) Error!void {
-        const suffix: zx.ir.FunctionTable = if (work.suffix) |tail| tail.* else .{};
-        work.program.output_ownership = frontend.analyzeOwnershipWithSuffix(work.parent.allocator, work.program, suffix, &work.reporter) catch |err| return work.diagnostic(err);
-    }
-    fn validateProgram(work: *Work) Error!void {
-        if (try frontend.validateIrExtending(work.parent.allocator, work.program, work.parent.verified_functions)) |issue| return work.fail(issue);
     }
     fn buildArgument(work: *Work) Error!void {
         const parent = work.parent;

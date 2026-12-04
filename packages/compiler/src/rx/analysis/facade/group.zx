@@ -10,6 +10,7 @@ export enum Group {
 
 export type ProjectResponse = Response.Pick(
     "source_graph_ordered_rows",
+    "rx_source_graph_cycle_edge",
     "rx_publish_signature_index",
     "rx_gateway_routes",
     "rx_args_source",
@@ -31,6 +32,7 @@ export type ProgramResponse = Response.Pick(
     "rx_named_position",
     "rx_named_record",
     "rx_result_name",
+    "rx_result_name_node",
     "rx_compiled_admission",
     "rx_store_initializer_selection",
     "rx_store_scope_bindings",
@@ -64,6 +66,7 @@ export type InferenceResponse = Response.Pick(
 export type ProjectRequest = Request.Pick(
     "op",
     "source_graph_ordered_rows",
+    "rx_source_graph_cycle_edge",
     "rx_publish_signature_index",
     "rx_gateway_routes",
     "rx_args_source",
@@ -86,6 +89,7 @@ export type ProgramRequest = Request.Pick(
     "rx_named_position",
     "rx_named_record",
     "rx_result_name",
+    "rx_result_name_node",
     "rx_compiled_admission",
     "rx_store_initializer_selection",
     "rx_store_scope_bindings",
@@ -124,6 +128,7 @@ export type Output = Group
 export default function group(in: Input): Output {
     return match in {
         Operation.SourceGraphOrderedRows => Group.Project,
+        Operation.RxSourceGraphCycleEdge => Group.Project,
         Operation.RxPublishSignatureIndex => Group.Project,
         Operation.RxGatewayRoutes => Group.Project,
         Operation.RxArgsSource => Group.Project,
@@ -143,6 +148,7 @@ export default function group(in: Input): Output {
         Operation.RxNamedPosition => Group.Program,
         Operation.RxNamedRecord => Group.Program,
         Operation.RxResultName => Group.Program,
+        Operation.RxResultNameNode => Group.Program,
         Operation.RxCompiledAdmission => Group.Program,
         Operation.RxStoreInitializerSelection => Group.Program,
         Operation.RxStoreScopeBindings => Group.Program,

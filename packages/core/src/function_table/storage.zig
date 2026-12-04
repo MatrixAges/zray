@@ -132,18 +132,6 @@ const empty_body: ir.ControlBody = .{};
 pub const empty_stores: ir.StoreTable = .{};
 pub const empty_contracts: ir.ContractTable = .{};
 
-pub fn appendSignatureAssumeCapacity(self: *Self, signature: ir.Signature) void {
-    std.debug.assert(signature.external != null);
-    self.appendPorts(signature);
-    self.store_modes.appendAssumeCapacity(.transaction);
-    self.contracts.appendAssumeCapacity(&empty_contracts);
-    self.symbols.appendAssumeCapacity(&empty_symbols);
-    self.expressions.appendAssumeCapacity(&empty_expressions);
-    self.control.appendAssumeCapacity(empty_body.control);
-    self.roots.appendAssumeCapacity(null);
-    self.stores.appendAssumeCapacity(&empty_stores);
-}
-
 inline fn appendPorts(self: *Self, value: ir.Signature) void {
     self.files.appendAssumeCapacity(value.file_name);
     self.input_types.appendAssumeCapacity(@backingInt(value.input_type));

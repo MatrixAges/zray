@@ -1,7 +1,10 @@
-import type { Input as Publish } from "../unification/fields/publish"
-import type { FieldsInput, Row } from "./model"
+import integers from "std:integer"
+import memory from "memory"
 
-export type Input = [FieldsInput, Row]
+import type { Input as Publish } from "../unification/fields/publish"
+import type { Row, View } from "./model"
+
+export type Input = [View, Row]
 
 export type Output = {
     publish: Publish,
@@ -9,20 +12,36 @@ export type Output = {
 }
 
 export default function (in: Input): Output {
-    const [fields, row] = in
+    const [view, row] = in
+
+    const frame = row.snapshot
+    const left_storage = view.fields[integers.widen(frame.parent)]
+    const right_storage = view.fields[integers.widen(frame.child)]
+    const prefix = frame.left_members.length
+    const capacity = left_storage == null ? 0 : left_storage.names.length
+    const published = left_storage == null ? 0 : left_storage.published
+
+    const names: string[] = match {
+        right_storage == null => [],
+        _ => memory.borrowStringRange(
+            right_storage.names,
+            0,
+            frame.right_members.length
+        )
+    }
 
     const alignment = row.alignment
 
     if (alignment == null) {
         return {
             publish: {
-                names: fields.field_names,
-                values: fields.field_values,
+                names,
+                values: frame.right_members,
                 positions: [],
-                prefix: fields.prefix,
+                prefix,
                 length: 0,
-                capacity: fields.field_capacity,
-                published: fields.published
+                capacity,
+                published
             },
             length: 0
         }
@@ -30,13 +49,13 @@ export default function (in: Input): Output {
 
     return {
         publish: {
-            names: fields.field_names,
-            values: fields.field_values,
+            names,
+            values: frame.right_members,
             positions: alignment.positions,
-            prefix: fields.prefix,
+            prefix,
             length: alignment.length,
-            capacity: fields.field_capacity,
-            published: fields.published
+            capacity,
+            published
         },
         length: alignment.length
     }

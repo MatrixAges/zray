@@ -1,0 +1,32 @@
+export type Input = {
+    source_flags: bool[],
+    edge: u64
+}
+
+export type Output = u64
+
+export default function (in: Input): Output {
+    const { source_flags, edge } = in
+
+    return loop({
+        index: 0,
+        seen: 0,
+        found: 0,
+        done: false
+    }, {
+        while: state => !state.done && state.index < source_flags.length,
+        next: state => {
+            if (source_flags[state.index]) {
+                if (state.seen == edge) {
+                    state.found = state.index
+                    state.done = true
+                }
+
+                state.seen += 1
+            }
+
+            state.index += 1
+        },
+        return: state => state.found
+    })
+}

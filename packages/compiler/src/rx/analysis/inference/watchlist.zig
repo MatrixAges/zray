@@ -13,7 +13,6 @@ ready_head: u32 = no_watch,
 ready_tail: u32 = no_watch,
 pub const wake = Wake.wake;
 pub const enqueue = Wake.enqueue;
-pub const onMerge = Wake.onMerge;
 
 pub fn markResolved(self: *Self, lane: Lane, row: usize) void { Wake.markResolved(self, @intFromEnum(lane), row); }
 

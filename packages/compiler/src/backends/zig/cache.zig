@@ -163,11 +163,6 @@ pub fn put(self: *Self, name: []const u8, key: [32]u8, source: []const u8) std.m
     return self.putOwned(name, key, owned, .cache);
 }
 
-/// Transfers an independently allocated buffer to the cache once publication succeeds.
-pub fn putShared(self: *Self, name: []const u8, key: [32]u8, source: []u8) std.mem.Allocator.Error!void {
-    try self.putSharedAt(self.entries.position(name), name, key, source);
-}
-
 /// Reuses an index position inspected before publication and valid until the next mutation.
 pub fn putSharedAt(self: *Self, found: Index.Position, name: []const u8, key: [32]u8, source: []u8) std.mem.Allocator.Error!void {
     try self.storeAt(found, name, .{ .key = key, .source = source, .owner = .shared }, true);
@@ -185,11 +180,6 @@ pub fn startWriting(self: *Self) void {
 /// Writes every source put so far before returning, as counting what was written expects.
 pub fn flush(self: *Self) void {
     self.runWriter(.Synchronous);
-}
-
-/// Waits for the writes `startWriting` began and accounts for them.
-pub fn finishWriting(self: *Self) void {
-    self.runWriter(.Wait);
 }
 
 fn runWriter(self: *Self, mode: WriterMode) void {
@@ -483,11 +473,6 @@ const memo_key = digest: {
     break :digest value;
 };
 
-/// A memo seeded from the last build, or null when the cache does not persist.
-pub fn loadMemo(cache: ?*Self, allocator: std.mem.Allocator) std.mem.Allocator.Error!?Memo {
-    return loadMemoFor(cache, allocator, if (cache) |c| c.manifest_key else memo_key);
-}
-
 pub fn loadMemoFor(cache: ?*Self, allocator: std.mem.Allocator, key: [32]u8) std.mem.Allocator.Error!?Memo {
     const storage = (cache orelse return null).storage orelse return null;
     var memo = Memo.init(allocator, true);
@@ -506,11 +491,6 @@ pub fn loadMemoFor(cache: ?*Self, allocator: std.mem.Allocator, key: [32]u8) std
     try memo.load(bytes);
 
     return memo;
-}
-
-/// Keeps the analyses this build used for the next one; a failed write only costs that build its reuse.
-pub fn saveMemo(cache: ?*Self, allocator: std.mem.Allocator, memo: *const Memo) std.mem.Allocator.Error!void {
-    return saveMemoFor(cache, allocator, memo, if (cache) |c| c.manifest_key else memo_key);
 }
 
 pub fn saveMemoFor(cache: ?*Self, allocator: std.mem.Allocator, memo: *const Memo, key: [32]u8) std.mem.Allocator.Error!void {
@@ -639,9 +619,6 @@ pub const Fingerprint = struct {
     pub const Unit = @import("genz").zx.modules.Unit;
     const Identity = struct { name: ?[]const u8 = null, digest: [32]u8 };
 
-    pub fn createAnalyzed(scratch: std.mem.Allocator, program: ir.Program, names: Names, unit: Unit, facts: @import("genz").zx.modules.Analysis, public_members: []const @import("genz").zx.modules.PublicMember) std.mem.Allocator.Error![32]u8 {
-        return (try identify(scratch, program, names, unit, facts, public_members)).digest;
-    }
     pub fn identify(scratch: std.mem.Allocator, program: ir.Program, names: Names, unit: Unit, facts: @import("genz").zx.modules.Analysis, public_members: []const @import("genz").zx.modules.PublicMember) std.mem.Allocator.Error!Identity {
         return Source.identify(scratch, null, &program, names, unit, &facts, public_members);
     }

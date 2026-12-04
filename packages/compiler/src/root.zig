@@ -33,7 +33,6 @@ pub const AnalysisResult = frontend.AnalysisResult;
 pub const library = @import("library/root.zig");
 pub const zig = @import("backends/zig/modules.zig").Backend;
 pub const Diagnostic = zx.Diagnostic;
-pub const formatRx = frontend.formatXml;
 pub const validateIr = frontend.validateIr;
 pub const verification = @import("verification/root.zig");
 pub const hardware = @import("backends/hardware/root.zig");

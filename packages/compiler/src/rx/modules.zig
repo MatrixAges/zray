@@ -4,7 +4,6 @@ const dsl = @import("dsl");
 const flow = @import("steps.zig").flow;
 const ModuleSyntax = @This();
 const references = @import("frontend").xml_references;
-pub const Selection = DependencyGraph.SelectedModules;
 pub const IndexedFlow = references.Flow;
 pub const ValidatedSchema = opaque {};
 
@@ -94,18 +93,14 @@ fn Outcome(comptime Item: type) type {
 }
 
 pub fn validate(allocator: std.mem.Allocator, sources: []const Source) std.mem.Allocator.Error!Result {
-    return validateSelection(allocator, sources, null);
-}
-
-pub fn validateSelection(allocator: std.mem.Allocator, sources: []const Source, selection: ?*Selection) std.mem.Allocator.Error!Result {
-    return validateAs(Module, allocator, sources, selection);
+    return validateAs(Module, allocator, sources);
 }
 
 pub fn validatePaths(allocator: std.mem.Allocator, sources: []const Source) std.mem.Allocator.Error!PathsResult {
-    return validateAs([]const u8, allocator, sources, null);
+    return validateAs([]const u8, allocator, sources);
 }
 
-fn validateAs(comptime Item: type, allocator: std.mem.Allocator, sources: []const Source, selection: ?*Selection) std.mem.Allocator.Error!Outcome(Item) {
+fn validateAs(comptime Item: type, allocator: std.mem.Allocator, sources: []const Source) std.mem.Allocator.Error!Outcome(Item) {
     var arena = std.heap.ArenaAllocator.init(allocator);
 
     errdefer arena.deinit();
@@ -118,7 +113,7 @@ fn validateAs(comptime Item: type, allocator: std.mem.Allocator, sources: []cons
 
     var decode: Decode = .{ .allocator = owned, .schemas = schemas.allocator(), .modules = modules, .sources = sources };
 
-    const order, const normalized = decode.run(allocator, selection) catch |err| {
+    const order, const normalized = decode.run(allocator) catch |err| {
         if (err == error.OutOfMemory) return error.OutOfMemory;
 
         return .{ .arena = arena, .value = .{ .diagnostic = .{ .source_index = decode.row, .issue = decode.reporter.diagnostic.? } } };
@@ -135,7 +130,7 @@ const Decode = struct {
     sources: []const Source,
     row: usize = 0,
     reporter: dsl.Reporter = .{},
-    fn run(self: *Decode, backing: std.mem.Allocator, selection: ?*Selection) dsl.Error!struct { []const usize, []const []const u8 } {
+    fn run(self: *Decode, backing: std.mem.Allocator) dsl.Error!struct { []const usize, []const []const u8 } {
         const source_paths = zx.memory.borrowTextColumn("path", self.sources);
         const Registry = @import("frontend").project.source_index.Map;
         var buffer: [512]u8 align(@alignOf(u64)) = undefined;
@@ -168,7 +163,7 @@ const Decode = struct {
             return self.fail(message);
         }
 
-        const order = try DependencyGraph.validateGraph(self, backing, registered, selection);
+        const order = try DependencyGraph.validateGraph(self, backing, registered);
 
         return .{ order, registered.keys };
     }
@@ -189,11 +184,7 @@ const Decode = struct {
 };
 
 const DependencyGraph = struct {
-    pub const SelectedModules = struct {
-        path: []const u8,
-        rows: ?[]const usize = null,
-    };
-    fn validateGraph(decode: *Decode, backing: std.mem.Allocator, registry: anytype, selection: ?*SelectedModules) dsl.Error![]const usize {
+    fn validateGraph(decode: *Decode, backing: std.mem.Allocator, registry: anytype) dsl.Error![]const usize {
         var arena = std.heap.ArenaAllocator.init(backing);
 
         defer arena.deinit();
@@ -218,8 +209,6 @@ const DependencyGraph = struct {
         }
 
         const Reference = References.Entry;
-        const Entry = std.meta.Child(@typeInfo(@FieldType(Request, "selection")).optional.child);
-        const spellings = zx.columns.view(std.meta.Child(@FieldType(Entry, "spellings")), memory.borrowTextColumn("path", sources));
 
         const result = rule.executeIn(temporary, &.{
             .sources = &.{
@@ -237,7 +226,7 @@ const DependencyGraph = struct {
                 .registry = &.{ .keys = registry.keys, .buckets = &.{ .values = registry.buckets }, .capacity = registry.buckets.len },
                 .layout = &layout,
             },
-            .selection = if (selection) |request| &.{ .path = request.path, .spellings = &spellings } else null,
+            .selection = null,
         }) catch |err| switch (@as(anyerror, err)) {
             error.OutOfMemory, error.Overflow, error.IntegerOverflow => return error.OutOfMemory,
             else => unreachable,
@@ -259,18 +248,12 @@ const DependencyGraph = struct {
         std.debug.assert(result.count == sources.len and result.order.len == sources.len);
 
         const native_width = @sizeOf(usize) == @sizeOf(u64) and @alignOf(u64) >= @alignOf(usize);
-        const order = try copyOrder(decode.allocator, result.order, native_width);
 
-        if (result.selected) |rows| selection.?.rows = try copyOrder(decode.allocator, rows, native_width);
+        if (comptime native_width) return decode.allocator.dupe(usize, @ptrCast(result.order));
 
-        return order;
-    }
-    fn copyOrder(allocator: std.mem.Allocator, rows: []const u64, comptime native_width: bool) std.mem.Allocator.Error![]const usize {
-        if (comptime native_width) return allocator.dupe(usize, @ptrCast(rows));
+        const order = try decode.allocator.alloc(usize, result.order.len);
 
-        const order = try allocator.alloc(usize, rows.len);
-
-        for (order, rows) |*target, value| target.* = @intCast(value);
+        for (order, result.order) |*target, value| target.* = @intCast(value);
 
         return order;
     }
@@ -286,7 +269,6 @@ pub const Text = struct {
         dependency_order: []const usize = &.{},
         parsed: []dsl.XmlResult,
         inputs: []const SourceRow = &.{},
-        selected: []const SourceRow = &.{},
         validated: ?Validation = null,
         value: union(enum) { data: []const Module, diagnostic: Diagnostic },
         pub fn deinit(self: *TextResult) void {
@@ -299,28 +281,6 @@ pub const Text = struct {
         }
     };
     pub fn parseModules(allocator: std.mem.Allocator, sources: []const TextSource) std.mem.Allocator.Error!TextResult {
-        return parse(allocator, sources, null);
-    }
-    /// Validates all inputs, then selects the entry and its dependencies in input order.
-    pub fn parseReachableModules(allocator: std.mem.Allocator, sources: []const TextSource, entry: []const u8) !TextResult {
-        var selection: Selection = .{ .path = entry };
-        var result = try parse(allocator, sources, &selection);
-
-        errdefer result.deinit();
-
-        if (result.value == .data) {
-            const owned = result.arena.allocator();
-            const rows = selection.rows orelse return error.MissingParserEntry;
-            const selected = try owned.alloc(SourceRow, rows.len);
-
-            for (selected, rows) |*source, row| source.* = result.inputs[row];
-
-            result.selected = selected;
-        }
-
-        return result;
-    }
-    fn parse(allocator: std.mem.Allocator, sources: []const TextSource, selection: ?*Selection) std.mem.Allocator.Error!TextResult {
         var arena = std.heap.ArenaAllocator.init(allocator);
         var parsed: std.ArrayList(dsl.XmlResult) = .empty;
 
@@ -346,7 +306,7 @@ pub const Text = struct {
             }
         }
 
-        const validated = try validateSelection(allocator, inputs, selection);
+        const validated = try validate(allocator, inputs);
 
         if (validated.value == .data) {
             for (inputs, parsed.items) |*input, *item| markSchema(input, &item.value.node);
@@ -360,139 +320,5 @@ pub const Text = struct {
 };
 
 pub const References = struct {
-    const ast = dsl.ast;
-    const model = @import("frontend").xml_references;
-    pub const Entry = model.Entry;
-    pub const Iterator = struct {
-        indexed: ?[]const Entry = null,
-        fallback: Tree.Cursor = .{},
-        pub fn reset(self: *Iterator, node: *const ast.Node, indexed: ?*const model.Index) void {
-            self.indexed = if (indexed) |index| model.forNode(index, node) else null;
-
-            if (self.indexed == null) self.fallback.reset(node);
-        }
-
-        pub fn deinit(self: *Iterator, allocator: std.mem.Allocator) void {
-            self.fallback.deinit(allocator);
-        }
-        pub fn next(self: *Iterator, allocator: std.mem.Allocator, comptime graph_only: bool) std.mem.Allocator.Error!?Entry {
-            if (self.indexed) |entries| {
-                const selected = try Tree.indexed(allocator, entries, graph_only);
-
-                if (selected) |row| {
-                    self.indexed = entries[0..row];
-
-                    return entries[row];
-                }
-
-                self.indexed = &.{};
-
-                return null;
-            }
-
-            return self.fallback.seek(allocator, graph_only, 0);
-        }
-    };
-    pub const Tree = struct {
-        const layout = @import("root.zig").astLayout;
-        const rule = zx.facade.Operation(@import("generated_rx_facade"), "RxAstReferenceNext", "rx_ast_reference_next");
-        const SeekInput = std.meta.Child(rule.Input);
-
-        pub const Cursor = struct {
-            root: ?[1][]const u8 = null,
-            pending: std.ArrayList([]const u8) = .empty,
-            pub fn reset(self: *@This(), root: *const ast.Node) void {
-                std.debug.assert(self.pending.items.len == 0);
-
-                self.root = .{std.mem.asBytes(root)};
-            }
-
-            pub fn deinit(self: *@This(), allocator: std.mem.Allocator) void {
-                self.pending.deinit(allocator);
-            }
-            pub fn borrow(self: *const @This(), comptime Wire: type, _: *const std.mem.Allocator) Wire {
-                const geometry = comptime layout(std.meta.Child(@FieldType(Wire, "layout")));
-
-                return .{
-                    .pending = if (self.root) |*root| root else self.pending.items,
-                    .layout = &geometry,
-                };
-            }
-            fn retainPending(self: *@This(), allocator: std.mem.Allocator, pending: []const []const u8) std.mem.Allocator.Error!void {
-                if (pending.ptr == self.pending.items.ptr) {
-                    self.pending.shrinkRetainingCapacity(pending.len);
-                } else {
-                    try self.pending.ensureTotalCapacity(allocator, pending.len);
-
-                    self.pending.clearRetainingCapacity();
-                    self.pending.appendSliceAssumeCapacity(pending);
-                }
-
-                self.root = null;
-            }
-            pub fn seek(self: *@This(), allocator: std.mem.Allocator, graph_only: bool, skip: u64) std.mem.Allocator.Error!?Entry {
-                var buffer: [1024]u8 = undefined;
-                var first = std.heap.BufferFirstAllocator.init(&buffer, allocator);
-                var arena = std.heap.ArenaAllocator.init(first.allocator());
-
-                defer arena.deinit();
-
-                const request: SeekInput = .{
-                    .cursor = &self.borrow(std.meta.Child(std.meta.Child(@FieldType(SeekInput, "cursor"))), &allocator),
-                    .indexed = null,
-                    .graph_only = graph_only,
-                    .skip = skip,
-                };
-
-                const step = zx.columns.invoke(rule.executeIn, arena.allocator(), &request) catch |err| switch (@as(anyerror, err)) {
-                    error.OutOfMemory, error.Overflow => return error.OutOfMemory,
-                    else => unreachable,
-                };
-
-                try self.retainPending(allocator, step.pending);
-
-                return if (step.reference) |item| fromWire(item) else null;
-            }
-        };
-        fn indexed(allocator: std.mem.Allocator, entries: []const Entry, graph_only: bool) std.mem.Allocator.Error!?usize {
-            if (entries.len == 0) return null;
-
-            if (!graph_only) {
-                // The graph flag is irrelevant in the complete indexed sequence.
-                return entries.len - 1;
-            }
-
-            const graph = zx.memory.borrowReadColumn(bool, "graph", entries);
-            var bytes: [512]u8 = undefined;
-            var local = std.heap.BufferFirstAllocator.init(&bytes, allocator);
-            var arena = std.heap.ArenaAllocator.init(local.allocator());
-
-            defer arena.deinit();
-
-            const result = zx.columns.invoke(rule.executeIn, arena.allocator(), &SeekInput{
-                .cursor = null,
-                .indexed = &.{ .graph = @ptrCast(&graph), .count = entries.len },
-                .graph_only = graph_only,
-                .skip = 0,
-            }) catch |err| switch (@as(anyerror, err)) {
-                error.OutOfMemory, error.Overflow => return error.OutOfMemory,
-                else => unreachable,
-            };
-
-            return if (result.index) |row| @intCast(row) else null;
-        }
-        pub fn fromWire(item: anytype) Entry {
-            const node: *const ast.Node = @ptrCast(@alignCast(item.node.ptr));
-            const raw = item.attribute orelse return .{ .node = node };
-
-            return .{
-                .node = node,
-                .attribute = @ptrCast(@alignCast(raw.ptr)),
-                .target = @fromBackingInt(@intCast(@backingInt(item.target))),
-                .role = @fromBackingInt(@intCast(@backingInt(item.role))),
-                .package_allowed = item.package_allowed,
-                .graph = item.graph,
-            };
-        }
-    };
+    pub const Entry = @import("frontend").xml_references.Entry;
 };

@@ -1,0 +1,30 @@
+import type { Output as ViewOutput } from "./view"
+import type { Read } from "./workflow"
+
+export type Input = [ViewOutput, string, bool]
+
+export type Output = Read
+
+export default function (in: Input): Output {
+    const [summary, name, open] = in
+
+    return {
+        site: {
+            receiver: {
+                kind: summary.kind,
+                type_kind: summary.type_kind,
+                type_argument: summary.type_argument,
+                restricted: summary.restricted
+            },
+            members: {
+                names: summary.names,
+                values: summary.values
+            },
+            prefix: summary.prefix,
+            capacity: summary.capacity,
+            published: summary.published
+        },
+        name,
+        open
+    }
+}

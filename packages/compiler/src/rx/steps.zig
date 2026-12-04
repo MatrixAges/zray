@@ -54,28 +54,7 @@ fn decodeStep(tag: Tag, allocator: std.mem.Allocator, input: anytype, reporter: 
 }
 
 const rule = zx.facade.Operation(@import("generated_rx_facade"), "RxExecutionTag", "rx_execution_tag");
-
-pub const Tag = enum {
-    Unknown,
-    Module,
-    Type,
-    Args,
-    Store,
-    Import,
-    Call,
-    Task,
-    Parallel,
-    Switch,
-    If,
-    Else,
-    Case,
-    Default,
-    Emit,
-    Return,
-    Route,
-    Loop,
-};
-
+pub const Tag = rule.Output;
 const Input = std.meta.Child(rule.Input);
 pub const Scope = enum { Any, Body, Task, Parallel };
 
@@ -93,11 +72,11 @@ pub fn admit(name: []const u8, scope: Scope) Tag {
         inline else => |value| @field(ScopeABI, @tagName(value)),
     };
 
-    return @fromBackingInt(@intCast(@backingInt(classify(name, selected))));
+    return classify(name, selected);
 }
 
 fn admitIf(name: []const u8) Tag {
-    return @fromBackingInt(@intCast(@backingInt(classify(name, .If))));
+    return classify(name, .If);
 }
 
 const GatewayChild = enum { Unknown, Route, Group };
@@ -113,7 +92,6 @@ pub fn admitGateway(name: []const u8) GatewayChild {
 pub const flow = struct {
     pub const Type = label("Type", struct { from: []const u8, as: []const u8 }, schema.empty);
     pub const Args = schema.element("Args", struct { in: []const u8, out: []const u8 }, schema.empty);
-    pub const Field = label("Field", struct { name: []const u8, type: []const u8 }, schema.empty);
     pub const Import = schema.element("Import", struct { from: []const u8 }, schema.empty);
     pub const Return = schema.element("Return", struct { value: []const u8 }, schema.empty);
     pub const Emit = schema.element("Emit", struct { event: []const u8, value: []const u8 }, schema.empty);

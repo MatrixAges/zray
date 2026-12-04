@@ -162,6 +162,23 @@
             </If>
         </Case>
 
+        <Case value={Facade.Operation.RxFindAttribute}>
+            <If on={$in.rx_find_attribute != null}>
+                <Call
+                    fn="../schema/attribute/find"
+                    in={$in.rx_find_attribute}
+                />
+
+                <Return
+                    value={{
+                        rx_find_attribute: {
+                            value: $ctx.find
+                        }
+                    }}
+                />
+            </If>
+        </Case>
+
         <Case value={Facade.Operation.RxSchemaPosition}>
             <If on={$in.rx_schema_position != null}>
                 <Call

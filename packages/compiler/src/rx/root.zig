@@ -15,19 +15,13 @@ pub const sourceLocation = AttributePosition.locateSource;
 pub const attributeEndLocation = AttributePosition.locateEnd;
 pub const attributeByteOffset = AttributePosition.byteOffset;
 pub const rawAttributeLocation = AttributePosition.rawLocation;
-pub const isTypeAttribute = @import("schema.zig").attribute_roles.typeValue;
 pub const TextSource = @import("modules.zig").Text.TextSource;
 pub const TextResult = @import("modules.zig").Text.TextResult;
 pub const parseModules = @import("modules.zig").Text.parseModules;
-pub const parseReachableModules = @import("modules.zig").Text.parseReachableModules;
 pub const dependency_reference = @import("modules.zig").References;
-pub const resolveModulePath = Paths.resolve;
 pub const validateSourcePath = Paths.validateSource;
 pub const normalizeModulePath = Paths.normalize;
-pub const normalizeGatewayPath = Paths.normalizeGateway;
 pub const normalizeStorePath = Paths.normalizeStore;
-pub const resolveStorePath = Paths.resolveStore;
-pub const resolveFunctionPath = Paths.resolveFunction;
 pub const Diagnostic = dsl.Diagnostic;
 pub const flow = execution.flow;
 pub const gateway = GatewaySchema;
@@ -337,63 +331,32 @@ pub const Paths = struct {
         };
     }
 
-    pub fn isModuleFile(path: []const u8) bool {
-        return check(path, "", .ModuleFile);
-    }
-
-    pub fn isModuleReference(path: []const u8) bool {
-        return check(path, "", .ModuleReference);
-    }
-
-    pub fn isFunctionReference(path: []const u8) bool {
-        return check(path, "", .FunctionReference);
-    }
     pub fn normalize(allocator: std.mem.Allocator, path: []const u8) Error![]const u8 {
-        return resolvePath(allocator, null, path, .ModuleFile, "");
-    }
-    pub fn normalizeGateway(allocator: std.mem.Allocator, path: []const u8) Error![]const u8 {
-        return resolvePath(allocator, null, path, .SpecialFile, ".gateway.rx");
+        return resolvePath(allocator, path, .ModuleFile, "");
     }
     pub fn normalizeStore(allocator: std.mem.Allocator, path: []const u8) Error![]const u8 {
-        return resolvePath(allocator, null, path, .SpecialFile, ".store.rx");
-    }
-    pub fn resolve(allocator: std.mem.Allocator, owner: []const u8, reference: []const u8) Error![]const u8 {
-        return resolvePath(allocator, owner, reference, .ModuleReference, "");
-    }
-    pub fn resolveStore(allocator: std.mem.Allocator, owner: []const u8, reference: []const u8) Error![]const u8 {
-        return resolvePath(allocator, owner, reference, .StoreReference, "");
-    }
-    pub fn resolveFunction(allocator: std.mem.Allocator, owner: []const u8, reference: []const u8) Error![]const u8 {
-        return resolvePath(allocator, owner, reference, .FunctionReference, "");
+        return resolvePath(allocator, path, .SpecialFile, ".store.rx");
     }
 
-    const check_rule = zx.facade.Operation(@import("generated_rx_facade"), "PathKind", "path_kind");
     const path_rule = zx.facade.Operation(@import("generated_rx_facade"), "Paths", "paths");
     const PathRequest = std.meta.Child(path_rule.Input);
     const Kind = @FieldType(PathRequest, "kind");
-    const CheckKind = @FieldType(std.meta.Child(check_rule.Input), "kind");
     const PathResult = @typeInfo(@TypeOf(path_rule.executeIn(undefined, undefined))).error_union.payload;
 
-    fn check(path: []const u8, suffix: []const u8, kind: CheckKind) bool {
-        var buffer: [512]u8 = undefined;
-        var scratch = std.heap.FixedBufferAllocator.init(&buffer);
-
-        return check_rule.executeIn(scratch.allocator(), &.{ .path = path, .suffix = suffix, .kind = kind }) catch unreachable;
-    }
     fn validateKind(path: []const u8, kind: Kind, suffix: []const u8) Error!void {
         var buffer: [512]u8 = undefined;
         var scratch = std.heap.FixedBufferAllocator.init(&buffer);
 
         _ = try run(scratch.allocator(), &.{ .directory = &.{}, .owner = null, .path = path, .kind = kind, .suffix = suffix, .collect = false, .spelling = null });
     }
-    fn resolvePath(allocator: std.mem.Allocator, owner: ?[]const u8, path: []const u8, kind: Kind, suffix: []const u8) Error![]const u8 {
+    fn resolvePath(allocator: std.mem.Allocator, path: []const u8, kind: Kind, suffix: []const u8) Error![]const u8 {
         var arena = std.heap.ArenaAllocator.init(allocator);
 
         defer arena.deinit();
 
         var buffer: [512]u8 = undefined;
         var scratch = std.heap.BufferFirstAllocator.init(&buffer, arena.allocator());
-        const result = try run(scratch.allocator(), &.{ .directory = &.{}, .owner = owner, .path = path, .kind = kind, .suffix = suffix, .collect = true, .spelling = null });
+        const result = try run(scratch.allocator(), &.{ .directory = &.{}, .owner = null, .path = path, .kind = kind, .suffix = suffix, .collect = true, .spelling = null });
 
         return allocator.dupe(u8, result.text);
     }
@@ -414,8 +377,5 @@ pub const module_reference = struct {
 
     pub fn dependencies(options: project.Options, owner: []const u8) []const project.Package {
         return project.ImportScope.init(options.package_scopes, owner).dependencies(options.packages);
-    }
-    pub fn isPackage(reference: []const u8, packages: []const project.Package) bool {
-        return project.matchPackage(packages, reference, false).first != null;
     }
 };

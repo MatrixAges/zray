@@ -1,0 +1,62 @@
+import integers from "std:integer"
+import memory from "memory"
+
+import { Action } from "../unification/application/model"
+import { Kind } from "../unification/model"
+
+import type { Input as Output } from "../unification/fields/model"
+import type { Frame, View } from "./model"
+
+export type Input = [View, Frame]
+
+export default function (in: Input): Output {
+    const [view, frame] = in
+
+    const closed = frame.action == Action.KnownObject
+
+    if (closed) {
+        const left_known =
+            view.graph.kinds[integers.widen(frame.parent)] == Kind.Known
+
+        const inferred = left_known ? frame.child : frame.parent
+        const storage = view.fields[integers.widen(inferred)]
+
+        const incoming: string[] = match {
+            storage == null => [],
+            _ => memory.borrowStringRange(storage.names, 0, frame.left_members.length)
+        }
+
+        return {
+            existing: frame.declared,
+            incoming,
+            closed: true
+        }
+    }
+
+    const left_storage = view.fields[integers.widen(frame.parent)]
+    const right_storage = view.fields[integers.widen(frame.child)]
+
+    const existing: string[] = match {
+        left_storage == null => [],
+        _ => memory.borrowStringRange(
+            left_storage.names,
+            0,
+            frame.left_members.length
+        )
+    }
+
+    const incoming: string[] = match {
+        right_storage == null => [],
+        _ => memory.borrowStringRange(
+            right_storage.names,
+            0,
+            frame.right_members.length
+        )
+    }
+
+    return {
+        existing,
+        incoming,
+        closed: false
+    }
+}

@@ -11,9 +11,6 @@ pub const Binding = struct {
     name: []const u8,
     path: []const u8,
     type_id: zx.ir.TypeId,
-    pub fn readSlot(self: Binding) zx.ir.StoreSlot {
-        return .{ .path = self.path, .type_id = self.type_id, .writable = false };
-    }
 };
 
 pub const ReferenceScope = std.meta.Child(zx.facade.Operation(
@@ -62,13 +59,9 @@ pub fn analyze(allocator: std.mem.Allocator, options: Options) std.mem.Allocator
 
     errdefer arena.deinit();
 
-    const value = try analyzeIn(arena.allocator(), allocator, options);
+    const value = try analyzeWithValues(arena.allocator(), allocator, options, null);
 
     return .{ .arena = arena, .value = value };
-}
-
-pub fn analyzeIn(allocator: std.mem.Allocator, backing: std.mem.Allocator, options: Options) std.mem.Allocator.Error!Value {
-    return analyzeWithValues(allocator, backing, options, null);
 }
 
 pub fn analyzeWithValues(allocator: std.mem.Allocator, backing: std.mem.Allocator, options: Options, value_imports: ?frontend.expressions.BindingColumns) std.mem.Allocator.Error!Value {
@@ -161,15 +154,11 @@ fn selectInitializers(allocator: std.mem.Allocator, scratch: std.mem.Allocator, 
 
     for (result.items, initializers) |item, *slot| {
         const definition = &definitions[@intCast(item.definition)];
-
-        slot.* = borrowInitializer(definition, &definition.objects[@intCast(item.object)]);
+        const object = &definition.objects[@intCast(item.object)];
+        slot.* = .{ .identity = object.identity, .schema_version = definition.version, .program = &object.initial };
     }
 
     return initializers;
-}
-
-pub fn borrowInitializer(definition: *const Definition, object: *const Object) Initializer {
-    return .{ .identity = object.identity, .schema_version = definition.version, .program = &object.initial };
 }
 
 fn prepareDefinition(allocator: std.mem.Allocator, temporary: std.mem.Allocator, backing: std.mem.Allocator, options: *const Options, path: []const u8, name: []const u8, version: u32, groups: rx.store.Groups, value_imports: ?frontend.expressions.BindingColumns) std.mem.Allocator.Error!Value {

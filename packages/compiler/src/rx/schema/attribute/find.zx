@@ -1,0 +1,36 @@
+import name from "./rows/name"
+
+import type { Rows } from "./rows/model"
+
+export type Input = {
+    rows: Rows,
+    key: string
+}
+
+export type Output = u64?
+
+export default function (in: Input): Output {
+    const { rows, key } = in
+
+    const found: Output = null
+
+    return loop({
+        row: 0,
+        found
+    }, {
+        while: state => state.found == null && state.row < rows.count,
+        next: state => {
+            if (
+                name({
+                    rows,
+                    row: state.row
+                }) == key
+            ) {
+                state.found = state.row
+            }
+
+            state.row += 1
+        },
+        return: state => state.found
+    })
+}

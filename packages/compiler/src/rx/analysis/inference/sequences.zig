@@ -65,10 +65,6 @@ pub const Target = struct {
             .type_children = types.children.items,
         };
     }
-
-    pub fn child(graph: *Graph, value: u32, declared: bool, span: zx.Span) zx.Error!Graph.Id {
-        return if (declared) graph.known(@fromBackingInt(value), span) else @fromBackingInt(value);
-    }
 };
 
 pub const Index = struct { target: Graph.Id, value: Graph.Id, position: ?u64, span: zx.Span, index_span: zx.Span, resolved: bool = false };

@@ -88,7 +88,7 @@ fn Child(comptime Value: type) type {
 }
 
 fn ListSlice(comptime T: type) type {
-    return if (@hasField(T, "items")) @FieldType(T, "items") else []const std.meta.Child(@FieldType(T, "ptr"));
+    return []const std.meta.Child(@FieldType(T, "ptr"));
 }
 
 fn listSlice(value: anytype) ListSlice(@TypeOf(value)) {
@@ -99,7 +99,7 @@ fn borrow(comptime Target: type, source: anytype) Target {
     if (Target == @TypeOf(source)) return source;
 
     if (@typeInfo(Target) == .@"struct") {
-        if (comptime zx.columns.isHeadlessSlice(Target) or (@hasField(Target, "items") and @hasField(Target, "storage"))) {
+        if (comptime zx.columns.isHeadlessSlice(Target)) {
             const items = @import("../node/view.zig").slice(ListSlice(Target), source);
 
             return zx.columns.borrowSlice(Target, items);

@@ -179,20 +179,6 @@ pub const references = struct {
         events: []const Event,
         parallel_tasks: usize,
         capacity: Capacity,
-        pub const Operation = Action;
-
-        pub fn get(self: Flow, node: *const ast.Node) Fact {
-            return self.facts[self.row(node)];
-        }
-        pub fn unit(self: Flow, node: *const ast.Node) Unit {
-            const index = self.row(node);
-
-            return .{ .first = self.unit_firsts[index], .count = self.unit_counts[index] };
-        }
-        pub fn row(self: Flow, node: *const ast.Node) usize {
-            return (@intFromPtr(node) - @intFromPtr(self.base)) / @sizeOf(ast.Node);
-        }
-
         pub const Unit = struct { first: u32 = 0, count: u32 = 0 };
     };
     pub fn flowForNode(index: *const Index, node: *const ast.Node) ?Flow {

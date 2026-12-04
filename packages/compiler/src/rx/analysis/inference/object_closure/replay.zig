@@ -162,14 +162,7 @@ pub fn applyOutcome(self: *Self, outcome: anytype, cursor: anytype) zx.Error!Out
     const result = if (object) |row| row.result else selection.?.result;
     const span = if (object) |row| row.span else selection.?.span;
     const changes_shape = outcome.action == .InferField or outcome.action == .UnifyFields or outcome.action == .ApplyFieldAccess;
-    var field: Fields.Frame = undefined;
-
-    const before = if (changes_shape) prepare: {
-        field = .{ .graph = graph, .target = result, .root_id = graph.root(result), .span = span };
-
-        break :prepare field.prepare(null);
-    } else null;
-
+    const before = if (changes_shape) nodeExtent(graph, result) else null;
     var reply: OutcomeReply = .{};
 
     if (outcome.expectations) |batch| try graph.expectFields(batch.sources, batch.targets, span);
@@ -189,7 +182,11 @@ pub fn applyOutcome(self: *Self, outcome: anytype, cursor: anytype) zx.Error!Out
         },
         .RegisterFields => _ = try graph.registerKnown(outcome.members, null, span),
         .UnifyFields => try graph.unify(@fromBackingInt(outcome.target), @fromBackingInt(outcome.source), span),
-        .ApplyFieldAccess => reply.id = @backingInt(try Fields.applyOutcome(&field, outcome.field_access.?)),
+        .ApplyFieldAccess => {
+            var field: Fields.Frame = .{ .graph = graph, .target = result, .root_id = graph.root(result), .span = span };
+
+            reply.id = @backingInt(try Fields.applyOutcome(&field, outcome.field_access.?));
+        },
         .RejectConstruction => {
             const site = if (outcome.row) |row| object.?.part(graph, @intCast(row)).span else span;
 
@@ -200,13 +197,30 @@ pub fn applyOutcome(self: *Self, outcome: anytype, cursor: anytype) zx.Error!Out
     }
 
     if (before) |shape| {
-        const extent: Fields.View.Extent = .{ .kind = shape.kind, .count = shape.count };
-        const after = Fields.View.describe(graph, graph.root(result), &extent);
+        const after = nodeExtent(graph, result);
 
-        if (after.revised) graph.revision += 1;
+        if (after.kind != shape.kind or after.count != shape.count) graph.revision += 1;
     }
 
     return reply;
+}
+
+fn nodeExtent(graph: *const Graph, id: Graph.Id) struct { kind: @import("../nodes.zig").Kind, count: usize } {
+    const index = @backingInt(graph.root(id));
+    const rows = graph.nodes.slice();
+    const kind = rows.items(.kind)[index];
+
+    const count = switch (kind) {
+        .Object => rows.items(.members)[index].len,
+        .Known => blk: {
+            const arg = rows.items(.argument)[index];
+
+            break :blk if (graph.types.items.kinds.items[arg] == @intFromEnum(zx.ir.TypeTable.Rows.Kind.object)) graph.types.items.second.items[arg] else 0;
+        },
+        else => 0,
+    };
+
+    return .{ .kind = kind, .count = count };
 }
 
 fn updateReadiness(self: *Self, request: anytype) std.mem.Allocator.Error!bool {

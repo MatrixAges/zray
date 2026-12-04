@@ -34,7 +34,7 @@ fn inferValue(self: *Self, expression: anytype, expected: ?Graph.Id, comptime re
     const base = reference.value orelse try self.inferNode(node, expression, span, expected, try self.payload(expected), reference.implicit_input);
     const value = try self.refined(reference.refined, base, span);
 
-    if (reference.value != null) try self.graph.requireValue(value, span);
+    if (reference.value != null) try @import("bindings.zig").require(self.graph, value, span);
 
     if (expected) |target| {
         try self.graph.expect(value, target, span);
@@ -181,49 +181,35 @@ fn matching(self: *Self, selection: anytype, expected: ?Graph.Id, span: zx.Span)
 const Hints = struct { subject: Graph.Id, result: Graph.Id };
 
 fn visit(comptime kind: Composition, self: *Self, items: anytype, hints: if (kind == .Match) Hints else @TypeOf(null)) zx.Error!void {
-    if (comptime @typeInfo(@TypeOf(items)) == .@"struct") {
-        if (items.len == 0) return;
+    if (comptime @typeInfo(@TypeOf(items)) != .@"struct") return;
+    if (items.len == 0) return;
 
-        const rule = zx.facade.Operation(@import("generated_rx_analysis_facade"), "RxInferenceOperands", "rx_inference_operands");
-        const Input = std.meta.Child(rule.Input);
-        const context = items.context;
-        var arena = std.heap.ArenaAllocator.init(self.graph.allocator);
+    const rule = zx.facade.Operation(@import("generated_rx_analysis_facade"), "RxInferenceOperands", "rx_inference_operands");
+    const Input = std.meta.Child(rule.Input);
+    const context = items.context;
+    var arena = std.heap.ArenaAllocator.init(self.graph.allocator);
 
-        defer arena.deinit();
+    defer arena.deinit();
 
-        var buffer: [512]u8 = undefined;
-        var scratch = std.heap.BufferFirstAllocator.init(&buffer, arena.allocator());
+    var buffer: [512]u8 = undefined;
+    var scratch = std.heap.BufferFirstAllocator.init(&buffer, arena.allocator());
 
-        const input: Input = .{
-            .tree = zx.columns.pointer(@FieldType(Input, "tree"), context.storage.expressions),
-            .first = items.first,
-            .end = items.first + items.len,
-            .kind = if (kind == .Template) .Template else .Match,
-            .subject = if (kind == .Match) @backingInt(hints.subject) else null,
-            .result = if (kind == .Match) @backingInt(hints.result) else null,
-        };
+    const input: Input = .{
+        .tree = zx.columns.pointer(@FieldType(Input, "tree"), context.storage.expressions),
+        .first = items.first,
+        .end = items.first + items.len,
+        .kind = if (kind == .Template) .Template else .Match,
+        .subject = if (kind == .Match) @backingInt(hints.subject) else null,
+        .result = if (kind == .Match) @backingInt(hints.result) else null,
+    };
 
-        const values = zx.columns.invoke(rule.executeIn, scratch.allocator(), &input) catch |err| switch (@as(anyerror, err)) {
-            error.OutOfMemory => return error.OutOfMemory,
-            else => unreachable,
-        };
+    const values = zx.columns.invoke(rule.executeIn, scratch.allocator(), &input) catch |err| switch (@as(anyerror, err)) {
+        error.OutOfMemory => return error.OutOfMemory,
+        else => unreachable,
+    };
 
-        for (values) |operand| {
-            _ = try self.infer(context.expression(operand.row), if (operand.expected) |id| @fromBackingInt(id) else null);
-        }
-
-        return;
-    }
-
-    for (0..items.len) |index| {
-        const item = syntax.item(items, index);
-
-        if (kind == .Template) {
-            if (item == .expression) _ = try self.infer(item.expression, null);
-        } else {
-            _ = try self.infer(item.condition, hints.subject);
-            _ = try self.infer(item.result, hints.result);
-        }
+    for (values) |operand| {
+        _ = try self.infer(context.expression(operand.row), if (operand.expected) |id| @fromBackingInt(id) else null);
     }
 }
 

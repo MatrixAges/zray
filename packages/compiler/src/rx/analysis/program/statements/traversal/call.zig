@@ -233,14 +233,6 @@ pub const Link = struct {
     const ir = zx.ir;
     const Builder = @import("../../../program.zig").Builder;
 
-    pub fn invoke(builder: *Builder, function: ir.FunctionId, argument: ir.ExprId, result_type: ir.TypeId, stores: []const u32) Builder.Error!ir.ExprId {
-        return builder.seedExpression(.{
-            .type_id = result_type,
-            .span = builder.expressionSpan(argument),
-            .value = .{ .call = .{ .function = function, .argument = argument, .stores = stores } },
-        });
-    }
-
     fn describe(state: *State, looped: bool) void {
         const builder = state.statements.builder;
         const storage = &builder.expressions;

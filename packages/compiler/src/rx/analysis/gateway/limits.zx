@@ -3,7 +3,7 @@ import validListen from "./listen/literal"
 
 export type Input = {
     header_bytes: u32,
-    listen: string
+    listen?: string
 }
 
 export enum Issue {
@@ -19,5 +19,5 @@ export default function (in: Input): Output {
         return Issue.Header
     }
 
-    return validListen(in.listen) ? Issue.None : Issue.Listen
+    return validListen(in.listen ?? "127.0.0.1:8080") ? Issue.None : Issue.Listen
 }

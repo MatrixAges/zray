@@ -101,24 +101,6 @@ pub fn bind(target: anytype, source: anytype, comptime copy_payloads: bool, comp
     };
 }
 
-pub fn borrowRowField(target: anytype, comptime name: []const u8, rows: anytype) Column {
-    const Row = std.meta.Elem(@TypeOf(rows));
-    const Value = std.meta.Elem(@TypeOf(target.items));
-    const Field = @FieldType(Row, name);
-
-    comptime std.debug.assert(@sizeOf(Field) == @sizeOf(Value) and @alignOf(Field) == @alignOf(Value));
-
-    var column = bind(target, @as([]const Value, &.{}), false, true);
-    const bytes = std.mem.sliceAsBytes(rows);
-
-    column.source = if (rows.len == 0) bytes else bytes[@offsetOf(Row, name)..];
-    column.source_count = rows.len;
-    column.stride = @sizeOf(Row);
-    column.kind = .strided;
-
-    return column;
-}
-
 pub fn repeat(target: anytype, value: anytype) Column {
     const Value = std.meta.Elem(@TypeOf(target.items));
     var column = bind(target, @as([]const Value, &.{}), false, false);
@@ -396,17 +378,6 @@ fn release(allocator: std.mem.Allocator, value: anytype, comptime borrow_text: b
         },
         else => unreachable,
     }
-}
-
-pub fn borrowLengths(storage: anytype) [@typeInfo(std.meta.Child(@TypeOf(storage))).@"struct".field_names.len]*usize {
-    const fields = @typeInfo(std.meta.Child(@TypeOf(storage))).@"struct".field_names;
-    var lengths: [fields.len]*usize = undefined;
-
-    inline for (fields, &lengths) |name, *length| {
-        length.* = &@field(storage, name).items.len;
-    }
-
-    return lengths;
 }
 
 pub inline fn advanceLength(target: Bytes, added: u64) void {

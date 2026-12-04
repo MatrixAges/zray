@@ -38,15 +38,14 @@ pub const result_name = struct {
             .Reserved => .reserved,
         } else .{ .name = output.path };
     }
-
     pub fn resolve(node: rx.ast.Node) Resolved {
-        if (std.mem.eql(u8, node.name, "Task")) {
-            const attribute = target.attribute(node, "name");
+        const rule = zx.facade.Operation(@import("generated_rx_analysis_facade"), "RxResultNameNode", "rx_result_name_node");
+        const Layout = std.meta.Child(@FieldType(std.meta.Child(rule.Input), "layout"));
+        var buffer: [2048]u8 = undefined;
+        var scratch = std.heap.FixedBufferAllocator.init(&buffer);
+        const out = rule.executeIn(scratch.allocator(), &.{ .node = std.mem.asBytes(&node), .layout = &comptime rx.astLayout(Layout) }) catch unreachable;
 
-            return .{ .name = attribute.value, .attribute = attribute };
-        }
-
-        return resolveCall(target.optionalAttribute(node, "fn") orelse target.attribute(node, "module"));
+        return .{ .name = out.name, .attribute = @import("project/flow.zig").borrow(rx.ast.Attribute, out.attribute).* };
     }
 
     pub fn resolveCall(attribute: rx.ast.Attribute) Resolved {
@@ -79,8 +78,6 @@ pub const named = struct {
             return .{ .names = @ptrCast(&self.names), .ids = @ptrCast(&self.ids) };
         }
     };
-    const Selection = struct { row: ?u64, has_store: bool };
-
     pub fn linked(modules: @FieldType(frontend.AnalysisResult, "modules"), path: []const u8, name: []const u8) ?zx.ir.FunctionId {
         const entry = zx.facade.OperationWith(@import("generated_rx_analysis_facade"), "RxNamedRecord", "rx_named_record", .{ .wrap_out = true });
         const Input = std.meta.Child(entry.Input);
@@ -99,11 +96,6 @@ pub const named = struct {
         const id = entry.executeIn(scratch.allocator(), &input) catch unreachable;
 
         return if (id) |value| @fromBackingInt(value) else null;
-    }
-    pub fn memberId(members: []const frontend.project.FunctionImport, name: []const u8) ?zx.ir.FunctionId {
-        const row = position("name", members, name) orelse return null;
-
-        return members[row].id;
     }
 
     const Check = struct { rejected: ?u64 = null, default_call: bool = false };
@@ -133,20 +125,5 @@ pub const named = struct {
         const result = entry.executeIn(scratch.allocator(), &input) catch unreachable;
 
         return .{ .default_call = result.default_call, .rejected = result.rejected };
-    }
-    fn position(comptime field: []const u8, rows: anytype, name: []const u8) ?usize {
-        const entry = zx.facade.OperationWith(@import("generated_rx_analysis_facade"), "RxNamedPosition", "rx_named_position", .{ .wrap_out = true });
-        const names = zx.memory.borrowTextColumn(field, rows);
-        var buffer: [2048]u8 = undefined;
-        var scratch = std.heap.FixedBufferAllocator.init(&buffer);
-
-        const input: std.meta.Child(entry.Input) = .{
-            .names = &.{ .rows = @ptrCast(&names), .length = rows.len, .default_name = null },
-            .name = name,
-        };
-
-        const row = entry.executeIn(scratch.allocator(), &input) catch unreachable;
-
-        return if (row) |index| @intCast(index) else null;
     }
 };

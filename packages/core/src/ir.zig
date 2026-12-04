@@ -10,11 +10,9 @@ pub const ControlBody = @import("control_table/root.zig");
 pub const ControlTable = @import("control_table/model.zig").Table;
 pub const ControlStorage = @import("control_table/storage.zig");
 pub const Block = @import("control_table/model.zig").Rows.Block;
-pub const StatementRow = @import("control_table/model.zig").Rows.Statement;
 pub const FunctionId = enum(u32) { _ };
 pub const Signature = @import("signature_table/root.zig").Signature;
 pub const SignatureTable = @import("signature_table/root.zig");
-pub const SignatureStorage = @import("signature_table/root.zig").Storage;
 pub const FunctionTable = @import("function_table/root.zig");
 pub const FunctionView = @import("function_table/root.zig").View;
 pub const FunctionStorage = @import("function_table/storage.zig");
@@ -28,14 +26,12 @@ pub const Type = @import("type_table/root.zig").Rows.Type;
 pub const TypeValue = @import("type_table/root.zig").Rows.Value;
 pub const TypeTable = @import("type_table/root.zig");
 pub const TypeStorage = @import("type_table/storage.zig");
-pub const TypeIds = @import("type_table/root.zig").Rows.Ids;
 pub const TypeFields = @import("type_table/root.zig").Rows.Fields;
 pub const TypeField = @import("type_table/root.zig").Rows.Field;
 pub const ExpressionTable = @import("expression_table/model.zig").Table;
 pub const ExpressionStorage = @import("expression_table/storage.zig");
 pub const ExpressionRow = @import("expression_table/row.zig").Expression;
 pub const ScopeRow = @FieldType(@FieldType(ExpressionRow, "value"), "scope");
-pub const MatchRow = @FieldType(@FieldType(ExpressionRow, "value"), "match_expr");
 pub const SymbolTable = @import("symbol_table/root.zig");
 pub const SymbolStorage = @import("symbol_table/root.zig").Storage;
 pub const Symbol = struct { name: []const u8, type_id: TypeId, span: Span, ownership: Ownership = .copy };
@@ -207,7 +203,6 @@ pub const External = struct {
 };
 
 pub const ContractTable = @import("contract_table/root.zig");
-pub const ContractStorage = @import("contract_table/root.zig").Storage;
 
 pub const Contract = struct {
     kind: @import("syntax.zig").ContractKind,

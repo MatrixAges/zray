@@ -6,7 +6,10 @@ import type {
     Use,
     Output as RxRequireBindingValueOutput
 } from "../inference/bindings/requirement"
-import type { Read, Outcome as RxReadFieldOutput } from "../inference/fields/workflow"
+import type {
+    ReadInput,
+    Outcome as RxReadFieldOutput
+} from "../inference/fields/workflow"
 import type {
     Immediate,
     Outcome as RxResolveIndexOutput
@@ -27,6 +30,10 @@ import type {
     Output as RxScopeRegisterOutput
 } from "../inference/scope/registration"
 import type { MergeInput, Outcome } from "../inference/unify/model"
+import type {
+    Input as RxWatchlistPlanInput,
+    Output as RxWatchlistPlanOutput
+} from "../inference/watchlist/model"
 
 export type Request = {
     rx_register_known_types?: RxRegisterKnownTypesInput,
@@ -34,11 +41,12 @@ export type Request = {
     rx_scope_register?: RxScopeRegisterInput,
     rx_scope_lookup?: RxScopeLookupInput,
     rx_merge_unification?: MergeInput,
-    rx_read_field?: Read,
+    rx_read_field?: ReadInput,
     rx_update_object_readiness?: Update,
     rx_require_binding_value?: Use,
     rx_optional_query?: RxOptionalQueryInput,
-    rx_resolve_index?: Immediate
+    rx_resolve_index?: Immediate,
+    rx_watchlist_plan?: RxWatchlistPlanInput
 }
 
 export type Response = {
@@ -51,5 +59,6 @@ export type Response = {
     rx_update_object_readiness?: UpdateOutcome,
     rx_require_binding_value?: RxRequireBindingValueOutput,
     rx_optional_query?: RxOptionalQueryOutput,
-    rx_resolve_index?: RxResolveIndexOutput
+    rx_resolve_index?: RxResolveIndexOutput,
+    rx_watchlist_plan?: RxWatchlistPlanOutput
 }

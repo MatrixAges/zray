@@ -4,7 +4,6 @@ pub const ArenaScope = ScratchArena.Scope;
 pub const AtomicRows = @import("atomic_rows.zig");
 pub const loadAtomicCell = AtomicRows.load;
 pub const column_transfer = @import("column_transfer.zig");
-pub const borrowColumnLengths = column_transfer.borrowLengths;
 pub const advanceLengthSlot = column_transfer.advanceLength;
 pub const reserveTransferColumn = column_transfer.reserveOne;
 pub const copyTransferRange = column_transfer.copyRange;
@@ -33,7 +32,6 @@ pub const ListColumn = rows.ListColumn;
 pub const borrowProjectedText = rows.borrowProjectedText;
 pub const borrowTextColumn = rows.borrowText;
 pub const borrowTextSlice = rows.borrowTextSlice;
-pub const borrowIndirectTextColumn = rows.borrowIndirectText;
 pub const borrowReadColumn = rows.borrowColumn;
 pub const borrowNestedColumn = rows.borrowNested;
 pub const columnFieldLayout = rows.fieldLayout;
@@ -118,19 +116,5 @@ pub const ByteWriter = struct {
 
     pub fn finish(self: *ByteWriter) std.mem.Allocator.Error![]u8 {
         return self.buffer.toOwnedSlice(self.allocator);
-    }
-    pub fn appendByte(target: *anyopaque, byte: u8) std.mem.Allocator.Error!void {
-        const self = borrow(target);
-
-        try self.buffer.append(self.allocator, byte);
-    }
-    pub fn appendBytes(target: *anyopaque, bytes: []const u8) std.mem.Allocator.Error!void {
-        const self = borrow(target);
-
-        try self.buffer.appendSlice(self.allocator, bytes);
-    }
-
-    inline fn borrow(target: *anyopaque) *ByteWriter {
-        return @ptrCast(@alignCast(target));
     }
 };

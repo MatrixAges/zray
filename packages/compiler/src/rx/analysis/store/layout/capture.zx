@@ -11,7 +11,8 @@ export type Input = LayoutInput
 
 export type Output = {
     expressions: string[],
-    fields: u8[][]
+    fields: u8[][],
+    attributes: u8[][]
 }
 
 export default function (in: Input): Output {
@@ -21,11 +22,13 @@ export default function (in: Input): Output {
     const width = layout.node_width
     const empty_expressions: string[] = []
     const empty_fields: u8[][] = []
+    const empty_attributes: u8[][] = []
 
     return loop({
         object: 0,
         expressions: empty_expressions,
-        fields: empty_fields
+        fields: empty_fields,
+        attributes: empty_attributes
     }, {
         while: state => state.object < objects,
         next: state => {
@@ -41,7 +44,8 @@ export default function (in: Input): Output {
             const captured = loop({
                 row: 0,
                 expressions: state.expressions,
-                fields: state.fields
+                fields: state.fields,
+                attributes: state.attributes
             }, {
                 while: inner => inner.row < count,
                 next: inner => {
@@ -64,6 +68,7 @@ export default function (in: Input): Output {
 
                         inner.expressions = inner.expressions.push(expression)[0]
                         inner.fields = inner.fields.push(field)[0]
+                        inner.attributes = inner.attributes.push(selected)[0]
                     } else {
                         columns.requireColumnBounds(false)
                     }
@@ -72,17 +77,20 @@ export default function (in: Input): Output {
                 },
                 return: inner => ({
                     expressions: inner.expressions,
-                    fields: inner.fields
+                    fields: inner.fields,
+                    attributes: inner.attributes
                 })
             })
 
             state.expressions = captured.expressions
             state.fields = captured.fields
+            state.attributes = captured.attributes
             state.object += 1
         },
         return: state => ({
             expressions: state.expressions,
-            fields: state.fields
+            fields: state.fields,
+            attributes: state.attributes
         })
     })
 }

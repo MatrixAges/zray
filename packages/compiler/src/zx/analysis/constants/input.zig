@@ -15,35 +15,6 @@ pub fn marshal(comptime Table: type, allocator: std.mem.Allocator, constants: []
     return if (table) |published| zx.columns.pointer(*const Table, published) else null;
 }
 
-pub const borrow = ir.Constant.borrow;
-
-pub fn value(comptime T: type, literal: ir.ConstantValue) T {
-    return switch (literal) {
-        .enumeration => |index| @unionInit(T, "enum_value", index),
-        inline else => |payload, tag| @unionInit(T, @tagName(tag), payload),
-    };
-}
-
-pub fn copy(allocator: std.mem.Allocator, source: ir.Constant) std.mem.Allocator.Error!ir.Constant {
-    var result = source;
-
-    result.name = try allocator.dupe(u8, source.name);
-
-    errdefer allocator.free(result.name);
-
-    if (source.value == .string) result.value.string = try allocator.dupe(u8, source.value.string);
-
-    return result;
-}
-
-pub fn own(allocator: std.mem.Allocator, literal: anytype) std.mem.Allocator.Error!ir.ConstantValue {
-    var result = view(literal);
-
-    if (result == .string) result.string = try allocator.dupe(u8, result.string);
-
-    return result;
-}
-
 pub fn view(literal: anytype) ir.ConstantValue {
     return switch (literal.kind) {
         .Integer => if (literal.negative) .{ .negative_integer = literal.integer } else .{ .integer = literal.integer },

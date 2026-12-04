@@ -32,17 +32,6 @@ pub fn enqueue(wl: anytype, id: u32) void {
     wl.ready_tail = id;
 }
 
-pub fn onMerge(wl: anytype, rows: Nodes.Storage.Slice, parent: u32, child: u32, prev_p: Nodes.Kind, prev_c: Nodes.Kind, next: Nodes.Kind) void {
-    if (parent != child and (next == .Unknown or (prev_p == .Sequence and prev_c == .Sequence and next == .Sequence))) {
-        wl.splice(rows, parent, child);
-
-        return;
-    }
-
-    if (prev_p == .Unknown or (prev_p == .Sequence and next != .Sequence)) wake(wl, rows, parent);
-    if (parent != child and (prev_c == .Unknown or (prev_c == .Sequence and next != .Sequence))) wake(wl, rows, child);
-}
-
 pub fn markResolved(wl: anytype, lane_idx: usize, row: usize) void {
     const ids = wl.lane_ids[lane_idx].items;
 

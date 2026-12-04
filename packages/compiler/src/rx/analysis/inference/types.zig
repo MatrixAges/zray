@@ -5,11 +5,8 @@ const Nodes = @import("nodes.zig");
 const Self = @This();
 pub const Id = enum(u32) { _ };
 pub const Watchlist = @import("watchlist.zig");
-const OccursState = @import("occurs_state.zig");
 pub const Mask = std.enums.EnumSet(zx.ir.Scalar);
-pub const Field = Fields.Member;
 pub const Shape = union(enum) { unknown, sequence, known: zx.ir.TypeId, object: Fields.View, list: Id, optional: Id, tuple: []const Id };
-pub const Node = struct { shape: Shape, span: zx.Span, allowed: ?Mask = null, fallback: ?zx.ir.Scalar = null };
 
 const Bindings = @import("bindings.zig");
 
@@ -24,7 +21,6 @@ revision: u64 = 0,
 void_revision: u64 = 0,
 object_revision: u64 = 0,
 object_topology: u64 = 0,
-occurs: OccursState = .{},
 watchlist: ?Watchlist = null,
 const Assignment = struct { value: Id, expected: Id, span: zx.Span, key: u64 = 0 };
 
@@ -51,7 +47,6 @@ const Constraints = struct {
 };
 
 pub fn releasePending(self: *Self) void {
-    self.occurs.deinit(self.scratch);
     self.pending.known_storage.deinit(self.scratch);
 }
 
@@ -229,22 +224,6 @@ pub fn parents(self: *const Self) []u32 {
     return self.nodes.items(.parent);
 }
 
-pub fn shape(self: *const Self, id: Id) Shape {
-    return self.shapeAt(@backingInt(self.root(id)));
-}
-
-pub fn shapeAt(self: *const Self, index: usize) Shape {
-    return Nodes.shape(self, self.nodes.slice(), index);
-}
-
-pub fn nodeAt(self: *const Self, index: usize) Node {
-    return Nodes.get(self, self.nodes.slice(), index);
-}
-
-pub fn setShape(self: *Self, index: usize, value: Shape) void {
-    Nodes.setShape(self, index, value);
-}
-
 pub fn unify(self: *Self, left: Id, right: Id, span: zx.Span) zx.Error!void {
     return Unification.run(self, left, right, span);
 }
@@ -346,10 +325,6 @@ fn expectRows(self: *Self, values: []const Id, spans: AssignmentSpans, targets: 
     self.revision += result.rows.len;
 }
 
-pub fn requireValue(self: *Self, value: Id, span: zx.Span) zx.Error!void {
-    return Bindings.requireValue(self, value, span);
-}
-
 pub const restrict = Scalar.applyRestriction;
 
 pub fn number(self: *Self, text: []const u8, negative: bool, span: zx.Span) zx.Error!Id {
@@ -420,22 +395,9 @@ pub const Fields = struct {
         names: []const []const u8 = &.{},
         values: []const Graph.Id = &.{},
         len: usize = 0,
-        pub fn copyTo(self: View, destination: Storage) void {
-            const columns = destination.buffer.?.rows;
-
-            @memcpy(columns.items(.name)[0..self.len], self.names);
-            @memcpy(columns.items(.value)[0..self.len], self.values);
-        }
-
-        pub fn at(self: View, index: usize) Member {
-            return .{ .name = self.names[index], .value = self.values[index] };
-        }
     };
     buffer: ?*Buffer = null,
     len: usize = 0,
-    pub fn initRows(buffers: *Buffers, allocator: std.mem.Allocator, count: usize) std.mem.Allocator.Error!Storage {
-        return grow(buffers, allocator, .{}, count, count);
-    }
     pub fn grow(buffers: *Buffers, allocator: std.mem.Allocator, existing: Storage, count: usize, capacity: ?usize) std.mem.Allocator.Error!Storage {
         if (capacity) |size| {
             if (size == 0) return .{};
@@ -461,11 +423,12 @@ pub const Fields = struct {
 
             try buffers.putNoClobber(allocator, rows.items(.value).ptr, buffer);
 
-            const result: Storage = .{ .buffer = buffer, .len = count };
+            if (before.len != 0) {
+                @memcpy(rows.items(.name)[0..before.len], before.names);
+                @memcpy(rows.items(.value)[0..before.len], before.values);
+            }
 
-            if (before.len != 0) before.copyTo(result);
-
-            return result;
+            return .{ .buffer = buffer, .len = count };
         }
 
         existing.buffer.?.descriptor.published = count;
@@ -498,8 +461,6 @@ const Unification = struct {
     const Forest = std.meta.Child(@FieldType(Input, "forest"));
     const KnownTypes = std.meta.Child(@FieldType(Forest, "known"));
     const Cursor = std.meta.Child(@typeInfo(@FieldType(Input, "cursor")).optional.child);
-    const PushInput = std.meta.Child(@typeInfo(@FieldType(Input, "push")).optional.child);
-    const FieldsInput = std.meta.Child(@typeInfo(@FieldType(Input, "fields")).optional.child);
     const ChildInput = std.meta.Child(@typeInfo(@FieldType(Input, "child")).optional.child);
 
     graph: *Self,
@@ -533,6 +494,11 @@ const Unification = struct {
             .types = &self.types,
             .allowed = rows.items(.allowed),
             .fallback = rows.items(.fallback),
+            .fields = rows.items(.field_storage),
+            .ranks = rows.items(.rank),
+            .readiness_keys = rows.items(.readiness_key),
+            .readiness_producers = rows.items(.readiness_producer),
+            .void_type = @backingInt(Types.scalarId(.void)),
         };
     }
     fn run(graph: *Self, left: Id, right: Id, span: zx.Span) zx.Error!void {
@@ -546,40 +512,25 @@ const Unification = struct {
 
         work.bind();
 
-        try graph.occurs.ensure(graph.scratch, graph.nodes.len);
-
         var input: Input = .{
             .depth = 0,
             .view = &work.view,
             .forest = &work.forest,
-            .seen_epoch = graph.occurs.epoch.items,
-            .visit_epoch = graph.occurs.visit,
             .left = @backingInt(left),
             .right = @backingInt(right),
             .cursor = null,
-            .push = null,
-            .fields = null,
             .child = null,
         };
 
-        var push_buf: PushInput = undefined;
-        var fields_buf: FieldsInput = undefined;
         var child_buf: ChildInput = undefined;
-        var cursor: ?*const Cursor = null;
 
         while (true) {
             const out = rule.executeIn(scratch.allocator(), &input) catch |err| return @import("frontend").project.executionError(err);
 
-            graph.occurs.record(out.visit_epoch);
-
-            cursor = out.cursor;
-            input.visit_epoch = graph.occurs.visit;
             input.left = null;
             input.right = null;
-            input.push = null;
-            input.fields = null;
             input.child = null;
-            input.cursor = cursor;
+            input.cursor = out.cursor;
 
             switch (out.action) {
                 .Done => {
@@ -591,34 +542,6 @@ const Unification = struct {
                     const issue = out.diagnostic.?;
 
                     return graph.reporter.fail(if (issue.depth) .unsupported else .type_mismatch, span, try graph.allocator.dupe(u8, issue.message));
-                },
-                .PushAlignment => {
-                    const alignment = out.alignment.?;
-
-                    push_buf = .{
-                        .frame = out.frame.?,
-                        .position = out.position,
-                        .existing = alignment.existing_names orelse graph.mutableFields(alignment.existing_values).view().names,
-                        .incoming = graph.mutableFields(alignment.incoming_values).view().names,
-                    };
-
-                    input.push = &push_buf;
-                },
-                .DescribeFields => {
-                    const frame = out.frame.?;
-                    const left_fields = graph.mutableFields(frame.left_members);
-                    const right_fields = graph.mutableFields(frame.right_members).view();
-
-                    fields_buf = .{
-                        .left_names = left_fields.view().names,
-                        .field_names = right_fields.names,
-                        .field_values = @ptrCast(right_fields.values),
-                        .prefix = left_fields.len,
-                        .field_capacity = if (left_fields.buffer) |buffer_ptr| buffer_ptr.rows.len else 0,
-                        .published = if (left_fields.buffer) |buffer_ptr| buffer_ptr.descriptor.published else 0,
-                    };
-
-                    input.fields = &fields_buf;
                 },
                 .PublishFields => {
                     const left_fields = graph.mutableFields(out.frame.?.left_members);
@@ -633,13 +556,9 @@ const Unification = struct {
 
                     work.bind();
 
-                    try graph.occurs.ensure(graph.scratch, graph.nodes.len);
-
-                    input.seen_epoch = graph.occurs.epoch.items;
                     child_buf = .{ .scan = scan, .right = id };
                     input.child = &child_buf;
                 },
-                .Step => {},
             }
         }
     }
@@ -655,60 +574,39 @@ const Unification = struct {
     }
     fn publishNode(graph: *Self, span: zx.Span, effect: anytype, members: []const u32) zx.Error!void {
         const rows = graph.nodes.slice();
-        var parent = effect.parent;
-        var child = effect.child;
-
-        if (parent != child) {
-            const ranks = rows.items(.rank);
-
-            if (ranks[parent] < ranks[child]) {
-                const swap = parent;
-                parent = child;
-                child = swap;
-            }
-
-            if (ranks[parent] == ranks[child]) ranks[parent] += 1;
-        }
-
-        const kinds = rows.items(.kind);
-        const prev_parent = kinds[parent];
-        const prev_child = if (parent != child) kinds[child] else prev_parent;
+        const parent = effect.parent;
+        const child = effect.child;
         const kind: Nodes.Kind = @fromBackingInt(@intCast(@backingInt(effect.kind)));
-        const keys = rows.items(.readiness_key);
-        const producers = rows.items(.readiness_producer);
-        const child_key = if (parent != child) keys[child] else null;
-        const child_producer = parent != child and producers[child];
 
-        if (keys[parent] != null or child_key != null) {
-            const parent_watched = keys[parent] != null;
-            const child_watched = child_key != null;
+        if (effect.bump_rank) rows.items(.rank)[parent] += 1;
+        if (effect.rewired) graph.object_topology += 1;
+        if (effect.object_revision) graph.object_revision += 1;
+        if (effect.parent_key) |key| rows.items(.readiness_key)[parent] = key;
+        if (effect.clear_child_key) rows.items(.readiness_key)[child] = null;
 
-            const rewired = parent_watched and (child_watched or child_producer) or
-                child_watched and producers[parent];
-
-            const was_known = kinds[if (parent_watched) parent else child] == .Known;
-
-            graph.object_topology += @intFromBool(rewired);
-            graph.object_revision += @intFromBool(rewired or was_known != (kind == .Known));
-
-            if (keys[parent] == null) keys[parent] = child_key;
-            if (parent != child) keys[child] = null;
-        }
-
-        producers[parent] = producers[parent] or child_producer;
-        kinds[parent] = kind;
-
+        rows.items(.readiness_producer)[parent] = effect.parent_producer;
+        rows.items(.kind)[parent] = kind;
         rows.items(.argument)[parent] = effect.argument;
         rows.items(.members)[parent] = members;
-        rows.items(.field_storage)[parent] = if (rows.items(.kind)[parent] == .Object) graph.mutableFields(members).storage() else null;
+        rows.items(.field_storage)[parent] = if (kind == .Object) graph.mutableFields(members).storage() else null;
 
         if (parent != child) graph.parents()[child] = parent;
 
         rows.items(.fallback)[parent] = effect.fallback;
 
         if (effect.allowed) |mask| rows.items(.allowed)[parent] = mask;
-        if (kind == .Known and effect.argument == @backingInt(Types.scalarId(.void))) graph.void_revision += 1;
-        if (graph.watchlist) |*wl| wl.onMerge(rows, parent, child, prev_parent, prev_child, kind);
+        if (effect.void_revision) graph.void_revision += 1;
+
+        if (graph.watchlist) |*wl| switch (effect.watch) {
+            .None => {},
+            .Splice => wl.splice(rows, parent, child),
+            .WakeParent => wl.wake(rows, parent),
+            .WakeChild => wl.wake(rows, child),
+            .WakeBoth => {
+                wl.wake(rows, parent);
+                wl.wake(rows, child);
+            },
+        };
 
         graph.revision += 1;
 
@@ -731,15 +629,11 @@ const Unification = struct {
 pub const Scalar = struct {
     const rule = zx.facade.Operation(@import("generated_rx_analysis_facade"), "RxScalarOperator", "rx_scalar_operator");
     const Query = std.meta.Child(rule.Input);
-    const Response = valueType(rule.Output);
+    const Response = if (@typeInfo(rule.Output) == .pointer) std.meta.Child(rule.Output) else rule.Output;
     pub const Domain = enum { numeric, signed, floating };
-    pub const Shape = enum { open, scalar, concrete, structure };
-    pub const Issue = enum { none, empty, operator, structure };
     pub const Form = @typeInfo(@FieldType(Response, "form")).optional.child;
     pub const Number = struct { allowed: Mask, fallback: zx.ir.Scalar };
     pub const Operator = struct { form: Form, allowed: ?Mask = null, use_hint: bool = false };
-    pub const Restriction = struct { allowed: Mask, issue: Issue };
-    pub const Constraints = struct { allowed: ?Mask, fallback: ?zx.ir.Scalar };
 
     comptime {
         for (std.enums.values(zx.ir.Scalar)) |scalar_type| {
@@ -748,48 +642,23 @@ pub const Scalar = struct {
     }
 
     pub fn domain(kind: Domain) Mask {
-        const result = query(.{
-            .domain = switch (kind) {
-                .numeric => .Numeric,
-                .signed => .Signed,
-                .floating => .Floating,
-            },
-            .literal = null,
-            .operator = null,
-        });
+        const result = query(.{ .domain = switch (kind) { .numeric => .Numeric, .signed => .Signed, .floating => .Floating }, .literal = null, .operator = null });
 
-        return fromBits(result.allowed.?);
+        return .{ .bits = .{ .mask = @intCast(result.allowed.?) } };
     }
-
     pub fn literal(text: []const u8, negative: bool) Number {
-        const result = query(.{
-            .domain = null,
-            .literal = &.{ .text = text, .negative = negative },
-            .operator = null,
-        });
+        const result = query(.{ .domain = null, .literal = &.{ .text = text, .negative = negative }, .operator = null });
 
-        return .{ .allowed = fromBits(result.allowed.?), .fallback = @fromBackingInt(@intCast(result.fallback.?)) };
+        return .{ .allowed = .{ .bits = .{ .mask = @intCast(result.allowed.?) } }, .fallback = @fromBackingInt(@intCast(result.fallback.?)) };
     }
     pub fn operator(value: zx.syntax.Operator) Operator {
-        const result = query(.{
-            .domain = null,
-            .literal = null,
-            .operator = @tagName(value),
-        });
+        const result = query(.{ .domain = null, .literal = null, .operator = @tagName(value) });
 
         return .{
             .form = result.form.?,
-            .allowed = if (result.allowed) |value_bits| fromBits(value_bits) else null,
+            .allowed = if (result.allowed) |bits| .{ .bits = .{ .mask = @intCast(bits) } } else null,
             .use_hint = result.use_hint.?,
         };
-    }
-
-    fn fromBits(value: u64) Mask {
-        return .{ .bits = .{ .mask = @intCast(value) } };
-    }
-
-    fn valueType(comptime Abi: type) type {
-        return if (@typeInfo(Abi) == .pointer) std.meta.Child(Abi) else Abi;
     }
 
     fn query(input: Query) Response {
@@ -803,29 +672,25 @@ pub const Scalar = struct {
     const Graph = Self;
     const restriction = zx.facade.Operation(@import("generated_rx_analysis_facade"), "RxScalarRestriction", "rx_scalar_restriction");
     const RestrictionInput = std.meta.Child(restriction.Input);
-    const RestrictionTarget = std.meta.Child(@FieldType(RestrictionInput, "target"));
-    pub const RestrictionView = std.meta.Child(@FieldType(RestrictionTarget, "graph"));
-
-    pub fn borrowRestriction(graph: *const Graph, parent_rows: []const u32) RestrictionView {
-        const rows = graph.nodes.slice();
-        const types = &graph.types.items;
-
-        return .{
-            .parents = parent_rows,
-            .kinds = rows.items(.kind),
-            .arguments = rows.items(.argument),
-            .allowed = rows.items(.allowed),
-            .type_kinds = types.kinds.items,
-            .type_arguments = types.first.items,
-        };
-    }
 
     pub fn applyRestriction(graph: *Graph, id: Graph.Id, allowed: Mask, span: zx.Span) zx.Error!void {
         var buffer: [512]u8 = undefined;
         var scratch = std.heap.FixedBufferAllocator.init(&buffer);
+        const rows = graph.nodes.slice();
+        const types = &graph.types.items;
 
         const input: RestrictionInput = .{
-            .target = &.{ .graph = &borrowRestriction(graph, graph.parents()), .node = @backingInt(id) },
+            .target = &.{
+                .graph = &.{
+                    .parents = graph.parents(),
+                    .kinds = rows.items(.kind),
+                    .arguments = rows.items(.argument),
+                    .allowed = rows.items(.allowed),
+                    .type_kinds = types.kinds.items,
+                    .type_arguments = types.first.items,
+                },
+                .node = @backingInt(id),
+            },
             .requested = allowed.bits.mask,
         };
 
@@ -839,36 +704,15 @@ pub const Scalar = struct {
 
 pub const FieldAccess = struct {
     const Graph = Self;
-    const execution = @import("../project.zig").execution;
     const rule = zx.facade.Operation(@import("generated_execution_rx_facade"), "RxReadField", "rx_read_field");
     const Input = std.meta.Child(rule.Input);
-    const Site = std.meta.Child(@FieldType(Input, "site"));
-    const Receiver = std.meta.Child(@FieldType(Site, "receiver"));
-    const Members = std.meta.Child(@FieldType(Site, "members"));
+    const ReadView = std.meta.Child(@FieldType(Input, "view"));
 
     pub const Frame = struct {
         graph: *Graph,
         target: Graph.Id,
         root_id: Graph.Id,
         span: zx.Span,
-        site: Site = undefined,
-        receiver: Receiver = undefined,
-        members: Members = undefined,
-        pub fn prepare(self: *Frame, previous: ?*const View.Extent) View.Summary {
-            const summary = View.describe(self.graph, self.root_id, previous);
-            self.receiver = zx.columns.view(Receiver, summary);
-            self.members = zx.columns.view(Members, summary);
-
-            self.site = .{
-                .receiver = &self.receiver,
-                .members = &self.members,
-                .prefix = summary.prefix,
-                .capacity = summary.capacity,
-                .published = summary.published,
-            };
-
-            return summary;
-        }
     };
 
     fn read(graph: *Graph, target: Graph.Id, root_id: Graph.Id, name: []const u8, span: zx.Span, allow_open: bool) zx.Error!Graph.Id {
@@ -879,9 +723,34 @@ pub const FieldAccess = struct {
         var buffer: [2048]u8 = undefined;
         var scratch = std.heap.BufferFirstAllocator.init(&buffer, arena.allocator());
         var frame: Frame = .{ .graph = graph, .target = target, .root_id = root_id, .span = span };
-        _ = frame.prepare(null);
+        const index = @backingInt(root_id);
+        const rows = graph.nodes.slice();
+        const kind = rows.items(.kind)[index];
+        const inferred = if (kind == .Object) graph.mutableFields(rows.items(.members)[index]) else Fields{};
+        const columns = inferred.view();
+        const types = zx.columns.view(std.meta.Child(@FieldType(ReadView, "types")), graph.types.items.view());
 
-        const input: Input = .{ .site = &frame.site, .name = name, .open = allow_open };
+        const inferred_view: std.meta.Child(@typeInfo(@FieldType(ReadView, "inferred")).optional.child) = if (inferred.buffer) |buf| .{
+            .names = columns.names,
+            .values = @ptrCast(columns.values),
+            .capacity = buf.rows.len,
+            .published = buf.descriptor.published,
+        } else undefined;
+
+        const input: Input = .{
+            .view = &.{
+                .kind = @fromBackingInt(@intCast(@backingInt(kind))),
+                .argument = rows.items(.argument)[index],
+                .restricted = rows.items(.allowed)[index] != null,
+                .inferred_count = columns.len,
+                .inferred = if (inferred.buffer != null) &inferred_view else null,
+                .types = &types,
+                .previous = null,
+            },
+            .name = name,
+            .open = allow_open,
+        };
+
         const outcome = rule.executeIn(scratch.allocator(), &input) catch |err| return @import("frontend").project.executionError(err);
 
         return applyOutcome(&frame, outcome);
@@ -910,13 +779,14 @@ pub const FieldAccess = struct {
         const graph = frame.graph;
         const value = try graph.add(.unknown, frame.span);
         const owned_name = try graph.types.allocator.dupe(u8, name);
-        const existing = graph.mutableFields(frame.members.values);
+        const root_index = @backingInt(frame.root_id);
+        const existing = if (graph.nodes.items(.kind)[root_index] == .Object) graph.mutableFields(graph.nodes.items(.members)[root_index]) else Fields{};
         const count = existing.len + 1;
         const next = try Graph.Fields.grow(&graph.field_buffers, graph.allocator, existing, count, if (capacity) |size| std.math.cast(usize, size) orelse return error.OutOfMemory else null);
 
         next.set(existing.len, owned_name, value);
 
-        Nodes.setShape(graph, @backingInt(frame.root_id), .{ .object = next.view() });
+        Nodes.setShape(graph, root_index, .{ .object = next.view() });
 
         graph.revision += @intFromBool(revise);
 
@@ -937,53 +807,12 @@ pub const FieldAccess = struct {
     pub const length_name = "length";
 
     pub fn field(graph: *Graph, target: Graph.Id, name: []const u8, span: zx.Span) zx.Error!Graph.Id {
-        return at(graph, target, graph.root(target), name, span);
-    }
-
-    pub fn at(graph: *Graph, target: Graph.Id, root_id: Graph.Id, name: []const u8, span: zx.Span) zx.Error!Graph.Id {
-        return read(graph, target, root_id, name, span, false);
+        return read(graph, target, graph.root(target), name, span, false);
     }
 
     pub fn open(graph: *Graph, root_id: Graph.Id, name: []const u8, span: zx.Span) zx.Error!Graph.Id {
         return read(graph, root_id, root_id, name, span, true);
     }
-    pub const View = struct {
-        const entry = zx.facade.Operation(@import("generated_rx_analysis_facade"), "RxObjectView", "rx_object_view");
-        const ViewInput = std.meta.Child(entry.Input);
-        const TypeRows = std.meta.Child(@FieldType(ViewInput, "types"));
-        const Summary = std.meta.Child(entry.Output);
-        pub const Mode = @FieldType(Summary, "mode");
-        pub const Extent = std.meta.Child(std.meta.Child(@FieldType(ViewInput, "previous")));
-
-        pub fn describe(graph: *const Graph, root_id: Graph.Id, previous: ?*const Extent) Summary {
-            const index = @backingInt(root_id);
-            const rows = graph.nodes.slice();
-            const kind = rows.items(.kind)[index];
-            const types = zx.columns.view(TypeRows, graph.types.items.view());
-            const inferred = if (kind == .Object) graph.mutableFields(rows.items(.members)[index]) else Fields{};
-            const columns = inferred.view();
-
-            const input: ViewInput = .{
-                .kind = kind,
-                .argument = rows.items(.argument)[index],
-                .restricted = rows.items(.allowed)[index] != null,
-                .inferred_count = columns.len,
-                .inferred = if (inferred.buffer) |buffer| &.{
-                    .names = columns.names,
-                    .values = @ptrCast(columns.values),
-                    .capacity = buffer.rows.len,
-                    .published = buffer.descriptor.published,
-                } else null,
-                .types = &types,
-                .previous = previous,
-            };
-
-            var buffer: [512]u8 = undefined;
-            var scratch = std.heap.FixedBufferAllocator.init(&buffer);
-
-            return (entry.executeIn(scratch.allocator(), &input) catch unreachable).*;
-        }
-    };
 };
 
 pub const Resolution = struct {

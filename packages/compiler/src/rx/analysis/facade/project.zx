@@ -47,9 +47,17 @@ import type {
     Output as RxShortcutLowerOutput
 } from "../project/shorthand/model"
 import type {
+    Input as RxSourceGraphCycleEdgeInput,
+    Output as RxSourceGraphCycleEdgeOutput
+} from "../project/source_graph/cycle_edge"
+import type {
     Input as SourceGraphOrderedRowsInput,
     Output as SourceGraphOrderedRowsOutput
 } from "../project/source_graph/ordered_rows"
+import type {
+    Input as RxResultNameNodeInput,
+    Output as RxResultNameNodeOutput
+} from "../result_name/resolve_node"
 import type {
     Input as RxResultNameInput,
     Output as RxResultNameOutput
@@ -84,10 +92,12 @@ export type RxNamedRecordResult = {
 
 export type Request = {
     source_graph_ordered_rows?: SourceGraphOrderedRowsInput,
+    rx_source_graph_cycle_edge?: RxSourceGraphCycleEdgeInput,
     rx_named_requests?: Requests,
     rx_named_position?: RxNamedPositionInput,
     rx_named_record?: Record,
     rx_result_name?: RxResultNameInput,
+    rx_result_name_node?: RxResultNameNodeInput,
     rx_compiled_admission?: RxCompiledAdmissionInput,
     rx_publish_signature_index?: RxPublishSignatureIndexInput,
     rx_store_initializer_selection?: Collection,
@@ -111,10 +121,12 @@ export type Request = {
 
 export type Response = {
     source_graph_ordered_rows?: SourceGraphOrderedRowsOutput,
+    rx_source_graph_cycle_edge?: RxSourceGraphCycleEdgeOutput,
     rx_named_requests?: Check,
     rx_named_position?: RxNamedPositionResult,
     rx_named_record?: RxNamedRecordResult,
     rx_result_name?: RxResultNameOutput,
+    rx_result_name_node?: RxResultNameNodeOutput,
     rx_compiled_admission?: RxCompiledAdmissionOutput,
     rx_publish_signature_index?: RxPublishSignatureIndexOutput,
     rx_store_initializer_selection?: Result,

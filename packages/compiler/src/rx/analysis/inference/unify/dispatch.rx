@@ -3,20 +3,18 @@
     <Type from="../unification/model" as="Admission" />
     <Type from="../unification/application/model" as="Application" />
 
-    <Args in={Walk.StartInput} out={Walk.Outcome} />
+    <Args in={Walk.StartInput} out={Walk.StepState} />
 
     <Call
         module="prepare"
         in={{
-            ...$in.pick([
-                "view",
-                "left",
-                "right",
-                "depth",
-                "seen_epoch",
-                "visit_epoch"
-            ]),
-            rooted: false
+            view: $in.view,
+            left: $in.left,
+            right: $in.right,
+            depth: $in.depth,
+            rooted: false,
+            seen_epoch: [],
+            visit_epoch: 0
         }}
     />
 
@@ -25,12 +23,13 @@
     <If on={$ctx.diagnose != null}>
         <Return
             value={{
-                action: Walk.MergeAction.Reject,
-                position: 0,
-                length: 0,
-                additions: [],
-                diagnostic: $ctx.diagnose,
-                visit_epoch: $ctx.prepare.visit_epoch
+                running: false,
+                outcome: {
+                    action: Walk.MergeAction.Reject,
+                    length: 0,
+                    additions: [],
+                    diagnostic: $ctx.diagnose
+                }
             }}
         />
     </If>
@@ -38,11 +37,12 @@
     <If on={$ctx.prepare.frame.route == Admission.Route.Same}>
         <Return
             value={{
-                action: Walk.MergeAction.Done,
-                position: 0,
-                length: 0,
-                additions: [],
-                visit_epoch: $ctx.prepare.visit_epoch
+                running: false,
+                outcome: {
+                    action: Walk.MergeAction.Done,
+                    length: 0,
+                    additions: []
+                }
             }}
         />
     </If>
@@ -59,12 +59,13 @@
 
         <Return
             value={{
-                action: Walk.MergeAction.Done,
-                position: 0,
-                publish: $ctx.commit,
-                length: 0,
-                additions: [],
-                visit_epoch: $ctx.prepare.visit_epoch
+                running: false,
+                outcome: {
+                    action: Walk.MergeAction.Done,
+                    publish: $ctx.commit,
+                    length: 0,
+                    additions: []
+                }
             }}
         />
     </If>
@@ -73,17 +74,32 @@
         on={$ctx.prepare.frame.action == Application.Action.Object ||
             $ctx.prepare.frame.action == Application.Action.KnownObject}
     >
-        <Call fn="alignment_request" in={$ctx.prepare.frame} />
+        <Call
+            module="align_fields"
+            in={{
+                view: $in.view,
+                frame: $ctx.prepare.frame
+            }}
+        />
+
+        <Call
+            fn="open_cursor"
+            in={[
+                $in.pick([
+                    "depth",
+                    "view",
+                    "forest"
+                ]),
+                $ctx.prepare.seen_epoch,
+                $ctx.prepare.visit_epoch,
+                $ctx.align_fields
+            ]}
+        />
 
         <Return
             value={{
-                action: Walk.MergeAction.PushAlignment,
-                frame: $ctx.prepare.frame,
-                position: 0,
-                alignment: $ctx.alignment_request,
-                length: 0,
-                additions: [],
-                visit_epoch: $ctx.prepare.visit_epoch
+                running: true,
+                cursor: $ctx.open_cursor
             }}
         />
     </If>
@@ -99,26 +115,21 @@
     <Call
         fn="open_cursor"
         in={[
-            {
-                ...$in.omit([
-                    "left",
-                    "right"
-                ]),
-                seen_epoch: $ctx.prepare.seen_epoch,
-                visit_epoch: $ctx.prepare.visit_epoch
-            },
+            $in.pick([
+                "depth",
+                "view",
+                "forest"
+            ]),
+            $ctx.prepare.seen_epoch,
+            $ctx.prepare.visit_epoch,
             $ctx.frame_row
         ]}
     />
 
     <Return
         value={{
-            action: Walk.MergeAction.Step,
-            cursor: $ctx.open_cursor,
-            position: 0,
-            length: 0,
-            additions: [],
-            visit_epoch: $ctx.prepare.visit_epoch
+            running: true,
+            cursor: $ctx.open_cursor
         }}
     />
 </Module>

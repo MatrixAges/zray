@@ -238,17 +238,6 @@ pub const Paths = struct {
         return if (action.member) |offset| name[@intCast(offset)..] else null;
     }
 
-    pub const CallSource = struct { path: []const u8, named: bool };
-
-    /// The candidate is the normalized file path for the complete dotted spelling.
-    pub fn selectQualified(allocator: std.mem.Allocator, candidate: []const u8, member: []const u8, known: source_index.Known) !CallSource {
-        const selected = try Paths.selectIndexed(allocator, candidate, known.paths, member.len);
-
-        if (known.matched_row) |row| row.* = selected.row;
-
-        return .{ .path = selected.path, .named = selected.named };
-    }
-
     pub const Selection = struct { path: []const u8, row: ?usize = null, named: bool = false };
 
     pub fn selectIndexed(allocator: std.mem.Allocator, candidate: []const u8, sources: *const source_index.Map, member_width: ?usize) std.mem.Allocator.Error!Selection {

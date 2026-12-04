@@ -21,7 +21,6 @@ pub fn at(self: *const Self, index: usize) @import("row.zig").Expression {
 pub const append = @import("append.zig").expression;
 pub const appendHeader = @import("append.zig").header;
 pub const reserveHeaders = @import("storage.zig").Capacity.headers;
-pub const reservePayload = @import("storage.zig").Capacity.payload;
 pub const reserveColumns = @import("storage.zig").Capacity.prepare;
 pub const reserveObject = @import("storage.zig").Capacity.object;
 

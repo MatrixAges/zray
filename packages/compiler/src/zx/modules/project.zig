@@ -15,7 +15,6 @@ const CachePublication = SemanticCache.Publication;
 const Loading = @import("project/load/host.zig");
 const Target = @import("project/target/host.zig");
 pub const signature_project = @import("source_signature.zig").Project;
-pub const import_binding = @import("binding.zig");
 
 pub const import_view = struct {
     pub fn get(header: anytype, index: usize) View(@TypeOf(header)) {
@@ -589,11 +588,9 @@ pub fn resolveModuleTarget(allocator: std.mem.Allocator, from: []const u8, path:
 pub const ImportScope = Target.Scope;
 pub const ImportRoute = Target.Route;
 pub const intrinsic_import = @import("function_import.zig").Intrinsic.specifier;
-pub const importRoute = Target.classify;
 pub const resolveScopedTarget = Target.resolveScoped;
 pub const resolveIndexedTarget = Target.resolveIndexed;
 pub const SourceSelection = Target.SourceSelection;
-pub const selectIndexedSource = Target.selectIndexed;
 pub const matchPackage = @import("project/target/registry.zig").package;
 pub const PackageMatch = @import("project/target/registry.zig").Match;
 

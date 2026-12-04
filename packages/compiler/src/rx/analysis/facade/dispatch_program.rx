@@ -69,6 +69,21 @@
             </If>
         </Case>
 
+        <Case value={Facade.Operation.RxResultNameNode}>
+            <If on={$in.rx_result_name_node != null}>
+                <Call
+                    fn="../result_name/resolve_node"
+                    in={$in.rx_result_name_node}
+                />
+
+                <Return
+                    value={{
+                        rx_result_name_node: $ctx.resolve_node
+                    }}
+                />
+            </If>
+        </Case>
+
         <Case value={Facade.Operation.RxCompiledAdmission}>
             <If on={$in.rx_compiled_admission != null}>
                 <Call

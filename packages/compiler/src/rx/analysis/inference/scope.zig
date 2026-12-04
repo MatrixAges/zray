@@ -22,10 +22,6 @@ pub fn rooted(names: []const []const u8, path: paths.Path, implicit_input: bool)
     return rule.executeIn(scratch.allocator(), &.{ .names = names, .path = path.text, .implicit_input = implicit_input }) catch unreachable;
 }
 
-pub fn read(graph: *Graph, rows: Storage.Slice, facts: []const []const u8, name: []const u8, identifier: bool, span: zx.Span) zx.Error!Reference {
-    return readGenerated(graph, rows, facts, name, identifier, span);
-}
-
 pub fn publishResult(graph: *Graph, active: Storage.Slice, output: *Storage, allocator: std.mem.Allocator, binding: Binding) zx.Error!void {
     const message = "flow result paths must not overlap; each visible Call target name must be unique";
 
@@ -100,7 +96,7 @@ const lookup = zx.facade.Operation(@import("generated_execution_rx_facade"), "Rx
 const LookupInput = std.meta.Child(lookup.Input);
 const LookupTopology = std.meta.Child(@FieldType(LookupInput, "topology"));
 
-fn readGenerated(graph: *Graph, rows: Storage.Slice, facts: []const []const u8, name: []const u8, identifier: bool, span: zx.Span) zx.Error!Reference {
+pub fn read(graph: *Graph, rows: Storage.Slice, facts: []const []const u8, name: []const u8, identifier: bool, span: zx.Span) zx.Error!Reference {
     const query: LookupInput = .{
         .topology = &.{ .graph = &binding_host.view(LookupTopology, graph), .parents = graph.parents() },
         .active = &.{ .names = rows.items(.name), .values = @ptrCast(rows.items(.value)) },

@@ -60,13 +60,12 @@ fn analyzeIn(allocator: std.mem.Allocator, backing: std.mem.Allocator, options: 
 
     const entry = zx.facade.Operation(@import("generated_rx_analysis_facade"), "RxGatewayRoutes", "rx_gateway_routes");
     const Layout = std.meta.Child(@FieldType(std.meta.Child(entry.Input), "layout"));
-    const endpoint = attributes.listen orelse "127.0.0.1:8080";
 
     const plan = entry.executeIn(scratch.allocator(), &.{
         .owner = options.owner,
         .root = std.mem.asBytes(&options.node),
         .protocol = if (attributes.protocol) |protocol| @tagName(protocol) else null,
-        .limits = &.{ .header_bytes = attributes.max_header_bytes, .listen = endpoint },
+        .limits = &.{ .header_bytes = attributes.max_header_bytes, .listen = attributes.listen },
         .methods = std.meta.fieldNames(rx.gateway.Method),
         .layout = &comptime rx.astLayout(Layout),
     }) catch |err| return generatedError(err);

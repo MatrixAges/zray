@@ -92,8 +92,8 @@ pub fn commit(self: *Self, cursor: *Cursor, statement: anytype) void {
         else => unreachable,
     }
 
-    self.seedHeader(header.statement, kind, row);
-
+    self.columns.statement_kinds.items[header.statement] = kind;
+    self.columns.statement_payloads.items[header.statement] = row;
     cursor.cells[Cursor.statement_lane] = header.next_statement;
     cursor.cells[header.lane] = header.next_row;
 
@@ -102,11 +102,6 @@ pub fn commit(self: *Self, cursor: *Cursor, statement: anytype) void {
 
 pub fn commitCase(self: *Self, position: u32, block: u32, label: ?u32) void {
     member(position, &self.columns.case_values.items, &self.columns.case_bodies.items, label, block);
-}
-
-fn seedHeader(self: *Self, statement: u32, kind: Kind, payload: u32) void {
-    self.columns.statement_kinds.items[statement] = kind;
-    self.columns.statement_payloads.items[statement] = payload;
 }
 
 pub const Plan = struct {

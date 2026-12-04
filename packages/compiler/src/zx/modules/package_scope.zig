@@ -3,7 +3,7 @@ const builtin = @import("builtin");
 const zx = @import("zx");
 pub const Package = struct { specifier: []const u8, entry: []const u8 = "", compiled: ?@import("compiled.zig").Target = null };
 const interface = @import("interface.zig");
-pub const lookup_batch_size = 32;
+
 pub const Scope = struct { root: []const u8, packages: []const Package, native_interfaces: []const interface.Native = &.{}, externals: []const interface.External = &.{} };
 
 pub fn nativeInterfaces(scopes: []const Scope, path: []const u8, fallback: []const interface.Native) []const interface.Native {

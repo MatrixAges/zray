@@ -73,22 +73,7 @@ pub const Diagnostic = source.Diagnostic;
 pub const Reporter = source.Reporter;
 pub const Error = source.Error;
 pub const Span = source.Span;
-pub const language_version = "0.1.0";
 pub const ir_version: u32 = 37;
-
-pub fn staticSequence(comptime rule: type, comptime input: rule.Input) []const std.meta.Child(rule.Output) {
-    const Step = std.meta.Child(rule.Output);
-
-    return &struct {
-        const order = blk: {
-            var storage: [@typeInfo(Step).@"enum".field_names.len * @sizeOf(Step)]u8 = undefined;
-            var scratch = std.heap.FixedBufferAllocator.init(&storage);
-            const sequence = rule.executeValue(scratch.allocator(), input) catch unreachable;
-
-            break :blk sequence[0..sequence.len].*;
-        };
-    }.order;
-}
 
 pub const native_lookup = struct {
     pub const marker = "$zray";

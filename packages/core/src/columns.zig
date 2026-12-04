@@ -246,7 +246,6 @@ pub fn zeroInit(comptime T: type, init: anytype) T {
 }
 
 pub fn listSlice(comptime Target: type, value: anytype) Target {
-    if (@hasField(@TypeOf(value), "items")) return slice(Target, value.items);
     if (value.len == 0) return &.{};
 
     const items: []const std.meta.Child(@FieldType(@TypeOf(value), "ptr")) = value.ptr[0..value.len];
@@ -255,8 +254,6 @@ pub fn listSlice(comptime Target: type, value: anytype) Target {
 }
 
 pub fn borrowSlice(comptime Target: type, value: anytype) Target {
-    if (@hasField(Target, "items")) return .{ .items = slice(@FieldType(Target, "items"), value), .storage = .plain };
-
     const items = slice([]const std.meta.Child(@FieldType(Target, "ptr")), value);
 
     return .{ .ptr = if (items.len == 0) undefined else @constCast(items.ptr), .len = items.len, .cap = 0 };
@@ -282,16 +279,14 @@ fn viewMode(comptime Target: type, value: anytype, comptime borrowed: bool) Targ
 
         const source = @TypeOf(value);
 
-        if (comptime isHeadlessSlice(source) or (@typeInfo(source) == .@"struct" and @hasField(source, "items") and @hasField(source, "storage"))) return listSlice(Target, value);
+        if (comptime isHeadlessSlice(source)) return listSlice(Target, value);
 
         return slice(Target, value);
     }
 
     const source_pointer = @typeInfo(@TypeOf(value));
 
-    if (comptime borrowed and target == .@"struct" and source_pointer == .pointer and source_pointer.pointer.size == .slice and
-        (isHeadlessSlice(Target) or (@hasField(Target, "items") and @hasField(Target, "storage"))))
-    {
+    if (comptime borrowed and isHeadlessSlice(Target) and source_pointer == .pointer and source_pointer.pointer.size == .slice) {
         return borrowSlice(Target, value);
     }
 

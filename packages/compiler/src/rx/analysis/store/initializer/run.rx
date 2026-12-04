@@ -3,6 +3,14 @@
 
     <Args in={Initializer.Request} out={Initializer.Outcome} />
 
+    <If on={$in.invalid_link}>
+        <Return
+            value={{
+                message: "Store initializer expression cannot be linked"
+            }}
+        />
+    </If>
+
     <Call
         fn="../layout/field_positions"
         in={$in.pick([
@@ -20,5 +28,9 @@
         ]}
     />
 
-    <Return value={$ctx.object_rows} />
+    <Return
+        value={{
+            rows: $ctx.object_rows
+        }}
+    />
 </Module>

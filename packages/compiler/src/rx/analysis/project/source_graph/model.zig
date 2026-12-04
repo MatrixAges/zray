@@ -47,13 +47,6 @@ pub const Reference = enum(u8) {
     call,
     type_import,
     store,
-    pub fn fromXml(role: @FieldType(rx.dependency_reference.Entry, "role")) Reference {
-        return switch (role) {
-            .Dependency => .dependency,
-            .Call => .call,
-            .TypeImport => .type_import,
-        };
-    }
 };
 
 pub const Edge = struct {
@@ -99,9 +92,6 @@ pub const SourceDependencies = struct {
     starts: []const u64,
     ends: []const u64,
     targets: []const u64,
-    pub fn at(self: SourceDependencies, row: usize) []const u64 {
-        return self.targets[@intCast(self.starts[row])..@intCast(self.ends[row])];
-    }
 };
 
 pub const Graph = struct {
@@ -154,17 +144,5 @@ pub const References = struct {
         self.position = row + 1;
 
         return .{ .row = row, .edge = &self.edges[row] };
-    }
-
-    pub fn next(self: *Self, reference: Reference) Match {
-        return self.take(self.seedRow(reference));
-    }
-
-    pub fn seedRow(self: *const Self, reference: Reference) usize {
-        for (self.edges[self.position..], self.position..) |*edge, row| {
-            if (edge.reference == reference) return row;
-        }
-
-        unreachable;
     }
 };

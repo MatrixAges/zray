@@ -37,9 +37,6 @@ pub const Walker = struct {
 
         expression.input_used = true;
     }
-    pub fn inferBody(self: *Walker) zx.Error!void {
-        try Flow.infer(self);
-    }
 
     const Expr = @import("../expression.zig");
 
@@ -363,20 +360,6 @@ pub const Solver = struct {
                 .values = @ptrCast(projections.items(.value)),
             };
         }
-        pub fn register(frame: *NonNullFrame, row: usize, value: u32) zx.Error!u32 {
-            return @backingInt(try frame.graph.known(@fromBackingInt(value), frame.spans[row]));
-        }
-        pub fn reserve(frame: *NonNullFrame, row: usize, payload: u32) std.mem.Allocator.Error!u32 {
-            const created = frame.graph.add(.{ .optional = @fromBackingInt(payload) }, frame.spans[row]) catch |err| switch (err) {
-                error.OutOfMemory => return error.OutOfMemory,
-                else => unreachable,
-            };
-
-            return @backingInt(created);
-        }
-        pub fn merge(frame: *NonNullFrame, row: usize, left: u32, right: u32) zx.Error!void {
-            try frame.graph.unify(@fromBackingInt(left), @fromBackingInt(right), frame.spans[row]);
-        }
     };
 
     const Objects = @import("../inference/object_closure/replay.zig");
@@ -402,10 +385,7 @@ pub const Solver = struct {
         return out;
     }
 
-    pub fn call(allocator: std.mem.Allocator, request: RuleInput) Error!rule.Output {
-        return callBorrowed(allocator, &request);
-    }
-    fn callBorrowed(allocator: std.mem.Allocator, request: *const RuleInput) Error!rule.Output {
+    pub fn callBorrowed(allocator: std.mem.Allocator, request: *const RuleInput) Error!rule.Output {
         return rule.executeIn(allocator, request) catch |err| switch (@as(anyerror, err)) {
             error.Overflow, error.IntegerOverflow => error.OutOfMemory,
             else => frontend.project.executionError(err),
@@ -434,7 +414,7 @@ pub const Solver = struct {
 
         ports_req.ports = &stages.ports;
 
-        const ports_out = try call(stages.scope.allocator(), ports_req);
+        const ports_out = try callBorrowed(stages.scope.allocator(), &ports_req);
 
         for (ports_out.batches) |batch| try PortStorage.publishBatch(&state.graph, state.ports, batch);
 
@@ -490,7 +470,7 @@ pub const Solver = struct {
         for (0..modules) |row| {
             body.open(row);
 
-            if (shortcut) try body.walker.forwardShortcut() else try body.walker.inferBody();
+            if (shortcut) try body.walker.forwardShortcut() else try Flow.infer(&body.walker);
 
             const step = try callColl(alloc, &req, &coll, "publish", &.{
                 .row = row,
@@ -565,9 +545,17 @@ pub const Solver = struct {
                 .NonNull => {
                     const nn = out.non_null.?;
                     const row: usize = @intCast(nn.row);
-                    const right = if (nn.infer) try frame.non_null.reserve(row, nn.right) else if (nn.register) try frame.non_null.register(row, nn.right) else nn.right;
+                    const span = frame.non_null.spans[row];
 
-                    try frame.non_null.merge(row, nn.left, right);
+                    const right = if (nn.infer)
+                        @backingInt(try state.graph.add(.{ .optional = @fromBackingInt(nn.right) }, span))
+
+                    else if (nn.register)
+                        @backingInt(try state.graph.known(@fromBackingInt(nn.right), span))
+                    else
+                        nn.right;
+
+                    try state.graph.unify(@fromBackingInt(nn.left), @fromBackingInt(right), span);
                     if (state.graph.watchlist) |*wl| wl.markResolved(.non_null, row);
                 },
                 .ExpectSequence => {
@@ -754,14 +742,8 @@ pub const Solver = struct {
                 self.started = false;
             }
 
-            if (self.graph_open) {
-                self.graph.releasePending();
-
-                self.graph_open = false;
-            }
-
+            self.releasePending();
             self.workspace.reset(0);
-            self.pending.reset(0);
         }
         fn openGraph(self: *State) Error!void {
             const derivation = self.derivation;
@@ -970,9 +952,21 @@ pub const Solver = struct {
             sequence_rows: child(Sequences, "sequence"),
             indexes: child(Request, "indexes"),
             pub fn bind(self: *ViewFrame, graph: *Graph) void {
+                const rows = graph.nodes.slice();
+
                 self.graph = graph;
 
-                self.refresh();
+                self.topology.bind(graph);
+
+                self.nodes = .{ .kinds = self.topology.graph.kinds, .allowed = rows.items(.allowed) };
+                self.sequences.members = rows.items(.members);
+
+                self.merge_view = .{
+                    .graph = &self.topology.graph,
+                    .parents = graph.parents(),
+                    .known = &self.topology.known,
+                    .allowed = self.nodes.allowed,
+                };
 
                 const edges = graph.pending.assignments.slice();
 
@@ -1018,21 +1012,6 @@ pub const Solver = struct {
                     .resolver = resolver,
                     .spans = .Assignment,
                     .columns = &self.validation_columns,
-                };
-            }
-            pub fn refresh(self: *ViewFrame) void {
-                const rows = self.graph.nodes.slice();
-
-                self.topology.bind(self.graph);
-
-                self.nodes = .{ .kinds = self.topology.graph.kinds, .allowed = rows.items(.allowed) };
-                self.sequences.members = rows.items(.members);
-
-                self.merge_view = .{
-                    .graph = &self.topology.graph,
-                    .parents = self.graph.parents(),
-                    .known = &self.topology.known,
-                    .allowed = self.nodes.allowed,
                 };
             }
         };

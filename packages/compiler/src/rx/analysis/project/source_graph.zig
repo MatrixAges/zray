@@ -29,40 +29,37 @@ pub fn orderedRows(allocator: std.mem.Allocator, graph: *const Graph, kind: enum
 
     if (first >= end or graph.order.len == 0) return &.{};
 
-    if (comptime @bitSizeOf(usize) == 64 and @alignOf(usize) >= @alignOf(u64)) {
-        const rule = zx.facade.Operation(@import("generated_rx_analysis_facade"), "SourceGraphOrderedRows", "source_graph_ordered_rows");
-        var arena = std.heap.ArenaAllocator.init(allocator);
+    const rule = zx.facade.Operation(@import("generated_rx_analysis_facade"), "SourceGraphOrderedRows", "source_graph_ordered_rows");
+    var arena = std.heap.ArenaAllocator.init(allocator);
 
-        defer arena.deinit();
+    defer arena.deinit();
 
-        var buffer: [512]u8 = undefined;
-        var scratch = std.heap.BufferFirstAllocator.init(&buffer, arena.allocator());
+    var buffer: [512]u8 = undefined;
+    var scratch = std.heap.BufferFirstAllocator.init(&buffer, arena.allocator());
 
-        const input: std.meta.Child(rule.Input) = .{
-            .order = @ptrCast(graph.order),
-            .first = first,
-            .end = end,
-        };
+    const order: []const u64 = if (comptime @bitSizeOf(usize) == 64 and @alignOf(usize) >= @alignOf(u64))
+        @ptrCast(graph.order)
 
-        const rows = zx.columns.invoke(rule.executeIn, scratch.allocator(), &input) catch |err| switch (@as(anyerror, err)) {
-            error.OutOfMemory => return error.OutOfMemory,
-            else => unreachable,
-        };
+    else blk: {
+        const tmp = try scratch.allocator().alloc(u64, graph.order.len);
 
-        return try allocator.dupe(u64, rows);
-    }
+        for (tmp, graph.order) |*dst, value| dst.* = value;
 
-    var entries = try allocator.alloc(u64, @min(end - first, graph.order.len));
-    var count: usize = 0;
+        break :blk tmp;
+    };
 
-    for (graph.order) |row| {
-        if (row < first or row >= end) continue;
+    const input: std.meta.Child(rule.Input) = .{
+        .order = order,
+        .first = first,
+        .end = end,
+    };
 
-        entries[count] = row - first;
-        count += 1;
-    }
+    const rows = zx.columns.invoke(rule.executeIn, scratch.allocator(), &input) catch |err| switch (@as(anyerror, err)) {
+        error.OutOfMemory => return error.OutOfMemory,
+        else => unreachable,
+    };
 
-    return allocator.realloc(entries, count);
+    return try allocator.dupe(u64, rows);
 }
 
 const Construction = struct {
@@ -363,23 +360,18 @@ const Construction = struct {
                 message,
             );
         }
-        fn rejectCycle(self: *Build, row: usize, edge: usize) error{InvalidGraph} {
+        fn rejectCycle(self: *Build, row: usize, edge: usize) Error {
             const module = self.modules.get(row);
-            var source_index: usize = 0;
+            const flags = try self.scratch.alloc(bool, module.dependencies.len);
 
-            for (module.dependencies) |dependency| {
-                if (dependency.target != .source) continue;
+            for (module.dependencies, flags) |dependency, *flag| flag.* = dependency.target == .source;
 
-                if (source_index == edge) {
-                    self.diagnostic = model.cycle(module, self.sources.at(row), dependency, self.opts.sources).diagnostic;
+            const cycle_rule = zx.facade.Operation(@import("generated_rx_analysis_facade"), "RxSourceGraphCycleEdge", "rx_source_graph_cycle_edge");
+            const index = cycle_rule.executeIn(self.scratch, &.{ .source_flags = flags, .edge = edge }) catch |err| return ruleError(err);
 
-                    return error.InvalidGraph;
-                }
+            self.diagnostic = model.cycle(module, self.sources.at(row), module.dependencies[@intCast(index)], self.opts.sources).diagnostic;
 
-                source_index += 1;
-            }
-
-            unreachable;
+            return error.InvalidGraph;
         }
     };
 

@@ -1,0 +1,33 @@
+import type { WatchItem } from "../solve/model"
+import type { Kind } from "../unification/model"
+
+export enum Mode {
+    Init,
+    Refill,
+    AppendLength
+}
+
+export type Input = {
+    mode: Mode,
+    parents: u32[],
+    kinds: Kind[],
+    nonnull_sources: u32[],
+    sequence_values: u32[],
+    length_targets: u32[],
+    index_targets: u32[],
+    index_resolved: bool[],
+    ready_items: WatchItem[],
+    target: u32
+}
+
+export type Attachment = {
+    lane: u8,
+    row: u32,
+    root: u32
+}
+
+export type Output = {
+    total: u64,
+    blocked_root?: u32,
+    attachments: Attachment[]
+}

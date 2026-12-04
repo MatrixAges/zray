@@ -1,0 +1,25 @@
+<Module>
+    <Type from="model" as="Walk" />
+
+    <Args in={Walk.AlignInput} out={Walk.Row} />
+
+    <Call
+        fn="alignment_names"
+        in={[
+            $in.view,
+            $in.frame
+        ]}
+    />
+
+    <Call module="../unification/fields/prepare" />
+
+    <Call
+        fn="frame_row"
+        in={[
+            $in.frame,
+            $ctx.prepare
+        ]}
+    />
+
+    <Return value={$ctx.frame_row} />
+</Module>

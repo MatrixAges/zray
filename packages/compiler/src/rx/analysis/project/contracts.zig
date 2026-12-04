@@ -27,16 +27,11 @@ pub fn resolve(temporary: std.mem.Allocator, graph: *Graph, modules: []const Pre
     if (parsed.diagnostic()) |issue| return fail(graph, source, source_map, issue);
 
     const indexed = parsed.indexed;
+    const admission = validateIndexed(indexed.source, indexed.output, source.names, null);
 
-    if (!validIndexed(source, indexed.source, indexed.output)) return invalid(graph, source, source_map);
+    if (!admission.valid or admission.mismatch != null) return graph.reporter.fail(.syntax, source.span(source_map, 0), "Args declarations must contain only ZX types");
 
     return resolveIndexed(graph, modules, &source, source_map, indexed.source, indexed.output);
-}
-
-fn validIndexed(source: Source, text: []const u8, output: anytype) bool {
-    const admission = validateIndexed(text, output, source.names, null);
-
-    return admission.valid and admission.mismatch == null;
 }
 
 fn resolveIndexed(graph: *Graph, modules: []const Prepared.Module, source: *const Source, source_map: SourceMap, text: []const u8, output: anytype) zx.Error!Ports {
@@ -59,10 +54,6 @@ fn resolveIndexed(graph: *Graph, modules: []const Prepared.Module, source: *cons
     if (try frontend.type_batch.resolve(&scratch, request, text, output)) |issue| return fail(graph, source.*, source_map, issue);
 
     return .{ .owners = owners, .types = types };
-}
-
-fn invalid(graph: *Graph, source: Source, source_map: SourceMap) zx.Error {
-    return graph.reporter.fail(.syntax, source.span(source_map, 0), "Args declarations must contain only ZX types");
 }
 
 fn fail(graph: *Graph, source: Source, source_map: SourceMap, issue: zx.Diagnostic) zx.Error {
@@ -193,7 +184,18 @@ pub const ConstraintPorts = struct {
     }
     pub fn publishBatch(graph: *Graph, rows: Slice, batch: anytype) zx.Error!void {
         if (batch.offsets.len != 0) try inferred(graph, rows, @intCast(batch.first), batch.offsets);
-        if (batch.declared) |port| try installDeclared(graph, rows, port);
+
+        if (batch.declared) |port| {
+            var destination = rows;
+            const pos: usize = @intCast(port.offset);
+            const span: zx.Span = .{ .start = pos, .end = pos };
+
+            destination.set(@intCast(port.row), .{
+                .input = try graph.known(@fromBackingInt(port.input), span),
+                .output = try graph.known(@fromBackingInt(port.output), span),
+                .input_fixed = true,
+            });
+        }
     }
     fn inferred(graph: *Graph, destination: Slice, first: usize, offsets: []const u64) std.mem.Allocator.Error!void {
         var rows = destination;
@@ -236,17 +238,5 @@ pub const ConstraintPorts = struct {
         }
 
         graph.nodes.len = reservation.rows.len;
-    }
-
-    fn installDeclared(graph: *Graph, destination: Slice, port: anytype) zx.Error!void {
-        var rows = destination;
-        const pos: usize = @intCast(port.offset);
-        const span: zx.Span = .{ .start = pos, .end = pos };
-
-        rows.set(@intCast(port.row), .{
-            .input = try graph.known(@fromBackingInt(port.input), span),
-            .output = try graph.known(@fromBackingInt(port.output), span),
-            .input_fixed = true,
-        });
     }
 };

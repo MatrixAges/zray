@@ -1,159 +1,23 @@
 <Module>
     <Type from="model" as="Walk" />
-    <Type from="../unification/application/model" as="Application" />
 
     <Args in={Walk.MergeInput} out={Walk.Outcome} />
 
-    <If on={$in.left != null && $in.right != null}>
-        <Call
-            module="dispatch"
-            in={{
-                ...$in.pick([
-                    "depth",
-                    "view",
-                    "forest",
-                    "seen_epoch",
-                    "visit_epoch"
-                ]),
-                left: $in.left,
-                right: $in.right
-            }}
-        />
+    <Call module="start" in={$in} />
 
-        <Return value={$ctx.dispatch} />
-    </If>
+    <Loop on={$in.running}>
+        <Call module="advance" />
+    </Loop>
 
-    <If on={$in.push != null}>
-        <Call
-            module="../unification/fields/prepare"
-            in={{
-                existing: $in.push.existing,
-                incoming: $in.push.incoming,
-                closed: $in.push.frame.action == Application.Action.KnownObject
-            }}
-        />
-
-        <Call
-            fn="frame_row"
-            in={[
-                $in.push.frame,
-                $ctx.prepare
-            ]}
-        />
-
-        <If on={$in.cursor == null}>
-            <Call
-                fn="open_cursor"
-                in={[
-                    $in.pick([
-                        "depth",
-                        "view",
-                        "forest",
-                        "seen_epoch",
-                        "visit_epoch"
-                    ]),
-                    $ctx.frame_row
-                ]}
-            />
-
-            <Return
-                value={{
-                    action: Walk.MergeAction.Step,
-                    cursor: $ctx.open_cursor,
-                    position: 0,
-                    length: 0,
-                    additions: [],
-                    visit_epoch: $in.visit_epoch
-                }}
-            />
-        </If>
-
-        <If on={$in.cursor != null}>
-            <Call
-                fn="update_cursor"
-                in={[
-                    $in.cursor,
-                    $in.push.position,
-                    $ctx.frame_row
-                ]}
-            />
-
-            <Return
-                value={{
-                    action: Walk.MergeAction.Step,
-                    cursor: $ctx.update_cursor,
-                    position: 0,
-                    length: 0,
-                    additions: [],
-                    visit_epoch: $in.cursor.visit_epoch
-                }}
-            />
-        </If>
-    </If>
-
-    <If on={$in.fields != null && $in.cursor != null}>
-        <Call
-            fn="read_fields"
-            in={[
-                $in.fields,
-                $in.cursor.frames[$in.cursor.frames.length - 1]
-            ]}
-        />
-
-        <Call fn="../unification/fields/publish" in={$ctx.read_fields.publish} />
-
-        <Call
-            module="commit"
-            in={{
-                frame: $in.cursor.frames[$in.cursor.frames.length - 1].snapshot,
-                view: $in.view,
-                members:
-                    $in.cursor.frames[$in.cursor.frames.length - 1].snapshot.members
-            }}
-        />
-
-        <Call fn="pop_cursor" in={$in.cursor} />
-
-        <Return
-            value={{
-                action: Walk.MergeAction.PublishFields,
-                cursor: $ctx.pop_cursor,
-                frame: $in.cursor.frames[$in.cursor.frames.length - 1].snapshot,
-                position: 0,
-                publish: $ctx.commit,
-                length: $ctx.read_fields.length,
-                capacity: $ctx.publish.capacity,
-                additions: $ctx.publish.additions,
-                visit_epoch: $in.cursor.visit_epoch
-            }}
-        />
-    </If>
-
-    <If on={$in.child != null && $in.cursor != null}>
-        <Call
-            module="child"
-            in={{
-                cursor: $in.cursor,
-                ...$in.child
-            }}
-        />
-
-        <Return value={$ctx.child} />
-    </If>
-
-    <If on={$in.cursor != null}>
-        <Call module="advance" in={$in.cursor} />
-
-        <Return value={$ctx.advance} />
+    <If on={$ctx.advance.outcome != null}>
+        <Return value={$ctx.advance.outcome} />
     </If>
 
     <Return
         value={{
             action: Walk.MergeAction.Done,
-            position: 0,
             length: 0,
-            additions: [],
-            visit_epoch: $in.visit_epoch
+            additions: []
         }}
     />
 </Module>

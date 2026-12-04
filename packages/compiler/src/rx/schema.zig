@@ -44,14 +44,19 @@ pub fn reportFinding(target: anytype, finding: anytype, reporter: *dsl.Reporter)
 
 pub fn failAttribute(input: anytype, key: []const u8, message: []const u8, reporter: *dsl.Reporter) dsl.Error {
     const node = dsl.ast.view(input);
+    const rule = zx.facade.OperationWith(@import("generated_rx_facade"), "RxFindAttribute", "rx_find_attribute", .{ .wrap_out = true });
+    const borrowed = AttributeRows.bind(node);
+    const view = borrowed.wire(std.meta.Child(@FieldType(std.meta.Child(rule.Input), "rows")), node);
+    var bytes: [512]u8 = undefined;
+    var scratch = std.heap.FixedBufferAllocator.init(&bytes);
 
-    for (0..node.attributeCount()) |index| {
-        const item = node.schemaAttribute(index);
+    const location = if (rule.executeIn(scratch.allocator(), &.{ .rows = &view, .key = key }) catch unreachable) |index|
+        node.schemaAttribute(@intCast(index)).value_location
 
-        if (std.mem.eql(u8, item.name, key)) return reporter.fail(.{ .code = .context, .location = item.value_location, .element = node.name(), .attribute = key, .message = message });
-    }
+    else
+        node.location();
 
-    return reporter.fail(.{ .code = .context, .location = node.location(), .element = node.name(), .attribute = key, .message = message });
+    return reporter.fail(.{ .code = .context, .location = location, .element = node.name(), .attribute = key, .message = message });
 }
 
 const ast = dsl.ast;
@@ -246,20 +251,5 @@ pub const Tree = struct {
 
     pub fn location(node: anytype, found: anytype) ast.Location {
         return at(node, found).location();
-    }
-};
-
-pub const attribute_roles = struct {
-    const Role = zx.facade.Operation(@import("generated_rx_facade"), "AttributeRole", "attribute_role").Output;
-
-    pub fn typeValue(element: []const u8, attribute: []const u8) bool {
-        return role(element, attribute) == .Type;
-    }
-    pub fn role(element: []const u8, attribute: []const u8) Role {
-        const rule = zx.facade.Operation(@import("generated_rx_facade"), "AttributeRole", "attribute_role");
-        var buffer: [512]u8 = undefined;
-        var scratch = std.heap.FixedBufferAllocator.init(&buffer);
-
-        return rule.executeIn(scratch.allocator(), &.{ .element = element, .attribute = attribute }) catch unreachable;
     }
 };

@@ -1,0 +1,85 @@
+import integers from "std:integer"
+
+import { Kind } from "../unification/model"
+import { WatchAction } from "./model"
+
+import type { Output as Commit } from "../unification/commit/model"
+import type { Publication, PublishEffect } from "./model"
+
+export type Input = [Publication, Commit]
+
+export type Output = PublishEffect
+
+export default function (in: Input): Output {
+    const [publication, committed] = in
+    const { frame, members, view } = publication
+
+    const same = frame.parent == frame.child
+    const left_rank = view.ranks[integers.widen(frame.parent)]
+    const right_rank = view.ranks[integers.widen(frame.child)]
+    const swap = !same && left_rank < right_rank
+    const parent = swap ? frame.child : frame.parent
+    const child = swap ? frame.parent : frame.child
+    const parent_index = integers.widen(parent)
+    const child_index = integers.widen(child)
+    const bump_rank = !same && view.ranks[parent_index] == view.ranks[child_index]
+
+    const prev_parent = view.graph.kinds[parent_index]
+    const prev_child = same ? prev_parent : view.graph.kinds[child_index]
+    const parent_key = view.readiness_keys[parent_index]
+    const child_key = same ? null : view.readiness_keys[child_index]
+    const parent_watched = parent_key != null
+    const child_watched = child_key != null
+    const watched = parent_watched || child_watched
+    const parent_prod = view.readiness_producers[parent_index]
+    const child_prod = !same && view.readiness_producers[child_index]
+
+    const parent_rewired = parent_watched && (child_watched || child_prod)
+    const child_rewired = child_watched && parent_prod
+    const rewired = watched && (parent_rewired || child_rewired)
+
+    const watched_kind = parent_watched ? prev_parent : prev_child
+    const kind_changed = (watched_kind == Kind.Known) != (frame.kind == Kind.Known)
+    const object_revision = watched && (rewired || kind_changed)
+    const void_revision = frame.kind == Kind.Known && frame.argument == view.void_type
+
+    const both_sequence = prev_parent == Kind.Sequence &&
+        prev_child == Kind.Sequence &&
+        frame.kind == Kind.Sequence
+
+    const keep_watch = frame.kind == Kind.Unknown || both_sequence
+    const splice = !same && keep_watch
+
+    const wake_parent = prev_parent == Kind.Unknown ||
+        (prev_parent == Kind.Sequence && frame.kind != Kind.Sequence)
+
+    const child_resolved = prev_child == Kind.Sequence && frame.kind != Kind.Sequence
+    const wake_child = !same && (prev_child == Kind.Unknown || child_resolved)
+
+    const watch = match {
+        splice => WatchAction.Splice,
+        wake_parent && wake_child => WatchAction.WakeBoth,
+        wake_parent => WatchAction.WakeParent,
+        wake_child => WatchAction.WakeChild,
+        _ => WatchAction.None
+    }
+
+    return {
+        parent,
+        child,
+        bump_rank,
+        rewired,
+        object_revision,
+        void_revision,
+        parent_key: parent_key != null ? parent_key : child_key,
+        clear_child_key: watched && !same,
+        parent_producer: parent_prod || child_prod,
+        watch,
+        kind: frame.kind,
+        argument: frame.argument,
+        members,
+        allowed: committed.allowed,
+        fallback: committed.fallback,
+        message: committed.message
+    }
+}

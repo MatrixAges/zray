@@ -523,7 +523,10 @@ const InvocationPreparation = struct {
         if (checked.flow_issue) |issue| return failIssue(loader, issue);
 
         const publication = if (checked.compiled_row) |row| compiled: {
-            if (!findLibrary(&state, row) and !try linkLibrary(&state, row)) return failLibrary(&state, .{ .code = "module", .message = "compiled library cannot be linked to the shared type table" });
+            state.compiled.binding = loader.libraries.bound.get(@intCast(row)) orelse (loader.libraries.link(&loader.project, @intCast(row)) catch |err| switch (err) {
+                error.OutOfMemory => return error.OutOfMemory,
+                else => return failLibrary(&state, .{ .code = "module", .message = "compiled library cannot be linked to the shared type table" }),
+            });
 
             readLibraryMembers(&state, row, opened.edge.?);
 
@@ -597,22 +600,6 @@ const InvocationPreparation = struct {
 
         state.parsed = parsed;
     }
-
-    fn findLibrary(state: *Invocation, index: u64) bool {
-        state.compiled.binding = state.loader.libraries.bound.get(@intCast(index)) orelse return false;
-
-        return true;
-    }
-    fn linkLibrary(state: *Invocation, index: u64) Error!bool {
-        const loader = state.loader;
-
-        state.compiled.binding = loader.libraries.link(&loader.project, @intCast(index)) catch |err| switch (err) {
-            error.OutOfMemory => return error.OutOfMemory,
-            else => return false,
-        };
-
-        return true;
-    }
     fn readLibraryMembers(state: *Invocation, index: u64, row: u64) void {
         const loader = state.loader;
         const name = loader.references.edges[@intCast(row)].target.compiled.name;
@@ -639,21 +626,18 @@ const InvocationPreparation = struct {
         };
     }
     fn validateLibraryWords(state: *Invocation, verified_prefix: bool, index: u64, word: u64, first: ?u64) Error!void {
-        try validateLibrary(state, verified_prefix);
-
-        const words = state.compiled.binding.checked;
-
-        words[@intCast(index)] = word;
-
-        if (first) |value| words[0] = value;
-    }
-    fn validateLibrary(state: *const Invocation, verified_prefix: bool) Error!void {
         const loader = state.loader;
         const location = state.attributes.module.?.value_location;
 
         if (try state.compiled.validate(loader.libraries.scratch.child_allocator, &loader.project.context, location.offset, verified_prefix)) |issue| {
             return loader.fail(location, @tagName(issue.code), issue.message);
         }
+
+        const words = state.compiled.binding.checked;
+
+        words[@intCast(index)] = word;
+
+        if (first) |value| words[0] = value;
     }
 
     fn admission(state: *const Invocation, edge: *const Graph.Edge) Admission {
@@ -928,7 +912,22 @@ pub const TypeImports = struct {
         values: expressions.BindingColumns = .{},
     };
     pub fn values(allocator: std.mem.Allocator, types: zx.ir.TypeTable, imports: []const zx.ir.Export) std.mem.Allocator.Error!expressions.BindingColumns {
-        return generatedValues(allocator, imports, types.kinds);
+        if (imports.len == 0) return .{};
+
+        const rows = memory.borrowNamedRows("type_id", imports);
+
+        const result = entry.executeIn(allocator, &.{
+            .rows = @ptrCast(&rows),
+            .length = rows.count,
+            .kinds = types.kinds,
+            .group = null,
+            .alias = null,
+        }) catch |err| switch (@as(anyerror, err)) {
+            error.OutOfMemory, error.Overflow => return error.OutOfMemory,
+            else => unreachable,
+        };
+
+        return .{ .names = result.names, .types = @ptrCast(result.types) };
     }
     pub fn collect(allocator: std.mem.Allocator, value_allocator: std.mem.Allocator, source: rx.ModuleSource, edges: []const Graph.Edge, signatures: SignatureIndex, kinds: []const u8, issue: *?target.Diagnostic) Declarations.Error!Imports {
         return Declarations.collect(source.node, .TypeImport, .{
@@ -944,24 +943,4 @@ pub const TypeImports = struct {
 
     const memory = zx.memory;
     const entry = zx.facade.Operation(@import("generated_execution_rx_facade"), "RxPublishTypeImports", "rx_publish_type_imports");
-    const Export = zx.ir.Export;
-
-    fn generatedValues(allocator: std.mem.Allocator, exports: []const Export, kinds: []const u8) std.mem.Allocator.Error!expressions.BindingColumns {
-        if (exports.len == 0) return .{};
-
-        const rows = memory.borrowNamedRows("type_id", exports);
-
-        const result = entry.executeIn(allocator, &.{
-            .rows = @ptrCast(&rows),
-            .length = rows.count,
-            .kinds = kinds,
-            .group = null,
-            .alias = null,
-        }) catch |err| switch (@as(anyerror, err)) {
-            error.OutOfMemory, error.Overflow => return error.OutOfMemory,
-            else => unreachable,
-        };
-
-        return .{ .names = result.names, .types = @ptrCast(result.types) };
-    }
 };

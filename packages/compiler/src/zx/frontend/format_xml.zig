@@ -88,17 +88,6 @@ fn formatIndexedText(allocator: std.mem.Allocator, source: []const u8, document:
     return .{ .source = try allocator.dupe(u8, output.source.?) };
 }
 
-pub fn format(allocator: std.mem.Allocator, source: []const u8, _: dsl.ast.Node) std.mem.Allocator.Error![]u8 {
-    return switch (try formatText(allocator, source)) {
-        .source => |text| text,
-        .diagnostic => |issue| {
-            issue.deinit();
-
-            return allocator.dupe(u8, source);
-        },
-    };
-}
-
 pub fn schemaRoot(parsed: *const Parsed) IndexedSyntax.Node {
     return .{ .document = parsed.value.document, .index = @intCast(parsed.value.document.syntax.control.result) };
 }

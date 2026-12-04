@@ -1,0 +1,54 @@
+<Module>
+    <Type from="model" as="Walk" />
+
+    <Args in={Walk.MergeInput} out={Walk.StepState} />
+
+    <If on={$in.left != null && $in.right != null}>
+        <Call
+            module="dispatch"
+            in={{
+                ...$in.pick([
+                    "depth",
+                    "view",
+                    "forest"
+                ]),
+                left: $in.left,
+                right: $in.right
+            }}
+        />
+
+        <Return value={$ctx.dispatch} />
+    </If>
+
+    <If on={$in.child != null && $in.cursor != null}>
+        <Call
+            module="child"
+            in={{
+                cursor: $in.cursor,
+                ...$in.child
+            }}
+        />
+
+        <Return value={$ctx.child} />
+    </If>
+
+    <If on={$in.cursor != null}>
+        <Return
+            value={{
+                running: true,
+                cursor: $in.cursor
+            }}
+        />
+    </If>
+
+    <Return
+        value={{
+            running: false,
+            outcome: {
+                action: Walk.MergeAction.Done,
+                length: 0,
+                additions: []
+            }
+        }}
+    />
+</Module>

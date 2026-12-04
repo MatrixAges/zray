@@ -69,7 +69,7 @@ fn inferFields(self: *Expression, fields: anytype, expected: ?Graph.Id, first: u
 
         self.graph.pending.construction_parts.set(first + index, part);
 
-        if (field.spread and self.graph.shape(part.value) == .unknown) {
+        if (field.spread and self.graph.nodes.items(.kind)[@backingInt(self.graph.root(part.value))] == .Unknown) {
             try self.graph.unify(part.value, try self.graph.add(.{ .object = .{} }, part.span), part.span);
         }
     }
@@ -100,7 +100,6 @@ fn nativeHint(fields: anytype, index: usize, name: []const u8) bool {
 
 pub const Projection = struct {
     pub const Selection = struct { source: Graph.Id, result: Graph.Id, keys: []const []const u8, omit: bool, span: zx.Span };
-    pub const incomplete_source = "object selection requires a complete source type; declare Args or Input";
 
     pub fn infer(self: *Expression, expression: anytype, call: anytype, span: zx.Span) zx.Error!Graph.Id {
         const keys = try readKeys(self, expression, span);

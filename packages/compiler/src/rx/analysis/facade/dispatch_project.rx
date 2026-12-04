@@ -20,6 +20,21 @@
             </If>
         </Case>
 
+        <Case value={Facade.Operation.RxSourceGraphCycleEdge}>
+            <If on={$in.rx_source_graph_cycle_edge != null}>
+                <Call
+                    fn="../project/source_graph/cycle_edge"
+                    in={$in.rx_source_graph_cycle_edge}
+                />
+
+                <Return
+                    value={{
+                        rx_source_graph_cycle_edge: $ctx.cycle_edge
+                    }}
+                />
+            </If>
+        </Case>
+
         <Case value={Facade.Operation.RxPublishSignatureIndex}>
             <If on={$in.rx_publish_signature_index != null}>
                 <Call

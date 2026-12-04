@@ -23,14 +23,32 @@ pub const Target = struct {
         const id = self.export_row.function.?;
         const binding = self.binding;
         const functions = binding.functions.view();
+        const function = functions.at(@backingInt(id));
 
-        const program = try build(temporary.allocator(), .{
+        var program: ir.Program = .{
             .file_name = self.export_row.path,
-            .offset = offset,
-            .id = id,
             .types = context.types,
+            .stores = function.stores,
+            .store_mode = function.store_mode,
+            .input_type = function.input_type,
+            .output_type = function.output_type,
+            .output_ownership = function.output_ownership,
+            .symbols = .{},
+            .expressions = .{},
+            .body = .{},
             .functions = functions,
             .native_modules = context.native_modules,
+        };
+
+        try frontend.writeForwardEntry(temporary.allocator(), &program, .{
+            .id = id,
+            .parameter = .{
+                .name = "$in",
+                .type_id = function.input_type,
+                .span = .{ .start = offset, .end = offset },
+            },
+            .unit = @backingInt(function.input_type) == @backingInt(ir.Scalar.void),
+            .store_types = function.stores.types,
         });
 
         return frontend.validateIrExtending(backing, program, if (verified_prefix) functions else .{});
@@ -77,47 +95,6 @@ pub fn link(self: *Self, project: *frontend.project.Options, index: usize) !*Bou
     try self.bound.put(temporary, index, binding);
 
     return binding;
-}
-
-pub const Input = struct {
-    file_name: []const u8,
-    offset: usize,
-    id: ir.FunctionId,
-    types: ir.TypeTable,
-    functions: ir.FunctionTable,
-    native_modules: ir.NativeModuleTable,
-};
-
-pub fn build(allocator: std.mem.Allocator, input: Input) std.mem.Allocator.Error!ir.Program {
-    const function = input.functions.at(@backingInt(input.id));
-
-    var program: ir.Program = .{
-        .file_name = input.file_name,
-        .types = input.types,
-        .stores = function.stores,
-        .store_mode = function.store_mode,
-        .input_type = function.input_type,
-        .output_type = function.output_type,
-        .output_ownership = function.output_ownership,
-        .symbols = .{},
-        .expressions = .{},
-        .body = .{},
-        .functions = input.functions,
-        .native_modules = input.native_modules,
-    };
-
-    try frontend.writeForwardEntry(allocator, &program, .{
-        .id = input.id,
-        .parameter = .{
-            .name = "$in",
-            .type_id = function.input_type,
-            .span = .{ .start = input.offset, .end = input.offset },
-        },
-        .unit = @backingInt(function.input_type) == @backingInt(ir.Scalar.void),
-        .store_types = function.stores.types,
-    });
-
-    return program;
 }
 
 pub fn bindMember(comptime Member: type, function: ir.FunctionId, functions: *const ir.FunctionStorage) Member {

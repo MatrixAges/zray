@@ -158,3 +158,5 @@ flowchart TD
 - [Wave 140](waves/wave-140.md)（`a0d044e4d` · Tier 1 · 已验收 · `PROD_ZIG -1,804` / `DEL_FILES 15` / `EFF_RX_ZX +2,551` · `AUDIT=PASS POW=PASS`）
 - [Wave 141](waves/wave-141.md)（`ae3d1008d` · Tier 1 · 已验收 · `PROD_ZIG -1,527` / `DEL_FILES 4` / `EFF_RX_ZX +1,846` · `AUDIT=PASS POW=PASS`）
 - [Wave 142](waves/wave-142.md)（Tier 2 · 已验收 · `PROD_ZIG -1,205` / `DEL_FILES 9` / `EFF_RX_ZX +2,217` · `AUDIT=PASS POW=PASS` · `4.69s / 16.59s / 1.52 GB`）
+- [Wave 150](waves/wave-150.md)（Tier 2 · 已验收 · `PROD_ZIG -1,023` / `DEL_FILES 5` / `EFF_RX_ZX +968` · `W2a ZxSlice(T)` · `wave150-stage2 == wave150-stage3`）
+- [Wave 151](waves/wave-151.md)（Tier 1 · 已验收 · `PROD_ZIG -1,028` / `DEL_FILES 2` / `EFF_RX_ZX +428` · `emit` O(N^2) 根因定位 + `W2a` 双布局清理 + `rx`/`inference` 自举）

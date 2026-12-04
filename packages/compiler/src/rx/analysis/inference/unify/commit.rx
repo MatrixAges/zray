@@ -7,14 +7,13 @@
 
     <Call module="../unification/commit" />
 
-    <Return
-        value={{
-            parent: $in.frame.parent,
-            child: $in.frame.child,
-            kind: $in.frame.kind,
-            argument: $in.frame.argument,
-            members: $in.members,
-            ...$ctx.commit
-        }}
+    <Call
+        fn="publish_effect"
+        in={[
+            $in,
+            $ctx.commit
+        ]}
     />
+
+    <Return value={$ctx.publish_effect} />
 </Module>

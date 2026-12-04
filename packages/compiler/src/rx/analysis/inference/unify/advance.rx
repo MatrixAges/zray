@@ -2,120 +2,168 @@
     <Type from="model" as="Walk" />
     <Type from="../unification/application/model" as="Application" />
 
-    <Args in={Walk.Cursor} out={Walk.Outcome} />
+    <Args in={Walk.StepState} out={Walk.StepState} />
 
-    <If on={$in.frames.length == 0}>
-        <Return
-            value={{
-                action: Walk.MergeAction.Done,
-                position: 0,
-                length: 0,
-                additions: [],
-                visit_epoch: $in.visit_epoch
-            }}
-        />
-    </If>
-
-    <Call fn="scan" in={$in} />
-
-    <If on={$ctx.scan.step == Application.Step.Publish}>
-        <If
-            on={$in.frames[$in.frames.length - 1].snapshot.action ==
-                Application.Action.Object &&
-                $in.frames[$in.frames.length - 1].alignment != null}
-        >
+    <If on={$in.cursor != null}>
+        <If on={$in.cursor.frames.length == 0}>
             <Return
                 value={{
-                    action: Walk.MergeAction.DescribeFields,
-                    cursor: $in,
-                    frame: $in.frames[$in.frames.length - 1].snapshot,
-                    position: 0,
-                    length: 0,
-                    additions: [],
-                    visit_epoch: $in.visit_epoch
+                    running: false,
+                    outcome: {
+                        action: Walk.MergeAction.Done,
+                        length: 0,
+                        additions: []
+                    }
                 }}
             />
         </If>
 
-        <If
-            on={$in.frames[$in.frames.length - 1].snapshot.action !=
-                Application.Action.Object}
-        >
-            <Call
-                module="commit"
-                in={{
-                    frame: $in.frames[$in.frames.length - 1].snapshot,
-                    view: $in.view,
-                    members: $in.frames[$in.frames.length - 1].snapshot.members
-                }}
-            />
+        <Call fn="scan" in={$in.cursor} />
 
-            <Call fn="pop_cursor" in={$in} />
+        <If on={$ctx.scan.step == Application.Step.Publish}>
+            <If
+                on={$in.cursor.frames[$in.cursor.frames.length - 1].snapshot.action ==
+                    Application.Action.Object &&
+                    $in.cursor.frames[$in.cursor.frames.length - 1].alignment != null}
+            >
+                <Call
+                    fn="read_fields"
+                    in={[
+                        $in.cursor.view,
+                        $in.cursor.frames[$in.cursor.frames.length - 1]
+                    ]}
+                />
+
+                <Call
+                    fn="../unification/fields/publish"
+                    in={$ctx.read_fields.publish}
+                />
+
+                <Call
+                    module="commit"
+                    in={{
+                        frame:
+                            $in.cursor.frames[$in.cursor.frames.length - 1].snapshot,
+                        view: $in.cursor.view,
+                        members:
+                            $in.cursor.frames[$in.cursor.frames.length -
+                                1].snapshot.members
+                    }}
+                />
+
+                <Call fn="pop_cursor" in={$in.cursor} />
+
+                <Return
+                    value={{
+                        running: false,
+                        outcome: {
+                            action: Walk.MergeAction.PublishFields,
+                            cursor: $ctx.pop_cursor,
+                            frame:
+                                $in.cursor.frames[$in.cursor.frames.length -
+                                    1].snapshot,
+                            publish: $ctx.commit,
+                            length: $ctx.read_fields.length,
+                            capacity: $ctx.publish.capacity,
+                            additions: $ctx.publish.additions
+                        }
+                    }}
+                />
+            </If>
+
+            <If
+                on={$in.cursor.frames[$in.cursor.frames.length - 1].snapshot.action !=
+                    Application.Action.Object}
+            >
+                <Call
+                    module="commit"
+                    in={{
+                        frame:
+                            $in.cursor.frames[$in.cursor.frames.length - 1].snapshot,
+                        view: $in.cursor.view,
+                        members:
+                            $in.cursor.frames[$in.cursor.frames.length -
+                                1].snapshot.members
+                    }}
+                />
+
+                <Call fn="pop_cursor" in={$in.cursor} />
+
+                <Return
+                    value={{
+                        running: false,
+                        outcome: {
+                            action: Walk.MergeAction.Publish,
+                            cursor: $ctx.pop_cursor,
+                            publish: $ctx.commit,
+                            length: 0,
+                            additions: []
+                        }
+                    }}
+                />
+            </If>
+
+            <Call fn="pop_cursor" in={$in.cursor} />
 
             <Return
                 value={{
-                    action: Walk.MergeAction.Publish,
-                    cursor: $ctx.pop_cursor,
-                    position: 0,
-                    publish: $ctx.commit,
-                    length: 0,
-                    additions: [],
-                    visit_epoch: $in.visit_epoch
+                    running: true,
+                    cursor: $ctx.pop_cursor
                 }}
             />
         </If>
 
-        <Call fn="pop_cursor" in={$in} />
+        <Call fn="reject_child" in={$ctx.scan.step} />
 
-        <Return
-            value={{
-                action: Walk.MergeAction.Step,
-                cursor: $ctx.pop_cursor,
-                position: 0,
-                length: 0,
-                additions: [],
-                visit_epoch: $in.visit_epoch
-            }}
-        />
-    </If>
+        <If on={$ctx.reject_child != null}>
+            <Return
+                value={{
+                    running: false,
+                    outcome: {
+                        action: Walk.MergeAction.Reject,
+                        length: 0,
+                        additions: [],
+                        diagnostic: $ctx.reject_child
+                    }
+                }}
+            />
+        </If>
 
-    <Call fn="reject_child" in={$ctx.scan.step} />
+        <If on={$ctx.scan.step == Application.Step.MergeKnown}>
+            <Return
+                value={{
+                    running: false,
+                    outcome: {
+                        action: Walk.MergeAction.Intern,
+                        cursor: $in.cursor,
+                        scan: $ctx.scan,
+                        length: 0,
+                        additions: []
+                    }
+                }}
+            />
+        </If>
 
-    <If on={$ctx.reject_child != null}>
-        <Return
-            value={{
-                action: Walk.MergeAction.Reject,
-                position: 0,
-                length: 0,
-                additions: [],
-                diagnostic: $ctx.reject_child,
-                visit_epoch: $in.visit_epoch
-            }}
-        />
-    </If>
-
-    <If on={$ctx.scan.step == Application.Step.MergeKnown}>
-        <Return
-            value={{
-                action: Walk.MergeAction.Intern,
-                cursor: $in,
-                position: 0,
+        <Call
+            module="child"
+            in={{
+                cursor: $in.cursor,
                 scan: $ctx.scan,
-                length: 0,
-                additions: [],
-                visit_epoch: $in.visit_epoch
+                right: $ctx.scan.right
             }}
         />
+
+        <Return value={$ctx.child} />
     </If>
 
-    <Call
-        module="child"
-        in={{
-            cursor: $in,
-            scan: $ctx.scan,
-            right: $ctx.scan.right
+    <Return
+        value={{
+            running: false,
+            outcome: {
+                action: Walk.MergeAction.Done,
+                length: 0,
+                additions: []
+            }
         }}
     />
-
-    <Return value={$ctx.child} />
 </Module>

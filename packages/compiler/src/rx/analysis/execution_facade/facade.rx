@@ -427,13 +427,13 @@
         <Case value={Facade.Operation.RxReadField}>
             <If on={$in.rx_read_field != null}>
                 <Call
-                    module="../inference/fields/read.rx"
+                    module="../inference/fields/read_view.rx"
                     in={$in.rx_read_field}
                 />
 
                 <Return
                     value={{
-                        rx_read_field: $ctx.read
+                        rx_read_field: $ctx.read_view
                     }}
                 />
             </If>
@@ -494,6 +494,21 @@
                 <Return
                     value={{
                         rx_resolve_index: $ctx.immediate
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Operation.RxWatchlistPlan}>
+            <If on={$in.rx_watchlist_plan != null}>
+                <Call
+                    fn="../inference/watchlist/plan"
+                    in={$in.rx_watchlist_plan}
+                />
+
+                <Return
+                    value={{
+                        rx_watchlist_plan: $ctx.plan
                     }}
                 />
             </If>

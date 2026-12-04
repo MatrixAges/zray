@@ -351,7 +351,6 @@ const Linker = struct {
     const entry = zx.facade.Operation(@import("generated_execution_rx_facade"), "RxInlineExpression", "rx_inline_expression");
     const Request = std.meta.Child(entry.Input);
     const Control = std.meta.Child(@FieldType(Request, "control"));
-    const Publication = std.meta.Child(std.meta.Child(@FieldType(std.meta.Child(entry.Output), "publication")));
     const Error = Builder.Error;
 
     fn run(builder: *Builder, program: *const ir.Program, borrow_text: bool, allocator: std.mem.Allocator) Error!ir.ExprId {
