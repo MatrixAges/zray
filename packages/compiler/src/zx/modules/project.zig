@@ -188,9 +188,6 @@ pub const Project = struct {
     pub fn scratch(self: *const Project) std.mem.Allocator {
         return self.scratch_allocator orelse self.arena.child_allocator;
     }
-    pub fn loadFrames(self: *Project, index: usize, comptime phase: Loading.Phase) zx.Error!void {
-        return Loading.Walk.run(self, index, phase);
-    }
     fn deinitScratch(self: *Project) void {
         const allocator = self.scratch();
 
@@ -372,7 +369,7 @@ fn openShared(allocator: std.mem.Allocator, context: *const Analysis.Context) st
         else => unreachable,
     };
 
-    if (opened.message) |message| return sharedFailure(message);
+    if (opened.message) |message| return .{ .diagnostic = .{ .code = .contract, .span = .{ .start = 0, .end = 0 }, .message = message } };
 
     const snapshot = opened.snapshot.?;
 
@@ -381,10 +378,6 @@ fn openShared(allocator: std.mem.Allocator, context: *const Analysis.Context) st
         .native_modules = zx.columns.storage.adopt(ir.NativeModuleStorage, snapshot.modules),
         .origins = .{ .allocator = allocator, .items = zx.columns.storage.adopt(NominalOrigins.Storage, snapshot.origins) },
     } };
-}
-
-fn sharedFailure(message: []const u8) OpenState {
-    return .{ .diagnostic = .{ .code = .contract, .span = .{ .start = 0, .end = 0 }, .message = message } };
 }
 
 pub fn analyze(allocator: std.mem.Allocator, sources: []const Source, options: Options) std.mem.Allocator.Error!Analysis.Result {
@@ -533,7 +526,7 @@ fn analyzeWithCaches(allocator: std.mem.Allocator, raw_sources: []const Source, 
     if (semantic_cache != null and normalized.compiled_libraries.len != 0)
         project.compiled_cache_digest = try @import("compiled/host/input.zig").digest(allocator, normalized.compiled_libraries);
 
-    project.loadFrames(root, .body) catch |err| {
+    Loading.Walk.run(&project, root, .body) catch |err| {
         if (err == error.OutOfMemory) return error.OutOfMemory;
 
         var issue = try resources.diagnostic(temporary, sources[project.current_source], reporter.diagnostic.?);
@@ -556,18 +549,12 @@ fn analyzeWithCaches(allocator: std.mem.Allocator, raw_sources: []const Source, 
 pub const resolvePath = Target.resolvePath;
 
 pub fn resolveImport(allocator: std.mem.Allocator, from: []const u8, path: []const u8, options: Options, reporter: *zx.Reporter, span: zx.Span) zx.Error![]const u8 {
-    return switch (try resolveTarget(allocator, from, path, options, reporter, span)) {
-        .source => |source| source,
+    const target = (try resolveModuleReference(allocator, from, path, options, reporter, span)).target;
+
+    return switch (target) {
+        .source => |source| if (!std.mem.endsWith(u8, source, ".zx")) reporter.fail(.module, span, "ZX package entry must be a .zx source file") else source,
         .compiled => reporter.fail(.module, span, "compiled package imports require structured target loading"),
     };
-}
-
-pub fn resolveTarget(allocator: std.mem.Allocator, from: []const u8, path: []const u8, options: Options, reporter: *zx.Reporter, span: zx.Span) zx.Error!ImportTarget {
-    const target = try resolveModuleTarget(allocator, from, path, options, reporter, span);
-
-    if (target == .source and !std.mem.endsWith(u8, target.source, ".zx")) return reporter.fail(.module, span, "ZX package entry must be a .zx source file");
-
-    return target;
 }
 
 pub const ModuleReference = struct { target: ImportTarget, file: bool };
@@ -581,22 +568,12 @@ pub fn resolveModuleReference(allocator: std.mem.Allocator, from: []const u8, pa
     };
 }
 
-pub fn resolveModuleTarget(allocator: std.mem.Allocator, from: []const u8, path: []const u8, options: Options, reporter: *zx.Reporter, span: zx.Span) zx.Error!ImportTarget {
-    return (try resolveModuleReference(allocator, from, path, options, reporter, span)).target;
-}
-
 pub const ImportScope = Target.Scope;
 pub const ImportRoute = Target.Route;
 pub const intrinsic_import = @import("function_import.zig").Intrinsic.specifier;
 pub const resolveScopedTarget = Target.resolveScoped;
 pub const resolveIndexedTarget = Target.resolveIndexed;
-pub const SourceSelection = Target.SourceSelection;
-pub const matchPackage = @import("project/target/registry.zig").package;
-pub const PackageMatch = @import("project/target/registry.zig").Match;
-
-pub fn selectSource(allocator: std.mem.Allocator, candidate: []const u8, options: Options) std.mem.Allocator.Error![]const u8 {
-    return Target.select(allocator, candidate, options.source_index);
-}
+pub const PackageMatch = Target.PackageMatch;
 
 pub fn executionError(err: anyerror) zx.Error {
     return switch (err) {

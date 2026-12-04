@@ -323,42 +323,20 @@ const Construction = struct {
                 self.scanner.parsed = .{};
             }
 
-            return .{ .graph = .{
-                .modules = self.modules,
-                .sources = self.sources,
-                .order = schedule.order,
-                .batch_ends = schedule.batch_ends,
-                .entry = entry,
-                .additional_roots = additional_roots,
-                .source_dependencies = dependencies,
-            } };
+            return .{ .graph = .{ .modules = self.modules, .sources = self.sources, .order = schedule.order, .batch_ends = schedule.batch_ends, .entry = entry, .additional_roots = additional_roots, .source_dependencies = dependencies } };
         }
         fn rxSource(self: *const Build, row: usize) ?rx.ModuleSource {
-            return switch (self.sources.at(row)) {
-                .zx => null,
-                .rx => |index| self.opts.modules[index],
-                .store => |index| self.opts.stores[index],
-            };
-        }
-        fn path(self: *const Build, row: usize) []const u8 {
-            return if (self.rxSource(row)) |source| source.path else self.opts.sources[row].path;
+            return switch (self.sources.at(row)) { .zx => null, .rx => |index| self.opts.modules[index], .store => |index| self.opts.stores[index] };
         }
         fn reject(self: *Build, path_name: []const u8, location: rx.ast.Location, message: []const u8) Error {
-            self.diagnostic = .{
-                .path = try self.allocator.dupe(u8, path_name),
-                .location = location,
-                .code = "module",
-                .message = try self.allocator.dupe(u8, message),
-            };
+            self.diagnostic = .{ .path = try self.allocator.dupe(u8, path_name), .location = location, .code = "module", .message = try self.allocator.dupe(u8, message) };
 
             return error.InvalidGraph;
         }
         fn rejectRegistration(self: *Build, row: usize, normalized: ?[]const u8, message: []const u8) Error {
-            return self.reject(
-                normalized orelse self.path(row),
-                if (self.rxSource(row)) |source| source.node.location else root_location,
-                message,
-            );
+            const src = self.rxSource(row);
+
+            return self.reject(normalized orelse if (src) |s| s.path else self.opts.sources[row].path, if (src) |s| s.node.location else root_location, message);
         }
         fn rejectCycle(self: *Build, row: usize, edge: usize) Error {
             const module = self.modules.get(row);

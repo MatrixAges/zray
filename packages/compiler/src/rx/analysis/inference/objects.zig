@@ -18,7 +18,6 @@ pub const Object = struct {
 
 pub fn infer(self: *Expression, fields: anytype, expected: ?Graph.Id, span: zx.Span) zx.Error!Graph.Id {
     const first = self.graph.pending.construction_parts.len;
-    const indexed = @typeInfo(@TypeOf(fields)) == .@"struct";
 
     try self.graph.pending.construction_parts.resize(self.graph.pending.allocator, first + fields.len);
 
@@ -29,12 +28,32 @@ pub fn infer(self: *Expression, fields: anytype, expected: ?Graph.Id, span: zx.S
     var scratch_buf: [256]u8 = undefined;
     var scratch = std.heap.BufferFirstAllocator.init(&scratch_buf, arena.allocator());
 
-    const hints: []const bool = if (indexed and expected != null and fields.len > 1)
+    const hints: []const bool = if (expected != null and fields.len > 1)
         try markHints(scratch.allocator(), fields)
     else
         &.{};
 
-    try inferFields(self, fields, expected, first, hints, indexed);
+    for (0..fields.len) |index| {
+        const field = syntax.item(fields, index);
+
+        const hint = if (!field.spread and expected != null and (hints.len == 0 or hints[index]))
+            try self.graph.field(expected.?, field.name.text, self.sourceSpan(field.name.span))
+
+        else
+            null;
+
+        const part: Part = .{
+            .name = if (field.spread) null else try self.graph.pending.allocator.dupe(u8, field.name.text),
+            .value = try self.infer(field.value, hint),
+            .span = self.sourceSpan(field.value.span),
+        };
+
+        self.graph.pending.construction_parts.set(first + index, part);
+
+        if (field.spread and self.graph.nodes.items(.kind)[@backingInt(self.graph.root(part.value))] == .Unknown) {
+            try self.graph.unify(part.value, try self.graph.add(.{ .object = .{} }, part.span), part.span);
+        }
+    }
 
     const result = try self.graph.add(.{ .object = .{} }, span);
 
@@ -50,31 +69,6 @@ pub fn infer(self: *Expression, fields: anytype, expected: ?Graph.Id, span: zx.S
     return result;
 }
 
-fn inferFields(self: *Expression, fields: anytype, expected: ?Graph.Id, first: usize, hints: []const bool, comptime indexed: bool) zx.Error!void {
-    for (0..fields.len) |index| {
-        const field = syntax.item(fields, index);
-        var hint: ?Graph.Id = null;
-
-        if (!field.spread and expected != null) {
-            const final_field = if (indexed) hints.len == 0 or hints[index] else nativeHint(fields, index, field.name.text);
-
-            if (final_field) hint = try self.graph.field(expected.?, field.name.text, self.sourceSpan(field.name.span));
-        }
-
-        const part: Part = .{
-            .name = if (field.spread) null else try self.graph.pending.allocator.dupe(u8, field.name.text),
-            .value = try self.infer(field.value, hint),
-            .span = self.sourceSpan(field.value.span),
-        };
-
-        self.graph.pending.construction_parts.set(first + index, part);
-
-        if (field.spread and self.graph.nodes.items(.kind)[@backingInt(self.graph.root(part.value))] == .Unknown) {
-            try self.graph.unify(part.value, try self.graph.add(.{ .object = .{} }, part.span), part.span);
-        }
-    }
-}
-
 fn markHints(allocator: std.mem.Allocator, fields: anytype) std.mem.Allocator.Error![]const bool {
     const context = fields.context;
 
@@ -88,21 +82,16 @@ fn markHints(allocator: std.mem.Allocator, fields: anytype) std.mem.Allocator.Er
     };
 }
 
-fn nativeHint(fields: anytype, index: usize, name: []const u8) bool {
-    for (index + 1..fields.len) |later_index| {
-        const later = syntax.item(fields, later_index);
-
-        if (later.spread or std.mem.eql(u8, later.name.text, name)) return false;
-    }
-
-    return true;
-}
-
 pub const Projection = struct {
     pub const Selection = struct { source: Graph.Id, result: Graph.Id, keys: []const []const u8, omit: bool, span: zx.Span };
 
     pub fn infer(self: *Expression, expression: anytype, call: anytype, span: zx.Span) zx.Error!Graph.Id {
-        const keys = try readKeys(self, expression, span);
+        if (!expression.isObjectSelection()) return self.graph.reporter.fail(.unsupported, span, @import("../expression.zig").Attribute.ValuePolicy.message);
+
+        const keys = try expression.selection(self.graph.pending.allocator, 0, true);
+
+        if (keys.issue) |issue| return self.graph.reporter.fail(issue.code, self.sourceSpan(issue.span), issue.message);
+
         const field = syntax.value(call.callee).field;
         const source = try self.infer(field.target, null);
         const result = try self.graph.add(.{ .object = .{} }, span);
@@ -110,24 +99,11 @@ pub const Projection = struct {
         try self.graph.pending.selections.append(self.graph.pending.allocator, .{
             .source = source,
             .result = result,
-            .keys = keys,
+            .keys = keys.names,
             .omit = std.mem.eql(u8, field.name.text, "omit"),
             .span = span,
         });
 
         return result;
-    }
-    fn readKeys(self: *Expression, expression: anytype, span: zx.Span) zx.Error![]const []const u8 {
-        if (comptime @typeInfo(@TypeOf(expression)) != .@"struct" or !@hasDecl(@TypeOf(expression), "isObjectSelection")) {
-            return self.graph.reporter.fail(.unsupported, span, @import("../expression.zig").Attribute.ValuePolicy.message);
-        }
-
-        if (!expression.isObjectSelection()) return self.graph.reporter.fail(.unsupported, span, @import("../expression.zig").Attribute.ValuePolicy.message);
-
-        const result = try expression.selection(self.graph.pending.allocator, 0, true);
-
-        if (result.issue) |issue| return self.graph.reporter.fail(issue.code, self.sourceSpan(issue.span), issue.message);
-
-        return result.names;
     }
 };

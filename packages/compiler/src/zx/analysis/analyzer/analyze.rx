@@ -31,6 +31,15 @@
     </If>
 
     <Call
+        fn="../semantic/types/index/update"
+        in={[
+            $in.context.type_base,
+            $ctx.analyze_module.type_delta,
+            $in.context.base_index
+        ]}
+    />
+
+    <Call
         module="../semantic/merging/publication/append"
         in={{
             base: $in.context.type_base,
@@ -61,7 +70,8 @@
             value={{
                 analysis: $ctx.analyze_module,
                 prefix_publication: $ctx.snapshot,
-                type_publication: $ctx.append
+                type_publication: $ctx.append,
+                index_update: $ctx.update
             }}
         />
     </If>
@@ -69,7 +79,8 @@
     <Return
         value={{
             analysis: $ctx.analyze_module,
-            type_publication: $ctx.append
+            type_publication: $ctx.append,
+            index_update: $ctx.update
         }}
     />
 </Module>

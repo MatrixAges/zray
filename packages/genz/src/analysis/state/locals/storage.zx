@@ -28,11 +28,13 @@ export default function (in: Input): Output {
     const target = kind(storage.kinds[child])
     const elements = storage.element_storage
 
+    const row_kind = target == Kind.Object || target == Kind.List
+
     const stored = (
-        - target == Kind.List
+        - row_kind
         - and list < elements.length
         - and elements[list]
     )
 
-    return (target == Kind.Object || stored) && storage.selected[child]
+    return stored && storage.selected[child]
 }

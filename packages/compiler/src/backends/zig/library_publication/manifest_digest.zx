@@ -1,0 +1,82 @@
+import bytes from "std:bytes"
+import crypto from "std:crypto"
+import memory from "memory"
+
+import type { TextColumn } from "memory"
+
+export type Input = {
+    file_name: string,
+    export_count: u64,
+    export_names: TextColumn,
+    export_paths: TextColumn,
+    function_files: string[]
+}
+
+export type Output = u8[]
+
+export default function (in: Input): Output {
+    const nul: u8[] = [0]
+
+    const header = [
+        bytes.fromText("zxc.uniqueness.memo"),
+        nul,
+        bytes.fromText(in.file_name),
+        nul
+    ]
+
+    const parts = match {
+        in.export_count != 0 => loop({
+            index: 0,
+            parts: header
+        }, {
+            while: state => state.index < in.export_count,
+            next: state => {
+                const name = memory.readTextColumn(
+                    in.export_names,
+                    state.index,
+                    false
+                ) ?? ""
+                const path = memory.readTextColumn(
+                    in.export_paths,
+                    state.index,
+                    false
+                ) ?? ""
+
+                state.parts = state.parts
+                    .push(bytes.fromText(name))[0]
+                    .push(nul)[0]
+                    .push(
+                        bytes.fromText(
+                            path
+                        )
+                    )[0]
+                    .push(
+                        nul
+                    )[0]
+                state.index += 1
+            },
+            return: state => state.parts
+        }),
+        _ => loop({
+            index: 0,
+            parts: header
+        }, {
+            while: state => state.index < in.function_files.length,
+            next: state => {
+                state.parts = state.parts
+                    .push(
+                        bytes.fromText(
+                            in.function_files[state.index]
+                        )
+                    )[0]
+                    .push(
+                        nul
+                    )[0]
+                state.index += 1
+            },
+            return: state => state.parts
+        })
+    }
+
+    return crypto.sha256Parts(parts)
+}

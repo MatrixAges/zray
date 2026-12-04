@@ -85,7 +85,11 @@ pub fn createCached(allocator: std.mem.Allocator, analysis: *const Analysis, cac
 
     const entry = File{ .name = "application", .source = try batch.emit(owned, .entry), .imports = try references.imports(owned, allocator, program.expressions, program.contracts, identities.functions, &.{}) };
     const native_modules = try nativeModules(owned, program);
-    const modules = try functionFilesPlanned(owned, &batch, graph, native_modules.import_names);
+    const units = try publishFunctionUnits(batch.backing, graph, &.{}, batch.analysis.value.value.values);
+
+    defer batch.backing.free(units);
+
+    const modules = try functionFilesFrom(owned, &batch, units, native_modules.import_names, &.{});
     const type_source = try batch.emit(owned, .types);
     const type_names = try typeNamesAnalyzed(owned, batch.backing, program, identities, batch.analysis.value.value.state);
 
@@ -113,22 +117,6 @@ pub fn emitBacked(output: std.mem.Allocator, backing: std.mem.Allocator, program
     return batch.emit(output, unit);
 }
 
-pub fn emitPrepared(allocator: std.mem.Allocator, program: @import("zx").ir.Program, identities: generating.Names, unit: fingerprint.Unit, cache: ?*Cache) Error![]const u8 {
-    var batch = try Batch.create(allocator, program, identities, cache);
-
-    defer batch.deinit();
-
-    return batch.emit(allocator, unit);
-}
-
-fn functionFilesPlanned(owned: std.mem.Allocator, batch: *const Batch, graph: references.Reachability, native_names: []const []const u8) Error![]const File {
-    const units = try publishFunctionUnits(batch.backing, graph, &.{}, batch.analysis.value.value.values);
-
-    defer batch.backing.free(units);
-
-    return functionFilesFrom(owned, batch, units, native_names, &.{});
-}
-
 pub fn functionFilesFrom(owned: std.mem.Allocator, batch: *const Batch, units: []const generating.FunctionUnit, native_names: []const []const u8, initializers: []const File) Error![]const File {
     if (units.len == 0) return initializers;
 
@@ -142,8 +130,13 @@ pub fn functionFilesFrom(owned: std.mem.Allocator, batch: *const Batch, units: [
 
     const Input = std.meta.Child(registration.Input);
     const Functions = std.meta.Child(@FieldType(Input, "functions"));
+    const MetaIn = std.meta.Child(@typeInfo(@FieldType(Input, "meta")).optional.child);
+    const MetaFns = std.meta.Child(@FieldType(MetaIn, "functions"));
     const ids = zx.memory.borrowReadColumn(zx.ir.FunctionId, "id", units);
+    const regular = zx.memory.borrowReadColumn(bool, "regular", units);
     const init_columns = zx.memory.borrowReadFields(.{ .names = "name", .sources = "source", .imports = "imports" }, initializers);
+    const types = zx.ir.TypeTable.borrow(std.meta.Child(@FieldType(MetaIn, "types")), batch.program.types);
+    const a = batch.analysis.value;
 
     const input: Input = .{
         .registry = &.{ .keys = function_names, .ids = @ptrCast(&ids), .sources = sources },
@@ -155,6 +148,22 @@ pub fn functionFilesFrom(owned: std.mem.Allocator, batch: *const Batch, units: [
         .initializers = &init_columns.bind(std.meta.Child(@FieldType(Input, "initializers"))),
         .native_ids = functions.native_modules,
         .native_names = native_names,
+        .meta = &.{
+            .types = &types,
+            .functions = &.{
+                .stores = zx.columns.slice(@FieldType(MetaFns, "stores"), functions.stores),
+                .expressions = zx.columns.slice(@FieldType(MetaFns, "expressions"), functions.expressions),
+                .contracts = zx.columns.slice(@FieldType(MetaFns, "contracts"), functions.contracts),
+                .control = zx.columns.slice(@FieldType(MetaFns, "control"), functions.control),
+                .roots = functions.roots,
+                .input_types = functions.input_types,
+                .output_types = functions.output_types,
+                .native_modules = functions.native_modules,
+            },
+            .analysis = &.{ .values = a.value.values, .local = a.value.local, .pure = a.value.pure, .io = a.io, .process = a.process, .tasks = a.tasks },
+            .unit_regular = zx.columns.pointer(@FieldType(MetaIn, "unit_regular"), @as(*const @TypeOf(regular), &regular)),
+            .unit_count = units.len,
+        },
     };
 
     const result = registration.executeIn(scratch.allocator(), &input) catch |err| switch (@as(anyerror, err)) {
@@ -165,44 +174,9 @@ pub fn functionFilesFrom(owned: std.mem.Allocator, batch: *const Batch, units: [
     if (!result.valid) return error.ConflictingFunction;
 
     const output = try owned.alloc(File, result.files.len);
-    const meta_op = zx.facade.Operation(@import("generated_compiler_facade"), "FunctionUnitMeta", "function_unit_meta");
-    const MetaIn = std.meta.Child(meta_op.Input);
-    const MetaFns = std.meta.Child(@FieldType(MetaIn, "functions"));
-    const types = zx.ir.TypeTable.borrow(std.meta.Child(@FieldType(MetaIn, "types")), batch.program.types);
-    const regular = zx.memory.borrowReadColumn(bool, "regular", units);
-    const file_names = try scratch.allocator().alloc([]const u8, result.files.len);
-
-    for (result.files, file_names) |item, *name| name.* = item.name;
-
-    const a = batch.analysis.value;
-
-    const meta = zx.columns.invoke(meta_op.executeIn, scratch.allocator(), &MetaIn{
-        .types = &types,
-        .functions = &.{
-            .stores = zx.columns.slice(@FieldType(MetaFns, "stores"), functions.stores),
-            .expressions = zx.columns.slice(@FieldType(MetaFns, "expressions"), functions.expressions),
-            .contracts = zx.columns.slice(@FieldType(MetaFns, "contracts"), functions.contracts),
-            .control = zx.columns.slice(@FieldType(MetaFns, "control"), functions.control),
-            .roots = functions.roots,
-            .input_types = functions.input_types,
-            .output_types = functions.output_types,
-            .native_modules = functions.native_modules,
-        },
-        .analysis = &.{ .values = a.value.values, .local = a.value.local, .pure = a.value.pure, .io = a.io, .process = a.process, .tasks = a.tasks },
-        .names = function_names,
-        .unit_ids = zx.columns.pointer(@FieldType(MetaIn, "unit_ids"), @as(*const @TypeOf(ids), &ids)),
-        .unit_regular = zx.columns.pointer(@FieldType(MetaIn, "unit_regular"), @as(*const @TypeOf(regular), &regular)),
-        .unit_count = units.len,
-        .file_names = file_names,
-        .initializers = initializers.len,
-    }) catch |err| switch (@as(anyerror, err)) {
-        error.OutOfMemory, error.IntegerOverflow, error.Overflow => return error.OutOfMemory,
-        else => unreachable,
-    };
-
     const variant_lists = [_][]const []const u8{ &.{}, &.{"call"}, &.{"callValue"}, &.{ "call", "callValue" } };
 
-    for (result.files, meta, 0..) |item, m, i| {
+    for (result.files, result.meta.?, 0..) |item, m, i| {
         const variants = variant_lists[m.variant];
 
         output[i] = .{
@@ -306,7 +280,11 @@ pub const Batch = struct {
 
         errdefer owned.free(source);
 
-        try self.remember(found, source);
+        if (self.cache) |store| {
+            store.generated += 1;
+
+            try store.put(found.name, found.key, source);
+        }
 
         return source;
     }
@@ -336,12 +314,6 @@ pub const Batch = struct {
 
         return generating.analyzedWithScratch(owned, backing, self.program, self.names, unit, self.analysis.value, scratch);
     }
-    pub fn remember(self: *const Batch, found: Lookup, source: []const u8) std.mem.Allocator.Error!void {
-        const store = self.cache orelse return;
-        store.generated += 1;
-
-        try store.put(found.name, found.key, source);
-    }
 };
 
 pub const Sources = struct {
@@ -351,22 +323,12 @@ pub const Sources = struct {
     /// Public entries, the shared types file, then reachable functions.
     pub const Jobs = struct {
         batch: *const Batch,
-        entries: []const Batch = &.{},
-        types: bool = false,
         functions: []const generating.FunctionUnit,
         fn count(self: Jobs) usize {
-            return self.entries.len + @intFromBool(self.types) + self.functions.len;
+            return self.functions.len;
         }
         fn at(self: Jobs, position: usize) Job {
-            if (position < self.entries.len) return .{ .batch = &self.entries[position], .unit = .entry };
-
-            const offset = position - self.entries.len;
-
-            if (self.types and offset == 0) return .{ .batch = self.batch, .unit = .types };
-
-            const function = self.functions[offset - @intFromBool(self.types)];
-
-            return .{ .batch = self.batch, .unit = function.unit() };
+            return .{ .batch = self.batch, .unit = self.functions[position].unit() };
         }
     };
     fn runWorker(task: anytype, context: anytype, count: usize, pending: ?[]const u64, comptime chunk: usize) void {
@@ -447,10 +409,8 @@ pub const Sources = struct {
         scratch: zx.Arena,
         types: generating.TypeScratch,
         fn step(self: *RenderWorker, row: usize, job: Job) generating.Error!void {
-            const scratch = self.scratch.allocator();
-            const backing = if (job.unit == .types) default_backing else scratch;
             const cache_owned = job.batch.cache != null;
-            const source = try job.batch.generate(if (cache_owned) std.heap.smp_allocator else self.output, backing, job.unit, &self.types);
+            const source = try job.batch.generate(if (cache_owned) std.heap.smp_allocator else self.output, self.scratch.allocator(), job.unit, &self.types);
 
             self.task.results[row] = if (cache_owned) .{ .source = source, .owned = source } else .{ .source = source };
 
@@ -754,22 +714,40 @@ pub const state = struct {
     pub const Error = names.Error || error{ InvalidAnalysis, MissingInitializer, InvalidInitializer, DuplicateState };
 
     pub fn append(bundle: *Modules.Bundle, options: Options) state.Error!void {
+        const valid_ir = options.analysis.value == .ir;
+        const count = if (valid_ir) options.analysis.value.ir.stores.count() else 0;
+        const module_names = zx.memory.borrowTextColumn("name", bundle.modules);
+
+        const availability: Availability = .{
+            .valid_ir = valid_ir,
+            .store_count = count,
+            .names = @ptrCast(&module_names),
+            .count = bundle.modules.len,
+        };
+
+        if (!valid_ir or count == 0) {
+            if (!valid_ir) return error.InvalidAnalysis;
+
+            return;
+        }
+
         var scratch = std.heap.ArenaAllocator.init(bundle.arena.child_allocator);
 
         defer scratch.deinit();
 
-        const temporary = scratch.allocator();
-
-        if (!try available(temporary, bundle, options.analysis)) return;
-
         const program = options.analysis.value.ir;
         const allocator = bundle.arena.allocator();
         const shared = try names.create(allocator, bundle.arena.child_allocator, program, options.analysis.nominal_types);
-        var bindings: Bindings = .{ .allocator = allocator, .temporary = temporary, .initializers = bundle.store_initializers, .cache = options.cache };
+        var bindings: Bindings = .{ .allocator = allocator, .temporary = scratch.allocator(), .initializers = bundle.store_initializers, .cache = options.cache };
         const independent = try frontend.storesOwnValues(bundle.arena.child_allocator, program);
 
-        try Publication.appendFile(bundle, try bind(&bindings, &program, shared, bundle.requirements, null, independent));
+        if (try bindWith(&bindings, &program, shared, bundle.requirements, null, independent, &availability)) |file| {
+            try Publication.appendFile(bundle, file);
+        }
     }
+
+    const Availability = std.meta.Child(@typeInfo(@FieldType(std.meta.Child(Publication.entry.Input), "availability")).optional.child);
+
     pub const Bindings = struct {
         allocator: std.mem.Allocator,
         temporary: std.mem.Allocator,
@@ -777,7 +755,11 @@ pub const state = struct {
         cache: ?*Cache,
         buckets: []const u64 = &.{},
     };
+
     pub fn bind(bindings: *Bindings, program: *const zx.ir.Program, shared: generating.Names, requirements: ?state_codegen.Requirements, application: ?[]const u8, independent: bool) state.Error!File {
+        return (try bindWith(bindings, program, shared, requirements, application, independent, null)).?;
+    }
+    fn bindWith(bindings: *Bindings, program: *const zx.ir.Program, shared: generating.Names, requirements: ?state_codegen.Requirements, application: ?[]const u8, independent: bool, availability: ?*const Availability) state.Error!?File {
         const entry = Publication.entry;
         const Input = std.meta.Child(entry.Input);
         const Request = std.meta.Child(@FieldType(Input, "bindings"));
@@ -788,6 +770,7 @@ pub const state = struct {
         const capabilities = requirements orelse state_codegen.Requirements{};
 
         const input: Input = .{
+            .availability = availability,
             .bindings = &.{
                 .stores = &stores,
                 .type_names = shared.types,
@@ -807,10 +790,8 @@ pub const state = struct {
 
         switch (plan.status) {
             .Ready => {},
-            .MissingInitializer => return error.MissingInitializer,
-            .InvalidInitializer => return error.InvalidInitializer,
-            .InvalidAnalysis => return error.InvalidAnalysis,
-            else => unreachable,
+            .NoChange => return null,
+            inline else => |status| return @field(state.Error, @tagName(status)),
         }
 
         bindings.buckets = plan.buckets;
@@ -844,32 +825,6 @@ pub const state = struct {
 
         return state_codegen.renderColumns(allocator, columns, capabilities, true);
     }
-    fn available(allocator: std.mem.Allocator, bundle: *const Modules.Bundle, analysis: *const frontend.AnalysisResult) state.Error!bool {
-        const entry = zx.facade.Operation(@import("generated_compiler_facade"), "StateAvailable", "state_available");
-        const valid_ir = analysis.value == .ir;
-        const count = if (valid_ir) analysis.value.ir.stores.count() else 0;
-        const Input = std.meta.Child(entry.Input);
-        var scratch = std.heap.ArenaAllocator.init(allocator);
-
-        defer scratch.deinit();
-
-        const Row = std.meta.Child(std.meta.Elem(@FieldType(Input, "modules")));
-        const rows = try scratch.allocator().alloc(Row, bundle.modules.len);
-
-        for (bundle.modules, rows) |item, *slot| slot.* = .{ .name = item.name, .source = item.source, .imports = item.imports };
-
-        const input: Input = .{ .valid_ir = valid_ir, .store_count = count, .modules = try zx.columns.pointers(@FieldType(Input, "modules"), scratch.allocator(), rows) };
-        const status = entry.executeIn(scratch.allocator(), &input) catch |err| return failure(err);
-
-        return switch (status) {
-            .Ready => true,
-            .NoChange => false,
-            .InvalidAnalysis => error.InvalidAnalysis,
-            .DuplicateState => error.DuplicateState,
-            else => unreachable,
-        };
-    }
-
     fn failure(err: anyerror) std.mem.Allocator.Error {
         return switch (err) {
             error.OutOfMemory, error.Overflow, error.IntegerOverflow => error.OutOfMemory,

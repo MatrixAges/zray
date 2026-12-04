@@ -1,19 +1,36 @@
 <Module>
     <Type from="model" as="Solve" />
+    <Type from="../watchlist/model" as="Watch" />
 
     <Args in={Solve.LoopState} out={Solve.StepOutcome} />
 
-    <If on={$in.outcome.cursor.next < $in.request.ready_items.length}>
-        <If
-            on={$in.request.ready_items[$in.outcome.cursor.next].lane ==
-                Solve.WatchLane.NonNull}
-        >
+    <Call
+        fn="../watchlist/next"
+        in={{
+            seeded: $in.outcome.cursor.watch_seeded,
+            event_cursor: $in.outcome.cursor.watch_event_cursor,
+            watched_lengths: $in.outcome.cursor.watched_lengths,
+            ready_queue: $in.outcome.cursor.watch_ready,
+            ready_index: $in.outcome.cursor.watch_ready_index,
+            watch: $in.request.watch,
+            parents: $in.request.lengths.parents,
+            kinds: $in.request.lengths.kinds,
+            nonnull_sources: $in.request.non_null.sources,
+            sequence_values: $in.request.sequences.values,
+            length_targets: $in.request.lengths.targets,
+            index_targets: $in.request.indexes.targets,
+            index_resolved: $in.request.indexes.resolved
+        }}
+    />
+
+    <If on={$ctx.next.ready != null}>
+        <If on={$ctx.next.ready.lane == Watch.WatchLane.NonNull}>
             <Call
                 module="../non_null/replay"
                 in={{
                     view: $in.request.non_null,
                     infer_source: false,
-                    next: $in.request.ready_items[$in.outcome.cursor.next].row,
+                    next: $ctx.next.ready.row,
                     single: true
                 }}
             />
@@ -25,7 +42,11 @@
                         action: Solve.Action.NonNull,
                         cursor: {
                             ...$in.outcome.cursor,
-                            next: $in.outcome.cursor.next + 1
+                            watch_seeded: true,
+                            watched_lengths: $ctx.next.watched_lengths,
+                            watch_event_cursor: $ctx.next.event_cursor,
+                            watch_ready_index: $ctx.next.ready_index,
+                            watch_ready: $ctx.next.ready_queue
                         },
                         non_null: $ctx.replay.pick([
                             "infer",
@@ -33,32 +54,52 @@
                             "row",
                             "left",
                             "right"
-                        ])
+                        ]),
+                        watch_update: $ctx.next.update
+                    }}
+                />
+            </If>
+
+            <If on={$ctx.next.update == null}>
+                <Return
+                    value={{
+                        running: true,
+                        action: Solve.Action.Step,
+                        cursor: {
+                            ...$in.outcome.cursor,
+                            watch_seeded: true,
+                            watched_lengths: $ctx.next.watched_lengths,
+                            watch_event_cursor: $ctx.next.event_cursor,
+                            watch_ready_index: $ctx.next.ready_index,
+                            watch_ready: $ctx.next.ready_queue
+                        }
                     }}
                 />
             </If>
 
             <Return
                 value={{
-                    running: true,
-                    action: Solve.Action.Step,
+                    running: false,
+                    action: Solve.Action.WatchUpdate,
                     cursor: {
                         ...$in.outcome.cursor,
-                        next: $in.outcome.cursor.next + 1
-                    }
+                        watch_seeded: true,
+                        watched_lengths: $ctx.next.watched_lengths,
+                        watch_event_cursor: $ctx.next.event_cursor,
+                        watch_ready_index: $ctx.next.ready_index,
+                        watch_ready: $ctx.next.ready_queue
+                    },
+                    watch_update: $ctx.next.update
                 }}
             />
         </If>
 
-        <If
-            on={$in.request.ready_items[$in.outcome.cursor.next].lane ==
-                Solve.WatchLane.Sequence}
-        >
+        <If on={$ctx.next.ready.lane == Watch.WatchLane.Sequence}>
             <Call
                 module="../sequences/advance"
                 in={{
                     request: $in.request.sequences,
-                    row: $in.request.ready_items[$in.outcome.cursor.next].row,
+                    row: $ctx.next.ready.row,
                     single: true
                 }}
             />
@@ -70,34 +111,58 @@
                         action: Solve.Action.ExpectSequence,
                         cursor: {
                             ...$in.outcome.cursor,
-                            next: $in.outcome.cursor.next + 1
+                            watch_seeded: true,
+                            watched_lengths: $ctx.next.watched_lengths,
+                            watch_event_cursor: $ctx.next.event_cursor,
+                            watch_ready_index: $ctx.next.ready_index,
+                            watch_ready: $ctx.next.ready_queue
                         },
-                        sequence: $ctx.advance
+                        sequence: $ctx.advance,
+                        watch_update: $ctx.next.update
+                    }}
+                />
+            </If>
+
+            <If on={$ctx.next.update == null}>
+                <Return
+                    value={{
+                        running: true,
+                        action: Solve.Action.Step,
+                        cursor: {
+                            ...$in.outcome.cursor,
+                            watch_seeded: true,
+                            watched_lengths: $ctx.next.watched_lengths,
+                            watch_event_cursor: $ctx.next.event_cursor,
+                            watch_ready_index: $ctx.next.ready_index,
+                            watch_ready: $ctx.next.ready_queue
+                        }
                     }}
                 />
             </If>
 
             <Return
                 value={{
-                    running: true,
-                    action: Solve.Action.Step,
+                    running: false,
+                    action: Solve.Action.WatchUpdate,
                     cursor: {
                         ...$in.outcome.cursor,
-                        next: $in.outcome.cursor.next + 1
-                    }
+                        watch_seeded: true,
+                        watched_lengths: $ctx.next.watched_lengths,
+                        watch_event_cursor: $ctx.next.event_cursor,
+                        watch_ready_index: $ctx.next.ready_index,
+                        watch_ready: $ctx.next.ready_queue
+                    },
+                    watch_update: $ctx.next.update
                 }}
             />
         </If>
 
-        <If
-            on={$in.request.ready_items[$in.outcome.cursor.next].lane ==
-                Solve.WatchLane.Length}
-        >
+        <If on={$ctx.next.ready.lane == Watch.WatchLane.Length}>
             <Call
                 module="../projections/advance"
                 in={{
                     request: $in.request.lengths,
-                    row: $in.request.ready_items[$in.outcome.cursor.next].row,
+                    row: $ctx.next.ready.row,
                     single: true
                 }}
             />
@@ -109,21 +174,48 @@
                         action: Solve.Action.ApplyLength,
                         cursor: {
                             ...$in.outcome.cursor,
-                            next: $in.outcome.cursor.next + 1
+                            watch_seeded: true,
+                            watched_lengths: $ctx.next.watched_lengths,
+                            watch_event_cursor: $ctx.next.event_cursor,
+                            watch_ready_index: $ctx.next.ready_index,
+                            watch_ready: $ctx.next.ready_queue
                         },
-                        length: $ctx.advance.application
+                        length: $ctx.advance.application,
+                        watch_update: $ctx.next.update
+                    }}
+                />
+            </If>
+
+            <If on={$ctx.next.update == null}>
+                <Return
+                    value={{
+                        running: true,
+                        action: Solve.Action.Step,
+                        cursor: {
+                            ...$in.outcome.cursor,
+                            watch_seeded: true,
+                            watched_lengths: $ctx.next.watched_lengths,
+                            watch_event_cursor: $ctx.next.event_cursor,
+                            watch_ready_index: $ctx.next.ready_index,
+                            watch_ready: $ctx.next.ready_queue
+                        }
                     }}
                 />
             </If>
 
             <Return
                 value={{
-                    running: true,
-                    action: Solve.Action.Step,
+                    running: false,
+                    action: Solve.Action.WatchUpdate,
                     cursor: {
                         ...$in.outcome.cursor,
-                        next: $in.outcome.cursor.next + 1
-                    }
+                        watch_seeded: true,
+                        watched_lengths: $ctx.next.watched_lengths,
+                        watch_event_cursor: $ctx.next.event_cursor,
+                        watch_ready_index: $ctx.next.ready_index,
+                        watch_ready: $ctx.next.ready_queue
+                    },
+                    watch_update: $ctx.next.update
                 }}
             />
         </If>
@@ -132,7 +224,7 @@
             module="../index/advance"
             in={{
                 request: $in.request.indexes,
-                row: $in.request.ready_items[$in.outcome.cursor.next].row,
+                row: $ctx.next.ready.row,
                 single: true
             }}
         />
@@ -144,49 +236,89 @@
                     action: Solve.Action.Index,
                     cursor: {
                         ...$in.outcome.cursor,
-                        next: $in.outcome.cursor.next + 1
+                        watch_seeded: true,
+                        watched_lengths: $ctx.next.watched_lengths,
+                        watch_event_cursor: $ctx.next.event_cursor,
+                        watch_ready_index: $ctx.next.ready_index,
+                        watch_ready: $ctx.next.ready_queue
                     },
-                    index: $ctx.advance
+                    index: $ctx.advance,
+                    watch_update: $ctx.next.update
+                }}
+            />
+        </If>
+
+        <If on={$ctx.next.update == null}>
+            <Return
+                value={{
+                    running: true,
+                    action: Solve.Action.Step,
+                    cursor: {
+                        ...$in.outcome.cursor,
+                        watch_seeded: true,
+                        watched_lengths: $ctx.next.watched_lengths,
+                        watch_event_cursor: $ctx.next.event_cursor,
+                        watch_ready_index: $ctx.next.ready_index,
+                        watch_ready: $ctx.next.ready_queue
+                    }
                 }}
             />
         </If>
 
         <Return
             value={{
-                running: true,
-                action: Solve.Action.Step,
-                cursor: {
-                    ...$in.outcome.cursor,
-                    next: $in.outcome.cursor.next + 1
-                }
-            }}
-        />
-    </If>
-
-    <If on={$in.request.ready_items.length != 0}>
-        <Return
-            value={{
                 running: false,
-                action: Solve.Action.DrainWatchlist,
+                action: Solve.Action.WatchUpdate,
                 cursor: {
                     ...$in.outcome.cursor,
-                    next: 0
-                }
+                    watch_seeded: true,
+                    watched_lengths: $ctx.next.watched_lengths,
+                    watch_event_cursor: $ctx.next.event_cursor,
+                    watch_ready_index: $ctx.next.ready_index,
+                    watch_ready: $ctx.next.ready_queue
+                },
+                watch_update: $ctx.next.update
             }}
         />
     </If>
 
     <If on={$in.request.void_revision != $in.outcome.cursor.void_revision}>
+        <If on={$ctx.next.update == null}>
+            <Return
+                value={{
+                    running: true,
+                    action: Solve.Action.Step,
+                    cursor: {
+                        ...$in.outcome.cursor,
+                        phase: Solve.Phase.PropagateBindingsValidate,
+                        watch_seeded: true,
+                        watched_lengths: $ctx.next.watched_lengths,
+                        watch_event_cursor: $ctx.next.event_cursor,
+                        watch_ready_index: $ctx.next.ready_index,
+                        watch_ready: $ctx.next.ready_queue,
+                        void_revision: $in.request.void_revision,
+                        next: 0
+                    }
+                }}
+            />
+        </If>
+
         <Return
             value={{
-                running: true,
-                action: Solve.Action.Step,
+                running: false,
+                action: Solve.Action.WatchUpdate,
                 cursor: {
                     ...$in.outcome.cursor,
                     phase: Solve.Phase.PropagateBindingsValidate,
+                    watch_seeded: true,
+                    watched_lengths: $ctx.next.watched_lengths,
+                    watch_event_cursor: $ctx.next.event_cursor,
+                    watch_ready_index: $ctx.next.ready_index,
+                    watch_ready: $ctx.next.ready_queue,
                     void_revision: $in.request.void_revision,
                     next: 0
-                }
+                },
+                watch_update: $ctx.next.update
             }}
         />
     </If>
@@ -195,15 +327,62 @@
         on={$in.request.has_objects &&
             $in.request.revision != $in.outcome.cursor.object_check_revision}
     >
+        <If on={$ctx.next.update == null}>
+            <Return
+                value={{
+                    running: true,
+                    action: Solve.Action.Step,
+                    cursor: {
+                        ...$in.outcome.cursor,
+                        phase: Solve.Phase.PropagateConstruction,
+                        watch_seeded: true,
+                        watched_lengths: $ctx.next.watched_lengths,
+                        watch_event_cursor: $ctx.next.event_cursor,
+                        watch_ready_index: $ctx.next.ready_index,
+                        watch_ready: $ctx.next.ready_queue,
+                        object_check_revision: $in.request.revision,
+                        construction: null,
+                        next: 0
+                    }
+                }}
+            />
+        </If>
+
+        <Return
+            value={{
+                running: false,
+                action: Solve.Action.WatchUpdate,
+                cursor: {
+                    ...$in.outcome.cursor,
+                    phase: Solve.Phase.PropagateConstruction,
+                    watch_seeded: true,
+                    watched_lengths: $ctx.next.watched_lengths,
+                    watch_event_cursor: $ctx.next.event_cursor,
+                    watch_ready_index: $ctx.next.ready_index,
+                    watch_ready: $ctx.next.ready_queue,
+                    object_check_revision: $in.request.revision,
+                    construction: null,
+                    next: 0
+                },
+                watch_update: $ctx.next.update
+            }}
+        />
+    </If>
+
+    <If on={$ctx.next.update == null}>
         <Return
             value={{
                 running: true,
                 action: Solve.Action.Step,
                 cursor: {
                     ...$in.outcome.cursor,
-                    phase: Solve.Phase.PropagateConstruction,
-                    object_check_revision: $in.request.revision,
-                    construction: null,
+                    phase: Solve.Phase.InferDefaultsCreate,
+                    watch_seeded: true,
+                    watched_lengths: $ctx.next.watched_lengths,
+                    watch_event_cursor: $ctx.next.event_cursor,
+                    watch_ready_index: $ctx.next.ready_index,
+                    watch_ready: $ctx.next.ready_queue,
+                    revision: $in.request.revision,
                     next: 0
                 }
             }}
@@ -212,14 +391,20 @@
 
     <Return
         value={{
-            running: true,
-            action: Solve.Action.Step,
+            running: false,
+            action: Solve.Action.WatchUpdate,
             cursor: {
                 ...$in.outcome.cursor,
                 phase: Solve.Phase.InferDefaultsCreate,
+                watch_seeded: true,
+                watched_lengths: $ctx.next.watched_lengths,
+                watch_event_cursor: $ctx.next.event_cursor,
+                watch_ready_index: $ctx.next.ready_index,
+                watch_ready: $ctx.next.ready_queue,
                 revision: $in.request.revision,
                 next: 0
-            }
+            },
+            watch_update: $ctx.next.update
         }}
     />
 </Module>

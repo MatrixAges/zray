@@ -280,7 +280,7 @@ pub const Projection = struct {
                 .spans = .Length,
             };
         }
-        pub fn bindIndexes(self: *ProjectionFrame, graph: *Graph, active: []const u64) void {
+        pub fn bindIndexes(self: *ProjectionFrame, graph: *Graph) void {
             const rows = graph.pending.indexes.slice();
 
             self.known = graph.knownView(KnownLengths);
@@ -294,7 +294,7 @@ pub const Projection = struct {
                 .values = @ptrCast(rows.items(.value)),
                 .spans = .Index,
                 .index_spans = .IndexPosition,
-                .active = active,
+                .resolved = rows.items(.resolved),
                 .positions = rows.items(.position),
             };
         }

@@ -42,19 +42,25 @@ pub fn reportFinding(target: anytype, finding: anytype, reporter: *dsl.Reporter)
     return reporter.fail(.{ .code = .context, .location = target.location(), .element = target.name(), .message = finding.message });
 }
 
-pub fn failAttribute(input: anytype, key: []const u8, message: []const u8, reporter: *dsl.Reporter) dsl.Error {
-    const node = dsl.ast.view(input);
+fn findAttributeIndex(node: anytype, key: []const u8) ?u64 {
     const rule = zx.facade.OperationWith(@import("generated_rx_facade"), "RxFindAttribute", "rx_find_attribute", .{ .wrap_out = true });
     const borrowed = AttributeRows.bind(node);
-    const view = borrowed.wire(std.meta.Child(@FieldType(std.meta.Child(rule.Input), "rows")), node);
+    const rows = borrowed.wire(std.meta.Child(@FieldType(std.meta.Child(rule.Input), "rows")), node);
     var bytes: [512]u8 = undefined;
     var scratch = std.heap.FixedBufferAllocator.init(&bytes);
 
-    const location = if (rule.executeIn(scratch.allocator(), &.{ .rows = &view, .key = key }) catch unreachable) |index|
-        node.schemaAttribute(@intCast(index)).value_location
+    return rule.executeIn(scratch.allocator(), &.{ .rows = &rows, .key = key }) catch unreachable;
+}
 
-    else
-        node.location();
+pub fn findAttribute(node: ast.Node, key: []const u8) ?*const ast.Attribute {
+    const index = findAttributeIndex(dsl.ast.view(node), key) orelse return null;
+
+    return &node.attributes[@intCast(index)];
+}
+
+pub fn failAttribute(input: anytype, key: []const u8, message: []const u8, reporter: *dsl.Reporter) dsl.Error {
+    const node = dsl.ast.view(input);
+    const location = if (findAttributeIndex(node, key)) |index| node.schemaAttribute(@intCast(index)).value_location else node.location();
 
     return reporter.fail(.{ .code = .context, .location = location, .element = node.name(), .attribute = key, .message = message });
 }

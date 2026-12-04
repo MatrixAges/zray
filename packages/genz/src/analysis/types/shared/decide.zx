@@ -2,6 +2,7 @@ import integers from "std:integer"
 import kind from "core/type_table/kind"
 import { Kind } from "core/type_table/model"
 
+import hasInlineList from "./inline_list"
 import lookup from "./lookup"
 import { Mode, Action } from "./model"
 
@@ -25,9 +26,17 @@ export default function (in: Input): Output {
     const count = integers.widen(types.second[index])
     const selected = in.source.selected[index]
 
-    const inline_list = target == Kind.List &&
+    const object_list = target == Kind.List &&
         kind(types.kinds[integers.widen(first)]) == Kind.Object &&
         in.source.selected[integers.widen(first)]
+
+    const inline_list = request.mode == Mode.View &&
+        object_list &&
+        hasInlineList({
+            keys: in.source.keys,
+            index,
+            child: integers.widen(first)
+        })
 
     const decision: Decision = {
         dependency: null,

@@ -1,0 +1,85 @@
+import integers from "std:integer"
+import { ExpressionKind } from "core/expression_table/kinds"
+
+import type { Expressions } from "core/expression_table/model"
+
+export type Input = {
+    expressions: Expressions,
+    grown: bool[],
+    include_iterations: bool
+}
+
+export type Output = bool[]
+
+export default function (in: Input): Output {
+    const expressions = in.expressions
+
+    return loop({
+        grown: in.grown,
+        index: 0
+    }, {
+        while: state => state.index < expressions.kinds.length,
+        next: state => {
+            const expr_kind = expressions.kinds[state.index]
+
+            if (in.include_iterations && expr_kind == ExpressionKind.Iteration) {
+                state.grown[integers.widen(
+                    expressions.types[state.index]
+                )] = true
+            } else if (
+                expr_kind == ExpressionKind.ListOperation ||
+                    expr_kind == ExpressionKind.ListUpdate
+            ) {
+                const start = match {
+                    expr_kind == ExpressionKind.ListOperation =>
+                        expressions
+                        .extra[
+                            integers.widen(
+                                expressions.lhs[state.index]
+                            ) + 1
+                        ],
+                    _ => expressions.rhs[state.index]
+                }
+
+                state.grown = loop({
+                    id: start,
+                    grown: state.grown,
+                    active: true
+                }, {
+                    while: walk => walk.active,
+                    next: walk => {
+                        const row = integers.widen(walk.id)
+                        const node_kind = expressions.kinds[row]
+
+                        if (node_kind == ExpressionKind.Field) {
+                            const owner = expressions.lhs[row]
+                            const owner_type = integers.widen(
+                                expressions.types[integers.widen(
+                                    owner
+                                )]
+                            )
+
+                            walk.grown[owner_type] = true
+                            walk.id = owner
+                        } else if (node_kind == ExpressionKind.TupleField) {
+                            walk.id = expressions.lhs[row]
+                        } else if (node_kind == ExpressionKind.Scope) {
+                            walk.id = expressions
+                                .extra[
+                                    integers.widen(
+                                        expressions.lhs[row]
+                                    )
+                                ]
+                        } else {
+                            walk.active = false
+                        }
+                    },
+                    return: walk => walk.grown
+                })
+            }
+
+            state.index += 1
+        },
+        return: state => state.grown
+    })
+}

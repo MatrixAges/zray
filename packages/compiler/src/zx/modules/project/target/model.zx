@@ -1,5 +1,6 @@
 import type { Table } from "core/bytes/index/slot"
 import type { Input as Scope } from "./scope/check"
+import type { Input as SelectInput } from "./select"
 
 export enum Route {
     File,
@@ -85,11 +86,13 @@ export type PackageRequest = {
     members?: CompiledPackage,
     duplicate: bool,
     allow_rx: bool,
-    root: string
+    root: string,
+    lookup?: SelectInput
 }
 
 export type PackageTarget = {
     issue?: string,
     path: string,
-    compiled?: CompiledPackage
+    compiled?: CompiledPackage,
+    selected?: u64
 }

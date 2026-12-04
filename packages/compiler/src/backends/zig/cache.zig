@@ -133,7 +133,7 @@ pub fn record(self: *Self, name: []const u8, key: [32]u8, fetched: *Fetched) std
         .stored => {
             const source = fetched.source.?;
 
-            try self.store(name, .{ .key = key, .source = source, .owner = fetched.owner }, false);
+            try self.storeAt(self.entries.position(name), name, .{ .key = key, .source = source, .owner = fetched.owner }, false);
 
             fetched.* = .{};
             self.loaded += 1;
@@ -148,7 +148,8 @@ pub fn record(self: *Self, name: []const u8, key: [32]u8, fetched: *Fetched) std
             return null;
         },
         .failed => {
-            self.recordError(fetched.failure.?);
+            self.io_errors += 1;
+            self.last_io_error = fetched.failure.?;
 
             return null;
         },
@@ -160,16 +161,12 @@ pub fn put(self: *Self, name: []const u8, key: [32]u8, source: []const u8) std.m
 
     errdefer self.allocator.free(owned);
 
-    return self.putOwned(name, key, owned, .cache);
+    try self.storeAt(self.entries.position(name), name, .{ .key = key, .source = owned, .owner = .cache }, true);
 }
 
 /// Reuses an index position inspected before publication and valid until the next mutation.
 pub fn putSharedAt(self: *Self, found: Index.Position, name: []const u8, key: [32]u8, source: []u8) std.mem.Allocator.Error!void {
     try self.storeAt(found, name, .{ .key = key, .source = source, .owner = .shared }, true);
-}
-
-fn putOwned(self: *Self, name: []const u8, key: [32]u8, source: []u8, owner: Owner) std.mem.Allocator.Error!void {
-    try self.store(name, .{ .key = key, .source = source, .owner = owner }, true);
 }
 
 /// Writes the sources put so far to storage on another thread, or here when no thread starts.
@@ -248,25 +245,18 @@ fn completeWrites(self: *Self, action: WriterAction) void {
 
 fn publishWrites(self: *Self) void {
     const rule = zx.facade.Operation(@import("generated_compiler_facade"), "GenerationCacheWritePublication", "generation_cache_write_publication");
-    const Input = std.meta.Child(rule.Input);
     const records = self.writing.queue.records.items;
     const flags = memory.borrowReadColumn(bool, "retired", records);
-    var input: Input = .{ .flags = @ptrCast(&flags), .first = 0, .count = records.len, .capacity = 32 };
-    var buffer: [4096 + facade_scratch.compiler]u8 = undefined;
-    var fixed = std.heap.FixedBufferAllocator.init(&buffer);
+    var arena = std.heap.ArenaAllocator.init(self.allocator);
 
-    while (input.first < input.count) {
-        fixed.reset();
+    defer arena.deinit();
 
-        const batch = rule.executeIn(fixed.allocator(), &input) catch unreachable;
+    const batch = rule.executeIn(arena.allocator(), &.{ .flags = @ptrCast(&flags), .count = records.len }) catch unreachable;
 
-        for (batch.retired) |row| {
-            const item = records[@intCast(row)];
+    for (batch.retired) |row| {
+        const item = records[@intCast(row)];
 
-            self.sourceAllocator(item.owner).free(item.source);
-        }
-
-        input.first = batch.next;
+        self.sourceAllocator(item.owner).free(item.source);
     }
 }
 
@@ -390,10 +380,6 @@ const Record = struct {
     }
 };
 
-fn store(self: *Self, name: []const u8, value: Entry, enqueue: bool) std.mem.Allocator.Error!void {
-    return self.storeAt(self.entries.position(name), name, value, enqueue);
-}
-
 fn storeAt(self: *Self, found: Index.Position, name: []const u8, value: Entry, enqueue: bool) std.mem.Allocator.Error!void {
     const previous = if (found.row) |row| self.entries.values.items[row] else null;
     const binding: Record = .{ .cache = self, .name = name, .found = found, .value = value };
@@ -454,11 +440,6 @@ fn fetchRoute(cached: *const [32]u8, key: *const [32]u8, storage: bool) Route {
     var fixed = std.heap.FixedBufferAllocator.init(&buffer);
 
     return zx.columns.invoke(lookup.executeIn, fixed.allocator(), &input) catch unreachable;
-}
-
-fn recordError(self: *Self, err: anyerror) void {
-    self.io_errors += 1;
-    self.last_io_error = err;
 }
 
 /// The uniqueness body analyses of the last build, kept as one record in the generation cache's storage. The compiler
@@ -561,14 +542,11 @@ const Storage = struct {
             break :checked @intCast(payload);
         };
 
-        return try self.readPayload(allocator, file, size, recorded.len);
-    }
-    fn readPayload(self: Storage, allocator: std.mem.Allocator, file: std.Io.File, size: usize, offset: usize) ![]u8 {
         const source = try allocator.alloc(u8, size);
 
         errdefer allocator.free(source);
 
-        if (try file.readPositionalAll(self.io, source, offset) != source.len) return error.InvalidCache;
+        if (try file.readPositionalAll(self.io, source, recorded.len) != source.len) return error.InvalidCache;
 
         return source;
     }

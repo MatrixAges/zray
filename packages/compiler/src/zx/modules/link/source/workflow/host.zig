@@ -53,9 +53,8 @@ pub fn merge(comptime form: source.Form, program: *const ir.Program, origins: Or
     }
 
     var arena = std.heap.ArenaAllocator.init(destination.temporary);
-    var arena_alive = true;
 
-    defer if (arena_alive) arena.deinit();
+    defer arena.deinit();
 
     const temporary = arena.allocator();
 
@@ -125,9 +124,6 @@ pub fn merge(comptime form: source.Form, program: *const ir.Program, origins: Or
     var type_rows = try view.output.stage(registered.publication.?);
 
     errdefer type_rows.release();
-    arena.deinit();
-
-    arena_alive = false;
 
     const result = execute(rows.*, destination.functions, &destination.allocator, &.{ .types = &mapped_types, .functions = &ids, .natives = &mapped_natives }, null, destination.allocator) catch |err| switch (@as(anyerror, err)) {
         error.OutOfMemory, error.Overflow, error.IntegerOverflow => return error.OutOfMemory,
@@ -137,6 +133,8 @@ pub fn merge(comptime form: source.Form, program: *const ir.Program, origins: Or
     try requireReady(result.status);
 
     type_rows.publish();
+
+    if (registered.index_update) |update| try destination.types.base_index.apply(destination.types.allocator, update.refreshed, update.rows);
 
     return .{
         .allocator = destination.allocator,

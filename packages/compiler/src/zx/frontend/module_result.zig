@@ -336,42 +336,7 @@ pub const IndexedSyntax = struct {
                     return readProjection(zx.facade.Operation(@import("generated_parser"), "SyntaxExpressionProjection", "syntax_expression_projection"), Value, context, node, node.head);
                 }
             };
-            pub const BindingPattern = struct {
-                context: *const Context,
-                index: usize,
-                span: zx.Span,
-                pub fn kind(self: @This()) std.meta.Tag(@FieldType(zx.ast.BindingPattern, "value")) {
-                    return switch (self.context.storage.blocks.names[self.index].kind) {
-                        .Name => .name,
-                        .Object => .object,
-                        .Sequence => .sequence,
-                        .Hole => unreachable,
-                    };
-                }
-                pub fn name(self: @This()) zx.ast.Name {
-                    return self.context.name(self.context.storage.blocks.names[self.index].span);
-                }
-                pub fn count(self: @This()) usize {
-                    return @intCast(self.context.storage.blocks.names[self.index].count);
-                }
-                pub fn child(self: @This(), position: usize) ?@This() {
-                    const index = self.childIndex(position);
-                    const node = self.context.storage.blocks.names[index];
-
-                    if (node.kind == .Hole) return null;
-
-                    return .{ .context = self.context, .index = index, .span = zx.syntax.header.span(node.span) };
-                }
-                pub fn key(self: @This(), position: usize) zx.ast.Name {
-                    return self.context.name(self.context.storage.blocks.names[self.childIndex(position)].key);
-                }
-                fn childIndex(self: @This(), position: usize) usize {
-                    std.debug.assert(position < self.count());
-
-                    return @intCast(self.context.storage.blocks.extra_data[@as(usize, @intCast(self.context.storage.blocks.names[self.index].head)) + position]);
-                }
-            };
-
+            pub const BindingPattern = struct { index: usize, span: zx.Span };
             pub const Block = struct { index: usize, span: zx.Span, statements: Sequence(.statements) };
 
             pub const Statement = struct {
@@ -443,7 +408,7 @@ pub const IndexedSyntax = struct {
         if (Target == Model.Expression) return context.expression(data);
         if (Target == Model.Block) return context.block(data);
         if (Target == Model.Type) return context.typeValue(data);
-        if (Target == Model.BindingPattern) return .{ .context = context, .index = @intCast(data), .span = Header.span(context.storage.blocks.names[@intCast(data)].span) };
+        if (Target == Model.BindingPattern) return .{ .index = @intCast(data), .span = Header.span(context.storage.blocks.names[@intCast(data)].span) };
         if (Target == zx.syntax.Operator) return operator.get(data);
         if (@typeInfo(Target) == .@"enum") return if (data) .negate else .not;
         if (@typeInfo(Target) == .optional) return if (data) |value| attach(context, std.meta.Child(Target), value, slot) else null;

@@ -77,11 +77,15 @@ export default function (in: Input): Output {
         _ => source.abi_layouts[index]
     }
 
+    const child = integers.widen(first)
+
+    const inline_rows = target == Kind.List &&
+        source.element_storage[index] &&
+        source.selected[child]
+
     const view = match {
         target == Kind.Optional => changed ? start + 1 : value,
-        target == Kind.List &&
-            kind(source.types.kinds[integers.widen(first)]) == Kind.Object &&
-            source.selected[integers.widen(first)] => start,
+        inline_rows && kind(source.types.kinds[child]) == Kind.Object => start,
         selected_type && aggregate => match {
             changed => start + integers.narrow(count) - 1,
             _ => value

@@ -38,24 +38,13 @@ import type {
     Replay as Sequences,
     StepOutcome as SequenceOutcome
 } from "../sequences/workflow"
-
-export enum WatchLane {
-    NonNull,
-    Sequence,
-    Length,
-    Index
-}
-
-export type WatchItem = {
-    lane: WatchLane,
-    row: u64
-}
+import type { WatchItem, WatchUpdate, WatchView } from "../watchlist/model"
 
 export type Request = {
     revision: u64,
     void_revision: u64,
     has_objects: bool,
-    ready_items: WatchItem[],
+    watch: WatchView,
     bindings: BindingsView,
     non_null: NonNull,
     lengths: Lengths,
@@ -101,6 +90,11 @@ export type Cursor = {
     revision: u64,
     next: u64,
     seeded: bool,
+    watch_seeded: bool,
+    watched_lengths: u64,
+    watch_event_cursor: u64,
+    watch_ready_index: u64,
+    watch_ready: WatchItem[],
     void_revision: u64,
     object_check_revision: u64,
     construction?: ConstructionState,
@@ -130,7 +124,7 @@ export enum Action {
     DefaultIndex,
     Resolve,
     RejectDiagnostic,
-    DrainWatchlist
+    WatchUpdate
 }
 
 export type NonNullAction = {
@@ -170,7 +164,8 @@ export type StepOutcome = {
     optionals?: OptionalRequest[],
     default_index?: DefaultCandidate,
     resolve?: ResolveOutcome,
-    diagnostic?: SiteDiagnostic
+    diagnostic?: SiteDiagnostic,
+    watch_update?: WatchUpdate
 }
 
 export type LoopState = {

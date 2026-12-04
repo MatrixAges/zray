@@ -198,7 +198,7 @@ fn analyze(body: *Body, input: anytype) zx.Error!void {
         .reporter = project.reporter,
         .mode = .project,
         .base_types = project.types.view(),
-        .base_index = try @import("../../../analysis/types/index_refresh.zig").refresh(&project.type_index, scratch, scratch, project.types.view()),
+        .base_index = &project.type_index,
         .base_origins = project.nominal_origins.items.view(),
         .native_modules = project.native_modules.view(),
         .types = &project.types,

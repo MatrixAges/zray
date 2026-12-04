@@ -1,3 +1,5 @@
+import readyIndex from "../types/index/ready"
+
 import type { Output as Request } from "../../analyzer/declarations/request"
 import type { Input as Host } from "./publication_model"
 
@@ -10,7 +12,10 @@ export default function (in: Input): Output {
         request: {
             context: {
                 base: in.base,
-                base_index: in.base_index,
+                base_index: readyIndex([
+                    in.base,
+                    in.base_index
+                ]),
                 resolved: in.resolved,
                 visiting: in.visiting,
                 native_interface: in.native_interface,

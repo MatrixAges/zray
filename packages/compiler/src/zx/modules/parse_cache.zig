@@ -111,42 +111,30 @@ pub fn endRequest(self: *Self) void {
     self.retire(false);
 }
 
-fn retire(self: *Self, published: bool) void {
+fn retire(self: *Self, comptime published: bool) void {
     const versions = self.transient.items;
 
     if (versions.len == 0) return;
 
     const rule = zx.facade.Operation(facade, "ParseCacheRetire", "parse_cache_retire");
     const Input = std.meta.Child(rule.Input);
-    const memory = zx.memory;
+    const marks = zx.memory.borrowNestedColumn(bool, if (published) &.{ "retention", "keep_on_publish" } else &.{ "retention", "keep_on_abort" }, versions);
+    const capacities = zx.memory.borrowReadColumn(usize, "capacity", versions);
+    var arena = std.heap.ArenaAllocator.init(self.allocator);
 
-    const marks = if (published)
-        memory.borrowNestedColumn(bool, &.{ "retention", "keep_on_publish" }, versions)
-    else
-        memory.borrowNestedColumn(bool, &.{ "retention", "keep_on_abort" }, versions);
+    defer arena.deinit();
 
-    const capacities = memory.borrowReadColumn(usize, "capacity", versions);
-
-    var input: Input = .{
+    const batch = rule.executeIn(arena.allocator(), &Input{
         .marks = zx.columns.pointer(@FieldType(Input, "marks"), &marks),
         .capacities = zx.columns.pointer(@FieldType(Input, "capacities"), &capacities),
         .first = 0,
-    };
+    }) catch unreachable;
 
-    while (input.first < versions.len) {
-        const batch = fixed(rule, input);
-        const end: usize = @intCast(batch.end);
-        var retained = batch.retained;
-
-        for (versions[@intCast(input.first)..end]) |*version| {
-            if (retained & 1 != 0) self.replaced.appendAssumeCapacity(version.result) else version.result.deinit();
-
-            retained >>= 1;
-        }
-
-        self.retained_capacity += @intCast(batch.capacity);
-        input.first = end;
+    for (versions, batch.retained) |*version, keep| {
+        if (keep) self.replaced.appendAssumeCapacity(version.result) else version.result.deinit();
     }
+
+    self.retained_capacity += @intCast(batch.capacity);
 
     self.transient.clearRetainingCapacity();
 }
@@ -201,7 +189,6 @@ pub fn getModuleVersion(self: *Self, source: []const u8, path: []const u8) std.m
     return .{ .result = &entry.result, .digest = entry.digest };
 }
 
-pub const Request = struct { source: []const u8, path: []const u8 };
 const Source = @import("project.zig").Source;
 
 /// Parses missing modules in parallel. The source and canonical path columns are borrowed until all workers finish.
@@ -328,14 +315,16 @@ const Work = struct {
 fn adopt(self: *Self, path: []const u8, found: Index.Slot, value: *const Entry) std.mem.Allocator.Error!*Entry {
     const entry = if (found.existing) |previous| entry: {
         const rule = zx.facade.Operation(facade, "ParseCacheReplacement", "parse_cache_replacement");
+        var buffer: [2048]u8 = undefined;
+        var scratch = std.heap.FixedBufferAllocator.init(&buffer);
 
-        const decision = fixed(rule, .{
+        const decision = rule.executeValue(scratch.allocator(), .{
             .keeps_replaced = self.keeps_replaced,
             .transactional = self.transactional,
             .mark = previous.mark,
             .published = self.clock.published,
             .pending = self.transient.items.len,
-        });
+        }) catch unreachable;
 
         switch (decision.action) {
             .Discard => previous.result.deinit(),
@@ -380,60 +369,29 @@ fn adopt(self: *Self, path: []const u8, found: Index.Slot, value: *const Entry) 
 }
 
 fn getEntry(self: *Self, comptime native: bool, source: []const u8, path: []const u8) std.mem.Allocator.Error!*Entry {
-    var digest: [32]u8 = undefined;
+    const Probe = zx.facade.Operation(facade, "ParseCacheProbe", "parse_cache_probe");
+    const Input = std.meta.Child(Probe.Input);
+    const Cached = std.meta.Child(@typeInfo(@FieldType(Input, "cached")).optional.child);
     const found = self.entries.probe(path);
-    const action = lookup(found.existing, source, native, &digest);
+    const cached: Cached = if (found.existing) |value| .{ .text = value.text, .digest = &value.digest, .indexed = value.result == .indexed } else undefined;
+    var buffer: [2048]u8 = undefined;
+    var scratch = std.heap.FixedBufferAllocator.init(&buffer);
+    const probe = Probe.executeValue(scratch.allocator(), .{ .source = source, .native = native, .cached = if (found.existing != null) &cached else null }) catch unreachable;
 
-    if (action == .Reuse) {
+    if (probe.action == .Reuse) {
         self.reused += 1;
 
         return found.existing.?;
     }
 
-    const result: ModuleResult = switch (action) {
-        .ParseNative, .Upgrade => .{ .native = try parser.parse(self.allocator, source, path) },
-        .ParseModule => try parser.parseAnalysisModule(self.allocator, source, path),
-        .Reuse => unreachable,
-    };
+    const result: ModuleResult = if (probe.action == .ParseModule)
+        try parser.parseAnalysisModule(self.allocator, source, path)
+    else
+        .{ .native = try parser.parse(self.allocator, source, path) };
 
-    var prepared = Entry.init(digest, result);
+    var prepared = Entry.init(probe.digest.?[0..@sizeOf(Digest)].*, result);
 
     errdefer prepared.result.deinit();
 
     return self.adopt(path, found, &prepared);
-}
-
-const Probe = zx.facade.Operation(facade, "ParseCacheProbe", "parse_cache_probe");
-const Action = @FieldType(std.meta.Child(Probe.Output), "action");
-
-fn lookup(entry: ?*const Entry, source: []const u8, native: bool, digest: *Digest) Action {
-    const Input = std.meta.Child(Probe.Input);
-    const Cached = std.meta.Child(@typeInfo(@FieldType(Input, "cached")).optional.child);
-
-    const cached: Cached = if (entry) |value| .{
-        .text = value.text,
-        .digest = &value.digest,
-        .indexed = value.result == .indexed,
-    } else undefined;
-
-    const input: Input = .{ .source = source, .native = native, .cached = if (entry != null) &cached else null };
-    var buffer: [2048]u8 = undefined;
-    var scratch = std.heap.FixedBufferAllocator.init(&buffer);
-    const result = Probe.executeValue(scratch.allocator(), input) catch unreachable;
-
-    if (result.digest) |value| digest.* = value[0..digest.len].*;
-
-    return result.action;
-}
-
-fn FixedResult(comptime Rule: type) type {
-    return if (@typeInfo(Rule.Output) == .pointer) std.meta.Child(Rule.Output) else Rule.Output;
-}
-
-fn fixed(comptime Rule: type, input: Rule.ValueInput) FixedResult(Rule) {
-    var buffer: [2048]u8 = undefined;
-    var scratch = std.heap.FixedBufferAllocator.init(&buffer);
-    const result = Rule.executeValue(scratch.allocator(), input) catch unreachable;
-
-    return if (@typeInfo(Rule.Output) == .pointer) result.* else result;
 }

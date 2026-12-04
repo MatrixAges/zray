@@ -126,7 +126,7 @@ pub const Loader = struct {
     pub fn moduleBody(self: *Loader, source: rx.ModuleSource) Error!Flow.Plan {
         const node = source.node;
 
-        if (target.optionalAttribute(node, "fn") != null) return self.shortcut(node);
+        if (rx.findAttribute(node, "fn") != null) return self.shortcut(node);
 
         return InvocationPreparation.prepareBody(self, &source);
     }
@@ -254,58 +254,41 @@ const ModulePreparation = struct {
     plans: []Module,
     local_calls: []bool,
     pub fn load(self: *Self) Error!void {
-        for (0..self.modules.len) |row| {
-            self.beginPreparedModule(row);
+        const loader = self.loader;
 
-            if (self.definitions.len != 0 and self.loader.references.edges.len != 0) {
-                self.loader.stores = try Declarations.collect(self.modules[row].node, .Store, .{
-                    .allocator = self.loader.allocator,
-                    .references = self.loader.references,
-                    .sources = self.loader.signatures.graph.sources,
+        for (0..self.modules.len) |row| {
+            loader.owner = self.modules[row].path;
+            loader.references = .{ .edges = self.registered[row] };
+            loader.calls = .empty;
+            loader.stores = .{ .names = &.{}, .paths = &.{}, .types = &.{} };
+            loader.local_calls = true;
+            loader.arguments = .empty;
+            loader.deferred_shortcut = false;
+
+            if (self.definitions.len != 0 and loader.references.edges.len != 0) {
+                loader.stores = try Declarations.collect(self.modules[row].node, .Store, .{
+                    .allocator = loader.allocator,
+                    .references = loader.references,
+                    .sources = loader.signatures.graph.sources,
                     .definitions = self.definitions,
-                    .loader = self.loader,
+                    .loader = loader,
                 });
             }
 
-            try self.prepareModuleFlow(row);
-            try self.prepareModuleImports(row);
-            try self.publishPreparedModule(row);
+            const plan = &self.plans[row];
+
+            plan.plan = try loader.moduleBody(self.modules[row]);
+            const imports = try TypeImports.collect(loader.allocator, loader.allocator, self.modules[row], loader.references.edges, loader.signatures, loader.project.context.types.kinds, &loader.issue);
+            plan.type_imports = imports.types;
+            plan.value_imports = imports.values;
+
+            try loader.inputs.publish(self.modules.len, row, loader.arguments.items);
+
+            plan.source = self.modules[row];
+            plan.deferred_shortcut = loader.deferred_shortcut;
+            plan.calls = loader.calls.slice();
+            self.local_calls[row] = loader.local_calls;
         }
-    }
-    fn beginPreparedModule(self: *const Self, index: usize) void {
-        const loader = self.loader;
-
-        loader.owner = self.modules[index].path;
-        loader.references = .{ .edges = self.registered[index] };
-        loader.calls = .empty;
-        loader.stores = .{ .names = &.{}, .paths = &.{}, .types = &.{} };
-        loader.local_calls = true;
-        loader.arguments = .empty;
-        loader.deferred_shortcut = false;
-    }
-
-    fn prepareModuleFlow(self: *const Self, index: usize) Error!void {
-        self.plans[index].plan = try self.loader.moduleBody(self.modules[index]);
-    }
-
-    fn prepareModuleImports(self: *const Self, index: usize) Error!void {
-        const loader = self.loader;
-        const types = loader.project.context.types;
-        const imports = try TypeImports.collect(loader.allocator, loader.allocator, self.modules[index], loader.references.edges, loader.signatures, types.kinds, &loader.issue);
-        const plan = &self.plans[index];
-        plan.type_imports = imports.types;
-        plan.value_imports = imports.values;
-    }
-    fn publishPreparedModule(self: *const Self, index: usize) std.mem.Allocator.Error!void {
-        const loader = self.loader;
-
-        try loader.inputs.publish(self.modules.len, index, loader.arguments.items);
-
-        const plan = &self.plans[index];
-        plan.source = self.modules[index];
-        plan.deferred_shortcut = loader.deferred_shortcut;
-        plan.calls = loader.calls.slice();
-        self.local_calls[index] = loader.local_calls;
     }
 };
 
@@ -419,33 +402,11 @@ const InvocationPreparation = struct {
 
             self.getters = bindings;
         }
-        fn parseSetter(self: *Invocation) Error!void {
-            const loader = self.loader;
-            const attribute = self.attributes.setter.?;
-            self.setter_input = try @import("../expression.zig").Attribute.parseBorrowed(loader.backing, attribute.*, loader.owner);
-
-            if (self.setter_input.?.diagnostic()) |issue| {
-                return loader.fail(rx.attributeLocation(attribute.*, issue.span.start) orelse attribute.value_location, @tagName(issue.code), issue.message);
-            }
-        }
 
         fn closeSetter(self: *Invocation) void {
             if (self.setter_input) |*parsed| parsed.deinit();
 
             self.setter_input = null;
-        }
-        fn rejectSetter(self: *Invocation, offset: usize, message: []const u8) Error {
-            const attribute = self.attributes.setter.?;
-
-            return self.loader.fail(rx.attributeLocation(attribute.*, offset) orelse attribute.value_location, "capability", message);
-        }
-        fn open(self: *Invocation, node: rx.ast.Node, predicate: ?*const rx.ast.Attribute, attributes: Attributes) void {
-            self.node = node;
-            self.loop_condition = predicate;
-            self.attributes = attributes;
-            self.parsed = null;
-            self.getters = &.{};
-            self.setter = null;
         }
     };
 
@@ -471,20 +432,41 @@ const InvocationPreparation = struct {
 
         const opened = (try runStep(scratch, "open_call", &.{ .source = &.{ .node = node, .layout = layout }, .edges = &state.edges })).opened.?;
 
-        state.open(Flow.borrow(rx.ast.Node, opened.source.node).*, attributeAt(opened.source.predicate), .{
-            .argument = attributeAt(opened.source.argument),
-            .function = attributeAt(opened.source.target),
-            .module = attributeAt(opened.source.module),
-            .setter = attributeAt(opened.source.setter),
-        });
+        state.node = Flow.borrow(rx.ast.Node, opened.source.node).*;
+        state.loop_condition = if (opened.source.predicate) |b| Declarations.attribute(b) else null;
 
-        try readArgument(&state);
+        state.attributes = .{
+            .argument = if (opened.source.argument) |b| Declarations.attribute(b) else null,
+            .function = if (opened.source.target) |b| Declarations.attribute(b) else null,
+            .module = if (opened.source.module) |b| Declarations.attribute(b) else null,
+            .setter = if (opened.source.setter) |b| Declarations.attribute(b) else null,
+        };
 
-        if (state.attributes.setter != null) try state.parseSetter();
+        if (state.attributes.argument) |attribute| {
+            const parsed = try loader.inputs.parse(attribute.*, loader.owner);
+
+            if (parsed.diagnostic()) |issue| return loader.fail(rx.attributeLocation(attribute.*, issue.span.start) orelse attribute.value_location, @tagName(issue.code), issue.message);
+
+            state.parsed = parsed;
+        }
+
+        if (state.attributes.setter) |attribute| {
+            state.setter_input = try @import("../expression.zig").Attribute.parseBorrowed(loader.backing, attribute.*, loader.owner);
+
+            if (state.setter_input.?.diagnostic()) |issue| return loader.fail(rx.attributeLocation(attribute.*, issue.span.start) orelse attribute.value_location, @tagName(issue.code), issue.message);
+        }
 
         const edge = &loader.references.edges[@intCast(opened.edge.?)];
 
-        state.admission = admission(&state, edge);
+        state.admission = .{
+            .target = switch (edge.target) { .source => .Source, .compiled => .Compiled, .native => .Native },
+            .owner = if (edge.target == .source) edge.target.source else 0,
+            .reference = if (state.attributes.function) |attribute| attribute.value else "",
+            .named = edge.named,
+            .declared_setter = state.attributes.setter != null,
+            .setter = state.setter != null,
+            .ambient_store = loader.project.context.stores.len != 0,
+        };
 
         if (edge.target == .compiled) {
             state.compiled_resolution.instance = edge.target.compiled.instance;
@@ -514,7 +496,11 @@ const InvocationPreparation = struct {
             if (selected.binding) |binding| {
                 state.setter = .{ .name = binding.name, .path = binding.path, .type_id = @fromBackingInt(binding.type_id) };
                 state.admission.setter = true;
-            } else return state.rejectSetter(@intCast(selected.offset), selected.message.?);
+            } else {
+                const attribute = state.attributes.setter.?;
+
+                return loader.fail(rx.attributeLocation(attribute.*, @intCast(selected.offset)) orelse attribute.value_location, "capability", selected.message.?);
+            }
         }
 
         state.closeSetter();
@@ -528,7 +514,8 @@ const InvocationPreparation = struct {
                 else => return failLibrary(&state, .{ .code = "module", .message = "compiled library cannot be linked to the shared type table" }),
             });
 
-            readLibraryMembers(&state, row, opened.edge.?);
+            state.compiled_names = memory.borrowTextColumn("name", loader.project.compiled_libraries[@intCast(row)].exports);
+            state.compiled_members = state.compiled.binding.exports.borrow(CompiledMembers, &state.compiled_names, loader.references.edges[@intCast(opened.edge.?)].target.compiled.name);
 
             const selected = (try runStep(scratch, "select_compiled", &state.compiled_members)).selected_compiled.?;
 
@@ -576,36 +563,14 @@ const InvocationPreparation = struct {
     }
     pub fn bind(loader: *Loader, source: rx.ast.Node) Error!usize {
         const index = loader.calls.len;
+        var scratch = std.heap.ArenaAllocator.init(loader.backing);
 
-        {
-            var scratch = std.heap.ArenaAllocator.init(loader.backing);
+        defer scratch.deinit();
 
-            defer scratch.deinit();
-
-            const layout = comptime rx.astLayout(FlowLayout);
-            loader.local_calls = try prepareCall(loader, scratch.allocator(), &layout, std.mem.asBytes(&source), null);
-        }
+        const layout = comptime rx.astLayout(FlowLayout);
+        loader.local_calls = try prepareCall(loader, scratch.allocator(), &layout, std.mem.asBytes(&source), null);
 
         return index;
-    }
-    fn attributeAt(row: ?[]const u8) ?*const rx.ast.Attribute {
-        return if (row) |bytes| Declarations.attribute(bytes) else null;
-    }
-    fn readArgument(state: *Invocation) Error!void {
-        const loader = state.loader;
-        const attribute = state.attributes.argument orelse return;
-        const parsed = try loader.inputs.parse(attribute.*, loader.owner);
-
-        if (parsed.diagnostic()) |issue| return loader.fail(rx.attributeLocation(attribute.*, issue.span.start) orelse attribute.value_location, @tagName(issue.code), issue.message);
-
-        state.parsed = parsed;
-    }
-    fn readLibraryMembers(state: *Invocation, index: u64, row: u64) void {
-        const loader = state.loader;
-        const name = loader.references.edges[@intCast(row)].target.compiled.name;
-        const exports = loader.project.compiled_libraries[@intCast(index)].exports;
-        state.compiled_names = memory.borrowTextColumn("name", exports);
-        state.compiled_members = state.compiled.binding.exports.borrow(CompiledMembers, &state.compiled_names, name);
     }
     fn selectLibraryMember(state: *Invocation, index: u64, row: u64) void {
         const exported = &state.loader.project.compiled_libraries[@intCast(index)].exports[@intCast(row)];
@@ -639,22 +604,6 @@ const InvocationPreparation = struct {
 
         if (first) |value| words[0] = value;
     }
-
-    fn admission(state: *const Invocation, edge: *const Graph.Edge) Admission {
-        return .{
-            .target = switch (edge.target) {
-                .source => .Source,
-                .compiled => .Compiled,
-                .native => .Native,
-            },
-            .owner = if (edge.target == .source) edge.target.source else 0,
-            .reference = if (state.attributes.function) |attribute| attribute.value else "",
-            .named = edge.named,
-            .declared_setter = state.attributes.setter != null,
-            .setter = state.setter != null,
-            .ambient_store = state.loader.project.context.stores.len != 0,
-        };
-    }
     fn publishCall(state: *Invocation, row: u64, route: Route, kind: CalleeRoute, module_row: ?u64, signature: ?u64, member: ?u64, ports: @FieldType(Publication, "ports")) Error!?u32 {
         const loader = state.loader;
         const index = loader.calls.len;
@@ -663,15 +612,14 @@ const InvocationPreparation = struct {
         const edge = selected.edge;
 
         const callee: Callee = switch (route) {
-            .Source, .AuthorizedSource, .NamedSource => try loadSource(state, kind, module_row, signature, member),
-            .Compiled => .{ .signature = .{
-                .input_type = @fromBackingInt(ports.?.input_type),
-                .output_type = @fromBackingInt(ports.?.output_type),
-            } },
-            .NamedSetter => unreachable,
-            .NamedTarget => unreachable,
-            .Native => unreachable,
-            .Denied => unreachable,
+            .Source, .AuthorizedSource, .NamedSource => switch (kind) {
+                .Module => .{ .module = @intCast(module_row.?) },
+                .Function => .{ .signature = loader.signatures.modules[@intCast(signature.?)].signature.ports },
+                .NamedFunction => .{ .signature = loader.signatures.modules[@intCast(signature.?)].signature.members[@intCast(member.?)].ports },
+                else => unreachable,
+            },
+            .Compiled => .{ .signature = .{ .input_type = @fromBackingInt(ports.?.input_type), .output_type = @fromBackingInt(ports.?.output_type) } },
+            else => unreachable,
         };
 
         try loader.calls.append(loader.allocator, .{
@@ -693,25 +641,6 @@ const InvocationPreparation = struct {
         if (state.parsed) |parsed| try loader.recordArgument(index, parsed);
 
         return if (callee == .signature) @backingInt(callee.signature.input_type) else null;
-    }
-    fn loadSource(state: *const Invocation, kind: CalleeRoute, module: ?u64, signature: ?u64, member: ?u64) Error!Callee {
-        const loader = state.loader;
-
-        return switch (kind) {
-            .Module => .{ .module = @intCast(module.?) },
-            .Function => .{ .signature = loader.signatures.modules[@intCast(signature.?)].signature.ports },
-            .NamedFunction => .{ .signature = loader.signatures.modules[@intCast(signature.?)].signature.members[@intCast(member.?)].ports },
-            .MissingModule => unreachable,
-            .InvalidNamedTarget => unreachable,
-            .NamedStore => unreachable,
-            .MissingNamedFunction => unreachable,
-            .MissingSignature => unreachable,
-            .MissingForward => unreachable,
-            .SetterOnForward => unreachable,
-            .TypeOnly => unreachable,
-            .MissingStore => unreachable,
-            .Unused => unreachable,
-        };
     }
     fn installPrevious(loader: *Loader, index: usize, value: []const u8) std.mem.Allocator.Error!void {
         const location = loader.calls.items(.node)[index].location;

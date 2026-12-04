@@ -1,16 +1,13 @@
 import bytes from "std:bytes"
 import integers from "std:integer"
 
-import address from "../../../ast/context/address"
 import binary from "../../../ast/context/binary"
 import builtin from "../../../ast/context/builtin"
 import conditional from "../../../ast/context/conditional"
 import constSlice from "../../../ast/context/const_slice"
-import emptyObject from "../../../ast/context/empty_object"
 import field from "../../../ast/context/field"
 import identifier from "../../../ast/context/identifier"
 import slice from "../../../ast/context/slice"
-import undefinedValue from "../../../ast/context/undefined"
 import optionalType from "../../../ast/expressions/optional_type"
 import {
     ExpressionsBinaryOperator as B,
@@ -51,43 +48,22 @@ export default function (in: Input): Output {
         name: bytes.fromText(ptr_field)
     })
 
-    const empty = binary({
-        state: ptr.state,
-        operator: B.Equal,
-        left: length.id,
-        right: in.symbols.zero
-    })
-
-    const literal = emptyObject(empty.state)
-
-    const empty_slice = address({
-        state: literal.state,
-        value: literal.id
-    })
-
     const view = slice({
-        state: empty_slice.state,
+        state: ptr.state,
         target: ptr.id,
         end: length.id
-    })
-
-    const viewed = conditional({
-        state: view.state,
-        condition: empty.id,
-        yes: empty_slice.id,
-        no: view.id
     })
 
     const borrowed = method({
         state: {
             ...in,
-            context: viewed.state
+            context: view.state
         },
         name: "view",
         names: ["self"],
         types: [layout.id],
         payload: slice_type.id,
-        value: viewed.id
+        value: view.id
     })
 
     const optional_cap = optionalType({
@@ -149,17 +125,8 @@ export default function (in: Input): Output {
         right: in.symbols.zero
     })
 
-    const unset = undefinedValue(absent.state)
-
-    const data = conditional({
-        state: unset.state,
-        condition: absent.id,
-        yes: unset.id,
-        no: mutable.id
-    })
-
     const capacity = binary({
-        state: data.state,
+        state: absent.state,
         operator: B.Coalesce,
         left: limit.id,
         right: count.id
@@ -177,7 +144,7 @@ export default function (in: Input): Output {
         fields: borrowed.fields,
         first:
             in.context.source.field_base + integers.narrow(borrowed.fields.name.length),
-        ptr: data.id,
+        ptr: mutable.id,
         len: count.id,
         cap: live_capacity.id
     })

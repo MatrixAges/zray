@@ -12,7 +12,8 @@ import type { Program } from "../model"
 export type Input = {
     program: Program,
     records: bool[],
-    visible: bool[]
+    visible: bool[],
+    element_storage: bool[]
 }
 
 export type Output = u32[]
@@ -22,8 +23,6 @@ export default function (in: Input): Output {
 
     const containers = loop({
         types: in.program.types,
-        visible: in.visible,
-        records: in.records,
         index: 0,
         roots: empty
     }, {
@@ -31,20 +30,7 @@ export default function (in: Input): Output {
         next: current => {
             const target = kind(current.types.kinds[current.index])
 
-            const child = integers.widen(current.types.first[current.index])
-            const visible = current.visible
-            const records = current.records
-            const index = current.index
-            const boxed_list = match target {
-                Kind.List => (
-                    - visible[index]
-                    - or visible[child]
-                    - or !records[child]
-                ),
-                _ => false
-            }
-
-            if (boxed_list || target == Kind.Task) {
+            if (target == Kind.Task) {
                 current.roots =
                     current.roots.push(
                         current.types.first[current.index]
@@ -74,6 +60,7 @@ export default function (in: Input): Output {
         types: in.program.types,
         records: in.records,
         visible: in.visible,
+        element_storage: in.element_storage,
         tables:
             [in.program.expressions].concat(in.program.contracts.expressions)[0]
     }))[0]
@@ -83,6 +70,7 @@ export default function (in: Input): Output {
         types: in.program.types,
         records: in.records,
         visible: in.visible,
+        element_storage: in.element_storage,
         index: 0,
         roots: shared
     }, {
@@ -112,20 +100,11 @@ export default function (in: Input): Output {
                 types: current.types,
                 records: current.records,
                 visible: current.visible,
+                element_storage: current.element_storage,
                 tables: [current.functions.expressions[position]].concat(
                     current.functions.contracts[position].expressions
                 )[0]
             }))[0]
-
-            if (current.functions.native_modules[position] != null) {
-                current.roots =
-                    current.roots.concat(
-                        [
-                            current.functions.input_types[position],
-                            current.functions.output_types[position]
-                        ]
-                    )[0]
-            }
 
             current.index += 1
         },

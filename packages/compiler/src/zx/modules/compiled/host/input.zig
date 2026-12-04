@@ -163,30 +163,17 @@ pub const Validation = struct {
 
         graph.init(&library);
 
-        const ir_status = rule.executeIn(temporary, &.{ .graph = &graph.input, .stage = .Ir }) catch |err| switch (@as(anyerror, err)) {
+        const status = rule.executeIn(temporary, &.{ .graph = &graph.input, .stage = .Ir }) catch |err| switch (@as(anyerror, err)) {
             error.OutOfMemory, error.IntegerOverflow, error.Overflow => return error.OutOfMemory,
             else => return error.InvalidIr,
         };
 
-        switch (ir_status) {
+        return switch (status) {
             .Valid => {},
-            .ConflictingStore => return error.ConflictingStore,
-            .InvalidIr => return error.InvalidIr,
-            .InvalidLibrary => return error.InvalidLibrary,
-        }
-
-        const surface_status = rule.executeIn(temporary, &.{ .graph = &graph.input, .stage = .Surface }) catch |err| switch (@as(anyerror, err)) {
-            error.OutOfMemory, error.IntegerOverflow, error.Overflow => return error.OutOfMemory,
-            else => return error.InvalidLibrary,
-        };
-
-        return switch (surface_status) {
-            .Valid => {},
-            .ConflictingStore => error.ConflictingStore,
-            .InvalidIr => error.InvalidIr,
-            .InvalidLibrary => error.InvalidLibrary,
+            inline else => |failure| @field(LinkError, @tagName(failure)),
         };
     }
+
     pub fn validateHeader(program: *const ir.Program, public_count: usize) error{InvalidLibrary}!void {
         const rule = zx.facade.Operation(@import("generated_frontend_modules_facade"), "CompiledHeader", "compiled_header");
 

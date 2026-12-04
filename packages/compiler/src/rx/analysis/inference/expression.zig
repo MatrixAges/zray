@@ -75,15 +75,28 @@ fn inferNode(self: *Self, node: anytype, expression: anytype, span: zx.Span, exp
         .number => |text| try self.graph.number(text, false, span),
         .boolean => try self.graph.scalar(.bool, span),
         .string => try self.graph.scalar(.string, span),
-        .template => |parts| try self.template(parts, span),
+        .template => |parts| block: {
+            try visit(.Template, self, parts, null);
+
+            break :block self.graph.scalar(.string, span);
+        },
         .null_value => try self.graph.addContainers(null, .optional, 1, span),
         .object => |fields| try @import("objects.zig").infer(self, fields, hint, span),
         .list => |items| try @import("sequences.zig").infer(self, items, hint, span),
         .index => |item| try @import("sequences.zig").inferIndex(self, item, span),
         .unary => |unary| try inferUnary(self, unary, span),
         .binary => |binary| try inferBinary(self, binary, hint, span),
-        .conditional => |branch| try inferConditional(self, branch, expected, span),
-        .match_expr => |selection| try self.matching(selection, expected, span),
+        .conditional => |branch| try applyOperator(.Conditional, self, .{ branch.condition, branch.yes, branch.no }, span, expected, null),
+        .match_expr => |selection| block: {
+            const result = expected orelse try self.graph.add(.unknown, span);
+            const subject = if (selection.subject) |item| try self.infer(item, null) else try self.graph.scalar(.bool, span);
+
+            try visit(.Match, self, selection.arms, .{ .subject = subject, .result = result });
+
+            _ = try self.infer(selection.fallback, result);
+
+            break :block result;
+        },
         .call => |call| try @import("objects.zig").Projection.infer(self, expression, call, span),
         .pipeline, .lambda, .state_block, .capture, .propagate, .task, .await_task, .cancel_task => return self.graph.reporter.fail(.unsupported, span, @import("../expression.zig").Attribute.ValuePolicy.message),
     };
@@ -121,67 +134,38 @@ fn enumMember(self: *Self, owner: anytype, name: zx.ast.Name, span: zx.Span) zx.
 
     const value = syntax.value(owner);
 
-    if (value != .field or syntax.value(value.field.target) != .identifier) return null;
+    if (value != .field) return null;
 
-    var buffer: [path_buffer_size]u8 = undefined;
-    var scratch = std.heap.BufferFirstAllocator.init(&buffer, self.graph.scratch);
-    const allocator = scratch.allocator();
-    const path = (try paths.view(allocator, owner)).?;
+    const prefix = syntax.value(value.field.target);
 
-    defer path.release(allocator);
+    if (prefix != .identifier) return null;
 
-    const match = self.findEnumMember(path, name.text);
-    const type_id = match.type_id orelse return null;
-
-    if (!match.member) return self.graph.reporter.fail(.name, self.sourceSpan(name.span), "unknown enum member");
-
-    return try self.graph.known(type_id, span);
-}
-
-fn findEnumMember(self: *const Self, owner: paths.Path, name: []const u8) struct { type_id: ?zx.ir.TypeId = null, member: bool = false } {
-    const aliases = self.aliases;
-    const active = self.bindings.items(.name);
     const types = &self.graph.types.items;
     const generated = zx.facade.Operation(@import("generated_rx_analysis_facade"), "RxEnumMember", "rx_enum_member");
 
     const input: std.meta.Child(generated.Input) = .{
-        .aliases = &.{ .names = aliases.names, .ids = @ptrCast(aliases.types) },
+        .aliases = &.{ .names = self.aliases.names, .ids = @ptrCast(self.aliases.types) },
         .types = &.{ .kinds = types.kinds.items, .first = types.first.items, .second = types.second.items, .names = types.names.items },
-        .bindings = active,
-        .owner = owner.text,
-        .name = name,
+        .bindings = self.bindings.items(.name),
+        .prefix = prefix.identifier.text,
+        .qualifier = value.field.name.text,
+        .name = name.text,
     };
 
     var buffer: [512]u8 = undefined;
     var scratch = std.heap.FixedBufferAllocator.init(&buffer);
     const result = zx.columns.invoke(generated.executeIn, scratch.allocator(), &input) catch unreachable;
+    const type_id: zx.ir.TypeId = @fromBackingInt(result.type_id orelse return null);
 
-    return .{ .type_id = if (result.type_id) |id| @fromBackingInt(id) else null, .member = result.member };
+    if (!result.member) return self.graph.reporter.fail(.name, self.sourceSpan(name.span), "unknown enum member");
+
+    return try self.graph.known(type_id, span);
 }
 
 const Composition = enum { Template, Match };
-
-fn template(self: *Self, parts: anytype, span: zx.Span) zx.Error!Graph.Id {
-    try visit(.Template, self, parts, null);
-
-    return self.graph.scalar(.string, span);
-}
-
-fn matching(self: *Self, selection: anytype, expected: ?Graph.Id, span: zx.Span) zx.Error!Graph.Id {
-    const result = expected orelse try self.graph.add(.unknown, span);
-    const subject = if (selection.subject) |item| try self.infer(item, null) else try self.graph.scalar(.bool, span);
-
-    try visit(.Match, self, selection.arms, .{ .subject = subject, .result = result });
-
-    _ = try self.infer(selection.fallback, result);
-
-    return result;
-}
-
 const Hints = struct { subject: Graph.Id, result: Graph.Id };
 
 fn visit(comptime kind: Composition, self: *Self, items: anytype, hints: if (kind == .Match) Hints else @TypeOf(null)) zx.Error!void {
-    if (comptime @typeInfo(@TypeOf(items)) != .@"struct") return;
     if (items.len == 0) return;
 
     const rule = zx.facade.Operation(@import("generated_rx_analysis_facade"), "RxInferenceOperands", "rx_inference_operands");
@@ -208,35 +192,26 @@ fn visit(comptime kind: Composition, self: *Self, items: anytype, hints: if (kin
         else => unreachable,
     };
 
-    for (values) |operand| {
-        _ = try self.infer(context.expression(operand.row), if (operand.expected) |id| @fromBackingInt(id) else null);
-    }
+    for (values) |operand| _ = try self.infer(context.expression(operand.row), if (operand.expected) |id| @fromBackingInt(id) else null);
 }
 
 const Scalar = Graph.Scalar;
 const Form = Scalar.Form;
 
 fn inferBinary(self: *Self, binary: anytype, expected: ?Graph.Id, span: zx.Span) zx.Error!Graph.Id {
-    const operands = .{ binary.left, binary.right };
     const operator = Scalar.operator(binary.operator);
 
     return switch (operator.form) {
-        inline .And, .Or, .Coalesce, .Compare, .Arithmetic => |form| applyOperator(form, self, operands, span, if (operator.use_hint) expected else null, operator.allowed),
+        inline .And, .Or, .Coalesce, .Compare, .Arithmetic => |form| applyOperator(form, self, .{ binary.left, binary.right }, span, if (operator.use_hint) expected else null, operator.allowed),
         else => unreachable,
     };
 }
 
 fn inferUnary(self: *Self, unary: anytype, span: zx.Span) zx.Error!Graph.Id {
-    const operands = .{unary.operand};
+    if (unary.operator == .not) return applyOperator(.Not, self, .{unary.operand}, span, null, null);
+    if (syntax.value(unary.operand) == .number) return self.graph.number(syntax.value(unary.operand).number, true, span);
 
-    if (unary.operator == .not) return applyOperator(.Not, self, operands, span, null, null);
-    if (syntax.value(unary.operand) == .number) return applyOperator(.NegativeLiteral, self, operands, span, null, null);
-
-    return applyOperator(.Negative, self, operands, span, null, Scalar.domain(.signed));
-}
-
-fn inferConditional(self: *Self, branch: anytype, expected: ?Graph.Id, span: zx.Span) zx.Error!Graph.Id {
-    return applyOperator(.Conditional, self, .{ branch.condition, branch.yes, branch.no }, span, expected, null);
+    return applyOperator(.Negative, self, .{unary.operand}, span, null, Scalar.domain(.signed));
 }
 
 fn applyOperator(comptime form: Form, self: *Self, operands: anytype, span: zx.Span, expected: ?Graph.Id, allowed: ?Graph.Mask) zx.Error!Graph.Id {
@@ -272,7 +247,6 @@ fn applyOperator(comptime form: Form, self: *Self, operands: anytype, span: zx.S
 
             break :result if (form == .Compare) try graph.scalar(.bool, span) else value;
         },
-        .NegativeLiteral => graph.number(syntax.value(operands[0]).number, true, span),
         .Conditional => result: {
             const value = expected orelse try graph.add(.unknown, span);
 
@@ -283,6 +257,7 @@ fn applyOperator(comptime form: Form, self: *Self, operands: anytype, span: zx.S
 
             break :result value;
         },
+        .NegativeLiteral => unreachable,
     };
 }
 

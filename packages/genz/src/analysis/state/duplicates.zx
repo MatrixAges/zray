@@ -3,6 +3,7 @@ import kind from "core/type_table/kind"
 import { Kind } from "core/type_table/model"
 
 import children from "../types/children"
+import scanTable from "./grown_table"
 
 import type { Program } from "../model"
 
@@ -16,6 +17,45 @@ export type Input = {
 export type Output = bool[]
 
 export default function (in: Input): Output {
+    const empty_mutated: bool[] = in.program.types.kinds.map(value => false)[0]
+
+    const root_tables =
+        [in.program.expressions].concat(in.program.contracts.expressions)[0]
+
+    const root_mutated = loop({
+        tables: root_tables,
+        mutated: empty_mutated,
+        index: 0
+    }, {
+        while: state => state.index < state.tables.length,
+        next: state => {
+            state.mutated = scanTable({
+                expressions: state.tables[state.index],
+                grown: state.mutated,
+                include_iterations: false
+            })
+            state.index += 1
+        },
+        return: state => state.mutated
+    })
+
+    const has_list = loop({
+        functions: in.program.functions.expressions,
+        mutated: root_mutated,
+        index: 0
+    }, {
+        while: state => state.index < state.functions.length,
+        next: state => {
+            state.mutated = scanTable({
+                expressions: state.functions[state.index],
+                grown: state.mutated,
+                include_iterations: false
+            })
+            state.index += 1
+        },
+        return: state => state.mutated
+    })
+
     const seen: u64[] = in.program.types.kinds.map(value => 0)[0]
     const total = in.program.functions.output_types.length + 1
     const empty_stack: u32[] = []
@@ -27,6 +67,7 @@ export default function (in: Input): Output {
         boxed: in.boxed.slice(),
         visible: in.visible,
         small: in.small,
+        has_list,
         seen,
         empty_stack,
         empty_queue,
@@ -63,6 +104,7 @@ export default function (in: Input): Output {
                     boxed: current.boxed,
                     visible: current.visible,
                     small: current.small,
+                    has_list: current.has_list,
                     seen: current.seen,
                     empty_queue: current.empty_queue,
                     generation,
@@ -83,8 +125,14 @@ export default function (in: Input): Output {
                             const repeated =
                                 aggregate && state.seen[index] == state.generation
 
+                            const duplicate_object = (
+                                - repeated
+                                - and state.visible[index]
+                                - and !state.has_list[index]
+                            )
+
                             // ABI-visible duplicates preserve the address of shared objects.
-                            if (repeated && state.visible[index]) {
+                            if (duplicate_object) {
                                 state.boxed[index] = true
 
                                 const closed = loop({

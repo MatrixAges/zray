@@ -4,6 +4,7 @@ const ir = zx.ir;
 const NominalOrigins = @import("../../../modules/nominal_origins.zig");
 const ConstantRows = @import("../../constants/input.zig").Rows;
 const FunctionImport = @import("../../../modules/function_import.zig");
+const ConstructionIndex = @import("../../types/hash_index.zig");
 
 pub const Context = struct {
     allocator: std.mem.Allocator,
@@ -12,7 +13,7 @@ pub const Context = struct {
     mode: enum { standalone, resolved, project },
     body_scratch: ?*zx.Arena = null,
     base_types: zx.ir.TypeTable,
-    base_index: ?@import("../../types/index_refresh.zig").Layout = null,
+    base_index: ?*ConstructionIndex = null,
     base_origins: NominalOrigins.Table,
     native_modules: zx.ir.NativeModuleTable = .{},
     types: *zx.ir.TypeStorage,
@@ -42,6 +43,7 @@ const borrow = @import("zx").columns;
 const diagnostic = @import("../../../frontend/parse.zig").Diagnostics;
 const Input = std.meta.Child(generated.Input);
 const AnalysisContext = std.meta.Child(@FieldType(Input, "context"));
+pub const BaseIndex = std.meta.Child(@typeInfo(@FieldType(AnalysisContext, "base_index")).optional.child);
 const PublishInput = std.meta.Child(entry.Input);
 const EntryInput = std.meta.Child(@typeInfo(@FieldType(PublishInput, "entry")).optional.child);
 
@@ -74,10 +76,12 @@ pub fn analyze(analyzer: *Context, source: []const u8, syntax: anytype, file_nam
         .external => |item| .{ .kind = 2, .owner = item.module, .member = item.member },
     };
 
+    const base_index = if (analyzer.base_index) |index| index.view(BaseIndex) else null;
+
     const context: AnalysisContext = .{
         .mode = @fromBackingInt(@backingInt(analyzer.mode)),
         .type_base = &ir.TypeTable.borrow(std.meta.Child(@FieldType(AnalysisContext, "type_base")), analyzer.base_types),
-        .base_index = borrow.view(@FieldType(AnalysisContext, "base_index"), @as(?*const @import("../../types/index_refresh.zig").Layout, if (analyzer.base_index) |*index| index else null)),
+        .base_index = if (base_index) |*index| index else null,
         .alias_rows = borrow.pointer(@FieldType(AnalysisContext, "alias_rows"), &aliases),
         .constant_rows = &constants.view(std.meta.Child(@FieldType(AnalysisContext, "constant_rows"))),
         .nominal_base = &NominalOrigins.Table.borrow(std.meta.Child(@FieldType(AnalysisContext, "nominal_base")), analyzer.base_origins),
@@ -116,6 +120,7 @@ pub fn analyze(analyzer: *Context, source: []const u8, syntax: anytype, file_nam
     }
 
     try table.commitPlan(allocator, analyzer.types, &analyzer.origins.items, output.type_publication.?);
+    if (output.index_update) |update| if (analyzer.base_index) |index| try index.apply(analyzer.scratch_allocator orelse allocator, update.refreshed, update.rows);
 
     const initializers = if (finish) |request| request.initializers else &.{};
     const column = zx.memory.borrowReadColumn(ir.FunctionId, "function", initializers);

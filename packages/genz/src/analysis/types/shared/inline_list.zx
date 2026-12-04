@@ -1,0 +1,46 @@
+import crypto from "std:crypto"
+import encoding from "std:encoding"
+
+import {
+    state_key_size,
+    value_layout_identity,
+    inline_layout_flag,
+    element_layout_flag
+} from "../../state/const"
+import key from "../../state/key"
+
+export type Input = {
+    keys: u8[],
+    index: u64,
+    child: u64
+}
+
+export type Output = bool
+
+export default function (in: Input): Output {
+    const material = key({
+        keys: in.keys,
+        bytes: encoding.encodeUtf8(value_layout_identity).push(
+            inline_layout_flag + element_layout_flag
+        )[0],
+        id: in.child
+    })
+
+    const digest = crypto.sha256(material)
+    const start = in.index * state_key_size
+
+    return loop({
+        keys: in.keys,
+        digest,
+        offset: 0,
+        matched: true
+    }, {
+        while: state => state.matched && state.offset < state_key_size,
+        next: state => {
+            state.matched =
+                state.keys[start + state.offset] == state.digest[state.offset]
+            state.offset += 1
+        },
+        return: state => state.matched
+    })
+}

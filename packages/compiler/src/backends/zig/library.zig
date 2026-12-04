@@ -21,9 +21,6 @@ pub const IoRequirement = enum(u8) {
     unknown = 0,
     disabled = 1,
     enabled = 2,
-    fn fromOptional(value: ?bool) IoRequirement {
-        return if (value) |enabled| if (enabled) .enabled else .disabled else .unknown;
-    }
 };
 
 pub const PublicModule = struct {
@@ -90,8 +87,8 @@ fn create(allocator: std.mem.Allocator, output: std.mem.Allocator, library: *con
     const owned = arena.allocator();
     const workspace = publication_arena.allocator();
     const program = try @import("genz").zx.prepareWithWorkspace(workspace, allocator, library.program);
-    const publication = try planPublication(workspace, library.exports, program.functions.count(), program.type_only);
-    const manifest_digest = manifestDigest(library);
+    const publication = try planPublication(workspace, library, program.functions.count(), program.type_only);
+    const manifest_digest = publication.manifest_digest;
     const keeps_memo = if (cache) |store| store.keeps_memo else false;
     var loaded = if (keeps_memo) null else try Cache.loadMemoFor(cache, default_backing, manifest_digest);
 
@@ -182,34 +179,6 @@ fn create(allocator: std.mem.Allocator, output: std.mem.Allocator, library: *con
     };
 }
 
-fn manifestDigest(library: *const model.Result) [32]u8 {
-    var hasher = zx.Sha256.init(.{});
-
-    hasher.update("zxc.uniqueness.memo\x00");
-    hasher.update(library.program.file_name);
-    hasher.update(&.{0});
-
-    for (library.exports) |item| {
-        hasher.update(item.name);
-        hasher.update(&.{0});
-        hasher.update(item.path);
-        hasher.update(&.{0});
-    }
-
-    if (library.exports.len == 0) {
-        for (library.program.functions.files) |file| {
-            hasher.update(file);
-            hasher.update(&.{0});
-        }
-    }
-
-    var digest: [32]u8 = undefined;
-
-    hasher.final(&digest);
-
-    return digest;
-}
-
 pub const PublicationPlan = struct {
     roots: []const FunctionId,
     member_ids: []const FunctionId,
@@ -217,9 +186,11 @@ pub const PublicationPlan = struct {
     ends: []const u64,
     regular: []const u8,
     constant_only: []const bool = &.{},
+    manifest_digest: [32]u8,
 };
 
-fn planPublication(workspace: std.mem.Allocator, exports: []const Export, function_count: usize, type_only: bool) std.mem.Allocator.Error!PublicationPlan {
+fn planPublication(workspace: std.mem.Allocator, library: *const model.Result, function_count: usize, type_only: bool) std.mem.Allocator.Error!PublicationPlan {
+    const exports = library.exports;
     const ids = memory.borrowListColumn(?u32, "members", "id", exports);
     const rule = zx.facade.Operation(@import("generated_compiler_facade"), "LibraryPublication", "library_publication");
     const Input = std.meta.Child(rule.Input);
@@ -228,6 +199,8 @@ fn planPublication(workspace: std.mem.Allocator, exports: []const Export, functi
     const names = memory.borrowListColumn([]const u8, "members", "name", exports);
     const types = memory.borrowListColumn([]const u8, "types", "name", exports);
     const constants = memory.borrowListColumn([]const u8, "constants", "name", exports);
+    const export_names = memory.borrowTextColumn("name", exports);
+    const export_paths = memory.borrowTextColumn("path", exports);
 
     const input: Input = .{
         .function_count = function_count,
@@ -239,6 +212,13 @@ fn planPublication(workspace: std.mem.Allocator, exports: []const Export, functi
             .defaults = zx.columns.pointer(@FieldType(Source, "defaults"), &defaults),
             .member_ids = zx.columns.pointer(@FieldType(Source, "member_ids"), &ids),
             .member_names = zx.columns.pointer(@FieldType(Source, "member_names"), &names),
+        },
+        .manifest = &.{
+            .file_name = library.program.file_name,
+            .export_count = exports.len,
+            .export_names = @ptrCast(&export_names),
+            .export_paths = @ptrCast(&export_paths),
+            .function_files = library.program.functions.files,
         },
     };
 
@@ -260,6 +240,7 @@ fn planPublication(workspace: std.mem.Allocator, exports: []const Export, functi
         .ends = collected.ends,
         .regular = collected.regular,
         .constant_only = collected.constant_only,
+        .manifest_digest = collected.manifest_digest[0..32].*,
     };
 }
 
@@ -375,7 +356,7 @@ fn publishEntry(frame: *const Entries, index: usize, first: usize, end: usize, c
         .allocator_entry = has_entry and analysis.hasAllocatorEntry(),
         .pending_entry = has_entry and program.stores.count() > 0,
         .constant_only = constant_only,
-        .io_requirement = .fromOptional(analysis.entry_flags.io),
+        .io_requirement = if (analysis.entry_flags.io) .enabled else .disabled,
         .requires_process = analysis.entry_flags.process,
         .file = .{ .name = identity.module, .source = &.{}, .imports = imports },
     };
@@ -390,19 +371,14 @@ pub const InitializerPublication = struct {
     file: modules.File,
     entry: modules.StoreInitializer,
     pub fn emit(output: std.mem.Allocator, backing: std.mem.Allocator, identity: []const u8, version: u32, program: *const ir.Program, names: Names, cache: ?*Cache) modules.Error!@This() {
-        return emitPrepared(output, backing, try Identity.create(output, .Store, identity), version, program, names, cache);
-    }
-    pub fn emitPrepared(output: std.mem.Allocator, backing: std.mem.Allocator, published: Identity, version: u32, program: *const ir.Program, names: Names, cache: ?*Cache) modules.Error!@This() {
+        const published = try Identity.create(output, .Store, identity);
         var view = program.*;
         view.file_name = published.module;
         const source = try modules.emitBacked(output, backing, view, names, .entry, cache);
 
-        return result(published, version, source, &.{}, names.types[@backingInt(view.output_type)]);
-    }
-    fn result(published: Identity, version: u32, source: []const u8, imports: []const []const u8, type_name: []const u8) @This() {
         return .{
-            .file = .{ .name = published.module, .source = source, .imports = imports },
-            .entry = .{ .identity = published.identity, .schema_version = version, .module_name = published.module, .type_name = type_name },
+            .file = .{ .name = published.module, .source = source, .imports = &.{} },
+            .entry = .{ .identity = published.identity, .schema_version = version, .module_name = published.module, .type_name = names.types[@backingInt(view.output_type)] },
         };
     }
     pub const Identity = struct {
@@ -492,7 +468,10 @@ pub const InitializerPublication = struct {
         const source = try batch.emit(allocator, .entry);
         const imports = if (batch.program.expressions.kinds.len == 0 and batch.program.contracts.expressions.len == 0) &.{} else try references.imports(allocator, batch.backing, batch.program.expressions, batch.program.contracts, batch.names.functions, &.{});
 
-        return result(identity, version, source, imports, batch.names.types[@backingInt(batch.program.output_type)]);
+        return .{
+            .file = .{ .name = identity.module, .source = source, .imports = imports },
+            .entry = .{ .identity = identity.identity, .schema_version = version, .module_name = identity.module, .type_name = batch.names.types[@backingInt(batch.program.output_type)] },
+        };
     }
 };
 
@@ -843,26 +822,17 @@ pub const store_initializers = struct {
             self.entries[row] = published.entry;
         }
     };
-
     fn check(status: anytype) store_initializers.Error!void {
         return switch (status) {
-            .DuplicateInitializer => error.DuplicateInitializer,
-            .MissingInitializer => error.MissingInitializer,
-            .InvalidInitializer => error.InvalidInitializer,
             .Ready => {},
+            inline else => |failure_status| @field(store_initializers.Error, @tagName(failure_status)),
         };
     }
 
     fn failure(err: anyerror) store_initializers.Error {
         return switch (err) {
             error.OutOfMemory, error.Overflow, error.IntegerOverflow => error.OutOfMemory,
-            error.InvalidInitializer => error.InvalidInitializer,
-            error.InvalidAnalysis => error.InvalidAnalysis,
-            error.ConflictingFunction => error.ConflictingFunction,
-            error.InvalidNames => error.InvalidNames,
-            error.InvalidFunction => error.InvalidFunction,
-            error.MissingNominalOrigin => error.MissingNominalOrigin,
-            error.InvalidNominalOrigin => error.InvalidNominalOrigin,
+            error.InvalidInitializer, error.InvalidAnalysis, error.ConflictingFunction, error.InvalidNames, error.InvalidFunction, error.MissingNominalOrigin, error.InvalidNominalOrigin => @errorCast(err),
             else => unreachable,
         };
     }

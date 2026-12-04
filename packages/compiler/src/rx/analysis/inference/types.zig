@@ -4,7 +4,6 @@ const Types = @import("frontend").types;
 const Nodes = @import("nodes.zig");
 const Self = @This();
 pub const Id = enum(u32) { _ };
-pub const Watchlist = @import("watchlist.zig");
 pub const Mask = std.enums.EnumSet(zx.ir.Scalar);
 pub const Shape = union(enum) { unknown, sequence, known: zx.ir.TypeId, object: Fields.View, list: Id, optional: Id, tuple: []const Id };
 
@@ -21,7 +20,7 @@ revision: u64 = 0,
 void_revision: u64 = 0,
 object_revision: u64 = 0,
 object_topology: u64 = 0,
-watchlist: ?Watchlist = null,
+watch_events: std.ArrayList(u32) = .empty,
 const Assignment = struct { value: Id, expected: Id, span: zx.Span, key: u64 = 0 };
 
 const AssignmentIndex = []u32;
@@ -576,6 +575,7 @@ const Unification = struct {
         const rows = graph.nodes.slice();
         const parent = effect.parent;
         const child = effect.child;
+        const prev_kind = rows.items(.kind)[parent];
         const kind: Nodes.Kind = @fromBackingInt(@intCast(@backingInt(effect.kind)));
 
         if (effect.bump_rank) rows.items(.rank)[parent] += 1;
@@ -590,23 +590,18 @@ const Unification = struct {
         rows.items(.members)[parent] = members;
         rows.items(.field_storage)[parent] = if (kind == .Object) graph.mutableFields(members).storage() else null;
 
-        if (parent != child) graph.parents()[child] = parent;
+        if (parent != child) {
+            graph.parents()[child] = parent;
+
+            try graph.watch_events.append(graph.allocator, child);
+        }
+
+        if (prev_kind != kind and (prev_kind == .Unknown or prev_kind == .Sequence)) try graph.watch_events.append(graph.allocator, parent);
 
         rows.items(.fallback)[parent] = effect.fallback;
 
         if (effect.allowed) |mask| rows.items(.allowed)[parent] = mask;
         if (effect.void_revision) graph.void_revision += 1;
-
-        if (graph.watchlist) |*wl| switch (effect.watch) {
-            .None => {},
-            .Splice => wl.splice(rows, parent, child),
-            .WakeParent => wl.wake(rows, parent),
-            .WakeChild => wl.wake(rows, child),
-            .WakeBoth => {
-                wl.wake(rows, parent);
-                wl.wake(rows, child);
-            },
-        };
 
         graph.revision += 1;
 
@@ -642,9 +637,7 @@ pub const Scalar = struct {
     }
 
     pub fn domain(kind: Domain) Mask {
-        const result = query(.{ .domain = switch (kind) { .numeric => .Numeric, .signed => .Signed, .floating => .Floating }, .literal = null, .operator = null });
-
-        return .{ .bits = .{ .mask = @intCast(result.allowed.?) } };
+        return .{ .bits = .{ .mask = @intCast(query(.{ .domain = switch (kind) { .numeric => .Numeric, .signed => .Signed, .floating => .Floating }, .literal = null, .operator = null }).allowed.?) } };
     }
     pub fn literal(text: []const u8, negative: bool) Number {
         const result = query(.{ .domain = null, .literal = &.{ .text = text, .negative = negative }, .operator = null });
@@ -654,13 +647,8 @@ pub const Scalar = struct {
     pub fn operator(value: zx.syntax.Operator) Operator {
         const result = query(.{ .domain = null, .literal = null, .operator = @tagName(value) });
 
-        return .{
-            .form = result.form.?,
-            .allowed = if (result.allowed) |bits| .{ .bits = .{ .mask = @intCast(bits) } } else null,
-            .use_hint = result.use_hint.?,
-        };
+        return .{ .form = result.form.?, .allowed = if (result.allowed) |bits| .{ .bits = .{ .mask = @intCast(bits) } } else null, .use_hint = result.use_hint.? };
     }
-
     fn query(input: Query) Response {
         var bytes: [512]u8 = undefined;
         var scratch = std.heap.FixedBufferAllocator.init(&bytes);
@@ -780,13 +768,16 @@ pub const FieldAccess = struct {
         const value = try graph.add(.unknown, frame.span);
         const owned_name = try graph.types.allocator.dupe(u8, name);
         const root_index = @backingInt(frame.root_id);
-        const existing = if (graph.nodes.items(.kind)[root_index] == .Object) graph.mutableFields(graph.nodes.items(.members)[root_index]) else Fields{};
+        const prev_kind = graph.nodes.items(.kind)[root_index];
+        const existing = if (prev_kind == .Object) graph.mutableFields(graph.nodes.items(.members)[root_index]) else Fields{};
         const count = existing.len + 1;
         const next = try Graph.Fields.grow(&graph.field_buffers, graph.allocator, existing, count, if (capacity) |size| std.math.cast(usize, size) orelse return error.OutOfMemory else null);
 
         next.set(existing.len, owned_name, value);
 
         Nodes.setShape(graph, root_index, .{ .object = next.view() });
+
+        if (prev_kind != .Object and (prev_kind == .Unknown or prev_kind == .Sequence)) try graph.watch_events.append(graph.allocator, @intCast(root_index));
 
         graph.revision += @intFromBool(revise);
 
@@ -800,19 +791,12 @@ pub const FieldAccess = struct {
             .value = @fromBackingInt(value),
             .span = frame.span,
         });
-
-        if (frame.graph.watchlist != null) try @import("../project/constraints/watchlist_run.zig").appendLength(frame.graph, pending.lengths.len - 1, @backingInt(frame.target));
     }
 
     pub const length_name = "length";
 
-    pub fn field(graph: *Graph, target: Graph.Id, name: []const u8, span: zx.Span) zx.Error!Graph.Id {
-        return read(graph, target, graph.root(target), name, span, false);
-    }
-
-    pub fn open(graph: *Graph, root_id: Graph.Id, name: []const u8, span: zx.Span) zx.Error!Graph.Id {
-        return read(graph, root_id, root_id, name, span, true);
-    }
+    pub fn field(graph: *Graph, target: Graph.Id, name: []const u8, span: zx.Span) zx.Error!Graph.Id { return read(graph, target, graph.root(target), name, span, false); }
+    pub fn open(graph: *Graph, root_id: Graph.Id, name: []const u8, span: zx.Span) zx.Error!Graph.Id { return read(graph, root_id, root_id, name, span, true); }
 };
 
 pub const Resolution = struct {
@@ -871,38 +855,30 @@ pub const Resolution = struct {
                     frame.base = zx.ir.TypeTable.borrow(Table, frame.graph.types.items.view());
                 }
 
-                recordType(frame, outcome.node, outcome.type_id.?);
+                try recordType(frame, outcome.node, outcome.type_id.?);
             },
             .Reject => return reportFailure(frame, outcome.node, outcome.code.?, outcome.message.?),
             .RejectType => return frontend.reportTypeConstruction(&frame.graph.types, .{ .start = 0, .end = 0 }, outcome.code.?, outcome.message.?),
         }
     }
-    fn recordType(frame: *Cursor, node: u32, type_id: u32) void {
+    fn recordType(frame: *Cursor, node: u32, type_id: u32) std.mem.Allocator.Error!void {
         const graph = frame.graph;
 
         frame.rows.items(.argument)[node] = type_id;
         frame.rows.items(.kind)[node] = .Known;
 
+        try graph.watch_events.append(graph.allocator, node);
         if (type_id == @backingInt(Types.scalarId(.void))) graph.void_revision += 1;
-        if (graph.watchlist) |*wl| wl.wake(frame.rows, node);
 
         graph.object_revision += @intFromBool(frame.rows.items(.readiness_key)[node] != null);
     }
     fn reportFailure(frame: *Cursor, node: u32, code: []const u8, message: []const u8) zx.Error!void {
-        const tag = std.meta.stringToEnum(@FieldType(zx.Diagnostic, "code"), code) orelse unreachable;
-
-        return frame.graph.reporter.fail(tag, frame.rows.items(.span)[node], message);
+        return frame.graph.reporter.fail(std.meta.stringToEnum(@FieldType(zx.Diagnostic, "code"), code) orelse unreachable, frame.rows.items(.span)[node], message);
     }
     fn publishType(graph: *Graph, plan: anytype) std.mem.Allocator.Error!void {
         var writer: Writer = undefined;
 
-        writer.init(.{
-            .allocator = graph.types.allocator,
-            .payload = graph.types.allocator,
-            .types = &graph.types.items,
-            .origins = null,
-            .text_mode = .Borrow,
-        });
+        writer.init(.{ .allocator = graph.types.allocator, .payload = graph.types.allocator, .types = &graph.types.items, .origins = null, .text_mode = .Borrow });
 
         try writer.commit(plan);
     }

@@ -7,7 +7,8 @@ import type { Table } from "core/type_table/model"
 export type Input = {
     types: Table,
     built: bool[],
-    boxed: bool[]
+    boxed: bool[],
+    element_storage: bool[]
 }
 
 export type Output = bool[]
@@ -26,7 +27,9 @@ export default function (in: Input): Output {
             const first = integers.widen(in.types.first[state.index])
             const row = match target {
                 Kind.List =>
-                    kind(in.types.kinds[first]) == Kind.Object && !in.boxed[first],
+                    in.element_storage[state.index] &&
+                    kind(in.types.kinds[first]) == Kind.Object &&
+                    !in.boxed[first],
                 _ => false
             }
 

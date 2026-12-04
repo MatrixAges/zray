@@ -12,7 +12,8 @@ export type Input = {
     aliases: Cache,
     types: Table.Pick("kinds", "first", "second", "names"),
     bindings: string[],
-    owner: string,
+    prefix: string,
+    qualifier: string,
     name: string
 }
 
@@ -22,9 +23,11 @@ export type Output = {
 }
 
 export default function (in: Input): Output {
+    const owner = `${in.prefix}.${in.qualifier}`
+
     if (rooted({
         names: in.bindings,
-        path: bytes.fromText(in.owner),
+        path: bytes.fromText(owner),
         implicit_input: true
     })) {
         return {
@@ -37,7 +40,7 @@ export default function (in: Input): Output {
         names: in.aliases.names,
         first: 0,
         count: in.aliases.names.length,
-        name: in.owner
+        name: owner
     })
 
     if (alias == null) {

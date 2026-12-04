@@ -1,0 +1,186 @@
+import integers from "std:integer"
+import kind from "core/type_table/kind"
+import { Kind } from "core/type_table/model"
+
+import shared from "../value/shares_aggregate"
+import scanTable from "./grown_table"
+
+import type { Boundaries, Program } from "../model"
+
+export type Input = {
+    program: Program,
+    boundaries: Boundaries,
+    built: bool[],
+    has_list: bool[]
+}
+
+export type Output = bool[]
+
+export default function (in: Input): Output {
+    const initial: bool[] = in.program.types.kinds.map(value => false)[0]
+
+    const root_tables =
+        [in.program.expressions].concat(in.program.contracts.expressions)[0]
+
+    const from_root = loop({
+        tables: root_tables,
+        grown: initial,
+        index: 0
+    }, {
+        while: state => state.index < state.tables.length,
+        next: state => {
+            state.grown = scanTable({
+                expressions: state.tables[state.index],
+                grown: state.grown,
+                include_iterations: true
+            })
+            state.index += 1
+        },
+        return: state => state.grown
+    })
+
+    const from_boundaries = loop({
+        exported: in.boundaries.exported,
+        inputs: in.program.functions.input_types,
+        outputs: in.program.functions.output_types,
+        built: in.built,
+        grown: from_root,
+        index: 0
+    }, {
+        while: state => state.index <= state.exported.length,
+        next: state => {
+            const input_id = match state.index {
+                0 => in.boundaries.input_type,
+                _ => state.inputs[integers.widen(
+                    state.exported[state.index - 1]
+                )]
+            }
+            const output_id = match state.index {
+                0 => in.boundaries.output_type,
+                _ => state.outputs[integers.widen(
+                    state.exported[state.index - 1]
+                )]
+            }
+            const in_row = integers.widen(input_id)
+            const out_row = integers.widen(output_id)
+
+            if (state.built[in_row]) {
+                state.grown[in_row] = true
+            }
+
+            if (state.built[out_row]) {
+                state.grown[out_row] = true
+            }
+
+            if (
+                kind(in.program.types.kinds[in_row]) == Kind.Object &&
+                    kind(in.program.types.kinds[out_row]) == Kind.Object
+            ) {
+                const in_first = integers.widen(in.program.types.first[in_row])
+                const in_end =
+                    in_first + integers.widen(in.program.types.second[in_row])
+                const out_first = integers.widen(in.program.types.first[out_row])
+                const out_end =
+                    out_first + integers.widen(in.program.types.second[out_row])
+
+                state.grown = loop({
+                    grown: state.grown,
+                    pos: in_first
+                }, {
+                    while: left => left.pos < in_end,
+                    next: left => {
+                        const field_id = in.program.types.field_types[left.pos]
+                        const field_row = integers.widen(field_id)
+
+                        if (state.built[field_row]) {
+                            const matched = loop({
+                                pos: out_first,
+                                found: false
+                            }, {
+                                while: right => !right.found && right.pos < out_end,
+                                next: right => {
+                                    right.found =
+                                        in.program.types.field_types[right.pos] ==
+                                        field_id
+                                    right.pos += 1
+                                },
+                                return: right => right.found
+                            })
+
+                            if (matched) {
+                                left.grown[field_row] = true
+                            }
+                        }
+
+                        left.pos += 1
+                    },
+                    return: left => left.grown
+                })
+            }
+
+            state.index += 1
+        },
+        return: state => state.grown
+    })
+
+    return loop({
+        functions: in.program.functions,
+        grown: from_boundaries,
+        fn_index: 0
+    }, {
+        while: state => state.fn_index < state.functions.expressions.length,
+        next: state => {
+            const pos = state.fn_index
+            const input_id = state.functions.input_types[pos]
+            const output_id = state.functions.output_types[pos]
+            const row = integers.widen(input_id)
+
+            const local = state.functions.native_modules[pos] == null
+            const is_object = kind(in.program.types.kinds[row]) == Kind.Object
+
+            const threaded = (
+                - local
+                - and in.has_list[row]
+                - and is_object
+            )
+
+            if (
+                threaded &&
+                    shared({
+                        types: in.program.types,
+                        input: input_id,
+                        output: output_id
+                    })
+            ) {
+                state.grown[row] = true
+            }
+
+            state.grown = scanTable({
+                expressions: state.functions.expressions[pos],
+                grown: state.grown,
+                include_iterations: true
+            })
+
+            const contracts = state.functions.contracts[pos].expressions
+
+            state.grown = loop({
+                grown: state.grown,
+                index: 0
+            }, {
+                while: inner => inner.index < contracts.length,
+                next: inner => {
+                    inner.grown = scanTable({
+                        expressions: contracts[inner.index],
+                        grown: inner.grown,
+                        include_iterations: true
+                    })
+                    inner.index += 1
+                },
+                return: inner => inner.grown
+            })
+
+            state.fn_index += 1
+        },
+        return: state => state.grown
+    })
+}

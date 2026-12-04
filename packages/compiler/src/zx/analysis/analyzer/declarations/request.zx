@@ -1,3 +1,5 @@
+import readyIndex from "../../semantic/types/index/ready"
+
 import type { Bindings, Origin } from "core/type_table/nominal"
 import type { Request } from "../../semantic/resolving/model"
 import type { DeclarationInput } from "./model"
@@ -26,7 +28,10 @@ export default function (in: Input): Output {
                     native: in.native == null ? null : in.native.types
                 },
                 base: in.type_base,
-                base_index: in.base_index,
+                base_index: readyIndex([
+                    in.type_base,
+                    in.base_index
+                ]),
                 resolved: {
                     names: [],
                     ids: []

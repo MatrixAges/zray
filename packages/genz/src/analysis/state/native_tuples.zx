@@ -1,0 +1,37 @@
+import integers from "std:integer"
+
+import type { Functions } from "../model"
+
+export type Input = {
+    functions: Functions,
+    boxed: bool[]
+}
+
+export type Output = bool[]
+
+export default function (in: Input): Output {
+    return loop({
+        functions: in.functions,
+        boxed: in.boxed.slice(),
+        index: 0
+    }, {
+        while: state => state.index < state.functions.native_modules.length,
+        next: state => {
+            const position = state.index
+
+            if (
+                state.functions.native_modules[position] != null &&
+                    state.functions.native_tuples[position]
+            ) {
+                const input = integers.widen(
+                    state.functions.input_types[position]
+                )
+
+                state.boxed[input] = true
+            }
+
+            state.index += 1
+        },
+        return: state => state.boxed
+    })
+}

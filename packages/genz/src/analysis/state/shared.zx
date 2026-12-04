@@ -18,6 +18,7 @@ export type Input = {
     types: Table,
     records: bool[],
     visible: bool[],
+    element_storage: bool[],
     expressions: Expressions,
     roots: u32[]
 }
@@ -53,7 +54,7 @@ export default function (in: Input): Output {
                 const not_pop = operation != CollectionKind.Pop
 
                 const object_type = match {
-                    not_pop && current.records[index] =>
+                    not_pop && in.element_storage[list] && current.records[index] =>
                         kind(current.types.kinds[index]) == Kind.Object,
                     _ => false
                 }
@@ -97,7 +98,7 @@ export default function (in: Input): Output {
                 const index = integers.widen(child)
 
                 const object_type = match {
-                    current.records[index] =>
+                    in.element_storage[list] && current.records[index] =>
                         kind(current.types.kinds[index]) == Kind.Object,
                     _ => false
                 }
@@ -145,12 +146,19 @@ export default function (in: Input): Output {
                         expressions.types[integers.widen(body)],
                     _ => current.types.first[list]
                 }
+                const output_list = match {
+                    operation == TransformKind.Map =>
+                        integers.widen(expressions.types[current.index]),
+                    _ => list
+                }
                 const index = integers.widen(child)
 
-                if (
+                const target_record =
+                    in.element_storage[output_list] &&
                     current.records[index] &&
-                        kind(current.types.kinds[index]) == Kind.Object
-                ) {
+                    kind(current.types.kinds[index]) == Kind.Object
+
+                if (target_record) {
                     const is_filter = operation == TransformKind.Filter
 
                     const valid_operation =
@@ -189,7 +197,9 @@ export default function (in: Input): Output {
                 const child = in.types.first[list]
                 const index = integers.widen(child)
                 const record =
-                    in.records[index] && kind(in.types.kinds[index]) == Kind.Object
+                    in.element_storage[list] &&
+                    in.records[index] &&
+                    kind(in.types.kinds[index]) == Kind.Object
 
                 if (record) {
                     const first = integers.widen(expressions.lhs[current.index])

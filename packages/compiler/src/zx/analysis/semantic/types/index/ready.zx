@@ -1,0 +1,21 @@
+import prepare from "./prepare"
+
+import type { Table } from "core/type_table/model"
+import type { TypeHashIndex } from "./model"
+
+export type Input = [Table, TypeHashIndex?]
+
+export type Output = TypeHashIndex?
+
+export default function (in: Input): Output {
+    const [table, previous] = in
+
+    if (previous == null || table.kinds.length < 64) {
+        return null
+    }
+
+    return prepare([
+        table,
+        previous
+    ])
+}

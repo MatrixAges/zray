@@ -6,6 +6,24 @@
     <If on={$in.request != null}>
         <Call module="declarations" in={$in.request} />
 
+        <If on={$ctx.declarations.diagnostic.message.length == 0}>
+            <Call
+                fn="../../analysis/semantic/types/index/update"
+                in={[
+                    $in.request.declarations.type_base,
+                    $ctx.declarations.type_delta,
+                    $in.request.declarations.base_index
+                ]}
+            />
+
+            <Return
+                value={{
+                    analysis: $ctx.declarations,
+                    index_update: $ctx.update
+                }}
+            />
+        </If>
+
         <Return
             value={{
                 analysis: $ctx.declarations

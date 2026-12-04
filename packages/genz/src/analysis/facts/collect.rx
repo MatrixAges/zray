@@ -11,11 +11,19 @@
     />
 
     <Call
+        fn="../capability/growth/evaluate"
+        in={{
+            functions: $in.program.functions
+        }}
+    />
+
+    <Call
         module="../state/select"
         in={{
             program: $in.program,
             boundaries: $in.boundaries,
-            local: $ctx.local
+            local: $ctx.local,
+            grows: $ctx.evaluate
         }}
     />
 
@@ -23,7 +31,8 @@
         fn="../state/queries/build"
         in={{
             types: $in.program.types,
-            selected: $ctx.select.selected
+            selected: $ctx.select.selected,
+            element_storage: $ctx.select.element_storage
         }}
     />
 
@@ -54,13 +63,6 @@
 
     <Call
         fn="../capability/tasks"
-        in={{
-            functions: $in.program.functions
-        }}
-    />
-
-    <Call
-        fn="../capability/growth/evaluate"
         in={{
             functions: $in.program.functions
         }}

@@ -1,4 +1,5 @@
 import type { Stores } from "core/store_table/model"
+import type { TextColumn } from "memory"
 import type { Indexed, Initializers } from "../store_initializers/model"
 
 export enum Status {
@@ -10,16 +11,14 @@ export enum Status {
     InvalidInitializer
 }
 
-export type Module = {
-    imports: u8[][],
-    name: u8[],
-    source: u8[]
+export type ModuleNames = {
+    names: TextColumn,
+    count: u64
 }
 
-export type Availability = {
+export type Availability = ModuleNames & {
     valid_ir: bool,
-    store_count: u64,
-    modules: Module[]
+    store_count: u64
 }
 
 export type Input = {

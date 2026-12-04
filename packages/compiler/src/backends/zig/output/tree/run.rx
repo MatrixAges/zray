@@ -1,5 +1,6 @@
 <Module>
     <Type from="model" as="Tree" />
+    <Type from="../../partition/emission/model" as="Emission" />
 
     <Args in={Tree.Input} out={Tree.Output?} />
 
@@ -79,6 +80,34 @@
                 <Call module="publish" />
 
                 <If on={$ctx.publish != null}>
+                    <If
+                        on={$in.type_declarations != null &&
+                            $ctx.publish.status == Emission.Status.Valid}
+                    >
+                        <Call
+                            module="../type_shards/run"
+                            in={{
+                                types: $in.type_declarations,
+                                signatures: $in.signature_declarations,
+                                head: $ctx.publish.head,
+                                functions: $ctx.publish.functions,
+                                partitions: $in.partitions
+                            }}
+                        />
+
+                        <If on={$ctx.run != null}>
+                            <Return
+                                value={{
+                                    head: $ctx.run,
+                                    functions: $ctx.publish.functions,
+                                    status: $ctx.publish.status
+                                }}
+                            />
+                        </If>
+
+                        <Return value={null} />
+                    </If>
+
                     <Return value={$ctx.publish} />
                 </If>
             </If>

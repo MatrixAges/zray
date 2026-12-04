@@ -32,21 +32,8 @@ fn execute(types: *Types, view: anytype, request: ResolveRequest(@TypeOf(view)))
 
     defer arena.deinit();
 
-    const indexed = comptime @hasField(@TypeOf(view), "storage");
-    const tree = if (indexed) zx.columns.view(Abi.Tree, view.storage.types) else undefined;
-    const parsed: ?Abi.Indexed = if (indexed) indexedSource(Abi.Indexed, view.source, view.storage, &tree, true) else null;
     var native = NativeInput{ .allocator = arena.allocator() };
-    const converted = if (indexed) undefined else try native.prepare(view.items, request.node);
-
-    const reference: Abi.Reference = if (indexed) reference: {
-        const selected = request.node orelse break :reference Abi.empty_reference;
-
-        break :reference switch (selected) {
-            .node => |index| .{ .enumeration = false, .index = index },
-            .enumeration => |index| .{ .enumeration = true, .index = index },
-        };
-    } else converted.reference;
-
+    const converted = try native.prepare(view.items, request.node);
     const aliases = ir.Export.borrowNames(types.aliases);
     const name = if (request.name) |value| NativeInput.sourceName(value) else null;
     const origins = Origins.Table.borrow(Abi.Bindings, if (types.shared) |shared| shared.origins.items.view() else .{});
@@ -57,20 +44,20 @@ fn execute(types: *Types, view: anytype, request: ResolveRequest(@TypeOf(view)))
         .external => |entry| .{ .kind = 2, .owner = entry.module, .member = entry.member },
     } else null;
 
-    const index = try types.refreshIndex();
+    const index = types.construction_index.view(std.meta.Child(@typeInfo(@FieldType(Abi.Input, "base_index")).optional.child));
 
     const input: Abi.Input = .{
-        .base_index = zx.columns.view(@FieldType(Abi.Input, "base_index"), if (index) |*value| value else null),
+        .base_index = &index,
         .base = &ir.TypeTable.borrow(Abi.Table, types.items.view()),
         .resolved = &types.resolved.view(Abi.Cache),
         .visiting = types.visiting.keys(),
         .native_interface = types.native_interface,
-        .indexed = if (parsed) |*value| value else null,
-        .native = if (indexed) null else converted.source,
+        .indexed = null,
+        .native = converted.source,
         .alias_rows = zx.columns.pointer(@FieldType(Abi.Input, "alias_rows"), &aliases),
         .initialize = request.initialize,
         .name = if (name) |*value| value else null,
-        .reference = &reference,
+        .reference = &converted.reference,
         .origins = &origins,
         .origin = if (identity) |*value| value else null,
     };
@@ -100,6 +87,7 @@ fn execute(types: *Types, view: anytype, request: ResolveRequest(@TypeOf(view)))
     }
 
     if (result.diagnostic) |issue| return Diagnostics.report(types.allocator, types.reporter, issue);
+    if (result.index_update) |update| try types.construction_index.apply(types.index_allocator orelse types.allocator, update.refreshed, update.rows);
 
     return @fromBackingInt(result.id);
 }

@@ -1,0 +1,75 @@
+import integers from "std:integer"
+import { ExpressionKind } from "core/expression_table/kinds"
+
+import growthBody from "../capability/growth/body"
+
+import type { Program } from "../model"
+
+export type Input = {
+    program: Program,
+    grows: bool[]
+}
+
+export type Output = bool[]
+
+export default function (in: Input): Output {
+    const empty: bool[] = in.program.types.kinds.map(value => false)[0]
+
+    const root_grows = growthBody({
+        expressions: in.program.expressions,
+        grows: in.grows,
+        limit: in.grows.length
+    })
+
+    const fn_count = in.program.functions.expressions.length
+
+    return loop({
+        marks: empty,
+        slot: 0
+    }, {
+        while: state => state.slot <= fn_count,
+        next: state => {
+            const is_root = state.slot == fn_count
+            const skip = match {
+                is_root => root_grows,
+                _ => in.grows[state.slot]
+            }
+
+            if (!skip) {
+                const expressions = match {
+                    is_root => in.program.expressions,
+                    _ => in.program.functions.expressions[state.slot]
+                }
+
+                state.marks = loop({
+                    marks: state.marks,
+                    index: 0
+                }, {
+                    while: inner => inner.index < expressions.kinds.length,
+                    next: inner => {
+                        const target_kind = expressions.kinds[inner.index]
+                        const is_constructed = match target_kind {
+                            ExpressionKind.Object => true,
+                            ExpressionKind.Tuple => true,
+                            ExpressionKind.Parallel => true,
+                            _ => false
+                        }
+
+                        if (is_constructed) {
+                            const type_id =
+                                integers.widen(expressions.types[inner.index])
+
+                            inner.marks[type_id] = true
+                        }
+
+                        inner.index += 1
+                    },
+                    return: inner => inner.marks
+                })
+            }
+
+            state.slot += 1
+        },
+        return: state => state.marks
+    })
+}

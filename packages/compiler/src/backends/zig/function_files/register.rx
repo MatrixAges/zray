@@ -31,10 +31,60 @@
             }}
         />
 
+        <If on={$in.meta != null}>
+            <Call
+                fn="meta_input"
+                in={{
+                    meta: $in.meta,
+                    names: $in.names,
+                    unit_ids: $in.registry.ids,
+                    files: $ctx.initializers,
+                    initializers: $in.initializers.count
+                }}
+            />
+
+            <Call
+                module="../../facade/unit_meta/entry"
+            />
+
+            <Return
+                value={{
+                    valid: true,
+                    files: $ctx.initializers,
+                    meta: $ctx.entry
+                }}
+            />
+        </If>
+
         <Return
             value={{
                 valid: true,
                 files: $ctx.initializers
+            }}
+        />
+    </If>
+
+    <If on={$in.meta != null}>
+        <Call
+            fn="meta_input"
+            in={{
+                meta: $in.meta,
+                names: $in.names,
+                unit_ids: $in.registry.ids,
+                files: $ctx.publication,
+                initializers: $in.initializers.count
+            }}
+        />
+
+        <Call
+            module="../../facade/unit_meta/entry"
+        />
+
+        <Return
+            value={{
+                valid: true,
+                files: $ctx.publication,
+                meta: $ctx.entry
             }}
         />
     </If>

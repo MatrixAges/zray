@@ -5,10 +5,11 @@ import { Kind } from "core/type_table/model"
 
 import { many_constructions } from "./const"
 
-import type { Program } from "../../model"
+import type { Boundaries, Program } from "../../model"
 
 export type Input = {
     program: Program,
+    boundaries: Boundaries,
     boxed: bool[]
 }
 
@@ -23,7 +24,27 @@ export default function (in: Input): Output {
     const counts: u32[] = program.types.kinds.map(code => 0)[0]
     const empty_u32: u32[] = []
 
-    const initial = [program.output_type].concat(program.functions.output_types)[0]
+    const public_inputs = loop({
+        exported: in.boundaries.exported,
+        inputs: program.functions.input_types,
+        roots: [in.boundaries.input_type],
+        index: 0
+    }, {
+        while: state => state.index < state.exported.length,
+        next: state => {
+            const exported_fn = integers.widen(state.exported[state.index])
+
+            state.roots = state.roots.push(state.inputs[exported_fn])[0]
+            state.index += 1
+        },
+        return: state => state.roots
+    })
+
+    const initial = [program.output_type]
+        .concat(program.functions.output_types)[0]
+        .concat(
+            public_inputs
+        )[0]
 
     const roots = loop({
         types: program.types,

@@ -24,7 +24,7 @@ pub fn resolve(temporary: std.mem.Allocator, graph: *Graph, modules: []const Pre
 
     defer parsed.deinit();
 
-    if (parsed.diagnostic()) |issue| return fail(graph, source, source_map, issue);
+    if (parsed.diagnostic()) |issue| return graph.reporter.fail(issue.code, source.span(source_map, issue.span.start), try graph.allocator.dupe(u8, issue.message));
 
     const indexed = parsed.indexed;
     const admission = validateIndexed(indexed.source, indexed.output, source.names, null);
@@ -51,13 +51,11 @@ fn resolveIndexed(graph: *Graph, modules: []const Prepared.Module, source: *cons
         .grouping = .{ .owners = owners, .imports = &imports },
     };
 
-    if (try frontend.type_batch.resolve(&scratch, request, text, output)) |issue| return fail(graph, source.*, source_map, issue);
+    if (try frontend.type_batch.resolve(&scratch, request, text, output)) |issue| {
+        return graph.reporter.fail(issue.code, source.span(source_map, issue.span.start), try graph.allocator.dupe(u8, issue.message));
+    }
 
     return .{ .owners = owners, .types = types };
-}
-
-fn fail(graph: *Graph, source: Source, source_map: SourceMap, issue: zx.Diagnostic) zx.Error {
-    return graph.reporter.fail(issue.code, source.span(source_map, issue.span.start), try graph.allocator.dupe(u8, issue.message));
 }
 
 const validation = zx.facade.Operation(@import("generated_rx_analysis_facade"), "RxArgsValidate", "rx_args_validate");
@@ -126,36 +124,28 @@ const PortSource = struct {
         self.names = result.names;
         self.ends = result.ends;
     }
-
     pub fn span(self: Self, source_map: SourceMap, offset: usize) zx.Span {
-        const selected = self.locate(offset);
-        const index = selected.index;
+        var buffer: [2048]u8 = undefined;
+        var scratch = std.heap.FixedBufferAllocator.init(&buffer);
+
+        const selected = zx.facade.Operation(@import("generated_rx_analysis_facade"), "RxArgsLocation", "rx_args_location").executeIn(scratch.allocator(), &.{
+            .expressions = self.expressions,
+            .ends = self.ends,
+            .offset = offset,
+        }) catch unreachable;
+
+        const index: usize = @intCast(selected.entry);
         const origin = self.origins[index];
         const attribute = Flow.borrow(rx.ast.Attribute, origin.attribute);
 
         const location = if (selected.relative) |relative|
-            rx.attributeLocation(attribute.*, relative) orelse attribute.value_location
+            rx.attributeLocation(attribute.*, @intCast(relative)) orelse attribute.value_location
         else
             Flow.borrow(rx.ast.Location, origin.location).*;
 
         const start = source_map.base(@intCast(self.owners[index])) + location.offset;
 
         return .{ .start = start, .end = start };
-    }
-
-    const Location = struct { index: usize, relative: ?usize };
-
-    fn locate(self: Self, offset: usize) Location {
-        var buffer: [2048]u8 = undefined;
-        var scratch = std.heap.FixedBufferAllocator.init(&buffer);
-
-        const result = zx.facade.Operation(@import("generated_rx_analysis_facade"), "RxArgsLocation", "rx_args_location").executeIn(scratch.allocator(), &.{
-            .expressions = self.expressions,
-            .ends = self.ends,
-            .offset = offset,
-        }) catch unreachable;
-
-        return .{ .index = @intCast(result.entry), .relative = if (result.relative) |relative| @intCast(relative) else null };
     }
 };
 
@@ -199,42 +189,27 @@ pub const ConstraintPorts = struct {
     }
     fn inferred(graph: *Graph, destination: Slice, first: usize, offsets: []const u64) std.mem.Allocator.Error!void {
         var rows = destination;
-        const count = offsets.len;
-        const reservation = try Nodes.reserve(graph, std.math.mul(usize, count, 2) catch return error.OutOfMemory);
+        const reservation = try Nodes.reserve(graph, std.math.mul(usize, offsets.len, 2) catch return error.OutOfMemory);
+        const base = reservation.first;
         const node_parents = reservation.rows.items(.parent);
-        const kinds = reservation.rows.items(.kind);
-        const arguments = reservation.rows.items(.argument);
-        const members = reservation.rows.items(.members);
         const spans = reservation.rows.items(.span);
-        const alloweds = reservation.rows.items(.allowed);
-        const fallbacks = reservation.rows.items(.fallback);
+
+        @memset(reservation.rows.items(.kind)[base..], .Unknown);
+        @memset(reservation.rows.items(.argument)[base..], 0);
+        @memset(reservation.rows.items(.members)[base..], &.{});
+        @memset(reservation.rows.items(.allowed)[base..], null);
+        @memset(reservation.rows.items(.fallback)[base..], null);
 
         for (offsets, 0..) |offset, index| {
-            const node: usize = reservation.first + index * 2;
+            const node: usize = base + index * 2;
             const pos: usize = @intCast(offset);
             const span: zx.Span = .{ .start = pos, .end = pos };
             const input_id: u32 = @intCast(node);
             const output_id: u32 = @intCast(node + 1);
-            node_parents[node] = input_id;
-            node_parents[node + 1] = output_id;
-            kinds[node] = .Unknown;
-            kinds[node + 1] = .Unknown;
-            arguments[node] = 0;
-            arguments[node + 1] = 0;
-            members[node] = &.{};
-            members[node + 1] = &.{};
-            spans[node] = span;
-            spans[node + 1] = span;
-            alloweds[node] = null;
-            alloweds[node + 1] = null;
-            fallbacks[node] = null;
-            fallbacks[node + 1] = null;
+            node_parents[node], node_parents[node + 1] = .{ input_id, output_id };
+            spans[node], spans[node + 1] = .{ span, span };
 
-            rows.set(first + index, .{
-                .input = @fromBackingInt(input_id),
-                .output = @fromBackingInt(output_id),
-                .input_fixed = false,
-            });
+            rows.set(first + index, .{ .input = @fromBackingInt(input_id), .output = @fromBackingInt(output_id), .input_fixed = false });
         }
 
         graph.nodes.len = reservation.rows.len;

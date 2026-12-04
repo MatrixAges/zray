@@ -1,10 +1,10 @@
-import bytes from "std:bytes"
+import memory from "memory"
 
 import { state_name } from "./const"
 
-import type { Module } from "./model"
+import type { ModuleNames } from "./model"
 
-export type Input = Module[]
+export type Input = ModuleNames
 
 export type Output = bool
 
@@ -13,12 +13,15 @@ export default function (in: Input): Output {
         index: 0,
         found: false
     }, {
-        while: current => !current.found && current.index < in.length,
+        while: current => !current.found && current.index < in.count,
         next: current => {
-            current.found = bytes.equals(
-                in[current.index].name,
-                bytes.fromText(state_name)
-            )
+            current.found = (
+                memory.readTextColumn(
+                    in.names,
+                    current.index,
+                    false
+                ) ?? ""
+            ) == state_name
             current.index += 1
         },
         return: current => current.found

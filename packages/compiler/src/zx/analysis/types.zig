@@ -18,31 +18,6 @@ pub const Fields = struct {
         self.names[index] = name;
         self.types[index] = @backingInt(type_id);
     }
-
-    pub fn prefix(self: FieldSet, count: usize) FieldSet {
-        return .{ .names = self.names[0..count], .types = self.types[0..count] };
-    }
-
-    pub fn view(self: FieldSet) ir.TypeFields {
-        return .{ .names = self.names, .types = self.types, .len = self.names.len };
-    }
-
-    pub fn sort(self: FieldSet) std.mem.Allocator.Error!void {
-        std.debug.assert(self.types.len == self.names.len);
-        std.sort.pdqContext(0, self.names.len, Ordering{ .names = self.names, .types = self.types });
-    }
-
-    const Ordering = struct {
-        names: [][]const u8,
-        types: []u32,
-        pub fn lessThan(self: Ordering, left: usize, right: usize) bool {
-            return std.mem.lessThan(u8, self.names[left], self.names[right]);
-        }
-        pub fn swap(self: Ordering, left: usize, right: usize) void {
-            std.mem.swap([]const u8, &self.names[left], &self.names[right]);
-            std.mem.swap(u32, &self.types[left], &self.types[right]);
-        }
-    };
 };
 
 const Origins = @import("../modules/nominal_origins.zig");
@@ -50,7 +25,6 @@ pub const Shared = struct { origins: *Origins, origin: Origins.Origin };
 const NativeView = @import("type_views").Native;
 const resolution = @import("types/resolve.zig");
 const ConstructionIndex = @import("types/hash_index.zig");
-const index_refresh = @import("types/index_refresh.zig");
 
 allocator: std.mem.Allocator,
 scratch: ?std.mem.Allocator = null,
@@ -81,10 +55,6 @@ pub fn resolve(self: *Self, value: *const zx.ast.Type) zx.Error!ir.TypeId {
     return resolution.node(self, NativeView{ .items = self.declarations }, value);
 }
 
-pub fn wrap(self: *Self, kind: enum { optional, list }, child: ir.TypeId) zx.Error!ir.TypeId {
-    return Construction.create(self, if (kind == .optional) .Optional else .List, &.{@backingInt(child)}, &.{});
-}
-
 pub fn tuple(self: *Self, children: []const ir.TypeId) zx.Error!ir.TypeId {
     return Construction.create(self, .Tuple, @ptrCast(children), &.{});
 }
@@ -103,10 +73,6 @@ pub fn get(self: *const Self, id: ir.TypeId) ir.Type {
 
 pub fn object(self: *Self, fields: Fields) zx.Error!ir.TypeId {
     return Construction.create(self, .Object, fields.types, fields.names);
-}
-
-pub fn refreshIndex(self: *Self) std.mem.Allocator.Error!?index_refresh.Layout {
-    return index_refresh.refresh(&self.construction_index, self.index_allocator orelse self.allocator, self.scratch orelse self.allocator, self.items.view());
 }
 
 pub fn reportConstruction(types: *Self, span: zx.Span, code: []const u8, message: []const u8) zx.Error {
@@ -146,26 +112,11 @@ const Construction = struct {
         };
 
         if (result.diagnostic.message.len != 0) return reportConstruction(types, .{ .start = 0, .end = 0 }, result.diagnostic.code, result.diagnostic.message);
-
-        const index_allocator = types.index_allocator orelse types.allocator;
-        var refreshed: ConstructionIndex = .{};
-
-        errdefer refreshed.deinit(index_allocator);
-
-        const index_target = if (result.refreshed == null) &types.construction_index else &refreshed;
-
-        try index_target.reserve(index_allocator, result.refreshed, @intFromBool(result.insertion != null));
         if (result.publication) |plan| try @import("semantic/merging/commit.zig").commitPlan(types.allocator, &types.items, null, plan);
 
-        index_target.publish(result.refreshed);
+        const single = if (result.insertion) |row| (&row)[0..1] else &.{};
 
-        if (result.insertion) |row| index_target.append(row.hash, @intCast(row.slot));
-
-        if (result.refreshed != null) {
-            types.construction_index.deinit(index_allocator);
-
-            types.construction_index = refreshed;
-        }
+        if (result.refreshed != null or single.len != 0) try types.construction_index.apply(types.index_allocator orelse types.allocator, result.refreshed, single);
 
         return @fromBackingInt(result.id);
     }

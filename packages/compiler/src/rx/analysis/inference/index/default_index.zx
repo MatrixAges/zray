@@ -21,22 +21,23 @@ export default function (in: Input): Output {
     const missing: u64? = null
 
     const row = loop({
-        entry: in.active[0],
+        index: 0,
         pending: missing
     }, {
-        while: state => state.entry != 0 && state.pending == null,
+        while: state => state.index < in.targets.length && state.pending == null,
         next: state => {
-            const row = state.entry - 1
-            const root = representative({
-                parents: in.parents,
-                value: in.targets[row]
-            })
+            if (!in.resolved[state.index]) {
+                const root = representative({
+                    parents: in.parents,
+                    value: in.targets[state.index]
+                })
 
-            if (in.graph.kinds[integers.widen(root)] == Kind.Unknown) {
-                state.pending = row
-            } else {
-                state.entry = in.active[state.entry]
+                if (in.graph.kinds[integers.widen(root)] == Kind.Unknown) {
+                    state.pending = state.index
+                }
             }
+
+            state.index += 1
         },
         return: state => state.pending
     })

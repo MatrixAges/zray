@@ -12,20 +12,11 @@ pub fn extract(allocator: std.mem.Allocator, analysis: *const Analysis.Result, m
     if (module_index >= analysis.modules.len) return error.InvalidModule;
     if (try @import("../ir/validate.zig").validate(allocator, analysis.value.ir) != null) return error.InvalidIr;
 
-    return extractValidated(allocator, allocator, analysis, analysis.modules[module_index]);
+    return extractWithBuilder(allocator, analysis, analysis.modules[module_index], null, null);
 }
 
 const Record = @import("module_record.zig");
 pub const TypeBuilder = @import("artifact/type_builder.zig").Builder;
-
-/// The caller has validated this exact project IR, including its function and type tables.
-pub fn extractValidated(allocator: std.mem.Allocator, _: std.mem.Allocator, analysis: *const Analysis.Result, record: Record) Error!Result {
-    return extractForCache(allocator, analysis, record, null);
-}
-
-pub fn extractForCache(allocator: std.mem.Allocator, analysis: *const Analysis.Result, record: Record, compiled_context: ?[32]u8) Error!Result {
-    return extractWithBuilder(allocator, analysis, record, compiled_context, null);
-}
 
 pub fn extractWithBuilder(allocator: std.mem.Allocator, analysis: *const Analysis.Result, record: Record, compiled_context: ?[32]u8, builder: ?*TypeBuilder) Error!Result {
     var arena = std.heap.ArenaAllocator.init(allocator);
@@ -207,7 +198,7 @@ pub const FunctionPublication = struct {
                 .symbols = zx.columns.view(ir.SymbolTable, value.symbols),
                 .expressions = zx.columns.view(ir.ExpressionTable, value.expressions),
                 .contracts = zx.columns.view(ir.ContractTable, value.contracts),
-                .body = control(value.root, value.control),
+                .body = if (value.control) |borrowed| .{ .control = zx.columns.pointer(*const ir.ControlTable, borrowed), .root = if (value.root) |id| @fromBackingInt(id) else null } else .{},
                 .stores = if (value.store_table) |table| zx.columns.view(ir.StoreTable, table) else .{},
                 .external = if (value.external) |native| .{
                     .module = @fromBackingInt(value.ports.native_module.?),
@@ -224,14 +215,6 @@ pub const FunctionPublication = struct {
                 } else null,
             };
         }
-        pub fn control(root: ?u32, table: anytype) ir.ControlBody {
-            return if (table) |borrowed|
-                .{ .control = zx.columns.pointer(*const ir.ControlTable, borrowed), .root = if (root) |id| @fromBackingInt(id) else null }
-
-            else
-                .{};
-        }
-
         pub fn borrowExternal(comptime Input: type, value: ir.External) Input {
             return .{
                 .members = value.member,
@@ -310,17 +293,12 @@ pub const Json = struct {
 
         errdefer out.deinit();
 
-        try writeInto(&out, payload, header_size);
-
-        return out;
-    }
-    pub fn writeInto(out: *std.Io.Writer.Allocating, payload: anytype, header_size: usize) std.mem.Allocator.Error!void {
-        out.clearRetainingCapacity();
-
         const header = out.writer.writableSlice(header_size) catch return error.OutOfMemory;
 
         @memset(header, 0);
         std.json.Stringify.value(payload, .{}, &out.writer) catch return error.OutOfMemory;
+
+        return out;
     }
 };
 
@@ -333,12 +311,12 @@ pub const LinkedProgram = struct {
     pub fn fromPublication(path: []const u8, published: anytype, tables: Tables, exports: []const ir.Export, constants: []const ir.Constant) ir.Program {
         const body = published.body;
 
-        const function: ir.Function = .{
+        return .{
             .file_name = path,
+            .types = tables.types,
             .input_type = @fromBackingInt(published.ports.input_type),
             .output_type = @fromBackingInt(published.ports.output_type),
             .output_ownership = @fromBackingInt(@intCast(@backingInt(published.ports.ownership))),
-            .store_mode = @fromBackingInt(@intCast(@backingInt(published.ports.store_mode))),
             .symbols = zx.columns.view(ir.SymbolTable, body.symbols),
             .expressions = zx.columns.view(ir.ExpressionTable, body.expressions),
             .body = .{
@@ -346,28 +324,13 @@ pub const LinkedProgram = struct {
                 .root = if (body.root) |id| @fromBackingInt(id) else null,
             },
             .contracts = zx.columns.view(ir.ContractTable, body.contracts),
-        };
-
-        return assemble(path, tables, exports, constants, zx.columns.view(ir.StoreTable, published.stores), function, published.type_only);
-    }
-    fn assemble(path: []const u8, tables: Tables, exports: []const ir.Export, constants: []const ir.Constant, stores: ir.StoreTable, function: ir.Function, type_only: bool) ir.Program {
-        return .{
-            .file_name = path,
-            .types = tables.types,
-            .input_type = function.input_type,
-            .output_type = function.output_type,
-            .output_ownership = function.output_ownership,
-            .symbols = function.symbols,
-            .expressions = function.expressions,
-            .body = function.body,
-            .contracts = function.contracts,
             .exports = exports,
             .constant_exports = constants,
             .functions = tables.functions,
             .native_modules = tables.native_modules,
-            .stores = stores,
-            .store_mode = function.store_mode,
-            .type_only = type_only,
+            .stores = zx.columns.view(ir.StoreTable, published.stores),
+            .store_mode = @fromBackingInt(@intCast(@backingInt(published.ports.store_mode))),
+            .type_only = published.type_only,
         };
     }
 };

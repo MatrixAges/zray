@@ -11,7 +11,13 @@
         <Return value={Plan.Status.NoChange} />
     </If>
 
-    <Call fn="existing" in={$in.modules} />
+    <Call
+        fn="existing"
+        in={$in.pick([
+            "names",
+            "count"
+        ])}
+    />
 
     <If on={$ctx.existing}>
         <Return value={Plan.Status.DuplicateState} />

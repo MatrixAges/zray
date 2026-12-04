@@ -3,28 +3,24 @@
 
     <Args in={Linked.Input} out={Linked.Status} />
 
-    <If on={$in.stage == Linked.Stage.Ir}>
-        <Call
-            fn="../stores"
-            in={{
-                tables: $in.graph.program.context.functions.stores
-            }}
-        />
+    <Call
+        fn="../stores"
+        in={{
+            tables: $in.graph.program.context.functions.stores
+        }}
+    />
 
-        <If on={!$ctx.stores}>
-            <Return value={Linked.Status.ConflictingStore} />
-        </If>
+    <If on={!$ctx.stores}>
+        <Return value={Linked.Status.ConflictingStore} />
+    </If>
 
-        <Call
-            module="../../../../ir/canonical/validation/validate"
-            in={$in.graph.program}
-        />
+    <Call
+        module="../../../../ir/canonical/validation/validate"
+        in={$in.graph.program}
+    />
 
-        <If on={$ctx.validate == null}>
-            <Return value={Linked.Status.InvalidIr} />
-        </If>
-
-        <Return value={Linked.Status.Valid} />
+    <If on={$ctx.validate == null}>
+        <Return value={Linked.Status.InvalidIr} />
     </If>
 
     <Call fn="../header" in={$in.graph} />

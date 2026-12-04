@@ -1,0 +1,199 @@
+import integers from "std:integer"
+
+import representative from "../forest/borrowed_root"
+import { Kind } from "../unification/model"
+import { WatchLane } from "./model"
+import seed from "./seed"
+
+import type { Input, Output, WatchItem, WatchRelink, WatchUpdate } from "./model"
+
+export default function (in: Input): Output {
+    const empty_items: WatchItem[] = []
+    const empty_u32: u32[] = []
+    const empty_relinks: WatchRelink[] = []
+    const none: WatchItem? = null
+    const no_update: WatchUpdate? = null
+
+    if (in.seeded && in.ready_index < in.ready_queue.length) {
+        const popped = loop({
+            index: in.ready_index,
+            ready: none
+        }, {
+            while: state => state.ready == null && state.index < in.ready_queue.length,
+            next: state => {
+                const item = in.ready_queue[state.index]
+                const skip = item.lane == WatchLane.Index && in
+                    .index_resolved[item.row]
+
+                if (!skip) {
+                    state.ready = item
+                }
+
+                state.index += 1
+            },
+            return: state => state
+        })
+
+        if (popped.ready != null) {
+            return {
+                ready: popped.ready,
+                ready_queue: in.ready_queue,
+                ready_index: popped.index,
+                event_cursor: in.event_cursor,
+                watched_lengths: in.watched_lengths,
+                update: no_update
+            }
+        }
+    }
+
+    if (!in.seeded) {
+        return seed(in)
+    }
+
+    const no_events = in.event_cursor == in.watch.events.length
+    const no_lengths = in.watched_lengths == in.length_targets.length
+
+    if (no_events && no_lengths) {
+        return {
+            ready: none,
+            ready_queue: empty_items,
+            ready_index: 0,
+            event_cursor: in.event_cursor,
+            watched_lengths: in.watched_lengths,
+            update: no_update
+        }
+    }
+
+    const woken = loop({
+        pos: in.event_cursor,
+        cleared: empty_u32,
+        relinks: empty_relinks,
+        ready: empty_items
+    }, {
+        while: state => state.pos < in.watch.events.length,
+        next: state => {
+            const node = in.watch.events[state.pos]
+            const slot = integers.widen(node)
+            const has_head = slot < in.watch.head.length && in.watch.head[slot] != 0
+
+            const seen = has_head && loop({
+                i: 0,
+                found: false
+            }, {
+                while: check => !check.found && check.i < state.cleared.length,
+                next: check => {
+                    check.found = state.cleared[check.i] == node
+                    check.i += 1
+                },
+                return: check => check.found
+            })
+
+            if (has_head && !seen) {
+                state.cleared = state.cleared.push(node)[0]
+
+                const drained = loop({
+                    cur: in.watch.head[slot],
+                    relinks: state.relinks,
+                    ready: state.ready
+                }, {
+                    while: walk => walk.cur != 0,
+                    next: walk => {
+                        const idx = walk.cur - 1
+                        const pos_idx = integers.widen(idx)
+                        const item = in.watch.items[pos_idx]
+                        const skip =
+                            item.lane == WatchLane.Index && in.index_resolved[item.row]
+
+                        if (!skip) {
+                            const root = representative({
+                                parents: in.parents,
+                                value: item.root
+                            })
+                            const tag = in.kinds[integers.widen(root)]
+                            const is_seq =
+                                item.lane != WatchLane.NonNull && tag == Kind.Sequence
+                            const blocked = tag == Kind.Unknown || is_seq
+
+                            if (!blocked) {
+                                walk.ready = walk.ready.push({
+                                    lane: item.lane,
+                                    row: item.row,
+                                    root
+                                })[0]
+                            } else {
+                                walk.relinks = walk.relinks.push({
+                                    item: idx,
+                                    root
+                                })[0]
+                            }
+                        }
+
+                        walk.cur = in.watch.link[pos_idx]
+                    },
+                    return: walk => walk
+                })
+
+                state.relinks = drained.relinks
+                state.ready = drained.ready
+            }
+
+            state.pos += 1
+        },
+        return: state => state
+    })
+
+    const combined = loop({
+        row: in.watched_lengths,
+        ready: woken.ready,
+        appended: empty_items
+    }, {
+        while: state => state.row < in.length_targets.length,
+        next: state => {
+            const root = representative({
+                parents: in.parents,
+                value: in.length_targets[state.row]
+            })
+            const tag = in.kinds[integers.widen(root)]
+            const blocked = tag == Kind.Unknown || tag == Kind.Sequence
+
+            const item: WatchItem = {
+                lane: WatchLane.Length,
+                row: state.row,
+                root
+            }
+
+            if (!blocked) {
+                state.ready = state.ready.push(item)[0]
+            } else {
+                state.appended = state.appended.push(item)[0]
+            }
+
+            state.row += 1
+        },
+        return: state => state
+    })
+
+    const grown = in.parents.length > in.watch.head.length
+    const mutated = woken.cleared.length != 0 || woken.relinks.length != 0
+    const has_update = mutated || combined.appended.length != 0 || grown
+    const has_ready = combined.ready.length != 0
+
+    const update: WatchUpdate? = match {
+        has_update => {
+            node_count: in.parents.length,
+            cleared_heads: woken.cleared,
+            relinks: woken.relinks,
+            appended: combined.appended
+        },
+        _ => null
+    }
+
+    return {
+        ready: has_ready ? combined.ready[0] : none,
+        ready_queue: combined.ready,
+        ready_index: has_ready ? 1 : 0,
+        event_cursor: in.watch.events.length,
+        watched_lengths: in.length_targets.length,
+        update
+    }
+}

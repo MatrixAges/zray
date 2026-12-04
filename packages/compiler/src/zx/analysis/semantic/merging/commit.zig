@@ -144,33 +144,8 @@ pub fn merge(request: Request) MergeError![]const ir.TypeId {
 
     errdefer request.mapping_allocator.free(mapping);
 
-    var refreshed: ConstructionIndex = .{};
-
-    errdefer refreshed.deinit(request.allocator);
-
-    if (result.index_update) |update| {
-        const cache = request.base_index.?;
-        const target = if (update.refreshed != null) &refreshed else cache;
-
-        try target.reserve(request.allocator, update.refreshed, update.rows.len);
-    }
-
     try registration.output.commit(plan);
-
-    if (result.index_update) |update| {
-        const cache = request.base_index.?;
-        const target = if (update.refreshed != null) &refreshed else cache;
-
-        target.publish(update.refreshed);
-
-        for (update.rows) |row| target.append(row.hash, @intCast(row.slot));
-
-        if (update.refreshed != null) {
-            cache.deinit(request.allocator);
-
-            cache.* = refreshed;
-        }
-    }
+    if (result.index_update) |update| try request.base_index.?.apply(request.allocator, update.refreshed, update.rows);
 
     return @ptrCast(mapping);
 }
@@ -253,11 +228,7 @@ pub const Registration = struct {
     pub fn init(self: *Registration, request: *const Request) std.mem.Allocator.Error!void {
         self.mapping.init(request);
 
-        self.base_index = if (request.base_index) |index| ready: {
-            _ = try @import("../../types/index_refresh.zig").refresh(index, request.allocator, request.temporary, request.items.view());
-
-            break :ready index.view(Index);
-        } else null;
+        self.base_index = if (request.base_index) |index| index.view(Index) else null;
 
         self.output.init(.{
             .allocator = request.allocator,

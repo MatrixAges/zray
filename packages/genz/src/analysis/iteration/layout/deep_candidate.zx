@@ -6,12 +6,12 @@ export type Output = bool
 
 export default function (in: Input): Output {
     const projected = in.projected_output || in.mode == Mode.Discard
+    const eligible = !in.state_active && !in.state_represented && projected
+    const deep_layout = in.pure == true && !in.flat
 
     return (
-        - !in.state_active
-        - and projected
-        - and in.pure == true
-        - and !in.flat
+        - eligible
+        - and deep_layout
         - and in.represented
     )
 }

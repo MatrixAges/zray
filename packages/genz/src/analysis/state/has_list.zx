@@ -1,0 +1,62 @@
+import integers from "std:integer"
+import kind from "core/type_table/kind"
+import { Kind } from "core/type_table/model"
+
+import type { Table } from "core/type_table/model"
+
+export type Input = Table
+
+export type Output = bool[]
+
+export default function (in: Input): Output {
+    const empty: bool[] = []
+
+    return loop({
+        types: in,
+        values: empty,
+        index: 0
+    }, {
+        while: state => state.index < state.types.kinds.length,
+        next: state => {
+            const target = kind(state.types.kinds[state.index])
+            const first = integers.widen(state.types.first[state.index])
+            const end = first + integers.widen(state.types.second[state.index])
+            const product = target == Kind.Object || target == Kind.Tuple
+
+            const nested = loop({
+                types: state.types,
+                values: state.values,
+                object: target == Kind.Object,
+                index: first,
+                end,
+                active: product,
+                found: false
+            }, {
+                while: item =>
+                    item.active && !item.found && item.index < item.end,
+                next: item => {
+                    const id = match {
+                        item.object => item.types.field_types[item.index],
+                        _ => item.types.children[item.index]
+                    }
+
+                    item.found = item.values[integers.widen(id)]
+                    item.index += 1
+                },
+                return: item => item.found
+            })
+
+            const listed = match target {
+                Kind.List => true,
+                Kind.Optional => state.values[first],
+                Kind.Object => nested,
+                Kind.Tuple => nested,
+                _ => false
+            }
+
+            state.values = state.values.push(listed)[0]
+            state.index += 1
+        },
+        return: state => state.values
+    })
+}

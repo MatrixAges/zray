@@ -1,5 +1,6 @@
 import type { Functions } from "genz/reference_model"
 import type { ReadColumn, TextColumn } from "memory"
+import type { Input as MetaInput, Meta } from "../../facade/unit_meta/model"
 
 export type File = {
     name: string,
@@ -20,9 +21,13 @@ export type Output = {
     selected: u64[]
 }
 
+export type MetaRequest =
+    MetaInput.Omit("names", "unit_ids", "file_names", "initializers")
+
 export type Result = {
     valid: bool,
-    files: File[]
+    files: File[],
+    meta?: Meta[]
 }
 
 export type Initializers = {
@@ -38,7 +43,8 @@ export type Assembly = {
     functions: Functions,
     names: string[],
     native_ids: u32?[],
-    native_names: string[]
+    native_names: string[],
+    meta?: MetaRequest
 }
 
 export type Publication = Assembly & {

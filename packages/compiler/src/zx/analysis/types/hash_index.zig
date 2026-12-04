@@ -47,3 +47,23 @@ pub fn append(self: *Self, hash: u64, slot: usize) void {
 
     if (hash != 0) self.buckets.items[slot] = @intCast(self.hashes.items.len);
 }
+
+pub fn apply(self: *Self, allocator: std.mem.Allocator, refreshed_index: anytype, rows: anytype) std.mem.Allocator.Error!void {
+    var refreshed: Self = .{};
+
+    errdefer refreshed.deinit(allocator);
+
+    const target = if (refreshed_index != null) &refreshed else self;
+
+    try target.reserve(allocator, refreshed_index, rows.len);
+
+    target.publish(refreshed_index);
+
+    for (rows) |row| target.append(row.hash, @intCast(row.slot));
+
+    if (refreshed_index != null) {
+        self.deinit(allocator);
+
+        self.* = refreshed;
+    }
+}

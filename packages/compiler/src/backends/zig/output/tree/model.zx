@@ -7,6 +7,7 @@ import type { Status } from "../../partition/emission/model"
 import type { Job } from "../../partition/placement/model"
 import type { File, Input as AssemblyInput } from "../assembly/model"
 import type { OriginalFunctions } from "../inventory/model"
+import type { RawSource } from "../type_shards/source/model"
 
 export type { File } from "../assembly/model"
 
@@ -18,7 +19,9 @@ export type Input = {
     companions: TextColumn,
     public_imports: ReadColumn,
     signatures?: string,
-    partitions: u32
+    partitions: u32,
+    type_declarations?: RawSource,
+    signature_declarations?: RawSource
 }
 
 export type Rendered = {

@@ -3,7 +3,13 @@
 
     <Args in={Library.Input} out={Library.Output} />
 
-    <Call fn="collect" in={$in.omit(["function_count"])} />
+    <Call
+        fn="collect"
+        in={$in.omit([
+            "function_count",
+            "manifest"
+        ])}
+    />
 
     <Call
         fn="regular"
@@ -13,10 +19,13 @@
         }}
     />
 
+    <Call fn="manifest_digest" in={$in.manifest} />
+
     <Return
         value={{
             ...$ctx.collect,
-            regular: $ctx.regular
+            regular: $ctx.regular,
+            manifest_digest: $ctx.manifest_digest
         }}
     />
 </Module>

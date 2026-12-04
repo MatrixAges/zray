@@ -44,9 +44,7 @@ pub const TaskOutput = struct {
     body: u32,
     value: ?*const zx.ir.Program = null,
     result: ?Result = null,
-    pub fn name(self: *const TaskOutput) ?[]const u8 {
-        return if (self.result) |binding| binding.name else null;
-    }
+    pub fn name(self: *const TaskOutput) ?[]const u8 { return if (self.result) |binding| binding.name else null; }
 
     pub fn evaluate(self: *TaskOutput, compiler: *Self, attribute: rx.ast.Attribute, result: Result) Error!void {
         self.value = try compiler.keep(try compiler.value(attribute, result.type_id, false));
@@ -91,7 +89,7 @@ pub fn value(self: *Self, attribute: rx.ast.Attribute, expected: ?zx.ir.TypeId, 
 
     defer parsed.deinit();
 
-    return self.valueParsed(&parsed, attribute, expected, retain);
+    return self.compileValue(&parsed, attribute, expected, retain, null);
 }
 
 pub fn valueParsed(self: *Self, parsed: *const frontend.ExpressionInput.Result, attribute: rx.ast.Attribute, expected: ?zx.ir.TypeId, retain: bool) Error!zx.ir.Program {
@@ -420,35 +418,16 @@ pub const ParallelTask = struct {
 
             self.types.items = .{};
         }
-        fn span(self: *const Work) zx.Span {
-            const offset = self.branch.node.location.offset;
 
-            return .{ .start = offset, .end = offset };
-        }
-        fn fail(self: *Work, issue: zx.Diagnostic) Error {
-            self.parent.issue = .{ .location = self.branch.node.location, .issue = issue };
+        fn span(self: *const Work) zx.Span { const offset = self.branch.node.location.offset; return .{ .start = offset, .end = offset }; }
+        fn fail(self: *Work, issue: zx.Diagnostic) Error { self.parent.issue = .{ .location = self.branch.node.location, .issue = issue }; return error.InvalidFlow; }
+        fn rejectEffects(self: *Work) Error { return self.fail(.{ .code = .unsupported, .span = self.span(), .message = "Parallel Task requires pure computation without Store access or native external calls" }); }
+        fn diagnostic(self: *Work, err: anyerror) Error { return if (err == error.OutOfMemory) error.OutOfMemory else self.fail(self.reporter.diagnostic.?); }
 
-            return error.InvalidFlow;
-        }
-        fn rejectEffects(self: *Work) Error {
-            return self.fail(.{
-                .code = .unsupported,
-                .span = self.span(),
-                .message = "Parallel Task requires pure computation without Store access or native external calls",
-            });
-        }
-        fn diagnostic(self: *Work, err: anyerror) Error {
-            return if (err == error.OutOfMemory) error.OutOfMemory else self.fail(self.reporter.diagnostic.?);
-        }
         fn publish(self: *Work, result: Result) Error!u32 {
             try result.publish(self.parent.binding_allocator, self.outputs);
 
-            return self.parent.appendCall(.{
-                .callee = self.program,
-                .callee_suffix = self.suffix,
-                .argument = self.argument,
-                .out = result.name,
-            });
+            return self.parent.appendCall(.{ .callee = self.program, .callee_suffix = self.suffix, .argument = self.argument, .out = result.name });
         }
     };
     pub fn compile(parent: *Self, branch: *const Branch, outputs: *frontend.expressions.BindingStorage) Error!u32 {
@@ -502,21 +481,15 @@ pub const ParallelTask = struct {
         const base = ir.TypeTable.borrow(Table, parent.types);
         const delta = ir.TypeTable.borrow(Table, .{});
 
-        const prepared = entry.executeIn(temp, &.{
-            .prepare = &.{
-                .label = &.{ .parent = parent.owner, .task = branch.id.? },
-                .tables = &.{ .base = &base, .delta = &delta },
-                .names = work.environment.names,
-                .children = @ptrCast(work.environment.types),
-                .facts = parent.nonnull.items,
-            },
-            .calls = null,
-            .capture = null,
-            .program = null,
-        }) catch |err| return taskError(err);
+        const prepared = (try callTask(entry, temp, "prepare", &.{
+            .label = &.{ .parent = parent.owner, .task = branch.id.? },
+            .tables = &.{ .base = &base, .delta = &delta },
+            .names = work.environment.names,
+            .children = @ptrCast(work.environment.types),
+            .facts = parent.nonnull.items,
+        }));
 
         if (!prepared.admitted) return work.fail(.{ .code = .ownership, .span = .{ .start = 0, .end = 0 }, .message = "tasks cannot be placed in tuples" });
-
         try work.bind(@ptrCast(prepared.scope_types));
 
         _ = work.nested.root(work.branch.body) catch |err| {
@@ -532,19 +505,11 @@ pub const ParallelTask = struct {
             const purities = try temp.alloc(?*const Purity, work.nested.calls.items.len);
 
             for (work.nested.calls.items, binds, purities) |*compiled, *bind_slot, *slot| {
-                compiled.callee.types = work.nested.types;
-                compiled.argument.types = work.nested.types;
+                compiled.callee.types, compiled.argument.types = .{ work.nested.types, work.nested.types };
                 slot.* = if (compiled.getters.len == 0) bind_slot.bind(&compiled.callee, compiled.callee_suffix) else null;
             }
 
-            const checked_calls = entry.executeIn(temp, &.{
-                .prepare = null,
-                .calls = &.{ .purities = purities },
-                .capture = null,
-                .program = null,
-            }) catch |err| return taskError(err);
-
-            if (!checked_calls.pure) return work.rejectEffects();
+            if (!(try callTask(entry, temp, "calls", &.{ .purities = purities })).pure) return work.rejectEffects();
         }
 
         work.types.items = try work.nested.takeTypeStorage();
@@ -556,12 +521,7 @@ pub const ParallelTask = struct {
             .marked = work.captures.marked,
         };
 
-        const captured = entry.executeIn(temp, &.{
-            .prepare = null,
-            .calls = null,
-            .capture = &capture_input,
-            .program = null,
-        }) catch |err| return taskError(err);
+        const captured = try callTask(entry, temp, "capture", &capture_input);
 
         const layout: Layout = if (captured.layout) |result| .{
             .positions = result.positions,
@@ -575,16 +535,11 @@ pub const ParallelTask = struct {
 
         var program_purity: PurityBind = .{};
 
-        const checked_program = entry.executeIn(temp, &.{
-            .prepare = null,
-            .calls = null,
-            .capture = null,
-            .program = &.{
-                .purity = program_purity.bind(&work.program, work.suffix),
-                .result_row = work.parent.next_binding,
-                .result_types = @ptrCast(parent.results.types),
-            },
-        }) catch |err| return taskError(err);
+        const checked_program = try callTask(entry, temp, "program", &.{
+            .purity = program_purity.bind(&work.program, work.suffix),
+            .result_row = work.parent.next_binding,
+            .result_types = @ptrCast(parent.results.types),
+        });
 
         if (!checked_program.pure) return work.rejectEffects();
 
@@ -598,8 +553,12 @@ pub const ParallelTask = struct {
 
         return try work.publish(work.parent.selectedResult(checked_program.result_row, checked_program.visible));
     }
-    fn taskError(err: anyerror) Error {
-        return switch (err) {
+    fn callTask(comptime entry: type, allocator: std.mem.Allocator, comptime field: []const u8, payload: @FieldType(std.meta.Child(entry.Input), field)) Error!entry.Output {
+        var req: std.meta.Child(entry.Input) = .{ .prepare = null, .calls = null, .capture = null, .program = null };
+
+        @field(req, field) = payload;
+
+        return entry.executeIn(allocator, &req) catch |err| switch (@as(anyerror, err)) {
             error.OutOfMemory, error.IntegerOverflow, error.Overflow => error.OutOfMemory,
             else => unreachable,
         };

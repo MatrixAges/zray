@@ -151,7 +151,18 @@ fn inferParsedAttribute(expression: *Expression, parsed: *const frontend.Express
     }
 
     return switch (parsed.*) {
-        .native => |result| expression.infer(result.value.parsed.expression, expected),
+        .native => |result| block: {
+            const span = expression.sourceSpan(result.value.parsed.expression.span);
+            const value = try expression.graph.scalar(.string, span);
+
+            if (expected) |target| {
+                try expression.graph.expect(value, target, span);
+
+                break :block target;
+            }
+
+            break :block value;
+        },
         .indexed => |result| block: {
             var scratch = std.heap.ArenaAllocator.init(expression.graph.scratch);
 
@@ -363,7 +374,6 @@ pub const Solver = struct {
     };
 
     const Objects = @import("../inference/object_closure/replay.zig");
-    const WatchlistRun = @import("constraints/watchlist_run.zig");
     const SequenceProjection = @import("../inference/sequences.zig").Projection;
     const Contracts = @import("contracts.zig");
     const Signatures = @import("signatures.zig");
@@ -535,6 +545,8 @@ pub const Solver = struct {
             solve_req.cursor = &cursor_buf;
             reply = empty(Reply);
 
+            if (out.watch_update) |upd| try frame.applyWatch(upd);
+
             var refresh_views = true;
 
             switch (out.action) {
@@ -556,12 +568,8 @@ pub const Solver = struct {
                         nn.right;
 
                     try state.graph.unify(@fromBackingInt(nn.left), @fromBackingInt(right), span);
-                    if (state.graph.watchlist) |*wl| wl.markResolved(.non_null, row);
                 },
-                .ExpectSequence => {
-                    try SequenceProjection.applySequence(&state.graph, out.sequence.?);
-                    if (state.graph.watchlist) |*wl| wl.markResolved(.sequence, @intCast(out.sequence.?.row));
-                },
+                .ExpectSequence => try SequenceProjection.applySequence(&state.graph, out.sequence.?),
                 .Objects => {
                     const obj = try frame.objects.applyOutcome(out.objects.?, cursor_buf);
 
@@ -570,24 +578,11 @@ pub const Solver = struct {
                     objects_reply.id = obj.id;
                     reply.objects = &objects_reply;
                 },
-                .ApplyLength => {
-                    try SequenceProjection.applyLength(&state.graph, out.length.?);
-                    if (state.graph.watchlist) |*wl| wl.markResolved(.length, @intCast(out.length.?.site.row));
-                },
+                .ApplyLength => try SequenceProjection.applyLength(&state.graph, out.length.?),
                 .Index => {
                     const idx = out.index.?;
 
-                    if (idx.mark_row) |mark| {
-                        const row: usize = @intCast(mark);
-                        const previous: usize = @intCast(idx.next_row);
-
-                        if (cursor_buf.phase != .PropagateWatchlist) frame.active_indexes[previous] = frame.active_indexes[row + 1];
-
-                        state.graph.pending.indexes.items(.resolved)[row] = true;
-
-                        if (state.graph.watchlist) |*wl| wl.markResolved(.index, row);
-                    }
-
+                    if (idx.mark_row) |mark| state.graph.pending.indexes.items(.resolved)[@intCast(mark)] = true;
                     if (idx.application) |app| try SequenceProjection.applyIndex(&state.graph, null, app);
 
                     refresh_views = idx.application != null;
@@ -623,14 +618,14 @@ pub const Solver = struct {
                     refresh_views = false;
                 },
                 .RejectDiagnostic => return SequenceProjection.rejectDiagnostic(&state.graph, out.diagnostic.?),
-                .DrainWatchlist => refresh_views = false,
+                .WatchUpdate => refresh_views = false,
             }
 
             if (refresh_views) frame.refresh(&state.graph);
-            if (cursor_buf.phase == .PropagateWatchlist and cursor_buf.next == 0) WatchlistRun.refill(&state.graph, frame);
 
             if (cursor_buf.construction == null and cursor_buf.selection == null and cursor_buf.classes_state == null and
-                cursor_buf.classes == null and cursor_buf.merge == null and cursor_buf.materialization == null and cursor_buf.validation == null)
+                cursor_buf.classes == null and cursor_buf.merge == null and cursor_buf.materialization == null and cursor_buf.validation == null and
+                cursor_buf.watch_ready.len == 0)
             {
                 frame.steps.limit = 64 << 10;
 
@@ -838,8 +833,15 @@ pub const Solver = struct {
         state.publish(table);
     }
     pub const InferenceState = struct {
+        const WatchView = std.meta.Child(@FieldType(Solve, "watch"));
+        const WatchItem = std.meta.Elem(@FieldType(WatchView, "items"));
+
         graph: *Graph = undefined,
         input: Solve = undefined,
+        watch_view: WatchView = undefined,
+        watch_items: std.ArrayList(WatchItem) = .empty,
+        watch_head: std.ArrayList(u32) = .empty,
+        watch_link: std.ArrayList(u32) = .empty,
         resolution: Graph.Resolution.Cursor = .{},
         steps: @import("constraints/step_scratch.zig"),
         workspace: std.heap.ArenaAllocator,
@@ -850,29 +852,17 @@ pub const Solver = struct {
         bindings: Bindings.Frame = undefined,
         non_null: NonNullFrame = undefined,
         projections: SequenceProjection.ProjectionFrame = undefined,
-        active_indexes: []u64 = &.{},
-        ready_storage: [64]std.meta.Child(std.meta.Elem(@FieldType(Solve, "ready_items"))) = undefined,
-        ready_batch: [64]std.meta.Elem(@FieldType(Solve, "ready_items")) = undefined,
         view_sizes: ?[4]usize = null,
         pub fn bind(self: *InferenceState, graph: *Graph, scope: *zx.memory.ArenaScope) Error!void {
             self.graph = graph;
             self.scope = scope;
             scope.active = self.workspace.allocator();
 
-            // Entry zero is the head; row r is stored as r + 1.
-            self.active_indexes = try graph.pending.allocator.alloc(u64, graph.pending.indexes.len + 1);
-
-            for (self.active_indexes[0..graph.pending.indexes.len], 1..) |*link, next| link.* = next;
-
-            self.active_indexes[graph.pending.indexes.len] = 0;
-
-            try WatchlistRun.init(graph);
-
             self.input = .{
                 .revision = graph.revision,
                 .void_revision = graph.void_revision,
                 .has_objects = graph.pending.constructions.len != 0 or graph.pending.selections.len != 0,
-                .ready_items = &.{},
+                .watch = &self.watch_view,
                 .bindings = &self.bindings.view,
                 .non_null = &self.non_null.view,
                 .lengths = &self.projections.lengths,
@@ -890,9 +880,55 @@ pub const Solver = struct {
             self.refresh(graph);
         }
 
+        fn cloneWatchItem(alloc: std.mem.Allocator, item: WatchItem) std.mem.Allocator.Error!WatchItem {
+            if (comptime @typeInfo(WatchItem) != .pointer) return item;
+
+            const copy = try alloc.create(std.meta.Child(WatchItem));
+
+            copy.* = item.*;
+
+            return copy;
+        }
+        pub fn applyWatch(self: *InferenceState, upd: anytype) std.mem.Allocator.Error!void {
+            const alloc = self.workspace.allocator();
+
+            if (upd.seed) |s| {
+                self.watch_items = .empty;
+                self.watch_head = .empty;
+                self.watch_link = .empty;
+
+                try self.watch_items.ensureTotalCapacity(alloc, s.items.len);
+                for (s.items) |it| self.watch_items.appendAssumeCapacity(try cloneWatchItem(alloc, it));
+                try self.watch_head.appendSlice(alloc, s.head);
+                try self.watch_link.appendSlice(alloc, s.link);
+            } else {
+                const target_nodes: usize = @intCast(upd.node_count);
+
+                if (target_nodes > self.watch_head.items.len) try self.watch_head.appendNTimes(alloc, 0, target_nodes - self.watch_head.items.len);
+                for (upd.cleared_heads) |n| self.watch_head.items[n] = 0;
+
+                for (upd.relinks) |r| {
+                    self.watch_link.items[r.item] = self.watch_head.items[r.root];
+                    self.watch_head.items[r.root] = r.item + 1;
+                }
+
+                for (upd.appended) |a| {
+                    const idx: u32 = @intCast(self.watch_items.items.len);
+
+                    try self.watch_items.append(alloc, try cloneWatchItem(alloc, a));
+                    try self.watch_link.append(alloc, self.watch_head.items[a.root]);
+
+                    self.watch_head.items[a.root] = idx + 1;
+                }
+            }
+
+            self.watch_view = .{ .items = self.watch_items.items, .head = self.watch_head.items, .link = self.watch_link.items, .events = self.graph.watch_events.items };
+        }
+
         pub fn refresh(self: *InferenceState, graph: *Graph) void {
             self.input.revision = graph.revision;
             self.input.void_revision = graph.void_revision;
+            self.watch_view = .{ .items = self.watch_items.items, .head = self.watch_head.items, .link = self.watch_link.items, .events = graph.watch_events.items };
 
             self.objects.syncRevision();
 
@@ -906,7 +942,7 @@ pub const Solver = struct {
             self.non_null.bind(graph);
             self.projections.bindSequences(graph);
             self.projections.bindLengths(graph);
-            self.projections.bindIndexes(graph, self.active_indexes);
+            self.projections.bindIndexes(graph);
             self.objects.refresh();
             self.assignments.bind(graph);
             self.resolution.bind(graph, self.scope);
@@ -914,7 +950,9 @@ pub const Solver = struct {
         }
 
         pub fn release(self: *InferenceState) void {
-            self.graph.watchlist = null;
+            self.watch_items = .empty;
+            self.watch_head = .empty;
+            self.watch_link = .empty;
 
             self.steps.arena.reset(0);
 

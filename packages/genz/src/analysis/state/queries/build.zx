@@ -72,7 +72,8 @@ export default function (in: Input): Output {
             })
             const nested = optional ? child : members.found
             const rows = match target {
-                Kind.List => kind(types.kinds[first]) == Kind.Object &&
+                Kind.List => current.source.element_storage[current.index] &&
+                    kind(types.kinds[first]) == Kind.Object &&
                     current.source.selected[first],
                 Kind.Optional => read({
                     value: current.values[first],

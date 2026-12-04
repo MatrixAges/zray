@@ -33,13 +33,8 @@ pub fn infer(allocator: std.mem.Allocator, options: Options) std.mem.Allocator.E
 
     errdefer arena.deinit();
 
-    const value = try inferIn(arena.allocator(), options.scratch_allocator orelse allocator, options);
-
-    return .{ .arena = arena, .value = value };
-}
-
-fn inferIn(allocator: std.mem.Allocator, backing: std.mem.Allocator, options: Options) std.mem.Allocator.Error!Module.Value {
-    var local = frontend.project.ParseCache{ .allocator = allocator };
+    const backing = options.scratch_allocator orelse allocator;
+    var local = frontend.project.ParseCache{ .allocator = arena.allocator() };
 
     defer local.deinit();
 
@@ -47,15 +42,10 @@ fn inferIn(allocator: std.mem.Allocator, backing: std.mem.Allocator, options: Op
 
     defer inputs.arena.deinit();
 
-    var state: InferencePhase.State = .{
-        .allocator = allocator,
-        .backing = backing,
-        .options = options,
-        .cache = options.parse_cache orelse &local,
-        .inputs = &inputs,
-    };
+    var state: InferencePhase.State = .{ .allocator = arena.allocator(), .backing = backing, .options = options, .cache = options.parse_cache orelse &local, .inputs = &inputs };
+    const value = try state.run();
 
-    return state.run();
+    return .{ .arena = arena, .value = value };
 }
 
 pub fn report(allocator: std.mem.Allocator, source_map: SourceMap, reporter: zx.Reporter, err: zx.Error) std.mem.Allocator.Error!Module.Value {
@@ -138,67 +128,69 @@ const InferencePhase = struct {
 
             return self.runInference(&derivation, previous, bodies_only, stores);
         }
+        fn querySolver(allocator: std.mem.Allocator, comptime field: []const u8, value: @FieldType(@import("project/constraints.zig").Solver.RuleInput, field)) Error!@import("project/constraints.zig").Solver.rule.Output {
+            const Solver = @import("project/constraints.zig").Solver;
+            var req = Solver.empty(Solver.RuleInput);
+
+            @field(req, field) = value;
+
+            return Solver.callBorrowed(allocator, &req);
+        }
         fn runInference(self: *State, derivation: *Derivation, previous: bool, bodies_only: bool, stores: usize) Error!void {
             const Solver = @import("project/constraints.zig").Solver;
             var arena = std.heap.ArenaAllocator.init(self.backing);
 
             defer arena.deinit();
 
-            var reuse_req = Solver.empty(Solver.RuleInput);
-            reuse_req.history = &.{ .previous = previous, .bodies_only = bodies_only, .stores = stores };
-
-            const reuse = (try Solver.callBorrowed(arena.allocator(), &reuse_req)).reuse;
+            const alloc = arena.allocator();
+            const reuse = (try querySolver(alloc, "history", &.{ .previous = previous, .bodies_only = bodies_only, .stores = stores })).reuse;
 
             try self.normalize();
 
             if (reuse == .Frame) {
-                self.restore();
+                self.frame = self.options.history.?.previous.?.derived;
             } else {
                 const retained = reuse == .Signatures;
                 const paths = try derivation.modules();
-                var entry_req = Solver.empty(Solver.RuleInput);
-                entry_req.entry = self.options.entry;
-                const is_zx = (try Solver.callBorrowed(arena.allocator(), &entry_req)).zx_entry;
+                const is_zx = (try querySolver(alloc, "entry", self.options.entry)).zx_entry;
 
                 try derivation.normalizeEntry(is_zx);
 
                 if (!is_zx) {
-                    var lookup_req = Solver.empty(Solver.RuleInput);
-                    lookup_req.lookup = &.{ .path = derivation.entry, .modules = paths };
-
-                    const lookup = (try Solver.callBorrowed(arena.allocator(), &lookup_req)).entry_row;
-
-                    try derivation.recordEntry(if (lookup) |row| @intCast(row) else null);
+                    const lookup = (try querySolver(alloc, "lookup", &.{ .path = derivation.entry, .modules = paths })).entry_row;
+                    derivation.entry_index = if (lookup) |row| @intCast(row) else return derivation.fail(.{ .path = derivation.entry, .location = Derivation.root_location, .code = "module", .message = "RX entry is not registered in the module collection" });
                 }
 
                 try derivation.graph();
-                try derivation.orderSignatures();
+
+                derivation.entries = try source_graph.orderedRows(derivation.backing, &derivation.dependencies.?, .zx);
+
                 if (!retained or !derivation.restoreSignatures()) try derivation.analyzeSignatures();
                 try derivation.index();
                 try derivation.stores();
                 try derivation.prepare();
                 try Solver.run(derivation, self.backing);
 
-                const shortcuts = derivation.shortcuts;
-                var shortcut_req = Solver.empty(Solver.RuleInput);
-                shortcut_req.shortcuts = zx.columns.pointer(@typeInfo(@FieldType(Solver.RuleInput, "shortcuts")).optional.child, &shortcuts);
-                const rows = (try Solver.callBorrowed(arena.allocator(), &shortcut_req)).shortcuts;
+                const rows = (try querySolver(alloc, "shortcuts", zx.columns.pointer(@typeInfo(@FieldType(Solver.RuleInput, "shortcuts")).optional.child, @as(*const @TypeOf(derivation.shortcuts), &derivation.shortcuts)))).shortcuts;
 
                 for (rows) |row| try derivation.completeShortcut(@intCast(row));
 
-                derivation.publish();
+                const dependencies = &derivation.dependencies.?;
+                derivation.frame.stores = derivation.options.stores;
+                derivation.frame.modules = derivation.sources;
+                derivation.frame.dependencies = dependencies.*;
+                derivation.frame.export_roots = dependencies.additional_roots[derivation.sources.len..];
+                derivation.frame.definitions = derivation.registered.?.definitions;
+                derivation.frame.loaded = derivation.prepared.?;
+                derivation.frame.signatures = derivation.signatures_data.?;
+                derivation.frame.signature_indices = derivation.indexed.?.indices;
             }
 
             try self.compile();
-            try self.publishStores(reuse == .Frame);
-        }
-        fn restore(self: *State) void {
-            self.frame = self.options.history.?.previous.?.derived;
-        }
-        fn publishStores(self: *State, retained: bool) Error!void {
+
             const contract = &self.result.?.contract;
 
-            contract.store_definitions = try registry.publish(self.allocator, self.frame.definitions, contract, retained);
+            contract.store_definitions = try registry.publish(self.allocator, self.frame.definitions, contract, reuse == .Frame);
         }
 
         fn normalize(self: *State) Error!void {
@@ -318,14 +310,6 @@ pub const Derivation = struct {
                 });
             };
     }
-    fn recordEntry(self: *Derivation, selected: ?usize) Error!void {
-        self.entry_index = selected orelse return self.fail(.{
-            .path = self.entry,
-            .location = root_location,
-            .code = "module",
-            .message = "RX entry is not registered in the module collection",
-        });
-    }
     fn graph(self: *Derivation) Error!void {
         const options = self.options;
 
@@ -377,10 +361,6 @@ pub const Derivation = struct {
         }
 
         self.signatures_data = result.value.data;
-    }
-
-    fn orderSignatures(self: *Derivation) std.mem.Allocator.Error!void {
-        self.entries = try source_graph.orderedRows(self.backing, &self.dependencies.?, .zx);
     }
 
     fn index(self: *Derivation) Error!void {
@@ -442,18 +422,6 @@ pub const Derivation = struct {
         module.calls.items(.node)[call] = plan.node;
         module.calls.items(.input)[call] = plan.input;
         module.plan = plan.flow;
-    }
-
-    fn publish(self: *Derivation) void {
-        const dependencies = &self.dependencies.?;
-        self.frame.stores = self.options.stores;
-        self.frame.modules = self.sources;
-        self.frame.dependencies = dependencies.*;
-        self.frame.export_roots = dependencies.additional_roots[self.sources.len..];
-        self.frame.definitions = self.registered.?.definitions;
-        self.frame.loaded = self.prepared.?;
-        self.frame.signatures = self.signatures_data.?;
-        self.frame.signature_indices = self.indexed.?.indices;
     }
 
     pub fn fail(self: *Derivation, diagnostic: target.Diagnostic) Error {

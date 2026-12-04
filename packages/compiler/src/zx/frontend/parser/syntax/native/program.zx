@@ -21,7 +21,8 @@ export type Variant = {
 export type Declaration = {
     name: Name,
     span: Span,
-    enumeration?: Variant[],
+    enumeration?: Name[],
+    tagged_union?: Variant[],
     value: u64
 }
 
@@ -58,16 +59,34 @@ export default function (in: Input): Output {
     const declarations: Declaration[] = program.declarations.map(row => {
         const { name, first, count, enumeration } = row
 
-        const variants: Variant[]? = match {
+        const member_names: Name[]? = match {
             enumeration => namesIn({
                 source,
                 spans: members,
                 first,
                 count
-            }).map((variant, index) => ({
-                name: variant,
-                payload: member_types[first + index]
-            }))[0],
+            }),
+            _ => null
+        }
+
+        const has_payload = member_names != null && loop({
+            index: 0,
+            found: false
+        }, {
+            while: state => !state.found && state.index < count,
+            next: state => {
+                state.found = member_types[first + state.index] != null
+                state.index += 1
+            },
+            return: state => state.found
+        })
+
+        const variants: Variant[]? = match {
+            has_payload && member_names != null =>
+                member_names.map((variant, index) => ({
+                    name: variant,
+                    payload: member_types[first + index]
+                }))[0],
             _ => null
         }
 
@@ -77,7 +96,8 @@ export default function (in: Input): Output {
                 span: name
             },
             span: row.span,
-            enumeration: variants,
+            enumeration: has_payload ? null : member_names,
+            tagged_union: variants,
             value: row.value
         }
     })[0]

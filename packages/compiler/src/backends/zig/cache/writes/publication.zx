@@ -4,13 +4,10 @@ import type { ReadColumn } from "memory"
 
 export type Input = {
     flags: ReadColumn,
-    first: u64,
-    count: u64,
-    capacity: u64
+    count: u64
 }
 
 export type Output = {
-    next: u64,
     retired: u64[]
 }
 
@@ -18,22 +15,20 @@ export default function (in: Input): Output {
     const retired: u64[] = []
 
     return loop({
-        next: in.first,
-        retired,
-        left: in.capacity
+        next: 0,
+        retired
     }, {
-        while: state => state.next < in.count && state.left != 0,
+        while: state => state.next < in.count,
         next: state => {
             if (readBool({
                 column: in.flags,
                 row: state.next
             })) {
                 state.retired = state.retired.push(state.next)[0]
-                state.left -= 1
             }
 
             state.next += 1
         },
-        return: state => state.omit(["left"])
+        return: state => state.omit(["next"])
     })
 }

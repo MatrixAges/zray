@@ -7,7 +7,8 @@
         in={{
             program: Built.Input,
             boundaries: Model.Boundaries,
-            local: bool[]
+            local: bool[],
+            grows: bool[]
         }}
         out={Keys.Output}
     />
@@ -25,12 +26,36 @@
         }}
     />
 
+    <Call fn="built" in={$in.program} />
+    <Call fn="has_list" in={$in.program.types} />
+
+    <Call
+        fn="grown"
+        in={{
+            program: $in.program,
+            boundaries: $in.boundaries,
+            built: $ctx.built,
+            has_list: $ctx.has_list
+        }}
+    />
+
+    <Call
+        fn="element_storage"
+        in={{
+            program: $in.program,
+            records: $ctx.records,
+            visible: $ctx.visible,
+            built: $ctx.built
+        }}
+    />
+
     <Call
         fn="roots"
         in={{
             program: $in.program,
             records: $ctx.records,
-            visible: $ctx.visible
+            visible: $ctx.visible,
+            element_storage: $ctx.element_storage
         }}
     />
 
@@ -40,6 +65,14 @@
             types: $in.program.types,
             boxed: $ctx.unmarked,
             roots: $ctx.roots
+        }}
+    />
+
+    <Call
+        fn="native_tuples"
+        in={{
+            functions: $in.program.functions,
+            boxed: $ctx.closure
         }}
     />
 
@@ -56,20 +89,27 @@
         fn="duplicates"
         in={{
             program: $in.program,
-            boxed: $ctx.closure,
+            boxed: $ctx.native_tuples,
             visible: $ctx.visible,
             small: $ctx.small_value
         }}
     />
 
-    <Call fn="built" in={$in.program} />
-
     <Call
         fn="row_storage"
         in={{
             types: $in.program.types,
-            built: $ctx.built,
-            boxed: $ctx.duplicates
+            built: $ctx.grown,
+            boxed: $ctx.duplicates,
+            element_storage: $ctx.element_storage
+        }}
+    />
+
+    <Call
+        fn="pure_built"
+        in={{
+            program: $in.program,
+            grows: $in.grows
         }}
     />
 
@@ -78,7 +118,10 @@
         in={{
             types: $in.program.types,
             boxed: $ctx.duplicates,
-            built: $ctx.row_storage,
+            built: $ctx.built,
+            pure_built: $ctx.pure_built,
+            grown: $ctx.row_storage,
+            has_list: $ctx.has_list,
             small: $ctx.small_value
         }}
     />
@@ -87,6 +130,7 @@
         module="borrowing/plan"
         in={{
             program: $in.program,
+            boundaries: $in.boundaries,
             boxed: $ctx.frozen
         }}
     />
@@ -98,13 +142,6 @@
             boundaries: $in.boundaries,
             boxed: $ctx.frozen,
             borrowed: $ctx.plan
-        }}
-    />
-
-    <Call
-        fn="element_storage"
-        in={{
-            program: $in.program
         }}
     />
 

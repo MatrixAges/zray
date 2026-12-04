@@ -62,8 +62,8 @@
             <If on={$in.request.revision != $in.outcome.cursor.revision}>
                 <Return
                     value={{
-                        running: false,
-                        action: Solve.Action.DrainWatchlist,
+                        running: true,
+                        action: Solve.Action.Step,
                         cursor: {
                             ...$in.outcome.cursor,
                             phase: Solve.Phase.PropagateWatchlist,
@@ -196,8 +196,8 @@
     <If on={$in.request.revision != $in.outcome.cursor.revision}>
         <Return
             value={{
-                running: false,
-                action: Solve.Action.DrainWatchlist,
+                running: true,
+                action: Solve.Action.Step,
                 cursor: {
                     ...$in.outcome.cursor,
                     phase: Solve.Phase.PropagateWatchlist,

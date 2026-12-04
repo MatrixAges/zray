@@ -28,6 +28,15 @@
             }}
         />
 
+        <Call
+            fn="../types/index/update"
+            in={[
+                $in.base,
+                $ctx.resolve.delta,
+                $in.base_index
+            ]}
+        />
+
         <Return
             value={{
                 id: $ctx.resolve.id,
@@ -35,7 +44,28 @@
                 diagnostic: $ctx.present,
                 publication: $ctx.write,
                 publish_origins:
-                    $ctx.host_request.shared && $ctx.resolve.origins.ids.length != 0
+                    $ctx.host_request.shared && $ctx.resolve.origins.ids.length != 0,
+                index_update: $ctx.update
+            }}
+        />
+    </If>
+
+    <If on={$ctx.present == null}>
+        <Call
+            fn="../types/index/update"
+            in={[
+                $in.base,
+                $ctx.resolve.delta,
+                $in.base_index
+            ]}
+        />
+
+        <Return
+            value={{
+                id: $ctx.resolve.id,
+                cache: $ctx.resolve.cache,
+                diagnostic: $ctx.present,
+                index_update: $ctx.update
             }}
         />
     </If>

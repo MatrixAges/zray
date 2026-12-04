@@ -146,44 +146,21 @@ pub const NativeTree = struct {
         const declarations = try allocator.alloc(zx.ast.Declaration, header.declarations.len);
 
         for (header.declarations, declarations) |row, *value| {
-            const declared_type = if (row.enumeration) |items| blk: {
-                var has_payload = false;
-
-                for (0..items.len) |index| {
-                    if (items[index].payload != null) {
-                        has_payload = true;
-
-                        break;
-                    }
-                }
-
+            const declared_type = if (row.tagged_union) |items| blk: {
                 const enumeration = try allocator.create(zx.ast.Type);
 
-                if (has_payload) {
-                    const variants = try allocator.alloc(zx.ast.EnumVariant, items.len);
-
-                    for (0..items.len) |index| {
-                        const item = items[index];
-
-                        variants[index] = .{
-                            .name = try materialize(context, zx.ast.Name, item.name),
-                            .payload = if (item.payload) |payload| context.typeValue(payload) else null,
-                        };
-                    }
-
-                    enumeration.* = .{ .tagged_union = variants };
-                } else {
-                    const names = try allocator.alloc(zx.ast.Name, items.len);
-
-                    for (0..items.len) |index| names[index] = try materialize(context, zx.ast.Name, items[index].name);
-
-                    enumeration.* = .{ .enumeration = names };
-                }
+                enumeration.* = .{ .tagged_union = try materialize(context, []const zx.ast.EnumVariant, items) };
 
                 break :blk enumeration;
-            } else context.typeValue(row.value);
+            } else if (row.enumeration) |items| blk: {
+                const enumeration = try allocator.create(zx.ast.Type);
 
-            value.* = .{ .name = try materialize(context, zx.ast.Name, row.name), .span = Context.span(row.span), .value = declared_type };
+                enumeration.* = .{ .enumeration = try materialize(context, []const zx.ast.Name, items) };
+
+                break :blk enumeration;
+            } else &context.types[@intCast(row.value)];
+
+            value.* = .{ .name = try materialize(context, zx.ast.Name, row.name), .span = zx.syntax.header.span(row.span), .value = declared_type };
         }
 
         const contracts = try materialize(context, []const zx.ast.Contract, header.contracts);
@@ -203,13 +180,13 @@ pub const NativeTree = struct {
             .has_store = header.has_store,
             .function_name = try materialize(context, ?zx.ast.Name, header.function_name),
             .function_start = @intCast(header.function_start),
-            .body = if (header.body) |index| context.block(index) else null,
+            .body = if (header.body) |index| context.blocks[@intCast(index)] else null,
         };
     }
     pub fn expression(allocator: std.mem.Allocator, scratch: std.mem.Allocator, source: []const u8, output: anytype) !*const zx.ast.Expression {
         const context = try convertTables(allocator, scratch, source, output);
 
-        return context.expression(output.result);
+        return &context.expressions[@intCast(output.result)];
     }
 
     const Context = struct {
@@ -218,18 +195,6 @@ pub const NativeTree = struct {
         expressions: []zx.ast.Expression,
         blocks: []zx.ast.Block,
         patterns: []zx.ast.BindingPattern,
-        fn expression(self: Context, index: u64) *const zx.ast.Expression {
-            return &self.expressions[@intCast(index)];
-        }
-        fn typeValue(self: Context, index: u64) *const zx.ast.Type {
-            return &self.types[@intCast(index)];
-        }
-        fn block(self: Context, index: u64) zx.ast.Block {
-            return self.blocks[@intCast(index)];
-        }
-        fn span(value: anytype) zx.Span {
-            return zx.syntax.header.span(value);
-        }
     };
     fn convertTables(allocator: std.mem.Allocator, scratch: std.mem.Allocator, source: []const u8, tables: anytype) !Context {
         const IndexedSyntax = @import("module_result.zig").IndexedSyntax;
@@ -281,7 +246,7 @@ pub const NativeTree = struct {
     }
     pub fn materialize(context: anytype, comptime Target: type, input: anytype) std.mem.Allocator.Error!Target {
         if (Target == @TypeOf(input)) return input;
-        if (Target == zx.Span) return Context.span(input);
+        if (Target == zx.Span) return zx.syntax.header.span(input);
 
         if (Target == @FieldType(zx.syntax.Token, "kind")) return switch (input) {
             .Identifier => .identifier,
@@ -300,20 +265,9 @@ pub const NativeTree = struct {
         };
 
         if (Target == zx.syntax.ContractKind) return @fromBackingInt(@backingInt(input));
-        if (Target == *const zx.ast.Expression) return context.expression(if (@TypeOf(input) == u64) input else input.index);
-
-        if (Target == *const zx.ast.Type) {
-            const index: u64 = if (@TypeOf(input) == u64) input else input.ref.node;
-
-            return context.typeValue(index);
-        }
-
-        if (Target == *const zx.ast.BindingPattern) {
-            const index = if (@TypeOf(input) == u64) input else input.index;
-
-            return &context.patterns[@intCast(index)];
-        }
-
+        if (Target == *const zx.ast.Expression) return &context.expressions[@intCast(if (@TypeOf(input) == u64) input else input.index)];
+        if (Target == *const zx.ast.Type) return &context.types[@intCast(if (@TypeOf(input) == u64) input else input.ref.node)];
+        if (Target == *const zx.ast.BindingPattern) return &context.patterns[@intCast(if (@TypeOf(input) == u64) input else input.index)];
         if (Target == zx.ast.Block) return context.blocks[input.index];
 
         return switch (@typeInfo(Target)) {

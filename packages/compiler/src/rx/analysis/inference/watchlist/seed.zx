@@ -1,0 +1,107 @@
+import integers from "std:integer"
+
+import representative from "../forest/borrowed_root"
+import { Kind } from "../unification/model"
+import { WatchLane } from "./model"
+
+import type { Input, Output, WatchItem } from "./model"
+
+export default function (in: Input): Output {
+    const empty_items: WatchItem[] = []
+    const empty_u32: u32[] = []
+    const none: WatchItem? = null
+
+    const head = loop(empty_u32, {
+        while: values => values.length < in.parents.length,
+        next: values => { values = values.push(0)[0] }
+    })
+
+    const seeded = loop({
+        lane: 0,
+        row: 0,
+        head,
+        items: empty_items,
+        link: empty_u32,
+        ready: empty_items
+    }, {
+        while: state => state.lane < 4,
+        next: state => {
+            const count = match state.lane {
+                0 => in.nonnull_sources.length,
+                1 => in.sequence_values.length,
+                2 => in.length_targets.length,
+                _ => in.index_targets.length
+            }
+
+            if (state.row >= count) {
+                state.lane += 1
+                state.row = 0
+            } else {
+                const skip = state.lane == 3 && in.index_resolved[state.row]
+
+                if (!skip) {
+                    const lane = match state.lane {
+                        0 => WatchLane.NonNull,
+                        1 => WatchLane.Sequence,
+                        2 => WatchLane.Length,
+                        _ => WatchLane.Index
+                    }
+                    const node = match state.lane {
+                        0 => in.nonnull_sources[state.row],
+                        1 => in.sequence_values[state.row],
+                        2 => in.length_targets[state.row],
+                        _ => in.index_targets[state.row]
+                    }
+                    const root = representative({
+                        parents: in.parents,
+                        value: node
+                    })
+                    const slot = integers.widen(root)
+                    const tag = in.kinds[slot]
+                    const is_seq = state.lane != 0 && tag == Kind.Sequence
+                    const blocked = tag == Kind.Unknown || is_seq
+
+                    const item: WatchItem = {
+                        lane,
+                        row: state.row,
+                        root
+                    }
+
+                    if (!blocked) {
+                        state.ready = state.ready.push(item)[0]
+                    } else {
+                        const pos: u32 = integers.narrow(state.items.length)
+
+                        state.items = state.items.push(item)[0]
+                        state.link = state.link.push(state.head[slot])[0]
+                        state.head[slot] = pos + 1
+                    }
+                }
+
+                state.row += 1
+            }
+        },
+        return: state => state
+    })
+
+    const has_ready = seeded.ready.length != 0
+
+    return {
+        ready: has_ready ? seeded.ready[0] : none,
+        ready_queue: seeded.ready,
+        ready_index: has_ready ? 1 : 0,
+        event_cursor: in.watch.events.length,
+        watched_lengths: in.length_targets.length,
+        update: {
+            seed: {
+                items: seeded.items,
+                head: seeded.head,
+                link: seeded.link
+            },
+            node_count: in.parents.length,
+            cleared_heads: [],
+            relinks: [],
+            appended: []
+        }
+    }
+}

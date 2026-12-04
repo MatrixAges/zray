@@ -6,10 +6,10 @@ const scopes = @import("../../package_scope.zig");
 const intrinsic = @import("../../function_import.zig").Intrinsic.specifier;
 const source_index = @import("../../source_index.zig");
 const compiled = @import("../../compiled.zig");
-const registry = @import("registry.zig");
+
+pub const PackageMatch = struct { first: ?usize = null, duplicate: bool = false };
 pub const Target = union(enum) { source: []const u8, compiled: compiled.Target };
 pub const Resolved = struct { target: Target, source_row: ?usize = null };
-pub const SourceSelection = struct { path: []const u8, row: ?usize = null };
 pub const Route = @FieldType(Specifier.Classification, "route");
 pub const Scope = @import("../../package_scope.zig").ImportScope;
 
@@ -34,11 +34,11 @@ pub fn resolve(allocator: std.mem.Allocator, from: []const u8, path: []const u8,
     return resolveScoped(.{ .source = allocator, .compiled = allocator }, from, path, route, options, Scope.init(options.package_scopes, from), null, reporter, span);
 }
 
-pub fn resolveScoped(memory: Memory, from: []const u8, path: []const u8, route: Route, options: anytype, scope: Scope, matched_package: ?registry.Match, reporter: *zx.Reporter, span: zx.Span) zx.Error!Target {
+pub fn resolveScoped(memory: Memory, from: []const u8, path: []const u8, route: Route, options: anytype, scope: Scope, matched_package: ?PackageMatch, reporter: *zx.Reporter, span: zx.Span) zx.Error!Target {
     return (try resolveIndexed(memory, from, path, route, options, scope, matched_package, reporter, span)).target;
 }
 
-pub fn resolveIndexed(memory: Memory, from: []const u8, path: []const u8, route: Route, options: anytype, scope: Scope, matched_package: ?registry.Match, reporter: *zx.Reporter, span: zx.Span) zx.Error!Resolved {
+pub fn resolveIndexed(memory: Memory, from: []const u8, path: []const u8, route: Route, options: anytype, scope: Scope, matched_package: ?PackageMatch, reporter: *zx.Reporter, span: zx.Span) zx.Error!Resolved {
     if (route == .Invalid) return reporter.fail(.module, span, "invalid or unknown import specifier");
     if (route != .File) try scope.checkOwner(reporter, span);
 
@@ -51,12 +51,7 @@ pub fn resolveIndexed(memory: Memory, from: []const u8, path: []const u8, route:
 
             return resolveFile(allocator, from, path, root, options.source_index, scope, allow_rx, true, reporter, span);
         },
-        .Package => {
-            const dependencies = scope.dependencies(options.packages);
-            const package = matched_package orelse registry.package(dependencies, path, true);
-
-            return .{ .target = try dependency(memory, options.root_dir, dependencies, package, allow_rx, reporter, span) };
-        },
+        .Package => return .{ .target = try resolvePackage(memory, options.root_dir, scope.dependencies(options.packages), path, matched_package, allow_rx, reporter, span) },
         .Intrinsic, .Interface => return reporter.fail(.module, span, "native and standard imports must use the interface registry"),
         .Invalid => unreachable,
     }
@@ -134,18 +129,36 @@ pub fn FileView(comptime Input: type) type {
     };
 }
 
-fn dependency(memory: Memory, root: []const u8, packages: []const scopes.Package, selected: registry.Match, allow_rx: bool, reporter: *zx.Reporter, span: zx.Span) zx.Error!Target {
-    const package = if (selected.first) |index| &packages[index] else null;
-
-    return resolvePackage(memory, root, package, selected.duplicate, allow_rx, reporter, span);
-}
-
-fn resolvePackage(memory: Memory, root: []const u8, package: ?*const scopes.Package, duplicate: bool, allow_rx: bool, reporter: *zx.Reporter, span: zx.Span) zx.Error!Target {
+fn resolvePackage(memory: Memory, root: []const u8, packages: []const scopes.Package, name: []const u8, matched: ?PackageMatch, allow_rx: bool, reporter: *zx.Reporter, span: zx.Span) zx.Error!Target {
     const rule = zx.facade.Operation(@import("generated_frontend_modules_facade"), "ProjectPackageAdmission", "project_package_admission");
+    const Input = std.meta.Child(rule.Input);
+
+    const selected: PackageMatch = matched orelse blk: {
+        const names = zx.memory.borrowTextColumn("specifier", packages);
+        var buffer: [1024]u8 = undefined;
+        var scratch = std.heap.FixedBufferAllocator.init(&buffer);
+
+        const found = zx.columns.invoke(rule.executeIn, scratch.allocator(), &Input{
+            .present = false,
+            .missing_owner = false,
+            .entry = "",
+            .members = null,
+            .duplicate = false,
+            .allow_rx = allow_rx,
+            .root = root,
+            .lookup = &.{ .specifiers = &.{ .items = @ptrCast(&names), .length = names.count }, .name = name, .check_duplicates = true },
+        }) catch unreachable;
+
+        if (found.issue) |issue| return reporter.fail(.module, span, issue);
+
+        break :blk .{ .first = @intCast(found.selected.?), .duplicate = false };
+    };
+
+    const package = if (selected.first) |index| &packages[index] else null;
     const compiled_target = if (package) |value| value.compiled else null;
     const allocator = if (compiled_target != null) memory.compiled else memory.source;
 
-    const input: std.meta.Child(rule.Input) = .{
+    const input: Input = .{
         .present = package != null,
         .missing_owner = false,
         .entry = if (package) |value| value.entry else "",
@@ -154,9 +167,10 @@ fn resolvePackage(memory: Memory, root: []const u8, package: ?*const scopes.Pack
             .artifact = value.artifact,
             .name = value.name,
         } else null,
-        .duplicate = duplicate,
+        .duplicate = selected.duplicate,
         .allow_rx = allow_rx,
         .root = root,
+        .lookup = null,
     };
 
     const result = zx.columns.invoke(rule.executeIn, allocator, &input) catch |err| switch (@as(anyerror, err)) {
@@ -174,17 +188,6 @@ fn resolvePackage(memory: Memory, root: []const u8, package: ?*const scopes.Pack
     errdefer allocator.free(instance);
 
     return .{ .compiled = .{ .artifact = library.artifact, .instance = instance, .name = try allocator.dupe(u8, library.name) } };
-}
-
-pub fn select(allocator: std.mem.Allocator, candidate: []const u8, index: ?*const source_index.Map) std.mem.Allocator.Error![]const u8 {
-    return (try selectIndexed(allocator, candidate, index)).path;
-}
-
-pub fn selectIndexed(allocator: std.mem.Allocator, candidate: []const u8, index: ?*const source_index.Map) std.mem.Allocator.Error!SourceSelection {
-    const known = index orelse return .{ .path = candidate };
-    const selected = try paths.selectIndexed(allocator, candidate, known, null);
-
-    return .{ .path = selected.path, .row = selected.row };
 }
 
 pub const Specifier = struct {
@@ -236,47 +239,5 @@ pub const Paths = struct {
         const action = metadata(.Member, reference, name);
 
         return if (action.member) |offset| name[@intCast(offset)..] else null;
-    }
-
-    pub const Selection = struct { path: []const u8, row: ?usize = null, named: bool = false };
-
-    pub fn selectIndexed(allocator: std.mem.Allocator, candidate: []const u8, sources: *const source_index.Map, member_width: ?usize) std.mem.Allocator.Error!Selection {
-        // A qualified lookup can allocate both a directory fallback and a member owner.
-        var scratch = std.heap.ArenaAllocator.init(allocator);
-
-        defer scratch.deinit();
-
-        const rule = zx.facade.Operation(@import("generated_frontend_modules_facade"), "ProjectSourceSelection", "project_source_selection");
-        const workspace = if (member_width != null) scratch.allocator() else allocator;
-
-        const input: std.meta.Child(rule.Input) = .{
-            .path = candidate,
-            .member_width = member_width,
-            .index = &.{
-                .keys = sources.keys,
-                .buckets = @ptrCast(&sources.buckets),
-                .capacity = sources.buckets.len,
-            },
-        };
-
-        const result = rule.executeIn(workspace, &input) catch |err| switch (@as(anyerror, err)) {
-            error.OutOfMemory, error.WriteFailed => return error.OutOfMemory,
-            else => unreachable,
-        };
-
-        if (member_width == null) {
-            if (result.discarded) |discarded| allocator.free(discarded);
-        }
-
-        const path = if (result.owned) |owned|
-            if (member_width != null) try allocator.dupe(u8, owned) else owned
-        else
-            candidate;
-
-        return .{
-            .path = path,
-            .row = if (result.row) |row| @intCast(row) else null,
-            .named = result.named,
-        };
     }
 };

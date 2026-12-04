@@ -219,7 +219,7 @@ pub const Generated = struct {
     fn run(types: *Types, arena: *zx.Arena, source: []const u8, syntax: @FieldType(Declarations, "syntax"), constants: []const zx.ir.Constant) zx.Error!Result {
         const allocator = arena.allocator();
         const type_base = zx.ir.TypeTable.borrow(std.meta.Child(@FieldType(Declarations, "type_base")), types.items.view());
-        const index = try types.refreshIndex();
+        const index = types.construction_index.view(std.meta.Child(@typeInfo(@FieldType(Declarations, "base_index")).optional.child));
         const nominal_base = Origins.Table.borrow(std.meta.Child(@FieldType(Declarations, "nominal_base")), if (types.shared) |shared| shared.origins.items.view() else .{});
         const origin: Origins.Origin = if (types.shared) |shared| shared.origin else .{ .source = "" };
 
@@ -244,7 +244,7 @@ pub const Generated = struct {
             .syntax = syntax,
             .native = null,
             .type_base = &type_base,
-            .base_index = borrow.view(@FieldType(Declarations, "base_index"), if (index) |*view| view else null),
+            .base_index = &index,
             .aliases = &alias_view,
             .nominal_base = &nominal_base,
             .nominal_origin = &nominal_origin,
@@ -275,6 +275,7 @@ pub const Generated = struct {
         const origins = if (types.shared) |shared| &shared.origins.items else &unshared;
 
         try @import("../analysis/semantic/merging/commit.zig").append(types.allocator, &types.items, origins, output.type_delta.*, output.nominal_delta.*);
+        if (analyzed.index_update) |update| try types.construction_index.apply(types.index_allocator orelse types.allocator, update.refreshed, update.rows);
 
         const published = generated.executeIn(types.allocator, &.{ .request = null, .surface = output.surface }) catch |err| switch (err) {
             error.OutOfMemory, error.IntegerOverflow, error.Overflow => return error.OutOfMemory,

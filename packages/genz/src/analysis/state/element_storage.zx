@@ -9,6 +9,9 @@ import type { Program } from "../model"
 
 export type Input = {
     program: Program,
+    records: bool[],
+    visible: bool[],
+    built: bool[]
 }
 
 export type Output = bool[]
@@ -71,11 +74,24 @@ export default function (in: Input): Output {
         next: state => {
             if (kind(readonly_types.kinds[state.index]) == Kind.List) {
                 const child = integers.widen(readonly_types.first[state.index])
+                const child_kind = kind(readonly_types.kinds[child])
 
-                if (
-                    kind(readonly_types.kinds[child]) == Kind.List &&
-                        state.values[child]
-                ) {
+                const visible_row =
+                    in.visible[state.index] || in.visible[child]
+
+                const read_only_record =
+                    in.records[child] && !in.built[child]
+
+                const inline_rows = (
+                    - child_kind == Kind.Object
+                    - and !visible_row
+                    - and read_only_record
+                )
+
+                const nested_list =
+                    child_kind == Kind.List && state.values[child]
+
+                if (nested_list || inline_rows) {
                     state.values[state.index] = true
                 }
             }

@@ -70,6 +70,8 @@ Always reference [RULES.md](../RULES.md) by path instead of repeating shared rul
 
 ### Initial Task-Spec Brief
 
+> Required for all `gpt-6.2-sol` execution tasks (`--research` / `gpt-6.2-astra` research tasks are exempt from fixed implementation steps).
+
 ```markdown
 Follow `skills/codex-executor/RULES.md` (and `AGENTS.md`).
 
@@ -77,8 +79,13 @@ Follow `skills/codex-executor/RULES.md` (and `AGENTS.md`).
 
 - **Owned scope**: `<path1>`, `<path2>`
 - **Mode**: `parallel` (edits + narrow checks only) | `solo`
-- **Deliverable**: <concrete task change / migration targets>
-- **Task-specific acceptance**: <exact command(s) or delta checks>
+- **Goal & Done Criteria**: <concrete target outcome, files to add/modify/delete, objective completion check>
+- **Fixed Design Decisions**: <locked data structures, function/type signatures, module boundaries, ownership/zero-copy rules, edge cases>
+- **Step-by-Step Execution Plan**:
+    1. `<exact/file/path>` (`<symbol>`): <exact change>
+    2. `<exact/file/path>` (`<symbol>`): <exact change>
+- **Scope Boundaries & Pitfalls**: <untouched files/dirs, non-goals, known repo/codebase gotchas>
+- **Verification & Escalation**: <exact pre-exit static/test commands>; if actual code contradicts any assumption above or hits an unforeseen design conflict, stop immediately and report `OUTCOME: blocked` instead of changing the design.
 ```
 
 ### Solo Wave Closeout Brief

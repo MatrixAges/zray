@@ -1,3 +1,4 @@
+import integers from "std:integer"
 import kind from "core/type_table/kind"
 import { Kind } from "core/type_table/model"
 
@@ -7,29 +8,74 @@ export type Input = {
     types: Table,
     boxed: bool[],
     built: bool[],
+    pure_built: bool[],
+    grown: bool[],
+    has_list: bool[],
     small: bool[]
 }
 
 export type Output = bool[]
 
 export default function (in: Input): Output {
+    const max_inline_fields: u64 = 6
+
     return loop({
         types: in.types,
         boxed: in.boxed.slice(),
         built: in.built,
+        pure_built: in.pure_built,
+        grown: in.grown,
+        has_list: in.has_list,
         small: in.small,
         index: 0
     }, {
         while: current => current.index < current.types.kinds.length,
         next: current => {
-            const target = kind(current.types.kinds[current.index])
+            const index = current.index
+            const target = kind(current.types.kinds[index])
             const unboxed_object =
-                target == Kind.Object && !current.boxed[current.index]
-            const keep_inline =
-                current.built[current.index] || current.small[current.index]
+                target == Kind.Object && !current.boxed[index]
+            const count = integers.widen(current.types.second[index])
+            const small_built =
+                !current.has_list[index] || count < max_inline_fields
+            const check_optional = (
+                - unboxed_object
+                - and current.built[index]
+                - and !small_built
+                - and count > 0
+            )
+            const all_optional = match {
+                check_optional => loop({
+                    pos: integers.widen(current.types.first[index]),
+                    end: integers.widen(current.types.first[index]) + count,
+                    ok: true
+                }, {
+                    while: field => field.ok && field.pos < field.end,
+                    next: field => {
+                        const field_id =
+                            current.types.field_types[field.pos]
+                        const field_type = integers.widen(field_id)
+
+                        field.ok =
+                            kind(current.types.kinds[field_type]) ==
+                            Kind.Optional
+                        field.pos += 1
+                    },
+                    return: field => field.ok
+                }),
+                _ => false
+            }
+            const compact =
+                current.built[index] && (small_built || all_optional)
+            const inline_built = current.pure_built[index] || compact
+            const keep_inline = (
+                - current.grown[index]
+                - or current.small[index]
+                - or inline_built
+            )
 
             if (unboxed_object && !keep_inline) {
-                current.boxed[current.index] = true
+                current.boxed[index] = true
             }
 
             current.index += 1

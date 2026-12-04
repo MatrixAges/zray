@@ -125,12 +125,11 @@ pub fn borrow(comptime Value: type, bytes: []const u8) *const Value {
 }
 
 pub const Shorthand = struct {
-    const target = @import("../call/target.zig");
     const rule = zx.facade.Operation(@import("generated_rx_analysis_facade"), "RxShortcutLower", "rx_shortcut_lower");
     pub const call_index = 0;
 
     pub fn call(node: rx.ast.Node) rx.ast.Node {
-        const attribute = target.borrowAttribute(node, "fn").?;
+        const attribute = rx.findAttribute(node, "fn").?;
         const attributes: *const [1]rx.ast.Attribute = @ptrCast(attribute);
 
         return .{ .name = "Call", .location = node.location, .attributes = attributes };
@@ -348,8 +347,21 @@ const TraversalRuntime = struct {
             if (out.finish_case) |fc| try finishFlowCase(&state, fc.row, fc.facts, fc.bindings);
 
             if (out.bind_task_output) |bt| {
-                if (bt.request) |req| try requestParallelTaskOutput(&state, req.value, req.returned);
-                try bindFlowTaskOutput(&state, bt.parallel, bt.value, bt.bindings);
+                if (bt.request) |req| {
+                    const walker = state.target.inference.work;
+
+                    try walker.requestTaskOutput(&walker.module.plan.tasks[state.active.item]);
+
+                    walker.output, walker.returned = .{ @fromBackingInt(req.value), req.returned };
+                }
+
+                state.shrink(0, bt.bindings);
+
+                if (bt.value) |output| {
+                    const t = state.target.inference;
+
+                    try t.work.bindTaskOutput(&t.work.module.plan.tasks[state.active.item], @fromBackingInt(output), t.outputs(&t.work.expression.bindings, bt.parallel));
+                }
             }
 
             if (out.pop) switch (state.target) {
@@ -357,7 +369,14 @@ const TraversalRuntime = struct {
             };
 
             if (out.reject_loop) return state.call.lowering.rejectLoop(state.target.lowering.work);
-            if (out.reject_selection) |rej| return rejectSelection(&state, rej);
+
+            if (out.reject_selection) |rej| {
+                const source = &state.plan.selections[state.active.item];
+                const attribute = if (rej.row) |row| source.cases[@intCast(row)].label.attribute().? else source.subject.*;
+
+                return state.target.lowering.work.failAt(attribute.value_location, if (rej.name_error) .name else .type_mismatch, rej.message);
+            }
+
             if (!out.running) return;
 
             input.reply = try buildReply(&state, out, &reply_buf);
@@ -380,7 +399,11 @@ const TraversalRuntime = struct {
             buf.id = .{ .id = try commitFlowCall(work, cc) };
             buf.val.call_committed = &buf.id;
         } else if (out.evaluate_label orelse out.read_label) |row| {
-            buf.truth = .{ .truth = if (out.evaluate_label != null) try evaluateFlowCaseLabel(work, row) else try readFlowConditionLabel(work, row) };
+            buf.truth = .{ .truth = if (out.evaluate_label != null)
+                try evaluateFlowCaseLabel(work, row)
+            else
+                try work.target.inference.selections.items[work.target.inference.selections.items.len - 1].labels.lookAhead(work.plan.selections[work.active.item].cases[@intCast(row)].label.attribute().?) };
+
             buf.val.label = &buf.truth;
         } else if (out.infer_task_output) |req| {
             buf.id = .{ .id = try inferFlowTaskOutput(work, req.parallel, req.default_type) };
@@ -391,9 +414,17 @@ const TraversalRuntime = struct {
             work.task = .{ .body = try compiler.compiled.unit(compiler.binding_allocator, frame.target_first, frame.target_count, false) };
             buf.val.task_prepared = work.plan.tasks[frame.item].output != null;
         } else if (out.finish_task) |ft| {
-            if (ft.evaluate) |ev| try evaluateFlowTaskOutput(work, ev.row, ev.visible, ev.next);
+            const compiler = work.target.lowering.work;
 
-            buf.task_fin = .{ .truth = try finishLoweredFlowTask(work, ft.bindings), .body = work.task.body };
+            if (ft.evaluate) |ev| {
+                compiler.next_binding = @intCast(ev.next.?);
+
+                try work.task.evaluate(compiler, work.plan.tasks[work.active.item].output.?.*, compiler.selectedResult(ev.row, ev.visible));
+            }
+
+            work.shrink(0, ft.bindings);
+
+            buf.task_fin = .{ .truth = try work.task.publish(compiler), .body = work.task.body };
             buf.val.task_finished = &buf.task_fin;
         } else if (out.check_selection) {
             const target = work.target.lowering;
@@ -624,23 +655,13 @@ const TraversalRuntime = struct {
 
         return null;
     }
-    fn readFlowConditionLabel(state: *State, row: u64) std.mem.Allocator.Error!?bool {
-        const target = state.target.inference;
-        const label = state.plan.selections[state.active.item].cases[@intCast(row)].label;
-        const labels = &target.selections.items[target.selections.items.len - 1].labels;
-
-        return labels.lookAhead(label.attribute().?);
-    }
     fn refineFlowCase(state: *State, row: u64, coverage: anytype) Error!void {
         const selected = &state.plan.selections[state.active.item].cases[@intCast(row)];
 
         if (coverage) |update| selected.truth = update.truth;
 
         const truth = selected.truth orelse return;
-
-        const parsed = switch (state.target) {
-            inline else => |target| target.selections.items[target.selections.items.len - 1].parsed.parsed(),
-        };
+        const parsed = switch (state.target) { inline else => |target| target.selections.items[target.selections.items.len - 1].parsed.parsed() };
 
         const backing, const scope = switch (state.target) {
             .inference => |target| .{ target.work.expression.graph.scratch, target.work.expression.conditionScope() },
@@ -664,22 +685,8 @@ const TraversalRuntime = struct {
 
         return reserve(compiler, unit);
     }
-    fn rejectSelection(state: *const State, rejection: anytype) Error {
-        const source = &state.plan.selections[state.active.item];
-        const attribute = if (rejection.row) |row| source.cases[@intCast(row)].label.attribute().? else source.subject.*;
-
-        return state.target.lowering.work.failAt(attribute.value_location, if (rejection.name_error) .name else .type_mismatch, rejection.message);
-    }
-    fn evaluateFlowTaskOutput(state: *State, row: u64, visible: bool, next: ?u64) Compiler.Error!void {
-        const compiler = state.target.lowering.work;
-
-        compiler.next_binding = @intCast(next.?);
-
-        try state.task.evaluate(compiler, state.plan.tasks[state.active.item].output.?.*, compiler.selectedResult(row, visible));
-    }
     fn inferFlowTaskOutput(state: *State, parallel: bool, default_type: ?u32) Error!?u32 {
-        const target = state.target.inference;
-        const walker = target.work;
+        const walker = state.target.inference.work;
         const task = &walker.module.plan.tasks[state.active.item];
 
         if (parallel) {
@@ -688,57 +695,20 @@ const TraversalRuntime = struct {
             return @backingInt(walker.output);
         }
 
-        const output = try walker.taskOutput(task);
-
-        return if (output) |value| @backingInt(value) else null;
+        return if (try walker.taskOutput(task)) |value| @backingInt(value) else null;
     }
-    fn requestParallelTaskOutput(state: *State, output: u32, returned: bool) Error!void {
-        const target = state.target.inference;
-        const walker = target.work;
-        const task = &walker.module.plan.tasks[state.active.item];
-
-        try walker.requestTaskOutput(task);
-
-        walker.output = @fromBackingInt(output);
-        walker.returned = returned;
-    }
-    fn bindFlowTaskOutput(state: *State, parallel: bool, value: ?u32, bindings: u64) Error!void {
-        state.shrink(0, bindings);
-
-        const output = value orelse return;
-        const target = state.target.inference;
-        const walker = target.work;
-
-        try walker.bindTaskOutput(&walker.module.plan.tasks[state.active.item], @fromBackingInt(output), target.outputs(&walker.expression.bindings, parallel));
-    }
-
-    fn finishLoweredFlowTask(state: *State, bindings: u64) Compiler.Error!?bool {
-        state.shrink(0, bindings);
-
-        return state.task.publish(state.target.lowering.work);
-    }
-
     fn mergeFlowParallelBindings(state: *State) Error!void {
         switch (state.target) {
-            .inference => |target| {
-                const expr = target.work.expression;
-
-                try Scope.publishParallel(expr.graph, &expr.bindings, expr.scope, target.parallels.getLast().slice());
-            },
-            .lowering => |target| {
-                const compiler = target.work;
-
-                try zx.columns.appendRows(&compiler.bindings, compiler.binding_allocator, target.parallels.getLast().slice(), 0);
-            },
+            .inference => |target| try Scope.publishParallel(target.work.expression.graph, &target.work.expression.bindings, target.work.expression.scope, target.parallels.getLast().slice()),
+            .lowering => |target| try zx.columns.appendRows(&target.work.bindings, target.work.binding_allocator, target.parallels.getLast().slice(), 0),
         }
     }
     fn finishFlowCase(state: *State, row: ?u64, facts: u64, bindings: u64) std.mem.Allocator.Error!void {
         if (row) |item| {
             const compiler = state.target.lowering.work;
             const frame = state.active;
-            const body = try compiler.compiled.unit(compiler.binding_allocator, frame.target_first, frame.target_count, true);
 
-            compiler.compiled.cases.items(.body)[@intCast(item)] = body;
+            compiler.compiled.cases.items(.body)[@intCast(item)] = try compiler.compiled.unit(compiler.binding_allocator, frame.target_first, frame.target_count, true);
         }
 
         state.shrink(1, facts);

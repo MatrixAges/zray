@@ -1,0 +1,23 @@
+import type { ReadColumn } from "memory"
+import type { Input as MetaInput } from "../../facade/unit_meta/model"
+import type { File, MetaRequest } from "./model"
+
+export type Input = {
+    meta: MetaRequest,
+    names: string[],
+    unit_ids: ReadColumn,
+    files: File[],
+    initializers: u64
+}
+
+export type Output = MetaInput
+
+export default function (in: Input): Output {
+    return {
+        ...in.meta,
+        names: in.names,
+        unit_ids: in.unit_ids,
+        file_names: in.files.map(item => item.name)[0],
+        initializers: in.initializers
+    }
+}

@@ -4,6 +4,19 @@
 
     <Args in={Publication.State} out={Publication.Bound} />
 
+    <If on={$in.availability != null}>
+        <Call module="../available" in={$in.availability} />
+
+        <If on={$ctx.available != Bindings.Status.Ready}>
+            <Return
+                value={{
+                    status: $ctx.available,
+                    buckets: []
+                }}
+            />
+        </If>
+    </If>
+
     <Call module="../build" in={$in.bindings} />
 
     <If on={$ctx.build.status != Bindings.Status.Ready}>

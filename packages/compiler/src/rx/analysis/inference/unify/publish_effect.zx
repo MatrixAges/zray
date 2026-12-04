@@ -1,7 +1,6 @@
 import integers from "std:integer"
 
 import { Kind } from "../unification/model"
-import { WatchAction } from "./model"
 
 import type { Output as Commit } from "../unification/commit/model"
 import type { Publication, PublishEffect } from "./model"
@@ -43,27 +42,6 @@ export default function (in: Input): Output {
     const object_revision = watched && (rewired || kind_changed)
     const void_revision = frame.kind == Kind.Known && frame.argument == view.void_type
 
-    const both_sequence = prev_parent == Kind.Sequence &&
-        prev_child == Kind.Sequence &&
-        frame.kind == Kind.Sequence
-
-    const keep_watch = frame.kind == Kind.Unknown || both_sequence
-    const splice = !same && keep_watch
-
-    const wake_parent = prev_parent == Kind.Unknown ||
-        (prev_parent == Kind.Sequence && frame.kind != Kind.Sequence)
-
-    const child_resolved = prev_child == Kind.Sequence && frame.kind != Kind.Sequence
-    const wake_child = !same && (prev_child == Kind.Unknown || child_resolved)
-
-    const watch = match {
-        splice => WatchAction.Splice,
-        wake_parent && wake_child => WatchAction.WakeBoth,
-        wake_parent => WatchAction.WakeParent,
-        wake_child => WatchAction.WakeChild,
-        _ => WatchAction.None
-    }
-
     return {
         parent,
         child,
@@ -74,7 +52,6 @@ export default function (in: Input): Output {
         parent_key: parent_key != null ? parent_key : child_key,
         clear_child_key: watched && !same,
         parent_producer: parent_prod || child_prod,
-        watch,
         kind: frame.kind,
         argument: frame.argument,
         members,

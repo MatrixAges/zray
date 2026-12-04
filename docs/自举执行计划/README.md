@@ -160,3 +160,5 @@ flowchart TD
 - [Wave 142](waves/wave-142.md)（Tier 2 · 已验收 · `PROD_ZIG -1,205` / `DEL_FILES 9` / `EFF_RX_ZX +2,217` · `AUDIT=PASS POW=PASS` · `4.69s / 16.59s / 1.52 GB`）
 - [Wave 150](waves/wave-150.md)（Tier 2 · 已验收 · `PROD_ZIG -1,023` / `DEL_FILES 5` / `EFF_RX_ZX +968` · `W2a ZxSlice(T)` · `wave150-stage2 == wave150-stage3`）
 - [Wave 151](waves/wave-151.md)（Tier 1 · 已验收 · `PROD_ZIG -1,028` / `DEL_FILES 2` / `EFF_RX_ZX +428` · `emit` O(N^2) 根因定位 + `W2a` 双布局清理 + `rx`/`inference` 自举）
+
+- [Wave 152](waves/wave-152.md)（Tier 2 · 已验收 · `PROD_ZIG -1,155` / `DEL_FILES 5` / `EFF_RX_ZX +1,023` · `emit 11.84s -> 4.19s` 2.82x 根治 + `rx`/`zx` 自举 · `wave152-stage2 == wave152-stage3` SHA-256 `0b2afab2...`）

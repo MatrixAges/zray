@@ -2,7 +2,6 @@ import integers from "std:integer"
 import kind from "core/type_table/kind"
 import { Kind } from "core/type_table/model"
 
-import stored from "../../state/locals/storage"
 import { Property } from "../../state/queries/model"
 import query from "../../state/queries/read"
 
@@ -40,14 +39,5 @@ export default function (in: Input): Output {
         }) && target == Kind.Object
     }
 
-    if (target != Kind.List) {
-        return false
-    }
-
-    const child = integers.widen(in.storage.first[row])
-
-    return kind(in.storage.kinds[child]) == Kind.List && stored({
-        storage: in.storage,
-        list: in.type_id
-    })
+    return target == Kind.List
 }
