@@ -77,7 +77,8 @@ const Delivery = struct {
 };
 
 const Flags = @import("uniqueness/root.zig").Flags;
-const growth_rule = zx.facade.Operation(@import("generated_genz_analysis_facade"), "ExpressionGrowth", "expression_growth");
+const growth_fn = @import("generated_genz_exports").expression_growth;
+const GrowthMode = @typeInfo(@typeInfo(@TypeOf(growth_fn)).@"fn".return_type.?).error_union.payload;
 
 pub inline fn finish(self: *Lower, id: ir.ExprId, value: node.ExpressionId) Lower.Error!node.ExpressionId {
     const getters = self.placement.ephemeral_getters;
@@ -88,9 +89,9 @@ pub inline fn finish(self: *Lower, id: ir.ExprId, value: node.ExpressionId) Lowe
     return Delivery.finish(self, id, value, mode == .Normalize);
 }
 
-inline fn selectGrowth(flags: Flags, borrowed_store: bool) growth_rule.Output {
+inline fn selectGrowth(flags: Flags, borrowed_store: bool) GrowthMode {
     var storage: [1024]u8 = undefined;
     var scratch = std.heap.FixedBufferAllocator.init(&storage);
 
-    return growth_rule.executeValue(scratch.allocator(), .{ .flags = @as(u8, @bitCast(flags)), .borrowed_store = borrowed_store }) catch unreachable;
+    return growth_fn(scratch.allocator(), &.{ .flags = @as(u8, @bitCast(flags)), .borrowed_store = borrowed_store }) catch unreachable;
 }

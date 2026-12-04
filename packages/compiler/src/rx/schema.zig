@@ -4,7 +4,54 @@ const dsl = @import("dsl");
 pub const builders = dsl.schemaWith(Structure);
 
 pub fn label(comptime name: []const u8, comptime Attributes: type, comptime Children: type) type {
-    return @import("checks.zig").attributeSchema(builders.element(name, Attributes, Children), false);
+    return attributeSchema(builders.element(name, Attributes, Children), false);
+}
+
+pub fn attributeSchema(comptime Schema: type, comptime store_field: bool) type {
+    return dsl.refine(Schema, struct {
+        fn check(_: Schema.Data, node: anytype, _: anytype, reporter: *dsl.Reporter) dsl.Error!void {
+            return validateAttributes(node, store_field, reporter);
+        }
+    }.check);
+}
+
+pub fn validateAttributes(input: anytype, comptime store_field: bool, reporter: *dsl.Reporter) dsl.Error!void {
+    const node = dsl.ast.view(input);
+
+    if (node.attributeCount() == 0) return;
+
+    const rule = zx.facade.OperationWith(@import("generated_rx_facade"), "RxAttributeSchema", "rx_attribute_schema", .{ .wrap_out = true });
+    const borrowed = AttributeRows.bind(node);
+    const view = borrowed.wire(std.meta.Child(@FieldType(std.meta.Child(rule.Input), "rows")), node);
+    var bytes: [512]u8 = undefined;
+    var scratch = std.heap.FixedBufferAllocator.init(&bytes);
+    const finding = (rule.executeIn(scratch.allocator(), &.{ .element = node.name(), .rows = &view, .store_field = store_field, .has_children = node.childCount() != 0 }) catch unreachable) orelse return;
+
+    return reportFinding(node, finding, reporter);
+}
+
+pub fn reportFinding(target: anytype, finding: anytype, reporter: *dsl.Reporter) dsl.Error {
+    if (finding.index) |index| {
+        const item = target.schemaAttribute(@intCast(index));
+
+        return reporter.fail(.{ .code = if (finding.invalid_kind) .invalid_attribute else .context, .location = item.value_location, .element = target.name(), .attribute = item.name, .message = finding.message });
+    }
+
+    if (finding.attribute) |key| return failAttribute(target, key, finding.message, reporter);
+
+    return reporter.fail(.{ .code = .context, .location = target.location(), .element = target.name(), .message = finding.message });
+}
+
+pub fn failAttribute(input: anytype, key: []const u8, message: []const u8, reporter: *dsl.Reporter) dsl.Error {
+    const node = dsl.ast.view(input);
+
+    for (0..node.attributeCount()) |index| {
+        const item = node.schemaAttribute(index);
+
+        if (std.mem.eql(u8, item.name, key)) return reporter.fail(.{ .code = .context, .location = item.value_location, .element = node.name(), .attribute = key, .message = message });
+    }
+
+    return reporter.fail(.{ .code = .context, .location = node.location(), .element = node.name(), .attribute = key, .message = message });
 }
 
 const ast = dsl.ast;
@@ -124,9 +171,6 @@ const Structure = struct {
 pub const Tree = struct {
     const layout = @import("root.zig").astLayout;
 
-    pub fn supports(comptime Node: type) bool {
-        return Node == ast.View or @hasDecl(Node, "schemaChildren");
-    }
     pub fn invoke(comptime Rule: type, allocator: std.mem.Allocator, node: anytype, input: *std.meta.Child(Rule.Input)) std.mem.Allocator.Error!TreeResult(Rule) {
         const Input = std.meta.Child(Rule.Input);
         const TreeInput = std.meta.Child(@FieldType(Input, "tree"));

@@ -1,0 +1,88 @@
+import { Kind } from "core/type_table/model"
+import row from "core/type_table/row"
+
+import prepare from "./prepare"
+
+import type { Work } from "../model"
+
+export type Input = {
+    work: Work,
+    type_id: u32
+}
+
+export type Output = Work
+
+export default function (in: Input): Output {
+    const work = in.work
+    const position = work.frames.selections.length - 1
+    const frame = work.frames.selections[position]
+    const node = work.source.tree.nodes[frame.node]
+
+    const target = row({
+        tables: {
+            base: work.state.types.context.base,
+            delta: work.state.types.delta
+        },
+        id: in.type_id
+    })
+
+    const is_scalar = target.kind == Kind.Scalar
+    const is_enum = target.kind == Kind.Enumeration
+    const is_error = target.kind == Kind.ErrorSet
+    const is_union = target.kind == Kind.TaggedUnion
+
+    const valid_target = (
+        - !is_scalar
+        - and !is_enum
+        - and !is_error
+        - and !is_union
+    )
+
+    const condition = (
+        - in.type_id == 0
+        - or valid_target
+    )
+
+    if (condition) {
+        return {
+            ...work,
+            state: {
+                ...work.state,
+                diagnostic: {
+                    code: "type_mismatch",
+                    message: "match subject must be a scalar, enum or finite error",
+                    start: node.span.start,
+                    end: node.span.end
+                }
+            }
+        }
+    }
+
+    if (!is_union && !node.flag) {
+        return {
+            ...work,
+            state: {
+                ...work.state,
+                diagnostic: {
+                    code: "syntax",
+                    message: "match requires a final _ => result branch",
+                    start: node.span.start,
+                    end: node.span.end
+                }
+            }
+        }
+    }
+
+    return prepare({
+        ...work,
+        frames: {
+            ...work.frames,
+            selections: work.frames.selections.splice(position, 1, [{
+                ...frame,
+                subject: work.value,
+                subject_type: in.type_id,
+                is_union
+            }])[0]
+        }
+    })
+}

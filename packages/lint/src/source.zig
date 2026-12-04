@@ -2,39 +2,6 @@ const std = @import("std");
 const zx = @import("zx");
 const generated = zx.facade.Operation(@import("lint_facade"), "LintSource", "lint_source");
 const BorrowedRequest = generated.ValueInput;
-const EditRows = @typeInfo(@FieldType(BorrowedRequest, "edits")).optional.child;
-const AbiEdit = std.meta.Child(std.meta.Elem(EditRows));
-
-pub const Edit = struct {
-    span: zx.Span,
-    replacement: []const u8,
-};
-
-pub fn formatEdits(allocator: std.mem.Allocator, source: []const u8, edits: []const Edit) std.mem.Allocator.Error![]u8 {
-    if (edits.len == 0) return allocator.dupe(u8, source);
-
-    var arena = std.heap.ArenaAllocator.init(allocator);
-
-    defer arena.deinit();
-
-    const temporary = arena.allocator();
-    const values = try temporary.alloc(AbiEdit, edits.len);
-
-    for (edits, values) |edit, *value| {
-        value.* = .{ .start = edit.span.start, .end = edit.span.end, .replacement = edit.replacement };
-    }
-
-    const output = try execute(temporary, .{
-        .apply = true,
-        .edits = try zx.columns.pointers(EditRows, temporary, @as([]const AbiEdit, values)),
-        .source = source,
-        .header = null,
-        .tree = null,
-    });
-
-    return std.mem.concat(allocator, u8, output.parts.?);
-}
-
 const Header = zx.syntax.header;
 pub const formatting_required = "import order, blank lines or indentation require formatting";
 
@@ -44,41 +11,8 @@ pub const Input = struct {
     program: zx.ast.Program,
 };
 
-pub fn checkBarrel(view: anytype, has_store: bool) ?zx.Diagnostic {
-    for (0..view.importCount()) |index| {
-        const item = view.importAt(index);
-
-        if (!item.exported) return barrelIssue(item.span);
-    }
-
-    if (view.declarationCount() != 0) return barrelIssue(view.declarationAt(0).span);
-    if (view.constantCount() != 0) return barrelIssue(view.constantAt(0).span);
-
-    if (view.hasBody()) {
-        const start = view.functionStart();
-
-        return barrelIssue(.{ .start = start, .end = start });
-    }
-
-    if (has_store) return barrelIssue(.{ .start = 0, .end = 0 });
-
-    return null;
-}
-
-fn barrelIssue(span: zx.Span) zx.Diagnostic {
-    return .{
-        .code = .style,
-        .span = span,
-        .message = "index.zx may only re-export from other modules; move declarations to a named ZX file",
-    };
-}
-
 pub fn check(allocator: std.mem.Allocator, input: Input) std.mem.Allocator.Error!?zx.Diagnostic {
     return checkView(allocator, input.source, input.comments, Header.Native{ .program = input.program }, input.program.contracts, input.program.body);
-}
-
-pub fn checkHeader(allocator: std.mem.Allocator, source: []const u8, comments: anytype, view: anytype) std.mem.Allocator.Error!?zx.Diagnostic {
-    return checkView(allocator, source, comments, view, @as([]const zx.ast.Contract, &.{}), @as(?zx.ast.Block, null));
 }
 
 pub fn checkView(allocator: std.mem.Allocator, source: []const u8, _: anytype, view: anytype, contracts: anytype, body: anytype) std.mem.Allocator.Error!?zx.Diagnostic {
@@ -95,21 +29,6 @@ pub fn checkView(allocator: std.mem.Allocator, source: []const u8, _: anytype, v
         .span = .{ .start = @intCast(output.first_start), .end = @intCast(output.first_end) },
         .message = message,
     };
-}
-
-pub fn format(allocator: std.mem.Allocator, input: Input) std.mem.Allocator.Error![]u8 {
-    return formatView(allocator, input.source, input.comments, Header.Native{ .program = input.program }, input.program.body);
-}
-
-pub fn formatView(allocator: std.mem.Allocator, source: []const u8, _: anytype, view: anytype, body: anytype) std.mem.Allocator.Error![]u8 {
-    var arena = std.heap.ArenaAllocator.init(allocator);
-
-    defer arena.deinit();
-
-    const temporary = arena.allocator();
-    const output = try execute(temporary, try prepareView(temporary, true, source, view, @as([]const zx.ast.Contract, &.{}), body));
-
-    return allocator.dupe(u8, output.formatted);
 }
 
 fn execute(temporary: std.mem.Allocator, request: BorrowedRequest) std.mem.Allocator.Error!generated.Output {

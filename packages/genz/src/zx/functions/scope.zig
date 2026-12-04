@@ -3,12 +3,11 @@ const zx = @import("zx");
 const ir = zx.ir;
 const Lower = @import("../lower.zig");
 const context = @import("context.zig");
-const entry = zx.facade.Operation(@import("generated_genz_analysis_facade"), "FunctionContextScope", "function_context_scope");
-const facade = @import("generated_genz_analysis_facade");
-const compile_time = @import("../comptime_operation.zig");
-const Rule = compile_time.Output(facade, "function_context_scope");
+const exports = @import("generated_genz_exports");
+const Form = @typeInfo(@TypeOf(exports.function_context_scopeValue)).@"fn".param_types[1].?;
+const Rule = @typeInfo(@typeInfo(@TypeOf(exports.function_context_scopeValue)).@"fn".return_type.?).error_union.payload;
 
-pub inline fn inherit(parent: *Lower, comptime form: entry.Input) Lower {
+pub inline fn inherit(parent: *Lower, comptime form: Form) Lower {
     @setEvalBranchQuota(10_000);
 
     const scope = comptime rule(form);
@@ -33,16 +32,17 @@ pub inline fn inherit(parent: *Lower, comptime form: entry.Input) Lower {
         .task_functions = parent.task_functions,
     };
 
-    const Inherited = std.meta.Child(@FieldType(std.meta.Child(entry.Output), "inherit"));
+    const Inherited = @FieldType(Rule, "inherit");
 
     inline for (@typeInfo(Inherited).@"struct".field_names) |field| {
+        if (comptime std.mem.eql(u8, field, "zx_origin")) continue;
         if (comptime @field(scope.inherit, field)) @field(child, field) = @field(parent.*, field);
     }
 
     return child;
 }
 
-pub fn reserve(self: *Lower, allocator: std.mem.Allocator, comptime form: entry.Input) Lower.Error!void {
+pub fn reserve(self: *Lower, allocator: std.mem.Allocator, comptime form: Form) Lower.Error!void {
     const scope = comptime rule(form);
 
     try context.allocate(self, allocator, @fromBackingInt(@backingInt(scope.names)), self.used.len, self.cache_reads.len);
@@ -71,10 +71,9 @@ pub fn installFunction(program: *ir.Program, index: usize, comptime form: enum {
     if (form == .Function) program.contracts = functions.contracts[index].*;
 }
 
-pub inline fn publish(parent: *Lower, child: *const Lower, comptime form: entry.Input) void {
+pub inline fn publish(parent: *Lower, child: *const Lower, comptime form: Form) void {
     const flags = comptime rule(form).publish;
-    const entry_effects = zx.facade.Operation(@import("generated_genz_emit_facade"), "FunctionScopeEffects", "function_scope_effects");
-    const Input = std.meta.Child(entry_effects.Input);
+    const Input = std.meta.Child(@typeInfo(@TypeOf(exports.function_scope_effects)).@"fn".param_types[1].?);
     const Effects = std.meta.Child(@FieldType(Input, "parent"));
     var before: Effects = undefined;
     var after: Effects = undefined;
@@ -89,7 +88,7 @@ pub inline fn publish(parent: *Lower, child: *const Lower, comptime form: entry.
     var storage: [1024]u8 = undefined;
     var fixed = std.heap.FixedBufferAllocator.init(&storage);
     const request: Input = .{ .parent = &before, .child = &after, .publish = &enabled };
-    const result = zx.columns.invoke(entry_effects.executeValue, fixed.allocator(), &request) catch unreachable;
+    const result = zx.columns.invoke(exports.function_scope_effects, fixed.allocator(), &request) catch unreachable;
 
     inline for (@typeInfo(Effects).@"struct".field_names) |field| {
         if (comptime @field(flags, field)) {
@@ -105,6 +104,8 @@ pub inline fn publish(parent: *Lower, child: *const Lower, comptime form: entry.
     if (flags.references) parent.reference_storage = child.reference_storage;
 }
 
-fn rule(comptime form: entry.Input) Rule {
-    return compile_time.executeValue(facade, "FunctionContextScope", "function_context_scope", form);
+fn rule(comptime form: Form) Rule {
+    @setEvalBranchQuota(10_000);
+
+    return exports.function_context_scopeValue(.failing, form) catch unreachable;
 }

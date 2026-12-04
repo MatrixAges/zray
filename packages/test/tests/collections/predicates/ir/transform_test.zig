@@ -42,7 +42,7 @@ test "legacy predicates retain copy bool results without container effects" {
 
             try f.valid(value);
 
-            const effects = (try zx.error_effects.program(std.testing.allocator, value)).?;
+            const effects = (try zx.errorEffects(std.testing.allocator, value)).?;
 
             defer std.testing.allocator.free(effects);
 

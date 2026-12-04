@@ -1,0 +1,32 @@
+import type { Input as EntryInput } from "../../../genz/analysis/entry/model"
+import type { Input as Source } from "./model"
+
+export type Input = {
+    source: Source,
+    function_id: u64
+}
+
+export type Output = EntryInput
+
+export default function (in: Input): Output {
+    const idx = in.function_id
+    const functions = in.source.functions
+    const analysis = in.source.analysis
+
+    return {
+        types: in.source.types,
+        stores: functions.stores[idx],
+        expressions: functions.expressions[idx],
+        contracts: functions.contracts[idx],
+        control: functions.control[idx],
+        root: functions.roots[idx],
+        input_type: functions.input_types[idx],
+        output_type: functions.output_types[idx],
+        self_function: idx,
+        local: analysis.local,
+        pure: analysis.pure,
+        io: analysis.io,
+        process: analysis.process,
+        tasks: analysis.tasks
+    }
+}

@@ -18,7 +18,6 @@ export type UniquenessReplayResponse = Response.Pick(
     "uniqueness_trace_publication",
     "uniqueness_shortcut_scan",
     "uniqueness_shortcut_publish",
-    "uniqueness_memo_unused",
     "uniqueness_memo_disk_inspect",
     "uniqueness_memo_write",
     "uniqueness_memo_probe"
@@ -26,46 +25,30 @@ export type UniquenessReplayResponse = Response.Pick(
 
 export type UniquenessVisitResponse = Response.Pick(
     "function_facts",
-    "uniqueness_effects",
-    "uniqueness_list_type",
     "uniqueness_prepare_program",
     "uniqueness_visit_intake",
     "uniqueness_visit_reuse",
     "uniqueness_visit_adopt_plan",
     "uniqueness_function_visit",
-    "uniqueness_result_retain",
-    "uniqueness_retain_flow",
-    "uniqueness_function_prepare",
-    "function_facts_retain"
+    "uniqueness_function_prepare"
 )
 
 export type TypesResponse = Response.Pick(
     "store_state",
     "abi_definitions",
-    "type_scratch_plan",
-    "type_scratch_reset",
     "abi_type_names",
     "abi_view",
-    "state_query",
-    "scalar_type",
-    "stable_type_names",
-    "type_descendant",
-    "type_shared"
+    "stable_type_names"
 )
 
 export type LoweringResponse = Response.Pick(
-    "function_context_reserve",
-    "function_context_scope",
     "inline_prepare",
     "inline_publish",
     "execute_loop_layout",
     "stable_names",
     "reference_graph",
     "reference_imports",
-    "loop_fields",
-    "function_context_reset",
-    "lowering_scope",
-    "expression_growth"
+    "loop_fields"
 )
 
 export type UniquenessReplayRequest = Request.Pick(
@@ -77,7 +60,6 @@ export type UniquenessReplayRequest = Request.Pick(
     "uniqueness_trace_publication",
     "uniqueness_shortcut_scan",
     "uniqueness_shortcut_publish",
-    "uniqueness_memo_unused",
     "uniqueness_memo_disk_inspect",
     "uniqueness_memo_write",
     "uniqueness_memo_probe"
@@ -86,48 +68,32 @@ export type UniquenessReplayRequest = Request.Pick(
 export type UniquenessVisitRequest = Request.Pick(
     "op",
     "function_facts",
-    "uniqueness_effects",
-    "uniqueness_list_type",
     "uniqueness_prepare_program",
     "uniqueness_visit_intake",
     "uniqueness_visit_reuse",
     "uniqueness_visit_adopt_plan",
     "uniqueness_function_visit",
-    "uniqueness_result_retain",
-    "uniqueness_retain_flow",
-    "uniqueness_function_prepare",
-    "function_facts_retain"
+    "uniqueness_function_prepare"
 )
 
 export type TypesRequest = Request.Pick(
     "op",
     "store_state",
     "abi_definitions",
-    "type_scratch_plan",
-    "type_scratch_reset",
     "abi_type_names",
     "abi_view",
-    "state_query",
-    "scalar_type",
-    "stable_type_names",
-    "type_descendant",
-    "type_shared"
+    "stable_type_names"
 )
 
 export type LoweringRequest = Request.Pick(
     "op",
-    "function_context_reserve",
-    "function_context_scope",
     "inline_prepare",
     "inline_publish",
     "execute_loop_layout",
     "stable_names",
     "reference_graph",
     "reference_imports",
-    "loop_fields",
-    "function_context_reset",
-    "lowering_scope",
-    "expression_growth"
+    "loop_fields"
 )
 
 export type Input = Op
@@ -143,35 +109,23 @@ export default function group(in: Input): Output {
         Op.UniquenessTracePublication => Group.UniquenessReplay,
         Op.UniquenessShortcutScan => Group.UniquenessReplay,
         Op.UniquenessShortcutPublish => Group.UniquenessReplay,
-        Op.UniquenessMemoUnused => Group.UniquenessReplay,
         Op.UniquenessMemoDiskInspect => Group.UniquenessReplay,
         Op.UniquenessMemoWrite => Group.UniquenessReplay,
         Op.UniquenessMemoProbe => Group.UniquenessReplay,
 
         Op.FunctionFacts => Group.UniquenessVisit,
-        Op.UniquenessEffects => Group.UniquenessVisit,
-        Op.UniquenessListType => Group.UniquenessVisit,
         Op.UniquenessPrepareProgram => Group.UniquenessVisit,
         Op.UniquenessVisitIntake => Group.UniquenessVisit,
         Op.UniquenessVisitReuse => Group.UniquenessVisit,
         Op.UniquenessVisitAdoptPlan => Group.UniquenessVisit,
         Op.UniquenessFunctionVisit => Group.UniquenessVisit,
-        Op.UniquenessResultRetain => Group.UniquenessVisit,
-        Op.UniquenessRetainFlow => Group.UniquenessVisit,
         Op.UniquenessFunctionPrepare => Group.UniquenessVisit,
-        Op.FunctionFactsRetain => Group.UniquenessVisit,
 
         Op.StoreState => Group.Types,
         Op.AbiDefinitions => Group.Types,
-        Op.TypeScratchPlan => Group.Types,
-        Op.TypeScratchReset => Group.Types,
         Op.AbiTypeNames => Group.Types,
         Op.AbiView => Group.Types,
-        Op.StateQuery => Group.Types,
-        Op.ScalarType => Group.Types,
         Op.StableTypeNames => Group.Types,
-        Op.TypeDescendant => Group.Types,
-        Op.TypeShared => Group.Types,
 
         _ => Group.Lowering
     }

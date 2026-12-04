@@ -20,7 +20,6 @@
                     "uniqueness_trace_publication",
                     "uniqueness_shortcut_scan",
                     "uniqueness_shortcut_publish",
-                    "uniqueness_memo_unused",
                     "uniqueness_memo_disk_inspect",
                     "uniqueness_memo_write",
                     "uniqueness_memo_probe"
@@ -43,8 +42,6 @@
                         $ctx.dispatch_uniqueness_replay.uniqueness_shortcut_scan,
                     uniqueness_shortcut_publish:
                         $ctx.dispatch_uniqueness_replay.uniqueness_shortcut_publish,
-                    uniqueness_memo_unused:
-                        $ctx.dispatch_uniqueness_replay.uniqueness_memo_unused,
                     uniqueness_memo_disk_inspect:
                         $ctx.dispatch_uniqueness_replay.uniqueness_memo_disk_inspect,
                     uniqueness_memo_write:
@@ -61,27 +58,18 @@
                 in={$in.pick([
                     "op",
                     "function_facts",
-                    "uniqueness_effects",
-                    "uniqueness_list_type",
                     "uniqueness_prepare_program",
                     "uniqueness_visit_intake",
                     "uniqueness_visit_reuse",
                     "uniqueness_visit_adopt_plan",
                     "uniqueness_function_visit",
-                    "uniqueness_result_retain",
-                    "uniqueness_retain_flow",
-                    "uniqueness_function_prepare",
-                    "function_facts_retain"
+                    "uniqueness_function_prepare"
                 ])}
             />
 
             <Return
                 value={{
                     function_facts: $ctx.dispatch_uniqueness_visit.function_facts,
-                    uniqueness_effects:
-                        $ctx.dispatch_uniqueness_visit.uniqueness_effects,
-                    uniqueness_list_type:
-                        $ctx.dispatch_uniqueness_visit.uniqueness_list_type,
                     uniqueness_prepare_program:
                         $ctx.dispatch_uniqueness_visit.uniqueness_prepare_program,
                     uniqueness_visit_intake:
@@ -92,14 +80,8 @@
                         $ctx.dispatch_uniqueness_visit.uniqueness_visit_adopt_plan,
                     uniqueness_function_visit:
                         $ctx.dispatch_uniqueness_visit.uniqueness_function_visit,
-                    uniqueness_result_retain:
-                        $ctx.dispatch_uniqueness_visit.uniqueness_result_retain,
-                    uniqueness_retain_flow:
-                        $ctx.dispatch_uniqueness_visit.uniqueness_retain_flow,
                     uniqueness_function_prepare:
-                        $ctx.dispatch_uniqueness_visit.uniqueness_function_prepare,
-                    function_facts_retain:
-                        $ctx.dispatch_uniqueness_visit.function_facts_retain
+                        $ctx.dispatch_uniqueness_visit.uniqueness_function_prepare
                 }}
             />
         </Case>
@@ -111,15 +93,9 @@
                     "op",
                     "store_state",
                     "abi_definitions",
-                    "type_scratch_plan",
-                    "type_scratch_reset",
                     "abi_type_names",
                     "abi_view",
-                    "state_query",
-                    "scalar_type",
-                    "stable_type_names",
-                    "type_descendant",
-                    "type_shared"
+                    "stable_type_names"
                 ])}
             />
 
@@ -127,15 +103,9 @@
                 value={{
                     store_state: $ctx.dispatch_types.store_state,
                     abi_definitions: $ctx.dispatch_types.abi_definitions,
-                    type_scratch_plan: $ctx.dispatch_types.type_scratch_plan,
-                    type_scratch_reset: $ctx.dispatch_types.type_scratch_reset,
                     abi_type_names: $ctx.dispatch_types.abi_type_names,
                     abi_view: $ctx.dispatch_types.abi_view,
-                    state_query: $ctx.dispatch_types.state_query,
-                    scalar_type: $ctx.dispatch_types.scalar_type,
-                    stable_type_names: $ctx.dispatch_types.stable_type_names,
-                    type_descendant: $ctx.dispatch_types.type_descendant,
-                    type_shared: $ctx.dispatch_types.type_shared
+                    stable_type_names: $ctx.dispatch_types.stable_type_names
                 }}
             />
         </Case>
@@ -145,38 +115,25 @@
                 module="dispatch_lowering"
                 in={$in.pick([
                     "op",
-                    "function_context_reserve",
-                    "function_context_scope",
                     "inline_prepare",
                     "inline_publish",
                     "execute_loop_layout",
                     "stable_names",
                     "reference_graph",
                     "reference_imports",
-                    "loop_fields",
-                    "function_context_reset",
-                    "lowering_scope",
-                    "expression_growth"
+                    "loop_fields"
                 ])}
             />
 
             <Return
                 value={{
-                    function_context_reserve:
-                        $ctx.dispatch_lowering.function_context_reserve,
-                    function_context_scope:
-                        $ctx.dispatch_lowering.function_context_scope,
                     inline_prepare: $ctx.dispatch_lowering.inline_prepare,
                     inline_publish: $ctx.dispatch_lowering.inline_publish,
                     execute_loop_layout: $ctx.dispatch_lowering.execute_loop_layout,
                     stable_names: $ctx.dispatch_lowering.stable_names,
                     reference_graph: $ctx.dispatch_lowering.reference_graph,
                     reference_imports: $ctx.dispatch_lowering.reference_imports,
-                    loop_fields: $ctx.dispatch_lowering.loop_fields,
-                    function_context_reset:
-                        $ctx.dispatch_lowering.function_context_reset,
-                    lowering_scope: $ctx.dispatch_lowering.lowering_scope,
-                    expression_growth: $ctx.dispatch_lowering.expression_growth
+                    loop_fields: $ctx.dispatch_lowering.loop_fields
                 }}
             />
         </Case>

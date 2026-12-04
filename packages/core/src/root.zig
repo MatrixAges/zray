@@ -7,9 +7,45 @@ pub const utf8 = @import("utf8.zig");
 pub const columns = @import("columns.zig");
 pub const facade = @import("facade.zig");
 pub const memory = @import("memory");
-pub const error_effects = @import("error_effects.zig");
 pub const parallel = @import("parallel.zig");
 pub const Arena = memory.ScratchArena;
+
+pub fn errorEffects(allocator: std.mem.Allocator, value: ir.Program) std.mem.Allocator.Error!?[]const []const u8 {
+    const generated = @import("generated_core_facade");
+    const Request = std.meta.Child(@typeInfo(@TypeOf(generated.error_effects)).@"fn".param_types[1].?);
+    const Context = std.meta.Child(@FieldType(Request, "context"));
+    const Types = std.meta.Child(@FieldType(Context, "types"));
+    const TypeTable = std.meta.Child(@FieldType(Types, "base"));
+    const Functions = std.meta.Child(@FieldType(Context, "functions"));
+    var arena = std.heap.ArenaAllocator.init(allocator);
+
+    defer arena.deinit();
+
+    const base_types = ir.TypeTable.borrow(TypeTable, value.types);
+    const delta_types = ir.TypeTable.borrow(TypeTable, .{});
+    const types: Types = .{ .base = &base_types, .delta = &delta_types };
+    const functions = columns.borrow(Functions, &value.functions);
+    const context: Context = .{ .types = &types, .functions = &functions };
+
+    const request: Request = .{
+        .context = &context,
+        .expressions = columns.pointer(@FieldType(Request, "expressions"), &value.expressions),
+        .control = columns.pointer(@FieldType(Request, "control"), value.body.control),
+        .root = if (value.body.root) |id| @backingInt(id) else null,
+        .contracts = columns.pointer(@FieldType(Request, "contracts"), &value.contracts),
+        .stores = value.stores.count() != 0,
+        .expression = 0,
+        .program = true,
+        .known = null,
+    };
+
+    const effects = (generated.error_effects(arena.allocator(), &request) catch |err| switch (err) {
+        error.OutOfMemory => return error.OutOfMemory,
+        else => unreachable,
+    }) orelse return null;
+
+    return try allocator.dupe([]const u8, effects);
+}
 
 pub const bytes = struct {
     const fast = @import("bytes_backend");

@@ -1,0 +1,19 @@
+import integers from "std:integer"
+
+import type { Lookup as Input } from "./model"
+
+export type Output = u64?
+
+export default function (in: Input): Output {
+    if (in.count == 0) {
+        return null
+    }
+
+    const index = integers.widen(in.key)
+
+    if (index >= in.gens.length || in.gens[index] != in.current_gen) {
+        return null
+    }
+
+    return index
+}

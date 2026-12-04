@@ -258,8 +258,8 @@ fn descriptor(allocator: std.mem.Allocator, value: anytype, comptime empty: *con
 
 const Publication = struct {
     const columns = @import("../columns.zig");
-    const generated = @import("../facade.zig").OperationWith(@import("generated_core_facade"), "FunctionTablePublish", "function_table_publish", .{ .wrap_in = true });
-    const OptionalNative = generated.Input;
+    const generated = @import("generated_core_facade");
+    const OptionalNative = @typeInfo(@TypeOf(generated.function_table_publish)).@"fn".param_types[1].?;
     const Native = std.meta.Child(std.meta.Child(OptionalNative));
     const Body = Layouts.FunctionBodyRow;
 
@@ -297,7 +297,7 @@ const Publication = struct {
     pub fn publishBody(storage: *ir.FunctionStorage, body: anytype, native: OptionalNative) void {
         var bytes: [1024]u8 = undefined;
         var scratch = std.heap.FixedBufferAllocator.init(&bytes);
-        const binding = generated.executeValue(scratch.allocator(), native) catch unreachable;
+        const binding = generated.function_table_publish(scratch.allocator(), native) catch unreachable;
 
         storage.publishColumns(body, null);
         storage.publishColumns(binding, null);

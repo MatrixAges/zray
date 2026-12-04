@@ -1,0 +1,21 @@
+import type { Meta, Traversal } from "./model"
+
+export type Input = {
+    traversal: Traversal,
+    inlined: bool
+}
+
+export type Output = Meta[]
+
+export default function (in: Input): Output {
+    const item = in.traversal.pending[in.traversal.index]
+    const current = in.traversal.meta[item.file]
+
+    return match {
+        in.inlined => in.traversal.meta.splice(item.file, 1, [{
+            ...current,
+            inlined: true
+        }])[0],
+        _ => in.traversal.meta
+    }
+}

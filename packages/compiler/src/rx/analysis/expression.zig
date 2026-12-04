@@ -252,11 +252,11 @@ pub const Attribute = struct {
     }
     fn validate(allocator: std.mem.Allocator, input: *const frontend.ExpressionInput.Result, comptime readable: bool) std.mem.Allocator.Error!?zx.Diagnostic {
         return switch (input.*) {
-            .native => |result| native: {
-                const parsed = result.value.parsed;
+            .native => |result| {
+                // Formal RX parsing only produces native ASTs for XML string attributes.
+                std.debug.assert(result.value.parsed.expression.value == .string);
 
-                break :native ValuePolicy.validateValue(parsed.expression) orelse lint.checkRxExpression(parsed.expression) orelse
-                    if (readable) lint.checkReadableExpression(parsed.source, parsed.expression) else null;
+                return null;
             },
             .indexed => |result| block: {
                 var scratch = std.heap.ArenaAllocator.init(allocator);
@@ -271,9 +271,11 @@ pub const Attribute = struct {
         };
     }
     pub const ValuePolicy = struct {
-        const syntax = zx.syntax.borrow;
-        const object_selection = frontend.object_selection;
         pub const message = "RX values cannot contain calls or callbacks; move logic to ZX and use Call.fn or Call.module";
+        const selection_arity_message = "object selection requires one static field array";
+        const selection_array_message = "object selection fields must be a string literal array";
+        const selection_literal_message = "object selection fields must be string literals";
+
         pub fn indexed(allocator: std.mem.Allocator, view: *const frontend.ExpressionInput.View, root: u64) std.mem.Allocator.Error!?zx.Diagnostic {
             const rule = zx.facade.Operation(@import("generated_rx_analysis_facade"), "RxValuePolicy", "rx_value_policy");
             const Input = std.meta.Child(rule.Input);
@@ -299,57 +301,13 @@ pub const Attribute = struct {
             const detail: struct { @FieldType(zx.Diagnostic, "code"), []const u8 } = switch (result.issue) {
                 .None => return null,
                 .Unsupported => .{ .unsupported, message },
-                .SelectionArity => .{ .type_mismatch, object_selection.arity_message },
-                .SelectionArray => .{ .type_mismatch, object_selection.array_message },
-                .SelectionLiteral => .{ .type_mismatch, object_selection.literal_message },
+                .SelectionArity => .{ .type_mismatch, selection_arity_message },
+                .SelectionArray => .{ .type_mismatch, selection_array_message },
+                .SelectionLiteral => .{ .type_mismatch, selection_literal_message },
                 .NestedConditional => .{ .style, @import("lint").nested_rx_conditional },
             };
 
             return .{ .code = detail[0], .message = detail[1], .span = zx.syntax.header.span(tree.nodes[@intCast(result.node)].span) };
-        }
-        pub fn validateValue(expression: anytype) ?zx.Diagnostic {
-            switch (syntax.value(expression)) {
-                .call => {
-                    if (!object_selection.matches(expression)) return .{ .code = .unsupported, .span = expression.span, .message = message };
-
-                    return object_selection.validate(expression) orelse validateValue(syntax.value(syntax.value(expression).call.callee).field.target);
-                },
-                .pipeline, .lambda, .state_block, .capture, .propagate, .task, .await_task, .cancel_task => return .{ .code = .unsupported, .span = expression.span, .message = message },
-                .field => |field| return validateValue(field.target),
-                .index => |item| return validateValue(item.target) orelse validateValue(item.index),
-                .unary => |unary| return validateValue(unary.operand),
-                .binary => |binary| return validateValue(binary.left) orelse validateValue(binary.right),
-                .conditional => |branch| return validateValue(branch.condition) orelse validateValue(branch.yes) orelse validateValue(branch.no),
-                .object => |fields| for (0..fields.len) |index| {
-                    const field = syntax.item(fields, index);
-
-                    if (validateValue(field.value)) |issue| return issue;
-                },
-                .list => |items| for (0..items.len) |index| {
-                    const item = syntax.item(items, index);
-
-                    if (validateValue(item)) |issue| return issue;
-                },
-                .template => |parts| for (0..parts.len) |index| {
-                    const part = syntax.item(parts, index);
-
-                    if (part == .expression) if (validateValue(part.expression)) |issue| return issue;
-                },
-                .match_expr => |selection| {
-                    if (selection.subject) |subject| if (validateValue(subject)) |issue| return issue;
-
-                    for (0..selection.arms.len) |index| {
-                        const arm = syntax.item(selection.arms, index);
-
-                        if (validateValue(arm.condition) orelse validateValue(arm.result)) |issue| return issue;
-                    }
-
-                    return validateValue(selection.fallback);
-                },
-                .identifier, .number, .boolean, .string, .null_value => {},
-            }
-
-            return null;
         }
     };
 };

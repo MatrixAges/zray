@@ -152,11 +152,10 @@ pub const ExportNames = struct {
 
 pub const Scalar = struct {
     pub fn check(types: ir.TypeTable, type_id: ir.TypeId) bool {
-        const generated = zx.facade.Operation(@import("generated_genz_analysis_facade"), "ScalarType", "scalar_type");
         var storage: [1024]u8 = undefined;
         var memory = std.heap.FixedBufferAllocator.init(&storage);
 
-        return generated.executeIn(memory.allocator(), &.{ .kinds = types.kinds, .first = types.first, .type_id = @backingInt(type_id) }) catch |err| std.debug.panic("scalar type query failed: {s}", .{@errorName(err)});
+        return @import("generated_genz_exports").scalar_type(memory.allocator(), &.{ .kinds = types.kinds, .first = types.first, .type_id = @backingInt(type_id) }) catch |err| std.debug.panic("scalar type query failed: {s}", .{@errorName(err)});
     }
 };
 
@@ -184,11 +183,10 @@ pub const TypeScratch = struct {
     pub fn prepare(self: *Self, count: usize) std.mem.Allocator.Error!Columns {
         std.debug.assert(self.dirty == 0);
 
-        const entry = zx.facade.OperationWith(@import("generated_genz_analysis_facade"), "TypeScratchPlan", "type_scratch_plan", .{ .wrap_out = true });
         var storage: [1024]u8 = undefined;
         var scratch = std.heap.FixedBufferAllocator.init(&storage);
 
-        const plan = (entry.executeValue(scratch.allocator(), .{
+        const plan = (@import("generated_genz_exports").type_scratch_plan(scratch.allocator(), &.{
             .length = self.items.len,
             .count = count,
         }) catch |err| return @import("construction/publication.zig").failure(err)) orelse return error.OutOfMemory;
@@ -222,11 +220,10 @@ pub const TypeScratch = struct {
 
         if (self.dirty == 0) return;
 
-        const entry = zx.facade.Operation(@import("generated_genz_analysis_facade"), "TypeScratchReset", "type_scratch_reset");
         var storage: [1024]u8 = undefined;
         var scratch = std.heap.FixedBufferAllocator.init(&storage);
 
-        const result = entry.executeValue(scratch.allocator(), .{
+        const result = @import("generated_genz_exports").type_scratch_reset(scratch.allocator(), &.{
             .touched = self.columns.touched,
             .dirty = self.dirty,
         }) catch unreachable;

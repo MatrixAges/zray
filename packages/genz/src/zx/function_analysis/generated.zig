@@ -5,7 +5,7 @@ const columns = zx.columns;
 const generated = zx.facade.Operation(@import("generated_genz_analysis_facade"), "FunctionFacts", "function_facts");
 const Input = std.meta.Child(generated.Input);
 const Collected = std.meta.Child(generated.Output);
-const retain = zx.facade.Operation(@import("generated_genz_analysis_facade"), "FunctionFactsRetain", "function_facts_retain");
+const retain = @import("generated_genz_exports").function_facts_retain;
 const failure = @import("../construction/publication.zig").failure;
 const Program = std.meta.Child(@FieldType(Input, "program"));
 const Boundaries = std.meta.Child(@FieldType(Input, "boundaries"));
@@ -41,7 +41,7 @@ pub fn analyze(allocator: std.mem.Allocator, workspace: std.mem.Allocator, progr
     defer scratch.deinit();
 
     const collected = try collect(scratch.allocator(), &program, exported);
-    const retained = retain.executeIn(allocator, collected) catch |err| return failure(err);
+    const retained = retain(allocator, collected) catch |err| return failure(err);
     const join = @import("../../node/view.zig").join;
     const state = join(retained.value.state.*, .{ .keys = std.mem.bytesAsSlice([32]u8, retained.keys) });
 

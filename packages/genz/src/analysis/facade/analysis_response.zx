@@ -1,14 +1,6 @@
-import type { Output as ScalarTypeOutput } from "../../../core/type_table/scalar"
 import type { Output as AbiViewOutput } from "../abi/view/model"
-import type { Output as FunctionContextReserveOutput } from "../binding/context/reserve"
-import type { Output as FunctionContextResetOutput } from "../binding/context/reset"
-import type { Output as FunctionContextScopeOutput } from "../binding/scope/select"
 import type { Output as StoreStateOutput } from "../capability/state/measure"
-import type { Output as ExpressionGrowthOutput } from "../expressions/growth"
-import type {
-    Collected as FunctionFactsOutput,
-    Retained as FunctionFactsRetainOutput
-} from "../facts/model"
+import type { Collected as FunctionFactsOutput } from "../facts/model"
 import type { Output as InlinePublishInput } from "../inline/apply"
 import type { Output as InlinePrepareOutput } from "../inline/prepare_model"
 import type { Plan as LoopFieldsOutput } from "../iteration/fields/model"
@@ -20,18 +12,10 @@ import type {
     Output as StableNamesOutput
 } from "../names/model"
 import type { State as ReferenceGraphOutput } from "../references/model"
-import type { Output as LoweringScopeOutput } from "../state/entry/scope"
-import type { Output as StateQueryOutput } from "../state/queries/read"
-import type { Output as TypeScratchPlanOutput } from "../types/cache/scratch/plan"
-import type { Output as TypeScratchResetOutput } from "../types/cache/scratch/reset"
 import type { Rows as AbiDefinitionsOutput } from "../types/definitions/bundle_model"
-import type { Output as TypeDescendantOutput } from "../types/descendant"
 import type {
     Output as UniquenessFunctionPrepareOutput
 } from "../uniqueness/function/prepare/model"
-import type {
-    Output as UniquenessResultRetainOutput
-} from "../uniqueness/function/result/retain"
 import type {
     Executed as UniquenessFunctionVisitOutput
 } from "../uniqueness/function/visit/model"
@@ -41,9 +25,6 @@ import type {
 import type {
     Found as UniquenessMemoProbeOutput
 } from "../uniqueness/memo/encoding/model"
-import type {
-    Output as UniquenessMemoUnusedOutput
-} from "../uniqueness/memo/table/unused"
 import type {
     Prepared as UniquenessPrepareProgramOutput
 } from "../uniqueness/program/model"
@@ -67,15 +48,9 @@ import type {
 import type {
     Output as UniquenessShortcutScanOutput
 } from "../uniqueness/replay/shortcut/scan/model"
-import type { Output as UniquenessRetainFlowOutput } from "../uniqueness/retain/flow"
-import type { Effects as UniquenessEffectsOutput } from "../uniqueness/sites/model"
-import type { Output as UniquenessListTypeOutput } from "../uniqueness/slots/list_type"
-import type { Output as TypeSharedOutput } from "../value/shares_aggregate"
 
 export type Response = {
     function_facts?: FunctionFactsOutput,
-    uniqueness_effects?: UniquenessEffectsOutput,
-    uniqueness_list_type?: UniquenessListTypeOutput,
     uniqueness_types_identity?: u8[],
     uniqueness_content_identity?: u8[],
     uniqueness_prepare_program?: UniquenessPrepareProgramOutput,
@@ -84,7 +59,6 @@ export type Response = {
     uniqueness_trace_publication?: UniquenessTracePublicationOutput,
     uniqueness_shortcut_scan?: UniquenessShortcutScanOutput,
     uniqueness_shortcut_publish?: UniquenessShortcutPublishOutput,
-    uniqueness_memo_unused?: UniquenessMemoUnusedOutput,
     uniqueness_memo_disk_inspect?: {
         value?: UniquenessMemoDiskInspectOutput
     },
@@ -96,11 +70,7 @@ export type Response = {
     uniqueness_visit_adopt_plan?: UniquenessVisitAdoptPlanOutput,
     uniqueness_memo_probe?: UniquenessMemoProbeOutput,
     uniqueness_function_visit?: UniquenessFunctionVisitOutput,
-    uniqueness_result_retain?: UniquenessResultRetainOutput,
-    uniqueness_retain_flow?: UniquenessRetainFlowOutput,
     uniqueness_function_prepare?: UniquenessFunctionPrepareOutput,
-    function_context_reserve?: FunctionContextReserveOutput,
-    function_context_scope?: FunctionContextScopeOutput,
     store_state?: {
         value?: StoreStateOutput
     },
@@ -110,23 +80,11 @@ export type Response = {
     abi_definitions?: {
         value?: AbiDefinitionsOutput
     },
-    type_scratch_plan?: {
-        value: TypeScratchPlanOutput
-    },
-    type_scratch_reset?: TypeScratchResetOutput,
     abi_type_names?: string[],
     abi_view?: AbiViewOutput,
-    state_query?: StateQueryOutput,
-    scalar_type?: ScalarTypeOutput,
     stable_type_names?: StableTypeNamesOutput,
     stable_names?: StableNamesOutput,
     reference_graph?: ReferenceGraphOutput,
     reference_imports?: string[],
-    loop_fields?: LoopFieldsOutput,
-    function_context_reset?: FunctionContextResetOutput,
-    function_facts_retain?: FunctionFactsRetainOutput,
-    type_descendant?: TypeDescendantOutput,
-    type_shared?: TypeSharedOutput,
-    lowering_scope?: LoweringScopeOutput,
-    expression_growth?: ExpressionGrowthOutput,
+    loop_fields?: LoopFieldsOutput
 }

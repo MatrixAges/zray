@@ -1,9 +1,9 @@
 const std = @import("std");
 const zx = @import("zx");
 const dsl = @import("dsl");
-const schema = @import("schema.zig").builders;
-const checks = @import("checks.zig");
-const label = @import("schema.zig").label;
+const rx_schema = @import("schema.zig");
+const schema = rx_schema.builders;
+const label = rx_schema.label;
 pub const ast = dsl.ast;
 pub const parseXml = @import("frontend").parseExpressionXml;
 pub const document = @import("frontend").xml_document;
@@ -239,7 +239,7 @@ pub const StoreSchema = struct {
         as: ?[]const u8 = null,
     }, schema.empty);
 
-    pub const Field = checks.attributeSchema(schema.element("Field", struct {
+    pub const Field = rx_schema.attributeSchema(schema.element("Field", struct {
         name: []const u8,
         type: []const u8,
         value: []const u8,
@@ -265,7 +265,7 @@ pub const StoreSchema = struct {
     fn checkStore(allocator: std.mem.Allocator, data: StoreBase.Data, input: anytype, context: anytype, reporter: *dsl.Reporter) dsl.Error!void {
         const node = dsl.ast.view(input);
 
-        try checks.validate("Store", false, node, reporter);
+        try rx_schema.validateAttributes(node, false, reporter);
 
         const groups = try validateGroups(allocator, data.children, node, reporter);
 
@@ -287,9 +287,9 @@ pub const StoreSchema = struct {
         const result = try tree.invoke(rule, temporary, node, &input);
 
         if (result.diagnostic) |issue| {
-            if (issue.where) |cursor| return checks.fail(tree.at(node, cursor), issue.attribute, issue.message, reporter);
+            if (issue.where) |cursor| return rx_schema.failAttribute(tree.at(node, cursor), issue.attribute, issue.message, reporter);
 
-            return checks.fail(node, issue.attribute, issue.message, reporter);
+            return rx_schema.failAttribute(node, issue.attribute, issue.message, reporter);
         }
 
         const first: usize = @intCast(result.first);
@@ -310,7 +310,7 @@ pub const StoreSchema = struct {
     fn checkObject(allocator: std.mem.Allocator, _: ObjectBase.Data, node: anytype, _: anytype, reporter: *dsl.Reporter) dsl.Error!void {
         const view = dsl.ast.view(node);
 
-        try checks.validate("Object", false, view, reporter);
+        try rx_schema.validateAttributes(view, false, reporter);
 
         return uniqueFields(allocator, view, reporter);
     }
@@ -322,7 +322,7 @@ pub const StoreSchema = struct {
 
         const found = try tree.run(zx.facade.OperationWith(@import("generated_rx_facade"), "RxStoreUnique", "rx_store_unique", .{ .wrap_out = true }), allocator, node) orelse return;
 
-        return checks.fail(tree.at(node, found), "name", "Duplicate RX declaration", reporter);
+        return rx_schema.failAttribute(tree.at(node, found), "name", "Duplicate RX declaration", reporter);
     }
 };
 

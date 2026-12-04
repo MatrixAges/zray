@@ -156,6 +156,18 @@
             </If>
         </Case>
 
+        <Case value={Model.Operation.FunctionUnitMeta}>
+            <If on={$in.function_unit_meta != null}>
+                <Call module="unit_meta/entry" in={$in.function_unit_meta} />
+
+                <Return
+                    value={{
+                        function_unit_meta: $ctx.entry
+                    }}
+                />
+            </If>
+        </Case>
+
         <Case value={Model.Operation.StateAvailable}>
             <If on={$in.state_available != null}>
                 <Call module="../zig/state/available" in={$in.state_available} />

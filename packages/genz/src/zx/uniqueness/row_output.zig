@@ -10,8 +10,8 @@ pub fn Target(comptime Input: type, comptime field: []const u8) type {
 }
 
 pub const Result = struct {
-    pub const entry = zx.facade.Operation(@import("generated_genz_analysis_facade"), "UniquenessResultRetain", "uniqueness_result_retain");
-    pub const Input = std.meta.Child(entry.Input);
+    pub const entry = @import("generated_genz_exports").uniqueness_result_retain;
+    pub const Input = std.meta.Child(@typeInfo(@TypeOf(entry)).@"fn".param_types[1].?);
     pub const Settlement = Target(Input, "settlement");
     pub const Marks = Target(Input, "marks");
     pub const Reads = Target(Input, "reads");
@@ -24,13 +24,14 @@ pub const Result = struct {
 pub const Retain = struct {
     const Error = std.mem.Allocator.Error;
 
-    pub fn retain(comptime entry: type, owner: std.mem.Allocator, source: anytype) Error!@typeInfo(@typeInfo(@TypeOf(entry.executeValue)).@"fn".return_type.?).error_union.payload {
-        const Parameter = @typeInfo(@TypeOf(entry.executeValue)).@"fn".param_types[1].?;
+    pub fn retain(comptime target: anytype, owner: std.mem.Allocator, source: anytype) Error!@typeInfo(@typeInfo(@TypeOf(if (@TypeOf(target) == type) target.executeValue else target)).@"fn".return_type.?).error_union.payload {
+        const function = if (@TypeOf(target) == type) target.executeValue else target;
+        const Parameter = @typeInfo(@TypeOf(function)).@"fn".param_types[1].?;
         const indirect = @typeInfo(Parameter) == .pointer and @typeInfo(Parameter).pointer.size == .one;
         const Input = if (indirect) std.meta.Child(Parameter) else Parameter;
         const input = if (Input == @TypeOf(source)) source else zx.columns.borrow(Input, &source);
 
-        return entry.executeValue(owner, if (indirect) &input else input) catch |err| switch (@as(anyerror, err)) {
+        return function(owner, if (indirect) &input else input) catch |err| switch (@as(anyerror, err)) {
             error.OutOfMemory, error.Overflow, error.IntegerOverflow => return error.OutOfMemory,
             else => std.debug.panic("ownership record retention failed: {s}", .{@errorName(err)}),
         };

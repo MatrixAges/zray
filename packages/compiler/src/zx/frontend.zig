@@ -28,7 +28,6 @@ pub const parseBorrowedIndexedXml = @import("frontend/format_xml.zig").parseBorr
 pub const IndexedXml = @import("frontend/format_xml.zig").IndexedXml;
 pub const xml_references = @import("frontend/format_xml.zig").references;
 pub const stringExpression = @import("frontend/parse_expression.zig").string;
-pub const object_selection = @import("frontend/object_selection.zig");
 pub const ExpressionParseResult = @import("frontend/parse_expression.zig").Result;
 pub const expressions = @import("analysis/expression.zig");
 pub const analyze = @import("analysis/analyze.zig").analyze;

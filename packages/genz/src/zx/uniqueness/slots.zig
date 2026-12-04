@@ -77,13 +77,13 @@ pub fn bindGenerated(types: ir.TypeTable, output: anytype) Self {
 }
 
 fn generatedListType(slots: *const Self, type_id: ir.TypeId, slot: u32) ir.TypeId {
-    const generated = zx.facade.Operation(@import("generated_genz_analysis_facade"), "UniquenessListType", "uniqueness_list_type");
-    const Input = std.meta.Child(generated.Input);
+    const list_type = @import("generated_genz_exports").uniqueness_list_type;
+    const Input = std.meta.Child(@typeInfo(@TypeOf(list_type)).@"fn".param_types[1].?);
     const Layout = std.meta.Child(@FieldType(Input, "layout"));
     const layout = Layout{ .offsets = slots.offsets, .members = @ptrCast(slots.members), .unwrapped = @ptrCast(slots.unwrapped) };
     var storage: [1024]u8 = undefined;
     var memory = std.heap.FixedBufferAllocator.init(&storage);
-    const value = generated.executeIn(memory.allocator(), &.{ .layout = &layout, .kinds = slots.types.kinds, .type_id = @backingInt(type_id), .slot = slot }) catch |err| std.debug.panic("allocation-free slot query failed: {s}", .{@errorName(err)});
+    const value = list_type(memory.allocator(), &.{ .layout = &layout, .kinds = slots.types.kinds, .type_id = @backingInt(type_id), .slot = slot }) catch |err| std.debug.panic("allocation-free slot query failed: {s}", .{@errorName(err)});
 
     return @fromBackingInt(value);
 }

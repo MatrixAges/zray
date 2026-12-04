@@ -75,33 +75,6 @@
             </If>
         </Case>
 
-        <Case value={Facade.Op.FunctionContextClear}>
-            <If on={$in.function_context_clear != null}>
-                <Call
-                    fn="../functions/context/initialize"
-                    in={$in.function_context_clear}
-                />
-
-                <Return
-                    value={{
-                        function_context_clear: $ctx.initialize
-                    }}
-                />
-            </If>
-        </Case>
-
-        <Case value={Facade.Op.FunctionScopeEffects}>
-            <If on={$in.function_scope_effects != null}>
-                <Call fn="../functions/context/effects" in={$in.function_scope_effects} />
-
-                <Return
-                    value={{
-                        function_scope_effects: $ctx.effects
-                    }}
-                />
-            </If>
-        </Case>
-
         <Case value={Facade.Op.AppendReferences}>
             <If on={$in.append_references != null}>
                 <Call
@@ -223,30 +196,6 @@
             </If>
         </Case>
 
-        <Case value={Facade.Op.PublicEntryBase}>
-            <If on={$in.public_entry_base != null}>
-                <Call fn="../entry/public/base" in={$in.public_entry_base} />
-
-                <Return
-                    value={{
-                        public_entry_base: $ctx.base
-                    }}
-                />
-            </If>
-        </Case>
-
-        <Case value={Facade.Op.PublicEntryPolicy}>
-            <If on={$in.public_entry_policy != null}>
-                <Call fn="../entry/public/policy" in={$in.public_entry_policy} />
-
-                <Return
-                    value={{
-                        public_entry_policy: $ctx.policy
-                    }}
-                />
-            </If>
-        </Case>
-
         <Case value={Facade.Op.GatewayEntrySource}>
             <If on={$in.gateway_entry_source != null}>
                 <Call module="../gateway/output/render" in={$in.gateway_entry_source} />
@@ -269,21 +218,6 @@
                 <Return
                     value={{
                         node_block_collect: $ctx.run
-                    }}
-                />
-            </If>
-        </Case>
-
-        <Case value={Facade.Op.NodeSpanMerge}>
-            <If on={$in.node_span_merge != null}>
-                <Call
-                    fn="../node_headers/block/sequence/merge"
-                    in={$in.node_span_merge}
-                />
-
-                <Return
-                    value={{
-                        node_span_merge: $ctx.merge
                     }}
                 />
             </If>

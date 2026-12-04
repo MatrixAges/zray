@@ -19,8 +19,8 @@ pub fn inlineRows(self: Self, id: ir.TypeId) bool {
 }
 
 pub const Queries = struct {
-    const entry = zx.facade.Operation(@import("generated_genz_analysis_facade"), "StateQuery", "state_query");
-    const Input = std.meta.Child(entry.Input);
+    const read_fn = @import("generated_genz_exports").state_query;
+    const Input = std.meta.Child(@typeInfo(@TypeOf(read_fn)).@"fn".param_types[1].?);
     pub const Kind = @FieldType(Input, "value");
     const Property = @FieldType(Input, "property");
 
@@ -28,6 +28,6 @@ pub const Queries = struct {
         var storage: [1024]u8 = undefined;
         var scratch = std.heap.FixedBufferAllocator.init(&storage);
 
-        return entry.executeValue(scratch.allocator(), .{ .value = value, .property = property }) catch unreachable;
+        return read_fn(scratch.allocator(), &.{ .value = value, .property = property }) catch unreachable;
     }
 };

@@ -2,13 +2,7 @@
 
 用于定义和校验 RX 风格 XML DSL 的 Zig 0.17.1 库。模块名为 `dsl`，不包含固定业务标签，使用 Zig 编译期类型函数生成领域数据类型。
 
-同时提供 `grammar(Parser, Token, Error)` token 语法组合工厂，供 ZX 等文本前端复用；不依赖具体语言或 compiler。
-
-## Token 语法组合
-
-工厂返回 Match、token、peek、separated、reference、required、sequence、choice、optional、many、map 和 run。Parser 由调用方提供，需要 allocator、index、reporter 字段以及 current、take、at 方法；Token 需要 kind（含 eof）与 span。reporter.fail 接收 syntax/contract 错误种类、span 与消息并返回 Error。
-
-sequence、choice、optional 与 peek 按既有规则管理 token 索引回溯；many 和 separated 拒绝成功但未消费 token 的规则。回溯只恢复索引，不回滚 allocator 或回调副作用；调用方应使用解析生命周期 allocator，回调只构造解析结果。返回列表由传入 allocator 分配，所有权交给调用方。XML 的 element/sequence/choice 接口保持独立，不要求实现这一 Parser 协议。
+XML 文本解析与属性位置映射已由编译器前端自举实现提供；本包专注于 AST 契约、诊断模型（`XmlResult` / `Diagnostic`）以及编译期 Schema 校验与组合（`element` / `schemaWith` / `validate` / `refine`）。
 
 ## 包与根构建
 
@@ -96,7 +90,7 @@ const RuleEngineData = RuleEngine.Data;
 
 ## 输入与源码位置
 
-Schema 校验以 `dsl.ast.Node` 为输入；`dsl.parseXml` 可从 XML 字符串完成良构性检查、实体解码和位置记录，产生以下数据：
+Schema 校验以 `dsl.ast.Node`（或满足同样接口的视图）为输入；上游 XML 解析器（如编译器前端自举 XML 解析器）完成良构性检查、实体解码和位置记录，产生以下数据：
 
 - `Node.name`：元素完整名称，大小写敏感。
 - `Node.location`：开始标签位置，用于标签错误和缺失属性诊断。
@@ -105,8 +99,6 @@ Schema 校验以 `dsl.ast.Node` 为输入；`dsl.parseXml` 可从 XML 字符串�
 - `Node.text`：保留全部直属文本片段，包括 CDATA 的文本内容；本包只允许 XML 空白字符。
 
 `Location.offset` 是从 0 开始的 UTF-8 源码字节偏移，line 和 column 从 1 开始，column 按 UTF-8 字节计数。适配器应将 CRLF 视为一次换行；位置必须指向原始 XML，而不是解码后的字符串。库原样传递位置，不通过搜索相同标签或属性字符串推测位置。
-
-`dsl.attributeLocation(attribute, decoded_offset)` 将解码值中的 UTF-8 字节位置映射回原始 XML 的 Location，处理实体引用和属性空白归一化。实体生成的多字节字符内部位置指向该实体起始处；`dsl.attributeEndLocation` 将实体内部的范围终点映射到实体结束之后，供非空半开区间使用；零宽范围应保留相同起终点。值末尾映射到闭引号之前。缺少 raw_value 或偏移越界时返回 null，调用者可以明确退回 value_location，不应把解码偏移直接加到原始位置上。映射所用的属性和值应来自同一次解析结果。
 
 命名空间解析不在本包内：`ns:Tag` 按完整字符串匹配。若上游要提供展开名称，Schema 也必须使用同一名称约定。解析器必须设置适合业务的输入大小和深度限制；本包不会读取文件、解析 DTD 或解析外部实体。
 

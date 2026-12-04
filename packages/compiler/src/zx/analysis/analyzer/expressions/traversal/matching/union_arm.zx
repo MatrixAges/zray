@@ -1,15 +1,12 @@
-import integers from "std:integer"
 import { scalar_void } from "core/type_table/const"
-import member from "core/type_table/member"
-import row from "core/type_table/row"
 
 import { ExprKind } from "../../../../../frontend/parser/expressions/state/model"
 import append from "../../../bindings/append"
 import { NameKind } from "../../../source/model"
 import readName from "../../../source/name"
 import items from "../../items"
-import enumOwner from "../../projections/enum_owner"
 import { Phase, Action } from "../model"
+import unionPattern from "./union_pattern"
 
 import type { Work } from "../model"
 
@@ -22,138 +19,23 @@ export default function (in: Input): Output {
     const frame = in.frames.selections[position]
     const arm = in.source.tree.arms[frame.arms[frame.index]]
     const pat = in.source.tree.nodes[arm.condition]
-    const is_call = pat.kind == ExprKind.Call
-    const is_field = pat.kind == ExprKind.Field
+    const resolved = unionPattern(in)
 
-    if (!is_call && !is_field) {
+    if (resolved.diagnostic.message != "") {
         return {
             ...in,
             state: {
                 ...in.state,
-                diagnostic: {
-                    code: "type_mismatch",
-                    message: "match arm on tagged union must be a variant pattern",
-                    start: pat.span.start,
-                    end: pat.span.end
-                }
+                diagnostic: resolved.diagnostic
             }
         }
     }
 
-    const variant_node = is_call ? pat.first : arm.condition
-    const variant_expr = in.source.tree.nodes[variant_node]
-
-    if (variant_expr.kind != ExprKind.Field) {
-        return {
-            ...in,
-            state: {
-                ...in.state,
-                diagnostic: {
-                    code: "type_mismatch",
-                    message: "match arm on tagged union must be a variant pattern",
-                    start: pat.span.start,
-                    end: pat.span.end
-                }
-            }
-        }
-    }
-
-    const owner = enumOwner({
-        state: in.state,
-        source: in.source,
-        expected: null,
-        node: variant_expr.first
-    })
-
-    if (!owner.found || owner.id != frame.subject_type) {
-        return {
-            ...in,
-            state: {
-                ...in.state,
-                diagnostic: {
-                    code: "type_mismatch",
-                    message: "variant pattern does not match subject union type",
-                    start: pat.span.start,
-                    end: pat.span.end
-                }
-            }
-        }
-    }
-
-    const tables = {
-        base: in.state.types.context.base,
-        delta: in.state.types.delta
-    }
-
-    const target = row({
-        tables,
-        id: frame.subject_type
-    })
-
-    const table = target.delta ? tables.delta : tables.base
-    const first = integers.widen(target.first)
-
-    const variant_name = readName({
-        source: in.source,
-        kind: NameKind.Expression,
-        index: variant_node
-    })
-
-    const found = member({
-        names: table.field_names,
-        first,
-        count: integers.widen(target.second),
-        name: variant_name.text
-    })
-
-    if (found == null) {
-        return {
-            ...in,
-            state: {
-                ...in.state,
-                diagnostic: {
-                    code: "name",
-                    message: "unknown enum member",
-                    start: variant_name.start,
-                    end: variant_name.end
-                }
-            }
-        }
-    }
-
-    const variant_id = integers.narrow(found)
-
-    const duplicate = loop({
-        index: 0,
-        matched: false
-    }, {
-        while: state => !state.matched && state.index < frame.variants.length,
-        next: state => {
-            state.matched = frame.variants[state.index] == variant_id
-            state.index += 1
-        },
-        return: state => state.matched
-    })
-
-    if (duplicate) {
-        return {
-            ...in,
-            state: {
-                ...in.state,
-                diagnostic: {
-                    code: "type_mismatch",
-                    message: "duplicate union variant pattern in match arm",
-                    start: pat.span.start,
-                    end: pat.span.end
-                }
-            }
-        }
-    }
-
-    const payload_type = table.field_types[first + found]
+    const variant_id = resolved.variant_id
+    const payload_type = resolved.payload_type
     const active_floor = in.state.local.active.length
 
-    if (is_field) {
+    if (resolved.is_field) {
         if (payload_type != scalar_void) {
             return {
                 ...in,

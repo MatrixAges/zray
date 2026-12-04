@@ -5,24 +5,11 @@ import type {
 } from "../../printer/selection/model"
 import type { Input as EntryFlagsInput, Flags as EntryFlagsOutput } from "../entry/model"
 import type {
-    Input as PublicEntryBaseInput,
-    Output as PublicEntryBaseOutput
-} from "../entry/public/base"
-import type {
-    Input as PublicEntryPolicyInput,
-    Output as PublicEntryPolicyOutput
-} from "../entry/public/policy"
-import type {
     Input as FunctionContextPrepareAllocation,
     Output as FunctionContextPrepareAllocationAllocation
 } from "../functions/allocation"
 import type {
-    Input as FunctionScopeEffectsInput,
-    Output as FunctionScopeEffectsOutput
-} from "../functions/context/effects"
-import type {
-    Input as FunctionContextPrepareInitialize,
-    Output as FunctionContextClearOutput
+    Input as FunctionContextPrepareInitialize
 } from "../functions/context/initialize"
 import type {
     Input as AppendReferencesInput,
@@ -50,8 +37,6 @@ import type {
     Input as NodeBlockCollectInput,
     Output as NodeBlockCollectOutput
 } from "../node_headers/block/collect/model"
-import type { Output as NodeSpanMergeOutput } from "../node_headers/block/sequence/merge"
-import type { Extend as NodeSpanMergeInput } from "../node_headers/block/sequence/model"
 import type { Check as NodePlainAppendOutput } from "../node_headers/model"
 import type {
     Output as NodeModuleCommitOutput
@@ -73,8 +58,6 @@ export enum Op {
     NodePayloadImport,
     NodePlainAppend,
     FunctionContextPrepare,
-    FunctionContextClear,
-    FunctionScopeEffects,
     AppendReferences,
     GatewayStorage,
     GatewayHost,
@@ -84,11 +67,8 @@ export enum Op {
     NodeHost,
     WasmHost,
     EntryFlags,
-    PublicEntryBase,
-    PublicEntryPolicy,
     GatewayEntrySource,
     NodeBlockCollect,
-    NodeSpanMerge,
     NodeModuleCommit,
     PartitionGroups
 }
@@ -102,8 +82,6 @@ export type Request = {
     function_context_prepare?:
         FunctionContextPrepareAllocation & FunctionContextPrepareNames &
         FunctionContextPrepareInitialize,
-    function_context_clear?: FunctionContextPrepareInitialize,
-    function_scope_effects?: FunctionScopeEffectsInput,
     append_references?: AppendReferencesInput,
     gateway_storage?: GatewayStorageInput,
     gateway_host?: GatewayHostInput,
@@ -113,13 +91,10 @@ export type Request = {
     node_host?: NodeHostInput,
     wasm_host?: CliHostInput,
     entry_flags?: EntryFlagsInput,
-    public_entry_base?: PublicEntryBaseInput,
-    public_entry_policy?: PublicEntryPolicyInput,
     gateway_entry_source?: GatewayEntrySourceInput,
     node_block_collect?: NodeBlockCollectInput,
-    node_span_merge?: NodeSpanMergeInput,
     node_module_commit?: NodeModuleCommitInput,
-    partition_groups?: PartitionGroupsInput,
+    partition_groups?: PartitionGroupsInput
 }
 
 export type Response = {
@@ -135,8 +110,6 @@ export type Response = {
         used_fill: bool,
         read_fill: u64
     },
-    function_context_clear?: FunctionContextClearOutput,
-    function_scope_effects?: FunctionScopeEffectsOutput,
     append_references?: AppendReferencesOutput,
     gateway_storage?: {
         value?: u8[][]
@@ -156,11 +129,8 @@ export type Response = {
         value?: u8[][]
     },
     entry_flags?: EntryFlagsOutput,
-    public_entry_base?: PublicEntryBaseOutput,
-    public_entry_policy?: PublicEntryPolicyOutput,
     gateway_entry_source?: GatewayEntrySourceOutput,
     node_block_collect?: NodeBlockCollectOutput,
-    node_span_merge?: NodeSpanMergeOutput,
     node_module_commit?: NodeModuleCommitOutput,
-    partition_groups?: PartitionGroupsOutput,
+    partition_groups?: PartitionGroupsOutput
 }

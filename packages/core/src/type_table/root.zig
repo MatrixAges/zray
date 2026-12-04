@@ -137,23 +137,21 @@ fn range(first: usize, len: usize, total: usize) bool {
     return first <= total and len <= total - first;
 }
 
-const facade = @import("../facade.zig");
 const generated = @import("generated_core_facade");
-const retained = facade.Operation(generated, "TypeRetainedPayload", "type_retained_payload");
-const first_rule = facade.Operation(generated, "TypeDeltaFirst", "type_delta_first");
-const FirstInput = std.meta.Child(first_rule.Input);
+const RetainedInput = std.meta.Child(@typeInfo(@TypeOf(generated.type_retained_payload)).@"fn".param_types[1].?);
+const FirstInput = std.meta.Child(@typeInfo(@TypeOf(generated.type_delta_first)).@"fn".param_types[1].?);
 const Offsets = std.meta.Child(@typeInfo(@FieldType(FirstInput, "offsets")).optional.child);
 
 fn layout(table: *const Self, length: usize, validate: bool) Ends {
-    const request: std.meta.Child(retained.Input) = .{
-        .table = &borrow(std.meta.Child(@FieldType(std.meta.Child(retained.Input), "table")), table.*),
+    const request: RetainedInput = .{
+        .table = &borrow(std.meta.Child(@FieldType(RetainedInput, "table")), table.*),
         .count = length,
         .validate = validate,
     };
 
     var storage: [1024]u8 = undefined;
     var scratch = std.heap.FixedBufferAllocator.init(&storage);
-    const result = @import("../columns.zig").invoke(retained.executeValue, scratch.allocator(), &request) catch unreachable;
+    const result = @import("../columns.zig").invoke(generated.type_retained_payload, scratch.allocator(), &request) catch unreachable;
 
     return .{ .children = @intCast(result.children), .fields = @intCast(result.fields), .names = @intCast(result.names), .valid = result.valid };
 }
@@ -164,7 +162,7 @@ pub fn writeFirst(allocator: std.mem.Allocator, delta: *const Self, destination:
 
     defer arena.deinit();
 
-    const rebased = first_rule.executeIn(arena.allocator(), &FirstInput{
+    const rebased = generated.type_delta_first(arena.allocator(), &FirstInput{
         .kinds = delta.kinds,
         .first = delta.first,
         .offsets = &offsets,

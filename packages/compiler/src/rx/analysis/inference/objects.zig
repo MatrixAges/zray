@@ -99,7 +99,6 @@ fn nativeHint(fields: anytype, index: usize, name: []const u8) bool {
 }
 
 pub const Projection = struct {
-    const selection = @import("frontend").object_selection;
     pub const Selection = struct { source: Graph.Id, result: Graph.Id, keys: []const []const u8, omit: bool, span: zx.Span };
     pub const incomplete_source = "object selection requires a complete source type; declare Args or Input";
 
@@ -120,16 +119,16 @@ pub const Projection = struct {
         return result;
     }
     fn readKeys(self: *Expression, expression: anytype, span: zx.Span) zx.Error![]const []const u8 {
-        if (!selection.matches(expression)) return self.graph.reporter.fail(.unsupported, span, @import("../expression.zig").Attribute.ValuePolicy.message);
+        if (comptime @typeInfo(@TypeOf(expression)) != .@"struct" or !@hasDecl(@TypeOf(expression), "isObjectSelection")) {
+            return self.graph.reporter.fail(.unsupported, span, @import("../expression.zig").Attribute.ValuePolicy.message);
+        }
 
-        var reporter: zx.Reporter = .{};
+        if (!expression.isObjectSelection()) return self.graph.reporter.fail(.unsupported, span, @import("../expression.zig").Attribute.ValuePolicy.message);
 
-        return selection.keys(self.graph.pending.allocator, expression, &reporter) catch |err| {
-            if (err == error.OutOfMemory) return error.OutOfMemory;
+        const result = try expression.selection(self.graph.pending.allocator, 0, true);
 
-            const issue = reporter.diagnostic.?;
+        if (result.issue) |issue| return self.graph.reporter.fail(issue.code, self.sourceSpan(issue.span), issue.message);
 
-            return self.graph.reporter.fail(issue.code, self.sourceSpan(issue.span), issue.message);
-        };
+        return result.names;
     }
 };

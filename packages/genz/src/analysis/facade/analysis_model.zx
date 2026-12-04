@@ -1,14 +1,6 @@
-import type { Input as ScalarTypeInput } from "../../../core/type_table/scalar"
 import type { Input as AbiTypeNamesInput } from "../abi/names/model"
 import type { Input as AbiViewInput } from "../abi/view/model"
-import type { Input as FunctionContextReserveInput } from "../binding/context/reserve"
-import type { Input as FunctionContextResetInput } from "../binding/context/reset"
-import type { Input as FunctionContextScopeInput } from "../binding/scope/select"
-import type { Input as ExpressionGrowthInput } from "../expressions/growth"
-import type {
-    Input as FunctionFactsInput,
-    Collected as FunctionFactsOutput
-} from "../facts/model"
+import type { Input as FunctionFactsInput } from "../facts/model"
 import type { Output as InlinePublishInput } from "../inline/apply"
 import type { Input as InlinePrepareInput } from "../inline/prepare_model"
 import type { Input as LoopFieldsInput } from "../iteration/fields/model"
@@ -23,19 +15,11 @@ import type {
     Input as ReferenceGraphInput,
     Imports as ReferenceImportsInput
 } from "../references/model"
-import type { Input as LoweringScopeInput } from "../state/entry/scope"
-import type { Lookup as StateQueryInput } from "../state/queries/model"
 import type { Input as StoreStateInput } from "../store/state/model"
-import type { Input as TypeScratchPlanInput } from "../types/cache/scratch/plan"
-import type { Input as TypeScratchResetInput } from "../types/cache/scratch/reset"
-import type { Input as TypeDescendantInput } from "../types/contains"
 import type { Input as AbiDefinitionsInput } from "../types/definitions/bundle_model"
 import type {
     Input as UniquenessFunctionPrepareInput
 } from "../uniqueness/function/prepare/model"
-import type {
-    Input as UniquenessResultRetainInput
-} from "../uniqueness/function/result/retain"
 import type {
     Execution as UniquenessFunctionVisitInput
 } from "../uniqueness/function/visit/model"
@@ -54,7 +38,6 @@ import type {
 import type {
     Probe as UniquenessMemoProbeInput
 } from "../uniqueness/memo/encoding/body/model"
-import type { Input as UniquenessMemoUnusedInput } from "../uniqueness/memo/table/unused"
 import type {
     Prepare as UniquenessPrepareProgramInput
 } from "../uniqueness/program/model"
@@ -78,15 +61,9 @@ import type {
 import type {
     Input as UniquenessShortcutScanInput
 } from "../uniqueness/replay/shortcut/scan/model"
-import type { Input as UniquenessRetainFlowInput } from "../uniqueness/retain/flow"
-import type { Input as UniquenessEffectsInput } from "../uniqueness/sites/effects"
-import type { Query as UniquenessListTypeInput } from "../uniqueness/slots/model"
-import type { Input as TypeSharedInput } from "../value/shares_aggregate"
 
 export enum Op {
     FunctionFacts,
-    UniquenessEffects,
-    UniquenessListType,
     UniquenessTypesIdentity,
     UniquenessContentIdentity,
     UniquenessPrepareProgram,
@@ -95,7 +72,6 @@ export enum Op {
     UniquenessTracePublication,
     UniquenessShortcutScan,
     UniquenessShortcutPublish,
-    UniquenessMemoUnused,
     UniquenessMemoDiskInspect,
     UniquenessMemoWrite,
     UniquenessVisitIntake,
@@ -103,40 +79,24 @@ export enum Op {
     UniquenessVisitAdoptPlan,
     UniquenessMemoProbe,
     UniquenessFunctionVisit,
-    UniquenessResultRetain,
-    UniquenessRetainFlow,
     UniquenessFunctionPrepare,
-    FunctionContextReserve,
-    FunctionContextScope,
     StoreState,
     InlinePrepare,
     InlinePublish,
     ExecuteLoopLayout,
     AbiDefinitions,
-    TypeScratchPlan,
-    TypeScratchReset,
     AbiTypeNames,
     AbiView,
-    StateQuery,
-    ScalarType,
     StableTypeNames,
     StableNames,
     ReferenceGraph,
     ReferenceImports,
-    LoopFields,
-    FunctionContextReset,
-    FunctionFactsRetain,
-    TypeDescendant,
-    TypeShared,
-    LoweringScope,
-    ExpressionGrowth
+    LoopFields
 }
 
 export type Request = {
     op: Op,
     function_facts?: FunctionFactsInput,
-    uniqueness_effects?: UniquenessEffectsInput,
-    uniqueness_list_type?: UniquenessListTypeInput,
     uniqueness_types_identity?: UniquenessTypesIdentityInput,
     uniqueness_content_identity?: UniquenessContentIdentityInput,
     uniqueness_prepare_program?: UniquenessPrepareProgramInput,
@@ -145,7 +105,6 @@ export type Request = {
     uniqueness_trace_publication?: UniquenessTracePublicationInput,
     uniqueness_shortcut_scan?: UniquenessShortcutScanInput,
     uniqueness_shortcut_publish?: UniquenessShortcutPublishInput,
-    uniqueness_memo_unused?: UniquenessMemoUnusedInput,
     uniqueness_memo_disk_inspect?: UniquenessMemoDiskInspectInput,
     uniqueness_memo_write?: UniquenessMemoWriteInput,
     uniqueness_visit_intake?: UniquenessVisitIntakeInput,
@@ -153,31 +112,17 @@ export type Request = {
     uniqueness_visit_adopt_plan?: UniquenessVisitAdoptPlanInput,
     uniqueness_memo_probe?: UniquenessMemoProbeInput,
     uniqueness_function_visit?: UniquenessFunctionVisitInput,
-    uniqueness_result_retain?: UniquenessResultRetainInput,
-    uniqueness_retain_flow?: UniquenessRetainFlowInput,
     uniqueness_function_prepare?: UniquenessFunctionPrepareInput,
-    function_context_reserve?: FunctionContextReserveInput,
-    function_context_scope?: FunctionContextScopeInput,
     store_state?: StoreStateInput,
     inline_prepare?: InlinePrepareInput,
     inline_publish?: InlinePublishInput,
     execute_loop_layout?: ExecuteLoopLayoutInput,
     abi_definitions?: AbiDefinitionsInput,
-    type_scratch_plan?: TypeScratchPlanInput,
-    type_scratch_reset?: TypeScratchResetInput,
     abi_type_names?: AbiTypeNamesInput,
     abi_view?: AbiViewInput,
-    state_query?: StateQueryInput,
-    scalar_type?: ScalarTypeInput,
     stable_type_names?: StableTypeNamesInput,
     stable_names?: StableNamesInput,
     reference_graph?: ReferenceGraphInput,
     reference_imports?: ReferenceImportsInput,
-    loop_fields?: LoopFieldsInput,
-    function_context_reset?: FunctionContextResetInput,
-    function_facts_retain?: FunctionFactsOutput,
-    type_descendant?: TypeDescendantInput,
-    type_shared?: TypeSharedInput,
-    lowering_scope?: LoweringScopeInput,
-    expression_growth?: ExpressionGrowthInput,
+    loop_fields?: LoopFieldsInput
 }

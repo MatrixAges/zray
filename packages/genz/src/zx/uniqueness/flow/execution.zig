@@ -6,11 +6,11 @@ const Slots = @import("../slots.zig");
 const Memo = @import("../memo.zig");
 const Retain = @import("../row_output.zig").Retain;
 const entry = zx.facade.Operation(@import("generated_execution_genz_facade"), "UniquenessFlowSolve", "uniqueness_flow_solve");
-const retaining = zx.facade.Operation(@import("generated_genz_analysis_facade"), "UniquenessRetainFlow", "uniqueness_retain_flow");
+const retaining = @import("generated_genz_exports").uniqueness_retain_flow;
 const Error = std.mem.Allocator.Error;
 const Input = std.meta.Child(entry.Input);
 const MemoView = std.meta.Child(std.meta.Child(@FieldType(Input, "memo")));
-const Retention = @typeInfo(@TypeOf(retaining.executeValue)).@"fn".param_types[1].?;
+const Retention = std.meta.Child(@typeInfo(@TypeOf(retaining)).@"fn".param_types[1].?);
 
 const Request = struct {
     allocator: std.mem.Allocator,

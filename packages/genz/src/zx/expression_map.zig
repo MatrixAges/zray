@@ -11,103 +11,6 @@ pub const Probe = struct {
     }
 };
 
-// The generated readers use core/integer/map's slot order and fingerprint.
-const Table = struct {
-    const used: u8 = 128;
-    const columns = .{ "metadata", "keys", "values" };
-    count: u64 = 0,
-    metadata: std.ArrayList(u8) = .empty,
-    keys: std.ArrayList(u32) = .empty,
-    values: std.ArrayList(u32) = .empty,
-    // The generated publisher allocates its columns in the lowering arena.
-    fn adopt(view: anytype) Table {
-        var table: Table = .{ .count = view.count };
-
-        inline for (columns) |name| {
-            const column = &@field(table, name);
-
-            column.* = @TypeOf(column.*).fromOwnedSlice(@constCast(@field(view, name)));
-        }
-
-        return table;
-    }
-    fn position(self: *const Table, key: u32, hash: u64, tag: u8) usize {
-        const marks = self.metadata.items;
-        const mask = marks.len - 1;
-        var slot: usize = @intCast(hash & mask);
-
-        while (marks[slot] != 0) : (slot = (slot + 1) & mask) {
-            if (marks[slot] == tag and self.keys.items[slot] == key) break;
-        }
-
-        return slot;
-    }
-    fn fingerprint(hash: u64) u8 {
-        return used | @as(u8, @intCast(hash >> 57));
-    }
-
-    fn insert(self: *Table, slot: usize, tag: u8, key: u32, value: u32) void {
-        self.metadata.items[slot] = tag;
-        self.keys.items[slot] = key;
-        self.values.items[slot] = value;
-        self.count += 1;
-    }
-    fn grow(self: *Table, allocator: std.mem.Allocator) std.mem.Allocator.Error!void {
-        const capacity = if (self.metadata.items.len == 0) 8 else std.math.mul(usize, self.metadata.items.len, 2) catch return error.OutOfMemory;
-        var next: Table = .{};
-
-        errdefer inline for (columns) |name| @field(next, name).deinit(allocator);
-
-        inline for (columns) |name| {
-            const column = &@field(next, name);
-
-            column.* = try @TypeOf(column.*).initCapacity(allocator, capacity);
-
-            column.appendNTimesAssumeCapacity(0, capacity);
-        }
-
-        for (self.metadata.items, self.keys.items, self.values.items) |tag, key, value| {
-            if (tag < used) continue;
-
-            next.insert(next.position(key, hashKey(key), tag), tag, key, value);
-        }
-
-        // In-flight lowering requests may still borrow the old columns from the arena.
-        self.* = next;
-    }
-    fn remove(self: *Table, slot: usize) void {
-        const mask = self.metadata.items.len - 1;
-        var hole = slot;
-        var scan = (slot + 1) & mask;
-
-        while (self.metadata.items[scan] != 0) : (scan = (scan + 1) & mask) {
-            const key = self.keys.items[scan];
-            const ideal: usize = @intCast(hashKey(key) & mask);
-
-            if (((hole -% ideal) & mask) < ((scan -% ideal) & mask)) {
-                self.metadata.items[hole] = self.metadata.items[scan];
-                self.keys.items[hole] = key;
-                self.values.items[hole] = self.values.items[scan];
-                hole = scan;
-            }
-        }
-
-        self.metadata.items[hole] = 0;
-        self.count -= 1;
-    }
-};
-
-fn hashKey(key: u32) u64 {
-    var x: u64 = key;
-    x ^= x >> 30;
-    x *%= 0xbf58476d1ce4e5b9;
-    x ^= x >> 27;
-    x *%= 0x94d049bb133111eb;
-    x ^= x >> 31;
-
-    return x;
-}
-
 pub fn Map(comptime Key: type) type {
     comptime {
         const info = @typeInfo(Key);
@@ -117,30 +20,23 @@ pub fn Map(comptime Key: type) type {
 
     return struct {
         const Self = @This();
-        const Slot = struct { gen: u32 = 0, value: node.ExpressionId = @fromBackingInt(0) };
-        state: Table = .{},
-        slots: std.ArrayList(Slot) = .empty,
+
+        gens: std.ArrayList(u32) = .empty,
+        values: std.ArrayList(u32) = .empty,
         current_gen: u32 = 1,
+        count: u64 = 0,
         allocator: ?std.mem.Allocator = null,
         pub const empty: Self = .{};
         pub const SnapshotBuffer = [256]u8;
 
         pub fn put(self: *Self, allocator: std.mem.Allocator, key: Key, value: node.ExpressionId) std.mem.Allocator.Error!void {
-            if (self.overwrite(key, value)) return;
-
             const raw = @backingInt(key);
 
             try self.reserveSlot(allocator, raw);
+            if (self.gens.items[raw] != self.current_gen) self.count += 1;
 
-            const capacity: u64 = self.state.metadata.items.len;
-
-            if ((self.state.count + 1) * 8 > capacity * 7) try self.state.grow(allocator);
-
-            const hash = hashKey(raw);
-            const tag = Table.fingerprint(hash);
-
-            self.state.insert(self.state.position(raw, hash, tag), tag, raw, @backingInt(value));
-            self.record(raw, value);
+            self.gens.items[raw] = self.current_gen;
+            self.values.items[raw] = @backingInt(value);
         }
         pub fn observe(self: *Self, allocator: std.mem.Allocator, key: Key, value: node.ExpressionId, dense: ?[]const u64, sparse: ?*const ReadCounter) std.mem.Allocator.Error!u64 {
             const raw = @backingInt(key);
@@ -174,30 +70,13 @@ pub fn Map(comptime Key: type) type {
             }
         }
 
-        fn overwrite(self: *Self, key: Key, value: node.ExpressionId) bool {
-            const previous = self.get(key) orelse return false;
-
-            if (previous == value) return true;
-
-            const raw = @backingInt(key);
-            const hash = hashKey(raw);
-            const slot = self.state.position(raw, hash, Table.fingerprint(hash));
-
-            self.state.values.items[slot] = @backingInt(value);
-
-            self.record(raw, value);
-
-            return true;
-        }
         pub fn get(self: *const Self, key: Key) ?node.ExpressionId {
             return self.lookup(@backingInt(key));
         }
         fn lookup(self: *const Self, index: u32) ?node.ExpressionId {
-            if (index >= self.slots.items.len) return null;
+            if (index >= self.gens.items.len or self.gens.items[index] != self.current_gen) return null;
 
-            const slot = self.slots.items[index];
-
-            return if (slot.gen == self.current_gen) slot.value else null;
+            return @fromBackingInt(self.values.items[index]);
         }
         pub fn read(self: *const Self, key: Key, reads: []u64, probe: Probe) ?node.ExpressionId {
             const value: node.ExpressionId = if (probe.checked)
@@ -218,19 +97,16 @@ pub fn Map(comptime Key: type) type {
             return self.removeRaw(@backingInt(key));
         }
         fn removeRaw(self: *Self, raw: u32) bool {
-            if (self.lookup(raw) == null) return false;
+            if (raw >= self.gens.items.len or self.gens.items[raw] != self.current_gen) return false;
 
-            const hash = hashKey(raw);
-
-            self.state.remove(self.state.position(raw, hash, Table.fingerprint(hash)));
-
-            self.slots.items[raw].gen = 0;
+            self.gens.items[raw] = 0;
+            self.count -= 1;
 
             return true;
         }
         pub fn removeKeys(self: *Self, keys: []const u32) void {
             for (keys) |key| {
-                if (self.state.count == 0) break;
+                if (self.count == 0) break;
 
                 _ = self.removeRaw(key);
             }
@@ -247,37 +123,30 @@ pub fn Map(comptime Key: type) type {
             return values;
         }
         pub fn restore(self: *Self, allocator: std.mem.Allocator, keys: []const Key, values: []const ?u32) void {
-            if (self.state.metadata.items.len == 0) return;
+            if (self.gens.items.len == 0) return;
 
             for (keys, 0..) |key, index| {
                 self.restoreEntry(allocator, key, if (values[index]) |id| @fromBackingInt(id) else null);
             }
         }
         fn reserveSlot(self: *Self, allocator: std.mem.Allocator, key: u32) std.mem.Allocator.Error!void {
-            if (key < self.slots.items.len) return;
+            if (key < self.gens.items.len) return;
 
             const len = std.math.add(usize, key, 1) catch return error.OutOfMemory;
+            const additional = len - self.gens.items.len;
 
-            try self.slots.appendNTimes(allocator, .{}, len - self.slots.items.len);
+            try self.gens.appendNTimes(allocator, 0, additional);
+            try self.values.appendNTimes(allocator, 0, additional);
         }
-        fn record(self: *Self, key: u32, value: node.ExpressionId) void {
-            self.slots.items[key] = .{ .gen = self.current_gen, .value = value };
-        }
-        // Reserve before the generated batch so synchronization cannot fail after publication.
         pub fn reserveKeys(self: *Self, allocator: std.mem.Allocator, keys: []const u32) std.mem.Allocator.Error!void {
             if (keys.len != 0) try self.reserveSlot(allocator, std.mem.max(u32, keys));
         }
-        pub fn applyColumns(self: *Self, columns: anytype, keys: []const u32, values: []const u32) void {
-            self.state = Table.adopt(columns);
-
-            for (keys, values) |key, value| self.record(key, @fromBackingInt(value));
-        }
         pub fn view(self: *const Self, comptime Target: type) Target {
             return .{
-                .count = self.state.count,
-                .metadata = self.state.metadata.items,
-                .keys = self.state.keys.items,
-                .values = self.state.values.items,
+                .count = self.count,
+                .current_gen = self.current_gen,
+                .gens = self.gens.items,
+                .values = self.values.items,
             };
         }
     };

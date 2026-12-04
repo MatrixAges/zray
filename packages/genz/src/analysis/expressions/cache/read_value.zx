@@ -1,0 +1,22 @@
+import integers from "std:integer"
+
+import type { Key as Input } from "./model"
+
+export type Output = u32?
+
+export default function (in: Input): Output {
+    if (in.state.count == 0) {
+        return null
+    }
+
+    const index = integers.widen(in.key)
+
+    if (
+        index >= in.state.gens.length ||
+            in.state.gens[index] != in.state.current_gen
+    ) {
+        return null
+    }
+
+    return in.state.values[index]
+}

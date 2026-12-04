@@ -78,9 +78,9 @@ pub fn hasValueEntry(self: Self) bool {
 }
 
 pub fn hasStateEntry(self: Self, program: ir.Program) bool {
-    const entry = zx.facade.Operation(@import("generated_genz_emit_facade"), "PublicEntryPolicy", "public_entry_policy");
+    const policy_fn = @import("generated_genz_exports").public_entry_policy;
 
-    const input: std.meta.Child(entry.Input) = .{
+    const input: std.meta.Child(@typeInfo(@TypeOf(policy_fn)).@"fn".param_types[1].?) = .{
         .tasks = self.entry_flags.tasks,
         .enabled = self.entry_flags.value,
         .type_only = program.type_only,
@@ -91,7 +91,7 @@ pub fn hasStateEntry(self: Self, program: ir.Program) bool {
 
     var storage: [1024]u8 = undefined;
     var scratch = std.heap.FixedBufferAllocator.init(&storage);
-    const policy = zx.columns.invoke(entry.executeValue, scratch.allocator(), &input) catch unreachable;
+    const policy = zx.columns.invoke(policy_fn, scratch.allocator(), &input) catch unreachable;
 
     return policy.state;
 }
@@ -99,11 +99,11 @@ pub fn hasStateEntry(self: Self, program: ir.Program) bool {
 /// Whether the entry of `program` has `executeIn`: a body that starts tasks shares its allocator between threads, so
 /// it runs in the arena `execute` lends alone.
 pub fn hasAllocatorEntry(self: Self) bool {
-    const entry = zx.facade.Operation(@import("generated_genz_emit_facade"), "PublicEntryBase", "public_entry_base");
-    const input: std.meta.Child(entry.Input) = .{ .tasks = self.entry_flags.tasks };
+    const base_fn = @import("generated_genz_exports").public_entry_base;
+    const input: std.meta.Child(@typeInfo(@TypeOf(base_fn)).@"fn".param_types[1].?) = .{ .tasks = self.entry_flags.tasks };
     var storage: [1024]u8 = undefined;
     var scratch = std.heap.FixedBufferAllocator.init(&storage);
-    const policy = zx.columns.invoke(entry.executeValue, scratch.allocator(), &input) catch unreachable;
+    const policy = zx.columns.invoke(base_fn, scratch.allocator(), &input) catch unreachable;
 
     return policy.forward;
 }

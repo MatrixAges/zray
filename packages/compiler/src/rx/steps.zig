@@ -1,9 +1,9 @@
 const std = @import("std");
 const zx = @import("zx");
 const dsl = @import("dsl");
-const schema = @import("schema.zig").builders;
-const checks = @import("checks.zig");
-const label = @import("schema.zig").label;
+const rx_schema = @import("schema.zig");
+const schema = rx_schema.builders;
+const label = rx_schema.label;
 
 pub const Step = union(enum) {
     call: flow.Call.Data,
@@ -112,29 +112,29 @@ pub fn admitGateway(name: []const u8) GatewayChild {
 
 pub const flow = struct {
     pub const Type = label("Type", struct { from: []const u8, as: []const u8 }, schema.empty);
-    pub const Args = label("Args", struct { in: []const u8, out: []const u8 }, schema.empty);
+    pub const Args = schema.element("Args", struct { in: []const u8, out: []const u8 }, schema.empty);
     pub const Field = label("Field", struct { name: []const u8, type: []const u8 }, schema.empty);
-    pub const Import = label("Import", struct { from: []const u8 }, schema.empty);
-    pub const Return = label("Return", struct { value: []const u8 }, schema.empty);
-    pub const Emit = label("Emit", struct { event: []const u8, value: []const u8 }, schema.empty);
+    pub const Import = schema.element("Import", struct { from: []const u8 }, schema.empty);
+    pub const Return = schema.element("Return", struct { value: []const u8 }, schema.empty);
+    pub const Emit = schema.element("Emit", struct { event: []const u8, value: []const u8 }, schema.empty);
 
-    pub const Call = label("Call", struct {
+    pub const Call = schema.element("Call", struct {
         @"fn": ?[]const u8 = null,
         module: ?[]const u8 = null,
         in: ?[]const u8 = null,
         setter: ?[]const u8 = null,
     }, schema.empty);
 
-    pub const Task = label("Task", struct { name: []const u8, out: ?[]const u8 = null }, children(.Task));
+    pub const Task = schema.element("Task", struct { name: []const u8, out: ?[]const u8 = null }, children(.Task));
     pub const Parallel = schema.element("Parallel", struct {}, children(.Parallel));
-    pub const Loop = label("Loop", struct { on: []const u8 }, schema.sequence(.{Call}));
-    pub const Case = label("Case", struct { value: []const u8 }, children(.Body));
+    pub const Loop = schema.element("Loop", struct { on: []const u8 }, schema.sequence(.{Call}));
+    pub const Case = schema.element("Case", struct { value: []const u8 }, children(.Body));
     pub const Default = schema.element("Default", struct {}, children(.Body));
     pub const Else = schema.element("Else", struct {}, children(.Body));
     pub const StoreReference = @import("root.zig").store.StoreReference;
-    const IfBase = schema.element("If", struct { on: []const u8 }, schema.list(IfChild, .{ .min = 1 }));
+    pub const If = schema.element("If", struct { on: []const u8 }, schema.list(IfChild, .{ .min = 1 }));
 
-    const SwitchBase = schema.element("Switch", struct { on: []const u8 }, schema.list(schema.choice(.{
+    pub const Switch = schema.element("Switch", struct { on: []const u8 }, schema.list(schema.choice(.{
         .case = Case,
         .default = Default,
     }), .{ .min = 1 }));
@@ -154,33 +154,35 @@ pub const flow = struct {
         .@"return" = Return,
     }), .{}));
 
-    pub const If = dsl.refineAlloc(IfBase, checkIf);
-    pub const Switch = dsl.refineAlloc(SwitchBase, checkSwitch);
     pub const Module = dsl.refineAlloc(ModuleBase, checkModule);
 
-    fn checkIf(allocator: std.mem.Allocator, _: IfBase.Data, input: anytype, _: anytype, reporter: *dsl.Reporter) dsl.Error!void {
-        const node = dsl.ast.view(input);
+    fn checkCallSequence(allocator: std.mem.Allocator, parent: anytype, context: anytype, reporter: *dsl.Reporter) dsl.Error!void {
+        if (comptime @TypeOf(context) == ?@import("frontend").xml_references.Sequence) {
+            if (context) |sequence| {
+                if (sequence.missing) |missing| return reporter.fail(.{ .code = .missing_attribute, .location = missing.location, .element = "Call", .attribute = "in", .message = "Call.fn needs in or a preceding output in the same sequence" });
 
-        try checks.validate("If", false, node, reporter);
+                return;
+            }
+        }
 
-        return checks.checkIf(allocator, node, reporter);
-    }
-    fn checkSwitch(allocator: std.mem.Allocator, _: SwitchBase.Data, input: anytype, _: anytype, reporter: *dsl.Reporter) dsl.Error!void {
-        const node = dsl.ast.view(input);
+        if (parent.childCount() == 0) return;
 
-        try checks.validate("Switch", false, node, reporter);
+        const found = try rx_schema.Tree.run(zx.facade.OperationWith(@import("generated_rx_facade"), "RxCallInputTree", "rx_call_input_tree", .{ .wrap_out = true }), allocator, parent) orelse return;
 
-        return checks.checkSwitch(allocator, node, reporter);
+        return reporter.fail(.{ .code = .missing_attribute, .location = rx_schema.Tree.location(parent, found), .element = "Call", .attribute = "in", .message = found.message });
     }
     fn checkModule(allocator: std.mem.Allocator, data: ModuleBase.Data, input: anytype, context: anytype, reporter: *dsl.Reporter) dsl.Error!void {
         const node = dsl.ast.view(input);
 
-        try checks.validate("Module", false, node, reporter);
+        try rx_schema.validateAttributes(node, false, reporter);
 
         if (data.attributes.@"fn" != null) return;
-        try checks.checkCallSequence(allocator, node, context, reporter);
+        try checkCallSequence(allocator, node, context, reporter);
+        if (node.childCount() == 0) return;
 
-        return checks.checkModule(allocator, node, reporter);
+        const finding = try rx_schema.Tree.run(zx.facade.OperationWith(@import("generated_rx_facade"), "RxValidateTree", "rx_validate_tree", .{ .wrap_out = true }), allocator, node) orelse return;
+
+        return rx_schema.reportFinding(rx_schema.Tree.at(node, finding), finding, reporter);
     }
     const IfChild = struct {
         pub const Data = union(enum) { step: Step, @"else": Else.Data };

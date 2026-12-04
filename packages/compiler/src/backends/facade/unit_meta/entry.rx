@@ -1,0 +1,26 @@
+<Module>
+    <Type from="model" as="UnitMeta" />
+
+    <Args in={UnitMeta.Input} out={UnitMeta.Output} />
+
+    <Call fn="prepare" in={$in} />
+
+    <If on={$ctx.prepare.pending.length == 0}>
+        <Return value={$ctx.prepare.meta} />
+    </If>
+
+    <Loop on={$in.running}>
+        <Call
+            module="step"
+            in={{
+                source: $in,
+                meta: $ctx.prepare.meta,
+                pending: $ctx.prepare.pending,
+                index: 0,
+                running: true
+            }}
+        />
+    </Loop>
+
+    <Return value={$ctx.step.meta} />
+</Module>

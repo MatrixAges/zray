@@ -1,5 +1,4 @@
 import integers from "std:integer"
-import next from "core/integer/map/next"
 
 import { Property } from "../queries/model"
 import read from "../queries/read"
@@ -17,29 +16,21 @@ export default function (in: Input): Output {
         values,
         layouts
     }, {
-        while: state =>
-            state.slots.length < in.count && state.cursor < in.metadata.length,
+        while: state => state.slots.length < in.count && state.cursor < in.gens.length,
         next: state => {
-            const item = next({
-                count: in.count,
-                metadata: in.metadata,
-                start: state.cursor
-            })
-
-            if (item.position != null) {
-                const key = integers.widen(in.keys[item.position])
-                const id = in.types[key]
+            if (in.gens[state.cursor] == in.current_gen) {
+                const id = in.types[state.cursor]
                 const represented = read({
                     value: in.queries[integers.widen(id)],
                     property: Property.Represented
                 })
 
-                state.slots = state.slots.push(item.position)[0]
-                state.values = state.values.push(in.values[item.position])[0]
+                state.slots = state.slots.push(state.cursor)[0]
+                state.values = state.values.push(in.values[state.cursor])[0]
                 state.layouts = state.layouts.push(represented ? id : null)[0]
             }
 
-            state.cursor = item.next
+            state.cursor += 1
         },
         return: state => state.pick([
             "slots",

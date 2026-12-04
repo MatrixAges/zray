@@ -33,32 +33,6 @@
             </If>
         </Case>
 
-        <Case value={Facade.Op.TypeScratchPlan}>
-            <If on={$in.type_scratch_plan != null}>
-                <Call fn="../types/cache/scratch/plan" in={$in.type_scratch_plan} />
-
-                <Return
-                    value={{
-                        type_scratch_plan: {
-                            value: $ctx.plan
-                        }
-                    }}
-                />
-            </If>
-        </Case>
-
-        <Case value={Facade.Op.TypeScratchReset}>
-            <If on={$in.type_scratch_reset != null}>
-                <Call fn="../types/cache/scratch/reset" in={$in.type_scratch_reset} />
-
-                <Return
-                    value={{
-                        type_scratch_reset: $ctx.reset
-                    }}
-                />
-            </If>
-        </Case>
-
         <Case value={Facade.Op.AbiTypeNames}>
             <If on={$in.abi_type_names != null}>
                 <Call module="../abi/names/build" in={$in.abi_type_names} />
@@ -83,30 +57,6 @@
             </If>
         </Case>
 
-        <Case value={Facade.Op.StateQuery}>
-            <If on={$in.state_query != null}>
-                <Call fn="../state/queries/read" in={$in.state_query} />
-
-                <Return
-                    value={{
-                        state_query: $ctx.read
-                    }}
-                />
-            </If>
-        </Case>
-
-        <Case value={Facade.Op.ScalarType}>
-            <If on={$in.scalar_type != null}>
-                <Call fn="../../../core/type_table/scalar" in={$in.scalar_type} />
-
-                <Return
-                    value={{
-                        scalar_type: $ctx.scalar
-                    }}
-                />
-            </If>
-        </Case>
-
         <Case value={Facade.Op.StableTypeNames}>
             <If on={$in.stable_type_names != null}>
                 <Call module="../names/type_names" in={$in.stable_type_names} />
@@ -114,30 +64,6 @@
                 <Return
                     value={{
                         stable_type_names: $ctx.type_names
-                    }}
-                />
-            </If>
-        </Case>
-
-        <Case value={Facade.Op.TypeDescendant}>
-            <If on={$in.type_descendant != null}>
-                <Call fn="../types/descendant" in={$in.type_descendant} />
-
-                <Return
-                    value={{
-                        type_descendant: $ctx.descendant
-                    }}
-                />
-            </If>
-        </Case>
-
-        <Case value={Facade.Op.TypeShared}>
-            <If on={$in.type_shared != null}>
-                <Call fn="../value/shares_aggregate" in={$in.type_shared} />
-
-                <Return
-                    value={{
-                        type_shared: $ctx.shares_aggregate
                     }}
                 />
             </If>

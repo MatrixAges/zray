@@ -87,8 +87,8 @@ pub fn stale(self: *const Self) bool {
     if (self.changed) return true;
 
     const maps = .{ &self.settled, &self.demanded, &self.planned, &self.flowed };
-    const usage = zx.facade.Operation(@import("generated_genz_analysis_facade"), "UniquenessMemoUnused", "uniqueness_memo_unused");
-    const TableUsage = std.meta.Child(std.meta.Elem(usage.Input));
+    const usage = @import("generated_genz_exports").uniqueness_memo_unused;
+    const TableUsage = std.meta.Child(std.meta.Elem(@typeInfo(@TypeOf(usage)).@"fn".param_types[1].?));
     var columns: [maps.len]zx.memory.ReadColumn = undefined;
     var tables: [maps.len]TableUsage = undefined;
     var input: [maps.len]*const TableUsage = undefined;
@@ -102,7 +102,7 @@ pub fn stale(self: *const Self) bool {
     var buffer: [2048]u8 = undefined;
     var scratch = std.heap.FixedBufferAllocator.init(&buffer);
 
-    return usage.executeIn(scratch.allocator(), &input) catch unreachable;
+    return usage(scratch.allocator(), &input) catch unreachable;
 }
 
 /// The records this run used or added, for `load` in a later run.

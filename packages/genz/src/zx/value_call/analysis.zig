@@ -33,15 +33,15 @@ pub fn containsDescendant(program: ir.Program, parent: ir.TypeId, root: ir.TypeI
 
 const Relations = struct {
     pub fn descendant(program: ir.Program, parent: ir.TypeId, root: ir.TypeId) bool {
-        return query(zx.facade.Operation(@import("generated_genz_analysis_facade"), "TypeDescendant", "type_descendant"), program, .{ .parent = @backingInt(parent), .root = @backingInt(root) });
+        return query(@import("generated_genz_exports").type_descendant, program, .{ .parent = @backingInt(parent), .root = @backingInt(root) });
     }
 
     pub fn shared(program: ir.Program, input: ir.TypeId, output: ir.TypeId) bool {
-        return query(zx.facade.Operation(@import("generated_genz_analysis_facade"), "TypeShared", "type_shared"), program, .{ .input = @backingInt(input), .output = @backingInt(output) });
+        return query(@import("generated_genz_exports").type_shared, program, .{ .input = @backingInt(input), .output = @backingInt(output) });
     }
 
-    fn query(comptime entry: type, program: ir.Program, arguments: anytype) bool {
-        const Input = std.meta.Child(entry.Input);
+    fn query(comptime function: anytype, program: ir.Program, arguments: anytype) bool {
+        const Input = std.meta.Child(@typeInfo(@TypeOf(function)).@"fn".param_types[1].?);
         const types = ir.TypeTable.borrow(std.meta.Child(@FieldType(Input, "types")), program.types);
 
         const input: Input = input: {
@@ -60,6 +60,6 @@ const Relations = struct {
         var storage: [4096]u8 = undefined;
         var buffered = std.heap.BufferFirstAllocator.init(&storage, arena.allocator());
 
-        return zx.columns.invoke(entry.executeValue, buffered.allocator(), &input) catch @panic("invalid type relation query");
+        return zx.columns.invoke(function, buffered.allocator(), &input) catch @panic("invalid type relation query");
     }
 };

@@ -19,12 +19,12 @@ pub const Execution = struct {
         var progress: Resolved = undefined;
 
         while (true) {
-            const cache = &self.cache.state;
+            const cache = &self.cache;
 
             const facts: Facts = .{
                 .count = cache.count,
-                .metadata = cache.metadata.items,
-                .keys = cache.keys.items,
+                .current_gen = cache.current_gen,
+                .gens = cache.gens.items,
                 .values = cache.values.items,
                 .store_mode = @fromBackingInt(@backingInt(self.program.store_mode)),
                 .store_count = self.program.stores.count(),

@@ -1,0 +1,64 @@
+import type { Contracts } from "core/contract_table/model"
+import type { Control } from "core/control_table/model"
+import type { Expressions } from "core/expression_table/model"
+import type { Stores } from "core/store_table/model"
+import type { Table } from "core/type_table/model"
+import type { ReadColumn } from "memory"
+
+export type Meta = {
+    variant: u8,
+    inlined: bool
+}
+
+export type Functions = {
+    stores: Stores[],
+    expressions: Expressions[],
+    contracts: Contracts[],
+    control: Control[],
+    roots: u32?[],
+    input_types: u32[],
+    output_types: u32[],
+    native_modules: u32?[]
+}
+
+export type Analysis = {
+    values: bool[],
+    local: bool[],
+    pure: bool[],
+    io: bool[],
+    process: bool[],
+    tasks: bool[]
+}
+
+export type Input = {
+    types: Table,
+    functions: Functions,
+    analysis: Analysis,
+    names: string[],
+    unit_ids: ReadColumn,
+    unit_regular: ReadColumn,
+    unit_count: u64,
+    file_names: string[],
+    initializers: u64
+}
+
+export type Output = Meta[]
+
+export type Pending = {
+    file: u64,
+    function_id: u64
+}
+
+export type State = {
+    meta: Meta[],
+    pending: Pending[],
+    index: u64
+}
+
+export type Traversal = {
+    source: Input,
+    meta: Meta[],
+    pending: Pending[],
+    index: u64,
+    running: bool
+}

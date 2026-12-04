@@ -5,11 +5,10 @@ const Flow = @import("flow.zig");
 const Memo = @import("memo.zig");
 const Slots = @import("slots.zig");
 const Self = @This();
-const analyzing_effects = zx.facade.Operation(@import("generated_genz_analysis_facade"), "UniquenessEffects", "uniqueness_effects");
 const publication = @import("../construction/publication.zig");
 const identity = @import("identity.zig");
 const Error = std.mem.Allocator.Error;
-pub const Effects = analyzing_effects.Output;
+pub const Effects = @typeInfo(@typeInfo(@TypeOf(@import("generated_genz_exports").uniqueness_effects)).@"fn".return_type.?).error_union.payload;
 
 /// What every body analysis of a program reads and none writes: the list slots of each type, and which input slots
 /// each function's output can hold and its updates may write in place. They depend only on the types and function

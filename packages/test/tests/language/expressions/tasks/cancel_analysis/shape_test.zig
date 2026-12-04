@@ -23,7 +23,7 @@ fn shape(case: f.Case, expected: Expected) !void {
 
     try std.testing.expect(try compiler.validateIr(std.testing.allocator, program) == null);
 
-    const effects = (try zx.error_effects.program(std.testing.allocator, program)).?;
+    const effects = (try zx.errorEffects(std.testing.allocator, program)).?;
 
     defer std.testing.allocator.free(effects);
 

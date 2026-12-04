@@ -5,30 +5,6 @@
     <Args in={Dispatch.LoweringRequest} out={Dispatch.LoweringResponse} />
 
     <Switch on={$in.op}>
-        <Case value={Facade.Op.FunctionContextReserve}>
-            <If on={$in.function_context_reserve != null}>
-                <Call fn="../binding/context/reserve" in={$in.function_context_reserve} />
-
-                <Return
-                    value={{
-                        function_context_reserve: $ctx.reserve
-                    }}
-                />
-            </If>
-        </Case>
-
-        <Case value={Facade.Op.FunctionContextScope}>
-            <If on={$in.function_context_scope != null}>
-                <Call fn="../binding/scope/select" in={$in.function_context_scope} />
-
-                <Return
-                    value={{
-                        function_context_scope: $ctx.select
-                    }}
-                />
-            </If>
-        </Case>
-
         <Case value={Facade.Op.InlinePrepare}>
             <If on={$in.inline_prepare != null}>
                 <Call module="../inline/prepare" in={$in.inline_prepare} />
@@ -108,42 +84,6 @@
                 <Return
                     value={{
                         loop_fields: $ctx.plan
-                    }}
-                />
-            </If>
-        </Case>
-
-        <Case value={Facade.Op.FunctionContextReset}>
-            <If on={$in.function_context_reset != null}>
-                <Call fn="../binding/context/reset" in={$in.function_context_reset} />
-
-                <Return
-                    value={{
-                        function_context_reset: $ctx.reset
-                    }}
-                />
-            </If>
-        </Case>
-
-        <Case value={Facade.Op.LoweringScope}>
-            <If on={$in.lowering_scope != null}>
-                <Call fn="../state/entry/scope" in={$in.lowering_scope} />
-
-                <Return
-                    value={{
-                        lowering_scope: $ctx.scope
-                    }}
-                />
-            </If>
-        </Case>
-
-        <Case value={Facade.Op.ExpressionGrowth}>
-            <If on={$in.expression_growth != null}>
-                <Call fn="../expressions/growth" in={$in.expression_growth} />
-
-                <Return
-                    value={{
-                        expression_growth: $ctx.growth
                     }}
                 />
             </If>

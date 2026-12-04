@@ -18,14 +18,6 @@ pub const values = struct {
 
         return try allocator.dupe(u8, output);
     }
-    pub fn raw(source: []const u8, value: anytype) []const u8 {
-        return source[@intCast(value.span.start)..@intCast(value.span.end)];
-    }
-    pub fn select(original: []const u8, decoded: []const u8, value: anytype) []const u8 {
-        if (value.decoded_start == value.decoded_end) return original;
-
-        return decoded[@intCast(value.decoded_start)..@intCast(value.decoded_end)];
-    }
 };
 
 const Document = struct { node: dsl.ast.Node, references: ?*const references.Index = null };

@@ -23,11 +23,9 @@ pub fn selected(lowering: *const Lower, id: ir.TypeId) bool {
 }
 
 pub const Scope = struct {
-    const entry = zx.facade.Operation(@import("generated_genz_analysis_facade"), "LoweringScope", "lowering_scope");
-    const Form = entry.Input;
-    const facade = @import("generated_genz_analysis_facade");
-    const compile_time = @import("../comptime_operation.zig");
-    const Plan = compile_time.Output(facade, "lowering_scope");
+    const scope_fn = @import("generated_genz_exports").lowering_scopeValue;
+    const Form = @typeInfo(@TypeOf(scope_fn)).@"fn".param_types[1].?;
+    const Plan = @typeInfo(@typeInfo(@TypeOf(scope_fn)).@"fn".return_type.?).error_union.payload;
     const Field = @FieldType(Plan, "first");
 
     pub fn Frame(comptime form: Form) type {
@@ -93,7 +91,9 @@ pub const Scope = struct {
         return if (grouping.second) |second| &.{ grouping.first, second } else &.{grouping.first};
     }
     fn plan(comptime form: Form) Plan {
-        return compile_time.executeValue(facade, "LoweringScope", "lowering_scope", form);
+        @setEvalBranchQuota(10_000);
+
+        return scope_fn(.failing, form) catch unreachable;
     }
 };
 
@@ -102,7 +102,7 @@ pub const Represent = struct {
     const emission = @import("conversion.zig").Emission;
 
     pub fn activate(self: *Lower) Lower.Error!Scope.Frame(.Represented) {
-        var cache = if (self.cache.state.count != 0) try represent(self) else Cache.empty;
+        var cache = if (self.cache.count != 0) try represent(self) else Cache.empty;
         cache.allocator = self.allocator;
 
         return Scope.activate(self, .Represented, .{ .cache = cache, .state_active = true });
@@ -117,7 +117,7 @@ pub const Represent = struct {
 
         defer arena.deinit();
 
-        const map = self.cache.state;
+        const map = &self.cache;
         var types: emission.Types = undefined;
         var tables: emission.Tables = undefined;
         const ast_writer = AstWriterStorage.init(self);
@@ -126,8 +126,8 @@ pub const Represent = struct {
 
         const facts: Facts = .{
             .count = map.count,
-            .metadata = map.metadata.items,
-            .keys = map.keys.items,
+            .current_gen = map.current_gen,
+            .gens = map.gens.items,
             .values = map.values.items,
             .types = self.program.expressions.types,
             .queries = source.queries,
@@ -137,7 +137,7 @@ pub const Represent = struct {
         var converted: Cache = .empty;
 
         for (result.slots, result.values) |slot, value| {
-            try converted.put(self.allocator, @fromBackingInt(facts.keys[slot]), @fromBackingInt(value));
+            try converted.put(self.allocator, @fromBackingInt(@as(u32, @intCast(slot))), @fromBackingInt(value));
         }
 
         return converted;

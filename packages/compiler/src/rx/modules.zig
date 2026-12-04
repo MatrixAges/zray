@@ -3,7 +3,6 @@ const zx = @import("zx");
 const dsl = @import("dsl");
 const flow = @import("steps.zig").flow;
 const ModuleSyntax = @This();
-const paths = @import("root.zig").Paths;
 const references = @import("frontend").xml_references;
 pub const Selection = DependencyGraph.SelectedModules;
 pub const IndexedFlow = references.Flow;

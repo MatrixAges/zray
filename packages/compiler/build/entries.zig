@@ -16,7 +16,7 @@ pub const Entry = struct {
 pub const Set = enum { main, collections, growth, execution, host };
 
 pub const main = [_]Entry{
-    .{ .path = "core/facade/facade.rx", .name = "core_facade", .owner = .core },
+    .{ .path = "core/facade/exports.zx", .name = "core_facade", .owner = .core },
     .{ .path = "lint/facade/facade.rx", .name = "lint_facade", .owner = .lint },
     .{ .path = "zx/frontend/facade/facade.rx", .name = "frontend_syntax_facade", .owner = .frontend, .import_name = "generated_parser" },
     .{ .path = "zx/modules/facade/facade.rx", .name = "frontend_modules_facade", .owner = .frontend },
@@ -28,10 +28,10 @@ pub const main = [_]Entry{
     .{ .path = "backends/facade/facade.rx", .name = "compiler_facade", .owner = .compiler },
     .{ .path = "genz/analysis/facade/analysis.rx", .name = "genz_analysis_facade", .owner = .genz },
     .{ .path = "genz/analysis/facade/emit.rx", .name = "genz_emit_facade", .owner = .genz },
+    .{ .path = "genz/analysis/facade/exports.zx", .name = "genz_exports", .owner = .genz },
 };
 
 pub const collections = [_]Entry{
-    .{ .path = "genz/analysis/facade/cache/facade.rx", .name = "cache_facade", .owner = .genz },
     .{ .path = "genz/analysis/members/facade/facade.rx", .name = "members_facade", .owner = .genz },
 };
 

@@ -42,18 +42,11 @@ pub fn get(self: *Context, id: ir.TypeId) Lower.Error!node.ExpressionId {
     const published = preparation.executeIn(buffered.allocator(), &call) catch |err| return publication.failure(err);
 
     if (published.types.len != 0) {
-        const apply = zx.facade.Operation(@import("generated_execution_genz_facade"), "IterationTypeCacheApply", "iteration_type_cache_apply");
-        const state = self.types.view(std.meta.Child(@FieldType(std.meta.Child(apply.Input), "state")));
-
         try self.types.reserveKeys(lowering.allocator, published.types);
 
-        const updated = apply.executeIn(lowering.allocator, &.{
-            .state = &state,
-            .types = published.types,
-            .values = published.values,
-        }) catch |err| return publication.failure(err);
-
-        self.types.applyColumns(updated.*, published.types, published.values);
+        for (published.types, published.values) |type_id, value| {
+            try self.types.put(lowering.allocator, @fromBackingInt(type_id), @fromBackingInt(value));
+        }
     }
 
     try self.declarations.append(publication.unpackSpan(published.span));

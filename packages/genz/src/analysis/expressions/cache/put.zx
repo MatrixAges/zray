@@ -1,0 +1,28 @@
+import integers from "std:integer"
+
+import type { Put as Input, State as Output } from "./model"
+
+export default function (in: Input): Output {
+    const index = integers.widen(in.key)
+    const gen = in.state.current_gen == 0 ? 1 : in.state.current_gen
+
+    const extended = loop({
+        gens: in.state.gens,
+        values: in.state.values
+    }, {
+        while: current => current.gens.length <= index,
+        next: current => {
+            current.gens = current.gens.push(0)[0]
+            current.values = current.values.push(0)[0]
+        }
+    })
+
+    const count = extended.gens[index] == gen ? in.state.count : in.state.count + 1
+
+    return {
+        count,
+        current_gen: gen,
+        gens: extended.gens.with(index, gen),
+        values: extended.values.with(index, in.value)
+    }
+}

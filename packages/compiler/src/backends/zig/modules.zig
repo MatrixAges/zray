@@ -165,58 +165,56 @@ pub fn functionFilesFrom(owned: std.mem.Allocator, batch: *const Batch, units: [
     if (!result.valid) return error.ConflictingFunction;
 
     const output = try owned.alloc(File, result.files.len);
-    const meta = try buildUnitMeta(scratch.allocator(), batch, units);
+    const meta_op = zx.facade.Operation(@import("generated_compiler_facade"), "FunctionUnitMeta", "function_unit_meta");
+    const MetaIn = std.meta.Child(meta_op.Input);
+    const MetaFns = std.meta.Child(@FieldType(MetaIn, "functions"));
+    const types = zx.ir.TypeTable.borrow(std.meta.Child(@FieldType(MetaIn, "types")), batch.program.types);
+    const regular = zx.memory.borrowReadColumn(bool, "regular", units);
+    const file_names = try scratch.allocator().alloc([]const u8, result.files.len);
 
-    for (result.files, 0..) |item, i| {
-        const info = if (i >= initializers.len) meta.get(item.name) else null;
+    for (result.files, file_names) |item, *name| name.* = item.name;
+
+    const a = batch.analysis.value;
+
+    const meta = zx.columns.invoke(meta_op.executeIn, scratch.allocator(), &MetaIn{
+        .types = &types,
+        .functions = &.{
+            .stores = zx.columns.slice(@FieldType(MetaFns, "stores"), functions.stores),
+            .expressions = zx.columns.slice(@FieldType(MetaFns, "expressions"), functions.expressions),
+            .contracts = zx.columns.slice(@FieldType(MetaFns, "contracts"), functions.contracts),
+            .control = zx.columns.slice(@FieldType(MetaFns, "control"), functions.control),
+            .roots = functions.roots,
+            .input_types = functions.input_types,
+            .output_types = functions.output_types,
+            .native_modules = functions.native_modules,
+        },
+        .analysis = &.{ .values = a.value.values, .local = a.value.local, .pure = a.value.pure, .io = a.io, .process = a.process, .tasks = a.tasks },
+        .names = function_names,
+        .unit_ids = zx.columns.pointer(@FieldType(MetaIn, "unit_ids"), @as(*const @TypeOf(ids), &ids)),
+        .unit_regular = zx.columns.pointer(@FieldType(MetaIn, "unit_regular"), @as(*const @TypeOf(regular), &regular)),
+        .unit_count = units.len,
+        .file_names = file_names,
+        .initializers = initializers.len,
+    }) catch |err| switch (@as(anyerror, err)) {
+        error.OutOfMemory, error.IntegerOverflow, error.Overflow => return error.OutOfMemory,
+        else => unreachable,
+    };
+
+    const variant_lists = [_][]const []const u8{ &.{}, &.{"call"}, &.{"callValue"}, &.{ "call", "callValue" } };
+
+    for (result.files, meta, 0..) |item, m, i| {
+        const variants = variant_lists[m.variant];
 
         output[i] = .{
             .name = item.name,
             .source = item.source,
             .imports = if (item.imports.len == 0) &.{} else try owned.dupe([]const u8, item.imports),
-            .variants = if (info) |m| m.variants else &.{},
-            .inline_names = if (info) |m| m.inline_names else &.{},
+            .variants = variants,
+            .inline_names = if (m.inlined) variants else &.{},
         };
     }
 
     return output;
-}
-
-const UnitMeta = struct { variants: []const []const u8, inline_names: []const []const u8 };
-
-fn buildUnitMeta(scratch: std.mem.Allocator, batch: *const Batch, units: []const generating.FunctionUnit) std.mem.Allocator.Error!std.StringHashMapUnmanaged(UnitMeta) {
-    var map: std.StringHashMapUnmanaged(UnitMeta) = .empty;
-    const functions = &batch.program.functions;
-    const values = batch.analysis.value.value.values;
-
-    try map.ensureTotalCapacity(scratch, @intCast(units.len));
-
-    for (units) |u| {
-        const idx = @backingInt(u.id);
-        const variants: []const []const u8 = if (!values[idx]) &.{"call"} else if (u.regular) &.{ "call", "callValue" } else &.{"callValue"};
-
-        const is_inlined = functions.stores[idx].count() > 0 or blk: {
-            if (functions.native_modules[idx] != null or functions.expressions[idx].kinds.len > 192 or functions.contracts[idx].kinds.len != 0) break :blk false;
-
-            var view = batch.program;
-            view.symbols = functions.symbols[idx].*;
-            view.expressions = functions.expressions[idx].*;
-            view.body = functions.controlAt(idx);
-            view.input_type = @fromBackingInt(functions.input_types[idx]);
-            view.output_type = @fromBackingInt(functions.output_types[idx]);
-            view.stores = functions.stores[idx].*;
-            view.store_mode = functions.store_modes[idx];
-            view.contracts = functions.contracts[idx].*;
-            const a = batch.analysis.value;
-            const flags = try generating.Analysis.Entry.analyze(scratch, view, .{ .self_function = u.id, .local = a.value.local, .pure = a.value.pure, .io = a.io, .process = a.process, .tasks = a.tasks });
-
-            break :blk flags.inlined;
-        };
-
-        map.putAssumeCapacity(batch.names.functions[idx], .{ .variants = variants, .inline_names = if (is_inlined) variants else &.{} });
-    }
-
-    return map;
 }
 
 pub fn typeNamesAnalyzed(owned: std.mem.Allocator, workspace: std.mem.Allocator, program: @import("zx").ir.Program, identities: generating.Names, state_plan: @import("genz").zx.state_value.Analysis) std.mem.Allocator.Error![]const []const u8 {

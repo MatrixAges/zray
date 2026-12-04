@@ -32,9 +32,9 @@ fn Spans(comptime Span: type, comptime field: []const u8) type {
             return self.merge(suffix.parts.items, suffix.last, self == suffix);
         }
         fn merge(self: *Self, parts: []const u64, last: u64, aliases: bool) std.mem.Allocator.Error!void {
-            const entry = zx.facade.Operation(@import("generated_genz_emit_facade"), "NodeSpanMerge", "node_span_merge");
+            const merge_fn = @import("generated_genz_exports").node_span_merge;
 
-            const input: std.meta.Child(entry.Input) = .{
+            const input: std.meta.Child(@typeInfo(@TypeOf(merge_fn)).@"fn".param_types[1].?) = .{
                 .last = self.last,
                 .parts = parts,
                 .tail = last,
@@ -42,7 +42,7 @@ fn Spans(comptime Span: type, comptime field: []const u8) type {
 
             var storage: [1024]u8 = undefined;
             var fixed = std.heap.FixedBufferAllocator.init(&storage);
-            const result = zx.columns.invoke(entry.executeValue, fixed.allocator(), &input) catch unreachable;
+            const result = zx.columns.invoke(merge_fn, fixed.allocator(), &input) catch unreachable;
 
             try self.parts.ensureUnusedCapacity(self.scratch, @intCast(result.count));
             if (result.head) |span| self.parts.appendAssumeCapacity(span);
