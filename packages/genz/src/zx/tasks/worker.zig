@@ -78,11 +78,7 @@ fn execute(comptime fragment: type, parent: *Lower, worker: *Lower, allocator: s
     defer reuse.applyNames(parent, bindings.restore);
 
     if (comptime @hasField(std.meta.Child(@TypeOf(bindings)), "keys")) {
-        worker.state_symbols.state = .{
-            .count = bindings.count,
-            .keys = .{ .items = bindings.keys, .storage = .plain },
-            .buckets = .{ .items = bindings.buckets, .storage = .plain },
-        };
+        worker.state_symbols.state = @import("../members.zig").fromSlices(bindings.count, bindings.keys, bindings.buckets);
     }
 
     for (bindings.symbols, bindings.names) |symbol, name| parent.names[symbol] = name;

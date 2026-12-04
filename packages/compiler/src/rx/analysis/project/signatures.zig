@@ -113,28 +113,23 @@ pub const SignatureIndex = struct {
     const SignatureModule = frontend.project.signature_project.Module;
     const Index = frontend.project.source_index.Map;
     const Self = @This();
-    const bulk_index = @bitSizeOf(usize) == 64 and @alignOf(usize) >= @alignOf(u64);
 
     graph: SourceGraph,
     modules: []const SignatureModule,
     indices: []const i64,
     forwards: []const u64,
     pub fn init(allocator: std.mem.Allocator, graph: SourceGraph, modules: []const SignatureModule, paths: *const Index) std.mem.Allocator.Error!Self {
-        if (comptime bulk_index) {
-            if (modules.len != 0) {
-                const indexed = try publishIndex(allocator, modules, paths, graph.sources);
+        if (modules.len != 0) {
+            const indexed = try publishIndex(allocator, modules, paths, graph.sources);
 
-                return .{ .graph = graph, .modules = modules, .indices = @ptrCast(indexed.indices), .forwards = indexed.forwards };
-            }
+            return .{ .graph = graph, .modules = modules, .indices = @ptrCast(indexed.indices), .forwards = indexed.forwards };
         }
 
         const indices = try allocator.alloc(i64, graph.sources.zx_count);
 
         @memset(indices, 0);
 
-        const forwards = try publishByRow(allocator, graph.sources, modules, indices, paths);
-
-        return .{ .graph = graph, .modules = modules, .indices = indices, .forwards = forwards };
+        return .{ .graph = graph, .modules = modules, .indices = indices, .forwards = &.{} };
     }
 
     const publish_rule = zx.facade.Operation(@import("generated_rx_analysis_facade"), "RxPublishSignatureIndex", "rx_publish_signature_index");
@@ -194,36 +189,6 @@ pub const SignatureIndex = struct {
             error.OutOfMemory, error.Overflow, error.IntegerOverflow => error.OutOfMemory,
             else => unreachable,
         };
-    }
-    fn publishByRow(allocator: std.mem.Allocator, sources: Sources, modules: []const SignatureModule, indices: []i64, paths: *const Index) std.mem.Allocator.Error![]const u64 {
-        var forwards: []u64 = &.{};
-
-        for (modules, 0..) |module, index| {
-            const source = module.source_row;
-
-            if (indices[source] != 0) continue;
-
-            const number: i64 = @intCast(index + 1);
-
-            indices[source] = if (module.signature.has_store) -number else number;
-
-            if (module.signature.has_deferred_source) {
-                if (forwards.len == 0) {
-                    forwards = try allocator.alloc(u64, modules.len);
-
-                    @memset(forwards, 0);
-                }
-
-                forwards[index] = forwardByPath(paths, module.signature.deferred_source, sources);
-            }
-        }
-
-        return forwards;
-    }
-    fn forwardByPath(paths: *const Index, path: []const u8, sources: Sources) u64 {
-        const target = sources.at(paths.get(path) orelse return std.math.maxInt(u64));
-
-        return if (target == .rx) @as(u64, target.rx) + 1 else std.math.maxInt(u64);
     }
     /// Source signatures use one-based indices; a negative index identifies a Store setter.
     pub fn indexAt(indices: []const i64, target: usize) ?usize {

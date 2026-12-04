@@ -15,7 +15,6 @@ pub const Flags = Function.Flags;
 /// sits at the buffer's frontier, checked at run time, so they need no uniqueness; element writes and pops rely on
 /// static uniqueness. Facts start optimistic and only ever weaken, so the greatest fixpoint is sound. Plain lists that
 /// reach an append get one growth copy where they enter; each new copy restarts the fixpoint, and copies only accrue.
-pub const Renewal = Function.Renewal;
 pub const Renewals = Function.Renewals;
 pub const Plan = Function.Plan;
 pub const Result = struct { functions: []const Plan, entry: Plan };

@@ -1,25 +1,26 @@
 const std = @import("std");
 const format = @import("format.zig");
-const Sections = @import("sections.zig");
 const Reader = @This();
 
-sections: Sections,
+data: []align(format.alignment) const u8,
 metadata: []const u8,
 offsets: []const u32,
 blob: []const u8,
-pub fn init(data: []align(format.alignment) const u8, count: usize) format.Error!Reader {
-    var sections = try Sections.init(data, count);
-    const metadata = try sections.next();
-    const offsets = try sections.column(u32);
-    const blob = try sections.next();
+column_starts: []const u64,
+column_ends: []const u64,
 
-    if (offsets.len == 0 or offsets[0] != 0 or offsets[offsets.len - 1] != blob.len) return error.InvalidCache;
+column_index: usize = 0,
+pub fn init(data: []align(format.alignment) const u8, layout: anytype) Reader {
+    const offsets_bytes: []align(format.alignment) const u8 = @alignCast(data[@intCast(layout.offsets.start)..@intCast(layout.offsets.end)]);
 
-    for (offsets[0 .. offsets.len - 1], offsets[1..]) |start, end| {
-        if (start > end) return error.InvalidCache;
-    }
-
-    return .{ .sections = sections, .metadata = metadata, .offsets = offsets, .blob = blob };
+    return .{
+        .data = data,
+        .metadata = data[@intCast(layout.metadata.start)..@intCast(layout.metadata.end)],
+        .offsets = std.mem.bytesAsSlice(u32, offsets_bytes),
+        .blob = data[@intCast(layout.blob.start)..@intCast(layout.blob.end)],
+        .column_starts = layout.column_starts,
+        .column_ends = layout.column_ends,
+    };
 }
 
 pub fn read(self: *Reader, comptime T: type) format.Error!T {
@@ -42,10 +43,32 @@ pub fn text(self: *Reader) format.Error![]const u8 {
     return value;
 }
 
+pub fn column(self: *Reader, comptime T: type) format.Error![]const T {
+    if (self.column_index >= self.column_starts.len) return error.InvalidCache;
+
+    const start: usize = @intCast(self.column_starts[self.column_index]);
+    const end: usize = @intCast(self.column_ends[self.column_index]);
+    self.column_index += 1;
+
+    const slice: []align(format.alignment) const u8 = @alignCast(self.data[start..end]);
+
+    if (slice.len % @sizeOf(T) != 0) return error.InvalidCache;
+
+    if (T == bool) {
+        for (slice) |byte| if (byte > 1) return error.InvalidCache;
+    } else if (@typeInfo(T) == .@"enum" and @typeInfo(T).@"enum".mode != .nonexhaustive) {
+        const Backing = @typeInfo(T).@"enum".tag_type;
+
+        for (std.mem.bytesAsSlice(Backing, slice)) |tag| if (std.enums.fromInt(T, tag) == null) return error.InvalidCache;
+    }
+
+    return std.mem.bytesAsSlice(T, slice);
+}
+
 pub fn remaining(self: Reader) usize {
-    return self.metadata.len + (self.offsets.len - 1) + self.sections.entries.len;
+    return self.metadata.len + (self.offsets.len - 1) + (self.column_starts.len - self.column_index);
 }
 
 pub fn done(self: Reader) bool {
-    return self.remaining() == 0 and self.sections.end == self.sections.data.len;
+    return self.remaining() == 0;
 }

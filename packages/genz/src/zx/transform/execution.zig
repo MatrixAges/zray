@@ -52,8 +52,8 @@ fn execute(context: *Context, temporary: std.mem.Allocator, renewal_source: ?*co
 
     comptime @import("../../node/view.zig").compatible(@FieldType(ir.Transform, "kind"), @FieldType(Input, "kind"));
 
-    var types: std.meta.Child(@FieldType(Elements, "types")) = undefined;
-    const elements = @import("../state_value/element_emission.zig").borrowSource(Elements, self, &types);
+    const types = ir.TypeTable.borrow(std.meta.Child(@FieldType(Elements, "types")), self.program.types);
+    const elements: Elements = .{ .types = &types, .active = self.state_active, .selected = self.state_plan.selected, .element_storage = self.state_plan.element_storage };
     const ast_writer = publication.Writer.init(self);
     const writer = ast_writer.bind();
     var conversion_types: Conversion.Types = undefined;
@@ -124,12 +124,7 @@ fn execute(context: *Context, temporary: std.mem.Allocator, renewal_source: ?*co
 
         value = try step(temporary, &request);
     } else if (value.members) |members| {
-        current.* = .{
-            .count = members.count,
-            .keys = .{ .items = members.keys, .storage = .plain },
-            .buckets = .{ .items = members.buckets, .storage = .plain },
-        };
-
+        current.* = @import("../members.zig").fromSlices(members.count, members.keys, members.buckets);
         request.scope = value.scope;
         value = try step(temporary, &request);
     }

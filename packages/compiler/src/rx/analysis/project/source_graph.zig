@@ -346,13 +346,6 @@ const Construction = struct {
         fn path(self: *const Build, row: usize) []const u8 {
             return if (self.rxSource(row)) |source| source.path else self.opts.sources[row].path;
         }
-        fn claim(self: *Build, row: usize, raw: []const u8) Allocator.Error!bool {
-            const resolved = try std.fs.path.resolve(self.allocator, &.{ self.opts.project.root_dir, raw });
-
-            self.modules.set(row, .{ .path = resolved });
-
-            return self.paths.claim(row, resolved);
-        }
         fn reject(self: *Build, path_name: []const u8, location: rx.ast.Location, message: []const u8) Error {
             self.diagnostic = .{
                 .path = try self.allocator.dupe(u8, path_name),
@@ -387,13 +380,6 @@ const Construction = struct {
             }
 
             unreachable;
-        }
-        fn resolve(self: *Build, allocator: Allocator, raw: []const u8, message: []const u8) Error!usize {
-            const resolved = try std.fs.path.resolve(allocator, &.{ self.opts.project.root_dir, raw });
-
-            defer allocator.free(resolved);
-
-            return self.paths.get(resolved) orelse self.reject(resolved, root_location, message);
         }
     };
 

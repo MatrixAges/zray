@@ -24,7 +24,15 @@
                 />
             </If>
 
-            <If on={$in.body != $in.version}>
+            <Call
+                fn="version"
+                in={{
+                    body: $in.body,
+                    expected: $in.version
+                }}
+            />
+
+            <If on={!$ctx.version}>
                 <Return
                     value={{
                         status: Protocol.Status.BackendVersionMismatch,

@@ -4,7 +4,8 @@ const ir = zx.ir;
 const Lower = @import("../../lower.zig");
 const publication = @import("../../../node/blocks.zig").DeclarationSequence;
 const Stored = @import("../../../node/stored.zig").Declarations;
-const Requests = @import("../../functions/requests.zig");
+const requests_facade = @import("generated_requests_facade");
+const RequestsRequest = @typeInfo(@TypeOf(requests_facade.executeState)).@"fn".param_types[1].?;
 const Body = @import("../../functions/body.zig");
 const Adapter = @import("../../functions/adapter.zig");
 const Auxiliary = @import("../../auxiliary.zig");
@@ -12,7 +13,7 @@ const Self = @This();
 const Frame = Self;
 
 pub const RequestsFrame = struct {
-    queue: Requests,
+    queue: @FieldType(RequestsRequest, "state"),
     selected: Lower = undefined,
 };
 
@@ -191,7 +192,7 @@ fn Delivery(comptime Record: type) type {
                     openNativeFunctionModule(frame);
                 },
                 .ReadRequests => {
-                    const queue = &frame.requests.?.queue.state;
+                    const queue = &frame.requests.?.queue;
                     receipt.queued_ids = queue.ids.items;
                     receipt.queued_forms = zx.columns.slice(@FieldType(Record, "queued_forms"), queue.forms.items);
                 },
@@ -212,7 +213,13 @@ pub fn lower(self: *Lower) Lower.Error!Stored {
     defer frame.deinit();
 
     const local_functions = if (local and !type_only) self.program.functions.count() else 0;
-    var queue: RequestsFrame = .{ .queue = try Requests.init(self.allocator, local_functions) };
+
+    const initial_requests = requests_facade.executeState(self.allocator, std.mem.zeroInit(RequestsRequest, .{
+        .op = .FunctionRequestsCreate,
+        .function_requests_create = local_functions,
+    })) catch |err| return @import("../../construction/publication.zig").failure(err);
+
+    var queue: RequestsFrame = .{ .queue = initial_requests.state };
 
     frame.requests = &queue;
 
@@ -300,7 +307,6 @@ pub fn lowerFunction(self: *Lower, id: ir.FunctionId, regular: bool) Lower.Error
         .@"resume" = null,
         .value_function = value,
         .pointer_variant = regular,
-        .thread_variant = threadEligible(self, id),
         .writer = @ptrCast(&writer),
         .frame = @ptrCast(self),
         .native_modules = self.program.native_modules.import_names,
@@ -327,10 +333,6 @@ pub fn openFunctionModule(frame: *Frame) Lower.Error!void {
 
 pub fn openNativeFunctionModule(frame: *Frame) void {
     @import("../../functions/scope.zig").installFunction(&frame.lowering.program, @backingInt(frame.function.?), .Native);
-}
-
-fn threadEligible(self: *const Lower, id: ir.FunctionId) bool {
-    return Requests.threadEligible(self, id);
 }
 
 pub const RequestDelivery = struct {

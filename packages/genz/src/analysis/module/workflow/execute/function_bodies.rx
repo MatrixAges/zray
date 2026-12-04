@@ -58,27 +58,31 @@
         />
     </If>
 
-    <If on={$in.state.phase == Program.Phase.Value && $in.source.thread_variant}>
-        <Call
-            fn="local_body"
-            in={[
-                true,
-                true,
-                null
-            ]}
-        />
+    <If on={$in.state.phase == Program.Phase.Value}>
+        <Call fn="thread_eligible" in={$in.source} />
 
-        <Call fn="body_request" />
+        <If on={$ctx.thread_eligible}>
+            <Call
+                fn="local_body"
+                in={[
+                    true,
+                    true,
+                    null
+                ]}
+            />
 
-        <Return
-            value={{
-                operation: $ctx.body_request,
-                state: {
-                    ...$in.state,
-                    phase: Program.Phase.Thread
-                }
-            }}
-        />
+            <Call fn="body_request" />
+
+            <Return
+                value={{
+                    operation: $ctx.body_request,
+                    state: {
+                        ...$in.state,
+                        phase: Program.Phase.Thread
+                    }
+                }}
+            />
+        </If>
     </If>
 
     <Call fn="submit" in={Workflow.Step.Suffix} />

@@ -1,0 +1,25 @@
+import integers from "std:integer"
+import kind from "core/type_table/kind"
+import { Kind } from "core/type_table/model"
+
+import type { Function as Input } from "./model"
+
+export type Output = bool
+
+export default function (in: Input): Output {
+    if (!in.value_function) {
+        return false
+    }
+
+    const index = integers.widen(in.id)
+    const input_type = in.native_signatures.input_types[index]
+    const output_type = in.native_signatures.output_types[index]
+
+    if (input_type != output_type) {
+        return false
+    }
+
+    const output_kind = kind(in.native_types.kinds[integers.widen(output_type)])
+
+    return output_kind == Kind.Object
+}

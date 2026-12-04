@@ -18,7 +18,7 @@ export default function (in: Input): Output {
 
     const { body, count, length } = in
 
-    const data = bytes.fromText(body)
+    const data = body
 
     return loop({
         at: 0,
@@ -39,7 +39,7 @@ export default function (in: Input): Output {
 
             state.rows = state.rows.push({
                 kind: integer.narrowByte(prefix - 1),
-                path: encoding.sliceBytes(body, first, end)
+                path: encoding.decodeUtf8(bytes.slice(body, first, end))
             })[0]
 
             state.at = end + 1

@@ -1,7 +1,11 @@
 import bytes from "std:bytes"
 import { Kind } from "core/type_table/model"
 
+import { Property } from "../../state/queries/model"
+import read from "../../state/queries/read"
 import { value_entry_name, state_entry_name } from "./const"
+
+import type { Query } from "../../state/queries/model"
 
 export enum Value {
     Alias,
@@ -13,8 +17,8 @@ export type Input = {
     tasks: bool,
     enabled: bool,
     type_only: bool,
-    represented_input: bool,
-    represented_output: bool,
+    input_query: Query,
+    output_query: Query,
     output_kind: Kind
 }
 
@@ -27,19 +31,32 @@ export type Output = {
 }
 
 export default function (in: Input): Output {
+    const represented_input = read({
+        value: in.input_query,
+        property: Property.Represented
+    }) || read({
+        value: in.input_query,
+        property: Property.InlineRows
+    })
+
+    const represented_output = read({
+        value: in.output_query,
+        property: Property.Represented
+    })
+
     const available = in.enabled && !in.type_only
-    const represented = in.represented_input || in.represented_output
+    const represented = represented_input || represented_output
 
     const aggregate = (
         - in.output_kind == Kind.Object
         - or in.output_kind == Kind.Tuple
-        - or in.represented_output
+        - or represented_output
     )
 
     return {
         name: bytes.fromText(value_entry_name),
         state_name: bytes.fromText(state_entry_name),
-        public_value_output: in.represented_output,
+        public_value_output: represented_output,
         state: available && !in.tasks && represented,
         value: match {
             aggregate => Value.Aggregate,

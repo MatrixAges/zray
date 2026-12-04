@@ -1,0 +1,227 @@
+import readU64 from "core/bytes/read_u64"
+import rowList from "core/column_view/row_list"
+import memory from "memory"
+import columns from "memory/columns"
+
+import type { Layout } from "../../syntax/tree/layout"
+
+export type Input = {
+    root: u8[],
+    layout: Layout,
+    little_endian: bool,
+    max_offset: u64
+}
+
+export type Output = {
+    end: u64,
+    overflow: bool
+}
+
+export default function (in: Input): Output {
+    const { root, layout, little_endian, max_offset } = in
+
+    const {
+        node_width,
+        node_name,
+        node_location,
+        node_children,
+        node_attributes,
+        node_text,
+        attribute_width,
+        attribute_name,
+        attribute_value,
+        attribute_location,
+        attribute_value_location,
+        attribute_raw_value,
+        text_width,
+        text_value,
+        text_location
+    } = layout
+
+    return loop({
+        stack: [root],
+        end: 0,
+        overflow: false
+    }, {
+        while: walk => !walk.overflow && walk.stack.length != 0,
+        next: walk => {
+            const last = walk.stack.length - 1
+            const node = walk.stack[last]
+
+            walk.stack = walk.stack.pop()[0]
+
+            const name = columns.readBorrowedRowText(node, node_name, false) ?? ""
+            const loc = readU64({
+                source: node,
+                offset: node_location,
+                little_endian
+            })
+
+            if (name.length > max_offset - loc) {
+                walk.overflow = true
+            } else {
+                const node_end = loc + name.length
+
+                if (node_end > walk.end) {
+                    walk.end = node_end
+                }
+
+                const attrs = rowList({
+                    row: node,
+                    offset: node_attributes,
+                    width: attribute_width
+                })
+
+                const attr_scan = loop({
+                    pos: 0,
+                    end: walk.end,
+                    overflow: false
+                }, {
+                    while: scan => !scan.overflow && scan.pos < attrs.length,
+                    next: scan => {
+                        const attr =
+                            memory.borrowU8Range(attrs, scan.pos, attribute_width)
+                        const aname =
+                            columns.readBorrowedRowText(
+                                attr,
+                                attribute_name,
+                                false
+                            ) ?? ""
+                        const aloc = readU64({
+                            source: attr,
+                            offset: attribute_location,
+                            little_endian
+                        })
+                        const raw =
+                            columns.readBorrowedRowText(
+                                attr,
+                                attribute_raw_value,
+                                true
+                            )
+                        const fallback =
+                            columns.readBorrowedRowText(
+                                attr,
+                                attribute_value,
+                                false
+                            ) ?? ""
+                        const val = raw ?? fallback
+                        const vloc = readU64({
+                            source: attr,
+                            offset: attribute_value_location,
+                            little_endian
+                        })
+
+                        if (
+                            aname.length > max_offset - aloc ||
+                                val.length > max_offset - vloc
+                        ) {
+                            scan.overflow = true
+                        } else {
+                            const aend = aloc + aname.length
+                            const vend = vloc + val.length
+
+                            if (aend > scan.end) {
+                                scan.end = aend
+                            }
+
+                            if (vend > scan.end) {
+                                scan.end = vend
+                            }
+                        }
+
+                        scan.pos += attribute_width
+                    },
+                    return: scan => ({
+                        end: scan.end,
+                        overflow: scan.overflow
+                    })
+                })
+
+                if (attr_scan.overflow) {
+                    walk.overflow = true
+                } else {
+                    walk.end = attr_scan.end
+
+                    const texts = rowList({
+                        row: node,
+                        offset: node_text,
+                        width: text_width
+                    })
+
+                    const text_scan = loop({
+                        pos: 0,
+                        end: walk.end,
+                        overflow: false
+                    }, {
+                        while: scan => !scan.overflow && scan.pos < texts.length,
+                        next: scan => {
+                            const txt =
+                                memory.borrowU8Range(texts, scan.pos, text_width)
+                            const tval =
+                                columns.readBorrowedRowText(
+                                    txt,
+                                    text_value,
+                                    false
+                                ) ?? ""
+                            const tloc = readU64({
+                                source: txt,
+                                offset: text_location,
+                                little_endian
+                            })
+
+                            if (tval.length > max_offset - tloc) {
+                                scan.overflow = true
+                            } else {
+                                const tend = tloc + tval.length
+
+                                if (tend > scan.end) {
+                                    scan.end = tend
+                                }
+                            }
+
+                            scan.pos += text_width
+                        },
+                        return: scan => ({
+                            end: scan.end,
+                            overflow: scan.overflow
+                        })
+                    })
+
+                    if (text_scan.overflow) {
+                        walk.overflow = true
+                    } else {
+                        walk.end = text_scan.end
+
+                        const children = rowList({
+                            row: node,
+                            offset: node_children,
+                            width: node_width
+                        })
+
+                        walk.stack = loop({
+                            pos: 0,
+                            stack: walk.stack
+                        }, {
+                            while: push => push.pos < children.length,
+                            next: push => {
+                                push.stack = push.stack.push(
+                                    memory.borrowU8Range(
+                                        children,
+                                        push.pos,
+                                        node_width
+                                    )
+                                )[0]
+                                push.pos += node_width
+                            },
+                            return: push => push.stack
+                        })
+                    }
+                }
+            }
+        },
+        return: walk => ({
+            end: walk.end,
+            overflow: walk.overflow
+        })
+    })
+}

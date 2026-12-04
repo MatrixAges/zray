@@ -84,8 +84,8 @@ pub fn hasStateEntry(self: Self, program: ir.Program) bool {
         .tasks = self.entry_flags.tasks,
         .enabled = self.entry_flags.value,
         .type_only = program.type_only,
-        .represented_input = self.value.state.represented(program.input_type) or self.value.state.inlineRows(program.input_type),
-        .represented_output = self.value.state.represented(program.output_type),
+        .input_query = self.value.state.queries[@backingInt(program.input_type)],
+        .output_query = self.value.state.queries[@backingInt(program.output_type)],
         .output_kind = @fromBackingInt(@intCast(program.types.kinds[@backingInt(program.output_type)])),
     };
 
@@ -119,12 +119,7 @@ pub const Owned = struct {
 };
 
 pub fn create(backing: std.mem.Allocator, program: ir.Program) std.mem.Allocator.Error!Owned {
-    return createExported(backing, program, &.{});
-}
-
-/// Facts for a program whose `exported` functions the host also calls directly.
-pub fn createExported(backing: std.mem.Allocator, program: ir.Program, exported: []const ir.FunctionId) std.mem.Allocator.Error!Owned {
-    return createRemembered(backing, program, exported, null);
+    return createRemembered(backing, program, &.{}, null);
 }
 
 /// Facts that also reuse and extend the body analyses `memo` remembers from earlier programs.

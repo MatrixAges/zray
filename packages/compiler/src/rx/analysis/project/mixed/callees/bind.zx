@@ -6,7 +6,8 @@ import {
     missing_rx,
     missing_zx,
     not_executable_rx,
-    not_executable_zx
+    not_executable_zx,
+    outside_functions
 } from "./const"
 import lookup from "./lookup"
 import { Action, EffectKind } from "./model"
@@ -150,7 +151,8 @@ export default function (in: Input): Output {
             ...bound,
             effect: {
                 kind: EffectKind.OutsideFunctions,
-                position: bound.effect.position
+                position: bound.effect.position,
+                message: outside_functions
             }
         }
     }

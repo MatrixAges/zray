@@ -1,0 +1,39 @@
+export type EncodeInput = {
+    ir_version: u32,
+    architecture: u32,
+    compiler_digest: u8[],
+    context_digest: u8[],
+    metadata: u8[],
+    strings: string[],
+    columns: u8[][]
+}
+
+export type EncodeOutput = {
+    bytes?: u8[]
+}
+
+export type OpenInput = {
+    bytes: u8[],
+    expected_ir_version: u32,
+    expected_architecture: u32,
+    expected_compiler_digest: u8[],
+    maximum_file_size: u64
+}
+
+export type Range = {
+    start: u64,
+    end: u64
+}
+
+export type Layout = {
+    context_digest: u8[],
+    metadata: Range,
+    offsets: Range,
+    blob: Range,
+    column_starts: u64[],
+    column_ends: u64[]
+}
+
+export type OpenOutput = {
+    layout?: Layout
+}

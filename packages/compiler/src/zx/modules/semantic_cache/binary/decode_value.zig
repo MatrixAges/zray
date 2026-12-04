@@ -9,7 +9,7 @@ pub fn read(comptime T: type, reader: *Reader, allocator: std.mem.Allocator) for
 
             inline for (info.field_names) |name| {
                 @field(value, name) = if (comptime format.byteColumn(T, name))
-                    try reader.sections.column(u8)
+                    try reader.column(u8)
                 else
                     try read(@FieldType(T, name), reader, allocator);
             }
@@ -26,7 +26,7 @@ pub fn read(comptime T: type, reader: *Reader, allocator: std.mem.Allocator) for
             },
             .slice => {
                 if (info.child == u8) return reader.text();
-                if (comptime format.column(info.child)) return reader.sections.column(info.child);
+                if (comptime format.column(info.child)) return reader.column(info.child);
 
                 const len = try reader.read(u32);
 

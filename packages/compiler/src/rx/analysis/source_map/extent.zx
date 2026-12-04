@@ -1,0 +1,54 @@
+import measureNode from "./measure_node"
+
+import type { ExtentInput as Input, ExtentOutput as Output } from "./model"
+
+export default function (in: Input): Output {
+    const { roots, known_extents, layout, little_endian, max_offset } = in
+
+    const empty: u64[] = []
+
+    return loop({
+        row: 0,
+        start: 0,
+        ends: empty,
+        overflow: false
+    }, {
+        while: state => !state.overflow && state.row < roots.length,
+        next: state => {
+            const known = known_extents[state.row]
+
+            const measured = match {
+                known != null => {
+                    end: known,
+                    overflow: false
+                },
+                _ => measureNode({
+                    root: roots[state.row],
+                    layout,
+                    little_endian,
+                    max_offset
+                })
+            }
+
+            if (measured.overflow || measured.end >= max_offset) {
+                state.overflow = true
+            } else {
+                const length = measured.end + 1
+
+                if (length > max_offset - state.start) {
+                    state.overflow = true
+                } else {
+                    const next_end = state.start + length
+
+                    state.ends = state.ends.push(next_end)[0]
+                    state.start = next_end
+                    state.row += 1
+                }
+            }
+        },
+        return: state => ({
+            ends: state.ends,
+            overflow: state.overflow
+        })
+    })
+}

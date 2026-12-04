@@ -9,7 +9,6 @@ const Signature = @import("../signatures.zig").Signature;
 const Compilation = @import("../../module_compile.zig");
 const Source = frontend.project.artifact.source_link;
 const Body = @import("../mixed.zig").Body;
-const outside_functions = "resolved function is outside the shared function table";
 
 /// A module ready for lowering: the functions its calls bind, which the shared tables already hold, and the extent of
 /// the tables it is lowered against.
@@ -143,36 +142,31 @@ pub const Callees = struct {
 
             ids, required_functions, position = .{ out.ids, out.required_functions, out.effect.position };
 
-            switch (out.effect.kind) {
-                .Done => return allocator.dupe(ir.FunctionId, @ptrCast(ids)),
-                .ImportLibrary => {
-                    const row: usize = @intCast(position);
-                    const edge = state.graph.modules.items(.dependencies)[owner][@intCast(out.effect.target.?)].target.compiled;
-                    const export_ = try state.loadLibrary(edge, module.calls.items(.node)[row].location, "");
-                    const index = if (export_.function) |id| @backingInt(id) else null;
+            if (out.effect.kind == .Done) return allocator.dupe(ir.FunctionId, @ptrCast(ids));
 
-                    if (export_.function) |id| member = Bindings.bindMember(Member, id, &state.functions);
+            if (out.effect.kind == .ImportLibrary) {
+                const row: usize = @intCast(position);
+                const edge = state.graph.modules.items(.dependencies)[owner][@intCast(out.effect.target.?)].target.compiled;
+                const export_ = try state.loadLibrary(edge, module.calls.items(.node)[row].location, "");
+                const index = if (export_.function) |id| @backingInt(id) else null;
 
-                    imported = .{ .function_id = index, .setter = module.calls.items(.setter)[row] != null, .member = if (index != null) &member else null };
-                    reply_val = .{ .library = &imported, .setter = null };
-                    reply = &reply_val;
-                },
-                .CompileSetter => {
-                    var loaded: frontend.project.artifact.source_link.Loaded = undefined;
+                if (export_.function) |id| member = Bindings.bindMember(Member, id, &state.functions);
 
-                    try @import("zx.zig").compile(state, cache, sources, @intCast(out.effect.target.?), module.calls.items(.setter)[@intCast(position)].?, .{ .value = loaded.destination() });
+                imported = .{ .function_id = index, .setter = module.calls.items(.setter)[row] != null, .member = if (index != null) &member else null };
+                reply_val = .{ .library = &imported, .setter = null };
+                reply = &reply_val;
+            } else if (out.effect.kind == .CompileSetter) {
+                var loaded: frontend.project.artifact.source_link.Loaded = undefined;
 
-                    state.owner = owner;
-                    reply_val = .{ .library = null, .setter = loaded.function };
-                    reply = &reply_val;
-                },
-                .Reject => {
-                    const row: usize = @intCast(position);
-                    const location = if (out.effect.name orelse false) module.calls.items(.name_source)[row].value_location else module.calls.items(.node)[row].location;
+                try @import("zx.zig").compile(state, cache, sources, @intCast(out.effect.target.?), module.calls.items(.setter)[@intCast(position)].?, .{ .value = loaded.destination() });
 
-                    return state.fail(location, out.effect.message.?);
-                },
-                .OutsideFunctions => return state.fail(.{ .offset = 0, .line = 1, .column = 1 }, outside_functions),
+                state.owner = owner;
+                reply_val = .{ .library = null, .setter = loaded.function };
+                reply = &reply_val;
+            } else {
+                const loc = if (out.effect.kind == .OutsideFunctions) @import("rx").ast.Location{ .offset = 0, .line = 1, .column = 1 } else if (out.effect.name orelse false) module.calls.items(.name_source)[@intCast(position)].value_location else module.calls.items(.node)[@intCast(position)].location;
+
+                return state.fail(loc, out.effect.message.?);
             }
         }
     }

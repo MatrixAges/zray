@@ -4,7 +4,6 @@ const ir = @import("zx").ir;
 pub const Passes = @import("program/bodies.zig").Prepared.Facts;
 pub const PassesRef = *const Passes;
 pub const Table = enum(u8) { input, output, inputs, outputs };
-pub const Renewal = RenewalRows.Record;
 pub const Renewals = RenewalRows.Records;
 pub const Flags = packed struct(u8) { frontier: bool = false, retract: bool = false, in_place: bool = false, normalize: bool = false, renew: bool = false, grow: bool = false, lazy: bool = false, buffered: bool = false };
 
@@ -19,13 +18,6 @@ pub const Plan = struct {
 
         return if (index < self.flags.len) self.flags[index] else .{};
     }
-    pub fn renewalCount(self: Plan) usize {
-        return storage.count(self.renewals);
-    }
-    pub fn renewalAt(self: Plan, index: usize) Renewal {
-        return storage.at(self.renewals, index);
-    }
-
     pub fn fromColumns(record: anytype) Plan {
         return .{
             .flags = std.mem.bytesAsSlice(Flags, record.flags),
@@ -72,22 +64,10 @@ pub const ReadColumns = struct {
 };
 
 const RenewalRows = struct {
-    pub const Record = struct { owner: u32, path: []const u32, value: bool = false, writable: bool = false };
-
     pub const Records = struct {
         keys: []const u64 = &.{},
         paths: []const []const u32 = &.{},
     };
+
     pub const none: Records = .{};
-
-    pub fn count(records: Records) usize {
-        return records.keys.len;
-    }
-
-    pub fn at(records: Records, index: usize) Record {
-        const slot_bits = @bitSizeOf(u32);
-        const group = records.keys[index] >> slot_bits;
-
-        return .{ .owner = @intCast(group >> @bitSizeOf(u1)), .path = records.paths[index], .value = @as(u1, @truncate(group)) != 0, .writable = (records.keys[index] & 1) != 0 };
-    }
 };

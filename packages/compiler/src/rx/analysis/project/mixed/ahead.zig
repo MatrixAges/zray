@@ -100,7 +100,7 @@ const Work = struct {
     arenas: []std.heap.ArenaAllocator,
     next: std.atomic.Value(usize) = .init(0),
     fn run(work: *Work, participant: usize) void {
-        const worker: Worker = .{ .state = work.state, .results = work.results, .arena = work.arenas[participant].allocator() };
+        const arena = work.arenas[participant].allocator();
 
         while (true) {
             const position = work.next.fetchAdd(1, .monotonic);
@@ -108,26 +108,13 @@ const Work = struct {
             if (position >= work.results.len) return;
 
             switch (work.results[position]) {
-                .zx => worker.analyze(position),
-                .rx => worker.lower(position),
+                .zx => |*item| {
+                    item.scratch = .init(arena);
+                    item.outcome = Zx.analyze(work.state, arena, &item.scratch.?, item.prepared, &.{}) catch null;
+                },
+                .rx => |*item| item.value = Rx.lower(work.state, arena, item.prepared) catch null,
             }
         }
-    }
-};
-
-const Worker = struct {
-    state: *const State,
-    results: []Result,
-    arena: std.mem.Allocator,
-    fn analyze(self: *const Worker, position: usize) void {
-        const item = &self.results[position].zx;
-
-        item.scratch = .init(self.arena);
-        item.outcome = Zx.analyze(self.state, self.arena, &item.scratch.?, item.prepared, &.{}) catch null;
-    }
-    fn lower(self: *const Worker, position: usize) void {
-        const item = &self.results[position].rx;
-        item.value = Rx.lower(self.state, self.arena, item.prepared) catch null;
     }
 };
 
@@ -139,38 +126,22 @@ const Preparation = struct {
     derived: Frame,
     arguments: *const Inputs,
     issue: ?Diagnostic = null,
-    fn open(self: *Preparation, index: usize) void {
+    fn prepareCandidate(self: *Preparation, index: usize, position: u64, is_zx: bool) State.Error!void {
         self.issue = self.state.issue;
         self.state.owner = index;
-    }
-    fn restore(self: *Preparation) void {
-        self.state.issue = self.issue;
-    }
-
-    fn prepareZX(self: *Preparation, index: usize) State.Error!Zx.Prepared {
-        return Zx.prepare(self.state, self.ahead.bindings.allocator(), self.cache, self.sources, index, false);
-    }
-    fn prepareRX(self: *Preparation, index: usize) State.Error!Rx.Prepared {
-        const source = self.state.graph.sources.at(index).rx;
-        const module = self.derived.loaded.modules[source];
-        const callees = @import("rx.zig").Callees;
-        const ids = try callees.load(self.state, self.ahead.bindings.allocator(), self.cache, self.sources, module);
-
-        return Rx.prepare(self.state, index, module, self.derived.resolved.at(source), ids, self.arguments.module(source), self.state.functions.view());
-    }
-    fn prepareCandidate(self: *Preparation, index: usize, position: u64, is_zx: bool) State.Error!void {
-        self.open(index);
 
         const result: Result = if (is_zx)
-            .{ .zx = .{ .prepared = try self.prepareZX(index) } }
+            .{ .zx = .{ .prepared = try Zx.prepare(self.state, self.ahead.bindings.allocator(), self.cache, self.sources, index, false) } }
 
-        else
-            .{ .rx = .{ .prepared = try self.prepareRX(index) } };
+        else blk: {
+            const source = self.state.graph.sources.at(index).rx;
+            const module = self.derived.loaded.modules[source];
+            const ids = try Rx.Callees.load(self.state, self.ahead.bindings.allocator(), self.cache, self.sources, module);
 
-        try self.ahead.items.append(self.state.allocator, .{
-            .position = position,
-            .result = result,
-        });
+            break :blk .{ .rx = .{ .prepared = try Rx.prepare(self.state, index, module, self.derived.resolved.at(source), ids, self.arguments.module(source), self.state.functions.view()) } };
+        };
+
+        try self.ahead.items.append(self.state.allocator, .{ .position = position, .result = result });
     }
 };
 
@@ -187,9 +158,7 @@ fn executeWindow(frame: *Preparation, reuse: *const Reuse, window: Window) std.m
 
         ahead.clearResults();
 
-        for (ahead.arenas[0..@min(rows, ahead.arenas.len)]) |*arena| {
-            _ = arena.reset(.{ .retain_with_limit = 1 << 20 });
-        }
+        for (ahead.arenas[0..@min(rows, ahead.arenas.len)]) |*arena| _ = arena.reset(.{ .retain_with_limit = 1 << 20 });
 
         ahead.resetBindings();
     }
@@ -207,12 +176,8 @@ fn executeWindow(frame: *Preparation, reuse: *const Reuse, window: Window) std.m
     const previous = if (reuse.aligned) reuse.prefix else null;
 
     const selection: Selection = .{
-        .order = @ptrCast(&order),
-        .start = window.first,
-        .end = window.end,
-        .entry = graph.entry,
-        .signatures = state.signature_indices,
-        .local_calls = frame.derived.loaded.local_calls,
+        .order = @ptrCast(&order), .start = window.first, .end = window.end, .entry = graph.entry,
+        .signatures = state.signature_indices, .local_calls = frame.derived.loaded.local_calls,
         .compiled_dependencies = graph.modules.items(.compiled_dependency),
         .history = if (previous) |prefix| &prefix.history else null,
     };
@@ -221,21 +186,20 @@ fn executeWindow(frame: *Preparation, reuse: *const Reuse, window: Window) std.m
     var buffer: [2048]u8 = undefined;
     var temporary = std.heap.BufferFirstAllocator.init(&buffer, ahead.collect_scratch.allocator());
     var continuation: Continuation = undefined;
-
-    var input: Input = .{
-        .selection = &selection,
-        .workers = workers,
-        .continuation = null,
-    };
+    var input: Input = .{ .selection = &selection, .workers = workers, .continuation = null };
 
     while (true) {
-        const step = collect_plan.executeIn(temporary.allocator(), &input) catch |err| return collectError(err);
+        const step = collect_plan.executeIn(temporary.allocator(), &input) catch |err| switch (@as(anyerror, err)) {
+            error.OutOfMemory, error.IntegerOverflow, error.Overflow => return error.OutOfMemory,
+            else => unreachable,
+        };
+
         const recorded = ahead.items.len;
 
         for (step.candidates) |candidate| {
             frame.prepareCandidate(@intCast(candidate.index), candidate.position, candidate.zx) catch |err| switch (err) {
                 error.OutOfMemory => return error.OutOfMemory,
-                error.InvalidSourceGraph => frame.restore(),
+                error.InvalidSourceGraph => frame.state.issue = frame.issue,
             };
         }
 
@@ -259,13 +223,6 @@ fn executeWindow(frame: *Preparation, reuse: *const Reuse, window: Window) std.m
     }
 }
 
-fn collectError(err: anyerror) std.mem.Allocator.Error {
-    return switch (err) {
-        error.OutOfMemory, error.IntegerOverflow, error.Overflow => error.OutOfMemory,
-        else => unreachable,
-    };
-}
-
 pub fn zxRow(self: *const Self, selected: ?usize) ?usize {
     const row = selected orelse return null;
 
@@ -273,8 +230,7 @@ pub fn zxRow(self: *const Self, selected: ?usize) ?usize {
 }
 
 pub fn acceptsZX(self: *const Self, state: *const State, row: usize) bool {
-    const item = &self.items.items(.result)[row].zx;
-    const outcome = if (item.outcome) |*value| value else return false;
+    const outcome = if (self.items.items(.result)[row].zx.outcome) |*value| value else return false;
 
     return outcome.* == .analyzed and Zx.current(state, outcome.analyzed);
 }
@@ -300,10 +256,9 @@ pub fn acceptedRX(self: *const Self, state: *const State, selected: ?usize) ?usi
 
     if (item.* != .rx) return null;
 
-    const lowering = &item.rx;
-    const value = if (lowering.value) |*value| value else return null;
+    const value = if (item.rx.value) |*value| value else return null;
 
-    return if (value.* == .body and Rx.current(state, lowering.prepared, value.body)) row else null;
+    return if (value.* == .body and Rx.current(state, item.rx.prepared, value.body)) row else null;
 }
 
 pub fn linkRX(self: *Self, state: *State, row: usize) State.Error!?*Compilation.Metadata {

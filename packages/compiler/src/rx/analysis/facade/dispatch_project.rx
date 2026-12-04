@@ -199,6 +199,36 @@
                 />
             </If>
         </Case>
+
+        <Case value={Facade.Operation.RxSourceMapLocate}>
+            <If on={$in.rx_source_map_locate != null}>
+                <Call
+                    fn="../source_map/locate"
+                    in={$in.rx_source_map_locate}
+                />
+
+                <Return
+                    value={{
+                        rx_source_map_locate: $ctx.locate
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Operation.RxSourceMapExtent}>
+            <If on={$in.rx_source_map_extent != null}>
+                <Call
+                    fn="../source_map/extent"
+                    in={$in.rx_source_map_extent}
+                />
+
+                <Return
+                    value={{
+                        rx_source_map_extent: $ctx.extent
+                    }}
+                />
+            </If>
+        </Case>
     </Switch>
 
     <Return value={{}} />

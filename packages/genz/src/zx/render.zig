@@ -141,11 +141,7 @@ pub const Bundle = struct {
 
 /// Workspace backs short-lived analysis storage that is released before the lowering arena.
 pub fn initialize(temporary: std.mem.Allocator, workspace: std.mem.Allocator, source: zx.ir.Program) std.mem.Allocator.Error!Lower {
-    return initializePrepared(temporary, workspace, try prepareWithWorkspace(temporary, workspace, source));
-}
-
-pub fn initializePrepared(temporary: std.mem.Allocator, workspace: std.mem.Allocator, program: zx.ir.Program) std.mem.Allocator.Error!Lower {
-    return initializePreparedWithConcurrency(temporary, workspace, program, false);
+    return initializePreparedWithConcurrency(temporary, workspace, try prepareWithWorkspace(temporary, workspace, source), false);
 }
 
 fn initializePreparedWithConcurrency(temporary: std.mem.Allocator, workspace: std.mem.Allocator, program: zx.ir.Program, comptime concurrent: bool) std.mem.Allocator.Error!Lower {

@@ -53,7 +53,10 @@ export default function (in: Input): Output {
         bytes.fromText(""),
         [
             text(calls.names[index]),
-            stores(calls.stores[index]),
+            stores({
+                prefix,
+                stores: calls.stores[index]
+            }),
             head_flags,
             optionalStrings(calls.errors[index]),
             id_free,

@@ -2,20 +2,30 @@ const std = @import("std");
 const zx = @import("zx");
 const Artifact = @import("../artifact.zig");
 const format = @import("binary/format.zig");
-const Plan = @import("binary/measure.zig");
-const Writer = @import("binary/writer.zig");
 const Reader = @import("binary/reader.zig");
 const encode_value = @import("binary/encode_value.zig");
 const decode_value = @import("binary/decode_value.zig");
 const maximum_file_size = @import("generated_bootstrap_constants").@"zx.constants".semantic_cache_maximum_file_size;
 
-comptime {
-    std.debug.assert(@sizeOf(format.Header) == 96 and @sizeOf(format.SectionEntry) == 16);
-}
-
 pub const marker: []const u8 = format.marker;
 pub const Decoded = struct { result: Artifact.Result, context_digest: [32]u8 };
 pub const Error = format.Error;
+
+const Collector = struct {
+    allocator: std.mem.Allocator,
+    metadata: std.ArrayList(u8) = .empty,
+    strings: std.ArrayList([]const u8) = .empty,
+    columns: std.ArrayList([]const u8) = .empty,
+    pub fn bytes(self: *Collector, value: []const u8) format.EncodeError!void {
+        try self.metadata.appendSlice(self.allocator, value);
+    }
+    pub fn text(self: *Collector, value: []const u8) format.EncodeError!void {
+        try self.strings.append(self.allocator, value);
+    }
+    pub fn column(self: *Collector, value: []const u8) format.EncodeError!void {
+        try self.columns.append(self.allocator, value);
+    }
+};
 
 pub fn encode(allocator: std.mem.Allocator, module: Artifact.Module, context_digest: [32]u8, compiler_digest: [32]u8) std.mem.Allocator.Error![]u8 {
     var out: std.Io.Writer.Allocating = .init(allocator);
@@ -28,31 +38,37 @@ pub fn encode(allocator: std.mem.Allocator, module: Artifact.Module, context_dig
 }
 
 pub fn encodeInto(out: *std.Io.Writer.Allocating, module: Artifact.Module, context_digest: [32]u8, compiler_digest: [32]u8) std.mem.Allocator.Error!void {
-    var plan: Plan = .{};
+    var arena = std.heap.ArenaAllocator.init(out.allocator);
 
-    try encode_value.write(&plan, module);
+    defer arena.deinit();
 
-    const size = try plan.size();
+    const scratch = arena.allocator();
+    var collector: Collector = .{ .allocator = scratch };
+
+    try encode_value.write(&collector, module);
+
+    const rule = zx.facade.Operation(@import("generated_frontend_modules_facade"), "SemanticCacheBinaryEncode", "semantic_cache_binary_encode");
+
+    const encoded = rule.executeIn(scratch, &.{
+        .ir_version = zx.ir_version,
+        .architecture = format.architecture,
+        .compiler_digest = &compiler_digest,
+        .context_digest = &context_digest,
+        .metadata = collector.metadata.items,
+        .strings = collector.strings.items,
+        .columns = collector.columns.items,
+    }) catch |err| switch (@as(anyerror, err)) {
+        error.OutOfMemory, error.Overflow, error.IntegerOverflow => return error.OutOfMemory,
+        else => unreachable,
+    };
+
+    const raw = encoded.bytes orelse return error.OutOfMemory;
 
     out.clearRetainingCapacity();
 
-    const bytes = out.writer.writableSlice(size) catch return error.OutOfMemory;
-    var writer = Writer.init(bytes, plan);
+    const dest = out.writer.writableSlice(raw.len) catch return error.OutOfMemory;
 
-    try encode_value.write(&writer, module);
-
-    const payload = bytes[@sizeOf(format.Header)..];
-
-    const header: format.Header = .{
-        .ir_version = zx.ir_version,
-        .section_count = @intCast(plan.sections),
-        .payload_bytes = payload.len,
-        .compiler_digest = compiler_digest,
-        .context_digest = context_digest,
-        .body_checksum = std.hash.Wyhash.hash(0, payload),
-    };
-
-    @memcpy(bytes[0..@sizeOf(format.Header)], std.mem.asBytes(&header));
+    @memcpy(dest, raw);
 }
 
 pub fn decode(allocator: std.mem.Allocator, bytes: []const u8, compiler_digest: [32]u8) Error!Decoded {
@@ -60,16 +76,24 @@ pub fn decode(allocator: std.mem.Allocator, bytes: []const u8, compiler_digest: 
 }
 
 pub fn decodeForPath(allocator: std.mem.Allocator, bytes: []const u8, compiler_digest: [32]u8, expected: ?[]const u8) Error!Decoded {
-    if (bytes.len < @sizeOf(format.Header) or bytes.len > maximum_file_size) return error.InvalidCache;
+    var scratch_arena = std.heap.ArenaAllocator.init(allocator);
 
-    const header = std.mem.bytesToValue(format.Header, bytes[0..@sizeOf(format.Header)]);
-    const payload = bytes[@sizeOf(format.Header)..];
+    defer scratch_arena.deinit();
 
-    if (!std.mem.eql(u8, &header.magic, marker) or header.ir_version != zx.ir_version or
-        header.endian_and_arch != format.architecture or header.payload_bytes != payload.len or
-        !std.mem.eql(u8, &header.compiler_digest, &compiler_digest) or
-        header.body_checksum != std.hash.Wyhash.hash(0, payload)) return error.InvalidCache;
+    const open_rule = zx.facade.Operation(@import("generated_frontend_modules_facade"), "SemanticCacheBinaryOpen", "semantic_cache_binary_open");
 
+    const opened = open_rule.executeIn(scratch_arena.allocator(), &.{
+        .bytes = bytes,
+        .expected_ir_version = zx.ir_version,
+        .expected_architecture = format.architecture,
+        .expected_compiler_digest = &compiler_digest,
+        .maximum_file_size = maximum_file_size,
+    }) catch |err| return switch (@as(anyerror, err)) {
+        error.OutOfMemory, error.Overflow, error.IntegerOverflow => error.OutOfMemory,
+        else => error.InvalidCache,
+    };
+
+    const layout = opened.layout orelse return error.InvalidCache;
     var arena = std.heap.ArenaAllocator.init(allocator);
 
     errdefer arena.deinit();
@@ -79,13 +103,13 @@ pub fn decodeForPath(allocator: std.mem.Allocator, bytes: []const u8, compiler_d
 
     @memcpy(owned, bytes);
 
-    var reader = try Reader.init(owned, header.section_count);
+    var reader = Reader.init(owned, layout);
     const module = try decode_value.read(Artifact.Module, &reader, memory);
 
     if (!reader.done() or !module.nominal_types.hasValidShape() or
         !try Admission.validate(allocator, &module, expected)) return error.InvalidCache;
 
-    return .{ .result = .{ .arena = arena, .value = module }, .context_digest = header.context_digest };
+    return .{ .result = .{ .arena = arena, .value = module }, .context_digest = layout.context_digest[0..32].* };
 }
 
 const Admission = struct {
@@ -97,23 +121,20 @@ const Admission = struct {
     const Header = std.meta.Child(@FieldType(Input, "header"));
     const Function = std.meta.Child(@typeInfo(@FieldType(Input, "function_body")).optional.child);
     const Bindings = std.meta.Child(@FieldType(Input, "imports"));
-    const AllocationError = std.mem.Allocator.Error;
 
-    pub fn validate(allocator: std.mem.Allocator, module: *const Artifact.Module, expected: ?[]const u8) AllocationError!bool {
+    pub fn validate(allocator: std.mem.Allocator, module: *const Artifact.Module, expected: ?[]const u8) std.mem.Allocator.Error!bool {
         var arena = std.heap.ArenaAllocator.init(allocator);
         var buffer: [2048]u8 = undefined;
         var scratch = std.heap.BufferFirstAllocator.init(&buffer, arena.allocator());
 
         defer arena.deinit();
 
-        const temporary = scratch.allocator();
         const Tables = std.meta.Child(@FieldType(Header, "tables"));
         const signatures = columns.columns(std.meta.Child(@FieldType(Tables, "signatures")), module.functions);
         const natives = columns.columns(std.meta.Child(@FieldType(Tables, "modules")), module.native_modules);
         const stores = columns.columns(std.meta.Child(@FieldType(Tables, "stores")), module.stores);
         const tables: Tables = .{ .signatures = &signatures, .modules = &natives, .stores = &stores };
-        const Type = std.meta.Child(@FieldType(Header, "types"));
-        const types = ir.TypeTable.borrow(Type, module.types);
+        const types = ir.TypeTable.borrow(std.meta.Child(@FieldType(Header, "types")), module.types);
         const Constants = std.meta.Child(@typeInfo(@FieldType(Header, "constants")).optional.child);
         var constants: @import("../../analysis/constants/input.zig").Pair(Constants) = undefined;
         const has_constants = module.constant_exports.len != 0 or module.constant_imports.len != 0;
@@ -160,7 +181,7 @@ const Admission = struct {
             .function_body = if (module.function != null) &function else null,
         };
 
-        return rule.executeIn(temporary, &input) catch |err| switch (@as(anyerror, err)) {
+        return rule.executeIn(scratch.allocator(), &input) catch |err| switch (@as(anyerror, err)) {
             error.OutOfMemory => return error.OutOfMemory,
             else => false,
         };

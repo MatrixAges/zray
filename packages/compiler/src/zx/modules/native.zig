@@ -3,25 +3,6 @@ const zx = @import("zx");
 const ir = zx.ir;
 const Native = @import("interface.zig").Native;
 
-pub const Member = struct {
-    name: []const u8,
-    signature: ir.Signature,
-    pub fn function(self: Member) ir.Function {
-        const signature = self.signature;
-
-        return .{
-            .file_name = signature.file_name,
-            .input_type = signature.input_type,
-            .output_type = signature.output_type,
-            .output_ownership = signature.output_ownership,
-            .external = signature.external,
-            .symbols = .{},
-            .expressions = .{},
-            .body = .{},
-        };
-    }
-};
-
 pub const Publication = struct {
     pub fn copyStrings(allocator: std.mem.Allocator, source: []const []const u8) std.mem.Allocator.Error![]const []const u8 {
         const result = try allocator.alloc([]const u8, source.len);

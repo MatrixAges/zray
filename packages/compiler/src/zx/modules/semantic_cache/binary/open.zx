@@ -1,0 +1,179 @@
+import bytes from "std:bytes"
+import integer from "std:integer"
+
+import {
+    alignment,
+    header_bytes,
+    initial_sections,
+    marker,
+    section_entry_bytes
+} from "./const"
+
+import type { OpenInput as Input, OpenOutput as Output, Range } from "./model"
+
+export default function (in: Input): Output {
+    const source = in.bytes
+
+    if (source.length < header_bytes || source.length > in.maximum_file_size) {
+        return {
+            layout: null
+        }
+    }
+
+    if (!bytes.startsWithText(source, 0, marker)) {
+        return {
+            layout: null
+        }
+    }
+
+    const ir_version = bytes.readU32Le(source, 4)
+    const architecture = bytes.readU32Le(source, 8)
+    const section_count = integer.widen(bytes.readU32Le(source, 12))
+    const payload_bytes = bytes.readU64Le(source, 16)
+    const compiler_digest = bytes.slice(source, 24, 56)
+    const context_digest = bytes.slice(source, 56, 88)
+    const body_checksum = bytes.readU64Le(source, 88)
+    const payload = bytes.slice(source, header_bytes, source.length)
+    const expected_compiler = bytes.equals(compiler_digest, in.expected_compiler_digest)
+    const expected_checksum = body_checksum == bytes.hash(payload)
+    const max_sections = payload.length / section_entry_bytes
+
+    const header_matches = ir_version == in.expected_ir_version
+    && architecture == in.expected_architecture
+    && payload_bytes == payload.length
+
+    const digests_match = expected_compiler && expected_checksum
+
+    const sections_valid =
+        section_count >= initial_sections && section_count <= max_sections
+
+    const valid_header = header_matches && digests_match && sections_valid
+
+    if (!valid_header) {
+        return {
+            layout: null
+        }
+    }
+
+    const directory_end = header_bytes + section_count * section_entry_bytes
+    const directory = bytes.readU64sLe(source, header_bytes, directory_end)
+
+    const empty_range: Range = {
+        start: 0,
+        end: 0
+    }
+
+    const empty_starts: u64[] = []
+    const empty_ends: u64[] = []
+
+    const scanned = loop({
+        index: 0,
+        end: directory_end,
+        valid: true,
+        metadata: empty_range,
+        offsets: empty_range,
+        blob: empty_range,
+        column_starts: empty_starts,
+        column_ends: empty_ends
+    }, {
+        while: state => state.valid && state.index < section_count,
+        next: state => {
+            const entry_offset = directory[state.index * 2]
+            const entry_len = directory[state.index * 2 + 1]
+            const remainder = state.end % alignment
+            const padding = remainder == 0 ? 0 : alignment - remainder
+            const expected_offset = state.end + padding
+
+            const in_bounds = entry_offset == expected_offset
+            && entry_offset <= source.length
+            && entry_len <= source.length - entry_offset
+
+            if (!in_bounds) {
+                state.valid = false
+            } else {
+                const section_end = entry_offset + entry_len
+
+                const section_range: Range = {
+                    start: entry_offset,
+                    end: section_end
+                }
+
+                if (state.index == 0) {
+                    state.metadata = section_range
+                } else if (state.index == 1) {
+                    state.offsets = section_range
+                } else if (state.index == 2) {
+                    state.blob = section_range
+                } else {
+                    state.column_starts = state.column_starts.push(entry_offset)[0]
+                    state.column_ends = state.column_ends.push(section_end)[0]
+                }
+
+                state.end = section_end
+            }
+
+            state.index += 1
+        }
+    })
+
+    if (!scanned.valid || scanned.end != source.length) {
+        return {
+            layout: null
+        }
+    }
+
+    const offsets_len = scanned.offsets.end - scanned.offsets.start
+    const blob_len = scanned.blob.end - scanned.blob.start
+
+    if (offsets_len == 0 || offsets_len % 4 != 0) {
+        return {
+            layout: null
+        }
+    }
+
+    const offsets = bytes.readU32sLe(source, scanned.offsets.start, scanned.offsets.end)
+
+    if (offsets.length == 0 || offsets[0] != 0) {
+        return {
+            layout: null
+        }
+    }
+
+    if (integer.widen(offsets[offsets.length - 1]) != blob_len) {
+        return {
+            layout: null
+        }
+    }
+
+    const ordered = loop({
+        index: 0,
+        ok: true
+    }, {
+        while: state => state.ok && state.index + 1 < offsets.length,
+        next: state => {
+            if (offsets[state.index] > offsets[state.index + 1]) {
+                state.ok = false
+            }
+
+            state.index += 1
+        },
+        return: state => state.ok
+    })
+
+    if (!ordered) {
+        return {
+            layout: null
+        }
+    }
+
+    return {
+        layout: {
+            context_digest,
+            metadata: scanned.metadata,
+            offsets: scanned.offsets,
+            blob: scanned.blob,
+            column_starts: scanned.column_starts,
+            column_ends: scanned.column_ends
+        }
+    }
+}

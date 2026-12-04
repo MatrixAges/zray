@@ -27,23 +27,19 @@ pub inline fn reset(self: *Lower, comptime form: ResetForm) void {
 }
 
 pub fn reserve(self: *Lower) Lower.Error!void {
-    const symbols = self.program.symbols.count();
-    const expressions = self.program.expressions.count();
-
-    return allocate(self, self.allocator, .Own, symbols, expressions);
+    return allocate(self, self.allocator, .Own, self.program.symbols.count(), self.program.expressions.count());
 }
 
 pub fn allocate(self: *Lower, allocator: std.mem.Allocator, names: @FieldType(ReserveInput, "name_source"), symbols: usize, expressions: usize) Lower.Error!void {
-    const input: ReserveInput = .{
+    var storage: [1024]u8 = undefined;
+    var fixed = std.heap.FixedBufferAllocator.init(&storage);
+
+    const plan = exports.function_context_reserve(fixed.allocator(), &.{
         .symbols = symbols,
         .expressions = expressions,
         .program_expressions = self.program.expressions.count(),
         .name_source = names,
-    };
-
-    var storage: [1024]u8 = undefined;
-    var fixed = std.heap.FixedBufferAllocator.init(&storage);
-    const plan = exports.function_context_reserve(fixed.allocator(), &input) catch |err| return failure(err);
+    }) catch |err| return failure(err);
 
     if (plan.names_count != 0) {
         self.names = try allocator.alloc([]const u8, @intCast(plan.names_count));
@@ -58,11 +54,7 @@ pub fn allocate(self: *Lower, allocator: std.mem.Allocator, names: @FieldType(Re
 pub fn clear(self: *Lower) Lower.Error!void {
     var storage: [1024]u8 = undefined;
     var fixed = std.heap.FixedBufferAllocator.init(&storage);
-
-    const result = exports.function_context_clear(fixed.allocator(), &.{
-        .used_count = self.used.len,
-        .read_count = self.cache_reads.len,
-    }) catch |err| return failure(err);
+    const result = exports.function_context_clear(fixed.allocator(), &.{ .used_count = self.used.len, .read_count = self.cache_reads.len }) catch |err| return failure(err);
 
     @memset(self.used, result.used_fill);
     @memset(self.cache_reads, result.read_fill);
@@ -77,14 +69,12 @@ pub fn selectPlan(self: *Lower, id: @import("zx").ir.FunctionId) void {
 pub fn prepare(self: *Lower, errors: ?[]const []const u8) Lower.Error!void {
     const entry = zx.facade.Operation(@import("generated_genz_emit_facade"), "FunctionContextPrepare", "function_context_prepare");
 
-    const input: std.meta.Child(entry.Input) = .{
+    const result = entry.executeValue(self.allocator, .{
         .errors = errors,
         .count = self.names.len,
         .used_count = self.used.len,
         .read_count = self.cache_reads.len,
-    };
-
-    const result = entry.executeValue(self.allocator, input) catch |err| return failure(err);
+    }) catch |err| return failure(err);
 
     @memcpy(self.names, result.names);
     @memset(self.used, result.used_fill);

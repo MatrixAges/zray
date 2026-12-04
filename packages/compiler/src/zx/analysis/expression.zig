@@ -48,16 +48,6 @@ pub const Options = struct {
     pub fn bindingAt(self: Options, index: usize) Binding {
         return if (self.binding_columns) |columns| columns.at(index) else self.bindings[index];
     }
-    pub fn aliasRows(self: Options, allocator: std.mem.Allocator) std.mem.Allocator.Error![]const ir.Export {
-        const columns = self.alias_columns orelse return self.aliases;
-        const rows = try allocator.alloc(ir.Export, columns.names.len);
-
-        for (rows, columns.names, columns.types) |*row, name, type_id| {
-            row.* = .{ .name = name, .type_id = type_id };
-        }
-
-        return rows;
-    }
 };
 
 pub const Expression = struct { types: ir.TypeTable, symbols: ir.SymbolTable, expressions: ir.ExpressionTable, value: ir.ExprId };
@@ -76,25 +66,15 @@ pub fn analyze(allocator: std.mem.Allocator, parsed: Parsed, options: Options) s
     return Generated.analyze(allocator, parsed, options);
 }
 
-pub fn checkAliases(aliases: []const ir.Export, count: usize, reporter: *zx.Reporter, span: zx.Span) zx.Error!void {
-    for (aliases) |alias| {
-        if (@backingInt(alias.type_id) >= count) return reporter.fail(.contract, span, "expression type alias is missing from the shared type table");
-    }
-}
-
 pub fn compile(allocator: std.mem.Allocator, parsed: Parsed, options: Options) std.mem.Allocator.Error!ProgramResult {
-    return compileStage(allocator, parsed, options, false);
+    return Generated.compile(allocator, parsed, options, false);
 }
 
 pub fn compileInput(allocator: std.mem.Allocator, input: *const @import("../frontend/parse_expression.zig").ExpressionInput.Result, options: Options, comptime linking: bool) std.mem.Allocator.Error!ProgramResult {
     return switch (input.*) {
-        .native => |result| compileStage(allocator, result.value.parsed, options, linking),
+        .native => |result| Generated.compile(allocator, result.value.parsed, options, linking),
         .indexed => |result| Generated.compile(allocator, result, options, linking),
     };
-}
-
-fn compileStage(allocator: std.mem.Allocator, parsed: anytype, options: Options, comptime linking: bool) std.mem.Allocator.Error!ProgramResult {
-    return Generated.compile(allocator, parsed, options, linking);
 }
 
 const Generated = struct {

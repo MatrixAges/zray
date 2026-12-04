@@ -92,7 +92,10 @@ export type CacheResponse = Response.Pick(
     "semantic_cache_open",
     "semantic_cache_lookup",
     "semantic_cache_seal",
-    "semantic_cache_version"
+    "semantic_cache_version",
+    "semantic_cache_binary_encode",
+    "semantic_cache_binary_open",
+    "semantic_compiled_context"
 )
 
 export type AnalysisResponse = Response.Pick(
@@ -191,6 +194,9 @@ export default function group(in: Input): Output {
         Operation.SemanticCacheLookup => Group.Cache,
         Operation.SemanticCacheSeal => Group.Cache,
         Operation.SemanticCacheVersion => Group.Cache,
+        Operation.SemanticCacheBinaryEncode => Group.Cache,
+        Operation.SemanticCacheBinaryOpen => Group.Cache,
+        Operation.SemanticCompiledContext => Group.Cache,
 
         _ => Group.Analysis
     }

@@ -829,23 +829,16 @@ pub const Declarations = struct {
     pub const Kind = @FieldType(Input, "kind");
     pub const Error = std.mem.Allocator.Error || error{InvalidFlow};
 
-    pub const Attributes = struct {
-        first: *const rx.ast.Attribute,
-        second: ?*const rx.ast.Attribute,
-    };
     pub fn walk(source: rx.ast.Node, comptime kind: Kind, work: anytype) Error!void {
         if (source.children.len == 0) return;
 
-        return visit(source, kind, work);
-    }
-    fn visit(source: rx.ast.Node, comptime kind: Kind, work: anytype) Error!void {
         const Tree = std.meta.Child(@FieldType(Input, "tree"));
         const Layout = std.meta.Child(@FieldType(Tree, "layout"));
         const References = std.meta.Child(std.meta.Child(@FieldType(Input, "references")));
         const Targets = std.meta.Child(@FieldType(Input, "targets"));
         const Exports = std.meta.Child(std.meta.Child(@FieldType(Input, "exports")));
         const TargetKind = std.meta.Child(@FieldType(Targets, "kinds"));
-        const edges: []const Graph.Edge = if (kind == .Arguments) &.{} else work.references.edges;
+        const edges = work.references.edges;
         const StoreColumns = std.meta.Child(std.meta.Child(@FieldType(Input, "stores")));
         const StoreObject = if (kind == .Store) @import("../store.zig").Object else void;
         const store_names = if (kind == .Store) zx.memory.borrowTextColumn("name", work.definitions) else {};
@@ -855,8 +848,7 @@ pub const Declarations = struct {
         const export_ids = if (kind == .TypeImport) zx.memory.borrowListPath(zx.ir.TypeId, import_path, &.{"type_id"}, work.signatures.modules) else {};
         const export_columns: Exports = if (kind == .TypeImport) .{ .names = @ptrCast(&export_names), .ids = @ptrCast(&export_ids), .kinds = work.kinds } else undefined;
         var buffer: [2048]u8 = undefined;
-        const backing = if (kind == .Arguments) work.source.allocator else work.allocator;
-        var local = std.heap.BufferFirstAllocator.init(&buffer, backing);
+        var local = std.heap.BufferFirstAllocator.init(&buffer, work.allocator);
         var scratch = std.heap.ArenaAllocator.init(local.allocator());
 
         defer scratch.deinit();
@@ -878,7 +870,7 @@ pub const Declarations = struct {
         const plan = entry.executeIn(allocator, &.{
             .kind = kind,
             .tree = &.{ .nodes = std.mem.sliceAsBytes(source.children), .borrowed = null, .layout = &comptime rx.astLayout(Layout) },
-            .references = if (kind == .Arguments) null else &work.references.view(References, if (kind == .Store) .store else .type_import),
+            .references = &work.references.view(References, if (kind == .Store) .store else .type_import),
             .targets = &.{ .owners = owners, .kinds = kinds },
             .stores = if (kind == .Store) &.{
                 .names = zx.columns.pointer(@FieldType(StoreColumns, "names"), &store_names),
@@ -908,25 +900,8 @@ pub const Declarations = struct {
             return;
         }
 
-        for (plan.entries) |row| {
-            switch (kind) {
-                .Arguments => try work.append(@ptrCast(@alignCast(row.node.ptr)), .{
-                    .first = attribute(row.first),
-                    .second = attribute(row.second.?),
-                }),
-                .TypeImport => try work.publishPlanned(row.imports.?),
-                .Store, .Field => unreachable,
-            }
-        }
-
-        if (plan.failure) |failure| {
-            const at = attribute(failure.at);
-
-            switch (kind) {
-                .TypeImport => return work.fail(at, failure.message),
-                .Arguments, .Store, .Field => unreachable,
-            }
-        }
+        for (plan.entries) |row| try work.publishPlanned(row.imports.?);
+        if (plan.failure) |failure| return work.fail(attribute(failure.at), failure.message);
     }
     pub inline fn attribute(bytes: []const u8) *const rx.ast.Attribute {
         return Flow.borrow(rx.ast.Attribute, bytes);
@@ -974,39 +949,6 @@ pub const TypeImports = struct {
         issue: *?target.Diagnostic,
         types: *std.ArrayList(zx.ir.Export),
         visible: *expressions.BindingStorage,
-        pub fn append(self: *Work, attributes: Declarations.Attributes) Declarations.Error!void {
-            const from = attributes.first;
-            const alias = attributes.second orelse return self.fail(from, "Type requires an explicit as attribute");
-            const edge = self.references.next(.type_import).edge;
-
-            const owner = switch (edge.target) {
-                .source => |row| row,
-                .compiled => return self.fail(from, "Type requires a ZX source module"),
-                .native => return self.fail(from, "native and standard imports must use the interface registry"),
-            };
-
-            if (self.signatures.graph.sources.at(owner) != .zx) return self.fail(from, "Type requires a ZX source module");
-
-            const index = SignatureIndex.indexAt(self.signatures.indices, owner) orelse return self.fail(from, "Type source signature is missing from the analyzed input set");
-
-            try self.publish(index, alias);
-        }
-        pub fn publish(self: *Work, index: usize, alias: *const rx.ast.Attribute) std.mem.Allocator.Error!void {
-            const exports = self.signatures.modules[index].signature.exports;
-
-            try self.types.ensureUnusedCapacity(self.allocator, exports.len);
-
-            for (exports) |exported| {
-                const row = @backingInt(exported.type_id);
-                const name = try std.fmt.allocPrint(self.allocator, "{s}.{s}", .{ alias.value, exported.name });
-
-                self.types.appendAssumeCapacity(.{ .name = name, .type_id = exported.type_id });
-
-                if (row < self.kinds.len and valueKind(self.kinds[row])) {
-                    try self.visible.append(self.value_allocator, .{ .name = name, .type_id = exported.type_id });
-                }
-            }
-        }
         pub fn publishPlanned(self: *Work, result: anytype) std.mem.Allocator.Error!void {
             try self.types.ensureUnusedCapacity(self.allocator, result.qualified.len);
 
@@ -1031,9 +973,6 @@ pub const TypeImports = struct {
             return error.InvalidFlow;
         }
     };
-    fn valueKind(kind: u8) bool {
-        return kind == @backingInt(std.meta.Tag(zx.ir.Type).enumeration);
-    }
 
     const memory = zx.memory;
     const entry = zx.facade.Operation(@import("generated_execution_rx_facade"), "RxPublishTypeImports", "rx_publish_type_imports");

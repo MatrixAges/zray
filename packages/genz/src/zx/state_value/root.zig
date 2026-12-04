@@ -18,10 +18,6 @@ pub fn enterBorrowed(lowering: *Lower) Borrowed {
     return Scope.activate(lowering, .Borrowed, .{ .state_active = false });
 }
 
-pub fn selected(lowering: *const Lower, id: ir.TypeId) bool {
-    return lowering.state_active and lowering.state_plan.selected[@backingInt(id)];
-}
-
 pub const Scope = struct {
     const scope_fn = @import("generated_genz_exports").lowering_scopeValue;
     const Form = @typeInfo(@TypeOf(scope_fn)).@"fn".param_types[1].?;
@@ -133,7 +129,7 @@ pub const Represent = struct {
             .queries = source.queries,
         };
 
-        const result = entry.executeIn(memory.allocator(), &.{ .source = &source, .facts = &facts }) catch |err| return failure(err);
+        const result = entry.executeIn(memory.allocator(), &.{ .source = &source, .facts = &facts }) catch |err| return @import("../construction/publication.zig").failure(err);
         var converted: Cache = .empty;
 
         for (result.slots, result.values) |slot, value| {
@@ -141,11 +137,5 @@ pub const Represent = struct {
         }
 
         return converted;
-    }
-    fn failure(err: anyerror) Lower.Error {
-        return switch (err) {
-            error.OutOfMemory, error.IntegerOverflow, error.Overflow => error.OutOfMemory,
-            else => @panic("invalid state entry conversion"),
-        };
     }
 };

@@ -54,18 +54,6 @@ pub const AstBundle = struct {
     }
 };
 
-/// Function types for separately compiled files, with no dependency on their bodies.
-pub fn functionSignatures(allocator: std.mem.Allocator, backing: std.mem.Allocator, program: ir.Program, names: Names, facts: Analysis, units: []const FunctionUnit) Error![]u8 {
-    var arena = std.heap.ArenaAllocator.init(backing);
-
-    defer arena.deinit();
-
-    var lower = try initialize(arena.allocator(), backing, program, names, facts, null, false);
-    const declarations = try @import("modules/signature.zig").lowerUnits(&lower, names.functions, units);
-
-    return @import("../render.zig").renderStored(allocator, lower.builder.nodes, declarations);
-}
-
 pub fn functionSignatureDeclarations(allocator: std.mem.Allocator, backing: std.mem.Allocator, program: ir.Program, names: Names, facts: Analysis, units: []const FunctionUnit) Error!AstBundle {
     var lower = try initialize(allocator, backing, program, names, facts, null, false);
     const decls = try @import("modules/signature.zig").lowerUnits(&lower, names.functions, units);

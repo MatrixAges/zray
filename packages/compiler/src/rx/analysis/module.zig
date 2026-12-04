@@ -76,21 +76,32 @@ pub const SourceMap = struct {
     sources: []const rx.ModuleSource,
     ends: []const u64,
     pub fn init(allocator: std.mem.Allocator, sources: []const rx.ModuleSource) error{ OutOfMemory, SourceTooLarge }!Self {
-        const ends = try allocator.alloc(u64, sources.len);
+        const rule = zx.facade.Operation(@import("generated_rx_analysis_facade"), "RxSourceMapExtent", "rx_source_map_extent");
+        const Layout = std.meta.Child(@FieldType(std.meta.Child(rule.Input), "layout"));
+        var scratch = std.heap.ArenaAllocator.init(allocator);
 
-        errdefer allocator.free(ends);
+        defer scratch.deinit();
 
-        var start: usize = 0;
+        const temp = scratch.allocator();
+        const roots = try temp.alloc([]const u8, sources.len);
+        const known = try temp.alloc(?u64, sources.len);
 
-        for (sources, ends) |source, *entry| {
-            const last = source.indexedExtent() orelse try extent(source.node);
-            const length = try add(last, 1);
-            const end = try add(start, length);
-            entry.* = end;
-            start = end;
+        for (sources, roots, known) |*source, *root, *ext| {
+            root.* = std.mem.asBytes(&source.node);
+            ext.* = if (source.indexedExtent()) |v| @intCast(v) else null;
         }
 
-        return .{ .sources = sources, .ends = ends };
+        const out = rule.executeIn(temp, &.{
+            .roots = roots, .known_extents = known, .layout = &comptime rx.astLayout(Layout),
+            .little_endian = @import("builtin").target.cpu.arch.endian() == .little, .max_offset = std.math.maxInt(usize),
+        }) catch |err| switch (@as(anyerror, err)) {
+            error.OutOfMemory, error.Overflow, error.IntegerOverflow => return error.OutOfMemory,
+            else => unreachable,
+        };
+
+        if (out.overflow) return error.SourceTooLarge;
+
+        return .{ .sources = sources, .ends = try allocator.dupe(u64, out.ends) };
     }
     pub fn deinit(self: Self, allocator: std.mem.Allocator) void {
         allocator.free(self.ends);
@@ -107,78 +118,48 @@ pub const SourceMap = struct {
 
         const source = self.sources[index];
 
-        return .{
-            .source_index = index,
-            .path = source.path,
-            .location = locateSource(source, offset - self.base(index)),
-        };
+        return .{ .source_index = index, .path = source.path, .location = locateSource(source, offset - self.base(index)) };
     }
     fn moduleAt(self: Self, offset: usize) usize {
         var buffer: [2048]u8 = undefined;
         var scratch = std.heap.FixedBufferAllocator.init(&buffer);
 
         return @intCast(zx.facade.Operation(@import("generated_rx_analysis_facade"), "RxSourceModule", "rx_source_module").executeIn(scratch.allocator(), &.{
-            .ends = self.ends,
-            .offset = offset,
+            .ends = self.ends, .offset = offset,
         }) catch unreachable);
     }
 
     pub fn locateSource(source: rx.ModuleSource, offset: usize) rx.ast.Location {
         if (source.indexedPositions()) |positions| {
-            if (positions.attributeAt(offset)) |attribute| {
-                return rx.rawAttributeLocation(attribute.raw_value.?, attribute.value_location, offset, false);
-            }
-
+            if (positions.attributeAt(offset)) |attribute| return rx.rawAttributeLocation(attribute.raw_value.?, attribute.value_location, offset, false);
             if (offset == source.node.location.offset) return source.node.location;
 
-            return locateTag(source.node, offset) orelse source.node.location;
+            return locateIn(source.node, offset, true) orelse source.node.location;
         }
 
-        return locateNode(source.node, offset) orelse source.node.location;
-    }
-    fn locateTag(node: rx.ast.Node, offset: usize) ?rx.ast.Location {
-        const child = std.sort.upperBound(rx.ast.Node, node.children, offset, struct {
-            fn compare(value: usize, item: rx.ast.Node) std.math.Order {
-                return std.math.order(value, item.location.offset);
-            }
-        }.compare);
-
-        if (child != 0) return locateTag(node.children[child - 1], offset);
-
-        return if (node.location.offset == offset) node.location else null;
+        return locateIn(source.node, offset, false) orelse source.node.location;
     }
     pub fn locateNode(node: rx.ast.Node, offset: usize) ?rx.ast.Location {
-        for (node.attributes) |attribute| {
-            const source = attribute.raw_value orelse continue;
-            const start = attribute.value_location.offset;
-
-            if (offset < start or offset - start > source.len) continue;
-
-            return rx.rawAttributeLocation(source, attribute.value_location, offset, false);
-        }
-
-        for (node.children) |child| {
-            if (locateNode(child, offset)) |location| return location;
-        }
-
-        if (offset == node.location.offset) return node.location;
-
-        return null;
+        return locateIn(node, offset, false);
     }
-    fn extent(node: rx.ast.Node) error{SourceTooLarge}!usize {
-        var end = try add(node.location.offset, node.name.len);
 
-        for (node.attributes) |attribute| {
-            end = @max(end, try add(attribute.location.offset, attribute.name.len));
-            end = @max(end, try add(attribute.value_location.offset, (attribute.raw_value orelse attribute.value).len));
-        }
+    fn locateIn(node: rx.ast.Node, offset: usize, tag_only: bool) ?rx.ast.Location {
+        const rule = zx.facade.Operation(@import("generated_rx_analysis_facade"), "RxSourceMapLocate", "rx_source_map_locate");
+        const Layout = std.meta.Child(@FieldType(std.meta.Child(rule.Input), "layout"));
+        var buffer: [4096]u8 = undefined;
+        const backing_allocator = if (@import("builtin").single_threaded) std.heap.page_allocator else std.heap.smp_allocator;
+        var backing = std.heap.BufferFirstAllocator.init(&buffer, backing_allocator);
+        var arena = std.heap.ArenaAllocator.init(backing.allocator());
 
-        for (node.text) |text| end = @max(end, try add(text.location.offset, text.value.len));
-        for (node.children) |child| end = @max(end, try extent(child));
+        defer arena.deinit();
 
-        return end;
-    }
-    fn add(left: usize, right: usize) error{SourceTooLarge}!usize {
-        return std.math.add(usize, left, right) catch error.SourceTooLarge;
+        const hit = rule.executeIn(arena.allocator(), &.{
+            .root = std.mem.asBytes(&node), .offset = offset, .layout = &comptime rx.astLayout(Layout),
+            .little_endian = @import("builtin").target.cpu.arch.endian() == .little, .tag_only = tag_only,
+        }) catch unreachable;
+
+        if (hit.raw_value) |raw| return rx.rawAttributeLocation(raw, @as(*const rx.ast.Location, @ptrCast(@alignCast(hit.value_location.?.ptr))).*, offset, false);
+
+        return if (hit.location) |loc| @as(*const rx.ast.Location, @ptrCast(@alignCast(loc.ptr))).* else null;
     }
 };

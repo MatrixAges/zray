@@ -45,22 +45,6 @@ pub fn dependencies(self: *Self) []const project.Package {
     return self.scope().dependencies(self.options.packages);
 }
 
-pub fn store(self: *Self, path: []const u8, location: rx.ast.Location, owner: []const u8) Error!void {
-    const temporary = self.temporary.allocator();
-    const absolute = try std.fs.path.resolve(temporary, &.{ self.options.root_dir, path });
-
-    defer temporary.free(absolute);
-
-    const index = self.paths.get(absolute);
-
-    if (index == null or self.sources.at(index.?) != .store) {
-        return self.missingStore(owner, location);
-    }
-
-    try self.checkBoundary(absolute, location);
-    try self.sourceEdge(index.?, location, .store, false);
-}
-
 pub fn fail(self: *Self, location: rx.ast.Location, message: []const u8) Error {
     self.issue = .{
         .path = self.ownerPath(),
@@ -84,74 +68,10 @@ fn sourceEdge(self: *Self, index: usize, location: rx.ast.Location, reference: m
     try self.edges.append(self.allocator, .{ .target = .{ .source = index }, .location = location, .reference = reference, .named = named });
 }
 
-pub fn local(self: *Self, path: []const u8, location: rx.ast.Location, reference: model.Reference) Error!void {
-    const temporary = self.temporary.allocator();
-    const absolute = try std.fs.path.resolve(temporary, &.{ self.options.root_dir, path });
-
-    defer temporary.free(absolute);
-
-    const resolved: project.SourceSelection = if (std.mem.endsWith(u8, absolute, ".zx"))
-        try project.selectIndexedSource(temporary, absolute, self.options.source_index)
-    else
-        .{ .path = absolute };
-
-    defer if (resolved.path.ptr != absolute.ptr) temporary.free(resolved.path);
-
-    return self.localSelected(resolved, location, reference, false);
-}
-
-pub fn qualified(self: *Self, path: []const u8, member: []const u8, location: rx.ast.Location) Error!void {
-    const temporary = self.temporary.allocator();
-    const absolute = try std.fs.path.resolve(temporary, &.{ self.options.root_dir, path });
-
-    defer temporary.free(absolute);
-
-    var row: ?usize = null;
-    const known = project.source_index.Known{ .paths = self.options.source_index.?, .matched_row = &row };
-    const selected = try project.module_path.selectQualified(temporary, absolute, member, known);
-
-    defer if (selected.path.ptr != absolute.ptr) temporary.free(selected.path);
-
-    try self.localSelected(.{ .path = selected.path, .row = row }, location, .call, selected.named);
-}
-
-fn localSelected(self: *Self, resolved: project.SourceSelection, location: rx.ast.Location, reference: model.Reference, named: bool) Error!void {
-    try self.checkBoundary(resolved.path, location);
-    try self.source(resolved.path, location, reference, resolved.row);
-
-    self.edges.items[self.edges.items.len - 1].named = named;
-}
-
 fn missingStore(self: *Self, owner: []const u8, location: rx.ast.Location) Error {
     self.issue = .{ .path = self.allocator.dupe(u8, owner) catch return error.OutOfMemory, .location = location, .code = "capability", .message = "Store definition is not registered" };
 
     return error.InvalidGraph;
-}
-
-fn checkBoundary(self: *Self, path: []const u8, location: rx.ast.Location) Error!void {
-    var reporter: zx.Reporter = .{};
-
-    self.scope().checkFile(path, &reporter, .{ .start = location.offset, .end = location.offset }) catch
-        return self.fail(location, reporter.diagnostic.?.message);
-}
-
-pub fn import(self: *Self, reference: []const u8, location: rx.ast.Location, role: model.Reference, known: ?project.PackageMatch) Error!void {
-    return self.importPlanned(reference, location, role, project.importRoute(reference), known);
-}
-
-pub fn importPlanned(self: *Self, reference: []const u8, location: rx.ast.Location, role: model.Reference, route: project.ImportRoute, known: ?project.PackageMatch) Error!void {
-    switch (route) {
-        .Invalid => return self.fail(location, "invalid or unknown import specifier"),
-        .Intrinsic, .Interface => return self.nativeImport(reference, location, role),
-        .Package => {
-            if (self.options.internalModule(reference)) |entry| {
-                return self.nativeImport(entry.key(), location, role);
-            }
-        },
-        .File => {},
-    }
-
-    return self.resolveImport(reference, location, role, route, known);
 }
 
 pub fn resolveImport(self: *Self, reference: []const u8, location: rx.ast.Location, role: model.Reference, route: project.ImportRoute, known: ?project.PackageMatch) Error!void {

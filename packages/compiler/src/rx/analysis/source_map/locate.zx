@@ -1,0 +1,230 @@
+import readU64 from "core/bytes/read_u64"
+import rowList from "core/column_view/row_list"
+import memory from "memory"
+import columns from "memory/columns"
+
+import type { LocateInput as Input, LocateOutput as Output } from "./model"
+
+export type Frame = {
+    node: u8[],
+    children: u8[],
+    child_pos: u64,
+    checked_attrs: bool
+}
+
+export default function (in: Input): Output {
+    const { root, offset, layout, little_endian, tag_only } = in
+    const { node_width, node_location, node_children, location_width } = layout
+
+    if (tag_only) {
+        return loop({
+            node: root,
+            done: false,
+            found: false
+        }, {
+            while: state => !state.done,
+            next: state => {
+                const children = rowList({
+                    row: state.node,
+                    offset: node_children,
+                    width: node_width
+                })
+                const count = children.length / node_width
+
+                const upper = loop({
+                    first: 0,
+                    end: count
+                }, {
+                    while: bin => bin.first < bin.end,
+                    next: bin => {
+                        const mid = bin.first + (bin.end - bin.first) / 2
+                        const child = memory.borrowU8Range(
+                            children,
+                            mid * node_width,
+                            node_width
+                        )
+                        const child_offset = readU64({
+                            source: child,
+                            offset: node_location,
+                            little_endian
+                        })
+
+                        if (child_offset <= offset) {
+                            bin.first = mid + 1
+                        } else {
+                            bin.end = mid
+                        }
+                    },
+                    return: bin => bin.first
+                })
+
+                if (upper != 0) {
+                    state.node = memory.borrowU8Range(
+                        children,
+                        (upper - 1) * node_width,
+                        node_width
+                    )
+                } else {
+                    const node_offset = readU64({
+                        source: state.node,
+                        offset: node_location,
+                        little_endian
+                    })
+
+                    state.found = node_offset == offset
+                    state.done = true
+                }
+            },
+            return: state => match {
+                state.found => {
+                    location: memory.borrowU8Range(
+                        state.node,
+                        node_location,
+                        location_width
+                    )
+                },
+                _ => {}
+            }
+        })
+    }
+
+    const {
+        node_attributes,
+        attribute_width,
+        attribute_value_location,
+        attribute_raw_value
+    } = layout
+
+    const initial_stack: Frame[] = [{
+        node: root,
+        children: rowList({
+            row: root,
+            offset: node_children,
+            width: node_width
+        }),
+        child_pos: 0,
+        checked_attrs: false
+    }]
+
+    const empty: Output = {}
+
+    return loop({
+        stack: initial_stack,
+        result: empty,
+        done: false
+    }, {
+        while: state => !state.done && state.stack.length != 0,
+        next: state => {
+            const last = state.stack.length - 1
+            const frame = state.stack[last]
+
+            if (!frame.checked_attrs) {
+                const attrs = rowList({
+                    row: frame.node,
+                    offset: node_attributes,
+                    width: attribute_width
+                })
+
+                const attr_hit = loop({
+                    pos: 0,
+                    hit: empty,
+                    found: false
+                }, {
+                    while: scan => !scan.found && scan.pos < attrs.length,
+                    next: scan => {
+                        const attr = memory.borrowU8Range(
+                            attrs,
+                            scan.pos,
+                            attribute_width
+                        )
+                        const raw = columns.readBorrowedRowText(
+                            attr,
+                            attribute_raw_value,
+                            true
+                        )
+
+                        if (raw != null) {
+                            const start = readU64({
+                                source: attr,
+                                offset: attribute_value_location,
+                                little_endian
+                            })
+
+                            if (
+                                offset >= start && offset - start <= raw.length
+                            ) {
+                                scan.hit = {
+                                    raw_value: raw,
+                                    value_location: memory.borrowU8Range(
+                                        attr,
+                                        attribute_value_location,
+                                        location_width
+                                    )
+                                }
+                                scan.found = true
+                            }
+                        }
+
+                        scan.pos += attribute_width
+                    },
+                    return: scan => ({
+                        found: scan.found,
+                        hit: scan.hit
+                    })
+                })
+
+                if (attr_hit.found) {
+                    state.result = attr_hit.hit
+                    state.done = true
+                } else {
+                    state.stack[last] = {
+                        ...frame,
+                        checked_attrs: true
+                    }
+                }
+            } else if (frame.child_pos < frame.children.length) {
+                const child = memory.borrowU8Range(
+                    frame.children,
+                    frame.child_pos,
+                    node_width
+                )
+
+                state.stack[last] = {
+                    ...frame,
+                    child_pos: frame.child_pos + node_width
+                }
+
+                state.stack = state.stack.push({
+                    node: child,
+                    children: rowList({
+                        row: child,
+                        offset: node_children,
+                        width: node_width
+                    }),
+                    child_pos: 0,
+                    checked_attrs: false
+                })[0]
+            } else {
+                const node_offset = readU64({
+                    source: frame.node,
+                    offset: node_location,
+                    little_endian
+                })
+
+                if (node_offset == offset) {
+                    state.result = {
+                        location: memory.borrowU8Range(
+                            frame.node,
+                            node_location,
+                            location_width
+                        )
+                    }
+                    state.done = true
+                } else {
+                    state.stack = state.stack.pop()[0]
+                }
+            }
+        },
+        return: state => state.result
+    })
+}

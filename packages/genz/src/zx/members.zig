@@ -3,15 +3,11 @@ const zx = @import("zx");
 const ir = zx.ir;
 const facade = @import("generated_members_facade");
 const Request = @typeInfo(@TypeOf(facade.executeState)).@"fn".param_types[1].?;
+const Response = @typeInfo(@typeInfo(@TypeOf(facade.executeState)).@"fn".return_type.?).error_union.payload;
 const State = @FieldType(Request, "state");
 const Self = @This();
 
-state: State = .{
-    .count = 0,
-    .keys = .{ .items = &.{}, .storage = .plain },
-    .buckets = .{ .items = &.{}, .storage = .plain },
-},
-
+state: State = std.mem.zeroInit(State, .{}),
 borrowed: ?*Self = null,
 allocator: ?std.mem.Allocator = null,
 pub const empty: Self = .{};
@@ -23,21 +19,12 @@ pub fn checkpoint(self: *Self) Checkpoint {
 
 pub fn restore(self: *Self, before: Checkpoint) void {
     const target = self.owner();
-    const state = &target.state;
 
-    std.debug.assert(before <= state.count);
+    std.debug.assert(before <= target.state.count);
 
-    if (before == state.count) return;
+    if (before == target.state.count) return;
 
-    var fixed = std.heap.FixedBufferAllocator.init(&.{});
-
-    const result = facade.executeState(target.allocator orelse fixed.allocator(), std.mem.zeroInit(Request, .{
-        .op = .MembersTrim,
-        .state = state.*,
-        .members_trim = @as(@typeInfo(@FieldType(Request, "members_trim")).optional.child, &.{ .first = before }),
-    })) catch unreachable;
-
-    state.* = result.state;
+    _ = runInfallible(target, .MembersTrim, "members_trim", .{ .first = before });
 }
 
 pub fn inherit(self: *Self) Self {
@@ -45,62 +32,20 @@ pub fn inherit(self: *Self) Self {
 }
 
 pub fn put(self: *Self, allocator: std.mem.Allocator, key: ir.SymbolId, _: void) std.mem.Allocator.Error!void {
-    const target = self.owner();
-    target.allocator = allocator;
-
-    const result = facade.executeState(allocator, std.mem.zeroInit(Request, .{
-        .op = .MembersAdd,
-        .state = target.state,
-        .members_add = @as(@typeInfo(@FieldType(Request, "members_add")).optional.child, &.{ .key = @backingInt(key) }),
-    })) catch |err| return @import("construction/publication.zig").failure(err);
-
-    target.state = result.state;
+    _ = try self.run(allocator, .MembersAdd, "members_add", .{ .key = @backingInt(key) });
 }
 
 pub fn remove(self: *Self, key: ir.SymbolId) bool {
     const target = self.owner();
-    const state = &target.state;
 
-    if (state.count == 0) return false;
+    if (target.state.count == 0) return false;
 
-    var fixed = std.heap.FixedBufferAllocator.init(&.{});
-
-    const result = facade.executeState(target.allocator orelse fixed.allocator(), std.mem.zeroInit(Request, .{
-        .op = .MembersRemove,
-        .state = state.*,
-        .members_remove = @as(@typeInfo(@FieldType(Request, "members_remove")).optional.child, &.{ .key = @backingInt(key) }),
-    })) catch unreachable;
-
-    state.* = result.state;
-
-    return result.members_remove.?.changed;
+    return runInfallible(target, .MembersRemove, "members_remove", .{ .key = @backingInt(key) }).members_remove.?.changed;
 }
 
 /// Reserve the complete batch before writing live keys and buckets.
 pub fn addMany(self: *Self, allocator: std.mem.Allocator, keys: []const ir.SymbolId) std.mem.Allocator.Error!void {
-    const target = self.owner();
-    target.allocator = allocator;
-
-    const result = facade.executeState(allocator, std.mem.zeroInit(Request, .{
-        .op = .MembersAddMany,
-        .state = target.state,
-        .members_add_many = @as(@typeInfo(@FieldType(Request, "members_add_many")).optional.child, &.{ .keys = @import("../node/view.zig").slice([]const u32, keys) }),
-    })) catch |err| return @import("construction/publication.zig").failure(err);
-
-    target.state = result.state;
-}
-
-pub fn contains(self: *const Self, key: ir.SymbolId) bool {
-    const state = if (self.borrowed) |parent| &parent.state else &self.state;
-    var fixed = std.heap.FixedBufferAllocator.init(&.{});
-
-    const result = facade.executeState(fixed.allocator(), std.mem.zeroInit(Request, .{
-        .op = .MembersGet,
-        .state = state.*,
-        .members_get = @as(@typeInfo(@FieldType(Request, "members_get")).optional.child, &.{ .key = @backingInt(key) }),
-    })) catch unreachable;
-
-    return result.members_get.?;
+    _ = try self.run(allocator, .MembersAddMany, "members_add_many", .{ .keys = @import("../node/view.zig").slice([]const u32, keys) });
 }
 
 pub fn view(self: *const Self, comptime Target: type) Target {
@@ -115,4 +60,42 @@ fn owner(self: *Self) *Self {
 
 pub fn current(self: *Self) *State {
     return &self.owner().state;
+}
+
+fn run(self: *Self, allocator: std.mem.Allocator, comptime op: @FieldType(Request, "op"), comptime field: []const u8, payload: anytype) std.mem.Allocator.Error!Response {
+    const target = self.owner();
+    target.allocator = allocator;
+
+    const result = try execute(allocator, target.state, op, field, payload);
+
+    target.state = result.state;
+
+    return result;
+}
+
+fn runInfallible(target: *Self, comptime op: @FieldType(Request, "op"), comptime field: []const u8, payload: anytype) Response {
+    var fixed = std.heap.FixedBufferAllocator.init(&.{});
+    const result = execute(target.allocator orelse fixed.allocator(), target.state, op, field, payload) catch unreachable;
+
+    target.state = result.state;
+
+    return result;
+}
+
+pub fn fromSlices(count: u64, keys: []const u32, buckets: []const u32) State {
+    return std.mem.zeroInit(State, .{
+        .count = count,
+        .keys = std.mem.zeroInit(@FieldType(State, "keys"), .{ .items = keys }),
+        .buckets = std.mem.zeroInit(@FieldType(State, "buckets"), .{ .items = buckets }),
+    });
+}
+
+fn execute(allocator: std.mem.Allocator, state: State, comptime op: @FieldType(Request, "op"), comptime field: []const u8, payload: anytype) std.mem.Allocator.Error!Response {
+    const Payload = std.meta.Child(@typeInfo(@FieldType(Request, field)).optional.child);
+    const typed = zx.columns.view(Payload, payload);
+    var request = std.mem.zeroInit(Request, .{ .op = op, .state = state });
+
+    @field(request, field) = &typed;
+
+    return facade.executeState(allocator, request) catch |err| return @import("construction/publication.zig").failure(err);
 }

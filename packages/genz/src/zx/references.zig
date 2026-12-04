@@ -9,14 +9,6 @@ comptime {
     std.debug.assert(@sizeOf(ExpressionKind) == 1);
 }
 
-pub fn reachable(allocator: std.mem.Allocator, workspace: std.mem.Allocator, program: ir.Program) std.mem.Allocator.Error![]const bool {
-    return discover(allocator, workspace, program.functions, &.{&program}, &.{});
-}
-
-pub fn discover(allocator: std.mem.Allocator, workspace: std.mem.Allocator, functions: ir.FunctionTable, roots: []const *const ir.Program, members: []const ir.FunctionId) std.mem.Allocator.Error![]const bool {
-    return (try plan(allocator, workspace, functions, roots, members)).needed;
-}
-
 pub const Reachability = struct { needed: []const bool, count: usize };
 
 pub fn plan(allocator: std.mem.Allocator, workspace: std.mem.Allocator, functions: ir.FunctionTable, roots: []const *const ir.Program, members: []const ir.FunctionId) std.mem.Allocator.Error!Reachability {

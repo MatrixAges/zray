@@ -65,16 +65,3 @@ fn lowerGeneratedObject(self: *Lower, temporary: std.mem.Allocator, id: ir.ExprI
 
     return @fromBackingInt(emitted.expression.?);
 }
-
-/// The block ends at the current statement tail.
-pub fn finishStored(self: *Lower, body: node.Block, result: node.ExpressionId) Lower.Error!node.ExpressionId {
-    std.debug.assert(@as(usize, body.start) + body.len == self.builder.nodes.statements.tags.items.len);
-
-    const label = try self.fresh("block");
-    const tail = try self.builder.statements(&.{.{ .break_value = .{ .label = label, .value = result } }});
-
-    return self.builder.expression(.{ .block = .{
-        .label = label,
-        .statements = .{ .start = body.start, .len = body.len + tail.len },
-    } });
-}

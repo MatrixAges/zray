@@ -90,32 +90,6 @@ pub fn remap(allocator: std.mem.Allocator, options: Options, issue: target.Diagn
     return failure(allocator, issue);
 }
 
-pub const execution = struct {
-    pub fn snapshot(comptime Object: type, values: anytype) Object {
-        var object: Object = undefined;
-
-        inline for (@typeInfo(Object).@"struct".field_names) |name| {
-            @field(object, name) = if (comptime @hasField(@TypeOf(values), name)) @field(values, name) else null;
-        }
-
-        return object;
-    }
-
-    pub fn run(comptime entry: type, backing: std.mem.Allocator, input: entry.Input, host: anytype, comptime classify: anytype) @TypeOf(classify(undefined))!@typeInfo(@TypeOf(entry.executeIn(backing, input, host))).error_union.payload {
-        var arena = std.heap.ArenaAllocator.init(backing);
-
-        defer arena.deinit();
-
-        var buffer: [512]u8 = undefined;
-        var scratch = std.heap.BufferFirstAllocator.init(&buffer, arena.allocator());
-
-        return entry.executeIn(scratch.allocator(), input, host) catch |err| switch (@as(anyerror, err)) {
-            error.Overflow, error.IntegerOverflow => return error.OutOfMemory,
-            else => return classify(err),
-        };
-    }
-};
-
 const InferencePhase = struct {
     const Frame = @import("project/history.zig").Frame;
     const registry = @import("store/registry.zig");

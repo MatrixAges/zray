@@ -145,9 +145,7 @@ fn execute(self: *Lower, allocator: std.mem.Allocator, request: anytype, borrowe
 pub const Value = struct {
     const executeValueCall = value;
     pub const analysis = @import("../value_call/analysis.zig");
-    pub const functions = analysis.functions;
     pub const expression = @import("../expressions/evaluate.zig").value;
-    pub const containsDescendant = analysis.containsDescendant;
 
     pub fn pointerInvocation(self: *Lower, operation: Operation) Lower.Error!node.ExpressionId {
         return executeValueCall(self, operation, true);

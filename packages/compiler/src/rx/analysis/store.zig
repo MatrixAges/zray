@@ -69,19 +69,7 @@ pub fn analyzeWithValues(allocator: std.mem.Allocator, backing: std.mem.Allocato
 
     const attributes = checked.value.data.attributes;
 
-    var frame: Preparation = .{
-        .allocator = allocator,
-        .temporary = temporary,
-        .backing = backing,
-        .options = &options,
-        .path = path,
-        .name = attributes.name,
-        .version = attributes.version,
-        .groups = groups.?,
-        .value_imports = value_imports,
-    };
-
-    return frame.run();
+    return prepareDefinition(allocator, temporary, backing, &options, path, attributes.name, attributes.version, groups.?, value_imports);
 }
 
 pub fn failure(allocator: std.mem.Allocator, path: []const u8, location: rx.ast.Location, code: []const u8, message: []const u8) std.mem.Allocator.Error!Value {
@@ -157,139 +145,69 @@ pub fn borrowInitializer(definition: *const Definition, object: *const Object) I
     return .{ .identity = object.identity, .schema_version = definition.version, .program = &object.initial };
 }
 
-const Preparation = struct {
-    const Error = std.mem.Allocator.Error || error{InvalidSource};
+fn prepareDefinition(allocator: std.mem.Allocator, temporary: std.mem.Allocator, backing: std.mem.Allocator, options: *const Options, path: []const u8, name: []const u8, version: u32, groups: rx.store.Groups, value_imports: ?frontend.expressions.BindingColumns) std.mem.Allocator.Error!Value {
     const InitializerModule = @import("store/initializer.zig");
     const Layout = InitializerModule.Layout;
-    allocator: std.mem.Allocator,
-    temporary: std.mem.Allocator,
-    backing: std.mem.Allocator,
-    options: *const Options,
-    path: []const u8,
-    name: []const u8,
-    version: u32,
-    groups: rx.store.Groups,
-    value_imports: ?frontend.expressions.BindingColumns,
-    types: zx.ir.TypeStorage = undefined,
-    field_types: []const zx.ir.TypeId = undefined,
-    values: frontend.expressions.BindingColumns = undefined,
-    natives: zx.ir.NativeModuleTable = undefined,
-    objects: []Object = undefined,
-    complete: zx.ir.TypeTable = undefined,
-    result: Value = undefined,
-    fn diagnostic(self: *Preparation, issue: @import("expression.zig").Diagnostic) Error {
-        self.result = try failure(self.allocator, self.path, issue.location, @tagName(issue.issue.code), issue.issue.message);
+    const fragments = options.node.children[groups.first..];
+    const offsets = groups.offsets orelse &[_]u64{ 0, fragments[0].children.len };
+    const definition_rule = zx.facade.Operation(@import("generated_execution_rx_facade"), "RxPrepareStoreDefinition", "rx_prepare_store_definition");
+    const Input = std.meta.Child(definition_rule.Input);
+    const Shared = std.meta.Child(@FieldType(Input, "shared"));
+    const Table = std.meta.Child(@FieldType(Input, "table"));
+    const NodeLayout = std.meta.Child(@FieldType(Table, "layout"));
+    const table = zx.ir.TypeTable.borrow(std.meta.Child(@FieldType(Shared, "table")), options.types);
+    const origins = @TypeOf(options.nominal_types).borrow(std.meta.Child(@FieldType(Shared, "origins")), options.nominal_types);
+    const aliases = zx.memory.borrowNamedRows("type_id", options.aliases);
+    var arena = std.heap.ArenaAllocator.init(backing);
 
-        return error.InvalidSource;
+    defer arena.deinit();
+
+    const object_table: Table = .{ .fragments = std.mem.sliceAsBytes(fragments), .starts = groups.starts, .offsets = offsets, .next = groups.next, .layout = &comptime rx.astLayout(NodeLayout) };
+
+    const plan = definition_rule.executeIn(arena.allocator(), &.{
+        .shared = &.{
+            .table = &table, .modules = zx.columns.pointer(@FieldType(Shared, "modules"), &options.native_modules),
+            .origins = &origins, .names = options.nominal_types.names,
+            .scalar_count = std.enums.values(zx.ir.Scalar).len, .maximum_count = std.math.maxInt(u32),
+        },
+        .aliases = &.{ .aliases = @ptrCast(&aliases), .length = aliases.count, .type_count = options.types.count() },
+        .table = &object_table, .owner = path,
+    }) catch |err| switch (@as(anyerror, err)) {
+        error.OutOfMemory, error.Overflow, error.IntegerOverflow => return error.OutOfMemory,
+        else => unreachable,
+    };
+
+    const layout = Layout.fromColumns(fragments, zx.columns.view(Layout.Columns, plan.layout));
+
+    if (plan.issue) |message| {
+        const issue = try InitializerModule.FieldTypes.mapped(temporary, layout, .{ .code = .contract, .span = .{ .start = 0, .end = 0 }, .message = message });
+
+        return failure(allocator, path, issue.location, @tagName(issue.issue.code), issue.issue.message);
     }
-    fn run(frame: *Preparation) std.mem.Allocator.Error!Value {
-        const grouped = try Layout.group(frame.temporary, frame.options.node, frame.groups);
 
-        {
-            const definition_rule = zx.facade.Operation(@import("generated_execution_rx_facade"), "RxPrepareStoreDefinition", "rx_prepare_store_definition");
-            const Input = std.meta.Child(definition_rule.Input);
-            const Shared = std.meta.Child(@FieldType(Input, "shared"));
-            const Table = std.meta.Child(@FieldType(Input, "table"));
-            const NodeLayout = std.meta.Child(@FieldType(Table, "layout"));
-            const options = frame.options;
-            const table = zx.ir.TypeTable.borrow(std.meta.Child(@FieldType(Shared, "table")), options.types);
-            const origins = @TypeOf(options.nominal_types).borrow(std.meta.Child(@FieldType(Shared, "origins")), options.nominal_types);
-            const aliases = zx.memory.borrowNamedRows("type_id", options.aliases);
-            var arena = std.heap.ArenaAllocator.init(frame.backing);
+    const resolved = try InitializerModule.FieldTypes.resolve(allocator, temporary, path, layout, options.types, options.aliases);
 
-            defer arena.deinit();
+    if (resolved == .diagnostic) return failure(allocator, path, resolved.diagnostic.location, @tagName(resolved.diagnostic.issue.code), resolved.diagnostic.issue.message);
 
-            const object_table: Table = .{
-                .fragments = std.mem.sliceAsBytes(grouped.fragments),
-                .starts = grouped.starts,
-                .offsets = grouped.offsets,
-                .next = grouped.next,
-                .layout = &comptime rx.astLayout(NodeLayout),
-            };
+    var types = resolved.resolved.types;
+    const values = value_imports orelse try @import("project/prepare.zig").TypeImports.values(temporary, types.view(), options.aliases);
+    const natives = try frontend.native_context.copy(allocator, options.native_modules);
+    const objects = try allocator.alloc(Object, plan.objects.len);
 
-            const plan = definition_rule.executeIn(arena.allocator(), &.{
-                .shared = &.{
-                    .table = &table,
-                    .modules = zx.columns.pointer(@FieldType(Shared, "modules"), &options.native_modules),
-                    .origins = &origins,
-                    .names = options.nominal_types.names,
-                    .scalar_count = std.enums.values(zx.ir.Scalar).len,
-                    .maximum_count = std.math.maxInt(u32),
-                },
-                .aliases = &.{ .aliases = @ptrCast(&aliases), .length = aliases.count, .type_count = options.types.count() },
-                .table = &object_table,
-                .owner = frame.path,
-            }) catch |err| switch (@as(anyerror, err)) {
-                error.OutOfMemory, error.Overflow, error.IntegerOverflow => return error.OutOfMemory,
-                else => unreachable,
-            };
-
-            const layout = Layout.fromColumns(grouped, zx.columns.view(Layout.Columns, plan.layout));
-
-            applyPlan(frame, layout, plan) catch |err| switch (err) {
-                error.OutOfMemory => return error.OutOfMemory,
-                error.InvalidSource => return frame.result,
-            };
-        }
-
-        return frame.result;
-    }
-    fn applyPlan(frame: *Preparation, layout: Layout, plan: anytype) Error!void {
-        if (plan.issue) |message| return rejectContext(frame, layout, message);
-        try resolveTypes(frame, layout);
-        try reserveObjects(frame, plan.objects.len);
-
-        for (plan.objects) |object| {
-            try compileObject(frame, layout, object);
-        }
-
-        frame.complete = frame.types.view();
-
-        for (frame.objects) |*object| object.initial.types = frame.complete;
-        try publish(frame);
-    }
-    fn rejectContext(frame: *Preparation, layout: Layout, message: []const u8) Error!void {
-        return frame.diagnostic(try InitializerModule.FieldTypes.contextDiagnostic(frame.temporary, layout, message));
-    }
-    fn resolveTypes(frame: *Preparation, layout: Layout) Error!void {
-        const result = try InitializerModule.FieldTypes.resolve(frame.allocator, frame.temporary, frame.path, layout, frame.options.types, frame.options.aliases);
-
-        if (result == .diagnostic) return frame.diagnostic(result.diagnostic);
-
-        frame.types = result.resolved.types;
-        frame.field_types = result.resolved.fields;
-    }
-    fn reserveObjects(frame: *Preparation, count: usize) std.mem.Allocator.Error!void {
-        frame.values = frame.value_imports orelse try @import("project/prepare.zig").TypeImports.values(frame.temporary, frame.types.view(), frame.options.aliases);
-        frame.natives = try frontend.native_context.copy(frame.allocator, frame.options.native_modules);
-        frame.objects = try frame.allocator.alloc(Object, count);
-    }
-    fn compileObject(frame: *Preparation, layout: Layout, object: anytype) Error!void {
-        const initialized = try InitializerModule.compile(frame.allocator, frame.backing, .{
-            .owner = frame.path,
-            .layout = layout,
-            .first = object.first,
-            .field_types = frame.field_types,
-            .types = &frame.types,
-            .native_modules = frame.natives,
-            .aliases = frame.values,
+    for (plan.objects) |object| {
+        const initialized = try InitializerModule.compile(allocator, backing, .{
+            .owner = path, .layout = layout, .first = object.first, .field_types = resolved.resolved.fields,
+            .types = &types, .native_modules = natives, .aliases = values,
         }, object.fields);
 
-        if (initialized == .diagnostic) return frame.diagnostic(initialized.diagnostic);
+        if (initialized == .diagnostic) return failure(allocator, path, initialized.diagnostic.location, @tagName(initialized.diagnostic.issue.code), initialized.diagnostic.issue.message);
 
-        frame.objects[@intCast(object.row)] = .{
-            .name = try frame.allocator.dupe(u8, object.name),
-            .identity = try frame.allocator.dupe(u8, object.identity),
-            .initial = initialized.program,
-        };
+        objects[@intCast(object.row)] = .{ .name = try allocator.dupe(u8, object.name), .identity = try allocator.dupe(u8, object.identity), .initial = initialized.program };
     }
-    fn publish(frame: *Preparation) std.mem.Allocator.Error!void {
-        frame.result = .{ .definition = .{
-            .source_path = frame.path,
-            .name = try frame.allocator.dupe(u8, frame.name),
-            .version = frame.version,
-            .types = frame.complete,
-            .objects = frame.objects,
-        } };
-    }
-};
+
+    const complete = types.view();
+
+    for (objects) |*object| object.initial.types = complete;
+
+    return .{ .definition = .{ .source_path = path, .name = try allocator.dupe(u8, name), .version = version, .types = complete, .objects = objects } };
+}

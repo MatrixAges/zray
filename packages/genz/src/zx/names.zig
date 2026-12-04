@@ -38,7 +38,11 @@ pub fn createWith(allocator: std.mem.Allocator, workspace: std.mem.Allocator, pr
 
     const type_names = try own(allocator, output.types);
 
-    errdefer release(allocator, type_names);
+    errdefer {
+        for (type_names) |value| allocator.free(value);
+
+        allocator.free(type_names);
+    }
 
     return .{ .types = type_names, .functions = try own(allocator, output.functions) };
 }
@@ -79,11 +83,11 @@ fn TypeInputs(comptime Input: type) type {
 }
 
 fn check(status: anytype) Error!void {
-    switch (status) {
-        .InvalidOrigin => return error.InvalidNominalOrigin,
-        .MissingOrigin => return error.MissingNominalOrigin,
+    return switch (status) {
+        .InvalidOrigin => error.InvalidNominalOrigin,
+        .MissingOrigin => error.MissingNominalOrigin,
         .Valid => {},
-    }
+    };
 }
 
 fn own(allocator: std.mem.Allocator, values: []const []const u8) std.mem.Allocator.Error![]const []const u8 {
@@ -102,10 +106,4 @@ fn own(allocator: std.mem.Allocator, values: []const []const u8) std.mem.Allocat
     }
 
     return result;
-}
-
-fn release(allocator: std.mem.Allocator, values: []const []const u8) void {
-    for (values) |value| allocator.free(value);
-
-    allocator.free(values);
 }

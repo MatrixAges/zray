@@ -1,5 +1,4 @@
 import bytes from "std:bytes"
-import encoding from "std:encoding"
 import integer from "std:integer"
 
 import { frame_header_size, word_size } from "./const"
@@ -12,7 +11,7 @@ export type Input = Reader.Pick("bytes", "offset", "finished")
 export type Header = {
     kind: Tag,
     length: u64,
-    body: string,
+    body: u8[],
     end: u64
 }
 
@@ -41,7 +40,7 @@ export default function (in: Input): Output {
     return {
         kind,
         length,
-        body: encoding.sliceBytes(in.bytes, payload, end),
+        body: bytes.slice(stream, payload, end),
         end
     }
 }

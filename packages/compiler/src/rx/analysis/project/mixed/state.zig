@@ -116,31 +116,16 @@ pub const Entry = struct {
         const loaded = self.loaded.?;
 
         var program: ir.Program = .{
-            .file_name = state.graph.modules.items(.path)[state.owner],
-            .types = state.types.items.view(),
-            .input_type = loaded.input_type,
-            .output_type = loaded.output_type,
-            .symbols = .{},
-            .expressions = .{},
-            .body = .{},
-            .functions = self.table.prefix(visible),
-            .native_modules = state.native_modules.view(),
-            .type_only = true,
+            .file_name = state.graph.modules.items(.path)[state.owner], .types = state.types.items.view(),
+            .input_type = loaded.input_type, .output_type = loaded.output_type, .symbols = .{}, .expressions = .{},
+            .body = .{}, .functions = self.table.prefix(visible), .native_modules = state.native_modules.view(), .type_only = true,
         };
 
         self.install(&program, null);
     }
     pub fn installFunction(self: *const Entry, id: ir.FunctionId, visible: usize, entry: ?ir.FunctionId) std.mem.Allocator.Error!void {
         const state = self.state;
-
-        var program = try programView(
-            state.allocator,
-            self.table.get(id),
-            id,
-            self.table.prefix(visible),
-            state.types.items.view(),
-            state.native_modules.view(),
-        );
+        var program = try programView(state.allocator, self.table.get(id), id, self.table.prefix(visible), state.types.items.view(), state.native_modules.view());
 
         self.install(&program, entry);
     }
@@ -148,21 +133,13 @@ pub const Entry = struct {
         const state = self.state;
         const loaded = self.loaded.?;
 
-        program.exports = loaded.exports;
-        program.constant_exports = loaded.constant_exports;
+        program.exports, program.constant_exports = .{ loaded.exports, loaded.constant_exports };
 
         self.output.* = .{
-            .program = program.*,
-            .types = program.types,
-            .native_modules = program.native_modules,
-            .nominal_types = state.types.origins.items.view(),
-            .input_type = program.input_type,
-            .output_type = program.output_type,
-            .entry_function = entry,
-            .public_functions = loaded.members,
-            .store_initializers = state.initializers.items,
-            .calls = &.{},
-            .result = null,
+            .program = program.*, .types = program.types, .native_modules = program.native_modules,
+            .nominal_types = state.types.origins.items.view(), .input_type = program.input_type, .output_type = program.output_type,
+            .entry_function = entry, .public_functions = loaded.members, .store_initializers = state.initializers.items,
+            .calls = &.{}, .result = null,
         };
     }
     pub fn reject(self: *const Entry, message: []const u8) Error {

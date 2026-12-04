@@ -101,10 +101,8 @@ pub fn validateIndexed(text: []const u8, output: anytype, expected: []const []co
 
 const PortSource = struct {
     const rx = @import("rx");
-    const Declarations = @import("prepare.zig").Declarations;
     const Flow = @import("flow.zig");
     const Self = @This();
-    const Entry = struct { module: u64, location: @FieldType(rx.ast.Node, "location"), attribute: *const rx.ast.Attribute, expression: []const u8 };
     const assemble = zx.facade.Operation(@import("generated_rx_analysis_facade"), "RxArgsSource", "rx_args_source");
     const Output = std.meta.Child(assemble.Output);
 
@@ -113,7 +111,6 @@ const PortSource = struct {
     owners: []const u64 = &.{},
     expressions: []const []const u8 = &.{},
     origins: @FieldType(Output, "origins") = &.{},
-    entries: std.MultiArrayList(Entry) = .empty,
     names: []const []const u8 = &.{},
     ends: []const u64 = &.{},
     pub fn collect(self: *Self, modules: []const Prepared.Module) std.mem.Allocator.Error!void {
@@ -139,17 +136,6 @@ const PortSource = struct {
         self.ends = result.ends;
     }
 
-    const Entries = struct {
-        source: *Self,
-        module: usize,
-        pub fn append(self: *Entries, node: *const rx.ast.Node, ports: Declarations.Attributes) std.mem.Allocator.Error!void {
-            const source = self.source;
-
-            for ([_]*const rx.ast.Attribute{ ports.first, ports.second.? }) |attribute| {
-                try source.entries.append(source.allocator, .{ .module = self.module, .location = node.location, .attribute = attribute, .expression = attribute.value });
-            }
-        }
-    };
     pub fn span(self: Self, source_map: SourceMap, offset: usize) zx.Span {
         const selected = self.locate(offset);
         const index = selected.index;
@@ -204,21 +190,6 @@ pub const ConstraintPorts = struct {
         storage.len = count;
 
         return storage.slice();
-    }
-    fn publishDeclared(graph: *Graph, rows: *Slice, modules: []const Prepared.Module, source_map: SourceMap, index: usize, input: zx.ir.TypeId, output: zx.ir.TypeId) zx.Error!void {
-        const span = origin(modules[index], source_map, index);
-
-        rows.set(index, .{
-            .input = try graph.known(input, span),
-            .output = try graph.known(output, span),
-            .input_fixed = true,
-        });
-    }
-
-    fn origin(module: Prepared.Module, map: SourceMap, index: usize) zx.Span {
-        const offset = map.base(index) + module.source.node.location.offset;
-
-        return .{ .start = offset, .end = offset };
     }
     pub fn publishBatch(graph: *Graph, rows: Slice, batch: anytype) zx.Error!void {
         if (batch.offsets.len != 0) try inferred(graph, rows, @intCast(batch.first), batch.offsets);

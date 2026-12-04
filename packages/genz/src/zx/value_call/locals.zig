@@ -50,7 +50,7 @@ fn registerLocals(self: *Lower, block: ?ir.Block, scoped: ?ir.ScopeRow, layout: 
         } else null,
     };
 
-    const value = entry.executeState(self.allocator, if (@typeInfo(Parameter) == .pointer) &input else input) catch |err| return failure(err);
+    const value = entry.executeState(self.allocator, if (@typeInfo(Parameter) == .pointer) &input else input) catch |err| return @import("../construction/publication.zig").failure(err);
 
     install(&self.state_symbols, value.state_count, value.state_keys, value.state_buckets);
     install(&self.stack_symbols, value.stack_count, value.stack_keys, value.stack_buckets);
@@ -70,7 +70,7 @@ fn install(members: *Members, count: u64, keys: anytype, buckets: @TypeOf(keys))
 fn read(comptime Target: type, values: anytype) Target {
     if (@typeInfo(Target) == .pointer) return zx.columns.slice(Target, values);
 
-    return .{ .items = zx.columns.slice(@FieldType(Target, "items"), values), .storage = .plain };
+    return std.mem.zeroInit(Target, .{ .items = zx.columns.slice(@FieldType(Target, "items"), values) });
 }
 
 fn storage(self: *Lower, comptime Storage: type) Storage {
@@ -84,8 +84,8 @@ fn storage(self: *Lower, comptime Storage: type) Storage {
         .stack_count = stack.count,
         .stack_keys = zx.columns.view(@FieldType(Storage, "stack_keys"), stack.keys),
         .stack_buckets = zx.columns.view(@FieldType(Storage, "stack_buckets"), stack.buckets),
-        .aliases = if (self.input_aliases) |items| .{ .items = items, .storage = .plain } else null,
-        .projected = if (self.projected_symbols) |items| .{ .items = items, .storage = .plain } else null,
+        .aliases = if (self.input_aliases) |items| read(@typeInfo(@FieldType(Storage, "aliases")).optional.child, items) else null,
+        .projected = if (self.projected_symbols) |items| read(@typeInfo(@FieldType(Storage, "projected")).optional.child, items) else null,
     };
 }
 
@@ -111,11 +111,4 @@ fn facts(self: *const Lower, comptime Facts: type, types: anytype) Facts {
 
 fn Child(comptime Value: type) type {
     return if (@typeInfo(Value) == .pointer) std.meta.Child(Value) else Value;
-}
-
-fn failure(err: anyerror) Lower.Error {
-    return switch (err) {
-        error.OutOfMemory, error.IntegerOverflow, error.Overflow => error.OutOfMemory,
-        else => @panic("invalid local value registration"),
-    };
 }

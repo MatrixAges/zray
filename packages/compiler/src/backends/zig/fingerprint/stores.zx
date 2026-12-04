@@ -1,24 +1,54 @@
 import bytes from "std:bytes"
-import words from "core/ir/fingerprint/words"
 
 import booleans from "./booleans"
 import strings from "./strings"
+import typeKey from "./types_bundle/type_key"
 
 import type { Stores } from "core/store_table/model"
+import type { TypePrefix } from "./model"
 
-export type Input = Stores
+export type Input = {
+    prefix: TypePrefix,
+    stores: Stores
+}
 
 export type Output = u8[]
 
 export default function (in: Input): Output {
+    const { prefix, stores } = in
+
+    const start_index: u64 = 0
+
+    const { type_parts } = loop(
+        {
+            index: start_index,
+            type_parts: [
+                bytes.encodeU64Le(stores.types.length)
+            ]
+        },
+        {
+            while: state => state.index < stores.types.length,
+            next: state => {
+                state.type_parts = state.type_parts.push(typeKey({
+                    prefix,
+                    id: stores.types[state.index]
+                }))[0]
+
+                state.index += 1
+            }
+        }
+    )
+
+    const store_types = bytes.join(bytes.fromText(""), type_parts)
+
     return bytes.join(
         bytes.fromText(""),
         [
-            strings(in.handles),
-            strings(in.paths),
-            booleans(in.readable),
-            words(in.types),
-            booleans(in.writable)
+            strings(stores.handles),
+            strings(stores.paths),
+            booleans(stores.readable),
+            store_types,
+            booleans(stores.writable)
         ]
     )
 }

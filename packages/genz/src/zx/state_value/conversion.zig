@@ -25,20 +25,6 @@ pub fn convertStateValue(allocator: std.mem.Allocator, frame: *const Ast.AstWrit
     return result;
 }
 
-pub fn convertPointer(self: *Lower, id: ir.TypeId, expr: node.ExpressionId) Lower.Error!node.ExpressionId {
-    const conv = try Emission.lower(self, self.allocator, id, expr, .Pointer, true, null);
-
-    if (conv.parts.len == 0 and conv.last == 0) return @fromBackingInt(conv.root);
-
-    var seq: @import("../../node/blocks.zig").Sequence = .{ .storage = self.builder.nodes, .scratch = self.allocator, .last = conv.last };
-
-    try seq.parts.appendSlice(self.allocator, conv.parts);
-
-    const span = try seq.finish(self.allocator);
-
-    return @import("../aggregate.zig").finishStored(self, span, @fromBackingInt(conv.root));
-}
-
 pub const Emission = struct {
     const emitter = zx.facade.Operation(@import("generated_execution_genz_facade"), "StateConversionEmit", "state_conversion_emit");
     const Call = std.meta.Child(emitter.Input);

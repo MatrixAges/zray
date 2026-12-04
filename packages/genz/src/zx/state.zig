@@ -1,29 +1,7 @@
 const std = @import("std");
 const zx = @import("zx");
 pub const Requirements = struct { io: bool = false, process: bool = false };
-pub const Object = struct { independent: bool = false, module_name: []const u8, writable: bool };
-
 const memory = zx.memory;
-
-pub fn render(allocator: std.mem.Allocator, objects: []const Object) std.mem.Allocator.Error![]u8 {
-    return renderWithIo(allocator, objects, false);
-}
-
-pub fn renderWithIo(allocator: std.mem.Allocator, objects: []const Object, needs_io: bool) std.mem.Allocator.Error![]u8 {
-    return renderWithCapabilities(allocator, objects, .{ .io = needs_io });
-}
-
-pub fn renderWithCapabilities(allocator: std.mem.Allocator, objects: []const Object, requirements: Requirements) std.mem.Allocator.Error![]u8 {
-    return renderConfigured(allocator, objects, requirements, true);
-}
-
-pub fn renderStorage(allocator: std.mem.Allocator, objects: []const Object) std.mem.Allocator.Error![]u8 {
-    return renderConfigured(allocator, objects, .{}, false);
-}
-
-fn renderConfigured(allocator: std.mem.Allocator, objects: []const Object, requirements: Requirements, execute: bool) std.mem.Allocator.Error![]u8 {
-    return renderColumns(allocator, ObjectColumns.fromRows(objects), requirements, execute);
-}
 
 pub fn renderColumns(allocator: std.mem.Allocator, objects: ObjectColumns, requirements: Requirements, execute: bool) std.mem.Allocator.Error![]u8 {
     var arena = std.heap.ArenaAllocator.init(allocator);
@@ -67,15 +45,6 @@ pub const ObjectColumns = struct {
     uniform_independent: bool = false,
     count: usize,
     application: []const u8 = "application",
-    pub fn fromRows(objects: []const Object) Self {
-        return .{
-            .modules = memory.borrowTextColumn("module_name", objects),
-            .writable = memory.borrowReadColumn(bool, "writable", objects),
-            .independent = memory.borrowReadColumn(bool, "independent", objects),
-            .count = objects.len,
-        };
-    }
-
     pub fn fromBindings(modules: []const []const u8, writable: []const bool, independent: bool) Self {
         std.debug.assert(modules.len == writable.len);
 

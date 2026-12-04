@@ -1,0 +1,28 @@
+import type { Layout } from "../../syntax/tree/layout"
+
+export type LocateInput = {
+    root: u8[],
+    offset: u64,
+    layout: Layout,
+    little_endian: bool,
+    tag_only: bool
+}
+
+export type LocateOutput = {
+    location?: u8[],
+    raw_value?: string,
+    value_location?: u8[]
+}
+
+export type ExtentInput = {
+    roots: u8[][],
+    known_extents: (u64?)[],
+    layout: Layout,
+    little_endian: bool,
+    max_offset: u64
+}
+
+export type ExtentOutput = {
+    ends: u64[],
+    overflow: bool
+}

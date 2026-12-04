@@ -1,20 +1,45 @@
-import retire from "../../aggregate/operands/retire"
+import integers from "std:integer"
+
+import header from "../../../ast/statements/header"
+import { StatementsKind } from "../../../printer/model/statements"
 
 import type { State as Input, State as Output } from "./model"
 
 export default function (in: Input): Output {
     const source = in.source
 
-    const rows = retire({
+    const rows = loop({
         tags: in.statements.tags,
         offsets: in.statements.offsets,
         discard: in.statements.discard,
         valid: in.context.valid,
-        dense: null,
-        sparse: source.reads,
-        evaluation: source.evaluation,
-        prior: source.prior,
-        references: source.bindings.references
+        index: 0
+    }, {
+        while: current => current.valid && current.index < source.evaluation.length,
+        next: current => {
+            const index = current.index
+            const key = integers.widen(source.evaluation[index])
+            const count = key < source.reads.length ? source.reads[key] : 0
+
+            if (count == source.prior[index]) {
+                const value = header({
+                    tags: current.tags,
+                    offsets: current.offsets,
+                    base: 0,
+                    kind: StatementsKind.Discard,
+                    offset: current.discard.length
+                })
+
+                current.tags = value.tags
+                current.offsets = value.offsets
+                current.valid = value.valid
+                current.discard =
+                    current.discard.push(source.bindings.references[index])[0]
+            }
+
+            current.index += 1
+        },
+        return: state => state.omit(["index"])
     })
 
     return {

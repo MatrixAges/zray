@@ -7,12 +7,12 @@ import { error_bundle_header_size, word_size } from "./const"
 
 import type { DiagnosticBundle } from "./model"
 
-export type Input = string
+export type Input = u8[]
 
 export type Output = DiagnosticBundle?
 
 export default function (in: Input): Output {
-    const data = bytes.fromText(in)
+    const data = in
 
     if (data.length < error_bundle_header_size) {
         return null
@@ -32,6 +32,6 @@ export default function (in: Input): Output {
 
     return {
         words: bytes.readU32sLe(data, error_bundle_header_size, strings_start),
-        strings: encoding.sliceBytes(in, strings_start, size)
+        strings: encoding.decodeUtf8(bytes.slice(data, strings_start, size))
     }
 }

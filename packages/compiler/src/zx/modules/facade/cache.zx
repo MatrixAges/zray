@@ -7,12 +7,22 @@ import type {
     Output as ArtifactJsonDepthOutput
 } from "../../artifact_codec/depth"
 import type {
+    EncodeInput as SemanticCacheBinaryEncodeInput,
+    EncodeOutput as SemanticCacheBinaryEncodeOutput,
+    OpenInput as SemanticCacheBinaryOpenInput,
+    OpenOutput as SemanticCacheBinaryOpenOutput
+} from "../semantic_cache/binary/model"
+import type {
     Input as SemanticCacheDiscoveryInput
 } from "../semantic_cache/discovery/model"
 import type {
     Input as SemanticCacheLayoutInput
 } from "../semantic_cache/envelope/layout"
 import type { Layout, Open, Payload, Seal } from "../semantic_cache/envelope/model"
+import type {
+    Input as SemanticCompiledContextInput,
+    Output as SemanticCompiledContextOutput
+} from "../semantic_cache/fingerprint/compiled_context"
 import type {
     Input as SemanticContextEncodeInput
 } from "../semantic_cache/fingerprint/context/model"
@@ -58,6 +68,9 @@ export type Request = {
     semantic_cache_lookup?: SemanticCacheLookupInput,
     semantic_cache_seal?: Seal,
     semantic_cache_version?: SemanticCacheVersionInput,
+    semantic_cache_binary_encode?: SemanticCacheBinaryEncodeInput,
+    semantic_cache_binary_open?: SemanticCacheBinaryOpenInput,
+    semantic_compiled_context?: SemanticCompiledContextInput,
     artifact_json_depth?: ArtifactJsonDepthInput,
     constant_input?: ConstantInputInput,
     source_index_fixed_capacity?: SourceIndexFixedCapacityInput
@@ -73,6 +86,9 @@ export type Response = {
     semantic_cache_lookup?: SemanticCacheLookupOutput,
     semantic_cache_seal?: u8[],
     semantic_cache_version?: SemanticCacheVersionOutput,
+    semantic_cache_binary_encode?: SemanticCacheBinaryEncodeOutput,
+    semantic_cache_binary_open?: SemanticCacheBinaryOpenOutput,
+    semantic_compiled_context?: SemanticCompiledContextOutput,
     artifact_json_depth?: ArtifactJsonDepthOutput,
     constant_input?: ConstantInputResult,
     source_index_fixed_capacity?: SourceIndexFixedCapacityResult

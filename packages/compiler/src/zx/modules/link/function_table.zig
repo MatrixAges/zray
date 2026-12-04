@@ -1,7 +1,6 @@
 const std = @import("std");
 const zx = @import("zx");
 const ir = zx.ir;
-const coverage = @import("../../ir/verified_prefix.zig");
 
 pub fn join(allocator: std.mem.Allocator, base: ir.FunctionTable, delta: ir.FunctionTable) std.mem.Allocator.Error!ir.FunctionTable {
     if (delta.count() == 0) return base;

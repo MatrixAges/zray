@@ -80,7 +80,7 @@ type_names: ?[]const []const u8 = null,
 function_modules: ?[]const []const u8 = null,
 
 local_regular_function: bool = false,
-function_requests: *@import("functions/requests.zig") = undefined,
+function_requests: *@FieldType(@typeInfo(@TypeOf(@import("generated_requests_facade").executeState)).@"fn".param_types[1].?, "state") = undefined,
 comparisons: *std.ArrayList(ir.TypeId) = undefined,
 task_declarations: *@import("auxiliary.zig") = undefined,
 pub inline fn borrowFrame(frame: *anyopaque) *Self {
@@ -159,14 +159,6 @@ pub fn layoutExpr(self: *Self, id: ir.TypeId) Error!node.ExpressionId {
     const layouts = if (self.state_active) self.state_layouts else self.layouts;
 
     return @import("types.zig").get(self, layouts, id);
-}
-
-pub fn field(self: *Self, target: node.ExpressionId, name: []const u8) Error!node.ExpressionId {
-    return self.builder.expression(.{ .field = .{ .target = target, .name = name } });
-}
-
-pub fn dereference(self: *Self, value: node.ExpressionId) Error!node.ExpressionId {
-    return self.builder.expression(.{ .dereference = value });
 }
 
 pub fn scratchFor(self: *Self, id: ?ir.ExprId) ?bool {

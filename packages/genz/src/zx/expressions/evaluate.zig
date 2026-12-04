@@ -139,7 +139,17 @@ fn evaluate(comptime entry: type, self: *Lower, id: ir.ExprId, active: ?*Iterati
         const ready = output.ready.?;
 
         if (ready.declarations) |span| try context.declarations.append(publication.unpackSpan(span));
-        if (ready.reused) try context.reads.increment(self.allocator, id);
+
+        if (ready.reused) {
+            if (context.reads.len == 0) {
+                context.reads = try self.workspace.alloc(u64, self.program.expressions.count());
+
+                @memset(context.reads, 0);
+            }
+
+            context.reads[@backingInt(id)] += 1;
+        }
+
         if (ready.used_symbol) |symbol| self.used[symbol] = true;
 
         return .{ .ready = @fromBackingInt(ready.expression) };
@@ -266,14 +276,6 @@ fn valueMode(self: *Lower, id: ir.ExprId, mode: enum { normal, capture, tuple })
     return @fromBackingInt(result.expression.?);
 }
 
-pub fn invokeBuffered(self: *Lower, comptime entry: type, input: entry.Input) Lower.Error!node.ExpressionId {
-    const mark = self.expr_scratch.checkpoint();
-
-    defer self.expr_scratch.rewindRetainingCapacity(mark);
-
-    return @fromBackingInt(entry.executeIn(self.expr_scratch.allocator(), input) catch |err| return publication.failure(err));
-}
-
 fn lowerMatch(self: *Lower, id: ir.ExprId, layout: bool) Lower.Error!node.ExpressionId {
     const subject = self.program.expression(id).value.match_expr.subject;
     const previous = if (subject) |key| self.cache.get(key) else null;
@@ -357,7 +359,7 @@ const Terms = struct {
             .CollectionLayout => try collection(self, expression, try self.layoutExpr(row.type_id), false),
             .BufferedCollection => try collection(self, expression, try mode_types.get(self.iteration_value.?, row.type_id), false),
             .RemovedCollection => try collection(self, expression, null, true),
-            .Transform => try @import("../transform.zig").lower(self, expression, row.value.transform),
+            .Transform => try @import("../transform/execution.zig").lower(self, expression, row.value.transform),
             .Scope => try scope.lower(self, row.value.scope),
             .ValueScope => try scope.lowerValue(self, row.value.scope),
             .BufferedScope => try scope.GeneratedScope.iteration(self.iteration_value.?, row.value.scope),

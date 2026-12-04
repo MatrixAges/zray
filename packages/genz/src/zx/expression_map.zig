@@ -1,7 +1,6 @@
 const std = @import("std");
 const zx = @import("zx");
 const node = @import("../node.zig");
-pub const ReadCounter = @import("iteration_value/read_counter.zig");
 
 pub const Probe = struct {
     checked: bool = false,
@@ -38,9 +37,9 @@ pub fn Map(comptime Key: type) type {
             self.gens.items[raw] = self.current_gen;
             self.values.items[raw] = @backingInt(value);
         }
-        pub fn observe(self: *Self, allocator: std.mem.Allocator, key: Key, value: node.ExpressionId, dense: ?[]const u64, sparse: ?*const ReadCounter) std.mem.Allocator.Error!u64 {
+        pub fn observe(self: *Self, allocator: std.mem.Allocator, key: Key, value: node.ExpressionId, reads: []const u64) std.mem.Allocator.Error!u64 {
             const raw = @backingInt(key);
-            const prior: u64 = if (dense) |reads| reads[raw] else if (sparse) |reads| reads.get(@fromBackingInt(raw)) orelse 0 else 0;
+            const prior: u64 = if (raw < reads.len) reads[raw] else 0;
 
             try self.put(allocator, key, value);
 
@@ -71,9 +70,8 @@ pub fn Map(comptime Key: type) type {
         }
 
         pub fn get(self: *const Self, key: Key) ?node.ExpressionId {
-            return self.lookup(@backingInt(key));
-        }
-        fn lookup(self: *const Self, index: u32) ?node.ExpressionId {
+            const index = @backingInt(key);
+
             if (index >= self.gens.items.len or self.gens.items[index] != self.current_gen) return null;
 
             return @fromBackingInt(self.values.items[index]);
@@ -87,10 +85,6 @@ pub fn Map(comptime Key: type) type {
             reads[@backingInt(key)] += 1;
 
             return value;
-        }
-
-        pub fn contains(self: *const Self, key: Key) bool {
-            return self.get(key) != null;
         }
 
         pub fn remove(self: *Self, key: Key) bool {
@@ -176,8 +170,8 @@ pub fn lowerOperands(comptime entry: type, lowering: *@import("lower.zig"), allo
             progress.prior = if (cursor.buffered) buffered: {
                 const context = lowering.iteration_value.?;
 
-                break :buffered try context.cache.observe(lowering.allocator, key, reference, null, &context.reads);
-            } else try lowering.cache.observe(lowering.allocator, key, reference, lowering.cache_reads, null);
+                break :buffered try context.cache.observe(lowering.allocator, key, reference, context.reads);
+            } else try lowering.cache.observe(lowering.allocator, key, reference, lowering.cache_reads);
         }
 
         request.operands = &progress;

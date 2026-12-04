@@ -45,22 +45,16 @@ pub const Writer = struct {
 };
 
 pub inline fn snapshot(comptime Origin: type, self: *const Lower) Origin {
-    const capture: @FieldType(Origin, "capture") = if (self.capture) |value| &.{
-        .name = value.name,
-        .label = value.label,
-        .failure = @backingInt(value.failure),
-    } else null;
-
-    return snapshotWithCapture(Origin, self, capture);
-}
-
-inline fn snapshotWithCapture(comptime Origin: type, self: *const Lower, capture: @FieldType(Origin, "capture")) Origin {
     return .{
         .expression_base = @intCast(self.builder.nodes.expressions.tags.items.len),
         .statement_base = @intCast(self.builder.nodes.statements.tags.items.len),
         .field_base = @intCast(self.builder.nodes.field_columns.count()),
         .serial = self.serial,
-        .capture = capture,
+        .capture = if (self.capture) |value| &.{
+            .name = value.name,
+            .label = value.label,
+            .failure = @backingInt(value.failure),
+        } else null,
     };
 }
 
@@ -69,7 +63,16 @@ pub fn publishAstRows(writer: *const Ast.AstWriter, publication: *const Ast.AstP
     var name: []const u8 = &.{};
 
     if (publication.function_request) |request| {
-        try self.function_requests.add(self.allocator, @fromBackingInt(request.id), @enumFromInt(request.variant));
+        const facade = @import("generated_requests_facade");
+        const Request = @typeInfo(@TypeOf(facade.executeState)).@"fn".param_types[1].?;
+
+        const result = facade.executeState(self.allocator, std.mem.zeroInit(Request, .{
+            .op = .FunctionRequestsPush,
+            .state = self.function_requests.*,
+            .function_requests_push = @as(@typeInfo(@FieldType(Request, "function_requests_push")).optional.child, &.{ .id = request.id, .variant = @enumFromInt(request.variant) }),
+        })) catch |err| return failure(err);
+
+        self.function_requests.* = result.state;
     }
 
     if (publication.expression_binding) |binding| {

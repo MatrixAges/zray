@@ -29,21 +29,21 @@ export type Input = ProtocolConfig & {
 }
 
 export type Layout = {
-    body: string,
+    body: u8[],
     count: u64,
     length: u64
 }
 
 export type Selection = {
     inputs?: Layout,
-    digest?: string,
+    digest?: u8[],
     cached: bool,
     diagnostics?: DiagnosticBundle
 }
 
 export type Frame = Input.Pick("version", "config_size", "digest_size") & {
     tag: Tag,
-    body: string,
+    body: u8[],
     size: u64,
     saw_version: bool,
     selection: Selection

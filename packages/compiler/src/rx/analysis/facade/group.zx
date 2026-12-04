@@ -21,7 +21,9 @@ export type ProjectResponse = Response.Pick(
     "rx_history_borrows",
     "rx_history_parent",
     "rx_mixed_body_accept",
-    "rx_source_module"
+    "rx_source_module",
+    "rx_source_map_locate",
+    "rx_source_map_extent"
 )
 
 export type ProgramResponse = Response.Pick(
@@ -71,7 +73,9 @@ export type ProjectRequest = Request.Pick(
     "rx_history_borrows",
     "rx_history_parent",
     "rx_mixed_body_accept",
-    "rx_source_module"
+    "rx_source_module",
+    "rx_source_map_locate",
+    "rx_source_map_extent"
 )
 
 export type ProgramRequest = Request.Pick(
@@ -128,6 +132,8 @@ export default function group(in: Input): Output {
         Operation.RxHistoryParent => Group.Project,
         Operation.RxMixedBodyAccept => Group.Project,
         Operation.RxSourceModule => Group.Project,
+        Operation.RxSourceMapLocate => Group.Project,
+        Operation.RxSourceMapExtent => Group.Project,
 
         Operation.RxNamedRequests => Group.Program,
         Operation.RxNamedPosition => Group.Program,

@@ -1,23 +1,22 @@
 import bytes from "std:bytes"
-import encoding from "std:encoding"
 
 import { cached_flag } from "./const"
 
 export type Input = {
-    body: string,
+    body: u8[],
     size: u64,
     seen: bool
 }
 
 export type Digest = {
-    bytes: string,
+    bytes: u8[],
     cached: bool
 }
 
 export type Output = Digest?
 
 export default function (in: Input): Output {
-    const data = bytes.fromText(in.body)
+    const data = in.body
 
     if (in.seen || data.length != 1 + in.size) {
         return null
@@ -28,7 +27,7 @@ export default function (in: Input): Output {
     }
 
     return {
-        bytes: encoding.sliceBytes(in.body, 1, data.length),
+        bytes: bytes.slice(data, 1, data.length),
         cached: data[0] == cached_flag
     }
 }

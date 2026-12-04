@@ -1,0 +1,127 @@
+import bytes from "std:bytes"
+import crypto from "std:crypto"
+
+import { compiled_libraries_domain } from "./const"
+
+export type LibraryInput = {
+    instance: string,
+    artifact: string,
+    parts: u8[][]
+}
+
+export type Input = {
+    libraries?: LibraryInput[],
+    base?: u8[],
+    libraries_digest?: u8[]
+}
+
+export type Output = u8[]
+
+export type Entry = {
+    instance: string,
+    artifact: string,
+    hash: u8[]
+}
+
+export default function (in: Input): Output {
+    if (in.base != null && in.libraries_digest != null) {
+        return crypto.sha256Parts([
+            in.base,
+            in.libraries_digest
+        ])
+    }
+
+    const empty_libs: LibraryInput[] = []
+    const libs = in.libraries ?? empty_libs
+    const empty_entries: Entry[] = []
+
+    const sorted = loop({
+        index: 0,
+        entries: empty_entries
+    }, {
+        while: state => state.index < libs.length,
+        next: state => {
+            const lib = libs[state.index]
+
+            const item: Entry = {
+                instance: lib.instance,
+                artifact: lib.artifact,
+                hash: crypto.sha256Parts(lib.parts)
+            }
+
+            const item_inst = bytes.fromText(item.instance)
+            const item_art = bytes.fromText(item.artifact)
+
+            const pos = loop({
+                cursor: 0,
+                done: false
+            }, {
+                while: scan => !scan.done && scan.cursor < state.entries.length,
+                next: scan => {
+                    const existing = state.entries[scan.cursor]
+                    const existing_inst = bytes.fromText(existing.instance)
+                    const existing_art = bytes.fromText(existing.artifact)
+
+                    const before = match {
+                        !bytes.equals(existing_inst, item_inst) =>
+                            bytes.lessThan(existing_inst, item_inst),
+                        !bytes.equals(existing_art, item_art) =>
+                            bytes.lessThan(existing_art, item_art),
+                        _ => bytes.lessThan(existing.hash, item.hash)
+                    }
+
+                    if (before) {
+                        scan.cursor += 1
+                    } else {
+                        scan.done = true
+                    }
+                },
+                return: scan => scan.cursor
+            })
+
+            const rebuilt = loop({
+                cursor: 0,
+                next_entries: empty_entries
+            }, {
+                while: build => build.cursor < state.entries.length,
+                next: build => {
+                    if (build.cursor == pos) {
+                        build.next_entries = build.next_entries.push(item)[0]
+                    }
+
+                    build.next_entries = build.next_entries.push(
+                        state.entries[build.cursor]
+                    )[0]
+
+                    build.cursor += 1
+                },
+                return: build => build.next_entries
+            })
+
+            if (pos == state.entries.length) {
+                state.entries = rebuilt.push(item)[0]
+            } else {
+                state.entries = rebuilt
+            }
+
+            state.index += 1
+        },
+        return: state => state.entries
+    })
+
+    const initial_chunks: u8[][] = [bytes.fromText(compiled_libraries_domain)]
+
+    const parts = loop({
+        index: 0,
+        chunks: initial_chunks
+    }, {
+        while: state => state.index < sorted.length,
+        next: state => {
+            state.chunks = state.chunks.push(sorted[state.index].hash)[0]
+            state.index += 1
+        },
+        return: state => state.chunks
+    })
+
+    return crypto.sha256Parts(parts)
+}

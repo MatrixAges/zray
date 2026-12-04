@@ -1,0 +1,140 @@
+import bytes from "std:bytes"
+import integer from "std:integer"
+
+import {
+    alignment,
+    header_bytes,
+    initial_sections,
+    marker,
+    max_u32,
+    section_entry_bytes
+} from "./const"
+
+import type { EncodeInput as Input, EncodeOutput as Output } from "./model"
+
+export default function (in: Input): Output {
+    const section_count = initial_sections + in.columns.length
+
+    if (section_count > max_u32) {
+        return {
+            bytes: null
+        }
+    }
+
+    const initial_offsets: u32[] = [0]
+    const empty_parts: u8[][] = []
+
+    const string_state = loop({
+        index: 0,
+        blob_len: 0,
+        overflow: false,
+        offsets: initial_offsets,
+        parts: empty_parts
+    }, {
+        while: state => !state.overflow && state.index < in.strings.length,
+        next: state => {
+            const raw = bytes.fromText(in.strings[state.index])
+            const next_len = state.blob_len + raw.length
+
+            if (next_len > max_u32) {
+                state.overflow = true
+            } else {
+                state.blob_len = next_len
+                state.offsets = state.offsets.push(integer.narrow(next_len))[0]
+                state.parts = state.parts.push(raw)[0]
+            }
+
+            state.index += 1
+        }
+    })
+
+    if (string_state.overflow) {
+        return {
+            bytes: null
+        }
+    }
+
+    const offsets_bytes = bytes.encodeU32sLe(string_state.offsets)
+    const blob_bytes = bytes.concatAll(string_state.parts)
+
+    const initial_sections_data: u8[][] = [
+        in.metadata,
+        offsets_bytes,
+        blob_bytes
+    ]
+
+    const sections = loop({
+        index: 0,
+        items: initial_sections_data
+    }, {
+        while: state => state.index < in.columns.length,
+        next: state => {
+            state.items = state.items.push(in.columns[state.index])[0]
+            state.index += 1
+        },
+        return: state => state.items
+    })
+
+    const directory_end = header_bytes + section_count * section_entry_bytes
+    const empty_chunks: u8[][] = []
+    const empty_directory: u64[] = []
+
+    const body_state = loop({
+        index: 0,
+        chunks: empty_chunks,
+        directory: empty_directory,
+        end: directory_end
+    }, {
+        while: state => state.index < sections.length,
+        next: state => {
+            const data = sections[state.index]
+            const remainder = state.end % alignment
+            const padding = remainder == 0 ? 0 : alignment - remainder
+            const offset = state.end + padding
+
+            if (padding > 0) {
+                state.chunks = state.chunks.push(bytes.repeat(padding, 0))[0]
+            }
+
+            state.chunks = state.chunks.push(data)[0]
+            state.directory = state.directory.push(offset)[0]
+            state.directory = state.directory.push(data.length)[0]
+            state.end = offset + data.length
+            state.index += 1
+        }
+    })
+
+    const directory_bytes = bytes.encodeU64sLe(body_state.directory)
+    const payload_chunks: u8[][] = [directory_bytes]
+
+    const all_payload_chunks = loop({
+        index: 0,
+        items: payload_chunks
+    }, {
+        while: state => state.index < body_state.chunks.length,
+        next: state => {
+            state.items = state.items.push(body_state.chunks[state.index])[0]
+            state.index += 1
+        },
+        return: state => state.items
+    })
+
+    const payload = bytes.concatAll(all_payload_chunks)
+    const body_checksum = bytes.hash(payload)
+
+    const encoded = bytes.concatAll([
+        bytes.fromText(marker),
+        bytes.encodeU32Le(in.ir_version),
+        bytes.encodeU32Le(in.architecture),
+        bytes.encodeU32Le(integer.narrow(section_count)),
+        bytes.encodeU64Le(payload.length),
+        in.compiler_digest,
+        in.context_digest,
+        bytes.encodeU64Le(body_checksum),
+        payload
+    ])
+
+    return {
+        bytes: encoded
+    }
+}

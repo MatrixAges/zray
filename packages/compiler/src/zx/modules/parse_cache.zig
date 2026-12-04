@@ -154,14 +154,6 @@ fn retire(self: *Self, published: bool) void {
     self.transient.clearRetainingCapacity();
 }
 
-fn retireVersion(self: *Self, result: *ModuleResult, keep: bool) void {
-    if (keep) {
-        self.replaced.appendAssumeCapacity(result.*);
-
-        self.retained_capacity += result.queryCapacity();
-    } else result.deinit();
-}
-
 pub fn currentCapacity(self: *const Self) usize {
     var capacity: usize = 0;
 
@@ -414,54 +406,36 @@ const PrefetchPublisher = struct {
     }
 };
 
-const Replacement = struct {
-    action: enum { discard, keep, queue },
-    retention: retention.Retention = .{ .keep_on_publish = false, .keep_on_abort = false },
-    reserve: usize = 0,
-    fn plan(cache: *const Self, mark: u64) Replacement {
-        const rule = zx.facade.Operation(@import("generated_execution_frontend_facade"), "ParseCacheReplacement", "parse_cache_replacement");
-
-        const input: std.meta.Child(rule.Input) = .{
-            .keeps_replaced = cache.keeps_replaced,
-            .transactional = cache.transactional,
-            .mark = mark,
-            .published = cache.clock.published,
-            .pending = cache.transient.items.len,
-        };
-
-        var buffer: [2048]u8 = undefined;
-        var scratch = std.heap.FixedBufferAllocator.init(&buffer);
-        const decision = rule.executeIn(scratch.allocator(), &input) catch unreachable;
-
-        return .{
-            .action = switch (decision.action) {
-                .Discard => .discard,
-                .Keep => .keep,
-                .Queue => .queue,
-            },
-            .retention = .{ .keep_on_publish = decision.keep_on_publish, .keep_on_abort = decision.keep_on_abort },
-            .reserve = @intCast(decision.reserve),
-        };
-    }
-};
-
 fn adopt(self: *Self, path: []const u8, found: Index.Slot, value: *const Entry) std.mem.Allocator.Error!*Entry {
     const entry = if (found.existing) |previous| entry: {
-        const decision = Replacement.plan(self, previous.mark);
+        const rule = zx.facade.Operation(@import("generated_execution_frontend_facade"), "ParseCacheReplacement", "parse_cache_replacement");
+        var buffer: [2048]u8 = undefined;
+        var scratch = std.heap.FixedBufferAllocator.init(&buffer);
+
+        const decision = rule.executeIn(scratch.allocator(), &.{
+            .keeps_replaced = self.keeps_replaced,
+            .transactional = self.transactional,
+            .mark = previous.mark,
+            .published = self.clock.published,
+            .pending = self.transient.items.len,
+        }) catch unreachable;
 
         switch (decision.action) {
-            .discard => previous.result.deinit(),
-            .keep => {
+            .Discard => previous.result.deinit(),
+            .Keep => {
                 try self.replaced.ensureUnusedCapacity(self.allocator, 1);
 
-                self.retireVersion(&previous.result, true);
+                self.replaced.appendAssumeCapacity(previous.result);
+                self.retained_capacity += previous.result.queryCapacity();
             },
-            .queue => {
-                if (decision.reserve != 0) try self.replaced.ensureUnusedCapacity(self.allocator, decision.reserve);
+            .Queue => {
+                const reserve: usize = @intCast(decision.reserve);
+
+                if (reserve != 0) try self.replaced.ensureUnusedCapacity(self.allocator, reserve);
 
                 try self.transient.append(self.allocator, .{
                     .result = previous.result,
-                    .retention = decision.retention,
+                    .retention = .{ .keep_on_publish = decision.keep_on_publish, .keep_on_abort = decision.keep_on_abort },
                     .capacity = previous.result.queryCapacity(),
                 });
             },

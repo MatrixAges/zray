@@ -96,8 +96,7 @@ fn finish(builder: *Builder, table: *frontend.types, reporter: *zx.Reporter, opt
     const storage = &builder.expressions;
 
     const rows = entry.executeIn(temp, &.{
-        .source = fields.names,
-        .canonical = table.get(output).object.names,
+        .source = fields.names, .canonical = table.get(output).object.names,
         .target = &.{ .expression = storage.count(), .extra = storage.extra.items.len, .type_id = @backingInt(output) },
         .evaluation = evaluation,
     }) catch |err| switch (@as(anyerror, err)) {
@@ -115,13 +114,9 @@ fn finish(builder: *Builder, table: *frontend.types, reporter: *zx.Reporter, opt
     _ = storage.appendHeader(@fromBackingInt(@backingInt(rows.kind)), rows.lhs, rows.rhs, @fromBackingInt(rows.type_id), span);
 
     var program: zx.ir.Program = .{
-        .file_name = options.owner,
-        .types = table.items.view(),
-        .native_modules = options.native_modules,
-        .symbols = builder.symbols.view(),
-        .expressions = builder.expressions.view(),
-        .input_type = input_type,
-        .output_type = output,
+        .file_name = options.owner, .types = table.items.view(), .native_modules = options.native_modules,
+        .symbols = builder.symbols.view(), .expressions = builder.expressions.view(),
+        .input_type = input_type, .output_type = output,
         .body = try zx.ir.ControlBody.fromValues(builder.allocator, &.{.{ .result = @fromBackingInt(rows.root) }}),
     };
 
@@ -139,27 +134,10 @@ pub const Layout = struct {
     names: []const []const u8,
     ends: []const u64,
     text: []const u8,
-    pub const Grouped = struct {
-        fragments: []const rx.ast.Node,
-        offsets: []const u64,
-        starts: []const u32,
-        next: []const ?u32,
-    };
-    pub const Columns = struct {
-        fields: []const []const u8,
-        expressions: []const []const u8,
-        names: []const []const u8,
-        ends: []const u64,
-        text: []const u8,
-    };
-    pub fn group(allocator: std.mem.Allocator, store: rx.ast.Node, grouping: rx.store.Groups) std.mem.Allocator.Error!Grouped {
-        const fragments = store.children[grouping.first..];
+    pub const Columns = struct { fields: []const []const u8, expressions: []const []const u8, names: []const []const u8, ends: []const u64, text: []const u8 };
 
-        return .{ .fragments = fragments, .offsets = grouping.offsets orelse try allocator.dupe(u64, &.{ 0, fragments[0].children.len }), .starts = grouping.starts, .next = grouping.next };
-    }
-
-    pub fn fromColumns(grouped: Grouped, columns: Columns) Layout {
-        return .{ .fragments = grouped.fragments, .fields = columns.fields, .expressions = columns.expressions, .names = columns.names, .ends = columns.ends, .text = columns.text };
+    pub fn fromColumns(fragments: []const rx.ast.Node, columns: Columns) Layout {
+        return .{ .fragments = fragments, .fields = columns.fields, .expressions = columns.expressions, .names = columns.names, .ends = columns.ends, .text = columns.text };
     }
     pub fn field(self: Layout, index: usize) *const rx.ast.Node {
         return @ptrCast(@alignCast(self.fields[index].ptr));
@@ -180,11 +158,7 @@ pub const FieldTypes = struct {
         const indexed = parsed.indexed;
         const admission = @import("../project/contracts.zig").validateIndexed(indexed.source, indexed.output, layout.names, layout.ends);
 
-        if (!admission.valid) {
-            const offset = @as(usize, @intCast(layout.ends[0])) - 1 - layout.expressions[0].len;
-
-            return .{ .diagnostic = try mapped(temporary, layout, .{ .code = .syntax, .span = .{ .start = offset, .end = offset }, .message = "Field.type must contain exactly one ZX type expression" }) };
-        }
+        if (!admission.valid) return .{ .diagnostic = try mapped(temporary, layout, .{ .code = .syntax, .span = span, .message = "Field.type must contain exactly one ZX type expression" }) };
 
         var types = try frontend.type_table.storage(allocator, base);
         const fields = try temporary.alloc(zx.ir.TypeId, layout.fields.len);
@@ -198,7 +172,7 @@ pub const FieldTypes = struct {
 
         return .{ .resolved = .{ .types = types, .fields = fields } };
     }
-    fn mapped(allocator: std.mem.Allocator, layout: Layout, issue: zx.Diagnostic) std.mem.Allocator.Error!expression.Diagnostic {
+    pub fn mapped(allocator: std.mem.Allocator, layout: Layout, issue: zx.Diagnostic) std.mem.Allocator.Error!expression.Diagnostic {
         const rule = zx.facade.Operation(@import("generated_rx_analysis_facade"), "RxStoreTypeDiagnostic", "rx_store_type_diagnostic");
         const input: std.meta.Child(rule.Input) = .{ .ends = layout.ends, .expressions = layout.expressions, .offset = issue.span.start };
         var buffer: [512]u8 = undefined;
@@ -208,8 +182,5 @@ pub const FieldTypes = struct {
         const location = rx.attributeLocation(attribute, @intCast(position.relative)) orelse attribute.value_location;
 
         return .{ .location = location, .issue = .{ .code = issue.code, .span = .{ .start = location.offset, .end = location.offset }, .message = try allocator.dupe(u8, issue.message) } };
-    }
-    pub fn contextDiagnostic(allocator: std.mem.Allocator, layout: Layout, message: []const u8) std.mem.Allocator.Error!expression.Diagnostic {
-        return mapped(allocator, layout, .{ .code = .contract, .span = .{ .start = 0, .end = 0 }, .message = message });
     }
 };
