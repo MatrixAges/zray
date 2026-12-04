@@ -6,7 +6,7 @@
 ![Experimental](https://img.shields.io/badge/status-experimental-orange.svg)
 ![Zig 0.17.1](https://img.shields.io/badge/zig-0.17.1-f7a41d.svg)
 
-[Repository](https://github.com/MatrixAges/zray) · [CLI](packages/cli/README.md) · [RX Reference](packages/compiler/src/rx/README.md) · [Compiler](packages/compiler/README.md) · [Feature Reference](docs/2026-10-05/功能参考索引.md) · [Design](docs/zxc_deisgn_doc.md)
+[Repository](https://github.com/MatrixAges/zray) · [Website Docs](packages/website/content/docs/en/getting_started.md) · [CLI Source](packages/cli/src) · [Compiler Source](packages/compiler/src)
 
 ## Example
 
@@ -149,26 +149,26 @@ Remove the `requires` and verification fails with a concrete counterexample: the
 | `<Group>`    | A route prefix inside `Gateway`                                  |
 | `<Route>`    | Map a path and method to a module                                |
 
-See the [RX Reference](packages/compiler/src/rx/README.md) for attributes and nesting rules.
+See [packages/compiler/src/rx](packages/compiler/src/rx) for tag schemas and attributes.
 
 ## ZX Language
 
-| Area         | What ZX offers                                                                                                                              |
-| ------------ | ------------------------------------------------------------------------------------------------------------------------------------------- |
-| Units        | One default-exported function per file, with typed `Input` and `Output`                                                                     |
-| Types        | `u8`–`u64`, `i32`, `i64`, `f32`, `f64`, `bool`, `string`, objects, enums, `T?` optionals, `T[]` lists, `[A, B]` tuples                      |
-| Bindings     | `const` only, destructuring and spread; no semicolons                                                                                       |
-| Control flow | `if`, `switch`, `match` and `loop` expressions                                                                                              |
-| Collections  | `loop`, array [`map` / `filter` / `reduce` / `every` / `some`](packages/skills/rx/编码约定.md#集合工具); explicit immutable tuple results   |
-| Errors       | `const [err, res] = try expression`; finite error sets and checked success narrowing                                                        |
-| Concurrency  | `async expression`, `await task`, `cancel task` and `parallel({name: () => expression})`                                                    |
-| Ownership    | No pointers and no `clone`; the compiler decides how values move                                                                            |
-| Imports      | Relative paths, `@/` project paths and packages; imports must be acyclic                                                                    |
-| Standard lib | Encoding, crypto, paths, URLs, compression, target info, files, processes and HTTP; see the [module index](docs/2026-10-05/功能参考索引.md) |
-| Native code  | Explicitly declared `zig:` and `c:` interfaces                                                                                              |
-| Contracts    | `requires` / `ensures`, proven with an SMT solver                                                                                           |
+| Area         | What ZX offers                                                                                                               |
+| ------------ | ---------------------------------------------------------------------------------------------------------------------------- |
+| Units        | One default-exported function per file, with typed `Input` and `Output`                                                      |
+| Types        | `u8`–`u64`, `i32`, `i64`, `f32`, `f64`, `bool`, `string`, objects, enums, `T?` optionals, `T[]` lists, `[A, B]` tuples       |
+| Bindings     | `const` only, destructuring and spread; no semicolons                                                                        |
+| Control flow | `if`, `switch`, `match` and `loop` expressions                                                                               |
+| Collections  | `loop`, array `map` / `filter` / `reduce` / `every` / `some`; explicit immutable tuple results                               |
+| Errors       | `const [err, res] = try expression`; finite error sets and checked success narrowing                                         |
+| Concurrency  | `async expression`, `await task`, `cancel task` and `parallel({name: () => expression})`                                     |
+| Ownership    | No pointers and no `clone`; the compiler decides how values move                                                             |
+| Imports      | Relative paths, `@/` project paths and packages; imports must be acyclic                                                     |
+| Standard lib | Encoding, crypto, paths, URLs, compression, target info, files, processes and HTTP; see [packages/std/src](packages/std/src) |
+| Native code  | Explicitly declared `zig:` and `c:` interfaces                                                                               |
+| Contracts    | `requires` / `ensures`, proven with an SMT solver                                                                            |
 
-See [typed errors](docs/2026-10-06/类型化错误参考.md) and [ZX async and parallel](docs/2026-10-06/ZX异步参考.md) for examples. A task handle can be consumed at most once by `await` or `cancel`. `cancel` requests cooperative cancellation and waits for the task to finish. Task execution requires an I/O-capable host.
+A task handle can be consumed at most once by `await` or `cancel`. `cancel` requests cooperative cancellation and waits for the task to finish. Task execution requires an I/O-capable host.
 
 ## CLI
 
@@ -187,7 +187,7 @@ See [typed errors](docs/2026-10-06/类型化错误参考.md) and [ZX async and p
 | `zxc check-rx --entry <file.rx>`           | Check RX structure and call targets                    |
 | `zxc pkg install`                          | Resolve and install dependencies from `pkg.yaml`       |
 
-See the [CLI docs](packages/cli/README.md) for every option.
+Run `zxc --help` for every CLI option.
 
 ## License
 

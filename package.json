@@ -10,6 +10,8 @@
         "format:prettier": "prettier --write .",
         "format:prettier:check": "prettier --check .",
         "format:staged": "lint-staged",
+        "check:rules": "python3 scripts/check_repo_rules.py --files --check-serve",
+        "test:rules": "python3 -m unittest discover -s scripts -p 'test_*.py' -v",
         "dev:website": "pnpm --filter @zxc/website dev",
         "build:website": "pnpm --filter @zxc/website build",
         "start:website": "pnpm --filter @zxc/website start",
@@ -20,6 +22,7 @@
     },
     "simple-git-hooks": {
         "pre-commit": "pnpm run format:staged",
+        "commit-msg": "python3 scripts/check_repo_rules.py --check-commit-msg $1",
         "preserveUnused": true
     },
     "lint-staged": {

@@ -1,0 +1,432 @@
+#!/usr/bin/env python3
+"""
+Unified executable rule enforcer for the zray / zxc repository.
+
+Replaces unstructured prose rules in AGENTS.md / WAY.md / rules/*.md with fast,
+deterministic checks runnable locally, in git hooks, and in CI.
+
+Usage:
+  python3 scripts/check_repo_rules.py --files --check-serve
+  python3 scripts/check_repo_rules.py --base HEAD --check-serve
+  python3 scripts/check_repo_rules.py --check-commit-msg .git/COMMIT_EDITMSG
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import re
+import subprocess
+import sys
+from pathlib import Path
+
+PROTECTED_PATHS = (
+    "packages/genz/src/analysis/uniqueness/atomic",
+)
+
+SELF_HOSTED_PKGS = (
+    "packages/compiler/",
+    "packages/genz/",
+    "packages/core/",
+    "packages/lint/",
+    "packages/cli/",
+    "packages/pkgs/",
+)
+
+SNAKE_SRC_RE = re.compile(r"^[a-z0-9_]+(\.(d|store|gateway|entry))?\.(zig|rx|zx)$")
+INLINE_TEST_RE = re.compile(r'^\s*test\s+"', re.M)
+
+COMMIT_HEADER_RE = re.compile(
+    r"^(feat|fix|refactor|docs|test|build|ci|perf|revert|chore)"
+    r"(\([a-z0-9_./,-]+\))?!?: [A-Za-z0-9][^\r\n]*$"
+)
+WAVE_NOISE_RE = re.compile(r"\bwave\s+\d+\b", re.I)
+NON_ASCII_RE = re.compile(r"[^\x00-\x7f]")
+
+BAD_MEM_RE = re.compile(
+    r"^\+.*(?:"
+    r"memory\.(?:write|copyBytes|fill|selectAllocator|resetArena|releaseArena|rewindScratch|"
+    r"loadAtomic|storeAtomic|fetchAdd|compareExchange|waitU32|wake|"
+    r"[A-Za-z0-9_]*(?:Relaxed|Acquire|Release|Sequential))"
+    r"|bytes\.loadAtomic"
+    r'|<Call\b[^>]*\bfn="memory\.'
+    r")",
+    re.M,
+)
+BAD_ZIG_IMP_RE = re.compile(r'^\+.*\bfrom\s+"zig:', re.M)
+STD_OPAQUE_RE = re.compile(
+    r"^\+.*\b(?:mutable_opaque|loadAtomic|storeAtomic|fetchAdd|compareExchange|waitU32|wake)\b",
+    re.M,
+)
+CONSTCAST_ANYOPAQUE_RE = re.compile(r"^\+.*@constCast\([^)]*anyopaque", re.M)
+RAWCODE_BYPASS_RE = re.compile(r"^\+.*\bRawCode\b", re.M)
+OP_SWITCH_PLUS_RE = re.compile(r"^\+.*switch\s*\([^)]*\.(?:operation|step|kind|action)\b", re.M)
+OP_SWITCH_MINUS_RE = re.compile(r"^-.*switch\s*\([^)]*\.(?:operation|step|kind|action)\b", re.M)
+COMMIT_FN_PLUS_RE = re.compile(r"^\+\s*pub\s+fn\s+commit\s*\(", re.M)
+COMMIT_FN_MINUS_RE = re.compile(r"^-\s*pub\s+fn\s+commit\s*\(", re.M)
+ENTRIES_PATH_PLUS_RE = re.compile(r"^\+.*\.path\s*=", re.M)
+ENTRIES_PATH_MINUS_RE = re.compile(r"^-.*\.path\s*=", re.M)
+
+TS_ANY_RE = re.compile(r"(:\s*any\b|\bas\s+any\b)")
+TS_VOID_CALL_RE = re.compile(r"\bvoid\s+[A-Za-z_][A-Za-z0-9_.]*\s*\(")
+TS_HASH_PRIVATE_RE = re.compile(r"^\s*(?:readonly\s+|static\s+|async\s+)?#[A-Za-z_]")
+INTERNAL_DOC_LEAK_RE = re.compile(
+    r"(packages/compiler/src/|entries\.zig|zxc-bootstrap|zig build test)"
+)
+STD_META_FIELDS_RE = re.compile(r"\bstd\.meta\.fields\b")
+RX_STORE_TAG_RE = re.compile(r"<Store\b")
+RX_CALL_FN_RE = re.compile(r'<Call\b[^>]*\bfn="([^"]+)"')
+ZX_CONTRACT_RE = re.compile(r"^\s*(?:requires|ensures)\s*\(", re.M)
+MD_LINK_RE = re.compile(r"\[[^\]]+\]\(([^)]+)\)")
+
+
+def run_git(workdir: Path, args: list[str], check: bool = True) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(
+        ["git", "-C", str(workdir), "-c", "core.quotepath=false"] + args,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+        errors="replace",
+        check=check,
+    )
+
+
+def is_test_path(path: str) -> bool:
+    return (
+        "/tests/" in path
+        or path.startswith("packages/test/")
+        or path.endswith("_test.zig")
+    )
+
+
+def is_seed_zig(path: str) -> bool:
+    return "seed" in os.path.basename(path)
+
+
+def list_repo_files(workdir: Path) -> list[str]:
+    out = run_git(workdir, ["ls-files", "--cached", "--others", "--exclude-standard"]).stdout
+    files = []
+    for rel in out.splitlines():
+        if rel and (workdir / rel).is_file():
+            files.append(rel)
+    return files
+
+
+def check_commit_message_text(msg: str, staged_files: list[str] | None = None) -> list[str]:
+    errors: list[str] = []
+    lines = [ln for ln in msg.splitlines() if not ln.startswith("#")]
+    while lines and not lines[0].strip():
+        lines.pop(0)
+    if not lines:
+        return ["commit message is empty"]
+    header = lines[0].strip()
+    body = "\n".join(lines)
+    if header.startswith(("Merge ", "Revert ")):
+        return []
+    if NON_ASCII_RE.search(body):
+        errors.append("commit message must be English ASCII only")
+    if not COMMIT_HEADER_RE.match(header):
+        errors.append(
+            f"commit header does not match conventional commit format: {header!r}"
+        )
+    if WAVE_NOISE_RE.search(body):
+        errors.append("commit message must not contain 'Wave NNN' / wave number labels")
+    if staged_files and header.startswith("chore("):
+        if any(f.startswith(SELF_HOSTED_PKGS) for f in staged_files):
+            errors.append(
+                "self-hosting changes under packages/{compiler,genz,core,lint,cli,pkgs} "
+                "must not use chore(...); use feat(...) or fix(...)"
+            )
+    return errors
+
+
+def check_file_naming(files: list[str]) -> list[str]:
+    errors: list[str] = []
+    for rel in files:
+        parts = Path(rel).parts
+        if len(parts) >= 4 and parts[0] == "packages" and parts[2] == "src":
+            if rel.endswith((".zig", ".rx", ".zx")):
+                if "labels" in parts[:-1]:
+                    continue
+                if not SNAKE_SRC_RE.match(parts[-1]):
+                    errors.append(f"non-snake_case source filename outside labels/: {rel}")
+    return errors
+
+
+def check_inline_zig_tests(workdir: Path, files: list[str]) -> list[str]:
+    errors: list[str] = []
+    for rel in files:
+        if rel.startswith("packages/") and "/src/" in rel and rel.endswith(".zig"):
+            txt = (workdir / rel).read_text(encoding="utf-8", errors="replace")
+            if INLINE_TEST_RE.search(txt):
+                errors.append(f"inline Zig test block in src/ (move to tests/): {rel}")
+    return errors
+
+
+def check_dzx_declaration_order(workdir: Path, files: list[str]) -> list[str]:
+    errors: list[str] = []
+    for rel in files:
+        if not rel.endswith(".d.zx") or not rel.startswith("packages/"):
+            continue
+        seen_fn = False
+        for i, ln in enumerate(
+            (workdir / rel).read_text(encoding="utf-8", errors="replace").splitlines(), 1
+        ):
+            s = ln.strip()
+            if s.startswith("export declare function"):
+                seen_fn = True
+            elif seen_fn and (s.startswith("export type ") or s.startswith("export enum ")):
+                errors.append(
+                    f".d.zx declares type/enum after 'export declare function': {rel}:{i}"
+                )
+                break
+    return errors
+
+
+def check_ts_conventions(workdir: Path, files: list[str]) -> list[str]:
+    errors: list[str] = []
+    for rel in files:
+        if not rel.endswith((".ts", ".tsx")):
+            continue
+        if rel.startswith("docs/") or "upstream/" in rel or "node_modules/" in rel:
+            continue
+        txt = (workdir / rel).read_text(encoding="utf-8", errors="replace")
+        for i, ln in enumerate(txt.splitlines(), 1):
+            if "lint-allow-any" not in ln and TS_ANY_RE.search(ln):
+                errors.append(f"TS forbidden 'any' type: {rel}:{i}")
+            if TS_VOID_CALL_RE.search(ln):
+                errors.append(f"TS forbidden 'void fn()' statement: {rel}:{i}")
+            if TS_HASH_PRIVATE_RE.search(ln):
+                errors.append(f"TS forbidden ECMAScript #private member: {rel}:{i}")
+    return errors
+
+
+def check_user_request_jsonl(workdir: Path) -> list[str]:
+    p = workdir / "docs" / "user_request.jsonl"
+    if not p.is_file():
+        return []
+    errors: list[str] = []
+    for i, ln in enumerate(p.read_text(encoding="utf-8", errors="replace").splitlines(), 1):
+        if not ln.strip():
+            errors.append(f"docs/user_request.jsonl:{i}: blank line")
+            continue
+        try:
+            obj = json.loads(ln)
+        except json.JSONDecodeError as e:
+            errors.append(f"docs/user_request.jsonl:{i}: invalid JSON ({e})")
+            continue
+        if not isinstance(obj, dict) or set(obj.keys()) != {"text"}:
+            errors.append(f"docs/user_request.jsonl:{i}: must have exact key {{'text'}}")
+        elif not isinstance(obj["text"], str) or not obj["text"].strip():
+            errors.append(f"docs/user_request.jsonl:{i}: 'text' must be a non-empty string")
+    return errors
+
+
+def check_user_docs_boundary(workdir: Path, files: list[str]) -> list[str]:
+    errors: list[str] = []
+    for rel in files:
+        if not rel.endswith(".md"):
+            continue
+        if rel.startswith(("packages/website/content/", "packages/skills/")):
+            txt = (workdir / rel).read_text(encoding="utf-8", errors="replace")
+            m = INTERNAL_DOC_LEAK_RE.search(txt)
+            if m:
+                errors.append(f"internal repo reference {m.group(0)!r} in user-facing doc: {rel}")
+    return errors
+
+
+def check_deprecated_zig_reflection(workdir: Path, files: list[str]) -> list[str]:
+    """Forbids deprecated Zig std.meta.fields; use @typeInfo(T).@\"struct\".field_names + @FieldType."""
+    errors: list[str] = []
+    for rel in files:
+        if rel.startswith("packages/") and rel.endswith(".zig"):
+            txt = (workdir / rel).read_text(encoding="utf-8", errors="replace")
+            if STD_META_FIELDS_RE.search(txt):
+                errors.append(
+                    f"deprecated std.meta.fields in Zig 0.17.1 (use @typeInfo(T).@\"struct\".field_names): {rel}"
+                )
+    return errors
+
+
+def check_store_contract_mixing(workdir: Path, files: list[str]) -> list[str]:
+    """Flags <Store>-bearing .rx modules that directly call a sibling .zx file with requires/ensures contracts."""
+    errors: list[str] = []
+    for rel in files:
+        if not rel.endswith(".rx") or rel.endswith((".store.rx", ".gateway.rx")) or rel.startswith("docs/"):
+            continue
+        rx_path = workdir / rel
+        txt = rx_path.read_text(encoding="utf-8", errors="replace")
+        if not RX_STORE_TAG_RE.search(txt):
+            continue
+        for fn_ref in RX_CALL_FN_RE.findall(txt):
+            base_ref = fn_ref.lstrip("./")
+            cand = rx_path.parent / (base_ref if base_ref.endswith(".zx") else f"{base_ref}.zx")
+            if cand.is_file():
+                zx_txt = cand.read_text(encoding="utf-8", errors="replace")
+                if ZX_CONTRACT_RE.search(zx_txt):
+                    errors.append(
+                        f"<Store> module {rel} calls contract-bearing ZX {cand.name} "
+                        f"(zxc build rejects contract verification with Store capabilities)"
+                    )
+    return errors
+
+
+def check_readme_local_links(workdir: Path) -> list[str]:
+    readme = workdir / "README.md"
+    if not readme.is_file():
+        return []
+    errors: list[str] = []
+    txt = readme.read_text(encoding="utf-8", errors="replace")
+    for m in MD_LINK_RE.finditer(txt):
+        href = m.group(1).strip()
+        if href.startswith(("http://", "https://", "#", "mailto:")):
+            continue
+        target = href.split("#", 1)[0]
+        if target and not (workdir / target).exists():
+            errors.append(f"broken local link in README.md: {href}")
+    return errors
+
+
+def check_diff_governance(workdir: Path, base: str) -> list[str]:
+    errors: list[str] = []
+    diff_pkg = run_git(workdir, ["diff", base, "--", "packages/"], check=False).stdout
+    diff_rxzx = run_git(
+        workdir, ["diff", base, "--", "packages/**/*.rx", "packages/**/*.zx"], check=False
+    ).stdout
+    diff_std = run_git(workdir, ["diff", base, "--", "packages/std"], check=False).stdout
+    diff_genz = run_git(workdir, ["diff", base, "--", "packages/genz"], check=False).stdout
+    prot_diff = run_git(workdir, ["diff", base, "--"] + list(PROTECTED_PATHS), check=False).stdout
+    diff_check = run_git(workdir, ["diff", "--check"], check=False)
+
+    if diff_check.returncode != 0:
+        errors.append("git diff --check failed (whitespace/conflict markers)")
+    if prot_diff.strip():
+        errors.append(f"protected directory modified: {', '.join(PROTECTED_PATHS)}")
+    if BAD_MEM_RE.search(diff_rxzx):
+        errors.append("forbidden memory write/atomic/arena escape added in RX/ZX")
+    if BAD_ZIG_IMP_RE.search(diff_rxzx):
+        errors.append("forbidden 'zig:*' import added in RX/ZX")
+    if STD_OPAQUE_RE.search(diff_std):
+        errors.append("forbidden mutable_opaque or atomic primitive added in packages/std")
+    if CONSTCAST_ANYOPAQUE_RE.search(diff_pkg):
+        errors.append("forbidden @constCast on anyopaque added in Zig")
+    if RAWCODE_BYPASS_RE.search(diff_genz):
+        errors.append("forbidden RawCode bypass added in packages/genz")
+
+    # Check untracked files under packages/
+    st_out = run_git(workdir, ["status", "--porcelain", "--", "packages/"], check=False).stdout
+    for line in st_out.splitlines():
+        if not line.startswith("?? "):
+            continue
+        rel = line[3:].strip()
+        fp = workdir / rel
+        if not fp.is_file():
+            continue
+        prefixed = "\n".join(
+            "+" + ln for ln in fp.read_text(encoding="utf-8", errors="replace").splitlines()
+        )
+        if rel.endswith((".rx", ".zx")):
+            if BAD_MEM_RE.search(prefixed):
+                errors.append(f"forbidden memory escape in new file: {rel}")
+            if BAD_ZIG_IMP_RE.search(prefixed):
+                errors.append(f"forbidden 'zig:*' import in new file: {rel}")
+            if rel.startswith("packages/std/") and STD_OPAQUE_RE.search(prefixed):
+                errors.append(f"forbidden mutable_opaque/atomic in new std file: {rel}")
+        elif rel.endswith(".zig") and not is_test_path(rel):
+            if CONSTCAST_ANYOPAQUE_RE.search(prefixed):
+                errors.append(f"forbidden @constCast(anyopaque) in new file: {rel}")
+            if rel.startswith("packages/genz/") and RAWCODE_BYPASS_RE.search(prefixed):
+                errors.append(f"forbidden RawCode in new genz file: {rel}")
+
+    # Seed freeze & architectural anti-regression
+    ns_out = run_git(workdir, ["diff", "--numstat", base, "--", "packages/"], check=False).stdout
+    for line in ns_out.splitlines():
+        parts = line.split("\t", 2)
+        if len(parts) != 3:
+            continue
+        a_s, d_s, rel = parts
+        if rel.endswith(".zig") and not is_test_path(rel) and is_seed_zig(rel):
+            a = 0 if a_s == "-" else int(a_s)
+            d = 0 if d_s == "-" else int(d_s)
+            if a - d > 0:
+                errors.append(f"seed file grew ({a - d:+d} lines): {rel}")
+
+    commit_net = len(COMMIT_FN_PLUS_RE.findall(diff_pkg)) - len(COMMIT_FN_MINUS_RE.findall(diff_pkg))
+    if commit_net > 0:
+        errors.append(f"net increase in custom host 'pub fn commit(': {commit_net:+d}")
+    op_net = len(OP_SWITCH_PLUS_RE.findall(diff_pkg)) - len(OP_SWITCH_MINUS_RE.findall(diff_pkg))
+    if op_net > 0:
+        errors.append(f"net increase in Zig opcode switches: {op_net:+d}")
+    entries_diff = run_git(
+        workdir, ["diff", base, "--", "packages/compiler/build/entries.zig"], check=False
+    ).stdout
+    entries_net = len(ENTRIES_PATH_PLUS_RE.findall(entries_diff)) - len(
+        ENTRIES_PATH_MINUS_RE.findall(entries_diff)
+    )
+    if entries_net > 0:
+        errors.append(f"net increase in entries.zig paths: {entries_net:+d}")
+
+    return errors
+
+
+def check_serve_procs() -> list[str]:
+    try:
+        out = subprocess.check_output(["pgrep", "-f", "[z]xc-bootstrap --serve"], text=True)
+        pids = [ln.strip() for ln in out.splitlines() if ln.strip()]
+        if pids:
+            return [f"lingering zxc-bootstrap --serve processes: {', '.join(pids)}"]
+    except subprocess.CalledProcessError:
+        return []
+    except FileNotFoundError:
+        return []
+    return []
+
+
+def main(argv: list[str] | None = None) -> int:
+    ap = argparse.ArgumentParser(description="Executable repository rules & invariants checker")
+    ap.add_argument("-C", "--workdir", default=os.getcwd(), help="Repository root")
+    ap.add_argument("--files", action="store_true", help="Run repo-wide static file checks")
+    ap.add_argument("--base", default="", help="Run diff governance checks against git base ref")
+    ap.add_argument("--check-serve", action="store_true", help="Fail if zxc-bootstrap --serve is running")
+    ap.add_argument("--check-commit-msg", default="", help="Validate commit message file")
+    args = ap.parse_args(argv)
+
+    workdir = Path(args.workdir).resolve()
+    errors: list[str] = []
+
+    if args.check_commit_msg:
+        msg = Path(args.check_commit_msg).read_text(encoding="utf-8", errors="replace")
+        staged = run_git(workdir, ["diff", "--cached", "--name-only"], check=False).stdout.splitlines()
+        errors.extend(check_commit_message_text(msg, staged))
+
+    if args.files:
+        files = list_repo_files(workdir)
+        errors.extend(check_file_naming(files))
+        errors.extend(check_inline_zig_tests(workdir, files))
+        errors.extend(check_dzx_declaration_order(workdir, files))
+        errors.extend(check_ts_conventions(workdir, files))
+        errors.extend(check_user_request_jsonl(workdir))
+        errors.extend(check_user_docs_boundary(workdir, files))
+        errors.extend(check_deprecated_zig_reflection(workdir, files))
+        errors.extend(check_store_contract_mixing(workdir, files))
+        errors.extend(check_readme_local_links(workdir))
+
+    if args.base:
+        errors.extend(check_diff_governance(workdir, args.base))
+
+    if args.check_serve:
+        errors.extend(check_serve_procs())
+
+    if errors:
+        for e in errors:
+            print(f"FAIL: {e}", file=sys.stderr)
+        print(f"REPO_RULES=FAIL ({len(errors)} violation(s))", file=sys.stderr)
+        return 1
+
+    print("REPO_RULES=PASS")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
