@@ -2,6 +2,8 @@ import bytes from "std:bytes"
 import claim from "core/bytes/index/claim"
 import memory from "memory"
 
+import duplicateMessage from "./duplicate"
+
 import type { Index } from "core/bytes/index/model"
 import type { TextColumn } from "memory"
 
@@ -59,7 +61,11 @@ export default function (in: Input): Output {
                     })
 
                     run.index = inserted.index
-                    run.duplicate = inserted.previous == null ? null : name
+
+                    if (inserted.previous != null) {
+                        run.duplicate = duplicateMessage(name)
+                    }
+
                     run.row += 1
                 }
             })

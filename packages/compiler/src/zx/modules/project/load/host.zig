@@ -6,8 +6,6 @@ const Target = @import("../target/host.zig");
 const Claims = ImportIndex;
 pub const State = enum(u8) { Fresh, Visiting, Done };
 pub const Phase = enum { body, signature };
-const Admission = enum { Push, Skip, Cycle, Depth };
-const SourceAction = enum { Descend, Bind, DeferSignature, SkipSignature, RejectRx, Missing, Cycle, Depth };
 
 pub fn RouteView(comptime Input: type) type {
     return struct {
@@ -338,54 +336,6 @@ pub fn states(allocator: std.mem.Allocator, count: usize) std.mem.Allocator.Erro
     return result;
 }
 
-pub fn admit(state_column: []State, row: usize, depth: usize) Admission {
-    return switch (state_column[row]) {
-        .Done => .Skip,
-        .Visiting => .Cycle,
-        .Fresh => accepted: {
-            if (depth >= 256) break :accepted .Depth;
-
-            state_column[row] = .Visiting;
-
-            break :accepted .Push;
-        },
-    };
-}
-
-pub fn complete(state_column: []State, row: usize, depth: usize) ?usize {
-    state_column[row] = .Done;
-
-    return if (depth > 1) row else null;
-}
-
-const Plan = struct {
-    action: SourceAction,
-    index: ?usize = null,
-};
-
-pub fn source(index: *const Index, state_column: []State, request: anytype) Plan {
-    if (std.mem.endsWith(u8, request.path, ".rx")) {
-        if (request.phase != .signature) return .{ .action = .RejectRx };
-
-        return .{ .action = if (request.function_import and !request.exported) .SkipSignature else .DeferSignature };
-    }
-
-    const row = request.row orelse index.get(request.path) orelse return .{ .action = .Missing };
-
-    if (row >= state_column.len) return .{ .action = .Missing };
-
-    return switch (admit(state_column, row, request.depth)) {
-        .Push => suspended: {
-            request.cursor.* = request.import_row;
-
-            break :suspended .{ .action = .Descend, .index = row };
-        },
-        .Skip => .{ .action = .Bind, .index = row },
-        .Cycle => .{ .action = .Cycle },
-        .Depth => .{ .action = .Depth },
-    };
-}
-
 pub const ImportIndex = struct {
     const source_index = @import("../../source_index.zig");
     const Self = @This();
@@ -397,22 +347,6 @@ pub const ImportIndex = struct {
     };
     state: Registry = .empty,
     claimed: usize = 0,
-    pub fn claim(self: *Self, allocator: std.mem.Allocator, item: anytype) std.mem.Allocator.Error!?zx.ast.Name {
-        const count = item.nameCount();
-
-        if (item.exported or count == 0) return null;
-        if (self.state == .empty) self.state = .{ .names = try source_index.Map.init(allocator, item.header.importBindingCount()) };
-
-        for (0..count) |offset| {
-            const name = item.nameAt(offset);
-
-            if (!self.state.names.claim(self.claimed, name.text)) return name;
-
-            self.claimed += 1;
-        }
-
-        return null;
-    }
     pub fn buckets(self: *Self, allocator: std.mem.Allocator, count: usize) std.mem.Allocator.Error![]u64 {
         if (self.state == .empty) self.state = .{ .spans = try @import("../../source_index.zig").Fixed.bucketsFor(allocator, count) };
 

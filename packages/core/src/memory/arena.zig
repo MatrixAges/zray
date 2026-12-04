@@ -144,23 +144,8 @@ fn alloc(context: *anyopaque, len: usize, alignment: std.mem.Alignment, _: usize
         if (current) |chunk| {
             const start = alignment.forward(base(chunk) + end);
             const required = start - base(chunk) + len;
-            const grown = @max(required, size);
 
-            const capacity = if (self.child.rawResize(bytes(chunk), .@"16", header + grown, @returnAddress()))
-                grown
-
-            else if (grown != required and self.child.rawResize(bytes(chunk), .@"16", header + required, @returnAddress()))
-                required
-            else
-                0;
-
-            if (capacity != 0) {
-                chunk.size = capacity;
-                self.current = chunk;
-                self.end = required;
-
-                return @ptrFromInt(start);
-            }
+            if (self.growChunk(chunk, required, size)) return @ptrFromInt(start);
         }
     }
 
@@ -187,6 +172,24 @@ fn last(self: *const Self, memory: []u8) bool {
     return @intFromPtr(memory.ptr) + memory.len == base(chunk) + self.end;
 }
 
+fn growChunk(self: *Self, chunk: *Chunk, required: usize, target: usize) bool {
+    const grown = @max(required, target);
+
+    const capacity = if (grown <= std.math.maxInt(usize) - header and self.child.rawResize(bytes(chunk), .@"16", header + grown, @returnAddress()))
+        grown
+
+    else if (grown != required and required <= std.math.maxInt(usize) - header and self.child.rawResize(bytes(chunk), .@"16", header + required, @returnAddress()))
+        required
+    else
+        return false;
+
+    chunk.size = capacity;
+    self.current = chunk;
+    self.end = required;
+
+    return true;
+}
+
 fn resize(context: *anyopaque, memory: []u8, _: std.mem.Alignment, new_len: usize, _: usize) bool {
     const self: *Self = @ptrCast(@alignCast(context));
 
@@ -194,12 +197,15 @@ fn resize(context: *anyopaque, memory: []u8, _: std.mem.Alignment, new_len: usiz
 
     const chunk = self.current.?;
     const start = @intFromPtr(memory.ptr) - base(chunk);
+    const required = std.math.add(usize, start, new_len) catch return false;
 
-    if (start + new_len > chunk.size) return false;
+    if (required <= chunk.size) {
+        self.end = required;
 
-    self.end = start + new_len;
+        return true;
+    }
 
-    return true;
+    return self.growChunk(chunk, required, chunk.size +| chunk.size / 2);
 }
 
 fn remap(context: *anyopaque, memory: []u8, alignment: std.mem.Alignment, new_len: usize, return_address: usize) ?[*]u8 {

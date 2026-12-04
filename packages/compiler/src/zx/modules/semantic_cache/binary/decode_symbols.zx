@@ -1,0 +1,47 @@
+import { Ownership } from "core/symbol_table/model"
+
+import readStrs from "./read_strs"
+import readU32s from "./read_u32s"
+import readU64s from "./read_u64s"
+import readU8s from "./read_u8s"
+
+import type { Symbols } from "core/symbol_table/model"
+import type { Stream } from "./model"
+
+export type Input = Stream
+
+export type Output = {
+    stream: Stream,
+    symbols: Symbols
+}
+
+export default function (in: Input): Output {
+    const names = readStrs(in)
+    const types = readU32s(names.stream)
+    const span_start = readU64s(types.stream)
+    const span_end = readU64s(span_start.stream)
+    const own_bytes = readU8s(span_end.stream)
+    const ok = own_bytes.stream.valid && own_bytes.values.every(v => v <= 2)
+
+    const ownership: Ownership[] = own_bytes.values.map(
+        v => match v {
+            0 => Ownership.Copy,
+            1 => Ownership.Borrowed,
+            _ => Ownership.Owned
+        }
+    )[0]
+
+    return {
+        stream: {
+            ...own_bytes.stream,
+            valid: ok
+        },
+        symbols: {
+            names: names.values,
+            types: types.values,
+            span_start: span_start.values,
+            span_end: span_end.values,
+            ownership
+        }
+    }
+}

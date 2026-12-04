@@ -50,6 +50,7 @@ def run_cmd(cmd: list[str], cwd: str, check: bool = True) -> subprocess.Complete
         stderr=subprocess.PIPE,
         text=True,
         errors="replace",
+        timeout=60,
         check=check,
     )
 
@@ -91,6 +92,7 @@ def preflight_executors(workdir: str) -> None:
         stdout=subprocess.PIPE,
         stderr=subprocess.PIPE,
         text=True,
+        timeout=15,
     )
     if serve_proc.returncode == 0 and serve_proc.stdout.strip():
         pids = serve_proc.stdout.strip().splitlines()

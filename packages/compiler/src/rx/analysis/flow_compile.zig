@@ -147,7 +147,7 @@ fn compileValue(self: *Self, parsed: *const frontend.ExpressionInput.Result, att
     self.types = program.types;
 
     if (loop_state == null) {
-        if (self.captures) |captures| captures.observeMapped(program.expressions, scope.positions);
+        if (self.captures) |captures| try captures.observeMapped(program.expressions, scope.positions);
     }
 
     return program;
@@ -181,24 +181,6 @@ fn viewed(storage: zx.ir.TypeStorage, types: zx.ir.TypeTable) bool {
     return true;
 }
 
-pub fn call(self: *Self, row: u32, outputs: *frontend.expressions.BindingStorage) Error!u32 {
-    const count = self.bindings.len;
-    var work: Call = undefined;
-
-    try Call.prepare(self, row, &work);
-    try work.bindGetters(self);
-
-    if (work.input != null) {
-        try work.argument(self);
-    } else {
-        try work.unit(self);
-    }
-
-    self.bindings.len = count;
-
-    return work.publish(self, outputs, self.seedResult());
-}
-
 pub const Result = struct {
     name: ?[]const u8,
     type_id: zx.ir.TypeId,
@@ -208,14 +190,6 @@ pub const Result = struct {
         try outputs.append(allocator, .{ .name = name, .type_id = self.type_id });
     }
 };
-
-pub fn seedResult(self: *Self) Result {
-    const row = self.next_binding;
-
-    self.next_binding += 1;
-
-    return self.selectedResult(row, self.results.types[row] != frontend.types.scalarId(.void));
-}
 
 pub fn selectedResult(self: *const Self, row: u64, visible: bool) Result {
     const binding = self.results.at(@intCast(row));
@@ -322,40 +296,37 @@ pub const Call = struct {
 
 pub const Captures = struct {
     const CaptureState = @This();
-    const mark = @import("generated_rx_task_capture_mark");
-    const Parameter = @typeInfo(@TypeOf(mark.executeState)).@"fn".param_types[1].?;
-    const Input = if (@typeInfo(Parameter) == .pointer) std.meta.Child(Parameter) else Parameter;
-    const Marked = @FieldType(Input, "marked");
-    marked: Marked,
+
+    allocator: std.mem.Allocator,
+    marked: []const bool,
     remaining: usize,
     pub fn init(allocator: std.mem.Allocator, types: []const zx.ir.TypeId) std.mem.Allocator.Error!CaptureState {
-        const rule = @import("generated_rx_task_capture_init");
+        const rule = zx.facade.Operation(@import("generated_rx_analysis_facade"), "RxTaskCaptureInit", "rx_task_capture_init");
 
-        const marked = rule.executeState(allocator, .{ .items = @ptrCast(types), .storage = .plain }) catch |err| switch (@as(anyerror, err)) {
+        const marked = rule.executeIn(allocator, zx.columns.storage.view([]const u32, types)) catch |err| switch (@as(anyerror, err)) {
             error.OutOfMemory, error.IntegerOverflow, error.Overflow => return error.OutOfMemory,
             else => unreachable,
         };
 
-        return .{ .marked = marked, .remaining = types.len };
+        return .{ .allocator = allocator, .marked = marked, .remaining = types.len };
     }
-    pub fn observeMapped(self: *CaptureState, expressions: ir.ExpressionTable, mapping: ?[]const u32) void {
+    pub fn observeMapped(self: *CaptureState, expressions: ir.ExpressionTable, mapping: ?[]const u32) std.mem.Allocator.Error!void {
         if (self.remaining == 0 or expressions.count() == 0) return;
 
-        var empty = std.heap.FixedBufferAllocator.init(&.{});
-        const Kinds = @FieldType(Input, "kinds");
+        const rule = zx.facade.Operation(@import("generated_rx_analysis_facade"), "RxTaskCaptureMark", "rx_task_capture_mark");
+        const Input = std.meta.Child(rule.Input);
 
-        const input: Input = .{
-            .kinds = .{ .items = zx.columns.slice(@FieldType(Kinds, "items"), expressions.kinds), .storage = .plain },
-            .lhs = .{ .items = expressions.lhs, .storage = .plain },
-            .positions = if (mapping) |items| .{ .items = items, .storage = .plain } else null,
+        const result = rule.executeIn(self.allocator, &.{
+            .kinds = zx.columns.slice(@FieldType(Input, "kinds"), expressions.kinds),
+            .lhs = expressions.lhs,
+            .positions = mapping,
             .marked = self.marked,
             .remaining = self.remaining,
             .cursor = 0,
+        }) catch |err| switch (@as(anyerror, err)) {
+            error.OutOfMemory, error.IntegerOverflow, error.Overflow => return error.OutOfMemory,
+            else => unreachable,
         };
-
-        const result = mark.executeState(empty.allocator(), if (@typeInfo(Parameter) == .pointer) &input else input) catch unreachable;
-
-        std.debug.assert(result.marked.items.ptr == self.marked.items.ptr);
 
         self.marked = result.marked;
         self.remaining = @intCast(result.remaining);
@@ -567,7 +538,7 @@ pub const ParallelTask = struct {
             .remaining = work.captures.remaining,
             .types = @ptrCast(work.environment.types),
             .parameters = @ptrCast(work.nested.bindings.items(.type_id)),
-            .marked = work.captures.marked.items,
+            .marked = work.captures.marked,
         };
 
         const captured = executeTask(entry, temp, &.{
@@ -713,6 +684,6 @@ pub const ParallelTask = struct {
             .body = .{ .control = zx.columns.pointer(*const ir.ControlTable, result.control), .root = @fromBackingInt(result.root) },
         };
 
-        if (parent.captures) |outer| outer.observeMapped(work.argument.expressions, work.selected.positions);
+        if (parent.captures) |outer| try outer.observeMapped(work.argument.expressions, work.selected.positions);
     }
 };

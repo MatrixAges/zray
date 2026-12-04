@@ -36,26 +36,3 @@ pub fn Value(comptime Source: type) type {
         else => Source,
     };
 }
-
-pub fn copy(storage: *@import("storage.zig"), allocator: std.mem.Allocator, source: anytype) std.mem.Allocator.Error!Value(@TypeOf(source)) {
-    const Source = @TypeOf(source);
-
-    if (Source == []const node.Field) return storage.fields(allocator, source);
-    if (Source == []const node.SelectionArm) return storage.arms(allocator, source);
-    if (Source == []const node.Declaration) return storage.declarations(allocator, source);
-    if (Source == f64) return @bitCast(source);
-
-    return switch (@typeInfo(Source)) {
-        .@"struct" => |info| blk: {
-            var result: Value(Source) = undefined;
-
-            inline for (info.field_names) |name| @field(result, name) = try copy(storage, allocator, @field(source, name));
-
-            break :blk result;
-        },
-        .@"union" => switch (source) {
-            inline else => |payload, tag| @unionInit(Value(Source), @tagName(tag), try copy(storage, allocator, payload)),
-        },
-        else => source,
-    };
-}

@@ -1,0 +1,55 @@
+import memory from "memory"
+
+import selectColumn from "../../../../core/list_column/select"
+
+import type { Published as Member } from "../../artifact/surface/bindings"
+import type { Members } from "../../compiled/model"
+
+export type Input = {
+    members: Members,
+    row: u64,
+    count: u64
+}
+
+export type Output = Member[]
+
+export default function (in: Input): Output {
+    const empty_members: Member[] = []
+
+    if (in.count == 0) {
+        return empty_members
+    }
+
+    const { members, row, count } = in
+
+    const intrinsics = selectColumn({
+        source: members.intrinsics,
+        row
+    })
+
+    return loop({
+        idx: 0,
+        rows: empty_members
+    }, {
+        while: s => s.idx < count,
+        next: s => {
+            const mn = memory.readListText(members.names, row, s.idx)
+            const mns = memory.readListOptionalText(members.namespaces, row, s.idx)
+            const mid = memory.readListOptionalU32(members.ids, row, s.idx)
+            const min = memory.readListOptionalU32(members.inputs, row, s.idx)
+            const mout = memory.readListOptionalU32(members.outputs, row, s.idx)
+            const mint = memory.readColumnOptionalU8(intrinsics, s.idx)
+
+            s.rows = s.rows.push({
+                name: mn,
+                namespace: mns,
+                id: mid,
+                input_type: min,
+                output_type: mout,
+                intrinsic: mint
+            })[0]
+            s.idx += 1
+        },
+        return: s => s.rows
+    })
+}

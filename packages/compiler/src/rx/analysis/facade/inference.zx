@@ -60,6 +60,11 @@ import type {
     Input as RxResultBindingInput,
     Output as RxResultBindingOutput
 } from "../result_name/bind"
+import type { Output as RxTaskCaptureInitOutput } from "../task_captures/initialize"
+import type {
+    Input as RxTaskCaptureMarkInput,
+    Output as RxTaskCaptureMarkOutput
+} from "../task_captures/mark"
 import type {
     Input as RxValuePolicyInput,
     Output as RxValuePolicyOutput
@@ -73,6 +78,8 @@ export type Request = {
     rx_capture_argument?: Argument,
     rx_control_layout?: RxControlLayoutInput,
     rx_program_check_function?: Shared,
+    rx_task_capture_init?: u32[],
+    rx_task_capture_mark?: RxTaskCaptureMarkInput,
     rx_known_lookup?: RxKnownLookupInput,
     rx_enum_member?: RxEnumMemberInput,
     rx_inference_operands?: RxInferenceOperandsInput,
@@ -94,6 +101,8 @@ export type Response = {
     rx_capture_argument?: ArgumentOutput,
     rx_control_layout?: RxControlLayoutOutput,
     rx_program_check_function?: Reuse,
+    rx_task_capture_init?: RxTaskCaptureInitOutput,
+    rx_task_capture_mark?: RxTaskCaptureMarkOutput,
     rx_known_lookup?: RxKnownLookupOutput,
     rx_enum_member?: RxEnumMemberOutput,
     rx_inference_operands?: RxInferenceOperandsOutput,

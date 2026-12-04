@@ -1,30 +1,22 @@
 const std = @import("std");
+const builtin = @import("builtin");
 const zx = @import("zx");
+const ir = zx.ir;
 const Artifact = @import("../artifact.zig");
-const format = @import("binary/format.zig");
-const Reader = @import("binary/reader.zig");
-const encode_value = @import("binary/encode_value.zig");
-const decode_value = @import("binary/decode_value.zig");
+const Binding = @import("../function_import.zig");
+const Record = @import("../module_record.zig");
+const Origins = @import("../nominal_origins.zig").Table;
+const surface = @import("../artifact/surface.zig");
+const ConstantRows = @import("../../analysis/constants/input.zig").Rows;
 const maximum_file_size = @import("generated_bootstrap_constants").@"zx.constants".semantic_cache_maximum_file_size;
 
-pub const marker: []const u8 = format.marker;
+pub const marker: []const u8 = "ZXCM";
 pub const Decoded = struct { result: Artifact.Result, context_digest: [32]u8 };
-pub const Error = format.Error;
+pub const Error = std.mem.Allocator.Error || error{InvalidCache};
 
-const Collector = struct {
-    allocator: std.mem.Allocator,
-    metadata: std.ArrayList(u8) = .empty,
-    strings: std.ArrayList([]const u8) = .empty,
-    columns: std.ArrayList([]const u8) = .empty,
-    pub fn bytes(self: *Collector, value: []const u8) format.EncodeError!void {
-        try self.metadata.appendSlice(self.allocator, value);
-    }
-    pub fn text(self: *Collector, value: []const u8) format.EncodeError!void {
-        try self.strings.append(self.allocator, value);
-    }
-    pub fn column(self: *Collector, value: []const u8) format.EncodeError!void {
-        try self.columns.append(self.allocator, value);
-    }
+const architecture: u32 = (@as(u32, @sizeOf(usize)) << 8) | switch (builtin.cpu.arch.endian()) {
+    .little => 1,
+    .big => 2,
 };
 
 pub fn encode(allocator: std.mem.Allocator, module: Artifact.Module, context_digest: [32]u8, compiler_digest: [32]u8) std.mem.Allocator.Error![]u8 {
@@ -43,20 +35,86 @@ pub fn encodeInto(out: *std.Io.Writer.Allocating, module: Artifact.Module, conte
     defer arena.deinit();
 
     const scratch = arena.allocator();
-    var collector: Collector = .{ .allocator = scratch };
-
-    try encode_value.write(&collector, module);
-
     const rule = zx.facade.Operation(@import("generated_frontend_modules_facade"), "SemanticCacheBinaryEncode", "semantic_cache_binary_encode");
+    const Input = std.meta.Child(rule.Input);
+    const Exports = std.meta.Child(@FieldType(Input, "exports"));
+    const Constants = std.meta.Child(@FieldType(Input, "constant_exports"));
+    const Members = std.meta.Child(@FieldType(Input, "function_imports"));
+    const FnOwned = std.meta.Child(@typeInfo(@FieldType(Input, "function")).optional.child);
+    const Ports = std.meta.Child(@FieldType(FnOwned, "ports"));
+    const External = std.meta.Child(@typeInfo(@FieldType(FnOwned, "external")).optional.child);
+    const table = ir.TypeTable.borrow(std.meta.Child(@FieldType(Input, "table")), module.types);
+    const origins = Origins.borrow(std.meta.Child(@FieldType(Input, "origins")), module.nominal_types);
+    const signatures = zx.columns.columns(std.meta.Child(@FieldType(Input, "signatures")), module.functions);
+    const natives = zx.columns.columns(std.meta.Child(@FieldType(Input, "natives")), module.native_modules);
+    const stores = zx.columns.columns(std.meta.Child(@FieldType(Input, "stores")), module.stores);
+    const exp_rows = ir.Export.borrowNames(module.exports);
+    const imp_rows = ir.Export.borrowNames(module.type_imports);
+    const const_exp = ConstantRows.borrow(module.constant_exports);
+    const const_imp = ConstantRows.borrow(module.constant_imports);
+    const fn_imports = Binding.borrowColumns(module.function_imports);
+    const members = Binding.borrowColumns(module.members);
+    var dependencies: Record.ArtifactRows(std.meta.Child(@FieldType(Input, "dependencies"))) = undefined;
+    var ports: Ports = undefined;
+    var external: External = undefined;
+    var function: FnOwned = undefined;
+
+    dependencies.bind(module.dependencies);
+
+    if (module.function) |*unit| {
+        if (unit.external) |ext| external = Artifact.FunctionPublication.Descriptors.borrowExternal(External, ext);
+
+        ports = .{
+            .input = @backingInt(unit.input_type),
+            .output = @backingInt(unit.output_type),
+            .native_module = if (unit.external) |ext| @backingInt(ext.module) else null,
+        };
+
+        function = .{
+            .ports = &ports,
+            .symbols = zx.columns.pointer(@FieldType(FnOwned, "symbols"), &unit.symbols),
+            .expressions = zx.columns.pointer(@FieldType(FnOwned, "expressions"), &unit.expressions),
+            .stores = &.{},
+            .contracts = zx.columns.pointer(@FieldType(FnOwned, "contracts"), &unit.contracts),
+            .recursive = null,
+            .file = unit.file_name,
+            .external = if (unit.external != null) &external else null,
+            .ownership = @fromBackingInt(@intCast(@backingInt(unit.output_ownership))),
+            .allocator_argument = if (unit.external) |ext| ext.allocator_argument else false,
+            .io_argument = if (unit.external) |ext| ext.io_argument else false,
+            .process_argument = if (unit.external) |ext| ext.process_argument else false,
+            .expand_tuple = if (unit.external) |ext| ext.expand_tuple else false,
+            .fallible = if (unit.external) |ext| ext.fallible else false,
+            .concurrent = if (unit.external) |ext| ext.concurrent else false,
+            .store_mode = @fromBackingInt(@intCast(@backingInt(unit.store_mode))),
+            .root = if (unit.body.root) |root| @backingInt(root) else null,
+            .control = zx.columns.pointer(@typeInfo(@FieldType(FnOwned, "control")).optional.child, unit.body.control),
+            .store_table = if (unit.stores.count() != 0) zx.columns.pointer(@typeInfo(@FieldType(FnOwned, "store_table")).optional.child, &unit.stores) else null,
+        };
+    }
 
     const encoded = rule.executeIn(scratch, &.{
         .ir_version = zx.ir_version,
-        .architecture = format.architecture,
+        .architecture = architecture,
         .compiler_digest = &compiler_digest,
         .context_digest = &context_digest,
-        .metadata = collector.metadata.items,
-        .strings = collector.strings.items,
-        .columns = collector.columns.items,
+        .path = module.path,
+        .source_digest = &module.source_digest,
+        .compiled_context_digest = if (module.compiled_context_digest) |*digest| digest else null,
+        .dependencies = &dependencies.input,
+        .table = &table,
+        .origins = &origins,
+        .origin_names = module.nominal_types.names,
+        .exports = &ir.Export.viewNames(Exports, &exp_rows),
+        .constant_exports = &const_exp.view(Constants),
+        .constant_imports = &const_imp.view(Constants),
+        .type_imports = &ir.Export.viewNames(Exports, &imp_rows),
+        .function_imports = &fn_imports.bind(Members),
+        .members = &members.bind(Members),
+        .signatures = &signatures,
+        .natives = &natives,
+        .stores = &stores,
+        .function = if (module.function != null) &function else null,
     }) catch |err| switch (@as(anyerror, err)) {
         error.OutOfMemory, error.Overflow, error.IntegerOverflow => return error.OutOfMemory,
         else => unreachable,
@@ -76,114 +134,31 @@ pub fn decode(allocator: std.mem.Allocator, bytes: []const u8, compiler_digest: 
 }
 
 pub fn decodeForPath(allocator: std.mem.Allocator, bytes: []const u8, compiler_digest: [32]u8, expected: ?[]const u8) Error!Decoded {
-    var scratch_arena = std.heap.ArenaAllocator.init(allocator);
-
-    defer scratch_arena.deinit();
-
-    const open_rule = zx.facade.Operation(@import("generated_frontend_modules_facade"), "SemanticCacheBinaryOpen", "semantic_cache_binary_open");
-
-    const opened = open_rule.executeIn(scratch_arena.allocator(), &.{
-        .bytes = bytes,
-        .expected_ir_version = zx.ir_version,
-        .expected_architecture = format.architecture,
-        .expected_compiler_digest = &compiler_digest,
-        .maximum_file_size = maximum_file_size,
-    }) catch |err| return switch (@as(anyerror, err)) {
-        error.OutOfMemory, error.Overflow, error.IntegerOverflow => error.OutOfMemory,
-        else => error.InvalidCache,
-    };
-
-    const layout = opened.layout orelse return error.InvalidCache;
     var arena = std.heap.ArenaAllocator.init(allocator);
 
     errdefer arena.deinit();
 
     const memory = arena.allocator();
-    const owned = try memory.alignedAlloc(u8, .@"8", bytes.len);
+    const rule = zx.facade.Operation(@import("generated_frontend_modules_facade"), "SemanticCacheBinaryDecode", "semantic_cache_binary_decode");
 
-    @memcpy(owned, bytes);
+    const output = rule.executeIn(memory, &.{
+        .bytes = bytes,
+        .expected_ir_version = zx.ir_version,
+        .expected_architecture = architecture,
+        .expected_compiler_digest = &compiler_digest,
+        .maximum_file_size = maximum_file_size,
+        .expected_path = expected,
+        .scalar_count = std.enums.values(ir.Scalar).len,
+        .maximum_count = std.math.maxInt(u32),
+        .max_offset = std.math.maxInt(usize),
+    }) catch |err| return switch (@as(anyerror, err)) {
+        error.OutOfMemory, error.Overflow, error.IntegerOverflow => error.OutOfMemory,
+        else => error.InvalidCache,
+    };
 
-    var reader = Reader.init(owned, layout);
-    const module = try decode_value.read(Artifact.Module, &reader, memory);
+    const published = output.decoded orelse return error.InvalidCache;
+    var value = try surface.Owned.artifact(memory, published.source_digest[0..32].*, published.artifact);
+    value.compiled_context_digest = if (published.compiled_context_digest) |digest| digest[0..32].* else null;
 
-    if (!reader.done() or !module.nominal_types.hasValidShape() or
-        !try Admission.validate(allocator, &module, expected)) return error.InvalidCache;
-
-    return .{ .result = .{ .arena = arena, .value = module }, .context_digest = layout.context_digest[0..32].* };
+    return .{ .result = .{ .arena = arena, .value = value }, .context_digest = published.context_digest[0..32].* };
 }
-
-const Admission = struct {
-    const ir = zx.ir;
-    const columns = zx.columns;
-    const FunctionImport = @import("../function_import.zig");
-    const rule = zx.facade.Operation(@import("generated_frontend_modules_facade"), "SemanticCacheAdmit", "semantic_cache_admit");
-    const Input = std.meta.Child(rule.Input);
-    const Header = std.meta.Child(@FieldType(Input, "header"));
-    const Function = std.meta.Child(@typeInfo(@FieldType(Input, "function_body")).optional.child);
-    const Bindings = std.meta.Child(@FieldType(Input, "imports"));
-
-    pub fn validate(allocator: std.mem.Allocator, module: *const Artifact.Module, expected: ?[]const u8) std.mem.Allocator.Error!bool {
-        var arena = std.heap.ArenaAllocator.init(allocator);
-        var buffer: [2048]u8 = undefined;
-        var scratch = std.heap.BufferFirstAllocator.init(&buffer, arena.allocator());
-
-        defer arena.deinit();
-
-        const Tables = std.meta.Child(@FieldType(Header, "tables"));
-        const signatures = columns.columns(std.meta.Child(@FieldType(Tables, "signatures")), module.functions);
-        const natives = columns.columns(std.meta.Child(@FieldType(Tables, "modules")), module.native_modules);
-        const stores = columns.columns(std.meta.Child(@FieldType(Tables, "stores")), module.stores);
-        const tables: Tables = .{ .signatures = &signatures, .modules = &natives, .stores = &stores };
-        const types = ir.TypeTable.borrow(std.meta.Child(@FieldType(Header, "types")), module.types);
-        const Constants = std.meta.Child(@typeInfo(@FieldType(Header, "constants")).optional.child);
-        var constants: @import("../../analysis/constants/input.zig").Pair(Constants) = undefined;
-        const has_constants = module.constant_exports.len != 0 or module.constant_imports.len != 0;
-
-        if (has_constants) constants.init(module.types, module.constant_exports, module.constant_imports);
-
-        const header: Header = .{
-            .tables = &tables,
-            .types = &types,
-            .scalar_count = std.enums.values(ir.Scalar).len,
-            .maximum_count = std.math.maxInt(u32),
-            .constants = if (has_constants) &constants.input else null,
-        };
-
-        const Body = std.meta.Child(@FieldType(Function, "body"));
-        var body: Body = undefined;
-        var function: Function = undefined;
-
-        if (module.function) |*unit| {
-            body = .{
-                .stores = columns.pointer(@FieldType(Body, "stores"), &unit.stores),
-                .symbols = columns.pointer(@FieldType(Body, "symbols"), &unit.symbols),
-                .expressions = columns.pointer(@FieldType(Body, "expressions"), &unit.expressions),
-                .control = columns.pointer(@FieldType(Body, "control"), unit.body.control),
-                .root = if (unit.body.root) |root| @backingInt(root) else null,
-            };
-
-            function = .{
-                .body = &body,
-                .contracts = columns.pointer(@FieldType(Function, "contracts"), &unit.contracts),
-                .max_offset = std.math.maxInt(usize),
-            };
-        }
-
-        const imports = FunctionImport.Readable.borrowRows(module.function_imports);
-        const members = FunctionImport.Readable.borrowRows(module.members);
-
-        const input: Input = .{
-            .path = module.path,
-            .expected_path = expected,
-            .header = &header,
-            .imports = &imports.view(Bindings),
-            .members = &members.view(Bindings),
-            .function_body = if (module.function != null) &function else null,
-        };
-
-        return rule.executeIn(scratch.allocator(), &input) catch |err| switch (@as(anyerror, err)) {
-            error.OutOfMemory => return error.OutOfMemory,
-            else => false,
-        };
-    }
-};

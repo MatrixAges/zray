@@ -1,0 +1,57 @@
+import bytes from "std:bytes"
+
+import writeStrings from "./write_strings"
+
+import type { Table } from "core/type_table/model"
+import type { Chunk } from "./model"
+
+export type Input = {
+    into: Chunk,
+    table: Table
+}
+
+export type Output = Chunk
+
+export default function (in: Input): Output {
+    const { table } = in
+
+    const cols = in.into.cols
+        .push(table.kinds)[0]
+        .push(bytes.encodeU32sLe(
+            table.first
+        ))[0]
+        .push(
+            bytes.encodeU32sLe(
+                table.second
+            )
+        )[0]
+        .push(
+            bytes.encodeU32sLe(
+                table.children
+            )
+        )[0]
+        .push(
+            bytes.encodeU32sLe(
+                table.field_types
+            )
+        )[0]
+
+    const chunk1 = writeStrings({
+        into: {
+            meta: in.into.meta,
+            strings: in.into.strings,
+            cols
+        },
+        values: table.labels
+    })
+
+    const chunk2 = writeStrings({
+        into: chunk1,
+        values: table.field_names
+    })
+
+    return writeStrings({
+        into: chunk2,
+        values: table.names
+    })
+}

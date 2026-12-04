@@ -257,19 +257,16 @@ fn valueMode(self: *Lower, id: ir.ExprId, mode: enum { normal, capture, tuple })
         .unboxed = self.state_plan.unboxed,
         .queries = zx.columns.slice(@FieldType(Input, "queries"), self.state_plan.queries),
         .value_functions = self.value_functions,
-        .dereference = null,
         .forced_capture = mode == .capture,
         .forced_tuple = mode == .tuple,
-        .captured = null,
-        .conditional = null,
-        .receipt = null,
+        .@"resume" = null,
     };
 
     const mark = self.expr_scratch.checkpoint();
 
     defer self.expr_scratch.rewindRetainingCapacity(mark);
 
-    const result = try @import("value.zig").run(value_entry, self, id, self.expr_scratch.allocator(), &input);
+    const result = try @import("regular.zig").regular(value_entry, self, self.expr_scratch.allocator(), &input);
 
     if (result.term) |term| return Terms.term(self, id, term);
 

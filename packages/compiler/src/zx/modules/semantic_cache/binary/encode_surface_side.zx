@@ -1,0 +1,124 @@
+import bytes from "std:bytes"
+import floats from "std:float"
+import integer from "std:integer"
+
+import encodeExprKind from "./encode_expr_kind"
+import writeOptStrings from "./write_opt_strings"
+import writeOptU32s from "./write_opt_u32s"
+import writeStrings from "./write_strings"
+
+import type { Published as Member } from "../../artifact/surface/bindings"
+import type { Output as OwnedConstants } from "../../artifact/surface/constants"
+import type { Output as OwnedTypes } from "../../artifact/surface/owned_types"
+import type { Chunk } from "./model"
+
+export type Input = {
+    into: Chunk,
+    types: OwnedTypes,
+    constants: OwnedConstants,
+    members: Member[]
+}
+
+export type Output = Chunk
+
+export default function (in: Input): Output {
+    const zero: u8 = 0
+    const one: u8 = 1
+    const c_names = in.constants.map(c => c.name)[0]
+    const c_types = in.constants.map(c => c.value.type_id)[0]
+    const c_kinds = in.constants.map(c => encodeExprKind(c.value.kind))[0]
+    const c_neg = in.constants.map(c => (c.value.negative ? one : zero))[0]
+    const c_ints = in.constants.map(c => c.value.integer)[0]
+    const c_floats = in.constants.map(c => floats.bits(c.value.floating))[0]
+    const c_texts = in.constants.map(c => c.value.text)[0]
+    const c_bools = in.constants.map(c => (c.value.boolean ? one : zero))[0]
+    const c_enums = in.constants.map(c => c.value.enumeration)[0]
+
+    const c1 = writeStrings({
+        into: {
+            meta: in.into.meta,
+            strings: in.into.strings,
+            cols:
+                in.into.cols.push(
+                    bytes.encodeU32sLe(
+                        in.types.map(
+                            t => t.type_id
+                        )[0]
+                    )
+                )[0]
+        },
+        values: in.types.map(t => t.name)[0]
+    })
+
+    const c2 = writeStrings({
+        into: {
+            meta: c1.meta,
+            strings: c1.strings,
+            cols: c1.cols
+                .push(bytes.encodeU32sLe(c_types))[0]
+                .push(c_kinds)[0]
+                .push(
+                    c_neg
+                )[0]
+                .push(
+                    bytes.encodeU64sLe(
+                        c_ints
+                    )
+                )[0]
+                .push(
+                    bytes.encodeU64sLe(
+                        c_floats
+                    )
+                )[0]
+                .push(
+                    c_bools
+                )[0]
+                .push(
+                    bytes.encodeU32sLe(
+                        c_enums
+                    )
+                )[0]
+        },
+        values: c_names
+    })
+
+    const c3 = writeStrings({
+        into: c2,
+        values: c_texts
+    })
+
+    const m_intrinsics: u8[] = in.members.map(
+        m => m.intrinsic == null ? zero : one
+    )[0]
+
+    const m_intr_vals: u8[] = in.members.map(m => m.intrinsic ?? zero)[0]
+
+    const c4 = writeStrings({
+        into: {
+            meta: c3.meta,
+            strings: c3.strings,
+            cols: c3.cols.push(m_intrinsics)[0].push(m_intr_vals)[0]
+        },
+        values: in.members.map(m => m.name)[0]
+    })
+
+    const c5 = writeOptStrings({
+        into: c4,
+        values: in.members.map(m => m.namespace)[0]
+    })
+
+    const c6 = writeOptU32s({
+        into: c5,
+        values: in.members.map(m => m.id)[0]
+    })
+
+    const c7 = writeOptU32s({
+        into: c6,
+        values: in.members.map(m => m.input_type)[0]
+    })
+
+    return writeOptU32s({
+        into: c7,
+        values: in.members.map(m => m.output_type)[0]
+    })
+}

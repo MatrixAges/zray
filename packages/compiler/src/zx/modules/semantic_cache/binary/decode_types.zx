@@ -1,0 +1,38 @@
+import readStrs from "./read_strs"
+import readU32s from "./read_u32s"
+import readU8s from "./read_u8s"
+
+import type { Table } from "core/type_table/model"
+import type { Stream } from "./model"
+
+export type Input = Stream
+
+export type Output = {
+    stream: Stream,
+    table: Table
+}
+
+export default function (in: Input): Output {
+    const kinds = readU8s(in)
+    const first = readU32s(kinds.stream)
+    const second = readU32s(first.stream)
+    const children = readU32s(second.stream)
+    const field_types = readU32s(children.stream)
+    const labels = readStrs(field_types.stream)
+    const field_names = readStrs(labels.stream)
+    const names = readStrs(field_names.stream)
+
+    return {
+        stream: names.stream,
+        table: {
+            kinds: kinds.values,
+            first: first.values,
+            second: second.values,
+            labels: labels.values,
+            children: children.values,
+            field_types: field_types.values,
+            field_names: field_names.values,
+            names: names.values
+        }
+    }
+}

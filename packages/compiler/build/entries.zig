@@ -23,8 +23,6 @@ pub const main = [_]Entry{
     .{ .path = "zx/modules/bootstrap_constants.zx", .name = "bootstrap_constants", .owner = .frontend },
     .{ .path = "rx/facade/facade.rx", .name = "rx_facade", .owner = .rx },
     .{ .path = "rx/analysis/facade/facade.rx", .name = "rx_analysis_facade", .owner = .rx_analysis },
-    .{ .path = "rx/analysis/task_captures/initialize.zx", .name = "rx_task_capture_init", .owner = .rx_analysis },
-    .{ .path = "rx/analysis/task_captures/mark.zx", .name = "rx_task_capture_mark", .owner = .rx_analysis },
     .{ .path = "backends/facade/facade.rx", .name = "compiler_facade", .owner = .compiler },
     .{ .path = "genz/analysis/facade/analysis.rx", .name = "genz_analysis_facade", .owner = .genz },
     .{ .path = "genz/analysis/facade/emit.rx", .name = "genz_emit_facade", .owner = .genz },

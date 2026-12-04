@@ -26,6 +26,10 @@ import type {
     Output as ProjectSourceSelectionOutput
 } from "../path/select_source"
 import type {
+    Input as ProjectExportMergeInput,
+    Output as ProjectExportMergeOutput
+} from "../project/exports/merge"
+import type {
     Input as ProjectPublicExportsInput,
     Output as ProjectPublicExportsOutput
 } from "../project/exports/roots"
@@ -80,7 +84,8 @@ export type Request = {
     parse_cache_probe?: Probe,
     cache_retention_publish?: CacheRetentionPublishInput,
     project_binding_delivery?: ProjectBindingDeliveryInput,
-    project_public_exports?: ProjectPublicExportsInput
+    project_public_exports?: ProjectPublicExportsInput,
+    project_export_merge?: ProjectExportMergeInput
 }
 
 export type Response = {
@@ -99,5 +104,6 @@ export type Response = {
     parse_cache_probe?: Result,
     cache_retention_publish?: Clock,
     project_binding_delivery?: Outcome,
-    project_public_exports?: ProjectPublicExportsResult
+    project_public_exports?: ProjectPublicExportsResult,
+    project_export_merge?: ProjectExportMergeOutput
 }

@@ -5,7 +5,6 @@ const program_link = @import("program.zig");
 const Origins = @import("../nominal_origins.zig");
 const Nodes = @import("../artifact/nodes.zig");
 const Initializer = @import("../compiled.zig").StoreInitializer;
-const function_body = @import("../function_body.zig");
 const table = @import("function_table.zig");
 const checks = @import("../../ir/validate.zig");
 

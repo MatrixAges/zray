@@ -1,25 +1,9 @@
 const std = @import("std");
 const zx = @import("zx");
 const Library = @import("../compiled.zig").Library;
-const encode_value = @import("binary/encode_value.zig");
+const Graph = @import("../compiled.zig").Graph;
+const GraphView = @import("../compiled/host/input.zig").GraphView.View;
 const rule = zx.facade.Operation(@import("generated_frontend_modules_facade"), "SemanticCompiledContext", "semantic_compiled_context");
-
-const PartCollector = struct {
-    allocator: std.mem.Allocator,
-    parts: std.ArrayList([]const u8) = .empty,
-    pub fn bytes(self: *PartCollector, value: []const u8) std.mem.Allocator.Error!void {
-        try self.parts.append(self.allocator, try self.allocator.dupe(u8, value));
-    }
-    pub fn text(self: *PartCollector, value: []const u8) std.mem.Allocator.Error!void {
-        try self.column(value);
-    }
-    pub fn column(self: *PartCollector, value: []const u8) std.mem.Allocator.Error!void {
-        const len: u64 = value.len;
-
-        try self.bytes(std.mem.asBytes(&len));
-        try self.parts.append(self.allocator, value);
-    }
-};
 
 pub fn digest(allocator: std.mem.Allocator, libraries: []const Library) std.mem.Allocator.Error![32]u8 {
     var arena = std.heap.ArenaAllocator.init(allocator);
@@ -28,33 +12,59 @@ pub fn digest(allocator: std.mem.Allocator, libraries: []const Library) std.mem.
 
     const scratch = arena.allocator();
     const Input = std.meta.Child(rule.Input);
-    const EntryPtr = std.meta.Elem(@typeInfo(@FieldType(Input, "libraries")).optional.child);
+    const LibraryInput = std.meta.Child(@typeInfo(@FieldType(Input, "library")).optional.child);
+    const EntryPtr = std.meta.Elem(@typeInfo(@FieldType(Input, "entries")).optional.child);
     const Entry = std.meta.Child(EntryPtr);
+    const GraphShape = std.meta.Child(@FieldType(LibraryInput, "graph"));
     const items = try scratch.alloc(EntryPtr, libraries.len);
 
-    for (libraries, items) |library, *slot| {
-        var collector: PartCollector = .{ .allocator = scratch };
+    for (libraries, items) |*library, *slot| {
+        const graph: Graph = .{
+            .program = library.program,
+            .exports = library.exports,
+            .nominal_types = library.nominal_types,
+            .store_initializers = library.store_initializers,
+        };
 
-        try encode_value.write(&collector, library);
+        var view: GraphView(GraphShape) = undefined;
+
+        view.init(&graph);
+
+        const hash = try run(scratch, &.{
+            .library = &.{
+                .instance = library.instance,
+                .artifact = library.artifact,
+                .file = library.program.file_name,
+                .stores = zx.columns.pointer(@FieldType(LibraryInput, "stores"), &library.program.stores),
+                .graph = &view.input,
+            },
+            .entries = null,
+            .base = null,
+            .libraries_digest = null,
+        });
 
         const item = try scratch.create(Entry);
 
-        item.* = .{ .instance = library.instance, .artifact = library.artifact, .parts = collector.parts.items };
+        item.* = .{ .instance = library.instance, .artifact = library.artifact, .hash = hash };
         slot.* = item;
     }
 
-    const encoded = rule.executeIn(scratch, &.{ .libraries = items, .base = null, .libraries_digest = null }) catch |err| switch (@as(anyerror, err)) {
+    const encoded = try run(scratch, &.{ .library = null, .entries = items, .base = null, .libraries_digest = null });
+
+    return encoded[0..32].*;
+}
+
+fn run(scratch: std.mem.Allocator, input: rule.Input) std.mem.Allocator.Error![]const u8 {
+    return rule.executeIn(scratch, input) catch |err| switch (@as(anyerror, err)) {
         error.OutOfMemory, error.Overflow, error.IntegerOverflow => return error.OutOfMemory,
         else => unreachable,
     };
-
-    return encoded[0..32].*;
 }
 
 pub fn combine(base: [32]u8, libraries: [32]u8) [32]u8 {
     var buffer: [2048]u8 = undefined;
     var fixed = std.heap.FixedBufferAllocator.init(&buffer);
-    const encoded = rule.executeIn(fixed.allocator(), &.{ .libraries = null, .base = &base, .libraries_digest = &libraries }) catch unreachable;
+    const encoded = rule.executeIn(fixed.allocator(), &.{ .library = null, .entries = null, .base = &base, .libraries_digest = &libraries }) catch unreachable;
 
     return encoded[0..32].*;
 }

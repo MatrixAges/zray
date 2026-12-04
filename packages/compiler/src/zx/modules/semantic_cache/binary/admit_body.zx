@@ -1,0 +1,65 @@
+import type { Control } from "core/control_table/model"
+import type { Stores } from "core/store_table/model"
+import type { Owned } from "../../artifact/materializing/function_model"
+import type { Function } from "../validation/model"
+
+export type Input = {
+    fn_value: Owned,
+    max_offset: u64
+}
+
+export type Output = Function
+
+export default function (in: Input): Output {
+    const f = in.fn_value
+
+    const empty_stores: Stores = {
+        paths: [],
+        types: [],
+        handles: [],
+        readable: [],
+        writable: []
+    }
+
+    const empty_control: Control = {
+        statement_kinds: [],
+        statement_payloads: [],
+        evaluations: [],
+        constant_symbols: [],
+        constant_values: [],
+        parallel_first: [],
+        parallel_count: [],
+        parallel_symbols: [],
+        parallel_values: [],
+        destructure_values: [],
+        destructure_first: [],
+        destructure_count: [],
+        destructure_symbols: [],
+        branch_conditions: [],
+        branch_yes: [],
+        branch_no: [],
+        selection_subjects: [],
+        selection_first: [],
+        selection_count: [],
+        selection_exhaustive: [],
+        case_values: [],
+        case_bodies: [],
+        setter_slots: [],
+        setter_values: [],
+        results: [],
+        block_first: [],
+        block_count: []
+    }
+
+    return {
+        body: {
+            stores: f.store_table ?? empty_stores,
+            symbols: f.symbols,
+            expressions: f.expressions,
+            control: f.control ?? empty_control,
+            root: f.root
+        },
+        contracts: f.contracts,
+        max_offset: in.max_offset
+    }
+}

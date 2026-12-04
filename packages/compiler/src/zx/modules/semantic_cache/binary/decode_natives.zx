@@ -1,0 +1,35 @@
+import readOptStrs from "./read_opt_strs"
+import readStrLists from "./read_str_lists"
+import readStrs from "./read_strs"
+import readU32Lists from "./read_u32_lists"
+
+import type { Modules } from "core/native_module_table/model"
+import type { Stream } from "./model"
+
+export type Input = Stream
+
+export type Output = {
+    stream: Stream,
+    modules: Modules
+}
+
+export default function (in: Input): Output {
+    const identities = readOptStrs(in)
+    const import_names = readStrs(identities.stream)
+    const specifiers = readStrs(import_names.stream)
+    const type_ids = readU32Lists(specifiers.stream)
+    const type_names = readStrLists(type_ids.stream)
+    const type_namespaces = readStrLists(type_names.stream)
+
+    return {
+        stream: type_namespaces.stream,
+        modules: {
+            identities: identities.values,
+            import_names: import_names.values,
+            specifiers: specifiers.values,
+            type_ids: type_ids.values,
+            type_names: type_names.values,
+            type_namespaces: type_namespaces.values
+        }
+    }
+}

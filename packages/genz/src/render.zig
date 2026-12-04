@@ -1,12 +1,7 @@
 const std = @import("std");
 const zx = @import("zx");
-const node = @import("node.zig");
 const Range = @import("node/stored.zig").Declarations;
 const Storage = @import("node/storage.zig");
-
-pub fn render(allocator: std.mem.Allocator, nodes: *@import("node/storage.zig"), declarations: []const node.Declaration) std.mem.Allocator.Error![]u8 {
-    return renderStored(allocator, nodes, try nodes.declarations(nodes.allocator, declarations));
-}
 
 pub fn renderStored(allocator: std.mem.Allocator, nodes: *@import("node/storage.zig"), selected: Range) std.mem.Allocator.Error![]u8 {
     return Generated.renderStored(allocator, nodes.allocator, nodes, &.{selected}, false);
@@ -14,10 +9,6 @@ pub fn renderStored(allocator: std.mem.Allocator, nodes: *@import("node/storage.
 
 pub fn renderStoredScoped(allocator: std.mem.Allocator, workspace: std.mem.Allocator, nodes: *@import("node/storage.zig"), ranges: []const Range) std.mem.Allocator.Error![]u8 {
     return Generated.renderStored(allocator, workspace, nodes, ranges, true);
-}
-
-pub fn renderIndices(allocator: std.mem.Allocator, nodes: *@import("node/storage.zig"), indices: []const u32) (std.mem.Allocator.Error || error{InvalidAst})![]u8 {
-    return Generated.renderIndices(allocator, nodes.allocator, nodes, indices);
 }
 
 /// The rendered chunks are borrowed until copied to the destination allocator.
@@ -82,7 +73,7 @@ pub const Generated = struct {
     const Batch = @typeInfo(@typeInfo(@TypeOf(selection.executeValue)).@"fn".return_type.?).error_union.payload;
     const schema = @import("node/columns.zig").Schema;
     const view = @import("node/view.zig");
-    const Shape = enum { range, scoped, indices };
+    const Shape = enum { range, scoped };
 
     pub fn render(allocator: std.mem.Allocator, workspace: std.mem.Allocator, comptime Module: type, module: anytype) std.mem.Allocator.Error![]u8 {
         var output: zx.memory.ByteWriter = .{ .allocator = allocator };
@@ -146,9 +137,6 @@ pub const Generated = struct {
         else
             renderStoredRows(allocator, workspace, nodes, .range, ranges[0]);
     }
-    pub fn renderIndices(allocator: std.mem.Allocator, workspace: std.mem.Allocator, nodes: *Storage, indices: []const u32) (std.mem.Allocator.Error || error{InvalidAst})![]u8 {
-        return renderStoredRows(allocator, workspace, nodes, .indices, indices);
-    }
     fn renderStoredRows(
         allocator: std.mem.Allocator,
         workspace: std.mem.Allocator,
@@ -157,9 +145,8 @@ pub const Generated = struct {
         rows: switch (shape) {
             .range => Range,
             .scoped => []const Range,
-            .indices => []const u32,
         },
-    ) (std.mem.Allocator.Error || if (shape == .indices) error{InvalidAst} else error{})![]u8 {
+    ) std.mem.Allocator.Error![]u8 {
         const expressions = view.rows(schema.Expressions, &nodes.expressions);
         const statements = view.rows(schema.Statements, &nodes.statements);
         const declaration_rows = view.rows(schema.Declarations, &nodes.declaration_rows);
@@ -194,13 +181,13 @@ pub const Generated = struct {
 
         const input: Selection = .{
             .ast = &.{&ast},
-            .span = if (shape == .range) &.{ .first = rows.start, .count = rows.len } else null,
+            .span = &.{ .first = rows.start, .count = rows.len },
             .ranges = null,
-            .indices = if (shape == .indices) rows else null,
+            .indices = null,
         };
 
         const result = try selectedChunks(arena.allocator(), &input);
-        const batch = result orelse if (comptime shape == .indices) return error.InvalidAst else unreachable;
+        const batch = result orelse unreachable;
 
         return measuredBytes(allocator, batch.chunks, batch.size);
     }

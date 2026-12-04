@@ -1,0 +1,89 @@
+import integer from "std:integer"
+
+import literalValid from "../../../analysis/constants/validation/literal"
+
+import type { Table } from "core/type_table/model"
+import type { Output as OwnedConstants } from "../../artifact/surface/constants"
+
+export type Input = {
+    table: Table,
+    exports: OwnedConstants,
+    imports: OwnedConstants
+}
+
+export type Output = bool
+
+export default function (in: Input): Output {
+    const empty_table: Table = {
+        kinds: [],
+        first: [],
+        second: [],
+        labels: [],
+        children: [],
+        field_types: [],
+        field_names: [],
+        names: []
+    }
+
+    const tables = {
+        base: in.table,
+        delta: empty_table
+    }
+
+    const runs = [
+        in.exports,
+        in.imports
+    ]
+
+    return loop({
+        run: 0,
+        valid: true
+    }, {
+        while: outer => outer.valid && outer.run < runs.length,
+        next: outer => {
+            const list = runs[outer.run]
+
+            outer.valid = loop({
+                row: 0,
+                ok: true
+            }, {
+                while: state => state.ok && state.row < list.length,
+                next: state => {
+                    const row = list[state.row]
+                    const name = row.name
+                    const tid = row.value.type_id
+                    const in_range = integer.widen(tid) < in.table.kinds.length
+
+                    const unique = loop({
+                        prev: 0,
+                        ok: name != "" && in_range
+                    }, {
+                        while: p => p.ok && p.prev < state.row,
+                        next: p => {
+                            p.ok = list[p.prev].name != name
+                            p.prev += 1
+                        },
+                        return: p => p.ok
+                    })
+
+                    const lit_ok = unique && literalValid({
+                        types: tables,
+                        type_id: tid,
+                        kind: row.value.kind,
+                        integer: row.value.integer,
+                        negative: row.value.negative,
+                        floating: row.value.floating,
+                        enumeration: row.value.enumeration
+                    })
+
+                    state.ok = lit_ok
+                    state.row += 1
+                },
+                return: state => state.ok
+            })
+
+            outer.run += 1
+        },
+        return: outer => outer.valid
+    })
+}

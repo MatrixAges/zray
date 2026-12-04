@@ -338,26 +338,6 @@ pub const Traversal = struct {
                 .labels = .{ .allocator = scope, .owner = owner },
             } } };
         }
-        pub fn openCase(self: *Host, current: *Frame, first: usize) zx.Error!void {
-            const walker = self.walker;
-            const bindings = walker.expression.bindings.len;
-            const selected = &current.payload.Selection;
-
-            if (selected.cases[first].label.kind == .Default) {
-                selected.cases[first].truth = try selected.labels.remaining(selected.cases[first + 1 ..]);
-            } else {
-                const truth = try self.labelCase(current, first);
-
-                selected.cases[first].truth = truth;
-
-                selected.labels.observe(truth);
-            }
-
-            const facts = walker.expression.nonnull.items.len;
-
-            try self.refineCase(current, first);
-            try self.pushCase(current, first, bindings, facts);
-        }
         pub fn labelCase(self: *Host, current: *Frame, first: usize) zx.Error!?bool {
             const selected = &current.payload.Selection;
             const case = &selected.cases[first];
@@ -391,31 +371,10 @@ pub const Traversal = struct {
             const child = try self.stack.addOne(self.memory);
             child.* = .{ .cursor = Cursor.body(unit), .payload = .{ .Case = .{ .bindings = bindings, .facts = facts } } };
         }
-        pub fn closeTask(self: *Host) zx.Error!void {
-            const walker = self.walker;
-            const saved = self.frame().payload.Task;
-            const entry = &walker.module.plan.tasks[saved.item];
-            const output = try walker.taskOutput(entry);
-            const bindings = &walker.expression.bindings;
-
-            bindings.shrinkRetainingCapacity(saved.bindings);
-
-            if (output) |value| try walker.bindTaskOutput(entry, value, bindings);
-        }
         pub fn closeParallel(self: *Host) zx.Error!void {
             const expression = self.walker.expression;
 
             try Scope.publishParallel(expression.graph, &expression.bindings, expression.scope, self.frame().payload.Parallel.slice());
-        }
-
-        pub fn closeSelection(_: *Host) zx.Error!void {}
-
-        pub fn closeCase(self: *Host) zx.Error!void {
-            const expression = self.walker.expression;
-            const saved = self.frame().payload.Case;
-
-            expression.nonnull.shrinkRetainingCapacity(saved.facts);
-            expression.bindings.shrinkRetainingCapacity(saved.bindings);
         }
     };
     pub fn run(walker: *Walker, body: Flow.Unit) zx.Error!void {
@@ -480,24 +439,6 @@ const Collection = struct {
         const span = self.graph.nodes.items(.span)[@backingInt(input)];
 
         try self.graph.unify(input, try self.graph.known(type_id, span), span);
-    }
-    fn defaultInputs(self: *Self, fixed: []const bool) zx.Error!void {
-        const graph = self.graph;
-        const edges = graph.pending.assignments.slice();
-        const inputs = self.states.items(.input);
-        const void_type = @import("frontend").types.scalarId(.void);
-
-        for (inputs, fixed) |input, skip| {
-            if (skip) continue;
-
-            const root = graph.root(input);
-
-            const referenced = for (edges.items(.value), edges.items(.expected)) |value, expected| {
-                if (graph.root(value) == root or graph.root(expected) == root) break true;
-            } else false;
-
-            if (!referenced) try self.defaultType(input, void_type);
-        }
     }
     pub const Execution = struct {
         const Input = Solver.CollectionInput;

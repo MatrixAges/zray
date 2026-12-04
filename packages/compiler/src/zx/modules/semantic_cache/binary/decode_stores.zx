@@ -1,0 +1,32 @@
+import readBools from "./read_bools"
+import readStrs from "./read_strs"
+import readU32s from "./read_u32s"
+
+import type { Stores } from "core/store_table/model"
+import type { Stream } from "./model"
+
+export type Input = Stream
+
+export type Output = {
+    stream: Stream,
+    stores: Stores
+}
+
+export default function (in: Input): Output {
+    const paths = readStrs(in)
+    const handles = readStrs(paths.stream)
+    const types = readU32s(handles.stream)
+    const readable = readBools(types.stream)
+    const writable = readBools(readable.stream)
+
+    return {
+        stream: writable.stream,
+        stores: {
+            paths: paths.values,
+            types: types.values,
+            handles: handles.values,
+            readable: readable.values,
+            writable: writable.values
+        }
+    }
+}

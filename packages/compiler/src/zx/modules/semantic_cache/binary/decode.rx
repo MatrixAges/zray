@@ -1,0 +1,59 @@
+<Module>
+    <Type from="model" as="Binary" />
+
+    <Args in={Binary.DecodeInput} out={Binary.DecodeOutput} />
+
+    <Call
+        fn="open"
+        in={$in.pick([
+            "bytes",
+            "expected_ir_version",
+            "expected_architecture",
+            "expected_compiler_digest",
+            "maximum_file_size"
+        ])}
+    />
+
+    <If on={$ctx.open.layout != null}>
+        <Call
+            fn="decode_module"
+            in={{
+                source: $in.bytes,
+                layout: $ctx.open.layout
+            }}
+        />
+
+        <If on={$ctx.decode_module.valid && $ctx.decode_module.artifact != null}>
+            <Call
+                module="admit"
+                in={{
+                    artifact: $ctx.decode_module.artifact,
+                    expected_path: $in.expected_path,
+                    scalar_count: $in.scalar_count,
+                    maximum_count: $in.maximum_count,
+                    max_offset: $in.max_offset
+                }}
+            />
+
+            <If on={$ctx.admit}>
+                <Return
+                    value={{
+                        decoded: {
+                            context_digest: $ctx.open.layout.context_digest,
+                            source_digest: $ctx.decode_module.source_digest,
+                            compiled_context_digest:
+                                $ctx.decode_module.compiled_context_digest,
+                            artifact: $ctx.decode_module.artifact
+                        }
+                    }}
+                />
+            </If>
+        </If>
+    </If>
+
+    <Return
+        value={{
+            decoded: null
+        }}
+    />
+</Module>

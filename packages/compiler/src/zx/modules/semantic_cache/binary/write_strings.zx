@@ -1,0 +1,35 @@
+import bytes from "std:bytes"
+import integer from "std:integer"
+
+import type { Chunk } from "./model"
+
+export type Input = {
+    into: Chunk,
+    values: string[]
+}
+
+export type Output = Chunk
+
+export default function (in: Input): Output {
+    const meta = in.into.meta.push(
+        bytes.encodeU32Le(integer.narrow(in.values.length))
+    )[0]
+
+    const strings = loop({
+        index: 0,
+        items: in.into.strings
+    }, {
+        while: state => state.index < in.values.length,
+        next: state => {
+            state.items = state.items.push(in.values[state.index])[0]
+            state.index += 1
+        },
+        return: state => state.items
+    })
+
+    return {
+        meta,
+        strings,
+        cols: in.into.cols
+    }
+}

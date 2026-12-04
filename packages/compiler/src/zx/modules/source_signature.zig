@@ -46,7 +46,6 @@ pub fn publish(project: *@import("project.zig").Project, frame: *const @import("
     const rule = zx.facade.Operation(@import("generated_frontend_modules_facade"), "ProjectFinishSignature", "project_finish_signature");
     const Facts = std.meta.Child(@FieldType(std.meta.Child(@FieldType(std.meta.Child(rule.Input), "native_bindings")), "facts"));
     const Source = std.meta.Child(@FieldType(Facts, "members"));
-    const rows = @import("public_exports.zig");
     const native = frame.export_functions.items;
     const forwarded = frame.signature_members.items;
     const readable = @import("function_import.zig").Readable.borrowRows(native);
@@ -77,11 +76,33 @@ pub fn publish(project: *@import("project.zig").Project, frame: *const @import("
 
     const result = rule.executeIn(arena.allocator(), &input) catch |err| return @import("project.zig").executionError(err);
 
-    if (result.duplicate) |name| return rows.reportDuplicate(project.allocator, project.reporter, name);
+    if (result.duplicate) |issue| return project.reporter.fail(.name, .{ .start = 0, .end = 0 }, try project.allocator.dupe(u8, issue));
     if (result.invalid) return project.reporter.fail(.module, .{ .start = 0, .end = 0 }, "a default re-export requires a callable source");
 
-    signature.exports = try rows.merge(ir.Export, project.allocator, signature.exports, frame.export_aliases.items);
-    signature.constant_exports = try rows.merge(ir.Constant, project.allocator, signature.constant_exports, frame.export_constants.items);
+    const surface = @import("artifact/surface.zig");
+    const ConstantRows = @import("../analysis/constants/input.zig").Rows;
+    const merge = zx.facade.Operation(@import("generated_frontend_modules_facade"), "ProjectExportMerge", "project_export_merge");
+    const MergeInput = std.meta.Child(merge.Input);
+    const TypesPair = std.meta.Child(@FieldType(MergeInput, "types"));
+    const ConstantsPair = std.meta.Child(@FieldType(MergeInput, "constants"));
+    const Exports = std.meta.Child(@FieldType(TypesPair, "own"));
+    const Constants = std.meta.Child(@FieldType(ConstantsPair, "own"));
+    const own_exports = ir.Export.borrowNames(signature.exports);
+    const fwd_exports = ir.Export.borrowNames(frame.export_aliases.items);
+    const own_constants = ConstantRows.borrow(signature.constant_exports);
+    const fwd_constants = ConstantRows.borrow(frame.export_constants.items);
+
+    const merged = merge.executeIn(project.allocator, &.{
+        .types = &.{ .own = &ir.Export.viewNames(Exports, &own_exports), .forwarded = &ir.Export.viewNames(Exports, &fwd_exports) },
+        .constants = &.{ .own = &own_constants.view(Constants), .forwarded = &fwd_constants.view(Constants) },
+        .members = null,
+    }) catch |err| return switch (@as(anyerror, err)) {
+        error.OutOfMemory, error.IntegerOverflow, error.Overflow => error.OutOfMemory,
+        else => unreachable,
+    };
+
+    signature.exports = try surface.Owned.takeTypes(project.allocator, merged.types);
+    signature.constant_exports = try surface.Owned.takeConstants(project.allocator, merged.constants);
 
     const own: usize = @intFromBool(result.declared != null);
     const members = try project.allocator.alloc(Member, own + forwarded.len + result.native_members.len);

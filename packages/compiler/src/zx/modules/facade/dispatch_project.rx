@@ -221,6 +221,21 @@
                 />
             </If>
         </Case>
+
+        <Case value={Facade.Operation.ProjectExportMerge}>
+            <If on={$in.project_export_merge != null}>
+                <Call
+                    fn="../project/exports/merge"
+                    in={$in.project_export_merge}
+                />
+
+                <Return
+                    value={{
+                        project_export_merge: $ctx.merge
+                    }}
+                />
+            </If>
+        </Case>
     </Switch>
 
     <Return value={{}} />

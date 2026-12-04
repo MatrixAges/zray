@@ -118,6 +118,7 @@ def run_git(workdir: str, args: list[str], check: bool = True) -> subprocess.Com
         stderr=subprocess.PIPE,
         text=True,
         errors="replace",
+        timeout=60,
         check=check,
     )
 
@@ -164,7 +165,9 @@ def count_file_lines(workdir: str, rel_path: str) -> int:
 
 def check_serve_procs() -> int:
     try:
-        out = subprocess.check_output(["pgrep", "-f", "[z]xc-bootstrap --serve"], text=True)
+        out = subprocess.check_output(
+            ["pgrep", "-f", "[z]xc-bootstrap --serve"], text=True, timeout=15
+        )
         return len([ln for ln in out.splitlines() if ln.strip()])
     except subprocess.CalledProcessError:
         return 0

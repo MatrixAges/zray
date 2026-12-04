@@ -4,18 +4,14 @@ import type { AstWriter } from "ast_rows"
 import type { Table } from "core/type_table/model"
 import type { Lowering } from "lowering_host"
 import type { CaptureExpressions, Plan as CapturePlan } from "../../capture/lower"
-import type { Input as CaptureResult } from "../../capture/publish"
 import type { Query } from "../../state/queries/model"
-import type {
-    Receipt as TupleReceipt,
-    Work as TupleWork
-} from "../aggregate/execute/layout_tuple"
+import type { Evaluation as TupleCursor } from "../aggregate/execute/sequence_run_model"
 import type { SequenceColumns } from "../aggregate/execute/sequence_source"
 import type { State as Cache } from "../cache/model"
-import type { Probe } from "../cache/model"
-import type { Input as ConditionalInput, Output as Conditional } from "./conditional"
+import type { Pending as ConditionalPending } from "./conditional"
 import type { EndianExpressions, NativeFunctions } from "./endianness/model"
 import type { ConditionalExpressions } from "./model"
+import type { Receipt, Request as Work } from "./requests"
 
 export type Input = {
     active: bool,
@@ -33,24 +29,22 @@ export type Input = {
     unboxed: bool[],
     queries: Query[],
     value_functions: bool[],
-    dereference?: u32,
     forced_capture: bool,
     forced_tuple: bool,
-    captured?: CaptureResult,
-    conditional?: ConditionalInput,
-    receipt?: TupleReceipt
-}
-
-export type Child = {
-    probe: Probe,
-    dereference: bool
+    resume?: Resume
 }
 
 export type Output = {
+    work?: Work,
+    tuple?: TupleCursor,
+    conditional?: ConditionalPending,
     capture?: CapturePlan,
-    conditional?: Conditional,
+    dereference?: bool,
     expression?: u32,
-    child?: Child,
-    term?: LowerTerm,
-    work?: TupleWork
+    term?: LowerTerm
+}
+
+export type Resume = {
+    state: Output,
+    receipt: Receipt
 }

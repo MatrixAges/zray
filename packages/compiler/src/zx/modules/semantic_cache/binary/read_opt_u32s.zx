@@ -1,0 +1,49 @@
+import readBools from "./read_bools"
+import readU32s from "./read_u32s"
+
+import type { Stream } from "./model"
+
+export type Input = Stream
+
+export type Output = {
+    stream: Stream,
+    values: u32?[]
+}
+
+export default function (in: Input): Output {
+    const empty: u32?[] = []
+    const flags = readBools(in)
+    const vals = readU32s(flags.stream)
+
+    if (!vals.stream.valid || flags.values.length != vals.values.length) {
+        return {
+            stream: {
+                ...vals.stream,
+                valid: false
+            },
+            values: empty
+        }
+    }
+
+    const values = loop({
+        index: 0,
+        items: empty
+    }, {
+        while: state => state.index < flags.values.length,
+        next: state => {
+            const val: u32? = match flags.values[state.index] {
+                true => vals.values[state.index],
+                _ => null
+            }
+
+            state.items = state.items.push(val)[0]
+            state.index += 1
+        },
+        return: state => state.items
+    })
+
+    return {
+        stream: vals.stream,
+        values
+    }
+}

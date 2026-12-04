@@ -1,0 +1,38 @@
+import bytes from "std:bytes"
+import encoding from "std:encoding"
+import integer from "std:integer"
+import strings from "std:string"
+
+import type { Layout } from "./model"
+
+export type Input = {
+    source: u8[],
+    layout: Layout
+}
+
+export type Output = string[]
+
+export default function (in: Input): Output {
+    const { source, layout } = in
+
+    const offsets = bytes.readU32sLe(source, layout.offsets.start, layout.offsets.end)
+    const blob_start = layout.blob.start
+    const empty: string[] = []
+
+    return loop({
+        index: 0,
+        items: empty
+    }, {
+        while: state => state.index + 1 < offsets.length,
+        next: state => {
+            const start = blob_start + integer.widen(offsets[state.index])
+            const end = blob_start + integer.widen(offsets[state.index + 1])
+            const slice = bytes.slice(source, start, end)
+            const text = strings.copy(encoding.decodeUtf8(slice))
+
+            state.items = state.items.push(text)[0]
+            state.index += 1
+        },
+        return: state => state.items
+    })
+}

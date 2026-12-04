@@ -31,7 +31,7 @@ CACHE_KEYS = {
 
 
 def git_paths(*args):
-    output = subprocess.check_output(["git", "ls-files", "-z", *args], cwd=ROOT)
+    output = subprocess.check_output(["git", "ls-files", "-z", *args], cwd=ROOT, timeout=60)
     return (ROOT / os.fsdecode(path) for path in output.split(b"\0") if path)
 
 

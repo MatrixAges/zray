@@ -1,8 +1,6 @@
 const std = @import("std");
 const ir = @import("zx").ir;
 const Self = @This();
-/// Numbers the list positions of every type depth first, so a sub-value at a path covers a contiguous slot range.
-pub const Range = struct { lo: u32, hi: u32 };
 
 types: ir.TypeTable,
 counts: []const u32,

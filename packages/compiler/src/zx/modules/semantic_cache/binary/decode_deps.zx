@@ -1,0 +1,94 @@
+import readBools from "./read_bools"
+import readOptStrs from "./read_opt_strs"
+import readStrLists from "./read_str_lists"
+import readStrs from "./read_strs"
+import readU32 from "./read_u32"
+import readU64s from "./read_u64s"
+import readU8s from "./read_u8s"
+
+import type { Dependency } from "../../artifact/dependencies/publish"
+import type { Stream } from "./model"
+
+export type Input = Stream
+
+export type Output = {
+    stream: Stream,
+    dependencies: Dependency[]
+}
+
+export default function (in: Input): Output {
+    const empty: Dependency[] = []
+    const count_res = readU32(in)
+    const kinds = readU8s(count_res.stream)
+    const exported = readBools(kinds.stream)
+    const wildcard = readBools(exported.stream)
+    const starts = readU64s(wildcard.stream)
+    const ends = readU64s(starts.stream)
+    const t_kinds = readU8s(ends.stream)
+    const ids = readOptStrs(t_kinds.stream)
+    const specs = readStrs(ids.stream)
+    const names = readStrLists(specs.stream)
+    const sources = readStrLists(names.stream)
+    const t_paths = readStrs(sources.stream)
+    const t_insts = readStrs(t_paths.stream)
+    const t_members = readStrs(t_insts.stream)
+    const len = specs.values.length
+
+    const ok_cols = (
+        - t_members.stream.valid
+        - and kinds.values.length == len
+        - and exported.values.length == len
+        - and wildcard.values.length == len
+        - and starts.values.length == len
+        - and ends.values.length == len
+        - and t_kinds.values.length == len
+        - and ids.values.length == len
+        - and names.values.length == len
+        - and sources.values.length == len
+        - and t_paths.values.length == len
+        - and t_insts.values.length == len
+        - and t_members.values.length == len
+    )
+
+    return loop({
+        index: 0,
+        ok: ok_cols,
+        items: empty
+    }, {
+        while: state => state.ok && state.index < len,
+        next: state => {
+            const k = kinds.values[state.index]
+            const tk = t_kinds.values[state.index]
+
+            if (k > 2 || tk > 4) {
+                state.ok = false
+            } else {
+                state.items = state.items.push({
+                    specifier: specs.values[state.index],
+                    identity: ids.values[state.index],
+                    names: names.values[state.index],
+                    source_names: sources.values[state.index],
+                    kind: k,
+                    exported: exported.values[state.index],
+                    wildcard: wildcard.values[state.index],
+                    start: starts.values[state.index],
+                    end: ends.values[state.index],
+                    target: {
+                        kind: tk,
+                        path: t_paths.values[state.index],
+                        instance: t_insts.values[state.index],
+                        member: t_members.values[state.index]
+                    }
+                })[0]
+                state.index += 1
+            }
+        },
+        return: state => ({
+            stream: {
+                ...t_members.stream,
+                valid: state.ok
+            },
+            dependencies: state.ok ? state.items : empty
+        })
+    })
+}

@@ -1,0 +1,30 @@
+import type { Stream } from "./model"
+
+export type Input = Stream
+
+export type Output = {
+    stream: Stream,
+    value: u8
+}
+
+export default function (in: Input): Output {
+    if (!in.valid || in.meta_pos >= in.metadata.length) {
+        return {
+            stream: {
+                ...in,
+                valid: false
+            },
+            value: 0
+        }
+    }
+
+    const value = in.metadata[in.meta_pos]
+
+    return {
+        stream: {
+            ...in,
+            meta_pos: in.meta_pos + 1
+        },
+        value
+    }
+}

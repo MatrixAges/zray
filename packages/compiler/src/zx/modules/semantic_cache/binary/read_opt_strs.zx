@@ -1,0 +1,50 @@
+import readBools from "./read_bools"
+import readStr from "./read_str"
+
+import type { Stream } from "./model"
+
+export type Input = Stream
+
+export type Output = {
+    stream: Stream,
+    values: string?[]
+}
+
+export default function (in: Input): Output {
+    const empty: string?[] = []
+    const flags = readBools(in)
+
+    if (!flags.stream.valid) {
+        return {
+            stream: flags.stream,
+            values: empty
+        }
+    }
+
+    return loop({
+        index: 0,
+        stream: flags.stream,
+        items: empty
+    }, {
+        while: state => state.stream.valid && state.index < flags.values.length,
+        next: state => {
+            if (flags.values[state.index]) {
+                const next = readStr(state.stream)
+                const item: string? = next.stream.valid ? next.value : null
+
+                state.stream = next.stream
+                state.items = state.items.push(item)[0]
+            } else {
+                const item: string? = null
+
+                state.items = state.items.push(item)[0]
+            }
+
+            state.index += 1
+        },
+        return: state => ({
+            stream: state.stream,
+            values: state.stream.valid ? state.items : empty
+        })
+    })
+}

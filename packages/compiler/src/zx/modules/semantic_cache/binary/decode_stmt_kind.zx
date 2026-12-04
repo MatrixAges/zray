@@ -1,0 +1,19 @@
+import { StatementKind } from "core/control_table/model"
+
+export type Input = u8
+
+export type Output = StatementKind?
+
+export default function (in: Input): Output {
+    return match in {
+        0 => StatementKind.Evaluate,
+        1 => StatementKind.Constant,
+        2 => StatementKind.Parallel,
+        3 => StatementKind.Destructure,
+        4 => StatementKind.Branch,
+        5 => StatementKind.Switch,
+        6 => StatementKind.StoreSet,
+        7 => StatementKind.Result,
+        _ => null
+    }
+}

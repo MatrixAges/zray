@@ -7,7 +7,6 @@ pub const SemanticCache = @import("semantic_cache.zig");
 pub const artifact = @import("artifact.zig");
 pub const FunctionImport = @import("function_import.zig");
 const Signature = @import("source_signature.zig");
-pub const public_exports = @import("public_exports.zig");
 const Analysis = @import("../analysis/analyze.zig");
 const TypeHashIndex = @import("../analysis/types/hash_index.zig");
 const NominalOrigins = @import("nominal_origins.zig");
@@ -16,7 +15,6 @@ const CachePublication = SemanticCache.Publication;
 const CompiledContext = @import("semantic_cache/compiled_context.zig");
 const Loading = @import("project/load/host.zig");
 const Target = @import("project/target/host.zig");
-const target_registry = @import("project/target/registry.zig");
 pub const signature_project = @import("source_signature.zig").Project;
 pub const import_binding = @import("binding.zig");
 
@@ -38,9 +36,6 @@ pub const import_view = struct {
             wildcard: bool,
             path: []const u8,
             span: zx.Span,
-            pub fn sourceAt(self: Self, index: usize) zx.ast.Name {
-                return self.header.importSourceAt(self.index, index);
-            }
             pub fn nameCount(self: Self) usize {
                 return self.header.importNameCount(self.index);
             }
@@ -78,14 +73,6 @@ pub const Options = struct {
     root_dir: []const u8 = ".",
     scratch_allocator: ?std.mem.Allocator = null,
     context: Analysis.Context = .{},
-    pub fn internalModule(self: *const Options, name: []const u8) ?*const NativeInterface {
-        if (self.internal_modules.len == 0) return null;
-
-        const selected = target_registry.select(self.internal_modules, "module", name, false).first orelse return null;
-
-        return &self.internal_modules[selected];
-    }
-
     pub fn jsonStringify(self: Options, writer: anytype) !void {
         try writer.beginObject();
 
@@ -607,10 +594,6 @@ pub const PackageMatch = @import("project/target/registry.zig").Match;
 
 pub fn selectSource(allocator: std.mem.Allocator, candidate: []const u8, options: Options) std.mem.Allocator.Error![]const u8 {
     return Target.select(allocator, candidate, options.source_index);
-}
-
-pub fn checkFileTarget(from: []const u8, target: []const u8, options: Options, reporter: *zx.Reporter, span: zx.Span) zx.Error!void {
-    return Target.checkFile(from, target, options.package_scopes, reporter, span);
 }
 
 pub fn executionError(err: anyerror) zx.Error {

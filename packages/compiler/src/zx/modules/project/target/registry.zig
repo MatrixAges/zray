@@ -1,9 +1,6 @@
 const std = @import("std");
 const zx = @import("zx");
-const interface = @import("../../interface.zig");
-const Native = interface.Native;
-const NativeSelection = union(enum) { missing, duplicate, found: *const Native };
-pub const Registration = struct { valid: bool, existing: bool = false, id: ?zx.ir.NativeModuleId = null };
+
 pub const Match = struct { first: ?usize = null, duplicate: bool = false };
 
 pub fn package(rows: []const @import("../../package_scope.zig").Package, name: []const u8, check_duplicates: bool) Match {
@@ -25,34 +22,4 @@ pub fn select(rows: anytype, comptime field: []const u8, name: []const u8, check
     const selection = rule.executeIn(scratch.allocator(), &input) catch unreachable;
 
     return .{ .first = if (selection.first) |index| @intCast(index) else null, .duplicate = selection.duplicate };
-}
-
-pub fn native(scoped: []const Native, name: []const u8, check_duplicates: bool) NativeSelection {
-    const standard = select(&interface.standard, "specifier", name, check_duplicates);
-
-    if (standard.duplicate) return .duplicate;
-
-    if (standard.first) |index| {
-        if (check_duplicates and select(scoped, "specifier", name, false).first != null) return .duplicate;
-
-        return .{ .found = &interface.standard[index] };
-    }
-
-    const local = select(scoped, "specifier", name, check_duplicates);
-
-    if (local.duplicate) return .duplicate;
-
-    return if (local.first) |index| .{ .found = &scoped[index] } else .missing;
-}
-
-pub fn registration(modules: zx.ir.NativeModuleTable, identity: []const u8, name: []const u8) Registration {
-    if (name.len == 0 or std.mem.indexOfScalar(u8, name, 0) != null or !std.unicode.utf8ValidateSlice(name)) return .{ .valid = false };
-
-    for (0..modules.count()) |index| {
-        const row = modules.at(index);
-
-        if (zx.bytes.equal(row.key(), identity) and zx.bytes.equal(row.import_name, name)) return .{ .valid = true, .existing = true, .id = @fromBackingInt(@as(u32, @intCast(index))) };
-    }
-
-    return .{ .valid = true, .id = if (modules.count() < std.math.maxInt(u32)) @fromBackingInt(@as(u32, @intCast(modules.count()))) else null };
 }

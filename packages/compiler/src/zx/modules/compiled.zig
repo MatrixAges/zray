@@ -158,14 +158,6 @@ pub const validate = @import("compiled/host/input.zig").Validation.validate;
 pub const validateIndexed = @import("compiled/host/input.zig").Validation.validateIndexed;
 pub const validateLinked = @import("compiled/host/input.zig").Validation.validateLinked;
 
-pub fn copyTarget(allocator: std.mem.Allocator, value: Target) std.mem.Allocator.Error!Target {
-    return .{
-        .instance = try allocator.dupe(u8, value.instance),
-        .artifact = try allocator.dupe(u8, value.artifact),
-        .name = try allocator.dupe(u8, value.name),
-    };
-}
-
 pub const Loading = struct {
     const model = @import("compiled.zig");
 

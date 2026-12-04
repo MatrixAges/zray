@@ -1,0 +1,162 @@
+import strings from "std:string"
+
+import { Kind } from "../../artifact/remapping/model"
+import ownedBindings from "../../artifact/surface/bindings"
+import ownedConstants from "../../artifact/surface/constants"
+import ownedTypes from "../../artifact/surface/owned_types"
+
+import type { Rows as Constants } from "core/constant/rows"
+import type { Rows as Exports } from "../../../ir/canonical/validation/names/model"
+import type { Mapping } from "../../artifact/remapping/model"
+import type {
+    Published as Member,
+    Source as MemberSource
+} from "../../artifact/surface/bindings"
+import type { Output as OwnedConstants } from "../../artifact/surface/constants"
+import type { Output as OwnedTypes } from "../../artifact/surface/owned_types"
+
+export type TypesPair = {
+    own: Exports,
+    forwarded: Exports
+}
+
+export type ConstantsPair = {
+    own: Constants,
+    forwarded: Constants
+}
+
+export type MembersPair = {
+    own?: Member,
+    forwarded: MemberSource
+}
+
+export type Input = {
+    types: TypesPair,
+    constants: ConstantsPair,
+    members?: MembersPair
+}
+
+export type Output = {
+    types: OwnedTypes,
+    constants: OwnedConstants,
+    members: Member[]
+}
+
+export default function (in: Input): Output {
+    const empty_dense: u32[] = []
+    const empty_sparse: u32?[] = []
+    const empty_planned: u64[] = []
+
+    const identity: Mapping = {
+        kind: Kind.Range,
+        dense: empty_dense,
+        sparse: empty_sparse,
+        planned: empty_planned,
+        first: 0,
+        prefix: 0,
+        count: 4294967296
+    }
+
+    const own_types = ownedTypes({
+        source: in.types.own,
+        types: identity
+    })
+
+    const fwd_types = ownedTypes({
+        source: in.types.forwarded,
+        types: identity
+    })
+
+    const merged_types = loop({
+        index: 0,
+        rows: own_types
+    }, {
+        while: state => state.index < fwd_types.length,
+        next: state => {
+            state.rows = state.rows.push(fwd_types[state.index])[0]
+            state.index += 1
+        },
+        return: state => state.rows
+    })
+
+    const own_constants = ownedConstants({
+        source: in.constants.own,
+        types: identity,
+        own_text: true
+    })
+
+    const fwd_constants = ownedConstants({
+        source: in.constants.forwarded,
+        types: identity,
+        own_text: true
+    })
+
+    const merged_constants = loop({
+        index: 0,
+        rows: own_constants
+    }, {
+        while: state => state.index < fwd_constants.length,
+        next: state => {
+            state.rows = state.rows.push(fwd_constants[state.index])[0]
+            state.index += 1
+        },
+        return: state => state.rows
+    })
+
+    const empty_members: Member[] = []
+
+    if (in.members == null) {
+        return {
+            types: merged_types,
+            constants: merged_constants,
+            members: empty_members
+        }
+    }
+
+    const fwd_members = ownedBindings({
+        source: in.members.forwarded,
+        types: identity,
+        functions: identity
+    })
+
+    const own_member = in.members.own
+
+    if (own_member == null) {
+        return {
+            types: merged_types,
+            constants: merged_constants,
+            members: fwd_members
+        }
+    }
+
+    const ns = own_member.namespace
+
+    const first: Member = {
+        name: strings.copy(own_member.name),
+        namespace: ns == null ? null : strings.copy(ns),
+        id: own_member.id,
+        input_type: own_member.input_type,
+        output_type: own_member.output_type,
+        intrinsic: own_member.intrinsic
+    }
+
+    const initial_members: Member[] = [first]
+
+    const merged_members = loop({
+        index: 0,
+        rows: initial_members
+    }, {
+        while: state => state.index < fwd_members.length,
+        next: state => {
+            state.rows = state.rows.push(fwd_members[state.index])[0]
+            state.index += 1
+        },
+        return: state => state.rows
+    })
+
+    return {
+        types: merged_types,
+        constants: merged_constants,
+        members: merged_members
+    }
+}

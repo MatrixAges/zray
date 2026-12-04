@@ -1,0 +1,95 @@
+import bytes from "std:bytes"
+import integer from "std:integer"
+
+import writeOptStrings from "./write_opt_strings"
+import writeStringLists from "./write_string_lists"
+import writeStrings from "./write_strings"
+
+import type { Dependency } from "../../artifact/dependencies/publish"
+import type { Chunk } from "./model"
+
+export type Input = {
+    into: Chunk,
+    dependencies: Dependency[]
+}
+
+export type Output = Chunk
+
+export default function (in: Input): Output {
+    const zero: u8 = 0
+    const one: u8 = 1
+    const count = bytes.encodeU32Le(integer.narrow(in.dependencies.length))
+
+    const ids: string?[] = in.dependencies.map(d => d.identity)[0]
+    const specs: string[] = in.dependencies.map(d => d.specifier)[0]
+    const names: string[][] = in.dependencies.map(d => d.names)[0]
+    const sources: string[][] = in.dependencies.map(d => d.source_names)[0]
+    const kinds: u8[] = in.dependencies.map(d => d.kind)[0]
+    const exported: u8[] = in.dependencies.map(d => (d.exported ? one : zero))[0]
+    const wildcard: u8[] = in.dependencies.map(d => (d.wildcard ? one : zero))[0]
+    const starts: u64[] = in.dependencies.map(d => d.start)[0]
+    const ends: u64[] = in.dependencies.map(d => d.end)[0]
+    const t_kinds: u8[] = in.dependencies.map(d => d.target.kind)[0]
+    const t_paths: string[] = in.dependencies.map(d => d.target.path)[0]
+    const t_insts: string[] = in.dependencies.map(d => d.target.instance)[0]
+    const t_members: string[] = in.dependencies.map(d => d.target.member)[0]
+
+    const cols = in.into.cols
+        .push(kinds)[0]
+        .push(exported)[0]
+        .push(wildcard)[0]
+        .push(
+            bytes.encodeU64sLe(
+                starts
+            )
+        )[0]
+        .push(
+            bytes.encodeU64sLe(
+                ends
+            )
+        )[0]
+        .push(
+            t_kinds
+        )[0]
+
+    const c0: Chunk = {
+        meta: in.into.meta.push(count)[0],
+        strings: in.into.strings,
+        cols
+    }
+
+    const c1 = writeOptStrings({
+        into: c0,
+        values: ids
+    })
+
+    const c2 = writeStrings({
+        into: c1,
+        values: specs
+    })
+
+    const c3 = writeStringLists({
+        into: c2,
+        values: names
+    })
+
+    const c4 = writeStringLists({
+        into: c3,
+        values: sources
+    })
+
+    const c5 = writeStrings({
+        into: c4,
+        values: t_paths
+    })
+
+    const c6 = writeStrings({
+        into: c5,
+        values: t_insts
+    })
+
+    return writeStrings({
+        into: c6,
+        values: t_members
+    })
+}

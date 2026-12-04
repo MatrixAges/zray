@@ -41,13 +41,6 @@ pub const Options = struct {
     nonnull_bindings: []const []const u8 = &.{},
     expected: ?ir.TypeId = null,
     scratch_backing: ?std.mem.Allocator = null,
-    pub fn bindingCount(self: Options) usize {
-        return if (self.binding_columns) |columns| columns.names.len else self.bindings.len;
-    }
-
-    pub fn bindingAt(self: Options, index: usize) Binding {
-        return if (self.binding_columns) |columns| columns.at(index) else self.bindings[index];
-    }
 };
 
 pub const Expression = struct { types: ir.TypeTable, symbols: ir.SymbolTable, expressions: ir.ExpressionTable, value: ir.ExprId };

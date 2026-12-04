@@ -1,0 +1,121 @@
+import { Ownership } from "core/symbol_table/model"
+
+import readBools from "./read_bools"
+import readOptStrs from "./read_opt_strs"
+import readOptU32s from "./read_opt_u32s"
+import readStrLists from "./read_str_lists"
+import readStrs from "./read_strs"
+import readU32s from "./read_u32s"
+import readU8s from "./read_u8s"
+
+import type { Errors, Names, Table } from "core/signature_table/model"
+import type { Stream } from "./model"
+
+export type Input = Stream
+
+export type Output = {
+    stream: Stream,
+    signatures: Table
+}
+
+export default function (in: Input): Output {
+    const input_types = readU32s(in)
+    const output_types = readU32s(input_types.stream)
+    const own_bytes = readU8s(output_types.stream)
+    const native_allocators = readBools(own_bytes.stream)
+    const native_io = readBools(native_allocators.stream)
+    const native_process = readBools(native_io.stream)
+    const native_tuples = readBools(native_process.stream)
+    const native_fallible = readBools(native_tuples.stream)
+    const native_concurrent = readBools(native_fallible.stream)
+    const own_ok = own_bytes.values.every(v => v <= 2)
+
+    const ownership: Ownership[] = own_bytes.values.map(
+        v => match v {
+            0 => Ownership.Copy,
+            1 => Ownership.Borrowed,
+            _ => Ownership.Owned
+        }
+    )[0]
+
+    const files = readStrs({
+        ...native_concurrent.stream,
+        valid: native_concurrent.stream.valid && own_ok
+    })
+
+    const native_modules = readOptU32s(files.stream)
+    const native_members = readStrLists(native_modules.stream)
+    const native_exports = readOptStrs(native_members.stream)
+    const input_flags = readBools(native_exports.stream)
+    const empty_inputs: Names?[] = []
+
+    const inputs_res = loop({
+        index: 0,
+        stream: input_flags.stream,
+        items: empty_inputs
+    }, {
+        while: state => state.stream.valid && state.index < input_flags.values.length,
+        next: state => {
+            if (input_flags.values[state.index]) {
+                const next = readOptStrs(state.stream)
+                const item: Names? = next.stream.valid ? next.values : null
+
+                state.stream = next.stream
+                state.items = state.items.push(item)[0]
+            } else {
+                const item: Names? = null
+
+                state.items = state.items.push(item)[0]
+            }
+
+            state.index += 1
+        }
+    })
+
+    const error_flags = readBools(inputs_res.stream)
+    const empty_errors: Errors[] = []
+
+    const errors_res = loop({
+        index: 0,
+        stream: error_flags.stream,
+        items: empty_errors
+    }, {
+        while: state => state.stream.valid && state.index < error_flags.values.length,
+        next: state => {
+            if (error_flags.values[state.index]) {
+                const next = readStrs(state.stream)
+                const item: Errors = next.stream.valid ? next.values : null
+
+                state.stream = next.stream
+                state.items = state.items.push(item)[0]
+            } else {
+                const item: Errors = null
+
+                state.items = state.items.push(item)[0]
+            }
+
+            state.index += 1
+        }
+    })
+
+    return {
+        stream: errors_res.stream,
+        signatures: {
+            files: files.values,
+            input_types: input_types.values,
+            output_types: output_types.values,
+            ownership,
+            native_inputs: inputs_res.items,
+            native_modules: native_modules.values,
+            native_members: native_members.values,
+            native_exports: native_exports.values,
+            native_allocators: native_allocators.values,
+            native_io: native_io.values,
+            native_process: native_process.values,
+            native_tuples: native_tuples.values,
+            native_fallible: native_fallible.values,
+            native_errors: errors_res.items,
+            native_concurrent: native_concurrent.values
+        }
+    }
+}

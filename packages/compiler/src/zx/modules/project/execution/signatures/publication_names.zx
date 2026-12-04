@@ -2,6 +2,7 @@ import bytes from "std:bytes"
 import claim from "core/bytes/index/claim"
 import memory from "memory"
 
+import duplicateMessage from "../../exports/duplicate"
 import indexNames from "../../exports/name_runs"
 
 import type { NameRuns } from "../../exports/name_runs"
@@ -55,7 +56,7 @@ export default function (in: Input): Output {
             })
 
             if (inserted.previous != null) {
-                state.duplicate = name
+                state.duplicate = duplicateMessage(name)
             } else if (!declared && name.length == 0) {
                 if (from_source) {
                     state.default_forwarded = row

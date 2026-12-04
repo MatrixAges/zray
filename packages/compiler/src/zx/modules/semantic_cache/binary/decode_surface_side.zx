@@ -1,0 +1,180 @@
+import { ExpressionKind } from "core/expression_table/kinds"
+import memory from "memory"
+
+import decodeExprKind from "./decode_expr_kind"
+import readBools from "./read_bools"
+import readOptStrs from "./read_opt_strs"
+import readOptU32s from "./read_opt_u32s"
+import readStrs from "./read_strs"
+import readU32s from "./read_u32s"
+import readU64s from "./read_u64s"
+import readU8s from "./read_u8s"
+
+import type { Published as Member } from "../../artifact/surface/bindings"
+import type {
+    Output as OwnedConstants,
+    Row as ConstantRow
+} from "../../artifact/surface/constants"
+import type {
+    Output as OwnedTypes,
+    Row as TypeRow
+} from "../../artifact/surface/owned_types"
+import type { Stream } from "./model"
+
+export type Input = Stream
+
+export type Output = {
+    stream: Stream,
+    types: OwnedTypes,
+    constants: OwnedConstants,
+    members: Member[]
+}
+
+export default function (in: Input): Output {
+    const t_ids = readU32s(in)
+    const t_names = readStrs(t_ids.stream)
+    const c_types = readU32s(t_names.stream)
+    const c_kinds = readU8s(c_types.stream)
+    const c_neg = readBools(c_kinds.stream)
+    const c_ints = readU64s(c_neg.stream)
+    const c_floats = readU64s(c_ints.stream)
+    const c_bools = readBools(c_floats.stream)
+    const c_enums = readU32s(c_bools.stream)
+    const c_names = readStrs(c_enums.stream)
+    const c_texts = readStrs(c_names.stream)
+    const m_has_intr = readBools(c_texts.stream)
+    const m_intr_vals = readU8s(m_has_intr.stream)
+    const m_names = readStrs(m_intr_vals.stream)
+    const m_ns = readOptStrs(m_names.stream)
+    const m_ids = readOptU32s(m_ns.stream)
+    const m_in_t = readOptU32s(m_ids.stream)
+    const m_out_t = readOptU32s(m_in_t.stream)
+    const t_len = t_names.values.length
+    const c_len = c_names.values.length
+    const m_len = m_names.values.length
+
+    const ok_type_len = m_out_t.stream.valid && t_ids.values.length == t_len
+
+    const ok_const_len = [
+        c_types.values.length,
+        c_kinds.values.length,
+        c_neg.values.length,
+        c_ints.values.length,
+        c_floats.values.length,
+        c_bools.values.length,
+        c_enums.values.length,
+        c_texts.values.length
+    ].every(n => n == c_len)
+
+    const ok_member_len = [
+        m_has_intr.values.length,
+        m_intr_vals.values.length,
+        m_ns.values.length,
+        m_ids.values.length,
+        m_in_t.values.length,
+        m_out_t.values.length
+    ].every(n => n == m_len)
+
+    const ok_lens = ok_type_len && ok_const_len && ok_member_len
+
+    const empty_t: OwnedTypes = []
+    const empty_c: OwnedConstants = []
+    const empty_m: Member[] = []
+
+    const types_res = loop({
+        index: 0,
+        items: empty_t
+    }, {
+        while: state => ok_lens && state.index < t_len,
+        next: state => {
+            const row: TypeRow = {
+                name: t_names.values[state.index],
+                type_id: t_ids.values[state.index]
+            }
+
+            state.items = state.items.push(row)[0]
+            state.index += 1
+        },
+        return: state => state.items
+    })
+
+    const consts_res = loop({
+        index: 0,
+        ok: ok_lens,
+        items: empty_c
+    }, {
+        while: state => state.ok && state.index < c_len,
+        next: state => {
+            const k = decodeExprKind(c_kinds.values[state.index])
+
+            const valid_scalar = match {
+                k == ExpressionKind.Integer => true,
+                k == ExpressionKind.Float => true,
+                k == ExpressionKind.String => true,
+                k == ExpressionKind.Boolean => true,
+                k == ExpressionKind.EnumValue => true,
+                _ => false
+            }
+
+            if (!valid_scalar || k == null) {
+                state.ok = false
+            } else {
+                const row: ConstantRow = {
+                    name: c_names.values[state.index],
+                    value: {
+                        type_id: c_types.values[state.index],
+                        kind: k,
+                        integer: c_ints.values[state.index],
+                        negative: c_neg.values[state.index],
+                        floating: memory.floatFromBits(c_floats.values[state.index]),
+                        text: c_texts.values[state.index],
+                        boolean: c_bools.values[state.index],
+                        enumeration: c_enums.values[state.index]
+                    }
+                }
+
+                state.items = state.items.push(row)[0]
+                state.index += 1
+            }
+        }
+    })
+
+    const members_res = loop({
+        index: 0,
+        ok: consts_res.ok,
+        items: empty_m
+    }, {
+        while: state => state.ok && state.index < m_len,
+        next: state => {
+            const has_intr = m_has_intr.values[state.index]
+            const intr_val = m_intr_vals.values[state.index]
+
+            if (has_intr && intr_val > 15) {
+                state.ok = false
+            } else {
+                const intrinsic: u8? = has_intr ? intr_val : null
+                const row: Member = {
+                    name: m_names.values[state.index],
+                    namespace: m_ns.values[state.index],
+                    id: m_ids.values[state.index],
+                    input_type: m_in_t.values[state.index],
+                    output_type: m_out_t.values[state.index],
+                    intrinsic
+                }
+
+                state.items = state.items.push(row)[0]
+                state.index += 1
+            }
+        }
+    })
+
+    return {
+        stream: {
+            ...m_out_t.stream,
+            valid: members_res.ok
+        },
+        types: types_res,
+        constants: consts_res.items,
+        members: members_res.items
+    }
+}

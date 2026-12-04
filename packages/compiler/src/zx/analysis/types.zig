@@ -28,29 +28,19 @@ pub const Fields = struct {
     }
 
     pub fn sort(self: FieldSet) std.mem.Allocator.Error!void {
-        sortColumns(self.names, self.types);
-    }
-
-    pub fn sortNames(names: [][]const u8) void {
-        sortColumns(names, null);
-    }
-
-    fn sortColumns(names: [][]const u8, types: ?[]u32) void {
-        if (types) |items| std.debug.assert(items.len == names.len);
-
-        std.sort.pdqContext(0, names.len, Ordering{ .names = names, .types = types });
+        std.debug.assert(self.types.len == self.names.len);
+        std.sort.pdqContext(0, self.names.len, Ordering{ .names = self.names, .types = self.types });
     }
 
     const Ordering = struct {
         names: [][]const u8,
-        types: ?[]u32,
+        types: []u32,
         pub fn lessThan(self: Ordering, left: usize, right: usize) bool {
             return std.mem.lessThan(u8, self.names[left], self.names[right]);
         }
         pub fn swap(self: Ordering, left: usize, right: usize) void {
             std.mem.swap([]const u8, &self.names[left], &self.names[right]);
-
-            if (self.types) |types| std.mem.swap(u32, &types[left], &types[right]);
+            std.mem.swap(u32, &self.types[left], &self.types[right]);
         }
     };
 };
@@ -91,10 +81,6 @@ pub fn resolve(self: *Self, value: *const zx.ast.Type) zx.Error!ir.TypeId {
     return resolution.node(self, NativeView{ .items = self.declarations }, value);
 }
 
-pub fn resolveView(self: *Self, view: anytype, value: @TypeOf(view).Ref) zx.Error!ir.TypeId {
-    return resolution.node(self, view, value);
-}
-
 pub fn wrap(self: *Self, kind: enum { optional, list }, child: ir.TypeId) zx.Error!ir.TypeId {
     return Construction.create(self, if (kind == .optional) .Optional else .List, &.{@backingInt(child)}, &.{});
 }
@@ -117,22 +103,6 @@ pub fn get(self: *const Self, id: ir.TypeId) ir.Type {
 
 pub fn object(self: *Self, fields: Fields) zx.Error!ir.TypeId {
     return Construction.create(self, .Object, fields.types, fields.names);
-}
-
-pub fn objectWithNames(self: *Self, names: []const []const u8, type_ids: []u32) zx.Error!ir.TypeId {
-    return Construction.create(self, .Object, type_ids, names);
-}
-
-pub fn isFloat(id: ir.TypeId) bool {
-    return id == scalarId(.f32) or id == scalarId(.f64);
-}
-
-pub fn isInteger(id: ir.TypeId) bool {
-    return @backingInt(id) >= @backingInt(scalarId(.u8)) and @backingInt(id) <= @backingInt(scalarId(.i64));
-}
-
-pub fn isSigned(id: ir.TypeId) bool {
-    return id == scalarId(.i32) or id == scalarId(.i64);
 }
 
 pub fn refreshIndex(self: *Self) std.mem.Allocator.Error!?index_refresh.Layout {

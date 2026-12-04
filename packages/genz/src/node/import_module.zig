@@ -5,30 +5,9 @@ const rows = @import("import_payloads.zig").Dense;
 const payloads = @import("import_payloads.zig");
 const Storage = @import("storage.zig");
 pub const Error = rows.Error;
-pub const Mode = enum { owned, text, borrowed };
-
-pub const Modes = struct {
-    expressions: Mode,
-    statements: Mode = .owned,
-    declarations: Mode = .owned,
-    borrow_field_text: bool = false,
-};
-
-pub fn append(allocator: std.mem.Allocator, target: *Storage, comptime Module: type, source: anytype) Error!void {
-    return appendModule(allocator, target, Module, source, .owned);
-}
-
-/// Text must outlive the target; non-text payloads receive owned storage.
-pub fn appendBorrowingText(allocator: std.mem.Allocator, target: *Storage, comptime Module: type, source: anytype) Error!void {
-    return appendModule(allocator, target, Module, source, .text);
-}
 
 /// All payloads must outlive the target; column descriptors receive owned storage.
-pub fn appendBorrowed(allocator: std.mem.Allocator, target: *Storage, comptime Module: type, source: anytype) Error!void {
-    return appendModule(allocator, target, Module, source, .borrowed);
-}
-
-fn appendModule(allocator: std.mem.Allocator, target: *Storage, comptime Source: type, source: anytype, comptime mode: Mode) Error!void {
+pub fn appendBorrowed(allocator: std.mem.Allocator, target: *Storage, comptime Source: type, source: anytype) Error!void {
     const Module = Descriptor(Source);
     const expressions = expressionColumns(Module, source);
     const statements = statementColumns(Module, source);
@@ -39,16 +18,11 @@ fn appendModule(allocator: std.mem.Allocator, target: *Storage, comptime Source:
         .statements = statements,
         .declarations = declarations,
         .fields = if (@hasField(Module, "fields")) source.fields else {},
-    }, .{
-        .expressions = mode,
-        .statements = mode,
-        .declarations = mode,
-        .borrow_field_text = mode != .owned,
     });
 }
 
-/// Publishes already bound column views, with each payload borrowing or owning its data.
-pub fn appendColumns(allocator: std.mem.Allocator, target: *Storage, source: anytype, comptime modes: Modes) Error!void {
+/// Publishes already bound column views borrowing all payloads.
+fn appendColumns(allocator: std.mem.Allocator, target: *Storage, source: anytype) Error!void {
     const entry = zx.facade.Operation(@import("generated_genz_emit_facade"), "NodeModuleCommit", "node_module_commit");
     const Input = @typeInfo(@TypeOf(entry.executeValue)).@"fn".param_types[1].?;
     const Rows = std.meta.Child(@FieldType(Input, "expressions"));
@@ -61,22 +35,22 @@ pub fn appendColumns(allocator: std.mem.Allocator, target: *Storage, source: any
     var statement_binding: if (@TypeOf(statements) == void) void else payloads.Binding(@TypeOf(&target.statements), @TypeOf(statements), .dense) = if (@TypeOf(statements) == void) {} else .{};
     var declaration_binding: if (@TypeOf(declarations) == void) void else payloads.Binding(@TypeOf(&target.declaration_rows), @TypeOf(declarations), .dense) = if (@TypeOf(declarations) == void) {} else .{};
     var field_binding: payloads.Plain = .{};
-    const field_columns = if (has_fields) payloads.Plain.bindFields(&target.field_columns, source.fields, modes.borrow_field_text) else {};
+    const field_columns = if (has_fields) payloads.Plain.bindFields(&target.field_columns, source.fields, true) else {};
     var field_lengths: [if (has_fields) field_columns.len else 0]?u64 = undefined;
-    const expression_view = expression_binding.bind(Rows, &allocator, &target.expressions, &expressions, modes.expressions != .borrowed, modes.expressions != .owned);
+    const expression_view = expression_binding.bind(Rows, &allocator, &target.expressions, &expressions, false, true);
 
     const statement_view = if (@TypeOf(statements) != void)
-        statement_binding.bind(Rows, &allocator, &target.statements, &statements, modes.statements != .borrowed, modes.statements != .owned)
+        statement_binding.bind(Rows, &allocator, &target.statements, &statements, false, true)
 
     else {};
 
     const declaration_view = if (@TypeOf(declarations) != void)
-        declaration_binding.bind(Rows, &allocator, &target.declaration_rows, &declarations, modes.declarations != .borrowed, modes.declarations != .owned)
+        declaration_binding.bind(Rows, &allocator, &target.declaration_rows, &declarations, false, true)
 
     else {};
 
     const field_view = if (has_fields)
-        field_binding.bind(Field, &allocator, &field_columns, &field_lengths, source.fields.name.len, target.field_columns.count(), modes.borrow_field_text)
+        field_binding.bind(Field, &allocator, &field_columns, &field_lengths, source.fields.name.len, target.field_columns.count(), true)
 
     else {};
 

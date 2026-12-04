@@ -1,0 +1,62 @@
+import { ExpressionKind } from "core/expression_table/kinds"
+
+import decodeKind from "./decode_expr_kind"
+import readStrs from "./read_strs"
+import readU32s from "./read_u32s"
+import readU64s from "./read_u64s"
+import readU8s from "./read_u8s"
+
+import type { Expressions } from "core/expression_table/model"
+import type { Stream } from "./model"
+
+export type Input = Stream
+
+export type Output = {
+    stream: Stream,
+    expressions: Expressions
+}
+
+export default function (in: Input): Output {
+    const raw_kinds = readU8s(in)
+    const types = readU32s(raw_kinds.stream)
+    const lhs = readU32s(types.stream)
+    const rhs = readU32s(lhs.stream)
+    const extra = readU32s(rhs.stream)
+    const spans = readU64s(extra.stream)
+    const strings = readStrs(spans.stream)
+    const empty_kinds: ExpressionKind[] = []
+
+    const parsed = loop({
+        index: 0,
+        ok: strings.stream.valid,
+        kinds: empty_kinds
+    }, {
+        while: state => state.ok && state.index < raw_kinds.values.length,
+        next: state => {
+            const decoded = decodeKind(raw_kinds.values[state.index])
+
+            if (decoded == null) {
+                state.ok = false
+            } else {
+                state.kinds = state.kinds.push(decoded)[0]
+                state.index += 1
+            }
+        }
+    })
+
+    return {
+        stream: {
+            ...strings.stream,
+            valid: parsed.ok
+        },
+        expressions: {
+            kinds: parsed.kinds,
+            types: types.values,
+            lhs: lhs.values,
+            rhs: rhs.values,
+            extra: extra.values,
+            spans: spans.values,
+            strings: strings.values
+        }
+    }
+}

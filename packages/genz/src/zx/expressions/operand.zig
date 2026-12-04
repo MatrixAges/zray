@@ -23,6 +23,7 @@ pub fn lower(self: *Lower, request: anytype) Lower.Error!node.ExpressionId {
 
     if (request.layout) return evaluation.value(self, id);
     if (request.boundary) |boundary| return captured(self, id, boundary, .{});
+    if (@hasField(@TypeOf(request.*), "probe")) if (request.probe) |probe| return self.exprWithCache(id, .{ .checked = probe.checked, .value = probe.value });
 
     return self.expr(id);
 }

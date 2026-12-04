@@ -1,0 +1,39 @@
+import readU8s from "./read_u8s"
+
+import type { Stream } from "./model"
+
+export type Input = Stream
+
+export type Output = {
+    stream: Stream,
+    values: bool[]
+}
+
+export default function (in: Input): Output {
+    const empty: bool[] = []
+    const raw = readU8s(in)
+
+    if (!raw.stream.valid) {
+        return {
+            stream: raw.stream,
+            values: empty
+        }
+    }
+
+    const ok = raw.values.every(item => item <= 1)
+
+    if (!ok) {
+        return {
+            stream: {
+                ...raw.stream,
+                valid: false
+            },
+            values: empty
+        }
+    }
+
+    return {
+        stream: raw.stream,
+        values: raw.values.map(item => item == 1)[0]
+    }
+}

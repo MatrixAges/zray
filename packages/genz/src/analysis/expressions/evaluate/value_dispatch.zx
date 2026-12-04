@@ -1,0 +1,60 @@
+import type { Plan as CapturePlan } from "../../capture/lower"
+import type { Output as TupleOutput } from "../aggregate/execute/layout_tuple"
+import type { Output as ConditionalOutput } from "./conditional"
+import type { Output } from "./value_model"
+
+export type Input = {
+    tuple?: TupleOutput,
+    conditional?: ConditionalOutput,
+    capture?: CapturePlan
+}
+
+export default function (in: Input): Output {
+    if (in.tuple != null) {
+        if (in.tuple.work != null) {
+            return {
+                tuple: in.tuple.work.cursor,
+                work: {
+                    expression: {
+                        id: in.tuple.work.child,
+                        layout: false
+                    }
+                }
+            }
+        }
+
+        return {
+            expression: in.tuple.expression
+        }
+    }
+
+    if (in.conditional != null) {
+        if (in.conditional.operand != null) {
+            return {
+                conditional: in.conditional.pending,
+                work: {
+                    expression: in.conditional.operand
+                }
+            }
+        }
+
+        return {
+            expression: in.conditional.expression
+        }
+    }
+
+    if (in.capture != null) {
+        return {
+            capture: in.capture,
+            work: {
+                expression: {
+                    id: in.capture.child,
+                    layout: false,
+                    boundary: in.capture.boundary
+                }
+            }
+        }
+    }
+
+    return {}
+}

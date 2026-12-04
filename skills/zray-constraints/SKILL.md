@@ -40,8 +40,8 @@ description: zray 仓库按需查阅约束集：涵盖无法被自动脚本/lint
 
 ## 4. Zig 0.17.1 & macOS 工具链与产物管理（构建/测试/调试时核对）
 
-- **非驻留与防卡死**：所有 `zig`、`zxc`、`zxc-bootstrap` 命令必须设置 `export ZXC_RESIDENT_GENERATOR=0`；刚编出的 `stage1` 先跑 ≤30s 限时单 manifest 冒烟再接 `stage2`/`stage3`。
-- **调试/采样硬超时**：`lldb`、`sample`、`dtrace`、`xctrace` 必须带 `≤ 30s` 硬超时；禁止对 `-fstrip` 二进制跑 `sample` 或在 macOS 上无保护运行 `lldb --batch`；禁止直接执行含 `--listen=-` 的 `.zig-cache/args/*`。
+- **非驻留与防卡死**：所有 `zig`、`zxc`、`zxc-bootstrap` 命令必须设置 `export ZXC_RESIDENT_GENERATOR=0`，优先经 `python3 scripts/run_bounded.py --timeout <N> -- <cmd>` 执行以提供进程组硬超时回收；刚编出的 `stage1` 先跑 ≤30s 限时单 manifest 冒烟再接 `stage2`/`stage3`。
+- **调试/检索禁令与后台超时**：严禁在沙箱中运行 `lldb`、`gdb`、`debugserver`（macOS SIP/符号解析可干挂 30 分钟以上），禁止对 `-fstrip` 二进制跑 `sample`，定位崩溃一律用 `ReleaseSafe` 最小 `std.debug.print` 探针或隔离 `zig test`；严禁对 `.zig-cache/o` 或 `node_modules` 跑无 `-maxdepth` 的 `find`（改用 `git ls-files` 或 `rg`）；严禁直接执行含 `--listen=-` 的 `.zig-cache/args/*`；后台长命令必须设置 `NotificationTimeoutSeconds`（调试/冒烟 `≤ 60`，构建/测试 `≤ 300`，硬上限 `≤ 900`）。
 - **生成 ABI 字段序**：`zxc` 生成的 Zig 结构体字段按字母序排列，Zig 侧优先直接复用生成的 ABI 类型。
 - **macOS Zig 0.17.1 已知编译器 SEGV**：`packages/test` 中直接链接完整 `compiler` 模块的目标（如 `test-native-declarations`、`test-xml-expression`、`test-library-link`、`test-function-analysis`）用 `-Doptimize=Debug`/`ReleaseSafe`/`-Dstrip=false` 会触发 Zig 0.17.1 编译器 SEGV，须使用 `-Doptimize=ReleaseSmall`；`test-expression-bindings` 须使用 `-Doptimize=ReleaseSafe`。
 - **包构建差异**：`packages/pkgs` 无 `test` 步骤（仅 `zig build`）；`packages/test` 的 `test-verification` 不接受 `-Dgenerated-partitions=4`。

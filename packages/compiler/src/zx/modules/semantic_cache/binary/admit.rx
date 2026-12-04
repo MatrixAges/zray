@@ -1,0 +1,98 @@
+<Module>
+    <Type from="../../artifact/materializing/model" as="Materialized" />
+
+    <Args
+        in={{
+            artifact: Materialized.Output,
+            expected_path?: string,
+            scalar_count: u64,
+            maximum_count: u64,
+            max_offset: u64
+        }}
+        out={bool}
+    />
+
+    <If on={$in.expected_path != null}>
+        <Call
+            fn="../state/observe"
+            in={{
+                path: $in.artifact.path,
+                expected: $in.expected_path
+            }}
+        />
+
+        <If on={!$ctx.observe}>
+            <Return value={false} />
+        </If>
+    </If>
+
+    <Call
+        fn="admit_tables"
+        in={{
+            signatures: $in.artifact.signatures,
+            modules: $in.artifact.natives,
+            stores: $in.artifact.stores
+        }}
+    />
+
+    <If on={!$ctx.admit_tables}>
+        <Return value={false} />
+    </If>
+
+    <Call
+        module="../../../analysis/semantic/validate_types"
+        in={{
+            table: $in.artifact.table,
+            scalar_count: $in.scalar_count,
+            maximum_count: $in.maximum_count,
+            trusted: false
+        }}
+    />
+
+    <If on={!$ctx.validate_types}>
+        <Return value={false} />
+    </If>
+
+    <Call
+        fn="admit_constants"
+        in={{
+            table: $in.artifact.table,
+            exports: $in.artifact.surface.exported.constants,
+            imports: $in.artifact.surface.imported.constants
+        }}
+    />
+
+    <If on={!$ctx.admit_constants}>
+        <Return value={false} />
+    </If>
+
+    <Call
+        fn="admit_bindings"
+        in={{
+            imports: $in.artifact.surface.function_imports,
+            members: $in.artifact.surface.members,
+            input_types: $in.artifact.signatures.input_types,
+            output_types: $in.artifact.signatures.output_types
+        }}
+    />
+
+    <If on={!$ctx.admit_bindings}>
+        <Return value={false} />
+    </If>
+
+    <If on={$in.artifact.function != null}>
+        <Call
+            fn="admit_body"
+            in={{
+                fn_value: $in.artifact.function,
+                max_offset: $in.max_offset
+            }}
+        />
+
+        <Call module="../validation/body" />
+
+        <Return value={$ctx.body} />
+    </If>
+
+    <Return value={true} />
+</Module>

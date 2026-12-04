@@ -1,0 +1,48 @@
+import writeOptStrings from "./write_opt_strings"
+import writeStringLists from "./write_string_lists"
+import writeStrings from "./write_strings"
+import writeU32Lists from "./write_u32_lists"
+
+import type { Modules } from "core/native_module_table/model"
+import type { Chunk } from "./model"
+
+export type Input = {
+    into: Chunk,
+    modules: Modules
+}
+
+export type Output = Chunk
+
+export default function (in: Input): Output {
+    const { modules } = in
+
+    const c1 = writeOptStrings({
+        into: in.into,
+        values: modules.identities
+    })
+
+    const c2 = writeStrings({
+        into: c1,
+        values: modules.import_names
+    })
+
+    const c3 = writeStrings({
+        into: c2,
+        values: modules.specifiers
+    })
+
+    const c4 = writeU32Lists({
+        into: c3,
+        values: modules.type_ids
+    })
+
+    const c5 = writeStringLists({
+        into: c4,
+        values: modules.type_names
+    })
+
+    return writeStringLists({
+        into: c5,
+        values: modules.type_namespaces
+    })
+}

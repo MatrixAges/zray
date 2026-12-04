@@ -30,12 +30,11 @@ fn invoke(self: *Lower, id: ir.FunctionId, argument: ir.ExprId) Lower.Error!node
 
     self.used[0] = true;
 
-    try self.cache.put(self.allocator, argument, try self.builder.identifier("in"));
-
     return @import("../invocation/execute.zig").Value.pointerInvocation(self, .{
         .function = id,
         .argument = argument,
         .stores = &.{},
+        .bind = "in",
     });
 }
 

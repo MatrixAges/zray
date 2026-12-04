@@ -82,24 +82,9 @@ pub const Host = struct {
         self.stack.items.len = last;
     }
 
-    pub fn calls(self: *Host, current: *Frame, first: usize, items: []const u32) Compiler.Error!void {
-        for (items, first..) |item, row| {
-            const id = try self.compiler.call(item, &self.compiler.bindings);
-
-            self.compiler.compiled.steps.set(current.row(row), .{ .kind = .Call, .first = id });
-        }
-    }
-
     pub fn callOutputs(self: *Host, current: *Frame) *frontend.expressions.BindingStorage {
         return if (current.payload == .Parallel) &current.payload.Parallel else &self.compiler.bindings;
     }
-
-    pub fn result(self: *Host, current: *Frame, first: usize, item: u32) Compiler.Error!void {
-        const value = try self.evaluateReturn(current, item);
-
-        self.compiler.compiled.steps.set(current.row(first), .{ .kind = .Return, .value = value });
-    }
-
     pub fn evaluateReturn(self: *Host, current: *Frame, item: u32) Compiler.Error!*const zx.ir.Program {
         const compiler = self.compiler;
         const publish = current.payload == .Root and compiler.retain_metadata;
@@ -167,14 +152,6 @@ pub const Host = struct {
         };
     }
 
-    pub fn openCase(self: *Host, current: *Frame, first: usize) Compiler.Error!void {
-        const bindings = self.compiler.bindings.len;
-        const label = try self.labelCase(current, first);
-        const facts = self.compiler.nonnull.items.len;
-
-        try self.refineCase(current, first);
-        try self.pushCase(current, first, bindings, facts, label);
-    }
     pub fn labelCase(self: *Host, current: *Frame, row: usize) Compiler.Error!?*const zx.ir.Program {
         const selected = &current.payload.Selection;
         const case = &self.compiler.plan.selections[selected.item].cases[row];
@@ -209,25 +186,6 @@ pub const Host = struct {
         child.* = .{ .cursor = Cursor.body(case.body), .destination = destination, .body = range, .payload = .{
             .Case = .{ .bindings = bindings, .facts = facts, .label = label },
         } };
-    }
-
-    pub fn closeTask(self: *Host) Compiler.Error!void {
-        var output: Compiler.TaskOutput = undefined;
-        const bindings = self.frame().payload.Task.bindings;
-
-        if (try self.prepareTaskOutput(&output)) try self.evaluateTaskOutput(&output, self.compiler.seedResult());
-
-        self.compiler.bindings.len = bindings;
-
-        const visible = try output.publish(self.compiler);
-
-        self.compiler.compiled.steps.set(self.frame().destination, .{
-            .kind = .Task,
-            .first = output.body,
-            .output = if (visible) |binds| (if (binds) .Constant else .Evaluate) else .None,
-            .value = output.value,
-            .name = output.name(),
-        });
     }
 
     pub fn prepareTaskOutput(self: *Host, output: *Compiler.TaskOutput) Compiler.Error!bool {
@@ -288,18 +246,6 @@ pub const Host = struct {
         const body = try current.body.close(self.compiler, true);
 
         self.compiler.compiled.cases.set(row, .{ .value = current.payload.Case.label, .body = body });
-    }
-
-    pub fn closeCase(self: *Host) Compiler.Error!void {
-        const compiler = self.compiler;
-        const current = self.frame();
-        const saved = current.payload.Case;
-
-        try self.publishCase(current.destination);
-
-        compiler.nonnull.shrinkRetainingCapacity(saved.facts);
-
-        compiler.bindings.len = saved.bindings;
     }
 };
 

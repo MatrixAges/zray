@@ -26,12 +26,9 @@ fn Spans(comptime Span: type, comptime field: []const u8) type {
             self.last = 0;
         }
         pub fn append(self: *Self, span: Span) std.mem.Allocator.Error!void {
-            return self.merge(&.{}, @bitCast(Pair{ .count = span.len, .start = span.start }), false);
+            return self.merge(&.{}, @bitCast(Pair{ .count = span.len, .start = span.start }));
         }
-        pub fn extend(self: *Self, suffix: *const Self) std.mem.Allocator.Error!void {
-            return self.merge(suffix.parts.items, suffix.last, self == suffix);
-        }
-        fn merge(self: *Self, parts: []const u64, last: u64, aliases: bool) std.mem.Allocator.Error!void {
+        fn merge(self: *Self, parts: []const u64, last: u64) std.mem.Allocator.Error!void {
             const merge_fn = @import("generated_genz_exports").node_span_merge;
 
             const input: std.meta.Child(@typeInfo(@TypeOf(merge_fn)).@"fn".param_types[1].?) = .{
@@ -48,17 +45,12 @@ fn Spans(comptime Span: type, comptime field: []const u8) type {
             if (result.head) |span| self.parts.appendAssumeCapacity(span);
             if (result.bridge) |span| self.parts.appendAssumeCapacity(span);
 
-            const remaining = if (aliases and result.suffix.len != 0) self.parts.items[1..][0..result.suffix.len] else result.suffix;
-
-            self.parts.appendSliceAssumeCapacity(remaining);
+            self.parts.appendSliceAssumeCapacity(result.suffix);
 
             self.last = result.last;
         }
         pub fn finish(self: *Self, allocator: std.mem.Allocator) std.mem.Allocator.Error!Span {
             return self.collectSpan(allocator, true);
-        }
-        pub fn block(self: *Self, allocator: std.mem.Allocator) std.mem.Allocator.Error!Span {
-            return self.collectSpan(allocator, false);
         }
         fn collectSpan(self: *Self, allocator: std.mem.Allocator, comptime at_tail: bool) std.mem.Allocator.Error!Span {
             const rows = &@field(self.storage, field);
@@ -66,16 +58,6 @@ fn Spans(comptime Span: type, comptime field: []const u8) type {
             return build(Span, allocator, rows, &.{}, &.{}, self.parts.items, self.last, at_tail, null);
         }
     };
-}
-
-/// The supplied spans refer to previously committed statements.
-pub fn join(allocator: std.mem.Allocator, storage: *Storage, starts: []const u32, counts: []const u32) std.mem.Allocator.Error!node.Block {
-    return build(node.Block, allocator, &storage.statements, starts, counts, &.{}, 0, false, null);
-}
-
-/// Publish a block at the end of the statement table so a caller can append to it.
-pub fn tail(allocator: std.mem.Allocator, storage: *Storage, starts: []const u32, counts: []const u32) std.mem.Allocator.Error!node.Block {
-    return build(node.Block, allocator, &storage.statements, starts, counts, &.{}, 0, true, null);
 }
 
 pub fn appendSpans(allocator: std.mem.Allocator, storage: *Storage, request: anytype) std.mem.Allocator.Error!void {
@@ -137,11 +119,6 @@ pub const DeclarationSequence = struct {
         spans: DeclarationRuns,
         pub fn deinit(self: *Batch) void {
             self.spans.deinit();
-        }
-        pub fn append(self: *Batch, allocator: std.mem.Allocator, value: node.Declaration) std.mem.Allocator.Error!void {
-            const span = try self.spans.storage.declarations(allocator, &.{value});
-
-            try self.spans.append(span);
         }
         pub fn appendColumns(self: *Batch, allocator: std.mem.Allocator, source: anytype, comptime borrow_text: bool) import_rows.Error!void {
             const storage = &self.spans.storage.declaration_rows;

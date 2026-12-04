@@ -1,0 +1,91 @@
+import bytes from "std:bytes"
+import integer from "std:integer"
+import { ContractKind } from "core/contract_table/model"
+
+import encodeExprs from "./encode_expressions"
+import encodeSymbols from "./encode_symbols"
+
+import type { Contracts } from "core/contract_table/model"
+import type { Chunk } from "./model"
+
+export type Input = {
+    into: Chunk,
+    contracts: Contracts
+}
+
+export type Output = Chunk
+
+export default function (in: Input): Output {
+    const { contracts } = in
+
+    const zero: u8 = 0
+    const one: u8 = 1
+
+    const kinds: u8[] = contracts.kinds.map(
+        v => (v == ContractKind.Requires ? zero : one)
+    )[0]
+
+    const cols = in.into.cols
+        .push(kinds)[0]
+        .push(bytes.encodeU32sLe(
+            contracts.predicates
+        ))[0]
+        .push(
+            bytes.encodeU64sLe(
+                contracts.span_start
+            )
+        )[0]
+        .push(
+            bytes.encodeU64sLe(
+                contracts.span_end
+            )
+        )[0]
+
+    const count = bytes.encodeU32Le(integer.narrow(contracts.symbols.length))
+
+    const c1: Chunk = {
+        meta: in.into.meta.push(count)[0],
+        strings: in.into.strings,
+        cols
+    }
+
+    const c2 = loop({
+        index: 0,
+        chunk: c1
+    }, {
+        while: state => state.index < contracts.symbols.length,
+        next: state => {
+            state.chunk = encodeSymbols({
+                into: state.chunk,
+                symbols: contracts.symbols[state.index]
+            })
+            state.index += 1
+        },
+        return: state => state.chunk
+    })
+
+    const count2 = bytes.encodeU32Le(
+        integer.narrow(contracts.expressions.length)
+    )
+
+    const c3: Chunk = {
+        meta: c2.meta.push(count2)[0],
+        strings: c2.strings,
+        cols: c2.cols
+    }
+
+    return loop({
+        index: 0,
+        chunk: c3
+    }, {
+        while: state => state.index < contracts.expressions.length,
+        next: state => {
+            state.chunk = encodeExprs({
+                into: state.chunk,
+                expressions: contracts.expressions[state.index]
+            })
+            state.index += 1
+        },
+        return: state => state.chunk
+    })
+}

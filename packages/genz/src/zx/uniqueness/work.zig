@@ -106,18 +106,7 @@ pub const Dispatch = struct {
 pub const Round = struct {
     const Plan = @import("root.zig").Plan;
     const Level = @import("summaries.zig").Level;
-    pub const Phase = enum { Start, Replay, Settle, Demand, Plan, Commit, Done };
-    pub const Outcome = struct { exhausted: bool = false, grew: bool = false };
-    pub const Visit = union(enum) { done, exhausted, body: usize };
 
-    pub const Settlement = struct {
-        active: []const bool,
-        outputs: [][]Level,
-        changed: []const u64,
-        callers: []const u64,
-        body: usize,
-        levels: []const Level,
-    };
     pub const Frame = struct {
         outputs: [][]Level,
         dirty: []bool,
@@ -173,6 +162,4 @@ pub const Round = struct {
         grew: bool = false,
         plan: ?[]const u8 = null,
     };
-
-    pub const Claim = struct { visit: Visit, grew: bool };
 };

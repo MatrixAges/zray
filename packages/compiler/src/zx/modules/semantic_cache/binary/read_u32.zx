@@ -1,0 +1,32 @@
+import bytes from "std:bytes"
+
+import type { Stream } from "./model"
+
+export type Input = Stream
+
+export type Output = {
+    stream: Stream,
+    value: u32
+}
+
+export default function (in: Input): Output {
+    if (!in.valid || in.meta_pos + 4 > in.metadata.length) {
+        return {
+            stream: {
+                ...in,
+                valid: false
+            },
+            value: 0
+        }
+    }
+
+    const value = bytes.readU32Le(in.metadata, in.meta_pos)
+
+    return {
+        stream: {
+            ...in,
+            meta_pos: in.meta_pos + 4
+        },
+        value
+    }
+}

@@ -223,7 +223,7 @@
         <Case value={Facade.Operation.SemanticCacheBinaryEncode}>
             <If on={$in.semantic_cache_binary_encode != null}>
                 <Call
-                    fn="../semantic_cache/binary/encode"
+                    module="../semantic_cache/binary/encode.rx"
                     in={$in.semantic_cache_binary_encode}
                 />
 
@@ -235,16 +235,16 @@
             </If>
         </Case>
 
-        <Case value={Facade.Operation.SemanticCacheBinaryOpen}>
-            <If on={$in.semantic_cache_binary_open != null}>
+        <Case value={Facade.Operation.SemanticCacheBinaryDecode}>
+            <If on={$in.semantic_cache_binary_decode != null}>
                 <Call
-                    fn="../semantic_cache/binary/open"
-                    in={$in.semantic_cache_binary_open}
+                    module="../semantic_cache/binary/decode.rx"
+                    in={$in.semantic_cache_binary_decode}
                 />
 
                 <Return
                     value={{
-                        semantic_cache_binary_open: $ctx.open
+                        semantic_cache_binary_decode: $ctx.decode
                     }}
                 />
             </If>

@@ -88,6 +88,7 @@ def run_git(workdir: Path, args: list[str], check: bool = True) -> subprocess.Co
         stderr=subprocess.PIPE,
         text=True,
         errors="replace",
+        timeout=60,
         check=check,
     )
 
@@ -372,10 +373,14 @@ def check_diff_governance(workdir: Path, base: str) -> list[str]:
 
 def check_serve_procs() -> list[str]:
     try:
-        out = subprocess.check_output(["pgrep", "-f", "[z]xc-bootstrap --serve"], text=True)
+        out = subprocess.check_output(
+            ["pgrep", "-f", "[z]xc-bootstrap --serve"], text=True, timeout=15
+        )
         pids = [ln.strip() for ln in out.splitlines() if ln.strip()]
         if pids:
             return [f"lingering zxc-bootstrap --serve processes: {', '.join(pids)}"]
+    except subprocess.TimeoutExpired:
+        return ["timed out checking zxc-bootstrap --serve processes"]
     except subprocess.CalledProcessError:
         return []
     except FileNotFoundError:

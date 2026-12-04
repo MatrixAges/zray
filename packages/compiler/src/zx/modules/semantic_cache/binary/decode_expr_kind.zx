@@ -1,0 +1,49 @@
+import { ExpressionKind } from "core/expression_table/kinds"
+
+export type Input = u8
+
+export type Output = ExpressionKind?
+
+export default function (in: Input): Output {
+    return match in {
+        0 => ExpressionKind.Integer,
+        1 => ExpressionKind.NegativeInteger,
+        2 => ExpressionKind.Float,
+        3 => ExpressionKind.String,
+        4 => ExpressionKind.Boolean,
+        5 => ExpressionKind.None,
+        6 => ExpressionKind.Unit,
+        7 => ExpressionKind.Some,
+        8 => ExpressionKind.Capture,
+        9 => ExpressionKind.Task,
+        10 => ExpressionKind.AwaitTask,
+        11 => ExpressionKind.CancelTask,
+        12 => ExpressionKind.Parallel,
+        13 => ExpressionKind.OptionalValue,
+        14 => ExpressionKind.EnumValue,
+        15 => ExpressionKind.ErrorValue,
+        16 => ExpressionKind.Reference,
+        17 => ExpressionKind.StoreGet,
+        18 => ExpressionKind.Field,
+        19 => ExpressionKind.Index,
+        20 => ExpressionKind.Length,
+        21 => ExpressionKind.List,
+        22 => ExpressionKind.Tuple,
+        23 => ExpressionKind.TupleField,
+        24 => ExpressionKind.Template,
+        25 => ExpressionKind.ListOperation,
+        26 => ExpressionKind.Transform,
+        27 => ExpressionKind.Scope,
+        28 => ExpressionKind.Iteration,
+        29 => ExpressionKind.ListUpdate,
+        30 => ExpressionKind.Call,
+        31 => ExpressionKind.Unary,
+        32 => ExpressionKind.Binary,
+        33 => ExpressionKind.Conditional,
+        34 => ExpressionKind.Match,
+        35 => ExpressionKind.Object,
+        36 => ExpressionKind.UnionValue,
+        37 => ExpressionKind.UnionMatch,
+        _ => null
+    }
+}

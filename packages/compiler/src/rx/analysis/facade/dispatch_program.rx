@@ -218,6 +218,36 @@
                 />
             </If>
         </Case>
+
+        <Case value={Facade.Operation.RxTaskCaptureInit}>
+            <If on={$in.rx_task_capture_init != null}>
+                <Call
+                    fn="../task_captures/initialize"
+                    in={$in.rx_task_capture_init}
+                />
+
+                <Return
+                    value={{
+                        rx_task_capture_init: $ctx.initialize
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Operation.RxTaskCaptureMark}>
+            <If on={$in.rx_task_capture_mark != null}>
+                <Call
+                    fn="../task_captures/mark"
+                    in={$in.rx_task_capture_mark}
+                />
+
+                <Return
+                    value={{
+                        rx_task_capture_mark: $ctx.mark
+                    }}
+                />
+            </If>
+        </Case>
     </Switch>
 
     <Return value={{}} />

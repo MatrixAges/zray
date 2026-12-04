@@ -46,22 +46,6 @@ fn inferElements(self: *Expression, items: anytype) zx.Error!Elements.Slice {
     return rows;
 }
 
-fn expectList(graph: *Graph, sequence: Sequence, child: u32, declared: bool) zx.Error!void {
-    if (sequence.elements.len == 0) return;
-
-    const member = try Target.child(graph, child, declared, sequence.spans[0]);
-
-    for (sequence.elements, sequence.spans) |element, span| try graph.expect(element, member, span);
-}
-
-fn lengthMismatch(graph: *const Graph, span: zx.Span) zx.Error {
-    return graph.reporter.fail(.type_mismatch, span, "tuple element count does not match the required type");
-}
-
-fn invalidSequence(graph: *const Graph, span: zx.Span) zx.Error {
-    return graph.reporter.fail(.type_mismatch, span, "a sequence requires a list or tuple type");
-}
-
 pub const Target = struct {
     const Kind = @import("nodes.zig").Kind;
 

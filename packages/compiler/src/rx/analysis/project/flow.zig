@@ -115,37 +115,6 @@ fn index(value: usize) std.mem.Allocator.Error!u32 {
     return std.math.cast(u32, value) orelse error.OutOfMemory;
 }
 
-pub const Exits = struct {
-    returns: bool = false,
-    terminates: bool = false,
-    pub const returned: Exits = .{ .returns = true, .terminates = true };
-
-    pub fn advance(self: *Exits, exits: Exits) void {
-        self.returns = self.returns or exits.returns;
-        self.terminates = exits.terminates;
-    }
-};
-
-pub const Sequence = struct {
-    unit: Unit,
-    exits: Exits = .{},
-};
-
-pub const BranchExits = struct {
-    has_default: bool = false,
-    any_return: bool = false,
-    all_terminate: bool = true,
-    pub fn add(self: *BranchExits, default: bool, exits: Exits) void {
-        self.has_default = self.has_default or default;
-        self.any_return = self.any_return or exits.returns;
-        self.all_terminate = self.all_terminate and exits.terminates;
-    }
-
-    pub fn finish(self: BranchExits) Exits {
-        return .{ .returns = self.any_return, .terminates = self.has_default and self.all_terminate };
-    }
-};
-
 pub const Region = @FieldType(TraversalRuntime.View, "region");
 
 pub const Cursor = struct {
@@ -159,7 +128,7 @@ pub const Cursor = struct {
     }
 };
 
-pub fn traverse(state: anytype, plan: *const Plan) @TypeOf(state.closeCase()) {
+pub fn traverse(state: anytype, plan: *const Plan) @TypeOf(state.refineCase(state.frame(), 0)) {
     return TraversalRuntime.run(state, plan);
 }
 
@@ -330,7 +299,7 @@ const TraversalRuntime = struct {
         }
     };
 
-    pub fn run(target: anytype, plan: *const Plan) @TypeOf(target.closeCase()) {
+    pub fn run(target: anytype, plan: *const Plan) @TypeOf(target.refineCase(target.frame(), 0)) {
         return runLoop(target, plan) catch |err| return @errorCast(err);
     }
     fn runLoop(target: anytype, plan: *const Plan) Error!void {

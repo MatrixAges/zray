@@ -1,0 +1,180 @@
+import { StoreMode } from "core/function_table/complete"
+import { Ownership } from "core/symbol_table/model"
+
+import decodeContracts from "./decode_contracts"
+import decodeControl from "./decode_control"
+import decodeExprs from "./decode_expressions"
+import decodeExternal from "./decode_external"
+import decodeStores from "./decode_stores"
+import decodeSymbols from "./decode_symbols"
+import readBool from "./read_bool"
+import readOptU32 from "./read_opt_u32"
+import readStr from "./read_str"
+import readU32 from "./read_u32"
+import readU32s from "./read_u32s"
+import readU8 from "./read_u8"
+
+import type { Control } from "core/control_table/model"
+import type { Stores } from "core/store_table/model"
+import type { Output as External } from "../../artifact/materializing/copy_external"
+import type { Owned } from "../../artifact/materializing/function_model"
+import type { Stream } from "./model"
+
+export type Input = Stream
+
+export type Output = {
+    stream: Stream,
+    fn_value?: Owned
+}
+
+export default function (in: Input): Output {
+    const port_in = readU32(in)
+    const port_out = readU32(port_in.stream)
+    const port_mod = readOptU32(port_out.stream)
+    const own_byte = readU8(port_mod.stream)
+    const mode_byte = readU8(own_byte.stream)
+    const alloc_arg = readBool(mode_byte.stream)
+    const io_arg = readBool(alloc_arg.stream)
+    const proc_arg = readBool(io_arg.stream)
+    const exp_tuple = readBool(proc_arg.stream)
+    const fallible = readBool(exp_tuple.stream)
+    const concurrent = readBool(fallible.stream)
+    const root_opt = readOptU32(concurrent.stream)
+    const has_ext = readBool(root_opt.stream)
+    const has_ctrl = readBool(has_ext.stream)
+    const has_st = readBool(has_ctrl.stream)
+    const file = readStr(has_st.stream)
+    const stores = readU32s(file.stream)
+    const symbols = decodeSymbols(stores.stream)
+    const expressions = decodeExprs(symbols.stream)
+    const contracts = decodeContracts(expressions.stream)
+
+    const ctrl_res = match has_ctrl.value {
+        true => decodeControl(contracts.stream),
+        _ => {
+            stream: contracts.stream,
+            control: {
+                statement_kinds: [],
+                statement_payloads: [],
+                evaluations: [],
+                constant_symbols: [],
+                constant_values: [],
+                parallel_first: [],
+                parallel_count: [],
+                parallel_symbols: [],
+                parallel_values: [],
+                destructure_values: [],
+                destructure_first: [],
+                destructure_count: [],
+                destructure_symbols: [],
+                branch_conditions: [],
+                branch_yes: [],
+                branch_no: [],
+                selection_subjects: [],
+                selection_first: [],
+                selection_count: [],
+                selection_exhaustive: [],
+                case_values: [],
+                case_bodies: [],
+                setter_slots: [],
+                setter_values: [],
+                results: [],
+                block_first: [],
+                block_count: []
+            }
+        }
+    }
+
+    const st_res = match has_st.value {
+        true => decodeStores(ctrl_res.stream),
+        _ => {
+            stream: ctrl_res.stream,
+            stores: {
+                paths: [],
+                types: [],
+                handles: [],
+                readable: [],
+                writable: []
+            }
+        }
+    }
+
+    const empty_ext: External? = null
+
+    const ext_res = match has_ext.value {
+        true => decodeExternal(st_res.stream),
+        _ => {
+            stream: st_res.stream,
+            external: {
+                members: [],
+                errors: null,
+                export_name: null,
+                parameters: []
+            }
+        }
+    }
+
+    const own_ok = own_byte.value <= 2 && mode_byte.value <= 1
+
+    const final_stream = {
+        ...ext_res.stream,
+        valid: ext_res.stream.valid && own_ok
+    }
+
+    if (!final_stream.valid) {
+        return {
+            stream: final_stream,
+            fn_value: null
+        }
+    }
+
+    const empty_ctrl: Control? = null
+    const empty_st: Stores? = null
+    const control: Control? = has_ctrl.value ? ctrl_res.control : empty_ctrl
+    const store_table: Stores? = has_st.value ? st_res.stores : empty_st
+
+    const external: External? = match has_ext.value {
+        true => ext_res.external,
+        _ => empty_ext
+    }
+
+    const ownership = match own_byte.value {
+        0 => Ownership.Copy,
+        1 => Ownership.Borrowed,
+        _ => Ownership.Owned
+    }
+
+    const store_mode = match mode_byte.value {
+        0 => StoreMode.transaction,
+        _ => StoreMode.orchestration
+    }
+
+    return {
+        stream: final_stream,
+        fn_value: {
+            ports: {
+                input: port_in.value,
+                output: port_out.value,
+                native_module: port_mod.value
+            },
+            symbols: symbols.symbols,
+            expressions: expressions.expressions,
+            stores: stores.values,
+            contracts: contracts.contracts,
+            recursive: null,
+            file: file.value,
+            external,
+            ownership,
+            allocator_argument: alloc_arg.value,
+            io_argument: io_arg.value,
+            process_argument: proc_arg.value,
+            expand_tuple: exp_tuple.value,
+            fallible: fallible.value,
+            concurrent: concurrent.value,
+            store_mode,
+            root: root_opt.value,
+            control,
+            store_table
+        }
+    }
+}

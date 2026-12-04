@@ -8,7 +8,6 @@ const Publisher = @import("binding/input.zig").Destinations;
 const Reexports = @import("binding/input.zig").Reexports;
 pub const Members = ImportedMembers;
 pub const Symbols = ImportedMembers.Symbols;
-const Selection = @import("binding.zig").ImportedMembers.Selection;
 
 pub const Lists = struct {
     types: Publisher.TypeLists,
@@ -131,26 +130,6 @@ fn bindingFailure(allocator: std.mem.Allocator, span: zx.Span, reporter: *zx.Rep
     return reporter.fail(.contract, span, message);
 }
 
-pub fn publishTypes(allocator: std.mem.Allocator, selected: Selection, exports: []const zx.ir.Export, values: []const zx.ir.Constant, aliases: *std.ArrayList(zx.ir.Export), constants: *std.ArrayList(zx.ir.Constant)) std.mem.Allocator.Error!void {
-    try aliases.ensureUnusedCapacity(allocator, selected.aliases.names.len);
-
-    for (selected.aliases.names, selected.aliases.indices) |name, index| {
-        aliases.appendAssumeCapacity(.{ .name = try allocator.dupe(u8, name), .type_id = exports[@intCast(index)].type_id });
-    }
-
-    try constants.ensureUnusedCapacity(allocator, selected.constants.names.len);
-
-    for (selected.constants.names, selected.constants.indices) |name, index| {
-        var constant = values[@intCast(index)];
-
-        constant.name = try allocator.dupe(u8, name);
-
-        if (constant.value == .string) constant.value.string = try allocator.dupe(u8, constant.value.string);
-
-        constants.appendAssumeCapacity(constant);
-    }
-}
-
 pub const ImportedMembers = struct {
     const Self = @This();
     const Function = @import("function_import.zig");
@@ -176,27 +155,12 @@ pub const ImportedMembers = struct {
             };
         }
 
-        pub fn at(self: Names, row: usize) []const u8 {
-            if (row == 0) if (self.default) |name| return name;
-
-            const index = row - @intFromBool(self.default != null);
-
-            return switch (self.named) {
-                inline else => |items| items[index].name,
-            };
-        }
-
         pub fn column(self: Names) @import("zx").memory.TextColumn {
             return switch (self.named) {
                 inline else => |items| memory.borrowTextColumn("name", items),
             };
         }
     };
-    pub fn at(self: Self, row: usize) *const Function {
-        if (self.default) |member| return if (row == 0) member else &self.named[row - 1];
-
-        return &self.named[row];
-    }
     pub const Context = struct {
         target: enum { source, compiled, native },
         types: ir.TypeTable,

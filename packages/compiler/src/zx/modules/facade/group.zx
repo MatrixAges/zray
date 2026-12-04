@@ -59,7 +59,8 @@ export type ProjectResponse = Response.Pick(
     "compiled_import_resolution",
     "compiled_import_find",
     "project_binding_delivery",
-    "project_public_exports"
+    "project_public_exports",
+    "project_export_merge"
 )
 
 export type TypesResponse = Response.Pick(
@@ -94,7 +95,7 @@ export type CacheResponse = Response.Pick(
     "semantic_cache_seal",
     "semantic_cache_version",
     "semantic_cache_binary_encode",
-    "semantic_cache_binary_open",
+    "semantic_cache_binary_decode",
     "semantic_compiled_context"
 )
 
@@ -165,6 +166,7 @@ export default function group(in: Input): Output {
         Operation.CompiledImportFind => Group.Project,
         Operation.ProjectBindingDelivery => Group.Project,
         Operation.ProjectPublicExports => Group.Project,
+        Operation.ProjectExportMerge => Group.Project,
 
         Operation.OriginValidation => Group.Types,
         Operation.OriginMaterialization => Group.Types,
@@ -195,7 +197,7 @@ export default function group(in: Input): Output {
         Operation.SemanticCacheSeal => Group.Cache,
         Operation.SemanticCacheVersion => Group.Cache,
         Operation.SemanticCacheBinaryEncode => Group.Cache,
-        Operation.SemanticCacheBinaryOpen => Group.Cache,
+        Operation.SemanticCacheBinaryDecode => Group.Cache,
         Operation.SemanticCompiledContext => Group.Cache,
 
         _ => Group.Analysis

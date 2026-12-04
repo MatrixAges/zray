@@ -1,3 +1,15 @@
+import type { Rows as ConstantRows } from "core/constant/rows"
+import type { Modules } from "core/native_module_table/model"
+import type { Table as Signatures } from "core/signature_table/model"
+import type { Stores } from "core/store_table/model"
+import type { Table as Types } from "core/type_table/model"
+import type { Bindings } from "core/type_table/nominal"
+import type { Rows as Exports } from "../../../ir/canonical/validation/names/model"
+import type { Source as Dependencies } from "../../artifact/dependencies/publish"
+import type { Owned as FunctionOwned } from "../../artifact/materializing/function_model"
+import type { Output as Materialized } from "../../artifact/materializing/model"
+import type { Source as MemberSource } from "../../artifact/surface/bindings"
+
 export type EncodeInput = {
     ir_version: u32,
     architecture: u32,
@@ -36,4 +48,64 @@ export type Layout = {
 
 export type OpenOutput = {
     layout?: Layout
+}
+
+export type Chunk = {
+    meta: u8[][],
+    strings: string[],
+    cols: u8[][]
+}
+
+export type Stream = {
+    source: u8[],
+    metadata: u8[],
+    meta_pos: u64,
+    strings: string[],
+    str_pos: u64,
+    starts: u64[],
+    ends: u64[],
+    col_pos: u64,
+    valid: bool
+}
+
+export type EncodeModuleInput = {
+    ir_version: u32,
+    architecture: u32,
+    compiler_digest: u8[],
+    context_digest: u8[],
+    path: string,
+    source_digest: u8[],
+    compiled_context_digest?: u8[],
+    dependencies: Dependencies,
+    table: Types,
+    origins: Bindings,
+    origin_names: string[],
+    exports: Exports,
+    constant_exports: ConstantRows,
+    constant_imports: ConstantRows,
+    type_imports: Exports,
+    function_imports: MemberSource,
+    members: MemberSource,
+    signatures: Signatures,
+    natives: Modules,
+    stores: Stores,
+    function?: FunctionOwned
+}
+
+export type DecodeInput = OpenInput & {
+    expected_path?: string,
+    scalar_count: u64,
+    maximum_count: u64,
+    max_offset: u64
+}
+
+export type DecodedModule = {
+    context_digest: u8[],
+    source_digest: u8[],
+    compiled_context_digest?: u8[],
+    artifact: Materialized
+}
+
+export type DecodeOutput = {
+    decoded?: DecodedModule
 }

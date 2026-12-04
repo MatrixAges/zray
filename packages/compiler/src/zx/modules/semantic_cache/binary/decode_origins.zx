@@ -1,0 +1,61 @@
+import readStrs from "./read_strs"
+import readU32s from "./read_u32s"
+import readU8s from "./read_u8s"
+
+import type {
+    Output as Origins
+} from "../../../analysis/semantic/extracting/materializing/nominal"
+import type { Stream } from "./model"
+
+export type Input = Stream
+
+export type Output = {
+    stream: Stream,
+    origins: Origins
+}
+
+export default function (in: Input): Output {
+    const ids = readU32s(in)
+    const kinds = readU8s(ids.stream)
+    const owners = readStrs(kinds.stream)
+    const members = readStrs(owners.stream)
+    const names = readStrs(members.stream)
+    const count = ids.values.length
+
+    const same_len = (
+        - names.stream.valid
+        - and kinds.values.length == count
+        - and owners.values.length == count
+        - and members.values.length == count
+        - and names.values.length == count
+    )
+
+    const valid_shape = same_len && loop({
+        index: 0,
+        ok: true
+    }, {
+        while: state => state.ok && state.index < count,
+        next: state => {
+            const kind = kinds.values[state.index]
+            const member = members.values[state.index]
+
+            state.ok = kind <= 2 && (kind == 2 || member.length == 0)
+            state.index += 1
+        },
+        return: state => state.ok
+    })
+
+    return {
+        stream: {
+            ...names.stream,
+            valid: valid_shape
+        },
+        origins: {
+            ids: ids.values,
+            kinds: kinds.values,
+            owners: owners.values,
+            members: members.values,
+            names: names.values
+        }
+    }
+}

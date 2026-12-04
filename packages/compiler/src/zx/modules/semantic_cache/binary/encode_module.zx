@@ -1,0 +1,162 @@
+import bytes from "std:bytes"
+
+import publishDeps from "../../artifact/dependencies/publish"
+import { Kind } from "../../artifact/remapping/model"
+import ownedBindings from "../../artifact/surface/bindings"
+import ownedConstants from "../../artifact/surface/constants"
+import ownedTypes from "../../artifact/surface/owned_types"
+import encodeDeps from "./encode_deps"
+import encodeFunction from "./encode_function"
+import encodeNatives from "./encode_natives"
+import encodeOrigins from "./encode_origins"
+import encodeSignatures from "./encode_signatures"
+import encodeStores from "./encode_stores"
+import encodeSurfaceSide from "./encode_surface_side"
+import encodeTypes from "./encode_types"
+
+import type { Mapping } from "../../artifact/remapping/model"
+import type { Chunk, EncodeInput, EncodeModuleInput } from "./model"
+
+export type Input = EncodeModuleInput
+
+export type Output = EncodeInput
+
+export default function (in: Input): Output {
+    const empty_dense: u32[] = []
+    const empty_sparse: u32?[] = []
+    const empty_planned: u64[] = []
+
+    const identity: Mapping = {
+        kind: Kind.Range,
+        dense: empty_dense,
+        sparse: empty_sparse,
+        planned: empty_planned,
+        first: 0,
+        prefix: 0,
+        count: 4294967296
+    }
+
+    const zero: u8 = 0
+    const one: u8 = 1
+    const has_compiled: u8 = in.compiled_context_digest == null ? zero : one
+    const has_fn: u8 = in.function == null ? zero : one
+    const compiled = in.compiled_context_digest
+
+    const init_cols = match {
+        compiled == null => [in.source_digest],
+        _ => [
+            in.source_digest,
+            compiled
+        ]
+    }
+
+    const c0: Chunk = {
+        meta: [
+            [has_compiled],
+            [has_fn]
+        ],
+        strings: [in.path],
+        cols: init_cols
+    }
+
+    const deps = publishDeps(in.dependencies)
+
+    const exp_types = ownedTypes({
+        source: in.exports,
+        types: identity
+    })
+
+    const imp_types = ownedTypes({
+        source: in.type_imports,
+        types: identity
+    })
+
+    const exp_consts = ownedConstants({
+        source: in.constant_exports,
+        types: identity,
+        own_text: false
+    })
+
+    const imp_consts = ownedConstants({
+        source: in.constant_imports,
+        types: identity,
+        own_text: false
+    })
+
+    const fn_imports = ownedBindings({
+        source: in.function_imports,
+        types: identity,
+        functions: identity
+    })
+
+    const members = ownedBindings({
+        source: in.members,
+        types: identity,
+        functions: identity
+    })
+
+    const c1 = encodeDeps({
+        into: c0,
+        dependencies: deps
+    })
+
+    const c2 = encodeTypes({
+        into: c1,
+        table: in.table
+    })
+
+    const c3 = encodeOrigins({
+        into: c2,
+        bindings: in.origins,
+        names: in.origin_names
+    })
+
+    const c4 = encodeNatives({
+        into: c3,
+        modules: in.natives
+    })
+
+    const c5 = encodeSignatures({
+        into: c4,
+        signatures: in.signatures
+    })
+
+    const c6 = encodeStores({
+        into: c5,
+        stores: in.stores
+    })
+
+    const c7 = encodeSurfaceSide({
+        into: c6,
+        types: exp_types,
+        constants: exp_consts,
+        members: fn_imports
+    })
+
+    const c8 = encodeSurfaceSide({
+        into: c7,
+        types: imp_types,
+        constants: imp_consts,
+        members
+    })
+
+    const fn_value = in.function
+
+    const c9 = match {
+        fn_value == null => c8,
+        _ => encodeFunction({
+            into: c8,
+            fn_value
+        })
+    }
+
+    return {
+        ir_version: in.ir_version,
+        architecture: in.architecture,
+        compiler_digest: in.compiler_digest,
+        context_digest: in.context_digest,
+        metadata: bytes.concatAll(c9.meta),
+        strings: c9.strings,
+        columns: c9.cols
+    }
+}

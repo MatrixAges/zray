@@ -1,0 +1,102 @@
+import { StatementKind } from "core/control_table/model"
+
+import decodeKind from "./decode_stmt_kind"
+import readBools from "./read_bools"
+import readOptU32s from "./read_opt_u32s"
+import readU32s from "./read_u32s"
+import readU8s from "./read_u8s"
+
+import type { Control } from "core/control_table/model"
+import type { Stream } from "./model"
+
+export type Input = Stream
+
+export type Output = {
+    stream: Stream,
+    control: Control
+}
+
+export default function (in: Input): Output {
+    const raw_kinds = readU8s(in)
+    const payloads = readU32s(raw_kinds.stream)
+    const evaluations = readU32s(payloads.stream)
+    const const_syms = readU32s(evaluations.stream)
+    const const_vals = readU32s(const_syms.stream)
+    const par_first = readU32s(const_vals.stream)
+    const par_count = readU32s(par_first.stream)
+    const par_vals = readU32s(par_count.stream)
+    const dest_vals = readU32s(par_vals.stream)
+    const dest_first = readU32s(dest_vals.stream)
+    const dest_count = readU32s(dest_first.stream)
+    const branch_conds = readU32s(dest_count.stream)
+    const branch_yes = readU32s(branch_conds.stream)
+    const branch_no = readU32s(branch_yes.stream)
+    const sel_subjs = readU32s(branch_no.stream)
+    const sel_first = readU32s(sel_subjs.stream)
+    const sel_count = readU32s(sel_first.stream)
+    const sel_exh = readBools(sel_count.stream)
+    const case_bodies = readU32s(sel_exh.stream)
+    const setter_slots = readU32s(case_bodies.stream)
+    const setter_vals = readU32s(setter_slots.stream)
+    const block_first = readU32s(setter_vals.stream)
+    const block_count = readU32s(block_first.stream)
+    const par_syms = readOptU32s(block_count.stream)
+    const dest_syms = readOptU32s(par_syms.stream)
+    const case_vals = readOptU32s(dest_syms.stream)
+    const results = readOptU32s(case_vals.stream)
+    const empty_kinds: StatementKind[] = []
+
+    const parsed = loop({
+        index: 0,
+        ok: results.stream.valid,
+        kinds: empty_kinds
+    }, {
+        while: state => state.ok && state.index < raw_kinds.values.length,
+        next: state => {
+            const decoded = decodeKind(raw_kinds.values[state.index])
+
+            if (decoded == null) {
+                state.ok = false
+            } else {
+                state.kinds = state.kinds.push(decoded)[0]
+                state.index += 1
+            }
+        }
+    })
+
+    return {
+        stream: {
+            ...results.stream,
+            valid: parsed.ok
+        },
+        control: {
+            statement_kinds: parsed.kinds,
+            statement_payloads: payloads.values,
+            evaluations: evaluations.values,
+            constant_symbols: const_syms.values,
+            constant_values: const_vals.values,
+            parallel_first: par_first.values,
+            parallel_count: par_count.values,
+            parallel_symbols: par_syms.values,
+            parallel_values: par_vals.values,
+            destructure_values: dest_vals.values,
+            destructure_first: dest_first.values,
+            destructure_count: dest_count.values,
+            destructure_symbols: dest_syms.values,
+            branch_conditions: branch_conds.values,
+            branch_yes: branch_yes.values,
+            branch_no: branch_no.values,
+            selection_subjects: sel_subjs.values,
+            selection_first: sel_first.values,
+            selection_count: sel_count.values,
+            selection_exhaustive: sel_exh.values,
+            case_values: case_vals.values,
+            case_bodies: case_bodies.values,
+            setter_slots: setter_slots.values,
+            setter_values: setter_vals.values,
+            results: results.values,
+            block_first: block_first.values,
+            block_count: block_count.values
+        }
+    }
+}

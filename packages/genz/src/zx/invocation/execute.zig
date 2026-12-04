@@ -70,7 +70,7 @@ pub fn iteration(context: *@import("../iteration_value/root.zig"), allocator: st
 
 fn execute(self: *Lower, allocator: std.mem.Allocator, request: anytype, borrowed_argument: bool, pointer: ?bool) Error!?Ast.StateConversion {
     const by_id = @TypeOf(request) == ir.ExprId;
-    const direct = @TypeOf(request) == Operation;
+    const direct = @TypeOf(request) != ir.ExprId and @TypeOf(request) != Local;
     const functions = &self.program.functions;
     const types = ir.TypeTable.borrow(std.meta.Child(@FieldType(PlanInput, "types")), self.program.types);
 
@@ -109,6 +109,7 @@ fn execute(self: *Lower, allocator: std.mem.Allocator, request: anytype, borrowe
             .function = @backingInt(request.function),
             .operand = @backingInt(request.argument),
             .mapping = request.stores,
+            .bind = if (@hasField(@TypeOf(request), "bind")) request.bind else null,
         } else null,
         .expression = if (by_id) @backingInt(request) else null,
         .local = if (@TypeOf(request) == Local) &request else null,
@@ -147,7 +148,7 @@ pub const Value = struct {
     pub const analysis = @import("../value_call/analysis.zig");
     pub const expression = @import("../expressions/evaluate.zig").value;
 
-    pub fn pointerInvocation(self: *Lower, operation: Operation) Lower.Error!node.ExpressionId {
+    pub fn pointerInvocation(self: *Lower, operation: anytype) Lower.Error!node.ExpressionId {
         return executeValueCall(self, operation, true);
     }
 };

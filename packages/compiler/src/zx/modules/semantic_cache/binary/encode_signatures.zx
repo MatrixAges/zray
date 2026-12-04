@@ -1,0 +1,156 @@
+import bytes from "std:bytes"
+import { Ownership } from "core/symbol_table/model"
+
+import writeOptStrings from "./write_opt_strings"
+import writeOptU32s from "./write_opt_u32s"
+import writeStringLists from "./write_string_lists"
+import writeStrings from "./write_strings"
+
+import type { Table } from "core/signature_table/model"
+import type { Chunk } from "./model"
+
+export type Input = {
+    into: Chunk,
+    signatures: Table
+}
+
+export type Output = Chunk
+
+export default function (in: Input): Output {
+    const { signatures } = in
+
+    const zero: u8 = 0
+    const one: u8 = 1
+    const two: u8 = 2
+
+    const own_bytes: u8[] = signatures.ownership.map(
+        v => match v {
+            Ownership.Copy => zero,
+            Ownership.Borrowed => one,
+            _ => two
+        }
+    )[0]
+
+    const cols0 = in.into.cols
+        .push(bytes.encodeU32sLe(signatures.input_types))[0]
+        .push(
+            bytes.encodeU32sLe(
+                signatures.output_types
+            )
+        )[0]
+        .push(
+            own_bytes
+        )[0]
+        .push(
+            signatures.native_allocators.map(
+                v => (v ? one : zero)
+            )[0]
+        )[0]
+        .push(
+            signatures.native_io.map(v => (v ? one : zero))[0]
+        )[0]
+        .push(
+            signatures.native_process.map(
+                v => (v ? one : zero)
+            )[0]
+        )[0]
+        .push(
+            signatures.native_tuples.map(
+                v => (v ? one : zero)
+            )[0]
+        )[0]
+        .push(
+            signatures.native_fallible.map(
+                v => (v ? one : zero)
+            )[0]
+        )[0]
+        .push(
+            signatures.native_concurrent.map(
+                v => (v ? one : zero)
+            )[0]
+        )[0]
+
+    const c1 = writeStrings({
+        into: {
+            meta: in.into.meta,
+            strings: in.into.strings,
+            cols: cols0
+        },
+        values: signatures.files
+    })
+
+    const c2 = writeOptU32s({
+        into: c1,
+        values: signatures.native_modules
+    })
+
+    const c3 = writeStringLists({
+        into: c2,
+        values: signatures.native_members
+    })
+
+    const c4 = writeOptStrings({
+        into: c3,
+        values: signatures.native_exports
+    })
+
+    const input_flags: u8[] = signatures.native_inputs.map(
+        v => (v == null ? zero : one)
+    )[0]
+
+    const c5_init: Chunk = {
+        meta: c4.meta,
+        strings: c4.strings,
+        cols: c4.cols.push(input_flags)[0]
+    }
+
+    const c5 = loop({
+        index: 0,
+        chunk: c5_init
+    }, {
+        while: state => state.index < signatures.native_inputs.length,
+        next: state => {
+            const row = signatures.native_inputs[state.index]
+
+            if (row != null) {
+                state.chunk = writeOptStrings({
+                    into: state.chunk,
+                    values: row
+                })
+            }
+
+            state.index += 1
+        },
+        return: state => state.chunk
+    })
+
+    const error_flags: u8[] = signatures.native_errors.map(
+        v => (v == null ? zero : one)
+    )[0]
+
+    const c6_init: Chunk = {
+        meta: c5.meta,
+        strings: c5.strings,
+        cols: c5.cols.push(error_flags)[0]
+    }
+
+    return loop({
+        index: 0,
+        chunk: c6_init
+    }, {
+        while: state => state.index < signatures.native_errors.length,
+        next: state => {
+            const row = signatures.native_errors[state.index]
+
+            if (row != null) {
+                state.chunk = writeStrings({
+                    into: state.chunk,
+                    values: row
+                })
+            }
+
+            state.index += 1
+        },
+        return: state => state.chunk
+    })
+}

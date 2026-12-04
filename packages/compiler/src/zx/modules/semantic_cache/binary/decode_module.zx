@@ -1,0 +1,136 @@
+import bytes from "std:bytes"
+
+import decodeDeps from "./decode_deps"
+import decodeFunction from "./decode_function"
+import decodeNatives from "./decode_natives"
+import decodeOrigins from "./decode_origins"
+import decodeSignatures from "./decode_signatures"
+import decodeStores from "./decode_stores"
+import decodeSurfaceSide from "./decode_surface_side"
+import decodeTypes from "./decode_types"
+import readBool from "./read_bool"
+import readStr from "./read_str"
+import readStrings from "./read_strings"
+import readU8s from "./read_u8s"
+
+import type { Owned as FunctionOwned } from "../../artifact/materializing/function_model"
+import type { Output as Materialized } from "../../artifact/materializing/model"
+import type { Layout, Stream } from "./model"
+
+export type Input = {
+    source: u8[],
+    layout: Layout
+}
+
+export type Output = {
+    valid: bool,
+    source_digest: u8[],
+    compiled_context_digest?: u8[],
+    artifact?: Materialized
+}
+
+export default function (in: Input): Output {
+    const { source, layout } = in
+
+    const strings = readStrings(in)
+    const metadata = bytes.readU8s(source, layout.metadata.start, layout.metadata.end)
+
+    const s0: Stream = {
+        source,
+        metadata,
+        meta_pos: 0,
+        strings,
+        str_pos: 0,
+        starts: layout.column_starts,
+        ends: layout.column_ends,
+        col_pos: 0,
+        valid: true
+    }
+
+    const has_compiled = readBool(s0)
+    const has_fn = readBool(has_compiled.stream)
+    const path = readStr(has_fn.stream)
+    const source_digest = readU8s(path.stream)
+
+    const compiled_res = match has_compiled.value {
+        true => readU8s(source_digest.stream),
+        _ => {
+            stream: source_digest.stream,
+            values: []
+        }
+    }
+
+    const deps = decodeDeps(compiled_res.stream)
+    const types = decodeTypes(deps.stream)
+    const origins = decodeOrigins(types.stream)
+    const natives = decodeNatives(origins.stream)
+    const signatures = decodeSignatures(natives.stream)
+    const stores = decodeStores(signatures.stream)
+    const exported = decodeSurfaceSide(stores.stream)
+    const imported = decodeSurfaceSide(exported.stream)
+
+    const fn_res = match has_fn.value {
+        true => decodeFunction(imported.stream),
+        _ => {
+            stream: imported.stream,
+            fn_value: null
+        }
+    }
+
+    const empty_digest: u8[]? = null
+
+    const compiled_digest: u8[]? = match has_compiled.value {
+        true => compiled_res.values,
+        _ => empty_digest
+    }
+
+    const s_end = fn_res.stream
+
+    const digests_ok = source_digest.values.length == 32 &&
+        (compiled_digest == null || compiled_digest.length == 32)
+
+    const consumed_ok = s_end.meta_pos == metadata.length &&
+        s_end.str_pos == strings.length &&
+        s_end.col_pos == layout.column_starts.length
+
+    const valid = s_end.valid && digests_ok && consumed_ok
+
+    if (!valid) {
+        return {
+            valid: false,
+            source_digest: [],
+            compiled_context_digest: empty_digest,
+            artifact: null
+        }
+    }
+
+    const fn_value: FunctionOwned? = fn_res.fn_value
+
+    return {
+        valid: true,
+        source_digest: source_digest.values,
+        compiled_context_digest: compiled_digest,
+        artifact: {
+            table: types.table,
+            origins: origins.origins,
+            natives: natives.modules,
+            signatures: signatures.signatures,
+            function: fn_value,
+            stores: stores.stores,
+            path: path.value,
+            surface: {
+                exported: {
+                    types: exported.types,
+                    constants: exported.constants
+                },
+                imported: {
+                    types: imported.types,
+                    constants: imported.constants
+                },
+                function_imports: exported.members,
+                members: imported.members
+            },
+            dependencies: deps.dependencies
+        }
+    }
+}

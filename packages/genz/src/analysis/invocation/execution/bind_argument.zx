@@ -1,0 +1,31 @@
+import { AstPayloadOwnership } from "ast_rows"
+
+import { astExpressionCount } from "../../../ast/rows/counts"
+import publishAstRows from "../../../ast/rows/publish"
+import identifierRows from "../../aggregate/binding/identifier_rows"
+
+import type { AstWriter } from "ast_rows"
+
+export type Input = {
+    writer: AstWriter,
+    operand: u32,
+    name: u8[]
+}
+
+export type Output = u8[]
+
+export default function (in: Input): Output {
+    return publishAstRows([
+        in.writer,
+        {
+            expression_binding: {
+                id: in.operand,
+                value: astExpressionCount(in.writer)
+            },
+            expression: {
+                source: identifierRows(in.name),
+                ownership: AstPayloadOwnership.BorrowingText
+            }
+        }
+    ])
+}

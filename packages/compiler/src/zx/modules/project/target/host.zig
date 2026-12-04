@@ -187,10 +187,6 @@ pub fn selectIndexed(allocator: std.mem.Allocator, candidate: []const u8, index:
     return .{ .path = selected.path, .row = selected.row };
 }
 
-pub fn checkFile(from: []const u8, target: []const u8, packages: []const scopes.Scope, reporter: *zx.Reporter, span: zx.Span) zx.Error!void {
-    return Scope.init(packages, from).checkFile(target, reporter, span);
-}
-
 pub const Specifier = struct {
     const rule = zx.facade.Operation(@import("generated_frontend_modules_facade"), "Specifier", "specifier");
     const Result = @typeInfo(@TypeOf(rule.executeIn(undefined, undefined))).error_union.payload;
@@ -235,25 +231,6 @@ pub const Paths = struct {
 
         return inspect(scratch.allocator(), .{ .action = action, .path = path, .basename = basename, .rx = false }) catch unreachable;
     }
-    pub fn index(allocator: std.mem.Allocator, candidate: []const u8) std.mem.Allocator.Error![]const u8 {
-        std.debug.assert(std.mem.endsWith(u8, candidate, ".zx"));
-
-        return indexFor(allocator, candidate[0 .. candidate.len - ".zx".len], false);
-    }
-    pub fn select(allocator: std.mem.Allocator, candidate: []const u8, known: anytype) ![]const u8 {
-        if (try known.has(candidate)) return candidate;
-        if (!std.mem.endsWith(u8, candidate, ".zx")) return candidate;
-
-        const fallback = try index(allocator, candidate);
-
-        errdefer allocator.free(fallback);
-
-        if (try known.has(fallback)) return fallback;
-
-        allocator.free(fallback);
-
-        return candidate;
-    }
     pub fn callMember(reference: []const u8) ?[]const u8 {
         const name = std.fs.path.basename(reference);
         const action = metadata(.Member, reference, name);
@@ -264,57 +241,14 @@ pub const Paths = struct {
     pub const CallSource = struct { path: []const u8, named: bool };
 
     /// The candidate is the normalized file path for the complete dotted spelling.
-    pub fn selectQualified(allocator: std.mem.Allocator, candidate: []const u8, member: []const u8, known: anytype) !CallSource {
-        if (comptime @TypeOf(known) == source_index.Known) {
-            const selected = try Paths.selectIndexed(allocator, candidate, known.paths, member.len);
+    pub fn selectQualified(allocator: std.mem.Allocator, candidate: []const u8, member: []const u8, known: source_index.Known) !CallSource {
+        const selected = try Paths.selectIndexed(allocator, candidate, known.paths, member.len);
 
-            if (known.matched_row) |row| row.* = selected.row;
+        if (known.matched_row) |row| row.* = selected.row;
 
-            return .{ .path = selected.path, .named = selected.named };
-        }
-
-        if (try known.has(candidate)) return .{ .path = candidate, .named = false };
-
-        const indexed = try index(allocator, candidate);
-
-        {
-            errdefer allocator.free(indexed);
-
-            if (try known.has(indexed)) return .{ .path = indexed, .named = false };
-        }
-
-        allocator.free(indexed);
-
-        const end = candidate.len - ".zx".len - member.len - 1;
-        const owner = try std.mem.concat(allocator, u8, &.{ candidate[0..end], ".zx" });
-
-        errdefer allocator.free(owner);
-
-        const path = try Paths.select(allocator, owner, known);
-
-        if (path.ptr != owner.ptr) allocator.free(owner);
-
-        return .{ .path = path, .named = true };
+        return .{ .path = selected.path, .named = selected.named };
     }
-    pub fn directoryReference(path: []const u8) bool {
-        const name = std.fs.path.basename(path);
 
-        return metadata(.Directory, path, name).directory;
-    }
-    pub fn directory(allocator: std.mem.Allocator, path: []const u8) std.mem.Allocator.Error![]const u8 {
-        return directoryFor(allocator, path, false);
-    }
-    pub fn directoryFor(allocator: std.mem.Allocator, path: []const u8, rx: bool) std.mem.Allocator.Error![]const u8 {
-        return indexFor(allocator, std.mem.trimEnd(u8, path, "/"), rx);
-    }
-    fn indexFor(allocator: std.mem.Allocator, path: []const u8, rx: bool) std.mem.Allocator.Error![]const u8 {
-        const result = inspect(allocator, .{ .action = .Index, .path = path, .basename = "", .rx = rx }) catch |err| switch (@as(anyerror, err)) {
-            error.OutOfMemory, error.WriteFailed => return error.OutOfMemory,
-            else => unreachable,
-        };
-
-        return result.index.?;
-    }
     pub const Selection = struct { path: []const u8, row: ?usize = null, named: bool = false };
 
     pub fn selectIndexed(allocator: std.mem.Allocator, candidate: []const u8, sources: *const source_index.Map, member_width: ?usize) std.mem.Allocator.Error!Selection {

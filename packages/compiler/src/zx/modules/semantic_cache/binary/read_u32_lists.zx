@@ -1,0 +1,51 @@
+import integer from "std:integer"
+
+import readU32 from "./read_u32"
+import readU32s from "./read_u32s"
+
+import type { Stream } from "./model"
+
+export type Input = Stream
+
+export type Output = {
+    stream: Stream,
+    values: u32[][]
+}
+
+export default function (in: Input): Output {
+    const empty: u32[][] = []
+    const count_res = readU32(in)
+    const count = integer.widen(count_res.value)
+
+    if (
+        !count_res.stream.valid ||
+            count > count_res.stream.starts.length - count_res.stream.col_pos
+    ) {
+        return {
+            stream: {
+                ...count_res.stream,
+                valid: false
+            },
+            values: empty
+        }
+    }
+
+    return loop({
+        index: 0,
+        stream: count_res.stream,
+        items: empty
+    }, {
+        while: state => state.stream.valid && state.index < count,
+        next: state => {
+            const next = readU32s(state.stream)
+
+            state.stream = next.stream
+            state.items = state.items.push(next.values)[0]
+            state.index += 1
+        },
+        return: state => ({
+            stream: state.stream,
+            values: state.stream.valid ? state.items : empty
+        })
+    })
+}

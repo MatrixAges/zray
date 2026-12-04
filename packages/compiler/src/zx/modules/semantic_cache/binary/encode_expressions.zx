@@ -1,0 +1,55 @@
+import bytes from "std:bytes"
+
+import encodeKind from "./encode_expr_kind"
+import writeStrings from "./write_strings"
+
+import type { Expressions } from "core/expression_table/model"
+import type { Chunk } from "./model"
+
+export type Input = {
+    into: Chunk,
+    expressions: Expressions
+}
+
+export type Output = Chunk
+
+export default function (in: Input): Output {
+    const { expressions } = in
+
+    const kinds: u8[] = expressions.kinds.map(k => encodeKind(k))[0]
+
+    const cols = in.into.cols
+        .push(kinds)[0]
+        .push(bytes.encodeU32sLe(
+            expressions.types
+        ))[0]
+        .push(
+            bytes.encodeU32sLe(
+                expressions.lhs
+            )
+        )[0]
+        .push(
+            bytes.encodeU32sLe(
+                expressions.rhs
+            )
+        )[0]
+        .push(
+            bytes.encodeU32sLe(
+                expressions.extra
+            )
+        )[0]
+        .push(
+            bytes.encodeU64sLe(
+                expressions.spans
+            )
+        )[0]
+
+    return writeStrings({
+        into: {
+            meta: in.into.meta,
+            strings: in.into.strings,
+            cols
+        },
+        values: expressions.strings
+    })
+}

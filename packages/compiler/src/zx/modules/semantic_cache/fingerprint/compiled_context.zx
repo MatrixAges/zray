@@ -2,15 +2,13 @@ import bytes from "std:bytes"
 import crypto from "std:crypto"
 
 import { compiled_libraries_domain } from "./const"
+import libraryParts from "./library_parts"
 
-export type LibraryInput = {
-    instance: string,
-    artifact: string,
-    parts: u8[][]
-}
+import type { LibraryInput } from "./model"
 
 export type Input = {
-    libraries?: LibraryInput[],
+    library?: LibraryInput,
+    entries?: Entry[],
     base?: u8[],
     libraries_digest?: u8[]
 }
@@ -31,23 +29,20 @@ export default function (in: Input): Output {
         ])
     }
 
-    const empty_libs: LibraryInput[] = []
-    const libs = in.libraries ?? empty_libs
+    if (in.library != null) {
+        return crypto.sha256Parts(libraryParts(in.library))
+    }
+
     const empty_entries: Entry[] = []
+    const items = in.entries ?? empty_entries
 
     const sorted = loop({
         index: 0,
         entries: empty_entries
     }, {
-        while: state => state.index < libs.length,
+        while: state => state.index < items.length,
         next: state => {
-            const lib = libs[state.index]
-
-            const item: Entry = {
-                instance: lib.instance,
-                artifact: lib.artifact,
-                hash: crypto.sha256Parts(lib.parts)
-            }
+            const item = items[state.index]
 
             const item_inst = bytes.fromText(item.instance)
             const item_art = bytes.fromText(item.artifact)

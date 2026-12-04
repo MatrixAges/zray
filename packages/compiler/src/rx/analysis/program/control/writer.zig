@@ -18,14 +18,6 @@ pub const Cursor = extern struct {
 };
 
 columns: ir.ControlStorage = .{},
-pub fn finishBlock(_: *const Self, cursor: *const Cursor, block: u32, end: *const StatementCounts) Error!ir.BlockId {
-    if (!std.meta.eql(cursor.counts, end.*) or cursor.statement != end.statements()) {
-        return error.InvalidModule;
-    }
-
-    return @fromBackingInt(block);
-}
-
 pub fn init(allocator: std.mem.Allocator, blocks: u32) std.mem.Allocator.Error!Self {
     var writer: Self = .{};
 
@@ -64,68 +56,13 @@ pub fn publishConstants(self: *Self, cursor: *Cursor, constants: anytype, statem
     cursor.counts.constants = next_constant;
 }
 
-pub fn evaluate(self: *Self, cursor: *Cursor, value: ir.ExprId) void {
-    self.binding(cursor, .Evaluate, &self.columns.evaluations.items, null, 0, @backingInt(value));
-}
-
-pub fn constant(self: *Self, cursor: *Cursor, symbol: ir.SymbolId, value: ir.ExprId) void {
-    self.binding(cursor, .Constant, &self.columns.constant_values.items, &self.columns.constant_symbols.items, @backingInt(symbol), @backingInt(value));
-}
-
-fn binding(self: *Self, cursor: *Cursor, comptime kind: Kind, values: *const []u32, symbols: ?*const []u32, symbol: u32, value: u32) void {
-    const row = if (kind == .Constant) &cursor.counts.constants else &cursor.counts.evaluations;
-
-    values.*[row.*] = value;
-
-    if (symbols) |output| output.*[row.*] = symbol;
-
-    self.seedHeader(cursor.statement, kind, row.*);
-
-    row.* += 1;
-    cursor.statement += 1;
-}
-
-pub fn result(self: *Self, cursor: *Cursor, value: ?ir.ExprId) void {
-    const id = if (value) |item| @backingInt(item) else null;
-    const row = cursor.counts.results;
-
-    self.columns.results.items[row] = id;
-
-    self.seedHeader(cursor.statement, .Result, row);
-
-    cursor.counts.results += 1;
-    cursor.statement += 1;
-}
-
 pub fn parallelBranch(self: *Self, position: usize, symbol: ?ir.SymbolId, value: ir.ExprId) void {
     member(position, &self.columns.parallel_symbols.items, &self.columns.parallel_values.items, if (symbol) |id| @backingInt(id) else null, @backingInt(value));
-}
-
-pub fn finishCase(self: *Self, cursor: *const Cursor, block: u32, end: *const StatementCounts, position: u32, label: ?ir.ExprId) Error!void {
-    const value = if (label) |id| @backingInt(id) else null;
-    const body = try self.finishBlock(cursor, block, end);
-
-    self.commitCase(position, @backingInt(body), value);
 }
 
 fn member(index: usize, optional: *const []?u32, required: *const []u32, optional_id: ?u32, required_id: u32) void {
     optional.*[index] = optional_id;
     required.*[index] = required_id;
-}
-
-pub fn selection(self: *Self, cursor: *Cursor, subject: ir.ExprId, count: usize, exhaustive: bool) void {
-    const row = cursor.counts.selections;
-
-    self.columns.selection_subjects.items[row] = @backingInt(subject);
-    self.columns.selection_first.items[row] = cursor.counts.cases;
-    self.columns.selection_count.items[row] = @intCast(count);
-    self.columns.selection_exhaustive.items[row] = exhaustive;
-
-    self.seedHeader(cursor.statement, .Switch, row);
-
-    cursor.counts.cases += @intCast(count);
-    cursor.counts.selections += 1;
-    cursor.statement += 1;
 }
 
 pub fn commit(self: *Self, cursor: *Cursor, statement: anytype) void {

@@ -1,6 +1,27 @@
 # zray
 
-- Always set `export ZXC_RESIDENT_GENERATOR=0` before running `zig` or `zxc`.
+## Core Commands
+
+- Always set `export ZXC_RESIDENT_GENERATOR=0` before running `zig`, `zxc`, or `zxc-bootstrap` (prevents unbounded `--serve` daemon leaks).
+- Prefer `python3 scripts/run_bounded.py --timeout <N> -- <cmd>` for build, test, and smoke commands so hung subprocess trees are killed cleanly.
 - CLI binary: `./packages/cli/zig-out/bin/zxc` (`build`, `check-rx`, `fmt`, `lint`, `verify`).
-- Run `python3 scripts/check_repo_rules.py --files --check-serve` to verify repository rules and `zig build` / `zig build test` inside packages.
-- On-demand skill: read [skills/zray-constraints/SKILL.md](skills/zray-constraints/SKILL.md) ONLY when you need to confirm architecture boundaries, self-hosting/benchmark criteria, RX/ZX/`<Store>` pitfalls, or Zig 0.17.1/macOS build workarounds.
+- Repository rules check: `python3 scripts/check_repo_rules.py --files --base HEAD --check-serve` (`REPO_RULES=PASS`).
+- On-demand skill: read [skills/zray-constraints/SKILL.md](skills/zray-constraints/SKILL.md) when confirming architecture boundaries, self-hosting/benchmark criteria, RX/ZX/`<Store>` pitfalls, or Zig 0.17.1/macOS build workarounds.
+
+## Anti-Hang & Process Safety (Always-On)
+
+- **Pre-flight check**: Before launching builds or tests, inspect `manage_task(list)` and lingering `zxc-bootstrap --serve` / orphan processes; clean up first, and never duplicate-dispatch or blindly kill an active task.
+- **Short smoke before long chains**: Any newly built `stage1` must pass a `<= 30s` single-manifest smoke test before running `stage2`/`stage3` or large test batches.
+- **Banned hang-prone commands**:
+    - **NEVER** run `lldb`, `gdb`, or `debugserver` in sandbox, and **NEVER** run `sample` on `-fstrip` binaries (macOS SIP/symbol resolution hangs 30+ minutes); debug crashes with minimal `std.debug.print` breadcrumbs in `ReleaseSafe` or isolated `zig test`.
+    - **NEVER** run un-pruned `find` inside `.zig-cache/o` or `node_modules` (use `git ls-files`, `rg`, or targeted paths).
+    - **NEVER** directly execute `.zig-cache/args/*` response files containing `--listen=-`.
+    - **macOS Zig 0.17.1 linker SEGV**: Avoid `-Doptimize=Debug` or `-Dstrip=false` on `packages/test` targets linking `compiler`; use `-Doptimize=ReleaseSmall` (or `ReleaseSafe` with `.strip = true`).
+- **Background timeout caps**: Every background `run_command` MUST set `NotificationTimeoutSeconds` (`<= 60` for debug/smoke, `<= 300` for bootstrap/tests, `<= 900` hard max); never wait indefinitely.
+
+## Wave Execution & Handoff
+
+- **Single-wave `/goal` cap**: Target 45–60 min; hard cap **90 min or 3 compactions** (once hit and core correctness passes, stop expanding scope, remove debug probes, verify, commit, push, and relay).
+- **Mandatory gates**: Pass `python3 scripts/check_repo_rules.py --files --base HEAD --check-serve` (`REPO_RULES=PASS`) and `python3 skills/codex-executor/scripts/audit_wave.py --base HEAD --wave-gate --check-serve` (`AUDIT=PASS POW=PASS`). Use Tier 1 incremental verification by default; run Tier 2 (3-stage `stage1 == stage2 == stage3`) every 5 waves or on ABI/allocator/`<Store>` overhauls.
+- **Commit, handoff, relay**: Overwrite [docs/自举执行计划/HANDOFF.md](docs/自举执行计划/HANDOFF.md), commit with an ASCII English conventional commit message (no `Wave NNN` / `wave *`, never `--no-verify`), push, confirm clean `git status` and zero `--serve` processes, then run `python3 skills/codex-executor/scripts/relay_goal_session.py` and stop immediately on `RELAY_STATUS=ok`.
+- **Historical docs**: Never delete archived original documents under `docs/` without explicit user instruction.

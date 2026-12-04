@@ -160,12 +160,6 @@ pub fn expand(allocator: std.mem.Allocator, source: project.Source, options: pro
     return Indexed.expand(allocator, source, null, options, reporter);
 }
 
-pub fn expandReferences(allocator: std.mem.Allocator, source: project.Source, refs: []const Reference, options: project.Options, reporter: *zx.Reporter) zx.Error!project.Source {
-    if (refs.len == 0) return source;
-
-    return Indexed.expand(allocator, source, refs, options, reporter);
-}
-
 pub fn locate(source: project.Source, offset: usize) Location {
     var buffer: [2048]u8 = undefined;
     var scratch = std.heap.FixedBufferAllocator.init(&buffer);

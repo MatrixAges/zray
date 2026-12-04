@@ -1,0 +1,29 @@
+import readU8 from "./read_u8"
+
+import type { Stream } from "./model"
+
+export type Input = Stream
+
+export type Output = {
+    stream: Stream,
+    value: bool
+}
+
+export default function (in: Input): Output {
+    const next = readU8(in)
+
+    if (!next.stream.valid || next.value > 1) {
+        return {
+            stream: {
+                ...next.stream,
+                valid: false
+            },
+            value: false
+        }
+    }
+
+    return {
+        stream: next.stream,
+        value: next.value == 1
+    }
+}

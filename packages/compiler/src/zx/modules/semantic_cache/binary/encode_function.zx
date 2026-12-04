@@ -1,0 +1,177 @@
+import bytes from "std:bytes"
+import { StoreMode } from "core/function_table/complete"
+import { Ownership } from "core/symbol_table/model"
+
+import encodeContracts from "./encode_contracts"
+import encodeControl from "./encode_control"
+import encodeExprs from "./encode_expressions"
+import encodeStores from "./encode_stores"
+import encodeSymbols from "./encode_symbols"
+import writeOptStrings from "./write_opt_strings"
+import writeStrings from "./write_strings"
+
+import type { Owned } from "../../artifact/materializing/function_model"
+import type { Chunk } from "./model"
+
+export type Input = {
+    into: Chunk,
+    fn_value: Owned
+}
+
+export type Output = Chunk
+
+export default function (in: Input): Output {
+    const f = in.fn_value
+    const zero: u8 = 0
+    const one: u8 = 1
+    const two: u8 = 2
+
+    const own_tag: u8 = match f.ownership {
+        Ownership.Copy => zero,
+        Ownership.Borrowed => one,
+        _ => two
+    }
+
+    const mode_tag: u8 = match f.store_mode {
+        StoreMode.transaction => zero,
+        _ => one
+    }
+
+    const header = [
+        bytes.encodeU32Le(f.ports.input),
+        bytes.encodeU32Le(f.ports.output),
+        [f.ports.native_module == null ? zero : one]
+    ]
+
+    const header2 = match {
+        f.ports.native_module == null => header,
+        _ => header.push(bytes.encodeU32Le(f.ports.native_module))[0]
+    }
+
+    const header3 = header2
+        .push([own_tag])[0]
+        .push([mode_tag])[0]
+        .push(
+            [
+                f.allocator_argument ? one : zero
+            ]
+        )[0]
+        .push([f.io_argument ? one : zero])[0]
+        .push([f.process_argument ? one : zero])[0]
+        .push([f.expand_tuple ? one : zero])[0]
+        .push([f.fallible ? one : zero])[0]
+        .push([f.concurrent ? one : zero])[0]
+        .push([f.root == null ? zero : one])[0]
+
+    const header4 = match {
+        f.root == null => header3,
+        _ => header3.push(bytes.encodeU32Le(f.root))[0]
+    }
+
+    const header5 = header4
+        .push([f.external == null ? zero : one])[0]
+        .push([f.control == null ? zero : one])[0]
+        .push([f.store_table == null ? zero : one])[0]
+
+    const strings0 = in.into.strings.push(f.file)[0]
+
+    const meta0 = loop({
+        index: 0,
+        items: in.into.meta
+    }, {
+        while: state => state.index < header5.length,
+        next: state => {
+            state.items = state.items.push(header5[state.index])[0]
+            state.index += 1
+        },
+        return: state => state.items
+    })
+
+    const c0: Chunk = {
+        meta: meta0,
+        strings: strings0,
+        cols: in.into.cols.push(bytes.encodeU32sLe(f.stores))[0]
+    }
+
+    const c1 = encodeSymbols({
+        into: c0,
+        symbols: f.symbols
+    })
+
+    const c2 = encodeExprs({
+        into: c1,
+        expressions: f.expressions
+    })
+
+    const c3 = encodeContracts({
+        into: c2,
+        contracts: f.contracts
+    })
+
+    const c4 = match {
+        f.control == null => c3,
+        _ => encodeControl({
+            into: c3,
+            control: f.control
+        })
+    }
+
+    const c5 = match {
+        f.store_table == null => c4,
+        _ => encodeStores({
+            into: c4,
+            stores: f.store_table
+        })
+    }
+
+    const ext = f.external
+
+    if (ext == null) {
+        return c5
+    }
+
+    const c6 = writeStrings({
+        into: c5,
+        values: ext.members
+    })
+
+    const has_errors: u8 = ext.errors == null ? zero : one
+    const has_export_name: u8 = ext.export_name == null ? zero : one
+    const has_params: u8 = ext.parameters == null ? zero : one
+
+    const c7_meta = c6.meta
+        .push([has_errors])[0]
+        .push([has_export_name])[0]
+        .push(
+            [
+                has_params
+            ]
+        )[0]
+
+    const c7_strings = match {
+        ext.export_name == null => c6.strings,
+        _ => c6.strings.push(ext.export_name)[0]
+    }
+
+    const c7: Chunk = {
+        meta: c7_meta,
+        strings: c7_strings,
+        cols: c6.cols
+    }
+
+    const c8 = match {
+        ext.errors == null => c7,
+        _ => writeStrings({
+            into: c7,
+            values: ext.errors
+        })
+    }
+
+    return match {
+        ext.parameters == null => c8,
+        _ => writeOptStrings({
+            into: c8,
+            values: ext.parameters
+        })
+    }
+}

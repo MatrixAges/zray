@@ -1,0 +1,38 @@
+import type { Chunk } from "./model"
+
+export type Input = {
+    into: Chunk,
+    values: string?[]
+}
+
+export type Output = Chunk
+
+export default function (in: Input): Output {
+    const zero: u8 = 0
+    const one: u8 = 1
+    const flags: u8[] = in.values.map(item => (item == null ? zero : one))[0]
+    const cols = in.into.cols.push(flags)[0]
+
+    const strings = loop({
+        index: 0,
+        items: in.into.strings
+    }, {
+        while: state => state.index < in.values.length,
+        next: state => {
+            const value = in.values[state.index]
+
+            if (value != null) {
+                state.items = state.items.push(value)[0]
+            }
+
+            state.index += 1
+        },
+        return: state => state.items
+    })
+
+    return {
+        meta: in.into.meta,
+        strings,
+        cols
+    }
+}

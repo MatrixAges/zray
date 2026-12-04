@@ -1,0 +1,187 @@
+import bytes from "std:bytes"
+import integer from "std:integer"
+import readListU32 from "core/column_view/list/u32"
+import readU32 from "core/column_view/u32"
+import memory from "memory"
+
+import { Kind } from "../../artifact/remapping/model"
+import ownedConstants from "../../artifact/surface/constants"
+import constantView from "../../compiled/constant_view"
+import encodeSurfaceSide from "../binary/encode_surface_side"
+import writeStrings from "../binary/write_strings"
+import libraryMembers from "./library_members"
+
+import type { Mapping } from "../../artifact/remapping/model"
+import type { Output as OwnedConstants } from "../../artifact/surface/constants"
+import type { Output as OwnedTypes } from "../../artifact/surface/owned_types"
+import type { Exports, Initializers } from "../../compiled/model"
+import type { Chunk } from "../binary/model"
+
+export type Input = {
+    into: Chunk,
+    exports: Exports,
+    initializers: Initializers
+}
+
+export type Output = Chunk
+
+export default function (in: Input): Output {
+    const { exports, initializers } = in
+
+    const zero: u8 = 0
+    const one: u8 = 1
+    const empty_dense: u32[] = []
+    const empty_sparse: u32?[] = []
+    const empty_planned: u64[] = []
+    const empty_names: string[] = []
+    const empty_ids: u32[] = []
+    const empty_consts: OwnedConstants = []
+    const empty_types: OwnedTypes = []
+
+    const identity: Mapping = {
+        kind: Kind.Range,
+        dense: empty_dense,
+        sparse: empty_sparse,
+        planned: empty_planned,
+        first: 0,
+        prefix: 0,
+        count: 4294967296
+    }
+
+    const exp_c = loop({
+        row: 0,
+        chunk: {
+            meta: in.into.meta.push(bytes.encodeU64Le(exports.count))[0],
+            strings: in.into.strings,
+            cols: in.into.cols
+        }
+    }, {
+        while: state => state.row < exports.count,
+        next: state => {
+            const row = state.row
+            const name = (memory.readTextColumn(exports.names, row, false) ?? "")
+            const path = (memory.readTextColumn(exports.paths, row, false) ?? "")
+            const fn_id = memory.readColumnOptionalU32(exports.functions, row)
+            const t_count = memory.listLength(exports.type_names, row)
+            const c_count = memory.listLength(exports.constants.names, row)
+            const m_count = memory.listLength(exports.members.names, row)
+
+            const t_res = loop({
+                idx: 0,
+                names: empty_names,
+                ids: empty_ids
+            }, {
+                while: s => s.idx < t_count,
+                next: s => {
+                    const tn = memory.readListText(exports.type_names, row, s.idx)
+                    const ti = readListU32({
+                        column: exports.type_ids,
+                        row,
+                        member: s.idx
+                    })
+
+                    s.names = s.names.push(tn)[0]
+                    s.ids = s.ids.push(ti)[0]
+                    s.idx += 1
+                }
+            })
+
+            const c_rows = match c_count {
+                0 => empty_consts,
+                _ => ownedConstants({
+                    source: constantView({
+                        source: exports.constants,
+                        row,
+                        count: c_count
+                    }),
+                    types: identity,
+                    own_text: false
+                })
+            }
+
+            const m_rows = libraryMembers({
+                members: exports.members,
+                row,
+                count: m_count
+            })
+
+            const fn_bytes = match {
+                fn_id == null => [zero],
+                _ => bytes.concatAll([
+                    [one],
+                    bytes.encodeU32Le(fn_id)
+                ])
+            }
+
+            const base: Chunk = {
+                meta: state.chunk.meta
+                    .push(fn_bytes)[0]
+                    .push(
+                        bytes.encodeU32Le(
+                            integer.narrow(
+                                t_count
+                            )
+                        )
+                    )[0],
+                strings: state.chunk.strings.push(name)[0].push(path)[0],
+                cols: state.chunk.cols.push(bytes.encodeU32sLe(t_res.ids))[0]
+            }
+
+            const after_t = writeStrings({
+                into: base,
+                values: t_res.names
+            })
+
+            state.chunk = encodeSurfaceSide({
+                into: after_t,
+                types: empty_types,
+                constants: c_rows,
+                members: m_rows
+            })
+            state.row += 1
+        },
+        return: state => state.chunk
+    })
+
+    return loop({
+        row: 0,
+        chunk: {
+            meta: exp_c.meta.push(bytes.encodeU64Le(initializers.count))[0],
+            strings: exp_c.strings,
+            cols: exp_c.cols
+        }
+    }, {
+        while: state => state.row < initializers.count,
+        next: state => {
+            const ident = (
+                memory.readTextColumn(
+                    initializers.identities,
+                    state.row,
+                    false
+                ) ?? ""
+            )
+            const ver = readU32({
+                ...initializers.versions,
+                row: state.row
+            })
+            const fn_id = readU32({
+                ...initializers.functions,
+                row: state.row
+            })
+
+            state.chunk = {
+                meta: state.chunk.meta
+                    .push(bytes.encodeU32Le(ver))[0]
+                    .push(
+                        bytes.encodeU32Le(
+                            fn_id
+                        )
+                    )[0],
+                strings: state.chunk.strings.push(ident)[0],
+                cols: state.chunk.cols
+            }
+            state.row += 1
+        },
+        return: state => state.chunk
+    })
+}

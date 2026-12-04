@@ -12,6 +12,7 @@ import emitDereference from "../read/emit_dereference"
 import conditional from "./conditional"
 import conditionalOperands from "./conditional_operands"
 import endianness from "./endianness"
+import dispatchResult from "./value_dispatch"
 import valueTuple from "./value_tuple"
 
 import type { Input, Output } from "./value_model"
@@ -21,40 +22,56 @@ export type { Input, Output } from "./value_model"
 export default function (in: Input): Output {
     const { frame, writer, expressions, id } = in
 
-    if (in.receipt != null) {
-        return {
-            ...layoutTuple({
-                cursor: in.receipt.work.cursor,
-                value: in.receipt.value
+    if (in.resume != null) {
+        const { state, receipt } = in.resume
+
+        if (state.tuple != null && receipt.expression != null) {
+            return dispatchResult({
+                tuple: layoutTuple({
+                    cursor: state.tuple,
+                    value: receipt.expression
+                })
             })
+        }
+
+        if (state.conditional != null && receipt.expression != null) {
+            return dispatchResult({
+                conditional: conditional({
+                    pending: state.conditional,
+                    value: receipt.expression
+                })
+            })
+        }
+
+        if (state.capture != null && receipt.expression != null) {
+            return {
+                expression: publishCapture({
+                    plan: state.capture,
+                    value: receipt.expression
+                })
+            }
+        }
+
+        if (state.dereference != null && receipt.expression != null) {
+            if (state.dereference) {
+                return {
+                    expression: emitDereference({
+                        writer,
+                        value: receipt.expression
+                    })
+                }
+            }
+
+            return {
+                expression: receipt.expression
+            }
         }
     }
 
     if (in.forced_tuple) {
-        return {
-            ...valueTuple(in)
-        }
-    }
-
-    if (in.conditional != null) {
-        return {
-            conditional: conditional(in.conditional)
-        }
-    }
-
-    if (in.captured != null) {
-        return {
-            expression: publishCapture(in.captured)
-        }
-    }
-
-    if (in.dereference != null) {
-        return {
-            expression: emitDereference({
-                writer,
-                value: in.dereference
-            })
-        }
+        return dispatchResult({
+            tuple: valueTuple(in)
+        })
     }
 
     const row = integers.widen(id)
@@ -116,21 +133,29 @@ export default function (in: Input): Output {
 
     switch (route) {
         case Expression.Value: return {
-            child: {
-                probe,
-                dereference: false
+            dereference: false,
+            work: {
+                expression: {
+                    id,
+                    layout: false,
+                    probe
+                }
             }
         }
         case Expression.Dereference: return {
-            child: {
-                probe,
-                dereference: true
+            dereference: true,
+            work: {
+                expression: {
+                    id,
+                    layout: false,
+                    probe
+                }
             }
         }
         case Expression.Object: return {
             term: LowerTerm.ValueObject
         }
-        case Expression.Capture: return {
+        case Expression.Capture: return dispatchResult({
             capture: lowerCapture({
                 frame,
                 writer,
@@ -142,10 +167,10 @@ export default function (in: Input): Output {
                 ]),
                 by_value: true
             })
-        }
-        case Expression.Tuple: return {
-            ...valueTuple(in)
-        }
+        })
+        case Expression.Tuple: return dispatchResult({
+            tuple: valueTuple(in)
+        })
         case Expression.Collection: return {
             term: LowerTerm.CollectionLayout
         }
@@ -164,7 +189,7 @@ export default function (in: Input): Output {
         case Expression.UnionMatch: return {
             term: LowerTerm.ValueUnionMatch
         }
-        case Expression.Conditional: return {
+        case Expression.Conditional: return dispatchResult({
             conditional: conditional({
                 pending: {
                     writer,
@@ -181,7 +206,7 @@ export default function (in: Input): Output {
                     })
                 }
             })
-        }
+        })
         case Expression.Invocation: return {
             term: LowerTerm.ValueCall
         }

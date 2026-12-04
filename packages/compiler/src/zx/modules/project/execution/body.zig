@@ -6,7 +6,6 @@ const ModuleRecord = @import("../../module_record.zig");
 const Project = project_api.Project;
 const LoadFrame = project_api.LoadFrame;
 const Unit = project_api.Unit;
-const exports = @import("../../public_exports.zig");
 const restore = @import("../../semantic_cache/restoring/run.zig");
 const CacheEntry = @import("../../semantic_cache/entries.zig").Entry;
 const SemanticCache = @import("../../semantic_cache.zig");
@@ -173,7 +172,7 @@ pub fn run(project: *Project, frame: *LoadFrame, input: anytype) zx.Error!void {
     }
 
     if (outcome.cache_record) |index| project.cache_records.appendAssumeCapacity(@intCast(index));
-    if (outcome.duplicate) |name| return exports.reportDuplicate(project.allocator, project.reporter, name);
+    if (outcome.duplicate) |issue| return project.reporter.fail(.name, .{ .start = 0, .end = 0 }, try project.allocator.dupe(u8, issue));
     if (outcome.cache_root) |root| project.cache_root = @intCast(root);
 
     return;
@@ -221,10 +220,38 @@ fn installExports(body: *Body, function: ?ir.FunctionId) std.mem.Allocator.Error
     const frame = body.frame;
     const program = &body.program;
     const unit = body.unit;
-    const own: ?project_api.FunctionImport = if (function) |id| .{ .name = "", .id = id, .input_type = program.input_type, .output_type = program.output_type } else null;
-    unit.exports = try exports.merge(ir.Export, project.allocator, program.exports, frame.export_aliases.items);
-    unit.constants = try exports.merge(ir.Constant, project.allocator, program.constant_exports, frame.export_constants.items);
-    unit.members = try exports.prepend(project_api.FunctionImport, project.allocator, own, frame.export_functions.items);
+    const surface = @import("../../artifact/surface.zig");
+    const ConstantRows = @import("../../../analysis/constants/input.zig").Rows;
+    const merge = zx.facade.Operation(@import("generated_frontend_modules_facade"), "ProjectExportMerge", "project_export_merge");
+    const MergeInput = std.meta.Child(merge.Input);
+    const TypesPair = std.meta.Child(@FieldType(MergeInput, "types"));
+    const ConstantsPair = std.meta.Child(@FieldType(MergeInput, "constants"));
+    const MembersPair = std.meta.Child(@typeInfo(@FieldType(MergeInput, "members")).optional.child);
+    const Exports = std.meta.Child(@FieldType(TypesPair, "own"));
+    const Constants = std.meta.Child(@FieldType(ConstantsPair, "own"));
+    const MemberSource = std.meta.Child(@FieldType(MembersPair, "forwarded"));
+    const OwnMember = std.meta.Child(@typeInfo(@FieldType(MembersPair, "own")).optional.child);
+    const own_exports = ir.Export.borrowNames(program.exports);
+    const fwd_exports = ir.Export.borrowNames(frame.export_aliases.items);
+    const own_constants = ConstantRows.borrow(program.constant_exports);
+    const fwd_constants = ConstantRows.borrow(frame.export_constants.items);
+    const fwd_members = project_api.FunctionImport.borrowColumns(frame.export_functions.items);
+    var own: OwnMember = undefined;
+
+    if (function) |id| own = project_api.FunctionImport.borrow(&.{ .name = "", .id = id, .input_type = program.input_type, .output_type = program.output_type }, OwnMember);
+
+    const merged = merge.executeIn(project.allocator, &.{
+        .types = &.{ .own = &ir.Export.viewNames(Exports, &own_exports), .forwarded = &ir.Export.viewNames(Exports, &fwd_exports) },
+        .constants = &.{ .own = &own_constants.view(Constants), .forwarded = &fwd_constants.view(Constants) },
+        .members = &.{ .own = if (function != null) &own else null, .forwarded = &fwd_members.bind(MemberSource) },
+    }) catch |err| return switch (@as(anyerror, err)) {
+        error.OutOfMemory, error.IntegerOverflow, error.Overflow => error.OutOfMemory,
+        else => unreachable,
+    };
+
+    unit.exports = try surface.Owned.takeTypes(project.allocator, merged.types);
+    unit.constants = try surface.Owned.takeConstants(project.allocator, merged.constants);
+    unit.members = try project_api.FunctionImport.takePublished(project.allocator, merged.members);
 }
 
 fn publishRecord(body: *Body, pending: anytype) zx.Error!void {

@@ -1,0 +1,43 @@
+import bytes from "std:bytes"
+
+import writeStrings from "./write_strings"
+
+import type { Bindings } from "core/type_table/nominal"
+import type { Chunk } from "./model"
+
+export type Input = {
+    into: Chunk,
+    bindings: Bindings,
+    names: string[]
+}
+
+export type Output = Chunk
+
+export default function (in: Input): Output {
+    const { bindings, names } = in
+
+    const cols = in.into.cols
+        .push(bytes.encodeU32sLe(bindings.ids))[0]
+        .push(
+            bindings.kinds
+        )[0]
+
+    const chunk1 = writeStrings({
+        into: {
+            meta: in.into.meta,
+            strings: in.into.strings,
+            cols
+        },
+        values: bindings.owners
+    })
+
+    const chunk2 = writeStrings({
+        into: chunk1,
+        values: bindings.members
+    })
+
+    return writeStrings({
+        into: chunk2,
+        values: names
+    })
+}

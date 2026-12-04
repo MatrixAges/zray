@@ -1,0 +1,66 @@
+import readBool from "./read_bool"
+import readOptStrs from "./read_opt_strs"
+import readStr from "./read_str"
+import readStrs from "./read_strs"
+
+import type { Names } from "core/signature_table/model"
+import type { Output as External } from "../../artifact/materializing/copy_external"
+import type { Stream } from "./model"
+
+export type Input = Stream
+
+export type Output = {
+    stream: Stream,
+    external: External
+}
+
+export default function (in: Input): Output {
+    const empty_errs: string[]? = null
+    const empty_params: Names? = null
+    const members = readStrs(in)
+    const has_errs = readBool(members.stream)
+    const has_exp = readBool(has_errs.stream)
+    const has_params = readBool(has_exp.stream)
+
+    const exp_res = match has_exp.value {
+        true => readStr(has_params.stream),
+        _ => {
+            stream: has_params.stream,
+            value: ""
+        }
+    }
+
+    const errs_res = match has_errs.value {
+        true => readStrs(exp_res.stream),
+        _ => {
+            stream: exp_res.stream,
+            values: []
+        }
+    }
+
+    const params_res = match has_params.value {
+        true => readOptStrs(errs_res.stream),
+        _ => {
+            stream: errs_res.stream,
+            values: []
+        }
+    }
+
+    const export_name: string? = has_exp.value ? exp_res.value : null
+    const errors: string[]? = has_errs.value ? errs_res.values : empty_errs
+
+    const parameters: Names? = match has_params.value {
+        true => params_res.values,
+        _ => empty_params
+    }
+
+    return {
+        stream: params_res.stream,
+        external: {
+            members: members.values,
+            errors,
+            export_name,
+            parameters
+        }
+    }
+}

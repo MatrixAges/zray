@@ -2,6 +2,7 @@ import bytes from "std:bytes"
 import claim from "core/bytes/index/claim"
 import memory from "memory"
 
+import duplicateMessage from "../../exports/duplicate"
 import indexNames from "../../exports/name_runs"
 
 import type { Input, Output } from "./model"
@@ -37,7 +38,7 @@ export default function (in: Input): Output {
             })
 
             if (inserted.previous != null) {
-                state.duplicate = name
+                state.duplicate = duplicateMessage(name)
             } else if (entry == null && name.length == 0) {
                 state.entry = memory.readColumnOptionalU32(ids, row)
             }

@@ -1,0 +1,102 @@
+import integer from "std:integer"
+import { ContractKind } from "core/contract_table/model"
+
+import decodeExprs from "./decode_expressions"
+import decodeSymbols from "./decode_symbols"
+import readU32 from "./read_u32"
+import readU32s from "./read_u32s"
+import readU64s from "./read_u64s"
+import readU8s from "./read_u8s"
+
+import type { Contracts } from "core/contract_table/model"
+import type { Expressions } from "core/expression_table/model"
+import type { Symbols } from "core/symbol_table/model"
+import type { Stream } from "./model"
+
+export type Input = Stream
+
+export type Output = {
+    stream: Stream,
+    contracts: Contracts
+}
+
+export default function (in: Input): Output {
+    const raw_kinds = readU8s(in)
+    const predicates = readU32s(raw_kinds.stream)
+    const span_start = readU64s(predicates.stream)
+    const span_end = readU64s(span_start.stream)
+    const ok_kinds = raw_kinds.values.every(v => v <= 1)
+
+    const kinds: ContractKind[] = raw_kinds.values.map(
+        v => match v {
+            0 => ContractKind.Requires,
+            _ => ContractKind.Ensures
+        }
+    )[0]
+
+    const sym_count_res = readU32({
+        ...span_end.stream,
+        valid: span_end.stream.valid && ok_kinds
+    })
+
+    const sym_count = integer.widen(sym_count_res.value)
+    const empty_syms: Symbols[] = []
+
+    const sym_limit_ok = sym_count_res.stream.valid &&
+        sym_count <= sym_count_res.stream.starts.length - sym_count_res.stream.col_pos
+
+    const syms_res = loop({
+        index: 0,
+        stream: {
+            ...sym_count_res.stream,
+            valid: sym_limit_ok
+        },
+        items: empty_syms
+    }, {
+        while: state => state.stream.valid && state.index < sym_count,
+        next: state => {
+            const next = decodeSymbols(state.stream)
+
+            state.stream = next.stream
+            state.items = state.items.push(next.symbols)[0]
+            state.index += 1
+        }
+    })
+
+    const expr_count_res = readU32(syms_res.stream)
+    const expr_count = integer.widen(expr_count_res.value)
+    const empty_exprs: Expressions[] = []
+
+    const expr_limit_ok = expr_count_res.stream.valid &&
+        expr_count <= expr_count_res.stream.starts.length - expr_count_res.stream.col_pos
+
+    const exprs_res = loop({
+        index: 0,
+        stream: {
+            ...expr_count_res.stream,
+            valid: expr_limit_ok
+        },
+        items: empty_exprs
+    }, {
+        while: state => state.stream.valid && state.index < expr_count,
+        next: state => {
+            const next = decodeExprs(state.stream)
+
+            state.stream = next.stream
+            state.items = state.items.push(next.expressions)[0]
+            state.index += 1
+        }
+    })
+
+    return {
+        stream: exprs_res.stream,
+        contracts: {
+            kinds,
+            predicates: predicates.values,
+            symbols: syms_res.items,
+            expressions: exprs_res.items,
+            span_start: span_start.values,
+            span_end: span_end.values
+        }
+    }
+}

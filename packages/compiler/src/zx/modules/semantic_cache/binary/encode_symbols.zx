@@ -1,0 +1,57 @@
+import bytes from "std:bytes"
+import { Ownership } from "core/symbol_table/model"
+
+import writeStrings from "./write_strings"
+
+import type { Symbols } from "core/symbol_table/model"
+import type { Chunk } from "./model"
+
+export type Input = {
+    into: Chunk,
+    symbols: Symbols
+}
+
+export type Output = Chunk
+
+export default function (in: Input): Output {
+    const { symbols } = in
+
+    const zero: u8 = 0
+    const one: u8 = 1
+    const two: u8 = 2
+
+    const own: u8[] = symbols.ownership.map(
+        v => match v {
+            Ownership.Copy => zero,
+            Ownership.Borrowed => one,
+            _ => two
+        }
+    )[0]
+
+    const c1 = writeStrings({
+        into: in.into,
+        values: symbols.names
+    })
+
+    const cols = c1.cols
+        .push(bytes.encodeU32sLe(symbols.types))[0]
+        .push(
+            bytes.encodeU64sLe(
+                symbols.span_start
+            )
+        )[0]
+        .push(
+            bytes.encodeU64sLe(
+                symbols.span_end
+            )
+        )[0]
+        .push(
+            own
+        )[0]
+
+    return {
+        meta: c1.meta,
+        strings: c1.strings,
+        cols
+    }
+}

@@ -40,7 +40,9 @@ export type ProgramResponse = Response.Pick(
     "rx_fast_path_expression",
     "rx_capture_argument",
     "rx_control_layout",
-    "rx_program_check_function"
+    "rx_program_check_function",
+    "rx_task_capture_init",
+    "rx_task_capture_mark"
 )
 
 export type InferenceResponse = Response.Pick(
@@ -93,7 +95,9 @@ export type ProgramRequest = Request.Pick(
     "rx_fast_path_expression",
     "rx_capture_argument",
     "rx_control_layout",
-    "rx_program_check_function"
+    "rx_program_check_function",
+    "rx_task_capture_init",
+    "rx_task_capture_mark"
 )
 
 export type InferenceRequest = Request.Pick(
@@ -149,6 +153,8 @@ export default function group(in: Input): Output {
         Operation.RxCaptureArgument => Group.Program,
         Operation.RxControlLayout => Group.Program,
         Operation.RxProgramCheckFunction => Group.Program,
+        Operation.RxTaskCaptureInit => Group.Program,
+        Operation.RxTaskCaptureMark => Group.Program,
 
         _ => Group.Inference
     }

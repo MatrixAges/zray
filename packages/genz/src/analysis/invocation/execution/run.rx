@@ -19,6 +19,17 @@
     <Call module="resolve" in={$in} />
 
     <If on={$ctx.resolve != null}>
+        <If on={$ctx.resolve.bind != null}>
+            <Call
+                fn="bind_argument"
+                in={{
+                    writer: $in.writer,
+                    operand: $ctx.resolve.operand,
+                    name: $ctx.resolve.bind
+                }}
+            />
+        </If>
+
         <Call
             fn="request"
             in={{

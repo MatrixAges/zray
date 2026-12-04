@@ -33,37 +33,14 @@ fn renderProgram(allocator: std.mem.Allocator, comptime entry: type, stateful: b
     return Printing.generatedChunks(allocator, allocator, entry, &input, null);
 }
 
-pub const BootstrapEntries = struct {
-    member: []const u8,
-    value_entry: bool,
-    state_entry: bool,
-    allocator_entry: bool,
-    pending_entry: bool = false,
-    constant_only: bool,
-};
-
 pub fn reexports(allocator: std.mem.Allocator, module: []const u8, member: []const u8, names: []const []const u8) std.mem.Allocator.Error![]u8 {
     const input: Binding = .{ .reexports = &.{ .module = module, .member = member, .names = names }, .bootstrap = null, .emit = null };
 
     return Printing.generatedChunks(allocator, allocator, bindings, &input, null);
 }
 
-pub fn bootstrapReexports(allocator: std.mem.Allocator, workspace: std.mem.Allocator, entries: BootstrapEntries) std.mem.Allocator.Error![]u8 {
-    const Bootstrap = std.meta.Child(@typeInfo(@FieldType(Binding, "bootstrap")).optional.child);
-    const bootstrap = zx.columns.view(Bootstrap, entries);
-    const input: Binding = .{ .reexports = null, .bootstrap = &bootstrap, .emit = null };
-
-    return Printing.generatedChunks(allocator, workspace, bindings, &input, null);
-}
-
 pub fn result(allocator: std.mem.Allocator, emit: bool) std.mem.Allocator.Error![]u8 {
     const input: Binding = .{ .reexports = null, .bootstrap = null, .emit = emit };
-
-    return Printing.generatedChunks(allocator, allocator, bindings, &input, null);
-}
-
-pub fn cAdapter(allocator: std.mem.Allocator) std.mem.Allocator.Error![]u8 {
-    const input: Binding = .{ .reexports = null, .bootstrap = null, .emit = null };
 
     return Printing.generatedChunks(allocator, allocator, bindings, &input, null);
 }

@@ -17,36 +17,8 @@ plan: Plan,
 writer: *Writer,
 calls: []const Module.Call,
 retain_metadata: bool,
-pub const TaskOutput = enum { None, Evaluate, Bind };
-
-pub fn finishTask(self: *const Self, output: TaskOutput, cursor: *Writer.Cursor, row: usize, count: usize) Error!void {
-    switch (output) {
-        .None => self.restoreBindings(count),
-        .Evaluate => {
-            self.writer.evaluate(cursor, try self.evaluateValue(row, false));
-            self.restoreBindings(count);
-        },
-        .Bind => {
-            const value = try self.evaluateValue(row, false);
-            const symbol = try self.defineTaskBinding(cursor, row, value);
-
-            self.restoreBindings(count);
-
-            try self.publishBinding(symbol);
-        },
-    }
-}
-
 pub fn evaluateValue(self: *const Self, row: usize, borrow: bool) Error!ir.ExprId {
     return inlineValue(self.builder, self.flow.steps.items(.value)[row].?.*, borrow);
-}
-
-pub fn defineTaskBinding(self: *const Self, cursor: *Writer.Cursor, row: usize, value: ir.ExprId) Error!ir.SymbolId {
-    const symbol = try self.taskSymbol(row, value);
-
-    self.writer.constant(cursor, symbol, value);
-
-    return symbol;
 }
 
 pub fn taskSymbol(self: *const Self, row: usize, value: ir.ExprId) Error!ir.SymbolId {

@@ -72,6 +72,21 @@ pub fn build(b: *std.Build) void {
     test_step.dependOn(@import("build/modular_loop.zig").add(b, compiler, target, optimize));
     test_step.dependOn(@import("build/bytes_index.zig").add(b, compiler, target, optimize));
     test_step.dependOn(@import("build/u64_map.zig").add(b, compiler, target, optimize));
+
+    const arena_step = b.step("test-arena", "Validate ScratchArena in-place rawResize growth");
+
+    const arena_tests = b.addTest(.{
+        .name = "core-arena",
+        .root_module = b.createModule(.{
+            .root_source_file = b.path("tests/core/arena_test.zig"),
+            .target = target,
+            .optimize = optimize,
+            .imports = &.{.{ .name = "zx", .module = compiler.module("frontend").import_table.get("zx").? }},
+        }),
+    });
+
+    arena_step.dependOn(&b.addRunArtifact(arena_tests).step);
+    test_step.dependOn(arena_step);
     test_step.dependOn(@import("build/deep_state_updates.zig").add(b, compiler, target, optimize));
     test_step.dependOn(@import("build/state_threading.zig").add(b, compiler, target, optimize));
     test_step.dependOn(@import("build/detached_reader.zig").add(b, compiler, target, optimize));
