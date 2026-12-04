@@ -1,0 +1,143 @@
+#!/usr/bin/env python3
+"""Unit tests for scripts/smoke_stage1.py and scripts/verify_tier1.py."""
+
+from __future__ import annotations
+
+import os
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / "scripts"))
+
+import smoke_stage1  # noqa: E402
+import verify_tier1  # noqa: E402
+
+
+class SmokeStage1Tests(unittest.TestCase):
+    def test_find_latest_main_manifest_depth_one_only(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            cache_o = Path(tmp) / "o"
+            old_dir = cache_o / "aaa" / "manifests"
+            new_dir = cache_o / "bbb" / "manifests"
+            raw_dir = cache_o / "raw"
+            nested_dir = cache_o / "ccc" / "nested" / "manifests"
+            old_dir.mkdir(parents=True)
+            new_dir.mkdir(parents=True)
+            raw_dir.mkdir(parents=True)
+            nested_dir.mkdir(parents=True)
+
+            old_manifest = old_dir / "main.json"
+            new_manifest = new_dir / "main.json"
+            raw_manifest = raw_dir / "main.json"
+            nested_manifest = nested_dir / "main.json"
+            old_manifest.write_text("{}", encoding="utf-8")
+            new_manifest.write_text("{}", encoding="utf-8")
+            raw_manifest.write_text("{}", encoding="utf-8")
+            nested_manifest.write_text("{}", encoding="utf-8")
+
+            os.utime(old_manifest, (1000, 1000))
+            os.utime(new_manifest, (2000, 2000))
+            os.utime(raw_manifest, (3000, 3000))
+            os.utime(nested_manifest, (4000, 4000))
+
+            found = smoke_stage1.find_latest_main_manifest(cache_o)
+            self.assertEqual(found, new_manifest)
+
+    def test_missing_binary_or_manifest_exits_two(self) -> None:
+        res_bin = subprocess.run(
+            [
+                sys.executable,
+                str(ROOT / "scripts" / "smoke_stage1.py"),
+                "--bin",
+                "/nonexistent/zxc-bootstrap",
+            ],
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+            timeout=15,
+            check=False,
+        )
+        self.assertEqual(res_bin.returncode, 2)
+        self.assertIn("stage1 binary not found", res_bin.stderr)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            fake_bin = Path(tmp) / "zxc-bootstrap"
+            fake_bin.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
+            res_manifest = subprocess.run(
+                [
+                    sys.executable,
+                    str(ROOT / "scripts" / "smoke_stage1.py"),
+                    "--bin",
+                    str(fake_bin),
+                    "--manifest",
+                    "/nonexistent/main.json",
+                ],
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
+                text=True,
+                timeout=15,
+                check=False,
+            )
+            self.assertEqual(res_manifest.returncode, 2)
+            self.assertIn("manifest not found", res_manifest.stderr)
+
+
+class VerifyTier1Tests(unittest.TestCase):
+    def test_resolve_stage0_prefers_first_existing_cleanup_keep_and_honors_override(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            keep_dir = root / ".zig-cache"
+            keep_dir.mkdir(parents=True)
+            second = root / ".zig-cache" / "s2" / "zxc-bootstrap"
+            override = root / "custom-stage0"
+            second.parent.mkdir(parents=True)
+            second.write_text("bin", encoding="utf-8")
+            override.write_text("bin", encoding="utf-8")
+
+            (keep_dir / ".cleanup-keep").write_text(
+                "# comment\n.zig-cache/missing/zxc-bootstrap\n.zig-cache/s2/zxc-bootstrap\n",
+                encoding="utf-8",
+            )
+
+            self.assertEqual(verify_tier1.resolve_stage0(root), second.resolve())
+            self.assertEqual(verify_tier1.resolve_stage0(root, str(override)), override.resolve())
+
+    def test_dry_run_splits_batches_and_avoids_osafe_compiler_segv(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            fake_stage0 = Path(tmp) / "zxc-bootstrap"
+            fake_stage0.write_text("bin", encoding="utf-8")
+            res = subprocess.run(
+                [
+                    sys.executable,
+                    str(ROOT / "scripts" / "verify_tier1.py"),
+                    "--stage0",
+                    str(fake_stage0),
+                    "--dry-run",
+                ],
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
+                text=True,
+                timeout=15,
+                check=False,
+            )
+            self.assertEqual(res.returncode, 0, res.stderr)
+            out = res.stdout
+            self.assertIn("TIER1_VERIFY=DRY_RUN", out)
+            self.assertIn("[packages/test Batch A]", out)
+            self.assertIn("[packages/test Batch B]", out)
+            self.assertIn("[stage1 30s smoke]", out)
+            self.assertIn("[CLI store_paths_test]", out)
+            self.assertIn("[CLI watch_test]", out)
+
+            for line in out.splitlines():
+                if "test-expression-bindings" in line:
+                    self.assertIn("-Doptimize=ReleaseSmall", line)
+                    self.assertNotIn("ReleaseSafe", line)
+
+
+if __name__ == "__main__":
+    unittest.main()

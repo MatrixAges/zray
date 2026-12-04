@@ -12,9 +12,9 @@ import subprocess
 import sys
 from pathlib import Path
 
-BANNED_DEBUGGERS = {"lldb", "gdb", "debugserver"}
+BANNED_DEBUGGERS = {"lldb", "gdb", "debugserver", "sample"}
 SHELL_BINARIES = {"sh", "bash", "zsh", "dash", "ksh"}
-DEBUGGER_IN_SHELL_RE = re.compile(r"(?:^|[;&|(\s])(?:[^\s/;]+/)?(?:lldb|gdb|debugserver)(?:$|\s)")
+DEBUGGER_IN_SHELL_RE = re.compile(r"(?:^|[;&|(\s])(?:[^\s/;]+/)?(?:lldb|gdb|debugserver|sample)(?:$|\s)")
 ZIG_CACHE_O_RE = re.compile(r"(?:^|[/\s])\.zig-cache/o(?:/|$|\s)")
 NODE_MODULES_RE = re.compile(r"(?:^|[/\s])node_modules(?:/|$|\s)")
 ZIG_CACHE_ARGS_RE = re.compile(r"\.zig-cache/args/")
@@ -27,8 +27,8 @@ def _basename(token: str) -> str:
 def _check_shell_script(script: str) -> str | None:
     if DEBUGGER_IN_SHELL_RE.search(script):
         return (
-            "Blocked debugger invocation (lldb/gdb/debugserver) in sandbox: "
-            "macOS SIP/symbol resolution can hang 30+ minutes. "
+            "Blocked debugger/profiler invocation (lldb/gdb/debugserver/sample) in sandbox: "
+            "macOS SIP/symbol resolution on -fstrip binaries can hang 30+ minutes. "
             "Use minimal std.debug.print breadcrumbs in ReleaseSafe or isolated zig test instead."
         )
     if ZIG_CACHE_ARGS_RE.search(script) and "--listen=-" in script:
@@ -53,7 +53,7 @@ def validate_command(cmd: list[str]) -> str | None:
 
     if exe in BANNED_DEBUGGERS:
         return (
-            f"Blocked '{exe}' in sandbox: macOS SIP/symbol resolution can hang 30+ minutes. "
+            f"Blocked '{exe}' in sandbox: macOS SIP/symbol resolution on -fstrip binaries can hang 30+ minutes. "
             "Use minimal std.debug.print breadcrumbs in ReleaseSafe or isolated zig test instead."
         )
 

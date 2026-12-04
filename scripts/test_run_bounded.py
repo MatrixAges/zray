@@ -44,6 +44,15 @@ class RunBoundedTests(unittest.TestCase):
         self.assertEqual(via_shell.returncode, 2)
         self.assertIn("BLOCKED", via_shell.stderr)
 
+    def test_rejects_sample_direct_and_via_shell(self) -> None:
+        direct = self._run("--timeout", "5", "--", "sample", "1234", "5")
+        self.assertEqual(direct.returncode, 2)
+        self.assertIn("BLOCKED", direct.stderr)
+
+        via_shell = self._run("--timeout", "5", "--", "sh", "-c", "sample 1234 5")
+        self.assertEqual(via_shell.returncode, 2)
+        self.assertIn("BLOCKED", via_shell.stderr)
+
     def test_rejects_unpruned_find_in_zig_cache_o(self) -> None:
         res = self._run("--timeout", "5", "--", "find", "packages/test/.zig-cache/o", "-name", "*.zig")
         self.assertEqual(res.returncode, 2)
