@@ -102,43 +102,34 @@ export type ExprNode = {
     type_argument: u64
 }
 
-export type Item = {
-    value: u64,
-    previous: u64
-}
-
 export type Field = {
     name: Span,
     value: u64,
-    spread: bool,
-    previous: u64
+    spread: bool
 }
 
 export type Parameter = {
-    name: Span,
-    previous: u64
+    name: Span
 }
 
 export type Part = {
     span: Span,
     value: u64,
-    expression: bool,
-    previous: u64
+    expression: bool
 }
 
 export type Arm = {
     condition: u64,
-    result: u64,
-    previous: u64
+    result: u64
 }
 
 export type ExprTree = {
     nodes: ExprNode[],
-    items: Item[],
     fields: Field[],
     parameters: Parameter[],
     parts: Part[],
-    arms: Arm[]
+    arms: Arm[],
+    extra_data: u32[]
 }
 
 export type ExprFrame = {
@@ -192,7 +183,8 @@ export type ExprControl = {
     template: u64,
     lexical_diagnostic: u64,
     type_diagnostic: bool,
-    diagnostic: Diagnostic
+    diagnostic: Diagnostic,
+    scratch: u32[]
 }
 
 export type TypeState = {

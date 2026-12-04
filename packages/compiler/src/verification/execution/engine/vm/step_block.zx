@@ -1,0 +1,198 @@
+import integers from "std:integer"
+import { StatementKind } from "core/control_table/model"
+
+import { smt_false, smt_true } from "../../../scalar/const"
+import pushUnit from "../pool/push_unit"
+import exprFrame from "./expr_frame"
+import stepBlockResume from "./step_block_resume"
+import stepBranch from "./step_branch"
+import stepSwitch from "./step_switch"
+
+import type { Frame, Vm } from "../model"
+
+export type Input = {
+    vm: Vm,
+    top: u64,
+    frame: Frame
+}
+
+export type Output = Vm
+
+export default function (in: Input): Output {
+    const { vm, top } = in
+
+    const f = in.frame
+    const ctrl = f.active.control
+
+    if (f.stage >= 5 && f.stage <= 7) {
+        return stepBranch(in)
+    }
+
+    if (f.stage >= 8) {
+        return stepSwitch(in)
+    }
+
+    if (f.stage != 0) {
+        return stepBlockResume(in)
+    }
+
+    if (f.index >= f.block_count || f.path == smt_false) {
+        return {
+            ...vm,
+            stack: vm.stack.pop()[0],
+            block_paths: vm.block_paths.push(f.path)[0],
+            block_violations: vm.block_violations.push(f.violations)[0],
+            block_returns: vm.block_returns.push(f.returns)[0]
+        }
+    }
+
+    const slot = f.block_first + f.index
+    const kind = ctrl.statement_kinds[slot]
+    const payload = integers.widen(ctrl.statement_payloads[slot])
+
+    if (kind == StatementKind.Evaluate) {
+        return {
+            ...vm,
+            stack: vm.stack
+                .with(top, {
+                    ...f,
+                    stage: 1,
+                    flag: false
+                })
+                .push(exprFrame({
+                    active: f.active,
+                    env: f.env,
+                    expr_id: ctrl.evaluations[payload],
+                    depth: 0,
+                    call_depth: f.call_depth
+                }))[0]
+        }
+    }
+
+    if (kind == StatementKind.Constant) {
+        return {
+            ...vm,
+            stack: vm.stack
+                .with(top, {
+                    ...f,
+                    stage: 1,
+                    flag: true,
+                    target: ctrl.constant_symbols[payload]
+                })
+                .push(exprFrame({
+                    active: f.active,
+                    env: f.env,
+                    expr_id: ctrl.constant_values[payload],
+                    depth: 0,
+                    call_depth: f.call_depth
+                }))[0]
+        }
+    }
+
+    if (kind == StatementKind.Destructure) {
+        return {
+            ...vm,
+            stack: vm.stack
+                .with(top, {
+                    ...f,
+                    stage: 2,
+                    count: payload
+                })
+                .push(exprFrame({
+                    active: f.active,
+                    env: f.env,
+                    expr_id: ctrl.destructure_values[payload],
+                    depth: 0,
+                    call_depth: f.call_depth
+                }))[0]
+        }
+    }
+
+    if (kind == StatementKind.Result) {
+        const eid = ctrl.results[payload]
+
+        if (eid != null) {
+            return {
+                ...vm,
+                stack: vm.stack
+                    .with(top, {
+                        ...f,
+                        stage: 3
+                    })
+                    .push(exprFrame({
+                        active: f.active,
+                        env: f.env,
+                        expr_id: eid,
+                        depth: 0,
+                        call_depth: f.call_depth
+                    }))[0]
+            }
+        }
+
+        const u = pushUnit(vm.state.pool)
+
+        return {
+            ...vm,
+            state: {
+                ...vm.state,
+                pool: u.pool
+            },
+            stack: vm.stack.with(top, {
+                ...f,
+                stage: 3
+            }),
+            evals: vm.evals.push({
+                value: u.id,
+                safe: smt_true
+            })[0]
+        }
+    }
+
+    if (kind == StatementKind.Branch) {
+        return {
+            ...vm,
+            stack: vm.stack
+                .with(top, {
+                    ...f,
+                    stage: 5,
+                    count: payload
+                })
+                .push(exprFrame({
+                    active: f.active,
+                    env: f.env,
+                    expr_id: ctrl.branch_conditions[payload],
+                    depth: 0,
+                    call_depth: f.call_depth
+                }))[0]
+        }
+    }
+
+    if (kind == StatementKind.Switch) {
+        return {
+            ...vm,
+            stack: vm.stack
+                .with(top, {
+                    ...f,
+                    stage: 8,
+                    count: payload
+                })
+                .push(exprFrame({
+                    active: f.active,
+                    env: f.env,
+                    expr_id: ctrl.selection_subjects[payload],
+                    depth: 0,
+                    call_depth: f.call_depth
+                }))[0]
+        }
+    }
+
+    return {
+        ...vm,
+        state: {
+            ...vm.state,
+            failed: true,
+            contract_error: false,
+            message: "verification does not yet model this statement"
+        }
+    }
+}

@@ -1,0 +1,197 @@
+import integers from "std:integer"
+
+import conjoin from "../../../scalar/conjunction"
+import { smt_false } from "../../../scalar/const"
+import { none_id } from "../model"
+import implies from "../pool/implies"
+import iteVal from "../pool/ite"
+import negate from "../pool/negate"
+import exprFrame from "./expr_frame"
+import pushUnionArm from "./push_union_arm"
+
+import type { Frame, Vm } from "../model"
+
+export type Input = {
+    vm: Vm,
+    top: u64,
+    frame: Frame
+}
+
+export type Output = Vm
+
+export default function (in: Input): Output {
+    const { vm, top } = in
+
+    const f = in.frame
+    const exprs = f.active.expressions
+    const row = integers.widen(f.expr_id)
+    const first = integers.widen(exprs.lhs[row])
+    const count = integers.widen(exprs.rhs[row])
+
+    if (f.stage == 0) {
+        return {
+            ...vm,
+            stack: vm.stack
+                .with(top, {
+                    ...f,
+                    stage: 1
+                })
+                .push(exprFrame({
+                    active: f.active,
+                    env: f.env,
+                    expr_id: exprs.extra[first],
+                    depth: f.depth + 1,
+                    call_depth: f.call_depth
+                }))[0]
+        }
+    }
+
+    const got = vm.evals[vm.evals.length - 1]
+
+    const vm1: Vm = {
+        ...vm,
+        evals: vm.evals.pop()[0]
+    }
+
+    if (f.stage == 1) {
+        const fb_id = exprs.extra[first + 1]
+
+        if (fb_id != none_id) {
+            return {
+                ...vm1,
+                stack: vm1.stack
+                    .with(top, {
+                        ...f,
+                        stage: 2,
+                        val_a: got.value,
+                        safe_a: got.safe,
+                        text_b: smt_false
+                    })
+                    .push(exprFrame({
+                        active: f.active,
+                        env: f.env,
+                        expr_id: fb_id,
+                        depth: f.depth + 1,
+                        call_depth: f.call_depth
+                    }))[0]
+            }
+        }
+
+        return pushUnionArm({
+            vm: vm1,
+            top,
+            frame: {
+                ...f,
+                val_a: got.value,
+                safe_a: got.safe,
+                has_val: false,
+                flag: false
+            },
+            first,
+            count,
+            idx: count - 1,
+            prev_any: smt_false
+        })
+    }
+
+    if (f.stage == 2) {
+        if (count == 0) {
+            return {
+                ...vm1,
+                stack: vm1.stack.pop()[0],
+                evals: vm1.evals.push({
+                    value: got.value,
+                    safe: conjoin({
+                        left: f.safe_a,
+                        right: implies({
+                            cond: negate(smt_false),
+                            body: got.safe
+                        })
+                    })
+                })[0]
+            }
+        }
+
+        return pushUnionArm({
+            vm: vm1,
+            top,
+            frame: {
+                ...f,
+                val_b: got.value,
+                safe_b: got.safe,
+                has_val: true,
+                flag: true
+            },
+            first,
+            count,
+            idx: count - 1,
+            prev_any: smt_false
+        })
+    }
+
+    const arm_safe = conjoin({
+        left: f.safe_a,
+        right: implies({
+            cond: f.text_a,
+            body: got.safe
+        })
+    })
+
+    const merged = match f.has_val {
+        true => iteVal({
+            pool: vm1.state.pool,
+            cond: f.text_a,
+            yes: got.value,
+            no: f.val_b
+        }),
+        _ => {
+            pool: vm1.state.pool,
+            id: got.value
+        }
+    }
+
+    const vm2: Vm = {
+        ...vm1,
+        state: {
+            ...vm1.state,
+            pool: merged.pool
+        }
+    }
+
+    if (f.index == 0) {
+        const final_safe = match f.flag {
+            true => conjoin({
+                left: arm_safe,
+                right: implies({
+                    cond: negate(f.text_b),
+                    body: f.safe_b
+                })
+            }),
+            _ => arm_safe
+        }
+
+        return {
+            ...vm2,
+            stack: vm2.stack.pop()[0],
+            evals: vm2.evals.push({
+                value: merged.id,
+                safe: final_safe
+            })[0]
+        }
+    }
+
+    return pushUnionArm({
+        vm: vm2,
+        top,
+        frame: {
+            ...f,
+            val_b: merged.id,
+            safe_a: arm_safe,
+            has_val: true
+        },
+        first,
+        count,
+        idx: f.index - 1,
+        prev_any: f.text_b
+    })
+}

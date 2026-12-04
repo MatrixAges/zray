@@ -1,3 +1,5 @@
+import integers from "std:integer"
+
 import addNode from "./add_node"
 import copyFrame from "./copy_frame"
 import { TypeKind } from "./model"
@@ -29,7 +31,7 @@ export default function (in: Input): Output {
         _ => in
     }
 
-    const head = state.tree.fields.length + 1
+    const row = integers.narrow(state.tree.fields.length)
     const count = frame.count + 1
 
     const field: Field = {
@@ -37,27 +39,29 @@ export default function (in: Input): Output {
             start: frame.field.start,
             end: frame.field.end
         },
-        value: state.control.result,
-        previous: frame.head
+        value: state.control.result
     }
 
     const fields = state.tree.fields.push(field)[0]
+    const scratch = state.control.scratch.push(row)[0]
 
     const updated = {
         tree: {
             nodes: state.tree.nodes,
             fields: fields,
-            items: state.tree.items
+            extra_data: state.tree.extra_data
         },
         frames: state.frames,
-        control: state.control
+        control: {
+            ...state.control,
+            scratch
+        }
     }
 
     return replaceFrame({
         state: updated,
         frame: {
             ...frame,
-            head,
             count
         }
     })

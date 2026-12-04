@@ -32,11 +32,14 @@ export default function (in: Input): Output {
     }
 
     if (loop_options) {
-        const continuation = frame({
-            kind: FrameKind.OptionsValue,
-            start: taken.state.control.token.span.start,
-            depth: taken.state.control.depth
-        })
+        const continuation = {
+            ...frame({
+                kind: FrameKind.OptionsValue,
+                start: taken.state.control.token.span.start,
+                depth: taken.state.control.depth
+            }),
+            head: taken.state.control.scratch.length
+        }
 
         const frames =
             taken.state.frames.push(taken.frame)[0].push(continuation)[0]

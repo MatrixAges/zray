@@ -1,0 +1,163 @@
+import integers from "std:integer"
+import strings from "std:string"
+
+import { smt_false, smt_true } from "../../../scalar/const"
+import pushAggregate from "./push_aggregate"
+import pushScalar from "./push_scalar"
+
+import type { ValuePool } from "../model"
+
+export type Input = {
+    pool: ValuePool,
+    cond: string,
+    yes: u32,
+    no: u32
+}
+
+export type Output = {
+    pool: ValuePool,
+    id: u32
+}
+
+export type Frame = {
+    yes: u32,
+    no: u32,
+    entered: bool,
+    y_first: u64,
+    n_first: u64,
+    count: u64,
+    next: u64,
+    elems: u32[]
+}
+
+export default function (in: Input): Output {
+    if (in.cond == smt_true) {
+        return {
+            pool: in.pool,
+            id: in.yes
+        }
+    }
+
+    if (in.cond == smt_false) {
+        return {
+            pool: in.pool,
+            id: in.no
+        }
+    }
+
+    const empty_u32: u32[] = []
+
+    const init_stack: Frame[] = [
+        {
+            yes: in.yes,
+            no: in.no,
+            entered: false,
+            y_first: 0,
+            n_first: 0,
+            count: 0,
+            next: 0,
+            elems: empty_u32
+        }
+    ]
+
+    return loop({
+        pool: in.pool,
+        stack: init_stack,
+        results: empty_u32
+    }, {
+        while: s => s.stack.length > 0,
+        next: s => {
+            const top = s.stack.length - 1
+            const f = s.stack[top]
+
+            if (!f.entered) {
+                const yn = s.pool.nodes[integers.widen(f.yes)]
+                const nn = s.pool.nodes[integers.widen(f.no)]
+
+                if (yn.scalar != null) {
+                    s.stack = s.stack.pop()[0]
+                    const ns = nn.scalar ?? ""
+
+                    if (yn.scalar == ns) {
+                        s.results = s.results.push(f.yes)[0]
+                    } else {
+                        const term = strings.join("", [
+                            "(ite ",
+                            in.cond,
+                            " ",
+                            yn.scalar,
+                            " ",
+                            ns,
+                            ")"
+                        ])
+                        const res = pushScalar({
+                            pool: s.pool,
+                            text: term
+                        })
+
+                        s.pool = res.pool
+                        s.results = s.results.push(res.id)[0]
+                    }
+                } else if (yn.count == 0) {
+                    s.stack = s.stack.pop()[0]
+                    s.results = s.results.push(f.yes)[0]
+                } else {
+                    s.stack[top] = {
+                        ...f,
+                        entered: true,
+                        y_first: integers.widen(yn.first),
+                        n_first: integers.widen(nn.first),
+                        count: integers.widen(yn.count),
+                        next: 1
+                    }
+                    s.stack = s.stack.push({
+                        yes: s.pool.children[integers.widen(yn.first)],
+                        no: s.pool.children[integers.widen(nn.first)],
+                        entered: false,
+                        y_first: 0,
+                        n_first: 0,
+                        count: 0,
+                        next: 0,
+                        elems: empty_u32
+                    })[0]
+                }
+            } else {
+                const elem = s.results[s.results.length - 1]
+
+                s.results = s.results.pop()[0]
+                const elems = f.elems.push(elem)[0]
+
+                if (f.next < f.count) {
+                    s.stack[top] = {
+                        ...f,
+                        elems,
+                        next: f.next + 1
+                    }
+                    s.stack = s.stack.push({
+                        yes: s.pool.children[f.y_first + f.next],
+                        no: s.pool.children[f.n_first + f.next],
+                        entered: false,
+                        y_first: 0,
+                        n_first: 0,
+                        count: 0,
+                        next: 0,
+                        elems: empty_u32
+                    })[0]
+                } else {
+                    s.stack = s.stack.pop()[0]
+                    const res = pushAggregate({
+                        pool: s.pool,
+                        items: elems
+                    })
+
+                    s.pool = res.pool
+                    s.results = s.results.push(res.id)[0]
+                }
+            }
+        },
+        return: s => ({
+            pool: s.pool,
+            id: s.results[0]
+        })
+    })
+}

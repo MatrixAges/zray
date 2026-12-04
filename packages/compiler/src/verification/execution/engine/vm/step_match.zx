@@ -1,0 +1,239 @@
+import integers from "std:integer"
+import strings from "std:string"
+
+import conjoin from "../../../scalar/conjunction"
+import { smt_false, smt_true } from "../../../scalar/const"
+import { none_id } from "../model"
+import implies from "../pool/implies"
+import iteVal from "../pool/ite"
+import negate from "../pool/negate"
+import exprFrame from "./expr_frame"
+
+import type { Frame, Vm } from "../model"
+
+export type Input = {
+    vm: Vm,
+    top: u64,
+    frame: Frame
+}
+
+export type Output = Vm
+
+export default function (in: Input): Output {
+    const { vm, top } = in
+
+    const f = in.frame
+    const exprs = f.active.expressions
+    const row = integers.widen(f.expr_id)
+    const base = integers.widen(exprs.lhs[row])
+    const count = integers.widen(exprs.rhs[row])
+    const subj_id = exprs.extra[base]
+    const def_id = exprs.extra[base + 1]
+
+    if (f.stage == 0) {
+        if (subj_id != none_id) {
+            return {
+                ...vm,
+                stack: vm.stack
+                    .with(top, {
+                        ...f,
+                        stage: 1,
+                        flag: true
+                    })
+                    .push(exprFrame({
+                        active: f.active,
+                        env: f.env,
+                        expr_id: subj_id,
+                        depth: f.depth + 1,
+                        call_depth: f.call_depth
+                    }))[0]
+            }
+        }
+
+        return {
+            ...vm,
+            stack: vm.stack
+                .with(top, {
+                    ...f,
+                    stage: 2,
+                    flag: false,
+                    safe_a: smt_true
+                })
+                .push(exprFrame({
+                    active: f.active,
+                    env: f.env,
+                    expr_id: def_id,
+                    depth: f.depth + 1,
+                    call_depth: f.call_depth
+                }))[0]
+        }
+    }
+
+    const got = vm.evals[vm.evals.length - 1]
+
+    const vm1: Vm = {
+        ...vm,
+        evals: vm.evals.pop()[0]
+    }
+
+    if (f.stage == 1) {
+        return {
+            ...vm1,
+            stack: vm1.stack
+                .with(top, {
+                    ...f,
+                    stage: 2,
+                    val_a: got.value,
+                    safe_a: got.safe
+                })
+                .push(exprFrame({
+                    active: f.active,
+                    env: f.env,
+                    expr_id: def_id,
+                    depth: f.depth + 1,
+                    call_depth: f.call_depth
+                }))[0]
+        }
+    }
+
+    if (f.stage == 2) {
+        if (count == 0) {
+            return {
+                ...vm1,
+                stack: vm1.stack.pop()[0],
+                evals: vm1.evals.push({
+                    value: got.value,
+                    safe: conjoin({
+                        left: f.safe_a,
+                        right: got.safe
+                    })
+                })[0]
+            }
+        }
+
+        const idx = count - 1
+        const pat = exprs.extra[base + 2 + idx]
+
+        return {
+            ...vm1,
+            stack: vm1.stack
+                .with(top, {
+                    ...f,
+                    stage: 3,
+                    index: idx,
+                    val_b: got.value,
+                    safe_b: got.safe
+                })
+                .push(exprFrame({
+                    active: f.active,
+                    env: f.env,
+                    expr_id: pat,
+                    depth: f.depth + 1,
+                    call_depth: f.call_depth
+                }))[0]
+        }
+    }
+
+    if (f.stage == 3) {
+        const test_s =
+            vm1.state.pool.nodes[integers.widen(got.value)].scalar ?? smt_false
+
+        const subj_s =
+            vm1.state.pool.nodes[integers.widen(f.val_a)].scalar ?? smt_false
+
+        const cond = match f.flag {
+            true => strings.join("", [
+                "(= ",
+                subj_s,
+                " ",
+                test_s,
+                ")"
+            ]),
+            _ => test_s
+        }
+
+        const arm = exprs.extra[base + 2 + count + f.index]
+
+        return {
+            ...vm1,
+            stack: vm1.stack
+                .with(top, {
+                    ...f,
+                    stage: 4,
+                    text_a: cond,
+                    text_b: got.safe
+                })
+                .push(exprFrame({
+                    active: f.active,
+                    env: f.env,
+                    expr_id: arm,
+                    depth: f.depth + 1,
+                    call_depth: f.call_depth
+                }))[0]
+        }
+    }
+
+    const merged = iteVal({
+        pool: vm1.state.pool,
+        cond: f.text_a,
+        yes: got.value,
+        no: f.val_b
+    })
+
+    const arm_safe = conjoin({
+        left: f.text_b,
+        right: conjoin({
+            left: implies({
+                cond: f.text_a,
+                body: got.safe
+            }),
+            right: implies({
+                cond: negate(f.text_a),
+                body: f.safe_b
+            })
+        })
+    })
+
+    const next_st = {
+        ...vm1.state,
+        pool: merged.pool
+    }
+
+    if (f.index == 0) {
+        return {
+            ...vm1,
+            state: next_st,
+            stack: vm1.stack.pop()[0],
+            evals: vm1.evals.push({
+                value: merged.id,
+                safe: conjoin({
+                    left: f.safe_a,
+                    right: arm_safe
+                })
+            })[0]
+        }
+    }
+
+    const next_idx = f.index - 1
+    const pat = exprs.extra[base + 2 + next_idx]
+
+    return {
+        ...vm1,
+        state: next_st,
+        stack: vm1.stack
+            .with(top, {
+                ...f,
+                stage: 3,
+                index: next_idx,
+                val_b: merged.id,
+                safe_b: arm_safe
+            })
+            .push(exprFrame({
+                active: f.active,
+                env: f.env,
+                expr_id: pat,
+                depth: f.depth + 1,
+                call_depth: f.call_depth
+            }))[0]
+    }
+}

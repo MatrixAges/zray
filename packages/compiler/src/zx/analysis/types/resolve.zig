@@ -110,7 +110,6 @@ fn indexedSource(comptime Layout: type, source: []const u8, storage: anytype, tr
     return .{
         .bytes = source,
         .types = tree,
-        .order = storage.type_order,
         .declarations = if (@hasField(Data, "declarations")) zx.columns.slice(@FieldType(Layout, "declarations"), storage.declarations) else &.{},
         .members = if (include_members and @hasField(Data, "members")) zx.columns.slice(@FieldType(Layout, "members"), storage.members) else &.{},
         .member_types = if (include_members and @hasField(Data, "member_types")) storage.member_types else &.{},

@@ -1,0 +1,116 @@
+import integers from "std:integer"
+
+import { smt_true } from "../../../scalar/const"
+import enumWidth from "../../../scalar/enum_width"
+import { none_id } from "../model"
+import bvLit from "../pool/bv_lit"
+import defaultVal from "../pool/default_val"
+import pushAggregate from "../pool/push_aggregate"
+import pushScalar from "../pool/push_scalar"
+import exprFrame from "./expr_frame"
+
+import type { Frame, Vm } from "../model"
+
+export type Input = {
+    vm: Vm,
+    top: u64,
+    frame: Frame
+}
+
+export type Output = Vm
+
+export default function (in: Input): Output {
+    const { vm, top } = in
+
+    const f = in.frame
+    const exprs = f.active.expressions
+    const types = vm.program.types
+    const row = integers.widen(f.expr_id)
+    const tid = integers.widen(exprs.types[row])
+    const variant = integers.widen(exprs.lhs[row])
+    const payload = exprs.rhs[row]
+
+    if (f.stage == 0 && payload != none_id) {
+        return {
+            ...vm,
+            stack: vm.stack
+                .with(top, {
+                    ...f,
+                    stage: 1
+                })
+                .push(exprFrame({
+                    active: f.active,
+                    env: f.env,
+                    expr_id: payload,
+                    depth: f.depth + 1,
+                    call_depth: f.call_depth
+                }))[0]
+        }
+    }
+
+    const has_got = f.stage == 1
+    const got_val = has_got ? vm.evals[vm.evals.length - 1].value : 0
+    const got_safe = has_got ? vm.evals[vm.evals.length - 1].safe : smt_true
+
+    const base_vm: Vm = match has_got {
+        true => {
+            ...vm,
+            evals: vm.evals.pop()[0]
+        },
+        _ => vm
+    }
+
+    const count = integers.widen(types.second[tid])
+    const fbase = integers.widen(types.first[tid])
+
+    const tag = pushScalar({
+        pool: base_vm.state.pool,
+        text: bvLit({
+            val: variant,
+            width: enumWidth(count)
+        })
+    })
+
+    const built = loop({
+        i: 0,
+        pool: tag.pool,
+        elems: [
+            tag.id
+        ]
+    }, {
+        while: s => s.i < count,
+        next: s => {
+            if (s.i == variant && has_got) {
+                s.elems = s.elems.push(got_val)[0]
+            } else {
+                const dv = defaultVal({
+                    pool: s.pool,
+                    types,
+                    tid: types.field_types[fbase + s.i]
+                })
+
+                s.pool = dv.pool
+                s.elems = s.elems.push(dv.id)[0]
+            }
+
+            s.i += 1
+        },
+        return: s => pushAggregate({
+            pool: s.pool,
+            items: s.elems
+        })
+    })
+
+    return {
+        ...base_vm,
+        state: {
+            ...base_vm.state,
+            pool: built.pool
+        },
+        stack: base_vm.stack.pop()[0],
+        evals: base_vm.evals.push({
+            value: built.id,
+            safe: got_safe
+        })[0]
+    }
+}

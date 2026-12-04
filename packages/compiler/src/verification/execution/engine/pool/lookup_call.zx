@@ -1,0 +1,91 @@
+import integers from "std:integer"
+
+import type { CallEntry, ValuePool } from "../model"
+
+export type Input = {
+    cache: CallEntry[],
+    pool: ValuePool,
+    target: u32,
+    arg: u32
+}
+
+export type Output = CallEntry?
+
+export type Pair = {
+    a: u32,
+    b: u32
+}
+
+export default function (in: Input): Output {
+    const { cache, pool, target, arg } = in
+
+    const empty: CallEntry? = null
+
+    return loop({
+        i: 0,
+        found: empty
+    }, {
+        while: s => s.found == null && s.i < cache.length,
+        next: s => {
+            const entry = cache[s.i]
+
+            if (entry.target == target) {
+                const init: Pair[] = [
+                    {
+                        a: entry.arg,
+                        b: arg
+                    }
+                ]
+                const same = loop({
+                    stack: init,
+                    ok: true
+                }, {
+                    while: q => q.ok && q.stack.length > 0,
+                    next: q => {
+                        const p = q.stack[q.stack.length - 1]
+
+                        q.stack = q.stack.pop()[0]
+
+                        if (p.a != p.b) {
+                            const na = pool.nodes[integers.widen(p.a)]
+                            const nb = pool.nodes[integers.widen(p.b)]
+
+                            if (
+                                na.scalar != nb.scalar || na.count != nb.count
+                            ) {
+                                q.ok = false
+                            } else if (na.count > 0) {
+                                const cnt = integers.widen(na.count)
+                                const af = integers.widen(na.first)
+                                const bf = integers.widen(nb.first)
+
+                                q.stack = loop({
+                                    j: 0,
+                                    arr: q.stack
+                                }, {
+                                    while: r => r.j < cnt,
+                                    next: r => {
+                                        r.arr = r.arr.push({
+                                            a: pool.children[af + r.j],
+                                            b: pool.children[bf + r.j]
+                                        })[0]
+                                        r.j += 1
+                                    },
+                                    return: r => r.arr
+                                })
+                            }
+                        }
+                    },
+                    return: q => q.ok
+                })
+
+                if (same) {
+                    s.found = entry
+                }
+            }
+
+            s.i += 1
+        },
+        return: s => s.found
+    })
+}

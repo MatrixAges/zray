@@ -1,0 +1,82 @@
+import bytes from "std:bytes"
+import memory from "memory"
+
+import constant from "../../ast/declarations/builder/constant"
+import field from "../../ast/expressions/builder/field"
+import named from "../../ast/expressions/builder/named"
+import { constant_namespace } from "../module/constants/const"
+import hasName from "./has_name"
+
+import type { State as Input, State as Output } from "./model"
+
+export default function (in: Input): Output {
+    const source = in.source
+
+    if (!source.type_only || source.constant_count == 0) {
+        return in
+    }
+
+    const namespace_bytes = bytes.fromText(constant_namespace)
+
+    return loop({
+        state: in,
+        index: 0
+    }, {
+        while: current => current.state.expressions.valid &&
+            current.state.declarations.valid &&
+            current.index < source.constant_count,
+        next: current => {
+            const name =
+                memory.readTextColumn(source.constants, current.index, false) ?? ""
+
+            const in_names = hasName({
+                column: source.names,
+                count: source.count,
+                target: name
+            })
+
+            const in_types = hasName({
+                column: source.types,
+                count: source.type_count,
+                target: name
+            })
+
+            const emit_constant = (
+                - name != ""
+                - and !in_names
+                - and !in_types
+            )
+
+            if (emit_constant) {
+                const target = named({
+                    state: current.state.expressions,
+                    name: namespace_bytes,
+                    text: false
+                })
+
+                const value = field({
+                    state: target.state,
+                    target: target.id,
+                    name: bytes.fromText(name)
+                })
+
+                const declarations = constant({
+                    state: current.state.declarations,
+                    name: bytes.fromText(name),
+                    value: value.id,
+                    type_expr: null,
+                    exported: true
+                })
+
+                current.state = {
+                    ...current.state,
+                    expressions: value.state,
+                    declarations
+                }
+            }
+
+            current.index += 1
+        },
+        return: current => current.state
+    })
+}

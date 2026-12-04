@@ -1,0 +1,235 @@
+import integers from "std:integer"
+import strings from "std:string"
+import { ContractKind } from "core/contract_table/model"
+
+import conjoin from "../../../scalar/conjunction"
+import { smt_false, smt_true } from "../../../scalar/const"
+import implies from "../pool/implies"
+import freshSkolem from "../pool/skolem"
+import exprFrame from "./expr_frame"
+
+import type { Frame, Vm } from "../model"
+
+export type Input = {
+    vm: Vm,
+    top: u64,
+    frame: Frame
+}
+
+export type Output = Vm
+
+export default function (in: Input): Output {
+    const { vm, top } = in
+
+    const f = in.frame
+    const kinds = f.active.contracts.kinds
+    const count = kinds.length
+
+    if (f.stage == 0 || f.stage == 1) {
+        const vm_cur: Vm = match f.stage {
+            1 => {
+                ...vm,
+                evals: vm.evals.pop()[0]
+            },
+            _ => vm
+        }
+
+        const got_val = f.stage == 1 ? vm.evals[vm.evals.length - 1].value : 0
+        const got_safe = f.stage == 1 ? vm.evals[vm.evals.length - 1].safe : smt_true
+
+        const term = match f.stage {
+            1 => vm_cur.state.pool.nodes[integers.widen(got_val)].scalar ?? smt_false,
+            _ => smt_true
+        }
+
+        const req_safe = match f.stage {
+            1 => conjoin({
+                left: f.safe_a,
+                right: got_safe
+            }),
+            _ => smt_true
+        }
+
+        const req_pred = match f.stage {
+            1 => conjoin({
+                left: f.safe_b,
+                right: term
+            }),
+            _ => smt_true
+        }
+
+        const start_i: u64 = f.stage == 1 ? f.index + 1 : 0
+
+        const next_i = loop({
+            i: start_i
+        }, {
+            while: s => s.i < count && kinds[s.i] != ContractKind.Requires,
+            next: s => {
+                s.i += 1
+            },
+            return: s => s.i
+        })
+
+        if (next_i < count) {
+            const c_act = {
+                ...f.active,
+                symbol_count: f.active.contracts.symbols[next_i].names.length,
+                expressions: f.active.contracts.expressions[next_i]
+            }
+
+            return {
+                ...vm_cur,
+                stack: vm_cur.stack
+                    .with(top, {
+                        ...f,
+                        stage: 1,
+                        safe_a: req_safe,
+                        safe_b: req_pred,
+                        index: next_i
+                    })
+                    .push(exprFrame({
+                        active: c_act,
+                        env: [
+                            f.arg_val
+                        ],
+                        expr_id: f.active.contracts.predicates[next_i],
+                        depth: 0,
+                        call_depth: f.call_depth
+                    }))[0]
+            }
+        }
+
+        const sk = freshSkolem({
+            state: vm_cur.state,
+            types: vm_cur.program.types,
+            tid: f.active.output_type
+        })
+
+        if (sk.state.failed) {
+            return {
+                ...vm_cur,
+                state: sk.state
+            }
+        }
+
+        return {
+            ...vm_cur,
+            state: sk.state,
+            stack: vm_cur.stack.with(top, {
+                ...f,
+                stage: 2,
+                safe_a: req_safe,
+                safe_b: req_pred,
+                ret_val: sk.id,
+                text_a: smt_true,
+                index: 0
+            })
+        }
+    }
+
+    const vm_cur: Vm = match f.stage {
+        3 => {
+            ...vm,
+            evals: vm.evals.pop()[0]
+        },
+        _ => vm
+    }
+
+    const ens_pred = match f.stage {
+        3 => conjoin({
+            left: f.text_a,
+            right: conjoin({
+                left: vm.evals[vm.evals.length - 1].safe,
+                right:
+                    vm_cur.state.pool
+                    .nodes[
+                        integers.widen(
+                            vm.evals[vm.evals.length - 1].value
+                        )
+                    ].scalar ?? smt_false
+            })
+        }),
+        _ => f.text_a
+    }
+
+    const start_i: u64 = f.stage == 3 ? f.index + 1 : f.index
+
+    const next_i = loop({
+        i: start_i
+    }, {
+        while: s => s.i < count && kinds[s.i] != ContractKind.Ensures,
+        next: s => {
+            s.i += 1
+        },
+        return: s => s.i
+    })
+
+    if (next_i < count) {
+        const c_act = {
+            ...f.active,
+            symbol_count: f.active.contracts.symbols[next_i].names.length,
+            expressions: f.active.contracts.expressions[next_i]
+        }
+
+        return {
+            ...vm_cur,
+            stack: vm_cur.stack
+                .with(top, {
+                    ...f,
+                    stage: 3,
+                    text_a: ens_pred,
+                    index: next_i
+                })
+                .push(exprFrame({
+                    active: c_act,
+                    env: [
+                        f.arg_val,
+                        f.ret_val
+                    ],
+                    expr_id: f.active.contracts.predicates[next_i],
+                    depth: 0,
+                    call_depth: f.call_depth
+                }))[0]
+        }
+    }
+
+    const axiom = implies({
+        cond: f.safe_b,
+        body: ens_pred
+    })
+
+    const next_assumptions = match {
+        axiom != smt_true => vm_cur.state.extra_assumptions.push(strings.join("", [
+            "\n(assert ",
+            axiom,
+            ")"
+        ]))[0],
+        _ => vm_cur.state.extra_assumptions
+    }
+
+    const final_safe = conjoin({
+        left: f.safe_a,
+        right: f.safe_b
+    })
+
+    const next_cache = vm_cur.state.call_cache.push({
+        target: f.target,
+        arg: f.arg_val,
+        value: f.ret_val,
+        safe: final_safe
+    })[0]
+
+    return {
+        ...vm_cur,
+        state: {
+            ...vm_cur.state,
+            extra_assumptions: next_assumptions,
+            call_cache: next_cache
+        },
+        stack: vm_cur.stack.pop()[0],
+        evals: vm_cur.evals.push({
+            value: f.ret_val,
+            safe: final_safe
+        })[0]
+    }
+}

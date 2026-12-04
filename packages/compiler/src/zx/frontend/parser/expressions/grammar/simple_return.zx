@@ -1,4 +1,5 @@
 import { Symbol } from "../../../lexer/token_model"
+import flushExtra from "../../extra_flush"
 import consume from "../state/consume"
 import emit from "../state/emit"
 import fail from "../state/fail"
@@ -75,6 +76,13 @@ export default function (in: Input): Output {
         const lambda = in.frame.kind == FrameKind.Lambda
         const depth = in.frame.depth - 1
 
+        const flushed = flushExtra({
+            extra_data: in.state.tree.extra_data,
+            scratch: in.state.control.scratch,
+            base: in.frame.head,
+            count: lambda ? in.frame.count : 0
+        })
+
         const condition_terms = match {
             in.frame.kind == FrameKind.Unary && !in.frame.flag =>
                 in.state.tree.nodes[result].condition_terms,
@@ -90,7 +98,7 @@ export default function (in: Input): Output {
             }),
             first: result,
             flag: in.frame.flag,
-            head: in.frame.head,
+            head: flushed.head,
             count: in.frame.count,
             condition_terms: condition_terms,
             condition_list: !lambda && !in.frame.flag &&
@@ -100,13 +108,17 @@ export default function (in: Input): Output {
         const control = {
             ...in.state.control,
             depth,
+            scratch: flushed.scratch,
             phase: Phase.Returning
         }
 
         return emit({
             state: {
                 prepared: in.state.prepared,
-                tree: in.state.tree,
+                tree: {
+                    ...in.state.tree,
+                    extra_data: flushed.extra_data
+                },
                 types: in.state.types,
                 frames: in.state.frames,
                 control: control

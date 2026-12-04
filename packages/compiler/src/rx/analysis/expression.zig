@@ -58,7 +58,7 @@ fn tryFastPath(allocator: std.mem.Allocator, source: []const u8, owner: []const 
         return null;
     }
 
-    return .{ .result = .{ .indexed = .{ .arena = arena, .syntax_arena = zx.Arena.init(allocator), .source = owned_source, .file_name = owned_name, .output = out.expression.?, .order_words = out.order.?.* } }, .is_list = out.is_list };
+    return .{ .result = .{ .indexed = .{ .arena = arena, .syntax_arena = zx.Arena.init(allocator), .source = owned_source, .file_name = owned_name, .output = out.expression.? } }, .is_list = out.is_list };
 }
 
 pub fn checkAttribute(allocator: std.mem.Allocator, attribute: rx.ast.Attribute, owner: []const u8) std.mem.Allocator.Error!?Diagnostic {
@@ -242,21 +242,13 @@ pub const Attribute = struct {
         return result;
     }
     fn readInput(allocator: std.mem.Allocator, attribute: rx.ast.Attribute, owner: []const u8, comptime borrowed: bool) std.mem.Allocator.Error!frontend.ExpressionInput.Result {
-        var result: frontend.ExpressionInput.Result = switch (attribute.kind) {
+        return switch (attribute.kind) {
             .string => .{ .native = try frontend.stringExpression(allocator, attribute.value, owner) },
             .expression => if (borrowed)
                 try frontend.parseBorrowedExpressionInput(allocator, attribute.value, owner)
             else
                 try frontend.parseExpressionInput(allocator, attribute.value, owner),
         };
-
-        errdefer result.deinit();
-
-        {
-            if (result == .indexed) try result.indexed.prepareOrder();
-        }
-
-        return result;
     }
     fn validate(allocator: std.mem.Allocator, input: *const frontend.ExpressionInput.Result, comptime readable: bool) std.mem.Allocator.Error!?zx.Diagnostic {
         return switch (input.*) {
@@ -296,7 +288,6 @@ pub const Attribute = struct {
             const input: Input = .{
                 .source = view.source,
                 .tree = zx.columns.pointer(@FieldType(Input, "tree"), tree),
-                .order = &.{ .offsets = view.order.expressions, .edges = view.order.edges },
                 .root = root,
             };
 

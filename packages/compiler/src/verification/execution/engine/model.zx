@@ -1,0 +1,184 @@
+import type { Contracts, ContractKind } from "core/contract_table/model"
+import type { Control } from "core/control_table/model"
+import type { Expressions } from "core/expression_table/model"
+import type { Stores } from "core/store_table/model"
+import type { Symbols } from "core/symbol_table/model"
+import type { Table as Types } from "core/type_table/model"
+import type { Table as DefTable } from "../../graph/workflow/model"
+import type { Text } from "../../query/model"
+import type { Binding, Plan as Parameters } from "../parameter/model"
+
+export const unset_binding: u32 = 4294967295
+
+export const none_id: u32 = 4294967295
+
+export const max_unroll: u64 = 16
+
+export type Functions = {
+    files: string[],
+    input_types: u32[],
+    output_types: u32[],
+    contracts: Contracts[],
+    native_modules: u32?[],
+    symbols: Symbols[],
+    expressions: Expressions[],
+    control: Control[],
+    roots: u32?[],
+    stores: Stores[]
+}
+
+export type Program = {
+    file_name: string,
+    types: Types,
+    symbols: Symbols,
+    expressions: Expressions,
+    control: Control,
+    root_block?: u32,
+    input_type: u32,
+    output_type: u32,
+    contracts: Contracts,
+    stores: u64,
+    type_only: bool,
+    functions: Functions
+}
+
+export type ActiveFn = {
+    file_name: string,
+    input_type: u32,
+    output_type: u32,
+    contracts: Contracts,
+    symbol_count: u64,
+    expressions: Expressions,
+    control: Control,
+    root_block?: u32,
+    stores: u64
+}
+
+export type ValueNode = {
+    scalar?: string,
+    first: u32,
+    count: u32
+}
+
+export type ValuePool = {
+    nodes: ValueNode[],
+    children: u32[]
+}
+
+export type Returned = {
+    path: string,
+    value: u32
+}
+
+export type CallEntry = {
+    target: u32,
+    arg: u32,
+    value: u32,
+    safe: string
+}
+
+export type Eval = {
+    value: u32,
+    safe: string
+}
+
+export type State = {
+    pool: ValuePool,
+    table: DefTable,
+    steps: u64,
+    skolem_counter: u64,
+    extra_decls: string[],
+    extra_assumptions: string[],
+    call_cache: CallEntry[],
+    failed: bool,
+    contract_error: bool,
+    message: string
+}
+
+export enum FrameKind {
+    Expr,
+    Block,
+    InlineCall,
+    ModularCall,
+    ContractLoop
+}
+
+export enum ContractMode {
+    Entry,
+    Returned
+}
+
+export type Frame = {
+    kind: FrameKind,
+    active: ActiveFn,
+    env: u32[],
+    stage: u32,
+    expr_id: u32,
+    depth: u64,
+    call_depth: u64,
+    val_a: u32,
+    safe_a: string,
+    val_b: u32,
+    safe_b: string,
+    text_a: string,
+    text_b: string,
+    index: u64,
+    count: u64,
+    items: u32[],
+    saved_env: u32[],
+    block_first: u64,
+    block_count: u64,
+    path: string,
+    violations: string[],
+    returns: Returned[],
+    target: u32,
+    contract_mode: ContractMode,
+    contract_kind: ContractKind,
+    arg_val: u32,
+    ret_val: u32,
+    has_val: bool,
+    flag: bool
+}
+
+export type Vm = {
+    program: Program,
+    state: State,
+    stack: Frame[],
+    evals: Eval[],
+    block_paths: string[],
+    block_violations: string[][],
+    block_returns: Returned[][],
+    precondition: string,
+    precondition_count: u64,
+    final_violations: string[]
+}
+
+export type Diagnostic = {
+    message: string,
+    unsupported: bool
+}
+
+export type Query = Text & {
+    inputs: Binding[]
+}
+
+export type VerifyOutput = {
+    query?: Query,
+    diagnostic?: Diagnostic
+}
+
+export type RunInput = {
+    program: Program,
+    active: ActiveFn,
+    plan: Parameters
+}
+
+export type RunOutput = {
+    precondition: string,
+    precondition_count: u64,
+    violations: string[],
+    table: DefTable,
+    extra_decls: string[],
+    extra_assumptions: string[],
+    diagnostic?: Diagnostic
+}

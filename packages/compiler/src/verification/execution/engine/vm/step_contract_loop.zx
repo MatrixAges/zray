@@ -1,0 +1,180 @@
+import integers from "std:integer"
+
+import exclude from "../../../predicate/exclude"
+import conjoin from "../../../scalar/conjunction"
+import { smt_false } from "../../../scalar/const"
+import defineTerm from "../graph/define"
+import guardPath from "../graph/guard"
+import { ContractMode } from "../model"
+import exprFrame from "./expr_frame"
+
+import type { Output as DefineOut } from "../graph/define"
+import type { Frame, Returned, Vm } from "../model"
+
+export type Input = {
+    vm: Vm,
+    top: u64,
+    frame: Frame
+}
+
+export type Output = Vm
+
+export default function (in: Input): Output {
+    const { vm, top } = in
+
+    const f = in.frame
+    const kinds = f.active.contracts.kinds
+
+    if (f.stage == 1) {
+        const got = vm.evals[vm.evals.length - 1]
+
+        const vm1: Vm = {
+            ...vm,
+            evals: vm.evals.pop()[0]
+        }
+
+        const term =
+            vm1.state.pool.nodes[integers.widen(got.value)].scalar ?? smt_false
+
+        if (f.contract_mode == ContractMode.Entry) {
+            const unsafe_s = exclude({
+                left: f.path,
+                right: got.safe
+            })
+
+            const ud: DefineOut? = match {
+                unsafe_s != smt_false => defineTerm({
+                    state: vm1.state,
+                    expression: unsafe_s,
+                    file: f.active.file_name,
+                    start: 0,
+                    end: 0
+                }),
+                _ => null
+            }
+
+            const st1 = ud != null ? ud.state : vm1.state
+            const viols1 = ud != null ? f.violations.push(ud.name)[0] : f.violations
+
+            const pred_def = defineTerm({
+                state: st1,
+                expression: conjoin({
+                    left: got.safe,
+                    right: term
+                }),
+                file: f.active.file_name,
+                start: 0,
+                end: 0
+            })
+
+            const next_p = defineTerm({
+                state: pred_def.state,
+                expression: conjoin({
+                    left: f.path,
+                    right: pred_def.name
+                }),
+                file: f.active.file_name,
+                start: 0,
+                end: 0
+            })
+
+            return {
+                ...vm1,
+                state: next_p.state,
+                stack: vm1.stack.with(top, {
+                    ...f,
+                    stage: 0,
+                    index: f.index + 1,
+                    path: next_p.name,
+                    violations: viols1
+                })
+            }
+        }
+
+        const pred_def = defineTerm({
+            state: vm1.state,
+            expression: conjoin({
+                left: got.safe,
+                right: term
+            }),
+            file: f.active.file_name,
+            start: 0,
+            end: 0
+        })
+
+        const g = guardPath({
+            state: pred_def.state,
+            path: f.path,
+            violations: f.violations,
+            safe: pred_def.name,
+            file: f.active.file_name
+        })
+
+        return {
+            ...vm1,
+            state: g.state,
+            stack: vm1.stack.with(top, {
+                ...f,
+                stage: 0,
+                index: f.index + 1,
+                path: g.path,
+                violations: g.violations
+            })
+        }
+    }
+
+    const next_i = loop({
+        i: f.index
+    }, {
+        while: s => s.i < kinds.length && kinds[s.i] != f.contract_kind,
+        next: s => {
+            s.i += 1
+        },
+        return: s => s.i
+    })
+
+    if (next_i < kinds.length) {
+        const c_act = {
+            ...f.active,
+            symbol_count: f.active.contracts.symbols[next_i].names.length,
+            expressions: f.active.contracts.expressions[next_i]
+        }
+
+        const env: u32[] = match f.contract_mode {
+            ContractMode.Entry => [
+                f.arg_val
+            ],
+            _ => [
+                f.arg_val,
+                f.ret_val
+            ]
+        }
+
+        return {
+            ...vm,
+            stack: vm.stack
+                .with(top, {
+                    ...f,
+                    stage: 1,
+                    index: next_i
+                })
+                .push(exprFrame({
+                    active: c_act,
+                    env,
+                    expr_id: f.active.contracts.predicates[next_i],
+                    depth: 0,
+                    call_depth: f.call_depth
+                }))[0]
+        }
+    }
+
+    const empty_ret: Returned[] = []
+
+    return {
+        ...vm,
+        stack: vm.stack.pop()[0],
+        block_paths: vm.block_paths.push(f.path)[0],
+        block_violations: vm.block_violations.push(f.violations)[0],
+        block_returns: vm.block_returns.push(empty_ret)[0]
+    }
+}

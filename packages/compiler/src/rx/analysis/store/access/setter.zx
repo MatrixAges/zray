@@ -1,3 +1,5 @@
+import integers from "std:integer"
+
 import matches from "../../../../zx/analysis/binding_path/match"
 import { ExprKind } from "../../../../zx/frontend/parser/expressions/state/model"
 import { invalid_setter_list, missing_setter } from "./const"
@@ -36,7 +38,7 @@ export default function (in: Input): Output {
         }
     }
 
-    const path = tree.items[root.head - 1].value
+    const path = integers.widen(tree.extra_data[root.head])
 
     const { names, paths, types } = in.scope
 

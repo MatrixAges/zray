@@ -1,7 +1,7 @@
-import type { Item } from "../../../../frontend/parser/body/model"
+import integers from "std:integer"
 
 export type Input = {
-    items: Item[],
+    extra_data: u32[],
     head: u64,
     count: u64
 }
@@ -12,19 +12,18 @@ export default function (in: Input): Output {
     const statements: u64[] = []
 
     return loop({
-        items: in.items,
-        head: in.head,
-        remaining: in.count,
+        index: 0,
         statements
     }, {
-        while: current => current.remaining != 0,
+        while: current => current.index < in.count,
         next: current => {
-            const item = current.items[current.head - 1]
-
-            current.statements = current.statements.push(item.value)[0]
-            current.head = item.previous
-            current.remaining -= 1
+            current.statements = current.statements.push(
+                integers.widen(
+                    in.extra_data[in.head + current.index]
+                )
+            )[0]
+            current.index += 1
         },
-        return: state => state.statements.reverse()[0]
+        return: state => state.statements
     })
 }

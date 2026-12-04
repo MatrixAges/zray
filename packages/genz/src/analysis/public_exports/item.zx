@@ -8,7 +8,8 @@ import builtin from "../../ast/expressions/builder/builtin"
 import field from "../../ast/expressions/builder/field"
 import named from "../../ast/expressions/builder/named"
 import { ExpressionsBuiltinName } from "../../printer/model/expressions"
-import { call_name } from "./const"
+import { call_name, call_value_name, value_suffix } from "./const"
+import hasName from "./has_name"
 
 import type { Item as Input, State as Output } from "./model"
 
@@ -22,9 +23,12 @@ export default function (in: Input): Output {
         })
     )
 
+    const member_name = memory.readTextColumn(source.names, in.index, false) ?? ""
+    const path = in.state.source.paths[function_id]
+
     const file = named({
         state: in.state.expressions,
-        name: in.state.source.paths[function_id],
+        name: path,
         text: true
     })
 
@@ -42,24 +46,86 @@ export default function (in: Input): Output {
 
     const declarations = constant({
         state: in.state.declarations,
-        name:
-            bytes.fromText(
-                (
-                    memory.readTextColumn(
-                        source.names,
-                        in.index,
-                        false
-                    ) ?? ""
-                )
-            ),
+        name: bytes.fromText(member_name),
         value: value.id,
+        type_expr: null,
+        exported: true
+    })
+
+    const has_value =
+        function_id < source.values.length && source.values[function_id]
+
+    if (!has_value) {
+        return {
+            ...in.state,
+            expressions: value.state,
+            declarations
+        }
+    }
+
+    const value_export = `${member_name}${value_suffix}`
+
+    const in_names = hasName({
+        column: source.names,
+        count: source.count,
+        target: value_export
+    })
+
+    const in_types = hasName({
+        column: source.types,
+        count: source.type_count,
+        target: value_export
+    })
+
+    const in_constants = hasName({
+        column: source.constants,
+        count: source.constant_count,
+        target: value_export
+    })
+
+    const collides = (
+        - in_names
+        - or in_types
+        - or in_constants
+    )
+
+    if (collides) {
+        return {
+            ...in.state,
+            expressions: value.state,
+            declarations
+        }
+    }
+
+    const value_file = named({
+        state: value.state,
+        name: path,
+        text: true
+    })
+
+    const value_imported = builtin({
+        state: value_file.state,
+        name: ExpressionsBuiltinName.Import,
+        arguments: [value_file.id]
+    })
+
+    const value_entry = field({
+        state: value_imported.state,
+        target: value_imported.id,
+        name: bytes.fromText(call_value_name)
+    })
+
+    const with_value = constant({
+        state: declarations,
+        name: bytes.fromText(value_export),
+        value: value_entry.id,
         type_expr: null,
         exported: true
     })
 
     return {
         ...in.state,
-        expressions: value.state,
-        declarations
+        expressions: value_entry.state,
+        declarations: with_value
     }
 }

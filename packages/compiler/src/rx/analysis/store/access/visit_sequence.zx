@@ -1,3 +1,5 @@
+import integers from "std:integer"
+
 import { ExprKind } from "../../../../zx/frontend/parser/expressions/state/model"
 import { visited } from "./const"
 
@@ -7,47 +9,43 @@ export type Input = {
     tree: ExprTree,
     kind: ExprKind,
     head: u64,
+    count: u64,
     reachable: u8[]
 }
 
 export type Output = u8[]
 
 export default function (in: Input): Output {
-    const { tree, kind, head, reachable } = in
+    const { tree, kind, head, count, reachable } = in
 
     return loop({
-        head,
+        index: 0,
         reachable
     }, {
-        while: state => state.head != 0,
+        while: state => state.index < count,
         next: state => {
-            const index = state.head - 1
+            const target = integers.widen(tree.extra_data[head + state.index])
 
             if (kind == ExprKind.Match) {
-                const arm = tree.arms[index]
+                const arm = tree.arms[target]
 
                 state.reachable[arm.condition] = visited
                 state.reachable[arm.result] = visited
-                state.head = arm.previous
             } else if (kind == ExprKind.Template) {
-                const part = tree.parts[index]
+                const part = tree.parts[target]
 
                 if (part.expression) {
                     state.reachable[part.value] = visited
                 }
-
-                state.head = part.previous
             } else if (kind == ExprKind.Object) {
-                const field = tree.fields[index]
+                const field = tree.fields[target]
 
                 state.reachable[field.value] = visited
-                state.head = field.previous
             } else {
-                const item = tree.items[index]
-
-                state.reachable[item.value] = visited
-                state.head = item.previous
+                state.reachable[target] = visited
             }
+
+            state.index += 1
         },
         return: state => state.reachable
     })

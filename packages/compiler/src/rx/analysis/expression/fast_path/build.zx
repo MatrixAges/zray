@@ -1,39 +1,14 @@
-import type {
-    ExprNode,
-    Item
-} from "../../../../zx/frontend/parser/expressions/state/model"
+import type { ExprNode } from "../../../../zx/frontend/parser/expressions/state/model"
 import type { Output } from "./model"
 
 export type Input = {
     is_list: bool,
     nodes: ExprNode[],
-    items: Item[]
+    extra_data: u32[]
 }
 
 export default function (in: Input): Output {
-    const { is_list, nodes, items } = in
-
-    const empty_u64: u64[] = []
-
-    const expr_offsets = loop({
-        out: empty_u64
-    }, {
-        while: state => state.out.length < nodes.length,
-        next: state => {
-            state.out = state.out.push(0)[0]
-        },
-        return: state => state.out
-    })
-
-    const edges = loop({
-        out: empty_u64
-    }, {
-        while: state => state.out.length < items.length,
-        next: state => {
-            state.out = state.out.push(state.out.length)[0]
-        },
-        return: state => state.out
-    })
+    const { is_list, nodes, extra_data } = in
 
     return {
         matched: true,
@@ -42,34 +17,26 @@ export default function (in: Input): Output {
             types: {
                 nodes: [],
                 fields: [],
-                items: []
+                extra_data: []
             },
-            type_order: [],
             expressions: {
                 nodes,
-                items,
                 fields: [],
                 parameters: [],
                 parts: [],
-                arms: []
+                arms: [],
+                extra_data
             },
             blocks: {
                 blocks: [],
                 statements: [],
-                items: [],
                 names: [],
-                cases: []
+                cases: [],
+                extra_data: []
             },
             tokens: [],
             comments: [],
             result: nodes.length - 1
-        },
-        order: {
-            expressions: expr_offsets,
-            blocks: [],
-            statements: [],
-            patterns: [],
-            edges
         }
     }
 }

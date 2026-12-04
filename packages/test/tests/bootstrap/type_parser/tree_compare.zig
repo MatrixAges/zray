@@ -17,69 +17,42 @@ pub fn validate(source: []const u8, actual: anytype, index: u64) !void {
             try validate(source, actual, node.child);
         },
         .Tuple => {
-            var head = node.head;
-            var remaining = node.count;
+            try std.testing.expect(node.head + node.count <= actual.tree.extra_data.len);
 
-            while (remaining > 0) {
-                remaining -= 1;
+            for (0..@as(usize, @intCast(node.count))) |offset| {
+                const target: u64 = actual.tree.extra_data[@as(usize, @intCast(node.head)) + offset];
 
-                try std.testing.expect(head > 0 and head <= actual.tree.items.len);
-
-                const edge = actual.tree.items[head - 1];
-
-                try std.testing.expect(edge.previous < head);
-                try std.testing.expect(edge.value < index);
-                try validate(source, actual, edge.value);
-
-                head = edge.previous;
+                try std.testing.expect(target < index);
+                try validate(source, actual, target);
             }
-
-            try std.testing.expectEqual(@as(u64, 0), head);
         },
         .Object => {
-            var head = node.head;
-            var remaining = node.count;
+            try std.testing.expect(node.head + node.count <= actual.tree.extra_data.len);
 
-            while (remaining > 0) {
-                remaining -= 1;
+            for (0..@as(usize, @intCast(node.count))) |offset| {
+                const row: usize = @intCast(actual.tree.extra_data[@as(usize, @intCast(node.head)) + offset]);
 
-                try std.testing.expect(head > 0 and head <= actual.tree.fields.len);
+                try std.testing.expect(row < actual.tree.fields.len);
 
-                const edge = actual.tree.fields[head - 1];
+                const edge = actual.tree.fields[row];
 
-                try std.testing.expect(edge.previous < head);
                 try std.testing.expect(edge.value < index);
                 try validSpan(source, edge.name);
                 try validate(source, actual, edge.value);
-
-                head = edge.previous;
             }
-
-            try std.testing.expectEqual(@as(u64, 0), head);
         },
         .Selection => {
             try validSpan(source, node.name);
             try std.testing.expect(node.child < index);
             try validate(source, actual, node.child);
+            try std.testing.expect(node.head + node.count <= actual.tree.extra_data.len);
 
-            var head = node.head;
-            var remaining = node.count;
+            for (0..@as(usize, @intCast(node.count))) |offset| {
+                const target: u64 = actual.tree.extra_data[@as(usize, @intCast(node.head)) + offset];
 
-            while (remaining > 0) {
-                remaining -= 1;
-
-                try std.testing.expect(head > 0 and head <= actual.tree.items.len);
-
-                const edge = actual.tree.items[head - 1];
-
-                try std.testing.expect(edge.previous < head);
-                try std.testing.expect(edge.value < actual.tree.nodes.len);
-                try validSpan(source, actual.tree.nodes[edge.value].name);
-
-                head = edge.previous;
+                try std.testing.expect(target < actual.tree.nodes.len);
+                try validSpan(source, actual.tree.nodes[@intCast(target)].name);
             }
-
-            try std.testing.expectEqual(@as(u64, 0), head);
         },
         .Intersection => {
             try validSpan(source, node.name);

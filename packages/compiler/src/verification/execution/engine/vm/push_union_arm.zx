@@ -1,0 +1,83 @@
+import integers from "std:integer"
+import strings from "std:string"
+
+import { smt_false } from "../../../scalar/const"
+import disjoin from "../../../scalar/disjunction"
+import enumWidth from "../../../scalar/enum_width"
+import { none_id } from "../model"
+import bvLit from "../pool/bv_lit"
+import exprFrame from "./expr_frame"
+import setBinding from "./set_binding"
+
+import type { Frame, Vm } from "../model"
+
+export type Input = {
+    vm: Vm,
+    top: u64,
+    frame: Frame,
+    first: u64,
+    count: u64,
+    idx: u64,
+    prev_any: string
+}
+
+export type Output = Vm
+
+export default function (in: Input): Output {
+    const { vm, top, first, count, idx, prev_any } = in
+
+    const f = in.frame
+    const exprs = f.active.expressions
+    const subj_id = exprs.extra[first]
+    const subj_tid = integers.widen(exprs.types[integers.widen(subj_id)])
+    const tag_w = enumWidth(integers.widen(vm.program.types.second[subj_tid]))
+    const sn = vm.state.pool.nodes[integers.widen(f.val_a)]
+    const tag_id = vm.state.pool.children[integers.widen(sn.first)]
+    const tag = vm.state.pool.nodes[integers.widen(tag_id)].scalar ?? smt_false
+    const v = integers.widen(exprs.extra[first + 2 + idx])
+    const cap = exprs.extra[first + 2 + count + idx]
+
+    const cond = strings.join("", [
+        "(= ",
+        tag,
+        " ",
+        bvLit({
+            val: v,
+            width: tag_w
+        }),
+        ")"
+    ])
+
+    const any_arm = disjoin({
+        left: cond,
+        right: prev_any
+    })
+
+    const arm_env = match {
+        cap != none_id => setBinding({
+            env: f.env,
+            sym: cap,
+            val: vm.state.pool.children[integers.widen(sn.first) + 1 + v]
+        }),
+        _ => f.env
+    }
+
+    return {
+        ...vm,
+        stack: vm.stack
+            .with(top, {
+                ...f,
+                stage: 3,
+                index: idx,
+                text_a: cond,
+                text_b: any_arm
+            })
+            .push(exprFrame({
+                active: f.active,
+                env: arm_env,
+                expr_id: exprs.extra[first + 2 + 2 * count + idx],
+                depth: f.depth + 1,
+                call_depth: f.call_depth
+            }))[0]
+    }
+}

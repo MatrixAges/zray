@@ -1,3 +1,6 @@
+import integers from "std:integer"
+
+import flushExtra from "../../extra_flush"
 import { PartKind } from "../../templates/model"
 import emit from "../state/emit"
 import frame from "../state/frame"
@@ -45,6 +48,13 @@ export default function (in: Input): Output {
     const taken = takeFrame(in)
 
     if (taken.frame.kind == FrameKind.Template) {
+        const flushed = flushExtra({
+            extra_data: taken.state.tree.extra_data,
+            scratch: taken.state.control.scratch,
+            base: taken.state.control.template_head,
+            count: taken.state.control.template_count
+        })
+
         const value = {
             ...node({
                 kind: ExprKind.Template,
@@ -52,7 +62,7 @@ export default function (in: Input): Output {
                 end: taken.frame.end,
                 depth: taken.state.control.template_maximum + 1
             }),
-            head: taken.state.control.template_head,
+            head: flushed.head,
             count: taken.state.control.template_count
         }
 
@@ -75,13 +85,17 @@ export default function (in: Input): Output {
             template_head: head,
             template_count: count,
             template_maximum: maximum,
+            scratch: flushed.scratch,
             phase: Phase.Postfix
         }
 
         return emit({
             state: {
                 prepared: taken.state.prepared,
-                tree: taken.state.tree,
+                tree: {
+                    ...taken.state.tree,
+                    extra_data: flushed.extra_data
+                },
                 types: taken.state.types,
                 frames: taken.state.frames,
                 control: control
@@ -99,7 +113,7 @@ export default function (in: Input): Output {
     const end = taken.state.prepared.lexical.parts[cursor - 1].span.end
 
     if (!expression) {
-        const head = taken.state.tree.parts.length + 1
+        const row = integers.narrow(taken.state.tree.parts.length)
         const count = taken.state.control.template_count + 1
 
         const part: Part = {
@@ -108,27 +122,27 @@ export default function (in: Input): Output {
                 end
             },
             value: 0,
-            expression: false,
-            previous: taken.state.control.template_head
+            expression: false
         }
 
         const parts = taken.state.tree.parts.push(part)[0]
+        const scratch = taken.state.control.scratch.push(row)[0]
 
         const control = {
             ...taken.state.control,
-            template_head: head,
-            template_count: count
+            template_count: count,
+            scratch
         }
 
         return {
             prepared: taken.state.prepared,
             tree: {
                 nodes: taken.state.tree.nodes,
-                items: taken.state.tree.items,
                 fields: taken.state.tree.fields,
                 parameters: taken.state.tree.parameters,
                 parts,
-                arms: taken.state.tree.arms
+                arms: taken.state.tree.arms,
+                extra_data: taken.state.tree.extra_data
             },
             types: taken.state.types,
             frames: taken.state.frames,

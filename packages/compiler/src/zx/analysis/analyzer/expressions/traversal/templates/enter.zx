@@ -1,3 +1,4 @@
+import items from "../../items"
 import next from "./next"
 
 import type { Work, Template } from "../model"
@@ -8,23 +9,14 @@ export type Output = Work
 
 export default function (in: Input): Output {
     const node = in.source.tree.nodes[in.node]
-    const parts: u64[] = []
-
-    const ordered = loop({
-        tree: in.source.tree,
-        head: node.head,
-        parts
-    }, {
-        while: current => current.head != 0,
-        next: current => {
-            current.parts = current.parts.push(current.head - 1)[0]
-            current.head = current.tree.parts[current.head - 1].previous
-        }
-    })
 
     const frame: Template = {
         node: in.node,
-        parts: ordered.parts.reverse()[0],
+        parts: items({
+            extra_data: in.source.tree.extra_data,
+            head: node.head,
+            count: node.count
+        }),
         index: 0,
         values: []
     }

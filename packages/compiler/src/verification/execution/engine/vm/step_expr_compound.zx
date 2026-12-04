@@ -1,0 +1,175 @@
+import integers from "std:integer"
+import { ExpressionKind } from "core/expression_table/kinds"
+
+import conjoin from "../../../scalar/conjunction"
+import { smt_false } from "../../../scalar/const"
+import implies from "../pool/implies"
+import iteVal from "../pool/ite"
+import negate from "../pool/negate"
+import pushAggregate from "../pool/push_aggregate"
+import exprFrame from "./expr_frame"
+
+import type { Eval, Frame, Vm } from "../model"
+
+export type Input = {
+    vm: Vm,
+    top: u64,
+    frame: Frame,
+    got: Eval
+}
+
+export type Output = Vm
+
+export default function (in: Input): Output {
+    const { vm, top, got } = in
+
+    const f = in.frame
+    const exprs = f.active.expressions
+    const row = integers.widen(f.expr_id)
+    const kind = exprs.kinds[row]
+    const base = integers.widen(exprs.lhs[row])
+
+    if (kind == ExpressionKind.Conditional) {
+        if (f.stage == 1) {
+            const cond_s =
+                vm.state.pool.nodes[integers.widen(got.value)].scalar ?? smt_false
+
+            return {
+                ...vm,
+                stack: vm.stack
+                    .with(top, {
+                        ...f,
+                        stage: 2,
+                        text_a: cond_s,
+                        safe_a: got.safe
+                    })
+                    .push(exprFrame({
+                        active: f.active,
+                        env: f.env,
+                        expr_id: exprs.extra[base],
+                        depth: f.depth + 1,
+                        call_depth: f.call_depth
+                    }))[0]
+            }
+        }
+
+        if (f.stage == 2) {
+            return {
+                ...vm,
+                stack: vm.stack
+                    .with(top, {
+                        ...f,
+                        stage: 3,
+                        val_b: got.value,
+                        safe_b: got.safe
+                    })
+                    .push(exprFrame({
+                        active: f.active,
+                        env: f.env,
+                        expr_id: exprs.extra[base + 1],
+                        depth: f.depth + 1,
+                        call_depth: f.call_depth
+                    }))[0]
+            }
+        }
+
+        const merged = iteVal({
+            pool: vm.state.pool,
+            cond: f.text_a,
+            yes: f.val_b,
+            no: got.value
+        })
+
+        const safe = conjoin({
+            left: f.safe_a,
+            right: conjoin({
+                left: implies({
+                    cond: f.text_a,
+                    body: f.safe_b
+                }),
+                right: implies({
+                    cond: negate(f.text_a),
+                    body: got.safe
+                })
+            })
+        })
+
+        return {
+            ...vm,
+            state: {
+                ...vm.state,
+                pool: merged.pool
+            },
+            stack: vm.stack.pop()[0],
+            evals: vm.evals.push({
+                value: merged.id,
+                safe
+            })[0]
+        }
+    }
+
+    const watched = integers.widen(f.val_a)
+    const field_count = integers.widen(exprs.rhs[row])
+
+    const next_items = match {
+        f.index < watched => f.items,
+        f.flag => f.items.with(
+            integers.widen(
+                exprs.extra[base + 1 + (f.index - watched)]
+            ),
+            got.value
+        ),
+        _ => f.items.with(f.index - watched, got.value)
+    }
+
+    const next_safe = conjoin({
+        left: f.safe_a,
+        right: got.safe
+    })
+
+    const next_idx = f.index + 1
+
+    if (next_idx < f.count) {
+        const next_expr = match {
+            next_idx < watched => exprs.extra[base + 1 + 2 * field_count + next_idx],
+            f.flag => exprs.extra[base + 1 + field_count + (next_idx - watched)],
+            _ => exprs.extra[base + (next_idx - watched)]
+        }
+
+        return {
+            ...vm,
+            stack: vm.stack
+                .with(top, {
+                    ...f,
+                    index: next_idx,
+                    items: next_items,
+                    safe_a: next_safe
+                })
+                .push(exprFrame({
+                    active: f.active,
+                    env: f.env,
+                    expr_id: next_expr,
+                    depth: f.depth + 1,
+                    call_depth: f.call_depth
+                }))[0]
+        }
+    }
+
+    const agg = pushAggregate({
+        pool: vm.state.pool,
+        items: next_items
+    })
+
+    return {
+        ...vm,
+        state: {
+            ...vm.state,
+            pool: agg.pool
+        },
+        stack: vm.stack.pop()[0],
+        evals: vm.evals.push({
+            value: agg.id,
+            safe: next_safe
+        })[0]
+    }
+}

@@ -1,0 +1,148 @@
+import integers from "std:integer"
+
+import conjoin from "../../../scalar/conjunction"
+import { smt_false, smt_true } from "../../../scalar/const"
+import defineTerm from "../graph/define"
+import iteVal from "../pool/ite"
+import negate from "../pool/negate"
+import pushUnit from "../pool/push_unit"
+
+import type { Table as Types } from "core/type_table/model"
+import type { Eval, Returned, State } from "../model"
+
+export type Input = {
+    state: State,
+    returns: Returned[],
+    violations: string[],
+    output_type: u32,
+    types: Types,
+    file: string
+}
+
+export type Output = {
+    state: State,
+    eval: Eval
+}
+
+export default function (in: Input): Output {
+    const { returns, violations, output_type, types, file } = in
+
+    const safe_all = loop({
+        i: 0,
+        st: in.state,
+        acc: smt_true
+    }, {
+        while: s => !s.st.failed && s.i < violations.length,
+        next: s => {
+            const next = defineTerm({
+                state: s.st,
+                expression: conjoin({
+                    left: s.acc,
+                    right: negate(violations[s.i])
+                }),
+                file,
+                start: 0,
+                end: 0
+            })
+
+            s.st = next.state
+            s.acc = next.name
+            s.i += 1
+        },
+        return: s => ({
+            state: s.st,
+            safe: s.acc
+        })
+    })
+
+    if (safe_all.state.failed) {
+        return {
+            state: safe_all.state,
+            eval: {
+                value: 0,
+                safe: smt_false
+            }
+        }
+    }
+
+    const orow = integers.widen(output_type)
+    const is_void = types.kinds[orow] == 0 && types.first[orow] == 0
+
+    if (returns.length == 0) {
+        if (is_void) {
+            const unit = pushUnit(safe_all.state.pool)
+
+            return {
+                state: {
+                    ...safe_all.state,
+                    pool: unit.pool
+                },
+                eval: {
+                    value: unit.id,
+                    safe: safe_all.safe
+                }
+            }
+        }
+
+        return {
+            state: {
+                ...safe_all.state,
+                failed: true,
+                contract_error: false,
+                message: "symbolic execution requires every branch to return a value"
+            },
+            eval: {
+                value: 0,
+                safe: smt_false
+            }
+        }
+    }
+
+    if (is_void) {
+        const unit = pushUnit(safe_all.state.pool)
+
+        return {
+            state: {
+                ...safe_all.state,
+                pool: unit.pool
+            },
+            eval: {
+                value: unit.id,
+                safe: safe_all.safe
+            }
+        }
+    }
+
+    const last = returns.length - 1
+
+    return loop({
+        idx: last,
+        pool: safe_all.state.pool,
+        acc: returns[last].value
+    }, {
+        while: s => s.idx > 0,
+        next: s => {
+            s.idx -= 1
+            const item = returns[s.idx]
+            const merged = iteVal({
+                pool: s.pool,
+                cond: item.path,
+                yes: item.value,
+                no: s.acc
+            })
+
+            s.pool = merged.pool
+            s.acc = merged.id
+        },
+        return: s => ({
+            state: {
+                ...safe_all.state,
+                pool: s.pool
+            },
+            eval: {
+                value: s.acc,
+                safe: safe_all.safe
+            }
+        })
+    })
+}

@@ -99,15 +99,19 @@ export default function (in: Input): Output {
     const empty: u64[] = []
 
     const order = loop({
-        head: node.head,
+        index: 0,
         values: empty
     }, {
-        while: state => state.head != 0,
+        while: state => state.index < node.count,
         next: state => {
-            state.values = state.values.push(state.head - 1)[0]
-            state.head = in.source.blocks.names[state.head - 1].previous
+            state.values = state.values.push(
+                integers.widen(
+                    in.source.blocks.extra_data[node.head + state.index]
+                )
+            )[0]
+            state.index += 1
         },
-        return: state => state.values.reverse()[0]
+        return: state => state.values
     })
 
     return {

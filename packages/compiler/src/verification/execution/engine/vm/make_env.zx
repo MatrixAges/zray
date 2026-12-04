@@ -1,0 +1,28 @@
+import { unset_binding } from "../model"
+
+export type Input = {
+    count: u64,
+    arg: u32
+}
+
+export type Output = u32[]
+
+export default function (in: Input): Output {
+    const empty: u32[] = []
+
+    if (in.count == 0) {
+        return empty
+    }
+
+    return loop({
+        i: 0,
+        arr: empty
+    }, {
+        while: s => s.i < in.count,
+        next: s => {
+            s.arr = s.arr.push(s.i == 0 ? in.arg : unset_binding)[0]
+            s.i += 1
+        },
+        return: s => s.arr
+    })
+}

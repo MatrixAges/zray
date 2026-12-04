@@ -89,14 +89,8 @@ export type Block = {
     count: u64
 }
 
-export type Item = {
-    value: u64,
-    previous: u64
-}
-
 export type Name = {
     span: Span,
-    previous: u64,
     kind: PatternKind,
     key: Span,
     head: u64,
@@ -106,16 +100,15 @@ export type Name = {
 export type Case = {
     span: Span,
     value: u64,
-    body: u64,
-    previous: u64
+    body: u64
 }
 
 export type Tree = {
     statements: Statement[],
     blocks: Block[],
-    items: Item[],
     names: Name[],
-    cases: Case[]
+    cases: Case[],
+    extra_data: u32[]
 }
 
 export type Frame = {
@@ -141,7 +134,8 @@ export type Control = {
     state_block: bool,
     result: u64,
     expression_diagnostic: bool,
-    diagnostic: Diagnostic
+    diagnostic: Diagnostic,
+    scratch: u32[]
 }
 
 export type Suspension = {

@@ -1,0 +1,131 @@
+import integers from "std:integer"
+
+import conjoin from "../../../scalar/conjunction"
+import disjoin from "../../../scalar/disjunction"
+import defineTerm from "../graph/define"
+import blockFrame from "./block_frame"
+import exprFrame from "./expr_frame"
+
+import type { Frame, Vm } from "../model"
+
+export type Input = {
+    vm: Vm,
+    top: u64,
+    frame: Frame
+}
+
+export type Output = Vm
+
+export default function (in: Input): Output {
+    const { vm, top } = in
+
+    const f = in.frame
+    const ctrl = f.active.control
+    const s_first = integers.widen(ctrl.selection_first[f.count])
+    const s_count = integers.widen(ctrl.selection_count[f.count])
+    const case_idx = integers.widen(f.val_a)
+
+    if (case_idx < s_count) {
+        const lbl = ctrl.case_values[s_first + case_idx]
+
+        if (lbl != null) {
+            return {
+                ...vm,
+                stack: vm.stack
+                    .with(top, {
+                        ...f,
+                        stage: 9
+                    })
+                    .push(exprFrame({
+                        active: f.active,
+                        env: f.env,
+                        expr_id: lbl,
+                        depth: 0,
+                        call_depth: f.call_depth
+                    }))[0]
+            }
+        }
+
+        const fb_path = defineTerm({
+            state: vm.state,
+            expression: conjoin({
+                left: f.text_b,
+                right: f.safe_b
+            }),
+            file: f.active.file_name,
+            start: 0,
+            end: 0
+        })
+
+        const body_blk = integers.widen(ctrl.case_bodies[s_first + case_idx])
+        const b_first = integers.widen(ctrl.block_first[body_blk])
+        const b_count = integers.widen(ctrl.block_count[body_blk])
+
+        return {
+            ...vm,
+            state: fb_path.state,
+            stack: vm.stack
+                .with(top, {
+                    ...f,
+                    stage: 11,
+                    flag: true
+                })
+                .push(blockFrame({
+                    active: f.active,
+                    env: f.env,
+                    first: b_first,
+                    count: b_count,
+                    path: fb_path.name,
+                    violations: f.violations,
+                    returns: f.returns,
+                    arg_val: f.arg_val,
+                    call_depth: f.call_depth
+                }))[0]
+        }
+    }
+
+    if (ctrl.selection_exhaustive[f.count]) {
+        return {
+            ...vm,
+            stack: vm.stack.with(top, {
+                ...f,
+                stage: 0,
+                index: f.index + 1,
+                path: f.safe_a
+            })
+        }
+    }
+
+    const unm = defineTerm({
+        state: vm.state,
+        expression: conjoin({
+            left: f.text_b,
+            right: f.safe_b
+        }),
+        file: f.active.file_name,
+        start: 0,
+        end: 0
+    })
+
+    const comb = defineTerm({
+        state: unm.state,
+        expression: disjoin({
+            left: f.safe_a,
+            right: unm.name
+        }),
+        file: f.active.file_name,
+        start: 0,
+        end: 0
+    })
+
+    return {
+        ...vm,
+        state: comb.state,
+        stack: vm.stack.with(top, {
+            ...f,
+            stage: 0,
+            index: f.index + 1,
+            path: comb.name
+        })
+    }
+}

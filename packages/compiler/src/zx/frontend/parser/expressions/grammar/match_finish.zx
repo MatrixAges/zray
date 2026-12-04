@@ -1,3 +1,4 @@
+import flushExtra from "../../extra_flush"
 import consume from "../state/consume"
 import emit from "../state/emit"
 import { Phase, ExprKind, FrameKind } from "../state/model"
@@ -15,6 +16,13 @@ export type Output = ExprState
 export default function (in: Input): Output {
     const child_depth = in.state.tree.nodes[in.state.control.result].depth
 
+    const flushed = flushExtra({
+        extra_data: in.state.tree.extra_data,
+        scratch: in.state.control.scratch,
+        base: in.frame.head,
+        count: in.frame.count
+    })
+
     const value = {
         ...node({
             kind: ExprKind.Match,
@@ -27,7 +35,7 @@ export default function (in: Input): Output {
         }),
         first: in.frame.first,
         second: in.state.control.result,
-        head: in.frame.head,
+        head: flushed.head,
         count: in.frame.count,
         flag: in.frame.kind == FrameKind.MatchFallback
     }
@@ -38,14 +46,18 @@ export default function (in: Input): Output {
     const control = {
         ...in.state.control,
         depth,
-        primary_start: start
+        primary_start: start,
+        scratch: flushed.scratch
     }
 
     return emit({
         state: consume({
             state: {
                 prepared: in.state.prepared,
-                tree: in.state.tree,
+                tree: {
+                    ...in.state.tree,
+                    extra_data: flushed.extra_data
+                },
                 types: in.state.types,
                 frames: in.state.frames,
                 control: control

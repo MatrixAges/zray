@@ -164,8 +164,8 @@ flowchart TD
         - [ ] **轨道 `SH3-B`：`compiler/src/zx/{analysis,ir,ownership}` 语义与 IR 校验自举（2,965L / 18f，OWNS: `packages/compiler/src/zx/{analysis,ir,ownership}`）**
             - [ ] 将 `zx/analysis/`（2,376L / 13f，含 `resolve.zig` 373L、`view.zig` 323L、`commit.zig` 270L）的符号解析与视图提交桥全面吸收进 `analyzer/` + `semantic/` RX/ZX
             - [ ] 将 `zx/ir/`（522L / 4f：`validate`/`function`/`input`）与 `zx/ownership/check.zig`（67L）迁入纯 ZX 校验器并 `git rm` 原 `.zig`
-        - [ ] **轨道 `SH3-C`：`verification`、`backends/hardware`、`library` 与 `inputs` 业务 `.zig` 清零（2,030L / 5f，OWNS: `packages/compiler/src/{verification,backends/hardware,library,inputs}`）**
-            - [ ] 将 `verification/root.zig`（646L）的管道编排与证据组装迁入 `verification/*.rx/*.zx`，仅留最小子进程管道调用边界
+        - [ ] **轨道 `SH3-C`：`verification`、`backends/hardware`、`library` 与 `inputs` 业务 `.zig` 清零（2,030L+ / 12f，OWNS: `packages/compiler/src/{verification,backends/hardware,library,inputs,backends/execution_facade}`）**
+            - [x] 将 `verification/execution/{terms,extended,iteration,skolem,unions,optional,call/modular}.zig`（7 个 `.zig` / 455L）与 `verification/root.zig`（703L）的 `ContractExecution`/`Expression` 往返协程循环、证据/查询组装迁入 `verification/` RX/ZX（`WalkSymbolicBlock` / `WalkSymbolicExpression` / `CallSymbolicProgram` / `VerifySymbolicProgram`），物理删除 7 个执行层 `.zig` 文件并仅留极薄求解器子进程调用与入口边界（可提前独立穿插；已减至 `verification/root.zig` 161L，Z3 31/31 + enum 74/74 + public 8/8 + resources 全过）
             - [ ] 将 `backends/hardware/root.zig`（333L）、`library/root.zig`（528L）与 `inputs/{generation,resident}.zig`（523L）迁入 RX/ZX 并 `git rm` 原业务 `.zig`
 
     - [ ] **Wave `SH3-W2`：`compiler/src/zx/modules/` 缓存与加载子系统自举（并行组：3 轨并行，前置：`SH3-W1` `[x]`，验收：Tier 1）**
@@ -276,6 +276,7 @@ flowchart TD
 
 > 每次因发现原计划划分不合理、遗漏前置依赖、平台边界调整或技术方案变更而修改本清单时，必须先改上方 Todo 并在此登记：
 
-| 日期       | 涉及条目 | 修订类型 | 核实依据与调整说明                                                                                                                                                                                                                                    |
-| :--------- | :------- | :------- | :---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 2026-12-03 | 全文基线 | 初始建账 | 基于 `HEAD master@8554b4e8d` 全仓实盘统计（366 个自有生产 `.zig` / 72,048 行，排除第三方 `cli/zig-pkg/`、`std`、`napi`；`entries.zig=26`、`compiler/genz .store.rx=0`、`*seed*.zig=0`、`mutable_opaque=2`、非 `std` `.d.zx=53`）建立 6 阶段自举路线。 |
+| 日期       | 涉及条目                    | 修订类型 | 核实依据与调整说明                                                                                                                                                                                                                                                                                                                           |
+| :--------- | :-------------------------- | :------- | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 2026-12-03 | 全文基线                    | 初始建账 | 基于 `HEAD master@8554b4e8d` 全仓实盘统计（366 个自有生产 `.zig` / 72,048 行，排除第三方 `cli/zig-pkg/`、`std`、`napi`；`entries.zig=26`、`compiler/genz .store.rx=0`、`*seed*.zig=0`、`mutable_opaque=2`、非 `std` `.d.zx=53`）建立 6 阶段自举路线。                                                                                        |
+| 2026-12-03 | `SH3-C` `verification` 细化 | 实盘增补 | 实盘盘点发现 `S3-C1` 后 `verification/execution/` 新增 7 个过渡 `.zig` 文件（`terms`/`extended`/`iteration`/`skolem`/`unions`/`optional`/`call/modular`，共 455L）且 `verification/root.zig`（703L）仍含 `ContractExecution`/`Expression` 往返协程循环；将其单列为 `SH3-C` 可提前独立穿插的自举子项（不增加 `entries.zig` 或 `.store.rx`）。 |

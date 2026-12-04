@@ -1,3 +1,5 @@
+import integers from "std:integer"
+
 import { Operator } from "../../../../frontend/parser/expressions/prepare/model"
 import { ExprKind } from "../../../../frontend/parser/expressions/state/model"
 import direct from "./direct"
@@ -157,17 +159,23 @@ export default function (in: Input): Output {
         const scheduled = loop({
             tree,
             frames,
-            head: node.head
+            remaining: node.count
         }, {
-            while: current => current.head != 0,
+            while: current => current.remaining != 0,
             next: current => {
-                const arm = current.tree.arms[current.head - 1]
+                current.remaining -= 1
+
+                const arm = current.tree
+                    .arms[
+                        integers.widen(
+                            current.tree.extra_data[node.head + current.remaining]
+                        )
+                    ]
 
                 current.frames = current.frames.push({
                     operation: Operation.Fallback,
                     node: arm.result
                 })[0]
-                current.head = arm.previous
             }
         })
 

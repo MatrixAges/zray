@@ -1,0 +1,231 @@
+import integers from "std:integer"
+
+import { smt_false } from "../../../scalar/const"
+import enumWidth from "../../../scalar/enum_width"
+import bvLit from "./bv_lit"
+import pushAggregate from "./push_aggregate"
+import pushScalar from "./push_scalar"
+import pushUnit from "./push_unit"
+import scalarWidth from "./scalar_width"
+
+import type { Table as Types } from "core/type_table/model"
+import type { ValuePool } from "../model"
+
+export type Input = {
+    pool: ValuePool,
+    types: Types,
+    tid: u32
+}
+
+export type Output = {
+    pool: ValuePool,
+    id: u32
+}
+
+export type Frame = {
+    tid: u32,
+    entered: bool,
+    kind: u8,
+    base: u64,
+    count: u64,
+    next: u64,
+    elems: u32[]
+}
+
+export default function (in: Input): Output {
+    const { types } = in
+
+    const empty_u32: u32[] = []
+
+    const init_stack: Frame[] = [
+        {
+            tid: in.tid,
+            entered: false,
+            kind: 0,
+            base: 0,
+            count: 0,
+            next: 0,
+            elems: empty_u32
+        }
+    ]
+
+    return loop({
+        pool: in.pool,
+        stack: init_stack,
+        results: empty_u32
+    }, {
+        while: s => s.stack.length > 0,
+        next: s => {
+            const top = s.stack.length - 1
+            const f = s.stack[top]
+
+            if (!f.entered) {
+                const row = integers.widen(f.tid)
+                const k = types.kinds[row]
+                const is_agg = k == 1 || k == 4 || k == 9
+
+                if (k == 0) {
+                    s.stack = s.stack.pop()[0]
+                    const tag = types.first[row]
+                    const w = tag == 0 ? null : scalarWidth(tag)
+                    const res = match {
+                        w != null => pushScalar({
+                            pool: s.pool,
+                            text: bvLit({
+                                val: 0,
+                                width: w
+                            })
+                        }),
+                        _ => pushUnit(s.pool)
+                    }
+
+                    s.pool = res.pool
+                    s.results = s.results.push(res.id)[0]
+                } else if (k == 7) {
+                    s.stack = s.stack.pop()[0]
+                    const w = enumWidth(integers.widen(types.second[row]))
+                    const res = pushScalar({
+                        pool: s.pool,
+                        text: bvLit({
+                            val: 0,
+                            width: w
+                        })
+                    })
+
+                    s.pool = res.pool
+                    s.results = s.results.push(res.id)[0]
+                } else if (k == 2) {
+                    const f0 = pushScalar({
+                        pool: s.pool,
+                        text: smt_false
+                    })
+
+                    s.pool = f0.pool
+                    s.stack[top] = {
+                        ...f,
+                        entered: true,
+                        kind: k,
+                        base: 0,
+                        count: 1,
+                        next: 1,
+                        elems: [
+                            f0.id
+                        ]
+                    }
+                    s.stack = s.stack.push({
+                        tid: types.first[row],
+                        entered: false,
+                        kind: 0,
+                        base: 0,
+                        count: 0,
+                        next: 0,
+                        elems: empty_u32
+                    })[0]
+                } else if (is_agg) {
+                    const n = integers.widen(types.second[row])
+                    const base = integers.widen(types.first[row])
+                    const tag_res: Output? = match k {
+                        9 => pushScalar({
+                            pool: s.pool,
+                            text: bvLit({
+                                val: 0,
+                                width: enumWidth(n)
+                            })
+                        }),
+                        _ => null
+                    }
+
+                    if (tag_res != null) {
+                        s.pool = tag_res.pool
+                    }
+
+                    const init_elems: u32[] = match {
+                        tag_res != null => [
+                            tag_res.id
+                        ],
+                        _ => empty_u32
+                    }
+
+                    if (n == 0) {
+                        s.stack = s.stack.pop()[0]
+                        const res = pushAggregate({
+                            pool: s.pool,
+                            items: init_elems
+                        })
+
+                        s.pool = res.pool
+                        s.results = s.results.push(res.id)[0]
+                    } else {
+                        const child_tid =
+                            k == 4 ? types.children[base] : types.field_types[base]
+
+                        s.stack[top] = {
+                            ...f,
+                            entered: true,
+                            kind: k,
+                            base,
+                            count: n,
+                            next: 1,
+                            elems: init_elems
+                        }
+                        s.stack = s.stack.push({
+                            tid: child_tid,
+                            entered: false,
+                            kind: 0,
+                            base: 0,
+                            count: 0,
+                            next: 0,
+                            elems: empty_u32
+                        })[0]
+                    }
+                } else {
+                    s.stack = s.stack.pop()[0]
+                    const res = pushUnit(s.pool)
+
+                    s.pool = res.pool
+                    s.results = s.results.push(res.id)[0]
+                }
+            } else {
+                const elem = s.results[s.results.length - 1]
+
+                s.results = s.results.pop()[0]
+                const elems = f.elems.push(elem)[0]
+
+                if (f.next < f.count) {
+                    const child_tid = match f.kind {
+                        4 => types.children[f.base + f.next],
+                        _ => types.field_types[f.base + f.next]
+                    }
+
+                    s.stack[top] = {
+                        ...f,
+                        elems,
+                        next: f.next + 1
+                    }
+                    s.stack = s.stack.push({
+                        tid: child_tid,
+                        entered: false,
+                        kind: 0,
+                        base: 0,
+                        count: 0,
+                        next: 0,
+                        elems: empty_u32
+                    })[0]
+                } else {
+                    s.stack = s.stack.pop()[0]
+                    const res = pushAggregate({
+                        pool: s.pool,
+                        items: elems
+                    })
+
+                    s.pool = res.pool
+                    s.results = s.results.push(res.id)[0]
+                }
+            }
+        },
+        return: s => ({
+            pool: s.pool,
+            id: s.results[0]
+        })
+    })
+}

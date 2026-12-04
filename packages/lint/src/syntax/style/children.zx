@@ -1,3 +1,5 @@
+import integers from "std:integer"
+
 import { ExprKind } from "../../../zx/frontend/parser/expressions/state/model"
 import { NameKind } from "../../naming/model"
 import binding from "./binding"
@@ -22,7 +24,7 @@ export default function (in: Input): Output {
     const node = tree.nodes[visit.row]
     const kind = node.kind
     const count = node.count
-    const first_edge = count == 0 ? 0 : body.expression_order[visit.row]
+    const first_edge = node.head
 
     if (kind == ExprKind.Lambda) {
         const empty: Issue? = null
@@ -33,7 +35,7 @@ export default function (in: Input): Output {
         }, {
             while: names => names.row < count && names.issue == null,
             next: names => {
-                const edge = body.edges[first_edge + names.row]
+                const edge = integers.widen(tree.extra_data[first_edge + names.row])
 
                 names.issue = binding({
                     source: in.source,
@@ -103,7 +105,7 @@ export default function (in: Input): Output {
         next: state => {
             state.remaining -= 1
 
-            const edge = body.edges[first_edge + state.remaining]
+            const edge = integers.widen(tree.extra_data[first_edge + state.remaining])
 
             if (match_value) {
                 const arm = tree.arms[edge]
@@ -117,8 +119,8 @@ export default function (in: Input): Output {
                 })[0]
             } else {
                 const row: u64? = match kind {
-                    ExprKind.Call => tree.items[edge].value,
-                    ExprKind.List => tree.items[edge].value,
+                    ExprKind.Call => edge,
+                    ExprKind.List => edge,
                     ExprKind.Object => tree.fields[edge].value,
                     ExprKind.Template =>
                         tree.parts[edge].expression ? tree.parts[edge].value : null,

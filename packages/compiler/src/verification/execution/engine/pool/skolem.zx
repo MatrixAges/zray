@@ -1,0 +1,232 @@
+import integers from "std:integer"
+
+import enumWidth from "../../../scalar/enum_width"
+import pushAggregate from "./push_aggregate"
+import pushUnit from "./push_unit"
+import scalarWidth from "./scalar_width"
+import emitLeaf from "./skolem_leaf"
+
+import type { Table as Types } from "core/type_table/model"
+import type { State } from "../model"
+
+export type Input = {
+    state: State,
+    types: Types,
+    tid: u32
+}
+
+export type Output = {
+    state: State,
+    id: u32
+}
+
+export type Frame = {
+    tid: u32,
+    entered: bool,
+    kind: u8,
+    base: u64,
+    count: u64,
+    next: u64,
+    elems: u32[]
+}
+
+export default function (in: Input): Output {
+    const { types } = in
+
+    const empty_u32: u32[] = []
+
+    const base_frame: Frame = {
+        tid: in.tid,
+        entered: false,
+        kind: 0,
+        base: 0,
+        count: 0,
+        next: 0,
+        elems: empty_u32
+    }
+
+    return loop({
+        st: in.state,
+        stack: [
+            base_frame
+        ],
+        results: empty_u32
+    }, {
+        while: s => !s.st.failed && s.stack.length > 0,
+        next: s => {
+            const top = s.stack.length - 1
+            const f = s.stack[top]
+
+            if (!f.entered) {
+                const row = integers.widen(f.tid)
+                const k = types.kinds[row]
+                const is_agg = k == 1 || k == 4 || k == 9
+
+                if (k == 0) {
+                    s.stack = s.stack.pop()[0]
+
+                    if (types.first[row] == 0) {
+                        const res = pushUnit(s.st.pool)
+
+                        s.st = {
+                            ...s.st,
+                            pool: res.pool
+                        }
+                        s.results = s.results.push(res.id)[0]
+                    } else {
+                        const w = scalarWidth(types.first[row])
+
+                        if (w == null) {
+                            s.st = {
+                                ...s.st,
+                                failed: true,
+                                contract_error: false,
+                                message: "modular contract return type is not supported"
+                            }
+                        } else {
+                            const res = emitLeaf({
+                                state: s.st,
+                                width: w,
+                                members: 0
+                            })
+
+                            s.st = res.state
+                            s.results = s.results.push(res.id)[0]
+                        }
+                    }
+                } else if (k == 7) {
+                    s.stack = s.stack.pop()[0]
+                    const members = integers.widen(types.second[row])
+                    const res = emitLeaf({
+                        state: s.st,
+                        width: enumWidth(members),
+                        members
+                    })
+
+                    s.st = res.state
+                    s.results = s.results.push(res.id)[0]
+                } else if (k == 2) {
+                    const tag = emitLeaf({
+                        state: s.st,
+                        width: 0,
+                        members: 0
+                    })
+
+                    s.st = tag.state
+                    s.stack[top] = {
+                        ...f,
+                        entered: true,
+                        kind: k,
+                        count: 1,
+                        next: 1,
+                        elems: [
+                            tag.id
+                        ]
+                    }
+                    s.stack = s.stack.push({
+                        ...base_frame,
+                        tid: types.first[row]
+                    })[0]
+                } else if (is_agg) {
+                    const n = integers.widen(types.second[row])
+                    const base = integers.widen(types.first[row])
+                    const tag_res: Output? = match k {
+                        9 => emitLeaf({
+                            state: s.st,
+                            width: enumWidth(n),
+                            members: n
+                        }),
+                        _ => null
+                    }
+
+                    if (tag_res != null) {
+                        s.st = tag_res.state
+                    }
+
+                    const init_elems: u32[] = match {
+                        tag_res != null => [
+                            tag_res.id
+                        ],
+                        _ => empty_u32
+                    }
+
+                    if (n == 0) {
+                        s.stack = s.stack.pop()[0]
+                        const res = pushAggregate({
+                            pool: s.st.pool,
+                            items: init_elems
+                        })
+
+                        s.st = {
+                            ...s.st,
+                            pool: res.pool
+                        }
+                        s.results = s.results.push(res.id)[0]
+                    } else {
+                        const child_tid =
+                            k == 4 ? types.children[base] : types.field_types[base]
+
+                        s.stack[top] = {
+                            ...f,
+                            entered: true,
+                            kind: k,
+                            base,
+                            count: n,
+                            next: 1,
+                            elems: init_elems
+                        }
+                        s.stack = s.stack.push({
+                            ...base_frame,
+                            tid: child_tid
+                        })[0]
+                    }
+                } else {
+                    s.st = {
+                        ...s.st,
+                        failed: true,
+                        contract_error: false,
+                        message: "modular contract return type is not supported"
+                    }
+                }
+            } else {
+                const elem = s.results[s.results.length - 1]
+
+                s.results = s.results.pop()[0]
+                const elems = f.elems.push(elem)[0]
+
+                if (f.next < f.count) {
+                    const child_tid = match f.kind {
+                        4 => types.children[f.base + f.next],
+                        _ => types.field_types[f.base + f.next]
+                    }
+
+                    s.stack[top] = {
+                        ...f,
+                        elems,
+                        next: f.next + 1
+                    }
+                    s.stack = s.stack.push({
+                        ...base_frame,
+                        tid: child_tid
+                    })[0]
+                } else {
+                    s.stack = s.stack.pop()[0]
+                    const res = pushAggregate({
+                        pool: s.st.pool,
+                        items: elems
+                    })
+
+                    s.st = {
+                        ...s.st,
+                        pool: res.pool
+                    }
+                    s.results = s.results.push(res.id)[0]
+                }
+            }
+        },
+        return: s => ({
+            state: s.st,
+            id: s.results.length > 0 ? s.results[0] : 0
+        })
+    })
+}

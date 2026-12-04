@@ -1,3 +1,5 @@
+import integers from "std:integer"
+
 import type { Cursor } from "./model"
 
 export type Input = Cursor
@@ -17,9 +19,11 @@ export default function (in: Input): Output {
     const condition = position % 2 == 0
 
     if (arm < node.count) {
-        const order = in.walk.order
-        const first = order.offsets[in.node]
-        const pair = in.walk.tree.arms[order.edges[first + arm]]
+        const pair =
+            in.walk.tree
+            .arms[integers.widen(
+                in.walk.tree.extra_data[node.head + arm]
+            )]
 
         return condition ? pair.condition : pair.result
     }

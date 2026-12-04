@@ -1,3 +1,5 @@
+import integers from "std:integer"
+
 import type { ExprTree } from "../../../../zx/frontend/parser/expressions/state/model"
 
 export enum Kind {
@@ -7,7 +9,6 @@ export enum Kind {
 
 export type Input = {
     tree: ExprTree,
-    order: u64[],
     first: u64,
     end: u64,
     kind: Kind,
@@ -31,7 +32,7 @@ export default function (in: Input): Output {
     }, {
         while: state => state.next < in.end,
         next: state => {
-            const row = in.order[state.next]
+            const row = integers.widen(in.tree.extra_data[state.next])
 
             if (in.kind == Kind.Template) {
                 const part = in.tree.parts[row]

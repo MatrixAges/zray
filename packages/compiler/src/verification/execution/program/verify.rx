@@ -1,73 +1,77 @@
 <Module>
-    <Type from="../../contracts/apply" as="Contracts" />
-    <Type from="model" as="Program" />
+    <Type from="../engine/model" as="Engine" />
 
-    <Args in={Program.Request} out={Program.Verification} />
+    <Args in={Engine.Program} out={Engine.VerifyOutput} />
+
+    <Call fn="../engine/select_entry" in={$in} />
 
     <Call
-        module="body"
+        module="prepare"
         in={{
-            ...$in,
-            entry_mode: Contracts.Mode.Entry
+            types: $in.types.pick([
+                "kinds",
+                "first",
+                "second",
+                "children",
+                "field_types",
+                "field_names"
+            ]),
+            input: $ctx.select_entry.input_type,
+            type_only: $in.type_only,
+            stores: $ctx.select_entry.stores,
+            proof: true
         }}
     />
 
-    <If on={$ctx.body.phase != Program.Phase.Done}>
+    <If on={$ctx.prepare.diagnostic != null}>
         <Return
             value={{
-                bindings: $ctx.body.bindings,
-                returns: $ctx.body.returns,
-                table: $ctx.body.table,
-                state: $ctx.body.state,
-                evaluate: $ctx.body.evaluate,
-                clause: $ctx.body.clause,
-                child: $ctx.body.child,
-                failure: $ctx.body.failure
+                diagnostic: $ctx.prepare.diagnostic
             }}
         />
     </If>
 
-    <If on={$ctx.body.failure != null}>
+    <If on={$ctx.prepare.parameters != null}>
+        <Call
+            fn="../engine/driver"
+            in={{
+                program: $in,
+                active: $ctx.select_entry,
+                plan: $ctx.prepare.parameters
+            }}
+        />
+
+        <If on={$ctx.driver.diagnostic != null}>
+            <Return
+                value={{
+                    diagnostic: $ctx.driver.diagnostic
+                }}
+            />
+        </If>
+
+        <Call
+            fn="../engine/prepare_emit"
+            in={{
+                plan: $ctx.prepare.parameters,
+                run: $ctx.driver
+            }}
+        />
+
+        <Call module="../../query/emit" />
+
         <Return
             value={{
-                bindings: $ctx.body.bindings,
-                returns: $ctx.body.returns,
-                table: $ctx.body.table,
-                failure: $ctx.body.failure
+                query: $ctx.emit
             }}
         />
     </If>
-
-    <If on={$ctx.body.unsupported}>
-        <Return
-            value={{
-                diagnostic: {
-                    message: "verification does not yet model this statement",
-                    unsupported: true
-                },
-                bindings: $ctx.body.bindings,
-                returns: $ctx.body.returns,
-                table: $ctx.body.table
-            }}
-        />
-    </If>
-
-    <Call
-        fn="progress"
-        in={{
-            flow: $ctx.body.flow,
-            table: $ctx.body.table,
-            precondition: $ctx.body.precondition,
-            precondition_count: $ctx.body.precondition_count
-        }}
-    />
 
     <Return
         value={{
-            proof: $ctx.progress,
-            bindings: $ctx.body.bindings,
-            returns: $ctx.body.returns,
-            table: $ctx.body.table
+            diagnostic: {
+                message: "invalid symbolic value shape",
+                unsupported: false
+            }
         }}
     />
 </Module>

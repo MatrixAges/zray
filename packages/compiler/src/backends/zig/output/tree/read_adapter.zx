@@ -1,17 +1,23 @@
 import readBool from "core/column_view/bool"
 import memory from "memory"
 
-import type {
-    Bootstrap as Output
-} from
-"../../../../genz/analysis/host/bindings/reexports/model"
-import type { Adapters as Input } from "./model"
+import { generated_module } from "../../../../genz/analysis/host/bindings/const"
+import barrelNames from "../../../../genz/analysis/host/bindings/reexports/barrel_names"
+
+import type { AdapterPlan as Output, Adapters as Input } from "./model"
 
 export default function (in: Input): Output {
     const { public: facade, row } = in
 
-    return {
-        member: (memory.readTextColumn(facade.member, row, false) ?? ""),
+    const member = memory.readTextColumn(facade.member, row, false) ?? ""
+
+    const constant_only = readBool({
+        column: facade.constant_only,
+        row
+    })
+
+    const bootstrap = {
+        member,
         value_entry: readBool({
             column: facade.value_entry,
             row
@@ -28,9 +34,30 @@ export default function (in: Input): Output {
             column: facade.pending_entry,
             row
         }),
-        constant_only: readBool({
-            column: facade.constant_only,
-            row
-        })
+        constant_only
+    }
+
+    if (constant_only) {
+        return {
+            bootstrap
+        }
+    }
+
+    const source = memory.readTextColumn(in.bodies, row, false) ?? ""
+    const scanned = barrelNames(source)
+
+    if (scanned.has_default) {
+        return {
+            bootstrap
+        }
+    }
+
+    return {
+        bootstrap,
+        barrel: {
+            module: generated_module,
+            member,
+            names: scanned.names
+        }
     }
 }

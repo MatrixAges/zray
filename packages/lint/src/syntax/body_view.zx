@@ -1,28 +1,20 @@
 import type { Tables } from "../../zx/frontend/parser/syntax/model"
-import type { Output as Order } from "../../zx/frontend/syntax/program/order/slices"
 import type { Body } from "./model"
 
 export type Input = {
     tables: Tables,
-    root?: u64,
-    order: Order
+    root?: u64
 }
 
 export type Output = Body
 
 export default function (in: Input): Output {
     const { blocks, expressions, types } = in.tables
-    const { order } = in
 
     return {
         root: in.root,
         blocks,
         expressions,
-        types,
-        block_order: order.blocks,
-        statement_order: order.statements,
-        pattern_order: order.patterns,
-        expression_order: order.expressions,
-        edges: order.edges
+        types
     }
 }

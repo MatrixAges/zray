@@ -81,7 +81,7 @@ fn markHints(allocator: std.mem.Allocator, fields: anytype) std.mem.Allocator.Er
     return zx.facade.Operation(@import("generated_rx_analysis_facade"), "ObjectConstructionHints", "object_construction_hints").executeIn(allocator, &.{
         .source = context.source,
         .fields = context.storage.expressions.fields,
-        .order = context.order.edges[fields.first..][0..fields.len],
+        .order = context.storage.expressions.extra_data[fields.first..][0..fields.len],
     }) catch |err| switch (@as(anyerror, err)) {
         error.OutOfMemory => return error.OutOfMemory,
         else => unreachable,

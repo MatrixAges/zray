@@ -1,3 +1,5 @@
+import integers from "std:integer"
+
 import { ExprKind } from "../../../zx/frontend/parser/expressions/state/model"
 import atom from "../atom"
 
@@ -72,7 +74,7 @@ export default function (in: Input): Output {
                 const args_valid = state.valid && call && node.count != 0
 
                 if (args_valid) {
-                    const first = body.expression_order[job.row]
+                    const first = node.head
 
                     state.work = loop({
                         index: 0,
@@ -80,10 +82,12 @@ export default function (in: Input): Output {
                     }, {
                         while: args => args.index < node.count,
                         next: args => {
-                            const edge = body.edges[first + args.index]
+                            const edge = integers.widen(
+                                body.expressions.extra_data[first + args.index]
+                            )
 
                             args.work = args.work.push({
-                                row: body.expressions.items[edge].value,
+                                row: edge,
                                 call: false
                             })[0]
                             args.index += 1

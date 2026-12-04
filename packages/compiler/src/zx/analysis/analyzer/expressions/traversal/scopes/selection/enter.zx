@@ -1,3 +1,4 @@
+import items from "../../../items"
 import { Phase, Action } from "../../model"
 
 import type { StateSelection } from "../../../../statements/scopes/continuations"
@@ -9,20 +10,11 @@ export type Output = Work
 
 export default function (in: Input): Output {
     const statement = in.source.blocks.statements[in.node]
-    const ids: u64[] = []
 
-    const order = loop({
-        cases: in.source.blocks.cases,
+    const order = items({
+        extra_data: in.source.blocks.extra_data,
         head: statement.head,
-        ids
-    }, {
-        while: current => current.head != 0,
-        next: current => {
-            current.ids = current.ids.push(current.head - 1)[0]
-            current.head = current.cases[current.head -
-                1].previous
-        },
-        return: state => state.ids.reverse()[0]
+        count: statement.count
     })
 
     const state_symbol = in.scopes.frames[in.scopes.frames.length - 1].state_symbol

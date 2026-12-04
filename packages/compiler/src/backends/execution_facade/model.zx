@@ -2,17 +2,8 @@ import type {
     Output as InputSnapshotAcceptOutput
 } from "../../inputs/snapshot/envelope/accept"
 import type {
-    WalkResult as WalkSymbolicBlockOutput
-} from "../../verification/execution/block/step_model"
-import type {
-    DeliveryResult as WalkSymbolicExpressionOutput
-} from "../../verification/execution/expression/step_model"
-import type {
-    Verification as VerifySymbolicProgramOutput,
-    Prepared as PrepareSymbolicParametersOutput,
-    Query as EmitSymbolicQueryOutput,
-    Called as CallSymbolicProgramOutput
-} from "../../verification/execution/program/model"
+    VerifyOutput as VerifySymbolicProgramOutput
+} from "../../verification/execution/engine/model"
 import type {
     Result as BuildHardwareGraphOutput
 } from "../hardware/construction/workflow/model"
@@ -52,12 +43,7 @@ export enum Operation {
     PublishHardwareGraph,
     PublishState,
     RunFunctionSources,
-    WalkSymbolicBlock,
-    WalkSymbolicExpression,
     VerifySymbolicProgram,
-    PrepareSymbolicParameters,
-    EmitSymbolicQuery,
-    CallSymbolicProgram,
     BuildHardwareGraph,
     ValidateHardwareGraph,
     RenderVerilog,
@@ -81,12 +67,7 @@ export type Response = {
     publish_hardware_graph?: PublishHardwareGraphOutput,
     publish_state?: PublishStateOutput,
     run_function_sources?: RunFunctionSourcesOutput,
-    walk_symbolic_block?: WalkSymbolicBlockOutput,
-    walk_symbolic_expression?: WalkSymbolicExpressionOutput,
     verify_symbolic_program?: VerifySymbolicProgramOutput,
-    prepare_symbolic_parameters?: PrepareSymbolicParametersOutput,
-    emit_symbolic_query?: EmitSymbolicQueryOutput,
-    call_symbolic_program?: CallSymbolicProgramOutput,
     build_hardware_graph?: BuildHardwareGraphOutput,
     validate_hardware_graph?: bool,
     render_verilog?: {

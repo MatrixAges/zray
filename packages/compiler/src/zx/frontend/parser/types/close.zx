@@ -1,3 +1,4 @@
+import flushExtra from "../extra_flush"
 import addNode from "./add_node"
 import consume from "./consume"
 import copyFrame from "./copy_frame"
@@ -11,13 +12,26 @@ export type Output = State
 
 export default function (in: Input): Output {
     const frame = copyFrame(in.frames[in.frames.length - 1])
-
     const frames = in.frames.pop()[0]
 
+    const flushed = flushExtra({
+        extra_data: in.tree.extra_data,
+        scratch: in.control.scratch,
+        base: frame.head,
+        count: frame.count
+    })
+
     const state = {
-        tree: in.tree,
+        tree: {
+            nodes: in.tree.nodes,
+            fields: in.tree.fields,
+            extra_data: flushed.extra_data
+        },
         frames: frames,
-        control: in.control
+        control: {
+            ...in.control,
+            scratch: flushed.scratch
+        }
     }
 
     const completed = addNode({
@@ -25,7 +39,7 @@ export default function (in: Input): Output {
         kind: frame.kind,
         name: frame.name,
         child: frame.operand,
-        head: frame.head,
+        head: flushed.head,
         count: frame.count
     })
 

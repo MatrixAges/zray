@@ -1,3 +1,5 @@
+import integers from "std:integer"
+
 import text from "./text"
 
 import type { Reference, Source, Field } from "./model"
@@ -21,10 +23,9 @@ export default function (in: Input): Output {
         }
     }
 
-    const { types, order } = in.source.indexed
+    const { types } = in.source.indexed
 
-    const index = in.position - 1
-    const field = types.fields[index]
+    const field = types.fields[integers.widen(types.extra_data[in.position])]
 
     return {
         name: text({
@@ -35,6 +36,6 @@ export default function (in: Input): Output {
             enumeration: false,
             index: field.value
         },
-        next: order[types.nodes.length + index]
+        next: in.position + 1
     }
 }

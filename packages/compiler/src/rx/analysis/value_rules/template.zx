@@ -1,3 +1,5 @@
+import integers from "std:integer"
+
 import type { Cursor } from "./model"
 
 export type Input = Cursor
@@ -9,9 +11,9 @@ export type Output = {
 
 export default function (in: Input): Output {
     const tree = in.walk.tree
-    const order = in.walk.order
-    const count = tree.nodes[in.node].count
-    const first = count == 0 ? 0 : order.offsets[in.node]
+    const node = tree.nodes[in.node]
+    const count = node.count
+    const first = node.head
     const missing: u64? = null
 
     return loop({
@@ -20,7 +22,8 @@ export default function (in: Input): Output {
     }, {
         while: state => state.next < count && state.node == null,
         next: state => {
-            const part = tree.parts[order.edges[first + state.next]]
+            const part =
+                tree.parts[integers.widen(tree.extra_data[first + state.next])]
 
             if (part.expression) {
                 state.node = part.value

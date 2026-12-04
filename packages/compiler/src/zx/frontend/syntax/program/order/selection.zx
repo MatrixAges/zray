@@ -1,23 +1,18 @@
 import bytes from "std:bytes"
 import encoding from "std:encoding"
-import os from "std:os"
+import integers from "std:integer"
 import strings from "std:string"
-import readU64 from "core/bytes/read_u64"
-import readReferencedBytes from "core/column_view/referenced_bytes"
 import memory from "memory"
 
 import { ExprKind } from "../../../parser/expressions/state/model"
 import decodedBytes from "../../../string_literal/decoded_bytes"
 
-import type { ReferenceColumn } from "memory/columns"
 import type { Span } from "../../../lexer/token_model"
 import type { ExprNode } from "../../../parser/expressions/state/model"
-import type { Output as Order } from "./slices"
 
 export type Selection = {
     source: u8[],
     node: u64,
-    order: Order.Pick("expressions", "edges"),
     offset: u64,
     decode: bool,
     recognize?: bool
@@ -25,8 +20,7 @@ export type Selection = {
 
 export type Input = Selection & {
     nodes: ExprNode[],
-    items: ReferenceColumn,
-    value_offset: u64
+    extra_data: u32[]
 }
 
 export type Output = Span & {
@@ -37,9 +31,7 @@ export type Output = Span & {
 }
 
 export default function (in: Input): Output {
-    const { nodes, items, value_offset, source, order, offset } = in
-
-    const little_endian = os.endianness() == "LE"
+    const { nodes, extra_data, source, offset } = in
 
     const call = nodes[in.node]
 
@@ -83,19 +75,7 @@ export default function (in: Input): Output {
         }
     }
 
-    const argument = order.expressions[in.node]
-
-    const row = readReferencedBytes({
-        column: items,
-        index: order.edges[argument + offset]
-    })
-
-    const list_id = readU64({
-        source: row,
-        offset: value_offset,
-        little_endian
-    })
-
+    const list_id = integers.widen(extra_data[call.head + offset])
     const key_list = nodes[list_id]
 
     if (key_list.kind != ExprKind.List) {
@@ -107,7 +87,7 @@ export default function (in: Input): Output {
         }
     }
 
-    const first = order.expressions[list_id]
+    const first = key_list.head
     const size = key_list.count
 
     const invalid: u64? = null
@@ -118,15 +98,7 @@ export default function (in: Input): Output {
     }, {
         while: state => state.position < size && state.invalid == null,
         next: state => {
-            const row = readReferencedBytes({
-                column: items,
-                index: order.edges[first + state.position]
-            })
-            const id = readU64({
-                source: row,
-                offset: value_offset,
-                little_endian
-            })
+            const id = integers.widen(extra_data[first + state.position])
 
             if (nodes[id].kind != ExprKind.String) {
                 state.invalid = id
@@ -156,15 +128,7 @@ export default function (in: Input): Output {
     }, {
         while: state => state.position < size && state.result.message == "",
         next: state => {
-            const item = readReferencedBytes({
-                column: items,
-                index: order.edges[first + state.position]
-            })
-            const id = readU64({
-                source: item,
-                offset: value_offset,
-                little_endian
-            })
+            const id = integers.widen(extra_data[first + state.position])
             const row = nodes[id]
             const span = row.name
 

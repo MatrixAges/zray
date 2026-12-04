@@ -1,3 +1,5 @@
+import integers from "std:integer"
+
 import literal from "./literal"
 
 import type { Source } from "../request"
@@ -15,13 +17,20 @@ export default function (in: Input): Output {
 
     return loop({
         source: in.source,
-        head: node.head,
+        remaining: node.count,
         fallback: node.second,
         type_id: missing
     }, {
-        while: current => current.head != 0 && current.type_id != 9,
+        while: current => current.remaining != 0 && current.type_id != 9,
         next: current => {
-            const arm = current.source.tree.arms[current.head - 1]
+            current.remaining -= 1
+
+            const arm = current.source.tree
+                .arms[
+                    integers.widen(
+                        current.source.tree.extra_data[node.head + current.remaining]
+                    )
+                ]
             const hint = literal({
                 source: current.source,
                 left: arm.result,
@@ -31,8 +40,6 @@ export default function (in: Input): Output {
             if (hint != null) {
                 current.type_id = hint
             }
-
-            current.head = arm.previous
         },
         return: state => state.type_id
     })

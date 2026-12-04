@@ -1,0 +1,210 @@
+import integers from "std:integer"
+import decodeBinaryOperator from "core/expression_table/decode/binary_operator"
+import { scalar_bool } from "core/type_table/const"
+import typeKind from "core/type_table/kind"
+import { Kind } from "core/type_table/model"
+
+import applyScalar from "../../../scalar/apply"
+import checkedOperation from "../../../scalar/checked_operation"
+import scalarConjoin from "../../../scalar/conjunction"
+import divideScalar from "../../../scalar/divide"
+import equalityScalar from "../../../scalar/equality"
+import scalarFamily from "../../../scalar/family"
+import numeric from "../../../scalar/integer_traits"
+import logicalScalar from "../../../scalar/logical"
+import { Family } from "../../../scalar/model"
+import scalarOperation from "../../../scalar/operation"
+import overflowScalar from "../../../scalar/overflow"
+import { unsupported_message } from "../../expression/const"
+import optionalBinary from "./optional_binary"
+import retainScalar from "./retain"
+
+import type { Expressions } from "core/expression_table/model"
+import type { Table as Types } from "core/type_table/model"
+import type { Binary as ScalarBinary } from "../../../scalar/model"
+import type { Eval, State } from "../model"
+
+export type Input = {
+    state: State,
+    exprs: Expressions,
+    types: Types,
+    row: u64,
+    left: Eval,
+    right: Eval,
+    file: string
+}
+
+export type Output = {
+    state: State,
+    eval: Eval
+}
+
+export default function (in: Input): Output {
+    const { state, exprs, types, row, left, right, file } = in
+
+    const lid = exprs.extra[integers.widen(exprs.lhs[row])]
+    const lt_row = integers.widen(exprs.types[integers.widen(lid)])
+    const op_raw = exprs.rhs[row]
+
+    if (types.kinds[lt_row] == 2) {
+        const opt = optionalBinary({
+            state,
+            op_raw,
+            left,
+            right
+        })
+
+        if (opt != null) {
+            return opt
+        }
+    }
+
+    const ltext = state.pool.nodes[integers.widen(left.value)].scalar
+    const rtext = state.pool.nodes[integers.widen(right.value)].scalar
+
+    if (ltext == null || rtext == null) {
+        return {
+            state: {
+                ...state,
+                failed: true,
+                contract_error: false,
+                message: unsupported_message
+            },
+            eval: left
+        }
+    }
+
+    const shape = typeKind(types.kinds[lt_row])
+    const stag = types.first[lt_row]
+    const traits = numeric(stag)
+    const is_scalar = shape == Kind.Scalar
+    const width = is_scalar ? traits.width : 0
+    const signed = is_scalar && traits.signed
+
+    const is_bool = is_scalar && stag == scalar_bool
+    const is_enum = shape == Kind.Enumeration
+    const comparable = width != 0 || is_enum || is_bool
+
+    const operands: ScalarBinary = {
+        operator: decodeBinaryOperator(op_raw),
+        width,
+        signed,
+        comparable,
+        left: {
+            value: ltext,
+            safe: left.safe
+        },
+        right: {
+            value: rtext,
+            safe: right.safe
+        }
+    }
+
+    const fam = scalarFamily(operands)
+
+    if (fam == Family.Unsupported) {
+        return {
+            state: {
+                ...state,
+                failed: true,
+                contract_error: false,
+                message: unsupported_message
+            },
+            eval: left
+        }
+    }
+
+    if (fam == Family.Logical) {
+        const res = logicalScalar(operands)
+
+        if (res.value == null) {
+            return {
+                state: {
+                    ...state,
+                    failed: true,
+                    contract_error: false,
+                    message: unsupported_message
+                },
+                eval: left
+            }
+        }
+
+        return retainScalar({
+            state,
+            types,
+            type_id: exprs.types[row],
+            text: res.value,
+            safe: res.safe,
+            file,
+            start: exprs.spans[row * 2],
+            end: exprs.spans[row * 2 + 1]
+        })
+    }
+
+    if (fam == Family.Equality) {
+        const res = equalityScalar(operands)
+
+        if (res.value == null) {
+            return {
+                state: {
+                    ...state,
+                    failed: true,
+                    contract_error: false,
+                    message: unsupported_message
+                },
+                eval: left
+            }
+        }
+
+        return retainScalar({
+            state,
+            types,
+            type_id: exprs.types[row],
+            text: res.value,
+            safe: res.safe,
+            file,
+            start: exprs.spans[row * 2],
+            end: exprs.spans[row * 2 + 1]
+        })
+    }
+
+    const op = scalarOperation(operands)
+
+    const applied = applyScalar({
+        left: operands.left,
+        right: operands.right,
+        name: op
+    })
+
+    const ops_safe = scalarConjoin({
+        left: operands.left.safe,
+        right: operands.right.safe
+    })
+
+    const checked = checkedOperation([
+        operands,
+        op,
+        applied,
+        ops_safe
+    ])
+
+    const final_safe = match fam {
+        Family.Arithmetic => scalarConjoin({
+            left: ops_safe,
+            right: overflowScalar(checked)
+        }),
+        Family.Division => divideScalar(checked),
+        _ => ops_safe
+    }
+
+    return retainScalar({
+        state,
+        types,
+        type_id: exprs.types[row],
+        text: applied,
+        safe: final_safe,
+        file,
+        start: exprs.spans[row * 2],
+        end: exprs.spans[row * 2 + 1]
+    })
+}

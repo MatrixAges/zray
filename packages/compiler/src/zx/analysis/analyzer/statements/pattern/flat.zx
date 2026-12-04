@@ -1,3 +1,5 @@
+import integers from "std:integer"
+
 import { PatternKind } from "../../../../frontend/parser/body/model"
 
 import type { Source } from "../../expressions/request"
@@ -19,14 +21,20 @@ export default function (in: Input): Output {
     }
 
     return loop({
-        head: pattern.head,
+        index: 0,
         valid: true
     }, {
-        while: state => state.valid && state.head != 0,
+        while: state => state.valid && state.index < pattern.count,
         next: state => {
-            const child = blocks.names[state.head - 1]
+            const child = blocks
+                .names[
+                    integers.widen(
+                        blocks.extra_data[pattern.head + state.index]
+                    )
+                ]
+
             state.valid = child.kind == PatternKind.Name || child.kind == PatternKind.Hole
-            state.head = child.previous
+            state.index += 1
         },
         return: state => state.valid
     })

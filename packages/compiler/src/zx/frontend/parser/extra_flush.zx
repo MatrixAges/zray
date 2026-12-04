@@ -1,0 +1,48 @@
+export type Input = {
+    extra_data: u32[],
+    scratch: u32[],
+    base: u64,
+    count: u64
+}
+
+export type Output = {
+    head: u64,
+    extra_data: u32[],
+    scratch: u32[]
+}
+
+export default function (in: Input): Output {
+    const head = in.extra_data.length
+
+    const { base, count } = in
+
+    const extra_data = loop({
+        data: in.extra_data,
+        index: 0
+    }, {
+        while: current => current.index < count,
+        next: current => {
+            current.data = current.data.push(in.scratch[base + current.index])[0]
+            current.index += 1
+        },
+        return: current => current.data
+    })
+
+    const scratch = loop({
+        items: in.scratch,
+        remaining: count
+    }, {
+        while: current => current.remaining > 0,
+        next: current => {
+            current.items = current.items.pop()[0]
+            current.remaining -= 1
+        },
+        return: current => current.items
+    })
+
+    return {
+        head,
+        extra_data,
+        scratch
+    }
+}

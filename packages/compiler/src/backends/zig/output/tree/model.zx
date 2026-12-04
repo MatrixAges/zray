@@ -1,4 +1,8 @@
 import type { ReadColumn, TextColumn } from "memory"
+import type {
+    Bootstrap as ReexportsBootstrap,
+    Input as ReexportsInput
+} from "../../../../genz/analysis/host/bindings/reexports/model"
 import type { Status } from "../../partition/emission/model"
 import type { Job } from "../../partition/placement/model"
 import type { File, Input as AssemblyInput } from "../assembly/model"
@@ -63,8 +67,14 @@ export type Adapters = {
     row: u64,
     first: u64,
     public: Public,
+    bodies: TextColumn,
     rendered: Rendered[],
     valid: bool
+}
+
+export type AdapterPlan = {
+    bootstrap: ReexportsBootstrap,
+    barrel?: ReexportsInput
 }
 
 export type AdapterStep = {

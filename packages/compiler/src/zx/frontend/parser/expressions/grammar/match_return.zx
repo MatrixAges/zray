@@ -1,3 +1,5 @@
+import integers from "std:integer"
+
 import { Symbol } from "../../../lexer/token_model"
 import consume from "../state/consume"
 import fail from "../state/fail"
@@ -94,32 +96,36 @@ export default function (in: Input): Output {
             })
         }
 
-        const head = in.state.tree.arms.length + 1
+        const row = integers.narrow(in.state.tree.arms.length)
         const count = in.frame.count + 1
 
         const arm: Arm = {
             condition: in.frame.second,
-            result,
-            previous: in.frame.head
+            result
         }
 
         const arms = in.state.tree.arms.push(arm)[0]
+        const scratch = in.state.control.scratch.push(row)[0]
 
         const frames = in.state.frames.push({
             ...in.frame,
             kind: FrameKind.MatchCondition,
-            head,
             count,
             maximum
         })[0]
 
         const tree = {
             nodes: in.state.tree.nodes,
-            items: in.state.tree.items,
             fields: in.state.tree.fields,
             parameters: in.state.tree.parameters,
             parts: in.state.tree.parts,
-            arms
+            arms,
+            extra_data: in.state.tree.extra_data
+        }
+
+        const control = {
+            ...in.state.control,
+            scratch
         }
 
         if (close_brace) {
@@ -127,7 +133,8 @@ export default function (in: Input): Output {
                 variantArms({
                     nodes: tree.nodes,
                     arms,
-                    head,
+                    scratch,
+                    head: in.frame.head,
                     count,
                     first: in.frame.first
                 })
@@ -135,11 +142,11 @@ export default function (in: Input): Output {
                 return finish({
                     state: {
                         ...in.state,
-                        tree
+                        tree,
+                        control
                     },
                     frame: {
                         ...in.frame,
-                        head,
                         count,
                         maximum
                     }
@@ -159,7 +166,7 @@ export default function (in: Input): Output {
                 tree: tree,
                 types: in.state.types,
                 frames,
-                control: in.state.control
+                control
             },
             phase: Phase.MatchCondition
         })

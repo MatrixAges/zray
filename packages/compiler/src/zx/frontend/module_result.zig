@@ -204,19 +204,7 @@ pub const Result = union(enum) {
 
 pub const IndexedSyntax = struct {
     const operator = BinaryOperator;
-    const build = zx.facade.Operation(@import("generated_parser"), "SyntaxOrder", "syntax_order");
-    pub const Order = std.meta.Child(build.Output);
 
-    pub fn retainOrder(allocator: std.mem.Allocator, storage: anytype) std.mem.Allocator.Error!Order {
-        const Input = std.meta.Child(build.Input);
-
-        const order = build.executeIn(allocator, &.{
-            .expressions = zx.columns.pointer(@FieldType(Input, "expressions"), storage.expressions),
-            .blocks = zx.columns.pointer(@FieldType(Input, "blocks"), storage.blocks),
-        }) catch |err| return generationError(err);
-
-        return order.*;
-    }
     fn generationError(err: anyerror) std.mem.Allocator.Error {
         return switch (err) {
             error.OutOfMemory, error.Overflow, error.IntegerOverflow => error.OutOfMemory,
@@ -230,16 +218,11 @@ pub const IndexedSyntax = struct {
             pub const Model = SyntaxModel(Self);
             source: []const u8,
             storage: Storage,
-            order: Order,
             types: TypeView,
-            pub fn init(allocator: std.mem.Allocator, source: []const u8, storage: Storage) std.mem.Allocator.Error!Self {
-                return fromOrder(source, storage, try retainOrder(allocator, storage));
-            }
-            pub fn fromOrder(source: []const u8, storage: Storage, order: Order) Self {
+            pub fn init(source: []const u8, storage: Storage) Self {
                 return .{
                     .source = source,
                     .storage = storage,
-                    .order = order,
                     .types = .{
                         .source = source,
                         .storage = storage,
@@ -258,7 +241,7 @@ pub const IndexedSyntax = struct {
                 return .{
                     .index = id,
                     .span = Header.span(node.span),
-                    .statements = .{ .context = self, .first = if (node.count == 0) 0 else @intCast(self.order.blocks[id]), .len = @intCast(node.count) },
+                    .statements = .{ .context = self, .first = @intCast(node.head), .len = @intCast(node.count) },
                 };
             }
             pub fn typeValue(self: *const Self, index: u64) Model.Type {
@@ -314,11 +297,10 @@ pub const IndexedSyntax = struct {
                 const selection_rule = zx.facade.Operation(@import("generated_parser"), "SyntaxSelection", "syntax_selection");
                 const Selection = @typeInfo(@typeInfo(@TypeOf(selection_rule.executeIn)).@"fn".return_type.?).error_union.payload;
                 const SelectionQuery = struct { offset: usize = 0, decode: bool = false, recognize: bool = false };
+
                 fn selectionResult(self: Expression, allocator: std.mem.Allocator, query: SelectionQuery) std.mem.Allocator.Error!Selection {
                     const Input = std.meta.Child(selection_rule.Input);
                     const expressions = self.context.storage.expressions;
-                    const items = zx.memory.borrowReferenceRows(expressions.items);
-                    const Item = std.meta.Child(std.meta.Elem(@TypeOf(expressions.items)));
 
                     const input: Input = .{
                         .source = self.context.source,
@@ -326,10 +308,8 @@ pub const IndexedSyntax = struct {
                         .offset = query.offset,
                         .decode = query.decode,
                         .recognize = query.recognize,
-                        .order = &.{ .expressions = self.context.order.expressions, .edges = self.context.order.edges },
                         .nodes = zx.columns.slice(@FieldType(Input, "nodes"), expressions.nodes),
-                        .items = zx.columns.pointer(@FieldType(Input, "items"), &items),
-                        .value_offset = @offsetOf(Item, "value"),
+                        .extra_data = expressions.extra_data,
                     };
 
                     return zx.columns.invoke(selection_rule.executeIn, allocator, &input) catch |err| generationError(err);
@@ -352,9 +332,8 @@ pub const IndexedSyntax = struct {
                 pub fn read(self: Expression) Value {
                     const context = self.context;
                     const node = context.storage.expressions.nodes[self.index];
-                    const first = if (node.count == 0) 0 else context.order.expressions[self.index];
 
-                    return readProjection(zx.facade.Operation(@import("generated_parser"), "SyntaxExpressionProjection", "syntax_expression_projection"), Value, context, node, first);
+                    return readProjection(zx.facade.Operation(@import("generated_parser"), "SyntaxExpressionProjection", "syntax_expression_projection"), Value, context, node, node.head);
                 }
             };
             pub const BindingPattern = struct {
@@ -389,7 +368,7 @@ pub const IndexedSyntax = struct {
                 fn childIndex(self: @This(), position: usize) usize {
                     std.debug.assert(position < self.count());
 
-                    return @intCast(self.context.order.edges[@as(usize, @intCast(self.context.order.patterns[self.index])) + position]);
+                    return @intCast(self.context.storage.blocks.extra_data[@as(usize, @intCast(self.context.storage.blocks.names[self.index].head)) + position]);
                 }
             };
 
@@ -488,10 +467,16 @@ pub const IndexedSyntax = struct {
     }
     fn readItem(comptime kind: Kind, sequence: anytype, index: usize) @TypeOf(sequence).Item {
         const context = sequence.context;
-        const id: usize = @intCast(context.order.edges[sequence.first + index]);
+
+        const extra = switch (kind) {
+            .arguments, .parameters, .fields, .parts, .arms => context.storage.expressions.extra_data,
+            .names, .statements, .cases => context.storage.blocks.extra_data,
+        };
+
+        const id: usize = @intCast(extra[sequence.first + index]);
 
         return switch (kind) {
-            .arguments => context.expression(context.storage.expressions.items[id].value),
+            .arguments => context.expression(id),
             .parameters => context.name(context.storage.expressions.parameters[id].name),
             .names => value: {
                 const node = context.storage.blocks.names[id];
@@ -513,7 +498,7 @@ pub const IndexedSyntax = struct {
 
                 break :block .{ .condition = context.expression(edge.condition), .result = context.expression(edge.result) };
             },
-            .statements => readStatement(context, @intCast(context.storage.blocks.items[id].value)),
+            .statements => readStatement(context, id),
             .cases => block: {
                 const edge = context.storage.blocks.cases[id];
 
@@ -530,7 +515,7 @@ pub const IndexedSyntax = struct {
             @FieldType(@TypeOf(context.*).Model.Statement, "value"),
             context,
             node,
-            if (node.count == 0) 0 else context.order.statements[index],
+            node.head,
         );
 
         if (value == .destructure) {

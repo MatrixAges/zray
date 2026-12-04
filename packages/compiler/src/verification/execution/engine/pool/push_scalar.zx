@@ -1,0 +1,29 @@
+import integers from "std:integer"
+
+import type { ValuePool } from "../model"
+
+export type Input = {
+    pool: ValuePool,
+    text: string
+}
+
+export type Output = {
+    pool: ValuePool,
+    id: u32
+}
+
+export default function (in: Input): Output {
+    const id = integers.narrow(in.pool.nodes.length)
+
+    return {
+        pool: {
+            nodes: in.pool.nodes.push({
+                scalar: in.text,
+                first: 0,
+                count: 0
+            })[0],
+            children: in.pool.children
+        },
+        id
+    }
+}

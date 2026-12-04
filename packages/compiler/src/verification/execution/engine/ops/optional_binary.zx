@@ -1,0 +1,131 @@
+import integers from "std:integer"
+import strings from "std:string"
+
+import conjoin from "../../../scalar/conjunction"
+import { smt_false } from "../../../scalar/const"
+import eqVal from "../pool/eq"
+import iteVal from "../pool/ite"
+import pushScalar from "../pool/push_scalar"
+
+import type { Eval, State } from "../model"
+
+export type Input = {
+    state: State,
+    op_raw: u32,
+    left: Eval,
+    right: Eval
+}
+
+export type Output = {
+    state: State,
+    eval: Eval
+}?
+
+export default function (in: Input): Output {
+    const { state, op_raw, left, right } = in
+
+    const ln = state.pool.nodes[integers.widen(left.value)]
+    const l_some_id = state.pool.children[integers.widen(ln.first)]
+    const l_pay_id = state.pool.children[integers.widen(ln.first) + 1]
+    const l_some = state.pool.nodes[integers.widen(l_some_id)].scalar ?? smt_false
+
+    if (op_raw == 0) {
+        const guard = strings.join("", [
+            "(or ",
+            l_some,
+            " ",
+            right.safe,
+            ")"
+        ])
+
+        const merged = iteVal({
+            pool: state.pool,
+            cond: l_some,
+            yes: l_pay_id,
+            no: right.value
+        })
+
+        return {
+            state: {
+                ...state,
+                pool: merged.pool
+            },
+            eval: {
+                value: merged.id,
+                safe: conjoin({
+                    left: left.safe,
+                    right: guard
+                })
+            }
+        }
+    }
+
+    if (op_raw == 6 || op_raw == 7) {
+        const rn = state.pool.nodes[integers.widen(right.value)]
+        const r_some_id = state.pool.children[integers.widen(rn.first)]
+        const r_pay_id = state.pool.children[integers.widen(rn.first) + 1]
+        const r_some = state.pool.nodes[integers.widen(r_some_id)].scalar ?? smt_false
+
+        const both_none = strings.join("", [
+            "(and (not ",
+            l_some,
+            ") (not ",
+            r_some,
+            "))"
+        ])
+
+        const payload_eq = eqVal({
+            pool: state.pool,
+            lhs: l_pay_id,
+            rhs: r_pay_id
+        })
+
+        const both_some = strings.join("", [
+            "(and ",
+            l_some,
+            " ",
+            r_some,
+            " ",
+            payload_eq,
+            ")"
+        ])
+
+        const eq = strings.join("", [
+            "(or ",
+            both_none,
+            " ",
+            both_some,
+            ")"
+        ])
+
+        const text = match op_raw {
+            6 => eq,
+            _ => strings.join("", [
+                "(not ",
+                eq,
+                ")"
+            ])
+        }
+
+        const pushed = pushScalar({
+            pool: state.pool,
+            text
+        })
+
+        return {
+            state: {
+                ...state,
+                pool: pushed.pool
+            },
+            eval: {
+                value: pushed.id,
+                safe: conjoin({
+                    left: left.safe,
+                    right: right.safe
+                })
+            }
+        }
+    }
+
+    return null
+}

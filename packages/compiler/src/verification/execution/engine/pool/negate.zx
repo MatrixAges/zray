@@ -1,0 +1,23 @@
+import strings from "std:string"
+
+import { smt_false, smt_true } from "../../../scalar/const"
+
+export type Input = string
+
+export type Output = string
+
+export default function (in: Input): Output {
+    if (in == smt_true) {
+        return smt_false
+    }
+
+    if (in == smt_false) {
+        return smt_true
+    }
+
+    return strings.join("", [
+        "(not ",
+        in,
+        ")"
+    ])
+}

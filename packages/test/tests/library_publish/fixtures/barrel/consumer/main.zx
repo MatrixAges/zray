@@ -1,0 +1,33 @@
+import { add, default_bias, increment, negate, scale } from "bundle"
+
+import type { Pair } from "bundle"
+
+export type Input = Pair & {
+    flag: bool
+}
+
+export type Output = {
+    sum: u32,
+    scaled: u32,
+    next: u32,
+    flipped: bool
+}
+
+export default function (in: Input): Output {
+    const pair: Pair = {
+        left: in.left % 1000,
+        right: in.right % 1000
+    }
+
+    const added = add(pair) % 10000
+
+    return {
+        sum: added + default_bias,
+        scaled: scale([
+            pair.left,
+            pair.right
+        ]),
+        next: increment(pair.left),
+        flipped: negate(in.flag)
+    }
+}

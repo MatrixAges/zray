@@ -26,11 +26,14 @@ export default function (in: Input): Output {
         })
     }
 
-    const next = frame({
-        kind: in.kind,
-        start: in.state.expression.control.token.span.start,
-        depth: depth + (in.nested ? 1 : 0)
-    })
+    const next = {
+        ...frame({
+            kind: in.kind,
+            start: in.state.expression.control.token.span.start,
+            depth: depth + (in.nested ? 1 : 0)
+        }),
+        head: in.state.control.scratch.length
+    }
 
     const frames = in.state.frames.push({
         ...in.state.frame,

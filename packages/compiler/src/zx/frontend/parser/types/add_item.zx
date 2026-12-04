@@ -1,7 +1,9 @@
+import integers from "std:integer"
+
 import copyFrame from "./copy_frame"
 import replaceFrame from "./replace_frame"
 
-import type { Item, State } from "./model"
+import type { State } from "./model"
 
 export type Input = State
 
@@ -9,31 +11,22 @@ export type Output = State
 
 export default function (in: Input): Output {
     const frame = copyFrame(in.frames[in.frames.length - 1])
-    const head = in.tree.items.length + 1
     const count = frame.count + 1
-
-    const item: Item = {
-        value: in.control.result,
-        previous: frame.head
-    }
-
-    const items = in.tree.items.push(item)[0]
+    const scratch = in.control.scratch.push(integers.narrow(in.control.result))[0]
 
     const state = {
-        tree: {
-            nodes: in.tree.nodes,
-            fields: in.tree.fields,
-            items: items
-        },
+        tree: in.tree,
         frames: in.frames,
-        control: in.control
+        control: {
+            ...in.control,
+            scratch
+        }
     }
 
     return replaceFrame({
         state: state,
         frame: {
             ...frame,
-            head,
             count
         }
     })

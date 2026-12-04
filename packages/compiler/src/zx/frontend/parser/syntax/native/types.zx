@@ -1,15 +1,15 @@
 import encoding from "std:encoding"
+import integers from "std:integer"
 
 import { TypeKind } from "../../types/model"
 
 import type { Span } from "../../../lexer/token_model"
-import type { Order, TypeTree } from "../../types/model"
+import type { TypeTree } from "../../types/model"
 import type { Name } from "./names"
 
 export type Input = {
     source: string,
-    types: TypeTree,
-    type_order: Order
+    types: TypeTree
 }
 
 export type Field = {
@@ -55,26 +55,26 @@ export type Row = {
 export type Output = Row[]
 
 export default function (in: Input): Output {
-    const { source, types, type_order } = in
+    const { source, types } = in
 
-    return types.nodes.map((node, index) => {
-        const first = type_order[index]
+    return types.nodes.map(node => {
         const fields: Field[] = []
         const items: u64[] = []
         const keys: Name[] = []
 
         const parts = loop({
-            head: first,
+            index: 0,
             fields,
             items,
             keys
         }, {
-            while: state => state.head != 0,
+            while: state => state.index < node.count,
             next: state => {
-                const row = state.head - 1
+                const target =
+                    integers.widen(types.extra_data[node.head + state.index])
 
                 if (node.kind == TypeKind.Object) {
-                    const field = types.fields[row]
+                    const field = types.fields[target]
                     const span = field.name
 
                     state.fields = state.fields.push({
@@ -88,29 +88,22 @@ export default function (in: Input): Output {
                         },
                         value: field.value
                     })[0]
-                    state.head = type_order[types.nodes.length + row]
+                } else if (node.kind == TypeKind.Selection) {
+                    const span = types.nodes[target].name
+
+                    state.keys = state.keys.push({
+                        span,
+                        text: encoding.sliceBytes(
+                            source,
+                            span.start,
+                            span.end
+                        )
+                    })[0]
                 } else {
-                    const item = types.items[row]
-
-                    if (node.kind == TypeKind.Selection) {
-                        const span = types.nodes[item.value].name
-
-                        state.keys = state.keys.push({
-                            span,
-                            text: encoding.sliceBytes(
-                                source,
-                                span.start,
-                                span.end
-                            )
-                        })[0]
-                    } else {
-                        state.items = state.items.push(item.value)[0]
-                    }
-
-                    state.head =
-                        type_order[types.nodes.length + types.fields.length +
-                            row]
+                    state.items = state.items.push(target)[0]
                 }
+
+                state.index += 1
             }
         })
 

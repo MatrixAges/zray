@@ -1,4 +1,7 @@
+import integers from "std:integer"
+
 import { ExprKind } from "../../../../../frontend/parser/expressions/state/model"
+import items from "../../items"
 import next from "./next"
 
 import type { Work, ParallelFrame } from "../model"
@@ -10,10 +13,12 @@ export type Output = Work
 export default function (in: Input): Output {
     const node = in.source.tree.nodes[in.node]
 
-    const argument = node.count == 1 ? in.source.tree.items[node.head - 1].value : in.node
+    const argument = match {
+        node.count == 1 => integers.widen(in.source.tree.extra_data[node.head]),
+        _ => in.node
+    }
 
-    const object =
-        in.source.tree.nodes[argument]
+    const object = in.source.tree.nodes[argument]
 
     if (node.count != 1 || object.kind != ExprKind.Object) {
         return {
@@ -30,20 +35,10 @@ export default function (in: Input): Output {
         }
     }
 
-    const ids: u64[] = []
-
-    const fields = loop({
-        fields: in.source.tree.fields,
+    const fields = items({
+        extra_data: in.source.tree.extra_data,
         head: object.head,
-        ids
-    }, {
-        while: current => current.head != 0,
-        next: current => {
-            current.ids = current.ids.push(current.head - 1)[0]
-            current.head = current.fields[current.head -
-                1].previous
-        },
-        return: state => state.ids.reverse()[0]
+        count: object.count
     })
 
     const frame: ParallelFrame = {

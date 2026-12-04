@@ -64,16 +64,8 @@ pub const ExpressionInput = struct {
         source: []const u8,
         file_name: []const u8,
         output: ExpressionRule.Output,
-        order_words: ?program.Order = null,
-        pub fn prepareOrder(self: *@This()) std.mem.Allocator.Error!void {
-            if (self.order_words != null) return;
-
-            self.order_words = try program.retainOrder(self.arena.allocator(), self.output);
-        }
-        pub fn view(self: @This(), allocator: std.mem.Allocator) std.mem.Allocator.Error!View {
-            if (self.order_words) |words| return View.fromOrder(self.source, self.output, words);
-
-            return View.init(allocator, self.source, self.output);
+        pub fn view(self: @This(), _: std.mem.Allocator) std.mem.Allocator.Error!View {
+            return View.init(self.source, self.output);
         }
     };
 

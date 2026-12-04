@@ -104,17 +104,19 @@ export default function (in: Input): Output {
     const ids: u64[] = []
 
     const order = loop({
-        names: in.source.blocks.names,
-        head: statement.head,
+        index: 0,
         ids
     }, {
-        while: current => current.head != 0,
+        while: current => current.index < statement.count,
         next: current => {
-            current.ids = current.ids.push(current.head - 1)[0]
-            current.head = current.names[current.head -
-                1].previous
+            current.ids = current.ids.push(
+                integers.widen(
+                    in.source.blocks.extra_data[statement.head + current.index]
+                )
+            )[0]
+            current.index += 1
         },
-        return: state => state.ids.reverse()[0]
+        return: state => state.ids
     })
 
     const table = target.delta ? tables.delta : tables.base

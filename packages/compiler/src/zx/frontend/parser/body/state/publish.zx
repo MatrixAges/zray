@@ -1,8 +1,11 @@
-import { FrameKind, Phase } from "../model"
+import integers from "std:integer"
+
+import flushExtra from "../../extra_flush"
+import { FrameKind, Phase, StatementKind } from "../model"
 import appendBlock from "./append_block"
 import frame from "./frame"
 
-import type { State, Item, Statement } from "../model"
+import type { State, Statement } from "../model"
 
 export type Input = State
 
@@ -29,13 +32,20 @@ export default function (in: Input): Output {
                 _ => phase
             }
 
+        const flushed = flushExtra({
+            extra_data: in.tree.extra_data,
+            scratch: in.control.scratch,
+            base: in.frame.head,
+            count: in.frame.count
+        })
+
         const result = in.tree.blocks.length
 
         const blocks = appendBlock({
             blocks: in.tree.blocks,
             start,
             end,
-            head: in.frame.head,
+            head: flushed.head,
             count: in.frame.count
         })
 
@@ -54,9 +64,9 @@ export default function (in: Input): Output {
         const tree = {
             statements: in.tree.statements,
             blocks,
-            items: in.tree.items,
             names: in.tree.names,
-            cases: in.tree.cases
+            cases: in.tree.cases,
+            extra_data: flushed.extra_data
         }
 
         return {
@@ -68,8 +78,23 @@ export default function (in: Input): Output {
             control: {
                 ...in.control,
                 phase: complete_phase,
-                result
+                result,
+                scratch: flushed.scratch
             }
+        }
+    }
+
+    const flushed = match {
+        in.frame.statement == StatementKind.Switch => flushExtra({
+            extra_data: in.tree.extra_data,
+            scratch: in.control.scratch,
+            base: in.frame.head,
+            count: in.frame.count
+        }),
+        _ => {
+            head: in.frame.statement == StatementKind.Destructure ? in.frame.head : 0,
+            extra_data: in.tree.extra_data,
+            scratch: in.control.scratch
         }
     }
 
@@ -89,37 +114,32 @@ export default function (in: Input): Output {
         first: in.frame.first,
         second: in.frame.second,
         third: in.frame.third,
-        head: in.frame.head,
+        head: flushed.head,
         count: in.frame.count,
         operator: in.frame.operator
     }
 
-    const item: Item = {
-        value: result,
-        previous: parent.kind == FrameKind.Statement ? 0 : parent.head
-    }
-
-    const head = in.tree.items.length + 1
     const statements = in.tree.statements.push(statement)[0]
-    const items = in.tree.items.push(item)[0]
 
     if (parent.kind == FrameKind.Statement) {
         const block = in.tree.blocks.length + 1
+        const block_head = flushed.extra_data.length
+        const extra_data = flushed.extra_data.push(integers.narrow(result))[0]
 
         const blocks = appendBlock({
             blocks: in.tree.blocks,
             start,
             end,
-            head,
+            head: block_head,
             count: 1
         })
 
         const tree = {
             statements,
             blocks: blocks,
-            items,
             names: in.tree.names,
-            cases: in.tree.cases
+            cases: in.tree.cases,
+            extra_data
         }
 
         return {
@@ -133,25 +153,26 @@ export default function (in: Input): Output {
             },
             control: {
                 ...in.control,
-                phase: Phase.Publish
+                phase: Phase.Publish,
+                scratch: flushed.scratch
             }
         }
     }
 
     const count = parent.count + 1
+    const scratch = flushed.scratch.push(integers.narrow(result))[0]
 
     const next = {
         ...parent,
-        head,
         count: count
     }
 
     const tree = {
         statements,
         blocks: in.tree.blocks,
-        items,
         names: in.tree.names,
-        cases: in.tree.cases
+        cases: in.tree.cases,
+        extra_data: flushed.extra_data
     }
 
     return {
@@ -162,7 +183,8 @@ export default function (in: Input): Output {
         frame: next,
         control: {
             ...in.control,
-            phase
+            phase,
+            scratch
         }
     }
 }

@@ -1,3 +1,5 @@
+import integers from "std:integer"
+
 import { StatementKind } from "../../zx/frontend/parser/body/model"
 import sameShape from "./statement_shape"
 
@@ -18,7 +20,9 @@ export default function (in: Input): Output {
         return []
     }
 
-    const { blocks, edges } = in
+    const { blocks } = in
+
+    const edges = blocks.extra_data
 
     const empty: BoundaryItem[] = []
     const root = in.root
@@ -49,12 +53,12 @@ export default function (in: Input): Output {
                 const block = blocks.blocks[frame.block]
 
                 if (block.count != 0) {
-                    const first = in.block_order[frame.block]
+                    const first = block.head
                     const index = frame.index
 
                     if (index == block.count) {
-                        const start = blocks.items[edges[first]].value
-                        const end = blocks.items[edges[first + index - 1]].value
+                        const start = integers.widen(edges[first])
+                        const end = integers.widen(edges[first + index - 1])
 
                         state.boundaries = state.boundaries.push({
                             left: blocks.statements[start].span.start,
@@ -66,11 +70,11 @@ export default function (in: Input): Output {
                             same_shape: false
                         })[0]
                     } else {
-                        const id = blocks.items[edges[first + index]].value
+                        const id = integers.widen(edges[first + index])
                         const statement = blocks.statements[id]
 
                         if (index != 0) {
-                            const prior = blocks.items[edges[first + index - 1]].value
+                            const prior = integers.widen(edges[first + index - 1])
                             const previous = blocks.statements[prior]
 
                             state.boundaries = state.boundaries.push({
@@ -111,7 +115,7 @@ export default function (in: Input): Output {
                             statement.count != 0
 
                         if (has_cases) {
-                            const start = in.statement_order[id]
+                            const start = statement.head
 
                             state.frames = loop({
                                 frames: state.frames,
@@ -120,7 +124,10 @@ export default function (in: Input): Output {
                                 while: cases => cases.remaining != 0,
                                 next: cases => {
                                     cases.remaining -= 1
-                                    const edge = edges[start + cases.remaining]
+                                    const edge =
+                                        integers.widen(
+                                            edges[start + cases.remaining]
+                                        )
 
                                     cases.frames = cases.frames.push({
                                         block: blocks.cases[edge].body,

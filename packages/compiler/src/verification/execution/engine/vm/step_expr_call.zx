@@ -1,0 +1,156 @@
+import integers from "std:integer"
+
+import conjoin from "../../../scalar/conjunction"
+import { smt_true } from "../../../scalar/const"
+import { FrameKind } from "../model"
+import lookupCall from "../pool/lookup_call"
+import activeOfFn from "./active_fn"
+import blockFrame from "./block_frame"
+import exprFrame from "./expr_frame"
+import makeEnv from "./make_env"
+
+import type { Frame, Returned, Vm } from "../model"
+
+export type Input = {
+    vm: Vm,
+    top: u64,
+    frame: Frame,
+    arg_val: u32,
+    arg_safe: string
+}
+
+export type Output = Vm
+
+export default function (in: Input): Output {
+    const { vm, top, arg_val, arg_safe } = in
+
+    const f = in.frame
+
+    if (f.stage == 2) {
+        return {
+            ...vm,
+            stack: vm.stack.pop()[0],
+            evals: vm.evals.push({
+                value: arg_val,
+                safe: conjoin({
+                    left: f.safe_a,
+                    right: arg_safe
+                })
+            })[0]
+        }
+    }
+
+    const cached = lookupCall({
+        cache: vm.state.call_cache,
+        pool: vm.state.pool,
+        target: f.target,
+        arg: arg_val
+    })
+
+    if (cached != null) {
+        return {
+            ...vm,
+            stack: vm.stack.pop()[0],
+            evals: vm.evals.push({
+                value: cached.value,
+                safe: conjoin({
+                    left: arg_safe,
+                    right: cached.safe
+                })
+            })[0]
+        }
+    }
+
+    const callee = activeOfFn({
+        program: vm.program,
+        target: f.target
+    })
+
+    const caller_waiting: Frame = {
+        ...f,
+        stage: 2,
+        safe_a: arg_safe
+    }
+
+    const empty_u32: u32[] = []
+
+    if (callee.contracts.kinds.length != 0) {
+        const base = exprFrame({
+            active: callee,
+            env: empty_u32,
+            expr_id: 0,
+            depth: 0,
+            call_depth: f.call_depth + 1
+        })
+
+        const mod_frame: Frame = {
+            ...base,
+            kind: FrameKind.ModularCall,
+            target: f.target,
+            arg_val
+        }
+
+        return {
+            ...vm,
+            stack: vm.stack.with(top, caller_waiting).push(mod_frame)[0]
+        }
+    }
+
+    const rb = callee.root_block
+
+    const b_first = match {
+        rb != null =>
+            integers.widen(callee.control.block_first[integers.widen(rb)]),
+        _ => 0
+    }
+
+    const b_count = match {
+        rb != null =>
+            integers.widen(callee.control.block_count[integers.widen(rb)]),
+        _ => 0
+    }
+
+    const c_env = match {
+        b_count != 0 => makeEnv({
+            count: callee.symbol_count,
+            arg: arg_val
+        }),
+        _ => empty_u32
+    }
+
+    const empty_str: string[] = []
+    const empty_ret: Returned[] = []
+
+    const inline_base = exprFrame({
+        active: callee,
+        env: c_env,
+        expr_id: 0,
+        depth: 0,
+        call_depth: f.call_depth + 1
+    })
+
+    const inline_frame: Frame = {
+        ...inline_base,
+        kind: FrameKind.InlineCall,
+        target: f.target,
+        arg_val
+    }
+
+    const blk = blockFrame({
+        active: callee,
+        env: c_env,
+        first: b_first,
+        count: b_count,
+        path: smt_true,
+        violations: empty_str,
+        returns: empty_ret,
+        arg_val,
+        call_depth: f.call_depth + 1
+    })
+
+    return {
+        ...vm,
+        stack:
+            vm.stack.with(top, caller_waiting).push(inline_frame)[0].push(blk)[0]
+    }
+}

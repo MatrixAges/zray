@@ -1,0 +1,44 @@
+import integers from "std:integer"
+
+import type { ValuePool } from "../model"
+
+export type Input = {
+    pool: ValuePool,
+    items: u32[]
+}
+
+export type Output = {
+    pool: ValuePool,
+    id: u32
+}
+
+export default function (in: Input): Output {
+    const first = integers.narrow(in.pool.children.length)
+    const count = integers.narrow(in.items.length)
+
+    const children = loop({
+        i: 0,
+        arr: in.pool.children
+    }, {
+        while: s => s.i < in.items.length,
+        next: s => {
+            s.arr = s.arr.push(in.items[s.i])[0]
+            s.i += 1
+        },
+        return: s => s.arr
+    })
+
+    const id = integers.narrow(in.pool.nodes.length)
+
+    return {
+        pool: {
+            nodes: in.pool.nodes.push({
+                scalar: null,
+                first,
+                count
+            })[0],
+            children
+        },
+        id
+    }
+}

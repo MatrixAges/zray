@@ -1,0 +1,74 @@
+import integers from "std:integer"
+
+import defineTerm from "../graph/define"
+import pushScalar from "../pool/push_scalar"
+
+import type { Table as Types } from "core/type_table/model"
+import type { Eval, State } from "../model"
+
+export type Input = {
+    state: State,
+    types: Types,
+    type_id: u32,
+    text: string,
+    safe: string,
+    file: string,
+    start: u64,
+    end: u64
+}
+
+export type Output = {
+    state: State,
+    eval: Eval
+}
+
+export default function (in: Input): Output {
+    const trow = integers.widen(in.type_id)
+
+    const td = defineTerm({
+        state: in.state,
+        expression: in.text,
+        type_width: {
+            kind: in.types.kinds[trow],
+            first: in.types.first[trow],
+            second: in.types.second[trow]
+        },
+        file: in.file,
+        start: in.start,
+        end: in.end
+    })
+
+    if (td.state.failed) {
+        return {
+            state: td.state,
+            eval: {
+                value: 0,
+                safe: in.safe
+            }
+        }
+    }
+
+    const sd = defineTerm({
+        state: td.state,
+        expression: in.safe,
+        file: in.file,
+        start: 0,
+        end: 0
+    })
+
+    const pushed = pushScalar({
+        pool: sd.state.pool,
+        text: td.name
+    })
+
+    return {
+        state: {
+            ...sd.state,
+            pool: pushed.pool
+        },
+        eval: {
+            value: pushed.id,
+            safe: sd.name
+        }
+    }
+}

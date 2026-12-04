@@ -1,3 +1,4 @@
+import order from "../../blocks/order"
 import { Action } from "../model"
 import request from "../request"
 
@@ -9,20 +10,11 @@ export type Output = Body
 
 export default function (in: Input): Output {
     const statement = in.expression.source.blocks.statements[in.statement]
-    const ids: u64[] = []
 
-    const cases = loop({
-        cases: in.expression.source.blocks.cases,
+    const cases = order({
+        extra_data: in.expression.source.blocks.extra_data,
         head: statement.head,
-        ids
-    }, {
-        while: current => current.head != 0,
-        next: current => {
-            current.ids = current.ids.push(current.head - 1)[0]
-            current.head = current.cases[current.head -
-                1].previous
-        },
-        return: state => state.ids.reverse()[0]
+        count: statement.count
     })
 
     const frame: Selection = {

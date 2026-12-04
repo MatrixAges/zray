@@ -1,3 +1,5 @@
+import integers from "std:integer"
+
 import type { Body, Pair } from "./model"
 
 export type Input = {
@@ -16,9 +18,9 @@ export default function (in: Input): Output {
         return in.stack
     }
 
-    const body = in.body
-    const left_start = body.expression_order[in.left]
-    const right_start = body.expression_order[in.right]
+    const expressions = in.body.expressions
+    const left_start = expressions.nodes[in.left].head
+    const right_start = expressions.nodes[in.right].head
 
     return loop({
         index: 0,
@@ -27,12 +29,14 @@ export default function (in: Input): Output {
     }, {
         while: state => state.equal && state.index < in.count,
         next: state => {
-            const left = body.edges[left_start + state.index]
-            const right = body.edges[right_start + state.index]
+            const left =
+                integers.widen(expressions.extra_data[left_start + state.index])
+            const right =
+                integers.widen(expressions.extra_data[right_start + state.index])
 
             if (in.fields) {
-                const a = body.expressions.fields[left]
-                const b = body.expressions.fields[right]
+                const a = expressions.fields[left]
+                const b = expressions.fields[right]
 
                 if (a.spread != b.spread) {
                     state.equal = false
@@ -44,8 +48,8 @@ export default function (in: Input): Output {
                 }
             } else {
                 state.stack = state.stack.push({
-                    left: body.expressions.items[left].value,
-                    right: body.expressions.items[right].value
+                    left,
+                    right
                 })[0]
             }
 

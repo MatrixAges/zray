@@ -2,6 +2,7 @@ import { Kind } from "core/type_table/model"
 import row from "core/type_table/row"
 
 import payload from "../../../types/payload"
+import items from "../../items"
 import next from "./next"
 
 import type { Work, Object } from "../model"
@@ -39,24 +40,14 @@ export default function (in: Input): Output {
         }
     }
 
-    const fields: u64[] = []
-
-    const ordered = loop({
-        tree: in.source.tree,
-        head: node.head,
-        fields
-    }, {
-        while: current => current.head != 0,
-        next: current => {
-            current.fields = current.fields.push(current.head - 1)[0]
-            current.head = current.tree.fields[current.head - 1].previous
-        }
-    })
-
     const frame: Object = {
         node: in.node,
         hint,
-        fields: ordered.fields.reverse()[0],
+        fields: items({
+            extra_data: in.source.tree.extra_data,
+            head: node.head,
+            count: node.count
+        }),
         index: 0,
         entries: {
             names: [],

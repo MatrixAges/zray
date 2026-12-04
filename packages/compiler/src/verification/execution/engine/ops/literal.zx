@@ -1,0 +1,86 @@
+import integers from "std:integer"
+import decodeU64 from "core/expression_table/decode/u64"
+import { ExpressionKind } from "core/expression_table/kinds"
+
+import encodeLiteral from "../../../predicate/literal"
+import { smt_false, smt_true } from "../../../scalar/const"
+import enumWidth from "../../../scalar/enum_width"
+import numeric from "../../../scalar/integer_traits"
+import pushScalar from "../pool/push_scalar"
+import retainScalar from "./retain"
+
+import type { Expressions } from "core/expression_table/model"
+import type { Table as Types } from "core/type_table/model"
+import type { Eval, State } from "../model"
+
+export type Input = {
+    state: State,
+    exprs: Expressions,
+    types: Types,
+    row: u64,
+    file: string
+}
+
+export type Output = {
+    state: State,
+    eval: Eval
+}
+
+export default function (in: Input): Output {
+    const { state, exprs, types, row, file } = in
+
+    const kind = exprs.kinds[row]
+    const type_id = exprs.types[row]
+
+    if (kind == ExpressionKind.Boolean) {
+        const text = exprs.lhs[row] == 1 ? smt_true : smt_false
+
+        const pushed = pushScalar({
+            pool: state.pool,
+            text
+        })
+
+        return {
+            state: {
+                ...state,
+                pool: pushed.pool
+            },
+            eval: {
+                value: pushed.id,
+                safe: smt_true
+            }
+        }
+    }
+
+    const trow = integers.widen(type_id)
+
+    const width = match kind {
+        ExpressionKind.EnumValue => enumWidth(integers.widen(types.second[trow])),
+        _ => numeric(types.first[trow]).width
+    }
+
+    const value = match kind {
+        ExpressionKind.EnumValue => integers.widen(exprs.lhs[row]),
+        _ => decodeU64({
+            lo: exprs.lhs[row],
+            hi: exprs.rhs[row]
+        })
+    }
+
+    const text = encodeLiteral({
+        value,
+        width,
+        negative: kind == ExpressionKind.NegativeInteger
+    })
+
+    return retainScalar({
+        state,
+        types,
+        type_id,
+        text,
+        safe: smt_true,
+        file,
+        start: exprs.spans[row * 2],
+        end: exprs.spans[row * 2 + 1]
+    })
+}

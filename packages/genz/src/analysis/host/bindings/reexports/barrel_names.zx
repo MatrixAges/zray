@@ -1,0 +1,96 @@
+import bytes from "std:bytes"
+import encoding from "std:encoding"
+
+import { execute_name, input_name } from "../const"
+import {
+    byte_at,
+    byte_newline,
+    byte_quote,
+    prefix_const,
+    prefix_fn,
+    prefix_inline_fn
+} from "./const"
+import identifierByte from "./identifier_byte"
+
+export type Input = string
+
+export type Output = {
+    names: string[],
+    has_default: bool
+}
+
+export default function (in: Input): Output {
+    const raw = bytes.fromText(in)
+    const empty_names: string[] = []
+
+    return loop({
+        offset: 0,
+        names: empty_names,
+        has_default: false
+    }, {
+        while: state => state.offset < raw.length,
+        next: state => {
+            const offset = state.offset
+
+            const name_start: u64? = match {
+                bytes.startsWithText(raw, offset, prefix_const) =>
+                    offset + prefix_const.length,
+                bytes.startsWithText(raw, offset, prefix_fn) =>
+                    offset + prefix_fn.length,
+                bytes.startsWithText(raw, offset, prefix_inline_fn) =>
+                    offset + prefix_inline_fn.length,
+                _ => null
+            }
+
+            if (name_start != null) {
+                const has_at =
+                    name_start + 2 < raw.length && raw[name_start] == byte_at
+                const has_quote = has_at && raw[name_start + 1] == byte_quote
+
+                if (has_quote) {
+                    const quoted_start = name_start + 2
+                    const quoted_end =
+                        bytes.indexOfScalar(raw, quoted_start, byte_quote)
+
+                    if (quoted_end != null) {
+                        const name =
+                            encoding.sliceBytes(in, quoted_start, quoted_end)
+
+                        if (name != "") {
+                            state.names = state.names.push(name)[0]
+                        }
+                    }
+                } else {
+                    const end = loop({
+                        position: name_start
+                    }, {
+                        while: cursor => cursor.position < raw.length &&
+                            identifierByte(raw[cursor.position]),
+                        next: cursor => {
+                            cursor.position += 1
+                        },
+                        return: cursor => cursor.position
+                    })
+
+                    if (end > name_start) {
+                        const name = encoding.sliceBytes(in, name_start, end)
+
+                        if (name == execute_name || name == input_name) {
+                            state.has_default = true
+                        }
+
+                        state.names = state.names.push(name)[0]
+                    }
+                }
+            }
+
+            const next_line = bytes.indexOfScalar(raw, offset, byte_newline)
+
+            state.offset = next_line == null ? raw.length : next_line + 1
+        },
+        return: state => state.pick([
+            "names",
+            "has_default"
+        ])
+    })
+}

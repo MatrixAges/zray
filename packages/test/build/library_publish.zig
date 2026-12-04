@@ -10,7 +10,9 @@ pub fn add(b: *std.Build, cli: *std.Build.Dependency) *std.Build.Step {
     const compiled_step = b.step("test-library-compiled-manifest", "Verify and rebuild relocated compiled manifests directly");
     const contract_step = b.step("test-library-compiled-contract", "Revalidate compiled contracts with valid digests and preserve previous outputs");
     const inventory_step = b.step("test-library-inventory", "Retire managed outputs while preserving unlisted modified and external files");
+    const barrel_step = b.step("test-library-barrel", "Publish named-only multi-symbol barrel modules and consume through ZX and Zig");
 
+    step.dependOn(barrel_step);
     step.dependOn(inventory_step);
     step.dependOn(contract_step);
     step.dependOn(compiled_step);
@@ -20,7 +22,7 @@ pub fn add(b: *std.Build, cli: *std.Build.Dependency) *std.Build.Step {
     step.dependOn(entry_step);
     step.dependOn(native_step);
 
-    for ([_][]const u8{ "runtime", "failure", "closure", "entry", "native", "store", "rx_compiled", "rx_boundary", "compiled", "contract", "inventory" }) |name| {
+    for ([_][]const u8{ "runtime", "failure", "closure", "entry", "native", "store", "rx_compiled", "rx_boundary", "compiled", "contract", "inventory", "barrel" }) |name| {
         const run = b.addSystemCommand(&.{"node"});
 
         run.addFileArg(b.path(b.fmt("tests/library_publish/{s}_test.ts", .{name})));
@@ -72,6 +74,9 @@ pub fn add(b: *std.Build, cli: *std.Build.Dependency) *std.Build.Step {
             run.addFileInput(b.path("tests/library_publish/inventory.ts"));
             run.addFileInput(b.path("tests/library_publish/inventory_rejections.ts"));
             inventory_step.dependOn(&run.step);
+        } else if (std.mem.eql(u8, name, "barrel")) {
+            run.addDirectoryArg(b.path("tests/library_publish/fixtures/barrel"));
+            barrel_step.dependOn(&run.step);
         } else step.dependOn(&run.step);
     }
 

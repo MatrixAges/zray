@@ -1,3 +1,5 @@
+import integers from "std:integer"
+
 import { Symbol } from "../../../lexer/token_model"
 import consume from "../state/consume"
 import frame from "../state/frame"
@@ -23,6 +25,7 @@ export default function (in: Input): Output {
             start,
             depth: in.state.control.depth + (in.updating ? 1 : 0)
         }),
+        head: in.state.control.scratch.length,
         flag: in.updating
     }
 
@@ -41,31 +44,30 @@ export default function (in: Input): Output {
         })
     }
 
-    const head = in.state.tree.parameters.length + 1
+    const row = integers.narrow(in.state.tree.parameters.length)
 
     const parameter: Parameter = {
         name: {
             start,
             end
-        },
-        previous: 0
+        }
     }
 
     const parameters = in.state.tree.parameters.push(parameter)[0]
+    const scratch = in.state.control.scratch.push(row)[0]
 
     const frames = in.state.frames.push({
         ...continuation,
-        head,
         count: 1
     })[0]
 
     const tree = {
         nodes: in.state.tree.nodes,
-        items: in.state.tree.items,
         fields: in.state.tree.fields,
         parameters,
         parts: in.state.tree.parts,
-        arms: in.state.tree.arms
+        arms: in.state.tree.arms,
+        extra_data: in.state.tree.extra_data
     }
 
     return consume({
@@ -74,7 +76,10 @@ export default function (in: Input): Output {
             tree: tree,
             types: in.state.types,
             frames,
-            control: in.state.control
+            control: {
+                ...in.state.control,
+                scratch
+            }
         },
         phase: Phase.LambdaArrow
     })

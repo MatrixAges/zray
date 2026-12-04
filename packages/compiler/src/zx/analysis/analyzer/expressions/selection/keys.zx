@@ -28,8 +28,9 @@ export default function (in: Input): Output {
     const node = in.source.tree.nodes[in.node]
 
     const arguments = items({
-        items: in.source.tree.items,
-        head: node.head
+        extra_data: in.source.tree.extra_data,
+        head: node.head,
+        count: node.count
     })
 
     const names: string[] = []
@@ -56,9 +57,12 @@ export default function (in: Input): Output {
         }
     }
 
+    const list = in.source.tree.nodes[arguments[in.offset]]
+
     const values = items({
-        items: in.source.tree.items,
-        head: in.source.tree.nodes[arguments[in.offset]].head
+        extra_data: in.source.tree.extra_data,
+        head: list.head,
+        count: list.count
     })
 
     const result = loop({

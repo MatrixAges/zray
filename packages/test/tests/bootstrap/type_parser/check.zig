@@ -56,7 +56,7 @@ fn sameOutput(first: anytype, second: anytype) !void {
     try std.testing.expectEqual(first.control.diagnostic.end, second.control.diagnostic.end);
     try std.testing.expectEqual(first.frames.len, second.frames.len);
     try std.testing.expectEqual(first.tree.nodes.len, second.tree.nodes.len);
-    try std.testing.expectEqual(first.tree.items.len, second.tree.items.len);
+    try std.testing.expectEqual(first.tree.extra_data.len, second.tree.extra_data.len);
     try std.testing.expectEqual(first.tree.fields.len, second.tree.fields.len);
 }
 

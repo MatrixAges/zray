@@ -22,14 +22,6 @@
     <Call fn="../diagnostic/present" />
 
     <Call
-        fn="types/available_order"
-        in={{
-            tree: $ctx.body.body.expression.types.tree,
-            diagnostic: $ctx.present
-        }}
-    />
-
-    <Call
         fn="syntax/retention/select_lexical"
         in={{
             tokens: $ctx.prepare.lexical.lexed.tokens,
@@ -42,7 +34,6 @@
     <Return
         value={{
             types: $ctx.body.body.expression.types.tree,
-            type_order: $ctx.available_order,
             expressions: $ctx.body.body.expression.tree,
             blocks: $ctx.body.body.tree,
             ...$ctx.select_lexical,

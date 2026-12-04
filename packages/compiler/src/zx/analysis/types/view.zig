@@ -168,11 +168,11 @@ pub fn Indexed(comptime Storage: type) type {
             }
         };
         pub fn fields(self: Self, value: Ref) Edges(true) {
-            return .{ .view = self, .head = @intCast(self.storage.type_order[value.node]), .length = @intCast(self.storage.types.nodes[value.node].count) };
+            return .{ .view = self, .first = @intCast(self.storage.types.nodes[value.node].head), .length = @intCast(self.storage.types.nodes[value.node].count) };
         }
 
         pub fn children(self: Self, value: Ref) Edges(false) {
-            return .{ .view = self, .head = @intCast(self.storage.type_order[value.node]), .length = @intCast(self.storage.types.nodes[value.node].count) };
+            return .{ .view = self, .first = @intCast(self.storage.types.nodes[value.node].head), .length = @intCast(self.storage.types.nodes[value.node].count) };
         }
 
         pub fn members(self: Self, value: Ref) Members {
@@ -274,8 +274,9 @@ pub fn Indexed(comptime Storage: type) type {
         fn Edges(comptime field: bool) type {
             return struct {
                 view: Self,
-                head: usize,
+                first: usize,
                 length: usize,
+                index: usize = 0,
                 pub fn count(self: @This()) usize {
                     return self.length;
                 }
@@ -283,39 +284,34 @@ pub fn Indexed(comptime Storage: type) type {
                     return self;
                 }
                 pub fn positions(self: @This()) Positions {
-                    return .{ .view = self };
+                    return .{ .next_pos = self.first, .end = self.first + self.length };
                 }
                 const Positions = struct {
-                    view: Edges(field),
+                    next_pos: usize,
+                    end: usize,
                     pub fn next(self: *@This()) ?usize {
-                        if (self.view.head == 0) return null;
+                        if (self.next_pos == self.end) return null;
 
-                        const index = self.view.head - 1;
-                        self.view.head = self.view.link(index);
+                        defer self.next_pos += 1;
 
-                        return index;
+                        return self.next_pos;
                     }
                 };
-                fn link(self: @This(), index: usize) usize {
-                    const storage = self.view.storage;
-                    const first = storage.types.nodes.len + if (field) @as(usize, 0) else storage.types.fields.len;
+                pub fn atPosition(self: @This(), position: usize) (if (field) Field else Ref) {
+                    const target: usize = @intCast(self.view.storage.types.extra_data[position]);
 
-                    return @intCast(storage.type_order[first + index]);
-                }
-                pub fn atPosition(self: @This(), index: usize) (if (field) Field else Ref) {
-                    const edges = if (field) self.view.storage.types.fields else self.view.storage.types.items;
-                    const edge = edges[index];
-                    const value = Ref{ .node = @intCast(edge.value) };
+                    if (!field) return .{ .node = target };
 
-                    return if (field) .{ .name = self.view.named(edge.name), .value = value } else value;
+                    const edge = self.view.storage.types.fields[target];
+
+                    return .{ .name = self.view.named(edge.name), .value = .{ .node = @intCast(edge.value) } };
                 }
                 pub fn next(self: *@This()) ?(if (field) Field else Ref) {
-                    if (self.head == 0) return null;
+                    if (self.index == self.length) return null;
 
-                    const index = self.head - 1;
-                    self.head = self.link(index);
+                    defer self.index += 1;
 
-                    return self.atPosition(index);
+                    return self.atPosition(self.first + self.index);
                 }
             };
         }

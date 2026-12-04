@@ -1,0 +1,178 @@
+import integers from "std:integer"
+
+import conjoin from "../../../scalar/conjunction"
+import { smt_false, smt_true } from "../../../scalar/const"
+import implies from "../pool/implies"
+import exprFrame from "./expr_frame"
+import setBinding from "./set_binding"
+import stepIterNext from "./step_iter_next"
+
+import type { Frame, Vm } from "../model"
+
+export type Input = {
+    vm: Vm,
+    top: u64,
+    frame: Frame
+}
+
+export type Output = Vm
+
+export default function (in: Input): Output {
+    const { vm, top } = in
+
+    const f = in.frame
+    const exprs = f.active.expressions
+    const row = integers.widen(f.expr_id)
+    const first = integers.widen(exprs.lhs[row])
+    const do_while = exprs.rhs[row] != 0
+    const init_expr = exprs.extra[first]
+    const cond_sym = exprs.extra[first + 1]
+    const body_sym = exprs.extra[first + 2]
+    const cond_expr = exprs.extra[first + 4]
+    const body_expr = exprs.extra[first + 5]
+
+    if (f.stage == 0) {
+        return {
+            ...vm,
+            stack: vm.stack
+                .with(top, {
+                    ...f,
+                    stage: 1,
+                    index: 0,
+                    text_a: smt_true
+                })
+                .push(exprFrame({
+                    active: f.active,
+                    env: f.env,
+                    expr_id: init_expr,
+                    depth: f.depth + 1,
+                    call_depth: f.call_depth
+                }))[0]
+        }
+    }
+
+    const got = vm.evals[vm.evals.length - 1]
+
+    const vm1: Vm = {
+        ...vm,
+        evals: vm.evals.pop()[0]
+    }
+
+    if (f.stage >= 3) {
+        return stepIterNext({
+            vm: vm1,
+            top,
+            frame: f,
+            got,
+            cond_sym,
+            cond_expr
+        })
+    }
+
+    if (f.stage == 1) {
+        if (!do_while) {
+            const c_env = setBinding({
+                env: f.env,
+                sym: cond_sym,
+                val: got.value
+            })
+
+            return {
+                ...vm1,
+                stack: vm1.stack
+                    .with(top, {
+                        ...f,
+                        stage: 2,
+                        val_a: got.value,
+                        safe_a: got.safe,
+                        text_a: smt_true,
+                        index: 0
+                    })
+                    .push(exprFrame({
+                        active: f.active,
+                        env: c_env,
+                        expr_id: cond_expr,
+                        depth: f.depth + 1,
+                        call_depth: f.call_depth
+                    }))[0]
+            }
+        }
+
+        const b_env = setBinding({
+            env: f.env,
+            sym: body_sym,
+            val: got.value
+        })
+
+        return {
+            ...vm1,
+            stack: vm1.stack
+                .with(top, {
+                    ...f,
+                    stage: 3,
+                    val_a: got.value,
+                    safe_a: got.safe,
+                    text_a: smt_true,
+                    index: 0
+                })
+                .push(exprFrame({
+                    active: f.active,
+                    env: b_env,
+                    expr_id: body_expr,
+                    depth: f.depth + 1,
+                    call_depth: f.call_depth
+                }))[0]
+        }
+    }
+
+    const c_scalar =
+        vm1.state.pool.nodes[integers.widen(got.value)].scalar ?? smt_false
+
+    const safe1 = conjoin({
+        left: f.safe_a,
+        right: implies({
+            cond: f.text_a,
+            body: got.safe
+        })
+    })
+
+    const active1 = conjoin({
+        left: f.text_a,
+        right: c_scalar
+    })
+
+    if (active1 == smt_false) {
+        return {
+            ...vm1,
+            stack: vm1.stack.pop()[0],
+            evals: vm1.evals.push({
+                value: f.val_a,
+                safe: safe1
+            })[0]
+        }
+    }
+
+    const b_env = setBinding({
+        env: f.env,
+        sym: body_sym,
+        val: f.val_a
+    })
+
+    return {
+        ...vm1,
+        stack: vm1.stack
+            .with(top, {
+                ...f,
+                stage: 3,
+                safe_a: safe1,
+                text_a: active1
+            })
+            .push(exprFrame({
+                active: f.active,
+                env: b_env,
+                expr_id: body_expr,
+                depth: f.depth + 1,
+                call_depth: f.call_depth
+            }))[0]
+    }
+}

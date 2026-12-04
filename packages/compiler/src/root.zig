@@ -9,8 +9,6 @@ pub const native_lookup = zx.native_lookup;
 
 pub const resolveNative = native_lookup.Resolver(&.{
     @This(),
-    verification.ContractExecution,
-    verification.Expression,
 }).resolve;
 
 pub const parallel = zx.parallel;

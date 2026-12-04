@@ -1,3 +1,5 @@
+import integers from "std:integer"
+
 import { ExprKind } from "../../../zx/frontend/parser/expressions/state/model"
 import matching from "./matching"
 
@@ -45,17 +47,15 @@ export default function (in: Input): Output {
                 return null
             }
 
-            const first = in.walk.order.offsets[in.node]
-
-            return tree.items[in.walk.order.edges[first + index]].value
+            return integers.widen(tree.extra_data[node.head + index])
         case ExprKind.Object:
             if (index >= node.count) {
                 return null
             }
 
-            const first = in.walk.order.offsets[in.node]
-
-            return tree.fields[in.walk.order.edges[first + index]].value
+            return tree.fields[integers.widen(
+                tree.extra_data[node.head + index]
+            )].value
         default:
             return null
     }

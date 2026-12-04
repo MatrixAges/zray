@@ -1,4 +1,5 @@
 import encoding from "std:encoding"
+import integers from "std:integer"
 
 import { PatternKind } from "../../body/model"
 
@@ -9,8 +10,7 @@ import type { Name } from "./names"
 export type Input = {
     source: string,
     patterns: Pattern[],
-    starts: u64[],
-    edges: u64[]
+    extra_data: u32[]
 }
 
 export type Field = {
@@ -39,9 +39,9 @@ export type Row = {
 export type Output = Row[]
 
 export default function (in: Input): Output {
-    const { source, patterns, starts, edges } = in
+    const { source, patterns, extra_data } = in
 
-    return patterns.map((node, index) => {
+    return patterns.map(node => {
         const fields: Field[] = []
         const items: u64?[] = []
 
@@ -52,7 +52,7 @@ export default function (in: Input): Output {
         }, {
             while: state => state.index < node.count,
             next: state => {
-                const id = edges[starts[index] + state.index]
+                const id = integers.widen(extra_data[node.head + state.index])
                 const child = patterns[id]
 
                 if (node.kind == PatternKind.Object) {

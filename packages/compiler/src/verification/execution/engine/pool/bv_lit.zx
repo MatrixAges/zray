@@ -1,0 +1,21 @@
+import encodeLiteral from "../../../predicate/literal"
+import { smt_false, smt_true } from "../../../scalar/const"
+
+export type Input = {
+    val: u64,
+    width: u64
+}
+
+export type Output = string
+
+export default function (in: Input): Output {
+    if (in.width == 0) {
+        return in.val != 0 ? smt_true : smt_false
+    }
+
+    return encodeLiteral({
+        value: in.val,
+        width: in.width,
+        negative: false
+    })
+}

@@ -1,3 +1,5 @@
+import integers from "std:integer"
+
 import type { Reference, Source, Item } from "./model"
 
 export type Input = {
@@ -19,15 +21,13 @@ export default function (in: Input): Output {
         }
     }
 
-    const { types, order } = in.source.indexed
-
-    const index = in.position - 1
+    const { types } = in.source.indexed
 
     return {
         value: {
             enumeration: false,
-            index: types.items[index].value
+            index: integers.widen(types.extra_data[in.position])
         },
-        next: order[types.nodes.length + types.fields.length + index]
+        next: in.position + 1
     }
 }

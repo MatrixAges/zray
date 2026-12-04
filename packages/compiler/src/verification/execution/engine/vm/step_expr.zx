@@ -1,0 +1,238 @@
+import integers from "std:integer"
+import { ExpressionKind } from "core/expression_table/kinds"
+
+import { max_steps, step_limit_message } from "../../../graph/const"
+import { smt_true } from "../../../scalar/const"
+import { depth_message, max_depth, unsupported_message } from "../../expression/const"
+import { unset_binding } from "../model"
+import evalLiteral from "../ops/literal"
+import defaultVal from "../pool/default_val"
+import pushUnit from "../pool/push_unit"
+import exprFrame from "./expr_frame"
+import stepExprResume from "./step_expr_resume"
+import stepExprStart from "./step_expr_start"
+import stepIteration from "./step_iter"
+import stepMatch from "./step_match"
+import stepScope from "./step_scope"
+import stepUnionMatch from "./step_union_match"
+import stepUnionValue from "./step_union_val"
+
+import type { Frame, Vm } from "../model"
+
+export type Input = {
+    vm: Vm,
+    top: u64,
+    frame: Frame
+}
+
+export type Output = Vm
+
+export default function (in: Input): Output {
+    const { vm, top } = in
+
+    const f = in.frame
+    const exprs = f.active.expressions
+    const types = vm.program.types
+    const row = integers.widen(f.expr_id)
+    const kind = exprs.kinds[row]
+
+    if (f.stage != 0) {
+        if (kind == ExpressionKind.Match) {
+            return stepMatch(in)
+        }
+
+        if (kind == ExpressionKind.Scope) {
+            return stepScope(in)
+        }
+
+        if (kind == ExpressionKind.Iteration) {
+            return stepIteration(in)
+        }
+
+        if (kind == ExpressionKind.UnionValue) {
+            return stepUnionValue(in)
+        }
+
+        if (kind == ExpressionKind.UnionMatch) {
+            return stepUnionMatch(in)
+        }
+
+        return stepExprResume(in)
+    }
+
+    if (f.depth >= max_depth) {
+        return {
+            ...vm,
+            state: {
+                ...vm.state,
+                failed: true,
+                contract_error: false,
+                message: depth_message
+            }
+        }
+    }
+
+    if (vm.state.steps >= max_steps) {
+        return {
+            ...vm,
+            state: {
+                ...vm.state,
+                failed: true,
+                contract_error: false,
+                message: step_limit_message
+            }
+        }
+    }
+
+    const st_step = {
+        ...vm.state,
+        steps: vm.state.steps + 1
+    }
+
+    const vm1: Vm = {
+        ...vm,
+        state: st_step
+    }
+
+    const is_lit = match kind {
+        ExpressionKind.Boolean => true,
+        ExpressionKind.Integer => true,
+        ExpressionKind.NegativeInteger => true,
+        ExpressionKind.EnumValue => true,
+        _ => false
+    }
+
+    if (is_lit) {
+        const res = evalLiteral({
+            state: st_step,
+            exprs,
+            types,
+            row,
+            file: f.active.file_name
+        })
+
+        return {
+            ...vm1,
+            state: res.state,
+            stack: vm1.stack.pop()[0],
+            evals: vm1.evals.push(res.eval)[0]
+        }
+    }
+
+    if (kind == ExpressionKind.Unit) {
+        const u = pushUnit(st_step.pool)
+
+        return {
+            ...vm1,
+            state: {
+                ...st_step,
+                pool: u.pool
+            },
+            stack: vm1.stack.pop()[0],
+            evals: vm1.evals.push({
+                value: u.id,
+                safe: smt_true
+            })[0]
+        }
+    }
+
+    if (kind == ExpressionKind.None) {
+        const dv = defaultVal({
+            pool: st_step.pool,
+            types,
+            tid: exprs.types[row]
+        })
+
+        return {
+            ...vm1,
+            state: {
+                ...st_step,
+                pool: dv.pool
+            },
+            stack: vm1.stack.pop()[0],
+            evals: vm1.evals.push({
+                value: dv.id,
+                safe: smt_true
+            })[0]
+        }
+    }
+
+    if (kind == ExpressionKind.Reference) {
+        const sym = integers.widen(exprs.lhs[row])
+        const bound = sym < f.env.length ? f.env[sym] : unset_binding
+
+        if (bound == unset_binding) {
+            return {
+                ...vm1,
+                state: {
+                    ...st_step,
+                    failed: true,
+                    contract_error: false,
+                    message: unsupported_message
+                }
+            }
+        }
+
+        return {
+            ...vm1,
+            stack: vm1.stack.pop()[0],
+            evals: vm1.evals.push({
+                value: bound,
+                safe: smt_true
+            })[0]
+        }
+    }
+
+    const is_unary_like = match kind {
+        ExpressionKind.Some => true,
+        ExpressionKind.OptionalValue => true,
+        ExpressionKind.Unary => true,
+        ExpressionKind.Field => true,
+        ExpressionKind.TupleField => true,
+        _ => false
+    }
+
+    if (is_unary_like) {
+        return {
+            ...vm1,
+            stack: vm1.stack
+                .with(top, {
+                    ...f,
+                    stage: 1
+                })
+                .push(exprFrame({
+                    active: f.active,
+                    env: f.env,
+                    expr_id: exprs.lhs[row],
+                    depth: f.depth + 1,
+                    call_depth: f.call_depth
+                }))[0]
+        }
+    }
+
+    if (kind == ExpressionKind.Binary) {
+        const base = integers.widen(exprs.lhs[row])
+
+        return {
+            ...vm1,
+            stack: vm1.stack
+                .with(top, {
+                    ...f,
+                    stage: 1
+                })
+                .push(exprFrame({
+                    active: f.active,
+                    env: f.env,
+                    expr_id: exprs.extra[base],
+                    depth: f.depth + 1,
+                    call_depth: f.call_depth
+                }))[0]
+        }
+    }
+
+    return stepExprStart({
+        vm: vm1,
+        top,
+        frame: f
+    })
+}

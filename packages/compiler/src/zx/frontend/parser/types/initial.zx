@@ -2,7 +2,7 @@ import { Keyword } from "../../lexer/keyword_model"
 import { Kind, Symbol } from "../../lexer/token_model"
 import { Phase } from "./model"
 
-import type { State, Node, Field, Item, Frame } from "./model"
+import type { State, Node, Field, Frame } from "./model"
 
 export type Input = {
     start: u64,
@@ -14,14 +14,15 @@ export type Output = State
 export default function (in: Input): Output {
     const nodes: Node[] = []
     const fields: Field[] = []
-    const items: Item[] = []
+    const extra_data: u32[] = []
     const frames: Frame[] = []
+    const scratch: u32[] = []
 
     return {
         tree: {
             nodes,
             fields,
-            items
+            extra_data
         },
         frames,
         control: {
@@ -55,7 +56,8 @@ export default function (in: Input): Output {
                 start: 0,
                 end: 0,
                 message: ""
-            }
+            },
+            scratch
         }
     }
 }

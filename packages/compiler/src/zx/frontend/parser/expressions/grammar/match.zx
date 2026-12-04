@@ -1,3 +1,5 @@
+import integers from "std:integer"
+
 import { Keyword } from "../../../lexer/keyword_model"
 import { Symbol } from "../../../lexer/token_model"
 import consume from "../state/consume"
@@ -99,12 +101,17 @@ export default function (in: Input): Output {
             variantArms({
                 nodes: taken.state.tree.nodes,
                 arms: taken.state.tree.arms,
+                scratch: taken.state.control.scratch,
                 head: taken.frame.head,
                 count: taken.frame.count,
                 first: taken.frame.first
             })
         ) {
-            const result = taken.state.tree.arms[taken.frame.head - 1].result
+            const last = integers.widen(
+                taken.state.control.scratch[taken.frame.head + taken.frame.count - 1]
+            )
+
+            const result = taken.state.tree.arms[last].result
 
             return finish({
                 state: {

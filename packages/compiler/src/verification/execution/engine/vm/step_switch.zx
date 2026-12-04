@@ -1,0 +1,198 @@
+import integers from "std:integer"
+import strings from "std:string"
+
+import exclude from "../../../predicate/exclude"
+import conjoin from "../../../scalar/conjunction"
+import { smt_false, smt_true } from "../../../scalar/const"
+import disjoin from "../../../scalar/disjunction"
+import defineTerm from "../graph/define"
+import guardPath from "../graph/guard"
+import blockFrame from "./block_frame"
+import stepSwitchNext from "./step_switch_next"
+
+import type { Frame, Vm } from "../model"
+
+export type Input = {
+    vm: Vm,
+    top: u64,
+    frame: Frame
+}
+
+export type Output = Vm
+
+export default function (in: Input): Output {
+    const { vm, top } = in
+
+    const f = in.frame
+    const ctrl = f.active.control
+    const s_first = integers.widen(ctrl.selection_first[f.count])
+
+    if (f.stage == 12) {
+        return stepSwitchNext(in)
+    }
+
+    if (f.stage == 8) {
+        const got = vm.evals[vm.evals.length - 1]
+
+        const vm1: Vm = {
+            ...vm,
+            evals: vm.evals.pop()[0]
+        }
+
+        const subj_s =
+            vm1.state.pool.nodes[integers.widen(got.value)].scalar ?? smt_false
+
+        const g = guardPath({
+            state: vm1.state,
+            path: f.path,
+            violations: f.violations,
+            safe: got.safe,
+            file: f.active.file_name
+        })
+
+        if (g.state.failed) {
+            return {
+                ...vm1,
+                state: g.state
+            }
+        }
+
+        return {
+            ...vm1,
+            state: g.state,
+            stack: vm1.stack.with(top, {
+                ...f,
+                stage: 12,
+                text_a: subj_s,
+                text_b: g.path,
+                safe_a: smt_false,
+                safe_b: smt_true,
+                violations: g.violations,
+                val_a: 0,
+                flag: false
+            })
+        }
+    }
+
+    if (f.stage == 9) {
+        const got = vm.evals[vm.evals.length - 1]
+
+        const vm1: Vm = {
+            ...vm,
+            evals: vm.evals.pop()[0]
+        }
+
+        const lbl_s =
+            vm1.state.pool.nodes[integers.widen(got.value)].scalar ?? smt_false
+
+        const eq = strings.join("", [
+            "(= ",
+            f.text_a,
+            " ",
+            lbl_s,
+            ")"
+        ])
+
+        const c_path = defineTerm({
+            state: vm1.state,
+            expression: conjoin({
+                left: f.text_b,
+                right: conjoin({
+                    left: f.safe_b,
+                    right: eq
+                })
+            }),
+            file: f.active.file_name,
+            start: 0,
+            end: 0
+        })
+
+        const next_unm = defineTerm({
+            state: c_path.state,
+            expression: exclude({
+                left: f.safe_b,
+                right: eq
+            }),
+            file: f.active.file_name,
+            start: 0,
+            end: 0
+        })
+
+        const c_idx = integers.widen(f.val_a)
+        const body_blk = integers.widen(ctrl.case_bodies[s_first + c_idx])
+        const b_first = integers.widen(ctrl.block_first[body_blk])
+        const b_count = integers.widen(ctrl.block_count[body_blk])
+
+        return {
+            ...vm1,
+            state: next_unm.state,
+            stack: vm1.stack
+                .with(top, {
+                    ...f,
+                    stage: 10,
+                    safe_b: next_unm.name
+                })
+                .push(blockFrame({
+                    active: f.active,
+                    env: f.env,
+                    first: b_first,
+                    count: b_count,
+                    path: c_path.name,
+                    violations: f.violations,
+                    returns: f.returns,
+                    arg_val: f.arg_val,
+                    call_depth: f.call_depth
+                }))[0]
+        }
+    }
+
+    const b_path = vm.block_paths[vm.block_paths.length - 1]
+    const b_viols = vm.block_violations[vm.block_violations.length - 1]
+    const b_rets = vm.block_returns[vm.block_returns.length - 1]
+
+    const vm1: Vm = {
+        ...vm,
+        block_paths: vm.block_paths.pop()[0],
+        block_violations: vm.block_violations.pop()[0],
+        block_returns: vm.block_returns.pop()[0]
+    }
+
+    const comb = defineTerm({
+        state: vm1.state,
+        expression: disjoin({
+            left: f.safe_a,
+            right: b_path
+        }),
+        file: f.active.file_name,
+        start: 0,
+        end: 0
+    })
+
+    if (f.stage == 11) {
+        return {
+            ...vm1,
+            state: comb.state,
+            stack: vm1.stack.with(top, {
+                ...f,
+                stage: 0,
+                index: f.index + 1,
+                path: comb.name,
+                violations: b_viols,
+                returns: b_rets
+            })
+        }
+    }
+
+    return {
+        ...vm1,
+        state: comb.state,
+        stack: vm1.stack.with(top, {
+            ...f,
+            stage: 12,
+            safe_a: comb.name,
+            violations: b_viols,
+            returns: b_rets,
+            val_a: f.val_a + 1
+        })
+    }
+}

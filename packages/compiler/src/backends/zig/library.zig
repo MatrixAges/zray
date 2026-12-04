@@ -366,13 +366,14 @@ fn publishEntry(frame: *const Entries, index: usize, first: usize, end: usize, c
         try references.imports(frame.owned, batch.backing, program.expressions, program.contracts, batch.names.functions, frame.plan.member_ids[first..end]);
 
     const analysis = &batch.analysis.value;
+    const has_entry = !program.type_only;
 
     frame.published.modules[index] = .{
         .name = identity.identity,
-        .value_entry = analysis.hasValueEntry(),
-        .state_entry = analysis.hasStateEntry(program.*),
-        .allocator_entry = analysis.hasAllocatorEntry(),
-        .pending_entry = program.stores.count() > 0,
+        .value_entry = has_entry and analysis.hasValueEntry(),
+        .state_entry = has_entry and analysis.hasStateEntry(program.*),
+        .allocator_entry = has_entry and analysis.hasAllocatorEntry(),
+        .pending_entry = has_entry and program.stores.count() > 0,
         .constant_only = constant_only,
         .io_requirement = .fromOptional(analysis.entry_flags.io),
         .requires_process = analysis.entry_flags.process,

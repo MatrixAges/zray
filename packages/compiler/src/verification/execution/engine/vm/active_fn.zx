@@ -1,0 +1,27 @@
+import integers from "std:integer"
+
+import type { ActiveFn, Program } from "../model"
+
+export type Input = {
+    program: Program,
+    target: u32
+}
+
+export type Output = ActiveFn
+
+export default function (in: Input): Output {
+    const row = integers.widen(in.target)
+    const fns = in.program.functions
+
+    return {
+        file_name: fns.files[row],
+        input_type: fns.input_types[row],
+        output_type: fns.output_types[row],
+        contracts: fns.contracts[row],
+        symbol_count: fns.symbols[row].names.length,
+        expressions: fns.expressions[row],
+        control: fns.control[row],
+        root_block: fns.roots[row],
+        stores: fns.stores[row].paths.length
+    }
+}

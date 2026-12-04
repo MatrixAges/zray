@@ -1,3 +1,5 @@
+import integers from "std:integer"
+
 import { ExprKind } from "../state/model"
 
 import type { ExprNode, Arm } from "../state/model"
@@ -5,6 +7,7 @@ import type { ExprNode, Arm } from "../state/model"
 export type Input = {
     nodes: ExprNode[],
     arms: Arm[],
+    scratch: u32[],
     head: u64,
     count: u64,
     first: u64
@@ -18,21 +21,20 @@ export default function (in: Input): Output {
     }
 
     return loop({
-        remaining: in.count,
-        row: in.head,
+        index: 0,
         valid: true
     }, {
-        while: state => state.valid && state.remaining != 0,
+        while: state => state.valid && state.index < in.count,
         next: state => {
-            const arm = in.arms[state.row - 1]
+            const row = integers.widen(in.scratch[in.head + state.index])
+            const arm = in.arms[row]
             const condition = in.nodes[arm.condition]
             const call_field =
                 condition.kind == ExprKind.Call &&
                 in.nodes[condition.first].kind == ExprKind.Field
 
             state.valid = condition.kind == ExprKind.Field || call_field
-            state.row = arm.previous
-            state.remaining -= 1
+            state.index += 1
         },
         return: state => state.valid
     })

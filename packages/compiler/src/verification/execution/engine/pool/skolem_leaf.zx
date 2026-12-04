@@ -1,0 +1,53 @@
+import declaration from "../../../ports/declaration"
+import domain from "../../../ports/domain"
+import pushScalar from "./push_scalar"
+
+import type { State } from "../model"
+
+export type Input = {
+    state: State,
+    width: u64,
+    members: u64
+}
+
+export type Output = {
+    state: State,
+    id: u32
+}
+
+export default function (in: Input): Output {
+    const { state, width, members } = in
+
+    const index = state.skolem_counter
+    const name = templateFile("./skolem_name.tpl")
+
+    const decl = declaration({
+        name,
+        width
+    })
+
+    const decls0 = state.extra_decls.push(decl)[0]
+
+    const dom = domain({
+        name,
+        width,
+        members
+    })
+
+    const decls = dom != null ? decls0.push(dom)[0] : decls0
+
+    const res = pushScalar({
+        pool: state.pool,
+        text: name
+    })
+
+    return {
+        state: {
+            ...state,
+            pool: res.pool,
+            skolem_counter: state.skolem_counter + 1,
+            extra_decls: decls
+        },
+        id: res.id
+    }
+}

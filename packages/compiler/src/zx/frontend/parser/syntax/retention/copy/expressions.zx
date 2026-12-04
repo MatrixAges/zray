@@ -13,10 +13,6 @@ export default function (in: Input): Output {
             span: copySpan(node.span),
             name: copySpan(node.name)
         }))[0],
-        items: in.items.map(item => ({
-            value: item.value,
-            previous: item.previous
-        }))[0],
         fields: in.fields.map(field => ({
             ...field,
             name: copySpan(field.name)
@@ -31,8 +27,8 @@ export default function (in: Input): Output {
         }))[0],
         arms: in.arms.map(arm => ({
             condition: arm.condition,
-            result: arm.result,
-            previous: arm.previous
-        }))[0]
+            result: arm.result
+        }))[0],
+        extra_data: in.extra_data.slice()
     }
 }

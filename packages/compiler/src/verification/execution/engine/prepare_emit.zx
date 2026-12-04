@@ -1,0 +1,46 @@
+import strings from "std:string"
+
+import type { Publication } from "../../query/model"
+import type { Plan as Parameters } from "../parameter/model"
+import type { RunOutput } from "./model"
+
+export type Input = {
+    plan: Parameters,
+    run: RunOutput
+}
+
+export type Output = Publication
+
+export default function (in: Input): Output {
+    const declarations = match {
+        in.run.extra_decls.length == 0 => in.plan.declarations,
+        _ => loop({
+            i: 0,
+            arr: in.plan.declarations
+        }, {
+            while: s => s.i < in.run.extra_decls.length,
+            next: s => {
+                s.arr = s.arr.push(in.run.extra_decls[s.i])[0]
+                s.i += 1
+            },
+            return: s => s.arr
+        })
+    }
+
+    const assumptions = match {
+        in.run.extra_assumptions.length == 0 => "",
+        _ => strings.join("", in.run.extra_assumptions)
+    }
+
+    return {
+        proof: {
+            precondition: in.run.precondition,
+            violations: in.run.violations,
+            table: in.run.table,
+            precondition_count: in.run.precondition_count
+        },
+        inputs: in.plan.inputs,
+        declarations,
+        assumptions
+    }
+}

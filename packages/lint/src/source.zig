@@ -158,11 +158,6 @@ fn borrowedTree(allocator: std.mem.Allocator, context: anytype, root: ?u64) std.
         .blocks = context.storage.blocks,
         .expressions = context.storage.expressions,
         .types = context.storage.types,
-        .block_order = context.order.blocks,
-        .statement_order = context.order.statements,
-        .pattern_order = context.order.patterns,
-        .expression_order = context.order.expressions,
-        .edges = context.order.edges,
     });
 
     if (comptime @typeInfo(TreeField) != .pointer) return value;

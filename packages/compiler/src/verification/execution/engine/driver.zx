@@ -1,0 +1,170 @@
+import integers from "std:integer"
+
+import { smt_true } from "../../scalar/const"
+import { ContractMode } from "./model"
+import blockFrame from "./vm/block_frame"
+import buildInputPool from "./vm/build_input_pool"
+import contractLoopFrame from "./vm/contract_frame"
+import makeEnv from "./vm/make_env"
+import runVm from "./vm/run_vm"
+
+import type {
+    CallEntry,
+    Eval,
+    Frame,
+    Returned,
+    RunInput,
+    RunOutput,
+    State
+} from "./model"
+
+export type Input = RunInput
+
+export type Output = RunOutput
+
+export default function (in: Input): Output {
+    const built = buildInputPool(in.plan)
+    const empty_str: string[] = []
+    const empty_bytes: u8[][] = []
+    const empty_u16: u16[] = []
+    const empty_u64: u64[] = []
+    const empty_cache: CallEntry[] = []
+    const empty_evals: Eval[] = []
+    const empty_viols: string[][] = []
+    const empty_rets: Returned[][] = []
+    const empty_ret: Returned[] = []
+    const empty_u32: u32[] = []
+
+    const init_state: State = {
+        pool: built.pool,
+        table: {
+            count: 0,
+            names: empty_str,
+            expressions: empty_bytes,
+            widths: empty_u16,
+            files: empty_str,
+            starts: empty_u64,
+            ends: empty_u64,
+            buckets: empty_u64
+        },
+        steps: 0,
+        skolem_counter: 0,
+        extra_decls: empty_str,
+        extra_assumptions: empty_str,
+        call_cache: empty_cache,
+        failed: false,
+        contract_error: false,
+        message: ""
+    }
+
+    const entry_stack: Frame[] = [
+        contractLoopFrame({
+            active: in.active,
+            mode: ContractMode.Entry,
+            path: smt_true,
+            violations: empty_str,
+            arg_val: built.root,
+            ret_val: 0,
+            call_depth: 0
+        })
+    ]
+
+    const after_entry = runVm({
+        program: in.program,
+        state: init_state,
+        stack: entry_stack,
+        evals: empty_evals,
+        block_paths: empty_str,
+        block_violations: empty_viols,
+        block_returns: empty_rets,
+        precondition: smt_true,
+        precondition_count: 0,
+        final_violations: empty_str
+    })
+
+    if (after_entry.state.failed) {
+        return {
+            precondition: smt_true,
+            precondition_count: 0,
+            violations: empty_str,
+            table: after_entry.state.table,
+            extra_decls: after_entry.state.extra_decls,
+            extra_assumptions: after_entry.state.extra_assumptions,
+            diagnostic: {
+                message: after_entry.state.message,
+                unsupported: !after_entry.state.contract_error
+            }
+        }
+    }
+
+    const pre_path = after_entry.block_paths[0]
+    const pre_viols = after_entry.block_violations[0]
+    const pre_count = after_entry.state.table.count
+    const rb = in.active.root_block
+
+    const b_first = match {
+        rb != null =>
+            integers.widen(in.active.control.block_first[integers.widen(rb)]),
+        _ => 0
+    }
+
+    const b_count = match {
+        rb != null =>
+            integers.widen(in.active.control.block_count[integers.widen(rb)]),
+        _ => 0
+    }
+
+    const env = match {
+        b_count != 0 => makeEnv({
+            count: in.active.symbol_count,
+            arg: built.root
+        }),
+        _ => empty_u32
+    }
+
+    const body_stack: Frame[] = [
+        blockFrame({
+            active: in.active,
+            env,
+            first: b_first,
+            count: b_count,
+            path: pre_path,
+            violations: pre_viols,
+            returns: empty_ret,
+            arg_val: built.root,
+            call_depth: 0
+        })
+    ]
+
+    const after_body = runVm({
+        ...after_entry,
+        stack: body_stack,
+        block_paths: empty_str,
+        block_violations: empty_viols,
+        block_returns: empty_rets
+    })
+
+    if (after_body.state.failed) {
+        return {
+            precondition: pre_path,
+            precondition_count: pre_count,
+            violations: empty_str,
+            table: after_body.state.table,
+            extra_decls: after_body.state.extra_decls,
+            extra_assumptions: after_body.state.extra_assumptions,
+            diagnostic: {
+                message: after_body.state.message,
+                unsupported: !after_body.state.contract_error
+            }
+        }
+    }
+
+    return {
+        precondition: pre_path,
+        precondition_count: pre_count,
+        violations: after_body.block_violations[0],
+        table: after_body.state.table,
+        extra_decls: after_body.state.extra_decls,
+        extra_assumptions: after_body.state.extra_assumptions
+    }
+}

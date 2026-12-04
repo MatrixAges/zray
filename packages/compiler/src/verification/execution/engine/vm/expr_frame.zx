@@ -1,0 +1,54 @@
+import { ContractKind } from "core/contract_table/model"
+
+import { smt_true } from "../../../scalar/const"
+import { ContractMode, FrameKind } from "../model"
+
+import type { ActiveFn, Frame, Returned } from "../model"
+
+export type Input = {
+    active: ActiveFn,
+    env: u32[],
+    expr_id: u32,
+    depth: u64,
+    call_depth: u64
+}
+
+export type Output = Frame
+
+export default function (in: Input): Output {
+    const empty_u32: u32[] = []
+    const empty_str: string[] = []
+    const empty_ret: Returned[] = []
+
+    return {
+        kind: FrameKind.Expr,
+        active: in.active,
+        env: in.env,
+        stage: 0,
+        expr_id: in.expr_id,
+        depth: in.depth,
+        call_depth: in.call_depth,
+        val_a: 0,
+        safe_a: smt_true,
+        val_b: 0,
+        safe_b: smt_true,
+        text_a: "",
+        text_b: "",
+        index: 0,
+        count: 0,
+        items: empty_u32,
+        saved_env: empty_u32,
+        block_first: 0,
+        block_count: 0,
+        path: smt_true,
+        violations: empty_str,
+        returns: empty_ret,
+        target: 0,
+        contract_mode: ContractMode.Entry,
+        contract_kind: ContractKind.Requires,
+        arg_val: 0,
+        ret_val: 0,
+        has_val: false,
+        flag: false
+    }
+}

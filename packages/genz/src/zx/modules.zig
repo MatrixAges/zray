@@ -103,6 +103,8 @@ fn appendPublicExports(lower: *Lower, names: Names, members: []const PublicMembe
     const Input = std.meta.Child(entry_module.Input);
     const member_names = zx.memory.borrowTextColumn("name", members);
     const functions = zx.memory.borrowReadColumn(ir.FunctionId, "function", members);
+    const constant_names = zx.memory.borrowTextColumn("name", lower.program.constant_exports);
+    const type_names = zx.memory.borrowTextColumn("name", lower.program.exports);
     const storage = ast.Writer.init(lower);
     const writer = storage.bind();
 
@@ -111,6 +113,12 @@ fn appendPublicExports(lower: *Lower, names: Names, members: []const PublicMembe
         .functions = zx.columns.pointer(@FieldType(Input, "functions"), &functions),
         .count = members.len,
         .paths = names.functions,
+        .values = lower.value_functions,
+        .type_only = lower.program.type_only,
+        .constants = zx.columns.pointer(@FieldType(Input, "constants"), &constant_names),
+        .constant_count = lower.program.constant_exports.len,
+        .types = zx.columns.pointer(@FieldType(Input, "types"), &type_names),
+        .type_count = lower.program.exports.len,
         .writer = @ptrCast(&writer),
     };
 

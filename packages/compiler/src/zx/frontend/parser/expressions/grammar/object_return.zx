@@ -1,3 +1,5 @@
+import integers from "std:integer"
+
 import { Symbol } from "../../../lexer/token_model"
 import consume from "../state/consume"
 import fail from "../state/fail"
@@ -27,7 +29,7 @@ export default function (in: Input): Output {
         }
     }
 
-    const head = in.state.tree.fields.length + 1
+    const row = integers.narrow(in.state.tree.fields.length)
     const count = in.frame.count + 1
     const depth = in.state.tree.nodes[result].depth
     const maximum = depth > in.frame.maximum ? depth : in.frame.maximum
@@ -38,15 +40,14 @@ export default function (in: Input): Output {
             end: name.end
         },
         value: result,
-        spread: in.frame.flag,
-        previous: in.frame.head
+        spread: in.frame.flag
     }
 
     const fields = in.state.tree.fields.push(field)[0]
+    const scratch = in.state.control.scratch.push(row)[0]
 
     const continuation = {
         ...in.frame,
-        head,
         count,
         maximum
     }
@@ -55,15 +56,18 @@ export default function (in: Input): Output {
         prepared: in.state.prepared,
         tree: {
             nodes: in.state.tree.nodes,
-            items: in.state.tree.items,
             fields,
             parameters: in.state.tree.parameters,
             parts: in.state.tree.parts,
-            arms: in.state.tree.arms
+            arms: in.state.tree.arms,
+            extra_data: in.state.tree.extra_data
         },
         types: in.state.types,
         frames: in.state.frames,
-        control: in.state.control
+        control: {
+            ...in.state.control,
+            scratch
+        }
     }
 
     if (state.control.token.symbol == Symbol.Comma) {

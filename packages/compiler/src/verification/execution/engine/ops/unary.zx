@@ -1,0 +1,87 @@
+import integers from "std:integer"
+import decodeUnaryOperator from "core/expression_table/decode/unary_operator"
+import { UnaryOperator } from "core/expression_table/kinds"
+import typeKind from "core/type_table/kind"
+import { Kind } from "core/type_table/model"
+
+import numeric from "../../../scalar/integer_traits"
+import evaluateUnary from "../../../scalar/unary"
+import { unsupported_message } from "../../expression/const"
+import retainScalar from "./retain"
+
+import type { Expressions } from "core/expression_table/model"
+import type { Table as Types } from "core/type_table/model"
+import type { Eval, State } from "../model"
+
+export type Input = {
+    state: State,
+    exprs: Expressions,
+    types: Types,
+    row: u64,
+    operand: Eval,
+    file: string
+}
+
+export type Output = {
+    state: State,
+    eval: Eval
+}
+
+export default function (in: Input): Output {
+    const { state, exprs, types, row, operand, file } = in
+
+    const node = state.pool.nodes[integers.widen(operand.value)]
+    const text = node.scalar
+
+    if (text == null) {
+        return {
+            state: {
+                ...state,
+                failed: true,
+                contract_error: false,
+                message: unsupported_message
+            },
+            eval: operand
+        }
+    }
+
+    const type_id = exprs.types[row]
+    const trow = integers.widen(type_id)
+
+    const width = match typeKind(types.kinds[trow]) {
+        Kind.Scalar => numeric(types.first[trow]).width,
+        _ => 0
+    }
+
+    const res = evaluateUnary({
+        invert: decodeUnaryOperator(exprs.rhs[row]) == UnaryOperator.Not,
+        width,
+        operand: {
+            value: text,
+            safe: operand.safe
+        }
+    })
+
+    if (res.value == null) {
+        return {
+            state: {
+                ...state,
+                failed: true,
+                contract_error: false,
+                message: unsupported_message
+            },
+            eval: operand
+        }
+    }
+
+    return retainScalar({
+        state,
+        types,
+        type_id,
+        text: res.value,
+        safe: res.safe,
+        file,
+        start: exprs.spans[row * 2],
+        end: exprs.spans[row * 2 + 1]
+    })
+}

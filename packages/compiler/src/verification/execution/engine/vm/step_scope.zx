@@ -1,0 +1,144 @@
+import integers from "std:integer"
+
+import conjoin from "../../../scalar/conjunction"
+import { smt_true } from "../../../scalar/const"
+import { none_id } from "../model"
+import exprFrame from "./expr_frame"
+import setBinding from "./set_binding"
+
+import type { Frame, Vm } from "../model"
+
+export type Input = {
+    vm: Vm,
+    top: u64,
+    frame: Frame
+}
+
+export type Output = Vm
+
+export default function (in: Input): Output {
+    const { vm, top } = in
+
+    const f = in.frame
+    const exprs = f.active.expressions
+    const row = integers.widen(f.expr_id)
+    const first = integers.widen(exprs.lhs[row])
+    const count = integers.widen(exprs.rhs[row])
+
+    if (f.stage == 0) {
+        if (count == 0) {
+            return {
+                ...vm,
+                stack: vm.stack
+                    .with(top, {
+                        ...f,
+                        stage: 2,
+                        safe_a: smt_true
+                    })
+                    .push(exprFrame({
+                        active: f.active,
+                        env: f.env,
+                        expr_id: exprs.extra[first],
+                        depth: f.depth + 1,
+                        call_depth: f.call_depth
+                    }))[0]
+            }
+        }
+
+        return {
+            ...vm,
+            stack: vm.stack
+                .with(top, {
+                    ...f,
+                    stage: 1,
+                    index: 0,
+                    safe_a: smt_true,
+                    saved_env: f.env
+                })
+                .push(exprFrame({
+                    active: f.active,
+                    env: f.env,
+                    expr_id: exprs.extra[first + 1 + count],
+                    depth: f.depth + 1,
+                    call_depth: f.call_depth
+                }))[0]
+        }
+    }
+
+    const got = vm.evals[vm.evals.length - 1]
+
+    const vm1: Vm = {
+        ...vm,
+        evals: vm.evals.pop()[0]
+    }
+
+    if (f.stage == 1) {
+        const next_safe = conjoin({
+            left: f.safe_a,
+            right: got.safe
+        })
+
+        const sym = exprs.extra[first + 1 + f.index]
+
+        const next_env = match {
+            sym != none_id => setBinding({
+                env: f.saved_env,
+                sym,
+                val: got.value
+            }),
+            _ => f.saved_env
+        }
+
+        const next_idx = f.index + 1
+
+        if (next_idx < count) {
+            return {
+                ...vm1,
+                stack: vm1.stack
+                    .with(top, {
+                        ...f,
+                        index: next_idx,
+                        safe_a: next_safe,
+                        saved_env: next_env
+                    })
+                    .push(exprFrame({
+                        active: f.active,
+                        env: next_env,
+                        expr_id: exprs.extra[first + 1 + count + next_idx],
+                        depth: f.depth + 1,
+                        call_depth: f.call_depth
+                    }))[0]
+            }
+        }
+
+        return {
+            ...vm1,
+            stack: vm1.stack
+                .with(top, {
+                    ...f,
+                    stage: 2,
+                    safe_a: next_safe,
+                    saved_env: next_env
+                })
+                .push(exprFrame({
+                    active: f.active,
+                    env: next_env,
+                    expr_id: exprs.extra[first],
+                    depth: f.depth + 1,
+                    call_depth: f.call_depth
+                }))[0]
+        }
+    }
+
+    return {
+        ...vm1,
+        stack: vm1.stack.pop()[0],
+        evals: vm1.evals.push({
+            value: got.value,
+            safe: conjoin({
+                left: f.safe_a,
+                right: got.safe
+            })
+        })[0]
+    }
+}

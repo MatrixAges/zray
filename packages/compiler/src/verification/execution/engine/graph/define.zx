@@ -1,0 +1,97 @@
+import admit from "../../../graph/admit"
+import bind from "../../../graph/workflow/bind"
+import prepare from "../../../graph/workflow/prepare"
+import publish from "../../../graph/workflow/publish"
+import typedLookup from "../../../graph/workflow/typed_lookup"
+
+import type { TypeWidth } from "../../../graph/workflow/model"
+import type { State } from "../model"
+
+export type Input = {
+    state: State,
+    expression: string,
+    type_width?: TypeWidth,
+    file: string,
+    start: u64,
+    end: u64
+}
+
+export type Output = {
+    state: State,
+    name: string
+}
+
+export default function (in: Input): Output {
+    const { state, expression, file } = in
+
+    const prep = prepare({
+        expression,
+        file,
+        table: state.table
+    })
+
+    const lookup = typedLookup({
+        lookup: prep.lookup,
+        type_width: in.type_width
+    })
+
+    if (lookup == null) {
+        return {
+            state: {
+                ...state,
+                failed: true,
+                contract_error: false,
+                message:
+                    "symbolic graph requires boolean, enum or fixed-width integer values"
+            },
+            name: expression
+        }
+    }
+
+    const selected = admit(lookup)
+
+    const bound = bind({
+        origin: prep.origin,
+        names: prep.names,
+        lookup,
+        expression,
+        selected
+    })
+
+    const def = bound.definition
+
+    const next_table = match {
+        def != null => publish({
+            table: state.table,
+            definition: def,
+            expression,
+            start: in.start,
+            end: in.end
+        }),
+        _ => state.table
+    }
+
+    const next_state = {
+        ...state,
+        table: next_table
+    }
+
+    if (bound.failure != null) {
+        const msg = bound.failure.message ?? "invalid symbolic value shape"
+
+        return {
+            state: {
+                ...next_state,
+                failed: true,
+                contract_error: bound.failure.message == null,
+                message: msg
+            },
+            name: expression
+        }
+    }
+
+    return {
+        state: next_state,
+        name: bound.name ?? expression
+    }
+}

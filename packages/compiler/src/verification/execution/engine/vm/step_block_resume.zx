@@ -1,0 +1,177 @@
+import integers from "std:integer"
+
+import { smt_false } from "../../../scalar/const"
+import guardPath from "../graph/guard"
+import { ContractMode } from "../model"
+import contractLoopFrame from "./contract_frame"
+import setBinding from "./set_binding"
+
+import type { Frame, Vm } from "../model"
+
+export type Input = {
+    vm: Vm,
+    top: u64,
+    frame: Frame
+}
+
+export type Output = Vm
+
+export default function (in: Input): Output {
+    const { vm, top } = in
+
+    const f = in.frame
+    const ctrl = f.active.control
+
+    if (f.stage == 4) {
+        const b_viols = vm.block_violations[vm.block_violations.length - 1]
+
+        const vm1: Vm = {
+            ...vm,
+            block_paths: vm.block_paths.pop()[0],
+            block_violations: vm.block_violations.pop()[0],
+            block_returns: vm.block_returns.pop()[0]
+        }
+
+        const next_rets = f.returns.push({
+            path: f.text_a,
+            value: f.val_a
+        })[0]
+
+        return {
+            ...vm1,
+            stack: vm1.stack.pop()[0],
+            block_paths: vm1.block_paths.push(smt_false)[0],
+            block_violations: vm1.block_violations.push(b_viols)[0],
+            block_returns: vm1.block_returns.push(next_rets)[0]
+        }
+    }
+
+    const got = vm.evals[vm.evals.length - 1]
+
+    const vm1: Vm = {
+        ...vm,
+        evals: vm.evals.pop()[0]
+    }
+
+    const g = guardPath({
+        state: vm1.state,
+        path: f.path,
+        violations: f.violations,
+        safe: got.safe,
+        file: f.active.file_name
+    })
+
+    if (g.state.failed) {
+        return {
+            ...vm1,
+            state: g.state
+        }
+    }
+
+    if (f.stage == 1) {
+        const next_env = match f.flag {
+            true => setBinding({
+                env: f.env,
+                sym: f.target,
+                val: got.value
+            }),
+            _ => f.env
+        }
+
+        return {
+            ...vm1,
+            state: g.state,
+            stack: vm1.stack.with(top, {
+                ...f,
+                stage: 0,
+                index: f.index + 1,
+                path: g.path,
+                violations: g.violations,
+                env: next_env
+            })
+        }
+    }
+
+    if (f.stage == 2) {
+        const dfirst = integers.widen(ctrl.destructure_first[f.count])
+        const dcount = integers.widen(ctrl.destructure_count[f.count])
+        const node = g.state.pool.nodes[integers.widen(got.value)]
+
+        const next_env = loop({
+            i: 0,
+            env: f.env
+        }, {
+            while: s => s.i < dcount,
+            next: s => {
+                const sym = ctrl.destructure_symbols[dfirst + s.i]
+
+                if (sym != null) {
+                    const child =
+                        g.state.pool.children[integers.widen(node.first) + s.i]
+
+                    s.env = setBinding({
+                        env: s.env,
+                        sym,
+                        val: child
+                    })
+                }
+
+                s.i += 1
+            },
+            return: s => s.env
+        })
+
+        return {
+            ...vm1,
+            state: g.state,
+            stack: vm1.stack.with(top, {
+                ...f,
+                stage: 0,
+                index: f.index + 1,
+                path: g.path,
+                violations: g.violations,
+                env: next_env
+            })
+        }
+    }
+
+    if (f.active.contracts.kinds.length == 0) {
+        const next_rets = f.returns.push({
+            path: g.path,
+            value: got.value
+        })[0]
+
+        return {
+            ...vm1,
+            state: g.state,
+            stack: vm1.stack.pop()[0],
+            block_paths: vm1.block_paths.push(smt_false)[0],
+            block_violations: vm1.block_violations.push(g.violations)[0],
+            block_returns: vm1.block_returns.push(next_rets)[0]
+        }
+    }
+
+    const cf = contractLoopFrame({
+        active: f.active,
+        mode: ContractMode.Returned,
+        path: g.path,
+        violations: g.violations,
+        arg_val: f.arg_val,
+        ret_val: got.value,
+        call_depth: f.call_depth
+    })
+
+    return {
+        ...vm1,
+        state: g.state,
+        stack: vm1.stack
+            .with(top, {
+                ...f,
+                stage: 4,
+                val_a: got.value,
+                text_a: g.path,
+                violations: g.violations
+            })
+            .push(cf)[0]
+    }
+}

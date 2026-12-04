@@ -1,4 +1,5 @@
 import mark from "../../../../../ir/canonical/refinement/facts/mark"
+import items from "../../items"
 import { Phase, Action } from "../model"
 import prepare from "./prepare"
 
@@ -10,18 +11,11 @@ export type Output = Work
 
 export default function (in: Input): Output {
     const node = in.source.tree.nodes[in.node]
-    const arms: u64[] = []
 
-    const ordered = loop({
-        tree: in.source.tree,
+    const arms = items({
+        extra_data: in.source.tree.extra_data,
         head: node.head,
-        arms
-    }, {
-        while: current => current.head != 0,
-        next: current => {
-            current.arms = current.arms.push(current.head - 1)[0]
-            current.head = current.tree.arms[current.head - 1].previous
-        }
+        count: node.count
     })
 
     const empty_symbol: u32? = null
@@ -34,7 +28,7 @@ export default function (in: Input): Output {
         active_floor: in.state.local.active.length,
         arm_symbol: empty_symbol,
         expected: in.expected,
-        arms: ordered.arms.reverse()[0],
+        arms,
         index: 0,
         conditions: [],
         results: [],

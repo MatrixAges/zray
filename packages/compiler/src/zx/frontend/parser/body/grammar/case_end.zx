@@ -1,3 +1,6 @@
+import integers from "std:integer"
+
+import flushExtra from "../../extra_flush"
 import { FrameKind, Phase } from "../model"
 import appendBlock from "../state/append_block"
 import frame from "../state/frame"
@@ -17,17 +20,24 @@ export default function (in: Input): Output {
         depth: 0
     })
 
+    const flushed = flushExtra({
+        extra_data: in.tree.extra_data,
+        scratch: in.control.scratch,
+        base: in.frame.head,
+        count: in.frame.count
+    })
+
     const body = in.tree.blocks.length
 
     const blocks = appendBlock({
         blocks: in.tree.blocks,
         start: in.frame.name.start,
         end: in.expression.control.token.span.start,
-        head: in.frame.head,
+        head: flushed.head,
         count: in.frame.count
     })
 
-    const head = in.tree.cases.length + 1
+    const row = integers.narrow(in.tree.cases.length)
     const count = parent.count + 1
 
     const branch: Case = {
@@ -36,18 +46,18 @@ export default function (in: Input): Output {
             end: in.expression.control.last_end
         },
         value: in.frame.first,
-        body,
-        previous: parent.head
+        body
     }
 
     const cases = in.tree.cases.push(branch)[0]
+    const scratch = flushed.scratch.push(row)[0]
 
     const tree = {
         statements: in.tree.statements,
         blocks,
-        items: in.tree.items,
         names: in.tree.names,
-        cases: cases
+        cases: cases,
+        extra_data: flushed.extra_data
     }
 
     return {
@@ -57,12 +67,12 @@ export default function (in: Input): Output {
         suspended: in.suspended,
         frame: {
             ...parent,
-            head,
             count
         },
         control: {
             ...in.control,
-            phase: Phase.SwitchCase
+            phase: Phase.SwitchCase,
+            scratch
         }
     }
 }

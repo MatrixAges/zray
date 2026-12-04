@@ -1,0 +1,110 @@
+import integers from "std:integer"
+
+import conjoin from "../../../scalar/conjunction"
+import { smt_false } from "../../../scalar/const"
+import { max_unroll } from "../model"
+import implies from "../pool/implies"
+import iteVal from "../pool/ite"
+import negate from "../pool/negate"
+import exprFrame from "./expr_frame"
+import setBinding from "./set_binding"
+
+import type { Eval, Frame, Vm } from "../model"
+
+export type Input = {
+    vm: Vm,
+    top: u64,
+    frame: Frame,
+    got: Eval,
+    cond_sym: u32,
+    cond_expr: u32
+}
+
+export type Output = Vm
+
+export default function (in: Input): Output {
+    const { vm, top, got, cond_sym, cond_expr } = in
+
+    const f = in.frame
+
+    if (f.stage == 3) {
+        const safe1 = conjoin({
+            left: f.safe_a,
+            right: implies({
+                cond: f.text_a,
+                body: got.safe
+            })
+        })
+
+        const merged = iteVal({
+            pool: vm.state.pool,
+            cond: f.text_a,
+            yes: got.value,
+            no: f.val_a
+        })
+
+        const next_step = f.index + 1
+
+        const vm2: Vm = {
+            ...vm,
+            state: {
+                ...vm.state,
+                pool: merged.pool
+            }
+        }
+
+        const c_env = setBinding({
+            env: f.env,
+            sym: cond_sym,
+            val: merged.id
+        })
+
+        const next_stage: u32 = next_step < max_unroll ? 2 : 4
+
+        return {
+            ...vm2,
+            stack: vm2.stack
+                .with(top, {
+                    ...f,
+                    stage: next_stage,
+                    val_a: merged.id,
+                    safe_a: safe1,
+                    index: next_step
+                })
+                .push(exprFrame({
+                    active: f.active,
+                    env: c_env,
+                    expr_id: cond_expr,
+                    depth: f.depth + 1,
+                    call_depth: f.call_depth
+                }))[0]
+        }
+    }
+
+    const c_end = vm.state.pool.nodes[integers.widen(got.value)].scalar ?? smt_false
+
+    const safe1 = conjoin({
+        left: f.safe_a,
+        right: implies({
+            cond: f.text_a,
+            body: got.safe
+        })
+    })
+
+    const safe2 = conjoin({
+        left: safe1,
+        right: negate(conjoin({
+            left: f.text_a,
+            right: c_end
+        }))
+    })
+
+    return {
+        ...vm,
+        stack: vm.stack.pop()[0],
+        evals: vm.evals.push({
+            value: f.val_a,
+            safe: safe2
+        })[0]
+    }
+}

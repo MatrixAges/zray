@@ -51,20 +51,6 @@ export default function (in: Input): Output {
         }
     }
 
-    const ids: u64[] = []
-
-    const order = loop({
-        tree: in.source.tree,
-        head: node.head,
-        ids
-    }, {
-        while: current => current.head != 0,
-        next: current => {
-            current.ids = current.ids.push(current.head - 1)[0]
-            current.head = current.tree.parameters[current.head - 1].previous
-        }
-    })
-
     const entered = enter(in.state.local)
     const parameters: u32[] = []
 
@@ -74,20 +60,21 @@ export default function (in: Input): Output {
             local: entered.local
         },
         source: in.source,
-        order: order.ids.reverse()[0],
         types: in.types,
         parameters,
         start: in.state.local.active.length,
         index: 0
     }, {
         while: current =>
-            current.index < current.order.length &&
+            current.index < node.count &&
             current.state.diagnostic.message == "",
         next: current => {
             const name = readName({
                 source: current.source,
                 kind: NameKind.Parameter,
-                index: current.order[current.index]
+                index: integers.widen(
+                    current.source.tree.extra_data[node.head + current.index]
+                )
             })
             const type_id = current.types[current.index]
             const binding = bind({

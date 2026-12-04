@@ -1,0 +1,80 @@
+import integers from "std:integer"
+import strings from "std:string"
+
+import conjoin from "../../../scalar/conjunction"
+import { smt_true } from "../../../scalar/const"
+
+import type { ValuePool } from "../model"
+
+export type Input = {
+    pool: ValuePool,
+    lhs: u32,
+    rhs: u32
+}
+
+export type Output = string
+
+export type Pair = {
+    lhs: u32,
+    rhs: u32
+}
+
+export default function (in: Input): Output {
+    const { pool } = in
+
+    const init_stack: Pair[] = [
+        {
+            lhs: in.lhs,
+            rhs: in.rhs
+        }
+    ]
+
+    return loop({
+        stack: init_stack,
+        acc: smt_true
+    }, {
+        while: s => s.stack.length > 0,
+        next: s => {
+            const p = s.stack[s.stack.length - 1]
+
+            s.stack = s.stack.pop()[0]
+            const ln = pool.nodes[integers.widen(p.lhs)]
+            const rn = pool.nodes[integers.widen(p.rhs)]
+
+            if (ln.scalar != null) {
+                const eq = strings.join("", [
+                    "(= ",
+                    ln.scalar,
+                    " ",
+                    rn.scalar ?? "",
+                    ")"
+                ])
+
+                s.acc = conjoin({
+                    left: s.acc,
+                    right: eq
+                })
+            } else {
+                const count = integers.widen(ln.count)
+                const lf = integers.widen(ln.first)
+                const rf = integers.widen(rn.first)
+
+                s.stack = loop({
+                    i: count,
+                    arr: s.stack
+                }, {
+                    while: q => q.i > 0,
+                    next: q => {
+                        q.i -= 1
+                        q.arr = q.arr.push({
+                            lhs: pool.children[lf + q.i],
+                            rhs: pool.children[rf + q.i]
+                        })[0]
+                    },
+                    return: q => q.arr
+                })
+            }
+        },
+        return: s => s.acc
+    })
+}

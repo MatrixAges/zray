@@ -1,10 +1,12 @@
+import integers from "std:integer"
+
 import { Symbol } from "../../../lexer/token_model"
 import consume from "../state/consume"
 import fail from "../state/fail"
 import { Phase } from "../state/model"
 import finish from "./arguments_finish"
 
-import type { ExprState, ExprFrame, Item } from "../state/model"
+import type { ExprState, ExprFrame } from "../state/model"
 
 export type Input = {
     state: ExprState,
@@ -14,39 +16,30 @@ export type Input = {
 export type Output = ExprState
 
 export default function (in: Input): Output {
-    const head = in.state.tree.items.length + 1
     const depth = in.state.tree.nodes[in.state.control.result].depth
     const maximum = depth > in.frame.maximum ? depth : in.frame.maximum
     const count = in.frame.count + 1
     const closing = in.frame.flag ? Symbol.CloseParen : Symbol.CloseBracket
 
-    const item: Item = {
-        value: in.state.control.result,
-        previous: in.frame.head
-    }
-
-    const items = in.state.tree.items.push(item)[0]
+    const scratch = in.state.control.scratch.push(
+        integers.narrow(in.state.control.result)
+    )[0]
 
     const continuation = {
         ...in.frame,
-        head,
         count,
         maximum
     }
 
     const state = {
         prepared: in.state.prepared,
-        tree: {
-            nodes: in.state.tree.nodes,
-            items,
-            fields: in.state.tree.fields,
-            parameters: in.state.tree.parameters,
-            parts: in.state.tree.parts,
-            arms: in.state.tree.arms
-        },
+        tree: in.state.tree,
         types: in.state.types,
         frames: in.state.frames,
-        control: in.state.control
+        control: {
+            ...in.state.control,
+            scratch
+        }
     }
 
     if (state.control.token.symbol == Symbol.Comma) {

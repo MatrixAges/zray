@@ -1,4 +1,5 @@
 import encoding from "std:encoding"
+import integers from "std:integer"
 
 import {
     method_omit,
@@ -42,7 +43,7 @@ export default function (in: Input): Output {
         }
     }
 
-    const argument = tree.items[call.head - 1].value
+    const argument = integers.widen(tree.extra_data[call.head])
     const list = tree.nodes[argument]
 
     if (list.kind != ExprKind.List) {
@@ -59,9 +60,6 @@ export default function (in: Input): Output {
         }
     }
 
-    const order = in.walk.order
-    const first = order.offsets[argument]
-
     const missing: u64? = null
 
     const invalid = loop({
@@ -70,7 +68,7 @@ export default function (in: Input): Output {
     }, {
         while: state => state.index < list.count && state.node == null,
         next: state => {
-            const key = tree.items[order.edges[first + state.index]].value
+            const key = integers.widen(tree.extra_data[list.head + state.index])
 
             if (tree.nodes[key].kind != ExprKind.String) {
                 state.node = key

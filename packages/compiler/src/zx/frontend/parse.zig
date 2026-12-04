@@ -239,12 +239,11 @@ pub const NativeTree = struct {
         const publication = entry.executeIn(scratch, &.{
             .source = source,
             .types = zx.columns.pointer(@FieldType(Input, "types"), tables.types),
-            .type_order = tables.type_order,
             .expressions = zx.columns.pointer(@FieldType(Input, "expressions"), tables.expressions),
             .blocks = zx.columns.pointer(@FieldType(Input, "blocks"), tables.blocks),
         }) catch |err| return Retention.retentionError(err);
 
-        const view = IndexedSyntax.View(@TypeOf(tables)).fromOrder(source, tables, zx.columns.view(IndexedSyntax.Order, publication.order));
+        const view = IndexedSyntax.View(@TypeOf(tables)).init(source, tables);
 
         const context: Context = .{
             .allocator = allocator,
@@ -430,7 +429,6 @@ pub const Retention = struct {
         fn tables(comptime Layout: type, comptime Syntax: type) Layout {
             var result: Layout = .{
                 .base = 0,
-                .order = &index(std.meta.Child(@FieldType(Layout, "order")), @FieldType(Syntax, "type_order"), false),
                 .types = undefined,
                 .expressions = undefined,
                 .blocks = undefined,

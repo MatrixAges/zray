@@ -1,13 +1,15 @@
+import type { TextColumn } from "memory"
 import type { Adapters as Output, Public } from "./model"
 
-export type Input = [u64, Public]
+export type Input = [u64, Public, TextColumn]
 
 export default function (in: Input): Output {
-    const [first, public] = in
+    const [first, public, bodies] = in
 
     return {
         first,
         public,
+        bodies,
         row: 0,
         rendered: [],
         valid: true

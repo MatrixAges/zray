@@ -1,0 +1,27 @@
+import {
+    byte_lower_a,
+    byte_lower_z,
+    byte_nine,
+    byte_underscore,
+    byte_upper_a,
+    byte_upper_z,
+    byte_zero
+} from "./const"
+
+export type Input = u8
+
+export type Output = bool
+
+export default function (in: Input): Output {
+    const digit = in >= byte_zero && in <= byte_nine
+    const upper = in >= byte_upper_a && in <= byte_upper_z
+    const lower = in >= byte_lower_a && in <= byte_lower_z
+    const underscore = in == byte_underscore
+
+    return (
+        - digit
+        - or upper
+        - or lower
+        - or underscore
+    )
+}

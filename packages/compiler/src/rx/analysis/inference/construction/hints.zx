@@ -1,11 +1,12 @@
 import bytes from "std:bytes"
+import integers from "std:integer"
 
 import type { Field } from "../../../../zx/frontend/parser/expressions/state/model"
 
 export type Input = {
     source: u8[],
     fields: Field[],
-    order: u64[]
+    order: u32[]
 }
 
 export type Output = bool[]
@@ -37,7 +38,7 @@ export default function (in: Input): Output {
         next: state => {
             state.cursor -= 1
 
-            const field = fields[order[state.cursor]]
+            const field = fields[integers.widen(order[state.cursor])]
 
             if (field.spread) {
                 state.stopped = true
@@ -52,7 +53,10 @@ export default function (in: Input): Output {
                 }, {
                     while: suffix => suffix.index < order.length && !suffix.found,
                     next: suffix => {
-                        const next = fields[order[suffix.index]].name
+                        const next =
+                            fields[integers.widen(
+                                order[suffix.index]
+                            )].name
 
                         suffix.found =
                             next.end - next.start == length &&

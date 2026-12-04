@@ -1,8 +1,9 @@
-import type { Item } from "../../../frontend/parser/expressions/state/model"
+import integers from "std:integer"
 
 export type Input = {
-    items: Item[],
-    head: u64
+    extra_data: u32[],
+    head: u64,
+    count: u64
 }
 
 export type Output = u64[]
@@ -11,17 +12,18 @@ export default function (in: Input): Output {
     const values: u64[] = []
 
     return loop({
-        items: in.items,
-        head: in.head,
+        index: 0,
         values
     }, {
-        while: current => current.head != 0,
+        while: current => current.index < in.count,
         next: current => {
-            const item = current.items[current.head - 1]
-
-            current.values = current.values.push(item.value)[0]
-            current.head = item.previous
+            current.values = current.values.push(
+                integers.widen(
+                    in.extra_data[in.head + current.index]
+                )
+            )[0]
+            current.index += 1
         },
-        return: state => state.values.reverse()[0]
+        return: state => state.values
     })
 }

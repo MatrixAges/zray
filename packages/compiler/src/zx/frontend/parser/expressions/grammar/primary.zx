@@ -74,11 +74,14 @@ export default function (in: Input): Output {
     }
 
     if (state.control.token.word == Keyword.Match) {
-        const continuation = frame({
-            kind: FrameKind.MatchSubject,
-            start,
-            depth
-        })
+        const continuation = {
+            ...frame({
+                kind: FrameKind.MatchSubject,
+                start,
+                depth
+            }),
+            head: state.control.scratch.length
+        }
 
         const frames = state.frames.push(continuation)[0]
 
@@ -194,6 +197,7 @@ export default function (in: Input): Output {
                 start,
                 depth
             }),
+            head: state.control.scratch.length,
             flag: false
         }
 

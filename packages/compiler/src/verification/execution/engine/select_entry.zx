@@ -1,0 +1,79 @@
+import integers from "std:integer"
+import { StatementKind } from "core/control_table/model"
+import { ExpressionKind } from "core/expression_table/kinds"
+
+import activeOfFn from "./vm/active_fn"
+
+import type { ActiveFn, Program } from "./model"
+
+export type Input = Program
+
+export type Output = ActiveFn
+
+export default function (in: Input): Output {
+    const root_active: ActiveFn = {
+        file_name: in.file_name,
+        input_type: in.input_type,
+        output_type: in.output_type,
+        contracts: in.contracts,
+        symbol_count: in.symbols.names.length,
+        expressions: in.expressions,
+        control: in.control,
+        root_block: in.root_block,
+        stores: in.stores
+    }
+
+    if (in.contracts.kinds.length != 0) {
+        return root_active
+    }
+
+    const rb = in.root_block
+
+    if (rb == null) {
+        return root_active
+    }
+
+    const ridx = integers.widen(rb)
+    const count = integers.widen(in.control.block_count[ridx])
+
+    if (count != 1) {
+        return root_active
+    }
+
+    const first = integers.widen(in.control.block_first[ridx])
+
+    if (in.control.statement_kinds[first] != StatementKind.Result) {
+        return root_active
+    }
+
+    const payload = integers.widen(in.control.statement_payloads[first])
+    const eid = in.control.results[payload]
+
+    if (eid == null) {
+        return root_active
+    }
+
+    const erow = integers.widen(eid)
+
+    if (in.expressions.kinds[erow] != ExpressionKind.Call) {
+        return root_active
+    }
+
+    const base = integers.widen(in.expressions.lhs[erow])
+    const arg_id = integers.widen(in.expressions.extra[base + 1])
+
+    if (in.expressions.kinds[arg_id] != ExpressionKind.Reference) {
+        return root_active
+    }
+
+    const target = in.expressions.extra[base]
+
+    if (in.functions.contracts[integers.widen(target)].kinds.length == 0) {
+        return root_active
+    }
+
+    return activeOfFn({
+        program: in,
+        target
+    })
+}

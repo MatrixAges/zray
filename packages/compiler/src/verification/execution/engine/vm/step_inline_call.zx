@@ -1,0 +1,51 @@
+import mergeReturns from "../ops/merge"
+
+import type { Frame, Vm } from "../model"
+
+export type Input = {
+    vm: Vm,
+    frame: Frame
+}
+
+export type Output = Vm
+
+export default function (in: Input): Output {
+    const { vm } = in
+
+    const f = in.frame
+    const v = vm.block_violations[vm.block_violations.length - 1]
+    const r = vm.block_returns[vm.block_returns.length - 1]
+
+    const vm1: Vm = {
+        ...vm,
+        stack: vm.stack.pop()[0],
+        block_paths: vm.block_paths.pop()[0],
+        block_violations: vm.block_violations.pop()[0],
+        block_returns: vm.block_returns.pop()[0]
+    }
+
+    const merged = mergeReturns({
+        state: vm1.state,
+        returns: r,
+        violations: v,
+        output_type: f.active.output_type,
+        types: vm1.program.types,
+        file: f.active.file_name
+    })
+
+    const next_cache = merged.state.call_cache.push({
+        target: f.target,
+        arg: f.arg_val,
+        value: merged.eval.value,
+        safe: merged.eval.safe
+    })[0]
+
+    return {
+        ...vm1,
+        state: {
+            ...merged.state,
+            call_cache: next_cache
+        },
+        evals: vm1.evals.push(merged.eval)[0]
+    }
+}

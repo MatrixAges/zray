@@ -1,0 +1,46 @@
+import { ContractKind } from "core/contract_table/model"
+
+import { ContractMode, FrameKind } from "../model"
+import exprFrame from "./expr_frame"
+
+import type { ActiveFn, Frame } from "../model"
+
+export type Input = {
+    active: ActiveFn,
+    mode: ContractMode,
+    path: string,
+    violations: string[],
+    arg_val: u32,
+    ret_val: u32,
+    call_depth: u64
+}
+
+export type Output = Frame
+
+export default function (in: Input): Output {
+    const empty_u32: u32[] = []
+
+    const base = exprFrame({
+        active: in.active,
+        env: empty_u32,
+        expr_id: 0,
+        depth: 0,
+        call_depth: in.call_depth
+    })
+
+    const contract_kind = match in.mode {
+        ContractMode.Entry => ContractKind.Requires,
+        _ => ContractKind.Ensures
+    }
+
+    return {
+        ...base,
+        kind: FrameKind.ContractLoop,
+        contract_mode: in.mode,
+        contract_kind,
+        path: in.path,
+        violations: in.violations,
+        arg_val: in.arg_val,
+        ret_val: in.ret_val
+    }
+}

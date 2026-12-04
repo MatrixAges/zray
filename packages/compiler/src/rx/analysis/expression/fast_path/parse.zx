@@ -1,4 +1,5 @@
 import bytes from "std:bytes"
+import integers from "std:integer"
 
 import { ExprKind } from "../../../../zx/frontend/parser/expressions/state/model"
 import node from "../../../../zx/frontend/parser/expressions/state/node"
@@ -6,10 +7,7 @@ import build from "./build"
 import parseAtom from "./parse_atom"
 import skipWs from "./skip_ws"
 
-import type {
-    ExprNode,
-    Item
-} from "../../../../zx/frontend/parser/expressions/state/model"
+import type { ExprNode } from "../../../../zx/frontend/parser/expressions/state/model"
 import type { Input, Output } from "./model"
 
 export default function (in: Input): Output {
@@ -28,7 +26,7 @@ export default function (in: Input): Output {
     }
 
     const empty_nodes: ExprNode[] = []
-    const empty_items: Item[] = []
+    const empty_extra: u32[] = []
 
     if (src[start] == 91) {
         const after_open = skipWs({
@@ -48,8 +46,7 @@ export default function (in: Input): Output {
             done: false,
             pos: after_open,
             nodes: empty_nodes,
-            items: empty_items,
-            head: 0,
+            extra_data: empty_extra,
             max_depth: 0
         }, {
             while: state => state.ok && !state.done,
@@ -69,13 +66,9 @@ export default function (in: Input): Output {
                         state.max_depth = elem_depth
                     }
 
-                    const next_head = state.items.length + 1
-
-                    state.items = state.items.push({
-                        value: atom.root,
-                        previous: state.head
-                    })[0]
-                    state.head = next_head
+                    state.extra_data = state.extra_data.push(
+                        integers.narrow(atom.root)
+                    )[0]
                     state.nodes = atom.nodes
 
                     const ws = skipWs({
@@ -128,14 +121,14 @@ export default function (in: Input): Output {
                 end: list.pos,
                 depth: list.max_depth + 1
             }),
-            head: list.head,
-            count: list.items.length
+            head: 0,
+            count: list.extra_data.length
         }
 
         return build({
             is_list: true,
             nodes: list.nodes.push(list_node)[0],
-            items: list.items
+            extra_data: list.extra_data
         })
     }
 
@@ -161,6 +154,6 @@ export default function (in: Input): Output {
     return build({
         is_list: false,
         nodes: atom.nodes,
-        items: empty_items
+        extra_data: empty_extra
     })
 }

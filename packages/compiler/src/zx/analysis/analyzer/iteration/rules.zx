@@ -40,8 +40,9 @@ export default function (in: Input): Output {
     }
 
     const arguments = items({
-        items: in.source.tree.items,
-        head: node.head
+        extra_data: in.source.tree.extra_data,
+        head: node.head,
+        count: node.count
     })
 
     const rules = in.source.tree.nodes[arguments[1]]
@@ -61,20 +62,10 @@ export default function (in: Input): Output {
         }
     }
 
-    const ids: u64[] = []
-
-    const ordered = loop({
-        tree: in.source.tree,
+    const ordered = items({
+        extra_data: in.source.tree.extra_data,
         head: rules.head,
-        ids
-    }, {
-        while: current => current.head != 0,
-        next: current => {
-            current.ids = current.ids.push(current.head - 1)[0]
-            current.head = current.tree.fields[current.head -
-                1].previous
-        },
-        return: state => state.ids.reverse()[0]
+        count: rules.count
     })
 
     const missing: u64? = null

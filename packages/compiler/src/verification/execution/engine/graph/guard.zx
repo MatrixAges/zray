@@ -1,0 +1,83 @@
+import exclude from "../../../predicate/exclude"
+import conjoin from "../../../scalar/conjunction"
+import { smt_false } from "../../../scalar/const"
+import defineTerm from "./define"
+
+import type { State } from "../model"
+
+export type Input = {
+    state: State,
+    path: string,
+    violations: string[],
+    safe: string,
+    file: string
+}
+
+export type Output = {
+    state: State,
+    path: string,
+    violations: string[]
+}
+
+export default function (in: Input): Output {
+    const { state, path, violations, safe, file } = in
+
+    const unsafe = exclude({
+        left: path,
+        right: safe
+    })
+
+    if (unsafe != smt_false) {
+        const udef = defineTerm({
+            state,
+            expression: unsafe,
+            file,
+            start: 0,
+            end: 0
+        })
+
+        if (udef.state.failed) {
+            return {
+                state: udef.state,
+                path,
+                violations
+            }
+        }
+
+        const next_violations = violations.push(udef.name)[0]
+
+        const next_path = defineTerm({
+            state: udef.state,
+            expression: conjoin({
+                left: path,
+                right: safe
+            }),
+            file,
+            start: 0,
+            end: 0
+        })
+
+        return {
+            state: next_path.state,
+            path: next_path.name,
+            violations: next_violations
+        }
+    }
+
+    const next_path = defineTerm({
+        state,
+        expression: conjoin({
+            left: path,
+            right: safe
+        }),
+        file,
+        start: 0,
+        end: 0
+    })
+
+    return {
+        state: next_path.state,
+        path: next_path.name,
+        violations
+    }
+}

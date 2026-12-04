@@ -1,0 +1,183 @@
+import integers from "std:integer"
+import { ExpressionKind } from "core/expression_table/kinds"
+
+import conjoin from "../../../scalar/conjunction"
+import { smt_false, smt_true } from "../../../scalar/const"
+import evalBinary from "../ops/binary"
+import evalUnary from "../ops/unary"
+import pushAggregate from "../pool/push_aggregate"
+import pushScalar from "../pool/push_scalar"
+import exprFrame from "./expr_frame"
+import resumeCall from "./step_expr_call"
+import resumeCompound from "./step_expr_compound"
+
+import type { Frame, Vm } from "../model"
+
+export type Input = {
+    vm: Vm,
+    top: u64,
+    frame: Frame
+}
+
+export type Output = Vm
+
+export default function (in: Input): Output {
+    const { vm, top } = in
+
+    const f = in.frame
+    const exprs = f.active.expressions
+    const row = integers.widen(f.expr_id)
+    const kind = exprs.kinds[row]
+    const got = vm.evals[vm.evals.length - 1]
+
+    const vm1: Vm = {
+        ...vm,
+        evals: vm.evals.pop()[0]
+    }
+
+    if (kind == ExpressionKind.Some) {
+        const t = pushScalar({
+            pool: vm1.state.pool,
+            text: smt_true
+        })
+
+        const agg = pushAggregate({
+            pool: t.pool,
+            items: [
+                t.id,
+                got.value
+            ]
+        })
+
+        return {
+            ...vm1,
+            state: {
+                ...vm1.state,
+                pool: agg.pool
+            },
+            stack: vm1.stack.pop()[0],
+            evals: vm1.evals.push({
+                value: agg.id,
+                safe: got.safe
+            })[0]
+        }
+    }
+
+    if (kind == ExpressionKind.OptionalValue) {
+        const node = vm1.state.pool.nodes[integers.widen(got.value)]
+        const f0 = vm1.state.pool.children[integers.widen(node.first)]
+        const f1 = vm1.state.pool.children[integers.widen(node.first) + 1]
+        const is_some = vm1.state.pool.nodes[integers.widen(f0)].scalar ?? smt_false
+
+        return {
+            ...vm1,
+            stack: vm1.stack.pop()[0],
+            evals: vm1.evals.push({
+                value: f1,
+                safe: conjoin({
+                    left: got.safe,
+                    right: is_some
+                })
+            })[0]
+        }
+    }
+
+    if (kind == ExpressionKind.Field || kind == ExpressionKind.TupleField) {
+        const node = vm1.state.pool.nodes[integers.widen(got.value)]
+        const idx = integers.widen(exprs.rhs[row])
+        const child = vm1.state.pool.children[integers.widen(node.first) + idx]
+
+        return {
+            ...vm1,
+            stack: vm1.stack.pop()[0],
+            evals: vm1.evals.push({
+                value: child,
+                safe: got.safe
+            })[0]
+        }
+    }
+
+    if (kind == ExpressionKind.Unary) {
+        const res = evalUnary({
+            state: vm1.state,
+            exprs,
+            types: vm1.program.types,
+            row,
+            operand: got,
+            file: f.active.file_name
+        })
+
+        return {
+            ...vm1,
+            state: res.state,
+            stack: vm1.stack.pop()[0],
+            evals: vm1.evals.push(res.eval)[0]
+        }
+    }
+
+    if (kind == ExpressionKind.Binary) {
+        if (f.stage == 1) {
+            const base = integers.widen(exprs.lhs[row])
+
+            return {
+                ...vm1,
+                stack: vm1.stack
+                    .with(top, {
+                        ...f,
+                        stage: 2,
+                        val_a: got.value,
+                        safe_a: got.safe
+                    })
+                    .push(exprFrame({
+                        active: f.active,
+                        env: f.env,
+                        expr_id: exprs.extra[base + 1],
+                        depth: f.depth + 1,
+                        call_depth: f.call_depth
+                    }))[0]
+            }
+        }
+
+        const res = evalBinary({
+            state: vm1.state,
+            exprs,
+            types: vm1.program.types,
+            row,
+            left: {
+                value: f.val_a,
+                safe: f.safe_a
+            },
+            right: got,
+            file: f.active.file_name
+        })
+
+        return {
+            ...vm1,
+            state: res.state,
+            stack: vm1.stack.pop()[0],
+            evals: vm1.evals.push(res.eval)[0]
+        }
+    }
+
+    const is_compound =
+        kind == ExpressionKind.Conditional ||
+        kind == ExpressionKind.Tuple ||
+        kind == ExpressionKind.Object
+
+    if (is_compound) {
+        return resumeCompound({
+            vm: vm1,
+            top,
+            frame: f,
+            got
+        })
+    }
+
+    return resumeCall({
+        vm: vm1,
+        top,
+        frame: f,
+        arg_val: got.value,
+        arg_safe: got.safe
+    })
+}

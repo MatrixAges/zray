@@ -1,0 +1,205 @@
+import integers from "std:integer"
+import { ExpressionKind } from "core/expression_table/kinds"
+
+import callDiagnostic from "../../../graph/call"
+import { smt_true } from "../../../scalar/const"
+import { unsupported_message } from "../../expression/const"
+import pushAggregate from "../pool/push_aggregate"
+import exprFrame from "./expr_frame"
+import stepIteration from "./step_iter"
+import stepMatch from "./step_match"
+import stepScope from "./step_scope"
+import stepUnionMatch from "./step_union_match"
+import stepUnionValue from "./step_union_val"
+
+import type { Frame, Vm } from "../model"
+
+export type Input = {
+    vm: Vm,
+    top: u64,
+    frame: Frame
+}
+
+export type Output = Vm
+
+export default function (in: Input): Output {
+    const { vm, top } = in
+
+    const f = in.frame
+    const exprs = f.active.expressions
+    const row = integers.widen(f.expr_id)
+    const kind = exprs.kinds[row]
+
+    if (kind == ExpressionKind.Conditional) {
+        return {
+            ...vm,
+            stack: vm.stack
+                .with(top, {
+                    ...f,
+                    stage: 1
+                })
+                .push(exprFrame({
+                    active: f.active,
+                    env: f.env,
+                    expr_id: exprs.rhs[row],
+                    depth: f.depth + 1,
+                    call_depth: f.call_depth
+                }))[0]
+        }
+    }
+
+    if (kind == ExpressionKind.Tuple || kind == ExpressionKind.Object) {
+        const base = integers.widen(exprs.lhs[row])
+        const count = integers.widen(exprs.rhs[row])
+        const is_obj = kind == ExpressionKind.Object
+
+        const watched = match is_obj {
+            true => integers.widen(exprs.extra[base]),
+            _ => 0
+        }
+
+        const total = count + watched
+
+        if (total == 0) {
+            const empty_u32: u32[] = []
+
+            const agg = pushAggregate({
+                pool: vm.state.pool,
+                items: empty_u32
+            })
+
+            return {
+                ...vm,
+                state: {
+                    ...vm.state,
+                    pool: agg.pool
+                },
+                stack: vm.stack.pop()[0],
+                evals: vm.evals.push({
+                    value: agg.id,
+                    safe: smt_true
+                })[0]
+            }
+        }
+
+        const init_items = loop({
+            i: 0,
+            arr: f.items
+        }, {
+            while: s => s.i < count,
+            next: s => {
+                s.arr = s.arr.push(0)[0]
+                s.i += 1
+            },
+            return: s => s.arr
+        })
+
+        const first_expr = match {
+            watched > 0 => exprs.extra[base + 1 + 2 * count],
+            is_obj => exprs.extra[base + 1 + count],
+            _ => exprs.extra[base]
+        }
+
+        return {
+            ...vm,
+            stack: vm.stack
+                .with(top, {
+                    ...f,
+                    stage: 1,
+                    index: 0,
+                    count: total,
+                    items: init_items,
+                    val_a: integers.narrow(watched),
+                    flag: is_obj,
+                    safe_a: smt_true
+                })
+                .push(exprFrame({
+                    active: f.active,
+                    env: f.env,
+                    expr_id: first_expr,
+                    depth: f.depth + 1,
+                    call_depth: f.call_depth
+                }))[0]
+        }
+    }
+
+    if (kind == ExpressionKind.Call) {
+        const base = integers.widen(exprs.lhs[row])
+        const target = exprs.extra[base]
+        const arg_expr = exprs.extra[base + 1]
+        const fns = vm.program.functions
+        const trow = integers.widen(target)
+
+        const issue = callDiagnostic({
+            expressions: fns.expressions[trow].pick([
+                "kinds",
+                "lhs",
+                "extra"
+            ]),
+            target,
+            stores: fns.stores[trow].paths.length,
+            external: fns.native_modules[trow] != null,
+            has_contracts: fns.contracts[trow].kinds.length != 0,
+            depth: f.call_depth
+        })
+
+        if (issue != null) {
+            return {
+                ...vm,
+                state: {
+                    ...vm.state,
+                    failed: true,
+                    contract_error: false,
+                    message: issue
+                }
+            }
+        }
+
+        return {
+            ...vm,
+            stack: vm.stack
+                .with(top, {
+                    ...f,
+                    stage: 1,
+                    target
+                })
+                .push(exprFrame({
+                    active: f.active,
+                    env: f.env,
+                    expr_id: arg_expr,
+                    depth: f.depth + 1,
+                    call_depth: f.call_depth
+                }))[0]
+        }
+    }
+
+    if (kind == ExpressionKind.Match) {
+        return stepMatch(in)
+    }
+
+    if (kind == ExpressionKind.Scope) {
+        return stepScope(in)
+    }
+
+    if (kind == ExpressionKind.Iteration) {
+        return stepIteration(in)
+    }
+
+    if (kind == ExpressionKind.UnionValue) {
+        return stepUnionValue(in)
+    }
+
+    if (kind == ExpressionKind.UnionMatch) {
+        return stepUnionMatch(in)
+    }
+
+    return {
+        ...vm,
+        state: {
+            ...vm.state,
+            failed: true,
+            contract_error: false,
+            message: unsupported_message
+        }
+    }
+}

@@ -196,7 +196,6 @@ fn visit(comptime kind: Composition, self: *Self, items: anytype, hints: if (kin
 
         const input: Input = .{
             .tree = zx.columns.pointer(@FieldType(Input, "tree"), context.storage.expressions),
-            .order = context.order.edges,
             .first = items.first,
             .end = items.first + items.len,
             .kind = if (kind == .Template) .Template else .Match,

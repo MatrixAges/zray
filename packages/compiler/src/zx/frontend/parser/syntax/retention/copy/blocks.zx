@@ -17,10 +17,6 @@ export default function (in: Input): Output {
             ...block,
             span: copySpan(block.span)
         }))[0],
-        items: in.items.map(item => ({
-            value: item.value,
-            previous: item.previous
-        }))[0],
         names: in.names.map(name => ({
             ...name,
             span: copySpan(name.span),
@@ -29,6 +25,7 @@ export default function (in: Input): Output {
         cases: in.cases.map(item => ({
             ...item,
             span: copySpan(item.span)
-        }))[0]
+        }))[0],
+        extra_data: in.extra_data.slice()
     }
 }
