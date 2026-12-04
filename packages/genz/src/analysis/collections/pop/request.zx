@@ -18,11 +18,9 @@ export type Source =
         "result_selected",
         "items",
         "value",
-        "retract",
         "shared",
-        "detached",
-        "frontier"
-    ) & Pop.Pick("header", "element_type", "length")
+        "detached"
+    ) & Pop.Pick("element_type", "length")
 
 export type Input = [Source, u32, Element?, Bases]
 
@@ -33,20 +31,17 @@ export default function (in: Input): Output {
 
     const result_type = integers.widen(source.result_type)
     const arity = source.ast.elements.types.second[result_type]
-    const known_header = !source.represented || source.detached
 
     return {
         ...source.pick([
             "items",
             "value",
-            "header",
             "element_type",
-            "length",
-            "retract",
-            "shared"
+            "length"
+
         ]),
-        header_literal: known_header ? source.frontier : null,
         dynamic: source.represented,
+        detached: source.detached,
         origin: source.result_selected,
         arity: integers.widen(arity),
         layout,

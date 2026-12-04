@@ -1,6 +1,7 @@
 const std = @import("std");
 const default_backing = if (@import("builtin").single_threaded) std.heap.page_allocator else std.heap.smp_allocator;
 const zx = @import("zx");
+const facade = @import("generated_frontend_modules_facade");
 const parser = @import("../frontend/parse.zig");
 const retention = @import("cache_retention.zig");
 const Index = @import("source_index.zig").Growing(*Entry);
@@ -115,40 +116,36 @@ fn retire(self: *Self, published: bool) void {
 
     if (versions.len == 0) return;
 
-    {
-        const rule = zx.facade.Operation(@import("generated_execution_frontend_facade"), "ParseCacheRetire", "parse_cache_retire");
-        const memory = zx.memory;
+    const rule = zx.facade.Operation(facade, "ParseCacheRetire", "parse_cache_retire");
+    const Input = std.meta.Child(rule.Input);
+    const memory = zx.memory;
 
-        const marks = if (published)
-            memory.borrowNestedColumn(bool, &.{ "retention", "keep_on_publish" }, versions)
-        else
-            memory.borrowNestedColumn(bool, &.{ "retention", "keep_on_abort" }, versions);
+    const marks = if (published)
+        memory.borrowNestedColumn(bool, &.{ "retention", "keep_on_publish" }, versions)
+    else
+        memory.borrowNestedColumn(bool, &.{ "retention", "keep_on_abort" }, versions);
 
-        const capacities = memory.borrowReadColumn(usize, "capacity", versions);
-        var first: usize = 0;
+    const capacities = memory.borrowReadColumn(usize, "capacity", versions);
 
-        while (first < versions.len) {
-            const input: std.meta.Child(rule.Input) = .{
-                .marks = @ptrCast(&marks),
-                .capacities = zx.columns.pointer(@FieldType(std.meta.Child(rule.Input), "capacities"), &capacities),
-                .first = first,
-            };
+    var input: Input = .{
+        .marks = zx.columns.pointer(@FieldType(Input, "marks"), &marks),
+        .capacities = zx.columns.pointer(@FieldType(Input, "capacities"), &capacities),
+        .first = 0,
+    };
 
-            var buffer: [2048]u8 = undefined;
-            var scratch = std.heap.FixedBufferAllocator.init(&buffer);
-            const batch = rule.executeIn(scratch.allocator(), &input) catch unreachable;
-            const end: usize = @intCast(batch.end);
-            var retained = batch.retained;
+    while (input.first < versions.len) {
+        const batch = fixed(rule, input);
+        const end: usize = @intCast(batch.end);
+        var retained = batch.retained;
 
-            for (versions[first..end]) |*version| {
-                if (retained & 1 != 0) self.replaced.appendAssumeCapacity(version.result) else version.result.deinit();
+        for (versions[@intCast(input.first)..end]) |*version| {
+            if (retained & 1 != 0) self.replaced.appendAssumeCapacity(version.result) else version.result.deinit();
 
-                retained >>= 1;
-            }
-
-            self.retained_capacity += @intCast(batch.capacity);
-            first = end;
+            retained >>= 1;
         }
+
+        self.retained_capacity += @intCast(batch.capacity);
+        input.first = end;
     }
 
     self.transient.clearRetainingCapacity();
@@ -206,15 +203,6 @@ pub fn getModuleVersion(self: *Self, source: []const u8, path: []const u8) std.m
 
 pub const Request = struct { source: []const u8, path: []const u8 };
 const Source = @import("project.zig").Source;
-const max_parse_batch = 16;
-
-const Registered = struct {
-    sources: []const Source,
-    paths: []const []const u8,
-    fn at(self: Registered, row: usize) Request {
-        return .{ .source = self.sources[row].source, .path = self.paths[row] };
-    }
-};
 
 /// Parses missing modules in parallel. The source and canonical path columns are borrowed until all workers finish.
 pub fn prefetchRegistered(self: *Self, allocator: std.mem.Allocator, sources: []const Source, paths: []const []const u8) std.mem.Allocator.Error!Prefetched {
@@ -224,201 +212,130 @@ pub fn prefetchRegistered(self: *Self, allocator: std.mem.Allocator, sources: []
 
     errdefer allocator.free(entries);
 
-    try self.prefetchInto(.{ .sources = sources, .paths = paths }, entries);
+    if (entries.len != 0) try self.prefetchInto(sources, paths, entries);
 
     return .{ .cache = self, .sources = sources, .paths = paths, .entries = entries };
 }
 
-fn prefetchInto(self: *Self, requests: Registered, output: []*const Entry) std.mem.Allocator.Error!void {
-    const count = output.len;
+fn prefetchInto(self: *Self, sources: []const Source, paths: []const []const u8, output: []*const Entry) std.mem.Allocator.Error!void {
+    const jobs = try self.allocator.alloc(?*Entry, output.len);
 
-    if (count == 0) return;
+    defer self.allocator.free(jobs);
+    @memset(jobs, null);
 
-    const parallel = zx.parallel;
-    const results = try self.allocator.alloc(?*Entry, count);
+    const workers = @min(jobs.len, zx.parallel.width());
+    const paths_column = zx.memory.borrowTextSlice(paths);
+    const texts = zx.memory.borrowTextColumn("source", sources);
+    const entries = self.entries.values.items;
+    const Column = std.meta.Child(@FieldType(std.meta.Child(@FieldType(Work.Input, "cache")), "texts"));
+    const cached_text = zx.memory.borrowReferenceColumnAs(Column, "text", entries);
+    const cached_digest = zx.memory.borrowReferenceColumnAs(Column, "digest", entries);
 
-    defer self.allocator.free(results);
-
-    const workers = @min(count, parallel.width());
-    const staging = try self.allocator.alloc(std.heap.ArenaAllocator, workers);
-
-    defer self.allocator.free(staging);
-    defer for (staging) |*arena| arena.deinit();
-    @memset(results, null);
-    @memset(staging, .init(default_backing));
-
-    var work: ParseWork = .{
-        .cache = self,
-        .requests = requests,
-        .results = results,
+    var work: Work = .{
         .output = output,
-        .staging = staging,
+        .entries = entries,
+        .jobs = jobs,
+        .input = .{
+            .cache = &.{
+                .keys = self.entries.keys.items,
+                .buckets = &.{ .values = self.entries.buckets },
+                .capacity = self.entries.buckets.len,
+                .texts = &cached_text,
+                .digests = &cached_digest,
+            },
+            .sources = &zx.columns.view(std.meta.Child(@FieldType(Work.Input, "sources")), .{ .paths = &paths_column, .texts = &texts }),
+            .range = &.{ .batch = 0, .participants = workers, .limit = jobs.len },
+        },
     };
 
-    parallel.spread(ParseWork, &work, ParseWork.run, workers);
+    zx.parallel.spread(Work, &work, Work.run, workers);
 
-    var publisher: PrefetchPublisher = .{ .cache = self, .work = &work };
+    var published: usize = 0;
 
-    errdefer for (results[publisher.committed..]) |result| if (result) |value| value.result.deinit();
+    defer for (jobs[published..]) |job| {
+        if (job) |entry| {
+            entry.result.deinit();
+            default_backing.destroy(entry);
+        }
+    };
 
-    return publisher.drain();
+    for (jobs, paths, output, 0..) |job, path, *slot, row| {
+        if (job) |entry| {
+            slot.* = try self.adopt(path, self.entries.probe(path), entry);
+
+            default_backing.destroy(entry);
+        }
+
+        published = row + 1;
+    }
+
+    if (work.failed.load(.monotonic)) return error.OutOfMemory;
 }
 
-const ParseWork = struct {
-    cache: *const Self,
-    requests: Registered,
-    results: []?*Entry,
+const Work = struct {
+    const rule = zx.facade.Operation(facade, "ParseCacheWorker", "parse_cache_worker");
+    const Input = std.meta.Child(rule.Input);
+
+    input: Input,
     output: []*const Entry,
-    staging: []std.heap.ArenaAllocator,
+    entries: []const *Entry,
+    jobs: []?*Entry,
     next: std.atomic.Value(usize) = .init(0),
     failed: std.atomic.Value(bool) = .init(false),
-    const rule = zx.facade.Operation(@import("generated_execution_frontend_facade"), "ParseCacheWorker", "parse_cache_worker");
-    fn run(work: *ParseWork, participant: usize) void {
+    fn run(self: *Work, _: usize) void {
+        self.fill() catch self.failed.store(true, .monotonic);
+    }
+    fn fill(self: *Work) std.mem.Allocator.Error!void {
         var scratch = zx.Arena.init(default_backing);
+        var arena = std.heap.ArenaAllocator.init(default_backing);
+        var input = self.input;
+        var range = input.range.*;
 
         defer scratch.deinit();
-
-        const staged = work.staging[participant].allocator();
-        const width = @min(max_parse_batch, @max(1, work.results.len / work.staging.len));
-        var batch_view: BatchView = undefined;
-        var batch_arena = std.heap.ArenaAllocator.init(default_backing);
-
-        batch_view.bind(work);
-        defer batch_arena.deinit();
-
-        while (!work.failed.load(.monotonic)) {
-            const first = work.next.fetchAdd(width, .monotonic);
-
-            if (first >= work.results.len) return;
-
-            const parsed = plan: {
-                const input: BatchView.Input = .{ .cache = &batch_view.cache, .sources = &batch_view.sources, .range = &.{ .first = first, .width = width, .limit = work.results.len } };
-                var buffer: [4096]u8 = undefined;
-                var temporary = std.heap.BufferFirstAllocator.init(&buffer, batch_arena.allocator());
-                defer _ = batch_arena.reset(.retain_capacity);
-
-                break :plan work.parseBatch(staged, &scratch, temporary.allocator(), &input);
-            };
-
-            parsed catch {
-                work.failed.store(true, .monotonic);
-
-                return;
-            };
-        }
-    }
-    const BatchView = struct {
-        const Input = std.meta.Child(rule.Input);
-        const Cache = std.meta.Child(@FieldType(Input, "cache"));
-        const Sources = std.meta.Child(@FieldType(Input, "sources"));
-        const Column = std.meta.Child(@FieldType(Cache, "texts"));
-
-        sources: Sources,
-        cache: Cache,
-        paths: zx.memory.TextColumn,
-        texts: zx.memory.TextColumn,
-        cached_text: Column,
-        cached_digest: Column,
-        fn bind(batch: *BatchView, work: *const ParseWork) void {
-            const entries = &work.cache.entries;
-            const memory = zx.memory;
-            batch.paths = memory.borrowTextSlice(work.requests.paths);
-            batch.texts = memory.borrowTextColumn("source", work.requests.sources);
-            batch.cached_text = memory.borrowReferenceColumnAs(Column, "text", entries.values.items);
-            batch.cached_digest = memory.borrowReferenceColumnAs(Column, "digest", entries.values.items);
-            batch.sources = .{ .paths = @ptrCast(&batch.paths), .texts = @ptrCast(&batch.texts) };
-
-            batch.cache = .{
-                .keys = entries.keys.items,
-                .buckets = @ptrCast(&entries.buckets),
-                .capacity = entries.buckets.len,
-                .texts = &batch.cached_text,
-                .digests = &batch.cached_digest,
-            };
-        }
-    };
-
-    fn parseBatch(work: *ParseWork, staged: std.mem.Allocator, scratch: *zx.Arena, temporary: std.mem.Allocator, input: rule.Input) std.mem.Allocator.Error!void {
-        const plan = rule.executeIn(temporary, input) catch |err| switch (@as(anyerror, err)) {
-            error.OutOfMemory => return error.OutOfMemory,
-            else => unreachable,
-        };
-
-        const entries = work.cache.entries.values.items;
-
-        for (plan.hits) |hit| {
-            work.output[@intCast(hit.row)] = entries[@intCast(hit.entry)];
-        }
-
-        for (plan.misses) |miss| {
-            const request: Request = .{ .path = miss.path, .source = miss.source };
-
-            work.results[@intCast(miss.row)] = try stageResult(staged, scratch, request, miss.digest[0..@sizeOf(Digest)].*);
-        }
-    }
-};
-
-fn stageResult(staged: std.mem.Allocator, scratch: *zx.Arena, request: Request, digest: Digest) std.mem.Allocator.Error!*Entry {
-    const entry = try staged.create(Entry);
-    const result = try parser.parseAnalysisModuleIn(std.heap.smp_allocator, scratch, request.source, request.path);
-    entry.* = .init(digest, result);
-
-    return entry;
-}
-
-const PrefetchPublisher = struct {
-    cache: *Self,
-    work: *const ParseWork,
-    committed: usize = 0,
-    fn drain(self: *PrefetchPublisher) std.mem.Allocator.Error!void {
-        const rule = zx.facade.Operation(@import("generated_execution_frontend_facade"), "ParseCacheDrain", "parse_cache_drain");
-        const results = self.work.results;
-        var arena = std.heap.ArenaAllocator.init(self.cache.allocator);
-
         defer arena.deinit();
 
-        const input: std.meta.Child(rule.Input) = .{
-            .entries = &.{ .items = std.mem.sliceAsBytes(results), .stride = @sizeOf(?*Entry) },
-            .worker_failed = self.work.failed.load(.monotonic),
-        };
+        input.range = &range;
 
-        var buffer: [512]u8 = undefined;
-        var scratch = std.heap.BufferFirstAllocator.init(&buffer, arena.allocator());
+        while (!self.failed.load(.monotonic)) {
+            range.batch = self.next.fetchAdd(1, .monotonic);
+            var buffer: [4096]u8 = undefined;
+            var temporary = std.heap.BufferFirstAllocator.init(&buffer, arena.allocator());
+            defer _ = arena.reset(.retain_capacity);
 
-        const plan = rule.executeIn(scratch.allocator(), &input) catch |err| switch (@as(anyerror, err)) {
-            error.OutOfMemory, error.Overflow, error.IntegerOverflow => return error.OutOfMemory,
-            else => unreachable,
-        };
+            const plan = rule.executeIn(temporary.allocator(), &input) catch |err| switch (@as(anyerror, err)) {
+                error.OutOfMemory, error.Overflow, error.IntegerOverflow => return error.OutOfMemory,
+                else => unreachable,
+            };
 
-        for (plan.batches) |batch| {
-            var selected = batch.selected;
+            if (plan.finished) return;
 
-            while (selected != 0) : (selected &= selected - 1) try self.adopt(@intCast(batch.first + @ctz(selected)));
+            for (plan.hits) |hit| self.output[@intCast(hit.row)] = self.entries[@intCast(hit.entry)];
+
+            for (plan.misses) |miss| {
+                const entry = try default_backing.create(Entry);
+
+                errdefer default_backing.destroy(entry);
+
+                const parsed = try parser.parseAnalysisModuleIn(std.heap.smp_allocator, &scratch, miss.source, miss.path);
+                entry.* = .init(miss.digest[0..@sizeOf(Digest)].*, parsed);
+
+                self.jobs[@intCast(miss.row)] = entry;
+            }
         }
-
-        if (!plan.complete) return error.OutOfMemory;
-    }
-    fn adopt(self: *PrefetchPublisher, row: usize) std.mem.Allocator.Error!void {
-        const path = self.work.requests.paths[row];
-        const cache = self.cache;
-        self.work.output[row] = try cache.adopt(path, cache.entries.probe(path), self.work.results[row].?);
-        self.committed = row + 1;
     }
 };
 
 fn adopt(self: *Self, path: []const u8, found: Index.Slot, value: *const Entry) std.mem.Allocator.Error!*Entry {
     const entry = if (found.existing) |previous| entry: {
-        const rule = zx.facade.Operation(@import("generated_execution_frontend_facade"), "ParseCacheReplacement", "parse_cache_replacement");
-        var buffer: [2048]u8 = undefined;
-        var scratch = std.heap.FixedBufferAllocator.init(&buffer);
+        const rule = zx.facade.Operation(facade, "ParseCacheReplacement", "parse_cache_replacement");
 
-        const decision = rule.executeIn(scratch.allocator(), &.{
+        const decision = fixed(rule, .{
             .keeps_replaced = self.keeps_replaced,
             .transactional = self.transactional,
             .mark = previous.mark,
             .published = self.clock.published,
             .pending = self.transient.items.len,
-        }) catch unreachable;
+        });
 
         switch (decision.action) {
             .Discard => previous.result.deinit(),
@@ -486,7 +403,7 @@ fn getEntry(self: *Self, comptime native: bool, source: []const u8, path: []cons
     return self.adopt(path, found, &prepared);
 }
 
-const Probe = zx.facade.Operation(@import("generated_frontend_modules_facade"), "ParseCacheProbe", "parse_cache_probe");
+const Probe = zx.facade.Operation(facade, "ParseCacheProbe", "parse_cache_probe");
 const Action = @FieldType(std.meta.Child(Probe.Output), "action");
 
 fn lookup(entry: ?*const Entry, source: []const u8, native: bool, digest: *Digest) Action {
@@ -501,10 +418,22 @@ fn lookup(entry: ?*const Entry, source: []const u8, native: bool, digest: *Diges
 
     const input: Input = .{ .source = source, .native = native, .cached = if (entry != null) &cached else null };
     var buffer: [2048]u8 = undefined;
-    var fixed = std.heap.FixedBufferAllocator.init(&buffer);
-    const result = zx.columns.invoke(Probe.executeIn, fixed.allocator(), &input) catch unreachable;
+    var scratch = std.heap.FixedBufferAllocator.init(&buffer);
+    const result = Probe.executeValue(scratch.allocator(), input) catch unreachable;
 
     if (result.digest) |value| digest.* = value[0..digest.len].*;
 
     return result.action;
+}
+
+fn FixedResult(comptime Rule: type) type {
+    return if (@typeInfo(Rule.Output) == .pointer) std.meta.Child(Rule.Output) else Rule.Output;
+}
+
+fn fixed(comptime Rule: type, input: Rule.ValueInput) FixedResult(Rule) {
+    var buffer: [2048]u8 = undefined;
+    var scratch = std.heap.FixedBufferAllocator.init(&buffer);
+    const result = Rule.executeValue(scratch.allocator(), input) catch unreachable;
+
+    return if (@typeInfo(Rule.Output) == .pointer) result.* else result;
 }

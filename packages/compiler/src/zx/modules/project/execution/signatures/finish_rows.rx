@@ -1,0 +1,52 @@
+<Module>
+    <Type from="publication_model" as="Publication" />
+
+    <Args
+        in={{
+            publication: Publication.Input,
+            native_members: Publication.Member[],
+            selection: Publication.Selection
+        }}
+        out={Publication.Published}
+    />
+
+    <Call fn="publication_result" in={$in} />
+
+    <If
+        on={$ctx.publication_result.invalid || $ctx.publication_result.duplicate != null}
+    >
+        <Return
+            value={{
+                ...$ctx.publication_result.omit([
+                    "declared",
+                    "native_members"
+                ]),
+                members: []
+            }}
+        />
+    </If>
+
+    <Call fn="../../exports/merge" in={$in.publication.exports} />
+
+    <Call
+        fn="publish_members"
+        in={{
+            forwarded: $in.publication.forwarded,
+            selected: $ctx.publication_result.pick([
+                "declared",
+                "native_members"
+            ])
+        }}
+    />
+
+    <Return
+        value={{
+            ...$ctx.publication_result.omit([
+                "declared",
+                "native_members"
+            ]),
+            exports: $ctx.merge,
+            members: $ctx.publish_members
+        }}
+    />
+</Module>

@@ -5,7 +5,7 @@ import { Kind } from "core/type_table/model"
 
 import { ExpressionsKind } from "../../../../printer/model/expressions"
 import position from "../../../names/position"
-import { list_nodes, object_nodes, tuple_nodes, list_field_count } from "../const"
+import { list_nodes, object_nodes, tuple_nodes } from "../const"
 import optional from "./optional"
 import selected from "./selected"
 
@@ -37,8 +37,6 @@ export default function (in: Input): Output {
     }
 
     const field_count = match {
-        selected_type && !unboxed && target == Kind.List =>
-            integers.widen(list_field_count),
         selected_type && !unboxed && target == Kind.Object =>
             (integers.widen(second) + 1) * (changed ? 2 : 1),
         _ => 0

@@ -1,9 +1,22 @@
-import type { TextColumn } from "memory"
-import type { Request as Symbols } from "../../../../../zx/modules/binding/model"
+import type { NamedRows, TextColumn } from "memory"
+import type { Span } from "../../../../../zx/frontend/lexer/token_model"
+import type { Import } from "../../../../../zx/frontend/parser/imports/model"
+import type {
+    BindingColumns,
+    Request as Symbols,
+    Target
+} from "../../../../../zx/modules/binding/model"
 import type {
     FunctionRow,
     Members
 } from "../../../../../zx/modules/binding/publication/model"
+
+export type Declarations = {
+    source: string,
+    imports: Import[],
+    names: Span[],
+    originals: Span[]
+}
 
 export type Result = {
     functions: FunctionRow[],
@@ -27,18 +40,23 @@ export type Outcome = Result & {
 
 export type Entry = {
     row: u64,
-    rows: Rows,
-    symbols: Symbols
+    target: Target,
+    function_id?: u32,
+    exports: NamedRows,
+    constants: TextColumn,
+    members: BindingColumns
 }
 
 export type BatchInput = {
     edge_count: u64,
-    import_count: u64,
-    entries: Entry[]
+    declarations: Declarations,
+    entries: Entry[],
+    type_kinds: u8[],
+    inputs: u32[],
+    outputs: u32[]
 }
 
-export type BatchState = Result & {
-    entries: Entry[],
+export type BatchState = Result & BatchInput & {
     position: u64,
     failed_row?: u64,
     message?: string

@@ -6,12 +6,12 @@ import {
     t_name,
     allocator_name,
     items_name,
+    list_name,
     count_name,
     frontier_name,
     minimum_name,
     exact_name,
     writable_name,
-    length_name,
     target_name,
     path_name
 } from "./const"
@@ -37,18 +37,20 @@ export default function (in: Input): Output {
     const source = in.state
 
     const names = match in.method {
+        Method.SliceType => [t_name],
         Method.Reserve => [
             t_name,
             allocator_name,
             items_name,
             count_name,
-            frontier_name
+            "_"
         ],
-        Method.Bounded => [
+        Method.ReserveExclusive => [
             t_name,
             allocator_name,
-            items_name,
+            list_name,
             count_name,
+            frontier_name,
             minimum_name
         ],
         Method.Allocate => [
@@ -58,11 +60,6 @@ export default function (in: Input): Output {
             count_name,
             exact_name,
             minimum_name
-        ],
-        Method.Retract => [
-            t_name,
-            items_name,
-            length_name
         ],
         _ => [
             allocator_name,
@@ -88,6 +85,7 @@ export default function (in: Input): Output {
             const is_comptime = match name {
                 t_name => true,
                 frontier_name => true,
+                "_" => true,
                 exact_name => true,
                 writable_name => true,
                 path_name => true,

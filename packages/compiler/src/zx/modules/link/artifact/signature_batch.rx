@@ -1,0 +1,11 @@
+<Module>
+    <Type from="binding" as="Binding" />
+
+    <Args in={Binding.SignatureBatch} out={Binding.SignatureBatch} />
+
+    <Loop on={$in.running}>
+        <Call module="signature_next" in={$in} />
+    </Loop>
+
+    <Return value={$ctx.signature_next} />
+</Module>

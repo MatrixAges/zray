@@ -1,0 +1,207 @@
+import bytes from "std:bytes"
+import integers from "std:integer"
+
+import address from "../../../ast/context/address"
+import binary from "../../../ast/context/binary"
+import builtin from "../../../ast/context/builtin"
+import conditional from "../../../ast/context/conditional"
+import constSlice from "../../../ast/context/const_slice"
+import emptyObject from "../../../ast/context/empty_object"
+import field from "../../../ast/context/field"
+import identifier from "../../../ast/context/identifier"
+import slice from "../../../ast/context/slice"
+import undefinedValue from "../../../ast/context/undefined"
+import optionalType from "../../../ast/expressions/optional_type"
+import {
+    ExpressionsBinaryOperator as B,
+    ExpressionsBuiltinName as F
+} from "../../../printer/model/expressions"
+import head from "../../state/list/head"
+import { ptr_field, len_field } from "../../types/state/const"
+import method from "./slice_method"
+
+import type { State as Input, State as Output } from "./model"
+
+export default function (in: Input): Output {
+    const layout = builtin({
+        state: in.context,
+        name: F.This,
+        arguments: []
+    })
+
+    const slice_type = constSlice({
+        state: layout.state,
+        value: in.symbols.element
+    })
+
+    const self = identifier({
+        state: slice_type.state,
+        name: bytes.fromText("self")
+    })
+
+    const length = field({
+        state: self.state,
+        target: self.id,
+        name: bytes.fromText(len_field)
+    })
+
+    const ptr = field({
+        state: length.state,
+        target: self.id,
+        name: bytes.fromText(ptr_field)
+    })
+
+    const empty = binary({
+        state: ptr.state,
+        operator: B.Equal,
+        left: length.id,
+        right: in.symbols.zero
+    })
+
+    const literal = emptyObject(empty.state)
+
+    const empty_slice = address({
+        state: literal.state,
+        value: literal.id
+    })
+
+    const view = slice({
+        state: empty_slice.state,
+        target: ptr.id,
+        end: length.id
+    })
+
+    const viewed = conditional({
+        state: view.state,
+        condition: empty.id,
+        yes: empty_slice.id,
+        no: view.id
+    })
+
+    const borrowed = method({
+        state: {
+            ...in,
+            context: viewed.state
+        },
+        name: "view",
+        names: ["self"],
+        types: [layout.id],
+        payload: slice_type.id,
+        value: viewed.id
+    })
+
+    const optional_cap = optionalType({
+        table: {
+            ...borrowed.context.expressions.pick([
+                "tags",
+                "offsets"
+            ]),
+            optional_type: borrowed.extra.optional_type
+        },
+        base: in.context.source.expression_base,
+        value: in.symbols.size
+    })
+
+    const context = {
+        ...borrowed.context,
+        expressions: {
+            ...borrowed.context.expressions,
+            ...optional_cap.table.pick([
+                "tags",
+                "offsets"
+            ])
+        },
+        valid: borrowed.context.valid && optional_cap.valid
+    }
+
+    const items = identifier({
+        state: context,
+        name: bytes.fromText("items")
+    })
+
+    const limit = identifier({
+        state: items.state,
+        name: bytes.fromText("capacity")
+    })
+
+    const count = field({
+        state: limit.state,
+        target: items.id,
+        name: bytes.fromText(len_field)
+    })
+
+    const pointer = field({
+        state: count.state,
+        target: items.id,
+        name: bytes.fromText(ptr_field)
+    })
+
+    const mutable = builtin({
+        state: pointer.state,
+        name: F.ConstCast,
+        arguments: [pointer.id]
+    })
+
+    const absent = binary({
+        state: mutable.state,
+        operator: B.Equal,
+        left: count.id,
+        right: in.symbols.zero
+    })
+
+    const unset = undefinedValue(absent.state)
+
+    const data = conditional({
+        state: unset.state,
+        condition: absent.id,
+        yes: unset.id,
+        no: mutable.id
+    })
+
+    const capacity = binary({
+        state: data.state,
+        operator: B.Coalesce,
+        left: limit.id,
+        right: count.id
+    })
+
+    const live_capacity = conditional({
+        state: capacity.state,
+        condition: absent.id,
+        yes: in.symbols.zero,
+        no: capacity.id
+    })
+
+    const record = head({
+        context: live_capacity.state,
+        fields: borrowed.fields,
+        first:
+            in.context.source.field_base + integers.narrow(borrowed.fields.name.length),
+        ptr: data.id,
+        len: count.id,
+        cap: live_capacity.id
+    })
+
+    return method({
+        state: {
+            ...borrowed,
+            context: record.context,
+            fields: record.fields,
+            extra: {
+                ...borrowed.extra,
+                optional_type: optional_cap.table.optional_type
+            }
+        },
+        name: "fromSlice",
+        names: [
+            "items",
+            "capacity"
+        ],
+        types: [
+            slice_type.id,
+            optional_cap.id
+        ],
+        payload: layout.id,
+        value: record.root
+    })
+}

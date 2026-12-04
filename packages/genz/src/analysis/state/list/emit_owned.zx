@@ -1,16 +1,20 @@
+import bytes from "std:bytes"
 import host from "lowering_host"
 import { StoredType } from "lowering_host"
 
+import conditional from "../../../ast/context/conditional"
+import field from "../../../ast/context/field"
 import initialize from "../../../ast/context/initialize"
+import nullValue from "../../../ast/context/null_value"
 import emptyFields from "../../../ast/fields/empty"
 import { astExpressionCount, astFieldCount } from "../../../ast/rows/counts"
-import chooseKnown from "./choose_known"
-import { Storage } from "./const"
+import { cap_field } from "../../types/state/const"
 import construct from "./construct"
 import publishAst from "./publish_ast"
 
 import type { AstWriter } from "ast_rows"
 import type { Lowering } from "lowering_host"
+import type { Node } from "../../../ast/context/model"
 
 export type Input = {
     lower: Lowering,
@@ -18,8 +22,10 @@ export type Input = {
     type_id: u32,
     selected: bool,
     value: u32,
-    header: u32,
-    known_header?: bool
+    reuse?: {
+        source: u32,
+        allowed: u32
+    }
 }
 
 export type Output = u32
@@ -40,21 +46,35 @@ export default function (in: Input): Output {
         serial: 0
     })
 
-    const storage = chooseKnown({
-        state: context,
-        condition: in.header,
-        known: in.known_header,
-        yes: Storage.Exclusive,
-        no: Storage.Owned
-    })
+    const capacity: Node? = match {
+        in.reuse != null => field({
+            state: context,
+            target: in.reuse.source,
+            name: bytes.fromText(cap_field)
+        }),
+        _ => null
+    }
+
+    const exact = nullValue(capacity == null ? context : capacity.state)
+
+    const retained = match {
+        capacity != null && in.reuse != null => conditional({
+            state: exact.state,
+            condition: in.reuse.allowed,
+            yes: capacity.id,
+            no: exact.id
+        }),
+        _ => exact
+    }
 
     const constructed = construct({
-        context: storage.state,
+        context: retained.state,
         fields: emptyFields({}),
         first: field_base,
         layout,
         value: in.value,
-        storage: storage.id
+        owned: true,
+        capacity: retained.id
     })
 
     return publishAst({

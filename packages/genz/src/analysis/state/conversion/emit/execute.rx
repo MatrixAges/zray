@@ -37,22 +37,16 @@
         />
     </If>
 
-    <If on={$in.list_ast != null}>
+    <If on={$in.list_items ?? false}>
         <Call
             module="../../list/execute"
             in={{
-                lower: $in.source.frame,
                 writer: $in.source.writer,
                 type_id: $in.type_id,
-                request: {
-                    operation: Conversion.ListOperation.Items,
-                    value: $in.value,
-                    ast: $in.list_ast
-                },
+                value: $in.value,
                 state_active: $in.state_active ?? false,
                 represented: $in.source.selected,
-                type_kinds: $in.source.types.kinds,
-                flag: false
+                type_kinds: $in.source.types.kinds
             }}
         />
 

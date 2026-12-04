@@ -5,8 +5,6 @@ import field from "../../../../ast/context/field"
 import initialize from "../../../../ast/context/initialize"
 import emptyFields from "../../../../ast/fields/empty"
 import { length_member } from "../../../intrinsics/index/const"
-import selected from "../../../state/list/selected"
-import { items_field } from "../../../types/state/const"
 
 import type { Capacity } from "../model"
 import type { Minimum, Result as Output } from "./model"
@@ -34,37 +32,9 @@ export default function (in: Input): Output {
         name: bytes.fromText(in.types.field_names[index])
     })
 
-    const type_id = integers.widen(in.types.field_types[index])
-    const active = in.active
-
-    const chosen = match {
-        active => in.selected[type_id],
-        _ => false
-    }
-
-    const kind = match {
-        active => in.types.kinds[type_id],
-        _ => 0
-    }
-
-    const buffered = selected({
-        active,
-        chosen,
-        kind
-    })
-
-    const items = match {
-        buffered => field({
-            state: member.state,
-            target: member.id,
-            name: bytes.fromText(items_field)
-        }),
-        _ => member
-    }
-
     const length = field({
-        state: items.state,
-        target: items.id,
+        state: member.state,
+        target: member.id,
         name: bytes.fromText(length_member)
     })
 

@@ -70,11 +70,12 @@ pub fn copyImport(allocator: std.mem.Allocator, item: anytype, target: Target.Wi
     const rule = zx.facade.Operation(@import("generated_frontend_modules_facade"), "ModuleRecordImport", "module_record_import");
     const Input = std.meta.Child(rule.Input);
     const destination = Target.from(target);
-    var names_storage: @import("binding/input.zig").Storage = undefined;
-    const names = names_storage.importNames(item);
+    var names: ImportNames(std.meta.Child(@FieldType(Input, "names"))) = undefined;
+
+    names.bind(item);
 
     const input: Input = .{
-        .names = zx.columns.pointer(@FieldType(Input, "names"), &names),
+        .names = &names.view,
         .specifier = item.path,
         .identity = identity,
         .target = &.{ .path = destination.path, .instance = destination.instance, .member = destination.member },
@@ -173,4 +174,33 @@ pub fn materializedImports(allocator: std.mem.Allocator, rows: anytype) std.mem.
     }
 
     return imports;
+}
+
+pub fn ImportNames(comptime View: type) type {
+    const Native = std.meta.Child(@typeInfo(@FieldType(View, "native")).optional.child);
+    const memory = zx.memory;
+
+    return struct {
+        columns: [4]memory.ReadColumn,
+        native: Native,
+        view: View,
+        pub fn bind(self: *@This(), item: anytype) void {
+            if (comptime @hasField(@TypeOf(item.header), "storage")) {
+                const storage = item.header.storage;
+                const row = storage.imports[item.index];
+                const first: usize = @intCast(row.first);
+                const count: usize = @intCast(row.count);
+                self.view = .{ .source = item.header.source, .locals = zx.columns.slice(@FieldType(View, "locals"), storage.import_names[first..][0..count]), .originals = zx.columns.slice(@FieldType(View, "originals"), storage.import_sources[first..][0..count]), .count = count, .native = null };
+            } else {
+                const declaration = item.header.program.imports[item.index];
+                const originals = if (declaration.source_names.len == 0) declaration.names else declaration.source_names;
+
+                self.columns = .{ memory.borrowTextColumn("text", declaration.names), memory.borrowTextColumn("text", originals), memory.borrowNestedColumn(usize, &.{ "span", "start" }, originals), memory.borrowNestedColumn(usize, &.{ "span", "end" }, originals) };
+
+                const columns: *const [4]memory.ReadColumn = &self.columns;
+                self.native = zx.columns.view(Native, .{ .locals = &columns[0], .originals = &columns[1], .starts = &columns[2], .ends = &columns[3] });
+                self.view = zx.columns.view(View, .{ .source = @as([]const u8, ""), .locals = @as(@FieldType(View, "locals"), &.{}), .originals = @as(@FieldType(View, "originals"), &.{}), .count = @as(u64, declaration.names.len), .native = @as(?*const Native, &self.native) });
+            }
+        }
+    };
 }

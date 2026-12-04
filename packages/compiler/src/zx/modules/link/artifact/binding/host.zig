@@ -36,10 +36,7 @@ pub const Window = struct {
     pub fn bind(self: *Window, module: *const Module, index: usize, entry: bool, targets: []const u64, graph: anytype, mappings: []const []const u32, functions: []const ?u32) Error!?u32 {
         self.view.borrow(self, module, index, entry, targets, graph, mappings, functions);
 
-        const prepared = binding_entry.executeIn(self.owned.allocator(), &self.view.input) catch |err| switch (@as(anyerror, err)) {
-            error.OutOfMemory, error.Overflow, error.IntegerOverflow => return error.OutOfMemory,
-            else => return error.InvalidModule,
-        };
+        const prepared = try self.executeBinding();
 
         try checkBindingStatus(prepared.status);
 
@@ -50,41 +47,27 @@ pub const Window = struct {
         }
 
         const native_ids = prepared.native_ids.?;
-        const signature_count = module.functions.count();
-        const signature_ids = try self.scratch.allocator().alloc(?u32, signature_count);
 
-        for (0..signature_count) |row| {
-            self.view.input.phase = .Signature;
-            self.view.input.native_ids = native_ids;
-            self.view.input.signature_row = row;
+        self.view.input.phase = .Signatures;
+        self.view.input.native_ids = native_ids;
+        const signatures = try self.executeBinding();
 
-            const sig = binding_entry.executeIn(self.owned.allocator(), &self.view.input) catch |err| switch (@as(anyerror, err)) {
-                error.OutOfMemory, error.Overflow, error.IntegerOverflow => return error.OutOfMemory,
-                else => return error.InvalidModule,
-            };
+        try checkBindingStatus(signatures.status);
 
-            try checkBindingStatus(sig.status);
+        const published = signatures.signatures.?;
+        const first = self.functions.count();
 
-            signature_ids[row] = sig.linked_row;
+        if (published.len != 0) {
+            try self.functions.reserve(self.owned.allocator(), first + published.len);
+            for (published, 0..) |row, offset| self.functions.publishColumns(row, offset);
 
-            if (sig.signature_row) |pub_row| {
-                try self.functions.reserve(self.owned.allocator(), self.functions.count() + 1);
-
-                self.functions.publishColumns(pub_row, null);
-
-                self.view.linked = zx.columns.view(Linked, self.functions.view());
-                self.view.dependency_view.refreshLinked(&self.functions);
-            }
+            artifact.FunctionPublication.publishLengths(&self.functions, first + published.len);
+            self.view.dependency_view.refreshLinked(&self.functions);
         }
 
         self.view.input.phase = .Finalize;
-        self.view.input.native_ids = native_ids;
-        self.view.input.signature_ids = signature_ids;
-
-        const bound = binding_entry.executeIn(self.owned.allocator(), &self.view.input) catch |err| switch (@as(anyerror, err)) {
-            error.OutOfMemory, error.Overflow, error.IntegerOverflow => return error.OutOfMemory,
-            else => return error.InvalidModule,
-        };
+        self.view.input.signature_ids = signatures.signature_ids.?;
+        const bound = try self.executeBinding();
 
         try checkBindingStatus(bound.status);
 
@@ -101,6 +84,12 @@ pub const Window = struct {
         }
 
         return bound.linked;
+    }
+    fn executeBinding(self: *Window) Error!binding_entry.Output {
+        return binding_entry.executeIn(self.owned.allocator(), &self.view.input) catch |err| switch (@as(anyerror, err)) {
+            error.OutOfMemory, error.Overflow, error.IntegerOverflow => error.OutOfMemory,
+            else => error.InvalidModule,
+        };
     }
 };
 
@@ -200,7 +189,6 @@ const View = struct {
 
         self.input = .{
             .phase = .Prepare,
-            .signature_row = 0,
             .native_ids = &.{},
             .signature_ids = &.{},
             .admission = &self.admission_view.input,

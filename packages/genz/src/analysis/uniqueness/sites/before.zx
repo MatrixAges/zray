@@ -17,16 +17,20 @@ export default function (in: Input): Output {
     const observation = integers.widen(sites.top[in.observation])
     const consumer = integers.widen(sites.top[in.consumer])
     const seen = nodes.time[observation]
+    const other_parent = sites.parent[in.observation]
 
     if (integers.widen(sites.edge[in.observation]) >= in.query.plan.edge_count) {
-        const parent = sites.parent[in.observation]
-        const boundary = parent == max_u32 ? observation : integers.widen(parent)
+        const boundary = match {
+            other_parent == max_u32 => observation,
+            _ => integers.widen(other_parent)
+        }
 
         return nodes.finish[boundary] <= nodes.time[consumer]
     }
 
     if (seen < nodes.time[consumer]) {
-        return true
+        return other_parent == max_u32 ||
+            nodes.finish[integers.widen(other_parent)] <= nodes.time[consumer]
     }
 
     const parent = sites.parent[in.consumer]
@@ -34,8 +38,6 @@ export default function (in: Input): Output {
     if (parent == max_u32) {
         return seen < nodes.finish[consumer]
     }
-
-    const other_parent = sites.parent[in.observation]
 
     if (
         other_parent != max_u32 &&

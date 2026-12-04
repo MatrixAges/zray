@@ -231,16 +231,7 @@ pub const Initializers = struct {
         const fields = std.meta.Child(@FieldType(Comparison, "body"));
         const empty_control: ir.ControlTable = .{};
 
-        var input: Request = .{
-            .validate_only = true,
-            .eligibility = &.{
-                .type_only = program.type_only,
-                .function_count = program.functions.count(),
-                .native_count = program.native_modules.count(),
-                .forbid_native = true,
-                .store_count = program.stores.count(),
-                .contract_count = program.contracts.count(),
-            },
+        const input: Request = .{
             .comparison = &.{
                 .headers = &headers,
                 .identity = initial.identity,
@@ -267,15 +258,6 @@ pub const Initializers = struct {
                 .functions = functions.count(),
             },
         };
-
-        const validated = plan.executeIn(temporary, &input) catch |err| switch (@as(anyerror, err)) {
-            error.OutOfMemory, error.Overflow, error.IntegerOverflow => return error.OutOfMemory,
-            else => return error.InvalidInitializer,
-        };
-
-        if (validated.status != .Validated) return error.InvalidInitializer;
-
-        input.validate_only = false;
 
         const result = plan.executeIn(temporary, &input) catch |err| switch (@as(anyerror, err)) {
             error.OutOfMemory, error.Overflow, error.IntegerOverflow => return error.OutOfMemory,

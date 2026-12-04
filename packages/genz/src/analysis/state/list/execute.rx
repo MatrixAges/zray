@@ -14,37 +14,13 @@
     />
 
     <Call
-        fn="query"
+        fn="bound_items"
         in={{
-            ...$in.request,
-            selected: $ctx.select_type
+            writer: $in.writer,
+            value: $in.value,
+            represented: $ctx.select_type
         }}
     />
 
-    <If on={$ctx.query != null}>
-        <Return value={$ctx.query} />
-    </If>
-
-    <Call
-        module="emit"
-        in={{
-            ...$in.pick([
-                "lower",
-                "writer",
-                "type_id",
-                "flag"
-            ]),
-            operation: $in.request.operation,
-            value: $in.request.value,
-            known: {
-                condition: null,
-                unique: null
-            },
-            condition: 0,
-            unique: 0,
-            storage: List.Storage.Plain
-        }}
-    />
-
-    <Return value={$ctx.emit} />
+    <Return value={$ctx.bound_items} />
 </Module>

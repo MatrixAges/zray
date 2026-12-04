@@ -1,21 +1,14 @@
 import type { AstWriter } from "ast_rows"
 import type { Lowering } from "lowering_host"
-import type { Operation, Storage } from "./const"
-import type { Known } from "./known_model"
-import type { Output, Query } from "./model"
-
-export { Storage } from "./const"
-export { astExpressionCount, astFieldCount } from "../../../ast/rows/counts"
+import type { Output } from "./model"
 
 export type Execute = {
-    lower: Lowering,
     writer: AstWriter,
     type_id: u32,
-    request: Query.Omit("selected"),
+    value: u32,
     state_active: bool,
     represented: bool[],
-    type_kinds: u8[],
-    flag: bool
+    type_kinds: u8[]
 }
 
 export type Selection = Execute.Pick(
@@ -25,17 +18,10 @@ export type Selection = Execute.Pick(
     "type_kinds"
 )
 
-export type Wrap = Selection & Execute.Pick("lower", "writer") & {
-    value: u32
-}
-
-export type Emit = Execute.Pick("lower", "writer", "type_id", "flag") & {
-    operation: Operation,
+export type Wrap = Selection & Execute.Pick("writer") & {
+    lower: Lowering,
     value: u32,
-    known: Known,
-    condition: u32,
-    unique: u32,
-    storage: Storage
+    owned?: bool
 }
 
 export type PublishAst = {

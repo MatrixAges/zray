@@ -14,17 +14,6 @@ import type { State as Input, State as Output } from "./model"
 export default function (in: Input): Output {
     const source = in.source
 
-    if (source.operation == Operation.Retract) {
-        return {
-            ...in,
-            arguments: [
-                source.element,
-                source.value,
-                source.count
-            ]
-        }
-    }
-
     const allocator = identifier({
         state: in.context,
         name: bytes.fromText(allocator_name)
@@ -58,20 +47,6 @@ export default function (in: Input): Output {
                 source.count,
                 exact.id,
                 writable.id
-            ]
-        }
-    }
-
-    if (source.operation == Operation.Bounded) {
-        return {
-            ...in,
-            context: allocator.state,
-            arguments: [
-                source.element,
-                allocator.id,
-                source.value,
-                source.count,
-                source.minimum
             ]
         }
     }
@@ -111,6 +86,21 @@ export default function (in: Input): Output {
         state: allocator.state,
         value: source.flag
     })
+
+    if (source.operation == Operation.ReserveExclusive) {
+        return {
+            ...in,
+            context: flag.state,
+            arguments: [
+                source.element,
+                allocator.id,
+                source.value,
+                source.count,
+                flag.id,
+                source.minimum
+            ]
+        }
+    }
 
     return {
         ...in,

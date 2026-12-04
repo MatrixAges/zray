@@ -2,7 +2,6 @@ import block from "../../../ast/body/block"
 import builtin from "../../../ast/context/builtin"
 import conditional from "../../../ast/context/conditional"
 import { ExpressionsBuiltinName } from "../../../printer/model/expressions"
-import { Operation } from "../../state/list/const"
 import permission from "../../state/list/permission"
 
 import type { Node as Output } from "../../../ast/context/model"
@@ -25,8 +24,7 @@ export default function (in: Input): Output {
         },
         _ => permission({
             state: context,
-            value: in.source.target,
-            operation: Operation.Headered
+            value: in.source.target
         })
     }
 
@@ -65,8 +63,7 @@ export default function (in: Input): Output {
 
     const allowed = permission({
         state: allocated.state,
-        value: in.source.target,
-        operation: Operation.Writable
+        value: in.source.target
     })
 
     const existing = builtin({

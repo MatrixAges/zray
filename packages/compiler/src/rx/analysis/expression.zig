@@ -17,21 +17,38 @@ pub const Result = struct {
 
 pub fn checkValues(allocator: std.mem.Allocator, input: anytype, owner: []const u8) std.mem.Allocator.Error!?Diagnostic {
     const node = rx.ast.view(input);
+    const raw = @TypeOf(node) == rx.ast.View;
+    const rule = zx.facade.Operation(@import("generated_execution_rx_facade"), "RxCheckValueAttributes", "rx_check_value_attributes");
+    const Input = std.meta.Child(rule.Input);
+    const Tree = std.meta.Child(@FieldType(Input, "tree"));
+    const view = if (raw) {} else node.schemaChildren();
+    const layout = if (raw) comptime rx.astLayout(std.meta.Child(@typeInfo(@FieldType(Tree, "layout")).optional.child)) else {};
 
-    if (comptime @hasDecl(@TypeOf(node), "schemaChildren")) return @import("expression/check.zig").run(allocator, node, owner);
+    const tree: Tree = if (raw)
+        .{ .layout = &layout, .source = "", .decoded = "", .nodes = &.{}, .attributes = &.{}, .first = &.{}, .next = &.{} }
 
-    for (0..node.attributeCount()) |index| {
-        const attribute = node.schemaAttribute(index);
+    else
+        .{ .layout = null, .source = view.source, .decoded = view.decoded, .nodes = zx.columns.slice(@FieldType(Tree, "nodes"), view.nodes), .attributes = zx.columns.slice(@FieldType(Tree, "attributes"), view.attributes), .first = view.first, .next = view.next };
 
-        if (attribute.kind != .expression) continue;
-        if (rx.isTypeAttribute(node.name(), attribute.name)) continue;
+    var scratch = std.heap.ArenaAllocator.init(allocator);
+
+    defer scratch.deinit();
+
+    const items = rule.executeIn(scratch.allocator(), &.{
+        .tree = &tree,
+        .root = if (raw) &.{ .rows = std.mem.asBytes(&node.node), .head = 0 } else &.{ .rows = &.{}, .head = node.index + 1 },
+    }) catch |err| switch (@as(anyerror, err)) {
+        error.OutOfMemory, error.Overflow, error.IntegerOverflow => return error.OutOfMemory,
+        else => unreachable,
+    };
+
+    for (items) |item| {
+        const attribute = if (raw)
+            @import("project/flow.zig").borrow(rx.ast.Attribute, item.bytes).*
+        else
+            node.schemaNode(@intCast(item.node - 1)).schemaAttribute(@intCast(item.attribute));
+
         if (try checkAttribute(allocator, attribute, owner)) |issue| return issue;
-    }
-
-    var children = node.children();
-
-    while (children.next()) |child| {
-        if (try checkValues(allocator, child, owner)) |issue| return issue;
     }
 
     return null;
@@ -312,6 +329,28 @@ pub const Attribute = struct {
     };
 };
 
+pub const ParsedAttribute = union(enum) {
+    const Parsed = frontend.ExpressionInput.Result;
+
+    borrowed: *const Parsed,
+    owned: Parsed,
+    pub fn read(allocator: std.mem.Allocator, attribute: rx.ast.Attribute, path: []const u8, cache: ?*@import("project/prepare.zig").ParsedRxAttrs) std.mem.Allocator.Error!ParsedAttribute {
+        if (cache) |items| return .{ .borrowed = try items.getOrParse(attribute, path) };
+
+        return .{ .owned = try Attribute.parseBorrowed(allocator, attribute, path) };
+    }
+    pub fn parsed(self: *const ParsedAttribute) *const Parsed {
+        return switch (self.*) {
+            .borrowed => |value| value,
+            .owned => |*value| value,
+        };
+    }
+
+    pub fn deinit(self: *ParsedAttribute) void {
+        if (self.* == .owned) self.owned.deinit();
+    }
+};
+
 pub const Condition = struct {
     const syntax = zx.syntax.borrow;
 
@@ -395,16 +434,13 @@ pub const Condition = struct {
         for (outcome.rendered) |text| scope.facts.appendAssumeCapacity(try scope.allocator.dupe(u8, text));
     }
     pub const Cases = struct {
-        const Case = @import("project/flow.zig").Case;
         const Parsed = frontend.ExpressionInput.Result;
         const boolean_domain_size = 2;
-        const Coverage = struct { stopped: bool, remaining: ?bool };
         const Self = @This();
         allocator: std.mem.Allocator,
         owner: []const u8,
         pending: std.ArrayList(Parsed) = .empty,
         taken: usize = 0,
-        coverage: Coverage = .{ .stopped = false, .remaining = null },
         pub fn deinit(self: *Self) void {
             for (self.pending.items[self.taken..]) |*parsed| parsed.deinit();
 
@@ -420,30 +456,7 @@ pub const Condition = struct {
 
             return parsed;
         }
-        pub fn observe(self: *Self, truth: ?bool) void {
-            if (self.coverage.stopped) return;
-
-            const next = if (truth) |value| !value else null;
-            const stopped = next == null or (self.coverage.remaining != null and self.coverage.remaining != next);
-
-            self.coverage = .{ .stopped = stopped, .remaining = if (stopped) null else next };
-        }
-        /// Look ahead only while every explicit label may exclude the same boolean value.
-        /// Retain a boolean domain's worth of labels for normal analysis in source order.
-        /// A run of repeated labels can still be scanned without retaining its syntax.
-        pub fn remaining(self: *Self, rest: []const Case) std.mem.Allocator.Error!?bool {
-            for (rest) |case| {
-                if (self.coverage.stopped) break;
-
-                const attribute = case.label.attribute() orelse continue;
-
-                self.observe(try self.lookAhead(attribute));
-            }
-
-            self.coverage.stopped = true;
-
-            return self.coverage.remaining;
-        }
+        /// Retains the first labels for normal analysis in source order.
         pub fn lookAhead(self: *Self, attribute: rx.ast.Attribute) std.mem.Allocator.Error!?bool {
             const retain = self.pending.items.len < boolean_domain_size;
 

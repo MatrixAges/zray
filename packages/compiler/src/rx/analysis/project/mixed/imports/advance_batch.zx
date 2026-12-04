@@ -9,8 +9,7 @@ export default function (in: Input): Output {
 
     if (outcome.message != null) {
         return {
-            entries: state.entries,
-            position: state.position,
+            ...state,
             functions: outcome.functions,
             published: outcome.published,
             failed_row: state.entries[state.position].row,
@@ -19,7 +18,7 @@ export default function (in: Input): Output {
     }
 
     return {
-        entries: state.entries,
+        ...state,
         position: state.position + 1,
         functions: outcome.functions,
         published: outcome.published

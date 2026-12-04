@@ -1,4 +1,12 @@
-import { ExpressionsKind } from "../../../printer/model/expressions"
+import bytes from "std:bytes"
+
+import builtin from "../../../ast/context/builtin"
+import identifier from "../../../ast/context/identifier"
+import {
+    ExpressionsBuiltinName,
+    ExpressionsKind
+} from "../../../printer/model/expressions"
+import { list_name } from "./const"
 import fallible from "./fallible"
 import { Method } from "./model"
 import wrapper from "./wrapper"
@@ -11,11 +19,32 @@ export type Input = {
 }
 
 export default function (in: Input): Output {
-    if (in.method == Method.Retract) {
+    if (in.method == Method.SliceType) {
         return {
             state: in.state,
-            id: in.state.symbols.unit
+            id: in.state.symbols.type_type
         }
+    }
+
+    if (in.method == Method.ReserveExclusive) {
+        const list = identifier({
+            state: in.state.context,
+            name: bytes.fromText(list_name)
+        })
+
+        const layout = builtin({
+            state: list.state,
+            name: ExpressionsBuiltinName.TypeOf,
+            arguments: [list.id]
+        })
+
+        return fallible({
+            state: {
+                ...in.state,
+                context: layout.state
+            },
+            payload: layout.id
+        })
     }
 
     if (in.method == Method.Renew) {

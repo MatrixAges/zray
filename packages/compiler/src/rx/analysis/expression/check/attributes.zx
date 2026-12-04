@@ -1,0 +1,82 @@
+import rowList from "core/column_view/row_list"
+import memory from "memory"
+
+import { Role } from "../../../schema/attribute/model"
+import classify from "../../../schema/attribute/role"
+import name from "../../../schema/tree/name"
+import attributeName from "./attribute_name"
+
+import type { Visit } from "../../../schema/tree/model"
+import type { Item } from "./model"
+
+export type Input = [Visit, Item[]]
+
+export type Output = Item[]
+
+export default function (in: Input): Output {
+    const [visit, items] = in
+    const { tree, node } = visit
+
+    const layout = tree.layout
+    const element = name(visit)
+
+    const native: u8[] = match {
+        layout != null => rowList({
+            row: node.rows,
+            offset: layout.node_attributes,
+            width: layout.attribute_width
+        }),
+        _ => []
+    }
+
+    const count = match {
+        layout != null => native.length / layout.attribute_width,
+        _ => tree.nodes[node.head - 1].attribute_count
+    }
+
+    return loop({
+        items,
+        index: 0
+    }, {
+        while: state => state.index < count,
+        next: state => {
+            const row = state.index
+            const data: u8[] = match {
+                layout != null => memory.borrowU8Range(
+                    native,
+                    row * layout.attribute_width,
+                    layout.attribute_width
+                ),
+                _ => []
+            }
+            const expression = match {
+                layout != null => data[layout.attribute_kind] != 0,
+                _ =>
+                    tree.attributes[tree.nodes[node.head - 1].attribute_start +
+                        row].expression
+            }
+
+            if (expression) {
+                const attribute = attributeName([
+                    visit,
+                    row,
+                    data
+                ])
+
+                if (classify({
+                    element,
+                    attribute
+                }) != Role.Type) {
+                    state.items = state.items.push({
+                        node: node.head,
+                        attribute: row,
+                        bytes: data
+                    })[0]
+                }
+            }
+
+            state.index += 1
+        },
+        return: state => state.items
+    })
+}

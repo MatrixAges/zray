@@ -1,6 +1,6 @@
 import type { TextColumn } from "memory"
+import type { Input as Exports, Output as Merged } from "../../exports/merge"
 import type { Signature } from "../../exports/model"
-import type { NameRuns } from "../../exports/name_runs"
 import type {
     Bindings,
     Declaration,
@@ -17,7 +17,7 @@ export type Input = {
     declaration: Declaration,
     declared: bool,
     kinds: Kinds,
-    names: NameRuns,
+    exports: Exports,
     forwarded: Forwarded,
     native_bindings: Bindings
 }
@@ -42,4 +42,13 @@ export type Output = Declaration & Members & {
     deferred?: string,
     duplicate?: string,
     invalid: bool
+}
+
+export type PublishedMember = Member & {
+    source: string
+}
+
+export type Published = Output.Omit("declared", "native_members") & {
+    exports?: Merged,
+    members: PublishedMember[]
 }

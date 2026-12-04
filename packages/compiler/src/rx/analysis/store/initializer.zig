@@ -9,8 +9,7 @@ pub const Value = union(enum) { program: zx.ir.Program, diagnostic: expression.D
 
 pub const Options = struct {
     owner: []const u8,
-    layout: Layout,
-    first: u32,
+    location: rx.ast.Location,
     field_types: []const zx.ir.TypeId,
     types: *zx.ir.TypeStorage,
     native_modules: zx.ir.NativeModuleTable,
@@ -82,7 +81,7 @@ pub fn compile(allocator: std.mem.Allocator, backing: std.mem.Allocator, options
 
     const program = finish(&builder, &table, &reporter, &options, fields, evaluation, invalid_link, temp) catch |err| switch (err) {
         error.OutOfMemory => return error.OutOfMemory,
-        error.InvalidSource => return .{ .diagnostic = .{ .location = options.layout.fragments[options.first].location, .issue = try reporter.diagnostic.?.clone(allocator) } },
+        error.InvalidSource => return .{ .diagnostic = .{ .location = options.location, .issue = try reporter.diagnostic.?.clone(allocator) } },
     };
 
     return .{ .program = program };
@@ -104,12 +103,9 @@ fn finish(builder: *Builder, table: *frontend.types, reporter: *zx.Reporter, opt
         else => unreachable,
     };
 
-    try storage.reserveObject(builder.allocator, rows.indices.len, rows.values.len);
+    try storage.reserveObject(builder.allocator, rows.rhs, rows.evaluation_count);
 
-    storage.extra.appendAssumeCapacity(rows.evaluation_count);
-    storage.extra.appendSliceAssumeCapacity(rows.indices);
-    storage.extra.appendSliceAssumeCapacity(rows.values);
-    storage.extra.appendSliceAssumeCapacity(rows.values);
+    storage.extra.appendSliceAssumeCapacity(rows.extra_words);
 
     _ = storage.appendHeader(@fromBackingInt(@backingInt(rows.kind)), rows.lhs, rows.rhs, @fromBackingInt(rows.type_id), span);
 
@@ -127,22 +123,8 @@ fn finish(builder: *Builder, table: *frontend.types, reporter: *zx.Reporter, opt
     return program;
 }
 
-pub const Layout = struct {
-    fragments: []const rx.ast.Node,
-    fields: []const []const u8,
-    expressions: []const []const u8,
-    names: []const []const u8,
-    ends: []const u64,
-    text: []const u8,
-    pub const Columns = struct { fields: []const []const u8, expressions: []const []const u8, names: []const []const u8, ends: []const u64, text: []const u8 };
-
-    pub fn fromColumns(fragments: []const rx.ast.Node, columns: Columns) Layout {
-        return .{ .fragments = fragments, .fields = columns.fields, .expressions = columns.expressions, .names = columns.names, .ends = columns.ends, .text = columns.text };
-    }
-    pub fn field(self: Layout, index: usize) *const rx.ast.Node {
-        return @ptrCast(@alignCast(self.fields[index].ptr));
-    }
-};
+const prepare = zx.facade.Operation(@import("generated_execution_rx_facade"), "RxPrepareStoreDefinition", "rx_prepare_store_definition");
+const Layout = @FieldType(std.meta.Child(prepare.Output), "layout");
 
 pub const FieldTypes = struct {
     const target = @import("../call/target.zig");
@@ -178,7 +160,8 @@ pub const FieldTypes = struct {
         var buffer: [512]u8 = undefined;
         var scratch = std.heap.FixedBufferAllocator.init(&buffer);
         const position = zx.columns.invoke(rule.executeIn, scratch.allocator(), &input) catch unreachable;
-        const attribute = target.attribute(layout.field(@intCast(position.field)).*, "type");
+        const field = @import("../project/flow.zig").borrow(rx.ast.Node, layout.fields[@intCast(position.field)]);
+        const attribute = target.attribute(field.*, "type");
         const location = rx.attributeLocation(attribute, @intCast(position.relative)) orelse attribute.value_location;
 
         return .{ .location = location, .issue = .{ .code = issue.code, .span = .{ .start = location.offset, .end = location.offset }, .message = try allocator.dupe(u8, issue.message) } };

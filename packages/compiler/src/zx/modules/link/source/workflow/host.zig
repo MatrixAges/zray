@@ -30,8 +30,6 @@ const RootStorage = struct {
 pub const InitializerRegistration = std.meta.Child(@typeInfo(@FieldType(Write, "initializer")).optional.child);
 const Mappings = std.meta.Child(@FieldType(Batch, "mappings"));
 const Mapping = std.meta.Child(@FieldType(Mappings, "types"));
-const Program = std.meta.Child(@typeInfo(@FieldType(Check, "validation")).optional.child);
-const ValidationView = @import("../../../../ir/canonical/validation/input.zig").Storage(Program);
 const Types = std.meta.Child(@FieldType(Check, "types"));
 const Native = std.meta.Child(@typeInfo(@FieldType(Check, "natives")).optional.child);
 
@@ -60,9 +58,8 @@ pub fn merge(comptime form: source.Form, program: *const ir.Program, origins: Or
     defer if (arena_alive) arena.deinit();
 
     const temporary = arena.allocator();
-    var checked: ValidationView = undefined;
 
-    if (complete) checked.init(program, .{});
+    if (complete and try validation.validate(temporary, program.*) != null) return error.InvalidIr;
 
     const suffix = if (complete) null else extension.type_suffix;
     const source_first = if (suffix != null) extension.types else 0;
@@ -98,26 +95,7 @@ pub fn merge(comptime form: source.Form, program: *const ir.Program, origins: Or
     const registration_view = view.bind(Types);
     const range: std.meta.Child(@FieldType(Check, "range")) = .{ .first = first, .count = count, .prefix = base, .types = source_first + source_types.count(), .native_modules = native_count };
 
-    if (complete) {
-        const validation_check: Check = .{
-            .validate_only = true,
-            .validation = &checked.input,
-            .types = &registration_view,
-            .range = &range,
-            .natives = null,
-        };
-
-        const validated = preparation.executeIn(temporary, &validation_check) catch |err| switch (@as(anyerror, err)) {
-            error.OutOfMemory, error.Overflow, error.IntegerOverflow => return error.OutOfMemory,
-            else => return error.InvalidIr,
-        };
-
-        try requireReady(validated.status);
-    }
-
     const check: Check = .{
-        .validate_only = false,
-        .validation = null,
         .types = &registration_view,
         .range = &range,
         .natives = if (has_natives) &bindings else null,
@@ -238,10 +216,6 @@ fn execute(value: anytype, storage: *ir.FunctionStorage, owner: *const std.mem.A
     if (result.rows.len != 0) function_rows.publishLengths(storage, first + result.rows.len);
 
     return result;
-}
-
-fn borrow(comptime Target: type, pointer: anytype) Target {
-    return zx.columns.pointer(Target, @as(*const std.meta.Child(@TypeOf(pointer)), pointer));
 }
 
 fn TailStorage(comptime TailInput: type) type {

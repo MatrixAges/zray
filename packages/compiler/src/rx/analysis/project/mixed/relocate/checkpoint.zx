@@ -1,0 +1,31 @@
+import integers from "std:integer"
+
+import type { CurrentExtents as Input } from "./model"
+
+export type Output = u64[]
+
+export default function (in: Input): Output {
+    const kinds = integers.widen(in.types_count)
+    const fields = integers.widen(in.fields_count)
+    const origins = in.origins_count
+
+    return [
+        kinds,
+        kinds,
+        kinds,
+        kinds,
+        integers.widen(in.children_count),
+        fields,
+        fields,
+        integers.widen(in.names_count),
+        origins,
+        origins,
+        origins,
+        origins,
+        origins,
+        integers.widen(in.functions_count),
+        in.native_modules_count,
+        in.initializers_count,
+        in.libraries_count
+    ]
+}

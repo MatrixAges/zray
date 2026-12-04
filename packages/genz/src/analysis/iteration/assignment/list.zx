@@ -1,33 +1,35 @@
 import bytes from "std:bytes"
 
-import { items_field, storage_field } from "../../types/state/const"
+import { ptr_field, len_field, cap_field } from "../../types/state/const"
 import fields from "./fields"
 import save from "./save"
 
 import type { Step as Input, State as Output } from "./model"
 
 export default function (in: Input): Output {
-    const items = fields({
+    const names = [
+        ptr_field,
+        len_field,
+        cap_field
+    ]
+
+    return loop({
         state: in.state,
-        target: in.target,
-        value: in.value,
-        name: {
-            name: bytes.fromText(items_field),
-            owned: false
-        }
+        index: 0
+    }, {
+        while: current => current.index < names.length,
+        next: current => {
+            current.state = save(fields({
+                state: current.state,
+                target: in.target,
+                value: in.value,
+                name: {
+                    name: bytes.fromText(names[current.index]),
+                    owned: false
+                }
+            }))
+            current.index += 1
+        },
+        return: current => current.state
     })
-
-    const saved = save(items)
-
-    const storage = fields({
-        state: saved,
-        target: in.target,
-        value: in.value,
-        name: {
-            name: bytes.fromText(storage_field),
-            owned: false
-        }
-    })
-
-    return save(storage)
 }

@@ -28,6 +28,24 @@
         <Return value={$ctx.grow} />
     </If>
 
+    <If on={$in.source.in_place && $in.source.selected}>
+        <Call fn="duplicate" in={$in} />
+
+        <Call
+            fn="select"
+            in={{
+                source: {
+                    ...$in.source,
+                    transfer: true
+                },
+                first: $ctx.duplicate,
+                plain: null
+            }}
+        />
+
+        <Return value={$ctx.select} />
+    </If>
+
     <If on={$in.source.in_place}>
         <Call fn="reuse" in={$in} />
 

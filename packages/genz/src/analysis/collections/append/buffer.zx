@@ -1,0 +1,28 @@
+import bytes from "std:bytes"
+
+import field from "../../../ast/context/field"
+import slice from "../../../ast/context/slice"
+import { ptr_field } from "../../types/state/const"
+
+import type { State as Input, State as Output } from "./model"
+
+export default function (in: Input): Output {
+    const ptr = field({
+        state: in.context,
+        target: in.root,
+        name: bytes.fromText(ptr_field)
+    })
+
+    const buffer = slice({
+        state: ptr.state,
+        target: ptr.id,
+        end: in.count
+    })
+
+    return {
+        ...in,
+        context: buffer.state,
+        reserved: in.root,
+        root: buffer.id
+    }
+}

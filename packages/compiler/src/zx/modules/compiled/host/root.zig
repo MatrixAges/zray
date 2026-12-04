@@ -6,7 +6,6 @@ const generated = zx.facade.Operation(@import("generated_frontend_modules_facade
 const generated_publish = zx.facade.Operation(@import("generated_frontend_modules_facade"), "CompiledLibraryPublish", "compiled_library_publish");
 const Input = @import("input.zig");
 const zx = @import("zx");
-const FunctionStorage = zx.ir.FunctionStorage;
 const native = @import("../../native.zig").Publication;
 const function_rows = @import("../../artifact.zig").FunctionPublication;
 
@@ -77,12 +76,15 @@ pub fn load(allocator: std.mem.Allocator, library: model.Library, destination: D
     defer arena.deinit();
 
     const temporary = arena.allocator();
-    const graph = model.Graph{ .program = library.program, .exports = library.exports, .nominal_types = library.nominal_types, .store_initializers = library.store_initializers };
     var input: Input = undefined;
     var installation: Installation = undefined;
 
-    input.init(&graph, library.instance, library.artifact, destination, options.seed, options.selected, options.export_buckets);
-    installation.init(&allocator, &input, &library, destination, options.call_scratch, options.initializer_tail);
+    input.init(&library, library.instance, library.artifact, destination, options.seed, options.selected, options.export_buckets);
+
+    const owner = if (options.call_scratch) |scratch| scratch.functions else allocator;
+    const first = destination.functions.count();
+
+    installation.init(allocator, &input, &library, destination, first, options.call_scratch == null, options.initializer_tail);
 
     const request: std.meta.Child(generated.Input) = .{
         .plan = &input.input,
@@ -112,27 +114,27 @@ pub fn load(allocator: std.mem.Allocator, library: model.Library, destination: D
 
     errdefer types.release();
 
-    if (result.native_rows) |rows| try native.publishRows(installation.native_allocator, installation.natives, rows);
+    if (result.native_rows) |rows| try native.publishRows(allocator, destination.native_modules, rows);
 
     const function_count = library.program.functions.count();
 
-    if (function_count != 0) try destination.functions.reserve(installation.owner, installation.first + function_count);
+    if (function_count != 0) try destination.functions.reserve(owner, first + function_count);
 
     const publication: std.meta.Child(generated_publish.Input) = .{
         .installation = &installation.input,
         .plan = plan,
     };
 
-    errdefer if (installation.needs_interface) installation.public.release(installation.owner, plan.selection);
+    errdefer installation.public.release(owner, plan.selection);
 
-    const published = generated_publish.executeIn(installation.owner, &publication) catch |err| switch (@as(anyerror, err)) {
+    const published = generated_publish.executeIn(owner, &publication) catch |err| switch (@as(anyerror, err)) {
         error.OutOfMemory, error.IntegerOverflow, error.Overflow => return error.OutOfMemory,
         else => return error.InvalidModule,
     };
 
     for (published.functions, 0..) |row, index| destination.functions.publishColumns(row, index);
-    if (published.functions.len != 0) function_rows.publishLengths(destination.functions, installation.first + published.functions.len);
-    if (published.interface) |iface| try installation.public.apply(installation.owner, iface);
+    if (published.functions.len != 0) function_rows.publishLengths(destination.functions, first + published.functions.len);
+    if (published.interface) |iface| try installation.public.apply(owner, iface);
 
     types.publish();
 
@@ -140,66 +142,47 @@ pub fn load(allocator: std.mem.Allocator, library: model.Library, destination: D
         if (buckets.len != 0) @memcpy(buckets, plan.export_index);
     }
 
-    return installation.result(destination, library.program.functions.count());
+    std.debug.assert(destination.functions.count() == first + function_count);
+
+    return .{
+        .types = destination.types.view(),
+        .nominal_types = destination.origins.items.view(),
+        .exports = installation.public.exports,
+        .store_initializers = installation.public.initializers,
+    };
 }
 
 pub const Layout = std.meta.Child(@FieldType(std.meta.Child(generated.Input), "installation"));
 
 const Installation = struct {
-    const function = FunctionInput;
     const TypeView = @import("../../../analysis/semantic/merging/publication/view.zig");
+    const Functions = std.meta.Child(@FieldType(Layout, "functions"));
 
-    functions: function.View,
+    source: std.meta.Child(@FieldType(Functions, "source")),
+    functions: Functions,
     offsets: TypeView.Offsets,
     types: TypeView,
-    natives: *zx.ir.NativeModuleStorage,
-    native_allocator: std.mem.Allocator,
     public: InterfacePublication,
-    owner: std.mem.Allocator,
-    first: usize,
-    needs_interface: bool,
     input: Layout,
-    pub fn init(self: *Installation, allocator: *const std.mem.Allocator, input: *const Input, library: *const model.Library, destination: Destination, call_scratch: ?load_model.CallScratch, initializer_tail: ?[]model.StoreInitializer) void {
-        self.owner = if (call_scratch) |scratch| scratch.functions else allocator.*;
-        self.first = destination.functions.count();
-        self.needs_interface = call_scratch == null;
-
-        const source = library.program.functions;
-
-        self.functions.init(source, self.first, library.instance);
-
+    fn init(self: *Installation, allocator: std.mem.Allocator, input: *const Input, library: *const model.Library, destination: Destination, first: usize, interface: bool, tail: ?[]model.StoreInitializer) void {
+        self.source = zx.columns.view(@TypeOf(self.source), library.program.functions);
+        self.functions = .{ .source = &self.source, .first = first, .instance = library.instance };
         self.offsets = TypeView.offsets(destination.types);
 
         self.types.init(.{
-            .allocator = allocator.*,
-            .payload = allocator.*,
+            .allocator = allocator,
+            .payload = allocator,
             .types = destination.types,
             .origins = &destination.origins.items,
             .offsets = &self.offsets,
         });
 
-        self.natives = destination.native_modules;
-        self.native_allocator = allocator.*;
-
-        if (self.needs_interface) self.public.init(input, library.instance, self.first, initializer_tail);
-
-        const types: *const TypeView.Target = &self.types.target;
+        self.public.init(input, library.instance, first, tail);
 
         self.input = .{
-            .types = zx.columns.pointer(@FieldType(Layout, "types"), types),
-            .functions = &self.functions.input,
-            .interface = if (self.needs_interface) &self.public.request else null,
-        };
-    }
-
-    pub fn result(self: *const Installation, destination: Destination, count: usize) model.Loaded {
-        std.debug.assert(destination.functions.count() - self.first == count);
-
-        return .{
-            .types = destination.types.view(),
-            .nominal_types = destination.origins.items.view(),
-            .exports = if (self.needs_interface) self.public.exports else &.{},
-            .store_initializers = if (self.needs_interface) self.public.initializers else &.{},
+            .types = zx.columns.pointer(@FieldType(Layout, "types"), @as(*const TypeView.Target, &self.types.target)),
+            .functions = &self.functions,
+            .interface = if (interface) &self.public.request else null,
         };
     }
 };
@@ -263,12 +246,7 @@ const InterfacePublication = struct {
             if (!self.borrowed_initializers) self.initializers = try allocator.alloc(model.StoreInitializer, plan.initializers.len);
 
             for (plan.initializers, 0..) |entry, row| {
-                self.initializers[row] = .{
-                    .identity = entry.identity,
-                    .schema_version = entry.version,
-                    .function = @fromBackingInt(entry.id),
-                };
-
+                self.initializers[row] = .{ .identity = entry.identity, .schema_version = entry.schema_version, .function = @fromBackingInt(entry.function) };
                 self.initializers_written = row + 1;
             }
         }
@@ -297,22 +275,19 @@ const InterfacePublication = struct {
 };
 
 fn ownRows(comptime Row: type, allocator: std.mem.Allocator, rows: anytype) std.mem.Allocator.Error![]Row {
-    const target = try allocator.alloc(Row, rows.len);
-    var written: usize = 0;
+    const result = try allocator.alloc(Row, rows.len);
+    var copied: usize = 0;
 
     errdefer {
-        for (target[0..written]) |row| allocator.free(row.name);
+        for (result[0..copied]) |row| allocator.free(row.name);
 
-        allocator.free(target);
+        allocator.free(result);
     }
 
-    for (rows, target) |row, *slot| {
+    for (result, rows) |*slot, row| {
         const name = try allocator.dupe(u8, row.name);
 
-        slot.* = if (comptime Row == zx.ir.Export) .{
-            .name = name,
-            .type_id = @fromBackingInt(row.type_id),
-        } else .{
+        slot.* = if (comptime Row == zx.ir.Export) .{ .name = name, .type_id = @fromBackingInt(row.type_id) } else .{
             .name = name,
             .id = if (row.id) |id| @fromBackingInt(id) else null,
             .input_type = if (row.input_type) |id| @fromBackingInt(id) else null,
@@ -320,10 +295,10 @@ fn ownRows(comptime Row: type, allocator: std.mem.Allocator, rows: anytype) std.
             .intrinsic = if (row.intrinsic) |id| @fromBackingInt(id) else null,
         };
 
-        written += 1;
+        copied += 1;
     }
 
-    return target;
+    return result;
 }
 
 fn releaseExport(allocator: std.mem.Allocator, row: model.Export) void {
@@ -343,23 +318,3 @@ fn releaseExport(allocator: std.mem.Allocator, row: model.Export) void {
     allocator.free(row.members);
     allocator.free(row.constants);
 }
-
-pub const FunctionInput = struct {
-    const ir = zx.ir;
-    const Request = std.meta.Child(@FieldType(@import("root.zig").Layout, "functions"));
-    const Source = std.meta.Child(@FieldType(Request, "source"));
-
-    pub const View = struct {
-        source: Source,
-        input: Request,
-        pub fn init(self: *View, source: ir.FunctionTable, first: usize, instance: []const u8) void {
-            self.source = zx.columns.view(Source, source);
-
-            self.input = .{
-                .source = &self.source,
-                .first = first,
-                .instance = instance,
-            };
-        }
-    };
-};

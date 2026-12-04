@@ -1,59 +1,61 @@
 const std = @import("std");
 const zx = @import("zx");
 const ir = zx.ir;
-const StatementCounts = Plan.Counts;
 const Kind = std.meta.Child(@FieldType(ir.ControlTable, "statement_kinds"));
 const Error = @import("../../program.zig").Builder.Error;
 const Self = @This();
 
-pub const Cursor = extern struct {
-    counts: StatementCounts,
-    statement: u32,
-    pub fn init(first: StatementCounts) Cursor {
-        return .{ .counts = first, .statement = @intCast(first.statements()) };
+pub const Cursor = struct {
+    const constant_lane = 1;
+    const statement_lane = 7;
+    cells: [statement_lane + 1]u32,
+    pub fn statement(self: Cursor) u32 {
+        return self.cells[statement_lane];
     }
-    pub fn cells(self: *Cursor) []u32 {
-        return @as(*[@sizeOf(Cursor) / @sizeOf(u32)]u32, @ptrCast(self));
+    pub fn constantCount(self: Cursor) u32 {
+        return self.cells[constant_lane];
     }
 };
 
 columns: ir.ControlStorage = .{},
-pub fn init(allocator: std.mem.Allocator, blocks: u32) std.mem.Allocator.Error!Self {
+pub fn init(allocator: std.mem.Allocator, plan: Plan) std.mem.Allocator.Error!Self {
     var writer: Self = .{};
 
     errdefer writer.columns.deinit(allocator);
 
-    try writer.allocate(allocator, &.{ "block_first", "block_count" }, blocks);
+    const capacity = plan.layout.capacity;
+
+    inline for (@typeInfo(@TypeOf(capacity.*)).@"struct".field_names) |name| {
+        const column = &@field(writer.columns, name);
+        const count = @field(capacity, name);
+
+        if (count != 0) {
+            column.items = try allocator.alloc(std.meta.Child(@TypeOf(column.items)), count);
+            column.capacity = count;
+        }
+    }
+
+    try writer.columns.block_first.appendSlice(allocator, plan.layout.block_firsts);
+    try writer.columns.block_count.appendSlice(allocator, plan.layout.block_counts);
 
     return writer;
-}
-
-pub fn reserve(self: *Self, allocator: std.mem.Allocator, size: StatementCounts) std.mem.Allocator.Error!void {
-    try self.allocate(allocator, &.{ "statement_kinds", "statement_payloads" }, @intCast(size.statements()));
-    try self.allocate(allocator, &.{"evaluations"}, size.evaluations);
-    try self.allocate(allocator, &.{ "constant_symbols", "constant_values" }, size.constants);
-    try self.allocate(allocator, &.{ "parallel_first", "parallel_count" }, size.parallels);
-    try self.allocate(allocator, &.{ "parallel_symbols", "parallel_values" }, size.invocations);
-    try self.allocate(allocator, &.{ "selection_subjects", "selection_first", "selection_count", "selection_exhaustive" }, size.selections);
-    try self.allocate(allocator, &.{ "case_values", "case_bodies" }, size.cases);
-    try self.allocate(allocator, &.{"results"}, size.results);
 }
 
 pub fn publishConstants(self: *Self, cursor: *Cursor, constants: anytype, statement: u32, next_constant: u32, bindings: *std.ArrayList(ir.SymbolId)) void {
     inline for (.{ "statement_kinds", "statement_payloads" }) |name| {
         const column = &@field(self.columns, name);
 
-        @memcpy(column.items[cursor.statement..statement], zx.columns.slice([]const std.meta.Elem(@TypeOf(column.items)), @field(constants, name)));
+        @memcpy(column.items[cursor.statement()..statement], zx.columns.slice([]const std.meta.Elem(@TypeOf(column.items)), @field(constants, name)));
     }
 
     inline for (.{ "constant_symbols", "constant_values" }) |name| {
-        @memcpy(@field(self.columns, name).items[cursor.counts.constants..next_constant], @field(constants, name));
+        @memcpy(@field(self.columns, name).items[cursor.constantCount()..next_constant], @field(constants, name));
     }
 
     bindings.appendSliceAssumeCapacity(@ptrCast(constants.constant_symbols));
 
-    cursor.statement = statement;
-    cursor.counts.constants = next_constant;
+    cursor.cells[Cursor.statement_lane] = statement;
+    cursor.cells[Cursor.constant_lane] = next_constant;
 }
 
 pub fn parallelBranch(self: *Self, position: usize, symbol: ?ir.SymbolId, value: ir.ExprId) void {
@@ -92,11 +94,10 @@ pub fn commit(self: *Self, cursor: *Cursor, statement: anytype) void {
 
     self.seedHeader(header.statement, kind, row);
 
-    cursor.statement = header.next_statement;
+    cursor.cells[Cursor.statement_lane] = header.next_statement;
+    cursor.cells[header.lane] = header.next_row;
 
-    cursor.cells()[header.lane] = header.next_row;
-
-    if (statement.member_lane) |lane| cursor.cells()[lane] = statement.next_member.?;
+    if (statement.member_lane) |lane| cursor.cells[lane] = statement.next_member.?;
 }
 
 pub fn commitCase(self: *Self, position: u32, block: u32, label: ?u32) void {
@@ -108,57 +109,14 @@ fn seedHeader(self: *Self, statement: u32, kind: Kind, payload: u32) void {
     self.columns.statement_payloads.items[statement] = payload;
 }
 
-fn allocate(self: *Self, allocator: std.mem.Allocator, comptime names: []const []const u8, count: usize) std.mem.Allocator.Error!void {
-    if (count == 0) return;
-
-    inline for (names) |name| {
-        const list = &@field(self.columns, name);
-
-        list.items = try allocator.alloc(std.meta.Child(@TypeOf(list.items)), count);
-        list.capacity = count;
-    }
-}
-
 pub const Plan = struct {
     const Shape = @import("../../program.zig").Flow;
-    const Layout = @This();
     const rule = zx.facade.Operation(@import("generated_rx_analysis_facade"), "RxControlLayout", "rx_control_layout");
-    const Capture = @FieldType(std.meta.Child(rule.Output), "capture");
+    const row_width = 8;
 
-    // The packed planning rows use the lane order in const.zx.
-    pub const Counts = extern struct {
-        evaluations: u32 = 0,
-        constants: u32 = 0,
-        parallels: u32 = 0,
-        invocations: u32 = 0,
-        selections: u32 = 0,
-        cases: u32 = 0,
-        results: u32 = 0,
-        pub fn statements(self: Counts) u64 {
-            return @as(u64, self.evaluations) + self.constants + self.parallels + self.selections + self.results;
-        }
-        pub fn plus(self: Counts, other: Counts) std.mem.Allocator.Error!Counts {
-            var sum: Counts = undefined;
-
-            inline for (@typeInfo(Counts).@"struct".field_names) |name| {
-                @field(sum, name) = std.math.add(u32, @field(self, name), @field(other, name)) catch return error.OutOfMemory;
-            }
-
-            return sum;
-        }
-    };
-    pub const Row = extern struct {
-        first: Counts,
-        tag: u32,
-    };
-
-    pub const Blocks = struct { firsts: []u32, counts: []u32 };
-    rows: []const Row,
-    blocks: []const bool,
-    size: Counts,
-    implicit_return: bool,
-    capture: Capture = null,
-    pub fn make(allocator: std.mem.Allocator, contract: @import("../../program.zig").Options, blocks: Blocks) Error!Layout {
+    layout: rule.Output,
+    root: u32,
+    pub fn make(allocator: std.mem.Allocator, contract: @import("../../program.zig").Options) Error!Plan {
         const shape = contract.flow;
         const void_output = @backingInt(contract.output_type) == @backingInt(ir.Scalar.void);
         const Input = std.meta.Child(rule.Input);
@@ -200,30 +158,16 @@ pub const Plan = struct {
             .Overflow => return error.OutOfMemory,
         }
 
-        const rows = std.mem.bytesAsSlice(Row, std.mem.sliceAsBytes(planned.layout));
-
-        @memcpy(blocks.firsts[0..planned.block_firsts.len], planned.block_firsts);
-        @memcpy(blocks.counts[0..planned.block_counts.len], planned.block_counts);
-
-        return .{
-            .rows = rows,
-            .blocks = shape.units.items(.block),
-            .size = zx.columns.view(Counts, planned),
-            .implicit_return = planned.implicit_return,
-            .capture = planned.capture,
-        };
+        return .{ .layout = planned, .root = @intCast(shape.units.len - 1) };
     }
-    pub fn root(self: Layout) u32 {
-        return @intCast(self.rows.len - 1);
+    pub fn block(self: Plan, unit: u32) u32 {
+        return self.layout.layout[@as(usize, unit) * row_width + row_width - 1];
     }
-    pub fn end(self: *const Layout, unit: u32) *const Counts {
-        const next = @as(usize, unit) + 1;
+    pub fn cursor(self: Plan, unit: u32) Cursor {
+        var cells = self.layout.layout[@as(usize, unit) * row_width ..][0..row_width].*;
 
-        if (next == self.rows.len) return &self.size;
+        cells[Cursor.statement_lane] = self.layout.block_firsts[self.block(unit)];
 
-        // Placement records the successor on the first row of each run of inline units.
-        const successor = if (self.blocks[next]) next else self.rows[next].tag;
-
-        return &self.rows[successor].first;
+        return .{ .cells = cells };
     }
 };

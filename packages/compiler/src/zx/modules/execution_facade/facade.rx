@@ -4,66 +4,6 @@
     <Args in={Facade.Request} out={Facade.Response} />
 
     <Switch on={$in.op}>
-        <Case value={Facade.Operation.ParseCacheReplacement}>
-            <If on={$in.parse_cache_replacement != null}>
-                <Call
-                    fn="../parse_cache/replacement"
-                    in={$in.parse_cache_replacement}
-                />
-
-                <Return
-                    value={{
-                        parse_cache_replacement: $ctx.replacement
-                    }}
-                />
-            </If>
-        </Case>
-
-        <Case value={Facade.Operation.ParseCacheRetire}>
-            <If on={$in.parse_cache_retire != null}>
-                <Call
-                    fn="../parse_cache/retire"
-                    in={$in.parse_cache_retire}
-                />
-
-                <Return
-                    value={{
-                        parse_cache_retire: $ctx.retire
-                    }}
-                />
-            </If>
-        </Case>
-
-        <Case value={Facade.Operation.ParseCacheDrain}>
-            <If on={$in.parse_cache_drain != null}>
-                <Call
-                    module="../parse_cache/publication/drain.rx"
-                    in={$in.parse_cache_drain}
-                />
-
-                <Return
-                    value={{
-                        parse_cache_drain: $ctx.drain
-                    }}
-                />
-            </If>
-        </Case>
-
-        <Case value={Facade.Operation.ParseCacheWorker}>
-            <If on={$in.parse_cache_worker != null}>
-                <Call
-                    module="../parse_cache/worker/run.rx"
-                    in={$in.parse_cache_worker}
-                />
-
-                <Return
-                    value={{
-                        parse_cache_worker: $ctx.run
-                    }}
-                />
-            </If>
-        </Case>
-
         <Case value={Facade.Operation.AnalysisPublishModule}>
             <If on={$in.analysis_publish_module != null}>
                 <Call

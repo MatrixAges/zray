@@ -3,17 +3,8 @@ import integers from "std:integer"
 import kind from "core/type_table/kind"
 import { Kind } from "core/type_table/model"
 
-import {
-    ExpressionsKind,
-    ExpressionsPrimitive
-} from "../../../../printer/model/expressions"
-import {
-    list_field_count,
-    storage_plain,
-    storage_owned,
-    storage_shared,
-    storage_exclusive
-} from "../const"
+import { ExpressionsKind } from "../../../../printer/model/expressions"
+import { slice_type } from "../const"
 
 import type { Selection, Build } from "../model"
 
@@ -37,52 +28,21 @@ export default function (in: Input): Output {
         _ => source.abi_types[child]
     }
 
-    const slice = {
-        ...state,
-        tags: state.tags.push(ExpressionsKind.ConstSlice)[0],
-        offsets: state.offsets.push(integers.narrow(state.const_slice.length))[0],
-        const_slice: state.const_slice.push(element)[0]
-    }
-
-    const storage = {
-        ...slice,
-        tags: slice.tags.push(ExpressionsKind.EnumType)[0],
-        offsets:
-            slice.offsets.push(integers.narrow(slice.enum_type_members.length))[0],
-        enum_type_base: slice.enum_type_base.push(in.start + 2)[0],
-        enum_type_members: slice.enum_type_members.push([
-            bytes.fromText(storage_plain),
-            bytes.fromText(storage_owned),
-            bytes.fromText(storage_shared),
-            bytes.fromText(storage_exclusive)
-        ])[0]
-    }
-
-    const backing = {
-        ...storage,
-        tags: storage.tags.push(ExpressionsKind.Primitive)[0],
-        offsets: storage.offsets.push(integers.narrow(storage.primitive.length))[0],
-        primitive: storage.primitive.push(ExpressionsPrimitive.Usize)[0]
-    }
-
     return {
-        ...backing,
-        tags: backing.tags.push(ExpressionsKind.StructType)[0],
-        offsets:
-            backing.offsets.push(integers.narrow(backing.struct_type_start.length))[0],
-        struct_type_start: backing.struct_type_start.push(
-            integers.narrow(
-                integers.widen(
-                    source.field_base
-                ) + backing.field_count
-            )
-        )[0],
-        struct_type_len: backing.struct_type_len.push(list_field_count)[0],
-        records: backing.records.push({
-            owner: index,
-            view: false,
-            start: in.start
-        })[0],
-        field_count: backing.field_count + integers.widen(list_field_count)
+        ...state,
+        tags: state.tags.concat([
+            ExpressionsKind.ConstSlice,
+            ExpressionsKind.Identifier,
+            ExpressionsKind.Call
+        ])[0],
+        offsets: state.offsets.concat([
+            integers.narrow(state.const_slice.length),
+            integers.narrow(state.identifier.length),
+            integers.narrow(state.call_callee.length)
+        ])[0],
+        const_slice: state.const_slice.push(element)[0],
+        identifier: state.identifier.push(bytes.fromText(slice_type))[0],
+        call_callee: state.call_callee.push(in.start + 1)[0],
+        call_arguments: state.call_arguments.push([element])[0]
     }
 }

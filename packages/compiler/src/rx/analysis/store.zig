@@ -16,6 +16,33 @@ pub const Binding = struct {
     }
 };
 
+pub const ReferenceScope = std.meta.Child(zx.facade.Operation(
+    @import("generated_execution_rx_facade"), "RxStoreReferenceColumns", "rx_store_reference_columns",
+).Output);
+
+pub const GetterScope = struct {
+    const scope_rule = zx.facade.Operation(@import("generated_rx_analysis_facade"), "RxStoreScopeBindings", "rx_store_scope_bindings");
+    const Input = std.meta.Child(scope_rule.Input);
+    pub const Known = std.meta.Child(@typeInfo(@FieldType(Input, "known")).optional.child);
+
+    pub fn plan(allocator: std.mem.Allocator, getters: []const Binding, known: ?*const Known) std.mem.Allocator.Error!scope_rule.Output {
+        const Columns = std.meta.Child(@FieldType(Input, "getters"));
+        const names = zx.memory.borrowTextColumn("name", getters);
+        const types = zx.memory.borrowReadColumn(zx.ir.TypeId, "type_id", getters);
+
+        const columns: Columns = .{
+            .names = zx.columns.pointer(@FieldType(Columns, "names"), &names),
+            .types = zx.columns.pointer(@FieldType(Columns, "types"), &types),
+            .count = getters.len,
+        };
+
+        return scope_rule.executeIn(allocator, &.{ .getters = &columns, .known = known }) catch |err| switch (@as(anyerror, err)) {
+            error.OutOfMemory, error.IntegerOverflow, error.Overflow => error.OutOfMemory,
+            else => unreachable,
+        };
+    }
+};
+
 pub const Object = struct { name: []const u8, identity: []const u8, initial: zx.ir.Program };
 pub const Definition = struct { source_path: []const u8, name: []const u8, version: u32, types: zx.ir.TypeTable, objects: []Object };
 pub const Value = union(enum) { definition: Definition, diagnostic: target.Diagnostic };
@@ -147,7 +174,6 @@ pub fn borrowInitializer(definition: *const Definition, object: *const Object) I
 
 fn prepareDefinition(allocator: std.mem.Allocator, temporary: std.mem.Allocator, backing: std.mem.Allocator, options: *const Options, path: []const u8, name: []const u8, version: u32, groups: rx.store.Groups, value_imports: ?frontend.expressions.BindingColumns) std.mem.Allocator.Error!Value {
     const InitializerModule = @import("store/initializer.zig");
-    const Layout = InitializerModule.Layout;
     const fragments = options.node.children[groups.first..];
     const offsets = groups.offsets orelse &[_]u64{ 0, fragments[0].children.len };
     const definition_rule = zx.facade.Operation(@import("generated_execution_rx_facade"), "RxPrepareStoreDefinition", "rx_prepare_store_definition");
@@ -177,15 +203,13 @@ fn prepareDefinition(allocator: std.mem.Allocator, temporary: std.mem.Allocator,
         else => unreachable,
     };
 
-    const layout = Layout.fromColumns(fragments, zx.columns.view(Layout.Columns, plan.layout));
-
     if (plan.issue) |message| {
-        const issue = try InitializerModule.FieldTypes.mapped(temporary, layout, .{ .code = .contract, .span = .{ .start = 0, .end = 0 }, .message = message });
+        const issue = try InitializerModule.FieldTypes.mapped(temporary, plan.layout, .{ .code = .contract, .span = .{ .start = 0, .end = 0 }, .message = message });
 
         return failure(allocator, path, issue.location, @tagName(issue.issue.code), issue.issue.message);
     }
 
-    const resolved = try InitializerModule.FieldTypes.resolve(allocator, temporary, path, layout, options.types, options.aliases);
+    const resolved = try InitializerModule.FieldTypes.resolve(allocator, temporary, path, plan.layout, options.types, options.aliases);
 
     if (resolved == .diagnostic) return failure(allocator, path, resolved.diagnostic.location, @tagName(resolved.diagnostic.issue.code), resolved.diagnostic.issue.message);
 
@@ -196,7 +220,7 @@ fn prepareDefinition(allocator: std.mem.Allocator, temporary: std.mem.Allocator,
 
     for (plan.objects) |object| {
         const initialized = try InitializerModule.compile(allocator, backing, .{
-            .owner = path, .layout = layout, .first = object.first, .field_types = resolved.resolved.fields,
+            .owner = path, .location = fragments[object.first].location, .field_types = resolved.resolved.fields,
             .types = &types, .native_modules = natives, .aliases = values,
         }, object.fields);
 

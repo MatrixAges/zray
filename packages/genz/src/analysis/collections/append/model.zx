@@ -2,7 +2,6 @@ import type { Body } from "../../../ast/body/model"
 import type { Input as Bases, State as Context } from "../../../ast/context/model"
 import type { Columns as Fields } from "../../../ast/fields/model"
 import type { Columns as Statements } from "../../../ast/statements/model"
-import type { Operation } from "../../growth/const"
 import type { Output as Emission } from "../model"
 
 export type Input = {
@@ -31,19 +30,8 @@ export type State = {
     fields: Fields,
     added: u32,
     count: u32,
-    root: u32
-}
-
-export type Qualified = {
-    state: State,
-    exclusive: u32
-}
-
-export type Request = {
-    state: State,
-    operation: Operation,
-    value: u32,
-    frontier: bool
+    root: u32,
+    reserved: u32
 }
 
 export type Merge = {

@@ -6,9 +6,8 @@ import { abi_binding } from "../types/abi/const"
 import {
     Operation,
     reserve_name,
-    bounded_name,
+    reserve_exclusive_name,
     allocate_name,
-    retract_name,
     renew_name
 } from "./const"
 
@@ -29,11 +28,10 @@ export default function (in: Input): Output {
     const name = bytes.fromText(
         match in.operation {
             Operation.Reserve => reserve_name,
-            Operation.Bounded => bounded_name,
+            Operation.ReserveExclusive => reserve_exclusive_name,
             Operation.Copy => allocate_name,
             Operation.Renew => renew_name,
-            Operation.RenewWritable => renew_name,
-            _ => retract_name
+            _ => renew_name
         }
     )
 

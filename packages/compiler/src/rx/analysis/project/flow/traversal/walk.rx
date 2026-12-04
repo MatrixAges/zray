@@ -4,7 +4,7 @@
     <Args in={Traversal.Request} out={Traversal.Walk} />
 
     <If on={$in.walk.frames.length == 0}>
-        <Call fn="start" in={$in.cursor.first} />
+        <Call fn="start" in={$in.opened} />
 
         <Return value={$ctx.start} />
     </If>
@@ -12,15 +12,14 @@
     <If on={$in.pending != null}>
         <If on={$in.pending.kind == Traversal.PendingKind.PushFrame}>
             <Call
-                fn="move"
+                fn="descend"
                 in={[
-                    $in.walk,
-                    $in.pending.batch,
-                    $in.cursor.first
+                    $in,
+                    $in.pending
                 ]}
             />
 
-            <Return value={$ctx.move} />
+            <Return value={$ctx.descend} />
         </If>
     </If>
 

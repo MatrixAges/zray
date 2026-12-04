@@ -3,7 +3,7 @@ import type { Output as DomainCoverage } from "../../../selection/domain"
 import type { LabelView, Scan as SelectionScan, Subject } from "../../../selection/model"
 import type { Input as LoopPredicate } from "./calls/loop_predicate"
 import type { Lookahead } from "./effect"
-import type { Action, Batch } from "./model"
+import type { Action, Batch, Lengths } from "./model"
 
 export enum FlowKind {
     Call,
@@ -42,7 +42,7 @@ export type RejectSelection = {
 
 export type OpenRegion = {
     action: Action,
-    row: u64,
+    destination: u64,
     item: u32
 }
 
@@ -53,9 +53,8 @@ export type EvaluateReturn = {
 
 export type PushCase = {
     row: u64,
-    coverage?: Coverage,
-    bindings: u64,
-    facts: u64
+    destination: u64,
+    coverage?: Coverage
 }
 
 export type FinishCase = {
@@ -150,6 +149,7 @@ export type Pending = {
     kind: PendingKind,
     batch: Batch,
     call_row: u64,
+    saved?: Lengths,
     case_truth?: bool,
     lookahead?: Lookahead,
     selection_domain?: DomainCoverage,

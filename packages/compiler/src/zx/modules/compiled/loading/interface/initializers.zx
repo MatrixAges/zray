@@ -4,8 +4,8 @@ import memory from "memory"
 
 import store from "../../identity/store"
 
+import type { Initializer as InitializerItem } from "../../model"
 import type { InitializerList as Input } from "./publication"
-import type { InitializerItem } from "./rows"
 
 export type Output = InitializerItem[]
 
@@ -46,8 +46,8 @@ export default function (in: Input): Output {
 
             cur.items = cur.items.push({
                 identity,
-                version,
-                id: function_id
+                schema_version: version,
+                function: function_id
             })[0]
             cur.row += 1
         },

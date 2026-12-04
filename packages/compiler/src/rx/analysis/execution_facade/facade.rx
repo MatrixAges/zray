@@ -214,6 +214,21 @@
             </If>
         </Case>
 
+        <Case value={Facade.Operation.RxRetainTypeImports}>
+            <If on={$in.rx_retain_type_imports != null}>
+                <Call
+                    fn="../project/type_imports/retain"
+                    in={$in.rx_retain_type_imports}
+                />
+
+                <Return
+                    value={{
+                        rx_retain_type_imports: $ctx.retain
+                    }}
+                />
+            </If>
+        </Case>
+
         <Case value={Facade.Operation.RxPublishTypeImports}>
             <If on={$in.rx_publish_type_imports != null}>
                 <Call

@@ -3,36 +3,62 @@ const zx = @import("zx");
 const ir = zx.ir;
 const memory = zx.memory;
 const FunctionImport = @import("function_import.zig");
+const Signature = @import("source_signature.zig");
+const Delivery = zx.facade.Operation(@import("generated_frontend_modules_facade"), "ProjectBindingDelivery", "project_binding_delivery");
 pub const Request = @import("binding/input.zig");
-const Publisher = @import("binding/input.zig").Destinations;
-const Reexports = @import("binding/input.zig").Reexports;
 pub const Members = ImportedMembers;
 pub const Symbols = ImportedMembers.Symbols;
-
-pub const Lists = struct {
-    types: Publisher.TypeLists,
-    functions: ?Publisher.FunctionList = null,
-    reexports: ?Reexports.List = null,
-};
+pub const Lists = Request.Lists;
 
 pub fn deliver(allocator: std.mem.Allocator, temporary: std.mem.Allocator, item: anytype, symbols: *const Symbols, reporter: *zx.Reporter, lists: Lists) zx.Error!void {
-    const rule = zx.facade.Operation(@import("generated_frontend_modules_facade"), "ProjectBindingDelivery", "project_binding_delivery");
-    const Input = std.meta.Child(rule.Input);
-    var storage: Request.Storage = undefined;
-    var publisher: Publisher.Publication = undefined;
-    var reexports: Reexports = undefined;
+    const Input = std.meta.Child(Delivery.Input);
+    const Reexports = std.meta.Child(@typeInfo(@FieldType(Input, "reexports")).optional.child);
+    const Facts = std.meta.Child(@FieldType(Reexports, "facts"));
+    const Source = std.meta.Child(@FieldType(Facts, "members"));
+    var names: @import("module_record.zig").ImportNames(std.meta.Child(@FieldType(Input, "names"))) = undefined;
+    var functions: Request.MemberView(std.meta.Child(@typeInfo(@FieldType(Input, "members")).optional.child)) = undefined;
+    var reexports: Request.MemberView(Source) = undefined;
 
-    publisher.init(lists.types, lists.functions);
+    names.bind(item);
 
-    if (lists.reexports) |list| reexports.init(list);
+    if (lists.functions) |list| functions.bind(list.members);
+    if (lists.reexports) |list| reexports.bind(list.bindings);
+
+    const exports = ir.Export.borrowNames(symbols.exports);
+    const alias_exports = ir.Export.borrowNames(lists.types.exports);
+    const constants = memory.borrowTextColumn("name", symbols.constants);
+    const member_names = symbols.functions.column();
+    const signature_names = memory.borrowTextColumn("name", symbols.signatures);
 
     const input: Input = .{
-        .request = storage.init(item, symbols),
-        .destinations = &publisher.destinations,
-        .reexports = if (lists.reexports != null) &reexports.input else null,
+        .request = null,
+        .target = switch (symbols.target) {
+            .source => .Source,
+            .compiled => .Compiled,
+            .native => .Native,
+        },
+        .kind = Request.importKind(item.kind),
+        .reexport = item.exported,
+        .wildcard = item.wildcard,
+        .start = item.span.start,
+        .end = item.span.end,
+        .names = &names.view,
+        .type_kinds = symbols.types.kinds,
+        .exports = zx.columns.pointer(@FieldType(Input, "exports"), &exports),
+        .alias_exports = zx.columns.pointer(@FieldType(Input, "alias_exports"), &alias_exports),
+        .constants = zx.columns.pointer(@FieldType(Input, "constants"), &constants),
+        .member_names = zx.columns.pointer(@FieldType(Input, "member_names"), &member_names),
+        .default_name = symbols.functions.default,
+        .signature_names = if (symbols.signatures.len == 0) null else zx.columns.pointer(@typeInfo(@FieldType(Input, "signature_names")).optional.child, &signature_names),
+        .members = if (lists.functions != null) &functions.input else null,
+        .reexports = if (lists.reexports) |list| &.{
+            .signatures = list.signatures.len,
+            .facts = &Signature.bindingFacts(Facts, &reexports.input, list.stores),
+            .kinds = &Signature.kinds(std.meta.Child(@FieldType(Reexports, "kinds"))),
+        } else null,
     };
 
-    const result = rule.executeIn(temporary, &input) catch |err|
+    const result = Delivery.executeIn(temporary, &input) catch |err|
         return bindingFailure(allocator, item.span, reporter, err);
 
     if (result.message.len != 0) return reporter.fail(
@@ -133,8 +159,7 @@ fn bindingFailure(allocator: std.mem.Allocator, span: zx.Span, reporter: *zx.Rep
 pub const ImportedMembers = struct {
     const Self = @This();
     const Function = @import("function_import.zig");
-    const Signature = @import("source_signature.zig").Member;
-
+    const SignatureMember = Signature.Member;
     default: ?*const Function = null,
     named: []const Function,
     pub fn names(self: Self) Names {
@@ -147,7 +172,7 @@ pub const ImportedMembers = struct {
         default: ?[]const u8 = null,
         named: union(enum) {
             functions: []const Function,
-            signatures: []const Signature,
+            signatures: []const SignatureMember,
         } = .{ .functions = &.{} },
         pub fn count(self: Names) usize {
             return @as(usize, @intFromBool(self.default != null)) + switch (self.named) {

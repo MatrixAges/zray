@@ -1,5 +1,5 @@
 import conditional from "../../../ast/context/conditional"
-import { Operation } from "../../state/list/const"
+import construct from "../../state/list/construct"
 import permission from "../../state/list/permission"
 import bind from "../bind"
 import block from "../block"
@@ -9,20 +9,28 @@ import type { State as Input, State as Output } from "./model"
 export default function (in: Input): Output {
     const exclusive = permission({
         state: in.context,
-        value: in.value,
-        operation: Operation.Exclusive
+        value: in.value
+    })
+
+    const wrapped = construct({
+        context: exclusive.state,
+        fields: in.fields,
+        first: in.source.field_base,
+        layout: in.source.layout,
+        value: in.copied.value,
+        owned: true
     })
 
     const copied = block({
-        state: exclusive.state,
+        state: wrapped.context,
         body: in.copied.body,
-        value: in.copied.value
+        value: wrapped.root
     })
 
     const selected = conditional({
         state: copied.state,
         condition: exclusive.id,
-        yes: in.items,
+        yes: in.value,
         no: copied.id
     })
 
@@ -36,6 +44,7 @@ export default function (in: Input): Output {
         ...in,
         context: result.state,
         body: result.body,
-        root: result.id
+        root: result.id,
+        fields: wrapped.fields
     }
 }

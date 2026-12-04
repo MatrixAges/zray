@@ -33,8 +33,8 @@ const ScopeBindings = struct {
         return .{
             .state_base = registered.state,
             .stack_base = registered.stack,
-            .keys = stack.keys.items,
-            .buckets = stack.buckets.items,
+            .keys = zx.columns.listSlice(@FieldType(Stack, "keys"), stack.keys),
+            .buckets = zx.columns.listSlice(@FieldType(Stack, "buckets"), stack.buckets),
         };
     }
     fn bindSelection(self: *ScopeBindings, next: anytype) Lower.Error!void {

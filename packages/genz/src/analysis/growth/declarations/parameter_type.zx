@@ -7,6 +7,7 @@ import {
     t_name,
     allocator_name,
     items_name,
+    list_name,
     target_name,
     path_name,
     frontier_name,
@@ -63,7 +64,7 @@ export default function (in: Input): Output {
         }
     }
 
-    if (in.name == target_name) {
+    if (in.name == target_name || in.name == list_name) {
         const value = primitive({
             state: in.state.context,
             value: ExpressionsPrimitive.Anytype
@@ -81,6 +82,7 @@ export default function (in: Input): Output {
     const id = match in.name {
         t_name => in.state.symbols.type_type,
         frontier_name => in.state.symbols.boolean,
+        "_" => in.state.symbols.boolean,
         exact_name => in.state.symbols.boolean,
         writable_name => in.state.symbols.boolean,
         _ => in.state.symbols.size

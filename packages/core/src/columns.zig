@@ -227,6 +227,41 @@ pub fn pointers(comptime Target: type, allocator: std.mem.Allocator, source: any
     return result;
 }
 
+pub fn isHeadlessSlice(comptime T: type) bool {
+    return @typeInfo(T) == .@"struct" and @hasField(T, "ptr") and @hasField(T, "len") and @hasField(T, "cap") and
+        @FieldType(T, "len") == usize and @FieldType(T, "cap") == usize and
+        @typeInfo(@FieldType(T, "ptr")) == .pointer and @typeInfo(@FieldType(T, "ptr")).pointer.size == .many;
+}
+
+pub fn zeroInit(comptime T: type, init: anytype) T {
+    var result: T = undefined;
+    const info = @typeInfo(T).@"struct";
+
+    inline for (info.field_names, info.field_types, info.field_attrs) |name, Field, attrs| {
+        // Apply list defaults directly because Zig cannot reflect an undefined pointer default.
+        @field(result, name) = if (@hasField(@TypeOf(init), name)) @field(init, name) else if (comptime isHeadlessSlice(Field)) .{} else if (attrs.defaultValue(Field)) |value| value else if (@typeInfo(Field) == .@"struct") zeroInit(Field, .{}) else std.mem.zeroes(Field);
+    }
+
+    return result;
+}
+
+pub fn listSlice(comptime Target: type, value: anytype) Target {
+    if (@hasField(@TypeOf(value), "items")) return slice(Target, value.items);
+    if (value.len == 0) return &.{};
+
+    const items: []const std.meta.Child(@FieldType(@TypeOf(value), "ptr")) = value.ptr[0..value.len];
+
+    return slice(Target, items);
+}
+
+pub fn borrowSlice(comptime Target: type, value: anytype) Target {
+    if (@hasField(Target, "items")) return .{ .items = slice(@FieldType(Target, "items"), value), .storage = .plain };
+
+    const items = slice([]const std.meta.Child(@FieldType(Target, "ptr")), value);
+
+    return .{ .ptr = if (items.len == 0) undefined else @constCast(items.ptr), .len = items.len, .cap = 0 };
+}
+
 pub fn view(comptime Target: type, value: anytype) Target {
     return viewMode(Target, value, false);
 }
@@ -247,17 +282,17 @@ fn viewMode(comptime Target: type, value: anytype, comptime borrowed: bool) Targ
 
         const source = @TypeOf(value);
 
-        if (@typeInfo(source) == .@"struct" and @hasField(source, "items") and @hasField(source, "storage")) return slice(Target, value.items);
+        if (comptime isHeadlessSlice(source) or (@typeInfo(source) == .@"struct" and @hasField(source, "items") and @hasField(source, "storage"))) return listSlice(Target, value);
 
         return slice(Target, value);
     }
 
     const source_pointer = @typeInfo(@TypeOf(value));
 
-    if (borrowed and target == .@"struct" and source_pointer == .pointer and source_pointer.pointer.size == .slice and
-        @hasField(Target, "items") and @hasField(Target, "storage"))
+    if (comptime borrowed and target == .@"struct" and source_pointer == .pointer and source_pointer.pointer.size == .slice and
+        (isHeadlessSlice(Target) or (@hasField(Target, "items") and @hasField(Target, "storage"))))
     {
-        return .{ .items = slice(@FieldType(Target, "items"), value), .storage = .plain };
+        return borrowSlice(Target, value);
     }
 
     if (target == .@"struct") {

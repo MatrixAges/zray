@@ -13,46 +13,60 @@ import lookup from "./lookup"
 import { Action, EffectKind } from "./model"
 import resume from "./resume"
 
-import type { Published, Reply, Request, Targets } from "./model"
+import type { Functions, Published, Reply, Request, Targets } from "./model"
+
+export type Cursor = {
+    position: u64,
+    required_functions: u64,
+    ids: u32[]
+}
 
 export type Input = {
     calls: Targets,
     published: Published,
     zx_count: u64,
     rx_end: u64,
-    position: u64,
     function_count: u64,
-    required_functions: u64,
-    ids: u32[],
+    functions: Functions,
+    cursor?: Cursor,
     reply?: Reply
 }
 
 export type Output = {
-    ids: u32[],
-    effect: Request,
-    required_functions: u64
+    cursor: Cursor,
+    effect: Request
 }
 
 export default function (in: Input): Output {
     const { calls, published, zx_count, rx_end, reply } = in
 
+    const empty: Cursor = {
+        position: 0,
+        required_functions: 0,
+        ids: []
+    }
+
+    const cursor = in.cursor ?? empty
+
     const initial: Output = {
-        ids: in.ids,
-        required_functions: in.required_functions,
+        cursor,
         effect: {
             kind: EffectKind.Done,
-            position: in.position
+            position: cursor.position
         }
     }
 
-    const resumed = resume(reply)
+    const resumed = resume([
+        reply,
+        in.functions
+    ])
 
     if (resumed.message != null) {
         return {
             ...initial,
             effect: {
                 kind: EffectKind.Reject,
-                position: in.position,
+                position: cursor.position,
                 message: resumed.message
             }
         }
@@ -61,8 +75,8 @@ export default function (in: Input): Output {
     const function_id = resumed.function_id
 
     const ids = match {
-        function_id != null => in.ids.push(function_id)[0],
-        _ => in.ids
+        function_id != null => cursor.ids.push(function_id)[0],
+        _ => cursor.ids
     }
 
     const resumed_count = match {
@@ -70,16 +84,19 @@ export default function (in: Input): Output {
         _ => 0
     }
 
-    const first = reply == null ? in.position : in.position + 1
+    const first = reply == null ? cursor.position : cursor.position + 1
 
     const bound = loop({
         cursor: first,
         output: {
             ...initial,
-            ids,
-            required_functions: match {
-                resumed_count > in.required_functions => resumed_count,
-                _ => in.required_functions
+            cursor: {
+                ...cursor,
+                ids,
+                required_functions: match {
+                    resumed_count > cursor.required_functions => resumed_count,
+                    _ => cursor.required_functions
+                }
             }
         }
     }, {
@@ -114,12 +131,12 @@ export default function (in: Input): Output {
                     target
                 }
             } else if (id != null) {
-                state.output.ids = state.output.ids.push(id)[0]
+                state.output.cursor.ids = state.output.cursor.ids.push(id)[0]
 
                 const required = integers.widen(id) + 1
 
-                if (required > state.output.required_functions) {
-                    state.output.required_functions = required
+                if (required > state.output.cursor.required_functions) {
+                    state.output.cursor.required_functions = required
                 }
             } else {
                 const message = match action {
@@ -143,12 +160,20 @@ export default function (in: Input): Output {
         return: state => state.output
     })
 
+    const final = {
+        ...bound,
+        cursor: {
+            ...bound.cursor,
+            position: bound.effect.position
+        }
+    }
+
     if (
         bound.effect.kind == EffectKind.Done &&
-            bound.required_functions > in.function_count
+            final.cursor.required_functions > in.function_count
     ) {
         return {
-            ...bound,
+            ...final,
             effect: {
                 kind: EffectKind.OutsideFunctions,
                 position: bound.effect.position,
@@ -157,5 +182,5 @@ export default function (in: Input): Output {
         }
     }
 
-    return bound
+    return final
 }

@@ -10,7 +10,6 @@ export default function (in: Input): Output {
     const empty_errors: u8[][][] = []
     const empty_optional_errors: u8[][]?[] = []
     const empty_flags: bool[] = []
-    const empty_arguments: u32[][] = []
 
     return {
         expressions: {
@@ -28,8 +27,8 @@ export default function (in: Input): Output {
             error_union_payload: empty_ids,
             error_union_errors: empty_optional_errors,
             error_union_inferred: empty_flags,
-            call_callee: empty_ids,
-            call_arguments: empty_arguments
+            call_callee: in.call_callee,
+            call_arguments: in.call_arguments
         },
         definitions: {
             tuple_type: in.tuple_type,

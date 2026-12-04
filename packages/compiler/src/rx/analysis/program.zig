@@ -75,26 +75,16 @@ fn lowerBody(builder: *Builder, contract: Options) Builder.Error!ir.ControlBody 
     defer arena.deinit();
 
     const temporary = scratch.allocator();
-    var writer = try Writer.init(builder.allocator, contract.flow.block_count);
+    const plan = try Plan.make(temporary, contract);
+    var writer = try Writer.init(builder.allocator, plan);
 
     errdefer writer.columns.deinit(builder.allocator);
 
-    const blocks = Plan.Blocks{
-        .firsts = writer.columns.block_first.items,
-        .counts = writer.columns.block_count.items,
-    };
-
-    const plan = try Plan.make(temporary, contract, blocks);
-    const unit = plan.root();
-    const row = plan.rows[unit];
-    var cursor = Writer.Cursor.init(row.first);
-
-    try writer.reserve(builder.allocator, plan.size);
-
+    var cursor = plan.cursor(plan.root);
     const start = zx.Span{ .start = 0, .end = 0 };
 
-    if (plan.capture != null) {
-        try publishCapture(builder, &writer, &cursor, plan.capture.?);
+    if (plan.layout.capture) |capture| {
+        try publishCapture(builder, &writer, &cursor, capture);
     } else {
         const input = try builder.symbol("$in", contract.input_type, start);
 
@@ -154,7 +144,6 @@ pub const Flow = struct {
     units: std.MultiArrayList(Unit) = .{},
     cases: std.MultiArrayList(Case) = .{},
     calls: std.MultiArrayList(Call) = .{},
-    block_count: u32 = 0,
     pub fn reserveSteps(self: *FlowRows, allocator: std.mem.Allocator, count: u32) std.mem.Allocator.Error!u32 {
         const first = try index(self.steps.len);
         const end = std.math.add(u32, first, count) catch return error.OutOfMemory;
@@ -177,8 +166,6 @@ pub const Flow = struct {
 
         if (id == std.math.maxInt(u32)) return error.OutOfMemory;
         try self.units.append(allocator, .{ .first = first, .count = count, .block = block });
-
-        self.block_count += @intFromBool(block);
 
         return id;
     }
@@ -233,25 +220,6 @@ pub const Builder = struct {
         return if (err == error.OutOfMemory) error.OutOfMemory else error.InvalidModule;
     }
 
-    pub fn seedStore(self: *Self, value: ir.StoreSlot) Error!u32 {
-        for (0..self.stores.count()) |index| {
-            const slot = self.stores.at(index);
-
-            if (!std.mem.eql(u8, slot.path, value.path)) continue;
-            if (slot.type_id != value.type_id) return error.InvalidModule;
-
-            self.stores.readable.items[index] = slot.readable or value.readable;
-            self.stores.writable.items[index] = slot.writable or value.writable;
-
-            return @intCast(index);
-        }
-
-        const id: u32 = @intCast(self.stores.count());
-
-        try self.stores.append(self.allocator, .{ .path = try self.allocator.dupe(u8, value.path), .type_id = value.type_id, .readable = value.readable, .writable = value.writable });
-
-        return id;
-    }
     pub fn mergeInitializers(self: *Self, values: []const StoreInitializer, range: Registry.Range) Error!void {
         self.store_initializers.merge(self.allocator, values, range, &.{ .prefix = &self.base_functions, .local = &self.functions }, false) catch |err| return linkFailure(err);
     }
@@ -324,9 +292,6 @@ pub const StoreBindings = struct {
 
         return result.getters;
     }
-
-    const Columns = @import("store/references.zig").Bindings.Columns;
-
     pub fn publishGetters(builder: *Builder, writer: *Writer, cursor: *Writer.Cursor, getters: []const Binding, span: zx.Span) Builder.Error!void {
         const count = getters.len;
         const expressions = &builder.expressions;
@@ -347,13 +312,21 @@ pub const StoreBindings = struct {
             .span = &.{ .start = span.start, .end = span.end },
             .first_symbol = @intCast(symbols.count()),
             .first_expression = @intCast(expressions.count()),
-            .first_constant = cursor.counts.constants,
+            .first_constant = cursor.constantCount(),
             .copy_tag = @backingInt(ir.SymbolTable.Ownership.Copy),
         };
 
         const paths = zx.memory.borrowTextColumn("path", getters);
-        const columns = Columns.init(getters);
-        const incoming: Getters = .{ .paths = @ptrCast(&paths), .names = @ptrCast(&columns.names), .types = @ptrCast(&columns.types), .count = columns.count };
+        const names = zx.memory.borrowTextColumn("name", getters);
+        const types = zx.memory.borrowReadColumn(zx.ir.TypeId, "type_id", getters);
+
+        const incoming: Getters = .{
+            .paths = zx.columns.pointer(@FieldType(Getters, "paths"), &paths),
+            .names = zx.columns.pointer(@FieldType(Getters, "names"), &names),
+            .types = zx.columns.pointer(@FieldType(Getters, "types"), &types),
+            .count = getters.len,
+        };
+
         const empty = zx.columns.view(Slots, @as(ir.StoreTable, .{}));
         const result = (try bind(builder, fallback.allocator(), &.{ .slots = &empty, .getters = &incoming }, null, &input)).?;
 
@@ -367,7 +340,7 @@ pub const StoreBindings = struct {
 
         const size: u32 = @intCast(count);
 
-        writer.publishConstants(cursor, result.constants, cursor.statement + size, cursor.counts.constants + size, &builder.bindings);
+        writer.publishConstants(cursor, result.constants, cursor.statement() + size, cursor.constantCount() + size, &builder.bindings);
     }
 };
 
@@ -493,24 +466,14 @@ const Linker = struct {
         }
     }
 
-    fn publishSymbols(builder: *Builder, rows: anytype) Builder.Error!void {
-        const storage = &builder.symbols;
-        const count = rows.names.values.len;
+    fn publishSymbols(builder: *Builder, rows: anytype) std.mem.Allocator.Error!void {
+        const source: ir.SymbolTable = .{
+            .names = rows.names.values,
+            .types = rows.types,
+            .span_start = rows.span_start,
+            .span_end = rows.span_end,
+        };
 
-        if (count > std.math.maxInt(u32) - storage.count()) return error.OutOfMemory;
-
-        inline for (@typeInfo(ir.SymbolStorage).@"struct".field_names) |name| {
-            try @field(storage, name).ensureUnusedCapacity(builder.allocator, count);
-        }
-
-        try writeText(builder.allocator, storage.names.unusedCapacitySlice()[0..count], rows.names);
-
-        inline for (.{ "types", "span_start", "span_end" }) |name| {
-            @field(storage, name).appendSliceAssumeCapacity(@field(rows, name));
-        }
-
-        storage.ownership.appendSliceAssumeCapacity(@ptrCast(rows.ownership));
-
-        storage.names.items.len += count;
+        try builder.symbols.appendFresh(builder.allocator, source, 0, rows.names.borrowed);
     }
 };

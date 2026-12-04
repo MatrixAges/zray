@@ -1,38 +1,43 @@
-import conditional from "../../../ast/context/conditional"
-import { Storage } from "../../state/list/const"
-import construct from "../../state/list/construct"
-import tag from "../../state/list/tag"
-import header from "./header"
+import bytes from "std:bytes"
+
+import field from "../../../ast/context/field"
+import head from "../../state/list/head"
+import { ptr_field, len_field } from "../../types/state/const"
+import capacity from "./capacity"
 
 import type { Written as Input, Written as Output } from "./model"
 
 export default function (in: Input): Output {
-    const has_header = header(in)
-
-    const exclusive = tag({
-        state: has_header.state,
-        storage: Storage.Exclusive
+    const ptr = field({
+        state: in.context,
+        target: in.root,
+        name: bytes.fromText(ptr_field)
     })
 
-    const owned = tag({
-        state: exclusive.state,
-        storage: Storage.Owned
+    const len = field({
+        state: ptr.state,
+        target: in.root,
+        name: bytes.fromText(len_field)
     })
 
-    const storage = conditional({
-        state: owned.state,
-        condition: has_header.id,
-        yes: exclusive.id,
-        no: owned.id
-    })
+    const cap = match {
+        in.source.transfer || in.source.in_place => capacity({
+            context: len.state,
+            value: in.source.target,
+            ptr: ptr.id,
+            len: len.id
+        }),
+        _ => len
+    }
 
-    const result = construct({
-        context: storage.state,
+    const result = head({
+        context: cap.state,
         fields: in.fields,
         first: in.source.bases.field_base,
         layout: in.source.layout,
-        value: in.root,
-        storage: storage.id
+        ptr: ptr.id,
+        len: len.id,
+        cap: cap.id
     })
 
     return {

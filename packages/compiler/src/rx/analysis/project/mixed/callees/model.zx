@@ -1,6 +1,5 @@
 import type { ReadColumn } from "memory"
-import type { IndirectTextColumn } from "memory/columns"
-import type { Input as CompiledAdmission } from "../../../call/compiled_admission"
+import type { ColumnStoreMode, IndirectTextColumn, Stores } from "memory/columns"
 import type { Members } from "../../../call/named/model"
 
 export enum TargetKind {
@@ -49,11 +48,15 @@ export type Request = {
     message?: string
 }
 
-export type Imported = CompiledAdmission & {
-    function_id?: u32
+export type Functions = {
+    inputs: u32[],
+    outputs: u32[],
+    stores: Stores[],
+    modes: ColumnStoreMode[]
 }
 
 export type Reply = {
-    library?: Imported,
-    setter?: u32
+    function_id?: u32,
+    library: bool,
+    setter: bool
 }

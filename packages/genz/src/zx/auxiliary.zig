@@ -11,23 +11,23 @@ const Self = @This();
 state: State,
 pub fn init() Self {
     var fixed = std.heap.FixedBufferAllocator.init(&.{});
-    const result = facade.executeState(fixed.allocator(), std.mem.zeroInit(Request, .{ .op = .AuxiliaryCreate })) catch unreachable;
+    const result = facade.executeState(fixed.allocator(), zx.columns.zeroInit(Request, .{ .op = .AuxiliaryCreate })) catch unreachable;
 
     return .{ .state = result.state };
 }
 
 pub fn count(self: *const Self) usize {
-    return self.state.tags.items.len;
+    return listSlice(self.state.tags).len;
 }
 
 pub fn appendConstants(self: *Self, allocator: std.mem.Allocator, source: anytype, comptime borrow_text: bool) std.mem.Allocator.Error![]const []const u8 {
-    const first = self.state.constant_name.items.len;
+    const first = listSlice(self.state.constant_name).len;
 
-    if (source.offsets.len == 0) return self.state.constant_name.items[first..];
+    if (source.offsets.len == 0) return listSlice(self.state.constant_name)[first..];
 
     _ = try self.apply(allocator, "AuxiliaryConstant", "auxiliary_constant", .{ .source = source, .borrow_text = borrow_text });
 
-    return self.state.constant_name.items[first..];
+    return listSlice(self.state.constant_name)[first..];
 }
 
 pub fn replaceConstant(self: *Self, allocator: std.mem.Allocator, index: usize, source: anytype) std.mem.Allocator.Error![]const u8 {
@@ -41,14 +41,14 @@ pub fn appendFunction(self: *Self, allocator: std.mem.Allocator, source: anytype
 }
 
 pub fn functionNames(self: *const Self) []const []const u8 {
-    return self.state.function_name.items;
+    return listSlice(self.state.function_name);
 }
 
 pub fn store(self: *const Self, allocator: std.mem.Allocator, nodes: *@import("../node/storage.zig")) std.mem.Allocator.Error!stored.Declarations {
     const View = Child(@FieldType(Child(facade.Output), "state"));
     var columns: View = undefined;
 
-    inline for (@typeInfo(View).@"struct".field_names) |name| @field(columns, name) = @field(self.state, name).items;
+    inline for (@typeInfo(View).@"struct".field_names) |name| @field(columns, name) = zx.columns.listSlice(@FieldType(View, name), @field(self.state, name));
 
     const start: u32 = @intCast(nodes.declaration_rows.tags.items.len);
     @import("../node/import_payloads.zig").Dense.appendBorrowingText(allocator, &nodes.declaration_rows, &columns) catch |err| return failure(err);
@@ -69,7 +69,7 @@ fn apply(self: *Self, allocator: std.mem.Allocator, comptime tag: []const u8, co
         if (comptime !std.mem.eql(u8, name, column)) @field(argument, name) = @field(factors, name);
     }
 
-    var request = std.mem.zeroInit(Request, .{ .op = @field(@FieldType(Request, "op"), tag), .state = self.state });
+    var request = zx.columns.zeroInit(Request, .{ .op = @field(@FieldType(Request, "op"), tag), .state = self.state });
 
     @field(request, field) = &argument;
 
@@ -87,12 +87,22 @@ fn Child(comptime Value: type) type {
     return if (@typeInfo(Value) == .pointer) std.meta.Child(Value) else Value;
 }
 
+fn ListSlice(comptime T: type) type {
+    return if (@hasField(T, "items")) @FieldType(T, "items") else []const std.meta.Child(@FieldType(T, "ptr"));
+}
+
+fn listSlice(value: anytype) ListSlice(@TypeOf(value)) {
+    return zx.columns.listSlice(ListSlice(@TypeOf(value)), value);
+}
+
 fn borrow(comptime Target: type, source: anytype) Target {
     if (Target == @TypeOf(source)) return source;
 
     if (@typeInfo(Target) == .@"struct") {
-        if (@hasField(Target, "items") and @hasField(Target, "storage")) {
-            return std.mem.zeroInit(Target, .{ .items = @import("../node/view.zig").slice(@FieldType(Target, "items"), source) });
+        if (comptime zx.columns.isHeadlessSlice(Target) or (@hasField(Target, "items") and @hasField(Target, "storage"))) {
+            const items = @import("../node/view.zig").slice(ListSlice(Target), source);
+
+            return zx.columns.borrowSlice(Target, items);
         }
 
         var result: Target = undefined;

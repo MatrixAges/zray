@@ -1,7 +1,7 @@
 import type { Index } from "core/bytes/index/model"
 import type { Modules } from "core/native_module_table/model"
 import type { Table } from "core/signature_table/model"
-import type { LinkedSignatureColumns } from "memory/columns"
+import type { FunctionRow, LinkedSignatureColumns } from "memory/columns"
 import type { Edges } from "../dependencies/traversal/model"
 import type { External } from "../native/signature/model"
 import type { Providers } from "../source_signature/model"
@@ -18,6 +18,7 @@ export type Request = {
     modules: Modules,
     native_ids: u32?[],
     linked: LinkedSignatureColumns,
+    pending: FunctionRow[],
     registry: Index,
     edges: Edges,
     providers: Providers,
@@ -39,7 +40,8 @@ export type Batch = Request.Omit(
     "external",
     "modules",
     "native_ids",
-    "linked"
+    "linked",
+    "pending"
 ) & {
     signatures: Table,
     modules: Modules,
@@ -55,5 +57,6 @@ export type Reuse = {
 export type RowRequest = {
     source: Batch,
     native_ids: u32?[],
+    pending: FunctionRow[],
     index: u64
 }

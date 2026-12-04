@@ -1,23 +1,51 @@
+import branch from "../../../ast/body/branch"
 import copy from "../../../ast/body/copy"
+import binary from "../../../ast/context/binary"
+import integer from "../../../ast/context/integer"
 import slice from "../../../ast/context/slice"
+import { ExpressionsBinaryOperator as B } from "../../../printer/model/expressions"
 
 import type { State as Input, State as Output } from "./model"
 
 export default function (in: Input): Output {
-    const tail = slice({
+    const zero = integer({
         state: in.context,
+        value: 0
+    })
+
+    const nonempty = binary({
+        state: zero.state,
+        operator: B.NotEqual,
+        left: in.added,
+        right: zero.id
+    })
+
+    const tail = slice({
+        state: nonempty.state,
         target: in.root,
         start: in.source.length,
         end: null
     })
 
-    const state = copy({
+    const copied = copy({
         state: {
             context: tail.state,
-            body: in.body
+            body: {
+                tags: [],
+                offsets: []
+            }
         },
         target: tail.id,
         source: in.source.argument
+    })
+
+    const state = branch({
+        state: {
+            context: copied.context,
+            body: in.body
+        },
+        condition: nonempty.id,
+        yes: copied.body
     })
 
     return {

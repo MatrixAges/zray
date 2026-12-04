@@ -45,12 +45,19 @@ test "named-only barrel exposes value-ABI entry when generated" {
     try std.testing.expectEqualSlices(u32, &.{ 1, 2, 7 }, appended.items);
     try std.testing.expectEqual(@as(u32, 7), appended.bias);
 
+    const State = @typeInfo(@TypeOf(barrel.appendBiasValue)).@"fn".param_types[1].?;
+    const List = @FieldType(State, "items");
+    const items = List.fromSlice(&.{ 3, 4 }, 0);
+
+    try std.testing.expectEqual(@as(usize, 0), items.cap);
+
     const value_out = try barrel.appendBiasValue(allocator, .{
-        .items = .{ .items = &.{ 3, 4 }, .storage = .plain },
+        .items = items,
         .bias = 9,
         .zx_origin = null,
     });
 
-    try std.testing.expectEqualSlices(u32, &.{ 3, 4, 9 }, value_out.items.items);
+    try std.testing.expectEqualSlices(u32, &.{ 3, 4, 9 }, value_out.items.view());
+    try std.testing.expect(value_out.items.cap >= value_out.items.len);
     try std.testing.expectEqual(@as(u32, 9), value_out.bias);
 }

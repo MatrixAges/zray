@@ -3,14 +3,21 @@
 
     <Args in={Delivery.Input} out={Delivery.Outcome} />
 
-    <Call module="../bind" in={$in.request} />
+    <Call fn="request" in={$in} />
+
+    <Call module="../bind" />
 
     <If on={$ctx.bind.message == ""}>
         <Call
             module="../publication/publish"
             in={{
                 selected: $ctx.bind,
-                destinations: $in.destinations
+                destinations: {
+                    aliases: {
+                        source: $in.alias_exports
+                    },
+                    functions: $in.members
+                }
             }}
         />
 

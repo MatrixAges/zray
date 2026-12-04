@@ -1,20 +1,21 @@
+import bytes from "std:bytes"
+
+import field from "../../../ast/context/field"
+import integer from "../../../ast/context/integer"
 import slice from "../../../ast/context/slice"
-import choose from "../../state/list/choose"
-import { Storage } from "../../state/list/const"
-import construct from "../../state/list/construct"
-import proven from "../../state/list/proven"
+import head from "../../state/list/head"
+import { cap_field, ptr_field } from "../../types/state/const"
 
 import type { State as Input, State as Output } from "./model"
 
 export default function (in: Input): Output {
-    const shortened = slice({
-        state: in.state.context,
-        target: in.source.items,
-        start: null,
-        end: in.last
-    })
-
     if (!in.source.dynamic) {
+        const shortened = slice({
+            state: in.state.context,
+            target: in.source.items,
+            end: in.last
+        })
+
         return {
             ...in,
             state: {
@@ -25,29 +26,32 @@ export default function (in: Input): Output {
         }
     }
 
-    const known = in.source.header_literal
+    const ptr = field({
+        state: in.state.context,
+        target: in.source.value,
+        name: bytes.fromText(ptr_field)
+    })
 
-    const storage = match {
-        known != null => choose({
-            state: shortened.state,
-            condition: in.writable,
-            yes: known ? Storage.Exclusive : Storage.Owned,
-            no: known ? Storage.Shared : Storage.Plain
+    const cap = match {
+        in.source.detached => integer({
+            state: ptr.state,
+            value: 0
         }),
-        _ => proven({
-            state: shortened.state,
-            header: in.source.header,
-            unique: in.writable
+        _ => field({
+            state: ptr.state,
+            target: in.source.value,
+            name: bytes.fromText(cap_field)
         })
     }
 
-    const value = construct({
-        context: storage.state,
+    const value = head({
+        context: cap.state,
         fields: in.state.fields,
         first: in.source.bases.field_base,
         layout: in.source.layout,
-        value: shortened.id,
-        storage: storage.id
+        ptr: ptr.id,
+        len: in.last,
+        cap: cap.id
     })
 
     return {

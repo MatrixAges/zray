@@ -1,0 +1,32 @@
+import slot from "./body/slot"
+
+import type { FunctionRow } from "memory/columns"
+import type { SignatureBatch } from "./binding"
+
+export type Input = {
+    state: SignatureBatch,
+    id: u64,
+    inserted?: FunctionRow
+}
+
+export type Output = SignatureBatch
+
+export default function (in: Input): Output {
+    const { state, inserted } = in
+
+    const next = {
+        ...state,
+        row: state.row + 1,
+        running: state.row + 1 < state.source.signatures.files.length,
+        ids: state.ids.push(slot(in.id))[0]
+    }
+
+    if (inserted == null) {
+        return next
+    }
+
+    return {
+        ...next,
+        rows: state.rows.push(inserted)[0]
+    }
+}

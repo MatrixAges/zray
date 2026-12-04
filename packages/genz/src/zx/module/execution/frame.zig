@@ -193,8 +193,8 @@ fn Delivery(comptime Record: type) type {
                 },
                 .ReadRequests => {
                     const queue = &frame.requests.?.queue;
-                    receipt.queued_ids = queue.ids.items;
-                    receipt.queued_forms = zx.columns.slice(@FieldType(Record, "queued_forms"), queue.forms.items);
+                    receipt.queued_ids = zx.columns.listSlice(@FieldType(Record, "queued_ids"), queue.ids);
+                    receipt.queued_forms = zx.columns.listSlice(@FieldType(Record, "queued_forms"), queue.forms);
                 },
                 .RequestedOpen => try requests.openRequestedFunction(frame, @fromBackingInt(operation.requested_id.?), operation.function_name.?),
                 .RequestedPublish => requests.publishRequestedFunction(frame),

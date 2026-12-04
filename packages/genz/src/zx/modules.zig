@@ -246,28 +246,26 @@ pub const TypeBundle = struct {
     const Range = @import("../node/stored.zig").Declarations;
 
     pub fn render(allocator: std.mem.Allocator, self: *Lower) Lower.Error![]u8 {
-        const first = self.builder.nodes.declaration_rows.tags.items.len;
-
-        try @import("types.zig").lower(self, null, true);
-
-        const end = self.builder.nodes.declaration_rows.tags.items.len;
+        const type_range = try lowerTypes(self);
         const roots = try appendNamespaces(self);
 
-        return printer.renderStoredScoped(allocator, self.workspace, self.builder.nodes, &.{
-            .{ .start = @intCast(first), .len = @intCast(end - first) },
-            roots,
-        });
+        return printer.renderStoredScoped(allocator, self.workspace, self.builder.nodes, &.{ type_range, roots });
     }
     pub fn extract(allocator: std.mem.Allocator, self: *Lower) Lower.Error!AstBundle {
-        const first: u32 = @intCast(self.builder.nodes.declaration_rows.tags.items.len);
-
-        try @import("types.zig").lower(self, null, true);
-
-        const len: u32 = @intCast(self.builder.nodes.declaration_rows.tags.items.len - first);
+        const type_range = try lowerTypes(self);
         const roots = try appendNamespaces(self);
-        const text = try printer.renderStoredScoped(allocator, self.workspace, self.builder.nodes, &.{ .{ .start = first, .len = len }, roots });
+        const text = try printer.renderStoredScoped(allocator, self.workspace, self.builder.nodes, &.{ type_range, roots });
 
-        return .{ .nodes = self.builder.nodes.*, .range_starts = try allocator.dupe(u32, &.{ first, roots.start }), .range_lens = try allocator.dupe(u32, &.{ len, roots.len }), .text = text };
+        return .{ .nodes = self.builder.nodes.*, .range_starts = try allocator.dupe(u32, &.{ type_range.start, roots.start }), .range_lens = try allocator.dupe(u32, &.{ type_range.len, roots.len }), .text = text };
+    }
+    fn lowerTypes(self: *Lower) Lower.Error!Range {
+        var declarations = @import("../node/blocks.zig").DeclarationSequence.init(self.builder.nodes, self.workspace);
+
+        defer declarations.deinit();
+
+        try @import("types.zig").lower(self, &declarations, true);
+
+        return declarations.spans.finish(self.allocator);
     }
     fn appendNamespaces(self: *Lower) Lower.Error!Range {
         const ast = @import("construction/publication.zig");

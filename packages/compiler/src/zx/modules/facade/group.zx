@@ -80,6 +80,9 @@ export type TypesResponse = Response.Pick(
 )
 
 export type CacheResponse = Response.Pick(
+    "parse_cache_worker",
+    "parse_cache_retire",
+    "parse_cache_replacement",
     "parse_cache_probe",
     "cache_retention_publish",
     "native_artifact_publish",
@@ -182,6 +185,9 @@ export default function group(in: Input): Output {
         Operation.OwnershipNative => Group.Types,
         Operation.IrValidation => Group.Types,
 
+        Operation.ParseCacheWorker => Group.Cache,
+        Operation.ParseCacheRetire => Group.Cache,
+        Operation.ParseCacheReplacement => Group.Cache,
         Operation.ParseCacheProbe => Group.Cache,
         Operation.CacheRetentionPublish => Group.Cache,
         Operation.NativeArtifactPublish => Group.Cache,

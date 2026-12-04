@@ -1,0 +1,24 @@
+import integers from "std:integer"
+
+export type Input = {
+    mapping: u32[],
+    first: u64,
+    end: u64,
+    base: u32
+}
+
+export type Output = u32[]
+
+export default function (in: Input): Output {
+    return loop({
+        row: in.first,
+        mapping: in.mapping
+    }, {
+        while: state => state.row < in.end,
+        next: state => {
+            state.mapping[state.row] = in.base + integers.narrow(state.row - in.first)
+            state.row += 1
+        },
+        return: state => state.mapping
+    })
+}

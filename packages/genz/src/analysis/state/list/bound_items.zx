@@ -1,7 +1,8 @@
-import bytes from "std:bytes"
-
-import emitField from "../../expressions/read/emit_field"
-import { items_field } from "../../types/state/const"
+import initialize from "../../../ast/context/initialize"
+import emptyFields from "../../../ast/fields/empty"
+import { astExpressionCount } from "../../../ast/rows/counts"
+import publishAst from "./publish_ast"
+import view from "./view"
 
 import type { AstWriter } from "ast_rows"
 
@@ -18,9 +19,26 @@ export default function (in: Input): Output {
         return in.value
     }
 
-    return emitField({
+    const context = initialize({
+        expression_base: astExpressionCount(in.writer),
+        statement_base: 0,
+        field_base: 0,
+        serial: 0
+    })
+
+    const items = view({
+        state: context,
+        target: in.value
+    })
+
+    return publishAst({
         writer: in.writer,
-        target: in.value,
-        name: bytes.fromText(items_field)
+        output: {
+            expressions: items.state.expressions,
+            forms: items.state.forms,
+            fields: emptyFields({}),
+            root: items.id,
+            valid: items.state.valid
+        }
     })
 }

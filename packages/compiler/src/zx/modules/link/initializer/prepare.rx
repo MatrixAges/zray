@@ -4,29 +4,34 @@
 
     <Args in={Initializer.Input} out={Initializer.Plan} />
 
-    <If on={$in.validate_only}>
-        <Call
-            fn="../../../../backends/zig/store_initializers/validation/eligible"
-            in={$in.eligibility}
+    <Call
+        fn="../../../../backends/zig/store_initializers/validation/eligible"
+        in={{
+            type_only: $in.program.unit.type_only,
+            function_count: $in.program.context.functions.files.length,
+            native_count: $in.program.context.modules.specifiers.length,
+            forbid_native: true,
+            store_count: $in.program.unit.body.stores.paths.length,
+            contract_count: $in.program.unit.contracts.kinds.length
+        }}
+    />
+
+    <If on={!$ctx.eligible}>
+        <Return
+            value={{
+                status: Initializer.Status.InvalidInitializer,
+                function: 0,
+                slot: 0
+            }}
         />
+    </If>
 
-        <If on={$ctx.eligible}>
-            <Call
-                module="../../../../backends/zig/store_initializers/validation/validate"
-                in={$in.program}
-            />
+    <Call
+        module="../../../../backends/zig/store_initializers/validation/validate"
+        in={$in.program}
+    />
 
-            <If on={$ctx.validate}>
-                <Return
-                    value={{
-                        status: Initializer.Status.Validated,
-                        function: 0,
-                        slot: 0
-                    }}
-                />
-            </If>
-        </If>
-
+    <If on={!$ctx.validate}>
         <Return
             value={{
                 status: Initializer.Status.InvalidInitializer,

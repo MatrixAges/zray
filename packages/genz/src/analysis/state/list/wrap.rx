@@ -1,6 +1,5 @@
 <Module>
     <Type from="execute_model" as="List" />
-    <Type from="const" as="Operation" />
 
     <Args in={List.Wrap} out={u32} />
 
@@ -18,26 +17,32 @@
         <Return value={$in.value} />
     </If>
 
+    <If on={$in.owned ?? false}>
+        <Call
+            fn="emit_owned"
+            in={{
+                ...$in.pick([
+                    "lower",
+                    "writer",
+                    "type_id",
+                    "value"
+                ]),
+                selected: true
+            }}
+        />
+
+        <Return value={$ctx.emit_owned} />
+    </If>
+
     <Call
-        module="emit"
-        in={{
-            ...$in.pick([
-                "lower",
-                "writer",
-                "type_id",
-                "value"
-            ]),
-            flag: false,
-            operation: Operation.Operation.Wrap,
-            known: {
-                condition: null,
-                unique: null
-            },
-            condition: 0,
-            unique: 0,
-            storage: List.Storage.Plain
-        }}
+        fn="emit_borrowed"
+        in={$in.pick([
+            "lower",
+            "writer",
+            "type_id",
+            "value"
+        ])}
     />
 
-    <Return value={$ctx.emit} />
+    <Return value={$ctx.emit_borrowed} />
 </Module>

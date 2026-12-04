@@ -4,11 +4,11 @@ import integers from "std:integer"
 import makeFunction from "../../../ast/declarations/function"
 import makeAppend from "../../../ast/declarations/table/function"
 import makeClose from "../../../ast/statements/builder/close"
+import { slice_type } from "../../types/state/const"
 import {
     reserve_name,
-    bounded_name,
+    reserve_exclusive_name,
     allocate_name,
-    retract_name,
     renew_name
 } from "../const"
 import { Method } from "./model"
@@ -30,9 +30,9 @@ export default function (in: Input): Output {
 
     const name = match in.method {
         Method.Reserve => reserve_name,
-        Method.Bounded => bounded_name,
+        Method.ReserveExclusive => reserve_exclusive_name,
         Method.Allocate => allocate_name,
-        Method.Retract => retract_name,
+        Method.SliceType => slice_type,
         _ => renew_name
     }
 
@@ -46,7 +46,7 @@ export default function (in: Input): Output {
         body_count: body.count,
         exported: state.source.exported,
         abi_export: false,
-        inlined: in.method == Method.Reserve || in.method == Method.Bounded
+        inlined: in.method == Method.Reserve
     })
 
     const appended = makeAppend({

@@ -12,7 +12,6 @@ const TypeHashIndex = @import("../analysis/types/hash_index.zig");
 const NominalOrigins = @import("nominal_origins.zig");
 const ModuleRecord = @import("module_record.zig");
 const CachePublication = SemanticCache.Publication;
-const CompiledContext = @import("semantic_cache/compiled_context.zig");
 const Loading = @import("project/load/host.zig");
 const Target = @import("project/target/host.zig");
 pub const signature_project = @import("source_signature.zig").Project;
@@ -283,7 +282,13 @@ pub const Project = struct {
         try frame.dependencies.append(self.allocator, dependency);
     }
     pub fn cacheContextDigest(self: *const Project, base: [32]u8) ?[32]u8 {
-        return CompiledContext.combine(base, self.compiled_cache_digest orelse return null);
+        const libraries = self.compiled_cache_digest orelse return null;
+        const rule = zx.facade.Operation(@import("generated_frontend_modules_facade"), "SemanticCompiledContext", "semantic_compiled_context");
+        var buffer: [2048]u8 = undefined;
+        var fixed = std.heap.FixedBufferAllocator.init(&buffer);
+        const encoded = rule.executeIn(fixed.allocator(), &.{ .libraries = null, .base = &base, .libraries_digest = &libraries }) catch unreachable;
+
+        return encoded[0..32].*;
     }
     pub fn finishInput(self: *Project, frame: *LoadFrame, input: anytype) zx.Error!void {
         return @import("project/execution/body.zig").run(self, frame, input);
@@ -527,7 +532,7 @@ fn analyzeWithCaches(allocator: std.mem.Allocator, raw_sources: []const Source, 
     const root = project.find(normalized.entry) orelse return .{ .arena = arena, .value = .{ .diagnostic = .{ .code = .module, .span = .{ .start = 0, .end = 0 }, .message = "entry module is missing" } } };
 
     if (semantic_cache != null and normalized.compiled_libraries.len != 0)
-        project.compiled_cache_digest = try CompiledContext.digest(allocator, normalized.compiled_libraries);
+        project.compiled_cache_digest = try @import("compiled/host/input.zig").digest(allocator, normalized.compiled_libraries);
 
     project.loadFrames(root, .body) catch |err| {
         if (err == error.OutOfMemory) return error.OutOfMemory;

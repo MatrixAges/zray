@@ -1,0 +1,76 @@
+import readByte from "core/column_view/byte"
+import readId from "core/column_view/u32"
+import memory from "memory"
+
+import type { Forwarded, Members, PublishedMember } from "./publication_model"
+
+export type Input = {
+    forwarded: Forwarded,
+    selected: Members
+}
+
+export type Output = PublishedMember[]
+
+export default function (in: Input): Output {
+    const { forwarded, selected } = in
+
+    const own = selected.declared
+
+    const members: PublishedMember[] = match {
+        own == null => [],
+        _ => [{
+            ...own,
+            source: ""
+        }]
+    }
+
+    const combined = loop({
+        row: 0,
+        members
+    }, {
+        while: state => state.row < forwarded.count,
+        next: state => {
+            const row = state.row
+
+            state.members = state.members.push({
+                name: memory.readTextColumn(forwarded.names, row, false) ?? "",
+                kind: readByte({
+                    column: forwarded.kinds,
+                    row
+                }),
+                input_type: readId({
+                    ...forwarded.inputs,
+                    row
+                }),
+                output_type: readId({
+                    ...forwarded.outputs,
+                    row
+                }),
+                has_store: readByte({
+                    column: forwarded.stores,
+                    row
+                }) != 0,
+                source: memory.readTextColumn(forwarded.sources, row, false) ?? ""
+            })[0]
+
+            state.row += 1
+        },
+        return: state => state.members
+    })
+
+    return loop({
+        row: 0,
+        members: combined
+    }, {
+        while: state => state.row < selected.native_members.length,
+        next: state => {
+            state.members = state.members.push({
+                ...selected.native_members[state.row],
+                source: ""
+            })[0]
+
+            state.row += 1
+        },
+        return: state => state.members
+    })
+}

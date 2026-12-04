@@ -1,13 +1,19 @@
 import emptyFrame from "./empty_frame"
+import { Region } from "./model"
 
-import type { Walk } from "./workflow"
-
-export type Input = u64
-
-export type Output = Walk
+import type { Opened as Input, Walk as Output } from "./model"
 
 export default function (in: Input): Output {
     return {
-        frames: [emptyFrame(in)]
+        frames: [emptyFrame([
+            in,
+            {
+                region: Region.Root,
+                item: 0,
+                destination: 0,
+                saved_bindings: 0,
+                saved_facts: 0
+            }
+        ])]
     }
 }

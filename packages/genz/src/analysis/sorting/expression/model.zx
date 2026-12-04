@@ -23,8 +23,6 @@ export type Input = {
     errors?: u8[][],
     io: bool,
     process: bool,
-    selected: bool,
-    headered: u32,
     bases: Bases
 }
 
@@ -39,7 +37,6 @@ export type State = {
     name: u8[],
     name_slot: u64,
     root: u32,
-    headered: u32
 }
 
 export type Output = {
@@ -53,7 +50,6 @@ export type Output = {
     name_slot: u64,
     serial: u64,
     root: u32,
-    headered: u32,
     valid: bool
 }
 
@@ -62,6 +58,6 @@ export type Execute = Input.Omit("bases") & {
     lower: Lowering
 }
 
-export type Result = Output.Pick("root", "headered") & {
+export type Result = Output.Pick("root") & {
     span: StatementSpan
 }

@@ -5,31 +5,6 @@
 
     <Args in={Source.Check} out={Source.Output} />
 
-    <If on={$in.validate_only}>
-        <If on={$in.validation != null}>
-            <Call
-                module="../../../../ir/canonical/validation/validate"
-                in={$in.validation}
-            />
-
-            <If on={$ctx.validate == null}>
-                <Return
-                    value={{
-                        status: Source.Status.InvalidIr,
-                        native_ids: []
-                    }}
-                />
-            </If>
-        </If>
-
-        <Return
-            value={{
-                status: Source.Status.Ready,
-                native_ids: []
-            }}
-        />
-    </If>
-
     <Call module="../../../../analysis/semantic/merging/register" in={$in.types} />
 
     <Switch on={$ctx.register.status}>

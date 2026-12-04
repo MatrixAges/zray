@@ -2,21 +2,44 @@
     <Type from="model" as="IR" />
     <Type from="prefix" as="Prefix" />
 
-    <Args in={IR.Program} out={Prefix.Output?} />
+    <Args
+        in={{
+            program: IR.Program,
+            details: bool
+        }}
+        out={Prefix.VerificationResult}
+    />
 
-    <Call module="validate" in={$in} />
+    <Call module="validate" in={$in.program} />
 
-    <If on={$ctx.validate != null}>
+    <If on={$ctx.validate == null}>
+        <Return
+            value={{
+                valid: false
+            }}
+        />
+    </If>
+
+    <If on={$in.details}>
         <Call
             fn="prefix"
             in={{
-                context: $in.context,
+                context: $in.program.context,
                 stores_owned: $ctx.validate == true
             }}
         />
 
-        <Return value={$ctx.prefix} />
+        <Return
+            value={{
+                valid: true,
+                verified: $ctx.prefix
+            }}
+        />
     </If>
 
-    <Return value={null} />
+    <Return
+        value={{
+            valid: true
+        }}
+    />
 </Module>

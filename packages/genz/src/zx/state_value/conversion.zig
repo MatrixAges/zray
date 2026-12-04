@@ -2,7 +2,6 @@ const std = @import("std");
 const zx = @import("zx");
 const publication = @import("../construction/publication.zig");
 const AstWriterStorage = publication.Writer;
-const view = @import("../../node/view.zig");
 const ir = @import("zx").ir;
 const node = @import("../../node.zig");
 const Lower = @import("../lower.zig");
@@ -29,7 +28,6 @@ pub const Emission = struct {
     const emitter = zx.facade.Operation(@import("generated_execution_genz_facade"), "StateConversionEmit", "state_conversion_emit");
     const Call = std.meta.Child(emitter.Input);
     const Source = std.meta.Child(@FieldType(Call, "source"));
-    const ListAst = std.meta.Child(std.meta.Child(@FieldType(Call, "list_ast")));
     const OriginTable = std.meta.Child(std.meta.Child(@FieldType(Call, "origin_table")));
     const Projection = std.meta.Child(std.meta.Child(@FieldType(Call, "projection")));
     pub const Types = std.meta.Child(@FieldType(Source, "types"));
@@ -46,20 +44,6 @@ pub const Emission = struct {
         var tables: Tables = undefined;
         const ast_writer = AstWriterStorage.init(self);
         const writer = ast_writer.bind();
-        const rows = &self.builder.nodes.expressions;
-        const object = &rows.payloads.object.fields.fields.fields;
-        const fields = &self.builder.nodes.field_columns.fields;
-
-        const list_ast: ListAst = if (mode == .ListItems) .{
-            .tags = view.slice(@FieldType(ListAst, "tags"), rows.tags.items),
-            .offsets = rows.offsets.items,
-            .boolean = rows.payloads.boolean.values.items,
-            .object_start = object.start.values.items,
-            .object_count = object.len.values.items,
-            .field_name = view.slice(@FieldType(ListAst, "field_name"), fields.name.values.items),
-            .field_value = view.slice(@FieldType(ListAst, "field_value"), fields.value.values.items),
-        } else undefined;
-
         const origin_table: OriginTable = if (mode == .TupleOrigin) publication.borrowExpressionColumns(OriginTable, self) else undefined;
 
         const projection: Projection = if (mode == .ProjectOwnership) .{
@@ -80,7 +64,7 @@ pub const Emission = struct {
             .bind = bind,
             .value = @backingInt(value),
             .state_active = self.state_active,
-            .list_ast = if (mode == .ListItems) &list_ast else null,
+            .list_items = mode == .ListItems,
             .origin_table = if (mode == .TupleOrigin) &origin_table else null,
             .projection = if (mode == .ProjectOwnership) &projection else null,
         };

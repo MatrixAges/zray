@@ -1,5 +1,5 @@
 import type { ReadColumn } from "memory"
-import type { Cursor, Frame, Lengths, Plan, SavedReturn, Walk } from "./model"
+import type { Cursor, Frame, Lengths, Opened, Plan, SavedReturn, Walk } from "./model"
 import type {
     BindTaskOutput,
     CommitCall,
@@ -20,9 +20,8 @@ export type { Frame, Lengths, Walk } from "./model"
 export type { PendingKind } from "./operation"
 
 export type Request = Plan & {
-    cursor: Cursor,
+    opened: Opened,
     lengths: Lengths,
-    labels: ReadColumn,
     fallback: u8,
     returns?: SavedReturn,
     results?: ResultRows,
@@ -31,10 +30,14 @@ export type Request = Plan & {
     reply?: Reply
 }
 
+export type Current = Request & {
+    cursor: Cursor,
+    labels: ReadColumn
+}
+
 export type Outcome = {
     walk: Walk,
     running: bool,
-    refresh: bool,
     pop: bool,
     write?: WriteStep,
     evaluate_return?: EvaluateReturn,
@@ -55,4 +58,9 @@ export type Outcome = {
     finish_task?: FinishTask,
     check_selection: bool,
     read_selection_label?: u64
+}
+
+export type Step = {
+    active: Cursor,
+    effects: Outcome
 }

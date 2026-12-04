@@ -1,0 +1,76 @@
+import integers from "std:integer"
+import key from "core/native_module_table/key"
+
+import { Status } from "../../signature/decision"
+import ownership from "../../signature/ownership"
+import compatible from "./compatible"
+import name from "./name"
+
+import type { Decision } from "../../signature/decision"
+import type { External, Lookup } from "./model"
+
+export type Input = Lookup
+
+export type Output = Decision
+
+export default function (in: Input): Output {
+    const { pending, signatures, modules, value } = in
+
+    const first = signatures.native_modules.length
+
+    const module_key = key({
+        modules,
+        index: integers.widen(value.module_id)
+    })
+
+    const target_name = name(value)
+    const owner = ownership(in.ownership)
+
+    return loop({
+        index: 0,
+        status: Status.Insert
+    }, {
+        while: state => state.status == Status.Insert && state.index < pending.length,
+        next: state => {
+            const row = pending[state.index]
+            const module_id = row.native_modules
+
+            if (module_id != null && key({
+                modules,
+                index: integers.widen(module_id)
+            }) == module_key) {
+                const previous: External = {
+                    module_id,
+                    member: row.native_members,
+                    export_name: row.native_exports,
+                    input: row.native_inputs,
+                    allocator_argument: row.native_allocators,
+                    io_argument: row.native_io,
+                    process_argument: row.native_process,
+                    expand_tuple: row.native_tuples,
+                    fallible: row.native_fallible
+                }
+
+                if (name(previous) == target_name) {
+                    const same_ports = row.input_types == in.input_type &&
+                        row.output_types == in.output_type &&
+                        row.ownership == owner
+                    const same = same_ports && compatible({
+                        left: previous,
+                        right: value
+                    })
+
+                    state.status = same ? Status.Reuse : Status.Conflict
+                }
+            }
+
+            if (state.status == Status.Insert) {
+                state.index += 1
+            }
+        },
+        return: state => ({
+            status: state.status,
+            row: first + state.index
+        })
+    })
+}

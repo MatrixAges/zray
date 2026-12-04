@@ -1,14 +1,11 @@
-import emptyFrame from "./empty_frame"
+import type { Batch, Walk } from "./model"
 
-import type { Batch } from "./model"
-import type { Walk } from "./workflow"
-
-export type Input = [Walk, Batch, u64]
+export type Input = [Walk, Batch]
 
 export type Output = Walk
 
 export default function (in: Input): Output {
-    const [walk, step, child] = in
+    const [walk, step] = in
     const { frames } = walk
 
     if (step.pop) {
@@ -18,18 +15,15 @@ export default function (in: Input): Output {
     }
 
     const last = frames.length - 1
-
-    const advanced = frames.with(last, {
-        ...frames[last],
-        position: step.next
-    })
-
-    const next = match {
-        step.push => advanced.push(emptyFrame(child))[0],
-        _ => advanced
-    }
+    const frame = frames[last]
 
     return {
-        frames: next
+        frames: frames.with(last, {
+            ...frame,
+            cursor: {
+                ...frame.cursor,
+                first: step.next
+            }
+        })
     }
 }

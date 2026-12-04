@@ -183,8 +183,8 @@ pub const TaskStart = struct {
         const process = self.entry_flags.body_process;
         const names = self.names;
         const count = stack.count;
-        const keys = stack.keys.items;
-        const buckets = stack.buckets.items;
+        const keys = zx.columns.listSlice([]const u32, stack.keys);
+        const buckets = zx.columns.listSlice([]const u32, stack.buckets);
 
         self.uses_allocator = true;
         self.uses_io = true;

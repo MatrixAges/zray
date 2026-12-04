@@ -1,22 +1,12 @@
-import type { Attribute, Node } from "../../../syntax/document/model"
+import type { Cursor, Tree } from "../../../schema/tree/model"
 
 export type Input = {
-    source: string,
-    nodes: Node[],
-    attributes: Attribute[],
-    first: u64[],
-    next: u64[],
-    root: u64
+    tree: Tree,
+    root: Cursor
 }
 
 export type Item = {
     node: u64,
-    attribute: u64
-}
-
-export type Cursor = {
-    node: u64,
     attribute: u64,
-    pending: u64[],
-    finished: bool
+    bytes: u8[]
 }

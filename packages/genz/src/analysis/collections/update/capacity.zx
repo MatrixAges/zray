@@ -1,0 +1,44 @@
+import bytes from "std:bytes"
+
+import binary from "../../../ast/context/binary"
+import conditional from "../../../ast/context/conditional"
+import field from "../../../ast/context/field"
+import { ExpressionsBinaryOperator as B } from "../../../printer/model/expressions"
+import { ptr_field, cap_field } from "../../types/state/const"
+
+import type { State, Node as Output } from "../../../ast/context/model"
+
+export type Input = {
+    context: State,
+    value: u32,
+    ptr: u32,
+    len: u32
+}
+
+export default function (in: Input): Output {
+    const original = field({
+        state: in.context,
+        target: in.value,
+        name: bytes.fromText(ptr_field)
+    })
+
+    const capacity = field({
+        state: original.state,
+        target: in.value,
+        name: bytes.fromText(cap_field)
+    })
+
+    const same = binary({
+        state: capacity.state,
+        operator: B.Equal,
+        left: in.ptr,
+        right: original.id
+    })
+
+    return conditional({
+        state: same.state,
+        condition: same.id,
+        yes: capacity.id,
+        no: in.len
+    })
+}

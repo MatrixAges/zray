@@ -64,18 +64,18 @@ const Traversal = struct {
         const steps = flow.steps.slice();
         const cases = flow.cases.slice();
         const units = flow.units.slice();
-        const layout = std.mem.bytesAsSlice(u32, std.mem.sliceAsBytes(self.plan.rows));
-        const root = self.plan.root();
+        const layout = self.plan.layout;
+        const root = self.plan.root;
 
         var state: host_api.State = .{
             .statements = self,
             .allocator = allocator,
             .root = root,
             .root_writer = root_writer,
-            .writers = try allocator.alloc(Writer.Cursor, self.plan.rows[root].tag),
+            .writers = try allocator.alloc(Writer.Cursor, self.plan.block(root)),
         };
 
-        state.initControl(layout);
+        state.initControl(layout.layout);
 
         const bindings = self.builder.bindings.items.len;
 
@@ -94,8 +94,8 @@ const Traversal = struct {
                 .control = &state.control,
                 .active = self.builder.bindings.items.len,
                 .root = root,
-                .expected = std.mem.bytesAsSlice(u32, std.mem.asBytes(&self.plan.size)),
-                .implicit_return = self.plan.implicit_return,
+                .expected = layout.expected,
+                .implicit_return = layout.implicit_return,
                 .shape = &.{
                     .steps = &.{
                         .kinds = zx.columns.slice(@FieldType(Steps, "kinds"), @as([]const Flow.Kind, steps.items(.kind))),
@@ -111,7 +111,7 @@ const Traversal = struct {
                     },
                     .cases = cases.items(.body),
                 },
-                .layout = layout,
+                .layout = layout.layout,
                 .borrow_root = self.retain_metadata,
                 .scan = scan,
                 .reply = reply_ptr,
@@ -155,8 +155,8 @@ pub const TraversalHost = struct {
         root: u32,
         root_writer: *Writer.Cursor,
         writers: []Writer.Cursor = undefined,
-        row: *const Plan.Row = undefined,
         writer: *Writer.Cursor = undefined,
+        block: u32 = undefined,
         call: Invocation = undefined,
         loop: call_host.Link.Loop = undefined,
         call_binding_count: usize = undefined,
@@ -212,7 +212,7 @@ pub const TraversalHost = struct {
 
             reply_val.value = value_reply;
         } else if (out.open_case) |row| {
-            state.writer.* = Writer.Cursor.init(state.row.first);
+            state.writer.* = state.statements.plan.cursor(state.block);
             label_reply.* = .{ .id = try evaluateCaseLabel(state, row) };
             reply_val.label = label_reply;
         } else if (out.prepare_call) |item| {
@@ -232,9 +232,9 @@ pub const TraversalHost = struct {
         return reply_val;
     }
     fn selectWriter(state: *State, block: u32) void {
-        state.row = &state.statements.plan.rows[block];
-        state.writer = if (block == state.root) state.root_writer else &state.writers[state.row.tag];
-        state.view.cells = state.writer.cells();
+        state.block = block;
+        state.writer = if (block == state.root) state.root_writer else &state.writers[state.statements.plan.block(block)];
+        state.view.cells = &state.writer.cells;
     }
     fn evaluateCaseLabel(state: *State, row: u32) Error!?u32 {
         const program = state.statements.flow.cases.items(.value)[row] orelse return null;

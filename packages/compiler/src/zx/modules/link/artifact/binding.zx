@@ -1,5 +1,8 @@
 import type { Binding, Modules } from "core/native_module_table/model"
-import type { FunctionBodyRow, FunctionRow } from "memory/columns"
+import type {
+    FunctionBodyRow,
+    FunctionRow
+} from "memory/columns"
 import type { Checks } from "../dependencies/model"
 import type { Walk } from "../dependencies/traversal/model"
 import type { Retained } from "../result/publication/model"
@@ -33,13 +36,12 @@ export enum Status {
 
 export enum Phase {
     Prepare,
-    Signature,
+    Signatures,
     Finalize
 }
 
 export type Input = Body.Pick("entry", "stores") & {
     phase: Phase,
-    signature_row: u64,
     native_ids: u32?[],
     signature_ids: u32?[],
     admission: Admission,
@@ -56,10 +58,20 @@ export type Input = Body.Pick("entry", "stores") & {
 export type Output = {
     status: Status,
     native_ids?: u32?[],
-    linked_row?: u32,
-    signature_row?: FunctionRow,
+    signature_ids?: u32?[],
+    signatures?: FunctionRow[],
     body?: FunctionBodyRow,
     entry?: Retained,
     linked?: u32,
     native_rows?: Binding[]
+}
+
+export type SignatureBatch = {
+    source: Batch,
+    native_ids: u32?[],
+    row: u64,
+    running: bool,
+    status: Status,
+    ids: u32?[],
+    rows: FunctionRow[]
 }

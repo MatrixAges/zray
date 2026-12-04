@@ -64,5 +64,5 @@ pub fn main(init: std.process.Init) !void {
 }
 
 fn checkShape(source: []const u8) !void {
-    if (std.mem.indexOf(u8, source, ".exclusive") == null) return error.MissingExclusiveOwnership;
+    if (std.mem.indexOf(u8, source, ".cap") == null) return error.MissingExclusiveOwnership;
 }

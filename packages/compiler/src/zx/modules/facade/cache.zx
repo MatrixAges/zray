@@ -7,6 +7,15 @@ import type {
     Output as ArtifactJsonDepthOutput
 } from "../../artifact_codec/depth"
 import type {
+    Input as ParseCacheReplacementInput,
+    Output as ParseCacheReplacementOutput
+} from "../parse_cache/replacement"
+import type {
+    Input as ParseCacheRetireInput,
+    Output as ParseCacheRetireOutput
+} from "../parse_cache/retire"
+import type { Batch, Work } from "../parse_cache/worker/model"
+import type {
     DecodeInput as SemanticCacheBinaryDecodeInput,
     DecodeOutput as SemanticCacheBinaryDecodeOutput,
     EncodeModuleInput as SemanticCacheBinaryEncodeInput,
@@ -59,6 +68,9 @@ export type SourceIndexFixedCapacityResult = {
 }
 
 export type Request = {
+    parse_cache_worker?: Batch,
+    parse_cache_retire?: ParseCacheRetireInput,
+    parse_cache_replacement?: ParseCacheReplacementInput,
     semantic_cache_layout?: SemanticCacheLayoutInput,
     semantic_cache_discovery?: SemanticCacheDiscoveryInput,
     semantic_context_encode?: SemanticContextEncodeInput,
@@ -77,6 +89,9 @@ export type Request = {
 }
 
 export type Response = {
+    parse_cache_worker?: Work,
+    parse_cache_retire?: ParseCacheRetireOutput,
+    parse_cache_replacement?: ParseCacheReplacementOutput,
     semantic_cache_layout?: Layout,
     semantic_cache_discovery?: string[],
     semantic_context_encode?: u8[],

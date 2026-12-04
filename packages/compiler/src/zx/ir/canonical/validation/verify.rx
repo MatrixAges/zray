@@ -31,30 +31,29 @@
             <Call
                 module="verify_program"
                 in={{
-                    ...$in.program,
-                    context: {
-                        ...$in.program.context,
-                        verified: $ctx.scan
-                    }
+                    program: {
+                        ...$in.program,
+                        context: {
+                            ...$in.program.context,
+                            verified: $ctx.scan
+                        }
+                    },
+                    details: $in.details
                 }}
             />
 
-            <Return
-                value={{
-                    verified: $ctx.verify_program,
-                    valid: $ctx.verify_program != null
-                }}
-            />
+            <Return value={$ctx.verify_program} />
         </If>
 
-        <Call module="verify_program" in={$in.program} />
-
-        <Return
-            value={{
-                verified: $ctx.verify_program,
-                valid: $ctx.verify_program != null
+        <Call
+            module="verify_program"
+            in={{
+                program: $in.program,
+                details: $in.details
             }}
         />
+
+        <Return value={$ctx.verify_program} />
     </If>
 
     <Return

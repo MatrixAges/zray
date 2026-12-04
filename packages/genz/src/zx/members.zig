@@ -7,7 +7,7 @@ const Response = @typeInfo(@typeInfo(@TypeOf(facade.executeState)).@"fn".return_
 const State = @FieldType(Request, "state");
 const Self = @This();
 
-state: State = std.mem.zeroInit(State, .{}),
+state: State = zx.columns.zeroInit(State, .{}),
 borrowed: ?*Self = null,
 allocator: ?std.mem.Allocator = null,
 pub const empty: Self = .{};
@@ -51,7 +51,7 @@ pub fn addMany(self: *Self, allocator: std.mem.Allocator, keys: []const ir.Symbo
 pub fn view(self: *const Self, comptime Target: type) Target {
     const state = if (self.borrowed) |parent| &parent.state else &self.state;
 
-    return zx.columns.view(Target, .{ .count = state.count, .keys = state.keys.items, .buckets = state.buckets.items });
+    return zx.columns.view(Target, .{ .count = state.count, .keys = zx.columns.listSlice([]const u32, state.keys), .buckets = zx.columns.listSlice([]const u32, state.buckets) });
 }
 
 fn owner(self: *Self) *Self {
@@ -83,17 +83,17 @@ fn runInfallible(target: *Self, comptime op: @FieldType(Request, "op"), comptime
 }
 
 pub fn fromSlices(count: u64, keys: []const u32, buckets: []const u32) State {
-    return std.mem.zeroInit(State, .{
+    return zx.columns.zeroInit(State, .{
         .count = count,
-        .keys = std.mem.zeroInit(@FieldType(State, "keys"), .{ .items = keys }),
-        .buckets = std.mem.zeroInit(@FieldType(State, "buckets"), .{ .items = buckets }),
+        .keys = zx.columns.borrowSlice(@FieldType(State, "keys"), keys),
+        .buckets = zx.columns.borrowSlice(@FieldType(State, "buckets"), buckets),
     });
 }
 
 fn execute(allocator: std.mem.Allocator, state: State, comptime op: @FieldType(Request, "op"), comptime field: []const u8, payload: anytype) std.mem.Allocator.Error!Response {
     const Payload = std.meta.Child(@typeInfo(@FieldType(Request, field)).optional.child);
     const typed = zx.columns.view(Payload, payload);
-    var request = std.mem.zeroInit(Request, .{ .op = op, .state = state });
+    var request = zx.columns.zeroInit(Request, .{ .op = op, .state = state });
 
     @field(request, field) = &typed;
 

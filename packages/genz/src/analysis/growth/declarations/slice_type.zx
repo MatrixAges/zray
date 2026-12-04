@@ -1,0 +1,136 @@
+import bytes from "std:bytes"
+import integers from "std:integer"
+
+import address from "../../../ast/context/address"
+import builtin from "../../../ast/context/builtin"
+import emptyObject from "../../../ast/context/empty_object"
+import field from "../../../ast/context/field"
+import container from "../../../ast/expressions/container"
+import append from "../../../ast/fields/append"
+import result from "../../../ast/statements/builder/result"
+import {
+    ExpressionsBuiltinName,
+    ExpressionsKind
+} from "../../../printer/model/expressions"
+import {
+    ptr_field,
+    len_field,
+    cap_field,
+    list_field_count
+} from "../../types/state/const"
+import complete from "./complete"
+import { Method } from "./model"
+import wrapper from "./wrapper"
+
+import type { State as Input, State as Output } from "./model"
+
+export default function (in: Input): Output {
+    const pointer = wrapper({
+        state: in,
+        kind: ExpressionsKind.ManyPointer,
+        value: in.symbols.element
+    })
+
+    const slice_type = wrapper({
+        state: pointer.state,
+        kind: ExpressionsKind.MutableSlice,
+        value: in.symbols.element
+    })
+
+    const empty = emptyObject(slice_type.state.context)
+
+    const empty_ref = address({
+        state: empty.state,
+        value: empty.id
+    })
+
+    const as_slice = builtin({
+        state: empty_ref.state,
+        name: ExpressionsBuiltinName.As,
+        arguments: [
+            slice_type.id,
+            empty_ref.id
+        ]
+    })
+
+    const default_ptr = field({
+        state: as_slice.state,
+        target: as_slice.id,
+        name: bytes.fromText(ptr_field)
+    })
+
+    const fields = loop({
+        fields: in.fields,
+        index: 0,
+        names: [
+            ptr_field,
+            len_field,
+            cap_field
+        ]
+    }, {
+        while: current => current.index < current.names.length,
+        next: current => {
+            const first = current.index == 0
+            current.fields = append({
+                table: current.fields,
+                name: bytes.fromText(current.names[current.index]),
+                value: first ? pointer.id : in.symbols.size,
+                default_value: first ? default_ptr.id : in.symbols.zero,
+                comptime_parameter: false
+            })
+            current.index += 1
+        },
+        return: current => current.fields
+    })
+
+    const value = container({
+        table: {
+            ...default_ptr.state.expressions.pick([
+                "tags",
+                "offsets"
+            ]),
+            ...slice_type.state.extra.pick([
+                "container_type_fields_start",
+                "container_type_fields_len",
+                "container_type_declarations_start",
+                "container_type_declarations_len"
+            ])
+        },
+        base: in.context.source.expression_base,
+        fields_first:
+            in.context.source.field_base + integers.narrow(in.fields.name.length),
+        fields_count: list_field_count,
+        declarations_first: in.source.declaration_base,
+        declarations_count: integers.narrow(in.declarations.tags.length)
+    })
+
+    return complete({
+        state: {
+            ...slice_type.state,
+            context: {
+                ...default_ptr.state,
+                expressions: {
+                    ...default_ptr.state.expressions,
+                    ...value.table.pick([
+                        "tags",
+                        "offsets"
+                    ])
+                },
+                valid: default_ptr.state.valid && value.valid
+            },
+            extra: {
+                ...slice_type.state.extra,
+                ...value.table.omit([
+                    "tags",
+                    "offsets"
+                ])
+            },
+            fields,
+            statements: result({
+                state: in.statements,
+                value: value.id
+            })
+        },
+        method: Method.SliceType
+    })
+}

@@ -50,15 +50,27 @@ pub fn publish(project: *@import("project.zig").Project, frame: *const @import("
     const forwarded = frame.signature_members.items;
     const readable = @import("function_import.zig").Readable.borrowRows(native);
     const source: Source = .{ .named = &readable.view(std.meta.Child(@FieldType(Source, "named"))), .fallback = null };
-    var arena = std.heap.ArenaAllocator.init(project.scratch());
-
-    defer arena.deinit();
+    const Input = std.meta.Child(rule.Input);
+    const Exports = std.meta.Child(@FieldType(Input, "exports"));
+    const TypesPair = std.meta.Child(@FieldType(Exports, "types"));
+    const ConstantsPair = std.meta.Child(@FieldType(Exports, "constants"));
+    const TypeRows = std.meta.Child(@FieldType(TypesPair, "own"));
+    const Constants = std.meta.Child(@FieldType(ConstantsPair, "own"));
+    const ConstantRows = @import("../analysis/constants/input.zig").Rows;
+    const own_exports = ir.Export.borrowNames(signature.exports);
+    const fwd_exports = ir.Export.borrowNames(frame.export_aliases.items);
+    const own_constants = ConstantRows.borrow(signature.constant_exports);
+    const fwd_constants = ConstantRows.borrow(frame.export_constants.items);
 
     const input: std.meta.Child(rule.Input) = .{
         .declaration = &.{ .input_type = @backingInt(signature.ports.input_type), .output_type = @backingInt(signature.ports.output_type), .has_store = signature.has_store },
         .declared = !signature.type_only,
         .kinds = &kinds(std.meta.Child(@FieldType(std.meta.Child(rule.Input), "kinds"))),
-        .names = &.{ .types = @ptrCast(&zx.memory.borrowTextColumn("name", signature.exports)), .type_aliases = @ptrCast(&zx.memory.borrowTextColumn("name", frame.export_aliases.items)), .constants = @ptrCast(&zx.memory.borrowTextColumn("name", signature.constant_exports)), .constant_aliases = @ptrCast(&zx.memory.borrowTextColumn("name", frame.export_constants.items)) },
+        .exports = &.{
+            .types = &.{ .own = &ir.Export.viewNames(TypeRows, &own_exports), .forwarded = &ir.Export.viewNames(TypeRows, &fwd_exports) },
+            .constants = &.{ .own = &own_constants.view(Constants), .forwarded = &fwd_constants.view(Constants) },
+            .members = null,
+        },
         .forwarded = &.{
             .names = @ptrCast(&zx.memory.borrowTextColumn("name", forwarded)),
             .count = forwarded.len,
@@ -74,50 +86,20 @@ pub fn publish(project: *@import("project.zig").Project, frame: *const @import("
         .native_bindings = &.{ .names = @ptrCast(&zx.memory.borrowTextColumn("name", native)), .facts = &bindingFacts(Facts, &source, project.functions.stores.items), .count = native.len },
     };
 
-    const result = rule.executeIn(arena.allocator(), &input) catch |err| return @import("project.zig").executionError(err);
+    const allocator = project.allocator;
+    const result = rule.executeIn(allocator, &input) catch |err| return @import("project.zig").executionError(err);
 
-    if (result.duplicate) |issue| return project.reporter.fail(.name, .{ .start = 0, .end = 0 }, try project.allocator.dupe(u8, issue));
+    if (result.duplicate) |issue| return project.reporter.fail(.name, .{ .start = 0, .end = 0 }, issue);
     if (result.invalid) return project.reporter.fail(.module, .{ .start = 0, .end = 0 }, "a default re-export requires a callable source");
 
-    const surface = @import("artifact/surface.zig");
-    const ConstantRows = @import("../analysis/constants/input.zig").Rows;
-    const merge = zx.facade.Operation(@import("generated_frontend_modules_facade"), "ProjectExportMerge", "project_export_merge");
-    const MergeInput = std.meta.Child(merge.Input);
-    const TypesPair = std.meta.Child(@FieldType(MergeInput, "types"));
-    const ConstantsPair = std.meta.Child(@FieldType(MergeInput, "constants"));
-    const Exports = std.meta.Child(@FieldType(TypesPair, "own"));
-    const Constants = std.meta.Child(@FieldType(ConstantsPair, "own"));
-    const own_exports = ir.Export.borrowNames(signature.exports);
-    const fwd_exports = ir.Export.borrowNames(frame.export_aliases.items);
-    const own_constants = ConstantRows.borrow(signature.constant_exports);
-    const fwd_constants = ConstantRows.borrow(frame.export_constants.items);
+    const declarations = try @import("artifact/surface.zig").Owned.materialize(allocator, result.exports.?);
+    const members = try allocator.alloc(Member, result.members.len);
 
-    const merged = merge.executeIn(project.allocator, &.{
-        .types = &.{ .own = &ir.Export.viewNames(Exports, &own_exports), .forwarded = &ir.Export.viewNames(Exports, &fwd_exports) },
-        .constants = &.{ .own = &own_constants.view(Constants), .forwarded = &fwd_constants.view(Constants) },
-        .members = null,
-    }) catch |err| return switch (@as(anyerror, err)) {
-        error.OutOfMemory, error.IntegerOverflow, error.Overflow => error.OutOfMemory,
-        else => unreachable,
-    };
+    for (members, result.members) |*slot, row| {
+        slot.* = .{ .name = row.name, .kind = @fromBackingInt(row.kind), .ports = .{ .input_type = @fromBackingInt(row.input_type), .output_type = @fromBackingInt(row.output_type) }, .source = row.source, .has_store = row.has_store };
+    }
 
-    signature.exports = try surface.Owned.takeTypes(project.allocator, merged.types);
-    signature.constant_exports = try surface.Owned.takeConstants(project.allocator, merged.constants);
-
-    const own: usize = @intFromBool(result.declared != null);
-    const members = try project.allocator.alloc(Member, own + forwarded.len + result.native_members.len);
-
-    if (result.declared) |member| members[0] = publishedMember(member);
-
-    @memcpy(members[own..][0..forwarded.len], forwarded);
-
-    for (members[own + forwarded.len ..], result.native_members) |*slot, member| slot.* = publishedMember(member);
-
-    signature.* = .{ .members = members, .exports = signature.exports, .constant_exports = signature.constant_exports, .ports = .{ .input_type = @fromBackingInt(result.input_type), .output_type = @fromBackingInt(result.output_type) }, .has_store = result.has_store, .type_only = result.type_only, .has_deferred_source = result.deferred != null, .deferred_source = result.deferred orelse "" };
-}
-
-fn publishedMember(row: anytype) Member {
-    return .{ .name = row.name, .kind = @fromBackingInt(row.kind), .ports = .{ .input_type = @fromBackingInt(row.input_type), .output_type = @fromBackingInt(row.output_type) }, .has_store = row.has_store };
+    signature.* = .{ .members = members, .exports = declarations.types, .constant_exports = declarations.constants, .ports = .{ .input_type = @fromBackingInt(result.input_type), .output_type = @fromBackingInt(result.output_type) }, .has_store = result.has_store, .type_only = result.type_only, .has_deferred_source = result.deferred != null, .deferred_source = result.deferred orelse "" };
 }
 
 pub const Project = struct {

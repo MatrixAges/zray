@@ -1,0 +1,17 @@
+import names from "./name_column"
+
+import type { Input as Exports } from "../../exports/merge"
+import type { Input as NameRuns } from "../../exports/name_runs"
+
+export type Input = Exports
+
+export type Output = NameRuns
+
+export default function (in: Input): Output {
+    return {
+        types: names(in.types.own.rows),
+        type_aliases: names(in.types.forwarded.rows),
+        constants: in.constants.own.names,
+        constant_aliases: in.constants.forwarded.names
+    }
+}

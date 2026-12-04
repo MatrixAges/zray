@@ -1,7 +1,4 @@
-import bytes from "std:bytes"
-
-import field from "../../../../ast/context/field"
-import { items_field } from "../../../types/state/const"
+import view from "../../list/view"
 import isInput from "../is_input"
 import record from "./record"
 
@@ -9,10 +6,9 @@ import type { Step as Input, State as Output } from "./model"
 
 export default function (in: Input): Output {
     if (!isInput(in.source.plan.modes[in.node])) {
-        const value = field({
+        const value = view({
             state: in.state.context,
-            target: in.state.nodes[in.node].input,
-            name: bytes.fromText(items_field)
+            target: in.state.nodes[in.node].input
         })
 
         return {

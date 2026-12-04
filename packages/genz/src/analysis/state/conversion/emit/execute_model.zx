@@ -5,11 +5,8 @@ import type {
     StatementValue
 } from "ast_rows"
 import type { Ast as OriginAst } from "../../../construction/model"
-import type { Ast as ListAst } from "../../list/model"
 import type { Input as Preparation } from "../prepare/model"
 import type { Output } from "./model"
-
-export { Operation as ListOperation } from "../../list/const"
 
 export type ProjectionExtra = {
     ownership: OwnershipRequest,
@@ -25,7 +22,7 @@ export type ProjectionExtra = {
 export type Execute = Preparation.Omit("check_view") & {
     bind: bool,
     state_active?: bool,
-    list_ast?: ListAst,
+    list_items?: bool,
     origin_table?: OriginAst,
     projection?: ProjectionExtra
 }

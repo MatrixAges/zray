@@ -1,144 +1,141 @@
-import textBytes from "std:bytes"
+import bytes from "std:bytes"
 
-import makeBinary from "../../../ast/context/binary"
-import makeBuiltin from "../../../ast/context/builtin"
-import makeCall from "../../../ast/context/call"
-import makeComptime from "../../../ast/context/comptime"
-import makeField from "../../../ast/context/field"
-import makeIdentifier from "../../../ast/context/identifier"
-import makePointer from "../../../ast/context/pointer"
-import makeBinding from "../../../ast/statements/builder/binding"
+import binary from "../../../ast/context/binary"
+import builtin from "../../../ast/context/builtin"
+import checked from "../../../ast/context/checked"
+import conditional from "../../../ast/context/conditional"
+import field from "../../../ast/context/field"
+import identifier from "../../../ast/context/identifier"
+import integer from "../../../ast/context/integer"
+import method from "../../../ast/context/method"
+import slice from "../../../ast/context/slice"
+import binding from "../../../ast/statements/builder/binding"
+import evaluate from "../../../ast/statements/builder/evaluate"
+import result from "../../../ast/statements/builder/result"
 import {
-    ExpressionsKind as E,
     ExpressionsBinaryOperator as B,
     ExpressionsBuiltinName as F
 } from "../../../printer/model/expressions"
-import {
-    aligned_alloc_name,
-    bytes_name,
-    data_name,
-    fresh_name,
-    offset_name,
-    ptr_name
-} from "./const"
-import makeHeaderOf from "./header_of"
-import makeWrapper from "./wrapper"
+import { len_field } from "../../types/state/const"
+import complete from "./complete"
+import { minimum_capacity } from "./const"
+import { Method } from "./model"
 
-import type { Output as Sized } from "./allocation_size"
-import type { State } from "./model"
-
-export type Input = Sized
-
-export type Output = State
+import type { State as Input, State as Output } from "./model"
 
 export default function (in: Input): Output {
-    const alignment = makeComptime({
-        state: in.state.context,
-        value: in.alignment,
+    const { symbols } = in
+
+    const length = field({
+        state: in.context,
+        target: symbols.items,
+        name: bytes.fromText(len_field)
     })
 
-    const aligned_alloc = makeField({
-        state: alignment.state,
-        target: in.state.symbols.allocator,
-        name: textBytes.fromText(aligned_alloc_name),
-    })
-
-    const allocated = makeCall({
-        state: aligned_alloc.state,
-        callee: aligned_alloc.id,
+    const required = builtin({
+        state: length.state,
+        name: F.Max,
         arguments: [
-            in.state.symbols.byte_type,
-            alignment.id,
-            in.length
-        ],
-        fallible: true,
+            symbols.count,
+            symbols.minimum
+        ]
     })
 
-    const statement_bytes = makeBinding({
-        state: in.state.statements,
-        name: textBytes.fromText(bytes_name),
-        value: allocated.id,
-        mutable: false,
+    const empty = binary({
+        state: required.state,
+        operator: B.Equal,
+        left: required.id,
+        right: symbols.zero
     })
 
-    const bytes = makeIdentifier({
-        state: allocated.state,
-        name: textBytes.fromText(bytes_name),
+    const exact = binary({
+        state: empty.state,
+        operator: B.LogicalOr,
+        left: symbols.exact,
+        right: empty.id
     })
 
-    const bytes_ptr = makeField({
-        state: bytes.state,
-        target: bytes.id,
-        name: textBytes.fromText(ptr_name),
+    const minimum = integer({
+        state: exact.state,
+        value: minimum_capacity
     })
 
-    const offset = makeIdentifier({
-        state: bytes_ptr.state,
-        name: textBytes.fromText(offset_name),
+    const grown = builtin({
+        state: minimum.state,
+        name: F.Max,
+        arguments: [
+            required.id,
+            minimum.id
+        ]
     })
 
-    const start = makeBinary({
-        state: offset.state,
-        operator: B.Add,
-        left: bytes_ptr.id,
-        right: offset.id,
+    const capacity = conditional({
+        state: grown.state,
+        condition: exact.id,
+        yes: required.id,
+        no: grown.id
     })
 
-    const aligned_ptr = makeBuiltin({
-        state: start.state,
-        name: F.AlignCast,
-        arguments: [start.id],
+    const allocation = checked(method({
+        state: capacity.state,
+        target: symbols.allocator,
+        path: ["alloc"],
+        arguments: [
+            symbols.element,
+            capacity.id
+        ]
+    }))
+
+    const name = bytes.fromText("buffer")
+
+    const allocated = binding({
+        state: in.statements,
+        name,
+        value: allocation.id,
+        mutable: false
     })
 
-    const data_ptr = makeBuiltin({
-        state: aligned_ptr.state,
-        name: F.PtrCast,
-        arguments: [aligned_ptr.id],
+    const buffer = identifier({
+        state: allocation.state,
+        name
     })
 
-    const pointer_type = makeWrapper({
+    const prefix = slice({
+        state: buffer.state,
+        target: buffer.id,
+        end: length.id
+    })
+
+    const copy = builtin({
+        state: prefix.state,
+        name: F.Memcpy,
+        arguments: [
+            prefix.id,
+            symbols.items
+        ]
+    })
+
+    const copied = evaluate({
+        state: allocated,
+        value: copy.id,
+        discard: false
+    })
+
+    const items = slice({
+        state: copy.state,
+        target: buffer.id,
+        end: symbols.count
+    })
+
+    return complete({
         state: {
-            ...in.state,
-            context: data_ptr.state,
-            statements: statement_bytes,
+            ...in,
+            context: items.state,
+            statements: result({
+                state: copied,
+                value: items.id
+            })
         },
-        kind: E.ManyPointer,
-        value: in.state.symbols.element,
+        method: Method.Allocate
     })
-
-    const statement_data = makeBinding({
-        state: pointer_type.state.statements,
-        name: textBytes.fromText(data_name),
-        value: data_ptr.id,
-        mutable: false,
-        type_expr: pointer_type.id,
-    })
-
-    const header = makeHeaderOf({
-        state: {
-            ...pointer_type.state,
-            statements: statement_data,
-        },
-        start: start.id,
-        header_size: in.header_size,
-    })
-
-    const header_pointer = makePointer({
-        state: header.state.context,
-        value: in.header_type,
-    })
-
-    const statement_fresh = makeBinding({
-        state: header.state.statements,
-        name: textBytes.fromText(fresh_name),
-        value: header.id,
-        mutable: false,
-        type_expr: header_pointer.id,
-    })
-
-    return {
-        ...header.state,
-        context: header_pointer.state,
-        statements: statement_fresh
-    }
 }

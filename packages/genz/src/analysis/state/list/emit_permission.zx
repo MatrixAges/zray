@@ -5,12 +5,10 @@ import permission from "./permission"
 import publishAst from "./publish_ast"
 
 import type { AstWriter } from "ast_rows"
-import type { Operation } from "./const"
 
 export type Input = {
     writer: AstWriter,
     value: u32,
-    operation: Operation
 }
 
 export type Output = u32
@@ -26,8 +24,7 @@ export default function (in: Input): Output {
 
     const result = permission({
         state: context,
-        value: in.value,
-        operation: in.operation
+        value: in.value
     })
 
     return publishAst({

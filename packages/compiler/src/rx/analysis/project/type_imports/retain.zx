@@ -1,0 +1,67 @@
+import strings from "std:string"
+
+import type { Entry } from "../declarations/workflow"
+
+export type Input = Entry[]
+
+export type Export = {
+    name: string,
+    type_id: u32
+}
+
+export type Output = {
+    exports: Export[],
+    names: string[],
+    types: u32[]
+}
+
+export default function (in: Input): Output {
+    const empty: Output = {
+        exports: [],
+        names: [],
+        types: []
+    }
+
+    return loop({
+        row: 0,
+        output: empty
+    }, {
+        while: state => state.row < in.length,
+        next: state => {
+            const imports = in[state.row].imports
+
+            if (imports != null) {
+                state.output = loop({
+                    row: 0,
+                    ...state.output
+                }, {
+                    while: group => group.row < imports.qualified.length,
+                    next: group => {
+                        const entry = imports.qualified[group.row]
+                        const name = strings.copy(entry.name)
+
+                        group.exports = group.exports.push({
+                            name,
+                            type_id: entry.id
+                        })[0]
+
+                        if (entry.visible) {
+                            group.names = group.names.push(name)[0]
+                            group.types = group.types.push(entry.id)[0]
+                        }
+
+                        group.row += 1
+                    },
+                    return: group => group.pick([
+                        "exports",
+                        "names",
+                        "types"
+                    ])
+                })
+            }
+
+            state.row += 1
+        },
+        return: state => state.output
+    })
+}

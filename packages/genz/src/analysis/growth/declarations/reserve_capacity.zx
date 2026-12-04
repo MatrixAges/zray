@@ -1,0 +1,110 @@
+import bytes from "std:bytes"
+
+import binary from "../../../ast/context/binary"
+import builtin from "../../../ast/context/builtin"
+import call from "../../../ast/context/call"
+import importPath from "../../../ast/context/import_path"
+import integer from "../../../ast/context/integer"
+import text from "../../../ast/context/text"
+import close from "../../../ast/statements/builder/close"
+import open from "../../../ast/statements/builder/open"
+import result from "../../../ast/statements/builder/result"
+import {
+    ExpressionsBinaryOperator as B,
+    ExpressionsBuiltinName as F,
+    ExpressionsKind as E
+} from "../../../printer/model/expressions"
+import caught from "./caught"
+import { minimum_capacity } from "./const"
+
+import type { Node as Output, State as Growth } from "./model"
+
+export type Input = {
+    state: Growth,
+    cap: u32,
+    needed: u32
+}
+
+export default function (in: Input): Output {
+    const { state } = in
+    const { symbols } = state
+
+    const half = binary({
+        state: state.context,
+        operator: B.Divide,
+        left: in.cap,
+        right: symbols.two
+    })
+
+    const add = importPath({
+        state: half.state,
+        module: "std",
+        path: [
+            "math",
+            "add"
+        ]
+    })
+
+    const sum = call({
+        state: add.state,
+        callee: add.id,
+        arguments: [
+            symbols.size,
+            in.cap,
+            half.id
+        ],
+        fallible: false
+    })
+
+    const oom = text({
+        state: sum.state,
+        kind: E.ErrorValue,
+        value: bytes.fromText("OutOfMemory")
+    })
+
+    const scope = open(state.statements)
+
+    const failure = close(result({
+        state: scope.state,
+        value: oom.id
+    }))
+
+    const checked_sum = caught({
+        state: {
+            ...state,
+            context: oom.state,
+            statements: {
+                ...failure.state,
+                root_tags: scope.parent_tags,
+                root_offsets: scope.parent_offsets
+            }
+        },
+        value: sum.id,
+        first: failure.first,
+        count: failure.count
+    })
+
+    const minimum = integer({
+        state: checked_sum.state.context,
+        value: minimum_capacity
+    })
+
+    const grown = builtin({
+        state: minimum.state,
+        name: F.Max,
+        arguments: [
+            in.needed,
+            checked_sum.id,
+            minimum.id
+        ]
+    })
+
+    return {
+        id: grown.id,
+        state: {
+            ...checked_sum.state,
+            context: grown.state
+        }
+    }
+}
+

@@ -2,7 +2,6 @@
     <Type from="binding" as="Binding" />
     <Type from="body/model" as="Body" />
     <Type from="../native/model" as="Native" />
-    <Type from="../signature/decision" as="Signature" />
     <Type from="../dependencies/model" as="Dependencies" />
 
     <Args in={Binding.Input} out={Binding.Output} />
@@ -64,68 +63,27 @@
         />
     </If>
 
-    <If on={$in.phase == Binding.Phase.Signature}>
+    <If on={$in.phase == Binding.Phase.Signatures}>
         <Call fn="signatures" in={$in} />
 
         <Call
-            fn="../signature/batch_request"
+            module="signature_batch"
             in={{
                 source: $ctx.signatures,
                 native_ids: $in.native_ids,
-                index: $in.signature_row
+                row: 0,
+                running: $ctx.signatures.signatures.files.length != 0,
+                status: Binding.Status.Ready,
+                ids: [],
+                rows: []
             }}
         />
 
-        <Call module="../signature/bind" />
-
-        <If on={$ctx.bind.status == Signature.Status.Reuse}>
-            <Call fn="body/slot" in={$ctx.bind.row} />
-
-            <Return
-                value={{
-                    status: Binding.Status.Ready,
-                    linked_row: $ctx.slot
-                }}
-            />
-        </If>
-
-        <If on={$ctx.bind.status == Signature.Status.Insert}>
-            <Call
-                module="../signature/publication/publish"
-                in={{
-                    source: $in.admission.layout.signatures,
-                    row: $in.signature_row,
-                    empty: $in.empty,
-                    ports: {
-                        input: $ctx.bind.input_type,
-                        output: $ctx.bind.output_type,
-                        native_module: $ctx.bind.native_id
-                    }
-                }}
-            />
-
-            <Call fn="body/slot" in={$ctx.bind.row} />
-
-            <Return
-                value={{
-                    status: Binding.Status.Ready,
-                    linked_row: $ctx.slot,
-                    signature_row: $ctx.publish
-                }}
-            />
-        </If>
-
-        <If on={$ctx.bind.status == Signature.Status.Conflict}>
-            <Return
-                value={{
-                    status: Binding.Status.Conflict
-                }}
-            />
-        </If>
-
         <Return
             value={{
-                status: Binding.Status.Invalid
+                status: $ctx.signature_batch.status,
+                signature_ids: $ctx.signature_batch.ids,
+                signatures: $ctx.signature_batch.rows
             }}
         />
     </If>

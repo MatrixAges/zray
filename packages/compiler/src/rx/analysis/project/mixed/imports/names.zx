@@ -1,0 +1,37 @@
+import type { Span } from "../../../../../zx/frontend/lexer/token_model"
+import type { Import } from "../../../../../zx/frontend/parser/imports/model"
+import type { Names as Output } from "../../../../../zx/modules/binding/model"
+import type { Declarations } from "./model"
+
+export type Input = [Declarations, Import]
+
+export default function (in: Input): Output {
+    const [declarations, item] = in
+
+    const locals: Span[] = []
+    const originals: Span[] = []
+
+    const names = loop({
+        row: item.first,
+        locals,
+        originals
+    }, {
+        while: state => state.row < item.first + item.count,
+        next: state => {
+            state.locals = state.locals.push(declarations.names[state.row])[0]
+            state.originals =
+                state.originals.push(declarations.originals[state.row])[0]
+            state.row += 1
+        },
+        return: state => state.pick([
+            "locals",
+            "originals"
+        ])
+    })
+
+    return {
+        source: declarations.source,
+        count: item.count,
+        ...names
+    }
+}

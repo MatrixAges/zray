@@ -2,47 +2,6 @@ import type { State as Context } from "../../../ast/context/model"
 import type { Columns as Forms } from "../../../ast/expressions/forms/model"
 import type { Columns as Expressions } from "../../../ast/expressions/model"
 import type { Columns as Fields } from "../../../ast/fields/model"
-import type { ExpressionsKind } from "../../../printer/model/expressions"
-import type { Operation, Storage } from "./const"
-import type { Known } from "./known_model"
-
-export type Ast = {
-    tags: ExpressionsKind[],
-    offsets: u32[],
-    boolean: bool[],
-    object_start: u32[],
-    object_count: u32[],
-    field_name: u8[][],
-    field_value: u32[]
-}
-
-export type Query = {
-    operation: Operation,
-    selected: bool,
-    value: u32,
-    ast: Ast
-}
-
-export type Input = {
-    operation: Operation,
-    value: u32,
-    known: Known,
-    construct: bool,
-    condition: u32,
-    unique: u32,
-    storage: Storage,
-    flag: bool,
-    layout: u32,
-    expression_base: u32,
-    field_base: u32
-}
-
-export type State = {
-    source: Input,
-    context: Context,
-    root: u32,
-    fields: Fields
-}
 
 export type Output = {
     expressions: Expressions,
@@ -58,7 +17,8 @@ export type Record = {
     first: u32,
     layout: u32,
     value: u32,
-    storage: u32
+    owned: bool,
+    capacity?: u32
 }
 
 export type Recorded = Record.Pick("context", "fields") & {

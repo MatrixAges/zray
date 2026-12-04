@@ -1,13 +1,11 @@
 import host from "lowering_host"
 import { StoredType } from "lowering_host"
 
+import initialize from "../../../ast/context/initialize"
+import emptyFields from "../../../ast/fields/empty"
 import { astExpressionCount, astFieldCount } from "../../../ast/rows/counts"
-import { Operation, Storage } from "./const"
-import initialize from "./initialize"
-import publish from "./publish"
+import construct from "./construct"
 import publishAst from "./publish_ast"
-import record from "./record"
-import value from "./value"
 
 import type { AstWriter } from "ast_rows"
 import type { Lowering } from "lowering_host"
@@ -24,25 +22,32 @@ export type Output = u32
 export default function (in: Input): Output {
     const layout = host.materializeType(in.lower, in.type_id, StoredType.StateType)
 
-    const state = initialize({
-        operation: Operation.Borrowed,
-        value: in.value,
-        known: {
-            condition: null,
-            unique: null
-        },
-        construct: true,
-        condition: 0,
-        unique: 0,
-        storage: Storage.Plain,
-        flag: false,
-        layout,
+    const field_base = astFieldCount(in.writer)
+
+    const context = initialize({
         expression_base: astExpressionCount(in.writer),
-        field_base: astFieldCount(in.writer)
+        statement_base: 0,
+        field_base,
+        serial: 0
+    })
+
+    const constructed = construct({
+        context,
+        fields: emptyFields({}),
+        first: field_base,
+        layout,
+        value: in.value,
+        owned: false
     })
 
     return publishAst({
         writer: in.writer,
-        output: publish(record(value(state)))
+        output: {
+            expressions: constructed.context.expressions,
+            forms: constructed.context.forms,
+            fields: constructed.fields,
+            root: constructed.root,
+            valid: constructed.context.valid
+        }
     })
 }

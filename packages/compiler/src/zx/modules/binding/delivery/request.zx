@@ -1,0 +1,45 @@
+import type { Request } from "../model"
+import type { Input } from "./model"
+
+export type Output = Request
+
+export default function (in: Input): Output {
+    if (in.request != null) {
+        return in.request
+    }
+
+    const { exports, constants, member_names, default_name, signature_names } = in
+
+    return {
+        ...in.pick([
+            "target",
+            "kind",
+            "reexport",
+            "wildcard",
+            "start",
+            "end",
+            "names",
+            "type_kinds"
+        ]),
+        exports: {
+            rows: exports,
+            length: exports.count
+        },
+        constants: {
+            rows: constants,
+            length: constants.count
+        },
+        members: {
+            rows: member_names,
+            length: member_names.count + (default_name == null ? 0 : 1),
+            default_name
+        },
+        signatures: match {
+            signature_names == null => null,
+            _ => {
+                rows: signature_names,
+                length: signature_names.count
+            }
+        }
+    }
+}

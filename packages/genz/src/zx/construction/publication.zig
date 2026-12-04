@@ -66,10 +66,10 @@ pub fn publishAstRows(writer: *const Ast.AstWriter, publication: *const Ast.AstP
         const facade = @import("generated_requests_facade");
         const Request = @typeInfo(@TypeOf(facade.executeState)).@"fn".param_types[1].?;
 
-        const result = facade.executeState(self.allocator, std.mem.zeroInit(Request, .{
+        const result = facade.executeState(self.allocator, zx.columns.zeroInit(Request, .{
             .op = .FunctionRequestsPush,
             .state = self.function_requests.*,
-            .function_requests_push = @as(@typeInfo(@FieldType(Request, "function_requests_push")).optional.child, &.{ .id = request.id, .variant = @enumFromInt(request.variant) }),
+            .function_requests_push = @as(@typeInfo(@FieldType(Request, "function_requests_push")).optional.child, &.{ .id = request.id, .variant = @fromBackingInt(@intCast(request.variant)) }),
         })) catch |err| return failure(err);
 
         self.function_requests.* = result.state;

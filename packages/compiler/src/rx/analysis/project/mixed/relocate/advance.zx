@@ -1,0 +1,31 @@
+import integers from "std:integer"
+
+import type { Table } from "core/type_table/model"
+import type { CurrentExtents } from "./model"
+
+export type Input = {
+    extents: CurrentExtents,
+    types: Table,
+    origins: u64,
+    functions: u64
+}
+
+export type Output = CurrentExtents
+
+export default function (in: Input): Output {
+    const { extents, types, origins, functions } = in
+
+    const functions_count = extents.functions_count + integers.narrow(functions)
+    const complete = extents.verified == integers.widen(extents.functions_count)
+
+    return {
+        ...extents,
+        types_count: extents.types_count + integers.narrow(types.kinds.length),
+        children_count: extents.children_count + integers.narrow(types.children.length),
+        fields_count: extents.fields_count + integers.narrow(types.field_types.length),
+        names_count: extents.names_count + integers.narrow(types.names.length),
+        functions_count,
+        verified: complete ? integers.widen(functions_count) : extents.verified,
+        origins_count: extents.origins_count + origins
+    }
+}

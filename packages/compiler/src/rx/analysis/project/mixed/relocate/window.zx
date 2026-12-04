@@ -1,7 +1,9 @@
-import integers from "std:integer"
 import memory from "memory"
 
+import advance from "./advance"
+import checkpoint from "./checkpoint"
 import plan from "./plan"
+import remapRange from "./remap_range"
 
 import type {
     Bounds,
@@ -16,6 +18,9 @@ export default function (in: Input): Output {
     return loop({
         pos: in.first,
         extents: in.extents,
+        type_map: in.type_map,
+        func_map: in.func_map,
+        interface_changed: in.interface_changed,
         items: empty,
         active: true
     }, {
@@ -58,7 +63,7 @@ export default function (in: Input): Output {
                 dep_targets: in.dep_targets,
                 dep_start: in.dep_starts[idx],
                 dep_end: in.dep_ends[idx],
-                interface_changed: in.interface_changed,
+                interface_changed: state.interface_changed,
                 prev_finished_present: in.prev_finished_present[idx],
                 prev_digest_present: in.prev_digest_present[idx],
                 curr_digest_present: in.curr_digest_present[idx],
@@ -68,8 +73,8 @@ export default function (in: Input): Output {
                     memory.borrowU8Range(in.curr_digest_data, digest_start, 32),
                 bounds,
                 extents: state.extents,
-                type_map: in.type_map,
-                func_map: in.func_map,
+                type_map: state.type_map,
+                func_map: state.func_map,
                 prev_types: in.prev_types,
                 prev_origin_ids: in.prev_origin_ids,
                 prev_fn_bytes: in.prev_fn_bytes,
@@ -102,6 +107,26 @@ export default function (in: Input): Output {
                 } else if (functions == null || surface == null) {
                     state.active = false
                 } else {
+                    const type_range = remapRange({
+                        mapping: state.type_map,
+                        first: bounds.t0,
+                        end: bounds.t1,
+                        base: state.extents.types_count
+                    })
+                    const function_range = remapRange({
+                        mapping: state.func_map,
+                        first: bounds.f0,
+                        end: bounds.f1,
+                        base: state.extents.functions_count
+                    })
+
+                    state.extents = advance({
+                        extents: state.extents,
+                        types,
+                        origins: origin_ids.length,
+                        functions: functions.length
+                    })
+
                     const item: RelocatedModule = {
                         pos: state.pos,
                         index: idx,
@@ -115,31 +140,26 @@ export default function (in: Input): Output {
                         origin_ids,
                         functions,
                         surface,
+                        checkpoint: checkpoint(state.extents),
+                        type_ids:
+                            memory.borrowU32Range(
+                                type_range,
+                                bounds.t0,
+                                bounds.t1 - bounds.t0
+                            ),
+                        function_ids:
+                            memory.borrowU32Range(
+                                function_range,
+                                bounds.f0,
+                                bounds.f1 - bounds.f0
+                            ),
                         finished_function: res.finished_function
                     }
 
                     state.items = state.items.push(item)[0]
-
-                    state.extents = {
-                        types_count:
-                            state.extents.types_count +
-                            integers.narrow(types.kinds.length),
-                        children_count:
-                            state.extents.children_count +
-                            integers.narrow(types.children.length),
-                        fields_count:
-                            state.extents.fields_count +
-                            integers.narrow(types.field_types.length),
-                        names_count:
-                            state.extents.names_count +
-                            integers.narrow(types.names.length),
-                        functions_count:
-                            state.extents.functions_count +
-                            integers.narrow(functions.length),
-                        native_modules_count: state.extents.native_modules_count,
-                        initializers_count: state.extents.initializers_count,
-                        libraries_count: state.extents.libraries_count
-                    }
+                    state.type_map = type_range
+                    state.func_map = function_range
+                    state.interface_changed[idx] = false
 
                     state.pos += 1
                 }
@@ -147,6 +167,7 @@ export default function (in: Input): Output {
         },
         return: state => ({
             end_pos: state.pos,
+            verified: state.extents.verified,
             items: state.items
         })
     })

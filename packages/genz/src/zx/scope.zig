@@ -47,8 +47,8 @@ pub const GeneratedScope = struct {
             .symbols = scope.bindings.symbols,
             .values = scope.bindings.values,
             .used = lowering.used,
-            .stack_keys = stack.keys.items,
-            .stack_buckets = stack.buckets.items,
+            .stack_keys = zx.columns.listSlice(@FieldType(Selection, "stack_keys"), stack.keys),
+            .stack_buckets = zx.columns.listSlice(@FieldType(Selection, "stack_buckets"), stack.buckets),
         };
 
         const ast_writer = AstWriterStorage.init(lowering);

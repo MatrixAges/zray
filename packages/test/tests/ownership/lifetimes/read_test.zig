@@ -20,8 +20,9 @@ test "completed data observations release borrowed return buffers" {
         const expected = try direct.executeState(first.allocator(), value);
         const actual = try view.executeState(second.allocator(), value);
 
-        try std.testing.expectEqualSlices(u64, &.{ value + 1, value, value }, actual.items);
-        try std.testing.expectEqualSlices(u64, expected.items, actual.items);
+        try std.testing.expect(actual.cap >= actual.len);
+        try std.testing.expectEqualSlices(u64, &.{ value + 1, value, value }, actual.view());
+        try std.testing.expectEqualSlices(u64, expected.view(), actual.view());
         try std.testing.expectEqual(first.alloc_index, second.alloc_index);
         try std.testing.expectEqual(first.allocated_bytes, second.allocated_bytes);
         if (value == 0) std.debug.print("loan data read: direct {d}/{d} bytes, view {d}/{d} bytes\n", .{ first.alloc_index, first.allocated_bytes, second.alloc_index, second.allocated_bytes });

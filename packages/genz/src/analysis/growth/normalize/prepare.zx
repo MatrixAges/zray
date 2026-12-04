@@ -1,7 +1,4 @@
-import bytes from "std:bytes"
-
-import field from "../../../ast/context/field"
-import { items_field } from "../../types/state/const"
+import view from "../../state/list/view"
 import bind from "../bind"
 
 import type { State as Input, State as Output } from "./model"
@@ -14,10 +11,9 @@ export default function (in: Input): Output {
     })
 
     const items = match {
-        in.source.selected => field({
+        in.source.selected => view({
             state: value.state,
-            target: value.id,
-            name: bytes.fromText(items_field)
+            target: value.id
         }),
         _ => value.pick([
             "state",

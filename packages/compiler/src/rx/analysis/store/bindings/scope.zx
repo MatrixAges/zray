@@ -11,26 +11,24 @@ export type Input = {
     known?: Known
 }
 
-export type Row = {
-    name: string,
-    value: u32
-}
-
 export type Output = {
-    rows: Row[],
+    names: string[],
+    values: u32[],
     missing: u32[]
 }
 
 export default function (in: Input): Output {
     const { getters, known } = in
 
-    const empty: Row[] = []
+    const names: string[] = []
+    const values: u32[] = []
     const missing: u32[] = []
 
     return loop({
         next: 0,
         missing,
-        rows: empty
+        names,
+        values
     }, {
         while: state => state.next < getters.count,
         next: state => {
@@ -50,17 +48,23 @@ export default function (in: Input): Output {
             if (value == null) {
                 state.missing = state.missing.push(type_id)[0]
             } else {
-                state.rows = state.rows.push({
-                    name: (memory.readTextColumn(getters.names, row, false) ?? ""),
-                    value
-                })[0]
+                state.names =
+                    state.names.push(
+                        memory.readTextColumn(
+                            getters.names,
+                            row,
+                            false
+                        ) ?? ""
+                    )[0]
+                state.values = state.values.push(value)[0]
             }
 
             state.next += 1
         },
         return: state => ({
             missing: state.missing,
-            rows: state.rows
+            names: state.names,
+            values: state.values
         })
     })
 }

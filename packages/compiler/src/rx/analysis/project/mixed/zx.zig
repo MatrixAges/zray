@@ -8,32 +8,24 @@ const Source = frontend.project.artifact.source_link;
 const Body = @import("../mixed.zig").Body;
 const Signature = frontend.project.signature_project.Module;
 const Parse = frontend.project.ParseCache.ModuleResult;
-const Selection = frontend.project.import_binding;
 const Binding = std.meta.Child(@FieldType(frontend.ResolvedImports, "imports"));
 
 /// A module ready for analysis: its parse and the functions its imports bind, which the shared tables already hold.
 pub const Prepared = struct {
-    index: usize,
     source: []const u8,
     parsed: *const Parse,
-    type_imports: @FieldType(frontend.ResolvedImports, "aliases"),
-    constant_imports: []const zx.ir.Constant,
-    imports: []const Binding,
-    exports: []const zx.ir.Export,
-    constant_exports: []const zx.ir.Constant,
-    members: []const Binding,
+    signature: Signature,
+    bindings: Imports,
     checked: bool,
 };
 
-/// A body analyzed against the shared tables as they stood, with the lengths of the tables then.
 pub const Analyzed = struct {
     result: frontend.ResolvedResult,
     functions: usize,
     types: usize,
     native_modules: usize,
     initializers: usize,
-    exports: []const zx.ir.Export,
-    constant_exports: []const zx.ir.Constant,
+    signature: Signature,
     members: []const Binding,
 };
 
@@ -47,7 +39,6 @@ pub fn compile(state: *State, cache: *frontend.project.ParseCache, sources: []co
 
     defer scratch.deinit();
 
-    const sig = state.signature(index) orelse return state.fail(.{ .offset = 0, .line = 1, .column = 1 }, "source module signature is missing");
     const prepared = try prepare(state, temporary, cache, sources, index, true);
 
     const stores: @FieldType(frontend.Context, "stores") = if (setter) |grant|
@@ -65,7 +56,7 @@ pub fn compile(state: *State, cache: *frontend.project.ParseCache, sources: []co
         var buffer: [512]u8 = undefined;
         var buffered = std.heap.FixedBufferAllocator.init(&buffer);
 
-        if (rule.executeIn(buffered.allocator(), &.{ .declared = sig.signature.has_store, .slots = outcome.analyzed.result.value.ir.stores.count() }) catch unreachable) |text| {
+        if (rule.executeIn(buffered.allocator(), &.{ .declared = prepared.signature.signature.has_store, .slots = outcome.analyzed.result.value.ir.stores.count() }) catch unreachable) |text| {
             return state.fail(.{ .offset = 0, .line = 1, .column = 1 }, text);
         }
 
@@ -87,14 +78,9 @@ pub fn prepare(state: *State, bindings: std.mem.Allocator, cache: *frontend.proj
 
     if (checking) if (try parsed.check(bindings)) |issue| return diagnostic(state, source, issue);
 
-    const collected = try collectImports(state, bindings, parsed, index, &sig, source);
-
     return .{
-        .index = index, .source = source, .parsed = parsed,
-        .type_imports = sig.type_imports, .constant_imports = sig.constant_imports,
-        .imports = collected.functions, .exports = sig.signature.exports,
-        .constant_exports = sig.signature.constant_exports, .members = collected.published,
-        .checked = checking,
+        .source = source, .parsed = parsed, .signature = sig, .checked = checking,
+        .bindings = try collectImports(state, bindings, parsed, index, &sig, source),
     };
 }
 
@@ -107,7 +93,7 @@ pub fn analyze(state: *const State, temporary: std.mem.Allocator, scratch: *zx.A
     const result = try frontend.analyzeSharedBody(temporary, prepared.parsed, .{
         .types = state.types.items.view(), .nominal_types = state.types.origins.items.view(), .native_modules = state.native_modules.view(), .stores = stores,
     }, .{
-        .aliases = prepared.type_imports, .constant_imports = prepared.constant_imports, .imports = prepared.imports,
+        .aliases = prepared.signature.type_imports, .constant_imports = prepared.signature.constant_imports, .imports = prepared.bindings.functions,
         .functions = base, .verified_functions = state.verifiedFunctions(), .store_initializers = state.initializers.items,
     }, scratch);
 
@@ -116,7 +102,7 @@ pub fn analyze(state: *const State, temporary: std.mem.Allocator, scratch: *zx.A
     return .{ .analyzed = .{
         .result = result, .functions = base.count(), .types = state.types.items.count(),
         .native_modules = state.native_modules.count(), .initializers = state.initializers.items.len,
-        .exports = prepared.exports, .constant_exports = prepared.constant_exports, .members = prepared.members,
+        .signature = prepared.signature, .members = prepared.bindings.published,
     } };
 }
 
@@ -128,8 +114,7 @@ pub fn link(state: *State, analyzed: Analyzed, destination: Finished.Destination
     var program = analyzed.result.value.ir;
 
     program.native_modules = state.native_modules.view();
-    program.exports = analyzed.exports;
-    program.constant_exports = analyzed.constant_exports;
+    program.exports, program.constant_exports = .{ analyzed.signature.signature.exports, analyzed.signature.signature.constant_exports };
 
     const body: Source.Input = .{
         .program = program,
@@ -146,63 +131,87 @@ pub fn link(state: *State, analyzed: Analyzed, destination: Finished.Destination
 pub fn diagnostic(state: *State, source: []const u8, issue: zx.Diagnostic) State.Error {
     const location = zx.source.locate(source, issue.span.start);
 
-    state.issue = .{
-        .path = state.graph.modules.items(.path)[state.owner],
-        .location = .{ .offset = issue.span.start, .line = location.line, .column = location.column },
-        .code = @tagName(issue.code),
-        .message = try state.allocator.dupe(u8, issue.message),
-    };
-
-    return error.InvalidSourceGraph;
+    return state.reject(.{ .offset = issue.span.start, .line = location.line, .column = location.column }, @tagName(issue.code), issue.message);
 }
 
-fn collectImports(state: *State, allocator: std.mem.Allocator, parsed: *const Parse, index: usize, sig: *const Signature, source_text: []const u8) State.Error!struct { functions: []const Binding, published: []const Binding } {
+const Imports = struct { functions: []const Binding, published: []const Binding };
+
+fn collectImports(state: *State, allocator: std.mem.Allocator, parsed: *const Parse, index: usize, sig: *const Signature, source_text: []const u8) State.Error!Imports {
     const rule = zx.facade.Operation(@import("generated_execution_rx_facade"), "RxMixedImportBindings", "rx_mixed_import_bindings");
     const Input = std.meta.Child(rule.Input);
     const EntryPtr = std.meta.Elem(@FieldType(Input, "entries"));
     const Entry = std.meta.Child(EntryPtr);
-    const Rows = std.meta.Child(@FieldType(Entry, "rows"));
-    const PublishedMembers = std.meta.Child(@FieldType(Rows, "members"));
-    const edges = state.graph.modules.items(.dependencies)[index];
+    const Declarations = std.meta.Child(@FieldType(Input, "declarations"));
 
-    const count = switch (parsed.*) {
-        .native => |p| (zx.syntax.header.Native{ .program = p.value.parsed.ast }).importCount(),
-        .indexed => |*i| i.header().importCount(),
+    const source, const output = switch (parsed.*) {
+        .native => |native| .{ native.value.parsed.source, native.value.parsed.output },
+        .indexed => |indexed| .{ indexed.source, indexed.output },
     };
 
-    if (edges.len == count and count == 0) return .{ .functions = sig.function_imports, .published = sig.reexport_functions };
+    const imports = zx.columns.slice(@FieldType(Declarations, "imports"), output.imports);
+    const edges = state.graph.modules.items(.dependencies)[index];
+
+    if (edges.len == 0 and imports.len == 0) return .{ .functions = sig.function_imports, .published = sig.reexport_functions };
 
     defer _ = state.import_scratch.reset(.{ .retain_with_limit = 256 << 10 });
     const temp = state.import_scratch.allocator();
+    var entries: std.ArrayList(EntryPtr) = .empty;
 
-    const Slot = struct {
-        default_member: ?Binding = null,
-        members: Selection.Members = undefined,
-        request: Selection.Request.Storage = undefined,
-        rows: Rows = undefined,
-        readable: Binding.Readable = undefined,
-        namespaces: std.meta.Child(@FieldType(Rows, "namespaces")) = undefined,
-        fallback: std.meta.Child(std.meta.Child(@FieldType(PublishedMembers, "fallback"))) = undefined,
-        published_members: PublishedMembers = undefined,
-        named: std.meta.Child(@FieldType(PublishedMembers, "named")) = undefined,
-        entry: Entry = undefined,
-    };
-
-    var entry_slice: []const EntryPtr = &.{};
-
-    if (edges.len == count) {
-        const slots = try temp.alloc(Slot, count);
-        const entries = try temp.alloc(EntryPtr, count);
-
-        const entry_count = switch (parsed.*) {
-            .native => |p| try fillImportEntries(state, slots, entries, zx.syntax.header.Native{ .program = p.value.parsed.ast }, edges, source_text),
-            .indexed => |*i| try fillImportEntries(state, slots, entries, i.header(), edges, source_text),
+    if (edges.len == imports.len) {
+        const Slot = struct {
+            exports: zx.memory.NamedRows,
+            constants: zx.memory.TextColumn,
+            member_columns: Binding.Columns,
+            members: std.meta.Child(@FieldType(Entry, "members")),
+            entry: Entry,
         };
 
-        entry_slice = entries[0..entry_count];
+        const slots = try temp.alloc(Slot, imports.len);
+
+        for (edges, imports, slots, 0..) |edge, declaration, *slot, row| {
+            if (declaration.kind == .TypeOnly or edge.target == .native) continue;
+
+            const function, const types, const constants, const members = switch (edge.target) {
+                .source => |src| body: {
+                    const loaded = state.finished.get(src) orelse return state.fail(edge.locate(source_text), "source function dependency has not been analyzed in its required context");
+
+                    break :body .{ state.finished.function(src), loaded.exports, loaded.constant_exports, loaded.members };
+                },
+                .compiled => |target_lib| body: {
+                    const loaded = try state.loadLibrary(target_lib, edge.location, source_text);
+
+                    break :body .{ loaded.function, loaded.types, loaded.constants, loaded.members };
+                },
+                .native => unreachable,
+            };
+
+            slot.exports = zx.ir.Export.borrowNames(types);
+            slot.constants = zx.memory.borrowTextColumn("name", constants);
+            slot.member_columns = Binding.borrowColumns(members);
+            slot.members = slot.member_columns.bind(@TypeOf(slot.members));
+
+            slot.entry = .{
+                .row = row, .target = if (edge.target == .source) .Source else .Compiled,
+                .function_id = if (function) |id| @backingInt(id) else null,
+                .exports = zx.columns.pointer(@FieldType(Entry, "exports"), @as(*const zx.memory.NamedRows, &slot.exports)),
+                .constants = zx.columns.pointer(@FieldType(Entry, "constants"), @as(*const zx.memory.TextColumn, &slot.constants)),
+                .members = &slot.members,
+            };
+
+            try entries.append(temp, &slot.entry);
+        }
     }
 
-    const outcome = rule.executeIn(temp, &.{ .edge_count = edges.len, .import_count = count, .entries = entry_slice }) catch |err| switch (@as(anyerror, err)) {
+    const outcome = rule.executeIn(temp, &.{
+        .edge_count = edges.len, .entries = entries.items,
+        .declarations = &.{
+            .source = source, .imports = imports,
+            .names = zx.columns.slice(@FieldType(Declarations, "names"), output.import_names),
+            .originals = zx.columns.slice(@FieldType(Declarations, "originals"), output.import_sources),
+        },
+        .type_kinds = state.types.items.kinds.items,
+        .inputs = state.functions.input_types.items, .outputs = state.functions.output_types.items,
+    }) catch |err| switch (@as(anyerror, err)) {
         error.OutOfMemory, error.Overflow => return error.OutOfMemory,
         else => unreachable,
     };
@@ -214,51 +223,6 @@ fn collectImports(state: *State, allocator: std.mem.Allocator, parsed: *const Pa
     }
 
     return .{ .functions = try retainBindings(allocator, sig.function_imports, outcome.functions), .published = try retainBindings(allocator, sig.reexport_functions, outcome.published) };
-}
-
-fn fillImportEntries(state: *State, slots: anytype, entries: anytype, header: anytype, edges: anytype, source_text: []const u8) State.Error!usize {
-    const Entry = std.meta.Child(std.meta.Elem(@TypeOf(entries)));
-    var entry_count: usize = 0;
-
-    for (edges, 0..) |edge, row| {
-        const item = frontend.project.import_view.get(header, row);
-
-        if (item.kind == .type_only) continue;
-
-        const function, const types, const constants, const members = switch (edge.target) {
-            .native => continue,
-            .source => |src| blk: {
-                const loaded = state.finished.get(src) orelse return state.fail(edge.locate(source_text), "source function dependency has not been analyzed in its required context");
-
-                break :blk .{ state.finished.function(src), loaded.exports, loaded.constant_exports, loaded.members };
-            },
-            .compiled => |tgt| blk: {
-                const loaded = try state.loadLibrary(tgt, edge.location, source_text);
-
-                break :blk .{ loaded.function, loaded.types, loaded.constants, loaded.members };
-            },
-        };
-
-        const s = &slots[entry_count];
-
-        s.default_member = if (function) |id| .{ .name = "", .id = id, .input_type = @fromBackingInt(state.functions.input_types.items[@backingInt(id)]), .output_type = @fromBackingInt(state.functions.output_types.items[@backingInt(id)]) } else null;
-        s.members = .{ .default = if (s.default_member) |*v| v else null, .named = members };
-        const symbols: Selection.Symbols = .{ .target = if (edge.target == .source) .source else .compiled, .types = state.types.items.view(), .exports = types, .constants = constants, .functions = s.members.names() };
-
-        _ = s.request.init(item, &symbols);
-        s.readable = Binding.Readable.borrowRows(s.members.named);
-        s.namespaces = zx.columns.view(@TypeOf(s.namespaces), zx.memory.borrowReadColumn(?[]const u8, "namespace", s.members.named));
-        s.named = s.readable.view(@TypeOf(s.named));
-        s.published_members = .{ .named = &s.named, .fallback = if (s.members.default) |m| blk: { s.fallback = m.borrow(@TypeOf(s.fallback)); break :blk &s.fallback; } else null };
-        s.rows = .{ .members = &s.published_members, .namespaces = &s.namespaces, .exported = item.exported };
-
-        const symbols_input: *const @TypeOf(s.request.input) = &s.request.input;
-        s.entry = .{ .row = row, .rows = &s.rows, .symbols = zx.columns.pointer(@FieldType(Entry, "symbols"), symbols_input) };
-        entries[entry_count] = &s.entry;
-        entry_count += 1;
-    }
-
-    return entry_count;
 }
 
 fn retainBindings(allocator: std.mem.Allocator, prefix: []const Binding, rows: anytype) std.mem.Allocator.Error![]const Binding {
@@ -275,3 +239,86 @@ fn retainBindings(allocator: std.mem.Allocator, prefix: []const Binding, rows: a
 
     return result;
 }
+
+pub const Callees = struct {
+    const rule = zx.facade.Operation(@import("generated_execution_rx_facade"), "RxMixedCallees", "rx_mixed_callees");
+    const Input = std.meta.Child(rule.Input);
+    const CallRows = std.meta.Child(@FieldType(Input, "calls"));
+    const Published = std.meta.Child(@FieldType(Input, "published"));
+    const Reply = std.meta.Child(@typeInfo(@FieldType(Input, "reply")).optional.child);
+    const Functions = std.meta.Child(@FieldType(Input, "functions"));
+    const Loading = @import("../prepare.zig");
+
+    pub fn load(state: *State, allocator: std.mem.Allocator, cache: *frontend.project.ParseCache, sources: []const frontend.project.Source, module: Loading.Module) State.Error![]const zx.ir.FunctionId {
+        const calls = module.calls;
+
+        if (calls.len == 0) return &.{};
+
+        const targets = zx.memory.borrowReadColumn(usize, "value", std.mem.bytesAsSlice(@import("../history.zig").Word, std.mem.sliceAsBytes(calls.items(.target))));
+        const names = zx.memory.borrowReferencedTextColumn("value", calls.items(.name_source));
+        const member_rows = @import("../../call.zig").named.MemberColumns.borrow(&.{"members"}, state.finished.surfaces);
+        const members = member_rows.view(std.meta.Child(@FieldType(Published, "members")));
+        const owner = state.owner;
+        var arena = std.heap.ArenaAllocator.init(state.scratch.child_allocator);
+
+        defer arena.deinit();
+
+        var buffer: [2048]u8 = undefined;
+        var scratch = std.heap.BufferFirstAllocator.init(&buffer, arena.allocator());
+        const published: Published = .{ .present = state.finished.present, .functions = state.finished.functions, .members = &members };
+        var live: Functions = undefined;
+
+        var request: Input = .{
+            .calls = &.{
+                .kinds = calls.items(.target_kind),
+                .rows = zx.columns.pointer(@FieldType(CallRows, "rows"), &targets),
+                .references = zx.columns.pointer(@FieldType(CallRows, "references"), &names),
+            },
+            .published = &published, .functions = &live, .zx_count = state.graph.sources.zx_count, .rx_end = state.graph.sources.rx_end,
+            .function_count = undefined, .cursor = null, .reply = null,
+        };
+
+        var reply: Reply = undefined;
+
+        while (true) {
+            const table = state.functions.view();
+            live = .{ .inputs = table.input_types, .outputs = table.output_types, .stores = zx.columns.slice(@FieldType(Functions, "stores"), table.stores), .modes = zx.columns.slice(@FieldType(Functions, "modes"), table.store_modes) };
+            request.function_count = table.count();
+
+            const next = rule.executeIn(scratch.allocator(), &request) catch |err| switch (@as(anyerror, err)) {
+                error.OutOfMemory, error.IntegerOverflow, error.Overflow => return error.OutOfMemory,
+                else => unreachable,
+            };
+
+            const effect = next.effect;
+            const row: usize = @intCast(effect.position);
+            const kind = effect.kind;
+
+            switch (kind) {
+                .Done => return allocator.dupe(zx.ir.FunctionId, std.mem.bytesAsSlice(zx.ir.FunctionId, std.mem.sliceAsBytes(next.cursor.ids))),
+                .ImportLibrary => {
+                    const edge = state.graph.modules.items(.dependencies)[owner][@intCast(effect.target.?)];
+                    const exported = try state.loadLibrary(edge.target.compiled, calls.items(.node)[row].location, "");
+
+                    reply = .{ .function_id = if (exported.function) |id| @backingInt(id) else null, .library = true, .setter = calls.items(.setter)[row] != null };
+                },
+                .CompileSetter => {
+                    var loaded: Source.Loaded = undefined;
+
+                    try compile(state, cache, sources, @intCast(effect.target.?), calls.items(.setter)[row].?, .{ .value = loaded.destination() });
+
+                    state.owner = owner;
+                    reply = .{ .function_id = loaded.function, .library = false, .setter = false };
+                },
+                .Reject, .OutsideFunctions => {
+                    const location = if (kind == .OutsideFunctions) @import("rx").ast.Location{ .offset = 0, .line = 1, .column = 1 } else if (effect.name orelse false) calls.items(.name_source)[row].value_location else calls.items(.node)[row].location;
+
+                    return state.fail(location, effect.message.?);
+                },
+            }
+
+            request.cursor = next.cursor;
+            request.reply = &reply;
+        }
+    }
+};

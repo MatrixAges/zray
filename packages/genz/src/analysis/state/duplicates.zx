@@ -9,6 +9,7 @@ import type { Program } from "../model"
 export type Input = {
     program: Program,
     boxed: bool[],
+    visible: bool[],
     small: bool[]
 }
 
@@ -24,6 +25,7 @@ export default function (in: Input): Output {
         types: in.program.types,
         outputs: in.program.functions.output_types,
         boxed: in.boxed.slice(),
+        visible: in.visible,
         small: in.small,
         seen,
         empty_stack,
@@ -59,6 +61,7 @@ export default function (in: Input): Output {
                 const walked = loop({
                     types: current.types,
                     boxed: current.boxed,
+                    visible: current.visible,
                     small: current.small,
                     seen: current.seen,
                     empty_queue: current.empty_queue,
@@ -77,10 +80,11 @@ export default function (in: Input): Output {
                             const aggregate =
                                 node_kind == Kind.Object ||
                                 node_kind == Kind.Tuple
-
-                            if (
+                            const repeated =
                                 aggregate && state.seen[index] == state.generation
-                            ) {
+
+                            // ABI-visible duplicates preserve the address of shared objects.
+                            if (repeated && state.visible[index]) {
                                 state.boxed[index] = true
 
                                 const closed = loop({
@@ -129,7 +133,7 @@ export default function (in: Input): Output {
                                 })
 
                                 state.boxed = closed
-                            } else {
+                            } else if (!repeated) {
                                 if (aggregate) {
                                     state.seen[index] = state.generation
                                 }

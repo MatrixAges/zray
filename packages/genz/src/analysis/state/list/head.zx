@@ -1,0 +1,60 @@
+import bytes from "std:bytes"
+
+import object from "../../../ast/context/object"
+import append from "../../../ast/fields/append"
+import {
+    ptr_field,
+    len_field,
+    cap_field,
+    list_field_count
+} from "../../types/state/const"
+
+import type { State } from "../../../ast/context/model"
+import type { Columns } from "../../../ast/fields/model"
+import type { Recorded as Output } from "./model"
+
+export type Input = {
+    context: State,
+    fields: Columns,
+    first: u32,
+    layout?: u32,
+    ptr: u32,
+    len: u32,
+    cap: u32
+}
+
+export default function (in: Input): Output {
+    const ptr = append({
+        table: in.fields,
+        name: bytes.fromText(ptr_field),
+        value: in.ptr,
+        comptime_parameter: false
+    })
+
+    const len = append({
+        table: ptr,
+        name: bytes.fromText(len_field),
+        value: in.len,
+        comptime_parameter: false
+    })
+
+    const fields = append({
+        table: len,
+        name: bytes.fromText(cap_field),
+        value: in.cap,
+        comptime_parameter: false
+    })
+
+    const value = object({
+        state: in.context,
+        type_expr: in.layout,
+        first: in.first,
+        count: list_field_count
+    })
+
+    return {
+        context: value.state,
+        fields,
+        root: value.id
+    }
+}

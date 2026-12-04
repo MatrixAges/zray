@@ -1,5 +1,14 @@
+import bytes from "std:bytes"
+
+import bind from "../../../ast/body/bind"
 import builtin from "../../../ast/context/builtin"
+import checked from "../../../ast/context/checked"
+import conditional from "../../../ast/context/conditional"
+import identifier from "../../../ast/context/identifier"
+import method from "../../../ast/context/method"
 import { ExpressionsBuiltinName as Builtin } from "../../../printer/model/expressions"
+import { allocator_name } from "../../construction/const"
+import permission from "../../state/list/permission"
 
 import type { State as Input, State as Output } from "./model"
 
@@ -9,6 +18,49 @@ export default function (in: Input): Output {
         name: Builtin.ConstCast,
         arguments: [in.source.source]
     })
+
+    if (in.source.selected) {
+        const owned = permission({
+            state: value.state,
+            value: in.source.value
+        })
+
+        const allocator = identifier({
+            state: owned.state,
+            name: bytes.fromText(allocator_name)
+        })
+
+        const copy = checked(method({
+            state: allocator.state,
+            target: allocator.id,
+            path: ["dupe"],
+            arguments: [
+                in.source.element,
+                in.source.source
+            ]
+        }))
+
+        const chosen = conditional({
+            state: copy.state,
+            condition: owned.id,
+            yes: value.id,
+            no: copy.id
+        })
+
+        const buffer = bind({
+            state: {
+                context: chosen.state,
+                body: in.body
+            },
+            value: chosen.id
+        })
+
+        return {
+            ...in,
+            ...buffer.state,
+            root: buffer.id
+        }
+    }
 
     return {
         ...in,

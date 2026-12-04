@@ -67,19 +67,27 @@
         <If on={!$in[0].inference}>
             <Call fn="../base" in={$in[1]} />
 
+            <Call
+                fn="../lowered_row"
+                in={[
+                    $in[0].cursor,
+                    $in[2].position
+                ]}
+            />
+
             <Return
                 value={{
                     ...$ctx.base,
-                    refresh: true,
+
                     pending: {
                         kind: Operation.PendingKind.PushFrame,
                         batch: $in[2],
-                        call_row: 0
+                        call_row: 0,
+                        saved: $in[0].lengths
                     },
                     push_case: {
                         row: $in[2].position,
-                        bindings: $in[0].lengths.bindings,
-                        facts: $in[0].lengths.facts
+                        destination: $ctx.lowered_row
                     }
                 }}
             />

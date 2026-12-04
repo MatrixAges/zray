@@ -1,3 +1,5 @@
+import integers from "std:integer"
+
 import { CompiledCallStatus } from "../../../call/admission_model"
 import admit from "../../../call/compiled_admission"
 import {
@@ -6,9 +8,10 @@ import {
     unauthorized_transaction
 } from "./const"
 
-import type { Reply } from "./model"
+import type { Member } from "../../../call/compiled_admission"
+import type { Functions, Reply } from "./model"
 
-export type Input = Reply?
+export type Input = [Reply?, Functions]
 
 export type Output = {
     function_id?: u32,
@@ -16,16 +19,29 @@ export type Output = {
 }
 
 export default function (in: Input): Output {
-    if (in == null) {
+    const [reply, functions] = in
+
+    if (reply == null) {
         return {}
     }
 
-    const library = in.library
+    const id = reply.function_id
 
-    if (library != null) {
-        const id = library.function_id
+    if (reply.library) {
+        const member: Member? = match {
+            id != null => {
+                input_type: functions.inputs[integers.widen(id)],
+                output_type: functions.outputs[integers.widen(id)],
+                store_count: functions.stores[integers.widen(id)].paths.length,
+                store_mode: functions.modes[integers.widen(id)]
+            },
+            _ => null
+        }
 
-        const permitted = admit(library.omit(["function_id"]))
+        const permitted = admit({
+            member,
+            setter: reply.setter
+        })
 
         return match permitted.status {
             CompiledCallStatus.Ready => {
@@ -39,8 +55,6 @@ export default function (in: Input): Output {
             }
         }
     }
-
-    const id = in.setter
 
     if (id == null) {
         return {

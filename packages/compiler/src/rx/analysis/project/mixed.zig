@@ -9,7 +9,7 @@ const Frame = History.Frame;
 const State = @import("mixed/state.zig");
 const Inputs = @import("prepare.zig").CallInputs;
 const Ahead = @import("mixed/ahead.zig");
-const Rx = @import("mixed/rx.zig");
+const Compilation = @import("../module_compile.zig");
 const Zx = @import("mixed/zx.zig");
 const Reuse = @import("mixed/reuse.zig");
 const Export = @import("../project.zig").Export;
@@ -184,24 +184,22 @@ const Transaction = struct {
         };
     }
     fn analyzeMixedZX(self: *Transaction, index: usize, prepared_row: ?usize) Error!void {
-        if (self.ahead.zxRow(prepared_row)) |row| {
-            if (self.ahead.acceptsZX(self.state, row)) return self.ahead.linkZX(self.state, row, index);
-
-            self.ahead.retireZX(row);
-        }
-
+        if (try self.ahead.publishZX(self.state, prepared_row, index)) return;
         try Zx.compile(self.state, self.cache, self.sources, index, null, self.state.finished.destination(index));
     }
     fn lowerMixedRX(self: *Transaction, index: usize, prepared_row: ?usize) Error!void {
         if (self.ahead.acceptedRX(self.state, prepared_row)) |row| {
-            if (try self.ahead.linkRX(self.state, row)) |metadata| self.entry = metadata;
+            if (try self.ahead.linkRX(self.state, row, index)) |metadata| self.entry = metadata;
 
             return;
         }
 
-        const source = self.derived.dependencies.sources.at(index).rx;
+        const preparation: Ahead.Preparation = .{
+            .ahead = &self.ahead, .state = self.state, .cache = self.cache, .sources = self.sources,
+            .derived = self.derived.*, .arguments = self.arguments,
+        };
 
-        if (try Rx.compile(self.state, self.cache, self.sources, index, self.derived.loaded.modules[source], self.derived.resolved.at(source), self.arguments.module(source))) |entry| self.entry = entry;
+        if (try preparation.compileFlow(index)) |entry| self.entry = entry;
     }
     fn restoreObservations(self: *Transaction, first: usize, end: usize, shared: ?bool) std.mem.Allocator.Error!void {
         const observed = self.entry.?;
@@ -271,6 +269,18 @@ pub const Body = struct {
         };
 
         return zx.columns.invoke(rule.executeIn, scratch.allocator(), &input) catch unreachable;
+    }
+    pub fn publishFlow(state: *State, index: usize, options: *const Compilation.Options, body: Compilation.Body) State.Error!?*Metadata {
+        const lowered = &body.lowered;
+
+        try link(state, &.{
+            .program = lowered.program,
+            .function_suffix = if (lowered.function_suffix.count() == 0) null else lowered.function_suffix,
+            .nominal_types = body.nominal_types,
+            .store_initializers = lowered.store_initializers,
+        }, .{ .functions = options.shared_functions.count(), .types = options.types.count() }, options.module.node.location, state.finished.destination(index));
+
+        return body.metadata;
     }
     pub fn link(state: *State, body: *const SourceLink.Input, prepared: Boundary, flow_location: ?rx.ast.Location, destination: Finished.Destination) State.Error!void {
         const rule = zx.facade.Operation(@import("generated_execution_rx_facade"), "RxMixedBodyLink", "rx_mixed_body_link");

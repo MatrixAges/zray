@@ -5,7 +5,6 @@ const target = @import("../call/target.zig");
 const Libraries = @import("../call/library_bindings.zig");
 const Inputs = CallInputs;
 const Store = @import("../store.zig");
-const StoreReferences = @import("../store/references.zig");
 const Flow = @import("flow.zig");
 const zx = @import("zx");
 const Graph = @import("source_graph/model.zig");
@@ -64,13 +63,8 @@ pub fn loadSignatures(allocator: std.mem.Allocator, backing: std.mem.Allocator, 
 
     defer loader.libraries.scratch.deinit();
 
-    var store_memory = std.heap.ArenaAllocator.init(backing);
-
-    defer store_memory.deinit();
-
     var state: ModulePreparation = .{
         .loader = &loader,
-        .store_memory = &store_memory,
         .modules = modules,
         .registered = registered,
         .definitions = definitions,
@@ -97,10 +91,9 @@ pub const Loader = struct {
     arguments: std.ArrayList(?*const frontend.ExpressionInput.Result) = .empty,
     references: Graph.References = .{},
     owner: []const u8 = "",
-    stores: StoreReferences.Scope = .{},
+    stores: Store.ReferenceScope = .{ .names = &.{}, .paths = &.{}, .types = &.{} },
     calls: Calls = .empty,
     local_calls: bool = true,
-    plan: Flow.Builder = .{},
     deferred_shortcut: bool = false,
     issue: ?target.Diagnostic = null,
     pub const Error = std.mem.Allocator.Error || error{InvalidFlow};
@@ -255,7 +248,6 @@ const ModulePreparation = struct {
     const Self = @This();
     const Error = Loader.Error;
     loader: *Loader,
-    store_memory: *std.heap.ArenaAllocator,
     modules: []const rx.ModuleSource,
     registered: []const []const Graph.Edge,
     definitions: []const Store.Definition,
@@ -265,7 +257,16 @@ const ModulePreparation = struct {
         for (0..self.modules.len) |row| {
             self.beginPreparedModule(row);
 
-            if (self.definitions.len != 0) try self.prepareModuleStores(row);
+            if (self.definitions.len != 0 and self.loader.references.edges.len != 0) {
+                self.loader.stores = try Declarations.collect(self.modules[row].node, .Store, .{
+                    .allocator = self.loader.allocator,
+                    .references = self.loader.references,
+                    .sources = self.loader.signatures.graph.sources,
+                    .definitions = self.definitions,
+                    .loader = self.loader,
+                });
+            }
+
             try self.prepareModuleFlow(row);
             try self.prepareModuleImports(row);
             try self.publishPreparedModule(row);
@@ -277,19 +278,10 @@ const ModulePreparation = struct {
         loader.owner = self.modules[index].path;
         loader.references = .{ .edges = self.registered[index] };
         loader.calls = .empty;
-        loader.stores = .{};
+        loader.stores = .{ .names = &.{}, .paths = &.{}, .types = &.{} };
         loader.local_calls = true;
         loader.arguments = .empty;
-        loader.plan = .{};
         loader.deferred_shortcut = false;
-    }
-
-    fn prepareModuleStores(self: *const Self, index: usize) Error!void {
-        const loader = self.loader;
-
-        if (!self.store_memory.reset(.retain_capacity)) return error.OutOfMemory;
-
-        loader.stores = try StoreReferences.resolve(loader.allocator, self.store_memory.allocator(), self.modules[index], loader.references.edges, loader.signatures.graph.sources, self.definitions, &loader.issue);
     }
 
     fn prepareModuleFlow(self: *const Self, index: usize) Error!void {
@@ -828,9 +820,11 @@ pub const Declarations = struct {
     const Input = std.meta.Child(entry.Input);
     pub const Kind = @FieldType(Input, "kind");
     pub const Error = std.mem.Allocator.Error || error{InvalidFlow};
+    const store_columns = zx.facade.Operation(@import("generated_execution_rx_facade"), "RxStoreReferenceColumns", "rx_store_reference_columns");
+    const type_columns = zx.facade.Operation(@import("generated_execution_rx_facade"), "RxRetainTypeImports", "rx_retain_type_imports");
 
-    pub fn walk(source: rx.ast.Node, comptime kind: Kind, work: anytype) Error!void {
-        if (source.children.len == 0) return;
+    fn collect(source: rx.ast.Node, comptime kind: Kind, work: anytype) Error!(if (kind == .Store) Store.ReferenceScope else TypeImports.Imports) {
+        if (source.children.len == 0) return if (kind == .Store) .{ .names = &.{}, .paths = &.{}, .types = &.{} } else .{};
 
         const Tree = std.meta.Child(@FieldType(Input, "tree"));
         const Layout = std.meta.Child(@FieldType(Tree, "layout"));
@@ -893,15 +887,32 @@ pub const Declarations = struct {
             else => unreachable,
         };
 
-        if (comptime kind == .Store) {
-            if (plan.failure) |issue| return work.fail(attribute(issue.at).value_location, issue.message);
-            try work.publishPlanned(plan.entries);
+        if (plan.failure) |issue| {
+            const location = attribute(issue.at).value_location;
 
-            return;
+            if (comptime kind == .Store) return work.loader.fail(location, "capability", issue.message);
+
+            work.issue.* = .{
+                .path = try work.allocator.dupe(u8, work.owner),
+                .location = location,
+                .code = "module",
+                .message = issue.message,
+            };
+
+            return error.InvalidFlow;
         }
 
-        for (plan.entries) |row| try work.publishPlanned(row.imports.?);
-        if (plan.failure) |failure| return work.fail(attribute(failure.at), failure.message);
+        const columns = if (kind == .Store) store_columns else type_columns;
+        const result = columns.executeIn(work.allocator, zx.columns.slice(columns.Input, plan.entries)) catch |err| return loadError(err);
+
+        if (comptime kind == .Store) return result.*;
+
+        const types = std.mem.bytesAsSlice(zx.ir.TypeId, std.mem.sliceAsBytes(result.types));
+
+        return .{
+            .types = try zx.columns.bridge([]const zx.ir.Export, work.allocator, result.exports),
+            .values = .{ .names = try work.value_allocator.dupe([]const u8, result.names), .types = try work.value_allocator.dupe(zx.ir.TypeId, types) },
+        };
     }
     pub inline fn attribute(bytes: []const u8) *const rx.ast.Attribute {
         return Flow.borrow(rx.ast.Attribute, bytes);
@@ -920,59 +931,16 @@ pub const TypeImports = struct {
         return generatedValues(allocator, imports, types.kinds);
     }
     pub fn collect(allocator: std.mem.Allocator, value_allocator: std.mem.Allocator, source: rx.ModuleSource, edges: []const Graph.Edge, signatures: SignatureIndex, kinds: []const u8, issue: *?target.Diagnostic) Declarations.Error!Imports {
-        var types: std.ArrayList(zx.ir.Export) = .empty;
-        var visible: expressions.BindingStorage = .empty;
-
-        var work: Work = .{
+        return Declarations.collect(source.node, .TypeImport, .{
             .allocator = allocator,
             .value_allocator = value_allocator,
             .owner = source.path,
-            .references = .{ .edges = edges },
+            .references = Graph.References{ .edges = edges },
             .signatures = signatures,
             .kinds = kinds,
             .issue = issue,
-            .types = &types,
-            .visible = &visible,
-        };
-
-        try Declarations.walk(source.node, .TypeImport, &work);
-
-        return .{ .types = types.items, .values = expressions.BindingColumns.view(visible.slice()) };
+        });
     }
-    const Work = struct {
-        allocator: std.mem.Allocator,
-        value_allocator: std.mem.Allocator,
-        owner: []const u8,
-        references: Graph.References,
-        signatures: SignatureIndex,
-        kinds: []const u8,
-        issue: *?target.Diagnostic,
-        types: *std.ArrayList(zx.ir.Export),
-        visible: *expressions.BindingStorage,
-        pub fn publishPlanned(self: *Work, result: anytype) std.mem.Allocator.Error!void {
-            try self.types.ensureUnusedCapacity(self.allocator, result.qualified.len);
-
-            for (result.qualified) |row| {
-                const name = try self.allocator.dupe(u8, row.name);
-                const type_id: zx.ir.TypeId = @fromBackingInt(row.id);
-
-                self.types.appendAssumeCapacity(.{ .name = name, .type_id = type_id });
-
-                if (row.visible) try self.visible.append(self.value_allocator, .{ .name = name, .type_id = type_id });
-            }
-        }
-
-        pub fn fail(self: *Work, from: *const rx.ast.Attribute, message: []const u8) Declarations.Error {
-            self.issue.* = .{
-                .path = try self.allocator.dupe(u8, self.owner),
-                .location = from.value_location,
-                .code = "module",
-                .message = message,
-            };
-
-            return error.InvalidFlow;
-        }
-    };
 
     const memory = zx.memory;
     const entry = zx.facade.Operation(@import("generated_execution_rx_facade"), "RxPublishTypeImports", "rx_publish_type_imports");

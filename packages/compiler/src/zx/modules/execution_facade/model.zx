@@ -19,19 +19,6 @@ import type {
     Output as SourceSurfaceOutput
 } from "../link/source/surface/model"
 import type {
-    Input as ParseCacheDrainInput,
-    Result
-} from "../parse_cache/publication/drain_model"
-import type {
-    Input as ParseCacheReplacementInput,
-    Output as ParseCacheReplacementOutput
-} from "../parse_cache/replacement"
-import type {
-    Input as ParseCacheRetireInput,
-    Output as ParseCacheRetireOutput
-} from "../parse_cache/retire"
-import type { Batch, Work } from "../parse_cache/worker/model"
-import type {
     Input as ProjectImportDeliveryInput,
     Outcome
 } from "../project/execution/delivery/model"
@@ -61,10 +48,6 @@ export type SourceSurfaceResult = {
 }
 
 export enum Operation {
-    ParseCacheReplacement,
-    ParseCacheRetire,
-    ParseCacheDrain,
-    ParseCacheWorker,
     AnalysisPublishModule,
     SourceSurface,
     CompiledImportExecute,
@@ -83,10 +66,6 @@ export enum Operation {
 
 export type Request = {
     op: Operation,
-    parse_cache_replacement?: ParseCacheReplacementInput,
-    parse_cache_retire?: ParseCacheRetireInput,
-    parse_cache_drain?: ParseCacheDrainInput,
-    parse_cache_worker?: Batch,
     analysis_publish_module?: AnalysisPublishModuleInput,
     source_surface?: SourceSurfaceInput,
     compiled_import_execute?: CompiledImportExecuteInput,
@@ -104,10 +83,6 @@ export type Request = {
 }
 
 export type Response = {
-    parse_cache_replacement?: ParseCacheReplacementOutput,
-    parse_cache_retire?: ParseCacheRetireOutput,
-    parse_cache_drain?: Result,
-    parse_cache_worker?: Work,
     analysis_publish_module?: AnalysisPublishModuleOutput,
     source_surface?: SourceSurfaceResult,
     compiled_import_execute?: CompiledImportExecuteOutput,

@@ -83,6 +83,28 @@ pub fn destination(self: *Self) frontend.project.artifact.program_link.Destinati
     return .{ .allocator = self.allocator, .temporary = self.scratch.allocator(), .types = &self.types, .functions = &self.functions, .native_modules = &self.native_modules };
 }
 
+pub fn flowOptions(self: *Self, module: @import("../prepare.zig").Module, resolved: @import("../signatures.zig").Signature, ids: []const ir.FunctionId, arguments: @import("../prepare.zig").CallInputs.Module) @import("../../module_compile.zig").Options {
+    return .{
+        .entry = self.owner == self.graph.entry,
+        .aliases = module.value_imports,
+        .module = module.source,
+        .calls = module.calls,
+        .ids = ids,
+        .arguments = arguments,
+        .plan = module.plan,
+        .bindings = resolved.bindings,
+        .tasks = resolved.tasks,
+        .types = self.types.items.view(),
+        .nominal_types = self.types.origins.items.view(),
+        .native_modules = self.native_modules.view(),
+        .shared_functions = self.functions.view(),
+        .verified_functions = self.verifiedFunctions(),
+        .store_initializers = self.initializers.items,
+        .input_type = resolved.input_type,
+        .output_type = resolved.output_type,
+    };
+}
+
 pub fn verifiedFunctions(self: *const Self) ir.FunctionTable {
     return self.functions.view().prefix(self.verified);
 }
@@ -94,7 +116,11 @@ pub fn signature(self: *const Self, index: usize) ?frontend.project.signature_pr
 }
 
 pub fn fail(self: *Self, location: rx.ast.Location, message: []const u8) Error {
-    self.issue = .{ .path = self.graph.modules.items(.path)[self.owner], .location = location, .code = "module", .message = try self.allocator.dupe(u8, message) };
+    return self.reject(location, "module", message);
+}
+
+pub fn reject(self: *Self, location: rx.ast.Location, code: []const u8, message: []const u8) Error {
+    self.issue = .{ .path = self.graph.modules.items(.path)[self.owner], .location = location, .code = code, .message = try self.allocator.dupe(u8, message) };
 
     return error.InvalidSourceGraph;
 }
@@ -264,11 +290,6 @@ pub const Finished = struct {
     }
     pub fn function(self: Rows, index: usize) ?ir.FunctionId {
         return if (self.functions[index]) |id| @fromBackingInt(id) else null;
-    }
-    pub fn namedFunction(self: Rows, index: usize, name: []const u8) ?ir.FunctionId {
-        if (!self.present[index]) return null;
-
-        return @import("../../call.zig").named.memberId(self.surfaces[index].members, name);
     }
 
     pub fn destination(self: Rows, index: usize) Destination {

@@ -3,14 +3,14 @@ import probe from "core/bytes/index/slot"
 import type { Table } from "core/bytes/index/slot"
 
 export type Input = Table & {
-    row: u64,
+    row?: u64,
     key?: u8[]
 }
 
 export type Output = {
     slot: u64,
     entry: u64,
-    vacant: bool
+    found?: u64
 }
 
 export default function (in: Input): Output {
@@ -20,13 +20,13 @@ export default function (in: Input): Output {
         keys,
         buckets,
         capacity,
-        key: in.key ?? keys[row],
+        key: in.key ?? keys[row ?? 0],
         rows: null
     })
 
     return {
         slot: found.slot,
-        entry: row + 1,
-        vacant: found.entry == 0
+        entry: row == null ? 0 : row + 1,
+        found: found.entry == 0 ? null : found.entry - 1
     }
 }

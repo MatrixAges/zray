@@ -11,7 +11,8 @@ const zx = @import("zx");
 const State = @import("state.zig");
 const Reuse = @import("reuse.zig");
 const Zx = @import("zx.zig");
-const Rx = @import("rx.zig");
+const Body = @import("../mixed.zig").Body;
+const Callees = @import("zx.zig").Callees;
 const Compilation = @import("../../module_compile.zig");
 const History = @import("../history.zig");
 const Frame = History.Frame;
@@ -45,7 +46,7 @@ const PreparedZX = struct {
 
 const Result = union(enum) {
     zx: PreparedZX,
-    rx: struct { prepared: Rx.Prepared, value: ?Compilation.Value = null },
+    rx: struct { options: Compilation.Options, value: ?Compilation.Value = null },
 };
 
 fn initArenas(self: *Self, allocator: std.mem.Allocator, workers: usize) std.mem.Allocator.Error!void {
@@ -112,13 +113,13 @@ const Work = struct {
                     item.scratch = .init(arena);
                     item.outcome = Zx.analyze(work.state, arena, &item.scratch.?, item.prepared, &.{}) catch null;
                 },
-                .rx => |*item| item.value = Rx.lower(work.state, arena, item.prepared) catch null,
+                .rx => |*item| item.value = lowerFlow(work.state, arena, item.options) catch null,
             }
         }
     }
 };
 
-const Preparation = struct {
+pub const Preparation = struct {
     ahead: *Self,
     state: *State,
     cache: *frontend.project.ParseCache,
@@ -133,15 +134,36 @@ const Preparation = struct {
         const result: Result = if (is_zx)
             .{ .zx = .{ .prepared = try Zx.prepare(self.state, self.ahead.bindings.allocator(), self.cache, self.sources, index, false) } }
 
-        else blk: {
-            const source = self.state.graph.sources.at(index).rx;
-            const module = self.derived.loaded.modules[source];
-            const ids = try Rx.Callees.load(self.state, self.ahead.bindings.allocator(), self.cache, self.sources, module);
-
-            break :blk .{ .rx = .{ .prepared = try Rx.prepare(self.state, index, module, self.derived.resolved.at(source), ids, self.arguments.module(source), self.state.functions.view()) } };
-        };
+        else
+            .{ .rx = .{ .options = try self.prepareFlow(index, self.ahead.bindings.allocator()) } };
 
         try self.ahead.items.append(self.state.allocator, .{ .position = position, .result = result });
+    }
+    fn prepareFlow(self: *const Preparation, index: usize, allocator: std.mem.Allocator) State.Error!Compilation.Options {
+        const source = self.state.graph.sources.at(index).rx;
+        const module = self.derived.loaded.modules[source];
+        const ids = try Callees.load(self.state, allocator, self.cache, self.sources, module);
+
+        return self.state.flowOptions(module, self.derived.resolved.at(source), ids, self.arguments.module(source));
+    }
+    pub fn compileFlow(self: *const Preparation, index: usize) State.Error!?*Compilation.Metadata {
+        const state = self.state;
+        var buffer: [std.heap.page_size_min / 8]u8 = undefined;
+        var local = std.heap.BufferFirstAllocator.init(&buffer, state.scratch.child_allocator);
+        const temp = local.allocator();
+        const options = try self.prepareFlow(index, temp);
+
+        defer temp.free(options.ids);
+
+        if (!options.entry) _ = state.scratch.reset(.retain_capacity);
+
+        const value = try lowerFlow(state, if (options.entry) state.allocator else state.scratch.allocator(), options);
+
+        if (value == .body) return Body.publishFlow(state, index, &options, value.body);
+
+        state.issue = (try @import("../../call/target.zig").failure(state.allocator, value.diagnostic)).diagnostic;
+
+        return error.InvalidSourceGraph;
     }
 };
 
@@ -223,31 +245,37 @@ fn executeWindow(frame: *Preparation, reuse: *const Reuse, window: Window) std.m
     }
 }
 
-pub fn zxRow(self: *const Self, selected: ?usize) ?usize {
-    const row = selected orelse return null;
+fn lowerFlow(state: *const State, allocator: std.mem.Allocator, prepared: Compilation.Options) std.mem.Allocator.Error!Compilation.Value {
+    var live = prepared;
 
-    return if (self.items.items(.result)[row] == .zx) row else null;
+    live.types = state.types.items.view();
+    live.nominal_types = state.types.origins.items.view();
+    live.native_modules = state.native_modules.view();
+    live.verified_functions = state.verifiedFunctions();
+    live.store_initializers = state.initializers.items;
+
+    return Compilation.compile(allocator, state.scratch.child_allocator, live);
 }
 
-pub fn acceptsZX(self: *const Self, state: *const State, row: usize) bool {
-    const outcome = if (self.items.items(.result)[row].zx.outcome) |*value| value else return false;
+pub fn publishZX(self: *Self, state: *State, selected: ?usize, index: usize) State.Error!bool {
+    const row = selected orelse return false;
+    const result = &self.items.items(.result)[row];
 
-    return outcome.* == .analyzed and Zx.current(state, outcome.analyzed);
-}
+    if (result.* != .zx) return false;
 
-pub fn retireZX(self: *Self, row: usize) void {
-    self.items.items(.result)[row].zx.release();
-}
-
-/// Links an accepted body while its dedicated analysis storage is still alive.
-pub fn linkZX(self: *Self, state: *State, row: usize, index: usize) State.Error!void {
-    const item = &self.items.items(.result)[row].zx;
+    const item = &result.zx;
 
     defer item.release();
 
+    const outcome = item.outcome orelse return false;
+
+    if (outcome != .analyzed or !Zx.current(state, outcome.analyzed)) return false;
+
     _ = state.scratch.reset(.retain_capacity);
 
-    try Zx.link(state, item.outcome.?.analyzed, state.finished.destination(index));
+    try Zx.link(state, outcome.analyzed, state.finished.destination(index));
+
+    return true;
 }
 
 pub fn acceptedRX(self: *const Self, state: *const State, selected: ?usize) ?usize {
@@ -258,13 +286,19 @@ pub fn acceptedRX(self: *const Self, state: *const State, selected: ?usize) ?usi
 
     const value = if (item.rx.value) |*value| value else return null;
 
-    return if (value.* == .body and Rx.current(state, item.rx.prepared, value.body)) row else null;
+    if (value.* != .body) return null;
+
+    const options = &item.rx.options;
+    const lowered = &value.body.lowered;
+    const count = lowered.program.functions.count() + lowered.function_suffix.count();
+
+    return if (Body.accept(state, options.native_modules.count(), options.store_initializers.len, options.shared_functions.count(), count)) row else null;
 }
 
-pub fn linkRX(self: *Self, state: *State, row: usize) State.Error!?*Compilation.Metadata {
+pub fn linkRX(self: *Self, state: *State, row: usize, index: usize) State.Error!?*Compilation.Metadata {
     const item = &self.items.items(.result)[row].rx;
 
     _ = state.scratch.reset(.retain_capacity);
 
-    return Rx.link(state, item.prepared, item.value.?.body);
+    return Body.publishFlow(state, index, &item.options, item.value.?.body);
 }

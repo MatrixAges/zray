@@ -1,81 +1,56 @@
-import encoding from "std:encoding"
+import children from "../../../schema/tree/children"
+import next from "../../../schema/tree/next"
+import collect from "./attributes"
 
-import { Role } from "../../../schema/attribute/model"
-import classify from "../../../schema/attribute/role"
-
-import type { Cursor, Input, Item } from "./model"
+import type { Cursor } from "../../../schema/tree/model"
+import type { Input, Item } from "./model"
 
 export type Output = Item[]
 
 export default function (in: Input): Output {
-    const empty_pending: u64[] = []
-    const empty_items: Item[] = []
+    const pending: Cursor[] = []
+    const items: Item[] = []
 
-    const initial: Cursor = {
-        node: in.root,
-        attribute: 0,
-        pending: empty_pending,
-        finished: false
+    const empty: Cursor = {
+        head: 0,
+        rows: []
     }
 
     return loop({
-        cursor: initial,
-        items: empty_items
+        node: in.root,
+        pending,
+        items,
+        root: true
     }, {
-        while: state => !state.cursor.finished,
+        while: state => state.node.head != 0 || state.node.rows.length != 0,
         next: state => {
-            const row = state.cursor.node
-            const node = in.nodes[row]
-            const local = state.cursor.attribute
+            const visit = {
+                tree: in.tree,
+                node: state.node
+            }
 
-            if (local < node.attribute_count) {
-                const attribute = in.attributes[node.attribute_start + local]
+            state.items = collect([
+                visit,
+                state.items
+            ])
 
-                state.cursor.attribute += 1
+            const child = children(visit)
+            const sibling = state.root ? empty : next(visit)
+            state.root = false
 
-                if (attribute.expression) {
-                    const role = classify({
-                        element: encoding.sliceBytes(
-                            in.source,
-                            node.name.start,
-                            node.name.end
-                        ),
-                        attribute: encoding.sliceBytes(
-                            in.source,
-                            attribute.name.start,
-                            attribute.name.end
-                        )
-                    })
-
-                    if (role != Role.Type) {
-                        state.items = state.items.push({
-                            node: row,
-                            attribute: local
-                        })[0]
-                    }
+            if (child.head != 0 || child.rows.length != 0) {
+                if (sibling.head != 0 || sibling.rows.length != 0) {
+                    state.pending = state.pending.push(sibling)[0]
                 }
+
+                state.node = child
+            } else if (sibling.head != 0 || sibling.rows.length != 0) {
+                state.node = sibling
             } else {
-                const sibling = row == in.root ? 0 : in.next[row]
-                const child = in.first[row]
+                const popped = state.pending.pop()
 
-                state.cursor.attribute = 0
-
-                if (child != 0) {
-                    if (sibling != 0) {
-                        state.cursor.pending = state.cursor.pending.push(sibling)[0]
-                    }
-
-                    state.cursor.node = child - 1
-                } else if (sibling != 0) {
-                    state.cursor.node = sibling - 1
-                } else if (state.cursor.pending.length != 0) {
-                    const popped = state.cursor.pending.pop()
-
-                    state.cursor.node = (popped[1] ?? 0) - 1
-                    state.cursor.pending = popped[0]
-                } else {
-                    state.cursor.finished = true
-                }
+                state.pending = popped[0]
+                state.node = popped[1] ?? empty
             }
         },
         return: state => state.items

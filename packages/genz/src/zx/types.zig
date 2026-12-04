@@ -101,6 +101,7 @@ const TypeDefinitions = struct {
             .names = self.type_names,
             .origin = &@import("construction/publication.zig").snapshot(std.meta.Child(@FieldType(Input, "origin")), self),
             .exported = exported,
+            .declaration_base = @intCast(self.builder.nodes.declaration_rows.tags.items.len),
             .shared_types = self.shared_types,
             .reuse_workspace = self.type_scratch != null,
         };
@@ -272,7 +273,10 @@ fn appendTypeRows(self: *Lower, declarations: ?*@import("../node/blocks.zig").De
 
     module.appendBorrowed(self.allocator, nodes, @TypeOf(rows), rows) catch |err| return @import("construction/publication.zig").failure(err);
 
-    if (declarations) |roots| try roots.spans.append(.{ .start = @intCast(start), .len = @intCast(rows.declarations.tags.len) });
+    const Rows = if (@typeInfo(@TypeOf(rows)) == .pointer) std.meta.Child(@TypeOf(rows)) else @TypeOf(rows);
+    const first = if (@hasField(Rows, "declaration_start")) rows.declaration_start else 0;
+
+    if (declarations) |roots| try roots.spans.append(.{ .start = @intCast(start + first), .len = @intCast(rows.declarations.tags.len - first) });
 }
 
 /// Takes a table allocated by the generated type builder.

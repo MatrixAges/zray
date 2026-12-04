@@ -1,15 +1,27 @@
-import type { Request as Output, Walk } from "./workflow"
+import type { Current as Output, Request, Walk } from "./workflow"
 
-export type Input = [Output, Walk]
+export type Input = [Request, Walk]
 
 export default function (in: Input): Output {
     const [request, walk] = in
 
+    const frame = walk.frames[walk.frames.length - 1]
+    const parent = frame.parent
+    const live = request.returns
+
+    const returns = match {
+        parent != null && live != null => {
+            ...parent,
+            child_returned: live.child_returned
+        },
+        _ => live
+    }
+
     return {
         ...request,
-        cursor: {
-            ...request.cursor,
-            first: walk.frames[walk.frames.length - 1].position
-        }
+        walk,
+        cursor: frame.cursor,
+        labels: frame.labels,
+        returns
     }
 }

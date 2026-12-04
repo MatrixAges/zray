@@ -1,0 +1,59 @@
+<Module>
+    <Type from="effect" as="Effect" />
+    <Type from="model" as="Model" />
+    <Type from="operation" as="Operation" />
+    <Type from="workflow" as="Workflow" />
+
+    <Args in={[Effect.Input, Workflow.Walk, Model.Batch]} out={Workflow.Outcome} />
+
+    <Call
+        fn="lowered_row"
+        in={[
+            $in[0].cursor,
+            $in[0].inference ? $in[0].cursor.end : $in[0].position
+        ]}
+    />
+
+    <If on={$in[2].push}>
+        <Call fn="base" in={$in[1]} />
+
+        <Return
+            value={{
+                ...$ctx.base,
+
+                pending: {
+                    kind: Operation.PendingKind.PushFrame,
+                    batch: $in[2],
+                    call_row: 0,
+                    saved: $in[0].lengths
+                },
+                open: {
+                    action: $in[0].action,
+                    destination: $ctx.lowered_row,
+                    item: $in[0].item
+                }
+            }}
+        />
+    </If>
+
+    <Call
+        fn="move"
+        in={[
+            $in[1],
+            $in[2]
+        ]}
+    />
+
+    <Call fn="base" />
+
+    <Return
+        value={{
+            ...$ctx.base,
+            open: {
+                action: $in[0].action,
+                destination: $ctx.lowered_row,
+                item: $in[0].item
+            }
+        }}
+    />
+</Module>

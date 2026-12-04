@@ -1,0 +1,80 @@
+<Module>
+    <Type from="operation" as="Operation" />
+    <Type from="workflow" as="Traversal" />
+
+    <Args in={Traversal.Current} out={Traversal.Outcome} />
+
+    <If on={$in.pending != null}>
+        <If on={$in.pending.kind == Operation.PendingKind.PushFrame}>
+            <Call
+                module="step_batch"
+                in={[
+                    $in,
+                    $in.walk
+                ]}
+            />
+
+            <Return value={$ctx.step_batch} />
+        </If>
+
+        <If on={$in.pending.kind == Operation.PendingKind.Calls}>
+            <Call
+                module="calls/step"
+                in={[
+                    $in,
+                    $in.pending.batch,
+                    $in.pending.call_row,
+                    $in.reply
+                ]}
+            />
+
+            <Return value={$ctx.step} />
+        </If>
+
+        <Call
+            fn="apply_input"
+            in={[
+                $in,
+                $in.pending.batch
+            ]}
+        />
+
+        <If on={$in.pending.kind == Operation.PendingKind.ApplyAction}>
+            <Call
+                module="apply"
+                in={[
+                    $ctx.apply_input,
+                    $in.walk,
+                    $in.pending.batch,
+                    null,
+                    null
+                ]}
+            />
+
+            <Return value={$ctx.apply} />
+        </If>
+
+        <Call
+            module="apply"
+            in={[
+                $ctx.apply_input,
+                $in.walk,
+                $in.pending.batch,
+                $in.pending,
+                $in.reply
+            ]}
+        />
+
+        <Return value={$ctx.apply} />
+    </If>
+
+    <Call
+        module="step_batch"
+        in={[
+            $in,
+            $in.walk
+        ]}
+    />
+
+    <Return value={$ctx.step_batch} />
+</Module>

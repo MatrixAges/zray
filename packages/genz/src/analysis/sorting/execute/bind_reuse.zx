@@ -1,6 +1,5 @@
 import publishOperand from "../../aggregate/execute/publish_operand"
 import emitFlag from "../../collections/workflow/emit_flag"
-import { Operation } from "../../state/list/const"
 import emitPermission from "../../state/list/emit_permission"
 
 import type { StatementValue } from "ast_rows"
@@ -11,16 +10,10 @@ export type Output = StatementValue
 export default function (in: Input): Output {
     const { lower, writer, target, selected, reusable } = in
 
-    const reads_header = (
-        - selected
-        - and !reusable
-    )
-
     const value = match {
-        reads_header => emitPermission({
+        selected => emitPermission({
             writer,
-            value: target,
-            operation: Operation.Writable
+            value: target
         }),
         _ => emitFlag({
             writer,

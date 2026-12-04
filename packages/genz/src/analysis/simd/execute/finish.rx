@@ -20,25 +20,16 @@
 
         <If on={$ctx.selected}>
             <Call
-                module="../../state/list/emit"
+                fn="../../state/list/emit_borrowed"
                 in={{
                     lower: $in.input.frame,
                     writer: $in.input.writer,
                     type_id: $in.input.result_type,
-                    operation: SIMD.Operation.Wrap,
-                    value: $ctx.build.root,
-                    known: {
-                        condition: null,
-                        unique: null
-                    },
-                    condition: 0,
-                    unique: 0,
-                    storage: SIMD.Storage.Plain,
-                    flag: false
+                    value: $ctx.build.root
                 }}
             />
 
-            <Return value={$ctx.emit} />
+            <Return value={$ctx.emit_borrowed} />
         </If>
     </If>
 

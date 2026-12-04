@@ -23,7 +23,7 @@ destination: Destination,
 selection: Selection,
 selection_rows: memory.ReadFields(selection_fields),
 input: Input,
-pub fn init(self: *Self, graph: *const model.Graph, instance: []const u8, artifact: []const u8, destination: load.Destination, seed: bool, selected: ?[]const model.PublicReference, export_buckets: ?[]u64) void {
+pub fn init(self: *Self, graph: anytype, instance: []const u8, artifact: []const u8, destination: load.Destination, seed: bool, selected: ?[]const model.PublicReference, export_buckets: ?[]u64) void {
     self.graph.init(graph);
 
     const origins = destination.origins.items.view();
@@ -60,7 +60,7 @@ pub const GraphView = struct {
             initializer_rows: memory.ReadFields(initializer_fields),
             initializers: std.meta.Child(@FieldType(GraphShape, "initializers")),
             input: GraphShape,
-            pub fn init(self: *@This(), graph: *const model.Graph) void {
+            pub fn init(self: *@This(), graph: anytype) void {
                 self.program.init(&graph.program, .{});
 
                 self.origins = Origins.Table.borrow(@TypeOf(self.origins), graph.nominal_types);
@@ -204,3 +204,30 @@ pub const Validation = struct {
         if (!(rule.executeIn(scratch.allocator(), &input) catch unreachable)) return error.InvalidLibrary;
     }
 };
+
+pub fn digest(allocator: std.mem.Allocator, libraries: []const model.Library) std.mem.Allocator.Error![32]u8 {
+    const rule = zx.facade.Operation(@import("generated_frontend_modules_facade"), "SemanticCompiledContext", "semantic_compiled_context");
+    const Fingerprint = std.meta.Child(rule.Input);
+    const Rows = @typeInfo(@FieldType(Fingerprint, "libraries")).optional.child;
+    const Library = std.meta.Child(std.meta.Elem(Rows));
+    const GraphStorage = GraphView.View(std.meta.Child(@FieldType(Library, "graph")));
+    var arena = std.heap.ArenaAllocator.init(allocator);
+
+    defer arena.deinit();
+
+    const scratch = arena.allocator();
+    const graphs = try scratch.alloc(GraphStorage, libraries.len);
+    const views = try scratch.alloc(Library, libraries.len);
+    const rows = try scratch.alloc(std.meta.Elem(Rows), libraries.len);
+
+    for (libraries, graphs, views, rows) |*library, *graph, *view, *row| {
+        graph.init(library);
+
+        view.* = .{ .instance = library.instance, .artifact = library.artifact, .file = library.program.file_name, .stores = zx.columns.pointer(@FieldType(Library, "stores"), &library.program.stores), .graph = &graph.input };
+        row.* = view;
+    }
+
+    const result = rule.executeIn(scratch, &.{ .libraries = rows, .base = null, .libraries_digest = null }) catch |err| return if (err == error.OutOfMemory or err == error.Overflow or err == error.IntegerOverflow) error.OutOfMemory else unreachable;
+
+    return result[0..32].*;
+}

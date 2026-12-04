@@ -7,8 +7,7 @@ import libraryParts from "./library_parts"
 import type { LibraryInput } from "./model"
 
 export type Input = {
-    library?: LibraryInput,
-    entries?: Entry[],
+    libraries?: LibraryInput[],
     base?: u8[],
     libraries_digest?: u8[]
 }
@@ -29,20 +28,21 @@ export default function (in: Input): Output {
         ])
     }
 
-    if (in.library != null) {
-        return crypto.sha256Parts(libraryParts(in.library))
-    }
-
+    const libraries: LibraryInput[] = in.libraries ?? []
     const empty_entries: Entry[] = []
-    const items = in.entries ?? empty_entries
 
     const sorted = loop({
         index: 0,
         entries: empty_entries
     }, {
-        while: state => state.index < items.length,
+        while: state => state.index < libraries.length,
         next: state => {
-            const item = items[state.index]
+            const library = libraries[state.index]
+            const item: Entry = {
+                instance: library.instance,
+                artifact: library.artifact,
+                hash: crypto.sha256Parts(libraryParts(library))
+            }
 
             const item_inst = bytes.fromText(item.instance)
             const item_art = bytes.fromText(item.artifact)

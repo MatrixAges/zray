@@ -7,12 +7,9 @@
     <Call fn="find" in={$in} />
 
     <If on={$ctx.find == null}>
-        <Return
-            value={{
-                status: Link.Status.Insert,
-                row: $in.signatures.native_modules.length
-            }}
-        />
+        <Call fn="pending" in={$in} />
+
+        <Return value={$ctx.pending} />
     </If>
 
     <Call

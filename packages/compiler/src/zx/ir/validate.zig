@@ -24,16 +24,12 @@ pub fn validate(allocator: std.mem.Allocator, program: zx.ir.Program) std.mem.Al
 }
 
 pub fn validateExtending(allocator: std.mem.Allocator, program: zx.ir.Program, verified: zx.ir.FunctionTable) std.mem.Allocator.Error!?zx.Diagnostic {
-    if (try verifyGenerated(allocator, &program, .{}, &verified) != null) return null;
-
-    return invalid;
+    return diagnose(allocator, &program, .{}, &verified);
 }
 
 /// Verified rows and bindings must still refer to the unchanged parts of this program.
 pub fn validateProjectPrefix(allocator: std.mem.Allocator, program: zx.ir.Program, verified: Verified) std.mem.Allocator.Error!?zx.Diagnostic {
-    if (try verifyGenerated(allocator, &program, verified, null) != null) return null;
-
-    return invalid;
+    return diagnose(allocator, &program, verified, null);
 }
 
 const invalid: zx.Diagnostic = .{ .code = .contract, .span = .{ .start = 0, .end = 0 }, .message = "invalid ZX IR version, structure, types or bindings" };
@@ -54,6 +50,30 @@ pub fn verifyGenerated(allocator: std.mem.Allocator, program: *const ir.Program,
 
 /// Uses the caller's scratch storage for a bounded verification pass.
 pub fn verifyIn(scratch: std.mem.Allocator, program: *const ir.Program, verified: Verified, previous: ?*const ir.FunctionTable) std.mem.Allocator.Error!?Verification {
+    const output = try execute(scratch, program, verified, previous, true) orelse return null;
+    const result = output.verified orelse return null;
+
+    return .{
+        .verified = .{
+            .functions = @intCast(result.functions),
+            .types = zx.columns.view(TypePrefix, result.types),
+            .native = result.native,
+        },
+        .stores_owned = result.stores_owned,
+    };
+}
+
+fn diagnose(allocator: std.mem.Allocator, program: *const ir.Program, verified: Verified, previous: ?*const ir.FunctionTable) std.mem.Allocator.Error!?zx.Diagnostic {
+    var arena = std.heap.ArenaAllocator.init(allocator);
+
+    defer arena.deinit();
+
+    const result = try execute(arena.allocator(), program, verified, previous, false) orelse return invalid;
+
+    return if (result.valid) null else invalid;
+}
+
+fn execute(scratch: std.mem.Allocator, program: *const ir.Program, verified: Verified, previous: ?*const ir.FunctionTable, details: bool) std.mem.Allocator.Error!?generated.DirectOutput {
     const Storage = @import("canonical/validation/input.zig").Storage(
         std.meta.Child(@typeInfo(@FieldType(Request, "program")).optional.child),
     );
@@ -64,29 +84,20 @@ pub fn verifyIn(scratch: std.mem.Allocator, program: *const ir.Program, verified
 
     var coverage: Coverage = .{};
     const comparison = if (previous) |prefix| coverage.bindChecked(&program.functions, prefix) else null;
+    const input: @typeInfo(@FieldType(Request, "program")).optional.child = &storage.input;
 
     const v_in = std.mem.zeroInit(generated.DirectInput, .{
-        .program = generated.toView(@typeInfo(@FieldType(generated.DirectInput, "program")).optional.child, &storage.input),
+        .details = details,
+        .program = generated.toView(@typeInfo(@FieldType(generated.DirectInput, "program")).optional.child, input),
         .comparison = if (comparison) |cmp| generated.toView(
             @typeInfo(@FieldType(generated.DirectInput, "comparison")).optional.child,
             .{ .columns = @as([]const Coverage.Column, &coverage.columns), .limit = cmp.limit, .strict = cmp.strict, .tables = cmp.tables },
         ) else null,
     });
 
-    const output = generated.executeDirect(scratch, v_in) catch |err| switch (@as(anyerror, err)) {
+    return generated.executeDirect(scratch, v_in) catch |err| switch (@as(anyerror, err)) {
         error.OutOfMemory, error.IntegerOverflow, error.Overflow => return error.OutOfMemory,
         else => return null,
-    };
-
-    const result = output.verified orelse return null;
-
-    return .{
-        .verified = .{
-            .functions = @intCast(result.functions),
-            .types = zx.columns.view(TypePrefix, result.types),
-            .native = result.native,
-        },
-        .stores_owned = result.stores_owned,
     };
 }
 

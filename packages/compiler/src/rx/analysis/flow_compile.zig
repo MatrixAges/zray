@@ -37,7 +37,7 @@ next_binding: usize = 0,
 unit_input: bool = false,
 issue: ?expression.Diagnostic = null,
 pub fn root(self: *Self, sequence: Prepared.Unit) Error!u32 {
-    return @import("flow_compile/traversal.zig").run(self, sequence);
+    return Prepared.lower(self, sequence);
 }
 
 pub const TaskOutput = struct {
@@ -65,9 +65,11 @@ pub const TaskOutput = struct {
 pub fn checkParallelCall(self: *Self, index: u32, id: u32) Error!void {
     if (try frontend.isParallelSafe(self.allocator, self.calls.items[id].callee)) return;
 
-    const location = self.inputs.calls.items(.node)[index].location;
+    return self.failAt(self.inputs.calls.items(.node)[index].location, .unsupported, "Parallel branches require pure functions without Store capabilities or native external calls");
+}
 
-    self.issue = .{ .location = location, .issue = .{ .code = .unsupported, .span = .{ .start = location.offset, .end = location.offset }, .message = "Parallel branches require pure functions without Store capabilities or native external calls" } };
+pub fn failAt(self: *Self, location: rx.ast.Location, code: @FieldType(zx.Diagnostic, "code"), message: []const u8) error{InvalidFlow} {
+    self.issue = .{ .location = location, .issue = .{ .code = code, .span = .{ .start = location.offset, .end = location.offset }, .message = message } };
 
     return error.InvalidFlow;
 }
@@ -78,6 +80,10 @@ pub fn keep(self: *Self, program: zx.ir.Program) std.mem.Allocator.Error!*const 
     result.* = program;
 
     return result;
+}
+
+pub fn conditionScope(self: *Self) expression.Condition.Facts {
+    return .{ .allocator = self.allocator, .bindings = self.bindings.items(.name), .facts = &self.nonnull };
 }
 
 pub fn value(self: *Self, attribute: rx.ast.Attribute, expected: ?zx.ir.TypeId, retain: bool) Error!zx.ir.Program {
@@ -255,19 +261,27 @@ pub const Call = struct {
     }
 
     pub fn rejectLoop(self: *const Work, compiler: *Compiler) Compiler.Error {
-        const location = self.loop_condition.?.value_location;
-
-        compiler.issue = .{ .location = location, .issue = .{
-            .code = .type_mismatch,
-            .span = .{ .start = location.offset, .end = location.offset },
-            .message = "Loop requires the same non-void input and output type for its Call",
-        } };
-
-        return error.InvalidFlow;
+        return compiler.failAt(self.loop_condition.?.value_location, .type_mismatch, "Loop requires the same non-void input and output type for its Call");
     }
 
     pub fn bindGetters(self: *const Work, compiler: *Compiler) Compiler.Error!void {
-        try @import("store/references.zig").Bindings.typed(&compiler.bindings, compiler.binding_allocator, self.invocation.getters);
+        const getters = self.invocation.getters;
+
+        if (getters.len == 0) return;
+
+        var buffer: [1024]u8 align(@alignOf(u64)) = undefined;
+        var local = std.heap.BufferFirstAllocator.init(&buffer, compiler.binding_allocator);
+        var scratch = std.heap.ArenaAllocator.init(local.allocator());
+
+        defer scratch.deinit();
+
+        const rows = try @import("store.zig").GetterScope.plan(scratch.allocator(), getters, null);
+        const first = compiler.bindings.len;
+
+        try compiler.bindings.resize(compiler.binding_allocator, first + getters.len);
+
+        @memcpy(compiler.bindings.items(.name)[first..], rows.names);
+        @memcpy(std.mem.sliceAsBytes(compiler.bindings.items(.type_id)[first..]), std.mem.sliceAsBytes(rows.values));
     }
 
     pub fn argument(self: *Work, compiler: *Compiler) Compiler.Error!void {

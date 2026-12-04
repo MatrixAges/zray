@@ -1,0 +1,169 @@
+import bytes from "std:bytes"
+import integers from "std:integer"
+
+import binary from "../../../ast/context/binary"
+import builtin from "../../../ast/context/builtin"
+import conditional from "../../../ast/context/conditional"
+import emptyObject from "../../../ast/context/empty_object"
+import field from "../../../ast/context/field"
+import identifier from "../../../ast/context/identifier"
+import binding from "../../../ast/statements/builder/binding"
+import guard from "../../../ast/statements/builder/guard"
+import {
+    ExpressionsBinaryOperator as B,
+    ExpressionsBuiltinName as F
+} from "../../../printer/model/expressions"
+import head from "../../state/list/head"
+import { ptr_field, len_field, cap_field } from "../../types/state/const"
+import { list_name } from "./const"
+import grow from "./reserve_buffer"
+import capacity from "./reserve_capacity"
+
+import type { State as Input, State as Output } from "./model"
+
+export default function (in: Input): Output {
+    const { symbols } = in
+
+    const list = identifier({
+        state: in.context,
+        name: bytes.fromText(list_name)
+    })
+
+    const ptr = field({
+        state: list.state,
+        target: list.id,
+        name: bytes.fromText(ptr_field)
+    })
+
+    const len = field({
+        state: ptr.state,
+        target: list.id,
+        name: bytes.fromText(len_field)
+    })
+
+    const list_cap = field({
+        state: len.state,
+        target: list.id,
+        name: bytes.fromText(cap_field)
+    })
+
+    const retained = conditional({
+        state: list_cap.state,
+        condition: symbols.frontier,
+        yes: list_cap.id,
+        no: symbols.zero
+    })
+
+    const cap_name = bytes.fromText("current_cap")
+
+    const retaining = binding({
+        state: in.statements,
+        name: cap_name,
+        value: retained.id,
+        mutable: false
+    })
+
+    const cap = identifier({
+        state: retained.state,
+        name: cap_name
+    })
+
+    const needed = builtin({
+        state: cap.state,
+        name: F.Max,
+        arguments: [
+            symbols.count,
+            symbols.minimum
+        ]
+    })
+
+    const exclusive = binary({
+        state: needed.state,
+        operator: B.NotEqual,
+        left: cap.id,
+        right: symbols.zero
+    })
+
+    const enough = binary({
+        state: exclusive.state,
+        operator: B.LessEqual,
+        left: needed.id,
+        right: cap.id
+    })
+
+    const reuse = binary({
+        state: enough.state,
+        operator: B.LogicalAnd,
+        left: exclusive.id,
+        right: enough.id
+    })
+
+    const original = head({
+        context: reuse.state,
+        fields: in.fields,
+        first: in.context.source.field_base + integers.narrow(in.fields.name.length),
+        ptr: ptr.id,
+        len: symbols.count,
+        cap: cap.id
+    })
+
+    const reused = guard({
+        state: retaining,
+        condition: reuse.id,
+        value: original.root
+    })
+
+    const empty = binary({
+        state: original.context,
+        operator: B.Equal,
+        left: needed.id,
+        right: symbols.zero
+    })
+
+    const empty_value = emptyObject(empty.state)
+
+    const nonempty = guard({
+        state: reused,
+        condition: empty.id,
+        value: empty_value.id
+    })
+
+    const grown = capacity({
+        state: {
+            ...in,
+            context: empty_value.state,
+            statements: nonempty
+        },
+        cap: cap.id,
+        needed: needed.id
+    })
+
+    const new_cap_name = bytes.fromText("new_cap")
+
+    const growing = binding({
+        state: grown.state.statements,
+        name: new_cap_name,
+        value: grown.id,
+        mutable: false
+    })
+
+    const new_cap = identifier({
+        state: grown.state.context,
+        name: new_cap_name
+    })
+
+    return grow({
+        state: {
+            ...in,
+            context: new_cap.state,
+            statements: growing,
+            fields: original.fields,
+            extra: grown.state.extra
+        },
+        ptr: ptr.id,
+        len: len.id,
+        cap: cap.id,
+        new_cap: new_cap.id,
+        exclusive: exclusive.id
+    })
+}

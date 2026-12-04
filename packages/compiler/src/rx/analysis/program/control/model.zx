@@ -71,7 +71,28 @@ export type Capture = Names & {
 
 export type Counts = Row.Omit("tag")
 
-export type Layout = Counts & {
+export type Capacity = {
+    statement_kinds: u32,
+    statement_payloads: u32,
+    evaluations: u32,
+    constant_symbols: u32,
+    constant_values: u32,
+    parallel_first: u32,
+    parallel_count: u32,
+    parallel_symbols: u32,
+    parallel_values: u32,
+    selection_subjects: u32,
+    selection_first: u32,
+    selection_count: u32,
+    selection_exhaustive: u32,
+    case_values: u32,
+    case_bodies: u32,
+    results: u32
+}
+
+export type Layout = {
+    expected: u32[],
+    capacity: Capacity,
     status: Status,
     implicit_return: bool,
     layout: u32[],

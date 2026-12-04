@@ -1,10 +1,20 @@
-import type { ReexportMember, ReexportRows } from "../../project/exports/signatures/model"
+import type { NamedRows, TextColumn } from "memory"
+import type {
+    ReexportMember,
+    ReexportRows
+} from "../../project/exports/signatures/model"
 import type { Request, Result } from "../model"
-import type { Destinations, Outcome as Published } from "../publication/model"
+import type { Members, Outcome as Published } from "../publication/model"
 
-export type Input = {
-    request: Request,
-    destinations: Destinations,
+export type Input = Request.Omit("exports", "constants", "members", "signatures") & {
+    request?: Request,
+    exports: NamedRows,
+    alias_exports: NamedRows,
+    constants: TextColumn,
+    member_names: TextColumn,
+    default_name?: string,
+    signature_names?: TextColumn,
+    members?: Members,
     reexports?: ReexportRows
 }
 

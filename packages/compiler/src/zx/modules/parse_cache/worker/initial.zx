@@ -1,9 +1,18 @@
 import type { Batch as Input, Scan as Output } from "./model"
 
 export default function (in: Input): Output {
-    const { first, width, limit } = in.range
+    const { batch, participants, limit } = in.range
 
-    const remaining = limit - first
+    const average = limit / participants
+
+    const width = match {
+        average == 0 => 1,
+        average > 16 => 16,
+        _ => average
+    }
+
+    const first = batch * width
+    const remaining = first < limit ? limit - first : 0
     const count = width < remaining ? width : remaining
 
     return {
@@ -11,6 +20,7 @@ export default function (in: Input): Output {
         row: first,
         end: first + count,
         work: {
+            finished: count == 0,
             hits: [],
             misses: []
         }

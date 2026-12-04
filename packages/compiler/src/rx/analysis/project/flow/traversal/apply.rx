@@ -32,8 +32,7 @@
                 fn="move"
                 in={[
                     $in[1],
-                    $in[2],
-                    $in[0].cursor.first
+                    $in[2]
                 ]}
             />
 
@@ -83,114 +82,6 @@
             />
         </Case>
 
-        <Case value={Model.Action.OpenTask}>
-            <Call fn="base" in={$in[1]} />
-
-            <Return
-                value={{
-                    ...$ctx.base,
-                    refresh: true,
-                    pending: {
-                        kind: Operation.PendingKind.PushFrame,
-                        batch: $in[2],
-                        call_row: 0
-                    },
-                    open: {
-                        action: $in[0].action,
-                        row: $in[0].position,
-                        item: $in[0].item
-                    }
-                }}
-            />
-        </Case>
-
-        <Case value={Model.Action.OpenParallelTask}>
-            <If on={$in[2].push}>
-                <Call fn="base" in={$in[1]} />
-
-                <Return
-                    value={{
-                        ...$ctx.base,
-                        refresh: true,
-                        pending: {
-                            kind: Operation.PendingKind.PushFrame,
-                            batch: $in[2],
-                            call_row: 0
-                        },
-                        open: {
-                            action: $in[0].action,
-                            row: $in[0].position,
-                            item: $in[0].item
-                        }
-                    }}
-                />
-            </If>
-
-            <Call
-                fn="move"
-                in={[
-                    $in[1],
-                    $in[2],
-                    $in[0].cursor.first
-                ]}
-            />
-
-            <Call fn="base" />
-
-            <Return
-                value={{
-                    ...$ctx.base,
-                    open: {
-                        action: $in[0].action,
-                        row: $in[0].position,
-                        item: $in[0].item
-                    }
-                }}
-            />
-        </Case>
-
-        <Case value={Model.Action.OpenParallel}>
-            <Call fn="base" in={$in[1]} />
-
-            <Return
-                value={{
-                    ...$ctx.base,
-                    refresh: true,
-                    pending: {
-                        kind: Operation.PendingKind.PushFrame,
-                        batch: $in[2],
-                        call_row: 0
-                    },
-                    open: {
-                        action: $in[0].action,
-                        row: $in[0].position,
-                        item: $in[0].item
-                    }
-                }}
-            />
-        </Case>
-
-        <Case value={Model.Action.OpenSelection}>
-            <Call fn="base" in={$in[1]} />
-
-            <Return
-                value={{
-                    ...$ctx.base,
-                    refresh: true,
-                    pending: {
-                        kind: Operation.PendingKind.PushFrame,
-                        batch: $in[2],
-                        call_row: 0
-                    },
-                    open: {
-                        action: $in[0].action,
-                        row: $in[0].position,
-                        item: $in[0].item
-                    }
-                }}
-            />
-        </Case>
-
         <Case value={Model.Action.OpenCase}>
             <Call
                 module="cases/open"
@@ -235,8 +126,7 @@
                 fn="move"
                 in={[
                     $in[1],
-                    $in[2],
-                    $in[0].cursor.first
+                    $in[2]
                 ]}
             />
 
@@ -258,7 +148,7 @@
                 <Return
                     value={{
                         ...$ctx.base,
-                        refresh: true,
+
                         pop: true,
                         merge_bindings: true,
                         write: $ctx.publish_step
@@ -269,7 +159,7 @@
             <Return
                 value={{
                     ...$ctx.base,
-                    refresh: true,
+
                     pop: true,
                     merge_bindings: true
                 }}
@@ -294,5 +184,18 @@
 
             <Return value={$ctx.close} />
         </Case>
+
+        <Default>
+            <Call
+                module="open_region"
+                in={[
+                    $in[0],
+                    $in[1],
+                    $in[2]
+                ]}
+            />
+
+            <Return value={$ctx.open_region} />
+        </Default>
     </Switch>
 </Module>

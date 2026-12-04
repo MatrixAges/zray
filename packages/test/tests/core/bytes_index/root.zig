@@ -1,5 +1,6 @@
 const std = @import("std");
 const program = @import("program");
+const abi = @import("abi");
 const allocation_testing = @import("allocation_testing");
 
 fn runOnce(memory: std.mem.Allocator) !void {
@@ -40,6 +41,39 @@ fn runOnce(memory: std.mem.Allocator) !void {
 
 test "BytesIndex interns, resizes, detects collisions, handles binary UTF-8, and preserves determinism" {
     try runOnce(std.testing.allocator);
+
+    const Slice = abi.ZxSlice(u64);
+    const empty: Slice = .{};
+    const seed = [_]u64{ 11, 23 };
+    const borrowed = Slice.fromSlice(&seed, 0);
+
+    try std.testing.expectEqual(@as(usize, 3 * @sizeOf(usize)), @sizeOf(Slice));
+    try std.testing.expectEqual(@as(usize, 0), empty.view().len);
+    try std.testing.expectEqual(@as(usize, 0), borrowed.cap);
+    try std.testing.expectEqual(@as([*]const u64, &seed), borrowed.view().ptr);
+
+    var backing: [512]u8 = undefined;
+    var fixed = std.heap.FixedBufferAllocator.init(&backing);
+    const allocator = fixed.allocator();
+    const reserved = try abi.zxReserveExclusive(u64, allocator, borrowed, seed.len, true, 0);
+    const same = try abi.zxReserveExclusive(u64, allocator, reserved, seed.len, true, 0);
+    const grown = try abi.zxReserveExclusive(u64, allocator, same, 9, true, 0);
+
+    try std.testing.expectEqual(@as(usize, 8), reserved.cap);
+    try std.testing.expectEqual(reserved.ptr, same.ptr);
+    try std.testing.expectEqual(reserved.ptr, grown.ptr);
+    try std.testing.expectEqual(@as(usize, 9), grown.len);
+    try std.testing.expectEqual(@as(usize, 12), grown.cap);
+    try std.testing.expectEqualSlices(u64, &seed, grown.view()[0..seed.len]);
+
+    _ = try allocator.alloc(u64, 1);
+    var initialized = grown;
+    initialized.len = seed.len;
+    const moved = try abi.zxReserveExclusive(u64, allocator, initialized, 13, true, 0);
+
+    try std.testing.expectEqual(@as(usize, 18), moved.cap);
+    try std.testing.expect(moved.ptr != grown.ptr);
+    try std.testing.expectEqualSlices(u64, &seed, moved.view()[0..seed.len]);
 }
 
 test "BytesIndex releases all allocations on allocation failure" {

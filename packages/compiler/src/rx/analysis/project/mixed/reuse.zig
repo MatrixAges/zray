@@ -175,7 +175,7 @@ fn relocateWindow(self: *Self, state: *State, first: usize, limit: usize) std.me
     const BodyAbi = std.meta.Child(@FieldType(Input, "body_layout"));
     const prev_types = ir.TypeTable.borrow(std.meta.Child(@FieldType(Input, "prev_types")), prev.types);
     const order = zx.memory.borrowReadColumn(usize, "value", std.mem.bytesAsSlice(history.Word, std.mem.sliceAsBytes(state.graph.order)));
-    const slot, const alloc = .{ history.Checkpoint.function_slot, state.allocator };
+    const alloc = state.allocator;
     const edges, const ps = .{ prefix.dependencies, prev.derived.dependencies.sources };
 
     const body_layout = comptime &BodyAbi{
@@ -192,8 +192,8 @@ fn relocateWindow(self: *Self, state: *State, first: usize, limit: usize) std.me
         .zx_count = state.graph.sources.zx_count, .rx_end = state.graph.sources.rx_end, .prev_zx_count = ps.zx_count, .prev_rx_end = ps.rx_end, .has_signatures = prefix.history.signatures != null,
         .dep_targets = edges.targets, .dep_starts = edges.starts, .dep_ends = edges.ends, .interface_changed = self.interface_changed,
         .prev_finished_present = prev.finished.present, .prev_digest_present = prev.digests.present, .curr_digest_present = self.digests.present, .prev_digest_data = prev.digests.data, .curr_digest_data = self.digests.data,
-        .boundary_words = @ptrCast(&prefix.checkpoint_words), .boundary_stride = history.Checkpoint.stride, .origin_offset = history.Checkpoint.type_count, .func_offset = slot,
-        .extents = &.{ .types_count = @intCast(state.types.items.count()), .children_count = @intCast(state.types.items.children.items.len), .fields_count = @intCast(state.types.items.field_types.items.len), .names_count = @intCast(state.types.items.names.items.len), .functions_count = @intCast(state.functions.count()), .native_modules_count = state.native_modules.count(), .initializers_count = state.initializers.items.len, .libraries_count = state.libraries.count() },
+        .boundary_words = @ptrCast(&prefix.checkpoint_words), .boundary_stride = history.Checkpoint.stride, .origin_offset = history.Checkpoint.type_count, .func_offset = history.Checkpoint.function_slot,
+        .extents = &.{ .types_count = @intCast(state.types.items.count()), .children_count = @intCast(state.types.items.children.items.len), .fields_count = @intCast(state.types.items.field_types.items.len), .names_count = @intCast(state.types.items.names.items.len), .functions_count = @intCast(state.functions.count()), .origins_count = state.types.origins.items.ids.items.len, .verified = state.verified, .native_modules_count = state.native_modules.count(), .initializers_count = state.initializers.items.len, .libraries_count = state.libraries.count() },
         .type_map = self.local_to_global_type, .func_map = self.local_to_global_func, .prev_types = &prev_types, .prev_origin_ids = prev.origins.ids,
         .prev_fn_bytes = std.mem.asBytes(&prev.functions), .prev_fn_input_types = prev.functions.input_types, .prev_fn_output_types = prev.functions.output_types, .prev_fn_native_modules = prev.functions.native_modules,
         .prev_surfaces_bytes = std.mem.sliceAsBytes(prev.finished.surfaces), .prev_surface_stride = @sizeOf(@TypeOf(prev.finished.surfaces[0])), .prev_finished_functions = prev.finished.functions,
@@ -203,12 +203,11 @@ fn relocateWindow(self: *Self, state: *State, first: usize, limit: usize) std.me
     for (plan.items) |item| {
         const pos: usize, const idx: usize = .{ @intCast(item.pos), @intCast(item.index) };
         const t0: usize, const t1: usize, const o0: usize, const o1: usize, const f0: usize, const f1: usize = .{ @intCast(item.t0), @intCast(item.t1), @intCast(item.o0), @intCast(item.o1), @intCast(item.f0), @intCast(item.f1) };
-        const before_t, const before_f = .{ state.types.items.count(), state.functions.count() };
 
-        for (t0..t1) |gid| self.local_to_global_type[gid] = @intCast(before_t + (gid - t0));
-        for (f0..f1) |fid| self.local_to_global_func[fid] = @intCast(before_f + (fid - f0));
-
+        @memcpy(self.local_to_global_type[t0..t1], item.type_ids);
+        @memcpy(self.local_to_global_func[f0..f1], item.function_ids);
         inline for (@typeInfo(ir.TypeStorage).@"struct".field_names) |name| try @field(state.types.items, name).appendSlice(alloc, @field(item.types, name));
+
         try state.types.origins.items.ids.appendSlice(alloc, item.origin_ids);
 
         inline for (.{ "kinds", "owners", "members", "names" }) |name| try @field(state.types.origins.items, name).appendSlice(alloc, @field(prev.origins, name)[o0..o1]);
@@ -219,13 +218,10 @@ fn relocateWindow(self: *Self, state: *State, first: usize, limit: usize) std.me
             const syms, const exprs = .{ try alloc.alloc(*const ir.SymbolTable, rf.contracts.len), try alloc.alloc(*const ir.ExpressionTable, rf.contracts.len) };
 
             for (f.contracts.symbols, f.contracts.expressions, rf.contracts, syms, exprs) |cs, ce, rc, *ds, *de| { const sp = try alloc.create(ir.SymbolTable); sp.* = cs.*; sp.types = rc.symbol_types; ds.* = sp; const ep = try alloc.create(ir.ExpressionTable); ep.* = ce.*; ep.types = rc.expr_types; ep.extra = rc.expr_extra; de.* = ep; }
-
             f.contracts.symbols, f.contracts.expressions = .{ syms, exprs };
 
             try state.functions.append(alloc, f);
         }
-
-        if (state.verified == before_f) state.verified = state.functions.count();
 
         var s = prev.finished.surfaces[idx];
         const rs = item.surface;
@@ -236,14 +232,12 @@ fn relocateWindow(self: *Self, state: *State, first: usize, limit: usize) std.me
         const mb = try alloc.dupe(@TypeOf(s.members[0]), s.members); for (mb, rs.members) |*m, rm| { m.id = if (rm.id) |v| @fromBackingInt(v) else null; m.input_type = if (rm.input_type) |v| @fromBackingInt(v) else null; m.output_type = if (rm.output_type) |v| @fromBackingInt(v) else null; }
         s.exports, s.constant_exports, s.store_initializers, s.members = .{ ex, ce, si, mb };
         state.finished.surfaces[idx], state.finished.functions[idx], state.finished.present[idx], self.interface_digests[idx], self.interface_changed[idx] = .{ s, item.finished_function, true, prev.interface_digests[idx], false };
-        self.record.?.reused += 1;
 
-        inline for (@typeInfo(ir.TypeStorage).@"struct".field_names, 0..) |name, i| self.boundaries[pos + 1].words[i] = @field(state.types.items, name).items.len;
-        inline for (@typeInfo(history.OriginStorage).@"struct".field_names, 0..) |name, i| self.boundaries[pos + 1].words[history.Checkpoint.type_count + i] = @field(state.types.origins.items, name).items.len;
-
-        const ext = history.Checkpoint.extent(struct { functions: usize, native_modules: usize, initializers: usize, libraries: usize }, state);
-        self.boundaries[pos + 1].words[slot..][0..4].* = .{ ext.functions, ext.native_modules, ext.initializers, ext.libraries };
+        self.boundaries[pos + 1].publish(item.checkpoint);
     }
+
+    state.verified = @intCast(plan.verified);
+    self.record.?.reused += plan.items.len;
 
     return @intCast(plan.end_pos);
 }

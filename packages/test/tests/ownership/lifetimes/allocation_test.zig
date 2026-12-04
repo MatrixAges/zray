@@ -19,8 +19,11 @@ test "metadata-only views preserve values without retaining source storage" {
         var dead_counter = std.testing.FailingAllocator.init(dead_memory.allocator(), .{});
         const second = try dead.executeState(dead_counter.allocator(), value);
 
-        try std.testing.expectEqualSlices(u64, &.{ value, 1 }, first.items);
-        try std.testing.expectEqualSlices(u64, first.items, second.items);
+        try std.testing.expectEqual(@as(usize, 3 * @sizeOf(usize)), @sizeOf(@TypeOf(first)));
+        try std.testing.expect(first.cap >= first.len);
+        try std.testing.expect(second.cap >= second.len);
+        try std.testing.expectEqualSlices(u64, &.{ value, 1 }, first.view());
+        try std.testing.expectEqualSlices(u64, first.view(), second.view());
         try std.testing.expectEqual(direct_counter.alloc_index, dead_counter.alloc_index);
         try std.testing.expectEqual(direct_counter.allocated_bytes, dead_counter.allocated_bytes);
         if (value == 0) std.debug.print("loan allocations: direct {d}/{d} bytes, metadata view {d}/{d} bytes\n", .{ direct_counter.alloc_index, direct_counter.allocated_bytes, dead_counter.alloc_index, dead_counter.allocated_bytes });

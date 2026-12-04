@@ -9,10 +9,14 @@ import type {
     Selection
 } from "./publication_model"
 
-export type Input = [Publication, Member[], Selection]
+export type Input = {
+    publication: Publication,
+    native_members: Member[],
+    selection: Selection
+}
 
 export default function (in: Input): Output {
-    const [publication, native_members, selection] = in
+    const { publication, native_members, selection } = in
     const { declaration, declared, forwarded, kinds } = publication
     const { duplicate, default_forwarded, default_native } = selection
 

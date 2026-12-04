@@ -123,15 +123,44 @@ export default function (in: Input): Output {
             const ready = status == Status.Ready && !overflow
             const constants = state.constants + capture_count
 
+            const evaluations = ready ? integers.narrow(state.evaluations) : 0
+            const constant_count = ready ? integers.narrow(constants) : 0
+            const parallels = ready ? integers.narrow(state.parallels) : 0
+            const invocations = ready ? integers.narrow(state.invocations) : 0
+            const selections = ready ? integers.narrow(state.selections) : 0
+            const cases = ready ? integers.narrow(state.cases) : 0
+            const results = ready ? integers.narrow(state.results + extra_return) : 0
+            const statements = ready ? integers.narrow(state.statement + root_extra) : 0
+
             return {
                 status: status == Status.Ready && overflow ? Status.Overflow : status,
-                evaluations: ready ? integers.narrow(state.evaluations) : 0,
-                constants: ready ? integers.narrow(constants) : 0,
-                parallels: ready ? integers.narrow(state.parallels) : 0,
-                invocations: ready ? integers.narrow(state.invocations) : 0,
-                selections: ready ? integers.narrow(state.selections) : 0,
-                cases: ready ? integers.narrow(state.cases) : 0,
-                results: ready ? integers.narrow(state.results + extra_return) : 0,
+                expected: [
+                    evaluations,
+                    constant_count,
+                    parallels,
+                    invocations,
+                    selections,
+                    cases,
+                    results
+                ],
+                capacity: {
+                    statement_kinds: statements,
+                    statement_payloads: statements,
+                    evaluations,
+                    constant_symbols: constant_count,
+                    constant_values: constant_count,
+                    parallel_first: parallels,
+                    parallel_count: parallels,
+                    parallel_symbols: invocations,
+                    parallel_values: invocations,
+                    selection_subjects: selections,
+                    selection_first: selections,
+                    selection_count: selections,
+                    selection_exhaustive: selections,
+                    case_values: cases,
+                    case_bodies: cases,
+                    results
+                },
                 implicit_return,
                 layout: state.layout,
                 block_firsts: state.block_firsts,

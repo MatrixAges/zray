@@ -1,29 +1,40 @@
+import integer from "../../../ast/context/integer"
 import empty from "../../../ast/statements/empty"
+import { Operation } from "../../growth/const"
 
 import type { State as Output } from "../../growth/model"
-import type { Request as Input } from "./model"
+import type { State as Input } from "./model"
 
 export default function (in: Input): Output {
-    const { source, context } = in.state
+    const { source, context } = in
+
+    const zero = integer({
+        state: context,
+        value: 0
+    })
+
+    const exclusive = Operation.ReserveExclusive
+    const reserve = Operation.Reserve
+    const operation = source.selected ? exclusive : reserve
 
     return {
         source: {
-            operation: in.operation,
+            operation,
             element: source.element,
-            value: in.value,
-            count: in.state.count,
-            minimum: source.minimum ?? 0,
-            flag: in.frontier,
+            value: source.selected ? source.value : source.items,
+            count: in.count,
+            minimum: source.minimum ?? zero.id,
+            flag: !source.detached,
             shared: source.shared,
             capture: context.source.capture,
             expression_base: context.source.expression_base,
             statement_base: context.source.statement_base,
             serial: context.serial
         },
-        context,
+        context: zero.state,
         body: empty({}),
         arguments: [],
         callee: 0,
-        root: in.value
+        root: source.selected ? source.value : source.items
     }
 }

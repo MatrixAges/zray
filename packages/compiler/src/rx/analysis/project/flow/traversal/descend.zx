@@ -1,0 +1,53 @@
+import emptyFrame from "./empty_frame"
+import loweredRow from "./lowered_row"
+import { Action, Region } from "./model"
+import move from "./move"
+
+import type { Walk as Output } from "./model"
+import type { Pending } from "./operation"
+import type { Request } from "./workflow"
+
+export type Input = [Request, Pending]
+
+export default function (in: Input): Output {
+    const [request, pending] = in
+    const { walk, opened } = request
+
+    const step = pending.batch
+    const lengths = pending.saved ?? request.lengths
+    const parent = walk.frames[walk.frames.length - 1].cursor
+
+    const region = match step.action {
+        Action.OpenTask => Region.Task,
+        Action.OpenParallelTask => Region.ParallelTask,
+        Action.OpenParallel => Region.Parallel,
+        Action.OpenSelection => Region.Selection,
+        _ => Region.Case
+    }
+
+    const destination = match {
+        request.returns == null => loweredRow([
+            parent,
+            step.position
+        ]),
+        _ => 0
+    }
+
+    const frames = move([
+        walk,
+        step
+    ]).frames
+
+    return {
+        frames: frames.push(emptyFrame([
+            opened,
+            {
+                region,
+                item: region == Region.Case ? parent.item : step.item,
+                destination,
+                saved_bindings: lengths.bindings,
+                saved_facts: lengths.facts
+            }
+        ]))[0]
+    }
+}

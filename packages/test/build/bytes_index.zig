@@ -36,7 +36,10 @@ pub fn add(b: *std.Build, compiler: *std.Build.Dependency, target: std.Build.Res
         .root_source_file = b.path("tests/core/bytes_index/root.zig"),
         .target = target,
         .optimize = optimize,
-        .imports = &.{.{ .name = "program", .module = program }},
+        .imports = &.{
+            .{ .name = "program", .module = program },
+            .{ .name = "abi", .module = abi },
+        },
     });
 
     module.addAnonymousImport("allocation_testing", .{

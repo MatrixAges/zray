@@ -1,13 +1,31 @@
-import type { Frame as Output } from "./workflow"
+import integers from "std:integer"
 
-export type Input = u64
+import type { Cursor, Frame as Output, Opened } from "./model"
+
+export type Input =
+    [
+        Opened,
+        Cursor.Pick("region", "item", "destination", "saved_bindings", "saved_facts")
+    ]
 
 export default function (in: Input): Output {
+    const [opened, target] = in
+
+    const first = integers.widen(opened.first)
+
     return {
-        position: in,
+        cursor: {
+            ...target,
+            first,
+            end: first + integers.widen(opened.count),
+            target_count: opened.count,
+            target_first: opened.target_first
+        },
         coverage: {
             stopped: false,
             remaining: null
-        }
+        },
+        labels: opened.labels,
+        parent: opened.parent
     }
 }

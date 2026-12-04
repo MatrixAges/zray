@@ -1,16 +1,70 @@
-import type { BatchState, Input as CollectInput } from "./model"
+import integers from "std:integer"
 
-export type Input = BatchState
+import importNames from "./names"
 
-export type Output = CollectInput
+import type { PortShape } from "../../../../../zx/modules/binding/model"
+import type { BatchState as Input, Input as Output } from "./model"
 
 export default function (in: Input): Output {
     const entry = in.entries[in.position]
+    const declaration = in.declarations.imports[entry.row]
+
+    const names = importNames([
+        in.declarations,
+        declaration
+    ])
+
+    const id = entry.function_id
+
+    const fallback: PortShape? = match {
+        id != null => {
+            id,
+            input_type: in.inputs[integers.widen(id)],
+            output_type: in.outputs[integers.widen(id)]
+        },
+        _ => null
+    }
+
+    const member_count = entry.members.count + (id == null ? 0 : 1)
 
     return {
         functions: in.functions,
         published: in.published,
-        rows: entry.rows,
-        symbols: entry.symbols
+        rows: {
+            members: {
+                named: entry.members.pick([
+                    "id",
+                    "input_type",
+                    "output_type",
+                    "intrinsic"
+                ]),
+                fallback
+            },
+            namespaces: entry.members.namespace,
+            exported: declaration.exported
+        },
+        symbols: {
+            target: entry.target,
+            kind: declaration.kind,
+            reexport: declaration.exported,
+            wildcard: declaration.wildcard,
+            start: declaration.span.start,
+            end: declaration.span.end,
+            names,
+            type_kinds: in.type_kinds,
+            exports: {
+                rows: entry.exports,
+                length: entry.exports.count
+            },
+            constants: {
+                rows: entry.constants,
+                length: entry.constants.count
+            },
+            members: {
+                rows: entry.members.name,
+                length: member_count,
+                default_name: id == null ? null : ""
+            }
+        }
     }
 }

@@ -1,0 +1,229 @@
+import bytes from "std:bytes"
+import integers from "std:integer"
+
+import binary from "../../../ast/context/binary"
+import builtin from "../../../ast/context/builtin"
+import checked from "../../../ast/context/checked"
+import field from "../../../ast/context/field"
+import identifier from "../../../ast/context/identifier"
+import method from "../../../ast/context/method"
+import slice from "../../../ast/context/slice"
+import binding from "../../../ast/statements/builder/binding"
+import branch from "../../../ast/statements/builder/branch"
+import evaluate from "../../../ast/statements/builder/evaluate"
+import open from "../../../ast/statements/builder/open"
+import result from "../../../ast/statements/builder/result"
+import {
+    ExpressionsBinaryOperator as B,
+    ExpressionsBuiltinName as F
+} from "../../../printer/model/expressions"
+import head from "../../state/list/head"
+import { ptr_field, len_field } from "../../types/state/const"
+import complete from "./complete"
+import { Method } from "./model"
+
+import type { State as Growth, State as Output } from "./model"
+
+export type Input = {
+    state: Growth,
+    ptr: u32,
+    len: u32,
+    cap: u32,
+    new_cap: u32,
+    exclusive: u32
+}
+
+export default function (in: Input): Output {
+    const { state, ptr, len, cap, new_cap, exclusive } = in
+    const { symbols } = state
+
+    const previous = slice({
+        state: state.context,
+        target: ptr,
+        end: cap
+    })
+
+    const remap = method({
+        state: previous.state,
+        target: symbols.allocator,
+        path: ["remap"],
+        arguments: [
+            previous.id,
+            new_cap
+        ]
+    })
+
+    const remapped_name = bytes.fromText("remapped")
+
+    const remapped = identifier({
+        state: remap.state,
+        name: remapped_name
+    })
+
+    const remapped_ptr = field({
+        state: remapped.state,
+        target: remapped.id,
+        name: bytes.fromText(ptr_field)
+    })
+
+    const remapped_len = field({
+        state: remapped_ptr.state,
+        target: remapped.id,
+        name: bytes.fromText(len_field)
+    })
+
+    const moved = head({
+        context: remapped_len.state,
+        fields: state.fields,
+        first:
+            state.context.source.field_base + integers.narrow(state.fields.name.length),
+        ptr: remapped_ptr.id,
+        len: symbols.count,
+        cap: remapped_len.id
+    })
+
+    const owned = open(state.statements)
+    const remapping = open(owned.state)
+
+    const moved_body = result({
+        state: remapping.state,
+        value: moved.root
+    })
+
+    const attempted = branch({
+        scope: {
+            ...remapping,
+            state: moved_body
+        },
+        condition: remap.id,
+        capture: remapped_name
+    })
+
+    const tried = branch({
+        scope: {
+            ...owned,
+            state: attempted
+        },
+        condition: exclusive
+    })
+
+    const allocation = checked(method({
+        state: moved.context,
+        target: symbols.allocator,
+        path: ["alloc"],
+        arguments: [
+            symbols.element,
+            new_cap
+        ]
+    }))
+
+    const name = bytes.fromText("buffer")
+
+    const allocated = binding({
+        state: tried,
+        name,
+        value: allocation.id,
+        mutable: false
+    })
+
+    const buffer = identifier({
+        state: allocation.state,
+        name
+    })
+
+    const prefix = slice({
+        state: buffer.state,
+        target: buffer.id,
+        end: len
+    })
+
+    const items = slice({
+        state: prefix.state,
+        target: ptr,
+        end: len
+    })
+
+    const copy = builtin({
+        state: items.state,
+        name: F.Memcpy,
+        arguments: [
+            prefix.id,
+            items.id
+        ]
+    })
+
+    const live = binary({
+        state: copy.state,
+        operator: B.NotEqual,
+        left: len,
+        right: symbols.zero
+    })
+
+    const copying = open(allocated)
+
+    const copied = evaluate({
+        state: copying.state,
+        value: copy.id,
+        discard: false
+    })
+
+    const copied_prefix = branch({
+        scope: {
+            ...copying,
+            state: copied
+        },
+        condition: live.id
+    })
+
+    const free = method({
+        state: live.state,
+        target: symbols.allocator,
+        path: ["free"],
+        arguments: [previous.id]
+    })
+
+    const freeing = open(copied_prefix)
+
+    const freed = evaluate({
+        state: freeing.state,
+        value: free.id,
+        discard: false
+    })
+
+    const released = branch({
+        scope: {
+            ...freeing,
+            state: freed
+        },
+        condition: exclusive
+    })
+
+    const buffer_ptr = field({
+        state: free.state,
+        target: buffer.id,
+        name: bytes.fromText(ptr_field)
+    })
+
+    const fresh = head({
+        context: buffer_ptr.state,
+        fields: moved.fields,
+        first:
+            state.context.source.field_base + integers.narrow(moved.fields.name.length),
+        ptr: buffer_ptr.id,
+        len: symbols.count,
+        cap: new_cap
+    })
+
+    return complete({
+        state: {
+            ...state,
+            context: fresh.context,
+            statements: result({
+                state: released,
+                value: fresh.root
+            }),
+            fields: fresh.fields
+        },
+        method: Method.ReserveExclusive
+    })
+}

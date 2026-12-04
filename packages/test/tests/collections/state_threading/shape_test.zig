@@ -47,8 +47,10 @@ test "genz emits cross-call _thread state threading with zero struct shallow cop
 
     const fn1_start = std.mem.indexOf(u8, bundle.source, "fn function_1_thread(") orelse return error.MissingThreadFunction;
     const fn0_start = std.mem.indexOfPos(u8, bundle.source, fn1_start, "fn function_0_value(") orelse bundle.source.len;
+    const threaded = bundle.source[fn1_start..fn0_start];
 
-    try std.testing.expect(std.mem.indexOf(u8, bundle.source[fn1_start..fn0_start], "zxReserve(") == null);
+    try std.testing.expect(std.mem.indexOf(u8, threaded, "zxReserve(") == null);
+    try std.testing.expect(std.mem.indexOf(u8, threaded, "zxReserveExclusive(") == null);
     try std.testing.expect(std.mem.indexOf(u8, entry, "_value(allocator,") != null);
     try std.testing.expect(std.mem.indexOf(u8, parsed.body(), "_value(") == null);
     try std.testing.expect(std.mem.indexOf(u8, bundle.source, "var updated_") == null);

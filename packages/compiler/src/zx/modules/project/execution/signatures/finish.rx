@@ -1,7 +1,7 @@
 <Module>
     <Type from="publication_model" as="Publication" />
 
-    <Args in={Publication.Input} out={Publication.Output} />
+    <Args in={Publication.Input} out={Publication.Published} />
 
     <Call
         fn="native_members"
@@ -11,14 +11,17 @@
         ])}
     />
 
+    <Call fn="surface_names" in={$in.exports} />
+
     <If
-        on={$in.names.type_aliases.count + $in.names.constant_aliases.count +
+        on={$ctx.surface_names.type_aliases.count +
+            $ctx.surface_names.constant_aliases.count +
             $in.forwarded.count + $ctx.native_members.length != 0}
     >
         <Call
             fn="publication_names"
             in={{
-                names: $in.names,
+                names: $ctx.surface_names,
                 forwarded: $in.forwarded,
                 declared: $in.declared,
                 native_members: $ctx.native_members
@@ -26,27 +29,25 @@
         />
 
         <Call
-            fn="publication_result"
-            in={[
-                $in,
-                $ctx.native_members,
-                $ctx.publication_names
-            ]}
+            module="finish_rows"
+            in={{
+                publication: $in,
+                native_members: $ctx.native_members,
+                selection: $ctx.publication_names
+            }}
         />
 
-        <Return value={$ctx.publication_result} />
+        <Return value={$ctx.finish_rows} />
     </If>
 
     <Call
-        fn="publication_result"
-        in={[
-            $in,
-            $ctx.native_members,
-            {
-                duplicate: null
-            }
-        ]}
+        module="finish_rows"
+        in={{
+            publication: $in,
+            native_members: $ctx.native_members,
+            selection: {}
+        }}
     />
 
-    <Return value={$ctx.publication_result} />
+    <Return value={$ctx.finish_rows} />
 </Module>

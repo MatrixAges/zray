@@ -4,15 +4,6 @@
     <Args in={Sort.Finish} out={Sort.Output} />
 
     <Call
-        fn="read_header"
-        in={{
-            writer: $in.emission.source.writer,
-            target: $in.bound.target.root,
-            selected: $in.emission.source.selected
-        }}
-    />
-
-    <Call
         module="../expression/execute"
         in={{
             writer: $in.emission.source.writer,
@@ -23,9 +14,7 @@
             environment: $in.environment.root,
             errors: $in.emission.source.errors,
             io: $in.emission.comparator.io,
-            process: $in.emission.comparator.process,
-            selected: $in.emission.source.selected,
-            headered: $ctx.read_header
+            process: $in.emission.comparator.process
         }}
     />
 
@@ -37,8 +26,10 @@
             type_id: $in.emission.source.list_type,
             selected: $in.emission.source.selected,
             value: $ctx.execute.root,
-            header: $ctx.execute.headered,
-            known_header: null
+            reuse: {
+                source: $in.bound.target.root,
+                allowed: $in.bound.reuse.root
+            }
         }}
     />
 

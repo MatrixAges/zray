@@ -42,6 +42,14 @@ pub fn check(source: []const u8, mode: []const u8) !void {
             continue;
         }
 
+        if (std.mem.eql(u8, name, "zxReserveExclusive") and call.ast.params.len == 6) {
+            const retain_capacity = unwrap(tree, call.ast.params[4]);
+
+            if (std.mem.eql(u8, tree.tokenSlice(tree.nodeMainToken(retain_capacity)), "false")) copies += 1;
+
+            continue;
+        }
+
         if (std.mem.eql(u8, name, "zxAllocate") and call.ast.params.len == 6) {
             if (!emptyArray(tree, call.ast.params[2])) copies += 1;
 
@@ -50,13 +58,40 @@ pub fn check(source: []const u8, mode: []const u8) !void {
 
         if (tree.nodeTag(target) != .field_access or call.ast.params.len != 2) continue;
         if (!std.mem.eql(u8, tree.tokenSlice(tree.nodeData(target).node_and_token[1]), "dupe")) continue;
-        if (!emptyArray(tree, call.ast.params[1])) copies += 1;
+        if (!emptyArray(tree, call.ast.params[1]) and !copiesBorrowedList(tree, node)) copies += 1;
     }
 
     if (transfers) {
         if (copies != 0) return error.UnexpectedOwnedInitialCopy;
         if (!transferred) return error.MissingOwnedInitialTransfer;
     } else if (copies == 0) return error.MissingSharedInitialCopy;
+}
+
+fn copiesBorrowedList(tree: Ast, call: Ast.Node.Index) bool {
+    for (1..tree.nodes.len) |index| {
+        const node: Ast.Node.Index = @fromBackingInt(@intCast(index));
+        const branch = tree.fullIf(node) orelse continue;
+        const fallback = branch.ast.else_expr.unwrap() orelse continue;
+
+        if (tree.firstToken(call) < tree.firstToken(fallback) or tree.lastToken(call) > tree.lastToken(fallback)) continue;
+
+        const condition = unwrap(tree, branch.ast.cond_expr);
+
+        if (tree.nodeTag(condition) != .bang_equal) continue;
+
+        const left, const right = tree.nodeData(condition).node_and_node;
+        const capacity = unwrap(tree, left);
+        const zero = unwrap(tree, right);
+
+        if (tree.nodeTag(capacity) != .field_access or tree.nodeTag(zero) != .number_literal) continue;
+
+        const field = tree.tokenSlice(tree.nodeData(capacity).node_and_token[1]);
+        const literal = tree.tokenSlice(tree.nodeMainToken(zero));
+
+        if (std.mem.eql(u8, field, "cap") and std.mem.eql(u8, literal, "0")) return true;
+    }
+
+    return false;
 }
 
 fn entry(tree: Ast) ?Ast.Node.Index {
