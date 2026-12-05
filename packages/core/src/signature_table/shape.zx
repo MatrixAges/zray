@@ -11,46 +11,50 @@ export default function (in: Input): Output {
     const index_limit = integers.widen(max_u32)
 
     const count = in.files.length
+    const ext = in.external
+    const ext_count = ext.modules.length
 
-    const types_aligned =
-        in.input_types.length == count && in.output_types.length == count &&
-        in.ownership.length == count
+    const same_in = in.input_types.length == count
+    const same_out = in.output_types.length == count
+    const same_own = in.ownership.length == count
+    const same_ext = in.externals.length == count
 
-    const same_native_inputs = in.native_inputs.length == count
-    const same_native_modules = in.native_modules.length == count
-    const same_native_members = in.native_members.length == count
-    const same_native_exports = in.native_exports.length == count
+    const types_aligned = (
+        - same_in
+        - and same_out
+        - and same_own
+        - and same_ext
+    )
 
-    const names_aligned =
-        (
-            - same_native_inputs
-            - and same_native_modules
-            - and same_native_members
-            - and same_native_exports
-        )
+    const external_names_aligned =
+        ext.inputs.length == ext_count &&
+        ext.members.length == ext_count &&
+        ext.exports.length == ext_count
 
-    const same_native_allocators = in.native_allocators.length == count
-    const same_native_process = in.native_process.length == count
-    const same_native_tuples = in.native_tuples.length == count
+    const ok_alloc = ext.allocators.length == ext_count
+    const ok_io = ext.io.length == ext_count
+    const ok_proc = ext.process.length == ext_count
+    const ok_tuple = ext.tuples.length == ext_count
+    const ok_fall = ext.fallible.length == ext_count
+    const ok_err = ext.errors.length == ext_count
+    const ok_conc = ext.concurrent.length == ext_count
 
-    const arguments_aligned =
-        (
-            - same_native_allocators
-            - and in.native_io.length == count
-            - and same_native_process
-            - and same_native_tuples
-        )
-
-    const effects_aligned =
-        in.native_fallible.length == count && in.native_errors.length == count &&
-        in.native_concurrent.length == count
+    const external_flags_aligned = (
+        - ok_alloc
+        - and ok_io
+        - and ok_proc
+        - and ok_tuple
+        - and ok_fall
+        - and ok_err
+        - and ok_conc
+    )
 
     const condition = (
         - count > index_limit
+        - or ext_count > index_limit
         - or !types_aligned
-        - or !names_aligned
-        - or !arguments_aligned
-        - or !effects_aligned
+        - or !external_names_aligned
+        - or !external_flags_aligned
     )
 
     if (condition) {
@@ -58,36 +62,17 @@ export default function (in: Input): Output {
     }
 
     return loop({
-        table: in,
+        externals: in.externals,
+        ext_count,
         index: 0,
         valid: true
     }, {
-        while: current => current.valid && current.index < current.table.files.length,
+        while: current => current.valid && current.index < current.externals.length,
         next: current => {
-            const index = current.index
-            const table = current.table
+            const slot = current.externals[current.index]
 
-            if (table.native_modules[index] == null) {
-                const no_names =
-                    table.native_inputs[index] == null &&
-                    table.native_members[index].length == 0 &&
-                    table.native_exports[index] == null
-                const allocators = table.native_allocators
-                const io = table.native_io
-                const process = table.native_process
-                const tuples = table.native_tuples
-                const no_arguments = (
-                    - !allocators[index]
-                    - and !io[index]
-                    - and !process[index]
-                    - and !tuples[index]
-                )
-                const no_effects =
-                    !table.native_fallible[index] &&
-                    table.native_errors[index] == null &&
-                    !table.native_concurrent[index]
-
-                current.valid = no_names && no_arguments && no_effects
+            if (slot != null && integers.widen(slot) >= current.ext_count) {
+                current.valid = false
             }
 
             current.index += 1

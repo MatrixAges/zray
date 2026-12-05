@@ -63,7 +63,20 @@ pub fn functionSignatureDeclarations(allocator: std.mem.Allocator, backing: std.
     const storage = @import("construction/publication.zig").Writer.init(&lower);
     const writer = storage.bind();
     const types_view = ir.TypeTable.borrow(std.meta.Child(@FieldType(Program, "types")), lower.program.types);
-    const functions_view = zx.columns.borrow(std.meta.Child(@FieldType(Program, "functions")), @as(*const ir.FunctionTable, &lower.program.functions));
+    const FunctionsView = std.meta.Child(@FieldType(Program, "functions"));
+    const FunctionsExtField = @FieldType(FunctionsView, "external");
+    var functions_view: FunctionsView = undefined;
+    var functions_ext: if (@typeInfo(FunctionsExtField) == .pointer) std.meta.Child(FunctionsExtField) else FunctionsExtField = undefined;
+
+    ir.FunctionTable.bind(FunctionsView, &functions_view, &functions_ext, &lower.program.functions);
+
+    const NativeSignatures = std.meta.Child(@FieldType(Input, "native_signatures"));
+    const NativeSigExtField = @FieldType(NativeSignatures, "external");
+    var native_signatures: NativeSignatures = undefined;
+    var native_signatures_ext: if (@typeInfo(NativeSigExtField) == .pointer) std.meta.Child(NativeSigExtField) else NativeSigExtField = undefined;
+
+    ir.SignatureTable.bind(NativeSignatures, &native_signatures, &native_signatures_ext, &lower.program.functions);
+
     var frame = @import("module/execution/frame.zig").init(&lower);
 
     defer frame.deinit();
@@ -75,8 +88,8 @@ pub fn functionSignatureDeclarations(allocator: std.mem.Allocator, backing: std.
         .frame = @ptrCast(&lower),
         .units = &columns.bind(std.meta.Child(@FieldType(Input, "units"))),
         .names = names.functions,
-        .native_modules = lower.program.functions.native_modules,
-        .native_signatures = &ir.SignatureTable.borrow(std.meta.Child(@FieldType(Input, "native_signatures")), &lower.program.functions),
+        .externals = lower.program.functions.externals,
+        .native_signatures = &native_signatures,
         .value_functions = lower.value_functions,
         .program = &.{ .types = &types_view, .functions = &functions_view, .local = lower.local_functions, .pure = lower.pure_functions, .io = lower.io_functions, .process = lower.process_functions, .tasks = lower.task_functions, .state_queries = zx.columns.slice(@FieldType(Program, "state_queries"), lower.state_plan.queries), .known_errors = lower.function_errors },
     })) return error.InvalidFunction;
@@ -297,7 +310,13 @@ pub const TypeBundle = struct {
         const entry_module = zx.facade.Operation(@import("generated_execution_genz_facade"), "NativeDeclarations", "native_declarations");
         const Input = std.meta.Child(entry_module.Input);
         const modules = zx.columns.borrow(std.meta.Child(@FieldType(Input, "modules")), @as(*const ir.NativeModuleTable, &self.program.native_modules));
-        const functions = zx.columns.borrow(std.meta.Child(@FieldType(Input, "functions")), @as(*const ir.FunctionTable, &self.program.functions));
+        const FunctionsView = std.meta.Child(@FieldType(Input, "functions"));
+        const FunctionsExtField = @FieldType(FunctionsView, "external");
+        var functions: FunctionsView = undefined;
+        var functions_ext: if (@typeInfo(FunctionsExtField) == .pointer) std.meta.Child(FunctionsExtField) else FunctionsExtField = undefined;
+
+        ir.FunctionTable.bind(FunctionsView, &functions, &functions_ext, &self.program.functions);
+
         const storage = ast.Writer.init(self);
         const writer = storage.bind();
         var scratch = std.heap.ArenaAllocator.init(self.workspace);

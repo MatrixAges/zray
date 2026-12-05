@@ -142,7 +142,8 @@ pub fn functionFilesFrom(owned: std.mem.Allocator, batch: *const Batch, units: [
         .functions = &.{ .expressions = zx.columns.slice(@FieldType(Functions, "expressions"), functions.expressions), .contracts = zx.columns.slice(@FieldType(Functions, "contracts"), functions.contracts) },
         .names = function_names,
         .initializers = &init_columns.bind(std.meta.Child(@FieldType(Input, "initializers"))),
-        .native_ids = functions.native_modules,
+        .externals = functions.externals,
+        .external_modules = functions.external.modules,
         .native_names = native_names,
         .meta = &.{
             .types = &types,
@@ -154,7 +155,7 @@ pub fn functionFilesFrom(owned: std.mem.Allocator, batch: *const Batch, units: [
                 .roots = functions.roots,
                 .input_types = functions.input_types,
                 .output_types = functions.output_types,
-                .native_modules = functions.native_modules,
+                .externals = functions.externals,
             },
             .analysis = &.{ .values = a.value.values, .local = a.value.local, .pure = a.value.pure, .io = a.io, .process = a.process, .tasks = a.tasks },
             .unit_regular = zx.columns.pointer(@FieldType(MetaIn, "unit_regular"), @as(*const @TypeOf(regular), &regular)),

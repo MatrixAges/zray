@@ -4,7 +4,7 @@ import readU32 from "core/column_view/u32"
 import type { Selected as Output, Traversal as Input } from "./model"
 
 export default function (in: Input): Output {
-    const { registry, native_ids } = in.source
+    const { registry, externals, external_modules } = in.source
 
     const position = in.source.selected[in.row]
 
@@ -13,11 +13,16 @@ export default function (in: Input): Output {
         row: position
     }))
 
-    const native = native_ids[id]
+    const ext = externals[id]
+
+    const native: u64? = match {
+        ext == null => null,
+        _ => integers.widen(external_modules[integers.widen(ext)])
+    }
 
     return {
         id,
         position,
-        native: native == null ? null : integers.widen(native)
+        native
     }
 }

@@ -21,7 +21,7 @@ export type Units = {
 export type Input = {
     units: Units,
     names: string[],
-    native_modules: u32?[],
+    externals: u32?[],
     value_functions: bool[]
 }
 
@@ -80,7 +80,7 @@ export default function (in: Input): Output {
 
                 if (named.previous == null) {
                     const form = select({
-                        external: in.native_modules[index] != null,
+                        external: in.externals[index] != null,
                         value_function: in.value_functions[index],
                         pointer_variant: readBool({
                             column: in.units.regular,

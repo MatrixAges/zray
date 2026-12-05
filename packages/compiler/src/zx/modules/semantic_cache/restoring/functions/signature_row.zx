@@ -37,22 +37,32 @@ export default function (in: Input): Output {
         return false
     }
 
-    const module = left.native_modules[previous]
-    const linked = right.native_modules[current]
+    const left_slot = left.externals[previous]
+    const right_slot = right.externals[current]
 
-    if (module == null) {
-        return linked == null
+    if (left_slot == null) {
+        return right_slot == null
     }
 
-    if (linked == null) {
+    if (right_slot == null) {
         return false
     }
 
-    if (left.native_members[previous].length == 0) {
+    const left_ext = integers.widen(left_slot)
+    const right_ext = integers.widen(right_slot)
+
+    if (
+        left_ext >= left.external.modules.length ||
+            right_ext >= right.external.modules.length
+    ) {
         return false
     }
 
-    const index = integers.widen(module)
+    if (left.external.members[left_ext].length == 0) {
+        return false
+    }
+
+    const index = integers.widen(left.external.modules[left_ext])
 
     if (index >= signatures.modules.length) {
         return false
@@ -67,25 +77,25 @@ export default function (in: Input): Output {
     return compatible({
         left: {
             module_id: mapped,
-            member: left.native_members[previous],
-            export_name: left.native_exports[previous],
-            input: left.native_inputs[previous],
-            allocator_argument: left.native_allocators[previous],
-            io_argument: left.native_io[previous],
-            process_argument: left.native_process[previous],
-            expand_tuple: left.native_tuples[previous],
-            fallible: left.native_fallible[previous]
+            member: left.external.members[left_ext],
+            export_name: left.external.exports[left_ext],
+            input: left.external.inputs[left_ext],
+            allocator_argument: left.external.allocators[left_ext],
+            io_argument: left.external.io[left_ext],
+            process_argument: left.external.process[left_ext],
+            expand_tuple: left.external.tuples[left_ext],
+            fallible: left.external.fallible[left_ext]
         },
         right: {
-            module_id: linked,
-            member: right.native_members[current],
-            export_name: right.native_exports[current],
-            input: right.native_inputs[current],
-            allocator_argument: right.native_allocators[current],
-            io_argument: right.native_io[current],
-            process_argument: right.native_process[current],
-            expand_tuple: right.native_tuples[current],
-            fallible: right.native_fallible[current]
+            module_id: right.external.modules[right_ext],
+            member: right.external.members[right_ext],
+            export_name: right.external.exports[right_ext],
+            input: right.external.inputs[right_ext],
+            allocator_argument: right.external.allocators[right_ext],
+            io_argument: right.external.io[right_ext],
+            process_argument: right.external.process[right_ext],
+            expand_tuple: right.external.tuples[right_ext],
+            fallible: right.external.fallible[right_ext]
         }
     })
 }

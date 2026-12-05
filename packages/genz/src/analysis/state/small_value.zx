@@ -135,9 +135,9 @@ export default function (in: Input): Output {
         while: state => state.index < state.functions.output_types.length,
         next: state => {
             const idx = state.index
-            const native_modules = state.functions.native_modules
+            const externals = state.functions.externals
 
-            if (!state.local[idx] || native_modules[idx] != null) {
+            if (!state.local[idx] || externals[idx] != null) {
                 state.roots = state.roots.concat([
                     state.functions.input_types[idx],
                     state.functions.output_types[idx]

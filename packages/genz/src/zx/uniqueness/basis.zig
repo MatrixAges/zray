@@ -36,10 +36,12 @@ pub fn create(allocator: std.mem.Allocator, workspace: std.mem.Allocator, progra
     const entry = zx.facade.Operation(@import("generated_execution_genz_facade"), "BasisWorkflow", "basis_workflow");
     const Input = std.meta.Child(entry.Input);
     const Functions = std.meta.Child(@FieldType(Input, "functions"));
+    const FunctionsExtField = @FieldType(Functions, "external");
     const MemoView = std.meta.Child(std.meta.Child(@FieldType(Input, "memo")));
     var functions: Functions = undefined;
+    var functions_ext: if (@typeInfo(FunctionsExtField) == .pointer) std.meta.Child(FunctionsExtField) else FunctionsExtField = undefined;
 
-    inline for (@typeInfo(Functions).@"struct".field_names) |name| @field(functions, name) = zx.columns.slice(@FieldType(Functions, name), @field(program.functions, name));
+    ir.FunctionTable.bind(Functions, &functions, &functions_ext, &program.functions);
 
     var memo_view: MemoView = undefined;
 

@@ -183,6 +183,8 @@ pub const entries: []const Package = &.{
     .{ .specifier = "core/ir/fingerprint/text", .entry = "core/ir/fingerprint/text.zx" },
     .{ .specifier = "core/ir/fingerprint/words", .entry = "core/ir/fingerprint/words.zx" },
     .{ .specifier = "core/ir/body", .entry = "core/ir/body.zx" },
+    .{ .specifier = "core/external_table/empty", .entry = "core/external_table/empty.zx" },
+    .{ .specifier = "core/external_table/model", .entry = "core/external_table/model.zx" },
     .{ .specifier = "core/function_table/complete", .entry = "core/function_table/complete.zx" },
     .{ .specifier = "core/function_table/empty", .entry = "core/function_table/empty.zx" },
     .{ .specifier = "core/function_table/model", .entry = "core/function_table/model.zx" },

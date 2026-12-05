@@ -109,6 +109,7 @@ pub fn create(b: *std.Build, compiler: *std.Build.Dependency, pkgs: *std.Build.D
     _ = files.addCopyFile(compiler.namedLazyPath("ast_rows_interface"), "genz_rows/printer_rows.d.zx");
     _ = files.addCopyDirectory(core.path("src/row_buffer"), "core/row_buffer", .{ .include_extensions = &.{".zx"} });
     _ = files.addCopyDirectory(core.path("src/native_module_table"), "core/native_module_table", .{ .include_extensions = &.{".zx"} });
+    _ = files.addCopyDirectory(core.path("src/external_table"), "core/external_table", .{ .include_extensions = &.{".zx"} });
     _ = files.addCopyDirectory(core.path("src/bytes/index"), "core/bytes/index", .{ .include_extensions = &.{".zx"} });
     _ = files.addCopyDirectory(core.path("src/store_table"), "core/store_table", .{ .include_extensions = &.{".zx"} });
     _ = files.addCopyFile(core.path("src/type_table/const.zx"), "core/type_table/const.zx");

@@ -40,15 +40,22 @@ export default function (in: Input): Output {
 
     const produced_native = output_native && !input_native
     const native_boundary = input_native || output_native
+    const ext_id = in.functions.externals[in.index]
+
+    if (ext_id == null) {
+        return false
+    }
+
+    const ext = integers.widen(ext_id)
 
     const condition = match {
         produced_native => true,
-        _ => in.functions.native_concurrent[in.index] && native_boundary
+        _ => in.functions.external.concurrent[ext] && native_boundary
     }
 
     if (condition) {
         return false
     }
 
-    return !in.functions.native_tuples[in.index] || input_kind == Kind.Tuple
+    return !in.functions.external.tuples[ext] || input_kind == Kind.Tuple
 }

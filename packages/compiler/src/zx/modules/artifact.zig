@@ -69,10 +69,16 @@ pub fn extractWithOriginIndex(allocator: std.mem.Allocator, analysis: *const Ana
     };
 
     const cached_origins: std.meta.Child(@typeInfo(@FieldType(Prep, "origin_index")).optional.child) = if (origin_index) |idx| .{ .head = idx.head, .next = idx.next } else undefined;
+    const SourceFunctions = std.meta.Child(@FieldType(Source, "functions"));
+    const SourceExternal = if (@typeInfo(@FieldType(SourceFunctions, "external")) == .pointer) std.meta.Child(@FieldType(SourceFunctions, "external")) else @FieldType(SourceFunctions, "external");
+    var source_functions: SourceFunctions = undefined;
+    var source_external: SourceExternal = undefined;
+
+    ir.FunctionTable.bind(SourceFunctions, &source_functions, &source_external, &program.functions);
 
     const request: Input = .{
         .preparation = &.{
-            .source = &.{ .file_name = program.file_name, .type_only = program.type_only, .table = &table, .functions = &zx.columns.view(std.meta.Child(@FieldType(Source, "functions")), program.functions), .modules = zx.columns.pointer(@FieldType(Source, "modules"), &program.native_modules), .entry = &body },
+            .source = &.{ .file_name = program.file_name, .type_only = program.type_only, .table = &table, .functions = &source_functions, .modules = zx.columns.pointer(@FieldType(Source, "modules"), &program.native_modules), .entry = &body },
             .body = &.{ .kind = switch (record.body) {
                 .types => .Types,
                 .entry => .Entry,
@@ -184,7 +190,7 @@ pub const FunctionPublication = struct {
     pub fn publishLengths(target: *ir.FunctionStorage, visible: ?u64) void {
         const length: usize = @intCast(visible orelse return);
 
-        inline for (@typeInfo(ir.FunctionStorage).@"struct".field_names) |field| {
+        inline for (ir.FunctionStorage.hot_fields) |field| {
             const column = &@field(target, field);
 
             column.items = column.allocatedSlice()[0..length];

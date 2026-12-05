@@ -622,7 +622,7 @@ pub const store_initializers = struct {
             .sources = &.{ .owned = options.initializers.len, .borrowed = options.borrowed_initializers.len, .files = bundle.modules.len, .maximum = std.math.maxInt(usize) },
             .paths = paths,
             .path_keys = zx.columns.pointer(@FieldType(Selection, "path_keys"), &path_keys),
-            .candidates = &.{ .keys = @ptrCast(&init_keys), .count = linked_inits.len, .functions = @ptrCast(&init_fns), .function_count = application.functions.count(), .native_modules = application.functions.native_modules },
+            .candidates = &.{ .keys = @ptrCast(&init_keys), .count = linked_inits.len, .functions = @ptrCast(&init_fns), .function_count = application.functions.count(), .externals = application.functions.externals },
         }) catch |err| return failure(err);
 
         switch (selected.status) {

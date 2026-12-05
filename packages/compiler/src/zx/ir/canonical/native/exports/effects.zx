@@ -1,16 +1,23 @@
+import integers from "std:integer"
+
 import errors from "../errors"
 
-import type { Errors } from "core/native_module_table/model"
+import type { ExportContext } from "../model"
 
-export type Input = {
-    members: Errors,
-    fallible: bool
-}
+export type Input = ExportContext
 
 export type Output = bool
 
 export default function (in: Input): Output {
-    const members = in.members
+    const ext_id = in.functions.externals[in.index]
 
-    return members == null || (in.fallible && errors(members))
+    if (ext_id == null) {
+        return true
+    }
+
+    const ext = integers.widen(ext_id)
+    const members = in.functions.external.errors[ext]
+
+    return members == null ||
+        (in.functions.external.fallible[ext] && errors(members))
 }

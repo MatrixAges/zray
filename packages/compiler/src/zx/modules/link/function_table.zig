@@ -5,17 +5,37 @@ const ir = zx.ir;
 pub fn join(allocator: std.mem.Allocator, base: ir.FunctionTable, delta: ir.FunctionTable) std.mem.Allocator.Error!ir.FunctionTable {
     if (delta.count() == 0) return base;
     if (base.count() == 0) return delta;
+    if (base.external.count() > std.math.maxInt(u32) - delta.external.count()) return error.OutOfMemory;
 
     var result: ir.FunctionTable = .{};
+    const ext_offset: u32 = @intCast(base.external.count());
 
-    inline for (@typeInfo(ir.FunctionTable).@"struct".field_names) |name| {
+    inline for (ir.FunctionTable.hot_fields) |name| {
         const first = @field(base, name);
         const second = @field(delta, name);
         const values = try allocator.alloc(std.meta.Elem(@TypeOf(first)), first.len + second.len);
 
         @memcpy(values[0..first.len], first);
-        @memcpy(values[first.len..], second);
+
+        if (comptime std.mem.eql(u8, name, "externals")) {
+            for (second, values[first.len..]) |slot, *out| {
+                out.* = if (slot) |idx| idx + ext_offset else null;
+            }
+        } else {
+            @memcpy(values[first.len..], second);
+        }
+
         @field(result, name) = values;
+    }
+
+    inline for (@typeInfo(ir.ExternalTable).@"struct".field_names) |name| {
+        const first = @field(base.external, name);
+        const second = @field(delta.external, name);
+        const values = try allocator.alloc(std.meta.Elem(@TypeOf(first)), first.len + second.len);
+
+        @memcpy(values[0..first.len], first);
+        @memcpy(values[first.len..], second);
+        @field(result.external, name) = values;
     }
 
     return result;
@@ -35,10 +55,22 @@ pub fn extend(backing: std.mem.Allocator, table: ir.FunctionTable, prefix: ir.Fu
     const rule = zx.facade.OperationWith(@import("generated_frontend_modules_facade"), "SourceLinkTail", "source_link_tail", .{ .wrap_out = true });
     const Input = std.meta.Child(rule.Input);
     const Functions = std.meta.Child(@FieldType(Input, "functions"));
-    const view = @import("zx").columns.view;
-    const functions = view(Functions, table);
-    const base = view(Functions, prefix);
-    const suffix = if (separate) |part| view(Functions, part.*) else undefined;
+    const FunctionsExternal = if (@typeInfo(@FieldType(Functions, "external")) == .pointer) std.meta.Child(@FieldType(Functions, "external")) else @FieldType(Functions, "external");
+    var functions: Functions = undefined;
+    var functions_ext: FunctionsExternal = undefined;
+
+    ir.FunctionTable.bind(Functions, &functions, &functions_ext, &table);
+
+    var base: Functions = undefined;
+    var base_ext: FunctionsExternal = undefined;
+
+    ir.FunctionTable.bind(Functions, &base, &base_ext, &prefix);
+
+    var suffix: Functions = undefined;
+    var suffix_ext: FunctionsExternal = undefined;
+
+    if (separate) |part| ir.FunctionTable.bind(Functions, &suffix, &suffix_ext, part);
+
     var prefix_storage: @import("../../ir/validate.zig").Coverage = .{};
     const borrowed = if (prefix.count() != 0) prefix_storage.bind(&table, &prefix, prefix.count(), true) else null;
 
@@ -88,7 +120,11 @@ fn sameView(left: anytype, right: @TypeOf(left)) bool {
         const a = @field(left, name);
         const b = @field(right, name);
 
-        if (a.len != b.len or (a.len != 0 and a.ptr != b.ptr)) return false;
+        if (@typeInfo(@TypeOf(a)) == .@"struct") {
+            if (!sameView(a, b)) return false;
+        } else if (a.len != b.len or (a.len != 0 and a.ptr != b.ptr)) {
+            return false;
+        }
     }
 
     return true;

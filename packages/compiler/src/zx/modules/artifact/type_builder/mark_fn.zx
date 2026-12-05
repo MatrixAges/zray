@@ -59,12 +59,21 @@ export default function (in: Input): Output {
         type_count: in.type_count
     })
 
-    const nid = in.functions.native_modules[idx]
+    const ext_slot = in.functions.externals[idx]
 
-    if (s2.valid && nid != null) {
+    if (s2.valid && ext_slot != null) {
+        const ext = integers.widen(ext_slot)
+
+        if (ext >= in.functions.external.modules.length) {
+            return {
+                ...s2,
+                valid: false
+            }
+        }
+
         return markNative({
             state: s2,
-            id: nid,
+            id: in.functions.external.modules[ext],
             natives: in.natives,
             type_count: in.type_count
         })

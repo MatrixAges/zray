@@ -233,12 +233,19 @@ pub fn lower(self: *Lower) Lower.Error!Stored {
 
     comptime std.debug.assert(@bitSizeOf(std.meta.Elem(@TypeOf(self.plan.flags))) == @bitSizeOf(u8));
 
+    const NativeSignatures = std.meta.Child(@FieldType(Input, "native_signatures"));
+    const NativeSigExtField = @FieldType(NativeSignatures, "external");
+    var native_signatures: NativeSignatures = undefined;
+    var native_signatures_ext: if (@typeInfo(NativeSigExtField) == .pointer) std.meta.Child(NativeSigExtField) else NativeSigExtField = undefined;
+
+    ir.SignatureTable.bind(NativeSignatures, &native_signatures, &native_signatures_ext, &self.program.functions);
+
     const input: Input = .{
         .@"resume" = null,
         .type_only = type_only,
         .local = local,
         .native_modules = self.program.native_modules.import_names,
-        .native_signatures = &ir.SignatureTable.borrow(std.meta.Child(@FieldType(Input, "native_signatures")), &self.program.functions),
+        .native_signatures = &native_signatures,
         .function_stores = zx.columns.slice(@FieldType(Input, "function_stores"), self.program.functions.stores),
         .store_types = self.program.stores.types,
         .pending_name = self.pending_name,
@@ -281,6 +288,12 @@ pub fn lowerFunction(self: *Lower, id: ir.FunctionId, regular: bool) Lower.Error
     const ast_writer = rows.Writer.init(self);
     const writer = ast_writer.bind();
     const expr_table = self.program.functions.expressions[index];
+    const NativeSignatures = std.meta.Child(@FieldType(Input, "native_signatures"));
+    const NativeSigExtField = @FieldType(NativeSignatures, "external");
+    var native_signatures: NativeSignatures = undefined;
+    var native_signatures_ext: if (@typeInfo(NativeSigExtField) == .pointer) std.meta.Child(NativeSigExtField) else NativeSigExtField = undefined;
+
+    ir.SignatureTable.bind(NativeSignatures, &native_signatures, &native_signatures_ext, &self.program.functions);
 
     return frame.execute(entry, &.{
         .@"resume" = null,
@@ -289,8 +302,8 @@ pub fn lowerFunction(self: *Lower, id: ir.FunctionId, regular: bool) Lower.Error
         .writer = @ptrCast(&writer),
         .frame = @ptrCast(self),
         .native_modules = self.program.native_modules.import_names,
-        .native_module = self.program.functions.native_modules[index],
-        .native_signatures = &ir.SignatureTable.borrow(std.meta.Child(@FieldType(Input, "native_signatures")), &self.program.functions),
+        .native_module = if (self.program.functions.externals[index]) |ext| self.program.functions.external.modules[ext] else null,
+        .native_signatures = &native_signatures,
         .native_types = &ir.TypeTable.borrow(std.meta.Child(@FieldType(Input, "native_types")), self.program.types),
         .store_types = self.program.functions.stores[index].types,
         .pending_name = self.pending_name,

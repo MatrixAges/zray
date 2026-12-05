@@ -7,7 +7,7 @@ test "native name columns follow canonical object fields through list optional a
 
     defer result.deinit();
 
-    for (result.value.ir.functions.native_inputs) |input| {
+    for (result.value.ir.functions.external.inputs) |input| {
         const values = input orelse continue;
 
         try std.testing.expectEqual(f.names.len, values.len);

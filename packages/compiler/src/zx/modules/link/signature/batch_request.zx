@@ -1,4 +1,5 @@
 import bytes from "std:bytes"
+import integers from "std:integer"
 
 import type { External } from "../native/signature/model"
 import type { Request as Output, RowRequest as Input } from "./model"
@@ -9,21 +10,23 @@ export default function (in: Input): Output {
     const signatures = source.signatures
 
     const path = signatures.files[index]
-    const module_id = signatures.native_modules[index]
+    const ext_slot = signatures.externals[index]
 
     const external: External? = match {
-        module_id == null => null,
+        ext_slot == null => null,
         _ => {
-            module_id,
-            member: signatures.native_members[index],
-            export_name: signatures.native_exports[index],
-            input: signatures.native_inputs[index],
-            allocator_argument: signatures.native_allocators[index],
-            io_argument: signatures.native_io[index],
-            process_argument: signatures.native_process[index],
-            expand_tuple: signatures.native_tuples[index],
-            fallible: signatures.native_fallible[index]
-        },
+            module_id: signatures.external.modules[integers.widen(ext_slot)],
+            member: signatures.external.members[integers.widen(ext_slot)],
+            export_name: signatures.external.exports[integers.widen(ext_slot)],
+            input: signatures.external.inputs[integers.widen(ext_slot)],
+            allocator_argument:
+                signatures.external.allocators[integers.widen(ext_slot)],
+            io_argument: signatures.external.io[integers.widen(ext_slot)],
+            process_argument:
+                signatures.external.process[integers.widen(ext_slot)],
+            expand_tuple: signatures.external.tuples[integers.widen(ext_slot)],
+            fallible: signatures.external.fallible[integers.widen(ext_slot)]
+        }
     }
 
     return {

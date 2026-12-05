@@ -343,18 +343,21 @@ pub const ParallelTask = struct {
     const Table = std.meta.Child(@FieldType(std.meta.Child(@FieldType(Prepare, "tables")), "base"));
     const Purity = std.meta.Child(@FieldType(std.meta.Child(@typeInfo(@FieldType(Input, "program")).optional.child), "purity"));
     const Functions = std.meta.Child(@FieldType(Purity, "functions"));
+    const ExternalFunctions = if (@typeInfo(@FieldType(Functions, "external")) == .pointer) std.meta.Child(@FieldType(Functions, "external")) else @FieldType(Functions, "external");
 
     const PurityBind = struct {
         purity: Purity = undefined,
         prefix: Functions = undefined,
+        prefix_external: ExternalFunctions = undefined,
         tail: Functions = undefined,
+        tail_external: ExternalFunctions = undefined,
         fn bind(self: *@This(), program: *const ir.Program, suffix: ?*const ir.FunctionTable) *const Purity {
-            self.prefix = zx.columns.view(Functions, program.functions);
+            ir.FunctionTable.bind(Functions, &self.prefix, &self.prefix_external, &program.functions);
 
             self.purity = .{
                 .functions = &self.prefix,
                 .suffix = if (suffix) |table| tail: {
-                    self.tail = zx.columns.view(Functions, table.*);
+                    ir.FunctionTable.bind(Functions, &self.tail, &self.tail_external, table);
 
                     break :tail &self.tail;
                 } else null,

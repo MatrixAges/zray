@@ -142,7 +142,7 @@ const Transaction = struct {
             .entry = &.{
                 .present = publication.loaded != null,
                 .function = if (id) |function| @backingInt(function) else null,
-                .natives = publication.table.native_modules,
+                .natives = publication.table.externals,
                 .rx = state.graph.sources.at(state.owner) == .rx,
                 .has_exports = self.exports.len != 0,
                 .has_members = if (publication.loaded) |loaded| loaded.members.len != 0 else false,

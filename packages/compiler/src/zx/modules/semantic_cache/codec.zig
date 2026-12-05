@@ -45,7 +45,13 @@ pub fn encodeInto(out: *std.Io.Writer.Allocating, module: Artifact.Module, conte
     const External = std.meta.Child(@typeInfo(@FieldType(FnOwned, "external")).optional.child);
     const table = ir.TypeTable.borrow(std.meta.Child(@FieldType(Input, "table")), module.types);
     const origins = Origins.borrow(std.meta.Child(@FieldType(Input, "origins")), module.nominal_types);
-    const signatures = zx.columns.columns(std.meta.Child(@FieldType(Input, "signatures")), module.functions);
+    const Signatures = std.meta.Child(@FieldType(Input, "signatures"));
+    const SignaturesExternal = if (@typeInfo(@FieldType(Signatures, "external")) == .pointer) std.meta.Child(@FieldType(Signatures, "external")) else @FieldType(Signatures, "external");
+    var signatures: Signatures = undefined;
+    var signatures_external: SignaturesExternal = undefined;
+
+    ir.SignatureTable.bind(Signatures, &signatures, &signatures_external, &module.functions);
+
     const natives = zx.columns.columns(std.meta.Child(@FieldType(Input, "natives")), module.native_modules);
     const stores = zx.columns.columns(std.meta.Child(@FieldType(Input, "stores")), module.stores);
     const exp_rows = ir.Export.borrowNames(module.exports);

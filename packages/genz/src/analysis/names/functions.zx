@@ -48,12 +48,11 @@ export default function (in: Input): Output {
                     with_io.push(bytes.fromText(process_marker))[0],
                 _ => with_io
             }
-            const module = current.source.functions.native_modules[index]
+            const ext = current.source.functions.externals[index]
             const fields = match {
-                module != null => nativeFields({
+                ext != null => nativeFields({
                     source: current.source,
-                    index,
-                    module,
+                    ext,
                     fields: with_process
                 }),
                 _ => with_process.push(bytes.fromText(source_tag))[0]

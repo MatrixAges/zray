@@ -44,9 +44,9 @@ export default function (in: Input): Output {
         integers.widenByte(functions.store_modes[index])
     )
 
-    const module_id = functions.native_modules[index]
+    const ext_id = functions.externals[index]
 
-    if (module_id == null) {
+    if (ext_id == null) {
         return crypto.blake3FinalHex(
             crypto.blake3Init(
                 bytes.concatAll([
@@ -63,7 +63,9 @@ export default function (in: Input): Output {
         )
     }
 
-    const exp = bytes.fromText(functions.native_exports[index] ?? "")
+    const ext = integers.widen(ext_id)
+    const module_id = functions.external_modules[ext]
+    const exp = bytes.fromText(functions.external_exports[ext] ?? "")
 
     return crypto.blake3FinalHex(
         crypto.blake3Init(

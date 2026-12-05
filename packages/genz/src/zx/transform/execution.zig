@@ -78,6 +78,12 @@ fn execute(context: *Context, temporary: std.mem.Allocator, renewal_source: ?*co
     var worker_types: Conversion.Types = undefined;
     var worker_tables: Conversion.Tables = undefined;
     const worker_conversion = if (is_sort) Conversion.borrowSource(&worker, &worker_ast, &worker_types, &worker_tables) else undefined;
+    const SortErrorFunctions = std.meta.Child(@FieldType(SortErrors, "functions"));
+    const SortErrorExtField = @FieldType(SortErrorFunctions, "external");
+    var sort_error_functions: SortErrorFunctions = undefined;
+    var sort_error_functions_ext: if (@typeInfo(SortErrorExtField) == .pointer) std.meta.Child(SortErrorExtField) else SortErrorExtField = undefined;
+
+    if (is_sort) ir.FunctionTable.bind(SortErrorFunctions, &sort_error_functions, &sort_error_functions_ext, &program.functions);
 
     const input: Input = .{
         .ast = &.{
@@ -93,7 +99,7 @@ fn execute(context: *Context, temporary: std.mem.Allocator, renewal_source: ?*co
             .environment = @backingInt(transform.initial.?),
             .reusable = self.plan.get(context.id).in_place,
             .error_source = &.{
-                .functions = &zx.columns.borrow(std.meta.Child(@FieldType(SortErrors, "functions")), &program.functions),
+                .functions = &sort_error_functions,
                 .contracts = zx.columns.pointer(@FieldType(SortErrors, "contracts"), &program.contracts),
                 .known = self.function_errors,
             },

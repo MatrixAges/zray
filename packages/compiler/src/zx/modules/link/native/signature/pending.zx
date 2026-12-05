@@ -16,7 +16,7 @@ export type Output = Decision
 export default function (in: Input): Output {
     const { pending, signatures, modules, value } = in
 
-    const first = signatures.native_modules.length
+    const first = signatures.externals.length
 
     const module_key = key({
         modules,
@@ -33,22 +33,22 @@ export default function (in: Input): Output {
         while: state => state.status == Status.Insert && state.index < pending.length,
         next: state => {
             const row = pending[state.index]
-            const module_id = row.native_modules
+            const ext = row.external
 
-            if (module_id != null && key({
+            if (ext != null && key({
                 modules,
-                index: integers.widen(module_id)
+                index: integers.widen(ext.modules)
             }) == module_key) {
                 const previous: External = {
-                    module_id,
-                    member: row.native_members,
-                    export_name: row.native_exports,
-                    input: row.native_inputs,
-                    allocator_argument: row.native_allocators,
-                    io_argument: row.native_io,
-                    process_argument: row.native_process,
-                    expand_tuple: row.native_tuples,
-                    fallible: row.native_fallible
+                    module_id: ext.modules,
+                    member: ext.members,
+                    export_name: ext.exports,
+                    input: ext.inputs,
+                    allocator_argument: ext.allocators,
+                    io_argument: ext.io,
+                    process_argument: ext.process,
+                    expand_tuple: ext.tuples,
+                    fallible: ext.fallible
                 }
 
                 if (name(previous) == target_name) {

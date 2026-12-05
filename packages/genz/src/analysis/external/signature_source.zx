@@ -19,14 +19,28 @@ export default function (in: Input): Output {
 
     const { signatures } = in
 
-    const errors = signatures.native_errors[index]
+    const ext_slot = signatures.externals[index]
+
+    if (ext_slot == null) {
+        return {
+            input: signatures.input_types[index],
+            output: signatures.output_types[index],
+            io_argument: false,
+            process_argument: false,
+            fallible: false,
+            errors: null
+        }
+    }
+
+    const ext = integers.widen(ext_slot)
+    const errors = signatures.external.errors[ext]
 
     return {
         input: signatures.input_types[index],
         output: signatures.output_types[index],
-        io_argument: signatures.native_io[index],
-        process_argument: signatures.native_process[index],
-        fallible: signatures.native_fallible[index],
+        io_argument: signatures.external.io[ext],
+        process_argument: signatures.external.process[ext],
+        fallible: signatures.external.fallible[ext],
         errors: match {
             errors == null => null,
             _ => errors.map(error => bytes.fromText(error))[0]

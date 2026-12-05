@@ -19,6 +19,7 @@ export default function (in: Input): Output {
     const index = integers.widen(in.function)
     const input = signatures.input_types[index]
     const output = signatures.output_types[index]
+    const ext = signatures.externals[index]
 
     const expression = header({
         kinds: in.expressions.kinds,
@@ -53,8 +54,8 @@ export default function (in: Input): Output {
             argument_kind: expression.kind,
             stores: in.store.mapping.length,
             expand_tuple:
-                signatures.native_modules[index] != null &&
-                signatures.native_tuples[index]
+                ext != null &&
+                signatures.external.tuples[integers.widen(ext)]
         },
         operand_type: expression.type_id
     }

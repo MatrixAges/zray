@@ -103,7 +103,7 @@ fn facts(self: *const Lower, comptime Facts: type, types: anytype) Facts {
         .control = zx.columns.pointer(@FieldType(Facts, "control"), self.program.body.control),
         .queries = read(@FieldType(Facts, "queries"), self.state_plan.queries),
         .selected = read(@FieldType(Facts, "selected"), self.state_plan.selected),
-        .native_modules = read(@FieldType(Facts, "native_modules"), self.program.functions.native_modules),
+        .externals = read(@FieldType(Facts, "externals"), self.program.functions.externals),
         .constructed_outputs = read(@FieldType(Facts, "constructed_outputs"), self.constructed_outputs),
         .value_functions = read(@FieldType(Facts, "value_functions"), self.value_functions),
         .active = self.state_active,

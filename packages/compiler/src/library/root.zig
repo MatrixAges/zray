@@ -29,7 +29,6 @@ pub const Result = struct {
 
         self.* = undefined;
     }
-
     pub fn publishInitializers(self: *Result, owned: std.mem.Allocator, backing: std.mem.Allocator, sources: []const Initializer.Borrowed) Error!void {
         if (sources.len == 0) return;
 
@@ -37,7 +36,8 @@ pub const Result = struct {
         var registry: compiled.InitializerRegistry = .{ .allocator = backing };
 
         defer registry.deinit();
-        inline for (@typeInfo(ir.FunctionStorage).@"struct".field_names) |name| try @field(functions, name).appendSlice(owned, @field(self.program.functions, name));
+        inline for (ir.FunctionStorage.hot_fields) |name| try @field(functions, name).appendSlice(owned, @field(self.program.functions, name));
+        try functions.external.appendTable(owned, self.program.functions.external);
 
         const initializers = try owned.alloc(compiled.StoreInitializer, sources.len);
 

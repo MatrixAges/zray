@@ -11,12 +11,15 @@ pub fn Storage(comptime Input: type) type {
     const Unit = std.meta.Child(@FieldType(Input, "unit"));
     const Body = std.meta.Child(@FieldType(Unit, "body"));
     const Prefix = std.meta.Child(@typeInfo(@FieldType(Context, "verified_types")).optional.child);
+    const Functions = std.meta.Child(@FieldType(Context, "functions"));
+    const ExternalFunctions = if (@typeInfo(@FieldType(Functions, "external")) == .pointer) std.meta.Child(@FieldType(Functions, "external")) else @FieldType(Functions, "external");
 
     return struct {
         const Self = @This();
 
         table: std.meta.Child(@FieldType(Context, "table")),
-        functions: std.meta.Child(@FieldType(Context, "functions")),
+        functions: Functions,
+        external_functions: ExternalFunctions,
         prefix: Prefix,
         body: Body,
         context: Context,
@@ -28,7 +31,8 @@ pub fn Storage(comptime Input: type) type {
         input: Input,
         pub fn init(self: *Self, program: *const ir.Program, verified: Verified) void {
             self.table = ir.TypeTable.borrow(@TypeOf(self.table), program.types);
-            self.functions = borrow.columns(@TypeOf(self.functions), program.functions);
+
+            ir.FunctionTable.bind(Functions, &self.functions, &self.external_functions, &program.functions);
 
             if (verified.types) |value| self.prefix = zx.columns.view(Prefix, value);
 

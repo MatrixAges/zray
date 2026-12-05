@@ -146,7 +146,7 @@ pub fn analyzed(self: *Self, state: *State, index: usize, position: usize) std.m
             .layout = State.surfaceLayout(std.meta.Child(@FieldType(Cutoff, "layout"))),
             .initializers = State.initializerLayout(std.meta.Child(@FieldType(Cutoff, "initializers"))),
             .types = &cur_types,
-            .functions = &.{ .files = fns.files, .input_types = fns.input_types, .output_types = fns.output_types, .ownership = std.mem.sliceAsBytes(fns.ownership), .store_modes = std.mem.sliceAsBytes(fns.store_modes), .native_modules = fns.native_modules, .native_exports = fns.native_exports },
+            .functions = &.{ .files = fns.files, .input_types = fns.input_types, .output_types = fns.output_types, .ownership = std.mem.sliceAsBytes(fns.ownership), .store_modes = std.mem.sliceAsBytes(fns.store_modes), .externals = fns.externals, .external_modules = fns.external.modules, .external_exports = fns.external.exports },
             .previous = if (prev != null) &prev_arg else null,
         },
     }) catch |err| switch (@as(anyerror, err)) {
@@ -195,7 +195,7 @@ fn relocateWindow(self: *Self, state: *State, first: usize, limit: usize) std.me
         .boundary_words = @ptrCast(&prefix.checkpoint_words), .boundary_stride = history.Checkpoint.stride, .origin_offset = history.Checkpoint.type_count, .func_offset = history.Checkpoint.function_slot,
         .extents = &.{ .types_count = @intCast(state.types.items.count()), .children_count = @intCast(state.types.items.children.items.len), .fields_count = @intCast(state.types.items.field_types.items.len), .names_count = @intCast(state.types.items.names.items.len), .functions_count = @intCast(state.functions.count()), .origins_count = state.types.origins.items.ids.items.len, .verified = state.verified, .native_modules_count = state.native_modules.count(), .initializers_count = state.initializers.items.len, .libraries_count = state.libraries.count() },
         .type_map = self.local_to_global_type, .func_map = self.local_to_global_func, .prev_types = &prev_types, .prev_origin_ids = prev.origins.ids,
-        .prev_fn_bytes = std.mem.asBytes(&prev.functions), .prev_fn_input_types = prev.functions.input_types, .prev_fn_output_types = prev.functions.output_types, .prev_fn_native_modules = prev.functions.native_modules,
+        .prev_fn_bytes = std.mem.asBytes(&prev.functions), .prev_fn_input_types = prev.functions.input_types, .prev_fn_output_types = prev.functions.output_types, .prev_fn_externals = prev.functions.externals, .prev_fn_external_modules = prev.functions.external.modules,
         .prev_surfaces_bytes = std.mem.sliceAsBytes(prev.finished.surfaces), .prev_surface_stride = @sizeOf(@TypeOf(prev.finished.surfaces[0])), .prev_finished_functions = prev.finished.functions,
         .surface_layout = State.surfaceLayout(std.meta.Child(@FieldType(Input, "surface_layout"))), .initializer_layout = State.initializerLayout(std.meta.Child(@FieldType(Input, "initializer_layout"))), .body_layout = body_layout,
     }) catch |err| switch (@as(anyerror, err)) { error.OutOfMemory, error.Overflow => return error.OutOfMemory, else => unreachable };
@@ -256,7 +256,7 @@ const HistoryReplay = struct {
     const rule = zx.facade.Operation(@import("generated_execution_rx_facade"), "RxMixedHistoryReplay", "rx_mixed_history_replay");
     const Window = std.meta.Child(@FieldType(std.meta.Child(rule.Input), "window"));
     pub const ScanHistory = std.meta.Child(@FieldType(Window, "history"));
-    const function_count = @typeInfo(ir.FunctionStorage).@"struct".field_names.len;
+    const function_count = ir.FunctionStorage.hot_fields.len;
     const Stores = std.meta.Child(@typeInfo(@FieldType(ScanHistory, "stores")).optional.child);
     const SignaturePair = std.meta.Child(@typeInfo(@FieldType(ScanHistory, "signatures")).optional.child);
     const SignatureView = std.meta.Child(@FieldType(SignaturePair, "earlier"));
@@ -335,7 +335,15 @@ const HistoryReplay = struct {
                     _ = try column.reserve(state.allocator, @intCast(range.count));
                 }
 
+                const prev_fn_count = state.functions.count();
+
                 for (result.ranges, selected) |range, column| column.appendBorrowed(@intCast(range.first), @intCast(range.count));
+
+                for (state.functions.externals.items[prev_fn_count..]) |*slot| {
+                    if (slot.*) |old_ext| {
+                        slot.* = try state.functions.external.append(state.allocator, previous.functions.external.at(old_ext));
+                    }
+                }
 
                 for (publication.modules) |module| {
                     copySpan(state.finished.present, previous.finished.present, module.present);
@@ -354,7 +362,13 @@ const HistoryReplay = struct {
         }
     };
     fn bindColumn(target: anytype, source: anytype, column: u64) Transfer.Column {
-        const names = @typeInfo(std.meta.Child(@TypeOf(target))).@"struct".field_names;
+        const Target = std.meta.Child(@TypeOf(target));
+
+        if (comptime Target == ir.FunctionStorage) {
+            return switch (column) { inline 0...ir.FunctionStorage.hot_fields.len - 1 => |i| Transfer.bind(&@field(target, ir.FunctionStorage.hot_fields[i]), @field(source, ir.FunctionStorage.hot_fields[i]), false, true), else => unreachable };
+        }
+
+        const names = @typeInfo(Target).@"struct".field_names;
 
         return switch (column) { inline 0...names.len - 1 => |i| Transfer.bind(&@field(target, names[i]), @field(source, names[i]), false, true), else => unreachable };
     }

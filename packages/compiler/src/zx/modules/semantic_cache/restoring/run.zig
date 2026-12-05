@@ -36,11 +36,21 @@ pub fn run(entry: *const Entry, project: *Project, load: *const LoadFrame) std.m
     current.bind(.{ .types = project.types.view(), .origins = project.nominal_origins.items.view(), .natives = project.native_modules.view(), .aliases = load.aliases.items, .constants = load.constant_imports.items, .imports = load.imports.items, .members = load.export_functions.items, .dependencies = load.dependencies.items });
 
     const Signatures = std.meta.Child(@FieldType(ModuleView.Shape, "signatures"));
+    const SignaturesExternal = if (@typeInfo(@FieldType(Signatures, "external")) == .pointer) std.meta.Child(@FieldType(Signatures, "external")) else @FieldType(Signatures, "external");
+    var prev_signatures: Signatures = undefined;
+    var prev_external: SignaturesExternal = undefined;
+
+    zx.ir.SignatureTable.bind(Signatures, &prev_signatures, &prev_external, &module.functions);
+
+    var curr_signatures: Signatures = undefined;
+    var curr_external: SignaturesExternal = undefined;
+
+    zx.ir.SignatureTable.bind(Signatures, &curr_signatures, &curr_external, &project.functions);
+
     const exported = ModuleView.ConstantRows.borrow(module.constant_exports);
 
-    previous.input.signatures = &zx.ir.SignatureTable.borrow(Signatures, &module.functions);
-    current.input.signatures = &zx.ir.SignatureTable.borrow(Signatures, &project.functions);
-
+    previous.input.signatures = &prev_signatures;
+    current.input.signatures = &curr_signatures;
     const payloads = project.restored_payloads.?;
     const payload = payloads.allocator();
     const payload_position = payloads.checkpoint();

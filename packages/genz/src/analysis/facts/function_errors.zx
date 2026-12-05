@@ -6,7 +6,7 @@ import type { Result } from "core/error_effects/functions/model"
 
 export type Input = {
     source: Result,
-    native_modules: u32?[]
+    externals: u32?[]
 }
 
 export type Output = {
@@ -36,7 +36,7 @@ export default function (in: Input): Output {
 
     const return_allocations = returnAllocations({
         errors,
-        native_modules: in.native_modules
+        externals: in.externals
     })
 
     return {

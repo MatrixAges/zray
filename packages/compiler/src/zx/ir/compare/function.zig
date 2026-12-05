@@ -94,6 +94,8 @@ pub const Projection = struct {
 
     fn included(comptime mode: Mode, comptime Table: type, comptime name: []const u8) bool {
         if (mode == .header) {
+            if (@typeInfo(@FieldType(Table, name)) != .pointer) return false;
+
             const Element = @typeInfo(std.meta.Elem(@FieldType(Table, name)));
 
             return Element != .pointer or Element.pointer.size != .one;
@@ -145,16 +147,20 @@ pub const Projection = struct {
 pub fn LinkedView(comptime Functions: type) type {
     const Part = std.meta.Child(@FieldType(Functions, "prefix"));
     const Headers = std.meta.Child(@FieldType(Part, "headers"));
+    const ExternalHeaders = if (@typeInfo(@FieldType(Headers, "external")) == .pointer) std.meta.Child(@FieldType(Headers, "external")) else @FieldType(Headers, "external");
 
     return struct {
         prefix_headers: Headers,
+        prefix_external: ExternalHeaders,
         local_headers: Headers,
+        local_external: ExternalHeaders,
         prefix: Part,
         local: Part,
         input: Functions,
         pub fn init(self: *@This(), prefix: *const ir.FunctionTable, local: *const ir.FunctionStorage) void {
-            self.prefix_headers = zx.columns.borrow(Headers, prefix);
-            self.local_headers = zx.columns.view(Headers, local.view());
+            ir.FunctionTable.bind(Headers, &self.prefix_headers, &self.prefix_external, prefix);
+            ir.FunctionTable.bind(Headers, &self.local_headers, &self.local_external, local);
+
             self.prefix = .{ .headers = &self.prefix_headers, .table = std.mem.asBytes(prefix), .stored = false };
             self.local = .{ .headers = &self.local_headers, .table = std.mem.asBytes(local), .stored = true };
 

@@ -1,3 +1,4 @@
+import integers from "std:integer"
 import memory from "memory"
 
 import type { Owner as Output } from "../../../native/publication/model"
@@ -8,7 +9,8 @@ export type Input = Members.Pick("cached", "module")
 export default function (in: Input): Output {
     const { signatures } = in.cached
 
-    const parts = signatures.native_members[0]
+    const ext = integers.widen(signatures.externals[0] ?? 0)
+    const parts = signatures.external.members[ext]
 
     return {
         path: signatures.files[0],

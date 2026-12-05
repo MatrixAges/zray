@@ -1,7 +1,19 @@
 import type { Modules } from "core/native_module_table/model"
 import type { Names } from "core/signature_table/model"
 import type { Ownership } from "core/symbol_table/model"
-import type { FunctionRow, LinkedSignatureColumns } from "memory/columns"
+import type {
+    ColumnOwnership,
+    ExternalColumns,
+    FunctionRow
+} from "memory/columns"
+
+export type LinkedSignatures = {
+    input_types: u32[],
+    output_types: u32[],
+    ownership: ColumnOwnership[],
+    externals: u32?[],
+    external: ExternalColumns
+}
 
 export type External = {
     module_id: u32,
@@ -17,7 +29,7 @@ export type External = {
 
 export type Lookup = {
     modules: Modules,
-    signatures: LinkedSignatureColumns,
+    signatures: LinkedSignatures,
     pending: FunctionRow[],
     value: External,
     input_type: u32,

@@ -45,19 +45,19 @@ pub fn analyze(allocator: std.mem.Allocator) !compiler.AnalysisResult {
 
 pub fn withNames(allocator: std.mem.Allocator, original: ir.Program, values: []const ?[]const u8) !ir.Program {
     var program = f.nativeOnly(original);
-    const inputs = try allocator.dupe(?[]const ?[]const u8, original.functions.native_inputs);
+    const inputs = try allocator.dupe(?[]const ?[]const u8, original.functions.external.inputs);
     var count: usize = 0;
 
-    for (original.functions.native_modules, 0..) |module, index| {
-        if (module == null) continue;
+    for (original.functions.externals) |ext_slot| {
+        const ext = ext_slot orelse continue;
 
-        inputs[index] = values;
+        inputs[ext] = values;
         count += 1;
     }
 
     try std.testing.expectEqual(@as(usize, 1), count);
 
-    program.functions.native_inputs = inputs;
+    program.functions.external.inputs = inputs;
 
     return program;
 }

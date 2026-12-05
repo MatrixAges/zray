@@ -15,12 +15,20 @@ export type Output = {
 }?
 
 export default function (in: Input): Output {
-    const names = in.functions.native_inputs[in.index]
-    const module_id = in.functions.native_modules[in.index]
+    const ext_id = in.functions.externals[in.index]
 
-    if (names == null || module_id == null) {
+    if (ext_id == null) {
         return null
     }
+
+    const ext = integers.widen(ext_id)
+    const names = in.functions.external.inputs[ext]
+
+    if (names == null) {
+        return null
+    }
+
+    const module_id = in.functions.external.modules[ext]
 
     return {
         table: in.table,

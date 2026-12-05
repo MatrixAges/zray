@@ -89,7 +89,7 @@ pub fn load(allocator: std.mem.Allocator, library: model.Library, destination: D
 
     const published = generated_publish.executeIn(owner, &.{ .installation = &installation.input, .plan = plan }) catch |err| return if (err == error.OutOfMemory or err == error.IntegerOverflow or err == error.Overflow) error.OutOfMemory else error.InvalidModule;
 
-    for (published.functions, 0..) |row, index| destination.functions.publishColumns(row, index);
+    for (published.functions, 0..) |row, index| try destination.functions.publishColumns(owner, row, index);
     if (published.functions.len != 0) function_rows.publishLengths(destination.functions, first + published.functions.len);
     if (published.interface) |iface| try installation.public.apply(owner, iface);
 
@@ -107,15 +107,19 @@ pub const Layout = std.meta.Child(@FieldType(std.meta.Child(generated.Input), "i
 const Installation = struct {
     const TypeView = @import("../../../analysis/semantic/merging/publication/view.zig");
     const Functions = std.meta.Child(@FieldType(Layout, "functions"));
+    const Source = std.meta.Child(@FieldType(Functions, "source"));
+    const SourceExternal = if (@typeInfo(@FieldType(Source, "external")) == .pointer) std.meta.Child(@FieldType(Source, "external")) else @FieldType(Source, "external");
 
-    source: std.meta.Child(@FieldType(Functions, "source")),
+    source: Source,
+    source_external: SourceExternal,
     functions: Functions,
     offsets: TypeView.Offsets,
     types: TypeView,
     public: InterfacePublication,
     input: Layout,
     fn init(self: *Installation, allocator: std.mem.Allocator, input: *const Input, library: *const model.Library, destination: Destination, first: usize, interface: bool, tail: ?[]model.StoreInitializer) void {
-        self.source = zx.columns.view(@TypeOf(self.source), library.program.functions);
+        zx.ir.FunctionTable.bind(Source, &self.source, &self.source_external, &library.program.functions);
+
         self.functions = .{ .source = &self.source, .first = first, .instance = library.instance };
         self.offsets = TypeView.offsets(destination.types);
 

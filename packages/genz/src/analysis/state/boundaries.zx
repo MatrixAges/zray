@@ -40,17 +40,17 @@ export default function (in: Input): Output {
                     current.roots.concat(functions.expressions[index].types)[0]
             }
 
-            const native_modules = functions.native_modules
+            const externals = functions.externals
             const boundary = (
                 - !current.local[index]
-                - or native_modules[index] != null
+                - or externals[index] != null
             )
 
             if (boundary) {
                 current.roots = current.roots.push(functions.input_types[index])[0]
             }
 
-            if (functions.native_modules[index] != null) {
+            if (externals[index] != null) {
                 current.roots = current.roots.push(functions.output_types[index])[0]
             }
 

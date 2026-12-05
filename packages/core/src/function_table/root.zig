@@ -1,5 +1,6 @@
 const std = @import("std");
 const Layouts = @import("../ir.zig").Layouts;
+const columns = @import("../columns.zig");
 const ir = @import("../ir.zig");
 const Self = @This();
 
@@ -9,28 +10,41 @@ output_types: []const u32 = &.{},
 ownership: []const ir.SymbolTable.Ownership = &.{},
 store_modes: []const ir.StoreMode = &.{},
 contracts: []const *const ir.ContractTable = &.{},
-native_inputs: []const ?[]const ?[]const u8 = &.{},
-native_modules: []const ?u32 = &.{},
-native_members: []const []const []const u8 = &.{},
-native_exports: []const ?[]const u8 = &.{},
-native_allocators: []const bool = &.{},
-native_io: []const bool = &.{},
-native_process: []const bool = &.{},
-native_tuples: []const bool = &.{},
-native_fallible: []const bool = &.{},
-native_errors: []const ?[]const []const u8 = &.{},
-native_concurrent: []const bool = &.{},
 symbols: []const *const ir.SymbolTable = &.{},
 expressions: []const *const ir.ExpressionTable = &.{},
 control: []const *const ir.ControlTable = &.{},
 roots: []const ?u32 = &.{},
 stores: []const *const ir.StoreTable = &.{},
+externals: []const ?u32 = &.{},
+external: ir.ExternalTable = .{},
+
+pub const hot_fields = .{
+    "files",
+    "input_types",
+    "output_types",
+    "ownership",
+    "store_modes",
+    "contracts",
+    "symbols",
+    "expressions",
+    "control",
+    "roots",
+    "stores",
+    "externals",
+};
+
 comptime {
     if (Layouts != void) @import("../columns.zig").checkLayout(Layouts.Complete, Self, false);
 }
 
 pub fn count(self: Self) usize {
     return self.files.len;
+}
+
+pub fn readExternal(self: Self, index: usize) ?ir.External {
+    const ext = self.externals[index] orelse return null;
+
+    return self.external.at(ext);
 }
 
 pub fn at(self: Self, index: usize) ir.Function {
@@ -61,7 +75,9 @@ pub fn controlAt(self: *const Self, index: usize) ir.ControlBody {
 pub fn prefix(self: Self, len: usize) Self {
     var result: Self = .{};
 
-    inline for (@typeInfo(Self).@"struct".field_names) |name| @field(result, name) = @field(self, name)[0..len];
+    inline for (hot_fields) |name| @field(result, name) = @field(self, name)[0..len];
+
+    result.external = self.external;
 
     return result;
 }
@@ -69,7 +85,9 @@ pub fn prefix(self: Self, len: usize) Self {
 pub fn suffix(self: Self, first: usize) Self {
     var result: Self = .{};
 
-    inline for (@typeInfo(Self).@"struct".field_names) |name| @field(result, name) = @field(self, name)[first..];
+    inline for (hot_fields) |name| @field(result, name) = @field(self, name)[first..];
+
+    result.external = self.external;
 
     return result;
 }
@@ -77,32 +95,58 @@ pub fn suffix(self: Self, first: usize) Self {
 pub fn validStructure(self: Self) bool {
     if (self.count() > std.math.maxInt(u32)) return false;
 
-    inline for (@typeInfo(Self).@"struct".field_names) |name| {
+    inline for (hot_fields) |name| {
         if (@field(self, name).len != self.count()) return false;
     }
 
-    for (self.native_modules, 0..) |module, index| {
-        if (module != null) continue;
-        if (self.native_inputs[index] != null or self.native_members[index].len != 0 or self.native_exports[index] != null or self.native_allocators[index] or self.native_io[index] or self.native_process[index] or self.native_tuples[index] or self.native_fallible[index] or self.native_errors[index] != null or self.native_concurrent[index]) return false;
+    if (!self.external.validStructure()) return false;
+
+    for (self.externals) |slot| {
+        if (slot) |index| if (index >= self.external.count()) return false;
     }
 
     return true;
+}
+
+pub fn bind(comptime Target: type, target: *Target, ext_target: *@import("../facade_view.zig").Deref(@FieldType(Target, "external")), source: anytype) void {
+    const deref = @import("../facade_view.zig");
+
+    ext_target.* = ir.ExternalTable.borrow(deref.Deref(@FieldType(Target, "external")), &source.external);
+
+    inline for (@typeInfo(Target).@"struct".field_names) |name| {
+        if (comptime std.mem.eql(u8, name, "external")) {
+            @field(target, name) = if (@typeInfo(@FieldType(Target, "external")) == .pointer) ext_target else ext_target.*;
+        } else if (comptime std.mem.eql(u8, name, "zx_origin")) {
+            @field(target, name) = null;
+        } else {
+            const column = @field(source, name);
+
+            const values = if (@typeInfo(@TypeOf(column)) == .pointer)
+                column
+            else
+                @as([]const std.meta.Elem(@TypeOf(column.items)), column.items);
+
+            @field(target, name) = columns.slice(@FieldType(Target, name), values);
+        }
+    }
 }
 
 pub fn snapshot(self: Self, allocator: std.mem.Allocator) std.mem.Allocator.Error!Self {
     var result: Self = .{};
 
     copy: {
-        inline for (@typeInfo(Self).@"struct".field_names) |name| {
+        inline for (hot_fields) |name| {
             const source = @field(self, name);
 
             @field(result, name) = allocator.dupe(std.meta.Elem(@TypeOf(source)), source) catch break :copy;
         }
 
+        result.external = self.external.snapshot(allocator) catch break :copy;
+
         return result;
     }
 
-    inline for (@typeInfo(Self).@"struct".field_names) |name| allocator.free(@field(result, name));
+    inline for (hot_fields) |name| allocator.free(@field(result, name));
 
     return error.OutOfMemory;
 }

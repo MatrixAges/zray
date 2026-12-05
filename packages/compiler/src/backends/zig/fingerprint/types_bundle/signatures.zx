@@ -17,15 +17,15 @@ export default function (in: Input): Output {
         {
             index: start_index,
             parts: [
-                bytes.encodeU64Le(count(functions.native_modules))
+                bytes.encodeU64Le(count(functions.externals))
             ]
         },
         {
-            while: state => state.index < functions.native_modules.length,
+            while: state => state.index < functions.externals.length,
             next: state => {
-                const module = functions.native_modules[state.index]
+                const ext = functions.externals[state.index]
 
-                if (module != null) {
+                if (ext != null) {
                     state.parts = state.parts
                         .push(
                             typeKey({

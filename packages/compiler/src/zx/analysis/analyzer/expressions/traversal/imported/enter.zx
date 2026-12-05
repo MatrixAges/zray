@@ -64,11 +64,14 @@ export default function (in: Input): Output {
         }
     }
 
+    const external_slot = match {
+        self_call => null,
+        _ => work.functions.externals[integers.widen(id)]
+    }
+
     const native_tuple =
-        !self_call && work.functions.native_modules[integers.widen(id)] != null &&
-        work.functions.native_tuples[integers.widen(
-            id
-        )]
+        external_slot != null &&
+        work.functions.external.tuples[integers.widen(external_slot)]
 
     const target = row({
         tables: {

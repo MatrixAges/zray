@@ -8,13 +8,17 @@ export type Input = ExportContext
 export type Output = string?
 
 export default function (in: Input): Output {
-    const module = in.functions.native_modules[in.index]
+    const ext_id = in.functions.externals[in.index]
 
     return match {
-        module == null => null,
+        ext_id == null => null,
         _ => key({
             modules: in.modules,
-            index: integers.widen(module)
+            index: integers.widen(
+                in.functions.external.modules[integers.widen(
+                    ext_id
+                )]
+            )
         })
     }
 }

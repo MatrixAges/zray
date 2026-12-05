@@ -12,15 +12,15 @@ pub fn apply(allocator: std.mem.Allocator, original: ir.Program, mode: Mode) !ir
     const names = try allocator.dupe([]const u8, modules.type_names.items[0]);
     const input_types = try allocator.dupe(u32, original.functions.input_types);
     const output_types = try allocator.dupe(u32, original.functions.output_types);
-    const native_inputs = try allocator.dupe(?[]const ?[]const u8, original.functions.native_inputs);
-    const native_concurrent = try allocator.dupe(bool, original.functions.native_concurrent);
+    const native_inputs = try allocator.dupe(?[]const ?[]const u8, original.functions.external.inputs);
+    const native_concurrent = try allocator.dupe(bool, original.functions.external.concurrent);
     const labels = try allocator.dupe([]const u8, original.types.labels);
     const reference: ir.TypeId = @fromBackingInt(modules.type_ids.items[0][0]);
     program.native_modules = modules.view();
     program.functions.input_types = input_types;
     program.functions.output_types = output_types;
-    program.functions.native_inputs = native_inputs;
-    program.functions.native_concurrent = native_concurrent;
+    program.functions.external.inputs = native_inputs;
+    program.functions.external.concurrent = native_concurrent;
     program.types.labels = labels;
     modules.type_names.items[0] = names;
 
@@ -45,26 +45,26 @@ pub fn apply(allocator: std.mem.Allocator, original: ir.Program, mode: Mode) !ir
         else => {
             program = f.nativeOnly(program);
 
-            for (original.functions.native_modules, 0..) |module, index| {
-                if (module == null) continue;
+            for (original.functions.externals, 0..) |ext_slot, index| {
+                const ext = ext_slot orelse continue;
 
                 switch (mode) {
-                    .unnamed_input => native_inputs[index] = &.{null},
-                    .mismatched_input => native_inputs[index] = &.{"Other"},
-                    .concurrent => native_concurrent[index] = true,
+                    .unnamed_input => native_inputs[ext] = &.{null},
+                    .mismatched_input => native_inputs[ext] = &.{"Other"},
+                    .concurrent => native_concurrent[ext] = true,
                     .scalar_source => {
                         input_types[index] = @backingInt(ir.Scalar.u64);
-                        native_inputs[index] = &.{null};
+                        native_inputs[ext] = &.{null};
                     },
                     .nested_concurrent => {
                         input_types[index] = @backingInt(original.output_type);
-                        native_inputs[index] = null;
+                        native_inputs[ext] = null;
                         output_types[index] = @backingInt(ir.Scalar.u64);
-                        native_concurrent[index] = true;
+                        native_concurrent[ext] = true;
                     },
                     .nested_scalar_source => {
                         input_types[index] = @backingInt(ir.Scalar.u64);
-                        native_inputs[index] = &.{null};
+                        native_inputs[ext] = &.{null};
                         output_types[index] = @backingInt(original.output_type);
                     },
                     else => unreachable,

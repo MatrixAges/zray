@@ -40,13 +40,16 @@ export default function (in: Input): Output {
     }
 
     const functions = state.context.functions
+    const ext = functions.externals[in.index]
 
-    if (functions.native_modules[in.index] != null) {
-        if (!functions.native_fallible[in.index]) {
+    if (ext != null) {
+        const ext_row = integers.widen(ext)
+
+        if (!functions.external.fallible[ext_row]) {
             return state
         }
 
-        const names = functions.native_errors[in.index]
+        const names = functions.external.errors[ext_row]
 
         return match {
             names == null => {

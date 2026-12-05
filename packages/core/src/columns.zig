@@ -143,8 +143,16 @@ pub fn checkLayout(comptime Layout: type, comptime Table: type, comptime ordered
     inline for (actual) |name| {
         if (!ordered and !@hasField(Layout, name)) @compileError("IR column is absent from the Source layout: " ++ name);
 
-        // Descriptor columns retain pointers to the native table types.
+        // Embedded sub-tables retain structured column sets checked recursively.
         const Native = @FieldType(Table, name);
+
+        if (@typeInfo(Native) == .@"struct") {
+            checkLayout(@import("facade_view.zig").Deref(@FieldType(Layout, name)), Native, ordered);
+
+            continue;
+        }
+
+        // Descriptor columns retain pointers to the native table types.
         const Element = @typeInfo(std.meta.Elem(Native));
 
         if (Element == .pointer and Element.pointer.size == .one) continue;
@@ -187,7 +195,11 @@ pub fn columns(comptime Target: type, value: anytype) Target {
         } else {
             const source = @field(value, name);
 
-            @field(result, name) = slice(Field, source);
+            @field(result, name) = if (@typeInfo(Field) == .@"struct")
+                columns(Field, if (@typeInfo(@TypeOf(source)) == .pointer) source.* else source)
+
+            else
+                slice(Field, source);
         }
     }
 

@@ -26,8 +26,8 @@ pub fn source(analysis: *f.compiler.AnalysisResult, kind: Kind) !usize {
         .native_body => {
             var found = false;
 
-            for (analysis.value.ir.functions.native_modules, 0..) |module, id| {
-                if (module == null) continue;
+            for (analysis.value.ir.functions.externals, 0..) |ext, id| {
+                if (ext == null) continue;
 
                 values[selected].body = .{ .function = @fromBackingInt(@intCast(id)) };
                 values[selected].path = analysis.value.ir.functions.files[id];

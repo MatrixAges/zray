@@ -23,20 +23,21 @@ export default function (in: Input): Output {
         index: 0,
         found: false
     }, {
-        while: state => !state.found && state.index < signatures.native_modules.length,
+        while: state => !state.found && state.index < signatures.externals.length,
         next: state => {
             const index = state.index
-            const native_id = signatures.native_modules[index]
+            const ext_slot = signatures.externals[index]
 
-            if (native_id != null) {
+            if (ext_slot != null) {
+                const ext = integers.widen(ext_slot)
                 const module_key = key({
                     modules,
-                    index: integers.widen(native_id)
+                    index: integers.widen(signatures.external.modules[ext])
                 })
 
                 if (module_key == target) {
-                    const members = signatures.native_members[index]
-                    const export_name = signatures.native_exports[index]
+                    const members = signatures.external.members[ext]
+                    const export_name = signatures.external.exports[ext]
 
                     state.found =
                         (export_name ?? members[members.length - 1]) == target_name

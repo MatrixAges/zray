@@ -33,11 +33,18 @@ export default function (in: Input): Output {
         return in.plan
     }
 
-    const native_id = in.signatures.native_modules[in.index]
+    const external_slot = in.signatures.externals[in.index]
 
     const native = match {
-        native_id == null => {
+        external_slot == null => {
             state: in.plan.state,
+            natives: in.plan.natives
+        },
+        integers.widen(external_slot) >= in.signatures.external_modules.length => {
+            state: {
+                ...in.plan.state,
+                status: Status.Invalid
+            },
             natives: in.plan.natives
         },
         _ => nativeInclude({
@@ -45,7 +52,11 @@ export default function (in: Input): Output {
             state: in.plan.state,
             modules: in.modules,
             natives: in.plan.natives,
-            index: integers.widen(native_id)
+            index: integers.widen(
+                in.signatures.external_modules[integers.widen(
+                    external_slot
+                )]
+            )
         })
     }
 

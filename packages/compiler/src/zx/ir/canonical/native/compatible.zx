@@ -1,3 +1,5 @@
+import integers from "std:integer"
+
 import type { Functions } from "core/native_module_table/model"
 
 export type Input = {
@@ -10,22 +12,32 @@ export type Output = bool
 
 export default function (in: Input): Output {
     const functions = in.functions
+    const left_ext_id = functions.externals[in.left]
+    const right_ext_id = functions.externals[in.right]
+
+    if (left_ext_id == null || right_ext_id == null) {
+        return false
+    }
+
+    const left_ext = integers.widen(left_ext_id)
+    const right_ext = integers.widen(right_ext_id)
 
     const condition = match {
         functions.input_types[in.left] != functions.input_types[in.right] => true,
         functions.output_types[in.left] != functions.output_types[in.right] => true,
-        functions.native_fallible[in.left] != functions.native_fallible[in.right] => true,
+        functions.external.fallible[left_ext] !=
+            functions.external.fallible[right_ext] => true,
         _ =>
-            functions.native_concurrent[in.left] !=
-            functions.native_concurrent[in.right]
+            functions.external.concurrent[left_ext] !=
+            functions.external.concurrent[right_ext]
     }
 
     if (condition) {
         return false
     }
 
-    const left = functions.native_errors[in.left]
-    const right = functions.native_errors[in.right]
+    const left = functions.external.errors[left_ext]
+    const right = functions.external.errors[right_ext]
 
     if (left == null) {
         return right == null

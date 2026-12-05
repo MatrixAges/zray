@@ -128,7 +128,7 @@ pub fn RetainedEntry(comptime Entry: type) type {
                 self.current = identity(Body, ir.FunctionView.borrow(program));
                 self.last = identity(Body, ir.FunctionView.at(tail, row));
                 self.calls = zx.columns.view(@TypeOf(self.calls), program.expressions);
-                self.candidate = .{ .source = &self.current, .last = &self.last, .call_rows = &self.calls, .function = @intCast(prefix + row), .native = tail.native_modules[row] != null };
+                self.candidate = .{ .source = &self.current, .last = &self.last, .call_rows = &self.calls, .function = @intCast(prefix + row), .native = tail.externals[row] != null };
             }
 
             return .{ .candidate = if (count != 0) &self.candidate else null, .type_only = program.type_only, .next = next, .functions = mapping };

@@ -7,17 +7,18 @@ import type { Input as Source } from "./model"
 
 export type Input = {
     source: Source,
-    index: u64,
-    module: u32,
+    ext: u32,
     fields: u8[][]
 }
 
 export type Output = u8[][]
 
 export default function (in: Input): Output {
-    const position = integers.widen(in.module)
-    const members = in.source.native_members[in.index]
-    const renamed = in.source.native_exports[in.index]
+    const ext = integers.widen(in.ext)
+    const external = in.source.functions.external
+    const position = integers.widen(external.modules[ext])
+    const members = external.members[ext]
+    const renamed = external.exports[ext]
 
     const export_name = renamed ?? members[members.length - 1]
 

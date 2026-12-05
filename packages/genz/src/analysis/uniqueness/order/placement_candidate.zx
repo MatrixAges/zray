@@ -22,7 +22,7 @@ export type Output = bool
 
 export default function (in: Input): Output {
     const { kind, order, row } = in
-    const { expressions, types, native_modules, pure } = in.source
+    const { expressions, types, externals, pure } = in.source
     const { repeated, time } = order.nodes
 
     if (time[row] == max_u32) {
@@ -40,7 +40,7 @@ export default function (in: Input): Output {
 
     const possible = match kind {
         ExpressionKind.Call => type_id != scalar_void && callEligible([
-            native_modules,
+            externals,
             pure,
             expressions.extra[integers.widen(expressions.lhs[row])]
         ]),

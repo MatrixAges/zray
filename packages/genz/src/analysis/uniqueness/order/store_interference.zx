@@ -14,7 +14,7 @@ export type Output = bool
 
 export default function (in: Input): Output {
     const { source, order } = in.plan
-    const { expressions, native_modules } = source
+    const { expressions, externals } = source
     const { time, finish } = order.nodes
 
     const first = finish[in.first]
@@ -47,7 +47,7 @@ export default function (in: Input): Output {
                     )
 
                 state.blocked = expressions.rhs[row] != 0 ||
-                    native_modules[callee] != null
+                    externals[callee] != null
             }
 
             state.row += 1

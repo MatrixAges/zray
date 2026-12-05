@@ -1,3 +1,5 @@
+import integers from "std:integer"
+
 import type { Output as External } from "../../../artifact/materializing/copy_external"
 import type { Traversal as Input } from "./batch_model"
 import type { Request as Output } from "./model"
@@ -6,14 +8,19 @@ export default function (in: Input): Output {
     const { source, mapping, instance, first } = in.input
 
     const row = in.row
-    const native_module = source.native_modules[row]
+    const ext_slot = source.externals[row]
+
+    const native_module: u32? = match {
+        ext_slot != null => source.external.modules[integers.widen(ext_slot)],
+        _ => null
+    }
 
     const external: External? = match {
-        native_module != null => {
-            members: source.native_members[row],
-            errors: source.native_errors[row],
-            export_name: source.native_exports[row],
-            parameters: source.native_inputs[row]
+        ext_slot != null => {
+            members: source.external.members[integers.widen(ext_slot)],
+            errors: source.external.errors[integers.widen(ext_slot)],
+            export_name: source.external.exports[integers.widen(ext_slot)],
+            parameters: source.external.inputs[integers.widen(ext_slot)]
         },
         _ => null
     }

@@ -8,17 +8,8 @@ files: []const []const u8 = &.{},
 input_types: []const u32 = &.{},
 output_types: []const u32 = &.{},
 ownership: []const ir.SymbolTable.Ownership = &.{},
-native_inputs: []const ?[]const ?[]const u8 = &.{},
-native_modules: []const ?u32 = &.{},
-native_members: []const []const []const u8 = &.{},
-native_exports: []const ?[]const u8 = &.{},
-native_allocators: []const bool = &.{},
-native_io: []const bool = &.{},
-native_process: []const bool = &.{},
-native_tuples: []const bool = &.{},
-native_fallible: []const bool = &.{},
-native_errors: []const ?[]const []const u8 = &.{},
-native_concurrent: []const bool = &.{},
+externals: []const ?u32 = &.{},
+external: ir.ExternalTable = .{},
 pub fn count(self: Self) usize {
     return self.files.len;
 }
@@ -42,40 +33,64 @@ pub fn read(self: anytype, index: usize) ir.Signature {
 }
 
 pub fn readExternal(self: anytype, index: usize) ?ir.External {
-    return if (self.native_modules[index]) |module| .{
-        .module = @fromBackingInt(module),
-        .input = if (self.native_inputs[index]) |names| .{ .names = names } else null,
-        .member = self.native_members[index],
-        .export_name = self.native_exports[index],
-        .allocator_argument = self.native_allocators[index],
-        .io_argument = self.native_io[index],
-        .process_argument = self.native_process[index],
-        .expand_tuple = self.native_tuples[index],
-        .fallible = self.native_fallible[index],
-        .errors = self.native_errors[index],
-        .concurrent = self.native_concurrent[index],
-    } else null;
+    const ext = self.externals[index] orelse return null;
+
+    return self.external.at(ext);
 }
 
 pub fn validStructure(self: Self) bool {
     if (self.count() > std.math.maxInt(u32)) return false;
 
-    inline for (@typeInfo(Self).@"struct".field_names) |name| {
+    inline for (.{ "files", "input_types", "output_types", "ownership", "externals" }) |name| {
         if (@field(self, name).len != self.count()) return false;
     }
 
-    for (self.native_modules, 0..) |module, index| {
-        if (module != null) continue;
-        if (self.native_inputs[index] != null or self.native_members[index].len != 0 or self.native_exports[index] != null or self.native_allocators[index] or self.native_io[index] or self.native_process[index] or self.native_tuples[index] or self.native_fallible[index] or self.native_errors[index] != null or self.native_concurrent[index]) return false;
+    if (!self.external.validStructure()) return false;
+
+    for (self.externals) |slot| {
+        if (slot) |index| if (index >= self.external.count()) return false;
     }
 
     return true;
+}
+
+pub fn bind(comptime Target: type, target: *Target, ext_target: *@import("../facade_view.zig").Deref(@FieldType(Target, "external")), source: anytype) void {
+    const deref = @import("../facade_view.zig");
+
+    ext_target.* = ir.ExternalTable.borrow(deref.Deref(@FieldType(Target, "external")), &source.external);
+
+    inline for (@typeInfo(Target).@"struct".field_names) |name| {
+        if (comptime std.mem.eql(u8, name, "external")) {
+            @field(target, name) = if (@typeInfo(@FieldType(Target, "external")) == .pointer) ext_target else ext_target.*;
+        } else if (comptime std.mem.eql(u8, name, "zx_origin")) {
+            @field(target, name) = null;
+        } else {
+            const column = @field(source, name);
+
+            const values = if (@typeInfo(@TypeOf(column)) == .pointer)
+                column
+            else
+                @as([]const std.meta.Elem(@TypeOf(column.items)), column.items);
+
+            @field(target, name) = columns.slice(@FieldType(Target, name), values);
+        }
+    }
 }
 
 pub fn borrow(comptime Target: type, source: anytype) Target {
     var result: Target = undefined;
 
     inline for (@typeInfo(Target).@"struct".field_names) |name| {
+        if (comptime std.mem.eql(u8, name, "external")) {
+            if (@typeInfo(@FieldType(Target, "external")) == .pointer) {
+                @compileError("Use SignatureTable.bind when Target.external is a pointer");
+            }
+
+            @field(result, name) = ir.ExternalTable.borrow(@FieldType(Target, "external"), &source.external);
+
+            continue;
+        }
+
         const column = @field(source, name);
 
         const values = if (@typeInfo(@TypeOf(column)) == .pointer)
@@ -104,24 +119,19 @@ pub const Storage = struct {
     input_types: column_storage.List(Table, "input_types") = .empty,
     output_types: column_storage.List(Table, "output_types") = .empty,
     ownership: column_storage.List(Table, "ownership") = .empty,
-    native_inputs: column_storage.List(Table, "native_inputs") = .empty,
-    native_modules: column_storage.List(Table, "native_modules") = .empty,
-    native_members: column_storage.List(Table, "native_members") = .empty,
-    native_exports: column_storage.List(Table, "native_exports") = .empty,
-    native_allocators: column_storage.List(Table, "native_allocators") = .empty,
-    native_io: column_storage.List(Table, "native_io") = .empty,
-    native_process: column_storage.List(Table, "native_process") = .empty,
-    native_tuples: column_storage.List(Table, "native_tuples") = .empty,
-    native_fallible: column_storage.List(Table, "native_fallible") = .empty,
-    native_errors: column_storage.List(Table, "native_errors") = .empty,
-    native_concurrent: column_storage.List(Table, "native_concurrent") = .empty,
+    externals: column_storage.List(Table, "externals") = .empty,
+    external: ir.ExternalStorage = .{},
     pub fn count(self: *const Storage) usize {
         return self.files.items.len;
     }
     pub fn append(self: *Storage, allocator: std.mem.Allocator, value: ir.Signature) std.mem.Allocator.Error!void {
         if (self.count() == std.math.maxInt(u32)) return error.OutOfMemory;
 
-        try column_storage.reserve(self, allocator, 1);
+        inline for (.{ "files", "input_types", "output_types", "ownership", "externals" }) |name| {
+            try @field(self, name).ensureUnusedCapacity(allocator, 1);
+        }
+
+        const ext: ?u32 = if (value.external) |external| try self.external.append(allocator, external) else null;
 
         self.files.appendAssumeCapacity(value.file_name);
         self.input_types.appendAssumeCapacity(@backingInt(value.input_type));
@@ -133,23 +143,24 @@ pub const Storage = struct {
             .owned => .Owned,
         });
 
-        self.native_inputs.appendAssumeCapacity(if (value.external) |external| if (external.input) |input| input.names else null else null);
-        self.native_modules.appendAssumeCapacity(if (value.external) |external| @backingInt(external.module) else null);
-        self.native_members.appendAssumeCapacity(if (value.external) |external| external.member else &.{});
-        self.native_exports.appendAssumeCapacity(if (value.external) |external| external.export_name else null);
-        self.native_allocators.appendAssumeCapacity(if (value.external) |external| external.allocator_argument else false);
-        self.native_io.appendAssumeCapacity(if (value.external) |external| external.io_argument else false);
-        self.native_process.appendAssumeCapacity(if (value.external) |external| external.process_argument else false);
-        self.native_tuples.appendAssumeCapacity(if (value.external) |external| external.expand_tuple else false);
-        self.native_fallible.appendAssumeCapacity(if (value.external) |external| external.fallible else false);
-        self.native_errors.appendAssumeCapacity(if (value.external) |external| external.errors else null);
-        self.native_concurrent.appendAssumeCapacity(if (value.external) |external| external.concurrent else false);
+        self.externals.appendAssumeCapacity(ext);
     }
 
     pub fn view(self: *const Storage) Table {
-        return column_storage.items(Table, self);
+        return .{
+            .files = self.files.items,
+            .input_types = self.input_types.items,
+            .output_types = self.output_types.items,
+            .ownership = self.ownership.items,
+            .externals = self.externals.items,
+            .external = self.external.view(),
+        };
     }
     pub fn deinit(self: *Storage, allocator: std.mem.Allocator) void {
-        column_storage.deinit(self, allocator);
+        inline for (.{ "files", "input_types", "output_types", "ownership", "externals" }) |name| {
+            @field(self, name).deinit(allocator);
+        }
+
+        self.external.deinit(allocator);
     }
 };

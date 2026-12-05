@@ -51,15 +51,15 @@ test "conflicting native function fallibility is rejected" {
 
     defer fixture.deinit();
 
-    const fallible = try std.testing.allocator.dupe(bool, fixture.modules[1].functions.native_fallible);
+    const fallible = try std.testing.allocator.dupe(bool, fixture.modules[1].functions.external.fallible);
 
     defer std.testing.allocator.free(fallible);
 
-    for (fixture.modules[1].functions.native_modules, fallible) |module, *value| {
-        if (module != null) value.* = !value.*;
+    for (fallible) |*value| {
+        value.* = !value.*;
     }
 
-    fixture.modules[1].functions.native_fallible = fallible;
+    fixture.modules[1].functions.external.fallible = fallible;
 
     try std.testing.expectError(error.ConflictingInterface, f.artifact.linker.link(std.testing.allocator, &fixture.modules, "/project/main.zx"));
 }

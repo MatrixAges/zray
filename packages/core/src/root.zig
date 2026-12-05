@@ -17,6 +17,7 @@ pub fn errorEffects(allocator: std.mem.Allocator, value: ir.Program) std.mem.All
     const Types = std.meta.Child(@FieldType(Context, "types"));
     const TypeTable = std.meta.Child(@FieldType(Types, "base"));
     const Functions = std.meta.Child(@FieldType(Context, "functions"));
+    const ExternalFunctions = @import("facade_view.zig").Deref(@FieldType(Functions, "external"));
     var arena = std.heap.ArenaAllocator.init(allocator);
 
     defer arena.deinit();
@@ -24,7 +25,11 @@ pub fn errorEffects(allocator: std.mem.Allocator, value: ir.Program) std.mem.All
     const base_types = ir.TypeTable.borrow(TypeTable, value.types);
     const delta_types = ir.TypeTable.borrow(TypeTable, .{});
     const types: Types = .{ .base = &base_types, .delta = &delta_types };
-    const functions = columns.borrow(Functions, &value.functions);
+    var external_functions: ExternalFunctions = undefined;
+    var functions: Functions = undefined;
+
+    ir.FunctionTable.bind(Functions, &functions, &external_functions, &value.functions);
+
     const context: Context = .{ .types = &types, .functions = &functions };
 
     const request: Request = .{
@@ -73,7 +78,7 @@ pub const Diagnostic = source.Diagnostic;
 pub const Reporter = source.Reporter;
 pub const Error = source.Error;
 pub const Span = source.Span;
-pub const ir_version: u32 = 37;
+pub const ir_version: u32 = 38;
 
 pub const native_lookup = struct {
     pub const marker = "$zray";

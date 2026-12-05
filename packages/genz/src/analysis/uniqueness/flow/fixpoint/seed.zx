@@ -4,15 +4,15 @@ import { queued, unlisted } from "./const"
 
 import type { Input as Program, Seed as Output } from "./model"
 
-export type Input = Program.Pick("native_modules", "held")
+export type Input = Program.Pick("externals", "held")
 
 export default function (in: Input): Output {
     const zero: u32 = 0
-    const initial_indices: u32[] = in.native_modules.map(item => zero)[0]
-    const initial_queued: u8[] = in.native_modules.map(item => unlisted)[0]
+    const initial_indices: u32[] = in.externals.map(item => zero)[0]
+    const initial_queued: u8[] = in.externals.map(item => unlisted)[0]
 
     return loop({
-        remaining: in.native_modules.length,
+        remaining: in.externals.length,
         count: 0,
         indices: initial_indices,
         queued: initial_queued
@@ -23,7 +23,7 @@ export default function (in: Input): Output {
 
             const body = state.remaining
             const active =
-                in.native_modules[body] == null && in.held[body].length != 0
+                in.externals[body] == null && in.held[body].length != 0
 
             state.queued[body] = active ? queued : unlisted
 

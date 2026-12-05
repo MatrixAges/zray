@@ -185,14 +185,16 @@ test "ir: isParallelSafe allows concurrent native external calls and rejects non
     try std.testing.expect(analyzed.value == .ir);
 
     var program = analyzed.value.ir;
-    const native_modules = [_]?u32{0};
+    const externals = [_]?u32{0};
+    const ext_modules = [_]u32{0};
     const concurrent_true = [_]bool{true};
     const concurrent_false = [_]bool{false};
     const empty_store: zx.ir.StoreTable = .{};
     const empty_expr: zx.ir.ExpressionTable = .{};
     const empty_stores = [_]*const zx.ir.StoreTable{&empty_store};
     const empty_exprs = [_]*const zx.ir.ExpressionTable{&empty_expr};
-    program.functions.native_modules = &native_modules;
+    program.functions.externals = &externals;
+    program.functions.external.modules = &ext_modules;
     program.functions.stores = &empty_stores;
     program.functions.expressions = &empty_exprs;
     // Rewrite program body expression to call function 0.
@@ -217,11 +219,11 @@ test "ir: isParallelSafe allows concurrent native external calls and rejects non
     program.expressions.lhs = lhs;
     program.expressions.rhs = rhs;
     program.expressions.extra = &extra_buf;
-    program.functions.native_concurrent = &concurrent_true;
+    program.functions.external.concurrent = &concurrent_true;
 
     try std.testing.expect(try frontend.isParallelSafe(std.testing.allocator, program));
 
-    program.functions.native_concurrent = &concurrent_false;
+    program.functions.external.concurrent = &concurrent_false;
 
     try std.testing.expect(!try frontend.isParallelSafe(std.testing.allocator, program));
 }

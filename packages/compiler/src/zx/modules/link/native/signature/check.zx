@@ -1,3 +1,5 @@
+import integers from "std:integer"
+
 import ownership from "../../signature/ownership"
 import compatible from "./compatible"
 
@@ -20,22 +22,24 @@ export default function (in: Input): Output {
         return false
     }
 
-    const module_id = signatures.native_modules[index]
+    const ext_slot = signatures.externals[index]
 
-    if (module_id == null) {
+    if (ext_slot == null) {
         return false
     }
 
+    const ext = integers.widen(ext_slot)
+
     const existing: External = {
-        module_id,
-        member: signatures.native_members[index],
-        export_name: signatures.native_exports[index],
-        input: signatures.native_inputs[index],
-        allocator_argument: signatures.native_allocators[index],
-        io_argument: signatures.native_io[index],
-        process_argument: signatures.native_process[index],
-        expand_tuple: signatures.native_tuples[index],
-        fallible: signatures.native_fallible[index]
+        module_id: signatures.external.modules[ext],
+        member: signatures.external.members[ext],
+        export_name: signatures.external.exports[ext],
+        input: signatures.external.inputs[ext],
+        allocator_argument: signatures.external.allocators[ext],
+        io_argument: signatures.external.io[ext],
+        process_argument: signatures.external.process[ext],
+        expand_tuple: signatures.external.tuples[ext],
+        fallible: signatures.external.fallible[ext]
     }
 
     return compatible({

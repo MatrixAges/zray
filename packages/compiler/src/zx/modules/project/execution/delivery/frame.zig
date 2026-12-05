@@ -322,8 +322,7 @@ fn bindLegacy(frame: *Self, row: u64, name: []const u8, namespace: ?[]const u8) 
     try project.functions.reserve(allocator, 1);
     try frame.active.imports.ensureUnusedCapacity(allocator, 1);
     if (result.publication) |plan| try types.commit(plan);
-
-    project.functions.publishColumns(result.prepared.?, null);
+    try project.functions.publishColumns(allocator, result.prepared.?, null);
 
     frame.legacy_namespace = published.namespace;
 

@@ -1,5 +1,6 @@
 import integers from "std:integer"
 import strings from "std:string"
+import emptyExternal from "core/external_table/empty"
 
 import copyExternal from "./copy_external"
 import signatureIds from "./signature_ids"
@@ -22,17 +23,8 @@ export default function (in: Input): Output {
         input_types: [],
         output_types: [],
         ownership: [],
-        native_inputs: [],
-        native_modules: [],
-        native_members: [],
-        native_exports: [],
-        native_allocators: [],
-        native_io: [],
-        native_process: [],
-        native_tuples: [],
-        native_fallible: [],
-        native_errors: [],
-        native_concurrent: []
+        externals: [],
+        external: emptyExternal()
     }
 
     const result = loop({
@@ -44,17 +36,18 @@ export default function (in: Input): Output {
         input_types: empty.input_types,
         output_types: empty.output_types,
         ownership: empty.ownership,
-        native_inputs: empty.native_inputs,
-        native_modules: empty.native_modules,
-        native_members: empty.native_members,
-        native_exports: empty.native_exports,
-        native_allocators: empty.native_allocators,
-        native_io: empty.native_io,
-        native_process: empty.native_process,
-        native_tuples: empty.native_tuples,
-        native_fallible: empty.native_fallible,
-        native_errors: empty.native_errors,
-        native_concurrent: empty.native_concurrent,
+        externals: empty.externals,
+        ext_inputs: empty.external.inputs,
+        ext_modules: empty.external.modules,
+        ext_members: empty.external.members,
+        ext_exports: empty.external.exports,
+        ext_allocators: empty.external.allocators,
+        ext_io: empty.external.io,
+        ext_process: empty.external.process,
+        ext_tuples: empty.external.tuples,
+        ext_fallible: empty.external.fallible,
+        ext_errors: empty.external.errors,
+        ext_concurrent: empty.external.concurrent,
         index: 0,
         valid: in.plan.count <= in.plan.order.length
     }, {
@@ -65,76 +58,120 @@ export default function (in: Input): Output {
             if (selected >= current.source.files.length) {
                 current.valid = false
             } else {
-                const mapped = signatureIds({
-                    input: current.source.input_types[selected],
-                    output: current.source.output_types[selected],
-                    native_module: current.source.native_modules[selected],
-                    types: current.types,
-                    natives: current.natives
-                })
+                const ext_slot = current.source.externals[selected]
 
-                if (mapped == null) {
+                if (
+                    ext_slot != null &&
+                        integers.widen(ext_slot) >=
+                        current.source.external.modules.length
+                ) {
                     current.valid = false
                 } else {
-                    const external = copyExternal({
-                        members: current.source.native_members[selected],
-                        errors: current.source.native_errors[selected],
-                        export_name: current.source.native_exports[selected],
-                        parameters: current.source.native_inputs[selected]
+                    const native_module: u32? = match {
+                        ext_slot != null => current.source.external
+                            .modules[
+                                integers.widen(
+                                    ext_slot
+                                )
+                            ],
+                        _ => null
+                    }
+
+                    const mapped = signatureIds({
+                        input: current.source.input_types[selected],
+                        output: current.source.output_types[selected],
+                        native_module,
+                        types: current.types,
+                        natives: current.natives
                     })
 
-                    current.files =
-                        current.files.push(
-                            strings.copy(
-                                current.source.files[selected]
-                            )
-                        )[0]
-                    current.input_types =
-                        current.input_types.push(mapped.input)[0]
-                    current.output_types =
-                        current.output_types.push(
-                            mapped.output
-                        )[0]
-                    current.ownership =
-                        current.ownership.push(
-                            current.source.ownership[selected]
-                        )[0]
-                    current.native_inputs =
-                        current.native_inputs.push(external.parameters)[0]
-                    current.native_modules =
-                        current.native_modules.push(
-                            mapped.native_module
-                        )[0]
-                    current.native_members =
-                        current.native_members.push(external.members)[0]
-                    current.native_exports =
-                        current.native_exports.push(external.export_name)[0]
-                    current.native_allocators =
-                        current.native_allocators.push(
-                            current.source.native_allocators[selected]
-                        )[0]
-                    current.native_io =
-                        current.native_io.push(
-                            current.source.native_io[selected]
-                        )[0]
-                    current.native_process =
-                        current.native_process.push(
-                            current.source.native_process[selected]
-                        )[0]
-                    current.native_tuples =
-                        current.native_tuples.push(
-                            current.source.native_tuples[selected]
-                        )[0]
-                    current.native_fallible =
-                        current.native_fallible.push(
-                            current.source.native_fallible[selected]
-                        )[0]
-                    current.native_errors =
-                        current.native_errors.push(external.errors)[0]
-                    current.native_concurrent =
-                        current.native_concurrent.push(
-                            current.source.native_concurrent[selected]
-                        )[0]
+                    if (mapped == null) {
+                        current.valid = false
+                    } else if (ext_slot == null) {
+                        current.files =
+                            current.files.push(
+                                strings.copy(
+                                    current.source.files[selected]
+                                )
+                            )[0]
+                        current.input_types =
+                            current.input_types.push(mapped.input)[0]
+                        current.output_types =
+                            current.output_types.push(
+                                mapped.output
+                            )[0]
+                        current.ownership =
+                            current.ownership.push(
+                                current.source.ownership[selected]
+                            )[0]
+                        current.externals = current.externals.push(null)[0]
+                    } else if (mapped.native_module == null) {
+                        current.valid = false
+                    } else {
+                        const ext = integers.widen(ext_slot)
+                        const external = copyExternal({
+                            members: current.source.external.members[ext],
+                            errors: current.source.external.errors[ext],
+                            export_name: current.source.external.exports[ext],
+                            parameters: current.source.external.inputs[ext]
+                        })
+
+                        const next_ext = integers.narrow(
+                            current.ext_modules.length
+                        )
+
+                        current.files =
+                            current.files.push(
+                                strings.copy(
+                                    current.source.files[selected]
+                                )
+                            )[0]
+                        current.input_types =
+                            current.input_types.push(mapped.input)[0]
+                        current.output_types =
+                            current.output_types.push(
+                                mapped.output
+                            )[0]
+                        current.ownership =
+                            current.ownership.push(
+                                current.source.ownership[selected]
+                            )[0]
+                        current.externals = current.externals.push(next_ext)[0]
+                        current.ext_inputs =
+                            current.ext_inputs.push(external.parameters)[0]
+                        current.ext_modules =
+                            current.ext_modules.push(mapped.native_module)[0]
+                        current.ext_members =
+                            current.ext_members.push(external.members)[0]
+                        current.ext_exports =
+                            current.ext_exports.push(external.export_name)[0]
+                        current.ext_allocators =
+                            current.ext_allocators.push(
+                                current.source.external.allocators[ext]
+                            )[0]
+                        current.ext_io =
+                            current.ext_io.push(
+                                current.source.external.io[ext]
+                            )[0]
+                        current.ext_process =
+                            current.ext_process.push(
+                                current.source.external.process[ext]
+                            )[0]
+                        current.ext_tuples =
+                            current.ext_tuples.push(
+                                current.source.external.tuples[ext]
+                            )[0]
+                        current.ext_fallible =
+                            current.ext_fallible.push(
+                                current.source.external.fallible[ext]
+                            )[0]
+                        current.ext_errors =
+                            current.ext_errors.push(external.errors)[0]
+                        current.ext_concurrent =
+                            current.ext_concurrent.push(
+                                current.source.external.concurrent[ext]
+                            )[0]
+                    }
                 }
             }
 
@@ -151,16 +188,19 @@ export default function (in: Input): Output {
         input_types: result.input_types,
         output_types: result.output_types,
         ownership: result.ownership,
-        native_inputs: result.native_inputs,
-        native_modules: result.native_modules,
-        native_members: result.native_members,
-        native_exports: result.native_exports,
-        native_allocators: result.native_allocators,
-        native_io: result.native_io,
-        native_process: result.native_process,
-        native_tuples: result.native_tuples,
-        native_fallible: result.native_fallible,
-        native_errors: result.native_errors,
-        native_concurrent: result.native_concurrent
+        externals: result.externals,
+        external: {
+            inputs: result.ext_inputs,
+            modules: result.ext_modules,
+            members: result.ext_members,
+            exports: result.ext_exports,
+            allocators: result.ext_allocators,
+            io: result.ext_io,
+            process: result.ext_process,
+            tuples: result.ext_tuples,
+            fallible: result.ext_fallible,
+            errors: result.ext_errors,
+            concurrent: result.ext_concurrent
+        }
     }
 }

@@ -197,20 +197,30 @@ fn execute(value: anytype, storage: *ir.FunctionStorage, owner: *const std.mem.A
     const InputRow = if (batch) Batch else Single;
     var input = TailStorage(InputRow).input();
     var root: if (batch) void else RootStorage = undefined;
-    const input_rows = if (batch) zx.columns.view(View, value) else borrowRoot(value, &root, if (initializer) |entry| entry.identity else null);
+    const ViewExternal = if (@typeInfo(@FieldType(View, "external")) == .pointer) std.meta.Child(@FieldType(View, "external")) else @FieldType(View, "external");
+    var batch_view: if (batch) View else void = undefined;
+    var batch_external: if (batch) ViewExternal else void = undefined;
+    var root_view: if (batch) void else Root = undefined;
+
+    if (batch) {
+        ir.FunctionTable.bind(View, &batch_view, &batch_external, &value);
+    } else {
+        root_view = borrowRoot(value, &root, if (initializer) |entry| entry.identity else null);
+    }
+
     const count = if (batch) value.count() else 1;
     const first = storage.count();
 
     if (count != 0) try storage.reserve(owner.*, first + count);
 
     input.first = first;
-    input.source = &input_rows;
+    input.source = if (batch) &batch_view else &root_view;
     input.mappings = mappings;
 
     const write: Write = .{ .batch = if (batch) &input else null, .root = if (batch) null else &input, .initializer = initializer };
     const result = try generated.executeIn(allocator, &.{ .write = if (count != 0) &write else null });
 
-    for (result.rows, 0..) |row, index| storage.publishColumns(row, index);
+    for (result.rows, 0..) |row, index| try storage.publishColumns(owner.*, row, index);
     if (result.rows.len != 0) function_rows.publishLengths(storage, first + result.rows.len);
 
     return result;

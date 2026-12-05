@@ -22,12 +22,13 @@ export default function (in: Input): Output {
     const input_types = readU32s(in)
     const output_types = readU32s(input_types.stream)
     const own_bytes = readU8s(output_types.stream)
-    const native_allocators = readBools(own_bytes.stream)
-    const native_io = readBools(native_allocators.stream)
-    const native_process = readBools(native_io.stream)
-    const native_tuples = readBools(native_process.stream)
-    const native_fallible = readBools(native_tuples.stream)
-    const native_concurrent = readBools(native_fallible.stream)
+    const ext_modules = readU32s(own_bytes.stream)
+    const ext_allocators = readBools(ext_modules.stream)
+    const ext_io = readBools(ext_allocators.stream)
+    const ext_process = readBools(ext_io.stream)
+    const ext_tuples = readBools(ext_process.stream)
+    const ext_fallible = readBools(ext_tuples.stream)
+    const ext_concurrent = readBools(ext_fallible.stream)
     const own_ok = own_bytes.values.every(v => v <= 2)
 
     const ownership: Ownership[] = own_bytes.values.map(
@@ -39,14 +40,14 @@ export default function (in: Input): Output {
     )[0]
 
     const files = readStrs({
-        ...native_concurrent.stream,
-        valid: native_concurrent.stream.valid && own_ok
+        ...ext_concurrent.stream,
+        valid: ext_concurrent.stream.valid && own_ok
     })
 
-    const native_modules = readOptU32s(files.stream)
-    const native_members = readStrLists(native_modules.stream)
-    const native_exports = readOptStrs(native_members.stream)
-    const input_flags = readBools(native_exports.stream)
+    const externals = readOptU32s(files.stream)
+    const ext_members = readStrLists(externals.stream)
+    const ext_exports = readOptStrs(ext_members.stream)
+    const input_flags = readBools(ext_exports.stream)
     const empty_inputs: Names?[] = []
 
     const inputs_res = loop({
@@ -105,17 +106,20 @@ export default function (in: Input): Output {
             input_types: input_types.values,
             output_types: output_types.values,
             ownership,
-            native_inputs: inputs_res.items,
-            native_modules: native_modules.values,
-            native_members: native_members.values,
-            native_exports: native_exports.values,
-            native_allocators: native_allocators.values,
-            native_io: native_io.values,
-            native_process: native_process.values,
-            native_tuples: native_tuples.values,
-            native_fallible: native_fallible.values,
-            native_errors: errors_res.items,
-            native_concurrent: native_concurrent.values
+            externals: externals.values,
+            external: {
+                inputs: inputs_res.items,
+                modules: ext_modules.values,
+                members: ext_members.values,
+                exports: ext_exports.values,
+                allocators: ext_allocators.values,
+                io: ext_io.values,
+                process: ext_process.values,
+                tuples: ext_tuples.values,
+                fallible: ext_fallible.values,
+                errors: errors_res.items,
+                concurrent: ext_concurrent.values
+            }
         }
     }
 }

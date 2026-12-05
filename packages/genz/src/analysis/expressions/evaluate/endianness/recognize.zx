@@ -48,17 +48,20 @@ export default function (in: Input): Output {
             expressions.lhs[call]
         )])
 
-    const module = functions.native_modules[callee]
+    const ext_slot = functions.externals[callee]
 
-    if (module == null) {
+    if (ext_slot == null) {
         return null
     }
+
+    const ext = integers.widen(ext_slot)
+    const module = functions.external.modules[ext]
 
     if (native_names[integers.widen(module)] != standard_module) {
         return null
     }
 
-    const member = functions.native_members[callee]
+    const member = functions.external.members[ext]
 
     if (member.length != 2) {
         return null
@@ -71,9 +74,9 @@ export default function (in: Input): Output {
         return null
     }
 
-    const fallible = functions.native_fallible[callee]
-    const allocating = functions.native_allocators[callee]
-    const runtime = functions.native_io[callee] || functions.native_process[callee]
+    const fallible = functions.external.fallible[ext]
+    const allocating = functions.external.allocators[ext]
+    const runtime = functions.external.io[ext] || functions.external.process[ext]
 
     const requires_runtime = fallible || allocating || runtime
 

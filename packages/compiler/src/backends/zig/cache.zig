@@ -608,7 +608,13 @@ pub const Fingerprint = struct {
             const members = zx.memory.borrowNamedRows("function", public_members);
             const constants = @import("frontend").ConstantRows.borrow(program.constant_exports);
             const flags = if (unit == .entry) flagView(facts.entry_flags) else undefined;
-            const functions = zx.columns.columns(std.meta.Child(@FieldType(Input, "functions")), program.functions);
+            const Functions = std.meta.Child(@FieldType(Input, "functions"));
+            const ExternalFunctions = if (@typeInfo(@FieldType(Functions, "external")) == .pointer) std.meta.Child(@FieldType(Functions, "external")) else @FieldType(Functions, "external");
+            var functions: Functions = undefined;
+            var external_functions: ExternalFunctions = undefined;
+
+            ir.FunctionTable.bind(Functions, &functions, &external_functions, &program.functions);
+
             const table = ir.TypeTable.borrow(std.meta.Child(@FieldType(Input, "table")), program.types);
             const Plan = std.meta.Child(@FieldType(Input, "plan"));
 

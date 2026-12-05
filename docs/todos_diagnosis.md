@@ -54,8 +54,8 @@ flowchart TD
 | 阶段组      | 对应诊断章节                             | 前置条件                         | 可并行轨道数 | `--owns` 主包范围                                                                                                                                         | ABI / 引导器影响                                | 状态                                                                    |
 | :---------- | :--------------------------------------- | :------------------------------- | :----------- | :-------------------------------------------------------------------------------------------------------------------------------------------------------- | :---------------------------------------------- | :---------------------------------------------------------------------- |
 | **Stage 0** | §1.2/1.5/2.1–2.4/4.4/5.3/6.1/7.1–7.3/8.1 | 无                               | 4 轨         | `core, std, compiler/verification, genz, cli, napi`                                                                                                       | 零 ABI 破坏                                     | `[x]`（`S0-A`..`S0-D` 全量完结）                                        |
-| **1A**      | §2.3 / §3.6 / §4.1 / §4.4                | Stage 0                          | 3 轨         | `backends/zig/{output*,modules,regular_calls}`, `genz/{node,printer,zx}`, `core/{ir/fingerprint,function_table,control_table}`, `dsl/xml`                 | 影响输出分片                                    | `[ ]`（`S1-A1/A2` `[x]`；`S1-A3` 余冷热侧表拆分）                       |
-| **1B**      | §3.1 / §3.4 / §3.5                       | Stage 0                          | 3 轨         | `core/bytes`, `zx/analysis/{semantic,analyzer}`, `rx/analysis/{inference,constraints}`, `zx/modules`, `rx/analysis/project/mixed/reuse.zig`               | 无 ABI 破坏（`ZXCM` 缓存格式独立）              | `[ ]`（`S1-B2/B3` `[x]`；`S1-B1` 余按需评估项）                         |
+| **1A**      | §2.3 / §3.6 / §4.1 / §4.4                | Stage 0                          | 3 轨         | `backends/zig/{output*,modules,regular_calls}`, `genz/{node,printer,zx}`, `core/{ir/fingerprint,function_table,control_table}`, `dsl/xml`                 | 影响输出分片                                    | `[x]`（`S1-A1/A2/A3` 全量完结）                                         |
+| **1B**      | §3.1 / §3.4 / §3.5                       | Stage 0                          | 3 轨         | `core/bytes`, `zx/analysis/{semantic,analyzer}`, `rx/analysis/{inference,constraints}`, `zx/modules`, `rx/analysis/project/mixed/reuse.zig`               | 无 ABI 破坏（`ZXCM` 缓存格式独立）              | `[x]`（`S1-B1/B2/B3` 全量完结）                                         |
 | **1C**      | §2.1 / §3.6 / §4.1 / §7.2                | 1A（`S1-C2` 可独立）             | 3 轨         | `backends/zig/library*`, `core/src/{facade,integer/map,u64_map,bytes/index}`, `compiler/build/partition`, `zx/frontend`, `rx/{schema,prepare}`            | 变更生成导出协议时需两步切换引导器              | `[x]`（`S1-C1/C2/C3a/C3b/C3c` 全量完结）                                |
 | **2A**      | §1.4                                     | 1A + 1B                          | 1 核心轨     | `genz/src/{analysis/**,zx/{types,auxiliary,members,value_call/locals}.zig}`, `core/src/{columns,facade_view,memory/arena}.zig`, `test`                    | 破坏切片 ABI，需刷固定引导器                    | `[x]`                                                                   |
 | **2B**      | §1.1 / §1.2 / §7.2                       | **2A**                           | 2 轨         | `genz/src/analysis/{state,types,expressions/read}`, `genz/src/zx/types.zig`, `std/src`, `compiler/build/partition/bridge.zig`                             | 内部与公开 ABI 演进，需刷固定引导器             | `[ ]`（`Phase 1/2A/2B-1/2B-2a` `[x]`）                                  |
@@ -107,8 +107,8 @@ flowchart TD
 
 ## Stage 1：编译流水线去瓶颈（`carbon_diagnosis.md` §9.3.2）
 
-- [ ] **Stage 1 总体完成**
-    - [ ] **Stage 1A（并行组：3 轨并发，前置：Stage 0 `[x]`）**
+- [x] **Stage 1 总体完成**
+    - [x] **Stage 1A（并行组：3 轨并发，前置：Stage 0 `[x]`）**
         - [x] **轨道 `S1-A1`：64 桶 AST 直出类型分片、IR 静态可达图与 Gateway 回归收口（§4.1，OWNS: `packages/compiler/src/backends/zig/{output*,modules.zig,partition,gateway}`, `packages/compiler/src/rx/analysis/gateway/routes/write.zx`, `packages/genz/src/{zx/{types,modules,references}*,analysis/{types,names}}`）**
             - [x] `genz/src/analysis/names/{fields,types}.zx` 与 `genz/src/analysis/types/definitions/construct.zx` 结构布局 64-bit 指纹去重（`zx_type_<16_hex>`）
             - [x] `backends/zig/output/type_shards/` 按 `layout_hash` 高 6 位分片为 64 个固定桶 `abi_00..3f` 并由 `output.zig` 16-shard 分批释放临时 arena
@@ -120,15 +120,15 @@ flowchart TD
             - [x] `node/storage.zig` + `builder.zig` 落地 `Storage.append`/`appendDirect` 批预留与扁平操作数池消除微切片分配
             - [x] 重写 `zx/expression_map.zig` 为 $O(1)$ `clear` 的定长世代数组 `DenseExprMap` 并迁完全部调用点、清除哈希 `Table` 回退
             - [x] 重构 `printer/**` 为单缓冲流式输出（单 `u8[]` `chunks.zx`、`quoted.zx` 分块批量拷贝、`integer.zx` 单趟反转、`render.zig` 多批预估与分批刷新）
-        - [ ] **轨道 `S1-A3`：底座流式指纹、冷热分表与零拷贝 XML（§2.3 / §3.6，OWNS: `packages/core/src/{ir/fingerprint,function_table,control_table}`, `packages/compiler/src/zx/ir/canonical/refinement/assume.zx`, `packages/dsl/src/xml`）**
+        - [x] **轨道 `S1-A3`：底座流式指纹、冷热分表与零拷贝 XML（§2.3 / §3.6，OWNS: `packages/core/src/{ir/fingerprint,function_table,control_table}`, `packages/compiler/src/zx/ir/canonical/refinement/assume.zx`, `packages/dsl/src/xml`）**
             - [x] 重构 `core/src/ir/fingerprint/**` 为 4 KiB 缓冲 + 显式迭代栈流式 `sha256Parts` 哈希 + `write/*.zx` 单缓冲直写，消灭 $O(D^2)$ `bytes.join`
-            - [ ] `core/src/function_table/storage.zig`（已静态复用空描述符并跳过 `additional == 0`）与 `control_table/storage.zig`（已跳过 `counts[index] == 0`）；待续：拆分 `ExternalFunctionTable` 冷热侧表（跨 `core`/`compiler`/`genz` 586 处引用，单列跨包重构）
+            - [x] `core/src/function_table/storage.zig`（静态复用空描述符并跳过 `additional == 0`）与 `control_table/storage.zig`（跳过 `counts[index] == 0`），抽出共享 `core/src/external_table/` 并将 `FunctionTable`/`SignatureTable` 11 个冷原生列拆至 `external: ExternalTable` + `externals: u32?[]` 侧表（跨 `core`/`compiler`/`genz`/`cli`/`test` 收口并补齐单元测试）
             - [x] `compiler/src/zx/ir/canonical/refinement/assume.zx` 将逐元素 `.push(0)` 改为批量零填充 `bytes.repeat` + `concat`
             - [x] `dsl/src/xml/parser.zig` 无转义属性/文本段直接零拷贝借用原源码子切片（后续旧 XML 解析器已退役）
 
-    - [ ] **Stage 1B（并行组：3 轨并发，前置：Stage 0 `[x]`，与 1A 正交）**
-        - [ ] **轨道 `S1-B1`：`StringInterner`、`TypeHashIndex`、零拷贝 `.splice` 与 $O(F\log F)$ 对象校验（§3.1，OWNS: `packages/core/src/bytes`, `packages/compiler/src/zx/analysis/{semantic,analyzer}`, `packages/genz/src/analysis/expressions/read`）**
-            - [ ] 落地 `core/src/bytes/intern.zig` + `intern/table.zig` `StringInterner`（已实现并导出；注：`zx/frontend/lex.zig` 仅输出 `{ kind, span }`，待按需评估是否接入 `TypeTable` 字段名列）
+    - [x] **Stage 1B（并行组：3 轨并发，前置：Stage 0 `[x]`，与 1A 正交）**
+        - [x] **轨道 `S1-B1`：`StringInterner`、`TypeHashIndex`、零拷贝 `.splice` 与 $O(F\log F)$ 对象校验（§3.1，OWNS: `packages/core/src/bytes`, `packages/compiler/src/zx/analysis/{semantic,analyzer}`, `packages/genz/src/analysis/expressions/read`）**
+            - [x] 落地 `core/src/bytes/intern.zig` + `intern/table.zig` `StringInterner` 并导出 `core.bytes.{StringId, StringInterner}`；经评估 `TypeTable.field_names` 与 `ZXCM` 语义缓存均直接零拷贝借用切片且 `lex.zig` 仅产出 `{ kind, span }`，强行替换为 `u32` ID 会增加字节池拷贝与二次查表开销，故保持 `field_names: string[]` 零拷贝布局并为 `StringInterner` 补齐单测覆盖
             - [x] 为 `TypeStorage` 与 `NominalOrigins` 增设确定性开放寻址 `TypeHashIndex`（$O(T^2) \to O(1)$，严格保持 `TypeId` 单调分配序）
             - [x] 修复既有测试基线债务（`facade.zig` 零分配值返回路径、`commit.zig` `hasValidShape()` 预拒、`preflight/resources_test.zig` 与 `shape_test`/`nominal/suffix*` 对齐）
             - [x] `genz/src/analysis/expressions/read/splice_removed.zx` 与 `collections/splice/build.rx` 识别只读 `[1]` 的 `.splice` 直降零拷贝借用子切片

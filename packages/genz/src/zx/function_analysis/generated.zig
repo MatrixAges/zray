@@ -14,11 +14,16 @@ const Summary = @FieldType(Analysis, "value");
 const State = @FieldType(Summary, "state");
 
 pub const ProgramView = struct {
+    const Functions = std.meta.Child(@FieldType(Program, "functions"));
+    const FunctionsExtField = @FieldType(Functions, "external");
+
     types: std.meta.Child(@FieldType(Program, "types")) = undefined,
-    functions: std.meta.Child(@FieldType(Program, "functions")) = undefined,
+    functions: Functions = undefined,
+    functions_external: if (@typeInfo(FunctionsExtField) == .pointer) std.meta.Child(FunctionsExtField) else FunctionsExtField = undefined,
     pub fn bind(self: *ProgramView, program: *const ir.Program) Program {
         self.types = ir.TypeTable.borrow(@TypeOf(self.types), program.types);
-        self.functions = columns.borrow(@TypeOf(self.functions), &program.functions);
+
+        ir.FunctionTable.bind(Functions, &self.functions, &self.functions_external, &program.functions);
 
         return .{
             .types = &self.types,
@@ -78,8 +83,12 @@ pub fn summarize(allocator: std.mem.Allocator, program: ir.Program) std.mem.Allo
 fn collect(temporary: std.mem.Allocator, program: *const ir.Program, exported: []const ir.FunctionId) std.mem.Allocator.Error!*const Collected {
     var program_view: ProgramView = .{};
     const view = program_view.bind(program);
-    const error_functions = columns.borrow(std.meta.Child(@FieldType(Input, "error_functions")), &program.functions);
+    const ErrorFunctions = std.meta.Child(@FieldType(Input, "error_functions"));
+    const ErrorExtField = @FieldType(ErrorFunctions, "external");
+    var error_functions: ErrorFunctions = undefined;
+    var error_functions_ext: if (@typeInfo(ErrorExtField) == .pointer) std.meta.Child(ErrorExtField) else ErrorExtField = undefined;
 
+    ir.FunctionTable.bind(ErrorFunctions, &error_functions, &error_functions_ext, &program.functions);
     comptime std.debug.assert(@typeInfo(ir.FunctionId).@"enum".tag_type == u32);
 
     const boundaries: Boundaries = .{

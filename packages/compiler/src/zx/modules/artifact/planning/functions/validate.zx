@@ -13,9 +13,9 @@ export default function (in: Input): Output {
 
     const count = in.signatures.inputs.length
     const different_outputs = in.signatures.outputs.length != count
-    const different_native_modules = in.signatures.native_modules.length != count
+    const different_externals = in.signatures.externals.length != count
 
-    if (different_outputs || different_native_modules) {
+    if (different_outputs || different_externals) {
         return {
             ...in.plan,
             state: {

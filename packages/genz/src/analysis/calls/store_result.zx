@@ -4,16 +4,16 @@ import type { Expressions } from "core/expression_table/model"
 
 export type Input = {
     table: Expressions,
-    native_modules: u32?[],
+    externals: u32?[],
     payload: u64
 }
 
 export type Output = bool
 
 export default function (in: Input): Output {
-    const { table, native_modules, payload } = in
+    const { table, externals, payload } = in
 
     const callee = integers.widen(table.extra[integers.widen(table.lhs[payload])])
 
-    return table.rhs[payload] != 0 || native_modules[callee] != null
+    return table.rhs[payload] != 0 || externals[callee] != null
 }

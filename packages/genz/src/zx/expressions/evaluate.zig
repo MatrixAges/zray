@@ -245,7 +245,14 @@ fn evaluate(comptime entry: type, self: *Lower, id: ir.ExprId, active: ?*Iterati
         input.conversion = zx.columns.pointer(@FieldType(Input, "conversion"), &conversion);
         input.store = &.{ .queries = zx.columns.slice(@FieldType(Store, "queries"), self.state_plan.queries), .active = self.state_active, .count = self.program.stores.count(), .mode = zx.columns.view(@FieldType(Store, "mode"), self.program.store_mode), .ephemeral_getters = self.placement.ephemeral_getters };
         input.projection = &.{ .field_names = self.program.types.field_names, .selected = self.state_plan.selected, .unboxed = self.state_plan.unboxed, .element_storage = self.state_plan.element_storage, .value_functions = self.value_functions, .flags = std.mem.sliceAsBytes(self.plan.flags), .iteration = self.iteration_value != null, .loop_fields = if (self.loop_fields) |f| &.{ .states = f.states, .borrowed = f.borrowed } else null };
-        input.functions = &zx.columns.borrow(std.meta.Child(@FieldType(Input, "functions")), @as(*const ir.FunctionTable, &self.program.functions));
+        const FunctionsView = std.meta.Child(@FieldType(Input, "functions"));
+        const FunctionsExtField = @FieldType(FunctionsView, "external");
+        var functions_view: FunctionsView = undefined;
+        var functions_ext: if (@typeInfo(FunctionsExtField) == .pointer) std.meta.Child(FunctionsExtField) else FunctionsExtField = undefined;
+
+        ir.FunctionTable.bind(FunctionsView, &functions_view, &functions_ext, &self.program.functions);
+
+        input.functions = &functions_view;
         input.native_names = self.program.native_modules.import_names;
         input.update = &.{ .first = self.plan.slot_first, .transfers = self.plan.transfers, .store_backed = self.placement.store_backed, .deferred_lists = self.deferred_lists, .iteration = self.iteration_value != null or self.loop_fields != null, .may_grow = self.may_grow, .shared = self.shared_types };
         input.collection_loop = if (self.loop_fields != null) &collection_loop else null;

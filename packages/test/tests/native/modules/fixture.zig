@@ -32,7 +32,7 @@ pub const Case = struct {
 
     pub fn nativeFunction(self: *const Case) ir.Function {
         for (0..self.program.functions.count()) |index| {
-            if (self.program.functions.native_modules[index] != null) return self.program.functions.at(index);
+            if (self.program.functions.externals[index] != null) return self.program.functions.at(index);
         }
 
         unreachable;

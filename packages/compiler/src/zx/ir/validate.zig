@@ -133,7 +133,11 @@ fn checkPurity(allocator: std.mem.Allocator, program: ir.Program, concurrent: bo
 
     const Input = std.meta.Child(@typeInfo(@FieldType(Request, "purity")).optional.child);
     const Functions = std.meta.Child(@FieldType(Input, "functions"));
-    const functions = zx.columns.view(Functions, program.functions);
+    const ExternalFunctions = if (@typeInfo(@FieldType(Functions, "external")) == .pointer) std.meta.Child(@FieldType(Functions, "external")) else @FieldType(Functions, "external");
+    var functions: Functions = undefined;
+    var external_functions: ExternalFunctions = undefined;
+
+    ir.FunctionTable.bind(Functions, &functions, &external_functions, &program.functions);
 
     const purity_in: Input = .{
         .functions = &functions,
@@ -162,12 +166,15 @@ pub const Coverage = struct {
     const Column = std.meta.Child(ColumnPointer);
     const Tables = std.meta.Child(@typeInfo(@FieldType(Input, "tables")).optional.child);
     const Functions = std.meta.Child(@FieldType(Tables, "current"));
-    const names = @typeInfo(Table).@"struct".field_names;
+    const ExternalFunctions = if (@typeInfo(@FieldType(Functions, "external")) == .pointer) std.meta.Child(@FieldType(Functions, "external")) else @FieldType(Functions, "external");
+    const names = ir.FunctionTable.hot_fields;
 
     columns: [names.len]Column = undefined,
     pointers: [names.len]ColumnPointer = undefined,
     current: Functions = undefined,
+    current_external: ExternalFunctions = undefined,
     verified: Functions = undefined,
+    verified_external: ExternalFunctions = undefined,
     tables: Tables = undefined,
     pub fn bind(self: *Coverage, table: *const Table, prefix: *const Table, limit: usize, strict: bool) Input {
         inline for (names, 0..) |name, index| {
@@ -202,8 +209,9 @@ pub const Coverage = struct {
     pub fn bindChecked(self: *Coverage, table: *const Table, prefix: *const Table) Input {
         var input = self.bind(table, prefix, 0, false);
 
-        self.current = zx.columns.view(Functions, table.*);
-        self.verified = zx.columns.view(Functions, prefix.*);
+        ir.FunctionTable.bind(Functions, &self.current, &self.current_external, table);
+        ir.FunctionTable.bind(Functions, &self.verified, &self.verified_external, prefix);
+
         self.tables = .{ .current = &self.current, .verified = &self.verified, .maximum_count = std.math.maxInt(u32) };
         input.tables = &self.tables;
 

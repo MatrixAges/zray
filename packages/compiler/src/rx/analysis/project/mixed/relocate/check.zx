@@ -147,11 +147,15 @@ export default function (in: Input): Output {
         while: state => state.ok && state.fid < f1,
         next: state => {
             const fid = state.fid
-            const nid = in.prev_fn_native_modules[fid]
+            const ext_id = in.prev_fn_externals[fid]
 
             if (
-                nid != null &&
-                    integers.widen(nid) >= in.extents.native_modules_count
+                ext_id != null &&
+                    integers.widen(
+                        in.prev_fn_external_modules[integers.widen(
+                            ext_id
+                        )]
+                    ) >= in.extents.native_modules_count
             ) {
                 state.ok = false
             } else if (

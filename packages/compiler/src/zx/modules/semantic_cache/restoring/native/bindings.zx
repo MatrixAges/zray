@@ -45,8 +45,7 @@ export default function (in: Input): Output {
                 row: index
             })
 
-            const member = signatures.native_members[index]
-            const module_id = signatures.native_modules[index]
+            const ext_slot = signatures.externals[index]
             const namespace = declaration.namespace
             const input_type = binding.input_type ?? 0
             const output_type = binding.output_type ?? 0
@@ -63,39 +62,50 @@ export default function (in: Input): Output {
                 _ => output_type != signatures.output_types[index]
             }
 
-            const wrong_length = member.length != namespace.length + 1
-            const wrong_member = (
-                - module_id == null
-                - or module_id != local_module
-                - or wrong_length
-            )
-
-            if (condition || wrong_member) {
+            if (condition || ext_slot == null) {
                 current.valid = false
             } else {
-                const name =
-                    signatures.native_exports[index] ?? member[namespace.length]
-                const same_namespace = loop({
-                    member,
-                    namespace,
-                    index: 0,
-                    valid: true
-                }, {
-                    while: position =>
-                        position.valid &&
-                        position.index < position.namespace.length,
-                    next: position => {
-                        position.valid =
-                            position.member[position.index] ==
-                            position.namespace[position.index]
-                        position.index += 1
-                    },
-                    return: state => state.valid
-                })
+                const ext = integers.widen(ext_slot)
 
-                current.valid =
-                    same_namespace && member[namespace.length] == name &&
-                    (memory.readTextColumn(imports.name, index, false) ?? "") == name
+                if (ext >= signatures.external.modules.length) {
+                    current.valid = false
+                } else {
+                    const member = signatures.external.members[ext]
+                    const module_id = signatures.external.modules[ext]
+                    const wrong_length = member.length != namespace.length + 1
+
+                    if (module_id != local_module || wrong_length) {
+                        current.valid = false
+                    } else {
+                        const name =
+                            signatures.external.exports[ext] ??
+                            member[namespace.length]
+                        const same_namespace = loop({
+                            member,
+                            namespace,
+                            index: 0,
+                            valid: true
+                        }, {
+                            while: position =>
+                                position.valid &&
+                                position.index < position.namespace.length,
+                            next: position => {
+                                position.valid =
+                                    position.member[position.index] ==
+                                    position.namespace[position.index]
+                                position.index += 1
+                            },
+                            return: state => state.valid
+                        })
+
+                        current.valid =
+                            same_namespace && member[namespace.length] == name &&
+                            (
+                                memory.readTextColumn(imports.name, index, false) ??
+                                    ""
+                            ) == name
+                    }
+                }
             }
 
             current.index += 1

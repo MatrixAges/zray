@@ -30,37 +30,12 @@ export enum ColumnStoreMode {
 export type ColumnNames = string?[]
 export type ColumnErrors = string[]?
 
-export type LinkedSignatureColumns = {
-    input_types: u32[],
-    output_types: u32[],
-    ownership: ColumnOwnership[],
-    native_inputs: ColumnNames?[],
-    native_modules: u32?[],
-    native_members: string[][],
-    native_exports: string?[],
-    native_allocators: bool[],
-    native_io: bool[],
-    native_process: bool[],
-    native_tuples: bool[],
-    native_fallible: bool[]
-}
-
 export type SignatureRow = {
     files: string,
     input_types: u32,
     output_types: u32,
     ownership: ColumnOwnership,
-    native_inputs?: ColumnNames,
-    native_modules?: u32,
-    native_members: string[],
-    native_exports?: string,
-    native_allocators: bool,
-    native_io: bool,
-    native_process: bool,
-    native_tuples: bool,
-    native_fallible: bool,
-    native_errors: ColumnErrors,
-    native_concurrent: bool,
+    external?: FunctionNativeRow,
 }
 
 export type ForwardedBody = {
@@ -87,6 +62,20 @@ export enum StoreMode {
     orchestration
 }
 
+export type ExternalColumns = {
+    inputs: ColumnNames?[],
+    modules: u32[],
+    members: string[][],
+    exports: string?[],
+    allocators: bool[],
+    io: bool[],
+    process: bool[],
+    tuples: bool[],
+    fallible: bool[],
+    errors: ColumnErrors[],
+    concurrent: bool[]
+}
+
 export type Complete = {
     files: string[]
     input_types: u32[]
@@ -94,22 +83,13 @@ export type Complete = {
     ownership: Ownership[]
     store_modes: StoreMode[]
     contracts: Contracts[]
-    native_inputs: ColumnNames?[]
-    native_modules: u32?[]
-    native_members: string[][]
-    native_exports: string?[]
-    native_allocators: bool[]
-    native_io: bool[]
-    native_process: bool[]
-    native_tuples: bool[]
-    native_fallible: bool[]
-    native_errors: ColumnErrors[]
-    native_concurrent: bool[]
     symbols: Symbols[]
     expressions: Expressions[]
     control: Control[]
     roots: u32?[]
     stores: Stores[]
+    externals: u32?[]
+    external: ExternalColumns
 }
 
 export type FunctionRow = {
@@ -119,22 +99,12 @@ export type FunctionRow = {
     ownership: ColumnOwnership,
     store_modes: ColumnStoreMode,
     contracts: Contracts,
-    native_inputs?: ColumnNames,
-    native_modules?: u32,
-    native_members: string[],
-    native_exports?: string,
-    native_allocators: bool,
-    native_io: bool,
-    native_process: bool,
-    native_tuples: bool,
-    native_fallible: bool,
-    native_errors: ColumnErrors,
-    native_concurrent: bool,
     symbols: Symbols,
     expressions: Expressions,
     control: Control,
     roots?: u32,
-    stores: Stores
+    stores: Stores,
+    external?: FunctionNativeRow
 }
 
 export type FunctionBodyRow = {
@@ -152,15 +122,15 @@ export type FunctionBodyRow = {
 }
 
 export type FunctionNativeRow = {
-    native_inputs?: ColumnNames,
-    native_modules?: u32,
-    native_members: string[],
-    native_exports?: string,
-    native_allocators: bool,
-    native_io: bool,
-    native_process: bool,
-    native_tuples: bool,
-    native_fallible: bool,
-    native_errors: ColumnErrors,
-    native_concurrent: bool
+    inputs?: ColumnNames,
+    modules: u32,
+    members: string[],
+    exports?: string,
+    allocators: bool,
+    io: bool,
+    process: bool,
+    tuples: bool,
+    fallible: bool,
+    errors: ColumnErrors,
+    concurrent: bool
 }

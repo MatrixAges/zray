@@ -13,17 +13,18 @@ export default function (in: Input): Output {
     const index = integers.widen(in.id)
     const input = integers.widen(signatures.input_types[index])
     const output = integers.widen(signatures.output_types[index])
-    const module = integers.widen(requireRow(signatures.native_modules[index]))
+    const ext = integers.widen(requireRow(signatures.externals[index]))
+    const module = integers.widen(signatures.external.modules[ext])
 
     return {
         native: aliases[module],
         member:
-            signatures.native_members[index].map(member => bytes.fromText(member))[0],
-        allocator_argument: signatures.native_allocators[index],
-        io_argument: signatures.native_io[index],
-        process_argument: signatures.native_process[index],
-        expand_tuple: signatures.native_tuples[index],
-        fallible: signatures.native_fallible[index],
+            signatures.external.members[ext].map(member => bytes.fromText(member))[0],
+        allocator_argument: signatures.external.allocators[ext],
+        io_argument: signatures.external.io[ext],
+        process_argument: signatures.external.process[ext],
+        expand_tuple: signatures.external.tuples[ext],
+        fallible: signatures.external.fallible[ext],
         input_kind: types.kinds[input],
         input_scalar: types.first[input],
         input_count: types.second[input],

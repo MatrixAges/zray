@@ -97,8 +97,7 @@ pub const Installation = struct {
 
         try self.functions.reserve(allocator, published.functions.len);
         try tail.commit(published.publication);
-
-        zx.columns.appendColumnsAssumeCapacity(self.functions, published.functions);
+        try self.functions.appendRows(allocator, published.functions);
 
         const module = @backingInt(self.module);
 
@@ -122,6 +121,12 @@ pub const Installation = struct {
         const names = ir.Export.borrowNames(artifact.exports);
         const imported = if (admitted) undefined else @import("function_import.zig").borrowColumns(artifact.function_imports);
         const rows = if (admitted) undefined else imported.bind(std.meta.Child(std.meta.Child(@FieldType(Input, "admission"))));
+        const Signatures = std.meta.Child(@FieldType(Input, "signatures"));
+        const SignaturesExternal = if (@typeInfo(@FieldType(Signatures, "external")) == .pointer) std.meta.Child(@FieldType(Signatures, "external")) else @FieldType(Signatures, "external");
+        var signatures: Signatures = undefined;
+        var signatures_external: SignaturesExternal = undefined;
+
+        ir.SignatureTable.bind(Signatures, &signatures, &signatures_external, &artifact.functions);
 
         const published = rule.executeIn(self.allocator, &.{
             .path = artifact.path,
@@ -132,7 +137,7 @@ pub const Installation = struct {
             .constant_import_count = artifact.constant_imports.len,
             .store_count = artifact.stores.count(),
             .import_count = artifact.function_imports.len,
-            .signatures = &zx.columns.columns(std.meta.Child(@FieldType(Input, "signatures")), artifact.functions),
+            .signatures = &signatures,
             .modules = &zx.columns.columns(std.meta.Child(@FieldType(Input, "modules")), artifact.native_modules),
             .exports = &ir.Export.viewNames(std.meta.Child(@FieldType(Input, "exports")), &names),
             .origins = &Origins.Table.borrow(std.meta.Child(@FieldType(Input, "origins")), artifact.nominal_types),

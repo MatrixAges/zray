@@ -15,20 +15,34 @@ export type Output = FunctionRow
 export default function (in: Input): Output {
     const { signature, empty } = in
 
+    const raw = signature.external
+
+    if (raw == null) {
+        return {
+            ...signature,
+            ...empty,
+            files: strings.copy(signature.files),
+            external: null
+        }
+    }
+
     const native = copyExternal({
-        members: signature.native_members,
-        errors: signature.native_errors,
-        export_name: signature.native_exports,
-        parameters: signature.native_inputs
+        members: raw.members,
+        errors: raw.errors,
+        export_name: raw.exports,
+        parameters: raw.inputs
     })
 
     return {
         ...signature,
         ...empty,
         files: strings.copy(signature.files),
-        native_members: native.members,
-        native_errors: native.errors,
-        native_exports: native.export_name,
-        native_inputs: native.parameters
+        external: {
+            ...raw,
+            members: native.members,
+            errors: native.errors,
+            exports: native.export_name,
+            inputs: native.parameters
+        }
     }
 }

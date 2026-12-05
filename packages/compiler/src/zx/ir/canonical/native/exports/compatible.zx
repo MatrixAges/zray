@@ -25,13 +25,17 @@ export default function (in: Input): Output {
         while: current => current.valid && current.index < current.context.index,
         next: current => {
             const functions = current.context.functions
-            const module = functions.native_modules[current.index]
+            const ext_id = functions.externals[current.index]
 
             const condition = match {
-                module == null => false,
+                ext_id == null => false,
                 key({
                     modules: current.context.modules,
-                    index: integers.widen(module)
+                    index: integers.widen(
+                        functions.external.modules[integers.widen(
+                            ext_id
+                        )]
+                    )
                 }) != current.owner => false,
                 _ => exportName({
                     functions,

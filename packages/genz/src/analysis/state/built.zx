@@ -121,10 +121,10 @@ export default function (in: Input): Output {
         next: state => {
             const input = in.functions.input_types[state.index]
             const row = integers.widen(input)
-            const native_modules = in.functions.native_modules
+            const externals = in.functions.externals
             const index = state.index
             const local_input = (
-                - native_modules[index] == null
+                - externals[index] == null
                 - and !state.built[row]
             )
 

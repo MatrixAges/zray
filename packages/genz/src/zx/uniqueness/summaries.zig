@@ -82,7 +82,7 @@ pub const Storage = struct {
         const input: Input = .{
             .bodies = &.{
                 .expressions = zx.columns.slice(@FieldType(Bodies, "expressions"), program.functions.expressions),
-                .native_modules = program.functions.native_modules,
+                .externals = program.functions.externals,
                 .entry = zx.columns.pointer(@FieldType(Bodies, "entry"), &program.expressions),
                 .type_only = program.type_only,
             },
@@ -95,7 +95,7 @@ pub const Storage = struct {
                 .types = &basis.types,
                 .input_types = program.functions.input_types,
                 .output_types = program.functions.output_types,
-                .native_modules = program.functions.native_modules,
+                .externals = program.functions.externals,
                 .held = @ptrCast(basis.flow.held),
                 .written = @ptrCast(basis.flow.written),
                 .return_only = std.mem.sliceAsBytes(basis.return_only),

@@ -58,7 +58,7 @@ pub fn generate(allocator: std.mem.Allocator, program: zx.ir.Program) std.mem.Al
         .input_types = fns.input_types,
         .output_types = fns.output_types,
         .contracts = zx.columns.slice(@FieldType(Functions, "contracts"), fns.contracts),
-        .native_modules = fns.native_modules,
+        .externals = fns.externals,
         .symbols = zx.columns.slice(@FieldType(Functions, "symbols"), fns.symbols),
         .expressions = zx.columns.slice(@FieldType(Functions, "expressions"), fns.expressions),
         .control = zx.columns.slice(@FieldType(Functions, "control"), fns.control),

@@ -22,11 +22,11 @@ export default function (in: Input): Output {
     const { file, row, functions } = in
 
     const body = read({
-        functions: functions.omit(["native_modules"]),
+        functions: functions.omit(["externals"]),
         id: row
     })
 
-    const native = functions.native_modules[integers.widen(row)] != null
+    const native = functions.externals[integers.widen(row)] != null
 
     const forward: u32? = match {
         native => row,

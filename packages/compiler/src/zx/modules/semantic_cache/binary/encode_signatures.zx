@@ -19,6 +19,8 @@ export type Output = Chunk
 export default function (in: Input): Output {
     const { signatures } = in
 
+    const ext = signatures.external
+
     const zero: u8 = 0
     const one: u8 = 1
     const two: u8 = 2
@@ -42,30 +44,35 @@ export default function (in: Input): Output {
             own_bytes
         )[0]
         .push(
-            signatures.native_allocators.map(
+            bytes.encodeU32sLe(
+                ext.modules
+            )
+        )[0]
+        .push(
+            ext.allocators.map(
                 v => (v ? one : zero)
             )[0]
         )[0]
         .push(
-            signatures.native_io.map(v => (v ? one : zero))[0]
+            ext.io.map(v => (v ? one : zero))[0]
         )[0]
         .push(
-            signatures.native_process.map(
+            ext.process.map(
                 v => (v ? one : zero)
             )[0]
         )[0]
         .push(
-            signatures.native_tuples.map(
+            ext.tuples.map(
                 v => (v ? one : zero)
             )[0]
         )[0]
         .push(
-            signatures.native_fallible.map(
+            ext.fallible.map(
                 v => (v ? one : zero)
             )[0]
         )[0]
         .push(
-            signatures.native_concurrent.map(
+            ext.concurrent.map(
                 v => (v ? one : zero)
             )[0]
         )[0]
@@ -81,20 +88,20 @@ export default function (in: Input): Output {
 
     const c2 = writeOptU32s({
         into: c1,
-        values: signatures.native_modules
+        values: signatures.externals
     })
 
     const c3 = writeStringLists({
         into: c2,
-        values: signatures.native_members
+        values: ext.members
     })
 
     const c4 = writeOptStrings({
         into: c3,
-        values: signatures.native_exports
+        values: ext.exports
     })
 
-    const input_flags: u8[] = signatures.native_inputs.map(
+    const input_flags: u8[] = ext.inputs.map(
         v => (v == null ? zero : one)
     )[0]
 
@@ -108,9 +115,9 @@ export default function (in: Input): Output {
         index: 0,
         chunk: c5_init
     }, {
-        while: state => state.index < signatures.native_inputs.length,
+        while: state => state.index < ext.inputs.length,
         next: state => {
-            const row = signatures.native_inputs[state.index]
+            const row = ext.inputs[state.index]
 
             if (row != null) {
                 state.chunk = writeOptStrings({
@@ -124,7 +131,7 @@ export default function (in: Input): Output {
         return: state => state.chunk
     })
 
-    const error_flags: u8[] = signatures.native_errors.map(
+    const error_flags: u8[] = ext.errors.map(
         v => (v == null ? zero : one)
     )[0]
 
@@ -138,9 +145,9 @@ export default function (in: Input): Output {
         index: 0,
         chunk: c6_init
     }, {
-        while: state => state.index < signatures.native_errors.length,
+        while: state => state.index < ext.errors.length,
         next: state => {
-            const row = signatures.native_errors[state.index]
+            const row = ext.errors[state.index]
 
             if (row != null) {
                 state.chunk = writeStrings({

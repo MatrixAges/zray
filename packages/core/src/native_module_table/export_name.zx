@@ -1,3 +1,5 @@
+import integers from "std:integer"
+
 import type { Functions } from "./model"
 
 export type Input = {
@@ -8,7 +10,8 @@ export type Input = {
 export type Output = string
 
 export default function (in: Input): Output {
-    const members = in.functions.native_members[in.index]
+    const ext = integers.widen(in.functions.externals[in.index] ?? 0)
+    const members = in.functions.external.members[ext]
 
-    return in.functions.native_exports[in.index] ?? members[members.length - 1]
+    return in.functions.external.exports[ext] ?? members[members.length - 1]
 }

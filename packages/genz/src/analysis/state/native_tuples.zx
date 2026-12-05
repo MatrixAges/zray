@@ -15,13 +15,14 @@ export default function (in: Input): Output {
         boxed: in.boxed.slice(),
         index: 0
     }, {
-        while: state => state.index < state.functions.native_modules.length,
+        while: state => state.index < state.functions.externals.length,
         next: state => {
             const position = state.index
+            const ext = state.functions.externals[position]
 
             if (
-                state.functions.native_modules[position] != null &&
-                    state.functions.native_tuples[position]
+                ext != null &&
+                    state.functions.external.tuples[integers.widen(ext)]
             ) {
                 const input = integers.widen(
                     state.functions.input_types[position]

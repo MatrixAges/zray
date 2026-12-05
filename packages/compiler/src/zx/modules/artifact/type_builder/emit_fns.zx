@@ -71,17 +71,18 @@ export default function (in: Input): Output {
         ownership: empty_own,
         store_modes: empty_sm,
         contracts: empty_ctrs_list,
-        native_inputs: empty_ninputs,
-        native_modules: empty_opt_u32,
-        native_members: empty_nmembers,
-        native_exports: empty_opt_str,
-        native_allocators: empty_bool,
-        native_io: empty_bool,
-        native_process: empty_bool,
-        native_tuples: empty_bool,
-        native_fallible: empty_bool,
-        native_errors: empty_nerrors,
-        native_concurrent: empty_bool,
+        externals: empty_opt_u32,
+        ext_inputs: empty_ninputs,
+        ext_modules: empty_u32,
+        ext_members: empty_nmembers,
+        ext_exports: empty_opt_str,
+        ext_allocators: empty_bool,
+        ext_io: empty_bool,
+        ext_process: empty_bool,
+        ext_tuples: empty_bool,
+        ext_fallible: empty_bool,
+        ext_errors: empty_nerrors,
+        ext_concurrent: empty_bool,
         symbols: empty_syms_list,
         expressions: empty_exprs_list,
         control: empty_ctrl_list,
@@ -95,34 +96,44 @@ export default function (in: Input): Output {
             const gid = integers.widen(raw_gid)
             const in_type = type_map[integers.widen(source.input_types[gid])]
             const out_type = type_map[integers.widen(source.output_types[gid])]
-            const src_nat = source.native_modules[gid]
-            const mapped_nat: u32? = match {
-                src_nat != null => native_map[integers.widen(src_nat)],
-                _ => null
-            }
+            const ext_slot = source.externals[gid]
 
             it.files = it.files.push(source.files[gid])[0]
             it.input_types = it.input_types.push(in_type)[0]
             it.output_types = it.output_types.push(out_type)[0]
             it.ownership = it.ownership.push(source.ownership[gid])[0]
             it.store_modes = it.store_modes.push(source.store_modes[gid])[0]
-            it.native_inputs = it.native_inputs.push(source.native_inputs[gid])[0]
-            it.native_modules = it.native_modules.push(mapped_nat)[0]
-            it.native_members =
-                it.native_members.push(source.native_members[gid])[0]
-            it.native_exports =
-                it.native_exports.push(source.native_exports[gid])[0]
-            it.native_allocators =
-                it.native_allocators.push(source.native_allocators[gid])[0]
-            it.native_io = it.native_io.push(source.native_io[gid])[0]
-            it.native_process =
-                it.native_process.push(source.native_process[gid])[0]
-            it.native_tuples = it.native_tuples.push(source.native_tuples[gid])[0]
-            it.native_fallible =
-                it.native_fallible.push(source.native_fallible[gid])[0]
-            it.native_errors = it.native_errors.push(source.native_errors[gid])[0]
-            it.native_concurrent =
-                it.native_concurrent.push(source.native_concurrent[gid])[0]
+
+            if (ext_slot == null) {
+                it.externals = it.externals.push(null)[0]
+            } else {
+                const ext = integers.widen(ext_slot)
+                const next_ext = integers.narrow(it.ext_modules.length)
+                const mapped_nat =
+                    native_map[integers.widen(source.external.modules[ext])]
+
+                it.externals = it.externals.push(next_ext)[0]
+                it.ext_inputs =
+                    it.ext_inputs.push(source.external.inputs[ext])[0]
+                it.ext_modules = it.ext_modules.push(mapped_nat)[0]
+                it.ext_members =
+                    it.ext_members.push(source.external.members[ext])[0]
+                it.ext_exports =
+                    it.ext_exports.push(source.external.exports[ext])[0]
+                it.ext_allocators =
+                    it.ext_allocators.push(source.external.allocators[ext])[0]
+                it.ext_io = it.ext_io.push(source.external.io[ext])[0]
+                it.ext_process =
+                    it.ext_process.push(source.external.process[ext])[0]
+                it.ext_tuples =
+                    it.ext_tuples.push(source.external.tuples[ext])[0]
+                it.ext_fallible =
+                    it.ext_fallible.push(source.external.fallible[ext])[0]
+                it.ext_errors =
+                    it.ext_errors.push(source.external.errors[ext])[0]
+                it.ext_concurrent =
+                    it.ext_concurrent.push(source.external.concurrent[ext])[0]
+            }
 
             if (body_gid != null && body_gid == raw_gid) {
                 it.symbols = it.symbols.push(remapSymbols({
@@ -163,17 +174,20 @@ export default function (in: Input): Output {
             ownership: it.ownership,
             store_modes: it.store_modes,
             contracts: it.contracts,
-            native_inputs: it.native_inputs,
-            native_modules: it.native_modules,
-            native_members: it.native_members,
-            native_exports: it.native_exports,
-            native_allocators: it.native_allocators,
-            native_io: it.native_io,
-            native_process: it.native_process,
-            native_tuples: it.native_tuples,
-            native_fallible: it.native_fallible,
-            native_errors: it.native_errors,
-            native_concurrent: it.native_concurrent,
+            externals: it.externals,
+            external: {
+                inputs: it.ext_inputs,
+                modules: it.ext_modules,
+                members: it.ext_members,
+                exports: it.ext_exports,
+                allocators: it.ext_allocators,
+                io: it.ext_io,
+                process: it.ext_process,
+                tuples: it.ext_tuples,
+                fallible: it.ext_fallible,
+                errors: it.ext_errors,
+                concurrent: it.ext_concurrent
+            },
             symbols: it.symbols,
             expressions: it.expressions,
             control: it.control,

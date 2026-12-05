@@ -1,3 +1,5 @@
+import integers from "std:integer"
+
 import readFlags from "../../artifact/materializing/publication/flags"
 import declaration from "./declaration"
 
@@ -20,27 +22,24 @@ export default function (in: Input): Output {
     }
 
     const source = cached.signatures
-    const parts = source.native_members[row]
-    const export_name = source.native_exports[row]
+    const ext = integers.widen(source.externals[row] ?? 0)
+    const parts = source.external.members[ext]
+    const export_name = source.external.exports[ext]
 
     return {
         name: export_name ?? parts[parts.length - 1],
         named: export_name != null,
         details: {
-            errors: source.native_errors[row],
-            parameters: source.native_inputs[row]
+            errors: source.external.errors[ext],
+            parameters: source.external.inputs[ext]
         },
         input: cached.inputs[row],
         output: cached.outputs[row],
         flags: readFlags({
             source: source.pick([
                 "ownership",
-                "native_allocators",
-                "native_io",
-                "native_process",
-                "native_tuples",
-                "native_fallible",
-                "native_concurrent"
+                "externals",
+                "external"
             ]),
             row
         })

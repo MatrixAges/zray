@@ -226,8 +226,14 @@ pub const Initializers = struct {
 
         const rows = Registry.readRows(registry.rows.items);
         const keys = rows.bind(std.meta.Child(@FieldType(Lookup, "source")));
+        const Headers = std.meta.Child(@FieldType(Comparison, "headers"));
+        const ExternalHeaders = if (@typeInfo(@FieldType(Headers, "external")) == .pointer) std.meta.Child(@FieldType(Headers, "external")) else @FieldType(Headers, "external");
         const linked = functions.view();
-        const headers = zx.columns.borrow(std.meta.Child(@FieldType(Comparison, "headers")), &linked);
+        var headers: Headers = undefined;
+        var external: ExternalHeaders = undefined;
+
+        ir.FunctionTable.bind(Headers, &headers, &external, &linked);
+
         const fields = std.meta.Child(@FieldType(Comparison, "body"));
         const empty_control: ir.ControlTable = .{};
 

@@ -37,6 +37,12 @@ pub fn run(self: *Lower, temporary: std.mem.Allocator, request: Request) Error!R
     const writer = ast_writer.bind();
     const types = zx.ir.TypeTable.borrow(std.meta.Child(@FieldType(Placement, "types")), program.types);
     const functions = zx.columns.borrow(std.meta.Child(@FieldType(Placement, "functions")), @as(*const zx.ir.FunctionTable, &program.functions));
+    const ErrorFunctions = std.meta.Child(@FieldType(ErrorSource, "functions"));
+    const ErrorExtField = @FieldType(ErrorFunctions, "external");
+    var error_functions: ErrorFunctions = undefined;
+    var error_functions_ext: if (@typeInfo(ErrorExtField) == .pointer) std.meta.Child(ErrorExtField) else ErrorExtField = undefined;
+
+    zx.ir.FunctionTable.bind(ErrorFunctions, &error_functions, &error_functions_ext, &program.functions);
 
     const input: BodyInput = .{
         .frame = @ptrCast(self),
@@ -53,10 +59,10 @@ pub fn run(self: *Lower, temporary: std.mem.Allocator, request: Request) Error!R
         .value_mode = value_mode,
         .public_value = self.public_value_output,
         .thread = self.thread_state,
-        .placement = &.{ .expressions = zx.columns.pointer(@FieldType(Placement, "expressions"), @as(*const zx.ir.ExpressionTable, &program.expressions)), .symbols = program.symbols.count(), .types = &types, .native_modules = program.functions.native_modules, .pure = self.pure_functions, .tasks = self.entry_flags.tasks, .functions = &functions },
+        .placement = &.{ .expressions = zx.columns.pointer(@FieldType(Placement, "expressions"), @as(*const zx.ir.ExpressionTable, &program.expressions)), .symbols = program.symbols.count(), .types = &types, .externals = program.functions.externals, .pure = self.pure_functions, .tasks = self.entry_flags.tasks, .functions = &functions },
         .contracts = &.{ .writer = @ptrCast(&writer), .kinds = zx.columns.slice(@FieldType(Contracts, "kinds"), program.contracts.kinds), .predicates = program.contracts.predicates },
         .transaction = &.{ .mode = @fromBackingInt(@backingInt(program.store_mode)), .name = self.pending_name, .control = zx.columns.pointer(@FieldType(Transaction, "control"), block.control), .first = block.first, .count = block.len, .block = if (program.body.root) |root| @backingInt(root) else null },
-        .error_source = &.{ .functions = &zx.columns.borrow(std.meta.Child(@FieldType(ErrorSource, "functions")), @as(*const zx.ir.FunctionTable, &program.functions)), .contracts = zx.columns.pointer(@FieldType(ErrorSource, "contracts"), @as(*const zx.ir.ContractTable, &program.contracts)), .known = self.function_errors },
+        .error_source = &.{ .functions = &error_functions, .contracts = zx.columns.pointer(@FieldType(ErrorSource, "contracts"), @as(*const zx.ir.ContractTable, &program.contracts)), .known = self.function_errors },
         .selected_function = if (self.self_function) |id| @backingInt(id) else null,
         .prototype_only = request.prototype_only,
         .prototype_errors = request.errors,

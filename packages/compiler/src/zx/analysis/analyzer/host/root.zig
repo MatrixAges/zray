@@ -77,6 +77,12 @@ pub fn analyze(analyzer: *Context, source: []const u8, syntax: anytype, file_nam
     };
 
     const base_index = if (analyzer.base_index) |index| index.view(BaseIndex) else null;
+    const CompleteFunctions = std.meta.Child(@FieldType(AnalysisContext, "complete_functions"));
+    const CompleteExternal = if (@typeInfo(@FieldType(CompleteFunctions, "external")) == .pointer) std.meta.Child(@FieldType(CompleteFunctions, "external")) else @FieldType(CompleteFunctions, "external");
+    var complete_functions: CompleteFunctions = undefined;
+    var complete_external: CompleteExternal = undefined;
+
+    ir.FunctionTable.bind(CompleteFunctions, &complete_functions, &complete_external, &analyzer.functions);
 
     const context: AnalysisContext = .{
         .mode = @fromBackingInt(@backingInt(analyzer.mode)),
@@ -88,7 +94,7 @@ pub fn analyze(analyzer: *Context, source: []const u8, syntax: anytype, file_nam
         .nominal_names = analyzer.base_origins.names,
         .nominal_origin = &origin,
         .import_columns = &imports.bind(std.meta.Child(@FieldType(AnalysisContext, "import_columns"))),
-        .complete_functions = &borrow.view(std.meta.Child(@FieldType(AnalysisContext, "complete_functions")), analyzer.functions),
+        .complete_functions = &complete_functions,
         .native_modules = &borrow.columns(std.meta.Child(@FieldType(AnalysisContext, "native_modules")), analyzer.native_modules),
         .store_bindings = &stores.bind(std.meta.Child(@FieldType(AnalysisContext, "store_bindings"))),
         .store_type_count = analyzer.store_type_count,

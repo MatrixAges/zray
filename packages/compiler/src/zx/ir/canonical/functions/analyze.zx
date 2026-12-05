@@ -1,3 +1,5 @@
+import integers from "std:integer"
+
 import calls from "./calls"
 
 import type { Functions } from "./model"
@@ -15,7 +17,7 @@ export default function (in: Input): Output {
     const prefix = in.prefix
     const first = prefix == null ? 0 : prefix.length
     const allow_stores = in.readonly_stores ?? false
-    const values: bool[] = in.functions.native_modules.map(value => false)[0]
+    const values: bool[] = in.functions.externals.map(value => false)[0]
 
     return loop({
         functions: in.functions,
@@ -33,12 +35,15 @@ export default function (in: Input): Output {
                 _ => false
             }
 
+            const ext_id = current.functions.externals[current.index]
             const allowed =
                 stores_ok &&
                 (match {
-                    current.functions.native_modules[current.index] != null =>
+                    ext_id != null =>
                         current.concurrent &&
-                        current.functions.native_concurrent[current.index],
+                        current.functions.external.concurrent[integers.widen(
+                            ext_id
+                        )],
                     _ => calls({
                         expressions: current.functions.expressions[current.index],
                         allowed: prefix ?? current.values,

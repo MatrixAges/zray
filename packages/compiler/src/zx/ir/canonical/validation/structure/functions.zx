@@ -1,3 +1,5 @@
+import integers from "std:integer"
+
 import type { Complete } from "core/function_table/complete"
 
 export type Input = {
@@ -11,24 +13,42 @@ export type Output = bool
 export default function (in: Input): Output {
     const table = in.functions
     const count = table.files.length
+    const ext = table.external
+    const ext_count = ext.modules.length
 
     const different_input_types = table.input_types.length != count
     const different_output_types = table.output_types.length != count
     const different_ownership = table.ownership.length != count
     const different_store_modes = table.store_modes.length != count
     const different_contracts = table.contracts.length != count
-    const different_native_inputs = table.native_inputs.length != count
-    const different_native_modules = table.native_modules.length != count
-    const different_native_members = table.native_members.length != count
-    const different_native_exports = table.native_exports.length != count
-    const different_native_allocato = table.native_allocators.length != count
-    const different_native_io = table.native_io.length != count
-    const different_native_process = table.native_process.length != count
-    const different_native_tuples = table.native_tuples.length != count
-    const different_native_fallible = table.native_fallible.length != count
-    const different_native_errors = table.native_errors.length != count
-    const different_native_concurre = table.native_concurrent.length != count
+    const different_externals = table.externals.length != count
     const different_expressions = table.expressions.length != count
+
+    const different_ext_names =
+        ext.inputs.length != ext_count ||
+        ext.members.length != ext_count ||
+        ext.exports.length != ext_count
+
+    const bad_ext_count = ext_count > in.maximum_count
+    const bad_alloc = ext.allocators.length != ext_count
+    const bad_io = ext.io.length != ext_count
+    const bad_proc = ext.process.length != ext_count
+    const bad_tuple = ext.tuples.length != ext_count
+    const bad_fall = ext.fallible.length != ext_count
+    const bad_err = ext.errors.length != ext_count
+    const bad_conc = ext.concurrent.length != ext_count
+
+    const different_ext = (
+        - bad_ext_count
+        - or different_ext_names
+        - or bad_alloc
+        - or bad_io
+        - or bad_proc
+        - or bad_tuple
+        - or bad_fall
+        - or bad_err
+        - or bad_conc
+    )
 
     const condition = (
         - count > in.maximum_count
@@ -38,17 +58,8 @@ export default function (in: Input): Output {
         - or different_ownership
         - or different_store_modes
         - or different_contracts
-        - or different_native_inputs
-        - or different_native_modules
-        - or different_native_members
-        - or different_native_exports
-        - or different_native_allocato
-        - or different_native_io
-        - or different_native_process
-        - or different_native_tuples
-        - or different_native_fallible
-        - or different_native_errors
-        - or different_native_concurre
+        - or different_externals
+        - or different_ext
         - or table.symbols.length != count
         - or different_expressions
         - or table.control.length != count
@@ -62,27 +73,16 @@ export default function (in: Input): Output {
 
     return loop({
         table,
+        ext_count,
         index: in.verified,
         valid: true
     }, {
         while: current => current.valid && current.index < current.table.files.length,
         next: current => {
-            const index = current.index
+            const slot = current.table.externals[current.index]
 
-            if (current.table.native_modules[index] == null) {
-                const table = current.table
-                current.valid = match {
-                    table.native_inputs[index] != null => false,
-                    table.native_members[index].length != 0 => false,
-                    table.native_exports[index] != null => false,
-                    table.native_allocators[index] => false,
-                    table.native_io[index] => false,
-                    table.native_process[index] => false,
-                    table.native_tuples[index] => false,
-                    table.native_fallible[index] => false,
-                    table.native_errors[index] != null => false,
-                    _ => !table.native_concurrent[index]
-                }
+            if (slot != null && integers.widen(slot) >= current.ext_count) {
+                current.valid = false
             }
 
             current.index += 1

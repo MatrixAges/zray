@@ -11,11 +11,11 @@ pub fn run(allocator: std.mem.Allocator, program: compiler.ir.Program) !entry.Ou
 
 pub fn withInput(allocator: std.mem.Allocator, program: compiler.ir.Program, comptime execute: anytype) !entry.Output {
     const types = compiler.ir.TypeTable.borrow(std.meta.Child(@FieldType(Input, "types")), program.types);
+    const FunctionsExtField = @FieldType(Functions, "external");
     var functions: Functions = undefined;
+    var functions_ext: if (@typeInfo(FunctionsExtField) == .pointer) std.meta.Child(FunctionsExtField) else FunctionsExtField = undefined;
 
-    inline for (@typeInfo(Functions).@"struct".field_names) |name| {
-        @field(functions, name) = zx.columns.slice(@FieldType(Functions, name), @field(program.functions, name));
-    }
+    compiler.ir.FunctionTable.bind(Functions, &functions, &functions_ext, &program.functions);
 
     const input: Input = .{
         .types = &types,

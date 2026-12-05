@@ -73,11 +73,17 @@ fn execute(self: *Lower, allocator: std.mem.Allocator, request: anytype, borrowe
     const direct = @TypeOf(request) != ir.ExprId and @TypeOf(request) != Local;
     const functions = &self.program.functions;
     const types = ir.TypeTable.borrow(std.meta.Child(@FieldType(PlanInput, "types")), self.program.types);
+    const SignaturesView = std.meta.Child(@FieldType(PlanInput, "signatures"));
+    const SignaturesExtField = @FieldType(SignaturesView, "external");
+    var signatures_view: SignaturesView = undefined;
+    var signatures_ext: if (@typeInfo(SignaturesExtField) == .pointer) std.meta.Child(SignaturesExtField) else SignaturesExtField = undefined;
+
+    ir.FunctionTable.bind(SignaturesView, &signatures_view, &signatures_ext, functions);
 
     const source: PlanInput = .{
         .types = &types,
         .cache = &self.cache.view(std.meta.Child(@FieldType(PlanInput, "cache"))),
-        .signatures = &zx.columns.borrow(std.meta.Child(@FieldType(PlanInput, "signatures")), @as(*const ir.FunctionTable, functions)),
+        .signatures = &signatures_view,
         .queries = zx.columns.slice(@FieldType(PlanInput, "queries"), self.state_plan.queries),
         .active = self.state_active,
         .allows_allocation = self.allows_allocation,

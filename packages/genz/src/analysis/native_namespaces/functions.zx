@@ -32,14 +32,19 @@ export default function (in: Input): Output {
                 index: 0
             }, {
                 while: functions =>
-                    functions.index < functions.source.functions.native_modules.length,
+                    functions.index < functions.source.functions.externals.length,
                 next: functions => {
-                    const module =
-                        functions.source.functions.native_modules[functions.index]
+                    const ext =
+                        functions.source.functions.externals[functions.index]
 
-                    if (module != null && key({
+                    if (ext != null && key({
                         modules: functions.source.modules,
-                        index: integers.widen(module)
+                        index: integers.widen(
+                            functions.source.functions.external
+                                .modules[integers.widen(
+                                    ext
+                                )]
+                        )
                     }) == functions.key) {
                         const slot = position({
                             names: functions.names,

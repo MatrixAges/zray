@@ -20,7 +20,7 @@ export default function (in: Input): Output {
         while: state => state.index < functions.output_types.length,
         next: state => {
             const index = state.index
-            const unknown = functions.native_modules[index] != null ||
+            const unknown = functions.externals[index] != null ||
                 functions.roots[index] == null
 
             const may_grow = unknown || body({

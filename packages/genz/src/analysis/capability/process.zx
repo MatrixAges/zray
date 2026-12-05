@@ -1,3 +1,5 @@
+import integers from "std:integer"
+
 import uses from "./uses"
 
 import type { Functions } from "../model"
@@ -19,11 +21,12 @@ export default function (in: Input): Output {
         while: current => current.index < current.functions.output_types.length,
         next: current => {
             const index = current.index
+            const ext = current.functions.externals[index]
 
             const depends =
                 match {
-                    current.functions.native_modules[index] !=
-                        null => current.functions.native_process[index],
+                    ext != null =>
+                        current.functions.external.process[integers.widen(ext)],
                     _ => uses({
                         expressions: current.functions.expressions[index],
                         contracts: current.functions.contracts[index],

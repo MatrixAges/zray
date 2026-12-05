@@ -72,9 +72,11 @@ pub fn init(allocator: std.mem.Allocator, backing: std.mem.Allocator, graph: Sou
 
     try self.functions.reserve(allocator, functions.count());
 
-    inline for (@typeInfo(ir.FunctionStorage).@"struct".field_names) |name| {
+    inline for (ir.FunctionStorage.hot_fields) |name| {
         @field(self.functions, name).appendSliceAssumeCapacity(@field(functions, name));
     }
+
+    try self.functions.external.appendTable(allocator, functions.external);
 
     return self;
 }

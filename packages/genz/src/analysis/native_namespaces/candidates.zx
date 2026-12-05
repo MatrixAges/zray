@@ -41,13 +41,19 @@ export default function (in: Input): Output {
         names: bindings,
         index: 0
     }, {
-        while: current => current.index < current.source.functions.native_modules.length,
+        while: current => current.index < current.source.functions.externals.length,
         next: current => {
-            const module = current.source.functions.native_modules[current.index]
+            const ext = current.source.functions.externals[current.index]
 
-            if (module != null && key({
+            if (ext != null && key({
                 modules: current.source.modules,
-                index: integers.widen(module)
+                index:
+                    integers.widen(
+                        current.source.functions.external
+                            .modules[integers.widen(
+                                ext
+                            )]
+                    )
             }) == current.key) {
                 current.names = current.names.push(exportName({
                     functions: current.source.functions,

@@ -1,3 +1,5 @@
+import integers from "std:integer"
+
 import attributes from "./attributes"
 
 import type { Output as External } from "../copy_external"
@@ -8,16 +10,21 @@ export type Input = [Source, Mappings, u64, u64]
 export default function (in: Input): Output {
     const [source, mappings, row, max_offset] = in
 
-    const native_module = source.native_modules[row]
+    const ext_slot = source.externals[row]
     const store_table = source.stores[row]
 
+    const native_module: u32? = match {
+        ext_slot != null => source.external.modules[integers.widen(ext_slot)],
+        _ => null
+    }
+
     const external: External? = match {
-        native_module == null => null,
+        ext_slot == null => null,
         _ => {
-            members: source.native_members[row],
-            errors: source.native_errors[row],
-            export_name: source.native_exports[row],
-            parameters: source.native_inputs[row]
+            members: source.external.members[integers.widen(ext_slot)],
+            errors: source.external.errors[integers.widen(ext_slot)],
+            export_name: source.external.exports[integers.widen(ext_slot)],
+            parameters: source.external.inputs[integers.widen(ext_slot)]
         }
     }
 

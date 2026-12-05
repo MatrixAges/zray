@@ -37,13 +37,19 @@ export default function (in: Input): Output {
         return null
     }
 
-    const module = functions.native_modules[index]
+    const external_slot = functions.externals[index]
 
-    if (module == null) {
+    if (external_slot == null) {
         return with_ports
     }
 
-    const native = integers.widen(module)
+    const ext = integers.widen(external_slot)
+
+    if (ext >= functions.external.modules.length) {
+        return null
+    }
+
+    const native = integers.widen(functions.external.modules[ext])
 
     if (native >= modules.specifiers.length) {
         return null

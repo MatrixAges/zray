@@ -2,7 +2,7 @@ import allocation from "../functions/allocation"
 
 export type Input = {
     errors: string[]?[],
-    native_modules: u32?[]
+    externals: u32?[]
 }
 
 export type Output = bool[]
@@ -14,9 +14,9 @@ export default function (in: Input): Output {
         slots,
         index: 0
     }, {
-        while: state => state.index < in.native_modules.length,
+        while: state => state.index < in.externals.length,
         next: state => {
-            const allows = in.native_modules[state.index] == null && allocation({
+            const allows = in.externals[state.index] == null && allocation({
                 errors: in.errors[state.index]
             })
 

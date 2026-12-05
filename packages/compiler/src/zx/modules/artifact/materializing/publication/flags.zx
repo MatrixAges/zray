@@ -1,3 +1,5 @@
+import integers from "std:integer"
+
 import type { FlagColumns, Flags } from "./model"
 
 export type Input = {
@@ -10,13 +12,29 @@ export type Output = Flags
 export default function (in: Input): Output {
     const { source, row } = in
 
+    const slot = source.externals[row]
+
+    if (slot == null) {
+        return {
+            ownership: source.ownership[row],
+            allocator_argument: false,
+            io_argument: false,
+            process_argument: false,
+            expand_tuple: false,
+            fallible: false,
+            concurrent: false
+        }
+    }
+
+    const ext = integers.widen(slot)
+
     return {
         ownership: source.ownership[row],
-        allocator_argument: source.native_allocators[row],
-        io_argument: source.native_io[row],
-        process_argument: source.native_process[row],
-        expand_tuple: source.native_tuples[row],
-        fallible: source.native_fallible[row],
-        concurrent: source.native_concurrent[row]
+        allocator_argument: source.external.allocators[ext],
+        io_argument: source.external.io[ext],
+        process_argument: source.external.process[ext],
+        expand_tuple: source.external.tuples[ext],
+        fallible: source.external.fallible[ext],
+        concurrent: source.external.concurrent[ext]
     }
 }

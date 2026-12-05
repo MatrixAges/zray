@@ -52,7 +52,7 @@ pub const Window = struct {
             const first = self.functions.count();
 
             try self.functions.reserve(self.owned.allocator(), first + published.len);
-            for (published, 0..) |row, offset| self.functions.publishColumns(row, offset);
+            for (published, 0..) |row, offset| try self.functions.publishColumns(self.owned.allocator(), row, offset);
 
             artifact.FunctionPublication.publishLengths(&self.functions, first + published.len);
         };
@@ -81,11 +81,14 @@ const AdmissionInput = std.meta.Child(@FieldType(Binding, "admission"));
 const Layout = std.meta.Child(@FieldType(AdmissionInput, "layout"));
 const Surface = std.meta.Child(@FieldType(AdmissionInput, "surface"));
 const Constants = std.meta.Child(@FieldType(AdmissionInput, "constants"));
+const SignaturesExternal = if (@typeInfo(@FieldType(Signatures, "external")) == .pointer) std.meta.Child(@FieldType(Signatures, "external")) else @FieldType(Signatures, "external");
+const LinkedExternal = if (@typeInfo(@FieldType(Linked, "external")) == .pointer) std.meta.Child(@FieldType(Linked, "external")) else @FieldType(Linked, "external");
 
 const Admission = struct {
     input: AdmissionInput,
     natives: Natives,
     signatures: Signatures,
+    signatures_external: SignaturesExternal,
     layout: Layout,
     surface: Surface,
     export_rows: Names,
@@ -95,7 +98,9 @@ const Admission = struct {
     constants: @import("../../../../analysis/constants/input.zig").Pair(Constants),
     pub fn init(self: *Admission, module: *const Module, type_count: usize) void {
         self.natives = zx.columns.columns(Natives, module.native_modules);
-        self.signatures = zx.columns.columns(Signatures, module.functions);
+
+        ir.SignatureTable.bind(Signatures, &self.signatures, &self.signatures_external, &module.functions);
+
         self.layout = .{ .native_modules = &self.natives, .signatures = &self.signatures };
         self.export_rows = Export.borrowNames(module.exports);
         self.import_rows = Export.borrowNames(module.type_imports);
@@ -117,6 +122,7 @@ const View = struct {
     signatures: Input,
     providers: Providers,
     linked: Linked,
+    linked_external: LinkedExternal,
     registry: std.meta.Child(@FieldType(Input, "registry")),
     source: Source,
     fn borrow(self: *View, window: *const Window, module: *const Module, index: usize, entry: bool, targets: []const u64, graph: anytype, mappings: []const []const u32, functions: []const ?u32) void {
@@ -142,7 +148,9 @@ const View = struct {
         };
 
         self.providers = window.providers.signature(graph.paths);
-        self.linked = zx.columns.view(Linked, window.functions.view());
+
+        ir.FunctionTable.bind(Linked, &self.linked, &self.linked_external, &window.functions);
+
         self.registry = .{ .keys = graph.paths, .buckets = graph.buckets, .values = &.{} };
         self.signatures = .{ .providers = &self.providers, .linked = &self.linked, .registry = &self.registry };
 

@@ -9,7 +9,7 @@ export type Input = Functions
 export type Output = Depths
 
 export default function (in: Input): Output {
-    const values: u32[] = in.native_modules.map(module => 0)[0]
+    const values: u32[] = in.externals.map(module => 0)[0]
 
     const result = loop({
         functions: in,
@@ -19,9 +19,9 @@ export default function (in: Input): Output {
         ordered: true
     }, {
         while: current => current.ordered &&
-            current.index < current.functions.native_modules.length,
+            current.index < current.functions.externals.length,
         next: current => {
-            if (current.functions.native_modules[current.index] == null) {
+            if (current.functions.externals[current.index] == null) {
                 const value = depth({
                     expressions: current.functions.expressions[current.index],
                     depths: current.values,

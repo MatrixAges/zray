@@ -1,3 +1,4 @@
+import integers from "std:integer"
 import { StoreMode } from "core/function_table/complete"
 
 import type {
@@ -15,21 +16,21 @@ export type Input = {
 export default function (in: Input): Output {
     const { headers, row, version } = in
 
-    const module_id = headers.native_modules[row]
+    const ext_id = headers.externals[row]
 
     const native: Native? = match {
-        module_id != null => {
-            module_id,
-            member: headers.native_members[row],
-            export_name: headers.native_exports[row],
-            allocator: headers.native_allocators[row],
-            io: headers.native_io[row],
-            process: headers.native_process[row],
-            tuple: headers.native_tuples[row],
-            fallible: headers.native_fallible[row],
-            concurrent: headers.native_concurrent[row],
-            input: headers.native_inputs[row],
-            errors: headers.native_errors[row]
+        ext_id != null => {
+            module_id: headers.external.modules[integers.widen(ext_id)],
+            member: headers.external.members[integers.widen(ext_id)],
+            export_name: headers.external.exports[integers.widen(ext_id)],
+            allocator: headers.external.allocators[integers.widen(ext_id)],
+            io: headers.external.io[integers.widen(ext_id)],
+            process: headers.external.process[integers.widen(ext_id)],
+            tuple: headers.external.tuples[integers.widen(ext_id)],
+            fallible: headers.external.fallible[integers.widen(ext_id)],
+            concurrent: headers.external.concurrent[integers.widen(ext_id)],
+            input: headers.external.inputs[integers.widen(ext_id)],
+            errors: headers.external.errors[integers.widen(ext_id)]
         },
         _ => null
     }

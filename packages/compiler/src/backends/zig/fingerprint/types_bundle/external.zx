@@ -14,9 +14,9 @@ export type Output = u8[]
 export default function (in: Input): Output {
     const { functions, modules, index } = in
 
-    const id = functions.native_modules[index]
+    const ext_id = functions.externals[index]
 
-    if (id == null) {
+    if (ext_id == null) {
         if (in.optional) {
             return [
                 0
@@ -26,7 +26,9 @@ export default function (in: Input): Output {
         return []
     }
 
-    const module = integers.widen(id)
+    const ext = integers.widen(ext_id)
+    const table = functions.external
+    const module = integers.widen(table.modules[ext])
     const empty_parts: u8[][] = []
 
     const head = match in.optional {
@@ -37,19 +39,19 @@ export default function (in: Input): Output {
     }
 
     const flags: u8[] = [
-        functions.native_allocators[index] ? 1 : 0,
-        functions.native_io[index] ? 1 : 0,
-        functions.native_process[index] ? 1 : 0,
-        functions.native_tuples[index] ? 1 : 0,
-        functions.native_fallible[index] ? 1 : 0
+        table.allocators[ext] ? 1 : 0,
+        table.io[ext] ? 1 : 0,
+        table.process[ext] ? 1 : 0,
+        table.tuples[ext] ? 1 : 0,
+        table.fallible[ext] ? 1 : 0
     ]
 
     const concurrent: u8[] = [
-        functions.native_concurrent[index] ? 1 : 0
+        table.concurrent[ext] ? 1 : 0
     ]
 
     const parts = head
-        .push(optionalTexts(functions.native_inputs[index]))[0]
+        .push(optionalTexts(table.inputs[ext]))[0]
         .push(
             native({
                 specifier: modules.specifiers[module],
@@ -60,12 +62,12 @@ export default function (in: Input): Output {
         )[0]
         .push(
             strings(
-                functions.native_members[index]
+                table.members[ext]
             )
         )[0]
         .push(
             optionalText(
-                functions.native_exports[index]
+                table.exports[ext]
             )
         )[0]
         .push(
@@ -73,7 +75,7 @@ export default function (in: Input): Output {
         )[0]
         .push(
             optionalStrings(
-                functions.native_errors[index]
+                table.errors[ext]
             )
         )[0]
         .push(

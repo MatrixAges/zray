@@ -173,6 +173,23 @@ pub fn build(b: *std.Build) void {
         .imports = &.{.{ .name = "zx", .module = compiler.module("frontend").import_table.get("zx").? }},
     });
 
+    const string_interner_mod = b.createModule(.{
+        .root_source_file = b.path("tests/core/string_interner_test.zig"),
+        .target = target,
+        .optimize = optimize,
+        .imports = &.{
+            .{ .name = "zx", .module = compiler.module("frontend").import_table.get("zx").? },
+            .{ .name = "allocation_testing", .module = allocation_testing },
+        },
+    });
+
+    const external_table_mod = b.createModule(.{
+        .root_source_file = b.path("tests/core/external_table_test.zig"),
+        .target = target,
+        .optimize = optimize,
+        .imports = &.{.{ .name = "zx", .module = compiler.module("frontend").import_table.get("zx").? }},
+    });
+
     test_step.dependOn(arena_step);
     test_step.dependOn(@import("build/deep_state_updates.zig").add(b, compiler, target, optimize));
     test_step.dependOn(@import("build/state_threading.zig").add(b, compiler, target, optimize));
@@ -704,6 +721,8 @@ pub fn build(b: *std.Build) void {
 
     const compiler_core_run = &b.addRunArtifact(consolidate.addConsolidatedTest(b, "compiler-core-tests", target, optimize, &.{
         .{ .name = "core-arena", .module = arena_mod },
+        .{ .name = "core-string-interner", .module = string_interner_mod },
+        .{ .name = "core-external-table", .module = external_table_mod },
         .{ .name = "expression-bindings", .module = expression_mod },
         .{ .name = "contracts", .module = contracts_mod },
         .{ .name = "type-validation", .module = type_validation_mod },

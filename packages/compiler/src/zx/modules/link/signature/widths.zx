@@ -10,36 +10,39 @@ export type Output = bool
 export default function (in: Input): Output {
     const count = in.files.length
     const index_limit = integer.widen(max_u32)
+    const ext_count = in.external.modules.length
 
     const input_types_match = in.input_types.length == count
     const output_types_match = in.output_types.length == count
-    const native_inputs_match = in.native_inputs.length == count
-    const native_modules_match = in.native_modules.length == count
-    const native_members_match = in.native_members.length == count
-    const native_exports_match = in.native_exports.length == count
-    const allocators_match = in.native_allocators.length == count
-    const process_match = in.native_process.length == count
-    const tuples_match = in.native_tuples.length == count
-    const fallible_match = in.native_fallible.length == count
-    const errors_match = in.native_errors.length == count
-    const concurrent_match = in.native_concurrent.length == count
+    const externals_match = in.externals.length == count
+    const ext_inputs_match = in.external.inputs.length == ext_count
+    const ext_members_match = in.external.members.length == ext_count
+    const ext_exports_match = in.external.exports.length == ext_count
+    const ext_allocators_match = in.external.allocators.length == ext_count
+    const ext_io_match = in.external.io.length == ext_count
+    const ext_process_match = in.external.process.length == ext_count
+    const ext_tuples_match = in.external.tuples.length == ext_count
+    const ext_fallible_match = in.external.fallible.length == ext_count
+    const ext_errors_match = in.external.errors.length == ext_count
+    const ext_concurrent_match = in.external.concurrent.length == ext_count
 
     const matching = (
         - count <= index_limit
+        - and ext_count <= index_limit
         - and input_types_match
         - and output_types_match
         - and in.ownership.length == count
-        - and native_inputs_match
-        - and native_modules_match
-        - and native_members_match
-        - and native_exports_match
-        - and allocators_match
-        - and in.native_io.length == count
-        - and process_match
-        - and tuples_match
-        - and fallible_match
-        - and errors_match
-        - and concurrent_match
+        - and externals_match
+        - and ext_inputs_match
+        - and ext_members_match
+        - and ext_exports_match
+        - and ext_allocators_match
+        - and ext_io_match
+        - and ext_process_match
+        - and ext_tuples_match
+        - and ext_fallible_match
+        - and ext_errors_match
+        - and ext_concurrent_match
     )
 
     return matching

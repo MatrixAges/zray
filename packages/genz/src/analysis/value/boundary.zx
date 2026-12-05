@@ -17,14 +17,16 @@ export default function (in: Input): Output {
     const functions = in.program.functions
     const types = in.program.types
 
-    const io = functions.native_io
-    const process = functions.native_process
-    const index = in.position
+    const ext_slot = functions.externals[in.position]
+    const ext = ext_slot != null ? integers.widen(ext_slot) : 0
+    const io = ext_slot != null && functions.external.io[ext]
+    const process = ext_slot != null && functions.external.process[ext]
+    const expand_tuple = ext_slot != null && functions.external.tuples[ext]
 
     const condition = (
         - in.borrowed
         - and (
-            io[index] || process[index]
+            io || process
         )
     )
 
@@ -41,7 +43,7 @@ export default function (in: Input): Output {
 
     const input = functions.input_types[in.position]
 
-    if (!functions.native_tuples[in.position]) {
+    if (!expand_tuple) {
         return inputLeaf({
             types,
             id: input,
