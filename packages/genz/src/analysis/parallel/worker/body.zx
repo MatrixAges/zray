@@ -5,9 +5,12 @@ import call from "../../../ast/context/call"
 import field from "../../../ast/context/field"
 import identifier from "../../../ast/context/identifier"
 import { allocator_name } from "../../construction/const"
+import { io_name } from "../../functions/signature/const"
 import { self_name } from "../../store/adapter/const"
+import { context_name } from "../../store/const"
 import { input_name, result_name } from "./const"
 
+import type { Node } from "../../../ast/context/model"
 import type { State as Input, State as Output } from "./model"
 
 export default function (in: Input): Output {
@@ -34,13 +37,43 @@ export default function (in: Input): Output {
         name: bytes.fromText(input_name)
     })
 
+    const base_args: u32[] = [
+        allocator.id,
+        input.id
+    ]
+
+    const ctx: Node? = match {
+        in.source.context_name != null => field({
+            state: input.state,
+            target: self.id,
+            name: bytes.fromText(context_name)
+        }),
+        _ => null
+    }
+
+    const after_ctx_state = ctx == null ? input.state : ctx.state
+    const after_ctx_args = ctx == null ? base_args : base_args.push(ctx.id)[0]
+
+    const io_field: Node? = match {
+        in.source.uses_io => field({
+            state: after_ctx_state,
+            target: self.id,
+            name: bytes.fromText(io_name)
+        }),
+        _ => null
+    }
+
+    const final_state = io_field == null ? after_ctx_state : io_field.state
+
+    const final_args = match {
+        io_field == null => after_ctx_args,
+        _ => after_ctx_args.push(io_field.id)[0]
+    }
+
     const value = call({
-        state: input.state,
+        state: final_state,
         callee: in.source.callee,
-        arguments: [
-            allocator.id,
-            input.id
-        ],
+        arguments: final_args,
         fallible: false
     })
 

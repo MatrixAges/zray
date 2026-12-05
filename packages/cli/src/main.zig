@@ -147,6 +147,8 @@ fn compile(init: std.process.Init, args: []const []const u8, stdout: *std.Io.Wri
         try @import("cli/watch/interrupt.zig").run(init.io, backing, options, init.environ_map, stdout, stderr);
     } else if (options.watch) {
         try @import("cli/watch.zig").run(init.io, backing, options, init.environ_map, stdout, stderr);
+    } else if ((options.formatting or options.linting) and !options.semantic_lint and !options.workspace_lint) {
+        return @import("cli/lint/batch.zig").run(init.io, backing, options, init.environ_map, stdout, stderr);
     } else {
         var arena = std.heap.ArenaAllocator.init(backing);
 

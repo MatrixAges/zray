@@ -35,9 +35,6 @@ pub fn add(b: *std.Build, compiler: *std.Build.Dependency, target: std.Build.Res
                 run.addArg(variant);
                 run.addFileInput(b.path("tests/collections/predicate_allocation/check.zig"));
                 run.addFileInput(b.path("tests/ownership/field_facts/runtime/arguments.ts"));
-
-                run.has_side_effects = true;
-
                 step.dependOn(&run.step);
             }
         }

@@ -23,7 +23,6 @@ pub fn add(b: *std.Build, cli: *std.Build.Dependency, optimize: std.builtin.Opti
     run.addArg(@tagName(optimize));
 
     _ = run.addOutputFileArg(b.fmt("application-json-gateway-{t}.json", .{optimize}));
-    run.has_side_effects = true;
 
     step.dependOn(&run.step);
 

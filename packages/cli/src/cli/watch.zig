@@ -57,7 +57,7 @@ pub fn run(io: std.Io, allocator: std.mem.Allocator, options: Options, environme
         switch (request.operation) {
             .Write => response.message = try driver.writeWatchMessage(&state, request.message.?, request.flush orelse false, request.key),
             .Interrupted => response.checked = @import("watch/interrupt.zig").requested(),
-            .Delay => try std.Io.sleep(io, .fromMilliseconds(@intCast(request.milliseconds.?)), .awake),
+            .Delay => try state.waitForChange(@intCast(request.milliseconds.?)),
             .Compile => response.compilation = try driver.compileTurn(arena.allocator(), &state, options.cache, request.previous, request.backend_paths.?),
             .ReadSnapshot => {
                 const snapshot = &state.snapshotSlot(request.snapshot.?).*.?;

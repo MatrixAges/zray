@@ -44,8 +44,6 @@ pub fn add(b: *std.Build, compiler: *std.Build.Dependency, cli: *std.Build.Depen
         const results = run.addOutputFileArg(b.fmt("integer-{s}-{s}.jsonl", .{ @tagName(optimize), scalar }));
         const install = b.addInstallFile(results, b.fmt("conformance/{s}/{s}.jsonl", .{ @tagName(optimize), scalar }));
 
-        run.has_side_effects = true;
-
         step.dependOn(&install.step);
     }
 

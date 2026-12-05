@@ -97,6 +97,8 @@ pub fn lower(self: *Lower, values: ir.Block) Lower.Error!node.Block {
         .function_modes = zx.columns.slice(@FieldType(Context, "function_modes"), self.program.functions.store_modes),
         .function_inputs = self.program.functions.input_types,
         .function_outputs = self.program.functions.output_types,
+        .io_functions = self.io_functions,
+        .pending_name = self.pending_name,
         .references = &.{
             .modules = self.function_modules,
             .self_function = if (self.self_function) |function| @backingInt(function) else null,
@@ -137,6 +139,7 @@ pub fn lower(self: *Lower, values: ir.Block) Lower.Error!node.Block {
         if (outcome.result) |result| {
             self.uses_context = self.uses_context or result.uses_context;
             self.uses_parallel = self.uses_parallel or result.uses_parallel;
+            self.uses_io = self.uses_io or result.uses_io;
             self.uses_allocator = self.uses_allocator or result.uses_parallel;
 
             return rows.unpackSpan(result.span orelse return error.OutOfMemory);

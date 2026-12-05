@@ -119,6 +119,14 @@ pub fn validateTypes(types: ir.TypeTable) bool {
 }
 
 pub fn programPure(allocator: std.mem.Allocator, program: ir.Program) std.mem.Allocator.Error!bool {
+    return checkPurity(allocator, program, false);
+}
+
+pub fn programParallelSafe(allocator: std.mem.Allocator, program: ir.Program) std.mem.Allocator.Error!bool {
+    return checkPurity(allocator, program, true);
+}
+
+fn checkPurity(allocator: std.mem.Allocator, program: ir.Program, concurrent: bool) std.mem.Allocator.Error!bool {
     var arena = std.heap.ArenaAllocator.init(allocator);
 
     defer arena.deinit();
@@ -132,6 +140,7 @@ pub fn programPure(allocator: std.mem.Allocator, program: ir.Program) std.mem.Al
         .suffix = null,
         .stores = zx.columns.pointer(@FieldType(Input, "stores"), &program.stores),
         .expressions = zx.columns.pointer(@FieldType(Input, "expressions"), &program.expressions),
+        .concurrent = concurrent,
     };
 
     const v_in = std.mem.zeroInit(generated.DirectInput, .{

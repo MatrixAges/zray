@@ -1,7 +1,7 @@
 <Module>
     <Type from="document_model" as="Document" />
 
-    <Args in={Document.Parsed} out={u8[]} />
+    <Args in={Document.Parsed} out={Document.LayoutOutput} />
 
     <Call
         fn="formatting"
@@ -48,5 +48,10 @@
         }}
     />
 
-    <Return value={$ctx.entry.formatted} />
+    <Return
+        value={{
+            formatted: $ctx.entry.formatted,
+            edits: $ctx.entry.edits
+        }}
+    />
 </Module>

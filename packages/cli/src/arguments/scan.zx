@@ -1,4 +1,7 @@
+import bytes from "std:bytes"
+
 import {
+    option_prefix,
     flag_tail,
     flag_run,
     flag_check,
@@ -25,6 +28,7 @@ import {
 } from "./const"
 import initial from "./initial"
 import limit from "./limit"
+import { Command } from "./model"
 
 import type { Head, Request, State as Output } from "./model"
 
@@ -137,7 +141,20 @@ export default function (in: Input): Output {
                     state.optimize = next
                     state.cursor += 1
                 default:
-                    state.valid = false
+                    const style =
+                        state.command == Command.Format ||
+                        state.command == Command.Lint
+                    const is_option = bytes.startsWithText(
+                        bytes.fromText(option),
+                        0,
+                        option_prefix
+                    )
+
+                    if (style && !is_option) {
+                        state.inputs = state.inputs.push(option)[0]
+                    } else {
+                        state.valid = false
+                    }
             }
         }
     })

@@ -80,3 +80,33 @@ test "integration: compilation frees all allocations at every failure point" {
 
     try std.testing.checkAllAllocationFailures(allocator, compileAllocationFailures, .{});
 }
+
+test "style: checkAndFormatSource validates and formats in a single pass" {
+    const unformatted = "import b from \"./b\"\nimport a from \"./a\"\nexport type Input = u64\nexport type Output = u64\nexport default function (in: Input): Output {\nconst first = in + 1 // keep\nconst second = first + 2\nreturn second\n}\n";
+    const combined = try compiler.checkAndFormatSource(std.testing.allocator, unformatted, "sample.zx");
+
+    defer combined.deinit(std.testing.allocator);
+
+    const direct = try compiler.format(std.testing.allocator, unformatted, "sample.zx");
+
+    defer direct.deinit(std.testing.allocator);
+
+    try std.testing.expect(combined == .source);
+    try std.testing.expect(direct == .source);
+    try std.testing.expectEqualStrings(direct.source, combined.source);
+
+    const idempotent = try compiler.checkAndFormatSource(std.testing.allocator, combined.source, "sample.zx");
+
+    defer idempotent.deinit(std.testing.allocator);
+
+    try std.testing.expect(idempotent == .source);
+    try std.testing.expectEqualStrings(combined.source, idempotent.source);
+
+    const bad_naming = "export type Input = u64\n\nexport type Output = u64\n\nexport default function (in: Input): Output {\n    const BadName = in + 1\n\n    return BadName\n}\n";
+    const rejected = try compiler.checkAndFormatSource(std.testing.allocator, bad_naming, "bad.zx");
+
+    defer rejected.deinit(std.testing.allocator);
+
+    try std.testing.expect(rejected == .diagnostic);
+    try std.testing.expectEqualStrings("naming", @tagName(rejected.diagnostic.code));
+}

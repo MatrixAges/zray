@@ -45,8 +45,6 @@ pub fn add(b: *std.Build, compiler: *std.Build.Dependency, target: std.Build.Res
             const results = run.addOutputFileArg(b.fmt("{s}-{s}-{s}-{s}.jsonl", .{ @tagName(optimize), std.fs.path.dirname(mode).?, std.fs.path.basename(mode), route }));
             const install = b.addInstallFile(results, b.fmt("conformance/{s}/compound_integer/{s}/{s}.jsonl", .{ @tagName(optimize), mode, route }));
 
-            run.has_side_effects = true;
-
             step.dependOn(&install.step);
         }
     }

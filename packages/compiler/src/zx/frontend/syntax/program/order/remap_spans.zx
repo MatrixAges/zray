@@ -1,0 +1,47 @@
+import remapOffset from "./remap_offset"
+
+import type { Edit, Span } from "../../../../../lint/source/model"
+
+export type Input = {
+    edits: Edit[],
+    added: u64[],
+    removed: u64[],
+    spans: Span[]
+}
+
+export type Output = Span[]
+
+export default function (in: Input): Output {
+    const empty: Span[] = []
+
+    const { edits, added, removed, spans } = in
+
+    return loop({
+        index: 0,
+        out: empty
+    }, {
+        while: state => state.index < spans.length,
+        next: state => {
+            const span = spans[state.index]
+
+            state.out = state.out.push({
+                start: remapOffset({
+                    edits,
+                    added,
+                    removed,
+                    offset: span.start,
+                    is_end: false
+                }),
+                end: remapOffset({
+                    edits,
+                    added,
+                    removed,
+                    offset: span.end,
+                    is_end: true
+                })
+            })[0]
+            state.index += 1
+        },
+        return: state => state.out
+    })
+}

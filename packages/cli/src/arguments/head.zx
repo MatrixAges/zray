@@ -11,12 +11,15 @@ export type Input = string[]
 export default function (in: Input): Output {
     const kind = in.length == 0 ? Command.Compile : command(in[0])
     const index = kind == Command.Compile ? 0 : 1
+    const style = kind == Command.Format || kind == Command.Lint
 
-    const valid = index < in.length && !bytes.startsWithText(
+    const has_positional = index < in.length && !bytes.startsWithText(
         bytes.fromText(in[index]),
         0,
         option_prefix
     )
+
+    const valid = style || has_positional
 
     return {
         command: kind,

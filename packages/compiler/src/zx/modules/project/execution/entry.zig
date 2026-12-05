@@ -66,6 +66,8 @@ pub fn run(project: *Project, root: usize) std.mem.Allocator.Error!Analysis.Resu
 
     if (project.cache_records.items.len != 0) try publishCache(project, &result);
 
+    result.arena = project.arena.*;
+
     return result;
 }
 

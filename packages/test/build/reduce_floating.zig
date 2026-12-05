@@ -1,15 +1,16 @@
 const std = @import("std");
 const Suite = @import("catalog.zig").RuntimeSuite;
+const consolidate = @import("consolidate.zig");
 
 pub fn add(b: *std.Build, compiler: *std.Build.Dependency, target: std.Build.ResolvedTarget, optimize: std.builtin.OptimizeMode, suites: []const Suite) *std.Build.Step {
     const step = b.step("test-reduce-floating", "Execute strict floating folds through source and compiled consumers");
-    const check = b.addSystemCommand(&.{"node"});
 
-    check.addFileArg(b.path("src/generate_reduce_floating.ts"));
-    check.addArg("--check");
-    for ([_][]const u8{ "src/models/reduce_floating.ts", "src/reduce_floating/inputs.ts", "src/reduce_floating/node_reference.ts", "src/generate_division.ts", "src/models/add.ts", "src/models/subtract.ts", "src/models/multiply.ts", "src/models/ieee.ts", "src/models/rational.ts", "src/shared/catalog.ts", "src/shared/json.ts" }) |path| check.addFileInput(b.path(path));
-
-    check.has_side_effects = true;
+    const check = consolidate.addBatchCheck(
+        b,
+        "reduce_floating_check.ok",
+        &.{"src/generate_reduce_floating.ts"},
+        &.{ "src/models/reduce_floating.ts", "src/reduce_floating/inputs.ts", "src/reduce_floating/node_reference.ts", "src/generate_division.ts", "src/models/add.ts", "src/models/subtract.ts", "src/models/multiply.ts", "src/models/ieee.ts", "src/models/rational.ts" },
+    );
 
     step.dependOn(&check.step);
 
@@ -53,9 +54,6 @@ pub fn add(b: *std.Build, compiler: *std.Build.Dependency, target: std.Build.Res
             run.addArg(@tagName(optimize));
             run.addFileArg(b.path("tests/support/allocation_testing.zig"));
             run.addFileInput(b.path("tests/ownership/field_facts/runtime/arguments.ts"));
-
-            run.has_side_effects = true;
-
             step.dependOn(&run.step);
         }
     }

@@ -1,13 +1,14 @@
 import fresh from "../../../ast/fresh"
 import { allocator_prefix, type_prefix, input_prefix } from "./const"
-import { worker_prefix, thread_prefix } from "./const"
+import { worker_prefix, thread_prefix, context_prefix } from "./const"
 
 export enum Kind {
     Allocator,
     Type,
     Input,
     Worker,
-    Thread
+    Thread,
+    Context
 }
 
 export type Input = [u64, Kind]
@@ -25,6 +26,7 @@ export default function (in: Input): Output {
         Kind.Type => type_prefix,
         Kind.Input => input_prefix,
         Kind.Worker => worker_prefix,
+        Kind.Context => context_prefix,
         _ => thread_prefix
     }
 

@@ -16,7 +16,6 @@ pub fn add(b: *std.Build, cli: *std.Build.Dependency, optimize: std.builtin.Opti
     run.addDirectoryArg(b.path("tests"));
 
     _ = run.addOutputDirectoryArg("primitive-libraries");
-    run.has_side_effects = true;
 
     step.dependOn(&run.step);
 

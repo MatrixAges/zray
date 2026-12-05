@@ -1,0 +1,34 @@
+import type { Edit } from "../../../../../lint/source/model"
+
+export type Input = {
+    edits: Edit[],
+    added: u64[],
+    removed: u64[],
+    offset: u64,
+    is_end: bool
+}
+
+export type Output = u64
+
+export default function (in: Input): Output {
+    const idx = loop({
+        low: 0,
+        high: in.edits.length
+    }, {
+        while: state => state.low < state.high,
+        next: state => {
+            const mid = state.low + (state.high - state.low) / 2
+            const edit = in.edits[mid]
+            const before = in.is_end ? edit.start < in.offset : edit.end <= in.offset
+
+            if (before) {
+                state.low = mid + 1
+            } else {
+                state.high = mid
+            }
+        },
+        return: state => state.low
+    })
+
+    return in.offset + in.added[idx] - in.removed[idx]
+}

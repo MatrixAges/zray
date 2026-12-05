@@ -6,9 +6,12 @@ import undefinedValue from "../../../ast/context/undefined"
 import variable from "../../../ast/context/variable"
 import { allocator_name } from "../../construction/const"
 import allocatorCall from "../../functions/prelude/allocator_call"
+import { io_name } from "../../functions/signature/const"
+import { context_name } from "../../store/const"
 import { input_name, result_name } from "../worker/const"
 import object from "./object"
 
+import type { Node } from "../../../ast/context/model"
 import type { Item as Input, State as Output } from "./model"
 
 export default function (in: Input): Output {
@@ -18,8 +21,18 @@ export default function (in: Input): Output {
         value: in.record.argument
     })
 
+    const with_context_binding = match {
+        in.record.context_expr != null && in.record.context_name != null =>
+            binding({
+                state: input,
+                name: in.record.context_name,
+                value: in.record.context_expr
+            }),
+        _ => input
+    }
+
     const type_binding = binding({
-        state: input,
+        state: with_context_binding,
         name: in.record.type_name,
         value: in.record.worker_type
     })
@@ -34,7 +47,57 @@ export default function (in: Input): Output {
         name: in.record.input_name
     })
 
-    const result = undefinedValue(value.state)
+    const base_names: u8[][] = [
+        bytes.fromText(allocator_name),
+        bytes.fromText(input_name)
+    ]
+
+    const base_values: u32[] = [
+        allocator.id,
+        value.id
+    ]
+
+    const ctx_ident: Node? = match {
+        in.record.context_name != null => identifier({
+            state: value.state,
+            name: in.record.context_name
+        }),
+        _ => null
+    }
+
+    const after_ctx_state = ctx_ident == null ? value.state : ctx_ident.state
+
+    const after_ctx_names = match {
+        ctx_ident == null => base_names,
+        _ => base_names.push(bytes.fromText(context_name))[0]
+    }
+
+    const after_ctx_values = match {
+        ctx_ident == null => base_values,
+        _ => base_values.push(ctx_ident.id)[0]
+    }
+
+    const io_ident: Node? = match {
+        in.record.uses_io => identifier({
+            state: after_ctx_state,
+            name: bytes.fromText(io_name)
+        }),
+        _ => null
+    }
+
+    const after_io_state = io_ident == null ? after_ctx_state : io_ident.state
+
+    const after_io_names = match {
+        io_ident == null => after_ctx_names,
+        _ => after_ctx_names.push(bytes.fromText(io_name))[0]
+    }
+
+    const after_io_values = match {
+        io_ident == null => after_ctx_values,
+        _ => after_ctx_values.push(io_ident.id)[0]
+    }
+
+    const result = undefinedValue(after_io_state)
 
     const type_node = identifier({
         state: result.state,
@@ -47,16 +110,8 @@ export default function (in: Input): Output {
             context: type_node.state
         },
         type_expr: type_node.id,
-        names: [
-            bytes.fromText(allocator_name),
-            bytes.fromText(input_name),
-            bytes.fromText(result_name)
-        ],
-        values: [
-            allocator.id,
-            value.id,
-            result.id
-        ]
+        names: after_io_names.push(bytes.fromText(result_name))[0],
+        values: after_io_values.push(result.id)[0]
     })
 
     return {

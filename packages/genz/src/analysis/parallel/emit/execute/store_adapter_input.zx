@@ -1,0 +1,27 @@
+import type { Input as Adapter } from "../../../store/adapter/execute"
+import type { Branch } from "./model"
+
+export type Input = Branch
+
+export type Output = Adapter?
+
+export default function (in: Input): Output {
+    const { source } = in
+
+    const mapping = source.mappings[in.index]
+
+    if (mapping.length == 0) {
+        return null
+    }
+
+    const readable: bool[] = mapping.map(slot => true)[0]
+
+    return {
+        frame: source.frame,
+        writer: source.writer,
+        mapping,
+        readable,
+        store_count: source.store_count,
+        pending_name: source.pending_name
+    }
+}

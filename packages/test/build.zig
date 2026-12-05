@@ -1,4 +1,5 @@
 const std = @import("std");
+const consolidate = @import("build/consolidate.zig");
 
 pub fn build(b: *std.Build) void {
     const target = b.standardTargetOptions(.{});
@@ -12,6 +13,15 @@ pub fn build(b: *std.Build) void {
     const test_step = b.step("test", "Run ZX conformance catalogs and their integrity checks");
     const suites = @import("build/catalog.zig").load(b);
     const parser_programs = @import("build/parser_programs.zig").create(b, compiler, target, optimize);
+    const allocation_testing = consolidate.createAllocationTesting(b, target, optimize);
+
+    const type_column_fixture = b.createModule(.{
+        .root_source_file = b.path("tests/support/type_column_fixture.zig"),
+        .target = target,
+        .optimize = optimize,
+    });
+
+    const compiler_mod = compiler.module("compiler");
 
     test_step.dependOn(@import("build/types_sharding.zig").add(b, compiler, target, optimize));
     test_step.dependOn(@import("build/function_analysis.zig").add(b, compiler, target, optimize));
@@ -42,10 +52,91 @@ pub fn build(b: *std.Build) void {
     test_step.dependOn(@import("build/owned_input.zig").add(b, compiler, target, optimize));
     test_step.dependOn(@import("build/process_entry.zig").add(b, cli_dependency, optimize));
     test_step.dependOn(@import("build/url_api_library.zig").add(b, cli_dependency, optimize));
-    test_step.dependOn(@import("build/wasm_protocol.zig").add(b, cli_dependency, optimize));
-    test_step.dependOn(@import("build/napi_protocol.zig").add(b, cli_dependency, optimize));
-    test_step.dependOn(@import("build/napi_bindings.zig").add(b, cli_dependency, optimize));
-    test_step.dependOn(@import("build/simd_semantics.zig").add(b, cli_dependency, optimize));
+
+    const wasm_protocol_step = b.step("test-wasm-protocol", "Execute WebAssembly scalar JSON state lifecycle and WASI contracts");
+    const napi_protocol_step = b.step("test-napi-protocol", "Execute Node addon scalar collection exception and Worker contracts");
+    const napi_bindings_step = b.step("test-napi-bindings", "Validate Node module declarations loading and publication protection");
+    const simd_semantics_step = b.step("test-simd-semantics", "Execute floating-point SIMD tails scalar fallbacks and WASM targets");
+    const targets_runner = b.addSystemCommand(&.{ "node", "--expose-gc" });
+
+    targets_runner.addFileArg(b.path("scripts/batch_node_runner.mjs"));
+    targets_runner.addArg("--suites");
+    targets_runner.addArg("--stamp");
+
+    _ = targets_runner.addOutputFileArg(b.fmt("targets_js_wasm_napi_{t}.ok", .{optimize}));
+
+    // wasm_protocol
+    targets_runner.addArg("--suite");
+    targets_runner.addFileArg(b.path("tests/targets/wasm/run_test.ts"));
+    targets_runner.addArg("--arg");
+    targets_runner.addArtifactArg(cli_dependency.artifact("zxc"));
+    targets_runner.addArg("--arg");
+    targets_runner.addDirectoryArg(b.path("tests/targets/wasm/fixtures"));
+    targets_runner.addArg("--arg");
+    targets_runner.addArg(@tagName(optimize));
+
+    for ([_][]const u8{ "host.ts", "protocol.ts", "scalars.ts", "state.ts", "wasi_host.ts" }) |name| {
+        targets_runner.addFileInput(b.path(b.fmt("tests/targets/wasm/{s}", .{name})));
+    }
+
+    // napi_protocol
+    targets_runner.addArg("--suite");
+    targets_runner.addFileArg(b.path("tests/targets/napi/run_test.ts"));
+    targets_runner.addArg("--arg");
+    targets_runner.addArtifactArg(cli_dependency.artifact("zxc"));
+    targets_runner.addArg("--arg");
+    targets_runner.addDirectoryArg(b.path("tests/targets/napi/fixtures"));
+    targets_runner.addArg("--arg");
+    targets_runner.addArg(@tagName(optimize));
+
+    for ([_][]const u8{ "load.ts", "scalars.ts", "bytes.ts", "records.ts", "properties.ts", "collections.ts", "state.ts", "worker.ts" }) |name| {
+        targets_runner.addFileInput(b.path(b.fmt("tests/targets/napi/{s}", .{name})));
+    }
+
+    // napi_bindings
+    targets_runner.addArg("--suite");
+    targets_runner.addFileArg(b.path("tests/targets/napi_bindings/run_test.ts"));
+    targets_runner.addArg("--arg");
+    targets_runner.addArtifactArg(cli_dependency.artifact("zxc"));
+    targets_runner.addArg("--arg");
+    targets_runner.addDirectoryArg(b.path("tests/targets/napi/fixtures"));
+    targets_runner.addArg("--arg");
+    targets_runner.addFileArg(b.path("tests/targets/napi_bindings/fixtures/consumer.mts"));
+    targets_runner.addArg("--arg");
+    targets_runner.addArg(@tagName(optimize));
+
+    for ([_][]const u8{ "typecheck.ts", "publication.ts" }) |name| {
+        targets_runner.addFileInput(b.path(b.fmt("tests/targets/napi_bindings/{s}", .{name})));
+    }
+
+    for ([_][]const u8{ "load.ts", "input.ts", "protocol.ts", "ownership.ts", "state.ts", "lifecycle.ts", "worker.ts", "errors.ts", "run_test.ts" }) |name| {
+        targets_runner.addFileInput(b.path(b.fmt("tests/targets/napi/async/{s}", .{name})));
+    }
+
+    targets_runner.addFileInput(b.path("tests/targets/napi_bindings/fixtures/no_input.zx"));
+    targets_runner.addFileInput(b.path("tests/targets/napi_bindings/fixtures/no_output.zx"));
+    // simd_semantics
+    targets_runner.addArg("--suite");
+    targets_runner.addFileArg(b.path("tests/targets/simd/run_test.ts"));
+    targets_runner.addArg("--arg");
+    targets_runner.addArtifactArg(cli_dependency.artifact("zxc"));
+    targets_runner.addArg("--arg");
+    targets_runner.addDirectoryArg(b.path("tests/targets/simd/fixtures"));
+    targets_runner.addArg("--arg");
+    targets_runner.addArg(@tagName(optimize));
+
+    for ([_][]const u8{ "simd/assembly.ts", "simd/check.ts", "simd/expected.ts", "simd/values.ts", "napi/load.ts", "wasm/host.ts" }) |name| {
+        targets_runner.addFileInput(b.path(b.fmt("tests/targets/{s}", .{name})));
+    }
+
+    wasm_protocol_step.dependOn(&targets_runner.step);
+    napi_protocol_step.dependOn(&targets_runner.step);
+    napi_bindings_step.dependOn(&targets_runner.step);
+    simd_semantics_step.dependOn(&targets_runner.step);
+    test_step.dependOn(wasm_protocol_step);
+    test_step.dependOn(napi_protocol_step);
+    test_step.dependOn(napi_bindings_step);
+    test_step.dependOn(simd_semantics_step);
     test_step.dependOn(@import("build/gateway.zig").add(b, cli_dependency, compiler, target, optimize));
     test_step.dependOn(@import("build/frontend.zig").add(b, compiler, target, optimize, suites.frontend));
     test_step.dependOn(@import("build/scanner_metadata.zig").add(b, compiler, target, optimize));
@@ -75,17 +166,13 @@ pub fn build(b: *std.Build) void {
 
     const arena_step = b.step("test-arena", "Validate ScratchArena in-place rawResize growth");
 
-    const arena_tests = b.addTest(.{
-        .name = "core-arena",
-        .root_module = b.createModule(.{
-            .root_source_file = b.path("tests/core/arena_test.zig"),
-            .target = target,
-            .optimize = optimize,
-            .imports = &.{.{ .name = "zx", .module = compiler.module("frontend").import_table.get("zx").? }},
-        }),
+    const arena_mod = b.createModule(.{
+        .root_source_file = b.path("tests/core/arena_test.zig"),
+        .target = target,
+        .optimize = optimize,
+        .imports = &.{.{ .name = "zx", .module = compiler.module("frontend").import_table.get("zx").? }},
     });
 
-    arena_step.dependOn(&b.addRunArtifact(arena_tests).step);
     test_step.dependOn(arena_step);
     test_step.dependOn(@import("build/deep_state_updates.zig").add(b, compiler, target, optimize));
     test_step.dependOn(@import("build/state_threading.zig").add(b, compiler, target, optimize));
@@ -111,17 +198,16 @@ pub fn build(b: *std.Build) void {
 
     const expression_step = b.step("test-expression-bindings", "Validate standalone expression binding paths and programs");
 
-    const expression_tests = b.addTest(.{
-        .root_module = b.createModule(.{
-            .root_source_file = b.path("tests/expressions/bindings/input_test.zig"),
-            .target = target,
-            .optimize = optimize,
-            .imports = &.{.{ .name = "compiler", .module = compiler.module("compiler") }},
-        }),
+    const expression_mod = b.createModule(.{
+        .root_source_file = b.path("tests/expressions/bindings/input_test.zig"),
+        .target = target,
+        .optimize = optimize,
+        .imports = &.{
+            .{ .name = "compiler", .module = compiler_mod },
+            .{ .name = "allocation_testing", .module = allocation_testing },
+        },
     });
 
-    expression_tests.root_module.addAnonymousImport("allocation_testing", .{ .root_source_file = b.path("tests/support/allocation_testing.zig"), .target = target, .optimize = optimize });
-    expression_step.dependOn(&b.addRunArtifact(expression_tests).step);
     test_step.dependOn(expression_step);
 
     const store_loop = @import("build/rx_store_runtime.zig").addLoop(b, compiler, cli_dependency, target, optimize);
@@ -135,19 +221,10 @@ pub fn build(b: *std.Build) void {
 
     const contracts_step = b.step("test-contracts", "Validate contract analysis and code generation gates");
 
-    for ([_][]const u8{ "contracts", "ir" }) |name| {
-        const contracts = b.addTest(.{
-            .root_module = b.createModule(.{
-                .root_source_file = b.path(b.fmt("tests/contracts/{s}_test.zig", .{name})),
-                .target = target,
-                .optimize = optimize,
-                .imports = &.{.{ .name = "compiler", .module = compiler.module("compiler") }},
-            }),
-        });
-
-        contracts.root_module.addAnonymousImport("allocation_testing", .{ .root_source_file = b.path("tests/support/allocation_testing.zig"), .target = target, .optimize = optimize });
-        contracts_step.dependOn(&b.addRunArtifact(contracts).step);
-    }
+    const contracts_mod = consolidate.addDirectoryTestModule(b, "tests/contracts", &.{ "contracts", "ir" }, target, optimize, &.{
+        .{ .name = "compiler", .module = compiler_mod },
+        .{ .name = "allocation_testing", .module = allocation_testing },
+    });
 
     test_step.dependOn(contracts_step);
     test_step.dependOn(@import("build/link_runtime.zig").add(b, compiler, target, optimize));
@@ -155,64 +232,51 @@ pub fn build(b: *std.Build) void {
 
     const type_validation_step = b.step("test-type-validation", "Validate generated type table rules without runtime allocation");
 
-    for ([_][]const u8{ "shape", "references", "names", "allowed" }) |name| {
-        const tests = b.addTest(.{ .name = b.fmt("type-validation-{s}", .{name}), .root_module = b.createModule(.{
-            .root_source_file = b.path(b.fmt("tests/ir/types/validation/{s}_test.zig", .{name})),
-            .target = target,
-            .optimize = optimize,
-            .imports = &.{.{ .name = "compiler", .module = compiler.module("compiler") }},
-        }) });
-
-        type_validation_step.dependOn(&b.addRunArtifact(tests).step);
-    }
+    const type_validation_mod = consolidate.addDirectoryTestModule(b, "tests/ir/types/validation", &.{ "shape", "references", "names", "allowed" }, target, optimize, &.{
+        .{ .name = "compiler", .module = compiler_mod },
+    });
 
     test_step.dependOn(type_validation_step);
 
     const type_merge_step = b.step("test-type-merge", "Validate structural and nominal module type merging");
 
-    for ([_][]const u8{ "identity", "invalid", "resources", "storage", "storage_append", "preflight/prefix", "preflight/origins", "preflight/resources", "bulk/mapping", "bulk/permutation", "bulk/late_failure", "bulk/nominal", "bulk/ownership", "bulk/resources", "compaction/mapping", "compaction/resources" }) |name| {
-        const type_tests = b.addTest(.{
-            .root_module = b.createModule(.{
-                .root_source_file = b.path(b.fmt("tests/incremental/type_merge/{s}_test.zig", .{name})),
-                .target = target,
-                .optimize = optimize,
-                .imports = &.{.{ .name = "compiler", .module = compiler.module("compiler") }},
-            }),
-        });
+    const type_merge_fixture = b.createModule(.{
+        .root_source_file = b.path("tests/incremental/type_merge/preflight/fixture.zig"),
+        .target = target,
+        .optimize = optimize,
+        .imports = &.{.{ .name = "compiler", .module = compiler_mod }},
+    });
 
-        type_tests.root_module.addAnonymousImport("allocation_testing", .{ .root_source_file = b.path("tests/support/allocation_testing.zig"), .target = target, .optimize = optimize });
-
-        if (std.mem.startsWith(u8, name, "compaction/")) {
-            type_tests.root_module.addAnonymousImport("type_merge_fixture", .{
-                .root_source_file = b.path("tests/incremental/type_merge/preflight/fixture.zig"),
-                .target = target,
-                .optimize = optimize,
-                .imports = &.{.{ .name = "compiler", .module = compiler.module("compiler") }},
-            });
-        }
-
-        type_merge_step.dependOn(&b.addRunArtifact(type_tests).step);
-    }
+    const type_merge_mod = consolidate.addDirectoryTestModule(
+        b,
+        "tests/incremental/type_merge",
+        &.{ "identity", "invalid", "resources", "storage", "storage_append", "preflight/prefix", "preflight/origins", "preflight/resources", "bulk/mapping", "bulk/permutation", "bulk/late_failure", "bulk/nominal", "bulk/ownership", "bulk/resources", "compaction/mapping", "compaction/resources" },
+        target,
+        optimize,
+        &.{
+            .{ .name = "compiler", .module = compiler_mod },
+            .{ .name = "allocation_testing", .module = allocation_testing },
+            .{ .name = "type_merge_fixture", .module = type_merge_fixture },
+        },
+    );
 
     test_step.dependOn(type_merge_step);
 
     const library_step = b.step("test-library-link", "Validate unified public module linkage identity ownership and failures");
 
-    for ([_][]const u8{ "identity", "resources", "store", "bundle", "bundle_cache", "imports/identity", "imports/rejection", "imports/native", "imports/native_conflicts", "compiled_store" }) |name| {
-        const library_tests = b.addTest(.{ .root_module = b.createModule(.{
-            .root_source_file = b.path(b.fmt("tests/library/{s}_test.zig", .{name})),
-            .target = target,
-            .optimize = optimize,
-            .imports = &.{
-                .{ .name = "compiler", .module = compiler.module("compiler") },
-                .{ .name = "rx", .module = compiler.module("rx") },
-                .{ .name = "rx_analysis", .module = compiler.module("rx_analysis") },
-            },
-        }) });
-
-        library_tests.root_module.addAnonymousImport("allocation_testing", .{ .root_source_file = b.path("tests/support/allocation_testing.zig"), .target = target, .optimize = optimize });
-        library_step.dependOn(&b.addRunArtifact(library_tests).step);
-    }
+    const library_link_mod = consolidate.addDirectoryTestModule(
+        b,
+        "tests/library",
+        &.{ "identity", "resources", "store", "bundle", "bundle_cache", "imports/identity", "imports/rejection", "imports/native", "imports/native_conflicts", "compiled_store" },
+        target,
+        optimize,
+        &.{
+            .{ .name = "compiler", .module = compiler_mod },
+            .{ .name = "rx", .module = compiler.module("rx") },
+            .{ .name = "rx_analysis", .module = compiler.module("rx_analysis") },
+            .{ .name = "allocation_testing", .module = allocation_testing },
+        },
+    );
 
     test_step.dependOn(library_step);
     test_step.dependOn(@import("build/library_initializers.zig").add(b, compiler, target, optimize));
@@ -223,62 +287,48 @@ pub fn build(b: *std.Build) void {
         .root_source_file = b.path("tests/library/fixture.zig"),
         .target = target,
         .optimize = optimize,
-        .imports = &.{.{ .name = "compiler", .module = compiler.module("compiler") }},
+        .imports = &.{.{ .name = "compiler", .module = compiler_mod }},
     });
 
-    for ([_][]const u8{ "roundtrip", "rejection", "type_columns" }) |name| {
-        const codec_tests = b.addTest(.{ .root_module = b.createModule(.{
-            .root_source_file = b.path(b.fmt("tests/library/codec/{s}_test.zig", .{name})),
-            .target = target,
-            .optimize = optimize,
-            .imports = &.{
-                .{ .name = "compiler", .module = compiler.module("compiler") },
-                .{ .name = "library_fixture", .module = library_fixture },
-            },
-        }) });
+    const library_codec_mod = consolidate.addDirectoryTestModule(
+        b,
+        "tests/library/codec",
+        &.{ "roundtrip", "rejection", "type_columns" },
+        target,
+        optimize,
+        &.{
+            .{ .name = "compiler", .module = compiler_mod },
+            .{ .name = "library_fixture", .module = library_fixture },
+            .{ .name = "type_column_fixture", .module = type_column_fixture },
+            .{ .name = "allocation_testing", .module = allocation_testing },
+        },
+    );
 
-        if (std.mem.eql(u8, name, "type_columns")) codec_tests.root_module.addAnonymousImport("type_column_fixture", .{ .root_source_file = b.path("tests/support/type_column_fixture.zig"), .target = target, .optimize = optimize });
+    const library_tests_run = &b.addRunArtifact(consolidate.addConsolidatedTest(b, "library-tests", target, optimize, &.{
+        .{ .name = "library-link", .module = library_link_mod },
+        .{ .name = "library-codec", .module = library_codec_mod },
+    })).step;
 
-        codec_tests.root_module.addAnonymousImport("allocation_testing", .{ .root_source_file = b.path("tests/support/allocation_testing.zig"), .target = target, .optimize = optimize });
-        library_codec_step.dependOn(&b.addRunArtifact(codec_tests).step);
-    }
-
+    library_step.dependOn(library_tests_run);
+    library_codec_step.dependOn(library_tests_run);
     test_step.dependOn(library_codec_step);
     test_step.dependOn(@import("build/library_runtime.zig").add(b, compiler, target, optimize));
 
     const native_link_step = b.step("test-native-link", "Validate native artifact linking identity ABI and resources");
 
-    for ([_][]const u8{ "link", "resources" }) |name| {
-        const native_tests = b.addTest(.{
-            .root_module = b.createModule(.{
-                .root_source_file = b.path(b.fmt("tests/incremental/native_link/{s}_test.zig", .{name})),
-                .target = target,
-                .optimize = optimize,
-                .imports = &.{.{ .name = "compiler", .module = compiler.module("compiler") }},
-            }),
-        });
-
-        native_tests.root_module.addAnonymousImport("allocation_testing", .{ .root_source_file = b.path("tests/support/allocation_testing.zig"), .target = target, .optimize = optimize });
-        native_link_step.dependOn(&b.addRunArtifact(native_tests).step);
-    }
+    const native_link_mod = consolidate.addDirectoryTestModule(b, "tests/incremental/native_link", &.{ "link", "resources" }, target, optimize, &.{
+        .{ .name = "compiler", .module = compiler_mod },
+        .{ .name = "allocation_testing", .module = allocation_testing },
+    });
 
     test_step.dependOn(native_link_step);
 
     const slots_step = b.step("test-artifact-slots", "Validate module artifact capability slots and ownership");
 
-    for ([_][]const u8{ "slots", "resources" }) |name| {
-        const slots_tests = b.addTest(.{
-            .root_module = b.createModule(.{
-                .root_source_file = b.path(b.fmt("tests/incremental/artifact_slots/{s}_test.zig", .{name})),
-                .target = target,
-                .optimize = optimize,
-                .imports = &.{.{ .name = "compiler", .module = compiler.module("compiler") }},
-            }),
-        });
-
-        slots_tests.root_module.addAnonymousImport("allocation_testing", .{ .root_source_file = b.path("tests/support/allocation_testing.zig"), .target = target, .optimize = optimize });
-        slots_step.dependOn(&b.addRunArtifact(slots_tests).step);
-    }
+    const slots_mod = consolidate.addDirectoryTestModule(b, "tests/incremental/artifact_slots", &.{ "slots", "resources" }, target, optimize, &.{
+        .{ .name = "compiler", .module = compiler_mod },
+        .{ .name = "allocation_testing", .module = allocation_testing },
+    });
 
     test_step.dependOn(slots_step);
     test_step.dependOn(@import("build/artifact_imports.zig").add(b, compiler, target, optimize));
@@ -289,64 +339,59 @@ pub fn build(b: *std.Build) void {
         .root_source_file = b.path("tests/incremental/module_records/fixture.zig"),
         .target = target,
         .optimize = optimize,
-        .imports = &.{.{ .name = "compiler", .module = compiler.module("compiler") }},
+        .imports = &.{.{ .name = "compiler", .module = compiler_mod }},
     });
 
     const link_boundaries_step = b.step("test-link-boundaries", "Validate module link graph interface and allocation failure boundaries");
     const generation_step = b.step("test-module-generation", "Validate split generation cache gates and ownership");
 
-    for ([_][]const u8{ "cache", "gates", "resources", "value_eligibility", "buffer_eligibility", "buffer_resources", "buffer_recovery" }) |name| {
-        const generation_tests = b.addTest(.{
-            .root_module = b.createModule(.{
-                .root_source_file = b.path(b.fmt("tests/incremental/module_generation/{s}_test.zig", .{name})),
-                .target = target,
-                .optimize = optimize,
-                .imports = &.{ .{ .name = "compiler", .module = compiler.module("compiler") }, .{ .name = "record_fixture", .module = record_fixture } },
-            }),
-        });
-
-        generation_tests.root_module.addAnonymousImport("allocation_testing", .{ .root_source_file = b.path("tests/support/allocation_testing.zig"), .target = target, .optimize = optimize });
-        generation_step.dependOn(&b.addRunArtifact(generation_tests).step);
-    }
+    const generation_mod = consolidate.addDirectoryTestModule(
+        b,
+        "tests/incremental/module_generation",
+        &.{ "cache", "gates", "resources", "value_eligibility", "buffer_eligibility", "buffer_resources", "buffer_recovery" },
+        target,
+        optimize,
+        &.{
+            .{ .name = "compiler", .module = compiler_mod },
+            .{ .name = "record_fixture", .module = record_fixture },
+            .{ .name = "allocation_testing", .module = allocation_testing },
+        },
+    );
 
     test_step.dependOn(generation_step);
 
     const codec_step = b.step("test-cache-codec", "Validate persistent semantic artifact encoding integrity and resources");
 
-    for ([_][]const u8{ "roundtrip", "invalid", "resources", "type_columns" }) |name| {
-        const codec_tests = b.addTest(.{
-            .root_module = b.createModule(.{
-                .root_source_file = b.path(b.fmt("tests/incremental/cache_codec/{s}_test.zig", .{name})),
-                .target = target,
-                .optimize = optimize,
-                .imports = &.{ .{ .name = "compiler", .module = compiler.module("compiler") }, .{ .name = "record_fixture", .module = record_fixture } },
-            }),
-        });
-
-        if (std.mem.eql(u8, name, "type_columns")) codec_tests.root_module.addAnonymousImport("type_column_fixture", .{ .root_source_file = b.path("tests/support/type_column_fixture.zig"), .target = target, .optimize = optimize });
-
-        codec_tests.root_module.addAnonymousImport("allocation_testing", .{ .root_source_file = b.path("tests/support/allocation_testing.zig"), .target = target, .optimize = optimize });
-        codec_step.dependOn(&b.addRunArtifact(codec_tests).step);
-    }
+    const codec_mod = consolidate.addDirectoryTestModule(
+        b,
+        "tests/incremental/cache_codec",
+        &.{ "roundtrip", "invalid", "resources", "type_columns" },
+        target,
+        optimize,
+        &.{
+            .{ .name = "compiler", .module = compiler_mod },
+            .{ .name = "record_fixture", .module = record_fixture },
+            .{ .name = "type_column_fixture", .module = type_column_fixture },
+            .{ .name = "allocation_testing", .module = allocation_testing },
+        },
+    );
 
     test_step.dependOn(codec_step);
 
     const backend_step = b.step("test-backend-protocol", "Validate backend framing ownership and malformed diagnostics");
     const backend_protocol = cli_dependency.module("backend_protocol");
 
-    for ([_][]const u8{ "state", "invalid", "edges", "resources", "graph", "source" }) |name| {
-        const backend_tests = b.addTest(.{
-            .root_module = b.createModule(.{
-                .root_source_file = b.path(b.fmt("tests/incremental/backend_protocol/{s}_test.zig", .{name})),
-                .target = target,
-                .optimize = optimize,
-                .imports = &.{.{ .name = "backend_protocol", .module = backend_protocol }},
-            }),
-        });
-
-        backend_tests.root_module.addAnonymousImport("allocation_testing", .{ .root_source_file = b.path("tests/support/allocation_testing.zig"), .target = target, .optimize = optimize });
-        backend_step.dependOn(&b.addRunArtifact(backend_tests).step);
-    }
+    const backend_protocol_mod = consolidate.addDirectoryTestModule(
+        b,
+        "tests/incremental/backend_protocol",
+        &.{ "state", "invalid", "edges", "resources", "graph", "source" },
+        target,
+        optimize,
+        &.{
+            .{ .name = "backend_protocol", .module = backend_protocol },
+            .{ .name = "allocation_testing", .module = allocation_testing },
+        },
+    );
 
     test_step.dependOn(backend_step);
 
@@ -366,7 +411,7 @@ pub fn build(b: *std.Build) void {
         .root_source_file = observed_root,
         .imports = &.{
             .{ .name = "cli_source", .module = cli_dependency.module("cli_source") },
-            .{ .name = "compiler", .module = compiler.module("compiler") },
+            .{ .name = "compiler", .module = compiler_mod },
             .{ .name = "toolchain_cache", .module = cli_dependency.module("toolchain_cache") },
             .{ .name = "watch_inputs", .module = cli_dependency.module("watch_inputs") },
             .{ .name = "artifact_io", .module = cli_dependency.module("artifact_io") },
@@ -379,22 +424,27 @@ pub fn build(b: *std.Build) void {
         .optimize = optimize,
     });
 
-    for ([_][]const u8{ "publish", "resolve", "paths" }) |name| {
-        const publish_tests = b.addTest(.{
-            .root_module = b.createModule(.{
-                .root_source_file = b.path(b.fmt("tests/incremental/backend_publish/{s}_test.zig", .{name})),
-                .target = target,
-                .optimize = optimize,
-                .imports = &.{.{ .name = "observed", .module = observed }},
-            }),
-        });
+    const publish_mod = consolidate.addDirectoryTestModule(
+        b,
+        "tests/incremental/backend_publish",
+        &.{ "publish", "resolve", "paths" },
+        target,
+        optimize,
+        &.{
+            .{ .name = "observed", .module = observed },
+            .{ .name = "cli_source", .module = observed.import_table.get("cli_source").? },
+            .{ .name = "cli_abi", .module = observed.import_table.get("cli_abi").? },
+            .{ .name = "allocation_testing", .module = allocation_testing },
+        },
+    );
 
-        publish_tests.root_module.addImport("cli_source", observed.import_table.get("cli_source").?);
-        publish_tests.root_module.addImport("cli_abi", observed.import_table.get("cli_abi").?);
-        publish_tests.root_module.addAnonymousImport("allocation_testing", .{ .root_source_file = b.path("tests/support/allocation_testing.zig"), .target = target, .optimize = optimize });
-        publish_step.dependOn(&b.addRunArtifact(publish_tests).step);
-    }
+    const backend_tests_run = &b.addRunArtifact(consolidate.addConsolidatedTest(b, "backend-tests", target, optimize, &.{
+        .{ .name = "backend-protocol", .module = backend_protocol_mod },
+        .{ .name = "backend-publish", .module = publish_mod },
+    })).step;
 
+    backend_step.dependOn(backend_tests_run);
+    publish_step.dependOn(backend_tests_run);
     test_step.dependOn(publish_step);
 
     const backend_runtime_step = b.step("test-backend-runtime", "Build and publish through real backend protocol processes");
@@ -450,168 +500,137 @@ pub fn build(b: *std.Build) void {
         .root_source_file = b.path("tests/incremental/parse_cache/fixture.zig"),
         .target = target,
         .optimize = optimize,
-        .imports = &.{.{ .name = "compiler", .module = compiler.module("compiler") }},
+        .imports = &.{.{ .name = "compiler", .module = compiler_mod }},
     });
 
-    for ([_][]const u8{ "project", "resources" }) |name| {
-        const semantic_tests = b.addTest(.{
-            .root_module = b.createModule(.{
-                .root_source_file = b.path(b.fmt("tests/incremental/semantic_cache/{s}_test.zig", .{name})),
-                .target = target,
-                .optimize = optimize,
-                .imports = &.{ .{ .name = "compiler", .module = compiler.module("compiler") }, .{ .name = "parse_fixture", .module = parse_fixture } },
-            }),
-        });
-
-        semantic_tests.root_module.addAnonymousImport("allocation_testing", .{ .root_source_file = b.path("tests/support/allocation_testing.zig"), .target = target, .optimize = optimize });
-        semantic_step.dependOn(&b.addRunArtifact(semantic_tests).step);
-    }
+    const semantic_mod = consolidate.addDirectoryTestModule(b, "tests/incremental/semantic_cache", &.{ "project", "resources" }, target, optimize, &.{
+        .{ .name = "compiler", .module = compiler_mod },
+        .{ .name = "parse_fixture", .module = parse_fixture },
+        .{ .name = "allocation_testing", .module = allocation_testing },
+    });
 
     test_step.dependOn(semantic_step);
 
-    for ([_][]const u8{ "graph", "interfaces", "resources" }) |name| {
-        const link_tests = b.addTest(.{
-            .root_module = b.createModule(.{
-                .root_source_file = b.path(b.fmt("tests/incremental/link_boundaries/{s}_test.zig", .{name})),
-                .target = target,
-                .optimize = optimize,
-                .imports = &.{ .{ .name = "compiler", .module = compiler.module("compiler") }, .{ .name = "record_fixture", .module = record_fixture } },
-            }),
-        });
-
-        link_tests.root_module.addAnonymousImport("allocation_testing", .{ .root_source_file = b.path("tests/support/allocation_testing.zig"), .target = target, .optimize = optimize });
-        link_boundaries_step.dependOn(&b.addRunArtifact(link_tests).step);
-    }
+    const link_boundaries_mod = consolidate.addDirectoryTestModule(b, "tests/incremental/link_boundaries", &.{ "graph", "interfaces", "resources" }, target, optimize, &.{
+        .{ .name = "compiler", .module = compiler_mod },
+        .{ .name = "record_fixture", .module = record_fixture },
+        .{ .name = "allocation_testing", .module = allocation_testing },
+    });
 
     test_step.dependOn(link_boundaries_step);
 
-    for ([_][]const u8{ "extract", "invalid", "resources", "provenance", "dependencies", "provenance_priority", "provenance_resources", "native_keys", "native_order", "native_key_resources", "native_key_lifetime", "mixed/extract", "mixed/resources", "frontier/graph", "frontier/resources", "imports/mapping", "imports/rejection", "imports/lifetime", "imports/resources", "imports/columns" }) |name| {
-        const artifact_tests = b.addTest(.{
-            .root_module = b.createModule(.{
-                .root_source_file = b.path(b.fmt("tests/incremental/artifact/{s}_test.zig", .{name})),
-                .target = target,
-                .optimize = optimize,
-                .imports = &.{ .{ .name = "compiler", .module = compiler.module("compiler") }, .{ .name = "record_fixture", .module = record_fixture } },
-            }),
-        });
+    const artifact_mixed_fixture = b.createModule(.{
+        .root_source_file = b.path("tests/incremental/artifact/mixed/fixture.zig"),
+        .target = target,
+        .optimize = optimize,
+        .imports = &.{.{ .name = "compiler", .module = compiler_mod }},
+    });
 
-        if (std.mem.eql(u8, name, "imports/resources")) {
-            artifact_tests.root_module.addAnonymousImport("artifact_mixed_fixture", .{
-                .root_source_file = b.path("tests/incremental/artifact/mixed/fixture.zig"),
-                .target = target,
-                .optimize = optimize,
-                .imports = &.{.{ .name = "compiler", .module = compiler.module("compiler") }},
-            });
-        }
-
-        artifact_tests.root_module.addAnonymousImport("allocation_testing", .{ .root_source_file = b.path("tests/support/allocation_testing.zig"), .target = target, .optimize = optimize });
-        artifact_step.dependOn(&b.addRunArtifact(artifact_tests).step);
-    }
+    const artifact_mod = consolidate.addDirectoryTestModule(
+        b,
+        "tests/incremental/artifact",
+        &.{ "extract", "invalid", "resources", "provenance", "dependencies", "provenance_priority", "provenance_resources", "native_keys", "native_order", "native_key_resources", "native_key_lifetime", "mixed/extract", "mixed/resources", "frontier/graph", "frontier/resources", "imports/mapping", "imports/rejection", "imports/lifetime", "imports/resources", "imports/columns" },
+        target,
+        optimize,
+        &.{
+            .{ .name = "compiler", .module = compiler_mod },
+            .{ .name = "record_fixture", .module = record_fixture },
+            .{ .name = "artifact_mixed_fixture", .module = artifact_mixed_fixture },
+            .{ .name = "allocation_testing", .module = allocation_testing },
+        },
+    );
 
     test_step.dependOn(artifact_step);
 
     const nominal_step = b.step("test-nominal-origins", "Validate source native and external enum origins");
 
-    for ([_][]const u8{ "origins", "resources", "suffix", "suffix_resources" }) |name| {
-        const nominal_tests = b.addTest(.{
-            .root_module = b.createModule(.{
-                .root_source_file = b.path(b.fmt("tests/incremental/nominal/{s}_test.zig", .{name})),
-                .target = target,
-                .optimize = optimize,
-                .imports = &.{.{ .name = "compiler", .module = compiler.module("compiler") }},
-            }),
-        });
-
-        nominal_tests.root_module.addAnonymousImport("allocation_testing", .{ .root_source_file = b.path("tests/support/allocation_testing.zig"), .target = target, .optimize = optimize });
-        nominal_step.dependOn(&b.addRunArtifact(nominal_tests).step);
-    }
+    const nominal_mod = consolidate.addDirectoryTestModule(b, "tests/incremental/nominal", &.{ "origins", "resources", "suffix", "suffix_resources" }, target, optimize, &.{
+        .{ .name = "compiler", .module = compiler_mod },
+        .{ .name = "allocation_testing", .module = allocation_testing },
+    });
 
     test_step.dependOn(nominal_step);
 
     const records_step = b.step("test-module-records", "Validate project module metadata ownership and dependencies");
 
-    for ([_][]const u8{ "records", "resources" }) |name| {
-        const records_tests = b.addTest(.{
-            .root_module = b.createModule(.{
-                .root_source_file = b.path(b.fmt("tests/incremental/module_records/{s}_test.zig", .{name})),
-                .target = target,
-                .optimize = optimize,
-                .imports = &.{.{ .name = "compiler", .module = compiler.module("compiler") }},
-            }),
-        });
-
-        records_tests.root_module.addAnonymousImport("allocation_testing", .{ .root_source_file = b.path("tests/support/allocation_testing.zig"), .target = target, .optimize = optimize });
-        records_step.dependOn(&b.addRunArtifact(records_tests).step);
-    }
+    const records_mod = consolidate.addDirectoryTestModule(b, "tests/incremental/module_records", &.{ "records", "resources" }, target, optimize, &.{
+        .{ .name = "compiler", .module = compiler_mod },
+        .{ .name = "allocation_testing", .module = allocation_testing },
+    });
 
     test_step.dependOn(records_step);
 
     const cache_step = b.step("test-parse-cache", "Validate parsing cache invalidation ownership and allocation failures");
 
-    for ([_][]const u8{ "cache", "project", "resources" }) |name| {
-        const cache_tests = b.addTest(.{
-            .root_module = b.createModule(.{
-                .root_source_file = b.path(b.fmt("tests/incremental/parse_cache/{s}_test.zig", .{name})),
-                .target = target,
-                .optimize = optimize,
-                .imports = &.{.{ .name = "compiler", .module = compiler.module("compiler") }},
-            }),
-        });
-
-        cache_tests.root_module.addAnonymousImport("allocation_testing", .{ .root_source_file = b.path("tests/support/allocation_testing.zig"), .target = target, .optimize = optimize });
-        cache_step.dependOn(&b.addRunArtifact(cache_tests).step);
-    }
+    const cache_mod = consolidate.addDirectoryTestModule(b, "tests/incremental/parse_cache", &.{ "cache", "project", "resources" }, target, optimize, &.{
+        .{ .name = "compiler", .module = compiler_mod },
+        .{ .name = "allocation_testing", .module = allocation_testing },
+    });
 
     test_step.dependOn(cache_step);
 
+    const incremental_tests_run = &b.addRunArtifact(consolidate.addConsolidatedTest(b, "incremental-tests", target, optimize, &.{
+        .{ .name = "type-merge", .module = type_merge_mod },
+        .{ .name = "native-link", .module = native_link_mod },
+        .{ .name = "artifact-slots", .module = slots_mod },
+        .{ .name = "module-generation", .module = generation_mod },
+        .{ .name = "cache-codec", .module = codec_mod },
+        .{ .name = "semantic-cache", .module = semantic_mod },
+        .{ .name = "link-boundaries", .module = link_boundaries_mod },
+        .{ .name = "module-artifacts", .module = artifact_mod },
+        .{ .name = "nominal-origins", .module = nominal_mod },
+        .{ .name = "module-records", .module = records_mod },
+        .{ .name = "parse-cache", .module = cache_mod },
+    })).step;
+
+    type_merge_step.dependOn(incremental_tests_run);
+    native_link_step.dependOn(incremental_tests_run);
+    slots_step.dependOn(incremental_tests_run);
+    generation_step.dependOn(incremental_tests_run);
+    codec_step.dependOn(incremental_tests_run);
+    semantic_step.dependOn(incremental_tests_run);
+    link_boundaries_step.dependOn(incremental_tests_run);
+    artifact_step.dependOn(incremental_tests_run);
+    nominal_step.dependOn(incremental_tests_run);
+    records_step.dependOn(incremental_tests_run);
+    cache_step.dependOn(incremental_tests_run);
+
     const native_step = b.step("test-native-declarations", "Validate native declaration diagnostics and allocation failures");
 
-    for ([_][]const u8{ "declarations", "configuration", "type_import", "signatures/root", "namespace/validation", "namespace/order", "namespace/resources", "members/shape", "members/batch", "members/lifetime", "members/resources" }) |name| {
-        const native_tests = b.addTest(.{
-            .root_module = b.createModule(.{
-                .root_source_file = b.path(b.fmt("tests/native/{s}_test.zig", .{name})),
-                .target = target,
-                .optimize = optimize,
-                .imports = &.{.{ .name = "compiler", .module = compiler.module("compiler") }},
-            }),
-        });
-
-        native_tests.root_module.addAnonymousImport("allocation_testing", .{ .root_source_file = b.path("tests/support/allocation_testing.zig"), .target = target, .optimize = optimize });
-        native_step.dependOn(&b.addRunArtifact(native_tests).step);
-    }
+    const native_mod = consolidate.addDirectoryTestModule(
+        b,
+        "tests/native",
+        &.{ "declarations", "configuration", "type_import", "signatures/root", "namespace/validation", "namespace/order", "namespace/resources", "members/shape", "members/batch", "members/lifetime", "members/resources" },
+        target,
+        optimize,
+        &.{
+            .{ .name = "compiler", .module = compiler_mod },
+            .{ .name = "allocation_testing", .module = allocation_testing },
+        },
+    );
 
     test_step.dependOn(native_step);
 
     const module_types_step = b.step("test-match-module-types", "Validate types and ownership in cross module match expressions");
 
-    for ([_][]const u8{ "match", "match_ownership", "match_import_order" }) |name| {
-        const module_types = b.addTest(.{
-            .root_module = b.createModule(.{
-                .root_source_file = b.path(b.fmt("tests/modules/{s}_test.zig", .{name})),
-                .target = target,
-                .optimize = optimize,
-                .imports = &.{.{ .name = "compiler", .module = compiler.module("compiler") }},
-            }),
-        });
-
-        module_types_step.dependOn(&b.addRunArtifact(module_types).step);
-    }
+    const module_types_mod = consolidate.addDirectoryTestModule(b, "tests/modules", &.{ "match", "match_ownership", "match_import_order" }, target, optimize, &.{
+        .{ .name = "compiler", .module = compiler_mod },
+    });
 
     test_step.dependOn(module_types_step);
 
     const ownership_step = b.step("test-ownership-contracts", "Validate function ownership summaries and forged IR rejection");
 
-    const ownership_tests = b.addTest(.{
-        .root_module = b.createModule(.{
-            .root_source_file = b.path("tests/ownership/returns_test.zig"),
-            .target = target,
-            .optimize = optimize,
-            .imports = &.{.{ .name = "compiler", .module = compiler.module("compiler") }},
-        }),
+    const ownership_mod = b.createModule(.{
+        .root_source_file = b.path("tests/ownership/returns_test.zig"),
+        .target = target,
+        .optimize = optimize,
+        .imports = &.{
+            .{ .name = "compiler", .module = compiler_mod },
+            .{ .name = "allocation_testing", .module = allocation_testing },
+        },
     });
 
-    ownership_tests.root_module.addAnonymousImport("allocation_testing", .{ .root_source_file = b.path("tests/support/allocation_testing.zig"), .target = target, .optimize = optimize });
-    ownership_step.dependOn(&b.addRunArtifact(ownership_tests).step);
     test_step.dependOn(ownership_step);
 
     const verification_step = b.step("test-verification", "Validate formal verification with a real Z3 solver");
@@ -642,17 +661,16 @@ pub fn build(b: *std.Build) void {
 
     const resources_step = b.step("test-verification-resources", "Validate verification allocation failures and invalid IR");
 
-    const resources = b.addTest(.{
-        .root_module = b.createModule(.{
-            .root_source_file = b.path("tests/verification/resources_test.zig"),
-            .target = target,
-            .optimize = optimize,
-            .imports = &.{.{ .name = "compiler", .module = compiler.module("compiler") }},
-        }),
+    const verification_resources_mod = b.createModule(.{
+        .root_source_file = b.path("tests/verification/resources_test.zig"),
+        .target = target,
+        .optimize = optimize,
+        .imports = &.{
+            .{ .name = "compiler", .module = compiler_mod },
+            .{ .name = "allocation_testing", .module = allocation_testing },
+        },
     });
 
-    resources.root_module.addAnonymousImport("allocation_testing", .{ .root_source_file = b.path("tests/support/allocation_testing.zig"), .target = target, .optimize = optimize });
-    resources_step.dependOn(&b.addRunArtifact(resources).step);
     test_step.dependOn(resources_step);
 
     const modes_step = b.step("test-build-modes", "Install compiler and consume app and relocated library outputs");
@@ -677,81 +695,98 @@ pub fn build(b: *std.Build) void {
 
     const hardware_step = b.step("test-hardware-resources", "Validate hardware graph boundaries and allocation cleanup");
 
-    for ([_][]const u8{ "resources", "validate" }) |name| {
-        const hardware_tests = b.addTest(.{
-            .root_module = b.createModule(.{
-                .root_source_file = b.path(b.fmt("tests/hardware/{s}_test.zig", .{name})),
-                .target = target,
-                .optimize = optimize,
-                .imports = &.{.{ .name = "compiler", .module = compiler.module("compiler") }},
-            }),
-        });
-
-        hardware_tests.root_module.addAnonymousImport("allocation_testing", .{ .root_source_file = b.path("tests/support/allocation_testing.zig"), .target = target, .optimize = optimize });
-        hardware_step.dependOn(&b.addRunArtifact(hardware_tests).step);
-    }
+    const hardware_mod = consolidate.addDirectoryTestModule(b, "tests/hardware", &.{ "resources", "validate" }, target, optimize, &.{
+        .{ .name = "compiler", .module = compiler_mod },
+        .{ .name = "allocation_testing", .module = allocation_testing },
+    });
 
     test_step.dependOn(hardware_step);
+
+    const compiler_core_run = &b.addRunArtifact(consolidate.addConsolidatedTest(b, "compiler-core-tests", target, optimize, &.{
+        .{ .name = "core-arena", .module = arena_mod },
+        .{ .name = "expression-bindings", .module = expression_mod },
+        .{ .name = "contracts", .module = contracts_mod },
+        .{ .name = "type-validation", .module = type_validation_mod },
+        .{ .name = "native-declarations", .module = native_mod },
+        .{ .name = "match-module-types", .module = module_types_mod },
+        .{ .name = "ownership-contracts", .module = ownership_mod },
+        .{ .name = "verification-resources", .module = verification_resources_mod },
+        .{ .name = "hardware-resources", .module = hardware_mod },
+    })).step;
+
+    arena_step.dependOn(compiler_core_run);
+    expression_step.dependOn(compiler_core_run);
+    contracts_step.dependOn(compiler_core_run);
+    type_validation_step.dependOn(compiler_core_run);
+    native_step.dependOn(compiler_core_run);
+    module_types_step.dependOn(compiler_core_run);
+    ownership_step.dependOn(compiler_core_run);
+    resources_step.dependOn(compiler_core_run);
+    hardware_step.dependOn(compiler_core_run);
 
     const rx = compiler;
     const rx_inference_step = b.step("test-rx-inference", "Validate inferred RX contracts through real XML");
 
-    const rx_inference_tests = b.addTest(.{
-        .root_module = b.createModule(.{
-            .root_source_file = b.path("tests/rx/inference/root.zig"),
-            .target = target,
-            .optimize = optimize,
-            .imports = &.{
-                .{ .name = "rx", .module = compiler.module("rx") },
-                .{ .name = "rx_analysis", .module = compiler.module("rx_analysis") },
-                .{ .name = "compiler", .module = compiler.module("compiler") },
-            },
-        }),
+    const rx_collection_fixtures = b.createModule(.{
+        .root_source_file = b.path("tests/rx/support/collections/root.zig"),
+        .target = target,
+        .optimize = optimize,
     });
 
-    rx_inference_tests.root_module.addAnonymousImport("allocation_testing", .{ .root_source_file = b.path("tests/support/allocation_testing.zig"), .target = target, .optimize = optimize });
-    rx_inference_tests.root_module.addAnonymousImport("rx_collection_fixtures", .{ .root_source_file = b.path("tests/rx/support/collections/root.zig"), .target = target, .optimize = optimize });
-    rx_inference_step.dependOn(&b.addRunArtifact(rx_inference_tests).step);
+    const rx_inference_mod = b.createModule(.{
+        .root_source_file = b.path("tests/rx/inference/root.zig"),
+        .target = target,
+        .optimize = optimize,
+        .imports = &.{
+            .{ .name = "rx", .module = compiler.module("rx") },
+            .{ .name = "rx_analysis", .module = compiler.module("rx_analysis") },
+            .{ .name = "compiler", .module = compiler_mod },
+            .{ .name = "allocation_testing", .module = allocation_testing },
+            .{ .name = "rx_collection_fixtures", .module = rx_collection_fixtures },
+        },
+    });
+
     test_step.dependOn(rx_inference_step);
 
     const xml_expression_step = b.step("test-xml-expression", "Validate XML expression source positions and ownership");
 
-    const xml_expression_tests = b.addTest(.{
-        .root_module = b.createModule(.{
-            .root_source_file = b.path("tests/expressions/xml/position_test.zig"),
-            .target = target,
-            .optimize = optimize,
-            .imports = &.{
-                .{ .name = "compiler", .module = compiler.module("compiler") },
-                .{ .name = "rx_compiler", .module = compiler.module("rx_analysis") },
-                .{ .name = "rx", .module = rx.module("rx") },
-            },
-        }),
+    const xml_expression_mod = b.createModule(.{
+        .root_source_file = b.path("tests/expressions/xml/position_test.zig"),
+        .target = target,
+        .optimize = optimize,
+        .imports = &.{
+            .{ .name = "compiler", .module = compiler_mod },
+            .{ .name = "rx_compiler", .module = compiler.module("rx_analysis") },
+            .{ .name = "rx", .module = rx.module("rx") },
+            .{ .name = "allocation_testing", .module = allocation_testing },
+        },
     });
 
-    xml_expression_tests.root_module.addAnonymousImport("allocation_testing", .{ .root_source_file = b.path("tests/support/allocation_testing.zig"), .target = target, .optimize = optimize });
-    xml_expression_step.dependOn(&b.addRunArtifact(xml_expression_tests).step);
     test_step.dependOn(xml_expression_step);
 
     const text_step = b.step("test-rx-text", "Validate real RX text parsing and module diagnostics");
 
-    for ([_][]const u8{ "parser", "modules", "resources", "flow", "gateway_values", "gateway_invalid", "gateway_structure", "store/invalid", "store/values" }) |name| {
-        const tests = b.addTest(.{
-            .root_module = b.createModule(.{
-                .root_source_file = b.path(b.fmt("tests/rx/text/{s}_test.zig", .{name})),
-                .target = target,
-                .optimize = optimize,
-                .imports = &.{.{ .name = "rx", .module = rx.module("rx") }},
-            }),
-        });
+    const rx_text_mod = consolidate.addDirectoryTestModule(
+        b,
+        "tests/rx/text",
+        &.{ "parser", "modules", "resources", "flow", "gateway_values", "gateway_invalid", "gateway_structure", "store/invalid", "store/values" },
+        target,
+        optimize,
+        &.{
+            .{ .name = "rx", .module = rx.module("rx") },
+            .{ .name = "allocation_testing", .module = allocation_testing },
+        },
+    );
 
-        tests.root_module.addAnonymousImport("allocation_testing", .{ .root_source_file = b.path("tests/support/allocation_testing.zig"), .target = target, .optimize = optimize });
+    const rx_tests_run = &b.addRunArtifact(consolidate.addConsolidatedTest(b, "rx-tests", target, optimize, &.{
+        .{ .name = "rx-inference", .module = rx_inference_mod },
+        .{ .name = "xml-expression", .module = xml_expression_mod },
+        .{ .name = "rx-text", .module = rx_text_mod },
+    })).step;
 
-        const run = b.addRunArtifact(tests);
-
-        text_step.dependOn(&run.step);
-    }
-
+    rx_inference_step.dependOn(rx_tests_run);
+    xml_expression_step.dependOn(rx_tests_run);
+    text_step.dependOn(rx_tests_run);
     test_step.dependOn(text_step);
     test_step.dependOn(@import("build/rx_attributes.zig").add(b, compiler, cli_dependency, target, optimize));
 
@@ -803,28 +838,30 @@ pub fn build(b: *std.Build) void {
     cli_step.dependOn(rx_watch_step);
 
     const manifest_step = b.step("test-package-manifest", "Validate package manifests and workspace discovery through public commands");
+    const manifest = b.addSystemCommand(&.{"node"});
+
+    manifest.addFileArg(b.path("scripts/batch_node_runner.mjs"));
+    manifest.addArg("--suites");
+    manifest.addArg("--stamp");
+
+    _ = manifest.addOutputFileArg("package_manifest.ok");
+
+    manifest.addArg("--shared-arg");
+    manifest.addArtifactArg(cli_dependency.artifact("zxc"));
 
     for ([_][]const u8{ "inspect", "workspace", "graph", "import", "init" }) |name| {
-        const manifest = b.addSystemCommand(&.{"node"});
-
+        manifest.addArg("--suite");
         manifest.addFileArg(b.path(b.fmt("tests/package_manifest/{s}_test.ts", .{name})));
         manifest.addFileInput(b.path(b.fmt("tests/package_manifest/{s}_cases.ts", .{name})));
-
-        if (std.mem.eql(u8, name, "graph")) manifest.addFileInput(b.path("tests/package_manifest/range_cases.ts"));
-
-        if (std.mem.eql(u8, name, "inspect")) {
-            manifest.addFileInput(b.path("tests/package_manifest/native_cases.ts"));
-            manifest.addFileInput(b.path("tests/package_manifest/native_flags_cases.ts"));
-            manifest.addFileInput(b.path("tests/package_manifest/module_scope_cases.ts"));
-            manifest.addFileInput(b.path("tests/package_manifest/export_cases.ts"));
-        }
-
-        if (std.mem.eql(u8, name, "import")) manifest.addFileInput(b.path("tests/package_manifest/export_import_cases.ts"));
-
-        manifest.addArtifactArg(cli_dependency.artifact("zxc"));
-        manifest_step.dependOn(&manifest.step);
     }
 
+    manifest.addFileInput(b.path("tests/package_manifest/range_cases.ts"));
+    manifest.addFileInput(b.path("tests/package_manifest/native_cases.ts"));
+    manifest.addFileInput(b.path("tests/package_manifest/native_flags_cases.ts"));
+    manifest.addFileInput(b.path("tests/package_manifest/module_scope_cases.ts"));
+    manifest.addFileInput(b.path("tests/package_manifest/export_cases.ts"));
+    manifest.addFileInput(b.path("tests/package_manifest/export_import_cases.ts"));
+    manifest_step.dependOn(&manifest.step);
     test_step.dependOn(manifest_step);
     test_step.dependOn(@import("build/library_publish.zig").add(b, cli_dependency));
     test_step.dependOn(@import("build/semantic_lint.zig").add(b, cli_dependency));
@@ -836,41 +873,37 @@ pub fn build(b: *std.Build) void {
     const archive_step = b.step("test-package-archive", "Validate package archive integrity paths extraction and resources");
     const store_module = cli_dependency.module("package_store");
 
-    for ([_][]const u8{ "content", "structure", "paths" }) |name| {
-        const archive_tests = b.addTest(.{
-            .root_module = b.createModule(.{
-                .root_source_file = b.path(b.fmt("tests/package_archive/{s}_test.zig", .{name})),
-                .target = target,
-                .optimize = optimize,
-                .imports = &.{.{ .name = "package_store", .module = store_module }},
-            }),
-        });
+    const archive_mod = consolidate.addDirectoryTestModule(b, "tests/package_archive", &.{ "content", "structure", "paths" }, target, optimize, &.{
+        .{ .name = "package_store", .module = store_module },
+        .{ .name = "allocation_testing", .module = allocation_testing },
+    });
 
-        archive_tests.root_module.addAnonymousImport("allocation_testing", .{ .root_source_file = b.path("tests/support/allocation_testing.zig"), .target = target, .optimize = optimize });
-        archive_step.dependOn(&b.addRunArtifact(archive_tests).step);
-    }
+    const archive_check = consolidate.addBatchCheck(b, "package_archives_check.ok", &.{"src/generate_package_archives.ts"}, &.{"src/shared/tar.ts"});
 
-    const archive_check = b.addSystemCommand(&.{"node"});
-
-    archive_check.addFileArg(b.path("src/generate_package_archives.ts"));
-    archive_check.addFileInput(b.path("src/shared/tar.ts"));
-    archive_check.addArg("--check");
     archive_step.dependOn(&archive_check.step);
     test_step.dependOn(archive_step);
 
     const install_step = b.step("test-package-install", "Validate installed transitive versions real applications offline recovery and failure preservation");
+    const install_tests = b.addSystemCommand(&.{"node"});
+
+    install_tests.addFileArg(b.path("scripts/batch_node_runner.mjs"));
+    install_tests.addArg("--suites");
+    install_tests.addArg("--stamp");
+
+    _ = install_tests.addOutputFileArg("package_install.ok");
+
+    install_tests.addArg("--shared-arg");
+    install_tests.addArtifactArg(cli_dependency.artifact("zxc"));
+    install_tests.addFileInput(b.path("tests/package_install/fixture.ts"));
+    install_tests.addFileInput(b.path("tests/package_install/registry.ts"));
+    install_tests.addFileInput(b.path("src/shared/tar.ts"));
 
     for ([_][]const u8{ "runtime", "failure", "boundaries", "integrity" }) |name| {
-        const install_tests = b.addSystemCommand(&.{"node"});
-
+        install_tests.addArg("--suite");
         install_tests.addFileArg(b.path(b.fmt("tests/package_install/{s}_test.ts", .{name})));
-        install_tests.addFileInput(b.path("tests/package_install/fixture.ts"));
-        install_tests.addFileInput(b.path("tests/package_install/registry.ts"));
-        install_tests.addFileInput(b.path("src/shared/tar.ts"));
-        install_tests.addArtifactArg(cli_dependency.artifact("zxc"));
-        install_step.dependOn(&install_tests.step);
     }
 
+    install_step.dependOn(&install_tests.step);
     test_step.dependOn(install_step);
 
     const install_watch_step = b.step("test-package-install-watch", "Validate live watch recovery across install lock and mapping changes");
@@ -921,19 +954,12 @@ pub fn build(b: *std.Build) void {
         .optimize = optimize,
     });
 
-    for ([_][]const u8{ "lifecycle", "integrity", "resources" }) |name| {
-        const store_tests = b.addTest(.{
-            .root_module = b.createModule(.{
-                .root_source_file = b.path(b.fmt("tests/package_store/{s}_test.zig", .{name})),
-                .target = target,
-                .optimize = optimize,
-                .imports = &.{ .{ .name = "package_store", .module = store_module }, .{ .name = "pkgs", .module = pkgs.module("pkgs") }, .{ .name = "archive_data", .module = archive_data } },
-            }),
-        });
-
-        store_tests.root_module.addAnonymousImport("allocation_testing", .{ .root_source_file = b.path("tests/support/allocation_testing.zig"), .target = target, .optimize = optimize });
-        store_step.dependOn(&b.addRunArtifact(store_tests).step);
-    }
+    const package_store_mod = consolidate.addDirectoryTestModule(b, "tests/package_store", &.{ "lifecycle", "integrity", "resources" }, target, optimize, &.{
+        .{ .name = "package_store", .module = store_module },
+        .{ .name = "pkgs", .module = pkgs.module("pkgs") },
+        .{ .name = "archive_data", .module = archive_data },
+        .{ .name = "allocation_testing", .module = allocation_testing },
+    });
 
     store_step.dependOn(&archive_check.step);
     test_step.dependOn(store_step);
@@ -950,96 +976,97 @@ pub fn build(b: *std.Build) void {
         }),
     });
 
-    for ([_][]const u8{ "download", "cache", "rejection" }) |name| {
-        const package_http = b.addSystemCommand(&.{"node"});
+    const package_http = b.addSystemCommand(&.{"node"});
 
+    package_http.addFileArg(b.path("scripts/batch_node_runner.mjs"));
+    package_http.addArg("--suites");
+    package_http.addArg("--stamp");
+
+    _ = package_http.addOutputFileArg("package_http.ok");
+
+    package_http.addArg("--shared-arg");
+    package_http.addArtifactArg(package_driver);
+    package_http.addFileInput(b.path("tests/package_store/http/run_driver.ts"));
+    package_http.addFileInput(b.path("tests/package_store/http/server.ts"));
+    package_http.addFileInput(b.path("tests/package_archive/fixtures/valid.tgz"));
+
+    for ([_][]const u8{ "download", "cache", "rejection" }) |name| {
+        package_http.addArg("--suite");
         package_http.addFileArg(b.path(b.fmt("tests/package_store/http/{s}_test.ts", .{name})));
-        package_http.addFileInput(b.path("tests/package_store/http/run_driver.ts"));
-        package_http.addFileInput(b.path("tests/package_store/http/server.ts"));
-        package_http.addFileInput(b.path("tests/package_archive/fixtures/valid.tgz"));
-        package_http.addArtifactArg(package_driver);
-        package_http_step.dependOn(&package_http.step);
     }
 
+    package_http_step.dependOn(&package_http.step);
     package_http_step.dependOn(&archive_check.step);
     test_step.dependOn(package_http_step);
 
     const lock_graph_step = b.step("test-package-lock-graphs", "Validate locked dependency graph cycles depth order and resources");
-
-    for ([_][]const u8{ "graphs", "resources", "workspace/target" }) |name| {
-        const lock_tests = b.addTest(.{
-            .root_module = b.createModule(.{
-                .root_source_file = b.path(b.fmt("tests/package_lock/{s}_test.zig", .{name})),
-                .target = target,
-                .optimize = optimize,
-                .imports = &.{.{ .name = "pkgs", .module = pkgs.module("pkgs") }},
-            }),
-        });
-
-        lock_tests.root_module.addAnonymousImport("allocation_testing", .{ .root_source_file = b.path("tests/support/allocation_testing.zig"), .target = target, .optimize = optimize });
-        lock_graph_step.dependOn(&b.addRunArtifact(lock_tests).step);
-    }
-
-    test_step.dependOn(lock_graph_step);
-
     const lock_parse_step = b.step("test-package-lock-parsing", "Validate strict lock parsing source ownership and allocation failures");
 
-    for ([_][]const u8{ "invalid", "ownership" }) |name| {
-        const lock_tests = b.addTest(.{
-            .root_module = b.createModule(.{
-                .root_source_file = b.path(b.fmt("tests/package_lock/parsing/{s}_test.zig", .{name})),
-                .target = target,
-                .optimize = optimize,
-                .imports = &.{.{ .name = "pkgs", .module = pkgs.module("pkgs") }},
-            }),
-        });
-
-        lock_tests.root_module.addAnonymousImport("allocation_testing", .{ .root_source_file = b.path("tests/support/allocation_testing.zig"), .target = target, .optimize = optimize });
-        lock_parse_step.dependOn(&b.addRunArtifact(lock_tests).step);
-    }
-
-    test_step.dependOn(lock_parse_step);
+    const package_lock_mod = consolidate.addDirectoryTestModule(
+        b,
+        "tests/package_lock",
+        &.{ "graphs", "resources", "workspace/target", "parsing/invalid", "parsing/ownership" },
+        target,
+        optimize,
+        &.{
+            .{ .name = "pkgs", .module = pkgs.module("pkgs") },
+            .{ .name = "allocation_testing", .module = allocation_testing },
+        },
+    );
 
     const index_resources_step = b.step("test-package-index-resources", "Validate package index allocation failures and owned data");
 
-    const index_resources = b.addTest(.{
-        .root_module = b.createModule(.{
-            .root_source_file = b.path("tests/package_index/resources_test.zig"),
-            .target = target,
-            .optimize = optimize,
-            .imports = &.{.{ .name = "pkgs", .module = pkgs.module("pkgs") }},
-        }),
+    const index_resources_mod = b.createModule(.{
+        .root_source_file = b.path("tests/package_index/resources_test.zig"),
+        .target = target,
+        .optimize = optimize,
+        .imports = &.{
+            .{ .name = "pkgs", .module = pkgs.module("pkgs") },
+            .{ .name = "allocation_testing", .module = allocation_testing },
+        },
     });
 
-    index_resources.root_module.addAnonymousImport("allocation_testing", .{ .root_source_file = b.path("tests/support/allocation_testing.zig"), .target = target, .optimize = optimize });
-    index_resources_step.dependOn(&b.addRunArtifact(index_resources).step);
+    const package_tests_run = &b.addRunArtifact(consolidate.addConsolidatedTest(b, "package-tests", target, optimize, &.{
+        .{ .name = "package-archive", .module = archive_mod },
+        .{ .name = "package-store", .module = package_store_mod },
+        .{ .name = "package-lock", .module = package_lock_mod },
+        .{ .name = "package-index-resources", .module = index_resources_mod },
+    })).step;
+
+    archive_step.dependOn(package_tests_run);
+    store_step.dependOn(package_tests_run);
+    lock_graph_step.dependOn(package_tests_run);
+    lock_parse_step.dependOn(package_tests_run);
+    index_resources_step.dependOn(package_tests_run);
+    test_step.dependOn(lock_graph_step);
+    test_step.dependOn(lock_parse_step);
     test_step.dependOn(index_resources_step);
 
     const json_enum_step = b.step("test-json-enum", "Validate generated application enum JSON input and output");
-    const json_enum_tests = b.addSystemCommand(&.{"node"});
-
-    json_enum_tests.addFileArg(b.path("tests/runtime/json/enum_test.ts"));
-    json_enum_tests.addFileInput(b.path("tests/runtime/json/enum_cases.ts"));
-    json_enum_tests.addArtifactArg(cli_dependency.artifact("zxc"));
-    json_enum_step.dependOn(&json_enum_tests.step);
-    test_step.dependOn(json_enum_step);
-
     const json_integer_step = b.step("test-json-integer", "Validate exact integer JSON precision and range in applications");
-    const json_integer_tests = b.addSystemCommand(&.{"node"});
-
-    json_integer_tests.addFileArg(b.path("tests/runtime/json/integer_test.ts"));
-    json_integer_tests.addFileInput(b.path("tests/runtime/json/integer_cases.ts"));
-    json_integer_tests.addArtifactArg(cli_dependency.artifact("zxc"));
-    json_integer_step.dependOn(&json_integer_tests.step);
-    test_step.dependOn(json_integer_step);
-
     const protocol_step = b.step("test-app-protocol", "Validate generated application arguments output and failure protocol");
-    const protocol_tests = b.addSystemCommand(&.{"node"});
+    const runtime_json_batch = b.addSystemCommand(&.{"node"});
 
-    protocol_tests.addFileArg(b.path("tests/runtime/json/protocol_test.ts"));
-    protocol_tests.addFileInput(b.path("tests/runtime/json/protocol_cases.ts"));
-    protocol_tests.addArtifactArg(cli_dependency.artifact("zxc"));
-    protocol_step.dependOn(&protocol_tests.step);
+    runtime_json_batch.addFileArg(b.path("scripts/batch_node_runner.mjs"));
+    runtime_json_batch.addArg("--suites");
+    runtime_json_batch.addArg("--stamp");
+
+    _ = runtime_json_batch.addOutputFileArg("runtime_json.ok");
+
+    runtime_json_batch.addArg("--shared-arg");
+    runtime_json_batch.addArtifactArg(cli_dependency.artifact("zxc"));
+
+    for ([_][]const u8{ "enum", "integer", "protocol" }) |name| {
+        runtime_json_batch.addArg("--suite");
+        runtime_json_batch.addFileArg(b.path(b.fmt("tests/runtime/json/{s}_test.ts", .{name})));
+        runtime_json_batch.addFileInput(b.path(b.fmt("tests/runtime/json/{s}_cases.ts", .{name})));
+    }
+
+    json_enum_step.dependOn(&runtime_json_batch.step);
+    json_integer_step.dependOn(&runtime_json_batch.step);
+    protocol_step.dependOn(&runtime_json_batch.step);
+    test_step.dependOn(json_enum_step);
+    test_step.dependOn(json_integer_step);
     test_step.dependOn(protocol_step);
 
     const toolchain_step = b.step("test-toolchain", "Build and run with only the relocated embedded compiler");
@@ -1085,25 +1112,22 @@ pub fn build(b: *std.Build) void {
 
     const standard_step = b.step("test-standard-resources", "Validate standard library errors and allocation cleanup");
 
-    for ([_][]const u8{ "allocation", "bytes", "crypto", "math", "path_resolve", "querystring", "string", "time", "zlib/compress", "zlib/decompress", "url_search_params/codec", "url_search_params/update", "url_search_params/lists", "url_search_params/views" }) |name| {
-        const standard_tests = b.addTest(.{
-            .root_module = b.createModule(.{
-                .root_source_file = b.path(b.fmt("tests/standard/resources/{s}_test.zig", .{name})),
-                .target = target,
-                .optimize = optimize,
-                .imports = &.{
-                    .{ .name = "standard", .module = compiler.module("standard") },
-                    .{ .name = "string", .module = compiler.module("generated_string") },
-                },
-            }),
-        });
+    const standard_resources_mod = consolidate.addDirectoryTestModule(
+        b,
+        "tests/standard/resources",
+        &.{ "allocation", "bytes", "crypto", "math", "path_resolve", "querystring", "string", "time", "zlib/compress", "zlib/decompress", "url_search_params/codec", "url_search_params/update", "url_search_params/lists", "url_search_params/views" },
+        target,
+        optimize,
+        &.{
+            .{ .name = "standard", .module = compiler.module("standard") },
+            .{ .name = "string", .module = compiler.module("generated_string") },
+            .{ .name = "allocation_testing", .module = allocation_testing },
+        },
+    );
 
-        standard_tests.root_module.addAnonymousImport("allocation_testing", .{ .root_source_file = b.path("tests/support/allocation_testing.zig"), .target = target, .optimize = optimize });
-
-        const standard_run = b.addRunArtifact(standard_tests);
-
-        standard_step.dependOn(&standard_run.step);
-    }
+    standard_step.dependOn(&b.addRunArtifact(consolidate.addConsolidatedTest(b, "standard-resources-tests", target, optimize, &.{
+        .{ .name = "standard-resources", .module = standard_resources_mod },
+    })).step);
 
     standard_step.dependOn(@import("build/url_file.zig").add(b, compiler, target, optimize));
     standard_step.dependOn(@import("build/url_api_resources.zig").add(b, compiler, target, optimize));
@@ -1122,142 +1146,294 @@ pub fn build(b: *std.Build) void {
     test_step.dependOn(standard_step);
     test_step.dependOn(@import("build/module_graphs.zig").add(b, rx, target, optimize, suites.module_graphs));
 
-    const graph_check = b.addSystemCommand(&.{"node"});
+    const catalog_check_scripts = [_][]const u8{
+        "src/generate_module_graphs.ts",
+        "src/generate_arrow_bodies.ts",
+        "src/generate_regexp_comments.ts",
+        "src/generate_primitive_literals.ts",
+        "src/generate_string_source.ts",
+        "src/generate_exponent_names.ts",
+        "src/generate_decimal_literals.ts",
+        "src/generate_identifier_digits.ts",
+        "src/generate_ascii_identifiers.ts",
+        "src/generate_keyword_bindings.ts",
+        "src/generate_comment_characters.ts",
+        "src/generate_comment_terminators.ts",
+        "src/generate_comment_exposure.ts",
+        "src/generate_whitespace_positions.ts",
+        "src/generate_whitespace_rejections.ts",
+        "src/generate_string_terminators.ts",
+        "src/generate_call_remaining.ts",
+        "src/generate_call_spread_protocols.ts",
+        "src/generate_call_object_spread.ts",
+        "src/generate_call_arguments.ts",
+        "src/generate_optional_chain_remaining.ts",
+        "src/generate_optional_chain_boundary.ts",
+        "src/generate_member_base.ts",
+        "src/generate_call_basics.ts",
+        "src/generate_property_remaining.ts",
+        "src/generate_property_lookup.ts",
+        "src/generate_property_primitives.ts",
+        "src/generate_coalesce_mixing.ts",
+        "src/generate_grouping_values.ts",
+        "src/generate_template_remaining.ts",
+        "src/generate_template_segments.ts",
+        "src/generate_template_escapes.ts",
+        "src/generate_template_calls.ts",
+        "src/generate_template_newlines.ts",
+        "src/generate_template_members.ts",
+        "src/generate_template_order.ts",
+        "src/generate_template_primitives.ts",
+        "src/generate_template_delimiters.ts",
+        "src/generate_template_characters.ts",
+        "src/generate_template_nested.ts",
+        "src/generate_nested_collections.ts",
+        "src/generate_bare_blocks.ts",
+        "src/generate_block_syntax.ts",
+        "src/generate_switch_redeclarations.ts",
+        "src/generate_switch_declarations.ts",
+        "src/generate_switch_environment.ts",
+        "src/generate_switch_nested.ts",
+        "src/generate_switch_scope.ts",
+        "src/generate_switch_scalars.ts",
+        "src/generate_switch_statement.ts",
+        "src/generate_return_top_level.ts",
+        "src/generate_return_statement.ts",
+        "src/generate_if_remaining.ts",
+        "src/generate_if_declarations.ts",
+        "src/generate_if_truthiness.ts",
+        "src/generate_if_nested.ts",
+        "src/generate_if_statement.ts",
+        "src/generate_object_computed.ts",
+        "src/generate_object_shorthand.ts",
+        "src/generate_object_fields.ts",
+        "src/generate_array_spread_protocols.ts",
+        "src/generate_array_spread_errors.ts",
+        "src/generate_array_spread.ts",
+        "src/generate_object_duplicate.ts",
+        "src/generate_object_construction.ts",
+        "src/generate_array_order.ts",
+        "src/generate_array_callbacks.ts",
+        "src/generate_callback_contexts.ts",
+        "src/generate_callback_array_observations.ts",
+        "src/generate_array_pop.ts",
+        "src/generate_tuple_bindings.ts",
+        "src/generate_const_initializers.ts",
+        "src/generate_array_literal.ts",
+        "src/generate_unary_plus_boundary.ts",
+        "src/generate_match_ownership.ts",
+        "src/generate_match_modules.ts",
+        "src/generate_relational_names.ts",
+        "src/generate_relational_whitespace.ts",
+        "src/generate_less_than_conversion.ts",
+        "src/generate_relational_conversion.ts",
+        "src/generate_relational_string_conversion.ts",
+        "src/generate_relational_assignment.ts",
+        "src/generate_relational_string_order.ts",
+        "src/generate_subtraction_names.ts",
+        "src/generate_subtraction_order.ts",
+        "src/generate_subtraction_conversion.ts",
+        "src/generate_subtraction_whitespace.ts",
+        "src/generate_multiplication_conversion.ts",
+        "src/generate_multiplication_whitespace.ts",
+        "src/generate_multiplication_order.ts",
+        "src/generate_division_conversion.ts",
+        "src/generate_division_whitespace.ts",
+        "src/generate_division_order.ts",
+        "src/generate_division_names.ts",
+        "src/generate_modulus_conversion.ts",
+        "src/generate_modulus_whitespace.ts",
+        "src/generate_modulus_order.ts",
+        "src/generate_modulus_names.ts",
+        "src/generate_addition_names.ts",
+        "src/generate_addition_whitespace.ts",
+        "src/generate_addition_order.ts",
+        "src/generate_addition_strings.ts",
+        "src/generate_addition_conversion.ts",
+        "src/generate_equality_names.ts",
+        "src/generate_equality_assignment.ts",
+        "src/generate_equality_whitespace.ts",
+        "src/generate_aggregate_equality.ts",
+        "src/generate_optional_equality.ts",
+        "src/generate_null_inequality.ts",
+        "src/generate_reverse_projections.ts",
+        "src/generate_json_lexical.ts",
+        "src/generate_string_storage.ts",
+        "src/generate_optional_floating.ts",
+        "src/generate_equality_conversion.ts",
+        "src/generate_boolean_inequality.ts",
+        "src/generate_optional_enum.ts",
+        "src/generate_relational_strings.ts",
+        "src/generate_relational_source.ts",
+        "src/generate_comparison_trace.ts",
+        "src/generate_match_default.ts",
+        "src/generate_match_scalars.ts",
+        "src/generate_match_floating.ts",
+        "src/generate_match_frontend.ts",
+        "src/generate_match_trace.ts",
+        "src/generate_selection_identity.ts",
+        "src/generate_coalesce_values.ts",
+        "src/generate_coalesce_logical.ts",
+        "src/generate_coalesce_trace.ts",
+        "src/generate_conditional.ts",
+        "src/generate_logical_assignment.ts",
+        "src/generate_logical_trace.ts",
+        "src/generate_logical_binary.ts",
+        "src/generate_zlib.ts",
+        "src/generate_url_api.ts",
+        "src/generate_url_search_params.ts",
+        "src/generate_querystring.ts",
+        "src/generate_crypto_kdf.ts",
+        "src/generate_crypto_aead.ts",
+        "src/generate_primitive_equality.ts",
+        "src/generate_remainder.ts",
+        "src/generate_path_resolution.ts",
+        "src/generate_paths.ts",
+        "src/generate_addition_grouping.ts",
+        "src/generate_subtraction.ts",
+        "src/generate_addition.ts",
+        "src/generate_operand_errors.ts",
+        "src/generate_multiplication_names.ts",
+        "src/generate_multiplication_grouping.ts",
+        "src/generate_multiplication.ts",
+        "src/generate_standard_errors.ts",
+        "src/generate_standard.ts",
+        "src/generate_division.ts",
+        "src/generate_comments.ts",
+        "src/generate_store.ts",
+        "src/generate_logical_not.ts",
+        "src/generate_block_comments.ts",
+        "src/generate_unary_minus.ts",
+        "src/generate_module_paths.ts",
+        "src/generate_float_comparisons.ts",
+        "src/generate_division_grouping.ts",
+        "src/generate_lexical.ts",
+        "src/generate_numeric_boundaries.ts",
+        "src/generate_string_lexical.ts",
+        "src/generate_control.ts",
+        "src/generate_operator_types.ts",
+        "src/generate_integer_safety.ts",
+        "src/generate_compound_integer.ts",
+        "src/generate_numeric_literals.ts",
+        "src/generate_ownership.ts",
+        "src/generate_collections.ts",
+        "src/generate_strings.ts",
+        "src/generate_state_updates.ts",
+        "src/generate_compound_whitespace.ts",
+        "src/generate_compound_references.ts",
+        "src/generate_assignment_boundaries.ts",
+        "src/generate_filter_selection.ts",
+        "src/generate_map_projection.ts",
+        "src/audit_matrix.ts",
+    };
 
-    graph_check.addFileArg(b.path("src/generate_module_graphs.ts"));
-    graph_check.addArg("--check");
-    test_step.dependOn(&graph_check.step);
+    const catalog_check_inputs = [_][]const u8{
+        "src/compound_integer/source.ts",
+        "src/compound_integer/cases.ts",
+        "src/compound_integer/evaluate.ts",
+        "src/models/map_projection.ts",
+        "src/map_projection/inputs.ts",
+        "src/map_projection/cases.ts",
+        "src/data/map_projection.jsonl",
+        "src/models/filter_selection.ts",
+        "src/filter_selection/inputs.ts",
+        "src/filter_selection/cases.ts",
+        "src/data/filter_selection.jsonl",
+        "src/data/assignment_boundaries.json",
+        "src/compound_whitespace/source.ts",
+        "src/data/compound_whitespace.json",
+        "src/compound_references/source.ts",
+        "src/data/compound_references.json",
+        "src/state_updates/source.ts",
+        "src/data/state_update_upstream.json",
+        "src/url_search_params/samples.ts",
+        "src/url_search_params/parse_cases.ts",
+        "src/url_search_params/write_suite.ts",
+        "src/url_api/record.ts",
+        "src/url_api/write_suite.ts",
+        "src/url_api/wpt.ts",
+        "src/url_api/file_cases.ts",
+        "upstream/wpt/lock.json",
+        "upstream/wpt/url/resources/urltestdata.json",
+        "tests/standard/url/api/fixtures/file_reference.json",
+        "src/querystring/percent_cases.ts",
+        "src/data/querystring_uri.jsonl",
+        "src/data/switch_statement.jsonl",
+        "src/data/return_top_level.jsonl",
+        "src/data/return_statement.jsonl",
+        "src/data/switch_nested.jsonl",
+        "src/data/switch_environment.jsonl",
+        "src/data/block_syntax.jsonl",
+        "src/data/template_nested.jsonl",
+        "src/data/template_characters.jsonl",
+        "src/data/template_primitives.jsonl",
+        "src/data/template_order.jsonl",
+        "src/data/template_members.jsonl",
+        "src/data/string_source.jsonl",
+        "src/data/string_terminators.jsonl",
+        "src/data/whitespace_rejections.jsonl",
+        "src/data/whitespace_positions.jsonl",
+        "src/data/comment_exposure.jsonl",
+        "src/data/comment_terminators.jsonl",
+        "src/data/comment_characters.jsonl",
+        "src/data/keyword_bindings.jsonl",
+        "src/data/ascii_identifiers.jsonl",
+        "src/data/decimal_literals.jsonl",
+        "src/data/call_remaining.jsonl",
+        "src/data/call_spread_protocols.jsonl",
+        "src/data/call_object_spread.jsonl",
+        "src/data/call_arguments.jsonl",
+        "src/data/optional_chain_remaining.jsonl",
+        "src/data/optional_chain_boundary.jsonl",
+        "src/data/member_base.jsonl",
+        "src/data/arrow_bodies.jsonl",
+        "src/data/call_basics.jsonl",
+        "src/data/property_remaining.jsonl",
+        "src/data/property_lookup.jsonl",
+        "src/data/property_primitives.jsonl",
+        "src/data/coalesce_mixing.jsonl",
+        "src/data/grouping_values.jsonl",
+        "src/data/template_remaining.jsonl",
+        "src/data/template_segments.jsonl",
+        "src/data/template_escapes.jsonl",
+        "src/data/template_calls.jsonl",
+        "src/data/template_newlines.jsonl",
+        "src/data/if_remaining.jsonl",
+        "src/data/if_declarations.jsonl",
+        "src/data/if_truthiness.jsonl",
+        "src/data/if_nested.jsonl",
+        "src/data/if_statement.jsonl",
+        "src/data/object_computed.jsonl",
+        "src/data/object_shorthand.jsonl",
+        "src/data/object_fields.jsonl",
+        "src/data/array_spread_protocols.jsonl",
+        "src/data/array_spread_errors.jsonl",
+        "src/data/array_spread.jsonl",
+        "src/data/object_duplicate.jsonl",
+        "src/data/object_construction.jsonl",
+        "src/data/array_properties.jsonl",
+        "src/data/array_callbacks.jsonl",
+        "src/data/callback_contexts.jsonl",
+        "src/data/callback_array_observations.jsonl",
+        "src/data/const_initializers.jsonl",
+        "src/data/array_pop.jsonl",
+        "src/data/array_literal.jsonl",
+        "src/data/unary_plus_boundary.jsonl",
+        "src/data/relational_whitespace.jsonl",
+        "src/data/less_than_conversion.jsonl",
+        "src/data/relational_conversion.jsonl",
+        "src/data/relational_string_conversion.jsonl",
+        "src/data/relational_assignment.jsonl",
+        "src/data/relational_string_order.jsonl",
+    };
 
-    for ([_][]const u8{ "src/generate_arrow_bodies.ts", "src/generate_regexp_comments.ts", "src/generate_primitive_literals.ts", "src/generate_string_source.ts", "src/generate_exponent_names.ts", "src/generate_decimal_literals.ts", "src/generate_identifier_digits.ts", "src/generate_ascii_identifiers.ts", "src/generate_keyword_bindings.ts", "src/generate_comment_characters.ts", "src/generate_comment_terminators.ts", "src/generate_comment_exposure.ts", "src/generate_whitespace_positions.ts", "src/generate_whitespace_rejections.ts", "src/generate_string_terminators.ts", "src/generate_call_remaining.ts", "src/generate_call_spread_protocols.ts", "src/generate_call_object_spread.ts", "src/generate_call_arguments.ts", "src/generate_optional_chain_remaining.ts", "src/generate_optional_chain_boundary.ts", "src/generate_member_base.ts", "src/generate_call_basics.ts", "src/generate_property_remaining.ts", "src/generate_property_lookup.ts", "src/generate_property_primitives.ts", "src/generate_coalesce_mixing.ts", "src/generate_grouping_values.ts", "src/generate_template_remaining.ts", "src/generate_template_segments.ts", "src/generate_template_escapes.ts", "src/generate_template_calls.ts", "src/generate_template_newlines.ts", "src/generate_template_members.ts", "src/generate_template_order.ts", "src/generate_template_primitives.ts", "src/generate_template_delimiters.ts", "src/generate_template_characters.ts", "src/generate_template_nested.ts", "src/generate_nested_collections.ts", "src/generate_bare_blocks.ts", "src/generate_block_syntax.ts", "src/generate_switch_redeclarations.ts", "src/generate_switch_declarations.ts", "src/generate_switch_environment.ts", "src/generate_switch_nested.ts", "src/generate_switch_scope.ts", "src/generate_switch_scalars.ts", "src/generate_switch_statement.ts", "src/generate_return_top_level.ts", "src/generate_return_statement.ts", "src/generate_if_remaining.ts", "src/generate_if_declarations.ts", "src/generate_if_truthiness.ts", "src/generate_if_nested.ts", "src/generate_if_statement.ts", "src/generate_object_computed.ts", "src/generate_object_shorthand.ts", "src/generate_object_fields.ts", "src/generate_array_spread_protocols.ts", "src/generate_array_spread_errors.ts", "src/generate_array_spread.ts", "src/generate_object_duplicate.ts", "src/generate_object_construction.ts", "src/generate_array_order.ts", "src/generate_array_callbacks.ts", "src/generate_callback_contexts.ts", "src/generate_callback_array_observations.ts", "src/generate_array_pop.ts", "src/generate_tuple_bindings.ts", "src/generate_const_initializers.ts", "src/generate_array_literal.ts", "src/generate_unary_plus_boundary.ts", "src/generate_match_ownership.ts", "src/generate_match_modules.ts", "src/generate_relational_names.ts", "src/generate_relational_whitespace.ts", "src/generate_less_than_conversion.ts", "src/generate_relational_conversion.ts", "src/generate_relational_string_conversion.ts", "src/generate_relational_assignment.ts", "src/generate_relational_string_order.ts", "src/generate_subtraction_names.ts", "src/generate_subtraction_order.ts", "src/generate_subtraction_conversion.ts", "src/generate_subtraction_whitespace.ts", "src/generate_multiplication_conversion.ts", "src/generate_multiplication_whitespace.ts", "src/generate_multiplication_order.ts", "src/generate_division_conversion.ts", "src/generate_division_whitespace.ts", "src/generate_division_order.ts", "src/generate_division_names.ts", "src/generate_modulus_conversion.ts", "src/generate_modulus_whitespace.ts", "src/generate_modulus_order.ts", "src/generate_modulus_names.ts", "src/generate_addition_names.ts", "src/generate_addition_whitespace.ts", "src/generate_addition_order.ts", "src/generate_addition_strings.ts", "src/generate_addition_conversion.ts", "src/generate_equality_names.ts", "src/generate_equality_assignment.ts", "src/generate_equality_whitespace.ts", "src/generate_aggregate_equality.ts", "src/generate_optional_equality.ts", "src/generate_null_inequality.ts", "src/generate_reverse_projections.ts", "src/generate_json_lexical.ts", "src/generate_string_storage.ts", "src/generate_optional_floating.ts", "src/generate_equality_conversion.ts", "src/generate_boolean_inequality.ts", "src/generate_optional_enum.ts", "src/generate_relational_strings.ts", "src/generate_relational_source.ts", "src/generate_comparison_trace.ts", "src/generate_match_default.ts", "src/generate_match_scalars.ts", "src/generate_match_floating.ts", "src/generate_match_frontend.ts", "src/generate_match_trace.ts", "src/generate_selection_identity.ts", "src/generate_coalesce_values.ts", "src/generate_coalesce_logical.ts", "src/generate_coalesce_trace.ts", "src/generate_conditional.ts", "src/generate_logical_assignment.ts", "src/generate_logical_trace.ts", "src/generate_logical_binary.ts", "src/generate_zlib.ts", "src/generate_url_api.ts", "src/generate_url_search_params.ts", "src/generate_querystring.ts", "src/generate_crypto_kdf.ts", "src/generate_crypto_aead.ts", "src/generate_primitive_equality.ts", "src/generate_remainder.ts", "src/generate_path_resolution.ts", "src/generate_paths.ts", "src/generate_addition_grouping.ts", "src/generate_subtraction.ts", "src/generate_addition.ts", "src/generate_operand_errors.ts", "src/generate_multiplication_names.ts", "src/generate_multiplication_grouping.ts", "src/generate_multiplication.ts", "src/generate_standard_errors.ts", "src/generate_standard.ts", "src/generate_division.ts", "src/generate_comments.ts", "src/generate_store.ts", "src/generate_logical_not.ts", "src/generate_block_comments.ts", "src/generate_unary_minus.ts", "src/generate_module_paths.ts", "src/generate_float_comparisons.ts", "src/generate_division_grouping.ts", "src/generate_lexical.ts", "src/generate_numeric_boundaries.ts", "src/generate_string_lexical.ts", "src/generate_control.ts", "src/generate_operator_types.ts", "src/generate_integer_safety.ts", "src/generate_compound_integer.ts", "src/generate_numeric_literals.ts", "src/generate_ownership.ts", "src/generate_collections.ts", "src/generate_strings.ts", "src/generate_state_updates.ts", "src/generate_compound_whitespace.ts", "src/generate_compound_references.ts", "src/generate_assignment_boundaries.ts", "src/generate_filter_selection.ts", "src/generate_map_projection.ts", "src/audit_matrix.ts" }) |script| {
-        const check = b.addSystemCommand(&.{"node"});
+    const catalog_checks = consolidate.addBatchCheck(b, "catalog_checks.ok", &catalog_check_scripts, &catalog_check_inputs);
 
-        check.addFileArg(b.path(script));
-
-        if (std.mem.eql(u8, script, "src/generate_compound_integer.ts")) {
-            for ([_][]const u8{ "source.ts", "cases.ts", "evaluate.ts" }) |name| {
-                check.addFileInput(b.path(b.fmt("src/compound_integer/{s}", .{name})));
-            }
+    for ([_][]const u8{ "addition", "subtraction", "multiplication", "division", "modulus" }) |model| {
+        for ([_][]const u8{ "f32", "f64" }) |scalar| {
+            catalog_checks.addFileInput(b.path(b.fmt("tests/language/expressions/{s}/{s}.jsonl", .{ model, scalar })));
         }
-
-        if (std.mem.eql(u8, script, "src/generate_map_projection.ts")) {
-            for ([_][]const u8{ "src/models/map_projection.ts", "src/map_projection/inputs.ts", "src/map_projection/cases.ts", "src/data/map_projection.jsonl" }) |path| check.addFileInput(b.path(path));
-        }
-
-        if (std.mem.eql(u8, script, "src/generate_filter_selection.ts")) {
-            for ([_][]const u8{ "src/models/filter_selection.ts", "src/filter_selection/inputs.ts", "src/filter_selection/cases.ts", "src/data/filter_selection.jsonl" }) |path| check.addFileInput(b.path(path));
-        }
-
-        if (std.mem.eql(u8, script, "src/generate_assignment_boundaries.ts")) check.addFileInput(b.path("src/data/assignment_boundaries.json"));
-
-        if (std.mem.eql(u8, script, "src/generate_compound_whitespace.ts")) {
-            check.addFileInput(b.path("src/compound_whitespace/source.ts"));
-            check.addFileInput(b.path("src/data/compound_whitespace.json"));
-        }
-
-        if (std.mem.eql(u8, script, "src/generate_compound_references.ts")) {
-            check.addFileInput(b.path("src/compound_references/source.ts"));
-            check.addFileInput(b.path("src/data/compound_references.json"));
-        }
-
-        if (std.mem.eql(u8, script, "src/generate_state_updates.ts")) {
-            check.addFileInput(b.path("src/state_updates/source.ts"));
-            check.addFileInput(b.path("src/data/state_update_upstream.json"));
-
-            for ([_][]const u8{ "addition", "subtraction", "multiplication", "division", "modulus" }) |model| {
-                for ([_][]const u8{ "f32", "f64" }) |scalar| {
-                    check.addFileInput(b.path(b.fmt("tests/language/expressions/{s}/{s}.jsonl", .{ model, scalar })));
-                }
-            }
-        }
-
-        if (std.mem.eql(u8, script, "src/generate_url_search_params.ts")) for ([_][]const u8{ "samples.ts", "parse_cases.ts", "write_suite.ts" }) |name| {
-            check.addFileInput(b.path(b.fmt("src/url_search_params/{s}", .{name})));
-        };
-
-        if (std.mem.eql(u8, script, "src/generate_url_api.ts")) {
-            for ([_][]const u8{ "record.ts", "write_suite.ts", "wpt.ts", "file_cases.ts" }) |name| {
-                check.addFileInput(b.path(b.fmt("src/url_api/{s}", .{name})));
-            }
-
-            check.addFileInput(b.path("upstream/wpt/lock.json"));
-            check.addFileInput(b.path("upstream/wpt/url/resources/urltestdata.json"));
-            check.addFileInput(b.path("tests/standard/url/api/fixtures/file_reference.json"));
-        }
-
-        if (std.mem.eql(u8, script, "src/generate_querystring.ts")) {
-            check.addFileInput(b.path("src/querystring/percent_cases.ts"));
-            check.addFileInput(b.path("src/data/querystring_uri.jsonl"));
-        }
-
-        if (std.mem.eql(u8, script, "src/generate_switch_statement.ts")) check.addFileInput(b.path("src/data/switch_statement.jsonl"));
-        if (std.mem.eql(u8, script, "src/generate_return_top_level.ts")) check.addFileInput(b.path("src/data/return_top_level.jsonl"));
-        if (std.mem.eql(u8, script, "src/generate_return_statement.ts")) check.addFileInput(b.path("src/data/return_statement.jsonl"));
-        if (std.mem.eql(u8, script, "src/generate_switch_nested.ts")) check.addFileInput(b.path("src/data/switch_nested.jsonl"));
-        if (std.mem.eql(u8, script, "src/generate_switch_environment.ts")) check.addFileInput(b.path("src/data/switch_environment.jsonl"));
-        if (std.mem.eql(u8, script, "src/generate_block_syntax.ts")) check.addFileInput(b.path("src/data/block_syntax.jsonl"));
-        if (std.mem.eql(u8, script, "src/generate_template_nested.ts")) check.addFileInput(b.path("src/data/template_nested.jsonl"));
-        if (std.mem.eql(u8, script, "src/generate_template_characters.ts")) check.addFileInput(b.path("src/data/template_characters.jsonl"));
-        if (std.mem.eql(u8, script, "src/generate_template_primitives.ts")) check.addFileInput(b.path("src/data/template_primitives.jsonl"));
-        if (std.mem.eql(u8, script, "src/generate_template_order.ts")) check.addFileInput(b.path("src/data/template_order.jsonl"));
-        if (std.mem.eql(u8, script, "src/generate_template_members.ts")) check.addFileInput(b.path("src/data/template_members.jsonl"));
-        if (std.mem.eql(u8, script, "src/generate_string_source.ts")) check.addFileInput(b.path("src/data/string_source.jsonl"));
-        if (std.mem.eql(u8, script, "src/generate_string_terminators.ts")) check.addFileInput(b.path("src/data/string_terminators.jsonl"));
-        if (std.mem.eql(u8, script, "src/generate_whitespace_rejections.ts")) check.addFileInput(b.path("src/data/whitespace_rejections.jsonl"));
-        if (std.mem.eql(u8, script, "src/generate_whitespace_positions.ts")) check.addFileInput(b.path("src/data/whitespace_positions.jsonl"));
-        if (std.mem.eql(u8, script, "src/generate_comment_exposure.ts")) check.addFileInput(b.path("src/data/comment_exposure.jsonl"));
-        if (std.mem.eql(u8, script, "src/generate_comment_terminators.ts")) check.addFileInput(b.path("src/data/comment_terminators.jsonl"));
-        if (std.mem.eql(u8, script, "src/generate_comment_characters.ts")) check.addFileInput(b.path("src/data/comment_characters.jsonl"));
-        if (std.mem.eql(u8, script, "src/generate_keyword_bindings.ts")) check.addFileInput(b.path("src/data/keyword_bindings.jsonl"));
-        if (std.mem.eql(u8, script, "src/generate_ascii_identifiers.ts")) check.addFileInput(b.path("src/data/ascii_identifiers.jsonl"));
-        if (std.mem.eql(u8, script, "src/generate_decimal_literals.ts")) check.addFileInput(b.path("src/data/decimal_literals.jsonl"));
-        if (std.mem.eql(u8, script, "src/generate_call_remaining.ts")) check.addFileInput(b.path("src/data/call_remaining.jsonl"));
-        if (std.mem.eql(u8, script, "src/generate_call_spread_protocols.ts")) check.addFileInput(b.path("src/data/call_spread_protocols.jsonl"));
-        if (std.mem.eql(u8, script, "src/generate_call_object_spread.ts")) check.addFileInput(b.path("src/data/call_object_spread.jsonl"));
-        if (std.mem.eql(u8, script, "src/generate_call_arguments.ts")) check.addFileInput(b.path("src/data/call_arguments.jsonl"));
-        if (std.mem.eql(u8, script, "src/generate_optional_chain_remaining.ts")) check.addFileInput(b.path("src/data/optional_chain_remaining.jsonl"));
-        if (std.mem.eql(u8, script, "src/generate_optional_chain_boundary.ts")) check.addFileInput(b.path("src/data/optional_chain_boundary.jsonl"));
-        if (std.mem.eql(u8, script, "src/generate_member_base.ts")) check.addFileInput(b.path("src/data/member_base.jsonl"));
-        if (std.mem.eql(u8, script, "src/generate_arrow_bodies.ts")) check.addFileInput(b.path("src/data/arrow_bodies.jsonl"));
-        if (std.mem.eql(u8, script, "src/generate_call_basics.ts")) check.addFileInput(b.path("src/data/call_basics.jsonl"));
-        if (std.mem.eql(u8, script, "src/generate_property_remaining.ts")) check.addFileInput(b.path("src/data/property_remaining.jsonl"));
-        if (std.mem.eql(u8, script, "src/generate_property_lookup.ts")) check.addFileInput(b.path("src/data/property_lookup.jsonl"));
-        if (std.mem.eql(u8, script, "src/generate_property_primitives.ts")) check.addFileInput(b.path("src/data/property_primitives.jsonl"));
-        if (std.mem.eql(u8, script, "src/generate_coalesce_mixing.ts")) check.addFileInput(b.path("src/data/coalesce_mixing.jsonl"));
-        if (std.mem.eql(u8, script, "src/generate_grouping_values.ts")) check.addFileInput(b.path("src/data/grouping_values.jsonl"));
-        if (std.mem.eql(u8, script, "src/generate_template_remaining.ts")) check.addFileInput(b.path("src/data/template_remaining.jsonl"));
-        if (std.mem.eql(u8, script, "src/generate_template_segments.ts")) check.addFileInput(b.path("src/data/template_segments.jsonl"));
-        if (std.mem.eql(u8, script, "src/generate_template_escapes.ts")) check.addFileInput(b.path("src/data/template_escapes.jsonl"));
-        if (std.mem.eql(u8, script, "src/generate_template_calls.ts")) check.addFileInput(b.path("src/data/template_calls.jsonl"));
-        if (std.mem.eql(u8, script, "src/generate_template_newlines.ts")) check.addFileInput(b.path("src/data/template_newlines.jsonl"));
-        if (std.mem.eql(u8, script, "src/generate_if_remaining.ts")) check.addFileInput(b.path("src/data/if_remaining.jsonl"));
-        if (std.mem.eql(u8, script, "src/generate_if_declarations.ts")) check.addFileInput(b.path("src/data/if_declarations.jsonl"));
-        if (std.mem.eql(u8, script, "src/generate_if_truthiness.ts")) check.addFileInput(b.path("src/data/if_truthiness.jsonl"));
-        if (std.mem.eql(u8, script, "src/generate_if_nested.ts")) check.addFileInput(b.path("src/data/if_nested.jsonl"));
-        if (std.mem.eql(u8, script, "src/generate_if_statement.ts")) check.addFileInput(b.path("src/data/if_statement.jsonl"));
-        if (std.mem.eql(u8, script, "src/generate_object_computed.ts")) check.addFileInput(b.path("src/data/object_computed.jsonl"));
-        if (std.mem.eql(u8, script, "src/generate_object_shorthand.ts")) check.addFileInput(b.path("src/data/object_shorthand.jsonl"));
-        if (std.mem.eql(u8, script, "src/generate_object_fields.ts")) check.addFileInput(b.path("src/data/object_fields.jsonl"));
-        if (std.mem.eql(u8, script, "src/generate_array_spread_protocols.ts")) check.addFileInput(b.path("src/data/array_spread_protocols.jsonl"));
-        if (std.mem.eql(u8, script, "src/generate_array_spread_errors.ts")) check.addFileInput(b.path("src/data/array_spread_errors.jsonl"));
-        if (std.mem.eql(u8, script, "src/generate_array_spread.ts")) check.addFileInput(b.path("src/data/array_spread.jsonl"));
-        if (std.mem.eql(u8, script, "src/generate_object_duplicate.ts")) check.addFileInput(b.path("src/data/object_duplicate.jsonl"));
-        if (std.mem.eql(u8, script, "src/generate_object_construction.ts")) check.addFileInput(b.path("src/data/object_construction.jsonl"));
-        if (std.mem.eql(u8, script, "src/generate_array_order.ts")) check.addFileInput(b.path("src/data/array_properties.jsonl"));
-        if (std.mem.eql(u8, script, "src/generate_array_callbacks.ts")) check.addFileInput(b.path("src/data/array_callbacks.jsonl"));
-        if (std.mem.eql(u8, script, "src/generate_callback_contexts.ts")) check.addFileInput(b.path("src/data/callback_contexts.jsonl"));
-        if (std.mem.eql(u8, script, "src/generate_callback_array_observations.ts")) check.addFileInput(b.path("src/data/callback_array_observations.jsonl"));
-        if (std.mem.eql(u8, script, "src/generate_const_initializers.ts")) check.addFileInput(b.path("src/data/const_initializers.jsonl"));
-        if (std.mem.eql(u8, script, "src/generate_array_pop.ts")) check.addFileInput(b.path("src/data/array_pop.jsonl"));
-        if (std.mem.eql(u8, script, "src/generate_array_literal.ts")) check.addFileInput(b.path("src/data/array_literal.jsonl"));
-        if (std.mem.eql(u8, script, "src/generate_unary_plus_boundary.ts")) check.addFileInput(b.path("src/data/unary_plus_boundary.jsonl"));
-        if (std.mem.eql(u8, script, "src/generate_relational_whitespace.ts")) check.addFileInput(b.path("src/data/relational_whitespace.jsonl"));
-        if (std.mem.eql(u8, script, "src/generate_less_than_conversion.ts")) check.addFileInput(b.path("src/data/less_than_conversion.jsonl"));
-        if (std.mem.eql(u8, script, "src/generate_relational_conversion.ts")) check.addFileInput(b.path("src/data/relational_conversion.jsonl"));
-        if (std.mem.eql(u8, script, "src/generate_relational_string_conversion.ts")) check.addFileInput(b.path("src/data/relational_string_conversion.jsonl"));
-        if (std.mem.eql(u8, script, "src/generate_relational_assignment.ts")) check.addFileInput(b.path("src/data/relational_assignment.jsonl"));
-        if (std.mem.eql(u8, script, "src/generate_relational_string_order.ts")) check.addFileInput(b.path("src/data/relational_string_order.jsonl"));
-        if (!std.mem.eql(u8, script, "src/audit_matrix.ts")) check.addArg("--check");
-
-        test_step.dependOn(&check.step);
     }
+
+    test_step.dependOn(&catalog_checks.step);
 }

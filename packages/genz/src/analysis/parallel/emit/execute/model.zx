@@ -20,9 +20,13 @@ export type Label = Writer.Pick("writer") & {
 export type Invocations = Writer & {
     arguments: u32[],
     functions: u32[],
+    mappings: u32[][],
     function_inputs: u32[],
     function_outputs: u32[],
-    symbols: u32?[]
+    io_functions: bool[],
+    store_count: u64,
+    pending_name: u8[],
+    symbols: u32?[],
     references: References
 }
 
@@ -59,5 +63,7 @@ export type Resolved = {
 export type Outcome = {
     pending?: Pending,
     child?: Expression,
-    span?: u64
+    span?: u64,
+    uses_context?: bool,
+    uses_io?: bool
 }

@@ -1,16 +1,26 @@
 import bytes from "std:bytes"
 import integers from "std:integer"
 
+import builtin from "../../../ast/context/builtin"
+import identifier from "../../../ast/context/identifier"
 import initialize from "../../../ast/context/initialize"
 import standardField from "../../../ast/context/standard_field"
 import emptyFunctions from "../../../ast/declarations/empty_functions"
 import errorUnion from "../../../ast/expressions/error_union"
 import appendValues from "../../../ast/fields/append_values"
 import emptyFields from "../../../ast/fields/empty"
+import { ExpressionsBuiltinName } from "../../../printer/model/expressions"
 import { allocator_name } from "../../construction/const"
-import { memory_name, allocator_type_name } from "../../functions/signature/const"
+import {
+    allocator_type_name,
+    io_name,
+    io_type_name,
+    memory_name
+} from "../../functions/signature/const"
+import { context_name } from "../../store/const"
 import { input_name, result_name } from "./const"
 
+import type { Node } from "../../../ast/context/model"
 import type { Input, State as Output } from "./model"
 
 export default function (in: Input): Output {
@@ -22,9 +32,68 @@ export default function (in: Input): Output {
         ]
     })
 
+    const field_names: u8[][] = [
+        bytes.fromText(allocator_name),
+        bytes.fromText(input_name)
+    ]
+
+    const field_values: u32[] = [
+        allocator.id,
+        in.input_type
+    ]
+
+    const ctx_ident: Node? = match {
+        in.context_name != null => identifier({
+            state: allocator.state,
+            name: in.context_name
+        }),
+        _ => null
+    }
+
+    const ctx_type: Node? = match {
+        ctx_ident != null => builtin({
+            state: ctx_ident.state,
+            name: ExpressionsBuiltinName.TypeOf,
+            arguments: [ctx_ident.id]
+        }),
+        _ => null
+    }
+
+    const after_ctx_state = ctx_type == null ? allocator.state : ctx_type.state
+
+    const after_ctx_names = match {
+        ctx_type == null => field_names,
+        _ => field_names.push(bytes.fromText(context_name))[0]
+    }
+
+    const after_ctx_values = match {
+        ctx_type == null => field_values,
+        _ => field_values.push(ctx_type.id)[0]
+    }
+
+    const io_type: Node? = match {
+        in.uses_io => standardField({
+            state: after_ctx_state,
+            path: [io_type_name]
+        }),
+        _ => null
+    }
+
+    const base_state = io_type == null ? after_ctx_state : io_type.state
+
+    const after_io_names = match {
+        io_type == null => after_ctx_names,
+        _ => after_ctx_names.push(bytes.fromText(io_name))[0]
+    }
+
+    const after_io_values = match {
+        io_type == null => after_ctx_values,
+        _ => after_ctx_values.push(io_type.id)[0]
+    }
+
     const result = errorUnion({
         table: {
-            ...allocator.state.expressions.pick([
+            ...base_state.expressions.pick([
                 "tags",
                 "offsets"
             ]),
@@ -40,30 +109,22 @@ export default function (in: Input): Output {
 
     const fields = appendValues({
         table: emptyFields({}),
-        names: [
-            bytes.fromText(allocator_name),
-            bytes.fromText(input_name),
-            bytes.fromText(result_name)
-        ],
-        values: [
-            allocator.id,
-            in.input_type,
-            result.id
-        ]
+        names: after_io_names.push(bytes.fromText(result_name))[0],
+        values: after_io_values.push(result.id)[0]
     })
 
     return {
         source: in,
         context: {
-            ...allocator.state,
+            ...base_state,
             expressions: {
-                ...allocator.state.expressions,
+                ...base_state.expressions,
                 ...result.table.pick([
                     "tags",
                     "offsets"
                 ])
             },
-            valid: allocator.state.valid && result.valid
+            valid: base_state.valid && result.valid
         },
         fields,
         root_count: integers.narrow(fields.name.length),

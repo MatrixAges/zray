@@ -1,15 +1,16 @@
 const std = @import("std");
+const consolidate = @import("consolidate.zig");
 
 pub fn add(b: *std.Build, compiler: *std.Build.Dependency, target: std.Build.ResolvedTarget, optimize: std.builtin.OptimizeMode, paths: []const []const u8) *std.Build.Step {
     const step = b.step("test-frontend", "Verify conformance diagnostic phases and positions");
     const filter = b.option([]const u8, "frontend-filter", "Run frontend cases whose names contain this text");
-    const boolean_assignment_check = b.addSystemCommand(&.{"node"});
 
-    boolean_assignment_check.addFileArg(b.path("src/generate_boolean_assignment.ts"));
-    boolean_assignment_check.addArg("--check");
-    boolean_assignment_check.addFileInput(b.path("src/shared/catalog.ts"));
-    boolean_assignment_check.addFileInput(b.path("src/shared/json.ts"));
-    boolean_assignment_check.has_side_effects = true;
+    const boolean_assignment_check = consolidate.addBatchCheck(
+        b,
+        "boolean_assignment_frontend_check.ok",
+        &.{"src/generate_boolean_assignment.ts"},
+        &.{},
+    );
 
     step.dependOn(&boolean_assignment_check.step);
 

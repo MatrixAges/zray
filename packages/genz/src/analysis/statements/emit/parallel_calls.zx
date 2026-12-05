@@ -1,4 +1,5 @@
 import integers from "std:integer"
+import { borrowU32Range } from "memory"
 
 import type { Input as Output } from "../../parallel/emit/execute/model"
 import type { Input } from "./model"
@@ -10,29 +11,33 @@ export default function (in: Input): Output {
     const first = integers.widen(control.parallel_first[payload])
     const count = integers.widen(control.parallel_count[payload])
     const empty: u32[] = []
+    const empty_mappings: u32[][] = []
     const symbols: u32?[] = []
 
     const calls = loop({
         index: first,
         arguments: empty,
         functions: empty,
+        mappings: empty_mappings,
         symbols
     }, {
         while: state => state.index < first + count,
         next: state => {
             const expression = integers.widen(control.parallel_values[state.index])
+            const base = integers.widen(expressions.lhs[expression])
+            const store_len = integers.widen(expressions.rhs[expression])
+
             state.arguments =
-                state.arguments.push(
-                    expressions
-                        .extra[integers.widen(
-                            expressions.lhs[expression]
-                        ) + 1]
-                )[0]
+                state.arguments.push(expressions.extra[base + 1])[0]
             state.functions =
-                state.functions.push(
-                    expressions.extra[integers.widen(
-                        expressions.lhs[expression]
-                    )]
+                state.functions.push(expressions.extra[base])[0]
+            state.mappings =
+                state.mappings.push(
+                    borrowU32Range(
+                        expressions.extra,
+                        base + 2,
+                        store_len
+                    )
                 )[0]
             state.symbols =
                 state.symbols.push(control.parallel_symbols[state.index])[0]
@@ -48,6 +53,9 @@ export default function (in: Input): Output {
             "writer",
             "function_inputs",
             "function_outputs",
+            "io_functions",
+            "store_count",
+            "pending_name",
             "references",
             "used",
             "names"

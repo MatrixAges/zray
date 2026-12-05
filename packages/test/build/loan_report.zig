@@ -1,4 +1,5 @@
 const std = @import("std");
+const source_inputs = @import("source_inputs.zig");
 
 pub fn add(b: *std.Build, compiler: *std.Build.Dependency, target: std.Build.ResolvedTarget, optimize: std.builtin.OptimizeMode, stage0: []const u8) *std.Build.Step {
     const step = b.step("test-loan-source-report", "Evaluate Source loan reports over real typed IR without changing production ownership");
@@ -21,7 +22,8 @@ pub fn add(b: *std.Build, compiler: *std.Build.Dependency, target: std.Build.Res
     _ = generate.addOutputDirectoryArg("cache");
 
     generate.setEnvironmentVariable("ZXC_RESIDENT_GENERATOR", "0");
-    generate.has_side_effects = true;
+    source_inputs.addLocal(b, generate, "tests/ownership/lifetimes/source") catch @panic("unable to track loan report sources");
+    source_inputs.addLocal(b, generate, "../genz/src/analysis/scope/reads") catch @panic("unable to track scope read sources");
 
     const abi = b.createModule(.{ .root_source_file = output.path(b, "types.zig"), .target = target, .optimize = optimize });
     const generated = b.createModule(.{ .root_source_file = output.path(b, "root.zig"), .target = target, .optimize = optimize });

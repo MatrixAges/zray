@@ -35,6 +35,7 @@ export enum Optimize {
 
 export type Options = {
     input: string,
+    inputs: string[],
     output?: string,
     project?: string,
     formatting: bool,
@@ -164,8 +165,18 @@ export default function (in: Input): Output {
         _ => borrowStringRange(args, state.tail, args.length - state.tail)
     }
 
+    const style =
+        state.command == Command.Format || state.command == Command.Lint
+
+    const resolved_inputs: string[] = match {
+        !style => [args[state.input]],
+        state.inputs.length == 0 => ["."],
+        _ => state.inputs
+    }
+
     return {
-        input: args[state.input],
+        input: resolved_inputs[0],
+        inputs: resolved_inputs,
         output: spellings[5],
         project: spellings[6],
         formatting: state.command == Command.Format,

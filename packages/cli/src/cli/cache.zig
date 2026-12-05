@@ -34,7 +34,7 @@ pub fn deinit(self: *Self) void {
 
 pub fn loadDiskSemanticSource(allocator: Allocator, self: *Compilation, index: u64) Allocator.Error!*const layouts.SemanticCacheRead {
     const disk = &self.storage.?;
-    const cache = &self.semantic.?;
+    const cache = self.semanticCache();
     const project = self.loaded.project;
     const source = &self.sources[@intCast(index)];
     const path = try std.fs.path.resolve(disk.allocator, &.{ project.root_dir, source.path });
@@ -42,13 +42,16 @@ pub fn loadDiskSemanticSource(allocator: Allocator, self: *Compilation, index: u
     defer disk.allocator.free(path);
 
     const result = try allocator.create(layouts.SemanticCacheRead);
+
     result.* = .{ .native_keys = &.{}, .access = null, .error_name = null };
 
-    result.access = disk.loadEntry(cache.allocator, &cache.entries, path, .source) catch |err| {
-        result.error_name = try ioError(err);
+    if (cache.entries.get(path) == null) {
+        result.access = disk.loadEntry(cache.allocator, &cache.entries, path, .source) catch |err| {
+            result.error_name = try ioError(err);
 
-        return result;
-    };
+            return result;
+        };
+    }
 
     const parsed = cache.parse_cache.getModule(source.source, path) catch |err| {
         result.error_name = try ioError(err);
@@ -90,7 +93,10 @@ const AccessResult = layouts.SemanticCacheRead;
 
 pub fn loadDiskSemanticNative(self: *Compilation, key: []const u8) Allocator.Error!AccessResult {
     const disk = &self.storage.?;
-    const cache = &self.semantic.?;
+    const cache = self.semanticCache();
+
+    if (cache.native.items.get(key) != null) return .{ .access = null, .error_name = null, .native_keys = null };
+
     const access = disk.loadEntry(cache.allocator, &cache.native.items, key, .native) catch |err| return .{ .error_name = try ioError(err), .access = null, .native_keys = null };
 
     return .{ .access = access, .error_name = null, .native_keys = null };
@@ -132,7 +138,7 @@ pub fn borrowDirtyFlags(entries: []const *SemanticCache.entry_store.Entry, savin
 
 pub fn saveDiskSemanticEntry(self: *Compilation, is_native: bool, index: u64) Allocator.Error!AccessResult {
     const disk = &self.storage.?;
-    const cache = &self.semantic.?;
+    const cache = self.semanticCache();
     const row: usize = @intCast(index);
     const entries = if (is_native) &cache.native.items else &cache.entries;
     const key = entries.keys.items[row];

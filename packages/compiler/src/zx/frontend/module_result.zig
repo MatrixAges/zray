@@ -166,6 +166,12 @@ pub const Result = union(enum) {
         };
     }
     pub fn check(self: *const Self, allocator: std.mem.Allocator) std.mem.Allocator.Error!?zx.Diagnostic {
+        return self.checkFiltered(allocator, false);
+    }
+    pub fn checkStyle(self: *const Self, allocator: std.mem.Allocator) std.mem.Allocator.Error!?zx.Diagnostic {
+        return self.checkFiltered(allocator, true);
+    }
+    fn checkFiltered(self: *const Self, allocator: std.mem.Allocator, ignore_spacing: bool) std.mem.Allocator.Error!?zx.Diagnostic {
         if (self.diagnostic()) |issue| return issue;
 
         var arena = std.heap.ArenaAllocator.init(allocator);
@@ -173,6 +179,8 @@ pub const Result = union(enum) {
         defer arena.deinit();
 
         const finding = (try self.document(arena.allocator(), true)).finding orelse return null;
+
+        if (ignore_spacing and std.mem.eql(u8, finding.code, "spacing")) return null;
 
         return parser.Diagnostics.borrow(finding);
     }

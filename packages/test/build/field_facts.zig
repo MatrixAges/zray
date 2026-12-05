@@ -46,9 +46,6 @@ pub fn add(b: *std.Build, compiler: *std.Build.Dependency, target: std.Build.Res
             run.addArg(@tagName(optimize));
             run.addFileArg(b.path("tests/support/allocation_testing.zig"));
             run.addArg(kind);
-
-            run.has_side_effects = true;
-
             step.dependOn(&run.step);
         }
     }

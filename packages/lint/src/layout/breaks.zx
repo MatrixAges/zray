@@ -78,18 +78,23 @@ export default function (in: Input): Output {
             const limit = width > graph.input.suffix ? width - graph.input.suffix : 0
             const previous_operator =
                 current.previous_priority != no_operator && !token.boundary
-            const segment = match {
-                layout && previous_operator => segmentWidth({
+            const operator_line = layout && previous_operator && !token.newline
+            const flat_overflow = match {
+                operator_line =>
+                    current.column + graph.flat_width_suffix[current.index] >
+                    limit,
+                _ => false
+            }
+            const budget = limit > current.column ? limit - current.column : 0
+            const overflow = match {
+                !operator_line => false,
+                flat_overflow => true,
+                _ => segmentWidth({
                     graph,
                     index: current.index,
-                    priority: current.previous_priority
-                }),
-                _ => 0
-            }
-            const operator_line = layout && previous_operator && !token.newline
-            const overflow = match {
-                operator_line => current.column + segment > limit,
-                _ => false
+                    priority: current.previous_priority,
+                    budget
+                }) > budget
             }
             const chain = token.text == access_dot
             const pipe = layout && token.text == pipeline

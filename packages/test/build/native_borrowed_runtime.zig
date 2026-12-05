@@ -38,9 +38,6 @@ pub fn add(b: *std.Build, compiler: *std.Build.Dependency, target: std.Build.Res
             run.addFileInput(b.path(directory ++ "/fixture.zig"));
             run.addFileInput(b.path(directory ++ "/execution.zig"));
             run.addFileInput(b.path(directory ++ "/host.zig"));
-
-            run.has_side_effects = true;
-
             step.dependOn(&run.step);
         }
     }

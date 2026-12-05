@@ -1,19 +1,15 @@
 const std = @import("std");
+const consolidate = @import("consolidate.zig");
 
 pub fn add(b: *std.Build, compiler: *std.Build.Dependency, cli: *std.Build.Dependency, target: std.Build.ResolvedTarget, optimize: std.builtin.OptimizeMode) *std.Build.Step {
     const step = b.step("test-rx-attributes", "Validate RX string and braced expression attributes and resource cleanup");
-    const check = b.addSystemCommand(&.{"node"});
 
-    check.addFileArg(b.path("src/generate_rx_attributes.ts"));
-    check.addFileInput(b.path("src/shared/catalog.ts"));
-    check.addFileInput(b.path("src/shared/json.ts"));
-    check.addFileInput(b.path("src/zig_string.ts"));
-    check.addFileInput(b.path("tests/rx/attributes/parsing.json"));
-    check.addFileInput(b.path("tests/rx/attributes/schema.json"));
-    check.addFileInput(b.path("tests/rx/attributes/parsing_test.zig"));
-    check.addFileInput(b.path("tests/rx/attributes/schema_test.zig"));
-    check.addArg("--check");
-    check.has_side_effects = true;
+    const check = consolidate.addBatchCheck(
+        b,
+        "rx_attributes_check.ok",
+        &.{"src/generate_rx_attributes.ts"},
+        &.{ "src/zig_string.ts", "tests/rx/attributes/parsing.json", "tests/rx/attributes/schema.json", "tests/rx/attributes/parsing_test.zig", "tests/rx/attributes/schema_test.zig" },
+    );
 
     step.dependOn(&check.step);
 

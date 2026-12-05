@@ -1,4 +1,5 @@
 const std = @import("std");
+const source_inputs = @import("source_inputs.zig");
 
 pub fn add(b: *std.Build, compiler: *std.Build.Dependency, target: std.Build.ResolvedTarget, optimize: std.builtin.OptimizeMode) *std.Build.Step {
     const step = b.step("test-types-sharding", "Verify type shards, native partition cache hits, and linked ABI behavior");
@@ -18,7 +19,7 @@ pub fn add(b: *std.Build, compiler: *std.Build.Dependency, target: std.Build.Res
     _ = generate.addOutputDirectoryArg("cache");
 
     generate.setEnvironmentVariable("ZXC_RESIDENT_GENERATOR", "0");
-    generate.has_side_effects = true;
+    source_inputs.add(b, generate, compiler, "src/backends/zig/output/type_shards") catch @panic("unable to track type sharding sources");
 
     const abi = b.createModule(.{ .root_source_file = output.path(b, "types.zig"), .target = target, .optimize = optimize });
     const sharder = b.createModule(.{ .root_source_file = output.path(b, "root.zig"), .target = target, .optimize = optimize });

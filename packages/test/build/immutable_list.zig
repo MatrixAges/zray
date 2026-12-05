@@ -1,16 +1,16 @@
 const std = @import("std");
 const Suite = @import("catalog.zig").RuntimeSuite;
+const consolidate = @import("consolidate.zig");
 
 pub fn add(b: *std.Build, compiler: *std.Build.Dependency, target: std.Build.ResolvedTarget, optimize: std.builtin.OptimizeMode, suites: []const Suite) *std.Build.Step {
     const step = b.step("test-immutable-list", "Verify source preservation and new storage for immutable list operations");
-    const check = b.addSystemCommand(&.{"node"});
 
-    check.addFileArg(b.path("src/generate_immutable_list.ts"));
-    check.addFileInput(b.path("src/immutable_list/cases.ts"));
-    check.addFileInput(b.path("src/shared/catalog.ts"));
-    check.addFileInput(b.path("src/shared/json.ts"));
-    check.addArg("--check");
-    check.has_side_effects = true;
+    const check = consolidate.addBatchCheck(
+        b,
+        "immutable_list_check.ok",
+        &.{"src/generate_immutable_list.ts"},
+        &.{"src/immutable_list/cases.ts"},
+    );
 
     step.dependOn(&check.step);
 
@@ -20,6 +20,9 @@ pub fn add(b: *std.Build, compiler: *std.Build.Dependency, target: std.Build.Res
         .optimize = optimize,
         .imports = &.{.{ .name = "compiler", .module = compiler.module("compiler") }},
     }) });
+
+    const allocation_testing = consolidate.createAllocationTesting(b, target, optimize);
+    var entries: std.ArrayList(consolidate.SuiteEntry) = .empty;
 
     for (suites) |suite| {
         if (suite.kind != .immutable_list) continue;
@@ -45,21 +48,33 @@ pub fn add(b: *std.Build, compiler: *std.Build.Dependency, target: std.Build.Res
             const types = generate.addOutputFileArg(b.fmt("{s}_abi.zig", .{route}));
             const abi = b.createModule(.{ .root_source_file = types, .target = target, .optimize = optimize });
             const program = b.createModule(.{ .root_source_file = source, .target = target, .optimize = optimize, .imports = &.{.{ .name = "zxc_abi", .module = abi }} });
-            const support = b.createModule(.{ .root_source_file = b.path("tests/collections/immutable_list/check.zig"), .target = target, .optimize = optimize, .imports = &.{.{ .name = "program", .module = program }} });
+            const copy_files = b.addWriteFiles();
+            const support_src = copy_files.addCopyFile(b.path("tests/collections/immutable_list/check.zig"), "check.zig");
+            const cases_src = copy_files.addCopyFile(cases, "cases.zig");
 
-            support.addAnonymousImport("allocation_testing", .{ .root_source_file = b.path("tests/support/allocation_testing.zig"), .target = target, .optimize = optimize });
+            const support = b.createModule(.{
+                .root_source_file = support_src,
+                .target = target,
+                .optimize = optimize,
+                .imports = &.{
+                    .{ .name = "program", .module = program },
+                    .{ .name = "allocation_testing", .module = allocation_testing },
+                },
+            });
 
-            const run = b.addRunArtifact(b.addTest(.{ .name = b.fmt("immutable-list-{s}-{s}", .{ operation, route }), .root_module = b.createModule(.{
-                .root_source_file = cases,
+            const suite_mod = b.createModule(.{
+                .root_source_file = cases_src,
                 .target = target,
                 .optimize = optimize,
                 .imports = &.{.{ .name = "support", .module = support }},
-            }) }));
+            });
 
-            run.has_side_effects = true;
-
-            step.dependOn(&run.step);
+            entries.append(b.allocator, .{ .name = b.fmt("immutable-list-{s}-{s}", .{ operation, route }), .module = suite_mod }) catch @panic("out of memory");
         }
+    }
+
+    if (entries.items.len > 0) {
+        step.dependOn(&b.addRunArtifact(consolidate.addConsolidatedTest(b, "immutable-list-tests", target, optimize, entries.items)).step);
     }
 
     return step;

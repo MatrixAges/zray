@@ -1,5 +1,6 @@
 const std = @import("std");
 const Suite = @import("catalog.zig").RuntimeSuite;
+const consolidate = @import("consolidate.zig");
 
 pub fn add(b: *std.Build, compiler: *std.Build.Dependency, target: std.Build.ResolvedTarget, optimize: std.builtin.OptimizeMode, suites: []const Suite) *std.Build.Step {
     const step = b.step("test-object-shorthand", "Execute object shorthand through source and decoded unified libraries");
@@ -10,6 +11,14 @@ pub fn add(b: *std.Build, compiler: *std.Build.Dependency, target: std.Build.Res
         .optimize = optimize,
         .imports = &.{.{ .name = "compiler", .module = compiler.module("compiler") }},
     }) });
+
+    const support = b.createModule(.{
+        .root_source_file = b.path("tests/support/control.zig"),
+        .target = target,
+        .optimize = optimize,
+    });
+
+    var entries: std.ArrayList(consolidate.SuiteEntry) = .empty;
 
     for (suites) |suite| {
         if (!std.mem.startsWith(u8, suite.name, "object-construction-shorthand-")) continue;
@@ -32,11 +41,15 @@ pub fn add(b: *std.Build, compiler: *std.Build.Dependency, target: std.Build.Res
             const types = generate.addOutputFileArg(b.fmt("{s}_abi.zig", .{route}));
             const abi = b.createModule(.{ .root_source_file = types, .target = target, .optimize = optimize });
             const program = b.createModule(.{ .root_source_file = source, .target = target, .optimize = optimize, .imports = &.{.{ .name = "zxc_abi", .module = abi }} });
-            const support = b.createModule(.{ .root_source_file = b.path("tests/support/control.zig"), .target = target, .optimize = optimize });
-            const tests = b.createModule(.{ .root_source_file = cases, .target = target, .optimize = optimize, .imports = &.{ .{ .name = "program", .module = program }, .{ .name = "support", .module = support } } });
+            const cases_copy = b.addWriteFiles().addCopyFile(cases, "cases.zig");
+            const tests = b.createModule(.{ .root_source_file = cases_copy, .target = target, .optimize = optimize, .imports = &.{ .{ .name = "program", .module = program }, .{ .name = "support", .module = support } } });
 
-            step.dependOn(&b.addRunArtifact(b.addTest(.{ .name = b.fmt("{s}-{s}", .{ suite.name, route }), .root_module = tests })).step);
+            entries.append(b.allocator, .{ .name = b.fmt("{s}-{s}", .{ suite.name, route }), .module = tests }) catch @panic("out of memory");
         }
+    }
+
+    if (entries.items.len > 0) {
+        step.dependOn(&b.addRunArtifact(consolidate.addConsolidatedTest(b, "object-shorthand-tests", target, optimize, entries.items)).step);
     }
 
     return step;

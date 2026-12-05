@@ -8,11 +8,65 @@
 
     <Call module="../../../functions/requests/reference/apply" />
 
+    <Call fn="store_adapter_input" in={$in.pending.active.cursor} />
+
+    <If on={$ctx.store_adapter_input != null}>
+        <Call
+            module="../../../store/adapter/build"
+            in={$ctx.store_adapter_input}
+        />
+
+        <Task name="context_name" out={$ctx.name}>
+            <Call
+                module="name"
+                in={{
+                    writer: $in.pending.active.source.writer,
+                    kind: Label.Kind.Context
+                }}
+            />
+        </Task>
+
+        <Call
+            fn="worker_input"
+            in={[
+                $in.pending.active.cursor,
+                $ctx.apply,
+                $ctx.task.context_name
+            ]}
+        />
+
+        <Call module="../../worker/execute/run" />
+
+        <Call
+            module="name"
+            in={{
+                writer: $in.pending.active.source.writer,
+                kind: Label.Kind.Thread
+            }}
+        />
+
+        <Call
+            fn="append_branch"
+            in={[
+                $in.pending.active.cursor,
+                $in.value,
+                $ctx.run,
+                $in.pending.lead,
+                $ctx.name,
+                $ctx.build.expression,
+                $ctx.task.context_name
+            ]}
+        />
+
+        <Return value={$ctx.append_branch} />
+    </If>
+
     <Call
         fn="worker_input"
         in={[
             $in.pending.active.cursor,
-            $ctx.apply
+            $ctx.apply,
+            null
         ]}
     />
 
@@ -33,7 +87,9 @@
             $in.value,
             $ctx.run,
             $in.pending.lead,
-            $ctx.name
+            $ctx.name,
+            null,
+            null
         ]}
     />
 

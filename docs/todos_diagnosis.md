@@ -64,9 +64,9 @@ flowchart TD
 | **3B**      | §5.2 / §5.3                              | Stage 0（可独立并行）            | 2 轨         | `genz/src/analysis/host/{json_codec,json_output,cli,wasm,node}`, `napi`                                                                                   | 宿主 Codec 升级                                 | `[x]`（`S3-B1` / `S3-B2` 全量完结）                                     |
 | **3C**      | §6.1 / §6.2                              | Stage 0（完全独立）              | 2 轨         | `compiler/src/verification`, `compiler/src/backends/{hardware,verilog}`                                                                                   | 独立后端与验证器，零编译器自编译风险            | `[x]`（`S3-C1` / `S3-C2` 全量完结）                                     |
 | **4A**      | §3.2 / §9.1(2–4)                         | **2A + 2B**                      | 2 轨         | `zx/analysis/{semantic,analyzer}`, `genz/src/{zx/types.zig,analysis/{collections,uniqueness}}`, `cli/src/cli`                                             | 新增语言类型与内置方法                          | `[ ]`                                                                   |
-| **4B**      | §9.1(1,6)                                | **2A + 3A**                      | 2 轨         | `core`, `compiler/src/{zx,rx}`, `genz/src`                                                                                                                | 新增 `Map<K,V>`/`Set<K>` 与并发运行时           | `[ ]`                                                                   |
+| **4B**      | §9.1(1,6)                                | **2A + 3A**                      | 2 轨         | `core`, `compiler/src/{zx,rx}`, `genz/src`                                                                                                                | 新增 `Map<K,V>`/`Set<K>` 与并发运行时           | `[ ]`（`S4-B2` `[x]`；余 `S4-B1`）                                      |
 | **4C**      | §8.1 / §9.1(5)                           | Stage 0（`std:json` 需 `S4-A1`） | 3 轨         | `packages/std`                                                                                                                                            | 仅标准库包，可提前独立穿插                      | `[ ]`（`S4-C1`/`S4-C2` `[x]`；`S4-C3` 纯值新模块 `[x]`，余 `std:json`） |
-| **4D**      | §7.3 / §7.4 / §7.5 / §9.3                | `D1–D3` 独立；`D4` 需 Stage 1–4  | 3–4 轨       | `cli`, `lint`, `pkgs`, `test`（`D4` 跨编译器）                                                                                                            | `D1–D3` 无自编译风险；`D4` 需全量回归与刷引导器 | `[ ]`（`S4-D2` `[x]`；余 `S4-D1`/`D3`/`D4`）                            |
+| **4D**      | §7.3 / §7.4 / §7.5 / §9.3                | `D1–D3` 独立；`D4` 需 Stage 1–4  | 3–4 轨       | `cli`, `lint`, `pkgs`, `test`（`D4` 跨编译器）                                                                                                            | `D1–D3` 无自编译风险；`D4` 需全量回归与刷引导器 | `[ ]`（`S4-D1`/`D2`/`D3` `[x]`；余 `S4-D4`）                            |
 
 ---
 
@@ -258,9 +258,9 @@ flowchart TD
         - [ ] **轨道 `S4-B1`：语言内建不可变 `Map<K, V>` 与 `Set<K>`（§9.1 特性 1，OWNS: `packages/core`, `packages/compiler/src/zx`, `packages/genz/src`）**
             - [ ] 前端/类型系统内建 `Map<K, V>`、`Set<K>` 类型构造器与确定性可哈希键静检，落地纯值消费式 API（`Map.empty()`/`#{}`, `get`, `has`, `size`, `set`, `delete`）
             - [ ] `genz` 编译为平铺 `ZxMap(K, V)`（`cap == 0` 共享位 + 1B H2 控制字节 + 确定性插入序数组）并接入唯一性分析实现独占原地更新 / 共享 COW
-        - [ ] **轨道 `S4-B2`：`<Parallel>` 并发 I/O、无锁只读 `<Store>` 放行与 Chase-Lev 工作窃取池（§9.1 特性 6，OWNS: `packages/compiler/src/rx/analysis`, `packages/core/src/parallel.zig`）**
-            - [ ] `rx/analysis/` 允许 `<Parallel>` 分支调用 `external.concurrent == true` 纯值 I/O 及只读 `$store.*` 快照（严格禁止 `<Parallel>` 内含 `setter={[$store.*]}`）
-            - [ ] 将 `packages/core/src/parallel.zig` 全局互斥队列升级为每线程私有无锁 Chase-Lev 环形双端工作窃取队列（本地 LIFO、窃取 FIFO）
+        - [x] **轨道 `S4-B2`：`<Parallel>` 并发 I/O、无锁只读 `<Store>` 放行与 Chase-Lev 工作窃取池（§9.1 特性 6，OWNS: `packages/core/src/parallel.zig`, `packages/compiler/src/rx/analysis`, `packages/compiler/src/zx/{frontend.zig,ir}`, `packages/genz/src/analysis/{parallel,statements/emit}`）**
+            - [x] `rx/analysis/`、`zx/ir/` 与 `genz/src/analysis/` 允许 `<Parallel>` 分支调用 `external.concurrent == true` 纯值 I/O 及只读 `$store.*` 快照（透传 `io` 与只读 Store 上下文并严格禁止 `<Parallel>` 内含 `setter={[$store.*]}`）
+            - [x] 将 `packages/core/src/parallel.zig` 全局互斥队列升级为每线程私有无锁 Chase-Lev 环形双端工作窃取队列（本地 LIFO、窃取 FIFO）与边界溢出回退
 
     - [ ] **Stage 4C（并行组：`packages/std` 升级与纯值新模块，除 `std:json` 依赖 `S4-A1` 外其余随时可并行）**
         - [x] **轨道 `S4-C1`：`std:http` & `std:child_process` 生产级升级（§8.1，OWNS: `packages/std/src/{http,child_process}`, `packages/std/interfaces/{http,child_process}.d.zx`）**
@@ -275,15 +275,15 @@ flowchart TD
             - [ ] （前置：`S4-A1` 递归类型 `[x]`）新增 `std:json`（递归 `JsonValue` + `parse`/`stringify`）
 
     - [ ] **Stage 4D（并行组：`D1 / D2 / D3` 完全独立随时可并行；`D4` 为 Stage 1–4 终验收口）**
-        - [ ] **轨道 `S4-D1`：CLI 增量构建、`--watch` 事件驱动与 `fmt`/`lint` 单次解析并发化（§7.3 / §7.4，OWNS: `packages/cli`, `packages/lint`, `packages/compiler/src/zx/frontend/syntax/program/order`）**
-            - [ ] `cli/build/native.zig` 改为流式 Blake3 指纹（删 `json(bundle.modules)`），大工程复用分区 `.o` 缓存并维护 `.zxc/build` 16 项 LRU 清理
-            - [ ] `cli/watch/driver/storage.zig` 持久化 `SemanticCache`/`GenerationCache`/`ParseCache` 并改用 `kqueue`/`inotify` + 30ms 去抖定向失效；`cli/rx/load.zig` `check-rx` 顶层共享单次 `WorkspaceSnapshot`
-            - [ ] `cli/lint/source.zig`、`order/document.rx`、`lint/src/layout/` 合并为单次 `parseModuleWithTrivia`（彻底删除二次/三次重解析）、增设 $O(T)$ `matching_delim` 与 `flat_width_suffix`、并在 `arguments/scan.zx` 放开多路径/目录递归并发批处理
+        - [x] **轨道 `S4-D1`：CLI 增量构建、`--watch` 事件驱动与 `fmt`/`lint` 单次解析并发化（§7.3 / §7.4，OWNS: `packages/cli`, `packages/lint`, `packages/compiler/src/{root.zig,zx/frontend/{module_result.zig,syntax/program/order}}`）**
+            - [x] `cli/build/native.zig`（`fingerprintModules` 流式 Blake3 指纹，删 `json(bundle.modules)`）、大工程分区 `.o` 缓存与 `cli/build/lru.zig` `.zxc/build/lru_manifest.bin` 16 项 LRU 清理
+            - [x] `cli/watch/driver/storage.zig` 持久化 `SemanticCache`/`GenerationCache` 并经 `cli/watch/events.zig` 改用 `kqueue`/`inotify` + 30ms 去抖定向失效；`cli/rx/load.zig` `check-rx` 顶层共享单次 `WorkspaceSnapshot`
+            - [x] `compiler`（`checkAndFormatSource` + `order/document*.rx` + `remap_spacing`）、`cli/lint/source`、`lint/src/layout/`（$O(T)$ `partners` 与 `flat_width_suffix`）合并为单次解析 + 格式化校验，`cli/lint/batch.zig` 启用多路径/目录递归并发批处理
         - [x] **轨道 `S4-D2`：`pkgs` 菱形依赖合一与图校验线性化（§7.5，OWNS: `packages/pkgs`, `packages/cli/src/package`）**
             - [x] `pkgs` 落地同主版本 `ActiveTrack` 区间求交合一（含多版本冲突回溯）、`pkgs/src/graph/{walk,walk_flat}.zx` 消除 `.splice` 线性化、`archive/extract` 小写路径哈希碰撞检测 + `.verified_sha256` 只读指纹印记缓存与 `package_store.archive` 导出对齐
-        - [ ] **轨道 `S4-D3`：`packages/test` 测试二进制合流与单进程 Node 批量运行器（§7.5，OWNS: `packages/test`）**
-            - [ ] `packages/test/build.zig` 按子系统自动合流 `*_test.zig` 入口二进制（700+ → ~15），`build/runtime.zig` 合并进批量 `zxc-bootstrap` 调用，移除确定性校验步骤上的 `has_side_effects = true` 改为 `.ok` 印记
-            - [ ] 新增 `packages/test/scripts/batch_node_runner.mjs` 在单 Node 进程内通过 `vm.compileFunction` 与 Worker 跑完 JS/WASM/N-API 套件
+        - [x] **轨道 `S4-D3`：`packages/test` 测试二进制合流与单进程 Node 批量运行器（§7.5，OWNS: `packages/test`）**
+            - [x] `packages/test/build.zig` 与 `build/consolidate.zig` 按子系统自动合流测试入口二进制（~767 -> ~19 个可执行体、保留 309 个 `b.step`）、`build/runtime.zig` 经 `scripts/batch_compile_suites.mjs` 合并为 6 组批量 `zxc` 编译，并以 `.ok` 印记 + `build/source_inputs.zig` 消除全部 `has_side_effects = true`
+            - [x] 新增 `packages/test/scripts/batch_node_runner.mjs` 在单 Node 进程内支持 `--check`、`vm.compileFunction` `--syntax-check` 与 `node:worker_threads` `--suites`（JS/WASM/N-API/SIMD 批量并发）
         - [ ] **轨道 `S4-D4`：终局反哺简化自举源码并刷清全量基线（§9.3.5，前置：Stage 1–4 全部核心原语 `[x]`）**
             - [ ] 用新落地的 `Map<K, V>` / `Set<K>`、平铺 `T[]`、零拷贝 `slice` 与 `std:*` 纯值模块替换编译器自举源码中的手搓平行切片数组与冗余辅助模块
             - [ ] 执行清缓存三阶段自编译（`stage1 == stage2 == stage3`）、全量回归套件与冷基准，刷新固定引导器并切换主线至 [todos_self_hosted.md](todos_self_hosted.md)

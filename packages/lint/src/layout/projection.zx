@@ -5,6 +5,7 @@ import find from "./projection/find"
 import init from "./projection/init"
 import list from "./projection/list"
 import openingAtEnd from "./projection/opening_at_end"
+import buildPartners from "./projection/partners"
 import setToken from "./projection/set_token"
 
 import type { ProjectionInput, Token } from "./model"
@@ -23,6 +24,7 @@ export default function (in: Input): Output {
         raw_comments: projection.raw_comments
     })
 
+    const partners = buildPartners(initial)
     const count = projection.ops.length
 
     return loop({
@@ -47,6 +49,7 @@ export default function (in: Input): Output {
                     tokens: state.tokens,
                     index: openingAtEnd({
                         tokens: state.tokens,
+                        partners,
                         end: op.end
                     }),
                     flag: op.flag,
@@ -56,6 +59,7 @@ export default function (in: Input): Output {
                     tokens: state.tokens,
                     index: openingAtEnd({
                         tokens: state.tokens,
+                        partners,
                         end: op.end
                     }),
                     flag: false,

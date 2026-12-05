@@ -44,10 +44,12 @@ fn issueRow(allocator: std.mem.Allocator, line: usize, column: usize, code: []co
 
 pub const Syntax = struct {
     parsed: ?rx.document.Parsed = null,
+    formatted_zx: ?[]u8 = null,
     pub fn deinit(self: *Syntax) void {
         if (self.parsed) |*parsed| parsed.deinit();
 
         self.parsed = null;
+        self.formatted_zx = null;
     }
 
     pub fn apply(self: *Syntax, allocator: std.mem.Allocator, input: anytype, stage: @FieldType(@TypeOf(input.*), "stage")) Error!void {
@@ -90,18 +92,26 @@ pub const Syntax = struct {
             .CheckZx => {
                 self.deinit();
 
-                if (try compiler.checkSource(allocator, input.source, input.input_path)) |issue| {
-                    defer issue.deinit();
+                switch (try compiler.checkAndFormatSource(allocator, input.source, input.input_path)) {
+                    .diagnostic => |issue| {
+                        defer issue.deinit();
 
-                    input.issue = try sourceIssue(allocator, input.source, issue);
+                        input.issue = try sourceIssue(allocator, input.source, issue);
+                    },
+                    .source => |formatted| self.formatted_zx = formatted,
                 }
             },
             .FormatZx => {
-                const formatted = try formatSource(allocator, input.source, input.input_path);
+                if (self.formatted_zx) |formatted| {
+                    input.formatted = formatted;
+                    self.formatted_zx = null;
+                } else {
+                    const formatted = try formatSource(allocator, input.source, input.input_path);
 
-                input.issue = formatted.issue;
+                    input.issue = formatted.issue;
 
-                if (formatted.issue == null) input.formatted = formatted.source;
+                    if (formatted.issue == null) input.formatted = formatted.source;
+                }
             },
             .Start, .Done => unreachable,
         }

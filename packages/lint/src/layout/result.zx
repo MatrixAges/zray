@@ -1,12 +1,14 @@
+import type { Edit as TextEdit } from "../source/model"
 import type { EntryOutput as Output } from "./model"
 
-export type Input = [bool, u8[]?]
+export type Input = [bool, u8[]?, TextEdit[]?]
 
 export default function (in: Input): Output {
-    const [required, formatted] = in
+    const [required, formatted, edits] = in
 
     return {
         required,
-        formatted: formatted ?? []
+        formatted: formatted ?? [],
+        edits: edits ?? []
     }
 }

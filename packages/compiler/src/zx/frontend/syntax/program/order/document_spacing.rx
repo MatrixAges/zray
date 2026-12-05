@@ -6,32 +6,45 @@
     <Call
         fn="../../../../../lint/syntax/spacing_header"
         in={[
-            $in[0],
-            $in[1]
+            $in.original,
+            $in.program
         ]}
+    />
+
+    <Call module="document_body" in={$in.program} />
+
+    <Call fn="../../../../../lint/syntax/boundaries" />
+
+    <Call
+        fn="remap_spacing"
+        in={{
+            source: $in.formatted,
+            edits: $in.edits,
+            header: $ctx.spacing_header,
+            boundaries: $ctx.boundaries
+        }}
     />
 
     <Call
         fn="../../../../../lint/imports/plan/plan"
-        in={$ctx.spacing_header.pick([
+        in={$ctx.remap_spacing.header.pick([
             "source",
             "comments",
             "imports"
         ])}
     />
 
-    <Call fn="../../../../../lint/spacing/header" in={$ctx.spacing_header} />
-
-    <Call module="document_body" in={$in[1]} />
-
-    <Call fn="../../../../../lint/syntax/boundaries" />
+    <Call
+        fn="../../../../../lint/spacing/header"
+        in={$ctx.remap_spacing.header}
+    />
 
     <Call
         fn="../../../../../lint/spacing/body"
         in={[
-            $in[0],
-            $ctx.spacing_header.comments,
-            $ctx.boundaries
+            $in.formatted,
+            $ctx.remap_spacing.header.comments,
+            $ctx.remap_spacing.boundaries
         ]}
     />
 
@@ -47,7 +60,7 @@
     <Call
         fn="../../../../../lint/source/apply_edits"
         in={[
-            $in[0],
+            $in.formatted,
             $ctx.merge
         ]}
     />

@@ -39,7 +39,6 @@ pub fn add(b: *std.Build, compiler: *std.Build.Dependency, target: std.Build.Res
                 run.addArg(mode);
 
                 _ = run.addOutputFileArg(b.fmt("function-updates-{s}-{s}", .{ mode, route }));
-                run.has_side_effects = true;
 
                 step.dependOn(&run.step);
 
@@ -61,7 +60,6 @@ pub fn add(b: *std.Build, compiler: *std.Build.Dependency, target: std.Build.Res
                     }
 
                     _ = safety.addOutputFileArg(b.fmt("compound-safety-{s}-{s}", .{ mode, route }));
-                    safety.has_side_effects = true;
 
                     safety_step.dependOn(&safety.step);
                 }
@@ -86,7 +84,6 @@ pub fn add(b: *std.Build, compiler: *std.Build.Dependency, target: std.Build.Res
             module.addAnonymousImport("allocation_testing", .{ .root_source_file = b.path("tests/support/allocation_testing.zig"), .target = target, .optimize = optimize });
 
             const run = b.addRunArtifact(b.addTest(.{ .name = b.fmt("function-updates-{s}-{s}", .{ mode, route }), .root_module = module }));
-            run.has_side_effects = true;
 
             step.dependOn(&run.step);
         }

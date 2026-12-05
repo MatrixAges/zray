@@ -1,0 +1,55 @@
+import {
+    close_list,
+    close_object,
+    open_list,
+    open_object
+} from "../const"
+
+import type { Token } from "../model"
+
+export type Input = Token[]
+
+export type Output = u64?[]
+
+export default function (in: Input): Output {
+    const partners: u64?[] = []
+    const object_stack: u64[] = []
+    const list_stack: u64[] = []
+
+    return loop({
+        tokens: in,
+        partners,
+        object_stack,
+        list_stack,
+        index: 0
+    }, {
+        while: state => state.index < state.tokens.length,
+        next: state => {
+            const text = state.tokens[state.index].text
+            const empty: u64? = null
+
+            if (text == open_object) {
+                state.object_stack = state.object_stack.push(state.index)[0]
+                state.partners = state.partners.push(empty)[0]
+            } else if (text == open_list) {
+                state.list_stack = state.list_stack.push(state.index)[0]
+                state.partners = state.partners.push(empty)[0]
+            } else if (text == close_object) {
+                const popped = state.object_stack.pop()
+
+                state.object_stack = popped[0]
+                state.partners = state.partners.push(popped[1])[0]
+            } else if (text == close_list) {
+                const popped = state.list_stack.pop()
+
+                state.list_stack = popped[0]
+                state.partners = state.partners.push(popped[1])[0]
+            } else {
+                state.partners = state.partners.push(empty)[0]
+            }
+
+            state.index += 1
+        },
+        return: state => state.partners
+    })
+}

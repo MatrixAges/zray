@@ -40,50 +40,13 @@
     />
 
     <Call
-        fn="same_bytes"
-        in={[
-            $ctx.document_source.source,
-            $ctx.document_layout
-        ]}
-    />
-
-    <If on={$ctx.same_bytes}>
-        <Call
-            module="document_spacing"
-            in={[
-                $ctx.document_source.source,
-                $ctx.document_syntax
-            ]}
-        />
-
-        <Return
-            value={{
-                formatted: $ctx.document_spacing
-            }}
-        />
-    </If>
-
-    <Call
-        fn="../../../parser/source_request"
-        in={[
-            $ctx.document_layout,
-            true,
-            false
-        ]}
-    />
-
-    <Call module="../../../parser/program" />
-
-    <If on={$ctx.program.diagnostic != null}>
-        <Return value={{}} />
-    </If>
-
-    <Call
         module="document_spacing"
-        in={[
-            $ctx.document_layout,
-            $ctx.program
-        ]}
+        in={{
+            original: $ctx.document_source.source,
+            formatted: $ctx.document_layout.formatted,
+            edits: $ctx.document_layout.edits,
+            program: $ctx.document_syntax
+        }}
     />
 
     <Return

@@ -20,7 +20,6 @@ pub fn add(b: *std.Build, cli: *std.Build.Dependency, optimize: std.builtin.Opti
     run.addArg(@tagName(optimize));
 
     _ = run.addOutputFileArg(b.fmt("{s}-{t}.json", .{ suite.name, optimize }));
-    run.has_side_effects = true;
 
     return &run.step;
 }

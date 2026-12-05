@@ -102,9 +102,13 @@
         ]}
     />
 
+    <Call fn="branch_effects" in={$in.cursor.records} />
+
     <Return
         value={{
-            span: $ctx.outer_span
+            span: $ctx.outer_span,
+            uses_context: $ctx.branch_effects.uses_context,
+            uses_io: $ctx.branch_effects.uses_io
         }}
     />
 </Module>

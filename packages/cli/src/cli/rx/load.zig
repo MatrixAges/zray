@@ -27,6 +27,7 @@ pub const State = struct {
     config_path: ?[]const u8,
     writer: *std.Io.Writer,
     project: compiler.project.Options = undefined,
+    loaded_project: ?project.Loaded = null,
     root: []const u8 = undefined,
     owner: []const u8 = undefined,
     loaded: ?collection.Result = null,
@@ -38,6 +39,7 @@ pub const State = struct {
     call_view: std.meta.Child(@FieldType(ModuleCalls, "edges")) = undefined,
     call_references: std.meta.Child(@FieldType(ModuleCalls, "references")) = undefined,
     module_calls: ModuleCalls = undefined,
+    snapshot: ?WorkspaceSnapshot = null,
     function: ?Function = null,
     fn closeGraph(self: *State) void {
         if (self.graph_result) |*result| result.deinit();
@@ -50,9 +52,11 @@ pub const State = struct {
     }
     fn closeFunctions(self: *State) void {
         if (self.function) |*function| function.deinit();
+        if (self.snapshot) |*snapshot| snapshot.deinit();
         if (self.scratch) |*scratch| scratch.deinit();
 
         self.function = null;
+        self.snapshot = null;
         self.scratch = null;
     }
 
@@ -95,6 +99,7 @@ fn execute(state: *State) !bool {
                 input.load_issue = loaded.diagnostic;
 
                 if (loaded.diagnostic == null) {
+                    state.loaded_project = loaded;
                     state.project = loaded.project;
                     input.root = loaded.project.root_dir;
                     input.path = state.entry;
@@ -238,6 +243,12 @@ fn checkStoreTypes(self: *State) !bool {
 }
 
 fn prepareCheckFunction(self: *State, index: u64, calls: []const SelectedCall) ![]const u8 {
+    if (self.snapshot == null) {
+        self.snapshot = WorkspaceSnapshot.init(self.backing);
+
+        try self.snapshot.?.initializeStore();
+    }
+
     const scratch = &self.scratch.?;
 
     if (self.function) |*previous| {
@@ -274,33 +285,91 @@ fn checkModulePaths(self: *State) !bool {
     return reportRx(self.allocator, self.writer, modules[diagnostic.source_index].path, diagnostic.issue);
 }
 
+const WorkspaceSnapshot = struct {
+    arena: std.heap.ArenaAllocator,
+    parse_cache: compiler.project.ParseCache,
+    libraries: Libraries,
+    texts: project_sources.RetainedTexts,
+    store_initialized: bool = false,
+    fn init(backing: std.mem.Allocator) WorkspaceSnapshot {
+        return .{
+            .arena = std.heap.ArenaAllocator.init(backing),
+            .parse_cache = .{ .allocator = backing },
+            .libraries = .{ .allocator = backing },
+            .texts = .{ .store = .{ .arena = undefined } },
+        };
+    }
+    fn initializeStore(self: *WorkspaceSnapshot) !void {
+        self.texts.store.arena = &self.arena;
+
+        try self.texts.store.initialize();
+
+        self.store_initialized = true;
+    }
+
+    fn deinit(self: *WorkspaceSnapshot) void {
+        if (self.store_initialized) self.texts.store.deinit();
+
+        self.libraries.deinit();
+        self.parse_cache.deinit();
+        self.arena.deinit();
+    }
+};
+
 const Function = struct {
     allocator: std.mem.Allocator,
     path: []const u8,
     source: []const u8,
     calls: []const Selection,
     loaded: project.Loaded = undefined,
-    cache: compiler.project.ParseCache,
-    libraries: Libraries,
     detected: project_sources.Detected = undefined,
-    fn deinit(self: *Function) void {
-        self.libraries.deinit();
-        self.cache.deinit();
-    }
+    fn deinit(_: *Function) void {}
+
     fn init(allocator: std.mem.Allocator, path: []const u8, source: []const u8, calls: []const Selection) Function {
         return .{
             .allocator = allocator,
             .path = path,
             .source = source,
             .calls = calls,
-            .cache = .{ .allocator = allocator },
-            .libraries = .{ .allocator = allocator },
         };
     }
 };
 
+fn pathWithinDir(path: []const u8, dir: []const u8) bool {
+    if (dir.len == 0 or path.len < dir.len) return false;
+    if (!std.mem.startsWith(u8, path, dir)) return false;
+    if (path.len == dir.len) return true;
+
+    const sep = path[dir.len];
+
+    return sep == '/' or sep == '\\';
+}
+
+fn canReuseRootProject(state: *const State, path: []const u8) bool {
+    if (state.loaded_project == null) return false;
+    if (state.config_path != null) return true;
+    if (!pathWithinDir(path, state.root)) return false;
+
+    for (state.project.package_scopes) |scope| {
+        if (scope.root.len > state.root.len and pathWithinDir(path, scope.root)) {
+            return false;
+        }
+    }
+
+    return true;
+}
+
 fn loadFunctionProject(state: *State, input: *Input) !void {
     const self = &state.function.?;
+
+    if (canReuseRootProject(state, self.path)) {
+        self.loaded = state.loaded_project.?;
+        self.loaded.project.entry = self.path;
+        input.load_issue = self.loaded.diagnostic;
+        input.root = if (input.load_issue == null) self.loaded.project.root_dir else null;
+
+        return;
+    }
 
     self.loaded = project.load(state.io, self.allocator, self.path, state.config_path) catch |err| {
         if (err == error.OutOfMemory) return err;
@@ -317,8 +386,9 @@ fn loadFunctionProject(state: *State, input: *Input) !void {
 
 fn loadFunctionSources(state: *State, input: *Input) !void {
     const self = &state.function.?;
+    const snapshot = &state.snapshot.?;
 
-    self.detected = project_sources.readDetectingRx(state.io, self.allocator, self.source, self.loaded.project, &self.cache, null, &self.libraries) catch |err| {
+    self.detected = project_sources.readDetectingRxCached(state.io, self.allocator, self.source, self.loaded.project, &snapshot.parse_cache, null, &snapshot.libraries, &snapshot.texts) catch |err| {
         if (err == error.OutOfMemory) return err;
 
         input.function_error = @errorName(err);
@@ -326,14 +396,15 @@ fn loadFunctionSources(state: *State, input: *Input) !void {
         return;
     };
 
-    self.loaded.project.compiled_libraries = self.libraries.libraries.items;
+    self.loaded.project.compiled_libraries = snapshot.libraries.libraries.items;
     input.has_rx = self.detected.has_rx;
 }
 
 fn analyzeFunctionSignatures(state: *State) !?*const SignatureCheck {
     const self = &state.function.?;
+    const snapshot = &state.snapshot.?;
     const inputs = self.detected.sources;
-    var signed = try compiler.project.analyzeSignaturesWithCache(self.allocator, inputs, &.{self.path}, self.loaded.project, &self.cache);
+    var signed = try compiler.project.analyzeSignaturesWithCache(self.allocator, inputs, &.{self.path}, self.loaded.project, &snapshot.parse_cache);
 
     defer signed.deinit();
 
@@ -364,8 +435,9 @@ fn analyzeFunctionSignatures(state: *State) !?*const SignatureCheck {
 
 fn analyzeCheckedFunction(state: *State) !bool {
     const self = &state.function.?;
+    const snapshot = &state.snapshot.?;
     const inputs = self.detected.sources;
-    var analyzed = try compiler.analyzeProjectWithCache(self.allocator, inputs, self.loaded.project, &self.cache);
+    var analyzed = try compiler.analyzeProjectWithCache(self.allocator, inputs, self.loaded.project, &snapshot.parse_cache);
 
     defer analyzed.deinit();
 

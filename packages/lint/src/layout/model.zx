@@ -1,3 +1,5 @@
+import type { Edit as TextEdit } from "../source/model"
+
 export type Token = {
     text: string,
     start: u64,
@@ -33,6 +35,8 @@ export type Graph = {
     vertical_counts: u64[],
     gaps: u64[],
     trailers: u64[],
+    flat_width_suffix: u64[],
+    flat_next: u64[],
     selections: bool[]
 }
 
@@ -94,5 +98,6 @@ export type EntryInput = {
 
 export type EntryOutput = {
     required: bool,
-    formatted: u8[]
+    formatted: u8[],
+    edits: TextEdit[]
 }

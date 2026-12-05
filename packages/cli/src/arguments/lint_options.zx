@@ -37,6 +37,12 @@ export default function (in: Input): Output {
         return false
     }
 
+    const single_only = in.semantic || in.workspace
+
+    if (single_only && in.inputs.length != 1) {
+        return false
+    }
+
     const project_ok = !has_project || in.semantic
     const kind_ok = !in.semantic || !has_kind
 

@@ -168,3 +168,4 @@ flowchart TD
 - [Wave 156](waves/wave-156.md)（Tier 2 · 已验收 · `PROD_ZIG -1,059` / `DEL_FILES 2` / `EFF_RX_ZX +363` · `W2b Phase 2B-2a` + `genz/zx` & `compiler/zx/modules` 正向自举 · `wave156-stage2 == wave156-stage3` SHA-256 `6d250b2e...`）
 - [Wave 157](waves/wave-157.md)（Tier 1 · 纯诊断波 · 已验收 · `S3-A2` 并发 HTTP Gateway + `S4-C1` `std:http`/`child_process` + `S4-C2` `std:url`/`querystring`/`path`/`zlib`/`crypto` 零碎片升级 + `--diagnosis-gate` 收口 · `AUDIT=PASS`）
 - [Wave 158](waves/wave-158.md)（Tier 1 · 纯诊断波 · 已验收 · `S3-A1` `<Store>` 3 纪元无锁快照/双缓冲压缩（Stage 3 `[x]`、解锁 Stage 4B）+ `S4-C3` 纯值新模块 + `S4-D2` `pkgs` 菱形合一与线性化 · `AUDIT=PASS`）
+- [Wave 159](waves/wave-159.md)（Tier 1 · 纯诊断波 · 已验收 · `S4-B2` Chase-Lev 工作窃取与 `<Parallel>` 并发 I/O/只读 Store 放行 + `S4-D1` 增量 LRU/`kqueue` Watch/单次 `fmt+lint` + `S4-D3` 测试二进制合流与 `batch_node_runner` + `test-frontend` 6,693/6,693 零泄漏修复 · `AUDIT=PASS`）

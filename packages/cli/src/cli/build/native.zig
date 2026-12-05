@@ -2,6 +2,7 @@ const std = @import("std");
 const backend = @import("backend_protocol");
 const compiler = @import("compiler");
 const builtin = @import("builtin");
+const lru = @import("lru.zig");
 const source = @import("cli_source");
 const Compile = @import("../compilation/state.zig");
 const project_model = @import("../project.zig");
@@ -175,17 +176,17 @@ pub fn run(context: *const Compile.Context, bundle: *const compiler.zig.ModuleBu
                 const resources = step.resources;
 
                 workspace = .{
-                    .options = try json(scratch, step.cache_options.?.*),
-                    .project = try json(scratch, project.project),
-                    .config = try json(scratch, project.config),
-                    .native_settings = try json(scratch, project.native_settings),
-                    .diagnostic = try json(scratch, project.diagnostic),
-                    .node = try json(scratch, if (resources) |files| files.node else &.{}),
-                    .napi = try json(scratch, if (resources) |files| files.napi else &.{}),
-                    .entry = try json(scratch, bundle.entry.imports),
-                    .modules = try json(scratch, bundle.modules),
-                    .abi_views = try json(scratch, step.abi.?.views),
-                    .state_module = try json(scratch, bundle.state_module),
+                    .options = try fingerprintJson(scratch, step.cache_options.?.*),
+                    .project = try fingerprintJson(scratch, project.project),
+                    .config = try fingerprintJson(scratch, project.config),
+                    .native_settings = try fingerprintJson(scratch, project.native_settings),
+                    .diagnostic = try fingerprintJson(scratch, project.diagnostic),
+                    .node = try fingerprintJson(scratch, if (resources) |files| files.node else &.{}),
+                    .napi = try fingerprintJson(scratch, if (resources) |files| files.napi else &.{}),
+                    .entry = try fingerprintJson(scratch, bundle.entry.imports),
+                    .modules = try fingerprintModules(scratch, bundle.modules),
+                    .abi_views = try fingerprintJson(scratch, step.abi.?.views),
+                    .state_module = try fingerprintJson(scratch, bundle.state_module),
                     .runner = if (step.runner) |kind| try runnerSource(scratch, bundle.signature.?, step.stateful.?, kind) else bundle.runner.?,
                     .result = try compiler.zig.host.result(scratch, step.result_json.?),
                 };
@@ -282,6 +283,11 @@ pub fn spawnBackend(allocator: std.mem.Allocator, io: std.Io, request: *const la
     }
 
     const captured = try backend.spawn(io, allocator, request.argv, &environment, request.request);
+
+    if (lru.extractBuildDigest(request.argv)) |digest| {
+        lru.recordAndPrune(io, allocator, ".zxc/build", digest, lru.default_max_entries);
+    }
+
     const result = try allocator.create(layouts.ProcessResult);
 
     result.* = .{ .stdout = captured.stdout, .stderr = captured.stderr, .exited = captured.exited };
@@ -304,8 +310,61 @@ fn reportNodeRenderFailure(context: *const Compile.Context, err: error{ OutOfMem
     return .failed;
 }
 
-fn json(allocator: std.mem.Allocator, value: anytype) ![]const u8 {
-    return std.json.Stringify.valueAlloc(allocator, value, .{});
+fn hashU64(hasher: *std.crypto.hash.Blake3, value: u64) void {
+    var encoded: [8]u8 = undefined;
+
+    std.mem.writeInt(u64, &encoded, value, .little);
+    hasher.update(&encoded);
+}
+
+fn hashBytes(hasher: *std.crypto.hash.Blake3, data: []const u8) void {
+    hashU64(hasher, @intCast(data.len));
+    hasher.update(data);
+}
+
+fn fingerprintModules(allocator: std.mem.Allocator, modules: []const compiler.zig.ModuleFile) ![]const u8 {
+    var hasher = std.crypto.hash.Blake3.init(.{});
+
+    hasher.update("zxc.modules.blake3.v1");
+    hashU64(&hasher, @intCast(modules.len));
+
+    for (modules) |module| {
+        hashBytes(&hasher, module.name);
+
+        var source_digest: [32]u8 = undefined;
+
+        std.crypto.hash.Blake3.hash(module.source, &source_digest, .{});
+        hasher.update(&source_digest);
+        hashU64(&hasher, @intCast(module.imports.len));
+
+        for (module.imports) |imp| {
+            hashBytes(&hasher, imp);
+        }
+    }
+
+    var digest: [32]u8 = undefined;
+
+    hasher.final(&digest);
+
+    const hex = std.fmt.bytesToHex(digest, .lower);
+
+    return allocator.dupe(u8, &hex);
+}
+
+fn fingerprintJson(allocator: std.mem.Allocator, value: anytype) ![]const u8 {
+    var buffer: [1024]u8 = undefined;
+    var hashing = std.Io.Writer.Hashing(std.crypto.hash.Blake3).init(&buffer);
+
+    std.json.Stringify.value(value, .{}, &hashing.writer) catch return error.OutOfMemory;
+    hashing.writer.flush() catch return error.OutOfMemory;
+
+    var digest: [32]u8 = undefined;
+
+    hashing.hasher.final(&digest);
+
+    const hex = std.fmt.bytesToHex(digest, .lower);
+
+    return allocator.dupe(u8, &hex);
 }
 
 fn runnerSource(allocator: std.mem.Allocator, signature: BundleSignature, stateful: bool, runner: @import("cli_abi").native.@"zig:native_build_host".RunnerKind) ![]const u8 {

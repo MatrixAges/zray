@@ -3,12 +3,12 @@ import integers from "std:integer"
 import type { Input as Worker } from "../../worker/execute/model"
 import type { Branch } from "./model"
 
-export type Input = [Branch, u32]
+export type Input = [Branch, u32, u8[]?]
 
 export type Output = Worker
 
 export default function (in: Input): Output {
-    const [branch, callee] = in
+    const [branch, callee, context_name] = in
     const { source } = branch
 
     const row = integers.widen(source.functions[branch.index])
@@ -18,6 +18,8 @@ export default function (in: Input): Output {
         writer: source.writer,
         callee,
         input_type: source.function_inputs[row],
-        output_type: source.function_outputs[row]
+        output_type: source.function_outputs[row],
+        context_name,
+        uses_io: source.io_functions[row]
     }
 }

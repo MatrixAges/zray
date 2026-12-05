@@ -35,8 +35,6 @@ pub fn add(b: *std.Build, compiler: *std.Build.Dependency, target: std.Build.Res
 
             const run = b.addRunArtifact(b.addTest(.{ .name = b.fmt("loop-call-origins-{s}-{s}", .{ mode, route }), .root_module = tests }));
 
-            run.has_side_effects = true;
-
             step.dependOn(&run.step);
 
             if (!std.mem.eql(u8, mode, "mixed") and !std.mem.eql(u8, mode, "borrowed") and !std.mem.eql(u8, mode, "shared")) {
@@ -45,7 +43,6 @@ pub fn add(b: *std.Build, compiler: *std.Build.Dependency, target: std.Build.Res
                 capacity.addOptions("options", options);
 
                 const run_capacity = b.addRunArtifact(b.addTest(.{ .name = b.fmt("loop-call-capacity-{s}-{s}", .{ mode, route }), .root_module = capacity }));
-                run_capacity.has_side_effects = true;
 
                 step.dependOn(&run_capacity.step);
             }

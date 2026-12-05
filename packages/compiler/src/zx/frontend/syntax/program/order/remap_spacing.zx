@@ -1,0 +1,170 @@
+import remapOffset from "./remap_offset"
+import remapSpans from "./remap_spans"
+
+import type { BoundaryItem, Edit, ImportItem } from "../../../../../lint/source/model"
+import type { Input as HeaderInput } from "../../../../../lint/spacing/header"
+
+export type Input = {
+    source: u8[],
+    edits: Edit[],
+    header: HeaderInput,
+    boundaries: BoundaryItem[]
+}
+
+export type Output = {
+    header: HeaderInput,
+    boundaries: BoundaryItem[]
+}
+
+export default function (in: Input): Output {
+    if (in.edits.length == 0) {
+        return {
+            header: {
+                ...in.header,
+                source: in.source
+            },
+            boundaries: in.boundaries
+        }
+    }
+
+    const prefix = loop({
+        index: 0,
+        added: [0],
+        removed: [0],
+        total_added: 0,
+        total_removed: 0
+    }, {
+        while: state => state.index < in.edits.length,
+        next: state => {
+            const edit = in.edits[state.index]
+
+            state.total_added += edit.replacement.length
+            state.total_removed += edit.end - edit.start
+            state.added = state.added.push(state.total_added)[0]
+            state.removed = state.removed.push(state.total_removed)[0]
+            state.index += 1
+        }
+    })
+
+    const { edits } = in
+    const { added, removed } = prefix
+
+    const comments = remapSpans({
+        edits,
+        added,
+        removed,
+        spans: in.header.comments
+    })
+
+    const declarations = remapSpans({
+        edits,
+        added,
+        removed,
+        spans: in.header.declarations
+    })
+
+    const constants = remapSpans({
+        edits,
+        added,
+        removed,
+        spans: in.header.constants
+    })
+
+    const empty_imports: ImportItem[] = []
+
+    const imports = loop({
+        index: 0,
+        out: empty_imports
+    }, {
+        while: state => state.index < in.header.imports.length,
+        next: state => {
+            const item = in.header.imports[state.index]
+
+            state.out = state.out.push({
+                ...item,
+                start: remapOffset({
+                    edits,
+                    added,
+                    removed,
+                    offset: item.start,
+                    is_end: false
+                }),
+                end: remapOffset({
+                    edits,
+                    added,
+                    removed,
+                    offset: item.end,
+                    is_end: true
+                })
+            })[0]
+            state.index += 1
+        },
+        return: state => state.out
+    })
+
+    const function_start = remapOffset({
+        edits,
+        added,
+        removed,
+        offset: in.header.function_start,
+        is_end: false
+    })
+
+    const empty_boundaries: BoundaryItem[] = []
+
+    const boundaries = loop({
+        index: 0,
+        out: empty_boundaries
+    }, {
+        while: state => state.index < in.boundaries.length,
+        next: state => {
+            const b = in.boundaries[state.index]
+
+            state.out = state.out.push({
+                ...b,
+                left: remapOffset({
+                    edits,
+                    added,
+                    removed,
+                    offset: b.left,
+                    is_end: b.adjacent
+                }),
+                right: remapOffset({
+                    edits,
+                    added,
+                    removed,
+                    offset: b.right,
+                    is_end: !b.adjacent
+                }),
+                left_start: remapOffset({
+                    edits,
+                    added,
+                    removed,
+                    offset: b.left_start,
+                    is_end: false
+                }),
+                right_end: remapOffset({
+                    edits,
+                    added,
+                    removed,
+                    offset: b.right_end,
+                    is_end: true
+                })
+            })[0]
+            state.index += 1
+        },
+        return: state => state.out
+    })
+
+    return {
+        header: {
+            source: in.source,
+            comments,
+            imports,
+            declarations,
+            constants,
+            function_start
+        },
+        boundaries
+    }
+}

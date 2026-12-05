@@ -3,7 +3,11 @@ const Options = @import("../../compilation/state.zig").Options;
 const Inputs = @import("watch_inputs").Inputs;
 const Snapshot = @import("watch_inputs").Snapshot;
 const Backend = if (@import("builtin").os.tag == .windows) @import("../process/windows.zig") else @import("../process/posix.zig");
-const ParseCache = @import("compiler").project.ParseCache;
+const compiler = @import("compiler");
+const ParseCache = compiler.project.ParseCache;
+const SemanticCache = compiler.project.SemanticCache;
+const GenerationCache = compiler.zig.GenerationCache;
+const EventWatcher = @import("../events.zig").EventWatcher;
 const abi = @import("cli_abi");
 pub const SnapshotSlot = abi.native.@"zig:watch_host".SnapshotSlot;
 const compiler_command = @import("../../compilation/state.zig");
@@ -23,6 +27,8 @@ pub const Attempt = struct {
     previous_backend: []const []const u8,
     backend_owner: *std.heap.ArenaAllocator,
     parse_cache: ?*ParseCache,
+    semantic_cache: ?*SemanticCache = null,
+    generation_cache: ?*?GenerationCache = null,
     backend_paths: ?[]const []const u8 = null,
 };
 
@@ -49,11 +55,17 @@ pub const State = struct {
     application: Application = .{},
     backend_arena: std.heap.ArenaAllocator,
     diagnostic_arena: std.heap.ArenaAllocator,
-    parse_cache: ParseCache,
+    semantic_cache: SemanticCache,
+    generation_cache: ?GenerationCache = null,
+    watcher: EventWatcher,
     last_success: ?Snapshot = null,
     last_failure: ?Snapshot = null,
     turn: ?Turn = null,
     pub fn init(io: std.Io, allocator: std.mem.Allocator, options: Options, environment: *const std.process.Environ.Map, stdout: *std.Io.Writer, stderr: *std.Io.Writer) State {
+        var semantic = SemanticCache.init(allocator);
+
+        semantic.parse_cache.keeps_replaced = true;
+
         return .{
             .io = io,
             .allocator = allocator,
@@ -63,21 +75,29 @@ pub const State = struct {
             .stderr = stderr,
             .backend_arena = .init(allocator),
             .diagnostic_arena = .init(allocator),
-            .parse_cache = .{ .allocator = allocator, .keeps_replaced = true },
+            .semantic_cache = semantic,
+            .watcher = EventWatcher.init(allocator),
         };
     }
 
     pub fn deinit(self: *State) void {
         if (self.turn) |*turn| turn.deinit();
 
+        self.watcher.deinit();
         self.diagnostic_arena.deinit();
-        self.parse_cache.deinit();
+
+        if (self.generation_cache) |*gc| gc.deinit();
+
+        self.semantic_cache.deinit();
         self.backend_arena.deinit();
         self.replaceSnapshot(.Failure, null);
         self.replaceSnapshot(.Success, null);
         discardPending(self);
 
         _ = stop(self) catch null;
+    }
+    pub fn waitForChange(self: *State, timeout_ms: i64) !void {
+        try self.watcher.wait(self.io, timeout_ms);
     }
 
     pub fn replaceSnapshot(self: *State, slot: SnapshotSlot, next: ?Snapshot) void {
@@ -127,11 +147,31 @@ fn begin(self: *State, cache: bool, previous: ?SnapshotSlot, backend_paths: []co
         turn.inputs.previous = snapshot;
     };
 
+    if (cache) {
+        self.semantic_cache.analyzed = 0;
+        self.semantic_cache.reused = 0;
+        self.semantic_cache.uncacheable = 0;
+        self.semantic_cache.native.analyzed = 0;
+        self.semantic_cache.native.reused = 0;
+
+        if (self.generation_cache) |*gc| {
+            gc.generated = 0;
+            gc.reused = 0;
+            gc.loaded = 0;
+            gc.written = 0;
+            gc.discarded = 0;
+            gc.io_errors = 0;
+            gc.last_io_error = null;
+        }
+    }
+
     turn.attempt = .{
         .inputs = &turn.inputs,
         .previous_backend = backend_paths,
         .backend_owner = &turn.next_backend,
-        .parse_cache = if (cache) &self.parse_cache else null,
+        .parse_cache = if (cache) &self.semantic_cache.parse_cache else null,
+        .semantic_cache = if (cache) &self.semantic_cache else null,
+        .generation_cache = if (cache) &self.generation_cache else null,
     };
 
     turn.diagnostics = .init(temporary);
@@ -212,9 +252,14 @@ pub fn captureSnapshot(self: *State, slot: SnapshotSlot, published: bool) ![]con
 
     self.replaceSnapshot(slot, next);
 
-    if (slot == .Failure) return &.{};
+    if (slot == .Failure) {
+        self.watcher.syncFromSnapshots(self.last_success, self.last_failure);
+
+        return &.{};
+    }
 
     self.replaceSnapshot(.Failure, null);
+    self.watcher.syncFromSnapshots(self.last_success, self.last_failure);
 
     const snapshot = &self.last_success.?;
 

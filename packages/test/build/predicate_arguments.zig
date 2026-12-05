@@ -1,15 +1,16 @@
 const std = @import("std");
 const Suite = @import("catalog.zig").RuntimeSuite;
+const consolidate = @import("consolidate.zig");
 
 pub fn add(b: *std.Build, compiler: *std.Build.Dependency, target: std.Build.ResolvedTarget, optimize: std.builtin.OptimizeMode, suites: []const Suite) *std.Build.Step {
     const step = b.step("test-predicate-arguments", "Execute predicate argument stopping positions through source and compiled consumers");
-    const check = b.addSystemCommand(&.{"node"});
 
-    check.addFileArg(b.path("src/generate_predicate_arguments.ts"));
-    check.addArg("--check");
-    for ([_][]const u8{ "src/models/predicate_arguments.ts", "src/data/predicate_arguments.jsonl", "src/shared/catalog.ts", "src/shared/json.ts", "src/predicate_arguments/inputs.ts", "src/predicate_arguments/cases.ts", "upstream/reviews/built_ins/array/predicate_arguments.jsonl" }) |path| check.addFileInput(b.path(path));
-
-    check.has_side_effects = true;
+    const check = consolidate.addBatchCheck(
+        b,
+        "predicate_arguments_check.ok",
+        &.{"src/generate_predicate_arguments.ts"},
+        &.{ "src/models/predicate_arguments.ts", "src/data/predicate_arguments.jsonl", "src/predicate_arguments/inputs.ts", "src/predicate_arguments/cases.ts", "upstream/reviews/built_ins/array/predicate_arguments.jsonl" },
+    );
 
     step.dependOn(&check.step);
 
@@ -59,9 +60,6 @@ pub fn add(b: *std.Build, compiler: *std.Build.Dependency, target: std.Build.Res
             run.addFileArg(b.path("tests/collections/predicate_arguments/host.zig"));
             run.addFileArg(b.path("tests/collections/context_effects/oracle.zig"));
             run.addArg(method);
-
-            run.has_side_effects = true;
-
             step.dependOn(&run.step);
         }
     }

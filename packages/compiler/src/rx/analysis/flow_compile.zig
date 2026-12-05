@@ -61,9 +61,13 @@ pub const TaskOutput = struct {
 };
 
 pub fn checkParallelCall(self: *Self, index: u32, id: u32) Error!void {
+    if (self.inputs.calls.items(.setter)[index] != null) {
+        return self.failAt(self.inputs.calls.items(.node)[index].location, .unsupported, "Parallel branches cannot use store setter capabilities");
+    }
+
     if (try frontend.isParallelSafe(self.allocator, self.calls.items[id].callee)) return;
 
-    return self.failAt(self.inputs.calls.items(.node)[index].location, .unsupported, "Parallel branches require pure functions without Store capabilities or native external calls");
+    return self.failAt(self.inputs.calls.items(.node)[index].location, .unsupported, "Parallel branches require pure or concurrent functions without writable Store capabilities");
 }
 
 pub fn failAt(self: *Self, location: rx.ast.Location, code: @FieldType(zx.Diagnostic, "code"), message: []const u8) error{InvalidFlow} {
@@ -356,6 +360,7 @@ pub const ParallelTask = struct {
                 } else null,
                 .stores = zx.columns.pointer(@FieldType(Purity, "stores"), &program.stores),
                 .expressions = zx.columns.pointer(@FieldType(Purity, "expressions"), &program.expressions),
+                .concurrent = true,
             };
 
             return &self.purity;
@@ -434,7 +439,7 @@ pub const ParallelTask = struct {
 
             for (nested.calls.items, binds, purities) |*compiled, *bind_slot, *slot| {
                 compiled.callee.types, compiled.argument.types = .{ nested.types, nested.types };
-                slot.* = if (compiled.getters.len == 0) bind_slot.bind(&compiled.callee, compiled.callee_suffix) else null;
+                slot.* = bind_slot.bind(&compiled.callee, compiled.callee_suffix);
             }
 
             if (!(try callTask(temp, "calls", &.{ .purities = purities })).pure) return rejectEffects(parent, branch, span);
@@ -544,7 +549,7 @@ pub const ParallelTask = struct {
         return error.InvalidFlow;
     }
     fn rejectEffects(parent: *Self, branch: *const Branch, span: zx.Span) Error {
-        return fail(parent, branch, .{ .code = .unsupported, .span = span, .message = "Parallel Task requires pure computation without Store access or native external calls" });
+        return fail(parent, branch, .{ .code = .unsupported, .span = span, .message = "Parallel Task requires pure or concurrent computation without writable Store capabilities" });
     }
 
     fn callTask(allocator: std.mem.Allocator, comptime field: []const u8, payload: @FieldType(Input, field)) Error!entry.Output {

@@ -10,8 +10,9 @@
             module="../functions/conditional"
             in={{
                 functions: $in.functions,
-                concurrent: false,
-                enabled: $in.body.control.parallel_first.length != 0
+                concurrent: true,
+                enabled: $in.body.control.parallel_first.length != 0,
+                readonly_stores: true
             }}
         />
     </Task>
@@ -24,7 +25,8 @@
             in={{
                 functions: $in.functions,
                 concurrent: true,
-                enabled: $ctx.has_task
+                enabled: $ctx.has_task,
+                readonly_stores: true
             }}
         />
     </Task>

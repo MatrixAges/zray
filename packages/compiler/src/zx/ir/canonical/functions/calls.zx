@@ -9,12 +9,15 @@ export type Input = {
     suffix?: bool[],
     self_function?: u64,
     limit: u64,
-    concurrent: bool
+    concurrent: bool,
+    readonly_stores?: bool
 }
 
 export type Output = bool
 
 export default function (in: Input): Output {
+    const allow_stores = in.readonly_stores ?? false
+
     return loop({
         expressions: in.expressions,
         allowed: in.allowed,
@@ -22,6 +25,7 @@ export default function (in: Input): Output {
         self_function: in.self_function,
         limit: in.limit,
         concurrent: in.concurrent,
+        allow_stores,
         index: 0,
         valid: true
     }, {
@@ -31,7 +35,7 @@ export default function (in: Input): Output {
             const kind = current.expressions.kinds[current.index]
 
             if (kind == ExpressionKind.StoreGet) {
-                current.valid = false
+                current.valid = current.allow_stores
             } else {
                 const valid_kind = match kind {
                     ExpressionKind.Task => true,
@@ -61,9 +65,10 @@ export default function (in: Input): Output {
                                 )]
                         )
 
-                    const no_stores = current.expressions.rhs[payload] == 0
+                    const stores_ok =
+                        current.allow_stores || current.expressions.rhs[payload] == 0
                     const self_call = match {
-                        !no_stores => false,
+                        !stores_ok => false,
                         current.self_function == null => false,
                         _ => target == current.self_function
                     }
@@ -72,7 +77,7 @@ export default function (in: Input): Output {
                     const suffix = current.suffix
 
                     current.valid = match {
-                        !no_stores => false,
+                        !stores_ok => false,
                         self_call => true,
                         target >= current.limit => false,
                         target < prefix_count => current.allowed[target],

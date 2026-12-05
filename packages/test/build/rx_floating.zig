@@ -1,16 +1,16 @@
 const std = @import("std");
 const Suite = @import("catalog.zig").RuntimeSuite;
+const consolidate = @import("consolidate.zig");
 
 pub fn add(b: *std.Build, compiler: *std.Build.Dependency, target: std.Build.ResolvedTarget, optimize: std.builtin.OptimizeMode, suites: []const Suite) *std.Build.Step {
     const step = b.step("test-rx-floating", "Execute floating Task.out and lazy Switch through unified library routes");
-    const check = b.addSystemCommand(&.{"node"});
 
-    check.addFileArg(b.path("src/generate_rx_floating.ts"));
-    check.addFileInput(b.path("src/rx_floating/cases.ts"));
-    for ([_][]const u8{ "src/generate_division.ts", "src/models/ieee.ts", "src/models/rational.ts", "src/shared/catalog.ts", "src/shared/json.ts" }) |path| check.addFileInput(b.path(path));
-
-    check.addArg("--check");
-    check.has_side_effects = true;
+    const check = consolidate.addBatchCheck(
+        b,
+        "rx_floating_check.ok",
+        &.{"src/generate_rx_floating.ts"},
+        &.{ "src/rx_floating/cases.ts", "src/generate_division.ts", "src/models/ieee.ts", "src/models/rational.ts" },
+    );
 
     step.dependOn(&check.step);
 
@@ -63,9 +63,6 @@ pub fn add(b: *std.Build, compiler: *std.Build.Dependency, target: std.Build.Res
             run.addFileArg(b.path("tests/support/allocation_testing.zig"));
             run.addFileInput(b.path("tests/ownership/field_facts/runtime/arguments.ts"));
             run.addFileInput(b.path("tests/collections/context_borrow/arguments.ts"));
-
-            run.has_side_effects = true;
-
             step.dependOn(&run.step);
         }
     }

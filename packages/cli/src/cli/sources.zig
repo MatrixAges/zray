@@ -9,7 +9,11 @@ const zx = @import("zx");
 pub const Detected = struct { sources: []const compiler.project.Source, has_rx: bool };
 
 pub fn readDetectingRx(io: std.Io, allocator: std.mem.Allocator, source: []const u8, project: compiler.project.Options, cache: *compiler.project.ParseCache, inputs: ?*Inputs, libraries: ?*Libraries) !Detected {
-    var traversal: Traversal = .{ .io = io, .allocator = allocator, .project = project, .cache = cache, .inputs = inputs, .libraries = libraries };
+    return readDetectingRxCached(io, allocator, source, project, cache, inputs, libraries, null);
+}
+
+pub fn readDetectingRxCached(io: std.Io, allocator: std.mem.Allocator, source: []const u8, project: compiler.project.Options, cache: *compiler.project.ParseCache, inputs: ?*Inputs, libraries: ?*Libraries, texts: ?*RetainedTexts) !Detected {
+    var traversal: Traversal = .{ .io = io, .allocator = allocator, .project = project, .cache = cache, .inputs = inputs, .libraries = libraries, .texts = texts };
 
     return readInternal(&traversal, source, false);
 }

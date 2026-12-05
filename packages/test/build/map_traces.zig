@@ -1,15 +1,16 @@
 const std = @import("std");
 const Suite = @import("catalog.zig").RuntimeSuite;
+const consolidate = @import("consolidate.zig");
 
 pub fn add(b: *std.Build, compiler: *std.Build.Dependency, target: std.Build.ResolvedTarget, optimize: std.builtin.OptimizeMode, suites: []const Suite) *std.Build.Step {
     const step = b.step("test-map-traces", "Execute map callback ordering and single visits through source and compiled consumers");
-    const check = b.addSystemCommand(&.{"node"});
 
-    check.addFileArg(b.path("src/generate_map_trace.ts"));
-    check.addArg("--check");
-    for ([_][]const u8{ "src/models/map_trace.ts", "src/data/map_trace.jsonl", "src/shared/catalog.ts", "src/shared/json.ts", "tests/built_ins/list/callbacks/map/trace/cursor.jsonl", "tests/built_ins/list/callbacks/map/trace/violations.jsonl", "upstream/reviews/built_ins/array/map_trace.jsonl" }) |path| check.addFileInput(b.path(path));
-
-    check.has_side_effects = true;
+    const check = consolidate.addBatchCheck(
+        b,
+        "map_traces_check.ok",
+        &.{"src/generate_map_trace.ts"},
+        &.{ "src/models/map_trace.ts", "src/data/map_trace.jsonl", "tests/built_ins/list/callbacks/map/trace/cursor.jsonl", "tests/built_ins/list/callbacks/map/trace/violations.jsonl", "upstream/reviews/built_ins/array/map_trace.jsonl" },
+    );
 
     step.dependOn(&check.step);
 
@@ -58,9 +59,6 @@ pub fn add(b: *std.Build, compiler: *std.Build.Dependency, target: std.Build.Res
             run.addFileArg(b.path("tests/collections/map_trace/host.zig"));
             run.addFileArg(b.path("tests/collections/context_effects/oracle.zig"));
             run.addArg("map");
-
-            run.has_side_effects = true;
-
             step.dependOn(&run.step);
         }
     }

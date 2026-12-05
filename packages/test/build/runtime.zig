@@ -1,6 +1,41 @@
 const std = @import("std");
 const Suite = @import("catalog.zig").RuntimeSuite;
 const application_json = @import("application_json.zig");
+const consolidate = @import("consolidate.zig");
+
+const Group = enum(u3) {
+    standard = 0,
+    floating = 1,
+    control_a = 2,
+    control_b = 3,
+    collections_a = 4,
+    collections_b = 5,
+};
+
+const group_count = std.enums.values(Group).len;
+
+const group_names = [group_count][]const u8{
+    "runtime-standard",
+    "runtime-floating",
+    "runtime-control-a",
+    "runtime-control-b",
+    "runtime-collections-a",
+    "runtime-collections-b",
+};
+
+fn suiteUsesBits(suite: Suite) bool {
+    return suite.kind == .state_update or suite.kind == .state_update_whitespace or suite.kind == .floating or suite.kind == .floating_comparison or suite.kind == .floating_unary or suite.kind == .floating_ternary;
+}
+
+fn dependGroup(target_step: *std.Build.Step, mask: *u8, group_index: usize, run_step: *std.Build.Step) void {
+    const bit = @as(u8, 1) << @intCast(group_index);
+
+    if ((mask.* & bit) == 0) {
+        mask.* |= bit;
+
+        target_step.dependOn(run_step);
+    }
+}
 
 pub fn add(b: *std.Build, compiler: *std.Build.Dependency, cli: *std.Build.Dependency, target: std.Build.ResolvedTarget, optimize: std.builtin.OptimizeMode, suites: []const Suite) *std.Build.Step {
     const step = b.step("test-runtime", "Run conformance cases through generated Zig");
@@ -69,36 +104,33 @@ pub fn add(b: *std.Build, compiler: *std.Build.Dependency, cli: *std.Build.Depen
     const strings_step = b.step("test-strings", "Run string values and owned string collection cases");
     const list_range_step = b.step("test-list-range", "Execute strict dynamic list ranges and preserve caller values");
     const string_index_step = b.step("test-string-index", "Execute UTF-8 string byte indexing bounds decoding and lazy reads");
-    const number_special_check = b.addSystemCommand(&.{"node"});
 
-    number_special_check.addFileArg(b.path("src/generate_number_signed_zero.ts"));
-    number_special_check.addArg("--check");
-    for ([_][]const u8{ "src/models/ieee.ts", "src/models/rational.ts", "src/shared/catalog.ts" }) |path| number_special_check.addFileInput(b.path(path));
-
-    number_special_check.has_side_effects = true;
+    const number_special_check = consolidate.addBatchCheck(
+        b,
+        "number_special_check.ok",
+        &.{"src/generate_number_signed_zero.ts"},
+        &.{ "src/models/ieee.ts", "src/models/rational.ts" },
+    );
 
     number_special_step.dependOn(&number_special_check.step);
     step.dependOn(&number_special_check.step);
 
-    const number_power_check = b.addSystemCommand(&.{"node"});
-
-    number_power_check.addFileArg(b.path("src/generate_number_power_boundaries.ts"));
-    number_power_check.addArg("--check");
-    for ([_][]const u8{ "src/models/number_power_boundaries.ts", "src/models/ieee.ts", "src/models/rational.ts", "src/models/multiply.ts", "src/models/subtract.ts", "src/models/add.ts", "src/shared/catalog.ts", "src/shared/json.ts" }) |path| number_power_check.addFileInput(b.path(path));
-
-    number_power_check.has_side_effects = true;
+    const number_power_check = consolidate.addBatchCheck(
+        b,
+        "number_power_check.ok",
+        &.{"src/generate_number_power_boundaries.ts"},
+        &.{ "src/models/number_power_boundaries.ts", "src/models/ieee.ts", "src/models/rational.ts", "src/models/multiply.ts", "src/models/subtract.ts", "src/models/add.ts" },
+    );
 
     number_power_step.dependOn(&number_power_check.step);
     step.dependOn(&number_power_check.step);
 
-    const boolean_assignment_check = b.addSystemCommand(&.{"node"});
-
-    boolean_assignment_check.addFileArg(b.path("src/generate_boolean_assignment.ts"));
-    boolean_assignment_check.addArg("--check");
-    boolean_assignment_check.addFileInput(b.path("src/shared/catalog.ts"));
-    boolean_assignment_check.addFileInput(b.path("src/shared/json.ts"));
-
-    boolean_assignment_check.has_side_effects = true;
+    const boolean_assignment_check = consolidate.addBatchCheck(
+        b,
+        "boolean_assignment_runtime_check.ok",
+        &.{"src/generate_boolean_assignment.ts"},
+        &.{},
+    );
 
     boolean_assignment_step.dependOn(&boolean_assignment_check.step);
     step.dependOn(&boolean_assignment_check.step);
@@ -116,6 +148,10 @@ pub fn add(b: *std.Build, compiler: *std.Build.Dependency, cli: *std.Build.Depen
     step.dependOn(application_json_gateway_step);
     application_json_output_step.dependOn(application_json_gateway_step);
 
+    var grouped_suites: [group_count]std.ArrayList(Suite) = @splat(.empty);
+    var control_toggle: usize = 0;
+    var collections_toggle: usize = 0;
+
     for (suites) |suite| {
         if (suite.kind == .immutable_list or suite.kind == .rx_parallel_floating or suite.kind == .rx_floating or suite.kind == .floating_reduce or suite.kind == .predicate_trace or suite.kind == .reduce_trace or suite.kind == .filter_trace or suite.kind == .map_trace or suite.kind == .predicate_arguments or suite.kind == .predicate_order) continue;
 
@@ -130,65 +166,197 @@ pub fn add(b: *std.Build, compiler: *std.Build.Dependency, cli: *std.Build.Depen
             continue;
         }
 
-        const base = b.fmt("tests/{s}", .{suite.path});
-        const compile_case = b.addRunArtifact(cli.artifact("zxc"));
+        const group: Group = if (suite.shared_abi)
+            .standard
 
-        compile_case.addFileArg(b.path(b.fmt("{s}.zx", .{base})));
+        else if (suiteUsesBits(suite) or suite.kind == .floating_optional)
+            .floating
+        else if (suite.kind == .collections) blk: {
+            const g: Group = if ((collections_toggle & 1) == 0) .collections_a else .collections_b;
 
-        for (suite.sources) |source| compile_case.addFileInput(b.path(b.fmt("tests/{s}", .{source})));
+            collections_toggle += 1;
 
-        compile_case.addArg("--out");
+            break :blk g;
+        } else blk: {
+            const g: Group = if ((control_toggle & 1) == 0) .control_a else .control_b;
 
-        const program_source = compile_case.addOutputFileArg("program.zig");
-        const generate = b.addSystemCommand(&.{"node"});
-        const uses_bits = suite.kind == .state_update or suite.kind == .state_update_whitespace or suite.kind == .floating or suite.kind == .floating_comparison or suite.kind == .floating_unary or suite.kind == .floating_ternary;
-        const emitter = if (uses_bits) "floating" else "control";
+            control_toggle += 1;
 
-        generate.addFileArg(b.path(b.fmt("src/emit_{s}_tests.ts", .{emitter})));
-        generate.addFileInput(b.path("src/zig_string.ts"));
-        generate.addFileInput(b.path("src/shared/json.ts"));
+            break :blk g;
+        };
 
-        if (!uses_bits) generate.addFileInput(b.path("src/shared/zig_literal.ts"));
+        grouped_suites[@intFromEnum(group)].append(b.allocator, suite) catch @panic("out of memory");
+    }
 
-        generate.addFileArg(b.path(b.fmt("{s}.jsonl", .{base})));
+    const zxc_std_pkg = b.dependency("zxc_std", .{});
+    const zxc_std_target = b.dependency("zxc_std", .{ .target = target, .optimize = optimize });
+    const sha256_backend = zxc_std_target.module("sha256_backend");
+    const bytes_backend = zxc_std_target.module("bytes_backend");
+    const Kind = @TypeOf(suites[0].kind);
+    const kind_count = std.enums.values(Kind).len;
+    var support_modules: [kind_count]?*std.Build.Module = @splat(null);
+    var for_updates_mask: u8 = 0;
+    var assignment_boundaries_mask: u8 = 0;
+    var compound_whitespace_mask: u8 = 0;
+    var references_mask: u8 = 0;
+    var updates_mask: u8 = 0;
+    var owned_mask: u8 = 0;
+    var floating_mask: u8 = 0;
+    var rounding_steps_mask: u8 = 0;
+    var number_special_mask: u8 = 0;
+    var number_power_mask: u8 = 0;
+    var boolean_null_mask: u8 = 0;
+    var boolean_assignment_mask: u8 = 0;
+    var standard_mask: u8 = 0;
+    var logical_mask: u8 = 0;
+    var zlib_mask: u8 = 0;
+    var url_search_params_mask: u8 = 0;
+    var url_api_mask: u8 = 0;
+    var querystring_mask: u8 = 0;
+    var match_modules_mask: u8 = 0;
+    var relational_whitespace_mask: u8 = 0;
+    var null_inequality_mask: u8 = 0;
+    var call_object_spread_mask: u8 = 0;
+    var call_arguments_mask: u8 = 0;
+    var call_whitespace_mask: u8 = 0;
+    var property_whitespace_mask: u8 = 0;
+    var property_lookup_mask: u8 = 0;
+    var property_mask: u8 = 0;
+    var arrow_bodies_mask: u8 = 0;
+    var grouping_mask: u8 = 0;
+    var template_segments_mask: u8 = 0;
+    var template_calls_mask: u8 = 0;
+    var template_newlines_mask: u8 = 0;
+    var template_members_mask: u8 = 0;
+    var template_primitives_mask: u8 = 0;
+    var template_delimiters_mask: u8 = 0;
+    var template_characters_mask: u8 = 0;
+    var template_mask: u8 = 0;
+    var tuple_bindings_mask: u8 = 0;
+    var list_reverse_mask: u8 = 0;
+    var array_pop_mask: u8 = 0;
+    var array_callbacks_mask: u8 = 0;
+    var reduce_observers_mask: u8 = 0;
+    var every_observers_mask: u8 = 0;
+    var predicate_values_mask: u8 = 0;
+    var nested_collections_mask: u8 = 0;
+    var nested_mask: u8 = 0;
+    var scope_mask: u8 = 0;
+    var switch_mask: u8 = 0;
+    var return_mask: u8 = 0;
+    var object_mask: u8 = 0;
+    var array_literal_mask: u8 = 0;
+    var whitespace_positions_mask: u8 = 0;
+    var comment_terminators_mask: u8 = 0;
+    var comment_characters_mask: u8 = 0;
+    var regexp_comments_mask: u8 = 0;
+    var string_source_mask: u8 = 0;
+    var identifier_digits_mask: u8 = 0;
+    var identifiers_mask: u8 = 0;
+    var decimal_mask: u8 = 0;
+    var strings_mask: u8 = 0;
+    var list_range_mask: u8 = 0;
+    var string_index_mask: u8 = 0;
 
-        const test_source = generate.addOutputFileArg("cases.zig");
+    for (grouped_suites, 0..) |group_list, group_index| {
+        if (group_list.items.len == 0) continue;
 
-        const support = b.createModule(.{
-            .root_source_file = b.path(b.fmt("tests/support/{s}.zig", .{@tagName(suite.kind)})),
-            .target = target,
-            .optimize = optimize,
-        });
+        var manifest_json: std.ArrayList(u8) = .empty;
 
-        const program = b.createModule(.{
-            .root_source_file = program_source,
-            .target = target,
-            .optimize = optimize,
-        });
+        manifest_json.append(b.allocator, '[') catch @panic("out of memory");
 
-        if (suite.shared_abi) {
-            const abi = b.createModule(.{
-                .root_source_file = program_source.dirname().path(b, "program.zig.abi.zig"),
-                .target = target,
-                .optimize = optimize,
-            });
+        const batch_compile = b.addSystemCommand(&.{"node"});
 
-            const standard = b.createModule(.{
-                .root_source_file = b.dependency("zxc_std", .{}).path("src/root.zig"),
-                .target = target,
-                .optimize = optimize,
-                .imports = &.{.{ .name = "zxc_abi", .module = abi }},
-            });
+        batch_compile.addFileArg(b.path("scripts/batch_compile_suites.mjs"));
+        batch_compile.addFileInput(b.path("src/zig_string.ts"));
+        batch_compile.addFileInput(b.path("src/shared/json.ts"));
+        batch_compile.addFileInput(b.path("src/shared/zig_literal.ts"));
+        batch_compile.addArg("--zxc");
+        batch_compile.addArtifactArg(cli.artifact("zxc"));
+        batch_compile.addArg("--out-dir");
 
-            standard.addImport("sha256_backend", b.dependency("zxc_std", .{ .target = target, .optimize = optimize }).module("sha256_backend"));
-            standard.addImport("bytes_backend", b.dependency("zxc_std", .{ .target = target, .optimize = optimize }).module("bytes_backend"));
-            program.addImport("zxc_abi", abi);
-            program.addImport("zxc_standard", standard);
+        const compiled_dir = batch_compile.addOutputDirectoryArg(b.fmt("{s}-compiled", .{group_names[group_index]}));
+
+        for (group_list.items, 0..) |suite, local_idx| {
+            const base = b.fmt("tests/{s}", .{suite.path});
+            const zx_path = b.fmt("{s}.zx", .{base});
+            const jsonl_path = b.fmt("{s}.jsonl", .{base});
+            const emitter = if (suiteUsesBits(suite)) "floating" else "control";
+
+            if (local_idx > 0) manifest_json.append(b.allocator, ',') catch @panic("out of memory");
+
+            manifest_json.print(
+                b.allocator,
+                "{{\"id\":\"{d}\",\"zx\":\"{s}\",\"jsonl\":\"{s}\",\"emitter\":\"{s}\"}}",
+                .{ local_idx, zx_path, jsonl_path, emitter },
+            ) catch @panic("out of memory");
+
+            batch_compile.addFileInput(b.path(zx_path));
+            batch_compile.addFileInput(b.path(jsonl_path));
+            for (suite.sources) |source| batch_compile.addFileInput(b.path(b.fmt("tests/{s}", .{source})));
         }
 
-        const tests = b.addTest(.{
-            .name = suite.name,
-            .root_module = b.createModule(.{
+        manifest_json.append(b.allocator, ']') catch @panic("out of memory");
+
+        const manifest_files = b.addWriteFiles();
+        const manifest_file = manifest_files.add(b.fmt("{s}.json", .{group_names[group_index]}), manifest_json.items);
+
+        batch_compile.addArg("--manifest");
+        batch_compile.addFileArg(manifest_file);
+
+        var entries: std.ArrayList(consolidate.SuiteEntry) = .empty;
+
+        entries.ensureTotalCapacity(b.allocator, group_list.items.len) catch @panic("out of memory");
+
+        const std_copies = if (group_index == @intFromEnum(Group.standard)) b.addWriteFiles() else null;
+
+        for (group_list.items, 0..) |suite, local_idx| {
+            const kind_index = @intFromEnum(suite.kind);
+
+            const support = support_modules[kind_index] orelse blk: {
+                const mod = b.createModule(.{
+                    .root_source_file = b.path(b.fmt("tests/support/{s}.zig", .{@tagName(suite.kind)})),
+                    .target = target,
+                    .optimize = optimize,
+                });
+
+                support_modules[kind_index] = mod;
+
+                break :blk mod;
+            };
+
+            const program_source = compiled_dir.path(b, b.fmt("{d}/program.zig", .{local_idx}));
+            const test_source = compiled_dir.path(b, b.fmt("{d}/cases.zig", .{local_idx}));
+
+            const program = b.createModule(.{
+                .root_source_file = program_source,
+                .target = target,
+                .optimize = optimize,
+            });
+
+            if (suite.shared_abi) {
+                const abi = b.createModule(.{
+                    .root_source_file = compiled_dir.path(b, b.fmt("{d}/program.zig.abi.zig", .{local_idx})),
+                    .target = target,
+                    .optimize = optimize,
+                });
+
+                const std_dir = std_copies.?.addCopyDirectory(zxc_std_pkg.path("src"), b.fmt("std_{d}", .{local_idx}), .{});
+
+                const standard = b.createModule(.{
+                    .root_source_file = std_dir.path(b, "root.zig"),
+                    .target = target,
+                    .optimize = optimize,
+                    .imports = &.{.{ .name = "zxc_abi", .module = abi }},
+                });
+
+                standard.addImport("sha256_backend", sha256_backend);
+                standard.addImport("bytes_backend", bytes_backend);
+                program.addImport("zxc_abi", abi);
+                program.addImport("zxc_standard", standard);
+            }
+
+            const suite_mod = b.createModule(.{
                 .root_source_file = test_source,
                 .target = target,
                 .optimize = optimize,
@@ -196,75 +364,83 @@ pub fn add(b: *std.Build, compiler: *std.Build.Dependency, cli: *std.Build.Depen
                     .{ .name = "support", .module = support },
                     .{ .name = "program", .module = program },
                 },
-            }),
-        });
+            });
 
-        const run = b.addRunArtifact(tests);
+            entries.appendAssumeCapacity(.{ .name = suite.name, .module = suite_mod });
+        }
 
-        step.dependOn(&run.step);
+        const consolidated = consolidate.addConsolidatedTest(b, group_names[group_index], target, optimize, entries.items);
+        const run = b.addRunArtifact(consolidated);
+        const run_step = &run.step;
 
-        if (std.mem.startsWith(u8, suite.name, "for-updates-")) for_updates_step.dependOn(&run.step);
-        if (std.mem.startsWith(u8, suite.name, "assignment-boundaries-")) assignment_boundaries_step.dependOn(&run.step);
-        if (std.mem.startsWith(u8, suite.name, "state-update-whitespace-")) compound_whitespace_step.dependOn(&run.step);
-        if (std.mem.startsWith(u8, suite.name, "state-update-reference-")) references_step.dependOn(&run.step);
-        if (std.mem.startsWith(u8, suite.name, "state-update-")) updates_step.dependOn(&run.step);
-        if (std.mem.startsWith(u8, suite.name, "arrow-bodies-")) arrow_bodies_step.dependOn(&run.step);
-        if (std.mem.startsWith(u8, suite.name, "call-object-spread-")) call_object_spread_step.dependOn(&run.step);
-        if (std.mem.startsWith(u8, suite.name, "call-arguments-")) call_arguments_step.dependOn(&run.step);
-        if (std.mem.startsWith(u8, suite.name, "regexp-comment-")) regexp_comments_step.dependOn(&run.step);
-        if (std.mem.eql(u8, suite.name, "string-source")) string_source_step.dependOn(&run.step);
-        if (std.mem.startsWith(u8, suite.name, "whitespace-positions-")) whitespace_positions_step.dependOn(&run.step);
-        if (std.mem.startsWith(u8, suite.name, "comment-terminators-")) comment_terminators_step.dependOn(&run.step);
-        if (std.mem.startsWith(u8, suite.name, "comment-characters-")) comment_characters_step.dependOn(&run.step);
-        if (std.mem.startsWith(u8, suite.name, "identifier-digits-")) identifier_digits_step.dependOn(&run.step);
-        if (std.mem.eql(u8, suite.name, "ascii-identifiers")) identifiers_step.dependOn(&run.step);
-        if (std.mem.eql(u8, suite.name, "decimal-original")) decimal_step.dependOn(&run.step);
-        if (std.mem.startsWith(u8, suite.name, "call-whitespace-")) call_whitespace_step.dependOn(&run.step);
-        if (std.mem.startsWith(u8, suite.name, "property-whitespace-")) property_whitespace_step.dependOn(&run.step);
-        if (std.mem.startsWith(u8, suite.name, "property-lookup-")) property_lookup_step.dependOn(&run.step);
-        if (std.mem.startsWith(u8, suite.name, "property-primitives-")) property_step.dependOn(&run.step);
-        if (std.mem.startsWith(u8, suite.name, "grouping-values-")) grouping_step.dependOn(&run.step);
-        if (std.mem.startsWith(u8, suite.name, "template-segments-")) template_segments_step.dependOn(&run.step);
-        if (std.mem.startsWith(u8, suite.name, "template-calls-")) template_calls_step.dependOn(&run.step);
-        if (std.mem.startsWith(u8, suite.name, "template-newlines-")) template_newlines_step.dependOn(&run.step);
-        if (std.mem.startsWith(u8, suite.name, "template-members-")) template_members_step.dependOn(&run.step);
-        if (std.mem.startsWith(u8, suite.name, "template-primitives-")) template_primitives_step.dependOn(&run.step);
-        if (std.mem.startsWith(u8, suite.name, "template-delimiters-")) template_delimiters_step.dependOn(&run.step);
-        if (std.mem.startsWith(u8, suite.name, "template-characters-")) template_characters_step.dependOn(&run.step);
-        if (std.mem.startsWith(u8, suite.name, "template-nested-")) template_step.dependOn(&run.step);
-        if (std.mem.startsWith(u8, suite.name, "array-callbacks-")) array_callbacks_step.dependOn(&run.step);
-        if (std.mem.eql(u8, suite.name, "array-callbacks-reduce-observers")) reduce_observers_step.dependOn(&run.step);
-        if (std.mem.startsWith(u8, suite.name, "every-observers-")) every_observers_step.dependOn(&run.step);
-        if (std.mem.startsWith(u8, suite.name, "list-predicate-")) predicate_values_step.dependOn(&run.step);
-        if (std.mem.startsWith(u8, suite.name, "tuple-bindings-")) tuple_bindings_step.dependOn(&run.step);
-        if (std.mem.eql(u8, suite.name, "array-pop-after-removal")) array_pop_step.dependOn(&run.step);
-        if (std.mem.startsWith(u8, suite.name, "nested-collections-")) nested_collections_step.dependOn(&run.step);
-        if (std.mem.startsWith(u8, suite.name, "switch-nested-")) nested_step.dependOn(&run.step);
-        if (std.mem.startsWith(u8, suite.name, "switch-scope-")) scope_step.dependOn(&run.step);
-        if (std.mem.startsWith(u8, suite.name, "switch-scalars-")) switch_step.dependOn(&run.step);
-        if (std.mem.startsWith(u8, suite.name, "return-statement-")) return_step.dependOn(&run.step);
-        if (std.mem.startsWith(u8, suite.name, "object-construction-")) object_step.dependOn(&run.step);
-        if (std.mem.startsWith(u8, suite.name, "array-literal-")) array_literal_step.dependOn(&run.step);
-        if (std.mem.eql(u8, suite.name, "comparison-whitespace")) relational_whitespace_step.dependOn(&run.step);
-        if (std.mem.startsWith(u8, suite.path, "language/expressions/comparison/null_inequality/") or std.mem.eql(u8, suite.path, "language/expressions/comparison/optional/bool") or std.mem.eql(u8, suite.path, "language/expressions/comparison/optional/f64")) null_inequality_step.dependOn(&run.step);
-        if (std.mem.startsWith(u8, suite.path, "built_ins/list/reverse/")) list_reverse_step.dependOn(&run.step);
-        if (std.mem.indexOf(u8, suite.path, "/owned/") != null) owned_step.dependOn(&run.step);
-        if (std.mem.startsWith(u8, suite.path, "standard/url/search_params/")) url_search_params_step.dependOn(&run.step);
-        if (std.mem.startsWith(u8, suite.path, "standard/url/api/")) url_api_step.dependOn(&run.step);
-        if (std.mem.startsWith(u8, suite.path, "standard/querystring/")) querystring_step.dependOn(&run.step);
-        if (std.mem.startsWith(u8, suite.path, "language/expressions/match/modules/")) match_modules_step.dependOn(&run.step);
-        if (std.mem.startsWith(u8, suite.path, "standard/zlib/")) zlib_step.dependOn(&run.step);
-        if (std.mem.startsWith(u8, suite.path, "language/expressions/logical_and/") or std.mem.startsWith(u8, suite.path, "language/expressions/logical_or/")) logical_step.dependOn(&run.step);
-        if (uses_bits or suite.kind == .floating_optional) floating_step.dependOn(&run.step);
-        if (std.mem.startsWith(u8, suite.path, "language/types/number/rounding/")) rounding_steps_step.dependOn(&run.step);
-        if (std.mem.startsWith(u8, suite.path, "language/types/number/power_boundaries/")) number_power_step.dependOn(&run.step);
-        if (std.mem.eql(u8, suite.path, "language/expressions/comparison/f64") or std.mem.eql(u8, suite.path, "language/expressions/comparison/f64_negated") or std.mem.eql(u8, suite.path, "language/types/number/signed_zero/division")) number_special_step.dependOn(&run.step);
-        if (std.mem.eql(u8, suite.path, "language/types/boolean/negation") or std.mem.eql(u8, suite.path, "language/types/null/binding")) boolean_null_step.dependOn(&run.step);
-        if (std.mem.startsWith(u8, suite.path, "language/types/boolean/assignment/")) boolean_assignment_step.dependOn(&run.step);
-        if (suite.shared_abi) standard_step.dependOn(&run.step);
-        if (std.mem.startsWith(u8, suite.path, "built_ins/string/")) strings_step.dependOn(&run.step);
-        if (std.mem.startsWith(u8, suite.path, "built_ins/list/range_extract/")) list_range_step.dependOn(&run.step);
-        if (std.mem.startsWith(u8, suite.path, "built_ins/string/index/")) string_index_step.dependOn(&run.step);
+        step.dependOn(run_step);
+
+        for (group_list.items) |suite| {
+            const uses_bits = suiteUsesBits(suite);
+
+            if (std.mem.startsWith(u8, suite.name, "for-updates-")) dependGroup(for_updates_step, &for_updates_mask, group_index, run_step);
+            if (std.mem.startsWith(u8, suite.name, "assignment-boundaries-")) dependGroup(assignment_boundaries_step, &assignment_boundaries_mask, group_index, run_step);
+            if (std.mem.startsWith(u8, suite.name, "state-update-whitespace-")) dependGroup(compound_whitespace_step, &compound_whitespace_mask, group_index, run_step);
+            if (std.mem.startsWith(u8, suite.name, "state-update-reference-")) dependGroup(references_step, &references_mask, group_index, run_step);
+            if (std.mem.startsWith(u8, suite.name, "state-update-")) dependGroup(updates_step, &updates_mask, group_index, run_step);
+            if (std.mem.startsWith(u8, suite.name, "arrow-bodies-")) dependGroup(arrow_bodies_step, &arrow_bodies_mask, group_index, run_step);
+            if (std.mem.startsWith(u8, suite.name, "call-object-spread-")) dependGroup(call_object_spread_step, &call_object_spread_mask, group_index, run_step);
+            if (std.mem.startsWith(u8, suite.name, "call-arguments-")) dependGroup(call_arguments_step, &call_arguments_mask, group_index, run_step);
+            if (std.mem.startsWith(u8, suite.name, "regexp-comment-")) dependGroup(regexp_comments_step, &regexp_comments_mask, group_index, run_step);
+            if (std.mem.eql(u8, suite.name, "string-source")) dependGroup(string_source_step, &string_source_mask, group_index, run_step);
+            if (std.mem.startsWith(u8, suite.name, "whitespace-positions-")) dependGroup(whitespace_positions_step, &whitespace_positions_mask, group_index, run_step);
+            if (std.mem.startsWith(u8, suite.name, "comment-terminators-")) dependGroup(comment_terminators_step, &comment_terminators_mask, group_index, run_step);
+            if (std.mem.startsWith(u8, suite.name, "comment-characters-")) dependGroup(comment_characters_step, &comment_characters_mask, group_index, run_step);
+            if (std.mem.startsWith(u8, suite.name, "identifier-digits-")) dependGroup(identifier_digits_step, &identifier_digits_mask, group_index, run_step);
+            if (std.mem.eql(u8, suite.name, "ascii-identifiers")) dependGroup(identifiers_step, &identifiers_mask, group_index, run_step);
+            if (std.mem.eql(u8, suite.name, "decimal-original")) dependGroup(decimal_step, &decimal_mask, group_index, run_step);
+            if (std.mem.startsWith(u8, suite.name, "call-whitespace-")) dependGroup(call_whitespace_step, &call_whitespace_mask, group_index, run_step);
+            if (std.mem.startsWith(u8, suite.name, "property-whitespace-")) dependGroup(property_whitespace_step, &property_whitespace_mask, group_index, run_step);
+            if (std.mem.startsWith(u8, suite.name, "property-lookup-")) dependGroup(property_lookup_step, &property_lookup_mask, group_index, run_step);
+            if (std.mem.startsWith(u8, suite.name, "property-primitives-")) dependGroup(property_step, &property_mask, group_index, run_step);
+            if (std.mem.startsWith(u8, suite.name, "grouping-values-")) dependGroup(grouping_step, &grouping_mask, group_index, run_step);
+            if (std.mem.startsWith(u8, suite.name, "template-segments-")) dependGroup(template_segments_step, &template_segments_mask, group_index, run_step);
+            if (std.mem.startsWith(u8, suite.name, "template-calls-")) dependGroup(template_calls_step, &template_calls_mask, group_index, run_step);
+            if (std.mem.startsWith(u8, suite.name, "template-newlines-")) dependGroup(template_newlines_step, &template_newlines_mask, group_index, run_step);
+            if (std.mem.startsWith(u8, suite.name, "template-members-")) dependGroup(template_members_step, &template_members_mask, group_index, run_step);
+            if (std.mem.startsWith(u8, suite.name, "template-primitives-")) dependGroup(template_primitives_step, &template_primitives_mask, group_index, run_step);
+            if (std.mem.startsWith(u8, suite.name, "template-delimiters-")) dependGroup(template_delimiters_step, &template_delimiters_mask, group_index, run_step);
+            if (std.mem.startsWith(u8, suite.name, "template-characters-")) dependGroup(template_characters_step, &template_characters_mask, group_index, run_step);
+            if (std.mem.startsWith(u8, suite.name, "template-nested-")) dependGroup(template_step, &template_mask, group_index, run_step);
+            if (std.mem.startsWith(u8, suite.name, "array-callbacks-")) dependGroup(array_callbacks_step, &array_callbacks_mask, group_index, run_step);
+            if (std.mem.eql(u8, suite.name, "array-callbacks-reduce-observers")) dependGroup(reduce_observers_step, &reduce_observers_mask, group_index, run_step);
+            if (std.mem.startsWith(u8, suite.name, "every-observers-")) dependGroup(every_observers_step, &every_observers_mask, group_index, run_step);
+            if (std.mem.startsWith(u8, suite.name, "list-predicate-")) dependGroup(predicate_values_step, &predicate_values_mask, group_index, run_step);
+            if (std.mem.startsWith(u8, suite.name, "tuple-bindings-")) dependGroup(tuple_bindings_step, &tuple_bindings_mask, group_index, run_step);
+            if (std.mem.eql(u8, suite.name, "array-pop-after-removal")) dependGroup(array_pop_step, &array_pop_mask, group_index, run_step);
+            if (std.mem.startsWith(u8, suite.name, "nested-collections-")) dependGroup(nested_collections_step, &nested_collections_mask, group_index, run_step);
+            if (std.mem.startsWith(u8, suite.name, "switch-nested-")) dependGroup(nested_step, &nested_mask, group_index, run_step);
+            if (std.mem.startsWith(u8, suite.name, "switch-scope-")) dependGroup(scope_step, &scope_mask, group_index, run_step);
+            if (std.mem.startsWith(u8, suite.name, "switch-scalars-")) dependGroup(switch_step, &switch_mask, group_index, run_step);
+            if (std.mem.startsWith(u8, suite.name, "return-statement-")) dependGroup(return_step, &return_mask, group_index, run_step);
+            if (std.mem.startsWith(u8, suite.name, "object-construction-")) dependGroup(object_step, &object_mask, group_index, run_step);
+            if (std.mem.startsWith(u8, suite.name, "array-literal-")) dependGroup(array_literal_step, &array_literal_mask, group_index, run_step);
+            if (std.mem.eql(u8, suite.name, "comparison-whitespace")) dependGroup(relational_whitespace_step, &relational_whitespace_mask, group_index, run_step);
+            if (std.mem.startsWith(u8, suite.path, "language/expressions/comparison/null_inequality/") or std.mem.eql(u8, suite.path, "language/expressions/comparison/optional/bool") or std.mem.eql(u8, suite.path, "language/expressions/comparison/optional/f64")) dependGroup(null_inequality_step, &null_inequality_mask, group_index, run_step);
+            if (std.mem.startsWith(u8, suite.path, "built_ins/list/reverse/")) dependGroup(list_reverse_step, &list_reverse_mask, group_index, run_step);
+            if (std.mem.indexOf(u8, suite.path, "/owned/") != null) dependGroup(owned_step, &owned_mask, group_index, run_step);
+            if (std.mem.startsWith(u8, suite.path, "standard/url/search_params/")) dependGroup(url_search_params_step, &url_search_params_mask, group_index, run_step);
+            if (std.mem.startsWith(u8, suite.path, "standard/url/api/")) dependGroup(url_api_step, &url_api_mask, group_index, run_step);
+            if (std.mem.startsWith(u8, suite.path, "standard/querystring/")) dependGroup(querystring_step, &querystring_mask, group_index, run_step);
+            if (std.mem.startsWith(u8, suite.path, "language/expressions/match/modules/")) dependGroup(match_modules_step, &match_modules_mask, group_index, run_step);
+            if (std.mem.startsWith(u8, suite.path, "standard/zlib/")) dependGroup(zlib_step, &zlib_mask, group_index, run_step);
+            if (std.mem.startsWith(u8, suite.path, "language/expressions/logical_and/") or std.mem.startsWith(u8, suite.path, "language/expressions/logical_or/")) dependGroup(logical_step, &logical_mask, group_index, run_step);
+            if (uses_bits or suite.kind == .floating_optional) dependGroup(floating_step, &floating_mask, group_index, run_step);
+            if (std.mem.startsWith(u8, suite.path, "language/types/number/rounding/")) dependGroup(rounding_steps_step, &rounding_steps_mask, group_index, run_step);
+            if (std.mem.startsWith(u8, suite.path, "language/types/number/power_boundaries/")) dependGroup(number_power_step, &number_power_mask, group_index, run_step);
+            if (std.mem.eql(u8, suite.path, "language/expressions/comparison/f64") or std.mem.eql(u8, suite.path, "language/expressions/comparison/f64_negated") or std.mem.eql(u8, suite.path, "language/types/number/signed_zero/division")) dependGroup(number_special_step, &number_special_mask, group_index, run_step);
+            if (std.mem.eql(u8, suite.path, "language/types/boolean/negation") or std.mem.eql(u8, suite.path, "language/types/null/binding")) dependGroup(boolean_null_step, &boolean_null_mask, group_index, run_step);
+            if (std.mem.startsWith(u8, suite.path, "language/types/boolean/assignment/")) dependGroup(boolean_assignment_step, &boolean_assignment_mask, group_index, run_step);
+            if (suite.shared_abi) dependGroup(standard_step, &standard_mask, group_index, run_step);
+            if (std.mem.startsWith(u8, suite.path, "built_ins/string/")) dependGroup(strings_step, &strings_mask, group_index, run_step);
+            if (std.mem.startsWith(u8, suite.path, "built_ins/list/range_extract/")) dependGroup(list_range_step, &list_range_mask, group_index, run_step);
+            if (std.mem.startsWith(u8, suite.path, "built_ins/string/index/")) dependGroup(string_index_step, &string_index_mask, group_index, run_step);
+        }
     }
 
     return step;

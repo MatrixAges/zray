@@ -5,7 +5,8 @@ import type { Functions } from "./model"
 export type Input = {
     functions: Functions,
     prefix?: bool[],
-    concurrent: bool
+    concurrent: bool,
+    readonly_stores?: bool
 }
 
 export type Output = bool[]
@@ -13,18 +14,27 @@ export type Output = bool[]
 export default function (in: Input): Output {
     const prefix = in.prefix
     const first = prefix == null ? 0 : prefix.length
+    const allow_stores = in.readonly_stores ?? false
     const values: bool[] = in.functions.native_modules.map(value => false)[0]
 
     return loop({
         functions: in.functions,
         concurrent: in.concurrent,
+        allow_stores,
         values,
         index: 0
     }, {
         while: current => current.index < current.values.length,
         next: current => {
+            const fn_stores = current.functions.stores[current.index]
+            const stores_ok = match {
+                fn_stores.paths.length == 0 => true,
+                current.allow_stores => !fn_stores.writable.some(flag => flag),
+                _ => false
+            }
+
             const allowed =
-                current.functions.stores[current.index].paths.length == 0 &&
+                stores_ok &&
                 (match {
                     current.functions.native_modules[current.index] != null =>
                         current.concurrent &&
@@ -35,7 +45,8 @@ export default function (in: Input): Output {
                         suffix: prefix == null ? null : current.values,
                         self_function: first + current.index,
                         limit: first + current.index,
-                        concurrent: current.concurrent
+                        concurrent: current.concurrent,
+                        readonly_stores: current.allow_stores
                     })
                 })
 

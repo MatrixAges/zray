@@ -43,15 +43,23 @@ test "RX parallel Task cannot capture output from sibling Task" {
 test "RX parallel no-output Task still rejects native effect" {
     try h.run(.{
         .source = "<Module><Parallel><Task name='work'><Call fn='native' in={1}/></Task></Parallel></Module>",
-        .expected = .{ .code = "unsupported", .marker = "<Task", .message = "pure computation without Store access or native external calls" },
+        .expected = .{ .code = "unsupported", .marker = "<Task", .message = "Parallel Task requires pure or concurrent computation without writable Store capabilities" },
     });
 }
 
-test "RX parallel Task rejects Store read inside worker input expression" {
+test "RX parallel Task allows read-only Store read inside worker input expression" {
     try h.run(.{
         .source = "<Module><Store from='state' as='jobs'/><Parallel><Task name='result'><Call fn='number' in={$store.jobs.counter.value}/><Return value={$ctx.number}/></Task></Parallel><Return value={$ctx.task.result}/></Module>",
         .store = true,
-        .expected = .{ .code = "unsupported", .marker = "<Task", .message = "pure computation without Store access or native external calls" },
+        .slots = 1,
+    });
+}
+
+test "RX parallel Task rejects Store setter inside worker" {
+    try h.run(.{
+        .source = "<Module><Store from='state' as='jobs'/><Parallel><Task name='result'><Call fn='write' in={1} setter={[$store.jobs.counter]}/><Return value={$ctx.write}/></Task></Parallel><Return value={$ctx.task.result}/></Module>",
+        .store = true,
+        .expected = .{ .code = "unsupported", .marker = "<Task", .message = "Parallel Task requires pure or concurrent computation without writable Store capabilities" },
     });
 }
 

@@ -3,6 +3,64 @@
 
     <Args in={Purity.Input} out={bool} />
 
+    <If on={$in.concurrent == true}>
+        <Call fn="./stores/readonly" in={$in.stores} />
+
+        <If on={!$ctx.readonly}>
+            <Return value={false} />
+        </If>
+
+        <Task name="prefix" out={$ctx.analyze}>
+            <Call
+                fn="functions/analyze"
+                in={{
+                    functions: $in.functions,
+                    concurrent: true,
+                    readonly_stores: true
+                }}
+            />
+        </Task>
+
+        <If on={$in.suffix != null}>
+            <Call
+                fn="functions/analyze"
+                in={{
+                    functions: $in.suffix,
+                    prefix: $ctx.task.prefix,
+                    concurrent: true,
+                    readonly_stores: true
+                }}
+            />
+
+            <Call
+                fn="functions/calls"
+                in={{
+                    expressions: $in.expressions,
+                    allowed: $ctx.task.prefix,
+                    suffix: $ctx.analyze,
+                    limit: $ctx.task.prefix.length + $ctx.analyze.length,
+                    concurrent: true,
+                    readonly_stores: true
+                }}
+            />
+
+            <Return value={$ctx.calls} />
+        </If>
+
+        <Call
+            fn="functions/calls"
+            in={{
+                expressions: $in.expressions,
+                allowed: $ctx.task.prefix,
+                limit: $ctx.task.prefix.length,
+                concurrent: true,
+                readonly_stores: true
+            }}
+        />
+
+        <Return value={$ctx.calls} />
+    </If>
+
     <Call fn="./stores/absent" in={$in.stores} />
 
     <If on={$ctx.absent}>

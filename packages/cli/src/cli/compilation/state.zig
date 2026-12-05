@@ -45,12 +45,14 @@ pub const State = struct {
     library_inputs: ?Inputs = null,
     loaded: Loaded = undefined,
     semantic: ?compiler.project.SemanticCache = null,
+    borrowed_semantic: ?*compiler.project.SemanticCache = null,
     storage: ?Disk = null,
     libraries: ?Libraries = null,
     swapped: bool = false,
     sources: []const compiler.project.Source = &.{},
     analyzed: ?compiler.AnalysisResult = null,
     generation: ?compiler.zig.GenerationCache = null,
+    borrowed_generation: ?*compiler.zig.GenerationCache = null,
     text: ?[]u8 = null,
     bundle: ?compiler.zig.ModuleBundle = null,
     paths: toolchain.Paths = undefined,
@@ -67,10 +69,55 @@ pub const State = struct {
     pub fn watchingParses(self: *const State) ?*compiler.project.ParseCache {
         return if (self.context.watch) |attempt| attempt.parse_cache else null;
     }
+
+    pub fn semanticCache(self: *State) *compiler.project.SemanticCache {
+        return self.borrowed_semantic orelse &self.semantic.?;
+    }
+
+    pub fn generationCache(self: *State) ?*compiler.zig.GenerationCache {
+        if (self.borrowed_generation) |borrowed| return borrowed;
+        if (self.generation) |*owned| return owned;
+
+        return null;
+    }
+
+    pub fn acquireGenerationCache(self: *State, directory: []const u8, digest: [32]u8) !*compiler.zig.GenerationCache {
+        if (self.context.watch) |attempt| {
+            if (attempt.generation_cache) |slot| {
+                if (slot.*) |*existing| {
+                    const same_dir = if (existing.storage) |st| std.mem.eql(u8, st.directory, directory) else false;
+
+                    if (same_dir) {
+                        existing.keeps_memo = true;
+                        self.borrowed_generation = existing;
+
+                        return existing;
+                    }
+
+                    existing.deinit();
+
+                    slot.* = null;
+                }
+
+                var created = try compiler.zig.GenerationCache.initPersistent(self.context.backing, self.context.io, directory, digest);
+
+                created.keeps_memo = true;
+                slot.* = created;
+                self.borrowed_generation = &slot.*.?;
+
+                return &slot.*.?;
+            }
+        }
+
+        self.generation = try compiler.zig.GenerationCache.initPersistent(self.context.allocator, self.context.io, directory, digest);
+
+        return &self.generation.?;
+    }
     fn deinit(self: *State) void {
         const allocator = self.context.allocator;
 
         if (self.text) |text| allocator.free(text);
+        if (self.borrowed_generation) |cache| cache.flush();
         if (self.generation) |*cache| cache.deinit();
         if (self.bundle) |*bundle| bundle.deinit();
         if (self.analyzed) |*analyzed| analyzed.deinit();
@@ -311,7 +358,7 @@ fn executeLibraryBuild(self: *State, manifest: bool) !Status {
                 build.sources = try build.analyzed.?.collectSources(context.allocator);
             },
             .Emit => {
-                self.generation = try compiler.zig.GenerationCache.initPersistent(context.allocator, context.io, step.generation_path.?, cache_digest);
+                _ = try self.acquireGenerationCache(step.generation_path.?, cache_digest);
                 input.accepted = try emit.generateLibraryBundle(self, &build);
             },
             .ReadGeneration => input.generation_stats = try emit.finishCompilationGeneration(arena.allocator(), self, context.options.cache_stats),
@@ -429,21 +476,33 @@ fn executeLibraryProof(self: *State) !Status {
 fn readDependencies(allocator: std.mem.Allocator, self: *State, source: []const u8, cache: bool) !*const Dependencies {
     const context = &self.context;
 
-    self.semantic = compiler.project.SemanticCache.init(context.backing);
+    if (context.watch) |attempt| {
+        if (attempt.semantic_cache) |watch_semantic| {
+            self.borrowed_semantic = watch_semantic;
+        }
+    }
+
+    if (self.borrowed_semantic == null) {
+        self.semantic = compiler.project.SemanticCache.init(context.backing);
+    }
+
     self.libraries = .{ .allocator = context.allocator };
 
     if (cache) self.storage = try Disk.init(context.io, context.allocator, context.backing, self.loaded.project.root_dir);
 
     const result = try allocator.create(Dependencies);
-    const detected = try sources.readDetectingRx(context.io, context.allocator, source, self.loaded.project, self.watchingParses() orelse &self.semantic.?.parse_cache, self.inputs(), &self.libraries.?);
+    const active_parse_cache = if (self.borrowed_semantic) |sc| &sc.parse_cache else (self.watchingParses() orelse &self.semantic.?.parse_cache);
+    const detected = try sources.readDetectingRx(context.io, context.allocator, source, self.loaded.project, active_parse_cache, self.inputs(), &self.libraries.?);
 
     self.sources = detected.sources;
 
     if (!detected.has_rx) {
-        if (self.watchingParses()) |parsed| {
-            std.mem.swap(compiler.project.ParseCache, parsed, &self.semantic.?.parse_cache);
+        if (self.borrowed_semantic == null) {
+            if (self.watchingParses()) |parsed| {
+                std.mem.swap(compiler.project.ParseCache, parsed, &self.semantic.?.parse_cache);
 
-            self.swapped = true;
+                self.swapped = true;
+            }
         }
 
         self.loaded.project.compiled_libraries = self.libraries.?.libraries.items;
@@ -461,7 +520,7 @@ fn readDependencies(allocator: std.mem.Allocator, self: *State, source: []const 
 
 fn walkCache(arena: *std.heap.ArenaAllocator, state: *State, host: *rules.@"walk_semantic_cache.State", read_count: ?u64) !SemanticWalk.Output {
     const allocator = arena.allocator();
-    const cache = &state.semantic.?;
+    const cache = state.semanticCache();
     const Initial = rules.initial_semantic_cache_walk;
     const Column = @FieldType(std.meta.Child(Initial.Input), "source_dirty");
     const source_dirty = Disk.borrowDirtyFlags(cache.entries.values.items, read_count == null);

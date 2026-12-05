@@ -143,8 +143,85 @@ test "ir: a supplied Store slot cannot bypass its read permission" {
     try std.testing.expect(try frontend.validateIr(std.testing.allocator, program) == null);
 
     const readable = [_]bool{false};
-
     program.stores.readable = &readable;
 
     try expectInvalid(program);
+}
+
+test "ir: isParallelSafe allows read-only Store access and rejects writable Store access" {
+    var parsed = try helpers.parseValid("export type State = { count: u64 }\n export type Input = void\n export type Output = u64\n export default function (in: Input): Output { return $state.value.count }");
+
+    defer parsed.deinit();
+
+    var analyzed = try frontend.analyzeWithContext(std.testing.allocator, parsed.value.parsed, .{ .stores = &.{.{ .handle = "$state", .path = "$store.orders.state", .type_name = "State", .writable = false }} });
+
+    defer analyzed.deinit();
+
+    try std.testing.expect(analyzed.value == .ir);
+
+    var program = analyzed.value.ir;
+
+    // Strict purity still rejects any store access, while parallel-safe allows read-only store access.
+    try std.testing.expect(!try frontend.isProgramPure(std.testing.allocator, program));
+    try std.testing.expect(try frontend.isParallelSafe(std.testing.allocator, program));
+
+    // Marking the store slot writable must cause isParallelSafe to reject it.
+    const writable = [_]bool{true};
+
+    program.stores.writable = &writable;
+
+    try std.testing.expect(!try frontend.isParallelSafe(std.testing.allocator, program));
+}
+
+test "ir: isParallelSafe allows concurrent native external calls and rejects non-concurrent ones" {
+    var parsed = try helpers.parseValid("export type Input = u64\n export type Output = u64\n export default function (in: Input): Output { return in + 1 }");
+
+    defer parsed.deinit();
+
+    var analyzed = try helpers.analyze(std.testing.allocator, parsed.value.parsed);
+
+    defer analyzed.deinit();
+
+    try std.testing.expect(analyzed.value == .ir);
+
+    var program = analyzed.value.ir;
+    const native_modules = [_]?u32{0};
+    const concurrent_true = [_]bool{true};
+    const concurrent_false = [_]bool{false};
+    const empty_store: zx.ir.StoreTable = .{};
+    const empty_expr: zx.ir.ExpressionTable = .{};
+    const empty_stores = [_]*const zx.ir.StoreTable{&empty_store};
+    const empty_exprs = [_]*const zx.ir.ExpressionTable{&empty_expr};
+    program.functions.native_modules = &native_modules;
+    program.functions.stores = &empty_stores;
+    program.functions.expressions = &empty_exprs;
+    // Rewrite program body expression to call function 0.
+    const kinds = try std.testing.allocator.dupe(std.meta.Elem(@TypeOf(program.expressions.kinds)), program.expressions.kinds);
+
+    defer std.testing.allocator.free(kinds);
+
+    const lhs = try std.testing.allocator.dupe(u32, program.expressions.lhs);
+
+    defer std.testing.allocator.free(lhs);
+
+    const rhs = try std.testing.allocator.dupe(u32, program.expressions.rhs);
+
+    defer std.testing.allocator.free(rhs);
+
+    const extra_buf = [_]u32{0};
+    const last = kinds.len - 1;
+    kinds[last] = .Call;
+    lhs[last] = 0;
+    rhs[last] = 0;
+    program.expressions.kinds = kinds;
+    program.expressions.lhs = lhs;
+    program.expressions.rhs = rhs;
+    program.expressions.extra = &extra_buf;
+    program.functions.native_concurrent = &concurrent_true;
+
+    try std.testing.expect(try frontend.isParallelSafe(std.testing.allocator, program));
+
+    program.functions.native_concurrent = &concurrent_false;
+
+    try std.testing.expect(!try frontend.isParallelSafe(std.testing.allocator, program));
 }

@@ -48,9 +48,6 @@ pub fn add(b: *std.Build, compiler: *std.Build.Dependency, target: std.Build.Res
             run.addFileArg(b.path("tests/collections/predicate_reviews/host.zig"));
             run.addFileArg(b.path("tests/support/allocation_testing.zig"));
             run.addArg(mode);
-
-            run.has_side_effects = true;
-
             step.dependOn(&run.step);
         }
     }

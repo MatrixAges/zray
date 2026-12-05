@@ -12,12 +12,13 @@ const Cache = compiler.zig.GenerationCache;
 
 pub fn analyzeCompilation(self: *State, cache: bool) !?[]const u8 {
     const allocator = self.context.allocator;
+    const semantic = self.semanticCache();
 
     self.analyzed = if (cache)
-        try compiler.analyzeProjectIncremental(allocator, self.sources, self.loaded.project, &self.semantic.?)
+        try compiler.analyzeProjectIncremental(allocator, self.sources, self.loaded.project, semantic)
 
     else
-        try compiler.analyzeProjectWithCache(allocator, self.sources, self.loaded.project, &self.semantic.?.parse_cache);
+        try compiler.analyzeProjectWithCache(allocator, self.sources, self.loaded.project, &semantic.parse_cache);
 
     const result = &self.analyzed.?.value;
 
@@ -47,15 +48,16 @@ fn closeAnalysis(self: *State) void {
 fn configuration(self: *State, type_output: ?*std.Io.Writer) compiler.CompileOptions {
     const context = &self.context;
     const options = self.options();
+    const semantic = self.semanticCache();
 
     return .{
         .io = context.io,
         .concurrent_analysis = context.concurrent_analysis,
         .sources = self.sources,
         .project = self.loaded.project,
-        .parse_cache = if (options.cache) null else &self.semantic.?.parse_cache,
-        .semantic_cache = if (options.cache) &self.semantic.? else null,
-        .generation_cache = if (self.generation) |*cache| cache else null,
+        .parse_cache = if (options.cache) null else &semantic.parse_cache,
+        .semantic_cache = if (options.cache) semantic else null,
+        .generation_cache = self.generationCache(),
         .solver = options.solver,
         .verification_allocator = std.heap.smp_allocator,
         .writer = context.stderr,
@@ -94,7 +96,7 @@ pub fn emitCompilationText(allocator: std.mem.Allocator, self: *State, original:
 
 pub fn emitCompilationModules(allocator: std.mem.Allocator, self: *State, original: []const u8, cache_directory: ?[]const u8) !?*const OutputIssue {
     if (cache_directory) |directory| {
-        self.generation = try Cache.initPersistent(self.context.allocator, self.context.io, directory, @import("cache_identity").digest());
+        _ = try self.acquireGenerationCache(directory, @import("cache_identity").digest());
     }
 
     const result = try compiler.compileProjectModulesVerified(self.context.allocator, configuration(self, null));
@@ -107,7 +109,7 @@ pub fn emitCompilationModules(allocator: std.mem.Allocator, self: *State, origin
 }
 
 pub fn finishCompilationGeneration(allocator: std.mem.Allocator, self: *State, show_stats: bool) std.mem.Allocator.Error!?*const GenerationStats {
-    const cache = if (self.generation) |*active| active else null;
+    const cache = self.generationCache();
 
     return generationStats(allocator, cache, self.options().cache, show_stats);
 }
@@ -294,7 +296,7 @@ pub fn generateLibraryBundle(self: *State, build: *Compilation.LibraryResources)
         .io = context.io,
         .sources = build.sources.items,
         .project = self.loaded.project,
-        .generation_cache = if (context.options.cache) &self.generation.? else null,
+        .generation_cache = if (context.options.cache) self.generationCache() else null,
         .solver = context.options.solver,
         .verification_allocator = std.heap.smp_allocator,
         .writer = context.stderr,

@@ -1,5 +1,6 @@
 const std = @import("std");
 const source_inputs = @import("source_inputs.zig");
+const consolidate = @import("consolidate.zig");
 
 pub fn add(b: *std.Build, compiler: *std.Build.Dependency, target: std.Build.ResolvedTarget, optimize: std.builtin.OptimizeMode) *std.Build.Step {
     const step = b.step("test-function-effects", "Validate generated function effects, program purity and allocation ownership");
@@ -21,8 +22,6 @@ pub fn add(b: *std.Build, compiler: *std.Build.Dependency, target: std.Build.Res
     _ = generate.addOutputDirectoryArg("cache");
 
     generate.setEnvironmentVariable("ZXC_RESIDENT_GENERATOR", "0");
-    generate.has_side_effects = true;
-
     source_inputs.add(b, generate, compiler, "src/zx/ir/canonical/functions") catch @panic("unable to track function effect sources");
 
     const abi = b.createModule(.{ .root_source_file = output.path(b, "types.zig"), .target = target, .optimize = optimize });
@@ -37,22 +36,18 @@ pub fn add(b: *std.Build, compiler: *std.Build.Dependency, target: std.Build.Res
         },
     });
 
-    for ([_][]const u8{ "functions", "program", "resources" }) |name| {
-        const tests = b.addTest(.{ .name = b.fmt("function-effects-{s}", .{name}), .root_module = b.createModule(.{
-            .root_source_file = b.path(b.fmt("tests/ir/effects/{s}_test.zig", .{name})),
-            .target = target,
-            .optimize = optimize,
-            .strip = if (optimize == .safe) true else null,
-            .imports = &.{
-                .{ .name = "function_effects", .module = generated },
-                .{ .name = "frontend", .module = frontend },
-                .{ .name = "zx", .module = core },
-            },
-        }) });
+    const allocation_testing = consolidate.createAllocationTesting(b, target, optimize);
 
-        tests.root_module.addAnonymousImport("allocation_testing", .{ .root_source_file = b.path("tests/support/allocation_testing.zig"), .target = target, .optimize = optimize });
-        step.dependOn(&b.addRunArtifact(tests).step);
-    }
+    const effects_mod = consolidate.addDirectoryTestModule(b, "tests/ir/effects", &.{ "functions", "program", "resources" }, target, optimize, &.{
+        .{ .name = "function_effects", .module = generated },
+        .{ .name = "frontend", .module = frontend },
+        .{ .name = "zx", .module = core },
+        .{ .name = "allocation_testing", .module = allocation_testing },
+    });
+
+    step.dependOn(&b.addRunArtifact(consolidate.addConsolidatedTest(b, "function-effects-tests", target, optimize, &.{
+        .{ .name = "function-effects", .module = effects_mod },
+    })).step);
 
     return step;
 }

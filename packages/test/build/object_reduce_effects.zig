@@ -35,8 +35,6 @@ pub fn add(b: *std.Build, compiler: *std.Build.Dependency, target: std.Build.Res
 
         for ([_][]const u8{ "check.zig", "expected.zig", "failure.zig" }) |name| run.addFileInput(b.path(b.fmt("{s}/{s}", .{ directory, name })));
 
-        run.has_side_effects = true;
-
         step.dependOn(&run.step);
     }
 

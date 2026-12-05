@@ -19,25 +19,33 @@ export type Input = Graph
 export type Output = Graph
 
 export default function (in: Input): Output {
+    const count = in.input.tokens.length
     const widths: u64[] = []
+    const flat_widths: u64[] = []
+    const flat_next: u64[] = []
 
     const empty = loop({
         widths,
+        flat_widths,
+        flat_next,
         index: 0,
-        count: in.input.tokens.length
+        count
     }, {
         while: current => current.index < current.count,
         next: current => {
             current.widths = current.widths.push(0)[0]
+            current.flat_widths = current.flat_widths.push(0)[0]
+            current.flat_next = current.flat_next.push(current.count)[0]
             current.index += 1
-        },
-        return: state => state.widths
+        }
     })
 
     const result = loop({
         graph: in,
-        widths: empty,
-        remaining: in.input.tokens.length
+        widths: empty.widths,
+        flat_widths: empty.flat_widths,
+        flat_next: empty.flat_next,
+        remaining: count
     }, {
         while: current => current.remaining > 0,
         next: current => {
@@ -45,40 +53,71 @@ export default function (in: Input): Output {
             const index = current.remaining
             const token = current.graph.input.tokens[index]
             const next = index + 1
-            const count = current.graph.input.tokens.length
+            const total = current.graph.input.tokens.length
             const closing =
                 token.text == close_object || token.text == close_call ||
                 token.text == close_list
+            const op_priority = operatorPriority(token.text)
+            const is_operator = op_priority != no_operator
             const ending = match token.text {
                 open_object => true,
                 open_call => true,
                 open_list => true,
                 comma => true,
-                _ => operatorPriority(token.text) != no_operator
+                _ => is_operator
             }
-            const tail = next < count ? current.widths[next] : 0
+            const tail = next < total ? current.widths[next] : 0
             const width = current.graph.gaps[index] + token.text.length
 
             if (closing) {
                 current.widths[index] = width + tail
             } else if (ending) {
                 current.widths[index] = width
-            } else if (token.text == access_dot && next < count) {
+            } else if (token.text == access_dot && next < total) {
                 const member = current.graph.input.tokens[next]
-                const after = next + 1 < count ? current.widths[next + 1] : 0
+                const after = next + 1 < total ? current.widths[next + 1] : 0
 
                 current.widths[index] =
                     width + current.graph.gaps[next] + member.text.length + after
-            } else if (token.text == import_from && next < count) {
+            } else if (token.text == import_from && next < total) {
                 current.widths[index] =
                     width + current.graph.gaps[next] +
                     current.graph.input.tokens[next].text.length
+            }
+
+            const partner = current.graph.partners[index]
+            const closing_partner = partner != null && partner < index
+            const is_stop =
+                (
+                    - token.text == comma
+                    - or closing_partner
+                    - or token.object
+                    - or token.multiline
+                    - or is_operator
+                )
+
+            const next_same_line =
+                next < total && !current.graph.input.tokens[next].newline
+            const continues_flat =
+                next_same_line && current.flat_next[next] != next
+
+            if (is_stop) {
+                current.flat_widths[index] = width
+                current.flat_next[index] = index
+            } else if (continues_flat) {
+                current.flat_widths[index] = width + current.flat_widths[next]
+                current.flat_next[index] = current.flat_next[next]
+            } else {
+                current.flat_widths[index] = width
+                current.flat_next[index] = next
             }
         }
     })
 
     return {
         ...in,
-        trailers: result.widths
+        trailers: result.widths,
+        flat_width_suffix: result.flat_widths,
+        flat_next: result.flat_next
     }
 }

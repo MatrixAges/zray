@@ -25,4 +25,5 @@ test {
     _ = @import("frontend/lifetime/expression_test.zig");
     _ = @import("language/parser_test.zig");
     _ = @import("language/callback_scope_test.zig");
+    _ = @import("core/parallel_test.zig");
 }

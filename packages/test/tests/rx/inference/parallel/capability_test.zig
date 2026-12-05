@@ -1,7 +1,8 @@
 const std = @import("std");
 const allocation_testing = @import("allocation_testing");
 const h = @import("check.zig");
-const pure_message = "require pure functions without Store capabilities or native external calls";
+const pure_message = "require pure or concurrent functions without writable Store capabilities";
+const setter_message = "Parallel branches cannot use store setter capabilities";
 
 const native_case = h.Case{
     .source = "<Module><Parallel><Call fn='native' in={1}/></Parallel><Return value={$ctx.native}/></Module>",
@@ -11,7 +12,7 @@ const native_case = h.Case{
 const setter_case = h.Case{
     .source = "<Module><Store from='state' as='jobs'/><Parallel><Call fn='write' in={1} setter={[$store.jobs.counter]}/></Parallel><Return value={$ctx.write}/></Module>",
     .store = true,
-    .expected = .{ .code = "unsupported", .marker = "<Call", .message = pure_message },
+    .expected = .{ .code = "unsupported", .marker = "<Call", .message = setter_message },
 };
 
 test "RX parallel rejects direct native external call" {
@@ -68,12 +69,12 @@ test "RX parallel accepts immutable Store snapshot evaluated in parent" {
     });
 }
 
-test "RX parallel rejects Store read performed inside service" {
+test "RX parallel allows read-only Store access performed inside service" {
     try h.run(.{
         .source = "<Module><Parallel><Call module='child.rx' in={1}/></Parallel><Return value={$ctx.child}/></Module>",
         .modules = &.{.{ .path = "child.rx", .text = "<Module><Store from='state' as='jobs'/><Call fn='number' in={$store.jobs.counter.value}/><Return value={$ctx.number}/></Module>" }},
         .store = true,
-        .expected = .{ .code = "unsupported", .marker = "<Call", .message = pure_message },
+        .slots = 1,
     });
 }
 

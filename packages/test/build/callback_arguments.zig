@@ -31,9 +31,6 @@ pub fn add(b: *std.Build, compiler: *std.Build.Dependency, target: std.Build.Res
             run.addFileArg(b.path("tests/collections/callback_arguments/host.zig"));
             run.addFileArg(b.path("tests/collections/context_effects/oracle.zig"));
             run.addArg(method);
-
-            run.has_side_effects = true;
-
             step.dependOn(&run.step);
         }
     }

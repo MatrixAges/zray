@@ -35,8 +35,6 @@ pub fn add(b: *std.Build, compiler: *std.Build.Dependency, target: std.Build.Res
 
         const run = b.addRunArtifact(tests);
 
-        run.has_side_effects = true;
-
         step.dependOn(&run.step);
     }
 

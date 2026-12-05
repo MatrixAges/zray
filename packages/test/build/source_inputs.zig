@@ -1,8 +1,15 @@
 const std = @import("std");
 
 pub fn add(b: *std.Build, run: *std.Build.Step.Run, compiler: *std.Build.Dependency, path: []const u8) !void {
-    const root = compiler.path(path);
-    const absolute = try compiler.builder.root.joinString(b.allocator, path);
+    try addWithRoot(b, run, compiler.path(path), compiler.builder.root, path);
+}
+
+pub fn addLocal(b: *std.Build, run: *std.Build.Step.Run, path: []const u8) !void {
+    try addWithRoot(b, run, b.path(path), b.root, path);
+}
+
+fn addWithRoot(b: *std.Build, run: *std.Build.Step.Run, root: std.Build.LazyPath, build_root: anytype, path: []const u8) !void {
+    const absolute = try build_root.joinString(b.allocator, path);
     var directory = try std.Io.Dir.cwd().openDir(b.graph.io, absolute, .{ .iterate = true });
 
     defer directory.close(b.graph.io);
