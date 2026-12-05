@@ -8,13 +8,13 @@
 ## 1. 角色边界与全权委托模式
 
 - **主控（Orchestrator，即当前主会话）**：负责大方向拆解、波次规划与 `--owns` 归属协调、独立合规审计（`audit_wave.py`）、必要时的提示词纠偏，**并由主控亲自执行全部波次收口工作——严禁把波次收口（`wNNN-closeout`）委托给 Codex**。主控亲自承担收口期的 manifest / build 接线核验与集成、静态与 lint 复核、Tier 1 / Tier 2 构建与全部回归测试、三阶段自编译、字节一致性核验、无竞争冷基准测试、构建产物清理与 `.cleanup-keep` 更新、`docs/自举执行计划/` 文档收口（`waves/wave-NNN.md`、`README.md`、`越界写法治理清单.md`、`HANDOFF.md`）、Git 全量提交推送以及会话接力（`relay_goal_session.py`）。编码重构任务仍委托给 Codex worker；**收口期主控仅允许极少量局部胶水修正（直接 `edit_file`/`write_file` 修改源码累计 `≤ 8` 次、增量 `bootstrap-stage` 重试 `≤ 3` 次、单兵排查 `≤ 15` 分钟），超限必须立即停手并将具体根因拆回定向 Codex 修复任务**；严禁把收口变成无休止的单兵微调或性能追逐循环。
-- **执行者（Codex Worker）**：常规执行者（`gpt-6.2-sol`）定位为**纯执行者**，严格按主控拟定的方案与执行计划端到端完成分派范围内的源码自举迁移、重构与定向修复调试（以及退出前在 `--owns` 范围内自跑 `zig ast-check`、per-file `zxc fmt --write`、`zxc lint` 与 `git diff --check`），**严禁让常规执行者自行调研实现方案或做架构/设计决策**（仅 `--research` / `gpt-6.2-astra` 深度研究任务除外，用于由主控前置定位复杂根因或方案研究，定案后再派 `gpt-6.2-sol` 落地）；**不再承担波次收口、全量三阶段自编译、冷基准、产物清理及波次文档收口**。
+- **执行者（Codex Worker）**：专注端到端完成分派范围内的源码自举迁移、重构与定向修复调试（以及退出前在 `--owns` 范围内自跑 `zig ast-check`、per-file `zxc fmt --write`、`zxc lint` 与 `git diff --check`）；**不再承担波次收口、全量三阶段自编译、冷基准、产物清理及波次文档收口**。
 - **模型分档与严格限制**（参数自动读取自 `AGENTS.md` 中的 `CODEX_DELEGATION` / `CODEX_SPEED_TIER` / `CODEX_CONCURRENT`）：
     - 常规执行默认 `gpt-6.2-sol`、`high`、`service_tier` 读取 `CODEX_SPEED_TIER`（当前 `ultrafast`）、`--yolo`；
     - 仅高阶思考/深度研究任务（复杂架构、顽固根因定位、算法/论文综合）允许经 `run_codex.sh --research` 或 `-m gpt-6.2-astra` 使用 `gpt-6.2-astra` `high`（保持 `default` 档），且仅做单代理深度研究、由主控调度外部 `gpt-6.2-sol` 落地；**严禁将 `astra` 用于常规编码、机械重构或常规构建回归**；
     - **全模型强制关闭 `multi_agent` 与 `multi_agent_v2`**：无论 `gpt-6.2-sol` 或 `gpt-6.2-astra`，严禁派生 Codex 内置子 agent；
     - 禁用 `--worktree`；强制显式 `export ZXC_RESIDENT_GENERATOR=0`；禁止遗留常驻守护进程/watcher/孤儿进程；保持 Codex 清理定时任务禁用。
-- **先规划后派单 + 提示词去冗余原则（`--research` 除外）**：公共执行红线与 `OUTCOME` 返回格式已沉淀在 [RULES.md](RULES.md)，派单时仅注明阅读 `skills/codex-executor/RULES.md` 而**不重复粘贴公共模板**；但对所有常规执行任务（`gpt-6.2-sol`），**唤起前主控必须先完成只读调研（必要时先走 `research` / `--research`）与方案定案**，并在 `/tmp/brief.md` 中交付具体、完整、可落地的执行计划（明确目标与完成标准、`--owns` 范围、已敲定的设计/签名/数据流决策、精确到文件路径与符号的分步改动清单、不可越界范围与已知坑点、自检命令，以及“前置假设不符时立刻返回 `OUTCOME: blocked` 而非自行改设计”的阻塞规则）。`--research` / `gpt-6.2-astra` 研究任务不受固定实现步骤限制。
+- **提示词精简原则**：所有公共执行红线与 `OUTCOME` 返回格式均已沉淀在 [RULES.md](RULES.md)。每次派发只需在启动提示词中注明阅读 `skills/codex-executor/RULES.md`，仅传本次任务差异目标、`--owns` 范围与特殊验收点（优先用 `write_file` 写到 `/tmp/`），严禁重复发送大段公共规则。
 - **有限度 Session 复用**：同主题通过 `-t <topic>` 复用，**单个 session 最多复用 1 次（1 次新建 + 最多 1 次 resume = 2 轮）**，达到上限后自动轮换新 session 或显式使用 `--new-session` / `--forget-topic`，避免长上下文消耗过多 token。
 - **并发与串行构建隔离**：最大并发槽位数遵循 `AGENTS.md` 中的 `CODEX_CONCURRENT`（当前 `6` 路）+ `--owns` 互不重叠；**并发开发波次（2–6 worker 并行）严禁同时跑全量 `zig build`、全包测试、三阶段自编译或冷基准**（并发阶段仅允许改代码与快速窄范围静态检查）；所有并发 Codex 编码任务结束后，必须在无竞争环境下**由主控亲自串行执行收口验证**。
 

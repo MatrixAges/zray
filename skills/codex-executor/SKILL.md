@@ -23,10 +23,7 @@ independent verification, and completion accounting.
 
 - **Orchestrator (Main Session — Antigravity)**: sets high-level direction, plans
   task waves (2–4 orthogonal, cleanly attributable tracks for multi-subsystem
-  remediation waves), enforces disjoint file ownership, **completes read-only
-  investigation (or a dedicated `research` / `--research` pass) and locks down
-  concrete design decisions + step-by-step execution plans BEFORE dispatching
-  any `gpt-6.2-sol` execution worker**, dispatches concurrent Codex
+  remediation waves), enforces disjoint file ownership, dispatches concurrent Codex
   coding/rework workers (up to `CODEX_CONCURRENT` = 6), monitors layered
   liveness (`<= 15m` checkpoints), performs independent compliance audit, **and
   directly executes all wave closeouts** (manifest/build wiring integration,
@@ -41,13 +38,9 @@ independent verification, and completion accounting.
   instead of looping solo. Also enforce the **180-minute / 6-compaction hard
   wave ceiling** (never raise goalposts or launch open-ended micro-tuning once
   core deliverables pass).
-- **Worker (Codex — Scoped Coding & Rework Mode)**: routine `gpt-6.2-sol`
-  workers are strictly execution-only — they execute the Orchestrator's fixed
-  design decisions and step-by-step execution plan for assigned self-hosting
-  migrations, refactorings, and targeted bugfixes/rework inside `WORKDIR`
-  (strictly within declared `--owns`, escalating `OUTCOME: blocked` instead of
-  inventing designs when plan assumptions do not hold; `--research` /
-  `gpt-6.2-astra` research tasks are exempt) plus pre-exit static checks
+- **Worker (Codex — Scoped Coding & Rework Mode)**: executes assigned
+  self-hosting migrations, refactorings, and targeted bugfixes/rework inside
+  `WORKDIR` (strictly within declared `--owns`) plus pre-exit static checks
   (`zig ast-check`, per-file `zxc fmt --write`, `zxc lint`, `git diff --check`),
   and reports an explicit structured outcome. Workers must set
   `export ZXC_RESIDENT_GENERATOR=0` on compiler/build commands and must never
@@ -130,14 +123,12 @@ independent verification, and completion accounting.
 
 ## Task-Spec & Worker-Outcome Contracts
 
-Every initial task brief references [RULES.md](./RULES.md) by path so shared boilerplate is never repeated. For all routine `gpt-6.2-sol` execution tasks (**`--research` / `gpt-6.2-astra` research tasks are exempt** from fixed implementation plans), Orchestrator MUST complete codebase investigation and design decisions BEFORE dispatch and include all 6 items in `/tmp/brief.md`:
+Every initial task brief references [RULES.md](./RULES.md) by path and passes only the concise task-specific deltas:
 
-1. **Rulebook**: `Follow skills/codex-executor/RULES.md` (never paste shared boilerplate inline).
-2. **Goal, Done Criteria & Ownership**: exact `--owns <path>`, concrete deliverables, and objective completion criteria.
-3. **Fixed Design Decisions**: data structures, type/function signatures, module boundaries, ownership/zero-copy constraints, and edge-case handling — all locked by Orchestrator upfront (never left for `gpt-6.2-sol` to research or invent).
-4. **Step-by-Step Execution Plan**: ordered edits naming exact file paths, symbols/functions/structs, and concrete changes to make/add/delete.
-5. **Scope Boundaries, Non-Goals & Pitfalls**: untouched paths, forbidden escapes, and task-specific gotchas found during pre-dispatch research.
-6. **Verification & Escalation**: exact pre-exit static/test commands and the hard escalation rule ("if actual code contradicts plan assumptions or hits an unforeseen design conflict, stop and report `OUTCOME: blocked` with concrete evidence instead of improvising a new architecture").
+1. **Rulebook**: `Follow skills/codex-executor/RULES.md` (never paste shared rules inline).
+2. **Target / Ownership**: exact files or directories (`--owns <path>`).
+3. **Change**: concrete task deliverable (or baseline SHA + wave `NNN` for standard solo closeout).
+4. **Task-Specific Acceptance**: exact delta commands/checks beyond the standard rulebook.
 
 Standard `OUTCOME / SUMMARY / FILES_MODIFIED / VERIFICATION / BLOCKERS` return formatting is defined in [RULES.md](./RULES.md).
 
