@@ -1,0 +1,28 @@
+<Module>
+    <Type from="model" as="Application" />
+
+    <Args in={Application.Cursor} out={Application.Cursor} />
+
+    <Call fn="current_candidate" in={$in} />
+
+    <Call module="../validation/validate" in={$ctx.current_candidate.validation} />
+
+    <If on={!$ctx.validate}>
+        <Return
+            value={{
+                ...$in,
+                status: Application.Status.InvalidInitializer
+            }}
+        />
+    </If>
+
+    <Call
+        fn="admit"
+        in={[
+            $in,
+            $ctx.current_candidate
+        ]}
+    />
+
+    <Return value={$ctx.admit} />
+</Module>

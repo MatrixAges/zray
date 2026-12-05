@@ -17,7 +17,6 @@ pub const input_fingerprint = input_generation.Fingerprint;
 pub const input_generation = @import("inputs/generation.zig");
 pub const file_versions = input_generation.FileVersions;
 pub const SourceIndex = frontend.SourceIndex;
-pub const cache_retention = frontend.cache_retention;
 pub const resident_modules = input_generation.ModuleVersions;
 pub const resident_protocol = @import("inputs/resident.zig");
 pub const Sha256 = zx.Sha256;

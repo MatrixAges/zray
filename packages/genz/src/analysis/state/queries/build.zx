@@ -77,12 +77,21 @@ export default function (in: Input): Output {
             }
 
             const inline_kind =
-                first_kind == Kind.Object || first_kind == Kind.Tuple
+                first_kind == Kind.Object ||
+                first_kind == Kind.Tuple ||
+                first_kind == Kind.TaggedUnion
+
+            const inline_child = match target {
+                Kind.List =>
+                    current.source.selected[first] ||
+                    first_kind == Kind.TaggedUnion,
+                _ => false
+            }
 
             const rows = match target {
                 Kind.List => current.source.element_storage[current.index] &&
                     inline_kind &&
-                    current.source.selected[first],
+                    inline_child,
                 Kind.Optional => read({
                     value: current.values[first],
                     property: Property.InlineRows

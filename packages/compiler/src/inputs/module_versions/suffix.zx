@@ -3,10 +3,11 @@ import memory from "memory"
 import sameRow from "./same_row"
 import start from "./start"
 
-import type { Snapshot } from "./model"
+import type { Current, Prior } from "./model"
 
 export type Input = {
-    snapshot: Snapshot,
+    prior?: Prior,
+    current: Current,
     prefix: u64,
     active: bool
 }
@@ -14,12 +15,17 @@ export type Input = {
 export type Output = u64[]
 
 export default function (in: Input): Output {
-    if (!in.active) {
+    const prior = in.prior
+
+    if (!in.active || prior == null) {
         return []
     }
 
-    const { prior, current } = in.snapshot
-    const { prefix } = in
+    if (prior.count == 0) {
+        return []
+    }
+
+    const { current, prefix } = in
 
     const empty: u64[] = []
 

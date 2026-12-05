@@ -1,15 +1,9 @@
 const std = @import("std");
 const facade_scratch = @import("../backends/facade/scratch.zig");
 const zx = @import("zx");
-const InputDigest = Fingerprint.Digest;
 const settings = @import("generated_bootstrap_constants").@"zx.constants";
-pub const stamp_name = settings.generation_stamp_name;
-pub const stamp_width = settings.generation_stamp_width;
-pub const Stamp = [stamp_width]u8;
 
-pub fn stamp(digest: *const InputDigest) Stamp {
-    return std.fmt.bytesToHex(digest.*, .lower);
-}
+pub const stamp_name = settings.generation_stamp_name;
 
 pub fn entries(allocator: std.mem.Allocator, source: anytype, roots: [][]const u8, exports: anytype) void {
     const memory = zx.memory;
@@ -62,58 +56,25 @@ pub fn report(allocator: std.mem.Allocator, counts: Counts, durations: Durations
 pub const Fingerprint = struct {
     pub const Digest = [zx.Sha256.digest_length]u8;
     pub const Frame = struct { content: Digest, shape: Digest };
-
-    pub fn packages(_: std.mem.Allocator, records: anytype) std.mem.Allocator.Error!Digest {
-        var hash = zx.Sha256.init(.{});
-
-        for (records) |record| {
-            field(&hash, record.specifier);
-            field(&hash, record.entry);
-        }
-
-        return hash.finalResult();
-    }
-    pub fn snapshot(generator: *const Digest, partitions: u32, directory: []const u8, manifest: []const u8) Digest {
-        const rule = zx.facade.Operation(@import("generated_compiler_facade"), "InputSnapshotDigest", "input_snapshot_digest");
-        var buffer: [512 + facade_scratch.compiler]u8 = undefined;
-        var scratch = std.heap.FixedBufferAllocator.init(&buffer);
-
-        const digest = rule.executeIn(scratch.allocator(), &.{
-            .generator = generator,
-            .partitions = partitions,
-            .directory = directory,
-            .manifest = manifest,
-        }) catch unreachable;
-
-        return digest[0..zx.Sha256.digest_length].*;
-    }
-    fn field(hash: *zx.Sha256, bytes: []const u8) void {
-        integer(u64, hash, bytes.len);
-        hash.update(bytes);
-    }
-
-    fn integer(comptime T: type, hash: *zx.Sha256, value: T) void {
-        var encoded: [@sizeOf(T)]u8 = undefined;
-
-        std.mem.writeInt(T, &encoded, value, .little);
-        hash.update(&encoded);
-    }
 };
 
 pub const FileVersions = struct {
     const memory = zx.memory;
-    const retention = @import("frontend").cache_retention;
+    const ParseCache = @import("frontend").project.ParseCache;
+    pub const Clock = ParseCache.Clock;
+    pub const Retention = struct { keep_on_publish: bool, keep_on_abort: bool };
+    pub const publishClock = ParseCache.publishClock;
     pub const Version = struct { text: []const u8, mark: u64 };
     pub const Counters = struct { active: usize = 0, publishable: usize = 0, abortable: usize = 0 };
     pub const Read = struct {
         previous: ?Version,
         text: []const u8,
         borrowable: bool,
-        clock: retention.Clock,
+        clock: Clock,
         counters: Counters,
     };
 
-    pub const Update = struct { reuse: bool, mark: u64, previous: ?retention.Retention, counters: Counters };
+    pub const Update = struct { reuse: bool, mark: u64, previous: ?Retention, counters: Counters };
     pub const Retired = struct { count: usize = 0, bytes: usize = 0 };
     const digest_rule = zx.facade.Operation(@import("generated_compiler_facade"), "InputFileDigest", "input_file_digest");
     pub const Digest = digest_rule.Output;
@@ -138,7 +99,7 @@ pub const FileVersions = struct {
         return .{
             .reuse = result.reuse,
             .mark = result.mark,
-            .previous = zx.columns.view(?retention.Retention, result.previous),
+            .previous = zx.columns.view(?Retention, result.previous),
             .counters = .{
                 .active = @intCast(result.counters.active),
                 .publishable = @intCast(result.counters.publishable),
@@ -193,43 +154,75 @@ pub const ModuleVersions = struct {
     const memory = zx.memory;
 
     pub const Plan = struct {
+        matched: ?usize,
         whole: bool,
         prefix: usize,
         tail: []const u64,
+        is_store: []const bool,
+        store_rows: []const u64,
+        regular_rows: []const u64,
         pub fn at(self: Plan, row: usize) u64 {
             if (row < self.prefix) return row + 1;
 
             return if (self.tail.len == 0) 0 else self.tail[row - self.prefix];
         }
     };
-    pub fn prepare(allocator: std.mem.Allocator, before: anytype, sources: anytype, previous_packages: ?*const [32]u8, packages: *const [32]u8) !Plan {
+    pub fn prepare(allocator: std.mem.Allocator, slots: anytype, sources: anytype, packages: *const [32]u8) !Plan {
         const rule = zx.facade.Operation(@import("generated_compiler_facade"), "InputModuleVersions", "input_module_versions");
         const Input = std.meta.Child(rule.Input);
-        const previous_paths = memory.borrowReferencedTextColumn("path", before);
-        const previous_texts = memory.borrowReferencedTextPath(&.{ "parsed", "xml", "source" }, before);
+        const SlotElem = std.meta.Elem(@FieldType(Input, "slots"));
+        const slot_is_ptr = @typeInfo(SlotElem) == .pointer;
+        const Slot = if (slot_is_ptr) std.meta.Child(SlotElem) else SlotElem;
+        const PriorField = @FieldType(Slot, "prior");
+        const prior_is_ptr = @typeInfo(PriorField) == .pointer;
+        const Prior = if (prior_is_ptr) std.meta.Child(PriorField) else PriorField;
+        var slot_paths: [8]memory.IndirectTextColumn = undefined;
+        var slot_texts: [8]memory.IndirectTextColumn = undefined;
+        var slot_priors: [8]Prior = undefined;
+        var slot_rows: [8]Slot = undefined;
+        var slot_ptrs: [8]SlotElem = undefined;
+        var slot_count: usize = 0;
+
+        for (slots) |maybe| {
+            const batch = maybe orelse break;
+
+            slot_paths[slot_count] = memory.borrowReferencedTextColumn("path", batch.versions);
+            slot_texts[slot_count] = memory.borrowReferencedTextPath(&.{ "parsed", "xml", "source" }, batch.versions);
+            slot_priors[slot_count] = .{ .paths = @ptrCast(&slot_paths[slot_count]), .texts = @ptrCast(&slot_texts[slot_count]), .count = batch.versions.len };
+            slot_rows[slot_count] = .{ .prior = if (prior_is_ptr) &slot_priors[slot_count] else slot_priors[slot_count], .packages = &batch.packages };
+            slot_ptrs[slot_count] = if (slot_is_ptr) &slot_rows[slot_count] else slot_rows[slot_count];
+            slot_count += 1;
+        }
+
         const paths = memory.borrowTextColumn("path", sources);
         const texts = memory.borrowTextColumn("source", sources);
 
         const input: Input = .{
-            .prior = &.{ .paths = @ptrCast(&previous_paths), .texts = @ptrCast(&previous_texts), .count = before.len },
+            .slots = slot_ptrs[0..slot_count],
             .current = &.{ .paths = @ptrCast(&paths), .texts = @ptrCast(&texts), .count = sources.len },
-            .before = if (previous_packages) |hash| hash else null,
             .packages = packages,
         };
 
         const result = try rule.executeIn(allocator, &input);
 
-        return .{ .whole = result.whole, .prefix = @intCast(result.prefix), .tail = result.tail };
+        return .{
+            .matched = if (result.matched) |m| @intCast(m) else null,
+            .whole = result.whole,
+            .prefix = @intCast(result.prefix),
+            .tail = result.tail,
+            .is_store = result.is_store,
+            .store_rows = result.store_rows,
+            .regular_rows = result.regular_rows,
+        };
     }
 
     const transition_rule = zx.facade.Operation(@import("generated_compiler_facade"), "InputModuleTransition", "input_module_transition");
     const TransitionInput = std.meta.Child(transition_rule.Input);
     pub const Operation = @FieldType(TransitionInput, "operation");
-    pub const Slot = @FieldType(Transition, "next");
     pub const Transition = std.meta.Child(transition_rule.Output);
 
-    pub fn transition(operation: Operation, pending: bool, already_current: bool) Transition {
-        const input: TransitionInput = .{ .operation = operation, .pending = pending, .already_current = already_current };
+    pub fn transition(operation: Operation, matched: ?u64, capacity: u64) Transition {
+        const input: TransitionInput = .{ .operation = operation, .matched = matched, .capacity = capacity };
         var memory_buffer: [128 + facade_scratch.compiler]u8 = undefined;
         var scratch = std.heap.FixedBufferAllocator.init(&memory_buffer);
 
@@ -238,59 +231,9 @@ pub const ModuleVersions = struct {
 };
 
 pub const Snapshot = struct {
-    const reuse_rule = zx.facade.Operation(@import("generated_compiler_facade"), "InputSnapshotReuse", "input_snapshot_reuse");
-    pub const Input = std.meta.Child(reuse_rule.Input);
-    pub const Files = std.meta.Child(@FieldType(Input, "current"));
-    pub const Snapshot = std.meta.Child(@FieldType(Input, "previous"));
-    pub const storage_limit: usize = settings.input_snapshot_snapshot_limit;
-    const Hash = std.crypto.hash.Blake3;
-    const Tag = [Hash.digest_length * 2]u8;
     pub const Time = struct { high: u32, low: u64 };
     pub const Metadata = struct { inode: std.Io.File.INode, size: u64, mtime: i96, ctime: i96 };
-    pub const Observation = struct {
-        path: []const u8,
-        key: []const u8,
-        inode: u64,
-        size: u64,
-        mtime_high: u32,
-        mtime_low: u64,
-        ctime_high: u32,
-        ctime_low: u64,
-        pub fn init(path: []const u8, key: []const u8, metadata: Metadata) Observation {
-            const modified = timestamp(metadata.mtime);
-            const changed = timestamp(metadata.ctime);
 
-            return .{
-                .path = path,
-                .key = key,
-                .inode = metadata.inode,
-                .size = metadata.size,
-                .mtime_high = modified.high,
-                .mtime_low = modified.low,
-                .ctime_high = changed.high,
-                .ctime_low = changed.low,
-            };
-        }
-    };
-    pub fn open(allocator: std.mem.Allocator, bytes: []const u8) std.mem.Allocator.Error!?[]const u8 {
-        const accept = zx.facade.OperationWith(@import("generated_execution_compiler_facade"), "InputSnapshotAccept", "input_snapshot_accept", .{ .wrap_out = true });
-
-        return accept.executeIn(allocator, bytes) catch |err| return envelopeFailure(err);
-    }
-    pub fn seal(payload: []const u8) ?Tag {
-        const rule = zx.facade.OperationWith(@import("generated_execution_compiler_facade"), "InputSnapshotSeal", "input_snapshot_seal", .{ .wrap_out = true });
-        var buffer: [4096 + facade_scratch.execution + facade_scratch.bytes(rule.Output)]u8 = undefined;
-        var scratch = std.heap.FixedBufferAllocator.init(&buffer);
-        const tag = rule.executeIn(scratch.allocator(), payload) catch unreachable;
-
-        return if (tag) |bytes| bytes[0..@sizeOf(Tag)].* else null;
-    }
-    fn envelopeFailure(err: anyerror) std.mem.Allocator.Error {
-        return switch (err) {
-            error.OutOfMemory => error.OutOfMemory,
-            else => unreachable,
-        };
-    }
     pub fn timestamp(value: i96) Time {
         const parts = timeParts(value);
         const rule = zx.facade.Operation(@import("generated_compiler_facade"), "InputTimestampOrder", "input_timestamp_order");
@@ -331,11 +274,5 @@ pub const Snapshot = struct {
         const bits: u96 = @bitCast(value);
 
         return .{ .high = @truncate(bits >> 64), .low = @truncate(bits) };
-    }
-    pub fn reuse(allocator: std.mem.Allocator, input: Input) std.mem.Allocator.Error!bool {
-        return zx.columns.invoke(reuse_rule.executeIn, allocator, &input) catch |err| switch (err) {
-            error.OutOfMemory => return error.OutOfMemory,
-            else => return false,
-        };
     }
 };

@@ -6,7 +6,6 @@
 const std = @import("std");
 const compiler = @import("compiler");
 const snapshot = compiler.input_snapshot;
-const retention = compiler.cache_retention;
 const versions = compiler.file_versions;
 const Self = @This();
 
@@ -14,7 +13,7 @@ gpa: std.mem.Allocator,
 entries: compiler.SourceIndex(Entry) = .empty,
 replaced: std.ArrayList([]u8) = .empty,
 transient: std.ArrayList(Transient) = .empty,
-clock: retention.Clock = .{},
+clock: versions.Clock = .{},
 retained_bytes: usize = 0,
 counters: versions.Counters = .{},
 /// What vouches for a file's text: it is the same file, of the same size, unchanged since.
@@ -28,7 +27,7 @@ const Entry = struct {
     borrow_mark: u64,
 };
 
-const Transient = struct { text: []u8, retention: retention.Retention };
+const Transient = struct { text: []u8, retention: versions.Retention };
 
 pub fn deinit(self: *Self) void {
     self.endRequest();
@@ -42,11 +41,6 @@ pub fn deinit(self: *Self) void {
     }
 
     self.entries.deinit(self.gpa);
-}
-
-/// The contents of `path` in `directory`, keyed by `key`, which names the file across requests.
-pub fn read(self: *Self, io: std.Io, directory: std.Io.Dir, path: []const u8, key: []const u8, borrowable: bool) ![]const u8 {
-    return (try self.readObserved(io, directory, path, key, borrowable, null)).text;
 }
 
 pub const Read = struct { key: []const u8, text: []const u8, version: Version };
@@ -135,26 +129,11 @@ fn readResult(key: []const u8, entry: Entry) Read {
     };
 }
 
-/// The text kept for `key` while the metadata of `path` in `directory` vouches for it: `known` when the listing of
-/// `directory` gave it, otherwise read here. It only looks, so several threads may ask at once while none reads.
-pub fn unchanged(self: *const Self, io: std.Io, directory: std.Io.Dir, path: []const u8, key: []const u8, known: ?Metadata) !?[]const u8 {
-    const entry = self.entries.getPtr(key) orelse return null;
-    const found = known orelse metadata(try directory.statFile(io, path, .{}));
-
-    return if (snapshot.residentMark(entry.metadata, found, entry.read, .{}) != null) entry.text else null;
-}
-
 pub fn metadata(stat: std.Io.File.Stat) Metadata {
     return .{ .inode = stat.inode, .size = stat.size, .mtime = stat.mtime.nanoseconds, .ctime = stat.ctime.nanoseconds };
 }
 
 pub const Version = struct { metadata: Metadata, read: i96 };
-
-pub fn version(self: *const Self, key: []const u8) ?Version {
-    const entry = self.entries.getPtr(key) orelse return null;
-
-    return .{ .metadata = entry.metadata, .read = entry.read };
-}
 
 /// The Blake3 digest of `text`, remembered with the text `read` returned for `key` so an unchanged file is hashed once.
 pub fn digest(self: *Self, key: []const u8, text: []const u8) [32]u8 {
@@ -192,7 +171,8 @@ pub fn reserveAnalysis(self: *Self) std.mem.Allocator.Error!void {
 }
 
 pub fn keepAnalysis(self: *Self) void {
-    self.clock.publish();
+    self.clock = versions.publishClock(self.clock.current);
+
     self.retire(true);
 }
 

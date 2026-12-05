@@ -37,33 +37,7 @@ const Counts = struct {
 };
 
 const ModuleSource = @import("rx").ModuleSource;
-
-pub const PartitionedModules = struct {
-    modules: []const ModuleSource,
-    stores: []const ModuleSource,
-    pub fn publish(allocator: std.mem.Allocator, all: []const ModuleSource, store_rows: []const u64) !PartitionedModules {
-        if (store_rows.len == 0) return .{ .modules = all, .stores = &.{} };
-        if (store_rows.len == all.len) return .{ .modules = &.{}, .stores = all };
-
-        const rows = try allocator.alloc(ModuleSource, all.len);
-        const modules = rows[0 .. all.len - store_rows.len];
-        const stores = rows[modules.len..];
-        var first: usize = 0;
-
-        for (store_rows, stores, 0..) |index, *store, seen| {
-            const row: usize = @intCast(index);
-
-            @memcpy(modules[first - seen .. row - seen], all[first..row]);
-
-            store.* = all[row];
-            first = row + 1;
-        }
-
-        @memcpy(modules[first - stores.len ..], all[first..]);
-
-        return .{ .modules = modules, .stores = stores };
-    }
-};
+pub const PartitionedModules = @import("resident/modules.zig").Partitioned;
 
 /// Generates the tree for `entries` into `output`, unless it is null, and returns its summary line. Parsed modules,
 /// cached sources and the previous analysis come from `resident`, which keeps them for later requests.

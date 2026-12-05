@@ -27,7 +27,7 @@ export default function (in: Input): Output {
         next: current => {
             const record = current.records[current.record]
             const owner = record.owner
-            const has_origin = current.origins[owner].length != 0
+            const has_origin = !record.view && current.origins[owner].length != 0
             const count =
                 integers.widen(current.source.second[owner]) +
                 (has_origin ? 1 : 0)

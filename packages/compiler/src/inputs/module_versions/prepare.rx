@@ -3,23 +3,35 @@
 
     <Args in={Batch.Input} out={Batch.Output} />
 
-    <Call fn="prefix" in={$in} />
+    <Call fn="select" in={$in} />
+
+    <Call
+        fn="prefix"
+        in={{
+            prior: $ctx.select.prior,
+            current: $in.current,
+            before: $ctx.select.before,
+            packages: $in.packages
+        }}
+    />
 
     <Call
         fn="suffix"
         in={{
-            snapshot: $in.pick([
-                "prior",
-                "current"
-            ]),
+            prior: $ctx.select.prior,
+            current: $in.current,
             prefix: $ctx.prefix.prefix,
-            active: !$ctx.prefix.whole && $in.prior.count != 0
+            active: !$ctx.prefix.whole && $ctx.select.prior != null
         }}
     />
 
+    <Call fn="classify" in={$in.current} />
+
     <Return
         value={{
+            matched: $ctx.select.matched,
             ...$ctx.prefix,
+            ...$ctx.classify,
             tail: $ctx.suffix
         }}
     />

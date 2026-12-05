@@ -164,3 +164,4 @@ flowchart TD
 - [Wave 152](waves/wave-152.md)（Tier 2 · 已验收 · `PROD_ZIG -1,155` / `DEL_FILES 5` / `EFF_RX_ZX +1,023` · `emit 11.84s -> 4.19s` 2.82x 根治 + `rx`/`zx` 自举 · `wave152-stage2 == wave152-stage3` SHA-256 `0b2afab2...`）
 - [Wave 153](waves/wave-153.md)（Tier 1 · 已验收 · `PROD_ZIG -1,099` / `DEL_FILES 5` / `EFF_RX_ZX +1,173` · `W2b Phase 1` `bridge.zig` 扩至 16 参 + `genz`/`rx`/`zx+backends` 正向自举）
 - [Wave 154](waves/wave-154.md)（Tier 2 · 已验收 · `PROD_ZIG -1,054` / `DEL_FILES 6` / `EFF_RX_ZX +1,443` · `W2b Phase 2A` `.inlined` + `origin_storage` 裁剪 + Place Projection + `rx`/`zx+backends+library` 自举 · `wave154-stage2 == wave154-stage3` SHA-256 `2f8447da...`）
+- [Wave 155](waves/wave-155.md)（Tier 2 · 已验收 · `PROD_ZIG -1,079` / `DEL_FILES 2` / `EFF_RX_ZX +80` · `W2b Phase 2B-1` + `compiler/{rx,inputs,build/resident,library,backends}` 正向自举 · `wave155-stage2 == wave155-stage3` SHA-256 `1dbe82ba...`）

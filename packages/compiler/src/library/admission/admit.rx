@@ -11,7 +11,6 @@
             <Return
                 value={{
                     status: Link.Status.InvalidEntry,
-                    done: true,
                     append_body: false
                 }}
             />
@@ -21,7 +20,6 @@
             <Return
                 value={{
                     status: Link.Status.Full,
-                    done: true,
                     append_body: false
                 }}
             />
@@ -33,7 +31,6 @@
             <Return
                 value={{
                     status: Link.Status.Accepted,
-                    done: false,
                     append_body: $ctx.plan.kind == Entry.Kind.Body,
                     function_id: $ctx.plan.id,
                     published: $ctx.publish
@@ -44,22 +41,31 @@
         <Return
             value={{
                 status: Link.Status.Accepted,
-                done: false,
                 append_body: $ctx.plan.kind == Entry.Kind.Body,
                 function_id: $ctx.plan.id
             }}
         />
     </If>
 
-    <If on={$in.cursor != null}>
-        <Call module="validate_step" in={$in.cursor} />
+    <If on={$in.input != null}>
+        <Call fn="start" in={$in.input} />
 
-        <Return value={$ctx.validate_step} />
+        <Loop on={$in.status == Link.Status.Accepted && $in.row < $in.analyzed.length}>
+            <Call module="validate_step" />
+        </Loop>
+
+        <Return
+            value={{
+                status: $ctx.validate_step.status,
+                append_body: false
+            }}
+        />
     </If>
 
-    <Call fn="start" in={$in.input} />
-
-    <Call module="validate_step" />
-
-    <Return value={$ctx.validate_step} />
+    <Return
+        value={{
+            status: Link.Status.InvalidName,
+            append_body: false
+        }}
+    />
 </Module>

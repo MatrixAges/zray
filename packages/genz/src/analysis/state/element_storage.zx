@@ -80,7 +80,9 @@ export default function (in: Input): Output {
                     in.visible[state.index] || in.visible[child]
 
                 const inline_aggregate =
-                    child_kind == Kind.Object || child_kind == Kind.Tuple
+                    child_kind == Kind.Object ||
+                    child_kind == Kind.Tuple ||
+                    child_kind == Kind.TaggedUnion
 
                 const inline_rows = inline_aggregate && !visible_row
 

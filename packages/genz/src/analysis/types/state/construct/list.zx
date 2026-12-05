@@ -19,10 +19,13 @@ export default function (in: Input): Output {
     const child = integers.widen(source.types.first[index])
     const child_kind = kind(source.types.kinds[child])
 
-    const stored = source.element_storage[index] && source.selected[child]
+    const inline_union = child_kind == Kind.TaggedUnion
+
+    const stored = source.element_storage[index] &&
+        (source.selected[child] || inline_union)
 
     const inline_aggregate =
-        child_kind == Kind.Object || child_kind == Kind.Tuple
+        child_kind == Kind.Object || child_kind == Kind.Tuple || inline_union
 
     const element = match {
         stored && child_kind == Kind.List =>

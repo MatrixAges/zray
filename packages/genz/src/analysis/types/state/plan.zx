@@ -65,6 +65,13 @@ export default function (in: Input): Output {
                 index < current.source.element_storage.length &&
                 current.source.element_storage[index]
 
+            const has_origin = (
+                - selected
+                - and aggregate
+                - and !unboxed
+                - and !pruned
+            )
+
             const needs_origin =
                 selected && target == Kind.Object && !unboxed
 
@@ -82,7 +89,7 @@ export default function (in: Input): Output {
                     _ => ""
                 })[0],
                 changed: current.changed.push(
-                    different || current.source.borrowed[index]
+                    different || has_origin || current.source.borrowed[index]
                 )[0],
                 origins: current.origins.push(match {
                     needs_origin && !pruned => origin({

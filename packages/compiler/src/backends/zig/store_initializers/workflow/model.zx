@@ -1,9 +1,5 @@
-import type { TextColumn } from "memory"
+import type { Index } from "core/bytes/index/model"
 import type { Program as Validation } from "../../../../zx/ir/canonical/validation/model"
-import type {
-    Input as SelectionInput,
-    Output as SelectionOutput
-} from "../selection/model"
 
 export enum Status {
     Ready,
@@ -13,25 +9,6 @@ export enum Status {
     Overflow
 }
 
-export enum Origin {
-    Owned,
-    Borrowed,
-    Linked
-}
-
-export type Plan = {
-    count: u64,
-    owned: u64,
-    source_end: u64,
-    linked: u64[],
-    expected: u8[][]
-}
-
-export type Request = {
-    origin: Origin,
-    index: u64
-}
-
 export type Candidate = {
     identity: string,
     type_id: u32,
@@ -39,47 +16,17 @@ export type Candidate = {
     validation: Validation
 }
 
-export type Input = {
-    plan: Plan,
-    paths: string[],
-    types: u32[]
-}
-
-export type StartInput = {
-    selection: SelectionOutput,
-    owned: u64,
+export type StepInput = {
     expected: u8[][],
     paths: string[],
-    types: u32[]
+    types: u32[],
+    candidates: Candidate[]
 }
 
-export type Cursor = Input & {
+export type Cursor = StepInput & {
     row: u64,
-    values: u32[],
-    buckets: u64[],
+    index: Index,
     status: Status
 }
 
-export type Admission = {
-    status: Status,
-    slot?: u64,
-    type_id: u32
-}
-
-export type StepInput = {
-    selection?: SelectionInput,
-    expected?: u8[][],
-    types?: u32[],
-    keys?: TextColumn,
-    cursor?: Cursor,
-    candidate?: Candidate
-}
-
-export type StepOutput = {
-    cursor?: Cursor,
-    request?: Request,
-    emit_row?: u64,
-    count?: u64,
-    file_count?: u64,
-    status: Status
-}
+export type StepOutput = Status

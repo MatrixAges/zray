@@ -1,54 +1,27 @@
 <Module>
     <Type from="link_model" as="Link" />
-    <Type from="model" as="Admission" />
 
-    <Args in={Link.Cursor} out={Link.StepOutput} />
-
-    <If on={$in.row >= $in.analyzed.length}>
-        <Return
-            value={{
-                status: Link.Status.Accepted,
-                done: true,
-                append_body: false
-            }}
-        />
-    </If>
+    <Args in={Link.Cursor} out={Link.Cursor} />
 
     <Call fn="request" in={$in} />
 
     <If on={$ctx.request != null}>
         <Call module="validate" in={$ctx.request} />
 
-        <If on={$ctx.validate.status != Admission.Status.Accepted}>
-            <Return
-                value={{
-                    status: $ctx.validate.status,
-                    done: true,
-                    append_body: false
-                }}
-            />
-        </If>
-
         <Return
             value={{
-                status: Link.Status.Accepted,
-                done: false,
-                cursor: {
-                    ...$in,
-                    index: $ctx.validate.index,
-                    row: $in.row + 1
-                },
-                source: $in.row,
-                append_body: false
+                ...$in,
+                index: $ctx.validate.index,
+                row: $in.row + 1,
+                status: $ctx.validate.status
             }}
         />
     </If>
 
     <Return
         value={{
-            status: Link.Status.Full,
-            done: true,
-            append_body: false
+            ...$in,
+            status: Link.Status.Full
         }}
     />
 </Module>

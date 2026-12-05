@@ -351,21 +351,6 @@ pub const Resident = struct {
         slots: usize,
         edits: ?[]const u64,
     };
-    /// Returns the latest prefix with this fingerprint.
-    pub fn exact(epochs: anytype, fingerprint: *const [32]u8) usize {
-        const rows = memory.borrowReadColumn([32]u8, "fingerprint", epochs);
-        var bytes: [2048]u8 = undefined;
-        var scratch = std.heap.FixedBufferAllocator.init(&bytes);
-
-        const result = rule.executeIn(scratch.allocator(), &.{
-            .fingerprints = &.{ .count = epochs.len, .rows = @ptrCast(&rows), .current = fingerprint },
-            .select = null,
-            .commit = null,
-            .capacity = null,
-        }) catch unreachable;
-
-        return @intCast(result.exact.?);
-    }
     pub fn select(epochs: anytype, frame: *const [32]u8, shape: *const [32]u8, digests: []const Digest, sources: []const Source) Selection {
         if (epochs.len == 0) return .{};
 

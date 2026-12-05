@@ -28,10 +28,17 @@ export default function (in: Input): Output {
         resource: Resource.None
     }
 
-    if (!read({
-        value: source.queries[row],
-        property: Property.Represented
-    })) {
+    const union_row =
+        kind(source.types.kinds[row]) == Kind.TaggedUnion &&
+        (in.mode == Mode.RowValue || in.mode == Mode.RowLayout)
+
+    if (
+        !union_row &&
+            !read({
+                value: source.queries[row],
+                property: Property.Represented
+            })
+    ) {
         return initial
     }
 
@@ -47,7 +54,11 @@ export default function (in: Input): Output {
     if (kind(types.kinds[row]) == Kind.List) {
         const child = integers.widen(types.first[row])
         const child_kind = kind(types.kinds[child])
-        const rows = child_kind == Kind.Object || child_kind == Kind.Tuple
+
+        const rows =
+            child_kind == Kind.Object ||
+            child_kind == Kind.Tuple ||
+            child_kind == Kind.TaggedUnion
 
         if (rows && inlineStored({
             ...source.pick([

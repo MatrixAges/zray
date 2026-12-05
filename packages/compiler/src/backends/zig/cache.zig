@@ -185,19 +185,9 @@ fn runWriter(self: *Self, mode: WriterMode) void {
 
     if (!active and (mode == .Wait or !waiting)) return;
 
-    const plan = schedule: {
-        const input: std.meta.Child(writer_rule.Input) = .{
-            .mode = mode,
-            .active = active,
-            .threaded = self.writer != null,
-            .waiting = waiting,
-        };
-
-        var buffer: [2048 + facade_scratch.execution]u8 = undefined;
-        var scratch = std.heap.FixedBufferAllocator.init(&buffer);
-
-        break :schedule (writer_rule.executeIn(scratch.allocator(), &input) catch unreachable).*;
-    };
+    var buffer: [2048 + facade_scratch.execution]u8 = undefined;
+    var scratch = std.heap.FixedBufferAllocator.init(&buffer);
+    const plan = (writer_rule.executeIn(scratch.allocator(), &.{ .mode = mode, .active = active, .threaded = self.writer != null, .waiting = waiting }) catch unreachable).*;
 
     self.completeWrites(plan.finish);
 
@@ -235,29 +225,25 @@ fn completeWrites(self: *Self, action: WriterAction) void {
     self.io_errors += self.writing.io_errors;
 
     if (self.writing.queue.has_retired) {
-        self.publishWrites();
+        const rule = zx.facade.Operation(@import("generated_compiler_facade"), "GenerationCacheWritePublication", "generation_cache_write_publication");
+        const records = self.writing.queue.records.items;
+        const flags = memory.borrowReadColumn(bool, "retired", records);
+        var arena = std.heap.ArenaAllocator.init(self.allocator);
+
+        defer arena.deinit();
+
+        const batch = rule.executeIn(arena.allocator(), &.{ .flags = @ptrCast(&flags), .count = records.len }) catch unreachable;
+
+        for (batch.retired) |row| {
+            const item = records[@intCast(row)];
+
+            self.sourceAllocator(item.owner).free(item.source);
+        }
     }
 
     self.writing.queue.records.deinit(self.allocator);
 
     self.writing = .{};
-}
-
-fn publishWrites(self: *Self) void {
-    const rule = zx.facade.Operation(@import("generated_compiler_facade"), "GenerationCacheWritePublication", "generation_cache_write_publication");
-    const records = self.writing.queue.records.items;
-    const flags = memory.borrowReadColumn(bool, "retired", records);
-    var arena = std.heap.ArenaAllocator.init(self.allocator);
-
-    defer arena.deinit();
-
-    const batch = rule.executeIn(arena.allocator(), &.{ .flags = @ptrCast(&flags), .count = records.len }) catch unreachable;
-
-    for (batch.retired) |row| {
-        const item = records[@intCast(row)];
-
-        self.sourceAllocator(item.owner).free(item.source);
-    }
 }
 
 const WriteBatch = struct {
@@ -358,64 +344,43 @@ pub fn flushMemo(self: *Self) std.mem.Allocator.Error!void {
     if (self.memo) |*memo| try saveMemoFor(self, self.allocator, memo, self.manifest_key);
 }
 
-const Record = struct {
-    cache: *Self,
-    name: []const u8,
-    found: Index.Position,
-    value: Entry,
-    fn write(self: *const Record, pending: ?usize) std.mem.Allocator.Error!void {
-        const cache = self.cache;
-        var value = self.value;
-
-        value.pending = pending;
-
-        if (self.found.row) |row| {
-            cache.entries.values.items[row] = value;
-        } else {
-            const slot = try cache.entries.prepare(cache.allocator, self.name, self.found.slot);
-            const owned_name = try cache.allocator.dupe(u8, self.name);
-
-            cache.entries.append(slot, owned_name, value);
-        }
-    }
-};
-
 fn storeAt(self: *Self, found: Index.Position, name: []const u8, value: Entry, enqueue: bool) std.mem.Allocator.Error!void {
     const previous = if (found.row) |row| self.entries.values.items[row] else null;
-    const binding: Record = .{ .cache = self, .name = name, .found = found, .value = value };
-    const queued: Unwritten = .{ .key = value.key, .source = value.source, .owner = value.owner };
+    const rule = zx.facade.Operation(@import("generated_execution_compiler_facade"), "StoreGenerationCacheRecord", "store_generation_cache_record");
+    const Input = std.meta.Child(rule.Input);
+    const prior: std.meta.Child(@typeInfo(@FieldType(Input, "previous")).optional.child) = if (previous) |entry| .{ .pending = entry.pending, .source = entry.source } else undefined;
+    const sources = memory.borrowReadColumn([]u8, "source", self.unwritten.records.items);
+    var buffer: [2048 + facade_scratch.execution]u8 = undefined;
+    var scratch = std.heap.FixedBufferAllocator.init(&buffer);
 
-    const plan = generated: {
-        const rule = zx.facade.Operation(@import("generated_execution_compiler_facade"), "StoreGenerationCacheRecord", "store_generation_cache_record");
-        const Input = std.meta.Child(rule.Input);
-        const Prior = std.meta.Child(@typeInfo(@FieldType(Input, "previous")).optional.child);
-        const prior: Prior = if (previous) |entry| .{ .pending = entry.pending, .source = entry.source } else undefined;
-        const sources = memory.borrowReadColumn([]u8, "source", self.unwritten.records.items);
-
-        const input: Input = .{
-            .active = self.writing.queue.records.items.len != 0,
-            .threaded = self.writer != null,
-            .previous = if (previous != null) &prior else null,
-            .queue = @ptrCast(&sources),
-            .count = self.unwritten.records.items.len,
-            .persistent = self.storage != null,
-            .needs_write = enqueue,
-        };
-
-        var buffer: [2048 + facade_scratch.execution]u8 = undefined;
-        var scratch = std.heap.FixedBufferAllocator.init(&buffer);
-
-        break :generated (rule.executeIn(scratch.allocator(), &input) catch |err| switch (@as(anyerror, err)) {
-            error.OutOfMemory, error.IntegerOverflow, error.Overflow => return error.OutOfMemory,
-            else => unreachable,
-        }).*;
-    };
+    const plan = (rule.executeIn(scratch.allocator(), &.{
+        .active = self.writing.queue.records.items.len != 0,
+        .threaded = self.writer != null,
+        .previous = if (previous != null) &prior else null,
+        .queue = @ptrCast(&sources),
+        .count = self.unwritten.records.items.len,
+        .persistent = self.storage != null,
+        .needs_write = enqueue,
+    }) catch |err| switch (@as(anyerror, err)) {
+        error.OutOfMemory, error.IntegerOverflow, error.Overflow => return error.OutOfMemory,
+        else => unreachable,
+    }).*;
 
     if (plan.append != null) try self.unwritten.records.ensureUnusedCapacity(self.allocator, 1);
 
     self.completeWrites(plan.finish);
 
-    try binding.write(if (plan.append) |row| @intCast(row) else null);
+    var updated = value;
+
+    updated.pending = if (plan.append) |row| @intCast(row) else null;
+
+    if (found.row) |row| {
+        self.entries.values.items[row] = updated;
+    } else {
+        const slot = try self.entries.prepare(self.allocator, name, found.slot);
+
+        self.entries.append(slot, try self.allocator.dupe(u8, name), updated);
+    }
 
     if (plan.retire) |row| {
         self.unwritten.records.items[@intCast(row)].retired = true;
@@ -423,7 +388,7 @@ fn storeAt(self: *Self, found: Index.Position, name: []const u8, value: Entry, e
         self.unwritten.has_retired = true;
     } else if (previous) |entry| self.sourceAllocator(entry.owner).free(entry.source);
 
-    if (plan.append != null) self.unwritten.records.appendAssumeCapacity(queued);
+    if (plan.append != null) self.unwritten.records.appendAssumeCapacity(.{ .key = value.key, .source = value.source, .owner = value.owner });
 }
 
 pub fn residentPlan(existing: ?[]const u8, path: []const u8, keep_trace: bool) Resident {

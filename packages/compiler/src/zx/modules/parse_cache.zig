@@ -3,7 +3,6 @@ const default_backing = if (@import("builtin").single_threaded) std.heap.page_al
 const zx = @import("zx");
 const facade = @import("generated_frontend_modules_facade");
 const parser = @import("../frontend/parse.zig");
-const retention = @import("cache_retention.zig");
 const Index = @import("source_index.zig").Growing(*Entry);
 const Self = @This();
 pub const ModuleResult = parser.ModuleResult;
@@ -20,9 +19,21 @@ const Entry = struct {
     }
 };
 
+pub const Clock = struct { current: u64 = 1, published: u64 = 0 };
+
+pub fn publishClock(current: u64) Clock {
+    const rule = zx.facade.Operation(facade, "CacheRetentionPublish", "cache_retention_publish");
+    var buffer: [2048]u8 = undefined;
+    var scratch = std.heap.FixedBufferAllocator.init(&buffer);
+    const result = rule.executeIn(scratch.allocator(), current) catch unreachable;
+
+    return .{ .current = result.current, .published = result.published };
+}
+
 const Transient = struct {
     result: ModuleResult,
-    retention: retention.Retention,
+    keep_on_publish: bool,
+    keep_on_abort: bool,
     capacity: usize,
 };
 
@@ -36,7 +47,7 @@ keeps_replaced: bool = false,
 transactional: bool = false,
 replaced: std.ArrayList(ModuleResult) = .empty,
 transient: std.ArrayList(Transient) = .empty,
-clock: retention.Clock = .{},
+clock: Clock = .{},
 
 retained_capacity: usize = 0,
 pub fn deinit(self: *Self) void {
@@ -103,7 +114,8 @@ pub fn reserveAnalysis(self: *Self) std.mem.Allocator.Error!void {
 }
 
 pub fn keepAnalysis(self: *Self) void {
-    self.clock.publish();
+    self.clock = publishClock(self.clock.current);
+
     self.retire(true);
 }
 
@@ -118,7 +130,7 @@ fn retire(self: *Self, comptime published: bool) void {
 
     const rule = zx.facade.Operation(facade, "ParseCacheRetire", "parse_cache_retire");
     const Input = std.meta.Child(rule.Input);
-    const marks = zx.memory.borrowNestedColumn(bool, if (published) &.{ "retention", "keep_on_publish" } else &.{ "retention", "keep_on_abort" }, versions);
+    const marks = zx.memory.borrowReadColumn(bool, if (published) "keep_on_publish" else "keep_on_abort", versions);
     const capacities = zx.memory.borrowReadColumn(usize, "capacity", versions);
     var arena = std.heap.ArenaAllocator.init(self.allocator);
 
@@ -341,7 +353,8 @@ fn adopt(self: *Self, path: []const u8, found: Index.Slot, value: *const Entry) 
 
                 try self.transient.append(self.allocator, .{
                     .result = previous.result,
-                    .retention = .{ .keep_on_publish = decision.keep_on_publish, .keep_on_abort = decision.keep_on_abort },
+                    .keep_on_publish = decision.keep_on_publish,
+                    .keep_on_abort = decision.keep_on_abort,
                     .capacity = previous.result.queryCapacity(),
                 });
             },

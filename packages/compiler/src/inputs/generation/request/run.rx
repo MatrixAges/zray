@@ -174,10 +174,12 @@
             }}
         />
 
+        <Call fn="interfaces" in={$in.input.interfaces} />
+
         <Call
             fn="../../collection/interface/publish"
             in={{
-                declarations: $in.input.interfaces,
+                declarations: $ctx.interfaces,
                 sources: $ctx.catalog.sources
             }}
         />
@@ -195,19 +197,24 @@
         />
     </If>
 
+    <Call fn="roots" in={$in.input.roots} />
+    <Call fn="interfaces" in={$in.input.interfaces} />
+
     <Call
         module="observe"
-        in={$in.input.pick([
-            "write",
-            "roots",
-            "interfaces",
-            "generator",
-            "manifest",
-            "partitions",
-            "cache",
-            "cwd",
-            "now"
-        ])}
+        in={{
+            ...$in.input.pick([
+                "write",
+                "generator",
+                "manifest",
+                "partitions",
+                "cache",
+                "cwd",
+                "now"
+            ]),
+            roots: $ctx.roots,
+            interfaces: $ctx.interfaces
+        }}
     />
 
     <If on={$in.input.write}>
@@ -233,7 +240,7 @@
     <Call
         fn="open_load"
         in={{
-            roots: $in.input.roots,
+            roots: $ctx.roots,
             observed: $ctx.observe
         }}
     />

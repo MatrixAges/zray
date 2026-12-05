@@ -6,7 +6,7 @@ pub const Interface = struct {
     specifier: ?[]const u8 = null,
     path: []const u8,
     module: []const u8,
-    resolve_members: ?bool = null,
+    resolve_members: bool = false,
 };
 
 pub const Project = struct {

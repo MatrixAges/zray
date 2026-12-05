@@ -1,140 +1,19 @@
 <Module>
     <Type from="model" as="Application" />
-    <Type from="../selection/model" as="Selection" />
 
     <Args in={Application.StepInput} out={Application.StepOutput} />
 
-    <If on={$in.cursor != null}>
-        <If on={$in.candidate != null}>
-            <Call module="../validation/validate" in={$in.candidate.validation} />
+    <Call fn="start_application" in={$in} />
 
-            <If on={!$ctx.validate}>
-                <Return
-                    value={{
-                        status: Application.Status.InvalidInitializer
-                    }}
-                />
-            </If>
-        </If>
+    <Loop on={$in.status == Application.Status.Ready && $in.row < $in.candidates.length}>
+        <Call module="admit_step" />
+    </Loop>
 
-        <Call
-            fn="admit"
-            in={[
-                $in.cursor,
-                $in.candidate,
-                $in.keys
-            ]}
-        />
-
-        <If on={$ctx.admit.status != Application.Status.Ready}>
-            <Return
-                value={{
-                    status: $ctx.admit.status
-                }}
-            />
-        </If>
-
-        <Call
-            fn="advance_application"
-            in={[
-                $in.cursor,
-                $ctx.admit
-            ]}
-        />
-
-        <If on={$ctx.advance_application.row < $ctx.advance_application.plan.count}>
-            <Call fn="select" in={$ctx.advance_application} />
-
-            <Return
-                value={{
-                    cursor: $ctx.advance_application,
-                    emit_row: $ctx.advance_application.row - 1,
-                    request: $ctx.select,
-                    status: Application.Status.Ready
-                }}
-            />
-        </If>
-
-        <Call
-            fn="coverage"
-            in={[
-                $ctx.advance_application,
-                $in.keys
-            ]}
-        />
-
-        <Return
-            value={{
-                emit_row: $ctx.advance_application.row - 1,
-                status: $ctx.coverage
-            }}
-        />
+    <If on={$ctx.admit_step.status != Application.Status.Ready}>
+        <Return value={$ctx.admit_step.status} />
     </If>
 
-    <If on={$in.selection != null && $in.expected != null && $in.types != null}>
-        <Call module="../selection/build" in={$in.selection} />
+    <Call fn="coverage" in={$ctx.admit_step} />
 
-        <If on={$ctx.build.status == Selection.Status.Invalid}>
-            <Return
-                value={{
-                    status: Application.Status.InvalidInitializer
-                }}
-            />
-        </If>
-
-        <If on={$ctx.build.status == Selection.Status.Overflow}>
-            <Return
-                value={{
-                    status: Application.Status.Overflow
-                }}
-            />
-        </If>
-
-        <Call
-            fn="start_application"
-            in={{
-                selection: $ctx.build,
-                owned: $in.selection.sources.owned,
-                expected: $in.expected,
-                paths: $in.selection.paths,
-                types: $in.types
-            }}
-        />
-
-        <If on={$ctx.start_application.row < $ctx.start_application.plan.count}>
-            <Call fn="select" in={$ctx.start_application} />
-
-            <Return
-                value={{
-                    cursor: $ctx.start_application,
-                    request: $ctx.select,
-                    count: $ctx.build.count,
-                    file_count: $ctx.build.file_count,
-                    status: Application.Status.Ready
-                }}
-            />
-        </If>
-
-        <Call
-            fn="coverage"
-            in={[
-                $ctx.start_application,
-                $in.keys
-            ]}
-        />
-
-        <Return
-            value={{
-                count: $ctx.build.count,
-                file_count: $ctx.build.file_count,
-                status: $ctx.coverage
-            }}
-        />
-    </If>
-
-    <Return
-        value={{
-            status: Application.Status.InvalidInitializer
-        }}
-    />
+    <Return value={$ctx.coverage} />
 </Module>

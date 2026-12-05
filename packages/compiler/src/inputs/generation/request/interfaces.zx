@@ -1,0 +1,50 @@
+import readBool from "core/column_view/bool"
+import memory from "memory"
+
+import type { ReadColumn, TextColumn } from "memory"
+import type { GenerationInterface } from "./paths"
+
+export type Fields = {
+    specifiers: TextColumn,
+    paths: TextColumn,
+    modules: TextColumn,
+    resolve_members: ReadColumn,
+    count: u64
+}
+
+export type Input = Fields
+
+export type Output = GenerationInterface[]
+
+export default function (in: Input): Output {
+    const fields = in
+    const empty: GenerationInterface[] = []
+
+    return loop({
+        row: 0,
+        items: empty
+    }, {
+        while: state => state.row < fields.count,
+        next: state => {
+            const row = state.row
+            const specifier = memory.readTextColumn(fields.specifiers, row, true)
+            const path = (memory.readTextColumn(fields.paths, row, false) ?? "")
+            const module = (memory.readTextColumn(fields.modules, row, false) ?? "")
+
+            const resolve_members = readBool({
+                column: fields.resolve_members,
+                row
+            })
+
+            state.items = state.items.push({
+                specifier,
+                path,
+                module,
+                resolve_members
+            })[0]
+
+            state.row += 1
+        },
+        return: state => state.items
+    })
+}

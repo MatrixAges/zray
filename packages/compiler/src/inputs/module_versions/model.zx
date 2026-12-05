@@ -7,6 +7,11 @@ export type Prior = {
     count: u64
 }
 
+export type Slot = {
+    prior: Prior,
+    packages: u8[]
+}
+
 export type Current = {
     paths: TextColumn,
     texts: TextColumn,
@@ -18,21 +23,42 @@ export type Snapshot = {
     current: Current
 }
 
-export type Probe = Snapshot & {
+export type Probe = {
+    prior?: Prior,
+    current: Current,
     before?: u8[],
     packages: u8[]
 }
 
-export type Input = Probe
+export type Input = {
+    slots: Slot[],
+    current: Current,
+    packages: u8[]
+}
+
+export type Selection = {
+    matched?: u64,
+    prior?: Prior,
+    before?: u8[]
+}
 
 export type Prefix = {
     whole: bool,
     prefix: u64
 }
 
-export type Output = Prefix & {
-    tail: u64[]
+export type Classification = {
+    is_store: bool[],
+    store_rows: u64[],
+    regular_rows: u64[]
 }
+
+export type Output = Prefix &
+    Classification &
+    {
+        matched?: u64,
+        tail: u64[]
+    }
 
 export type Cursor = {
     prior: Prior,

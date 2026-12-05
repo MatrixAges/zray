@@ -6,6 +6,7 @@ import borrowed from "./borrowed"
 import enter from "./enter"
 import optional from "./optional"
 import rows from "./rows/exit"
+import taggedUnion from "./tagged_union"
 
 import type { Event as Output, Traversal as Input } from "./model"
 
@@ -28,6 +29,7 @@ export default function (in: Input): Output {
         kind == Operation.Optional => optional(step),
         kind == Operation.Object => aggregate(step),
         kind == Operation.Tuple => aggregate(step),
+        kind == Operation.TaggedUnion => taggedUnion(step),
         kind == Operation.Borrowed => borrowed(step),
         kind == Operation.Rows => rows(step),
         _ => state

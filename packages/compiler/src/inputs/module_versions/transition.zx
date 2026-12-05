@@ -1,44 +1,41 @@
 export enum Operation {
-    Publish,
-    Discard,
+    Promote,
+    Push,
     Restore
-}
-
-export enum Slot {
-    Current,
-    Pending,
-    Previous
 }
 
 export type Input = {
     operation: Operation,
-    pending: bool,
-    already_current: bool
+    matched?: u64,
+    capacity: u64
 }
 
 export type Output = {
-    next: Slot,
-    drop_current: bool,
-    drop_pending: bool,
-    retain: bool
+    shift_end: u64,
+    evict?: u64,
+    retain_target: bool
 }
 
 export default function (in: Input): Output {
-    if (in.operation == Operation.Publish) {
+    if (in.operation == Operation.Promote) {
         return {
-            next: in.pending ? Slot.Pending : Slot.Current,
-            drop_current: in.pending,
-            drop_pending: false,
-            retain: true
+            shift_end: in.matched ?? 0,
+            retain_target: false
         }
     }
 
-    const restore = in.operation == Operation.Restore && !in.already_current
+    if (in.operation == Operation.Restore && in.matched != null) {
+        return {
+            shift_end: in.matched,
+            retain_target: false
+        }
+    }
+
+    const last = in.capacity - 1
 
     return {
-        next: restore ? Slot.Previous : Slot.Current,
-        drop_current: restore,
-        drop_pending: in.pending,
-        retain: restore
+        shift_end: last,
+        evict: last,
+        retain_target: in.operation == Operation.Restore
     }
 }

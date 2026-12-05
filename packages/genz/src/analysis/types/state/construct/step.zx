@@ -32,19 +32,23 @@ export default function (in: Input): Output {
 
     const has_origin = aggregate && !unboxed && !pruned
 
+    const state_nodes = match {
+        !has_origin => 2,
+        target == Kind.Object => object_nodes,
+        _ => tuple_nodes
+    }
+
     const count = match {
         target == Kind.Optional => changed ? 2 : 1,
         !selected_type => 0,
         unboxed => 1,
         target == Kind.List => list_nodes,
-        target == Kind.Object =>
-            (has_origin ? object_nodes : 2) * (changed ? 2 : 1),
-        _ => (has_origin ? tuple_nodes : 2) * (changed ? 2 : 1)
+        _ => state_nodes + (changed ? 2 : 0)
     }
 
     const field_count = match {
         selected_type && !unboxed && target == Kind.Object =>
-            (integers.widen(second) + (has_origin ? 1 : 0)) * (changed ? 2 : 1),
+            integers.widen(second) * (changed ? 2 : 1) + (has_origin ? 1 : 0),
         _ => 0
     }
 
@@ -75,7 +79,8 @@ export default function (in: Input): Output {
     const value = match {
         target == Kind.Optional => start,
         !selected_type => source.abi_types[index],
-        _ => start + integers.narrow(count / (changed && aggregate ? 2 : 1)) - 1
+        aggregate && !unboxed => start + integers.narrow(state_nodes) - 1,
+        _ => start + integers.narrow(count) - 1
     }
 
     const layout = match {
@@ -85,19 +90,30 @@ export default function (in: Input): Output {
 
     const child = integers.widen(first)
 
-    const inline_rows = target == Kind.List &&
-        source.element_storage[index] &&
-        source.selected[child]
-
     const child_kind = match target {
         Kind.List => kind(source.types.kinds[child]),
         _ => Kind.Scalar
     }
 
+    const inline_child = match target {
+        Kind.List => source.selected[child] || child_kind == Kind.TaggedUnion,
+        _ => false
+    }
+
+    const inline_rows = (
+        - target == Kind.List
+        - and source.element_storage[index]
+        - and inline_child
+    )
+
+    const inline_view =
+        child_kind == Kind.Object ||
+        child_kind == Kind.Tuple ||
+        child_kind == Kind.TaggedUnion
+
     const view = match {
         target == Kind.Optional => changed ? start + 1 : value,
-        inline_rows && (child_kind == Kind.Object || child_kind == Kind.Tuple) =>
-            start,
+        inline_rows && inline_view => start,
         selected_type && aggregate => match {
             changed => start + integers.narrow(count) - 1,
             _ => value

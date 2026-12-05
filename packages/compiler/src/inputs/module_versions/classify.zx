@@ -1,0 +1,45 @@
+import bytes from "std:bytes"
+import memory from "memory"
+
+import { store_suffix } from "../../const"
+import ends from "../../rx/path_kind/ends"
+
+import type { Classification as Output, Current as Input } from "./model"
+
+export default function (in: Input): Output {
+    const empty_flags: bool[] = []
+    const empty_stores: u64[] = []
+    const empty_regular: u64[] = []
+
+    return loop({
+        row: 0,
+        is_store: empty_flags,
+        store_rows: empty_stores,
+        regular_rows: empty_regular
+    }, {
+        while: state => state.row < in.count,
+        next: state => {
+            const path = (memory.readTextColumn(in.paths, state.row, false) ?? "")
+
+            const store = ends({
+                source: bytes.fromText(path),
+                pattern: store_suffix
+            })
+
+            state.is_store = state.is_store.push(store)[0]
+
+            if (store) {
+                state.store_rows = state.store_rows.push(state.row)[0]
+            } else {
+                state.regular_rows = state.regular_rows.push(state.row)[0]
+            }
+
+            state.row += 1
+        },
+        return: state => ({
+            is_store: state.is_store,
+            store_rows: state.store_rows,
+            regular_rows: state.regular_rows
+        })
+    })
+}

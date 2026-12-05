@@ -1,42 +1,38 @@
-import probe from "../index_slots/probe"
+import bytes from "std:bytes"
+import claim from "core/bytes/index/claim"
+
 import compatible from "../validation/names"
 import { Status } from "./model"
 
-import type { TextColumn } from "memory"
-import type { Admission as Output, Candidate, Cursor } from "./model"
+import type { Candidate, Cursor } from "./model"
 
-export type Input = [Cursor, Candidate?, TextColumn?]
+export type Input = [Cursor, Candidate]
+
+export type Output = Cursor
 
 export default function (in: Input): Output {
-    const [cursor, candidate, keys] = in
-    const { plan, buckets } = cursor
+    const [cursor, candidate] = in
 
-    if (candidate == null || !compatible({
+    if (!compatible({
         actual: candidate.names,
-        expected: plan.expected
+        expected: cursor.expected
     })) {
         return {
-            status: Status.InvalidInitializer,
-            type_id: 0
+            ...cursor,
+            status: Status.InvalidInitializer
         }
     }
 
-    if (buckets.length == 0 || keys == null) {
-        return {
-            status: Status.Ready,
-            type_id: candidate.type_id
-        }
-    }
-
-    const slot = probe({
-        keys,
-        buckets,
-        key: candidate.identity
+    const claimed = claim({
+        index: cursor.index,
+        key: bytes.fromText(candidate.identity),
+        value: candidate.type_id
     })
 
     return {
-        status: slot.row == null ? Status.Ready : Status.DuplicateInitializer,
-        type_id: candidate.type_id,
-        slot: slot.index
+        ...cursor,
+        row: cursor.row + 1,
+        index: claimed.index,
+        status: claimed.previous == null ? Status.Ready : Status.DuplicateInitializer
     }
 }

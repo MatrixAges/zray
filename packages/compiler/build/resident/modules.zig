@@ -2,7 +2,6 @@ const std = @import("std");
 const rx = @import("rx");
 const compiler = @import("compiler");
 const selection = compiler.resident_modules;
-const lru = @import("lru.zig");
 const Self = @This();
 
 const Version = struct {
@@ -37,32 +36,43 @@ pub fn deinit(self: *Self) void {
     std.debug.assert(self.versions == 0);
 }
 
-fn isStore(path: []const u8) bool {
-    return std.mem.endsWith(u8, path, ".store.rx");
+pub const Partitioned = struct { modules: []const rx.ModuleSource, stores: []const rx.ModuleSource };
+
+fn partition(owner: std.mem.Allocator, all: []const rx.ModuleSource, regular_rows: []const u64, store_rows: []const u64) !Partitioned {
+    if (store_rows.len == 0) return .{ .modules = all, .stores = &.{} };
+    if (regular_rows.len == 0) return .{ .modules = &.{}, .stores = all };
+
+    const rows = try owner.alloc(rx.ModuleSource, all.len);
+    const modules = rows[0..regular_rows.len];
+    const stores = rows[regular_rows.len..];
+
+    for (regular_rows, modules) |index, *slot| slot.* = all[@intCast(index)];
+    for (store_rows, stores) |index, *slot| slot.* = all[@intCast(index)];
+
+    return .{ .modules = modules, .stores = stores };
 }
 
 /// Borrows unchanged XML and stages new versions until an analysis publishes them. Sources are sorted by path.
-pub fn prepare(self: *Self, owner: std.mem.Allocator, sources: []const rx.TextSource, packages: [32]u8) ![]const rx.ModuleSource {
+pub fn prepare(self: *Self, owner: std.mem.Allocator, sources: []const rx.TextSource, packages: [32]u8) !Partitioned {
     std.debug.assert(self.pending == null);
 
     const inputs = try owner.alloc(rx.ModuleSource, sources.len);
-    const matched = lru.select(Batch, self.slots, sources, &packages);
-    const before = if (matched) |batch| batch.versions else &.{};
-    const previous_packages = if (matched) |batch| &batch.packages else null;
     var scratch = std.heap.ArenaAllocator.init(self.gpa);
 
     defer scratch.deinit();
 
-    const plan = try selection.prepare(scratch.allocator(), before, sources, previous_packages, &packages);
+    const plan = try selection.prepare(scratch.allocator(), self.slots, sources, &packages);
+    const matched = if (plan.matched) |slot| self.slots[slot] else null;
+    const before = if (matched) |batch| batch.versions else &.{};
 
     if (plan.whole and matched != null) {
-        _ = lru.promote(Batch, &self.slots, matched.?);
+        self.moveToFront(.Promote, matched.?);
 
-        for (before, inputs, sources) |version, *input, source| input.* = view(version, source, !isStore(source.path));
+        for (before, inputs, sources, plan.is_store) |version, *input, source, store| input.* = view(version, source, !store);
 
         self.reused += before.len;
 
-        return inputs;
+        return partition(owner, inputs, plan.regular_rows, plan.store_rows);
     }
 
     const batch = try self.gpa.create(Batch);
@@ -77,7 +87,7 @@ pub fn prepare(self: *Self, owner: std.mem.Allocator, sources: []const rx.TextSo
 
     errdefer for (next[0..initialized]) |version| self.releaseVersion(version);
 
-    for (sources, inputs, next, 0..) |source, *input, *version, row| {
+    for (sources, inputs, next, plan.is_store, 0..) |source, *input, *version, store, row| {
         const position = plan.at(row);
         const reused = position != 0;
 
@@ -91,71 +101,46 @@ pub fn prepare(self: *Self, owner: std.mem.Allocator, sources: []const rx.TextSo
         }
 
         initialized += 1;
-        input.* = view(version.*, source, reused and !isStore(source.path));
+        input.* = view(version.*, source, reused and !store);
     }
 
-    var store_count: usize = 0;
+    for (plan.store_rows) |index| {
+        const input = inputs[@intCast(index)];
 
-    for (inputs) |input| {
-        if (isStore(input.path)) store_count += 1;
+        rx.validateSourcePath(self.gpa, input.path, .store) catch |err| {
+            if (err == error.OutOfMemory) return error.OutOfMemory;
+
+            return invalid(input.path, .{
+                .code = .context,
+                .location = input.node.location,
+                .element = input.node.name,
+                .message = "Store definition must have a project-relative .store.rx path",
+            });
+        };
     }
 
-    if (store_count == 0) {
-        var checked = try rx.validateModulePaths(self.gpa, inputs);
+    const partitioned = try partition(owner, inputs, plan.regular_rows, plan.store_rows);
+    var checked = try rx.validateModulePaths(self.gpa, partitioned.modules);
 
-        defer checked.deinit();
+    defer checked.deinit();
 
-        if (checked.value == .diagnostic) {
-            const issue = checked.value.diagnostic;
+    if (checked.value == .diagnostic) {
+        const issue = checked.value.diagnostic;
+        const row: usize = @intCast(plan.regular_rows[issue.source_index]);
 
-            return invalid(sources[issue.source_index].path, issue.issue);
-        }
+        return invalid(sources[row].path, issue.issue);
+    }
 
-        for (inputs, next) |*input, version| rx.markModuleSchema(input, &version.parsed.xml.value.node);
-    } else {
-        const regular_count = inputs.len - store_count;
-        const regular = try scratch.allocator().alloc(rx.ModuleSource, regular_count);
-        const regular_indices = try scratch.allocator().alloc(usize, regular_count);
-        var regular_pos: usize = 0;
+    const regular_mut: []rx.ModuleSource = @constCast(partitioned.modules);
 
-        for (inputs, 0..) |input, row| {
-            if (isStore(input.path)) {
-                rx.validateSourcePath(self.gpa, input.path, .store) catch |err| {
-                    if (err == error.OutOfMemory) return error.OutOfMemory;
-
-                    return invalid(input.path, .{
-                        .code = .context,
-                        .location = input.node.location,
-                        .element = input.node.name,
-                        .message = "Store definition must have a project-relative .store.rx path",
-                    });
-                };
-            } else {
-                regular[regular_pos] = input;
-                regular_indices[regular_pos] = row;
-                regular_pos += 1;
-            }
-        }
-
-        var checked = try rx.validateModulePaths(self.gpa, regular);
-
-        defer checked.deinit();
-
-        if (checked.value == .diagnostic) {
-            const issue = checked.value.diagnostic;
-
-            return invalid(sources[regular_indices[issue.source_index]].path, issue.issue);
-        }
-
-        for (inputs, next) |*input, version| {
-            if (!isStore(input.path)) rx.markModuleSchema(input, &version.parsed.xml.value.node);
-        }
+    for (plan.regular_rows, regular_mut) |index, *input| {
+        rx.markModuleSchema(input, &next[@intCast(index)].parsed.xml.value.node);
     }
 
     batch.* = .{ .versions = next, .packages = packages };
     self.pending = batch;
 
-    return inputs;
+    return partitioned;
 }
 
 pub fn publish(self: *Self) *Batch {
@@ -163,12 +148,13 @@ pub fn publish(self: *Self) *Batch {
         self.pending = null;
         batch.readers += 1;
 
-        if (lru.push(Batch, &self.slots, batch)) |evicted| self.release(evicted);
+        self.moveToFront(.Push, batch);
 
         return batch;
     }
 
     const batch = self.slots[0].?;
+
     batch.readers += 1;
 
     return batch;
@@ -185,12 +171,25 @@ pub fn discard(self: *Self) void {
 /// Restores the successful batch after the inputs return to an earlier analysis revision.
 pub fn restore(self: *Self, batch: *Batch) void {
     self.discard();
+    self.moveToFront(.Restore, batch);
+}
 
-    if (!lru.promote(Batch, &self.slots, batch)) {
-        batch.readers += 1;
+fn moveToFront(self: *Self, operation: selection.Operation, target: *Batch) void {
+    const matched: ?u64 = for (self.slots, 0..) |slot, i| {
+        if (slot == target) break i;
+    } else null;
 
-        if (lru.push(Batch, &self.slots, batch)) |evicted| self.release(evicted);
-    }
+    const plan = selection.transition(operation, matched, self.slots.len);
+    const end: usize = @intCast(plan.shift_end);
+    const evicted = if (plan.evict) |slot| self.slots[@intCast(slot)] else null;
+
+    if (plan.retain_target) target.readers += 1;
+
+    std.mem.copyBackwards(?*Batch, self.slots[1 .. end + 1], self.slots[0..end]);
+
+    self.slots[0] = target;
+
+    if (evicted) |batch| self.release(batch);
 }
 
 pub fn release(self: *Self, batch: *Batch) void {

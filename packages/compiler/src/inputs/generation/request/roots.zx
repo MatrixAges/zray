@@ -1,0 +1,39 @@
+import memory from "memory"
+
+import type { TextColumn } from "memory"
+import type { GenerationRoot } from "./paths"
+
+export type Fields = {
+    paths: TextColumn,
+    prefixes: TextColumn,
+    count: u64
+}
+
+export type Input = Fields
+
+export type Output = GenerationRoot[]
+
+export default function (in: Input): Output {
+    const fields = in
+    const empty: GenerationRoot[] = []
+
+    return loop({
+        row: 0,
+        items: empty
+    }, {
+        while: state => state.row < fields.count,
+        next: state => {
+            const row = state.row
+            const path = (memory.readTextColumn(fields.paths, row, false) ?? "")
+            const prefix = (memory.readTextColumn(fields.prefixes, row, false) ?? "")
+
+            state.items = state.items.push({
+                path,
+                prefix
+            })[0]
+
+            state.row += 1
+        },
+        return: state => state.items
+    })
+}

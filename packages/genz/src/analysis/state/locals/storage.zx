@@ -28,8 +28,12 @@ export default function (in: Input): Output {
     const target = kind(storage.kinds[child])
     const elements = storage.element_storage
 
-    const row_kind =
-        target == Kind.Object || target == Kind.Tuple || target == Kind.List
+    const row_kind = (
+        - target == Kind.Object
+        - or target == Kind.Tuple
+        - or target == Kind.TaggedUnion
+        - or target == Kind.List
+    )
 
     const stored = (
         - row_kind
@@ -37,5 +41,5 @@ export default function (in: Input): Output {
         - and elements[list]
     )
 
-    return stored && storage.selected[child]
+    return stored && (storage.selected[child] || target == Kind.TaggedUnion)
 }

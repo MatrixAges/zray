@@ -1,4 +1,5 @@
 const std = @import("std");
+const zx = @import("zx");
 const compiler = @import("compiler");
 const analysis = @import("rx_analysis");
 const manifest = @import("generation_manifest.zig");
@@ -45,36 +46,34 @@ pub fn generate(io: std.Io, allocator: std.mem.Allocator, resident: *Resident, r
 
     if (project.entries.len == 0) return error.EmptyEntrySet;
 
-    const context: GenerationIO = .{
-        .allocator = allocator,
-        .owned = resident.inputAllocator(allocator),
-        .resident = resident,
-        .request = request,
-        .project = project,
-    };
-
+    const owned = resident.inputAllocator(allocator);
     const stamp_path = if (request.write) try std.fs.path.join(allocator, &.{ request.output, publication.stamp_name }) else "";
     const workflow = @import("generated_generation_request");
     const StepInput = std.meta.Child(workflow.Input);
     const Input = std.meta.Child(@FieldType(StepInput, "input"));
-    const columns = @import("zx").memory.borrowReadFields(.{ .specifiers = "specifier", .entries = "entry" }, project.packages);
-    const packages = columns.bind(std.meta.Child(@FieldType(Input, "packages")));
+    const memory = zx.memory;
+    const pkg_cols = memory.borrowReadFields(.{ .specifiers = "specifier", .entries = "entry" }, project.packages);
+    const root_cols = memory.borrowReadFields(.{ .paths = "path", .prefixes = "prefix" }, project.roots);
+    const iface_cols = memory.borrowReadFields(.{ .specifiers = "specifier", .paths = "path", .modules = "module", .resolve_members = "resolve_members" }, project.interfaces);
+    const epoch_cols = memory.borrowReadFields(.{ .fingerprints = "fingerprint" }, resident.epochs.items);
+    const packages = pkg_cols.bind(std.meta.Child(@FieldType(Input, "packages")));
+    const roots = root_cols.bind(std.meta.Child(@FieldType(Input, "roots")));
+    const interfaces = iface_cols.bind(std.meta.Child(@FieldType(Input, "interfaces")));
+    const history = epoch_cols.bind(std.meta.Child(@FieldType(Input, "history")));
     var arena = std.heap.ArenaAllocator.init(if (@import("builtin").single_threaded) std.heap.page_allocator else std.heap.smp_allocator);
 
     defer arena.deinit();
 
     const scratch = arena.allocator();
     const now = compiler.input_snapshot.timestamp(std.Io.Timestamp.now(io, .real).nanoseconds);
-    const epochs = @import("zx").memory.borrowReadFields(.{ .fingerprints = "fingerprint" }, resident.epochs.items);
-    const history = epochs.bind(std.meta.Child(@FieldType(Input, "history")));
 
     const input: Input = .{
         .packages = &packages,
         .history = &history,
         .write = request.write,
         .stamp_path = stamp_path,
-        .roots = try generationRoots(std.meta.Elem(@FieldType(Input, "roots")), scratch, project.roots),
-        .interfaces = try generationInterfaces(std.meta.Elem(@FieldType(Input, "interfaces")), scratch, project.interfaces),
+        .roots = &roots,
+        .interfaces = &interfaces,
         .generator = &resident.digest,
         .manifest = manifest_source,
         .partitions = request.partitions,
@@ -88,13 +87,7 @@ pub fn generate(io: std.Io, allocator: std.mem.Allocator, resident: *Resident, r
     const ExternalReadField = @FieldType(PlanStage, "external_read");
     const ReadResult = if (comptime @typeInfo(ExternalReadField) == .pointer) std.meta.Child(ExternalReadField) else ExternalReadField;
     const Batch = std.meta.Elem(@FieldType(CatalogStage, "batches"));
-
-    const stage1 = try workflow.executeIn(scratch, &.{
-        .input = &input,
-        .catalog = null,
-        .plan = null,
-        .finalize = null,
-    }, io);
+    const stage1 = try workflow.executeIn(scratch, &.{ .input = &input, .catalog = null, .plan = null, .finalize = null }, io);
 
     if (stage1.phase == .Done) return try allocator.dupe(u8, stage1.text.?);
 
@@ -103,19 +96,11 @@ pub fn generate(io: std.Io, allocator: std.mem.Allocator, resident: *Resident, r
     const batches = try scratch.alloc(Batch, root_reads.len);
 
     for (root_reads, batches) |read_req, *batch| {
-        const loaded = try readRequestFiles(ReadResult, &context, scratch, io, read_req);
-
-        batch.* = loaded.documents;
+        batch.* = (try readRequestFiles(ReadResult, resident, request.write, scratch, io, read_req)).documents;
     }
 
-    const stage2 = try workflow.executeIn(scratch, &.{
-        .input = &input,
-        .catalog = &.{ .observed = observed, .batches = batches },
-        .plan = null,
-        .finalize = null,
-    }, io);
-
-    const ext_read = try readRequestFiles(ReadResult, &context, scratch, io, stage2.interface_read.?);
+    const stage2 = try workflow.executeIn(scratch, &.{ .input = &input, .catalog = &.{ .observed = observed, .batches = batches }, .plan = null, .finalize = null }, io);
+    const ext_read = try readRequestFiles(ReadResult, resident, request.write, scratch, io, stage2.interface_read.?);
 
     const stage3 = try workflow.executeIn(scratch, &.{
         .input = &input,
@@ -130,26 +115,46 @@ pub fn generate(io: std.Io, allocator: std.mem.Allocator, resident: *Resident, r
         .finalize = null,
     }, io);
 
+    const target: generation.Target = .{
+        .io = io,
+        .allocator = allocator,
+        .resident = resident,
+        .output = if (request.write) request.output else null,
+        .cache_path = request.cache,
+        .partitions = request.partitions,
+    };
+
     const summary = switch (stage3.phase) {
         .Done => return try allocator.dupe(u8, stage3.text.?),
         .CompileFail => {
-            _ = try prepareInputs(&context, stage3.preparation.?);
+            _ = try prepareInputs(owned, resident, stage3.preparation.?);
 
             return @errorFromInt(stage3.failure.?);
         },
-        .Restore => try generation.restore(context.target(io), resident.analysisAt(@intCast(stage3.cached.?)), project.entries.len),
+        .Restore => try generation.restore(target, resident.analysisAt(@intCast(stage3.cached.?)), project.entries.len),
         .Compile => blk: {
-            const prepared = try prepareInputs(&context, stage3.preparation.?);
+            const prepared = try prepareInputs(owned, resident, stage3.preparation.?);
             const emission = stage3.emission.?;
+            const fp = emission.fingerprints;
+            const width = @sizeOf(fingerprint.Digest);
+            const digests = try owned.alloc(analysis.project.ModuleDigest, fp.digests.len);
 
-            break :blk try context.emit(
-                io,
-                try materializeDigests(context.owned, emission.fingerprints),
-                prepared.packages,
-                try materializeInterfaces(&context, emission.registered),
-                prepared.sources,
-                prepared.modules,
-            );
+            for (digests, fp.digests) |*slot, row| slot.* = .{ .path = row.path, .digest = row.digest[0..width].* };
+
+            const reg = emission.registered;
+            const bindings = try materializeInterfaces(owned, resident, reg);
+
+            break :blk try generation.run(target, owned, project.entries, .{
+                .modules = prepared.modules,
+                .sources = prepared.sources,
+                .interfaces = bindings[0..@intCast(reg.external)],
+                .internal_modules = bindings[@intCast(reg.external)..],
+                .packages = prepared.packages,
+                .frame = fp.content[0..width].*,
+                .shape = fp.shape[0..width].*,
+                .rx_digests = digests,
+                .fingerprint = fp.digest[0..width].*,
+            });
         },
         else => unreachable,
     };
@@ -159,12 +164,7 @@ pub fn generate(io: std.Io, allocator: std.mem.Allocator, resident: *Resident, r
             .input = &input,
             .catalog = null,
             .plan = null,
-            .finalize = &.{
-                .observed = observed,
-                .batches = batches,
-                .external = stage3.external.?,
-                .digest = stage3.digest.?,
-            },
+            .finalize = &.{ .observed = observed, .batches = batches, .external = stage3.external.?, .digest = stage3.digest.? },
         }, io);
     }
 
@@ -177,100 +177,7 @@ const PreparedInputs = struct {
     packages: []const compiler.project.Package,
 };
 
-const RegisteredInterfaces = struct {
-    bindings: []const compiler.project.NativeInterface,
-    external: usize,
-};
-
-const Digests = struct {
-    frame: fingerprint.Frame,
-    modules: []const analysis.project.ModuleDigest,
-    output: fingerprint.Digest,
-};
-
-/// Borrowed platform services and manifest inputs for one invocation.
-const GenerationIO = struct {
-    allocator: std.mem.Allocator,
-    owned: std.mem.Allocator,
-    resident: *Resident,
-    request: Request,
-    project: manifest.Project,
-    fn target(self: *const GenerationIO, io: std.Io) generation.Target {
-        return .{
-            .io = io,
-            .allocator = self.allocator,
-            .resident = self.resident,
-            .output = if (self.request.write) self.request.output else null,
-            .cache_path = self.request.cache,
-            .partitions = self.request.partitions,
-        };
-    }
-    fn retainPackages(self: *const GenerationIO, rows: anytype) ![]const compiler.project.Package {
-        const packages = try self.owned.alloc(compiler.project.Package, rows.len);
-
-        for (rows, packages) |row, *slot| {
-            slot.* = .{
-                .specifier = try self.resident.retainText(self.owned, row.specifier),
-                .entry = try self.resident.retainText(self.owned, row.entry),
-            };
-        }
-
-        return packages;
-    }
-    fn emit(
-        self: *const GenerationIO,
-        io: std.Io,
-        digests: Digests,
-        packages: []const compiler.project.Package,
-        interfaces: RegisteredInterfaces,
-        sources: []const compiler.project.Source,
-        modules: generation.PartitionedModules,
-    ) ![]const u8 {
-        return generation.run(self.target(io), self.owned, self.project.entries, .{
-            .modules = modules,
-            .sources = sources,
-            .interfaces = interfaces.bindings[0..interfaces.external],
-            .internal_modules = interfaces.bindings[interfaces.external..],
-            .packages = packages,
-            .frame = digests.frame.content,
-            .shape = digests.frame.shape,
-            .rx_digests = digests.modules,
-            .fingerprint = digests.output,
-        });
-    }
-};
-
-fn generationRoots(comptime Row: type, allocator: std.mem.Allocator, project: []const manifest.Root) ![]const Row {
-    const rows = try allocator.alloc(std.meta.Child(Row), project.len);
-    const result = try allocator.alloc(Row, project.len);
-
-    for (project, rows, result) |root, *row, *value| {
-        row.* = .{ .path = root.path, .prefix = root.prefix };
-        value.* = row;
-    }
-
-    return result;
-}
-
-fn generationInterfaces(comptime Row: type, allocator: std.mem.Allocator, project: []const manifest.Interface) ![]const Row {
-    const rows = try allocator.alloc(std.meta.Child(Row), project.len);
-    const result = try allocator.alloc(Row, project.len);
-
-    for (project, rows, result) |decl, *row, *value| {
-        row.* = .{
-            .specifier = decl.specifier,
-            .path = decl.path,
-            .module = decl.module,
-            .resolve_members = decl.resolve_members orelse false,
-        };
-
-        value.* = row;
-    }
-
-    return result;
-}
-
-fn readRequestFiles(comptime ReadResult: type, context: *const GenerationIO, allocator: std.mem.Allocator, io: std.Io, input: anytype) !ReadResult {
+fn readRequestFiles(comptime ReadResult: type, resident: *Resident, write: bool, allocator: std.mem.Allocator, io: std.Io, input: anytype) !ReadResult {
     const directory = if (input.root) |root| try std.Io.Dir.cwd().openDir(io, root, .{}) else std.Io.Dir.cwd();
 
     defer if (input.root != null) directory.close(io);
@@ -280,14 +187,20 @@ fn readRequestFiles(comptime ReadResult: type, context: *const GenerationIO, all
     const fields = try allocator.alloc(std.meta.Child(Document), input.files.len);
     const documents = try allocator.alloc(Document, input.files.len);
     const digests = try allocator.alloc(fingerprint.Digest, if (input.root != null) input.files.len else 0);
-    const versions = try allocator.alloc(Version, if (context.request.write) input.files.len else 0);
-    const files = &context.resident.files;
+    const versions = try allocator.alloc(Version, if (write) input.files.len else 0);
+    const files = &resident.files;
     var failure: ?u16 = null;
 
     for (input.files, fields, documents, 0..) |item, *field, *document, row| {
         const key = if (input.root != null) item.path else try std.fs.path.resolve(allocator, &.{item.path});
 
-        const read = files.readObserved(io, directory, item.relative, key, item.retain, listedMetadata(item)) catch |err| read: {
+        const meta: ?Files.Metadata = if (item.inode != null and item.size != null and item.mtime_ns != null and item.ctime_ns != null)
+            .{ .inode = item.inode.?, .size = item.size.?, .mtime = nanoseconds(item.mtime_ns.?), .ctime = nanoseconds(item.ctime_ns.?) }
+
+        else
+            null;
+
+        const read = files.readObserved(io, directory, item.relative, key, item.retain, meta) catch |err| read: {
             if (!input.optional) return err;
             if (failure == null) failure = @intFromError(err);
 
@@ -297,13 +210,21 @@ fn readRequestFiles(comptime ReadResult: type, context: *const GenerationIO, all
         const source = if (read) |value| value.text else "";
         const path = if (read) |value| value.key else key;
 
-        const digest: []const u8 = if (input.root != null) digest: {
+        const digest: []const u8 = if (input.root != null) blk: {
             digests[row] = files.digest(key, source);
 
-            break :digest &digests[row];
+            break :blk &digests[row];
         } else &.{};
 
-        const version = if (context.request.write and read != null) observedVersion(read.?.version, &versions[row]) else null;
+        const version: ?*const Version = if (write and read != null) blk: {
+            const v = read.?.version;
+            const ts = compiler.input_snapshot.timestamp;
+            const m, const c, const r = .{ ts(v.metadata.mtime), ts(v.metadata.ctime), ts(v.read) };
+
+            versions[row] = .{ .inode = v.metadata.inode, .size = v.metadata.size, .mtime_low = m.low, .ctime_low = c.low, .read_low = r.low, .mtime_high = m.high, .ctime_high = c.high, .read_high = r.high };
+
+            break :blk &versions[row];
+        } else null;
 
         field.* = .{ .path = path, .source = source, .digest = digest, .version = version };
         document.* = field;
@@ -312,55 +233,23 @@ fn readRequestFiles(comptime ReadResult: type, context: *const GenerationIO, all
     return .{ .documents = documents, .failure = failure };
 }
 
-fn listedMetadata(value: anytype) ?Files.Metadata {
-    const modified = value.mtime_ns orelse return null;
-    const changed = value.ctime_ns orelse return null;
-
-    return .{
-        .inode = value.inode orelse return null,
-        .size = value.size orelse return null,
-        .mtime = nanoseconds(modified),
-        .ctime = nanoseconds(changed),
-    };
-}
-
 fn nanoseconds(time: anytype) i96 {
     return (@as(i96, @as(i32, @bitCast(time.high ^ (1 << 31)))) << 64) | time.low;
 }
 
-fn observedVersion(version: Files.Version, output: anytype) *const std.meta.Child(@TypeOf(output)) {
-    const timestamp = compiler.input_snapshot.timestamp;
-    const modified = timestamp(version.metadata.mtime);
-    const changed = timestamp(version.metadata.ctime);
-    const read = timestamp(version.read);
-
-    output.* = .{
-        .inode = version.metadata.inode,
-        .size = version.metadata.size,
-        .mtime_low = modified.low,
-        .ctime_low = changed.low,
-        .read_low = read.low,
-        .mtime_high = modified.high,
-        .ctime_high = changed.high,
-        .read_high = read.high,
-    };
-
-    return output;
-}
-
-fn prepareInputs(host: *const GenerationIO, plan: anytype) !PreparedInputs {
+fn prepareInputs(owned: std.mem.Allocator, resident: *Resident, plan: anytype) !PreparedInputs {
     const catalog = plan.catalog;
-    const templates = try host.owned.alloc(compiler.project.Resource, catalog.templates.len);
-    const sources = try host.owned.alloc(compiler.project.Source, catalog.sources.len);
+    const templates = try owned.alloc(compiler.project.Resource, catalog.templates.len);
+    const sources = try owned.alloc(compiler.project.Source, catalog.sources.len);
 
     for (templates, catalog.templates) |*slot, doc| slot.* = .{ .path = doc.path, .source = doc.source };
     for (sources, catalog.sources) |*slot, doc| slot.* = .{ .path = doc.path, .source = doc.source, .templates = templates };
 
     for (plan.template_rows) |row| {
         const source = &sources[@intCast(row)];
-        var reporter: @import("zx").Reporter = .{};
+        var reporter: zx.Reporter = .{};
 
-        source.* = compiler.project.resources.expand(host.owned, source.*, .{ .entry = "" }, &reporter) catch |err| {
+        source.* = compiler.project.resources.expand(owned, source.*, .{ .entry = "" }, &reporter) catch |err| {
             if (err == error.OutOfMemory) return error.OutOfMemory;
 
             std.debug.print("{s}: {s}\n", .{ source.path, reporter.diagnostic.?.message });
@@ -369,46 +258,33 @@ fn prepareInputs(host: *const GenerationIO, plan: anytype) !PreparedInputs {
         };
     }
 
-    const packages = try host.retainPackages(catalog.packages);
-    const input = try host.owned.alloc(@import("rx").TextSource, catalog.modules.len);
+    const packages = try owned.alloc(compiler.project.Package, catalog.packages.len);
+
+    for (catalog.packages, packages) |row, *slot| {
+        slot.* = .{ .specifier = try resident.retainText(owned, row.specifier), .entry = try resident.retainText(owned, row.entry) };
+    }
+
+    const input = try owned.alloc(@import("rx").TextSource, catalog.modules.len);
 
     for (input, catalog.modules) |*slot, doc| slot.* = .{ .path = doc.path, .source = doc.source, .packages = packages };
 
     const digest = plan.package_digest[0..@sizeOf(fingerprint.Digest)].*;
-    const modules = try host.resident.modules.prepare(host.owned, input, digest);
 
-    return .{
-        .sources = sources,
-        .modules = try generation.PartitionedModules.publish(host.owned, modules, plan.store_rows),
-        .packages = packages,
-    };
+    return .{ .sources = sources, .modules = try resident.modules.prepare(owned, input, digest), .packages = packages };
 }
 
-fn materializeInterfaces(host: *const GenerationIO, typed: anytype) !RegisteredInterfaces {
-    const bindings = try host.owned.alloc(compiler.project.NativeInterface, typed.bindings.len);
+fn materializeInterfaces(owned: std.mem.Allocator, resident: *Resident, typed: anytype) ![]const compiler.project.NativeInterface {
+    const bindings = try owned.alloc(compiler.project.NativeInterface, typed.bindings.len);
 
     for (bindings, typed.bindings, 0..) |*slot, binding, row| {
         slot.* = .{
-            .specifier = if (row < typed.external) try host.resident.retainText(host.owned, binding.name) else try host.owned.dupe(u8, binding.name),
-            .path = try host.resident.retainText(host.owned, binding.path),
+            .specifier = if (row < typed.external) try resident.retainText(owned, binding.name) else try owned.dupe(u8, binding.name),
+            .path = try resident.retainText(owned, binding.path),
             .source = binding.source,
             .namespace = if (binding.resolve_members) &.{compiler.native_lookup.marker} else &.{},
-            .module = try host.resident.retainText(host.owned, binding.module),
+            .module = try resident.retainText(owned, binding.module),
         };
     }
 
-    return .{ .bindings = bindings, .external = @intCast(typed.external) };
-}
-
-fn materializeDigests(allocator: std.mem.Allocator, typed: anytype) !Digests {
-    const modules = try allocator.alloc(analysis.project.ModuleDigest, typed.digests.len);
-    const width = @sizeOf(fingerprint.Digest);
-
-    for (modules, typed.digests) |*module, row| module.* = .{ .path = row.path, .digest = row.digest[0..width].* };
-
-    return .{
-        .frame = .{ .content = typed.content[0..width].*, .shape = typed.shape[0..width].* },
-        .modules = modules,
-        .output = typed.digest[0..width].*,
-    };
+    return bindings;
 }

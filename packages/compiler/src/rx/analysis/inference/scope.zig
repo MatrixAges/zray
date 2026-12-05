@@ -2,7 +2,6 @@ const std = @import("std");
 const zx = @import("zx");
 const Graph = @import("types.zig");
 const bindings = @import("bindings.zig");
-const paths = @import("frontend").binding_path;
 pub const Binding = struct { name: []const u8, value: Graph.Id, span: zx.Span = .{ .start = 0, .end = 0 } };
 pub const Storage = std.MultiArrayList(Binding);
 
@@ -12,16 +11,6 @@ pub const Reference = struct {
     refined: bool = false,
     require_pending: bool = false,
 };
-
-pub fn rooted(names: []const []const u8, path: paths.Path, implicit_input: bool) bool {
-    if (names.len == 0 and !implicit_input) return false;
-
-    const rule = zx.facade.Operation(@import("generated_rx_analysis_facade"), "RxScopeRooted", "rx_scope_rooted");
-    var buffer: [512]u8 = undefined;
-    var scratch = std.heap.FixedBufferAllocator.init(&buffer);
-
-    return rule.executeIn(scratch.allocator(), &.{ .names = names, .path = path.text, .implicit_input = implicit_input }) catch unreachable;
-}
 
 pub fn publishResult(graph: *Graph, active: Storage.Slice, output: *Storage, allocator: std.mem.Allocator, binding: Binding) zx.Error!void {
     const message = "flow result paths must not overlap; each visible Call target name must be unique";

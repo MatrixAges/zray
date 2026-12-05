@@ -41,7 +41,6 @@ pub const analyzeWithContext = @import("analysis/analyze.zig").analyzeWithContex
 pub const Context = @import("analysis/analyze.zig").Context;
 pub const project = @import("modules/project.zig");
 pub const SourceIndex = @import("modules/source_index.zig").Growing;
-pub const cache_retention = @import("modules/cache_retention.zig");
 pub const types = @import("analysis/types.zig");
 pub const reportTypeConstruction = types.reportConstruction;
 pub const type_publication_view = @import("analysis/semantic/merging/publication/view.zig");

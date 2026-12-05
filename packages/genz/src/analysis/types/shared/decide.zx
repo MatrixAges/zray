@@ -23,12 +23,20 @@ export default function (in: Input): Output {
     const types = in.source.abi.types
     const target = kind(types.kinds[index])
     const first = types.first[index]
-    const count = integers.widen(types.second[index])
     const selected = in.source.selected[index]
 
-    const object_list = target == Kind.List &&
-        kind(types.kinds[integers.widen(first)]) == Kind.Object &&
+    const child_kind = match target {
+        Kind.List => kind(types.kinds[integers.widen(first)]),
+        _ => Kind.Scalar
+    }
+
+    const selected_product =
+        (child_kind == Kind.Object || child_kind == Kind.Tuple) &&
         in.source.selected[integers.widen(first)]
+
+    const inline_child = selected_product || child_kind == Kind.TaggedUnion
+
+    const object_list = target == Kind.List && inline_child
 
     const inline_list = request.mode == Mode.View &&
         object_list &&
@@ -74,12 +82,14 @@ export default function (in: Input): Output {
         const valid_selected =
             selected && (target == Kind.Object || target == Kind.Tuple)
 
-        const condition_2 = (
-            - target == Kind.Optional
-            - or (valid_selected)
-        )
+        if (valid_selected) {
+            return {
+                ...decision,
+                action: Action.ViewName
+            }
+        }
 
-        if (condition_2) {
+        if (target == Kind.Optional) {
             if (in.source.borrowed[index]) {
                 return {
                     ...decision,
@@ -87,69 +97,49 @@ export default function (in: Input): Output {
                 }
             }
 
-            const optional = target == Kind.Optional
-            const finished = !optional && in.frame.next == count
-
-            const child = match {
-                optional => first,
-                finished => request.id,
-                target == Kind.Object =>
-                    types.field_types[integers.widen(first) + in.frame.next],
-                _ => types.children[integers.widen(first) + in.frame.next]
+            const view_request: Request = {
+                id: first,
+                mode: Mode.View
             }
 
-            if (!finished) {
-                const view_request: Request = {
-                    id: child,
-                    mode: Mode.View
+            const view = lookup({
+                source: in.source,
+                entries: in.entries,
+                buckets: in.buckets,
+                request: view_request
+            })
+
+            if (!view.found) {
+                return {
+                    ...decision,
+                    dependency: view_request
                 }
+            }
 
-                const view = lookup({
-                    source: in.source,
-                    entries: in.entries,
-                    buckets: in.buckets,
-                    request: view_request
-                })
+            const state_request: Request = {
+                id: first,
+                mode: Mode.State
+            }
 
-                if (!view.found) {
-                    return {
-                        ...decision,
-                        dependency: view_request
-                    }
+            const state = lookup({
+                source: in.source,
+                entries: in.entries,
+                buckets: in.buckets,
+                request: state_request
+            })
+
+            if (!state.found) {
+                return {
+                    ...decision,
+                    dependency: state_request
                 }
+            }
 
-                const state_request: Request = {
-                    id: child,
-                    mode: Mode.State
-                }
-
-                const state = lookup({
-                    source: in.source,
-                    entries: in.entries,
-                    buckets: in.buckets,
-                    request: state_request
-                })
-
-                if (!state.found) {
-                    return {
-                        ...decision,
-                        dependency: state_request
-                    }
-                }
-
-                if (view.value != state.value) {
-                    return {
-                        ...decision,
-                        action: optional ? Action.Optional : Action.ViewName,
-                        child: view.value
-                    }
-                }
-
-                if (!optional) {
-                    return {
-                        ...decision,
-                        advance: true
-                    }
+            if (view.value != state.value) {
+                return {
+                    ...decision,
+                    action: Action.Optional,
+                    child: view.value
                 }
             }
         }

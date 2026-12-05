@@ -5,7 +5,7 @@ import { Kind } from "core/type_table/model"
 import inlineStored from "../../locals/inline_stored"
 import { Property } from "../../queries/model"
 import read from "../../queries/read"
-import { Operation } from "../model"
+import { Mode, Operation } from "../model"
 
 import type { Input } from "../model"
 
@@ -13,6 +13,14 @@ export type Output = Operation
 
 export default function (in: Input): Output {
     const index = integers.widen(in.root)
+    const target = kind(in.types.kinds[index])
+
+    const row_mode = in.mode == Mode.RowValue || in.mode == Mode.RowLayout
+    const union_row = target == Kind.TaggedUnion && row_mode
+
+    if (union_row) {
+        return Operation.TaggedUnion
+    }
 
     if (!read({
         value: in.queries[index],
@@ -21,7 +29,7 @@ export default function (in: Input): Output {
         return Operation.Value
     }
 
-    return match kind(in.types.kinds[index]) {
+    return match target {
         Kind.Optional => Operation.Optional,
         Kind.Object => Operation.Object,
         Kind.Tuple => Operation.Tuple,

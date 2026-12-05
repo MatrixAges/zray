@@ -135,45 +135,42 @@ const Mirror = struct {
 
             const allocator = scratch.allocator();
             const entry = zx.facade.Operation(@import("generated_execution_compiler_facade"), "BootstrapMirror", "bootstrap_mirror");
-
-            const input: std.meta.Child(entry.Input) = .{
-                .sections = &self.files,
-                .previous = previous,
-                .manifest_path = manifest_name,
-                .scanned_files = null,
-            };
-
+            var input: std.meta.Child(entry.Input) = .{ .sections = &self.files, .previous = previous, .manifest_path = manifest_name, .scanned_files = null };
             const plan = entry.executeIn(allocator, &input) catch |err| return generationFailure(err);
 
             try remove(self.io, self.directory, manifest_name);
-
-            const output: Writer = .{ .io = self.io, .directory = self.directory };
 
             if (plan.files.len != 0) {
                 for (plan.folders) |folder| try self.directory.createDirPath(self.io, folder);
 
                 if (plan.files.len == 1) {
-                    try output.write(plan.files[0].path, plan.files[0].source);
+                    try self.directory.writeFile(self.io, .{ .sub_path = plan.files[0].path, .data = plan.files[0].source });
                 } else {
                     const arenas = try Workers.Arenas.init(self.io, allocator, plan.files.len);
 
                     defer arenas.deinit();
 
-                    try Workers.each(arenas, plan.files.len, &Writing{ .files = plan.files, .output = output });
+                    const Writing = struct {
+                        files: @TypeOf(plan.files),
+                        io: std.Io,
+                        directory: std.Io.Dir,
+                        fn step(w: *const @This(), _: std.mem.Allocator, row: usize) !void {
+                            try w.directory.writeFile(w.io, .{ .sub_path = w.files[row].path, .data = w.files[row].source });
+                        }
+                    };
+
+                    try Workers.each(arenas, plan.files.len, &Writing{ .files = plan.files, .io = self.io, .directory = self.directory });
                 }
             }
 
             const remove_paths = if (plan.needs_scan and !self.initially_empty) blk: {
-                var scan_input = input;
-                scan_input.scanned_files = try self.listFiles(allocator);
+                input.scanned_files = try self.listFiles(allocator);
 
-                const trimmed = entry.executeIn(allocator, &scan_input) catch |err| return generationFailure(err);
-
-                break :blk trimmed.remove_paths;
+                break :blk (entry.executeIn(allocator, &input) catch |err| return generationFailure(err)).remove_paths;
             } else plan.remove_paths;
 
             for (remove_paths) |path| try remove(self.io, self.directory, path);
-            try output.write(plan.manifest.path, plan.manifest.source);
+            try self.directory.writeFile(self.io, .{ .sub_path = plan.manifest.path, .data = plan.manifest.source });
         }
         fn listFiles(self: *const Frame, allocator: std.mem.Allocator) ![]const []const u8 {
             var walker = try self.directory.walk(allocator);
@@ -201,35 +198,11 @@ const Mirror = struct {
             else => err,
         };
     }
-
-    const Writer = struct {
-        io: std.Io,
-        directory: std.Io.Dir,
-        fn write(self: *const Writer, path: []const u8, body: []const u8) !void {
-            try self.directory.writeFile(self.io, .{ .sub_path = path, .data = body });
-        }
-    };
-    const Writing = struct {
-        files: @FieldType(std.meta.Child(zx.facade.Operation(@import("generated_execution_compiler_facade"), "BootstrapMirror", "bootstrap_mirror").Output), "files"),
-        output: Writer,
-        fn step(self: *const Writing, _: std.mem.Allocator, row: usize) !void {
-            const file = self.files[row];
-
-            try self.output.write(file.path, file.source);
-        }
-    };
     fn recorded(io: std.Io, allocator: std.mem.Allocator, directory: std.Io.Dir) !?[]const u8 {
-        return directory.readFileAlloc(io, manifest_name, allocator, .unlimited) catch |err| switch (err) {
-            error.FileNotFound => null,
-            else => return err,
-        };
+        return directory.readFileAlloc(io, manifest_name, allocator, .unlimited) catch |err| if (err == error.FileNotFound) null else return err;
     }
-
     fn remove(io: std.Io, directory: std.Io.Dir, path: []const u8) !void {
-        directory.deleteFile(io, path) catch |err| switch (err) {
-            error.FileNotFound => {},
-            else => return err,
-        };
+        directory.deleteFile(io, path) catch |err| if (err != error.FileNotFound) return err;
     }
 };
 

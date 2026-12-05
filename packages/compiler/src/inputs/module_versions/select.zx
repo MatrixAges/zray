@@ -1,0 +1,94 @@
+import bytes from "std:bytes"
+import readIndirectText from "core/column_view/indirect_text"
+import memory from "memory"
+
+import type { Input, Selection as Output } from "./model"
+
+export default function (in: Input): Output {
+    if (in.slots.length == 0) {
+        return {}
+    }
+
+    const chosen = loop({
+        slot_index: 0,
+        best: 0,
+        best_score: 0,
+        done: false
+    }, {
+        while: state => !state.done && state.slot_index < in.slots.length,
+        next: state => {
+            const slot = in.slots[state.slot_index]
+            const same_pkg = bytes.equals(slot.packages, in.packages)
+
+            const same_shape = same_pkg && slot.prior.count == in.current.count
+            const count = in.current.count
+            const same_first = !same_shape || count == 0 || readIndirectText({
+                column: slot.prior.paths,
+                index: 0
+            })
+            == (memory.readTextColumn(in.current.paths, 0, false) ?? "")
+            const same_last = !same_shape || count == 0 || readIndirectText({
+                column: slot.prior.paths,
+                index: count - 1
+            })
+            == (memory.readTextColumn(in.current.paths, count - 1, false) ?? "")
+            const exact = same_shape && same_first && same_last
+
+            if (exact) {
+                state.best = state.slot_index
+                state.done = true
+            } else {
+                const score = loop({
+                    i: 0,
+                    j: 0,
+                    total: same_pkg ? 1 : 0
+                }, {
+                    while: scan => scan.i < slot.prior.count && scan.j < in.current.count,
+                    next: scan => {
+                        const old_path = bytes.fromText(
+                            readIndirectText({
+                                column: slot.prior.paths,
+                                index: scan.i
+                            })
+                        )
+
+                        const new_path = bytes.fromText(
+                            memory.readTextColumn(
+                                in.current.paths,
+                                scan.j,
+                                false
+                            ) ?? ""
+                        )
+
+                        if (bytes.equals(old_path, new_path)) {
+                            scan.total += 2
+                            scan.i += 1
+                            scan.j += 1
+                        } else if (bytes.lessThan(old_path, new_path)) {
+                            scan.i += 1
+                        } else {
+                            scan.j += 1
+                        }
+                    },
+                    return: scan => scan.total
+                })
+
+                if (score > state.best_score) {
+                    state.best_score = score
+                    state.best = state.slot_index
+                }
+
+                state.slot_index += 1
+            }
+        },
+        return: state => state.best
+    })
+
+    const selected = in.slots[chosen]
+
+    return {
+        matched: chosen,
+        prior: selected.prior,
+        before: selected.packages
+    }
+}

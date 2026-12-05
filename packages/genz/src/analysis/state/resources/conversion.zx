@@ -13,9 +13,11 @@ export default function (in: Input): Output {
     const rows = operation == Operation.Rows
     const object = operation == Operation.Object
     const tuple = operation == Operation.Tuple
+    const tagged_union = operation == Operation.TaggedUnion
     const list = rows || operation == Operation.Borrowed
 
     const layout_table = match {
+        tagged_union => Resource.AbiLayout,
         view && !input => Resource.ViewType,
         view && !in.referenced => Resource.StateType,
         input => Resource.StateLayout,
@@ -23,16 +25,30 @@ export default function (in: Input): Output {
     }
 
     const type_table = match {
+        tagged_union => Resource.AbiType,
         view => layout_table,
         input => Resource.StateType,
         _ => Resource.AbiType
     }
 
-    const represented = operation != Operation.Value && (input || !list)
+    const outbound_value = !list && !tagged_union
+
+    const represented =
+        operation != Operation.Value && (input || outbound_value)
+
     const aggregate = object || tuple
-    const pointer = !input && mode == Mode.Pointer && aggregate
+
+    const aggregate_pointer = !input && mode == Mode.Pointer && aggregate
+    const pointer = aggregate_pointer || (tagged_union && input)
+
     const optional = operation == Operation.Optional
-    const origin = in.has_origin && mode != Mode.RowLayout && aggregate
+
+    const origin = (
+        - in.has_origin
+        - and mode != Mode.RowLayout
+        - and mode != Mode.ViewLayout
+        - and aggregate
+    )
 
     const layout = represented ? layout_table : Resource.None
 

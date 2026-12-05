@@ -80,14 +80,16 @@ pub fn generationCache(self: *Self, io: std.Io, path: []const u8) !*compiler.zig
 
     switch (plan.action) {
         .Reuse => {
-            if (self.request != null) {
-                self.generation.?.keeps_memo = true;
-                self.generation.?.record_memo_trace = plan.record_trace;
+            const cache = &self.generation.?;
 
-                if (self.generation.?.memo) |*memo| memo.record_trace = plan.record_trace;
+            if (self.request != null) {
+                cache.keeps_memo = true;
+                cache.record_memo_trace = plan.record_trace;
+
+                if (cache.memo) |*memo| memo.record_trace = plan.record_trace;
             }
 
-            return &self.generation.?;
+            return cache;
         },
         .Open => {},
         .Replace => {
@@ -201,14 +203,6 @@ fn retainedCapacity(self: *const Self) u64 {
     const items = self.epochs.items;
 
     return if (items.len == 0) 0 else items[items.len - 1].retained_total;
-}
-
-pub fn exactAnalysis(self: *const Self, fingerprint: *const [32]u8) ?Restored {
-    const count = revision.exact(self.epochs.items, fingerprint);
-
-    if (count == 0) return null;
-
-    return self.analysisAt(count);
 }
 
 pub fn analysisAt(self: *const Self, count: usize) Restored {

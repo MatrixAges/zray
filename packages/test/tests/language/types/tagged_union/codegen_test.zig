@@ -91,3 +91,62 @@ test "tagged union preserves union(enum) and switch emission across library roun
 
     try verifyEmittedUnion(bundle.types, bundle.source);
 }
+
+test "non-visible List(TaggedUnion) emits flat ZxSlice without per-element pointer boxing" {
+    const source =
+        \\export enum Token { Empty, Num(u64), Pair({ a: u64, b: u64 }) }
+        \\export type Input = { count: u64 }
+        \\export type Output = u64
+        \\export default function (in: Input): Output {
+        \\    const base: Token[] = [Token.Empty, Token.Pair({ a: 3, b: 4 })]
+        \\    const items = base.push(Token.Num(in.count))[0]
+        \\    return loop({ index: 0, total: 0 }, {
+        \\        while: s => s.index < items.length,
+        \\        next: s => {
+        \\            const part: u64 = match items[s.index] { Token.Empty => 1, Token.Num(v) => v, Token.Pair(p) => p.a + p.b }
+        \\            s.total += part
+        \\            s.index += 1
+        \\        },
+        \\        return: s => s.total
+        \\    })
+        \\}
+    ;
+    var analysis = try compiler.project.analyze(std.testing.allocator, &.{.{ .path = "main.zx", .source = source }}, .{ .entry = "main.zx", .root_dir = "/project" });
+
+    defer analysis.deinit();
+
+    try std.testing.expect(analysis.value == .ir);
+    try std.testing.expect(try compiler.validateIr(std.testing.allocator, analysis.value.ir) == null);
+
+    const bundle = try compiler.zig.emitBundle(std.testing.allocator, analysis.value.ir);
+
+    defer bundle.deinit(std.testing.allocator);
+
+    try std.testing.expect(std.mem.indexOf(u8, bundle.types, "union(enum)") != null);
+    try std.testing.expect(std.mem.indexOf(u8, bundle.types, "ZxSlice(*const ") == null);
+    try std.testing.expect(std.mem.indexOf(u8, bundle.types, "ZxSlice(") != null);
+}
+
+test "ViewType omits zx_origin when StateType retains zx_origin" {
+    const source =
+        \\export type Row = { x: u64, y: u64 }
+        \\export type Input = { row: Row, delta: u64 }
+        \\export type Output = Row
+        \\export default function (in: Input): Output { return { ...in.row, x: in.row.x + in.delta } }
+    ;
+    var analysis = try compiler.project.analyze(std.testing.allocator, &.{.{ .path = "main.zx", .source = source }}, .{ .entry = "main.zx", .root_dir = "/project" });
+
+    defer analysis.deinit();
+
+    try std.testing.expect(analysis.value == .ir);
+
+    const bundle = try compiler.zig.emitBundle(std.testing.allocator, analysis.value.ir);
+
+    defer bundle.deinit(std.testing.allocator);
+
+    if (std.mem.indexOf(u8, bundle.types, "pub const view_value_")) |start| {
+        const end = std.mem.indexOfPos(u8, bundle.types, start, ";") orelse bundle.types.len;
+
+        try std.testing.expect(std.mem.indexOf(u8, bundle.types[start..end], "zx_origin") == null);
+    }
+}

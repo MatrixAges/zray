@@ -4,6 +4,7 @@ import type { Document } from "../../fingerprint/model"
 import type { Time } from "../../snapshot/age"
 import type { Snapshot } from "../../snapshot/records/model"
 import type { Output as GenerationCatalog } from "./catalog"
+import type { Fields as InterfaceFields } from "./interfaces"
 import type {
     Emission,
     Fingerprints,
@@ -14,6 +15,7 @@ import type {
 } from "./operation/model"
 import type { Fields as PackageFields } from "./packages"
 import type { GenerationInterface, GenerationRoot, ObservedRoot } from "./paths"
+import type { Fields as RootFields } from "./roots"
 
 export type { History } from "../../../rx/analysis/project/history/resident/exact"
 
@@ -30,8 +32,8 @@ export type Input = {
     history: History,
     write: bool,
     stamp_path: string,
-    roots: GenerationRoot[],
-    interfaces: GenerationInterface[],
+    roots: RootFields,
+    interfaces: InterfaceFields,
     packages: PackageFields,
     generator: u8[],
     manifest: string,
@@ -52,15 +54,17 @@ export type Root = GenerationRoot
 export type Observe =
     Input.Pick(
         "write",
-        "roots",
-        "interfaces",
         "generator",
         "manifest",
         "partitions",
         "cache",
         "cwd",
         "now"
-    )
+    ) &
+    {
+        roots: GenerationRoot[],
+        interfaces: GenerationInterface[]
+    }
 
 export type ObserveStep = {
     roots: GenerationRoot[],
@@ -86,7 +90,8 @@ export type Analyze = Analysis & {
     packages: PackageFields
 }
 
-export type Load = Input.Pick("roots") & {
+export type Load = {
+    roots: GenerationRoot[],
     observed: Observation
 }
 
