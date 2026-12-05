@@ -1,0 +1,40 @@
+<Module>
+    <Type from="prototype_input" as="Prototype" />
+
+    <Args in={Prototype.VariantInput} out={Prototype.VariantOutput} />
+
+    <If on={!$in.enabled}>
+        <Return value={null} />
+    </If>
+
+    <Call
+        module="../../../../functions/body/execute/signature"
+        in={{
+            source: {
+                frame: $in.cursor.frame,
+                writer: $in.cursor.writer,
+                name: $in.prepared.name,
+                input_id: $in.prepared.input_id,
+                output_id: $in.prepared.output_id,
+                store_count: $in.prepared.store_count,
+                exported: false,
+                inlined: $in.flags.inlined,
+                io: $in.flags.io,
+                process: $in.flags.process,
+                value: false,
+                public_value: false,
+                thread: false,
+                state_active: false
+            },
+            errors: $in.errors
+        }}
+    />
+
+    <Return
+        value={{
+            columns: $ctx.signature.parameters,
+            return_type: $ctx.signature.return_type,
+            abi_export: false
+        }}
+    />
+</Module>

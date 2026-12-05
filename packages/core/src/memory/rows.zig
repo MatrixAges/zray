@@ -231,42 +231,42 @@ fn requireOptional(comptime T: type, comptime Field: type) void {
     }
 }
 
-pub inline fn readText(source: *const anyopaque, index: u64, nullable: bool) error{IndexOutOfBounds}!?[]const u8 {
+pub inline fn readText(source: anytype, index: u64, nullable: bool) error{IndexOutOfBounds}!?[]const u8 {
     return if (nullable) try readColumn(?[]const u8, source, index) else try readColumn([]const u8, source, index);
 }
 
-pub inline fn readTextList(source: *const anyopaque, index: u64, nullable: bool) error{IndexOutOfBounds}!?[]const []const u8 {
+pub inline fn readTextList(source: anytype, index: u64, nullable: bool) error{IndexOutOfBounds}!?[]const []const u8 {
     return if (nullable) try readColumn(?[]const []const u8, source, index) else try readColumn([]const []const u8, source, index);
 }
 
-pub inline fn readColumnIndex(source: *const anyopaque, index: u64) error{IndexOutOfBounds}!u64 {
+pub inline fn readColumnIndex(source: anytype, index: u64) error{IndexOutOfBounds}!u64 {
     return try readColumn(usize, source, index);
 }
 
-pub inline fn readColumnU32List(source: *const anyopaque, index: u64) error{IndexOutOfBounds}![]const u32 {
+pub inline fn readColumnU32List(source: anytype, index: u64) error{IndexOutOfBounds}![]const u32 {
     return readColumn([]const u32, source, index);
 }
 
-pub inline fn readColumnU64List(source: *const anyopaque, index: u64) error{IndexOutOfBounds}![]const u64 {
+pub inline fn readColumnU64List(source: anytype, index: u64) error{IndexOutOfBounds}![]const u64 {
     return readColumn([]const u64, source, index);
 }
 
-pub inline fn readColumnU32Lists(source: *const anyopaque, index: u64) error{IndexOutOfBounds}![]const []const u32 {
+pub inline fn readColumnU32Lists(source: anytype, index: u64) error{IndexOutOfBounds}![]const []const u32 {
     return readColumn([]const []const u32, source, index);
 }
 
-pub inline fn readFixedBytes(source: *const anyopaque, index: u64, width: u64) error{IndexOutOfBounds}![]const u8 {
-    const column: *const ReadColumn = @ptrCast(@alignCast(source));
-    const first = try checkedStart(column, index, width);
+pub inline fn readFixedBytes(source: anytype, index: u64, width: u64) error{IndexOutOfBounds}![]const u8 {
+    const column = readDescriptor(ReadColumn, source);
+    const first = try checkedStart(&column, index, width);
 
     return column.bytes[first..][0..@intCast(width)];
 }
 
-pub inline fn readColumnOptionalU32(source: *const anyopaque, index: u64) error{IndexOutOfBounds}!?u32 {
+pub inline fn readColumnOptionalU32(source: anytype, index: u64) error{IndexOutOfBounds}!?u32 {
     return readColumn(?u32, source, index);
 }
 
-pub inline fn readColumnOptionalU8(source: *const anyopaque, index: u64) error{IndexOutOfBounds}!?u8 {
+pub inline fn readColumnOptionalU8(source: anytype, index: u64) error{IndexOutOfBounds}!?u8 {
     return readColumn(?u8, source, index);
 }
 
@@ -274,56 +274,56 @@ pub inline fn requireColumnBounds(valid: bool) error{IndexOutOfBounds}!void {
     if (!valid) return error.IndexOutOfBounds;
 }
 
-pub inline fn listLength(source: *const anyopaque, index: u64) error{IndexOutOfBounds}!u64 {
-    const column: *const ListColumn = @ptrCast(@alignCast(source));
+pub inline fn listLength(source: anytype, index: u64) error{IndexOutOfBounds}!u64 {
+    const column = readDescriptor(ListColumn, source);
 
     return (try column.list([]const u8, index)).len;
 }
 
-pub inline fn optionalListLength(source: *const anyopaque, index: u64) error{IndexOutOfBounds}!?u64 {
-    const column: *const ListColumn = @ptrCast(@alignCast(source));
+pub inline fn optionalListLength(source: anytype, index: u64) error{IndexOutOfBounds}!?u64 {
+    const column = readDescriptor(ListColumn, source);
     const list = try column.list(?[]const u8, index) orelse return null;
 
     return list.len;
 }
 
-pub inline fn readOptionalTextListItem(source: *const anyopaque, index: u64, member: u64) error{IndexOutOfBounds}![]const u8 {
+pub inline fn readOptionalTextListItem(source: anytype, index: u64, member: u64) error{IndexOutOfBounds}![]const u8 {
     return readListMember([]const u8, true, source, index, member);
 }
 
-pub inline fn readListText(source: *const anyopaque, index: u64, member: u64) error{IndexOutOfBounds}![]const u8 {
+pub inline fn readListText(source: anytype, index: u64, member: u64) error{IndexOutOfBounds}![]const u8 {
     return readListMember([]const u8, false, source, index, member);
 }
 
-pub inline fn readListOptionalText(source: *const anyopaque, index: u64, member: u64) error{IndexOutOfBounds}!?[]const u8 {
+pub inline fn readListOptionalText(source: anytype, index: u64, member: u64) error{IndexOutOfBounds}!?[]const u8 {
     return readListMember(?[]const u8, false, source, index, member);
 }
 
-pub inline fn borrowListBytes(source: *const anyopaque, index: u64) error{IndexOutOfBounds}![]const u8 {
+pub inline fn borrowListBytes(source: anytype, index: u64) error{IndexOutOfBounds}![]const u8 {
     const column = try listColumn(source, index);
     const first: usize = if (column.count == 0) 0 else @intCast(column.offset);
 
     return column.bytes[first..];
 }
 
-pub inline fn readListBool(source: *const anyopaque, index: u64, member: u64) error{IndexOutOfBounds}!bool {
+pub inline fn readListBool(source: anytype, index: u64, member: u64) error{IndexOutOfBounds}!bool {
     return readListMember(bool, false, source, index, member);
 }
 
-pub inline fn readListIndex(source: *const anyopaque, index: u64, member: u64) error{IndexOutOfBounds}!u64 {
+pub inline fn readListIndex(source: anytype, index: u64, member: u64) error{IndexOutOfBounds}!u64 {
     return try readListMember(usize, false, source, index, member);
 }
 
-pub inline fn readListU64(source: *const anyopaque, index: u64, member: u64) error{IndexOutOfBounds}!u64 {
+pub inline fn readListU64(source: anytype, index: u64, member: u64) error{IndexOutOfBounds}!u64 {
     return readListMember(u64, true, source, index, member);
 }
 
-pub inline fn readListOptionalU32(source: *const anyopaque, index: u64, member: u64) error{IndexOutOfBounds}!?u32 {
+pub inline fn readListOptionalU32(source: anytype, index: u64, member: u64) error{IndexOutOfBounds}!?u32 {
     return readListMember(?u32, false, source, index, member);
 }
 
-inline fn readListMember(comptime T: type, comptime nullable: bool, source: *const anyopaque, index: u64, member: u64) error{IndexOutOfBounds}!T {
-    const column: *const ListColumn = @ptrCast(@alignCast(source));
+inline fn readListMember(comptime T: type, comptime nullable: bool, source: anytype, index: u64, member: u64) error{IndexOutOfBounds}!T {
+    const column = readDescriptor(ListColumn, source);
 
     const list = if (nullable)
         try column.list(?[]const u8, index) orelse return boundsError()
@@ -331,7 +331,7 @@ inline fn readListMember(comptime T: type, comptime nullable: bool, source: *con
     else
         try column.list([]const u8, index);
 
-    const items = try listItems(column, list);
+    const items = try listItems(&column, list);
     const width = @sizeOf(T);
 
     if (member >= items.count or width > items.stride - items.offset) return boundsError();
@@ -342,11 +342,11 @@ inline fn readListMember(comptime T: type, comptime nullable: bool, source: *con
     return std.mem.bytesToValue(T, items.bytes[@intCast(first)..][0..width]);
 }
 
-pub inline fn listColumn(source: *const anyopaque, index: u64) error{IndexOutOfBounds}!ReadColumn {
-    const column: *const ListColumn = @ptrCast(@alignCast(source));
+pub inline fn listColumn(source: anytype, index: u64) error{IndexOutOfBounds}!ReadColumn {
+    const column = readDescriptor(ListColumn, source);
     const list = try column.list([]const u8, index);
 
-    return listItems(column, list);
+    return listItems(&column, list);
 }
 
 inline fn listItems(column: *const ListColumn, list: []const u8) error{IndexOutOfBounds}!ReadColumn {
@@ -362,32 +362,45 @@ inline fn listItems(column: *const ListColumn, list: []const u8) error{IndexOutO
     };
 }
 
-pub inline fn readColumn(comptime T: type, source: *const anyopaque, index: u64) error{IndexOutOfBounds}!T {
-    const column: *const ReadColumn = @ptrCast(@alignCast(source));
+pub inline fn readColumn(comptime T: type, source: anytype, index: u64) error{IndexOutOfBounds}!T {
+    const column = readDescriptor(ReadColumn, source);
 
-    return std.mem.bytesToValue(T, try columnBytes(T, column, index));
+    return std.mem.bytesToValue(T, try columnBytes(T, &column, index));
 }
 
-pub inline fn readScalarKind(source: *const anyopaque, index: u64) error{IndexOutOfBounds}!u8 {
+pub inline fn readScalarKind(source: anytype, index: u64) error{IndexOutOfBounds}!u8 {
     const Tag = @typeInfo(Scalar).@"union".tag_type.?;
 
     return @intCast(@backingInt(@as(Tag, try readColumn(Scalar, source, index))));
 }
 
-pub inline fn readScalarFloat(source: *const anyopaque, index: u64) error{ IndexOutOfBounds, UnexpectedScalarKind }!f64 {
+pub inline fn readScalarFloat(source: anytype, index: u64) error{ IndexOutOfBounds, UnexpectedScalarKind }!f64 {
     return switch (try readColumn(Scalar, source, index)) {
         .float => |value| value,
         else => error.UnexpectedScalarKind,
     };
 }
 
-pub inline fn borrowScalarPayload(source: *const anyopaque, index: u64) error{IndexOutOfBounds}![]const u8 {
-    const column: *const ReadColumn = @ptrCast(@alignCast(source));
-    const value = std.mem.bytesAsValue(Scalar, try columnBytes(Scalar, column, index));
+pub inline fn borrowScalarPayload(source: anytype, index: u64) error{IndexOutOfBounds}![]const u8 {
+    const column = readDescriptor(ReadColumn, source);
+    const value = std.mem.bytesAsValue(Scalar, try columnBytes(Scalar, &column, index));
 
     return switch (value.*) {
         inline else => |*payload| std.mem.asBytes(payload),
     };
+}
+
+inline fn readDescriptor(comptime T: type, source: anytype) T {
+    const Source = @TypeOf(source);
+
+    if (@typeInfo(Source) == .pointer) return @as(*const T, @ptrCast(@alignCast(source))).*;
+    if (Source == T) return source;
+
+    var result: T = undefined;
+
+    inline for (@typeInfo(T).@"struct".field_names) |name| @field(result, name) = @field(source, name);
+
+    return result;
 }
 
 inline fn columnBytes(comptime T: type, column: *const ReadColumn, index: u64) error{IndexOutOfBounds}!*const [@sizeOf(T)]u8 {

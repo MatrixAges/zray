@@ -1,10 +1,22 @@
 import type { MarkColumns, ReadColumns } from "./columns"
 import type { SettlementRecord } from "./model"
 
+export type NormalizedGrowth = {
+    keys: u32[],
+    wants: u8[]
+}
+
+export type RenewedGrowth = {
+    keys: u64[],
+    wants: u8[]
+}
+
 export type Input = {
     settlement?: SettlementRecord,
     marks?: MarkColumns,
-    reads?: ReadColumns
+    reads?: ReadColumns,
+    normalized?: NormalizedGrowth,
+    renewed?: RenewedGrowth
 }
 
 export type Output = Input
@@ -12,9 +24,10 @@ export type Output = Input
 export default function (in: Input): Output {
     const bytes: u8[] = []
     const words: u32[] = []
+    const longs: u64[] = []
     const flags: bool[] = []
 
-    const { settlement, marks, reads } = in
+    const { settlement, marks, reads, normalized, renewed } = in
 
     return {
         settlement: match {
@@ -45,6 +58,20 @@ export default function (in: Input): Output {
                 functions: words.concat(reads.functions)[0],
                 slots: words.concat(reads.slots)[0],
                 values: bytes.concat(reads.values)[0]
+            }
+        },
+        normalized: match {
+            normalized == null => null,
+            _ => {
+                keys: words.concat(normalized.keys)[0],
+                wants: bytes.concat(normalized.wants)[0]
+            }
+        },
+        renewed: match {
+            renewed == null => null,
+            _ => {
+                keys: longs.concat(renewed.keys)[0],
+                wants: bytes.concat(renewed.wants)[0]
             }
         }
     }

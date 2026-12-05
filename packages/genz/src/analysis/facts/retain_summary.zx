@@ -1,0 +1,30 @@
+import bytes from "std:bytes"
+
+import type { Query } from "../state/queries/model"
+import type { Collected as Input, RetainedValue } from "./model"
+
+export type Output = {
+    value: RetainedValue,
+    keys: u8[]
+}
+
+export default function (in: Input): Output {
+    const empty_bools: bool[] = []
+    const empty_queries: Query[] = []
+
+    return {
+        value: {
+            pure: empty_bools.concat(in.pure)[0],
+            local: empty_bools.concat(in.local)[0],
+            values: empty_bools.concat(in.values)[0],
+            state: {
+                element_storage: empty_bools.concat(in.element_storage)[0],
+                selected: empty_bools.concat(in.selected)[0],
+                borrowed: empty_bools.concat(in.borrowed)[0],
+                unboxed: empty_bools.concat(in.unboxed)[0],
+                queries: empty_queries.concat(in.state_queries)[0]
+            }
+        },
+        keys: bytes.readU8s(in.keys, 0, in.keys.length)
+    }
+}

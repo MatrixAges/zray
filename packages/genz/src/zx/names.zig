@@ -36,15 +36,9 @@ pub fn createWith(allocator: std.mem.Allocator, workspace: std.mem.Allocator, pr
 
     try check(output.status);
 
-    const type_names = try own(allocator, output.types);
+    const owned = @import("generated_genz_exports").retain_names(allocator, &.{ .types = output.types, .functions = output.functions }) catch |err| return failure(err);
 
-    errdefer {
-        for (type_names) |value| allocator.free(value);
-
-        allocator.free(type_names);
-    }
-
-    return .{ .types = type_names, .functions = try own(allocator, output.functions) };
+    return .{ .types = owned.types, .functions = owned.functions.? };
 }
 
 pub fn createTypes(allocator: std.mem.Allocator, workspace: std.mem.Allocator, program: *const ir.Program, origins: anytype) Error![]const []const u8 {
@@ -52,7 +46,9 @@ pub fn createTypes(allocator: std.mem.Allocator, workspace: std.mem.Allocator, p
 
     defer scratch.deinit();
 
-    return own(allocator, try typeNamesIn(scratch.allocator(), program, origins));
+    const owned = @import("generated_genz_exports").retain_names(allocator, &.{ .types = try typeNamesIn(scratch.allocator(), program, origins), .functions = null }) catch |err| return failure(err);
+
+    return owned.types;
 }
 
 pub fn typeNamesIn(scratch: std.mem.Allocator, program: *const ir.Program, origins: anytype) Error![]const []const u8 {
@@ -88,22 +84,4 @@ fn check(status: anytype) Error!void {
         .MissingOrigin => error.MissingNominalOrigin,
         .Valid => {},
     };
-}
-
-fn own(allocator: std.mem.Allocator, values: []const []const u8) std.mem.Allocator.Error![]const []const u8 {
-    const result = try allocator.alloc([]const u8, values.len);
-    var initialized: usize = 0;
-
-    errdefer {
-        for (result[0..initialized]) |value| allocator.free(value);
-
-        allocator.free(result);
-    }
-
-    for (values, result) |value, *target| {
-        target.* = try allocator.dupe(u8, value);
-        initialized += 1;
-    }
-
-    return result;
 }

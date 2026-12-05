@@ -4,7 +4,6 @@ const Lower = @import("lower.zig");
 pub const modules = @import("modules.zig");
 pub const value_call = @import("invocation/execute.zig").Value;
 pub const state_value = @import("state_value/root.zig");
-pub const tasks = @import("tasks/worker.zig").TaskStart;
 pub const references = @import("references.zig");
 pub const names = @import("names.zig");
 pub const function_analysis = @import("function_analysis.zig");

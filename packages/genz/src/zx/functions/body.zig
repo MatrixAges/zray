@@ -61,6 +61,9 @@ pub fn run(self: *Lower, temporary: std.mem.Allocator, request: Request) Error!R
         .prototype_only = request.prototype_only,
         .prototype_errors = request.errors,
         .adapter = if (request.adapter) |adapter| @backingInt(adapter) else null,
+        .names_count = self.names.len,
+        .used_count = self.used.len,
+        .read_count = self.cache_reads.len,
     };
 
     defer if (!request.prototype_only) {
@@ -89,8 +92,12 @@ pub fn run(self: *Lower, temporary: std.mem.Allocator, request: Request) Error!R
         } else if (outcome.prepare) |prepare| {
             self.placement = .{ .scratch_sites = prepare.placement.sites, .scratch_loops = prepare.placement.iterations, .store_backed = prepare.placement.store_backed, .ephemeral_getters = prepare.placement.ephemeral_getters };
 
-            try @import("context.zig").prepare(self, prepare.errors);
+            for (self.names, prepare.names) |*dst, src| dst.* = try self.allocator.dupe(u8, src);
 
+            @memset(self.used, prepare.used_fill);
+            @memset(self.cache_reads, prepare.read_fill);
+
+            self.allows_allocation = prepare.allows_allocation;
             reply.statements = publication.packSpan(try self.statements(program.body.block()));
         } else if (outcome.open_predicate) |predicate| {
             const scope = @import("scope.zig");

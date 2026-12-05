@@ -42,7 +42,9 @@ export default function (in: Input): Output {
         return initial
     }
 
-    if (!isView(in.mode)) {
+    const abi_view_pair = in.mode == Mode.AbiView || in.mode == Mode.ViewAbi
+
+    if (!isView(in.mode) && !abi_view_pair) {
         return {
             ...initial,
             operation: operation(source)
@@ -70,8 +72,12 @@ export default function (in: Input): Output {
         })) {
             return {
                 ...initial,
-                operation: Operation.Borrowed
+                operation: abi_view_pair ? Operation.Rows : Operation.Borrowed
             }
+        }
+
+        if (abi_view_pair) {
+            return initial
         }
 
         const mode = in.mode == Mode.ViewValue ? Mode.Value : Mode.Pointer
@@ -83,6 +89,20 @@ export default function (in: Input): Output {
                 ...source,
                 mode
             })
+        }
+    }
+
+    if (abi_view_pair) {
+        if (in.source.views[row] == max_u32) {
+            return {
+                ...initial,
+                resource: Resource.ViewType
+            }
+        }
+
+        return {
+            ...initial,
+            operation: operation(source)
         }
     }
 

@@ -42,35 +42,14 @@ pub const Growth = struct {
     pub const Rows = struct {
         normalized: Columns(u32) = .{},
         renewed: Columns(u64) = .{},
-        pub fn retain(self: Rows, owner: std.mem.Allocator, previous: Rows) std.mem.Allocator.Error!Rows {
-            const shared = self.normalized.sameStorage(previous.normalized);
-            const normalized = if (shared) self.normalized else try self.normalized.retain(owner);
-
-            errdefer if (!shared) {
-                owner.free(normalized.keys);
-                owner.free(normalized.wants);
-            };
-
-            return .{
-                .normalized = normalized,
-                .renewed = if (self.renewed.sameStorage(previous.renewed)) self.renewed else try self.renewed.retain(owner),
-            };
-        }
     };
 
     fn Columns(comptime Key: type) type {
         return struct {
             keys: []const Key = &.{},
             wants: []const u8 = &.{},
-            fn sameStorage(self: @This(), previous: @This()) bool {
+            pub fn sameStorage(self: @This(), previous: @This()) bool {
                 return self.keys.ptr == previous.keys.ptr and self.wants.ptr == previous.wants.ptr and self.keys.len == previous.keys.len;
-            }
-            fn retain(self: @This(), owner: std.mem.Allocator) std.mem.Allocator.Error!@This() {
-                const keys = try owner.dupe(Key, self.keys);
-
-                errdefer owner.free(keys);
-
-                return .{ .keys = keys, .wants = try owner.dupe(u8, self.wants) };
             }
         };
     }

@@ -72,8 +72,21 @@ pub const Column = struct {
         };
     }
 
-    pub inline fn readBytes(source: *const anyopaque, index: u64) (IndexError || error{MissingField})![]const u8 {
-        const descriptor: *const Column = @ptrCast(@alignCast(source));
+    inline fn readDescriptor(source: anytype) Column {
+        const Source = @TypeOf(source);
+
+        if (@typeInfo(Source) == .pointer) return @as(*const Column, @ptrCast(@alignCast(source))).*;
+        if (Source == Column) return source;
+
+        var result: Column = undefined;
+
+        inline for (@typeInfo(Column).@"struct".field_names) |name| @field(result, name) = @field(source, name);
+
+        return result;
+    }
+
+    pub inline fn readBytes(source: anytype, index: u64) (IndexError || error{MissingField})![]const u8 {
+        const descriptor = readDescriptor(source);
         const Pointer = ?[*]const u8;
         const width = @sizeOf(Pointer);
 

@@ -70,8 +70,9 @@ fn apply(self: *Self, allocator: std.mem.Allocator, comptime tag: []const u8, co
     }
 
     var request = zx.columns.zeroInit(Request, .{ .op = @field(@FieldType(Request, "op"), tag), .state = self.state });
+    const RequestField = @typeInfo(@FieldType(Request, field)).optional.child;
 
-    @field(request, field) = &argument;
+    @field(request, field) = if (@typeInfo(RequestField) == .pointer) &argument else argument;
 
     const result = facade.executeState(allocator, request) catch |err| return failure(err);
     const output = @field(result, field).?;

@@ -29,91 +29,45 @@ pub fn deinit(self: *Self) void {
     self.* = undefined;
 }
 
-const Request = struct {
-    cache: *Self,
-    allocator: std.mem.Allocator,
-    native: *const Native,
-    current: Current,
-    reporter: *zx.Reporter,
-    span: zx.Span,
-    slot: entries.Pending,
-    result: Loaded.Result = undefined,
-};
-
 pub fn load(self: *Self, allocator: std.mem.Allocator, entry: Native, current: Current, reporter: *zx.Reporter, span: zx.Span) zx.Error!Loaded.Result {
-    var request: Request = .{
-        .cache = self,
-        .allocator = allocator,
-        .native = &entry,
-        .current = current,
-        .reporter = reporter,
-        .span = span,
-        .slot = .{ .allocator = self.allocator, .entries = &self.items },
-    };
+    var slot: entries.Pending = .{ .allocator = self.allocator, .entries = &self.items };
 
-    errdefer if (request.slot.value) |*value| value.result.deinit();
-    errdefer request.slot.cancel();
+    errdefer if (slot.value) |*value| value.result.deinit();
+    errdefer slot.cancel();
 
     const generated = zx.facade.Operation(@import("generated_execution_frontend_facade"), "SemanticCacheLoadNative", "semantic_cache_load_native");
     const Input = std.meta.Child(generated.Input);
-    const Lookup = std.meta.Child(@FieldType(Input, "lookup"));
-    const Candidate = std.meta.Child(@FieldType(Lookup, "candidate"));
-    const Slot = std.meta.Child(@FieldType(Input, "slot"));
+    const Candidate = std.meta.Child(@FieldType(std.meta.Child(@FieldType(Input, "lookup")), "candidate"));
     const cached = self.items.get(entry.key());
     const candidate = if (cached) |stored| stored.digestView(std.meta.Child(Candidate)) else null;
-    const slot = request.slot.installView(Slot, entry.key());
+    const slot_view = slot.installView(std.meta.Child(@FieldType(Input, "slot")), entry.key());
+    var scratch_arena = std.heap.ArenaAllocator.init(current.backing);
 
-    const input: Input = .{
-        .slot = &slot,
-        .fingerprint = &.{ .fields = &.{ entry.key(), entry.specifier, entry.path, entry.source, entry.module }, .namespace = entry.namespace },
-        .lookup = &.{
-            .candidate = if (candidate) |*value| value else null,
-            .context = &empty_context,
-        },
-    };
-
-    var arena = std.heap.ArenaAllocator.init(current.backing);
-
-    defer arena.deinit();
+    defer scratch_arena.deinit();
 
     var buffer: [256]u8 = undefined;
-    var scratch = std.heap.BufferFirstAllocator.init(&buffer, arena.allocator());
-    const plan = generated.executeIn(scratch.allocator(), &input) catch |err| return @import("../project.zig").executionError(err);
+    var scratch = std.heap.BufferFirstAllocator.init(&buffer, scratch_arena.allocator());
 
-    if (plan.matched and try restoreEntry(&request, cached.?)) {
-        cached.?.native_admitted = true;
-        self.reused += 1;
+    const plan = generated.executeIn(scratch.allocator(), &.{
+        .slot = &slot_view,
+        .fingerprint = &.{ .fields = &.{ entry.key(), entry.specifier, entry.path, entry.source, entry.module }, .namespace = entry.namespace },
+        .lookup = &.{ .candidate = if (candidate) |*value| value else null, .context = &empty_context },
+    }) catch |err| return @import("../project.zig").executionError(err);
 
-        return request.result;
+    if (plan.matched) {
+        if (current.target.restore(current.origins, &cached.?.result.value, entry, cached.?.native_admitted)) |restored| {
+            cached.?.native_admitted = true;
+            self.reused += 1;
+
+            return restored;
+        } else |err| if (err == error.OutOfMemory) return error.OutOfMemory;
     }
 
     self.analyzed += 1;
 
-    try buildNativeCacheEntry(&request, plan.digest[0..32].*);
-    if (plan.replacement == null) try request.slot.stage(plan.bucket);
-    try validateNativeCacheEntry(&request);
-
-    request.slot.commit(plan.replacement);
-
-    return request.result;
-}
-
-fn restoreEntry(request: *Request, cached: *const entries.Entry) std.mem.Allocator.Error!bool {
-    const entry = request.native.*;
-
-    request.result = request.current.target.restore(request.current.origins, &cached.result.value, entry, cached.native_admitted) catch |err| switch (err) {
-        error.OutOfMemory => return error.OutOfMemory,
-        else => return false,
-    };
-
-    return true;
-}
-
-fn buildNativeCacheEntry(request: *Request, fingerprint: [32]u8) zx.Error!void {
     const rule = zx.facade.Operation(@import("generated_frontend_modules_facade"), "NativeArtifactPublish", "native_artifact_publish");
     const TypeTail = @import("../../analysis/semantic/merging/publication/view.zig");
-    const native = request.native;
-    var arena = std.heap.ArenaAllocator.init(request.cache.allocator);
+    var arena = std.heap.ArenaAllocator.init(self.allocator);
 
     errdefer arena.deinit();
 
@@ -124,35 +78,32 @@ fn buildNativeCacheEntry(request: *Request, fingerprint: [32]u8) zx.Error!void {
 
     tail.init(.{ .allocator = payload, .payload = payload, .types = &types, .origins = &nominal, .precise = true });
 
-    const target = zx.columns.pointer(@FieldType(std.meta.Child(rule.Input), "target"), @as(*const TypeTail.Target, &tail.target));
-
     const outcome = rule.executeIn(payload, &.{
-        .declaration = &.{ .identity = native.identity, .specifier = native.specifier, .path = native.path, .import_name = native.module, .namespace = native.namespace },
-        .source = native.source,
-        .namespace_bytes = native.namespace,
-        .target = target,
-    }) catch |err| switch (err) {
+        .declaration = &.{ .identity = entry.identity, .specifier = entry.specifier, .path = entry.path, .import_name = entry.module, .namespace = entry.namespace },
+        .source = entry.source,
+        .namespace_bytes = entry.namespace,
+        .target = zx.columns.pointer(@FieldType(std.meta.Child(rule.Input), "target"), @as(*const TypeTail.Target, &tail.target)),
+    }) catch |err| switch (@as(anyerror, err)) {
         error.OutOfMemory, error.IntegerOverflow, error.Overflow => return error.OutOfMemory,
         else => unreachable,
     };
 
     const value = outcome.published orelse {
         const issue = outcome.diagnostic;
-        const code = std.meta.stringToEnum(@FieldType(zx.Diagnostic, "code"), issue.code) orelse unreachable;
 
-        return request.reporter.fail(code, request.span, try request.allocator.dupe(u8, issue.message));
+        return reporter.fail(std.meta.stringToEnum(@FieldType(zx.Diagnostic, "code"), issue.code) orelse unreachable, span, try allocator.dupe(u8, issue.message));
     };
 
     try tail.commit(value.publication);
 
     const exports = try payload.alloc(ir.Export, value.exports.names.len);
 
-    for (exports, value.exports.names, value.exports.ids) |*slot, name, id| slot.* = .{ .name = name, .type_id = @fromBackingInt(id) };
+    for (exports, value.exports.names, value.exports.ids) |*dst, name, id| dst.* = .{ .name = name, .type_id = @fromBackingInt(id) };
 
-    request.slot.value = .{
+    slot.value = .{
         .result = .{ .arena = arena, .value = .{
             .path = value.path,
-            .source_digest = fingerprint,
+            .source_digest = plan.digest[0..32].*,
             .types = types.view(),
             .nominal_types = nominal.view(),
             .exports = exports,
@@ -167,14 +118,16 @@ fn buildNativeCacheEntry(request: *Request, fingerprint: [32]u8) zx.Error!void {
         .context_digest = empty_context,
         .native_admitted = true,
     };
-}
 
-fn validateNativeCacheEntry(request: *Request) zx.Error!void {
-    const artifact = &request.slot.value.?.result.value;
+    if (plan.replacement == null) try slot.stage(plan.bucket);
 
-    request.result = request.current.target.restore(request.current.origins, artifact, request.native.*, false) catch |err| switch (err) {
-        error.OutOfMemory => return error.OutOfMemory,
-        error.InvalidIr => return request.reporter.fail(.module, request.span, "native declarations produced invalid interface IR"),
-        else => return request.reporter.fail(.module, request.span, "native interface artifact could not be mapped into the project"),
+    const restored = current.target.restore(current.origins, &slot.value.?.result.value, entry, false) catch |err| return switch (err) {
+        error.OutOfMemory => error.OutOfMemory,
+        error.InvalidIr => reporter.fail(.module, span, "native declarations produced invalid interface IR"),
+        else => reporter.fail(.module, span, "native interface artifact could not be mapped into the project"),
     };
+
+    slot.commit(plan.replacement);
+
+    return restored;
 }

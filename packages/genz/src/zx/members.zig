@@ -91,11 +91,12 @@ pub fn fromSlices(count: u64, keys: []const u32, buckets: []const u32) State {
 }
 
 fn execute(allocator: std.mem.Allocator, state: State, comptime op: @FieldType(Request, "op"), comptime field: []const u8, payload: anytype) std.mem.Allocator.Error!Response {
-    const Payload = std.meta.Child(@typeInfo(@FieldType(Request, field)).optional.child);
+    const FieldType = @typeInfo(@FieldType(Request, field)).optional.child;
+    const Payload = if (@typeInfo(FieldType) == .pointer) std.meta.Child(FieldType) else FieldType;
     const typed = zx.columns.view(Payload, payload);
     var request = zx.columns.zeroInit(Request, .{ .op = op, .state = state });
 
-    @field(request, field) = &typed;
+    @field(request, field) = if (@typeInfo(FieldType) == .pointer) &typed else typed;
 
     return facade.executeState(allocator, request) catch |err| return @import("construction/publication.zig").failure(err);
 }

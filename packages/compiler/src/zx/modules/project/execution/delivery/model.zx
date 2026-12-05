@@ -4,9 +4,14 @@ import type { Source } from "../../load/source_model"
 import type { Input as ScopedFile } from "../../target/file/scoped"
 import type { Rows } from "../../target/select"
 import type { Output as LegacyOutcome } from "../legacy/publish"
-import type { Diagnostic, Library, ProjectImportTarget } from "./effect"
+import type {
+    DeliveryTarget,
+    Diagnostic,
+    Library,
+    ProjectImportTarget
+} from "./effect"
 
-export { ProjectImportKind, ProjectImportRoute } from "./effect"
+export { DeliveryTarget, ProjectImportKind, ProjectImportRoute } from "./effect"
 
 export type Binding = {
     signature: bool,
@@ -48,7 +53,8 @@ export type FileDelivery = Resolve & {
 }
 
 export type ResolvedBinding = Binding & {
-    target: ProjectImportTarget
+    target: ProjectImportTarget,
+    delivery_target?: DeliveryTarget
 }
 
 export type Publication = {

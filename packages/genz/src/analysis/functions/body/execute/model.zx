@@ -38,7 +38,10 @@ export type Input = {
     transaction: Transaction,
     adapter?: u32,
     prototype_only: bool,
-    prototype_errors?: u8[][]
+    prototype_errors?: u8[][],
+    names_count: u64,
+    used_count: u64,
+    read_count: u64
 }
 
 export type Prelude = {
@@ -51,8 +54,26 @@ export type Sections = {
     spans: u64[]
 }
 
+export type SignatureSource = Input.Pick(
+    "frame",
+    "writer",
+    "name",
+    "input_id",
+    "output_id",
+    "store_count",
+    "exported",
+    "inlined",
+    "io",
+    "process",
+    "value",
+    "public_value",
+    "thread"
+) & {
+    state_active?: bool
+}
+
 export type SignatureRequest = {
-    source: Input,
+    source: SignatureSource,
     errors?: u8[][]
 }
 

@@ -24,7 +24,9 @@ export type Input = Function.Pick(
     "value",
     "public_value",
     "thread"
-)
+) & {
+    state_active?: bool
+}
 
 export type Output = {
     input_type: u32,
@@ -72,26 +74,40 @@ export default function (in: Input): Output {
         public_value: in.public_value
     })
 
+    const active = in.state_active == true
+
     const input_type = match mode.input {
         Representation.View =>
             host.materializeType(in.frame, in.input_id, StoredType.ViewType),
-        _ => lowerType([
-            in.frame,
-            in.input_id,
-            false
-        ])
+        _ => match {
+            active =>
+                host.materializeType(in.frame, in.input_id, StoredType.StateType),
+            _ => lowerType([
+                in.frame,
+                in.input_id,
+                false
+            ])
+        }
     }
 
     const output_type = match mode.output {
         Representation.View =>
             host.materializeType(in.frame, in.output_id, StoredType.ViewType),
         Representation.Layout =>
-            host.materializeType(in.frame, in.output_id, StoredType.Layout),
-        _ => lowerType([
-            in.frame,
-            in.output_id,
-            false
-        ])
+            host.materializeType(
+                in.frame,
+                in.output_id,
+                active ? StoredType.StateLayout : StoredType.Layout
+            ),
+        _ => match {
+            active =>
+                host.materializeType(in.frame, in.output_id, StoredType.StateType),
+            _ => lowerType([
+                in.frame,
+                in.output_id,
+                false
+            ])
+        }
     }
 
     return {

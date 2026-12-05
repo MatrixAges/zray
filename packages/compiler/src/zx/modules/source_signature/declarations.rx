@@ -36,6 +36,11 @@
 
             <If on={$ctx.exports.state.diagnostic.message == ""}>
                 <Call
+                    fn="../../analysis/constants/borrowed_values"
+                    in={$in.constant_rows}
+                />
+
+                <Call
                     module="../../analysis/constants/declarations/analyze"
                     in={{
                         ...$in.declarations.pick([
@@ -44,7 +49,7 @@
                             "native"
                         ]),
                         types: $ctx.exports.state.types,
-                        imports: $in.imports
+                        imports: $ctx.borrowed_values
                     }}
                 />
 

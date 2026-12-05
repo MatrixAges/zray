@@ -23,7 +23,8 @@ export default function (in: Input): Output {
         }
     }
 
-    const outbound = !isInput(mode) && !isView(mode)
+    const abi_view_pair = mode == Mode.AbiView || mode == Mode.ViewAbi
+    const outbound = !isInput(mode) && !isView(mode) && !abi_view_pair
     const tracks_origin = outbound && (aggregate || category == Operation.Optional)
 
     const original: u32? = match {

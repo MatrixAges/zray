@@ -3,25 +3,6 @@
 
     <Args in={Signature.Resume} out={Signature.Output} />
 
-    <If on={$in.reply.signature != null && $in.reply.signature.prototypes != null}>
-        <Call
-            module="publish"
-            in={{
-                writer: $in.state.writer,
-                name: $in.reply.signature.row.name,
-                prototypes: $in.reply.signature.prototypes
-            }}
-        />
-    </If>
-
-    <If on={$in.reply.signature != null}>
-        <Call fn="advance" in={$in.state} />
-
-        <Call module="consume" />
-
-        <Return value={$ctx.consume} />
-    </If>
-
     <Call module="consume" in={$in.state} />
 
     <Return value={$ctx.consume} />

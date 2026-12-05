@@ -33,9 +33,6 @@ import type { Input as PublicExportsInput } from "../public_exports/model"
 import type { Request as LowerScopeBindingsInput } from "../scope/bindings/step_model"
 import type { Request as ExecuteSimdInput } from "../simd/execute/model"
 import type {
-    Request as ExecuteSortWorkerInput
-} from "../sorting/worker/execute/step_model"
-import type {
     Execute as StateConversionEmitInput
 } from "../state/conversion/emit/execute_model"
 import type { Execute as StateEntryEmitInput } from "../state/entry/emit/execute_model"
@@ -43,10 +40,7 @@ import type {
     Request as ExecuteStatementTraversalInput
 } from "../statements/traversal/execute/model"
 import type { Evaluation as LowerParallelInput } from "../tasks/parallel/execute/model"
-import type { Prepared as ExecuteTaskStartInput } from "../tasks/start/execute/request"
-import type {
-    Request as ExecuteTaskWorkerInput
-} from "../tasks/worker/execute/step_model"
+import type { Request as ExecuteTaskStartInput } from "../tasks/start/execute/request"
 import type { Request as ExecuteTransformInput } from "../transform/execute/run_model"
 import type { Input as SharedStateInput } from "../types/cache/prepare_model"
 import type { Run as UniquenessProgramInput } from "../uniqueness/program/driver/model"
@@ -71,7 +65,6 @@ export enum Op {
     IterationTypesEmit,
     Construction,
     LowerIterationCall,
-    ExecuteTaskWorker,
     ExecuteTaskStart,
     LowerParallel,
     LowerLoop,
@@ -79,7 +72,6 @@ export enum Op {
     IterationLiterals,
     LowerBuffered,
     ExecuteTransform,
-    ExecuteSortWorker,
     ExecuteSimd,
     UniquenessProgram
 }
@@ -105,7 +97,6 @@ export type Request = {
     iteration_types_emit?: IterationTypesEmitInput,
     construction?: ConstructionInput,
     lower_iteration_call?: LowerIterationCallInput,
-    execute_task_worker?: ExecuteTaskWorkerInput,
     execute_task_start?: ExecuteTaskStartInput,
     lower_parallel?: LowerParallelInput,
     lower_loop?: LowerLoopInput,
@@ -113,7 +104,6 @@ export type Request = {
     iteration_literals?: IterationLiteralsInput,
     lower_buffered?: LowerBufferedInput,
     execute_transform?: ExecuteTransformInput,
-    execute_sort_worker?: ExecuteSortWorkerInput,
     execute_simd?: ExecuteSimdInput,
     uniqueness_program?: UniquenessProgramInput
 }

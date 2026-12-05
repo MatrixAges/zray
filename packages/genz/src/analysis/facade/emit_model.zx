@@ -5,20 +5,9 @@ import type {
 } from "../../printer/selection/model"
 import type { Input as EntryFlagsInput, Flags as EntryFlagsOutput } from "../entry/model"
 import type {
-    Input as FunctionContextPrepareAllocation,
-    Output as FunctionContextPrepareAllocationAllocation
-} from "../functions/allocation"
-import type {
-    Input as FunctionContextPrepareInitialize
-} from "../functions/context/initialize"
-import type {
     Input as AppendReferencesInput,
     Output as AppendReferencesOutput
 } from "../functions/references/model"
-import type {
-    Target as FunctionContextPrepareNames,
-    Output as FunctionContextPrepareNamesPublish
-} from "../functions/symbol_names/publish"
 import type { Input as GatewayEntrySourceInput } from "../gateway/entry/model"
 import type { Render as GatewayHostInput } from "../gateway/host/model"
 import type { Output as GatewayEntrySourceOutput } from "../gateway/output/model"
@@ -57,7 +46,6 @@ export enum Op {
     PrinterSelection,
     NodePayloadImport,
     NodePlainAppend,
-    FunctionContextPrepare,
     AppendReferences,
     GatewayStorage,
     GatewayHost,
@@ -79,9 +67,6 @@ export type Request = {
     printer_selection?: PrinterSelectionInput,
     node_payload_import?: NodePayloadImportInput,
     node_plain_append?: NodePlainAppendInput,
-    function_context_prepare?:
-        FunctionContextPrepareAllocation & FunctionContextPrepareNames &
-        FunctionContextPrepareInitialize,
     append_references?: AppendReferencesInput,
     gateway_storage?: GatewayStorageInput,
     gateway_host?: GatewayHostInput,
@@ -104,12 +89,6 @@ export type Response = {
     },
     node_payload_import?: NodePayloadImportOutput,
     node_plain_append?: NodePlainAppendOutput,
-    function_context_prepare?: {
-        allows_allocation: FunctionContextPrepareAllocationAllocation,
-        names: FunctionContextPrepareNamesPublish,
-        used_fill: bool,
-        read_fill: u64
-    },
     append_references?: AppendReferencesOutput,
     gateway_storage?: {
         value?: u8[][]

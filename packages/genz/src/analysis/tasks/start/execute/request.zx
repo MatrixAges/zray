@@ -1,4 +1,9 @@
 import type { AstWriter } from "ast_rows"
+import type {
+    Body as WorkerBody,
+    Open as WorkerOpen,
+    Prepared as WorkerPrepared
+} from "../../worker/execute/step_model"
 
 export type Input = {
     writer: AstWriter,
@@ -22,7 +27,23 @@ export type Worker = {
     buckets: u32[]
 }
 
-export type Prepared = {
+export type StartContext = {
     source: Input,
-    worker: Worker
+    process: bool,
+    names: u8[][],
+    count: u64,
+    keys: u32[],
+    buckets: u32[]
+}
+
+export type Request = {
+    open: WorkerOpen,
+    body?: WorkerBody,
+    start?: StartContext
+}
+
+export type Outcome = {
+    prepared?: WorkerPrepared,
+    started?: Started,
+    captures?: u32[]
 }

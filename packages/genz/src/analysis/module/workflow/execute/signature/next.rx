@@ -3,28 +3,45 @@
 
     <Args in={Signature.Cursor} out={Signature.Cursor} />
 
-    <Call
-        module="../../../../external/function_signature"
-        in={{
-            frame: $in.frame,
-            writer: $in.writer,
-            signatures: $in.native_signatures,
-            id: $in.rows[$in.index].id
-        }}
-    />
+    <If on={$in.rows[$in.index].native}>
+        <Call
+            module="../../../../external/function_signature"
+            in={{
+                frame: $in.frame,
+                writer: $in.writer,
+                signatures: $in.native_signatures,
+                id: $in.rows[$in.index].id
+            }}
+        />
+
+        <Call
+            module="publish"
+            in={{
+                writer: $in.writer,
+                name: $in.rows[$in.index].name,
+                prototypes: {
+                    regular: {
+                        columns: $ctx.function_signature.parameters,
+                        return_type: $ctx.function_signature.return_type,
+                        abi_export: false
+                    }
+                }
+            }}
+        />
+
+        <Call fn="advance" in={$in} />
+
+        <Return value={$ctx.advance} />
+    </If>
+
+    <Call module="prototype" in={$in} />
 
     <Call
         module="publish"
         in={{
             writer: $in.writer,
             name: $in.rows[$in.index].name,
-            prototypes: {
-                regular: {
-                    columns: $ctx.function_signature.parameters,
-                    return_type: $ctx.function_signature.return_type,
-                    abi_export: false
-                }
-            }
+            prototypes: $ctx.prototype
         }}
     />
 

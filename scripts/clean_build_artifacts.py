@@ -298,7 +298,7 @@ def main():
         "--cached", "--", ".zig-cache", "zig-out",
         ":(glob)packages/*/.zig-cache/**", ":(glob)packages/*/zig-out/**",
     ))
-    protected.add(ROOT / "docs/user_request.jsonl")
+    protected.add(ROOT / "docs/user_request.log")
 
     if not options.apply:
         return clean(options, protected)

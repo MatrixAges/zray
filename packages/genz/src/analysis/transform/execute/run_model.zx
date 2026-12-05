@@ -2,13 +2,31 @@ import type { StatementValue } from "ast_rows"
 import type { Index } from "core/integer/index/model"
 import type { Work as Simd } from "../../simd/execute/model"
 import type {
-    Emission as SortEmission,
     Prepared as SortPreparation,
     Progress as SortProgress
 } from "../../sorting/execute/model"
+import type {
+    Lowered as SortWorkerLowered,
+    Prepared as SortWorkerPrepared
+} from "../../sorting/worker/execute/step_model"
+import type { WorkerState } from "../../tasks/worker/execute/worker_snapshot"
 import type { Collection, Input, Symbols } from "./model"
 
 export type { StatementValue } from "ast_rows"
+
+export type SortWorker = {
+    prepared: SortPreparation,
+    worker: SortWorkerPrepared
+}
+
+export type SortValue = SortWorker & {
+    value: u32
+}
+
+export type SortBody = SortWorker & {
+    lowered: SortWorkerLowered,
+    state: WorkerState
+}
 
 export type CollectionTail = {
     source: Collection,
@@ -34,7 +52,8 @@ export type Request = {
     source: Input,
     scope?: Scope,
     collection?: CollectionTail,
-    sorting?: SortEmission,
+    sort_value?: SortValue,
+    sort_body?: SortBody,
     receipt?: Receipt
 }
 
@@ -43,7 +62,8 @@ export type Outcome = {
     members?: Index,
     scope?: Scope,
     collection?: CollectionTail,
-    comparator?: SortPreparation,
+    sort_worker?: SortWorker,
+    sort_lowered?: SortWorkerLowered,
     work?: Work
 }
 

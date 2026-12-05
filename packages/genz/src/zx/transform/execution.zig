@@ -67,6 +67,17 @@ fn execute(context: *Context, temporary: std.mem.Allocator, renewal_source: ?*co
     };
 
     const program: *const ir.Program = &self.program;
+    const is_sort = transform.kind == .sort;
+    const scope = @import("../functions/scope.zig");
+    var worker: Lower = if (is_sort) scope.inherit(self, .Sort) else undefined;
+
+    if (is_sort) try scope.reserve(&worker, self.allocator, .Sort);
+
+    const worker_writer = if (is_sort) publication.Writer.init(&worker) else undefined;
+    const worker_ast = if (is_sort) worker_writer.bind() else undefined;
+    var worker_types: Conversion.Types = undefined;
+    var worker_tables: Conversion.Tables = undefined;
+    const worker_conversion = if (is_sort) Conversion.borrowSource(&worker, &worker_ast, &worker_types, &worker_tables) else undefined;
 
     const input: Input = .{
         .ast = &.{
@@ -77,7 +88,7 @@ fn execute(context: *Context, temporary: std.mem.Allocator, renewal_source: ?*co
             .names = self.names,
             .used = self.used,
         },
-        .sort = if (transform.kind == .sort) &@as(Sort, .{
+        .sort = if (is_sort) &@as(Sort, .{
             .auxiliary_base = self.task_declarations.count(),
             .environment = @backingInt(transform.initial.?),
             .reusable = self.plan.get(context.id).in_place,
@@ -89,6 +100,11 @@ fn execute(context: *Context, temporary: std.mem.Allocator, renewal_source: ?*co
             .control = zx.columns.pointer(@FieldType(Sort, "control"), program.body.control),
             .root = if (program.body.root) |root| @backingInt(root) else null,
             .stores = program.stores.count() != 0,
+            .worker_writer = @ptrCast(&worker_ast),
+            .worker_conversion = zx.columns.pointer(@FieldType(Sort, "worker_conversion"), &worker_conversion),
+            .worker_names = worker.names,
+            .worker_used = worker.used,
+            .worker_state_active = worker.state_active,
         }) else null,
         .expressions = zx.columns.pointer(@FieldType(Input, "expressions"), &program.expressions),
         .facts = &.{
@@ -109,20 +125,41 @@ fn execute(context: *Context, temporary: std.mem.Allocator, renewal_source: ?*co
         .renewal_source = renewal_source,
     };
 
-    var request: Request = .{ .source = &input, .scope = null, .collection = null, .sorting = null, .receipt = null };
+    var request: Request = .{ .source = &input, .scope = null, .collection = null, .sort_value = null, .sort_body = null, .receipt = null };
     var value = try step(temporary, &request);
 
-    if (value.comparator) |prepared| {
-        const result = try @import("../tasks/worker.zig").lowerComparator(self, prepared.source.id, prepared.child, prepared.source.errors);
+    if (value.sort_worker) |prepared| {
+        const bindings = prepared.worker.bindings;
 
-        request.sorting = &.{
-            .source = prepared.source,
-            .name = prepared.name,
-            .child = prepared.child,
-            .comparator = &.{ .declaration = result.declaration, .io = result.io, .process = result.process },
+        defer @import("../scope/reuse.zig").applyNames(self, bindings.restore);
+
+        worker.state_symbols.state = @import("../members.zig").fromSlices(bindings.count, bindings.keys, bindings.buckets);
+
+        for (bindings.symbols, bindings.names) |symbol, name| self.names[symbol] = name;
+
+        const body_val = @backingInt(try worker.expr(@fromBackingInt(prepared.worker.source.body_expr)));
+        request.sort_value = &.{ .prepared = prepared.prepared, .worker = prepared.worker, .value = body_val };
+
+        const lowered = (try step(temporary, &request)).sort_lowered.?;
+
+        request.sort_value = null;
+
+        request.sort_body = &.{
+            .prepared = prepared.prepared,
+            .worker = prepared.worker,
+            .lowered = lowered,
+            .state = &.{
+                .uses_allocator = worker.uses_allocator,
+                .uses_io = worker.uses_io,
+                .uses_process = worker.uses_process,
+                .used = worker.used,
+                .names = worker.names,
+                .references = worker.reference_storage.items,
+            },
         };
 
         value = try step(temporary, &request);
+        request.sort_body = null;
     } else if (value.members) |members| {
         current.* = @import("../members.zig").fromSlices(members.count, members.keys, members.buckets);
         request.scope = value.scope;

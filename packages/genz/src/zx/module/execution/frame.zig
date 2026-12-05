@@ -90,20 +90,15 @@ fn openTarget(lowering: *Lower, id: ir.FunctionId) Lower.Error!void {
 }
 
 fn Delivery(comptime Record: type) type {
-    const signatures = @import("../../modules/signature.zig");
     const state_value = @import("../../state_value/root.zig");
     const scope = @import("../../functions/scope.zig");
     const context = @import("../../functions/context.zig");
-    const Signature = std.meta.Child(@typeInfo(@FieldType(Record, "signature")).optional.child);
-    const Prototypes = std.meta.Child(@typeInfo(@FieldType(Signature, "prototypes")).optional.child);
 
     return struct {
         frame: *Self,
         body_scratch: std.heap.ArenaAllocator,
         view_scope: ?state_value.Scope.Frame(.Represented) = null,
         view: std.meta.Child(std.meta.Child(@FieldType(Record, "view"))) = undefined,
-        prototypes: signatures.Buffers(Prototypes) = undefined,
-        signature: Signature = undefined,
         adapter_flags: std.meta.Child(@typeInfo(@FieldType(Record, "adapter_flags")).optional.child) = undefined,
         fn perform(host: *@This(), operation: *const Record) Lower.Error!Record {
             const frame = host.frame;
@@ -112,12 +107,6 @@ fn Delivery(comptime Record: type) type {
 
             switch (operation.step.?) {
                 .Types => try @import("../../types.zig").lower(self, &frame.output, false),
-                .SignaturePrototype => {
-                    const selected = receipt.signature.?;
-                    _ = host.body_scratch.reset(.retain_capacity);
-                    host.signature = .{ .row = selected.row, .prototypes = try host.prototypes.read(self, host.body_scratch.allocator(), selected.row) };
-                    receipt.signature = &host.signature;
-                },
                 .Body => {
                     _ = host.body_scratch.reset(.retain_capacity);
                     const req = operation.body_request.?;

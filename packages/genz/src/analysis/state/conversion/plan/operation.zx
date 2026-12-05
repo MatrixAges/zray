@@ -29,6 +29,8 @@ export default function (in: Input): Output {
         return Operation.Value
     }
 
+    const abi_view_pair = in.mode == Mode.AbiView || in.mode == Mode.ViewAbi
+
     return match target {
         Kind.Optional => Operation.Optional,
         Kind.Object => Operation.Object,
@@ -42,6 +44,7 @@ export default function (in: Input): Output {
                 ]),
                 list: in.root
             }) => Operation.Rows,
+            abi_view_pair => Operation.Value,
             _ => Operation.Borrowed
         }
     }

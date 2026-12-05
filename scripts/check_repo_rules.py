@@ -203,24 +203,26 @@ def check_ts_conventions(workdir: Path, files: list[str]) -> list[str]:
     return errors
 
 
-def check_user_request_jsonl(workdir: Path) -> list[str]:
-    p = workdir / "docs" / "user_request.jsonl"
-    if not p.is_file():
-        return []
+def check_user_request_log(workdir: Path) -> list[str]:
     errors: list[str] = []
+    legacy = workdir / "docs" / "user_request.jsonl"
+    if legacy.is_file():
+        errors.append("docs/user_request.jsonl: legacy format must be migrated to docs/user_request.log")
+    p = workdir / "docs" / "user_request.log"
+    if not p.is_file():
+        return errors
     for i, ln in enumerate(p.read_text(encoding="utf-8", errors="replace").splitlines(), 1):
-        if not ln.strip():
-            errors.append(f"docs/user_request.jsonl:{i}: blank line")
+        stripped = ln.strip()
+        if not stripped:
+            errors.append(f"docs/user_request.log:{i}: blank line")
             continue
-        try:
-            obj = json.loads(ln)
-        except json.JSONDecodeError as e:
-            errors.append(f"docs/user_request.jsonl:{i}: invalid JSON ({e})")
-            continue
-        if not isinstance(obj, dict) or set(obj.keys()) != {"text"}:
-            errors.append(f"docs/user_request.jsonl:{i}: must have exact key {{'text'}}")
-        elif not isinstance(obj["text"], str) or not obj["text"].strip():
-            errors.append(f"docs/user_request.jsonl:{i}: 'text' must be a non-empty string")
+        if stripped.startswith("{") and stripped.endswith("}"):
+            try:
+                obj = json.loads(stripped)
+            except json.JSONDecodeError:
+                obj = None
+            if isinstance(obj, dict) and "text" in obj:
+                errors.append(f"docs/user_request.log:{i}: plain text required (remove JSON wrapper)")
     return errors
 
 
@@ -411,7 +413,7 @@ def main(argv: list[str] | None = None) -> int:
         errors.extend(check_inline_zig_tests(workdir, files))
         errors.extend(check_dzx_declaration_order(workdir, files))
         errors.extend(check_ts_conventions(workdir, files))
-        errors.extend(check_user_request_jsonl(workdir))
+        errors.extend(check_user_request_log(workdir))
         errors.extend(check_user_docs_boundary(workdir, files))
         errors.extend(check_deprecated_zig_reflection(workdir, files))
         errors.extend(check_store_contract_mixing(workdir, files))

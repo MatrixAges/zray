@@ -45,12 +45,49 @@
         </If>
     </If>
 
-    <If on={$in.sorting != null}>
-        <Call module="../../sorting/execute/run" in={$in.sorting} />
+    <If on={$in.sort_body != null}>
+        <Call
+            module="../../sorting/worker/execute/complete"
+            in={{
+                prepared: $in.sort_body.worker,
+                lowered: $in.sort_body.lowered,
+                state: $in.sort_body.state
+            }}
+        />
+
+        <Call
+            module="../../sorting/execute/run"
+            in={{
+                source: $in.sort_body.prepared.source,
+                name: $in.sort_body.prepared.name,
+                child: $in.sort_body.prepared.child,
+                comparator: {
+                    declaration: $ctx.complete,
+                    io: $in.sort_body.state.uses_io,
+                    process: $in.sort_body.state.uses_process
+                }
+            }}
+        />
 
         <Call fn="sort_result" />
 
         <Return value={$ctx.sort_result} />
+    </If>
+
+    <If on={$in.sort_value != null}>
+        <Call
+            module="../../sorting/worker/execute/lower_body"
+            in={[
+                $in.sort_value.worker,
+                $in.sort_value.value
+            ]}
+        />
+
+        <Return
+            value={{
+                sort_lowered: $ctx.lower_body
+            }}
+        />
     </If>
 
     <If on={$in.collection != null}>
@@ -118,9 +155,37 @@
 
         <Call module="../../sorting/execute/prepare" />
 
+        <Call
+            module="../../sorting/worker/execute/prepare_worker"
+            in={{
+                source: {
+                    writer: $in.source.ast.writer,
+                    lower: $in.source.ast.lower,
+                    worker_writer: $in.source.sort.worker_writer,
+                    conversion: $in.source.sort.worker_conversion,
+                    transform: $ctx.prepare.source.id,
+                    expressions: $in.source.expressions.pick([
+                        "types",
+                        "lhs",
+                        "extra",
+                        "rhs"
+                    ]),
+                    facts: $in.source.facts,
+                    state_active: $in.source.sort.worker_state_active,
+                    child: $ctx.prepare.child,
+                    errors: $ctx.prepare.source.errors
+                },
+                names: $in.source.sort.worker_names,
+                used: $in.source.sort.worker_used
+            }}
+        />
+
         <Return
             value={{
-                comparator: $ctx.prepare
+                sort_worker: {
+                    prepared: $ctx.prepare,
+                    worker: $ctx.prepare_worker
+                }
             }}
         />
     </If>

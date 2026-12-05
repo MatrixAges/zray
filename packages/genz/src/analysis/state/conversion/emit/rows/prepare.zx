@@ -15,14 +15,17 @@ import {
 import { length_member } from "../../../../growth/const"
 import view from "../../../list/view"
 import isInput from "../../is_input"
+import { Mode } from "../../model"
 
 import type { RowPlan as Output, Step as Input } from "../model"
 
 export default function (in: Input): Output {
     const frame = in.state.nodes[in.node]
+    const mode = in.source.plan.modes[in.node]
+    const raw_input = isInput(mode) || mode == Mode.AbiView || mode == Mode.ViewAbi
 
     const value = match {
-        isInput(in.source.plan.modes[in.node]) => {
+        raw_input => {
             state: in.state.context,
             id: frame.input
         },

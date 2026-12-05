@@ -23,7 +23,7 @@ export default function (in: Input): Output {
     const mode = in.source.plan.modes[in.node]
     const view = isView(mode)
     const input = isInput(mode)
-    const provenance_field = input || view
+    const provenance_field = input || view || mode == Mode.AbiView
 
     const unboxed = in.source
         .unboxed[integers.widen(in.source.plan.types[in.node])]
@@ -145,7 +145,7 @@ export default function (in: Input): Output {
         })
     }
 
-    if (view) {
+    if (view || mode == Mode.AbiView) {
         const joined = {
             ...state,
             body: {

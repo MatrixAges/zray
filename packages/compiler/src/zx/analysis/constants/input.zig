@@ -2,19 +2,6 @@ const std = @import("std");
 const zx = @import("zx");
 const ir = zx.ir;
 
-pub fn marshal(comptime Table: type, allocator: std.mem.Allocator, constants: []const ir.Constant) std.mem.Allocator.Error!?*const Table {
-    const rule = zx.facade.OperationWith(@import("generated_frontend_modules_facade"), "ConstantInput", "constant_input", .{ .wrap_out = true });
-    const rows = Rows.borrow(constants);
-    const input = rows.view(std.meta.Child(rule.Input));
-
-    const table = rule.executeIn(allocator, &input) catch |err| switch (@as(anyerror, err)) {
-        error.OutOfMemory, error.IntegerOverflow, error.Overflow => return error.OutOfMemory,
-        else => unreachable,
-    };
-
-    return if (table) |published| zx.columns.pointer(*const Table, published) else null;
-}
-
 pub fn view(literal: anytype) ir.ConstantValue {
     return switch (literal.kind) {
         .Integer => if (literal.negative) .{ .negative_integer = literal.integer } else .{ .integer = literal.integer },

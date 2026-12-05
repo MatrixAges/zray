@@ -89,14 +89,18 @@ class StaticFileRuleTests(unittest.TestCase):
             errs = rules.check_ts_conventions(root, ["packages/website/app/sample.ts"])
             self.assertEqual(len(errs), 3)
 
-    def test_user_request_jsonl_validation(self) -> None:
+    def test_user_request_log_validation(self) -> None:
         with tempfile.TemporaryDirectory() as td:
             root = Path(td)
-            p = root / "docs/user_request.jsonl"
+            p = root / "docs/user_request.log"
             p.parent.mkdir(parents=True)
-            p.write_text('{"text":"ok"}\n{"text":"bad","extra":1}\n', encoding="utf-8")
-            errs = rules.check_user_request_jsonl(root)
-            self.assertEqual(len(errs), 1)
+            p.write_text('ok plain text\n\n{"text":"wrapped"}\n', encoding="utf-8")
+            errs = rules.check_user_request_log(root)
+            self.assertEqual(len(errs), 2)
+            legacy = root / "docs/user_request.jsonl"
+            legacy.write_text('{"text":"legacy"}\n', encoding="utf-8")
+            errs = rules.check_user_request_log(root)
+            self.assertEqual(len(errs), 3)
 
     def test_user_docs_boundary(self) -> None:
         with tempfile.TemporaryDirectory() as td:

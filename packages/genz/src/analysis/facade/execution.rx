@@ -265,18 +265,6 @@
             </If>
         </Case>
 
-        <Case value={Facade.Op.ExecuteTaskWorker}>
-            <If on={$in.execute_task_worker != null}>
-                <Call module="../tasks/worker/execute/run" in={$in.execute_task_worker} />
-
-                <Return
-                    value={{
-                        execute_task_worker: $ctx.run
-                    }}
-                />
-            </If>
-        </Case>
-
         <Case value={Facade.Op.ExecuteTaskStart}>
             <If on={$in.execute_task_start != null}>
                 <Call module="../tasks/start/execute/run" in={$in.execute_task_start} />
@@ -356,21 +344,6 @@
                 <Return
                     value={{
                         execute_transform: $ctx.run
-                    }}
-                />
-            </If>
-        </Case>
-
-        <Case value={Facade.Op.ExecuteSortWorker}>
-            <If on={$in.execute_sort_worker != null}>
-                <Call
-                    module="../sorting/worker/execute/run"
-                    in={$in.execute_sort_worker}
-                />
-
-                <Return
-                    value={{
-                        execute_sort_worker: $ctx.run
                     }}
                 />
             </If>

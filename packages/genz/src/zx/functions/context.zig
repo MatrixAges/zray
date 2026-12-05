@@ -62,23 +62,7 @@ pub fn clear(self: *Lower) Lower.Error!void {
 
 pub fn selectPlan(self: *Lower, id: @import("zx").ir.FunctionId) void {
     const index = @backingInt(id);
+
     self.plan = self.plans[index];
     self.may_grow = if (index < self.growth_functions.len) self.growth_functions[index] else true;
-}
-
-pub fn prepare(self: *Lower, errors: ?[]const []const u8) Lower.Error!void {
-    const entry = zx.facade.Operation(@import("generated_genz_emit_facade"), "FunctionContextPrepare", "function_context_prepare");
-
-    const result = entry.executeValue(self.allocator, .{
-        .errors = errors,
-        .count = self.names.len,
-        .used_count = self.used.len,
-        .read_count = self.cache_reads.len,
-    }) catch |err| return failure(err);
-
-    @memcpy(self.names, result.names);
-    @memset(self.used, result.used_fill);
-    @memset(self.cache_reads, result.read_fill);
-
-    self.allows_allocation = result.allows_allocation;
 }

@@ -56,7 +56,32 @@ pub const AstBundle = struct {
 
 pub fn functionSignatureDeclarations(allocator: std.mem.Allocator, backing: std.mem.Allocator, program: ir.Program, names: Names, facts: Analysis, units: []const FunctionUnit) Error!AstBundle {
     var lower = try initialize(allocator, backing, program, names, facts, null, false);
-    const decls = try @import("modules/signature.zig").lowerUnits(&lower, names.functions, units);
+    const entry_op = zx.facade.Operation(@import("generated_execution_genz_facade"), "LowerModuleSignatures", "lower_module_signatures");
+    const Input = std.meta.Child(entry_op.Input);
+    const Program = std.meta.Child(@FieldType(Input, "program"));
+    const columns = zx.memory.borrowReadFields(.{ .ids = "id", .regular = "regular" }, units);
+    const storage = @import("construction/publication.zig").Writer.init(&lower);
+    const writer = storage.bind();
+    const types_view = ir.TypeTable.borrow(std.meta.Child(@FieldType(Program, "types")), lower.program.types);
+    const functions_view = zx.columns.borrow(std.meta.Child(@FieldType(Program, "functions")), @as(*const ir.FunctionTable, &lower.program.functions));
+    var frame = @import("module/execution/frame.zig").init(&lower);
+
+    defer frame.deinit();
+    frame.install();
+
+    if (!try frame.run(entry_op, &.{
+        .@"resume" = null,
+        .writer = @ptrCast(&writer),
+        .frame = @ptrCast(&lower),
+        .units = &columns.bind(std.meta.Child(@FieldType(Input, "units"))),
+        .names = names.functions,
+        .native_modules = lower.program.functions.native_modules,
+        .native_signatures = &ir.SignatureTable.borrow(std.meta.Child(@FieldType(Input, "native_signatures")), &lower.program.functions),
+        .value_functions = lower.value_functions,
+        .program = &.{ .types = &types_view, .functions = &functions_view, .local = lower.local_functions, .pure = lower.pure_functions, .io = lower.io_functions, .process = lower.process_functions, .tasks = lower.task_functions, .state_queries = zx.columns.slice(@FieldType(Program, "state_queries"), lower.state_plan.queries), .known_errors = lower.function_errors },
+    })) return error.InvalidFunction;
+
+    const decls = try frame.output.spans.finish(lower.allocator);
     const text = try @import("../render.zig").renderStored(allocator, lower.builder.nodes, decls);
 
     return .{ .nodes = lower.builder.nodes.*, .range_starts = try allocator.dupe(u32, &.{decls.start}), .range_lens = try allocator.dupe(u32, &.{decls.len}), .text = text };

@@ -1,19 +1,44 @@
 <Module>
     <Type from="request" as="Start" />
 
-    <Args in={Start.Prepared} out={Start.Started} />
+    <Args in={Start.Request} out={Start.Outcome} />
 
-    <Call
-        fn="emit_request"
-        in={[
-            $in.source,
-            $in.worker
-        ]}
+    <If on={$in.body != null && $in.start != null}>
+        <Call module="../../worker/execute/complete" in={$in.body} />
+
+        <Call
+            fn="emit_request"
+            in={[
+                $in.start.source,
+                {
+                    worker: $ctx.complete.worker,
+                    process: $in.start.process,
+                    symbols: $ctx.complete.captures,
+                    names: $in.start.names,
+                    count: $in.start.count,
+                    keys: $in.start.keys,
+                    buckets: $in.start.buckets
+                }
+            ]}
+        />
+
+        <Call module="emit" />
+
+        <Call fn="receipt" />
+
+        <Return
+            value={{
+                started: $ctx.receipt,
+                captures: $ctx.complete.captures
+            }}
+        />
+    </If>
+
+    <Call module="../../worker/execute/prepare" in={$in.open} />
+
+    <Return
+        value={{
+            prepared: $ctx.prepare
+        }}
     />
-
-    <Call module="emit" />
-
-    <Call fn="receipt" />
-
-    <Return value={$ctx.receipt} />
 </Module>

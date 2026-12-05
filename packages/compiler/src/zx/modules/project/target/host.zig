@@ -2,7 +2,6 @@ const std = @import("std");
 const builtin = @import("builtin");
 const zx = @import("zx");
 const scopes = @import("../../package_scope.zig");
-const intrinsic = @import("../../function_import.zig").Intrinsic.specifier;
 const source_index = @import("../../source_index.zig");
 const compiled = @import("../../compiled.zig");
 
@@ -11,26 +10,18 @@ pub const Target = union(enum) { source: []const u8, compiled: compiled.Target }
 pub const Resolved = struct { target: Target, source_row: ?usize = null };
 pub const Route = @FieldType(Specifier.Classification, "route");
 pub const Scope = @import("../../package_scope.zig").ImportScope;
-
-pub const Memory = struct {
-    source: std.mem.Allocator,
-    compiled: std.mem.Allocator,
-};
+pub const Memory = struct { source: std.mem.Allocator, compiled: std.mem.Allocator };
 
 pub fn classify(path: []const u8) Route {
     return Specifier.lookup(path).route;
 }
 
 pub fn resolvePath(allocator: std.mem.Allocator, from: []const u8, path: []const u8, root: []const u8, reporter: *zx.Reporter, span: zx.Span) zx.Error![]const u8 {
-    const result = try resolveFile(allocator, from, path, root, null, .{ .scopes = &.{}, .owner = null }, false, false, reporter, span);
-
-    return result.target.source;
+    return (try resolveFile(allocator, from, path, root, null, .{ .scopes = &.{}, .owner = null }, false, false, reporter, span)).target.source;
 }
 
 pub fn resolve(allocator: std.mem.Allocator, from: []const u8, path: []const u8, route: Route, options: anytype, reporter: *zx.Reporter, span: zx.Span) zx.Error!Target {
-    if (route == .Invalid) return reporter.fail(.module, span, "invalid or unknown import specifier");
-
-    return resolveScoped(.{ .source = allocator, .compiled = allocator }, from, path, route, options, Scope.init(options.package_scopes, from), null, reporter, span);
+    return (try resolveIndexed(.{ .source = allocator, .compiled = allocator }, from, path, route, options, Scope.init(options.package_scopes, from), null, reporter, span)).target;
 }
 
 pub fn resolveScoped(memory: Memory, from: []const u8, path: []const u8, route: Route, options: anytype, scope: Scope, matched_package: ?PackageMatch, reporter: *zx.Reporter, span: zx.Span) zx.Error!Target {
@@ -43,17 +34,12 @@ pub fn resolveIndexed(memory: Memory, from: []const u8, path: []const u8, route:
 
     const allow_rx = std.mem.endsWith(u8, from, ".rx");
 
-    switch (route) {
-        .File => {
-            const allocator = memory.source;
-            const root = scope.root(options.root_dir);
-
-            return resolveFile(allocator, from, path, root, options.source_index, scope, allow_rx, true, reporter, span);
-        },
-        .Package => return .{ .target = try resolvePackage(memory, options.root_dir, scope.dependencies(options.packages), path, matched_package, allow_rx, reporter, span) },
-        .Intrinsic, .Interface => return reporter.fail(.module, span, "native and standard imports must use the interface registry"),
+    return switch (route) {
+        .File => resolveFile(memory.source, from, path, scope.root(options.root_dir), options.source_index, scope, allow_rx, true, reporter, span),
+        .Package => .{ .target = try resolvePackage(memory, options.root_dir, scope.dependencies(options.packages), path, matched_package, allow_rx, reporter, span) },
+        .Intrinsic, .Interface => reporter.fail(.module, span, "native and standard imports must use the interface registry"),
         .Invalid => unreachable,
-    }
+    };
 }
 
 pub fn checkImportDirection(allow_rx: bool, target: []const u8, reporter: *zx.Reporter, span: zx.Span) zx.Error!void {
@@ -61,11 +47,8 @@ pub fn checkImportDirection(allow_rx: bool, target: []const u8, reporter: *zx.Re
     const input: std.meta.Child(rule.Input) = .{ .path = target, .allow_rx = allow_rx };
     var buffer: [2048]u8 = undefined;
     var scratch = std.heap.FixedBufferAllocator.init(&buffer);
-    const issue = zx.columns.invoke(rule.executeIn, scratch.allocator(), &input) catch unreachable;
 
-    if (issue) |message| return reporter.fail(.module, span, message);
-
-    return;
+    if (zx.columns.invoke(rule.executeIn, scratch.allocator(), &input) catch unreachable) |message| return reporter.fail(.module, span, message);
 }
 
 fn resolveFile(allocator: std.mem.Allocator, from: []const u8, path: []const u8, root: []const u8, index: ?*const source_index.Map, scope: Scope, allow_rx: bool, check_direction: bool, reporter: *zx.Reporter, span: zx.Span) zx.Error!Resolved {
@@ -74,10 +57,7 @@ fn resolveFile(allocator: std.mem.Allocator, from: []const u8, path: []const u8,
 
     view.bind(.{ .from = from, .path = path, .root = root, .table = index orelse &source_index.Map.empty, .scope = scope, .allow_rx = allow_rx, .check_direction = check_direction });
 
-    const selected = rule.executeIn(allocator, &view.input) catch |err| switch (@as(anyerror, err)) {
-        error.OutOfMemory, error.WriteFailed => return error.OutOfMemory,
-        else => unreachable,
-    };
+    const selected = rule.executeIn(allocator, &view.input) catch |err| return if (err == error.OutOfMemory or err == error.WriteFailed) error.OutOfMemory else unreachable;
 
     if (selected.discarded) |discarded| allocator.free(discarded);
 
@@ -90,19 +70,9 @@ fn resolveFile(allocator: std.mem.Allocator, from: []const u8, path: []const u8,
 
 pub fn FileView(comptime Input: type) type {
     return struct {
-        const Fields = struct {
-            from: []const u8,
-            path: []const u8,
-            root: []const u8,
-            table: *const source_index.Map,
-            scope: Scope,
-            allow_rx: bool,
-            check_direction: bool,
-        };
-
+        const Fields = struct { from: []const u8, path: []const u8, root: []const u8, table: *const source_index.Map, scope: Scope, allow_rx: bool, check_direction: bool };
         const Roots = std.meta.Child(@FieldType(Input, "roots"));
         const Index = std.meta.Child(@FieldType(Input, "index"));
-
         input: Input,
         roots: Roots,
         paths: zx.memory.TextColumn,
@@ -161,21 +131,14 @@ fn resolvePackage(memory: Memory, root: []const u8, packages: []const scopes.Pac
         .present = package != null,
         .missing_owner = false,
         .entry = if (package) |value| value.entry else "",
-        .members = if (compiled_target) |value| &.{
-            .instance = value.instance,
-            .artifact = value.artifact,
-            .name = value.name,
-        } else null,
+        .members = if (compiled_target) |value| &.{ .instance = value.instance, .artifact = value.artifact, .name = value.name } else null,
         .duplicate = selected.duplicate,
         .allow_rx = allow_rx,
         .root = root,
         .lookup = null,
     };
 
-    const result = zx.columns.invoke(rule.executeIn, allocator, &input) catch |err| switch (@as(anyerror, err)) {
-        error.OutOfMemory => return error.OutOfMemory,
-        else => unreachable,
-    };
+    const result = zx.columns.invoke(rule.executeIn, allocator, &input) catch |err| return if (err == error.OutOfMemory) error.OutOfMemory else unreachable;
 
     if (result.issue) |issue| return reporter.fail(.module, span, issue);
 

@@ -20,7 +20,24 @@
         <Call
             module="signature"
             in={{
-                source: $in.source,
+                source: {
+                    ...$in.source.pick([
+                        "frame",
+                        "writer",
+                        "name",
+                        "input_id",
+                        "output_id",
+                        "store_count",
+                        "exported",
+                        "inlined",
+                        "io",
+                        "process",
+                        "value",
+                        "public_value",
+                        "thread"
+                    ]),
+                    state_active: null
+                },
                 errors: $in.state.errors
             }}
         />
@@ -49,7 +66,24 @@
     <Call
         module="signature"
         in={{
-            source: $in.source,
+            source: {
+                ...$in.source.pick([
+                    "frame",
+                    "writer",
+                    "name",
+                    "input_id",
+                    "output_id",
+                    "store_count",
+                    "exported",
+                    "inlined",
+                    "io",
+                    "process",
+                    "value",
+                    "public_value",
+                    "thread"
+                ]),
+                state_active: null
+            },
             errors: $in.state.errors
         }}
     />

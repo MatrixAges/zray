@@ -1,22 +1,39 @@
 import type { AstWriter } from "ast_rows"
+import type { Table as Functions } from "core/function_table/model"
+import type { Table as Types } from "core/type_table/model"
 import type { Lowering } from "lowering_host"
 import type { Rows as NativeSignatures } from "../../../../external/declaration_model"
 import type {
     Input as Selection,
     Signature
 } from "../../../../functions/signature/execute/run"
+import type { Query } from "../../../../state/queries/model"
 import type { State as Operation } from "../operation"
+
+export type Program = {
+    types: Types,
+    functions: Functions,
+    local: bool[],
+    pure: bool[],
+    io: bool[],
+    process: bool[],
+    tasks: bool[],
+    state_queries: Query[],
+    known_errors?: string[]?[]
+}
 
 export type Input = Selection & {
     writer: AstWriter,
     frame: Lowering,
-    native_signatures: NativeSignatures
+    native_signatures: NativeSignatures,
+    program: Program
 }
 
 export type Plan = {
     writer: AstWriter,
     frame: Lowering,
     native_signatures: NativeSignatures,
+    program: Program,
     rows: Signature[]
 }
 

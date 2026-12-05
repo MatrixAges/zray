@@ -150,3 +150,60 @@ test "ViewType omits zx_origin when StateType retains zx_origin" {
         try std.testing.expect(std.mem.indexOf(u8, bundle.types[start..end], "zx_origin") == null);
     }
 }
+
+test "internal List(Object) and List(TaggedUnion) emit flat ZxSlice without per-element pointer boxing" {
+    const source =
+        \\export type Entry = { id: u64, value: u64 }
+        \\export enum Token { Empty, Num(u64) }
+        \\export type Input = { seed: u64 }
+        \\export type Output = u64
+        \\export default function (in: Input): Output {
+        \\    const base_entries: Entry[] = [{ id: 1, value: in.seed }]
+        \\    const entries = base_entries.push({ id: 2, value: in.seed + 1 })[0]
+        \\    const base_tokens: Token[] = [Token.Empty]
+        \\    const tokens = base_tokens.push(Token.Num(in.seed))[0]
+        \\    const first_entry: u64 = entries.length > 0 ? entries[0].value : 0
+        \\    const first_token: u64 = tokens.length > 0 ? match tokens[0] { Token.Empty => 1, Token.Num(v) => v } : 0
+        \\    return first_entry + first_token
+        \\}
+    ;
+    var analysis = try compiler.project.analyze(std.testing.allocator, &.{.{ .path = "main.zx", .source = source }}, .{ .entry = "main.zx", .root_dir = "/project" });
+
+    defer analysis.deinit();
+
+    try std.testing.expect(analysis.value == .ir);
+    try std.testing.expect(try compiler.validateIr(std.testing.allocator, analysis.value.ir) == null);
+
+    const bundle = try compiler.zig.emitBundle(std.testing.allocator, analysis.value.ir);
+
+    defer bundle.deinit(std.testing.allocator);
+
+    try std.testing.expect(std.mem.indexOf(u8, bundle.types, "ZxSlice(*const ") == null);
+    try std.testing.expect(std.mem.indexOf(u8, bundle.types, "ZxSlice(") != null);
+}
+
+test "large built object with list field emits unboxed value struct without count cap" {
+    const source =
+        \\export type Record = { a: u64, b: u64, c: u64, d: u64, e: u64, f: u64, items: u64[] }
+        \\export type Input = { n: u64 }
+        \\export type Output = u64
+        \\export default function (in: Input): Output {
+        \\    const base: u64[] = [in.n]
+        \\    const items = base.push(in.n + 1)[0]
+        \\    const r: Record = { a: in.n, b: 1, c: 2, d: 3, e: 4, f: 5, items: items }
+        \\    return r.a + r.b + r.c + r.d + r.e + r.f + r.items.length
+        \\}
+    ;
+    var analysis = try compiler.project.analyze(std.testing.allocator, &.{.{ .path = "main.zx", .source = source }}, .{ .entry = "main.zx", .root_dir = "/project" });
+
+    defer analysis.deinit();
+
+    try std.testing.expect(analysis.value == .ir);
+    try std.testing.expect(try compiler.validateIr(std.testing.allocator, analysis.value.ir) == null);
+
+    const bundle = try compiler.zig.emitBundle(std.testing.allocator, analysis.value.ir);
+
+    defer bundle.deinit(std.testing.allocator);
+
+    try std.testing.expect(std.mem.indexOf(u8, bundle.types, "pub const value_") != null);
+}

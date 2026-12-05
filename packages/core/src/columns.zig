@@ -173,16 +173,22 @@ pub fn columns(comptime Target: type, value: anytype) Target {
 
     const Source = @TypeOf(value);
     const names = @typeInfo(Target).@"struct".field_names;
+    const expected = @typeInfo(Source).@"struct".field_names.len + @intFromBool(@hasField(Target, "zx_origin") and !@hasField(Source, "zx_origin"));
 
-    if (names.len != @typeInfo(Source).@"struct".field_names.len) @compileError("Incompatible column count");
+    if (names.len != expected) @compileError("Incompatible column count");
 
     var result: Target = undefined;
 
     inline for (names) |name| {
         const Field = @FieldType(Target, name);
-        const source = @field(value, name);
 
-        @field(result, name) = slice(Field, source);
+        if (comptime std.mem.eql(u8, name, "zx_origin") and !@hasField(Source, "zx_origin")) {
+            @field(result, name) = null;
+        } else {
+            const source = @field(value, name);
+
+            @field(result, name) = slice(Field, source);
+        }
     }
 
     return result;
@@ -192,6 +198,7 @@ pub fn slice(comptime Target: type, source: anytype) Target {
     @setEvalBranchQuota(100_000);
 
     if (Target == @TypeOf(source)) return source;
+    if (comptime isHeadlessSlice(Target)) return borrowSlice(Target, source);
 
     comptime compatible(Target, @TypeOf(source));
 
@@ -202,6 +209,7 @@ pub fn pointer(comptime Target: type, source: anytype) Target {
     @setEvalBranchQuota(100_000);
 
     if (Target == @TypeOf(source)) return source;
+    if (@typeInfo(Target) == .@"struct") return viewMode(Target, source, true);
 
     comptime compatible(Target, @TypeOf(source));
 
@@ -286,7 +294,7 @@ fn viewMode(comptime Target: type, value: anytype, comptime borrowed: bool) Targ
 
     const source_pointer = @typeInfo(@TypeOf(value));
 
-    if (comptime borrowed and isHeadlessSlice(Target) and source_pointer == .pointer and source_pointer.pointer.size == .slice) {
+    if (comptime isHeadlessSlice(Target) and source_pointer == .pointer and source_pointer.pointer.size == .slice) {
         return borrowSlice(Target, value);
     }
 

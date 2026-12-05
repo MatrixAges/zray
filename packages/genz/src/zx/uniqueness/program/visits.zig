@@ -90,27 +90,28 @@ const Reuse = struct {
             .plan = if (kind == .planned) &.{ .source = &plan.columns(rows.Target(Planned, "source")), .memo = save } else null,
         });
 
-        const adopted_growth = if (kind == .demanded) adopted: {
-            const snapshot: Growth.Rows = .{ .normalized = source.normalized, .renewed = source.renewed };
+        const snapshot: Growth.Rows = if (kind == .demanded) .{ .normalized = source.normalized, .renewed = source.renewed } else .{};
+        const copy_norm = kind == .demanded and result.retain_growth and !snapshot.normalized.sameStorage(growth.normalized);
+        const copy_ren = kind == .demanded and result.retain_growth and !snapshot.renewed.sameStorage(growth.renewed);
+        const need_retain = (memo != null and kind != .planned) or copy_norm or copy_ren;
 
-            break :adopted if (result.retain_growth) try snapshot.retain(owner, growth.*) else snapshot;
-        } else {};
-
-        const retained = if (memo != null and kind != .planned) try rows.Retain.retain(Retained.entry, owner, Retained.Input{
-            .settlement = if (kind == .settled) &.{
+        const retained = if (need_retain) try rows.Retain.retain(Retained.entry, owner, Retained.Input{
+            .settlement = if (memo != null and kind == .settled) &.{
                 .passed = &zx.columns.view(rows.Target(Retained.Settlement, "passed"), source.passed),
                 .levels = std.mem.sliceAsBytes(source.output),
             } else null,
-            .marks = if (kind == .demanded) &zx.columns.view(Retained.Marks, source.marks) else null,
+            .marks = if (memo != null and kind == .demanded) &zx.columns.view(Retained.Marks, source.marks) else null,
             .reads = null,
+            .normalized = if (copy_norm) &zx.columns.view(rows.Target(Retained.Input, "normalized"), snapshot.normalized) else null,
+            .renewed = if (copy_ren) &zx.columns.view(rows.Target(Retained.Input, "renewed"), snapshot.renewed) else null,
         }) else undefined;
 
         const record: Memo.Result(kind) = switch (kind) {
             .settled => if (memo != null) Retained.settlement(retained.settlement.?) else source.*,
             .demanded => .{
                 .marks = if (memo != null) zx.columns.view(Function.MarkColumns, retained.marks.?) else source.marks,
-                .normalized = adopted_growth.normalized,
-                .renewed = adopted_growth.renewed,
+                .normalized = if (copy_norm) zx.columns.view(@FieldType(Growth.Rows, "normalized"), retained.normalized.?) else snapshot.normalized,
+                .renewed = if (copy_ren) zx.columns.view(@FieldType(Growth.Rows, "renewed"), retained.renewed.?) else snapshot.renewed,
                 .grew = source.grew,
             },
             .planned => Memo.Planned.fromPlan(Function.Plan.fromColumns(result.plan.?)),
@@ -357,10 +358,17 @@ pub const Analysis = struct {
             };
         }
 
+        const snap_growth: ?Growth.Rows = if (kind == .demanded) if (value.growth) |snapshot| zx.columns.view(Growth.Rows, snapshot) else null else null;
+        const prev_growth = if (frame.restored_growth) Growth.Rows{} else growth.*;
+        const copy_norm = if (snap_growth) |s| !s.normalized.sameStorage(prev_growth.normalized) else false;
+        const copy_ren = if (snap_growth) |s| !s.renewed.sameStorage(prev_growth.renewed) else false;
+
         const retained = try rows.Retain.retain(Retained.entry, frame.owner, Retained.Input{
             .settlement = if (kind == .settled) &zx.columns.view(Retained.Settlement, value) else null,
             .marks = if (kind == .demanded) &zx.columns.view(Retained.Marks, value.marks) else null,
             .reads = if (deferred) &zx.columns.view(Retained.Reads, value.reads) else null,
+            .normalized = if (copy_norm) &zx.columns.view(rows.Target(Retained.Input, "normalized"), snap_growth.?.normalized) else null,
+            .renewed = if (copy_ren) &zx.columns.view(rows.Target(Retained.Input, "renewed"), snap_growth.?.renewed) else null,
         });
 
         var next_growth: ?Growth.Rows = null;
@@ -370,11 +378,9 @@ pub const Analysis = struct {
             .demanded => demand: {
                 const marks = zx.columns.view(Function.MarkColumns, retained.marks.?);
 
-                const updated = if (value.growth) |snapshot| retained: {
-                    // Replay reconstructs its inputs in the scan arena, which the next scan resets.
-                    const previous = if (frame.restored_growth) Growth.Rows{} else growth.*;
-
-                    break :retained try zx.columns.view(Growth.Rows, snapshot).retain(frame.owner, previous);
+                const updated: Growth.Rows = if (snap_growth) |s| .{
+                    .normalized = if (copy_norm) zx.columns.view(@FieldType(Growth.Rows, "normalized"), retained.normalized.?) else s.normalized,
+                    .renewed = if (copy_ren) zx.columns.view(@FieldType(Growth.Rows, "renewed"), retained.renewed.?) else s.renewed,
                 } else growth.*;
 
                 next_growth = updated;

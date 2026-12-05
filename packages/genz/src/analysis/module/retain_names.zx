@@ -1,0 +1,23 @@
+import bytes from "std:bytes"
+
+export type Input = {
+    types: u8[][],
+    functions?: u8[][]
+}
+
+export type Output = {
+    types: u8[][],
+    functions?: u8[][]
+}
+
+export default function (in: Input): Output {
+    const functions = in.functions
+
+    return {
+        types: in.types.map(item => bytes.readU8s(item, 0, item.length))[0],
+        functions: match {
+            functions == null => null,
+            _ => functions.map(item => bytes.readU8s(item, 0, item.length))[0]
+        }
+    }
+}

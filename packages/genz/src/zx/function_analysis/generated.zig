@@ -69,48 +69,10 @@ pub fn summarize(allocator: std.mem.Allocator, program: ir.Program) std.mem.Allo
     defer scratch.deinit();
 
     const facts = try collect(scratch.allocator(), &program, &.{});
-    const pure = try allocator.dupe(bool, facts.pure);
+    const retained = @import("generated_genz_exports").function_facts_summarize(allocator, facts) catch |err| return failure(err);
+    const state = @import("../../node/view.zig").join(retained.value.state.*, .{ .keys = std.mem.bytesAsSlice([32]u8, retained.keys) });
 
-    errdefer allocator.free(pure);
-
-    const local = try allocator.dupe(bool, facts.local);
-
-    errdefer allocator.free(local);
-
-    const values = try allocator.dupe(bool, facts.values);
-
-    errdefer allocator.free(values);
-
-    const selected = try allocator.dupe(bool, facts.selected);
-
-    errdefer allocator.free(selected);
-
-    const borrowed = try allocator.dupe(bool, facts.borrowed);
-
-    errdefer allocator.free(borrowed);
-
-    const unboxed = try allocator.dupe(bool, facts.unboxed);
-
-    errdefer allocator.free(unboxed);
-
-    const element_storage = try allocator.dupe(bool, facts.element_storage);
-
-    errdefer allocator.free(element_storage);
-
-    const keys = try allocator.dupe([32]u8, std.mem.bytesAsSlice([32]u8, facts.keys));
-
-    errdefer allocator.free(keys);
-
-    const queries = try allocator.dupe(State.Queries.Kind, columns.slice(@FieldType(State, "queries"), facts.state_queries));
-
-    return .{ .pure = pure, .local = local, .values = values, .state = .{
-        .selected = selected,
-        .borrowed = borrowed,
-        .unboxed = unboxed,
-        .element_storage = element_storage,
-        .keys = keys,
-        .queries = queries,
-    } };
+    return .{ .pure = retained.value.pure, .local = retained.value.local, .values = retained.value.values, .state = columns.view(State, state) };
 }
 
 fn collect(temporary: std.mem.Allocator, program: *const ir.Program, exported: []const ir.FunctionId) std.mem.Allocator.Error!*const Collected {

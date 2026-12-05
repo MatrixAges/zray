@@ -3,7 +3,7 @@ import kind from "core/type_table/kind"
 import { Kind } from "core/type_table/model"
 
 import isInput from "../is_input"
-import { Operation } from "../model"
+import { Mode, Operation } from "../model"
 
 import type { Input as Source } from "../model"
 
@@ -25,7 +25,8 @@ export default function (in: Input): Output {
         Operation.Rows => match {
             kind(types.kinds[integers.widen(types.first[row])]) == Kind.List => 1,
             _ => match {
-                isInput(in.source.mode) => 0,
+                isInput(in.source.mode) || in.source.mode == Mode.AbiView => 0,
+                in.source.mode == Mode.ViewAbi => 1,
                 _ => 2
             }
         },

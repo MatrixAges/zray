@@ -30,7 +30,24 @@
         <Call
             module="signature"
             in={{
-                source: $in,
+                source: {
+                    ...$in.pick([
+                        "frame",
+                        "writer",
+                        "name",
+                        "input_id",
+                        "output_id",
+                        "store_count",
+                        "exported",
+                        "inlined",
+                        "io",
+                        "process",
+                        "value",
+                        "public_value",
+                        "thread"
+                    ]),
+                    state_active: null
+                },
                 errors: $ctx.query
             }}
         />
@@ -54,6 +71,16 @@
 
     <Call module="placement" />
 
+    <Call
+        module="../../context/prepare"
+        in={{
+            errors: $ctx.query,
+            count: $in.names_count,
+            used_count: $in.used_count,
+            read_count: $in.read_count
+        }}
+    />
+
     <Return
         value={{
             state: {
@@ -68,7 +95,10 @@
             },
             prepare: {
                 placement: $ctx.placement,
-                errors: $ctx.query
+                allows_allocation: $ctx.prepare.allows_allocation,
+                names: $ctx.prepare.names,
+                used_fill: $ctx.prepare.used_fill,
+                read_fill: $ctx.prepare.read_fill
             }
         }}
     />

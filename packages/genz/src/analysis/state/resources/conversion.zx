@@ -10,6 +10,8 @@ export default function (in: Input): Output {
 
     const input = isInput(mode)
     const view = isView(mode)
+    const abi_view = mode == Mode.AbiView
+    const view_abi = mode == Mode.ViewAbi
     const rows = operation == Operation.Rows
     const object = operation == Operation.Object
     const tuple = operation == Operation.Tuple
@@ -18,6 +20,8 @@ export default function (in: Input): Output {
 
     const layout_table = match {
         tagged_union => Resource.AbiLayout,
+        abi_view => Resource.ViewType,
+        view_abi => Resource.AbiLayout,
         view && !input => Resource.ViewType,
         view && !in.referenced => Resource.StateType,
         input => Resource.StateLayout,
@@ -26,6 +30,8 @@ export default function (in: Input): Output {
 
     const type_table = match {
         tagged_union => Resource.AbiType,
+        abi_view => Resource.ViewType,
+        view_abi => Resource.AbiType,
         view => layout_table,
         input => Resource.StateType,
         _ => Resource.AbiType
@@ -38,7 +44,9 @@ export default function (in: Input): Output {
 
     const aggregate = object || tuple
 
-    const aggregate_pointer = !input && mode == Mode.Pointer && aggregate
+    const pointer_mode = mode == Mode.Pointer || view_abi
+    const aggregate_pointer = !input && pointer_mode && aggregate
+
     const pointer = aggregate_pointer || (tagged_union && input)
 
     const optional = operation == Operation.Optional
@@ -47,6 +55,8 @@ export default function (in: Input): Output {
         - in.has_origin
         - and mode != Mode.RowLayout
         - and mode != Mode.ViewLayout
+        - and !abi_view
+        - and !view_abi
         - and aggregate
     )
 
@@ -54,6 +64,8 @@ export default function (in: Input): Output {
 
     const element = match {
         !rows => Resource.None,
+        abi_view => Resource.AbiLayout,
+        view_abi => Resource.AbiType,
         !input => Resource.AbiType,
         in.has_children => Resource.StateType,
         _ => Resource.AbiLayout

@@ -1,0 +1,41 @@
+<Module>
+    <Type from="workflow" as="Signature" />
+    <Type from="model" as="Model" />
+
+    <Args in={Signature.Cursor} out={Model.Prototypes} />
+
+    <Call fn="prototype_input" in={$in} />
+
+    <Call module="../../../../entry/analyze" in={$ctx.prototype_input.entry} />
+
+    <Call fn="../../../../functions/errors/query" in={$ctx.prototype_input.errors} />
+
+    <Call
+        module="prototype_regular"
+        in={{
+            cursor: $in,
+            prepared: $ctx.prototype_input,
+            flags: $ctx.analyze,
+            errors: $ctx.query,
+            enabled: $ctx.prototype_input.regular
+        }}
+    />
+
+    <Call
+        module="prototype_value"
+        in={{
+            cursor: $in,
+            prepared: $ctx.prototype_input,
+            flags: $ctx.analyze,
+            errors: $ctx.query,
+            enabled: $ctx.prototype_input.value
+        }}
+    />
+
+    <Return
+        value={{
+            regular: $ctx.prototype_regular,
+            value: $ctx.prototype_value
+        }}
+    />
+</Module>

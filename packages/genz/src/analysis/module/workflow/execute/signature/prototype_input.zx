@@ -1,0 +1,95 @@
+import bytes from "std:bytes"
+import integers from "std:integer"
+
+import type { Input as EntryInput } from "../../../../entry/model"
+import type { Flags as EntryFlags } from "../../../../entry/model"
+import type { Input as ErrorInput } from "../../../../functions/errors/query"
+import type { Source as Prototype } from "../../../../functions/signature/module/model"
+import type { Input as ValueMode } from "../../../../functions/value_mode/model"
+import type { Cursor } from "./workflow"
+
+export type Input = Cursor
+
+export type Output = {
+    entry: EntryInput,
+    errors: ErrorInput,
+    value_mode: ValueMode,
+    input_id: u32,
+    output_id: u32,
+    store_count: u64,
+    regular: bool,
+    value: bool,
+    name: u8[]
+}
+
+export type VariantInput = {
+    cursor: Cursor,
+    prepared: Output,
+    flags: EntryFlags,
+    errors?: u8[][],
+    enabled: bool
+}
+
+export type VariantOutput = Prototype?
+
+export default function (in: Input): Output {
+    const row = in.rows[in.index]
+    const id = integers.widen(row.id)
+    const program = in.program
+    const functions = program.functions
+    const input_id = functions.input_types[id]
+    const output_id = functions.output_types[id]
+    const stores = functions.stores[id]
+    const expressions = functions.expressions[id]
+    const contracts = functions.contracts[id]
+    const control = functions.control[id]
+    const root = functions.roots[id]
+
+    return {
+        entry: {
+            types: program.types,
+            stores,
+            expressions,
+            contracts,
+            control,
+            root,
+            input_type: input_id,
+            output_type: output_id,
+            self_function: id,
+            local: program.local,
+            pure: program.pure,
+            io: program.io,
+            process: program.process,
+            tasks: program.tasks,
+            state_queries: program.state_queries
+        },
+        errors: {
+            types: program.types,
+            functions,
+            contracts,
+            known: program.known_errors,
+            selected: row.id,
+            expressions,
+            control,
+            root,
+            stores: stores.paths.length != 0,
+            expression: 0,
+            program: true
+        },
+        value_mode: {
+            input: program.state_queries[integers.widen(input_id)],
+            output: program.state_queries[integers.widen(output_id)],
+            kinds: program.types.kinds,
+            first: program.types.first,
+            output_type: output_id,
+            state_active: false,
+            public_value: false
+        },
+        input_id,
+        output_id,
+        store_count: stores.paths.length,
+        regular: row.regular,
+        value: row.value,
+        name: bytes.fromText("signature")
+    }
+}

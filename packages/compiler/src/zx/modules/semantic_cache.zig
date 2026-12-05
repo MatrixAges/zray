@@ -128,19 +128,18 @@ pub fn prefetch(header: anytype, path: []const u8, project: *const Options, call
     const Scope = std.meta.Child(@FieldType(Input, "scope"));
     const Indexed = std.meta.Child(@typeInfo(@FieldType(Paths, "indexed")).optional.child);
 
-    const native = if (comptime indexed_header) undefined else if (comptime native_header) zx.memory.borrowTextColumn("path", header.program.imports) else borrowedPaths: {
+    const native = if (comptime indexed_header) undefined else if (comptime native_header) zx.memory.borrowTextColumn("path", header.program.imports) else blk: {
         const spellings = try scratch.allocator().alloc([]const u8, total);
 
         for (spellings, 0..) |*spelling, index| spelling.* = header.importAt(index).path;
 
-        break :borrowedPaths zx.memory.borrowTextSlice(spellings);
+        break :blk zx.memory.borrowTextSlice(spellings);
     };
 
     const indexed: Indexed = if (indexed_header) .{ .source = header.source, .imports = zx.columns.slice(@FieldType(Indexed, "imports"), header.storage.imports) } else undefined;
-    const paths: Paths = .{ .indexed = if (indexed_header) &indexed else null, .native = if (indexed_header) null else @ptrCast(&native) };
-    const standard = discoveryColumns("specifier", if (indexed_header or native_header) &interface.standard else &.{});
-    const fallback = discoveryColumns("specifier", project.native_interfaces);
-    const internal = discoveryColumns("module", project.internal_modules);
+    const standard = zx.memory.borrowReadFields(.{ .names = "specifier", .specifiers = "specifier", .identities = "identity" }, @as([]const interface.Native, if (indexed_header or native_header) &interface.standard else &.{}));
+    const fallback = zx.memory.borrowReadFields(.{ .names = "specifier", .specifiers = "specifier", .identities = "identity" }, project.native_interfaces);
+    const internal = zx.memory.borrowReadFields(.{ .names = "module", .specifiers = "specifier", .identities = "identity" }, project.internal_modules);
     const roots = zx.memory.borrowReadFields(.{ .items = "root" }, project.package_scopes);
     const interfaces = zx.memory.borrowListFields(&.{"native_interfaces"}, .{ .specifiers = "specifier", .identities = "identity" }, project.package_scopes);
 
@@ -148,33 +147,16 @@ pub fn prefetch(header: anytype, path: []const u8, project: *const Options, call
 
     roots.fill(&package_roots);
 
-    const request: Input = .{
-        .paths = &paths,
+    const keys = try rule.executeIn(scratch.allocator(), &.{
+        .paths = &.{ .indexed = if (indexed_header) &indexed else null, .native = if (indexed_header) null else @ptrCast(&native) },
         .count = total,
         .standard = &discoveryRegistry(Registry, &standard),
-        .scope = &.{
-            .roots = &package_roots,
-            .path = path,
-            .windows = @import("builtin").os.tag == .windows,
-            .interfaces = &interfaces.bind(std.meta.Child(@FieldType(Scope, "interfaces"))),
-        },
+        .scope = &.{ .roots = &package_roots, .path = path, .windows = @import("builtin").os.tag == .windows, .interfaces = &interfaces.bind(std.meta.Child(@FieldType(Scope, "interfaces"))) },
         .fallback = &discoveryRegistry(Registry, &fallback),
         .internal = &discoveryRegistry(Registry, &internal),
-    };
-
-    const keys = try rule.executeIn(scratch.allocator(), &request);
+    });
 
     for (keys) |key| try callback.loadNative(key);
-}
-
-const DiscoveryFields = struct {
-    names: []const u8,
-    specifiers: []const u8 = "specifier",
-    identities: []const u8 = "identity",
-};
-
-inline fn discoveryColumns(comptime field: []const u8, rows: []const interface.Native) zx.memory.ReadFields(DiscoveryFields{ .names = field }) {
-    return zx.memory.borrowReadFields(DiscoveryFields{ .names = field }, rows);
 }
 
 inline fn discoveryRegistry(comptime Registry: type, views: anytype) Registry {

@@ -31,23 +31,28 @@ fn registerLocals(self: *Lower, block: ?ir.Block, scoped: ?ir.ScopeRow, layout: 
     const types = ir.TypeTable.borrow(Child(@FieldType(Facts, "types")), self.program.types);
     const data = facts(self, Facts, &types);
     const before: Registered = .{ .state = self.state_symbols.checkpoint(), .stack = self.stack_symbols.checkpoint() };
+    const ScopeField = @typeInfo(@FieldType(Input, "scope")).optional.child;
+
+    const block_val: Block = .{
+        .control = zx.columns.pointer(@FieldType(Block, "control"), if (block) |rows| rows.control else self.program.body.control),
+        .first = if (block) |rows| rows.first else 0,
+        .count = if (block) |rows| rows.len else 0,
+    };
+
+    const scope_val: ?Scope = if (scoped) |rows| .{
+        .layouts = read(@FieldType(Scope, "layouts"), self.layout_types),
+        .symbols = read(@FieldType(Scope, "symbols"), rows.bindings.symbols),
+        .values = read(@FieldType(Scope, "values"), rows.bindings.values),
+        .borrows = read(@FieldType(Scope, "borrows"), rows.bindings.borrows),
+        .result = @backingInt(rows.result),
+        .layout = layout,
+    } else null;
 
     const input: Input = .{
-        .source = &data,
+        .source = if (@typeInfo(@FieldType(Input, "source")) == .pointer) &data else data,
         .storage = storage(self, @FieldType(Input, "storage")),
-        .block = &.{
-            .control = zx.columns.pointer(@FieldType(Block, "control"), if (block) |rows| rows.control else self.program.body.control),
-            .first = if (block) |rows| rows.first else 0,
-            .count = if (block) |rows| rows.len else 0,
-        },
-        .scope = if (scoped) |rows| &.{
-            .layouts = read(@FieldType(Scope, "layouts"), self.layout_types),
-            .symbols = read(@FieldType(Scope, "symbols"), rows.bindings.symbols),
-            .values = read(@FieldType(Scope, "values"), rows.bindings.values),
-            .borrows = read(@FieldType(Scope, "borrows"), rows.bindings.borrows),
-            .result = @backingInt(rows.result),
-            .layout = layout,
-        } else null,
+        .block = if (@typeInfo(@FieldType(Input, "block")) == .pointer) &block_val else block_val,
+        .scope = if (scope_val) |*s| (if (@typeInfo(ScopeField) == .pointer) s else s.*) else null,
     };
 
     const value = entry.executeState(self.allocator, if (@typeInfo(Parameter) == .pointer) &input else input) catch |err| return @import("../construction/publication.zig").failure(err);
@@ -91,16 +96,16 @@ fn storage(self: *Lower, comptime Storage: type) Storage {
 
 fn facts(self: *const Lower, comptime Facts: type, types: anytype) Facts {
     return .{
-        .types = types,
+        .types = if (@typeInfo(@FieldType(Facts, "types")) == .pointer) types else types.*,
         .expressions = zx.columns.pointer(@FieldType(Facts, "expressions"), &self.program.expressions),
-        .symbol_types = self.program.symbols.types,
-        .names = self.program.symbols.names,
+        .symbol_types = read(@FieldType(Facts, "symbol_types"), self.program.symbols.types),
+        .names = read(@FieldType(Facts, "names"), self.program.symbols.names),
         .control = zx.columns.pointer(@FieldType(Facts, "control"), self.program.body.control),
-        .queries = zx.columns.slice(@FieldType(Facts, "queries"), self.state_plan.queries),
-        .selected = self.state_plan.selected,
-        .native_modules = self.program.functions.native_modules,
-        .constructed_outputs = self.constructed_outputs,
-        .value_functions = self.value_functions,
+        .queries = read(@FieldType(Facts, "queries"), self.state_plan.queries),
+        .selected = read(@FieldType(Facts, "selected"), self.state_plan.selected),
+        .native_modules = read(@FieldType(Facts, "native_modules"), self.program.functions.native_modules),
+        .constructed_outputs = read(@FieldType(Facts, "constructed_outputs"), self.constructed_outputs),
+        .value_functions = read(@FieldType(Facts, "value_functions"), self.value_functions),
         .active = self.state_active,
         .value_output = self.value_output,
         .scalar = self.entry_flags.scalar,

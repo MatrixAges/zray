@@ -2,7 +2,6 @@ const std = @import("std");
 const zx = @import("zx");
 const Index = @import("../../source_index.zig").Map;
 const interface = @import("../../interface.zig");
-const Target = @import("../target/host.zig");
 const Claims = ImportIndex;
 pub const State = enum(u8) { Fresh, Visiting, Done };
 pub const Phase = enum { body, signature };
@@ -169,17 +168,9 @@ pub const Walk = struct {
 
         return &frames[frames.len - 1];
     }
-    pub fn init(project: *Project, phase: Phase) Walk {
-        return .{
-            .project = project,
-            .phase = phase,
-            .paths = .init(project.scratch()),
-            .base = project.load_frames.items.len,
-        };
-    }
     pub fn run(project: *Project, index: usize, phase: Phase) zx.Error!void {
         const delivery = @import("../execution/delivery/frame.zig");
-        var walk = init(project, phase);
+        var walk: Walk = .{ .project = project, .phase = phase, .paths = .init(project.scratch()), .base = project.load_frames.items.len };
 
         defer walk.paths.deinit();
 
@@ -196,24 +187,11 @@ pub const Walk = struct {
 
         while (!admitted or walk.cursor.depth > walk.base) {
             const effect = entry.executeIn(scratch.allocator(), if (!admitted) &.{
-                .admit = &.{
-                    .states = std.mem.sliceAsBytes(project.load_states),
-                    .row = index,
-                    .depth = walk.base,
-                },
+                .admit = &.{ .states = std.mem.sliceAsBytes(project.load_states), .row = index, .depth = walk.base },
                 .cursor = null,
             } else &.{
                 .admit = null,
-                .cursor = &.{
-                    .row = walk.cursor.row,
-                    .base = walk.cursor.base,
-                    .depth = walk.cursor.depth,
-                    .count = walk.cursor.count,
-                    .child = walk.cursor.child,
-                    .parents = parents,
-                    .first = first,
-                    .completed = completed,
-                },
+                .cursor = &.{ .row = walk.cursor.row, .base = walk.cursor.base, .depth = walk.cursor.depth, .count = walk.cursor.count, .child = walk.cursor.child, .parents = parents, .first = first, .completed = completed },
             }) catch |err| return owner.executionError(err);
 
             if (admitted) {
@@ -253,9 +231,7 @@ pub const Walk = struct {
                         walk.readCursor();
 
                         completed = row;
-                    } else {
-                        break;
-                    }
+                    } else break;
                 },
             }
         }
@@ -266,29 +242,19 @@ pub const Walk = struct {
         self.project.current_source = frame.index;
 
         const count: u64 = switch (frame.parsed.result.*) {
-            .native => |result| count: {
-                const header = result.value.parsed.header();
+            .native => |result| blk: {
+                self.header = .{ .native = result.value.parsed.header() };
 
-                self.header = .{ .native = header };
-
-                break :count header.importCount();
+                break :blk self.header.native.importCount();
             },
-            .indexed => |*result| count: {
-                const header = result.header();
+            .indexed => |*result| blk: {
+                self.header = .{ .indexed = result.header() };
 
-                self.header = .{ .indexed = header };
-
-                break :count header.importCount();
+                break :blk self.header.indexed.importCount();
             },
         };
 
-        self.cursor = .{
-            .row = frame.index,
-            .base = self.base,
-            .depth = self.project.load_frames.items.len,
-            .count = count,
-            .child = null,
-        };
+        self.cursor = .{ .row = frame.index, .base = self.base, .depth = self.project.load_frames.items.len, .count = count, .child = null };
     }
     fn finish(self: *Walk) zx.Error!void {
         const project = self.project;
@@ -297,8 +263,8 @@ pub const Walk = struct {
         _ = self.paths.reset(.free_all);
 
         switch (frame.parsed.result.*) {
-            .native => |result| try self.finishInput(frame, result.value.parsed),
-            .indexed => |*result| try self.finishInput(frame, result),
+            .native => |result| try if (self.phase == .signature) project.finishSignature(frame, result.value.parsed) else project.finishInput(frame, result.value.parsed),
+            .indexed => |*result| try if (self.phase == .signature) project.finishSignature(frame, result) else project.finishInput(frame, result),
         }
 
         project.load_states[frame.index] = .Done;
@@ -306,12 +272,6 @@ pub const Walk = struct {
         frame.deinitScratch(project.scratch());
 
         _ = project.load_frames.pop();
-    }
-    fn finishInput(self: *Walk, frame: *owner.LoadFrame, input: anytype) zx.Error!void {
-        return switch (self.phase) {
-            .signature => self.project.finishSignature(frame, input),
-            .body => self.project.finishInput(frame, input),
-        };
     }
 };
 
@@ -327,27 +287,19 @@ pub const ImportIndex = struct {
     const source_index = @import("../../source_index.zig");
     const Self = @This();
 
-    const Registry = union(enum) {
-        empty,
-        spans: []u64,
-        names: source_index.Map,
-    };
-    state: Registry = .empty,
+    state: union(enum) { empty, spans: []u64, names: source_index.Map } = .empty,
     claimed: usize = 0,
     pub fn buckets(self: *Self, allocator: std.mem.Allocator, count: usize) std.mem.Allocator.Error![]u64 {
-        if (self.state == .empty) self.state = .{ .spans = try @import("../../source_index.zig").Fixed.bucketsFor(allocator, count) };
+        if (self.state == .empty) self.state = .{ .spans = try source_index.Fixed.bucketsFor(allocator, count) };
 
         return self.state.spans;
     }
+
     pub fn deinit(self: Self, allocator: std.mem.Allocator) void {
-        {
-            if (self.state == .spans) {
-                allocator.free(self.state.spans);
-
-                return;
-            }
+        switch (self.state) {
+            .empty => {},
+            .spans => |s| allocator.free(s),
+            .names => |n| n.deinit(allocator),
         }
-
-        if (self.state == .names) self.state.names.deinit(allocator);
     }
 };

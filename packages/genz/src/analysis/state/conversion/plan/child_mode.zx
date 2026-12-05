@@ -12,7 +12,9 @@ export type Input = {
 export type Output = Mode
 
 export default function (in: Input): Output {
-    if (isView(in.mode)) {
+    const abi_view_pair = in.mode == Mode.AbiView || in.mode == Mode.ViewAbi
+
+    if (isView(in.mode) || abi_view_pair) {
         return in.mode
     }
 

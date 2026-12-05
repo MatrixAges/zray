@@ -65,11 +65,14 @@ pub fn publishAstRows(writer: *const Ast.AstWriter, publication: *const Ast.AstP
     if (publication.function_request) |request| {
         const facade = @import("generated_requests_facade");
         const Request = @typeInfo(@TypeOf(facade.executeState)).@"fn".param_types[1].?;
+        const Push = @typeInfo(@FieldType(Request, "function_requests_push")).optional.child;
+        const PushValue = if (@typeInfo(Push) == .pointer) std.meta.Child(Push) else Push;
+        const push_val: PushValue = .{ .id = request.id, .variant = @fromBackingInt(@intCast(request.variant)) };
 
         const result = facade.executeState(self.allocator, zx.columns.zeroInit(Request, .{
             .op = .FunctionRequestsPush,
             .state = self.function_requests.*,
-            .function_requests_push = @as(@typeInfo(@FieldType(Request, "function_requests_push")).optional.child, &.{ .id = request.id, .variant = @fromBackingInt(@intCast(request.variant)) }),
+            .function_requests_push = if (@typeInfo(Push) == .pointer) &push_val else push_val,
         })) catch |err| return failure(err);
 
         self.function_requests.* = result.state;
