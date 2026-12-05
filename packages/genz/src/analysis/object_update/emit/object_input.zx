@@ -19,12 +19,16 @@ export default function (in: Input): Output {
     const start = integers.widen((expressions.lhs[id] + 1))
     const count = integers.widen(expressions.rhs[id])
 
+    const pruned =
+        index < context.element_storage.length && context.element_storage[index]
+
     return {
         ...source,
         expression_types: expressions.types,
         type_id,
         state_active: context.state_active,
         selected: context.selected[index],
+        has_origin: !pruned,
         unboxed: context.unboxed[index],
         field_indices: borrowU32Range(expressions.extra, start, count),
         fields: borrowU32Range(expressions.extra, start + count, count),

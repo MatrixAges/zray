@@ -206,27 +206,7 @@ pub fn deliver(project: *@import("project.zig").Project, entry: *const Native, m
     return target.publish(&types, delivered.published.?);
 }
 
-pub const Target = struct {
-    types: *ir.TypeStorage,
-    origins: ?*@import("nominal_origins.zig") = null,
-};
-
 pub const Context = struct {
-    pub fn valid(types: ir.TypeTable, modules: ir.NativeModuleTable) bool {
-        const rule = zx.facade.Operation(@import("generated_frontend_modules_facade"), "NativeModules", "native_modules");
-        const Input = std.meta.Child(rule.Input);
-        const table = ir.TypeTable.borrow(std.meta.Child(@FieldType(Input, "table")), types);
-
-        const input: Input = .{
-            .table = &table,
-            .modules = zx.columns.pointer(@FieldType(Input, "modules"), &modules),
-        };
-
-        var buffer: [2048]u8 = undefined;
-        var scratch = std.heap.FixedBufferAllocator.init(&buffer);
-
-        return zx.columns.invoke(rule.executeIn, scratch.allocator(), &input) catch unreachable;
-    }
     pub fn copy(allocator: std.mem.Allocator, modules: ir.NativeModuleTable) std.mem.Allocator.Error!ir.NativeModuleTable {
         var result = try storage(allocator, modules);
 

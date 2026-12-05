@@ -25,10 +25,18 @@ export default function (in: Input): Output {
         next: state => {
             const target = kind(in.types.kinds[state.index])
             const first = integers.widen(in.types.first[state.index])
+            const first_kind = match target {
+                Kind.List => kind(in.types.kinds[first]),
+                _ => Kind.Scalar
+            }
+
+            const first_aggregate =
+                first_kind == Kind.Object || first_kind == Kind.Tuple
+
             const row = match target {
                 Kind.List =>
                     in.element_storage[state.index] &&
-                    kind(in.types.kinds[first]) == Kind.Object &&
+                    first_aggregate &&
                     !in.boxed[first],
                 _ => false
             }

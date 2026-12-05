@@ -1,17 +1,211 @@
 import integers from "std:integer"
+import { max_u32 } from "core/const"
+import { ExpressionKind } from "core/expression_table/kinds"
+import { scalar_bool } from "core/type_table/const"
 
-export type Input = u64
+import type { Input as CallInput, OperandRow, Row, SymbolRow } from "./model"
+
+export type Input = {
+    call: CallInput,
+    row: Row,
+    parallel: bool
+}
 
 export type Output = {
+    rows: Row[],
+    operands: OperandRow,
+    tail_extra: u32[],
+    symbols: SymbolRow[],
     value: u32,
-    result: u32,
-    body: u32
+    symbol?: u32
 }
 
 export default function (in: Input): Output {
+    const { call, row, parallel } = in
+
+    const base_expr: u32 = integers.narrow(call.expression)
+    const base_sym: u32 = integers.narrow(call.symbol_count)
+    const empty_rows: Row[] = []
+    const empty_extra: u32[] = []
+    const empty_syms: SymbolRow[] = []
+
+    if (call.looped) {
+        const field = call.loop_field
+        const cond_param = field != null ? base_sym : (call.loop_cond_param ?? 0)
+        const step_sym = field != null ? base_sym + 1 : base_sym
+        const next_sym = step_sym + 1
+        const step_ref = field != null ? base_expr + 1 : base_expr
+        const cond_expr = field != null ? base_expr + 2 : (call.loop_condition ?? 0)
+        const call_expr = field != null ? base_expr + 3 : base_expr + 1
+        const next_ref = call_expr + 1
+        const scope_expr = call_expr + 2
+        const scope_extra: u32 = integers.narrow(call.extra + 2 + call.store_count)
+        const iter_extra = scope_extra + 4
+
+        const pre_syms = match {
+            field != null => empty_syms.push({
+                name: "$loop_condition",
+                type_id: call.type_id,
+                start: call.start,
+                end: call.end,
+                borrowed: true
+            })[0],
+            _ => empty_syms
+        }
+
+        const loop_syms = pre_syms
+            .push({
+                name: "$loop_state",
+                type_id: call.type_id,
+                start: call.start,
+                end: call.end,
+                borrowed: true
+            })[0]
+            .push({
+                name: "$loop_state",
+                type_id: call.type_id,
+                start: call.start,
+                end: call.end,
+                borrowed: false
+            })[0]
+
+        const pre_rows = match {
+            field != null => empty_rows
+                .push({
+                    kind: ExpressionKind.Reference,
+                    lhs: cond_param,
+                    rhs: 0,
+                    type_id: call.type_id,
+                    start: call.start,
+                    end: call.end
+                })[0]
+                .push({
+                    kind: ExpressionKind.Reference,
+                    lhs: step_sym,
+                    rhs: 0,
+                    type_id: call.type_id,
+                    start: call.start,
+                    end: call.end
+                })[0]
+                .push({
+                    kind: ExpressionKind.Field,
+                    lhs: base_expr,
+                    rhs: field,
+                    type_id: scalar_bool,
+                    start: call.start,
+                    end: call.end
+                })[0],
+            _ => empty_rows.push({
+                kind: ExpressionKind.Reference,
+                lhs: step_sym,
+                rhs: 0,
+                type_id: call.type_id,
+                start: call.start,
+                end: call.end
+            })[0]
+        }
+
+        const rows = pre_rows
+            .push(row)[0]
+            .push({
+                kind: ExpressionKind.Reference,
+                lhs: next_sym,
+                rhs: 0,
+                type_id: call.type_id,
+                start: call.start,
+                end: call.end
+            })[0]
+            .push({
+                kind: ExpressionKind.Scope,
+                lhs: scope_extra,
+                rhs: 1,
+                type_id: call.type_id,
+                start: call.start,
+                end: call.end
+            })[0]
+            .push({
+                kind: ExpressionKind.Iteration,
+                lhs: iter_extra,
+                rhs: 0,
+                type_id: call.type_id,
+                start: call.start,
+                end: call.end
+            })[0]
+
+        const tail_extra = empty_extra
+            .push(next_ref)[0]
+            .push(next_sym)[0]
+            .push(call_expr)[0]
+            .push(
+                0
+            )[0]
+            .push(
+                call.argument
+            )[0]
+            .push(
+                cond_param
+            )[0]
+            .push(
+                step_sym
+            )[0]
+            .push(
+                max_u32
+            )[0]
+            .push(
+                cond_expr
+            )[0]
+            .push(
+                scope_expr
+            )[0]
+
+        const out_name = call.out_name
+
+        const symbols = match {
+            out_name != null => loop_syms.push({
+                name: out_name,
+                type_id: parallel ? call.type_id : call.output_type,
+                start: call.start,
+                end: call.end,
+                borrowed: false
+            })[0],
+            _ => loop_syms
+        }
+
+        return {
+            rows,
+            operands: {
+                function_id: call.function_id,
+                argument: step_ref
+            },
+            tail_extra,
+            symbols,
+            value: call_expr + 3,
+            symbol: out_name != null ? next_sym + 1 : null
+        }
+    }
+
+    const out_name = call.out_name
+
+    const symbols = match {
+        out_name != null => empty_syms.push({
+            name: out_name,
+            type_id: parallel ? call.type_id : call.output_type,
+            start: call.start,
+            end: call.end,
+            borrowed: false
+        })[0],
+        _ => empty_syms
+    }
+
     return {
-        value: integers.narrow(in),
-        result: integers.narrow(in + 1),
-        body: integers.narrow(in + 2)
+        rows: [row],
+        operands: {
+            function_id: call.function_id,
+            argument: call.argument
+        },
+        tail_extra: empty_extra,
+        symbols,
+        value: base_expr,
+        symbol: out_name != null ? base_sym : null
     }
 }

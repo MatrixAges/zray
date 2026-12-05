@@ -10,11 +10,13 @@ export type Header = {
     stores: Stores
 }
 
+export type Actual = Complete.Pick("files", "input_types", "output_types", "stores") & {
+    ownership: u8[],
+    store_modes: u8[]
+}
+
 export type Shared = {
-    actual: Complete.Pick("files", "input_types", "output_types", "stores") & {
-        ownership: u8[],
-        store_modes: u8[]
-    },
+    actual: Actual,
     expected: Header,
     index: u64,
     has_suffix: bool,

@@ -1,6 +1,10 @@
 import type { Index } from "core/bytes/index/model"
 import type { TextColumn } from "memory"
 import type { Input as Entry } from "../entry/plan"
+import type {
+    Input as PublishInput,
+    Output as PublishOutput
+} from "../publication/model"
 import type { Status } from "./model"
 
 export { Status } from "./model"
@@ -19,7 +23,8 @@ export type Cursor = Input & {
 export type StepInput = {
     input: Input,
     cursor?: Cursor,
-    entry?: Entry
+    entry?: Entry,
+    publish?: PublishInput
 }
 
 export type StepOutput = {
@@ -28,5 +33,6 @@ export type StepOutput = {
     cursor?: Cursor,
     source?: u64,
     append_body: bool,
-    function_id?: u32
+    function_id?: u32,
+    published?: PublishOutput
 }

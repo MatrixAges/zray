@@ -14,10 +14,8 @@ export type Output = Origin?
 export default function (in: Input): Output {
     const [source, shape, mode] = in
 
-    const enabled = source.preparation.target == null || shape.selected
-
     const skip = (
-        - !enabled
+        - !shape.origin
         - or !shape.is_tuple
         - or mode == Mode.Heap
     )

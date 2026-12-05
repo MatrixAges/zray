@@ -83,7 +83,11 @@ fn publishCache(state: *Entry) std.mem.Allocator.Error!void {
 
     defer arena.deinit();
 
-    const origin_index = try Artifact.buildOriginIndex(project.scratch(), &state.result);
+    var origin_arena = std.heap.ArenaAllocator.init(project.scratch());
+
+    defer origin_arena.deinit();
+
+    const origin_index = try Artifact.buildOriginIndex(origin_arena.allocator(), &state.result);
 
     for (project.cache_records.items) |row| {
         if (!arena.reset(.retain_capacity)) return error.OutOfMemory;

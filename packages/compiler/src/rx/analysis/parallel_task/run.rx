@@ -20,7 +20,9 @@
                     owner: "",
                     pure: false,
                     result_row: 0,
-                    visible: false
+                    visible: false,
+                    marked: [],
+                    remaining: 0
                 }}
             />
         </If>
@@ -36,6 +38,7 @@
         />
 
         <Call fn="label" in={$in.prepare.label} />
+        <Call fn="../task_captures/initialize" in={$in.prepare.children} />
 
         <Return
             value={{
@@ -44,7 +47,26 @@
                 owner: $ctx.label,
                 pure: true,
                 result_row: 0,
-                visible: false
+                visible: false,
+                marked: $ctx.initialize,
+                remaining: $in.prepare.children.length
+            }}
+        />
+    </If>
+
+    <If on={$in.mark != null}>
+        <Call fn="../task_captures/mark" in={$in.mark} />
+
+        <Return
+            value={{
+                admitted: true,
+                scope_types: [],
+                owner: "",
+                pure: true,
+                result_row: 0,
+                visible: false,
+                marked: $ctx.mark.marked,
+                remaining: $ctx.mark.remaining
             }}
         />
     </If>
@@ -66,7 +88,9 @@
                 owner: "",
                 pure: $ctx.check_calls,
                 result_row: 0,
-                visible: false
+                visible: false,
+                marked: [],
+                remaining: 0
             }}
         />
     </If>
@@ -88,7 +112,9 @@
                     pure: true,
                     layout: $ctx.plan,
                     result_row: 0,
-                    visible: false
+                    visible: false,
+                    marked: [],
+                    remaining: 0
                 }}
             />
         </If>
@@ -100,7 +126,9 @@
                 owner: "",
                 pure: true,
                 result_row: 0,
-                visible: false
+                visible: false,
+                marked: [],
+                remaining: 0
             }}
         />
     </If>
@@ -119,7 +147,9 @@
                     owner: "",
                     pure: false,
                     result_row: 0,
-                    visible: false
+                    visible: false,
+                    marked: [],
+                    remaining: 0
                 }}
             />
         </If>
@@ -132,6 +162,11 @@
             ]}
         />
 
+        <Call
+            module="../program/capture/argument"
+            in={$in.program.argument}
+        />
+
         <Return
             value={{
                 admitted: true,
@@ -139,7 +174,10 @@
                 owner: "",
                 pure: true,
                 result_row: $ctx.select_result.row,
-                visible: $ctx.select_result.visible
+                visible: $ctx.select_result.visible,
+                marked: [],
+                remaining: 0,
+                argument: $ctx.argument
             }}
         />
     </If>
@@ -151,7 +189,9 @@
             owner: "",
             pure: false,
             result_row: 0,
-            visible: false
+            visible: false,
+            marked: [],
+            remaining: 0
         }}
     />
 </Module>

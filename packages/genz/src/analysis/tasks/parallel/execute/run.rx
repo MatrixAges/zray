@@ -4,6 +4,18 @@
 
     <Args in={Parallel.Evaluation} out={Parallel.Dispatch} />
 
+    <If on={$in.value_mode != null}>
+        <Call fn="value_run" in={$in} />
+
+        <Return value={$ctx.value_run} />
+    </If>
+
+    <If on={$in.match_layout != null}>
+        <Call module="match_run" in={$in} />
+
+        <Return value={$ctx.match_run} />
+    </If>
+
     <If on={$in.resume != null}>
         <If on={$in.resume.state.object != null}>
             <Call module="object_run" in={$in} />
@@ -705,7 +717,9 @@
                 "union_layout",
                 "named",
                 "comparisons",
-                "object"
+                "object",
+                "value_mode",
+                "match_layout"
             ]),
             expressions: $in.expressions.pick([
                 "kinds",

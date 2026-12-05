@@ -3,8 +3,15 @@
 
     <Args in={Call.Input} out={Call.Output} />
 
-    <Call fn="argument" in={$in} />
     <Call fn="boundary" in={$in} />
+
+    <Call
+        fn="argument"
+        in={{
+            facts: $in,
+            boundary: $ctx.boundary
+        }}
+    />
 
     <Call
         fn="result"
@@ -27,7 +34,7 @@
 
     <Return
         value={{
-            argument: $ctx.argument,
+            ...$ctx.argument,
             ...$ctx.boundary.pick([
                 "legacy",
                 "clip"

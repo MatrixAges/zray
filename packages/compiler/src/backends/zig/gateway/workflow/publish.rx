@@ -7,16 +7,6 @@
 
     <Call fn="render_inputs" in={$in} />
 
-    <If on={$in[0].views == null}>
-        <Return
-            value={{
-                status: Bindings.Status.Valid,
-                invalid_route: false,
-                requested: $ctx.render_inputs.columns
-            }}
-        />
-    </If>
-
     <Call
         fn="open"
         in={[
@@ -34,7 +24,7 @@
     />
 
     <If on={$ctx.build != null}>
-        <Call module="state" in={$in[0].views} />
+        <Call module="state" in={$ctx.render_inputs.columns} />
 
         <If on={$ctx.state != null}>
             <Call
@@ -52,6 +42,29 @@
                         application: $ctx.render.batch.chunks
                     }}
                 />
+
+                <Call
+                    fn="publication_input"
+                    in={[
+                        $in[0],
+                        $ctx.files
+                    ]}
+                />
+
+                <If on={$ctx.publication_input != null}>
+                    <Call
+                        module="publication/publish"
+                        in={$ctx.publication_input}
+                    />
+
+                    <Return
+                        value={{
+                            status: Bindings.Status.Valid,
+                            invalid_route: false,
+                            published: $ctx.publish
+                        }}
+                    />
+                </If>
 
                 <Return
                     value={{

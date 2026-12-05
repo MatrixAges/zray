@@ -1,0 +1,48 @@
+import type { Meta } from "../../facade/unit_meta/model"
+import type { File, PublishedFile } from "./model"
+
+export type Input = [File[], Meta[]]
+
+export type Output = PublishedFile[]
+
+export default function (in: Input): Output {
+    const [files, meta] = in
+
+    const none: string[] = []
+    const call: string[] = ["call"]
+    const call_value: string[] = ["callValue"]
+
+    const both: string[] = [
+        "call",
+        "callValue"
+    ]
+
+    const empty: PublishedFile[] = []
+
+    return loop({
+        index: 0,
+        rows: empty
+    }, {
+        while: state => state.index < files.length,
+        next: state => {
+            const file = files[state.index]
+            const item = meta[state.index]
+
+            const variants = match (item.variant) {
+                1 => call,
+                2 => call_value,
+                3 => both,
+                _ => none
+            }
+
+            state.rows = state.rows.push({
+                ...file,
+                variants,
+                inline_names: item.inlined ? variants : none
+            })[0]
+
+            state.index += 1
+        },
+        return: state => state.rows
+    })
+}

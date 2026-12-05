@@ -1,27 +1,34 @@
 <Module>
     <Type from="model" as="Call" />
 
-    <Args in={Call.Input} out={Call.Output} />
+    <Args
+        in={{
+            call: Call.Input,
+            parallel: bool
+        }}
+        out={Call.Output}
+    />
 
-    <Call fn="operands" in={$in} />
-    <Call fn="../write_header" in={$in} />
+    <Call fn="../write_header" in={$in.call} />
 
-    <If on={$in.looped}>
-        <Call fn="loop_rows" in={$in.expression} />
-
-        <Return
-            value={{
-                row: $ctx.write_header,
-                operands: $ctx.operands,
-                loop_tail: $ctx.loop_rows
-            }}
-        />
-    </If>
+    <Call
+        fn="loop_rows"
+        in={{
+            call: $in.call,
+            row: $ctx.write_header,
+            parallel: $in.parallel
+        }}
+    />
 
     <Return
         value={{
-            row: $ctx.write_header,
-            operands: $ctx.operands
+            rows: $ctx.loop_rows.rows,
+            operands: $ctx.loop_rows.operands,
+            store_count: $ctx.write_header.rhs,
+            tail_extra: $ctx.loop_rows.tail_extra,
+            symbols: $ctx.loop_rows.symbols,
+            value: $ctx.loop_rows.value,
+            symbol: $ctx.loop_rows.symbol
         }}
     />
 </Module>

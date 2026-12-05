@@ -34,16 +34,7 @@ export enum Status {
     Full
 }
 
-export enum Phase {
-    Prepare,
-    Signatures,
-    Finalize
-}
-
 export type Input = Body.Pick("entry", "stores") & {
-    phase: Phase,
-    native_ids: u32?[],
-    signature_ids: u32?[],
     admission: Admission,
     native_base: Modules,
     types: u32[],
@@ -57,8 +48,6 @@ export type Input = Body.Pick("entry", "stores") & {
 
 export type Output = {
     status: Status,
-    native_ids?: u32?[],
-    signature_ids?: u32?[],
     signatures?: FunctionRow[],
     body?: FunctionBodyRow,
     entry?: Retained,

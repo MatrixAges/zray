@@ -88,7 +88,7 @@ pub inline fn borrowFrame(frame: *anyopaque) *Self {
 }
 
 pub fn refreshEntry(self: *Self) Error!void {
-    self.entry_flags = try @import("function_analysis.zig").Entry.analyze(self.workspace, self.program, .{ .local = self.local_functions, .pure = self.pure_functions, .io = self.io_functions, .process = self.process_functions, .tasks = self.task_functions, .self_function = self.self_function });
+    self.entry_flags = try @import("function_analysis.zig").Entry.analyze(self.workspace, self.program, .{ .local = self.local_functions, .pure = self.pure_functions, .io = self.io_functions, .process = self.process_functions, .tasks = self.task_functions, .self_function = self.self_function, .state_queries = self.state_plan.queries });
 }
 
 /// Select a function body while retaining the program's shared type and function tables.
@@ -205,6 +205,7 @@ pub fn construct(self: *Self, id: ir.TypeId, value: node.ExpressionId) Error!nod
             .id = index,
             .active = self.state_active,
             .selected = self.state_plan.selected,
+            .element_storage = self.state_plan.element_storage,
             .borrow = &borrow,
             .target = null,
         },

@@ -108,6 +108,9 @@ pub const GeneratedScope = struct {
 
             if (outcome.work) |work| {
                 receipt = try @import("expressions/requests.zig").resolve(lowering, temporary, work, Receipt);
+
+                if (context == null) _ = matching.view(lowering);
+
                 input.receipt = &receipt;
                 input.bindings = outcome.bindings;
                 input.cursor = outcome.cursor;

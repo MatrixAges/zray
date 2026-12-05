@@ -3,18 +3,6 @@ const zx = @import("zx");
 const facade = @import("generated_frontend_modules_facade");
 pub const Map = Fixed;
 
-pub const Known = struct {
-    paths: *const Map,
-    matched_row: ?*?usize = null,
-    pub fn has(self: Known, path: []const u8) std.mem.Allocator.Error!bool {
-        const row = self.paths.get(path);
-
-        if (self.matched_row) |matched| matched.* = row;
-
-        return row != null;
-    }
-};
-
 pub const Fixed = struct {
     const Self = @This();
     pub const empty: Self = .{ .keys = &.{}, .buckets = &.{} };
@@ -53,18 +41,6 @@ pub const Fixed = struct {
         allocator.free(self.buckets);
 
         if (self.owns_keys) allocator.free(self.keys);
-    }
-
-    pub fn claim(self: *Self, row: usize, key: []const u8) bool {
-        const update = plan(self.keys, self.buckets, row, key);
-
-        if (update.found != null) return false;
-
-        self.keys[row] = key;
-
-        self.buckets[@intCast(update.slot)] = update.entry;
-
-        return true;
     }
     /// Registers the borrowed paths in an empty index and identifies the first duplicate.
     pub fn registerPaths(self: *Self, allocator: std.mem.Allocator, paths: *const @import("zx").memory.TextColumn) std.mem.Allocator.Error!?usize {

@@ -1,0 +1,24 @@
+import scanStep from "./scan"
+
+import type { LabelView, Scan, Scan as Output } from "./model"
+
+export type Input = [Scan, (LabelView?)[]]
+
+export default function (in: Input): Output {
+    const [initial, labels] = in
+
+    return loop({
+        scan: initial,
+        row: 0
+    }, {
+        while: state => state.scan.failure.index == null && state.row < labels.length,
+        next: state => {
+            state.scan = scanStep([
+                state.scan,
+                labels[state.row]
+            ])
+            state.row += 1
+        },
+        return: state => state.scan
+    })
+}

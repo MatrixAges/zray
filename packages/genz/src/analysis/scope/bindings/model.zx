@@ -53,10 +53,16 @@ export type Input = {
     expressions: Expressions,
     names: u8[][],
     symbol_types: u32[],
+    element_storage: bool[],
     loop_fields?: LoopFields
 }
 
-export type Request = Input.Omit("selection", "candidates", "variables") & {
+export type Request = Input.Omit(
+    "selection",
+    "candidates",
+    "variables",
+    "element_storage"
+) & {
     selection: Selection.Omit("changes", "iteration"),
     matching?: Environment,
     iteration_locals?: IterationLocals.Pick("layouts", "inline_lists", "index")
@@ -67,7 +73,8 @@ export type Change = {
     target_name: u8[],
     type_id: u32,
     field: u32,
-    value: u32
+    value: u32,
+    clear_origin: bool
 }
 
 export type Reuse = Input.Pick("frame", "writer", "types") & {

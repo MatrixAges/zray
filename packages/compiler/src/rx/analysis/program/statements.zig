@@ -1,214 +1,286 @@
+const std = @import("std");
+const frontend = @import("frontend");
 const zx = @import("zx");
 const ir = zx.ir;
-const Builder = @import("../program.zig").Builder;
-const Flow = @import("../program.zig").Flow;
+const program = @import("../program.zig");
+const Builder = program.Builder;
+const Flow = program.Flow;
 const Module = @import("../module.zig");
-const Invocation = @import("statements/traversal/call.zig").Invocation;
-const inlineValue = @import("../program.zig").inlineValue;
 const Self = @This();
 pub const Error = Builder.Error;
-pub const lower = Traversal.emit;
 
 builder: *Builder,
 flow: *const Flow,
 calls: []const Module.Call,
 retain_metadata: bool,
-pub fn restoreBindings(self: *const Self, count: usize) void {
-    self.builder.bindings.shrinkRetainingCapacity(count);
+const rule = zx.facade.Operation(@import("generated_execution_rx_facade"), "RxExecuteStatements", "rx_execute_statements");
+const Input = std.meta.Child(rule.Input);
+const Reply = OptChild(Input, "reply");
+const CallPrepared = OptChild(Reply, "call_prepared");
+
+fn OptChild(comptime T: type, comptime field: []const u8) type {
+    return std.meta.Child(@typeInfo(@FieldType(T, field)).optional.child);
 }
 
-pub fn evaluateArgument(self: *const Self, invocation: *const Module.Call) Error!ir.ExprId {
-    return inlineValue(self.builder, invocation.argument, self.retain_metadata);
-}
+pub fn lower(self: *const Self, allocator: std.mem.Allocator, layout: anytype, root: u32) Error!ir.ControlBody {
+    const Steps = std.meta.Child(@FieldType(std.meta.Child(@FieldType(Input, "shape")), "steps"));
+    const CaptureCols = OptChild(Input, "capture");
+    const BaseFns = std.meta.Child(@FieldType(Input, "base_functions"));
+    const steps, const cases, const units, const actual = .{ self.flow.steps.slice(), self.flow.cases.slice(), self.flow.units.slice(), &self.builder.base_functions };
 
-pub fn bindGetters(self: *const Self, allocator: @import("std").mem.Allocator, first_constant: u32, invocation: *const Module.Call, out: anytype) Error!bool {
-    const getters = invocation.getters;
-
-    if (getters.len == 0) return false;
-
-    const constants = try @import("../program.zig").StoreBindings.publishGetters(self.builder, allocator, first_constant, getters, invocation.argument.symbols.at(0).span);
-
-    out.* = .{
-        .statement_kinds = zx.columns.slice(@FieldType(@TypeOf(out.*), "statement_kinds"), constants.statement_kinds),
-        .statement_payloads = constants.statement_payloads,
-        .constant_symbols = constants.constant_symbols,
-        .constant_values = constants.constant_values,
+    const base_fns: BaseFns = .{
+        .files = actual.files,
+        .input_types = actual.input_types,
+        .output_types = actual.output_types,
+        .ownership = std.mem.sliceAsBytes(actual.ownership),
+        .store_modes = std.mem.sliceAsBytes(actual.store_modes),
+        .stores = zx.columns.slice(@FieldType(BaseFns, "stores"), actual.stores),
     };
 
-    return true;
-}
+    const capture_cols: ?CaptureCols = if (layout.capture) |cap| .{
+        .statement_kinds = zx.columns.slice(@FieldType(CaptureCols, "statement_kinds"), cap.control.statement_kinds),
+        .statement_payloads = cap.control.statement_payloads,
+        .constant_symbols = cap.control.constant_symbols,
+        .constant_values = cap.control.constant_values,
+    } else null;
 
-const Traversal = struct {
-    const std = @import("std");
-    const Statements = Self;
-    const host_api = TraversalHost;
-    const rule = zx.facade.Operation(@import("generated_execution_rx_facade"), "RxExecuteStatements", "rx_execute_statements");
-    pub const Input = std.meta.Child(rule.Input);
-    const Output = rule.Output;
+    const saved = self.builder.bindings.items.len;
 
-    pub fn emit(self: *const Statements, allocator: std.mem.Allocator, layout: anytype, root: u32) Statements.Error!ir.ControlBody {
-        const Shape = std.meta.Child(@FieldType(Input, "shape"));
-        const Steps = std.meta.Child(@FieldType(Shape, "steps"));
-        const flow = self.flow;
-        const steps = flow.steps.slice();
-        const cases = flow.cases.slice();
-        const units = flow.units.slice();
-        var state: host_api.State = .{ .statements = self, .allocator = allocator };
-        const bindings = self.builder.bindings.items.len;
+    errdefer self.builder.bindings.shrinkRetainingCapacity(saved);
 
-        errdefer self.restoreBindings(bindings);
+    var active_call: *const Module.Call = undefined;
+    var scan: @FieldType(Input, "scan") = null;
+    var reply_ptr: @FieldType(Input, "reply") = null;
 
-        var scan: @FieldType(Input, "scan") = null;
-        var reply_ptr: @FieldType(Input, "reply") = null;
-        var reply_val: std.meta.Child(@typeInfo(@FieldType(Input, "reply")).optional.child) = undefined;
-        var value_reply: std.meta.Child(@typeInfo(@FieldType(@TypeOf(reply_val), "value")).optional.child) = undefined;
-        var label_reply: std.meta.Child(@typeInfo(@FieldType(@TypeOf(reply_val), "label")).optional.child) = undefined;
-        var call_prepared: std.meta.Child(@typeInfo(@FieldType(@TypeOf(reply_val), "call_prepared")).optional.child) = undefined;
-        var call_published: std.meta.Child(@typeInfo(@FieldType(@TypeOf(reply_val), "call_published")).optional.child) = undefined;
-        const CaptureCols = std.meta.Child(@typeInfo(@FieldType(Input, "capture")).optional.child);
+    var bufs: struct {
+        reply: Reply = undefined,
+        value: OptChild(Reply, "value") = undefined,
+        label: OptChild(Reply, "label") = undefined,
+        prepared: CallPrepared = undefined,
+        shared_call: OptChild(CallPrepared, "shared") = undefined,
+        call_request: OptChild(Reply, "call_request") = undefined,
+        getter_constants: OptChild(Reply, "getter_constants") = undefined,
+    } = .{};
 
-        const capture_cols: ?CaptureCols = if (layout.capture) |cap| .{
-            .statement_kinds = zx.columns.slice(@FieldType(CaptureCols, "statement_kinds"), cap.control.statement_kinds),
-            .statement_payloads = cap.control.statement_payloads,
-            .constant_symbols = cap.control.constant_symbols,
-            .constant_values = cap.control.constant_values,
-        } else null;
-
-        while (true) {
-            const input: Input = .{
-                .capacity = zx.columns.pointer(@FieldType(Input, "capacity"), layout.capacity),
-                .block_firsts = layout.block_firsts,
-                .block_counts = layout.block_counts,
-                .capture = if (capture_cols) |*cols| cols else null,
-                .capture_statement = if (layout.capture) |cap| cap.statement else 0,
-                .capture_constant = if (layout.capture) |cap| cap.constant else 0,
-                .active = self.builder.bindings.items.len,
-                .root = root,
-                .expected = layout.expected,
-                .implicit_return = layout.implicit_return,
-                .shape = &.{
-                    .steps = &.{
-                        .kinds = zx.columns.slice(@FieldType(Steps, "kinds"), @as([]const Flow.Kind, steps.items(.kind))),
-                        .outputs = zx.columns.slice(@FieldType(Steps, "outputs"), @as([]const Flow.Publish, steps.items(.output))),
-                        .firsts = steps.items(.first),
-                        .counts = steps.items(.count),
-                        .exhaustive = steps.items(.exhaustive),
-                    },
-                    .units = &.{ .firsts = units.items(.first), .counts = units.items(.count), .blocks = units.items(.block) },
-                    .cases = cases.items(.body),
+    while (true) {
+        const input: Input = .{
+            .capacity = zx.columns.pointer(@FieldType(Input, "capacity"), layout.capacity),
+            .block_firsts = layout.block_firsts,
+            .block_counts = layout.block_counts,
+            .capture = if (capture_cols) |*cols| cols else null,
+            .capture_statement = if (layout.capture) |cap| cap.statement else 0,
+            .capture_constant = if (layout.capture) |cap| cap.constant else 0,
+            .active = self.builder.bindings.items.len,
+            .root = root,
+            .expected = layout.expected,
+            .implicit_return = layout.implicit_return,
+            .base_functions = &base_fns,
+            .layout = layout.layout,
+            .borrow_root = self.retain_metadata,
+            .scan = scan,
+            .reply = reply_ptr,
+            .shape = &.{
+                .steps = &.{
+                    .kinds = zx.columns.slice(@FieldType(Steps, "kinds"), @as([]const Flow.Kind, steps.items(.kind))),
+                    .outputs = zx.columns.slice(@FieldType(Steps, "outputs"), @as([]const Flow.Publish, steps.items(.output))),
+                    .firsts = steps.items(.first),
+                    .counts = steps.items(.count),
+                    .exhaustive = steps.items(.exhaustive),
                 },
-                .layout = layout.layout,
-                .borrow_root = self.retain_metadata,
-                .scan = scan,
-                .reply = reply_ptr,
-            };
+                .units = &.{ .firsts = units.items(.first), .counts = units.items(.count), .blocks = units.items(.block) },
+                .cases = cases.items(.body),
+            },
+        };
 
-            const out = try execute(allocator, &input);
-
-            if (out.write) |write| try state.applyWrite(write);
-            if (out.reject) return error.InvalidModule;
-            if (out.done) return finishTable(self.builder.allocator, out.table.?, layout.block_firsts, layout.block_counts, @fromBackingInt(out.block));
-
-            reply_ptr = try host_api.fulfill(&state, out, &reply_val, &value_reply, &label_reply, &call_prepared, &call_published);
-            scan = out.scan;
-        }
-    }
-    fn finishTable(allocator: std.mem.Allocator, table: anytype, block_firsts: []const u32, block_counts: []const u32, root: ir.BlockId) Error!ir.ControlBody {
-        var columns: ir.ControlStorage = .{};
-
-        errdefer columns.deinit(allocator);
-
-        inline for (@typeInfo(@TypeOf(table.*)).@"struct".field_names) |name| {
-            const column = &@field(columns, name);
-
-            try column.appendSlice(allocator, zx.columns.slice([]const std.meta.Elem(@TypeOf(column.items)), @field(table, name)));
-        }
-
-        try columns.block_first.appendSlice(allocator, block_firsts);
-        try columns.block_count.appendSlice(allocator, block_counts);
-
-        return columns.finish(allocator, root);
-    }
-    fn execute(allocator: std.mem.Allocator, input: *const Input) Statements.Error!Output {
-        return rule.executeIn(allocator, input) catch |err| switch (@as(anyerror, err)) {
+        const out = rule.executeIn(allocator, &input) catch |err| return switch (@as(anyerror, err)) {
             error.OutOfMemory, error.IntegerOverflow, error.Overflow => error.OutOfMemory,
             error.UnreachableFlow => error.UnreachableFlow,
             error.IncompleteFlow => error.IncompleteFlow,
             else => error.InvalidModule,
         };
+
+        if (out.write) |eff| try applyWrite(self.builder, eff);
+        if (out.reject) return error.InvalidModule;
+        if (out.done) return finishTable(self.builder.allocator, out.table.?, layout.block_firsts, layout.block_counts, @fromBackingInt(out.block));
+
+        reply_ptr = try fulfill(self, allocator, &active_call, out, &bufs);
+        scan = out.scan;
     }
-};
+}
 
-pub const TraversalHost = struct {
-    const std = @import("std");
-    const Statements = Self;
-    const call_host = @import("statements/traversal/call.zig");
-    const request = Traversal.Input;
-    const Reply = std.meta.Child(@typeInfo(@FieldType(request, "reply")).optional.child);
-    const CallRequest = std.meta.Child(@typeInfo(@FieldType(Reply, "call_request")).optional.child);
-    const GetterConstants = std.meta.Child(@typeInfo(@FieldType(Reply, "getter_constants")).optional.child);
+fn applyWrite(b: *Builder, eff: anytype) Error!void {
+    if (eff.emit_call) |emit| {
+        const ex = &b.expressions;
 
-    pub const State = struct {
-        statements: *const Statements,
-        allocator: std.mem.Allocator,
-        call: Invocation = undefined,
-        loop: call_host.Link.Loop = undefined,
-        call_binding_count: usize = undefined,
-        call_request: CallRequest = undefined,
-        getter_constants: GetterConstants = undefined,
-        has_getters: bool = false,
-        pub fn applyWrite(self: *State, effect: anytype) Error!void {
-            const statements = self.statements;
+        ex.extra.appendAssumeCapacity(emit.operands.function_id);
+        ex.extra.appendAssumeCapacity(emit.operands.argument);
 
-            if (effect.bindings) |bindings| {
-                const builder = statements.builder;
+        ex.extra.items.len += emit.store_count;
 
-                try builder.bindings.ensureUnusedCapacity(builder.allocator, bindings.len);
-                for (bindings) |symbol| builder.bindings.appendAssumeCapacity(@fromBackingInt(symbol));
-            }
+        try ex.reserveHeaders(b.allocator, emit.rows.len);
+        if (emit.tail_extra.len != 0) try ex.extra.appendSlice(b.allocator, emit.tail_extra);
+        for (emit.rows) |r| _ = ex.appendHeader(@fromBackingInt(@backingInt(r.kind)), r.lhs, r.rhs, @fromBackingInt(r.type_id), .{ .start = @intCast(r.start), .end = @intCast(r.end) });
 
-            if (effect.restore) |count| statements.restoreBindings(@intCast(count));
-            if (effect.binding) |symbol| try statements.builder.bindings.append(statements.builder.allocator, @fromBackingInt(symbol));
+        for (emit.symbols) |s| {
+            const sym = try b.symbol(s.name, @fromBackingInt(s.type_id), .{ .start = @intCast(s.start), .end = @intCast(s.end) });
+
+            if (s.borrowed) b.symbols.ownership.items[@backingInt(sym)] = .Borrowed;
         }
+    }
+
+    if (eff.bindings) |bs| {
+        try b.bindings.ensureUnusedCapacity(b.allocator, bs.len);
+        for (bs) |sym| b.bindings.appendAssumeCapacity(@fromBackingInt(sym));
+    }
+
+    if (eff.restore) |n| b.bindings.shrinkRetainingCapacity(@intCast(n));
+    if (eff.binding) |sym| try b.bindings.append(b.allocator, @fromBackingInt(sym));
+}
+
+fn finishTable(allocator: std.mem.Allocator, table: anytype, block_firsts: []const u32, block_counts: []const u32, root: ir.BlockId) Error!ir.ControlBody {
+    var cols: ir.ControlStorage = .{};
+
+    errdefer cols.deinit(allocator);
+
+    inline for (@typeInfo(@TypeOf(table.*)).@"struct".field_names) |name| {
+        const col = &@field(cols, name);
+
+        try col.appendSlice(allocator, zx.columns.slice([]const std.meta.Elem(@TypeOf(col.items)), @field(table, name)));
+    }
+
+    try cols.block_first.appendSlice(allocator, block_firsts);
+    try cols.block_count.appendSlice(allocator, block_counts);
+
+    return cols.finish(allocator, root);
+}
+
+fn fulfill(self: *const Self, allocator: std.mem.Allocator, active_call: **const Module.Call, out: rule.Output, bufs: anytype) Error!?*const Reply {
+    inline for (@typeInfo(Reply).@"struct".field_names) |name| @field(bufs.reply, name) = null;
+
+    const b = self.builder;
+
+    if (out.evaluate_value) |ev| {
+        const val = try program.inlineValue(b, self.flow.steps.items(.value)[ev.row].?.*, ev.borrowed);
+
+        bufs.value = .{ .id = @backingInt(val), .symbol = if (ev.define_task) @backingInt(try b.symbol(self.flow.steps.items(.name)[ev.row].?, b.expressionType(val), b.expressionSpan(val))) else null };
+        bufs.reply.value = &bufs.value;
+    } else if (out.open_case) |row| {
+        bufs.label = .{ .id = if (self.flow.cases.items(.value)[row]) |p| @backingInt(try program.inlineValue(b, p.*, false)) else null };
+        bufs.reply.label = &bufs.label;
+    } else if (out.prepare_call) |item| {
+        const call = &self.calls[item];
+
+        active_call.* = call;
+
+        const span: zx.Span = if (call.input_omitted) call.argument.symbols.at(0).span else .{ .start = 0, .end = 0 };
+
+        if (call.function_id) |id| {
+            const exp, const inits, const ver = .{ &call.callee, call.store_initializers, b.checked_initializers };
+
+            bufs.shared_call = .{
+                .file_name = exp.file_name,
+                .input_type = @backingInt(exp.input_type),
+                .output_type = @backingInt(exp.output_type),
+                .ownership = @backingInt(exp.output_ownership),
+                .store_mode = @backingInt(exp.store_mode),
+                .stores = zx.columns.pointer(@FieldType(@TypeOf(bufs.shared_call), "stores"), &exp.stores),
+                .index = @backingInt(id),
+                .has_suffix = call.callee_suffix != null,
+                .init_count = inits.len,
+                .init_verified = ver.len,
+                .init_same_storage = inits.ptr == ver.ptr,
+            };
+        }
+
+        bufs.prepared = .{ .explicit_input = !call.input_omitted, .loop_call = call.loop != null, .argument_start = span.start, .argument_end = span.end, .shared = if (call.function_id != null) &bufs.shared_call else null };
+        bufs.reply.call_prepared = &bufs.prepared;
+    } else if (out.link_call) |link| {
+        try linkCall(self, allocator, active_call.*, link, out.constant_count.?, bufs);
+    } else return null;
+
+    return &bufs.reply;
+}
+
+fn linkCall(self: *const Self, allocator: std.mem.Allocator, call: *const Module.Call, link: anytype, constant_count: u32, bufs: anytype) Error!void {
+    const b, const saved = .{ self.builder, self.builder.bindings.items.len };
+
+    defer b.bindings.shrinkRetainingCapacity(saved);
+
+    if (call.getters.len != 0) {
+        const c = try program.StoreBindings.publishGetters(b, allocator, constant_count, call.getters, call.argument.symbols.at(0).span);
+        bufs.getter_constants = .{ .statement_kinds = zx.columns.slice(@FieldType(@TypeOf(bufs.getter_constants), "statement_kinds"), c.statement_kinds), .statement_payloads = c.statement_payloads, .constant_symbols = c.constant_symbols, .constant_values = c.constant_values };
+        bufs.reply.getter_constants = &bufs.getter_constants;
+    }
+
+    const arg: ir.ExprId = if (link.unit) |u| blk: {
+        try b.expressions.reserveHeaders(b.allocator, 1);
+
+        break :blk @fromBackingInt(b.expressions.appendHeader(@fromBackingInt(@backingInt(u.kind)), 0, 0, @fromBackingInt(u.type_id), .{ .start = @intCast(u.start), .end = @intCast(u.end) }));
+    } else try program.inlineValue(b, call.argument, self.retain_metadata);
+
+    const fn_id: ir.FunctionId = if (call.function_id) |id| blk: {
+        if (link.check_initializers) try b.mergeInitializers(call.store_initializers, .{ .count = b.base_functions.count() + b.functions.count() });
+
+        break :blk id;
+    } else blk: {
+        const ft = frontend.project.artifact.function_table;
+        const ext = try ft.extend(b.linking_scratch.child_allocator, call.callee.functions, b.base_functions, call.callee_suffix, null);
+        const first = std.math.add(usize, b.base_functions.count(), b.functions.count()) catch return error.OutOfMemory;
+        const r = try ft.range(first, std.math.cast(usize, ext.total) orelse return error.OutOfMemory, b.base_functions.count(), b.types.count(), b.native_modules.count());
+        var nodes: frontend.ArtifactNodes = .{ .allocator = b.allocator, .types = .{ .identity = r.types }, .functions = .{ .range = .{ .first = r.first, .count = r.count, .prefix = r.prefix } }, .native_modules = .{ .range = .{ .first = 0, .count = r.native_modules } } };
+
+        nodes.appendFunctions(&b.functions, ext.tail, b.linking_scratch.allocator()) catch |err| return Builder.linkFailure(err);
+
+        if (call.store_initializers.len != 0) try b.mergeInitializers(call.store_initializers, .{ .first = r.first, .count = r.count, .prefix = r.prefix });
+
+        nodes.appendProgram(&b.functions, &call.callee, b.linking_scratch.allocator()) catch |err| return Builder.linkFailure(err);
+
+        break :blk @fromBackingInt(r.root);
     };
 
-    fn fulfill(state: *State, out: Traversal.Output, reply_val: *Reply, value_reply: anytype, label_reply: anytype, call_prepared: anytype, call_published: anytype) Error!?*const Reply {
-        inline for (@typeInfo(Reply).@"struct".field_names) |name| @field(reply_val, name) = null;
+    const sp, const st = .{ b.expressionSpan(arg), b.expressionType(arg) };
+    var loop_field: ?u32, var loop_cp: ?u32, var loop_cond: ?u32 = .{ null, null, null };
 
-        if (out.evaluate_value) |ev| {
-            const builder = state.statements.builder;
-            const value = try inlineValue(builder, state.statements.flow.steps.items(.value)[ev.row].?.*, ev.borrowed);
+    if (call.loop) |loop| switch (loop) {
+        .field => |f| loop_field = f,
+        .predicate => |p| {
+            const cp = try b.symbol("$in", st, sp);
 
-            value_reply.* = .{
-                .id = @backingInt(value),
-                .symbol = if (ev.define_task) @backingInt(try builder.symbol(state.statements.flow.steps.items(.name)[ev.row].?, builder.expressionType(value), builder.expressionSpan(value))) else null,
-            };
+            b.symbols.ownership.items[@backingInt(cp)] = .Borrowed;
 
-            reply_val.value = value_reply;
-        } else if (out.open_case) |row| {
-            label_reply.* = .{ .id = try evaluateCaseLabel(state, row) };
-            reply_val.label = label_reply;
-        } else if (out.prepare_call) |item| {
-            call_host.prepareCall(state, item, call_prepared);
+            const prev = b.bindings;
+            var active = [_]ir.SymbolId{cp};
 
-            reply_val.call_prepared = call_prepared;
-        } else if (out.link_call) |link| {
-            try call_host.linkCall(state, link, out.constant_count.?);
+            b.bindings = @TypeOf(b.bindings).initBuffer(&active);
+            b.bindings.items.len = 1;
+            defer b.bindings = prev;
+            loop_cp, loop_cond = .{ @backingInt(cp), @backingInt(try program.inlineValue(b, p.*, false)) };
+        },
+    };
 
-            reply_val.call_request = &state.call_request;
+    const sc = call.callee.stores.count();
 
-            if (state.has_getters) reply_val.getter_constants = &state.getter_constants;
-        } else if (out.emit_call) |emit_req| {
-            try call_host.emitCall(state, emit_req, call_published);
+    try b.expressions.reserveHeaders(b.allocator, 1);
+    try b.expressions.reserveColumns(b.allocator, &.{"extra"}, sc + 2);
+    try program.StoreBindings.write(b, call.callee.stores, b.expressions.extra.unusedCapacitySlice()[2..][0..sc]);
 
-            reply_val.call_published = call_published;
-        } else return null;
+    bufs.call_request = .{
+        .start = sp.start,
+        .end = sp.end,
+        .expression = b.expressions.count(),
+        .extra = b.expressions.extra.items.len,
+        .symbol_count = b.symbols.count(),
+        .type_id = @backingInt(if (link.looped) st else call.callee.output_type),
+        .output_type = @backingInt(call.callee.output_type),
+        .function_id = @backingInt(fn_id),
+        .argument = @backingInt(arg),
+        .store_count = sc,
+        .looped = link.looped,
+        .out_name = call.out,
+        .loop_field = loop_field,
+        .loop_cond_param = loop_cp,
+        .loop_condition = loop_cond,
+    };
 
-        return reply_val;
-    }
-    fn evaluateCaseLabel(state: *State, row: u32) Error!?u32 {
-        const program = state.statements.flow.cases.items(.value)[row] orelse return null;
-
-        return @backingInt(try inlineValue(state.statements.builder, program.*, false));
-    }
-};
+    bufs.reply.call_request = &bufs.call_request;
+}

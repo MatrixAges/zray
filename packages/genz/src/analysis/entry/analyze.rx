@@ -5,13 +5,22 @@
 
     <Call fn="effects" in={$in} />
 
+    <Call
+        fn="public/base"
+        in={{
+            tasks: $ctx.effects.tasks
+        }}
+    />
+
     <If on={$in.stores.paths.length != 0}>
         <Return
             value={{
                 ...$ctx.effects,
                 inlined: false,
                 value: false,
-                scalar: false
+                scalar: false,
+                state: false,
+                allocator: $ctx.base.forward
             }}
         />
     </If>
@@ -30,7 +39,9 @@
                 ...$ctx.effects,
                 inlined: false,
                 value: false,
-                scalar: false
+                scalar: false,
+                state: false,
+                allocator: $ctx.base.forward
             }}
         />
     </If>
@@ -40,12 +51,23 @@
     <Call fn="inlined" in={$in} />
 
     <Call
+        fn="state_entry"
+        in={{
+            source: $in,
+            tasks: $ctx.effects.tasks,
+            enabled: $ctx.eligibility
+        }}
+    />
+
+    <Call
         fn="flags"
         in={{
             effects: $ctx.effects,
             local: $ctx.eligibility,
             scalar: $ctx.scalar,
-            inlined: $ctx.inlined
+            inlined: $ctx.inlined,
+            state: $ctx.state_entry,
+            allocator: $ctx.base.forward
         }}
     />
 

@@ -4,7 +4,9 @@ import type { Stores } from "core/store_table/model"
 import type { Table } from "core/type_table/model"
 import type { Lowering } from "lowering_host"
 import type { Rows as Signatures } from "../../../external/declaration_model"
+import type { Argument as AdapterArgument } from "../../../functions/adapter/model"
 import type { Source as Shape } from "../../../shape/model"
+import type { Query } from "../../../state/queries/model"
 import type { Rows as Exports } from "../../exports/source"
 import type { ForwardFacts, Facts as PublicFacts } from "./public_model"
 
@@ -48,7 +50,10 @@ export type Function = Target & {
     native_types: Table,
     store_types: u32[],
     pending_name: u8[],
-    id: u32
+    id: u32,
+    contracts: bool,
+    queries: Query[],
+    adapter_argument: AdapterArgument
 }
 
 export type Requests = Target & {

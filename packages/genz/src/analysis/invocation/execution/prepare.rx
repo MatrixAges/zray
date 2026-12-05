@@ -32,6 +32,22 @@
         />
     </If>
 
+    <If on={$in.plan.inline_object}>
+        <Return
+            value={{
+                plan: $in.plan,
+                work: {
+                    expression: {
+                        id: $in.plan.operand,
+                        layout: false,
+                        object: true,
+                        tuple: false
+                    }
+                }
+            }}
+        />
+    </If>
+
     <Return
         value={{
             plan: $in.plan,

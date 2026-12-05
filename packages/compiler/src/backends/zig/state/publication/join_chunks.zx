@@ -1,0 +1,23 @@
+import bytes from "std:bytes"
+
+export type Input = u8[][][]
+
+export type Output = u8[]
+
+export default function (in: Input): Output {
+    const chunks: u8[][] = []
+
+    const flat = loop({
+        group: 0,
+        chunks
+    }, {
+        while: state => state.group < in.length,
+        next: state => {
+            state.chunks = state.chunks.concat(in[state.group])[0]
+            state.group += 1
+        },
+        return: state => state.chunks
+    })
+
+    return bytes.join(bytes.fromText(""), flat)
+}

@@ -1,0 +1,211 @@
+import encoding from "std:encoding"
+import integers from "std:integer"
+
+import { PatternKind, StatementKind } from "../../body/model"
+import { Operator } from "../../expressions/prepare/model"
+
+import type { Span } from "../../../lexer/token_model"
+import type { Tree } from "../../body/model"
+import type { Name } from "./names"
+
+export type Input = {
+    source: string,
+    blocks: Tree,
+    index: u64
+}
+
+export enum Kind {
+    evaluate,
+    state_update,
+    constant,
+    destructure,
+    branch,
+    switch_stmt,
+    store_set,
+    result
+}
+
+export type CaseRow = {
+    value?: u64,
+    body: u64,
+    span: Span
+}
+
+export type Value = {
+    kind: Kind,
+    evaluate?: u64,
+    state_update?: {
+        target: u64,
+        value: u64,
+        operator?: Operator
+    },
+    constant?: {
+        name: Name,
+        annotation?: u64,
+        value: u64
+    },
+    destructure?: {
+        names: Name[],
+        pattern?: u64,
+        value: u64
+    },
+    branch?: {
+        condition: u64,
+        yes: u64,
+        no?: u64
+    },
+    switch_stmt?: {
+        subject: u64,
+        cases: CaseRow[]
+    },
+    store_set?: {
+        target: u64,
+        value: u64
+    },
+    result?: u64
+}
+
+export type Output = {
+    span: Span,
+    value: Value
+}
+
+export default function (in: Input): Output {
+    const { source, blocks } = in
+
+    const node = blocks.statements[in.index]
+
+    const { first, second, third, name, operator } = node
+
+    const empty_names: Name[] = []
+    const empty_cases: CaseRow[] = []
+
+    const annotation: u64? =
+        node.annotation == 0 ? null : node.annotation - 1
+
+    const value: Value = match node.kind {
+        StatementKind.Constant => {
+            kind: Kind.constant,
+            constant: {
+                name: {
+                    text: encoding.sliceBytes(source, name.start, name.end),
+                    span: name
+                },
+                annotation,
+                value: first
+            }
+        },
+        StatementKind.Destructure => {
+            kind: Kind.destructure,
+            destructure: {
+                names: loop({
+                    pos: 0,
+                    rows: empty_names
+                }, {
+                    while: state => state.pos < node.count,
+                    next: state => {
+                        const name_id = integers.widen(
+                            blocks.extra_data[node.head + state.pos]
+                        )
+
+                        const entry = blocks.names[name_id]
+
+                        const hole_span: Span? = match {
+                            second == 0 => null,
+                            _ => blocks.names[second - 1].span
+                        }
+
+                        const span = entry.span
+
+                        const row: Name = match entry.kind {
+                            PatternKind.Hole => {
+                                text: "_",
+                                span: hole_span ?? span
+                            },
+                            _ => {
+                                text: encoding.sliceBytes(
+                                    source,
+                                    span.start,
+                                    span.end
+                                ),
+                                span
+                            }
+                        }
+
+                        state.rows = state.rows.push(row)[0]
+                        state.pos += 1
+                    },
+                    return: state => state.rows
+                }),
+                pattern: second == 0 ? null : second - 1,
+                value: first
+            }
+        },
+        StatementKind.Result => {
+            kind: Kind.result,
+            result: first == 0 ? null : first - 1
+        },
+        StatementKind.Branch => {
+            kind: Kind.branch,
+            branch: {
+                condition: first,
+                yes: second,
+                no: third == 0 ? null : third - 1
+            }
+        },
+        StatementKind.Switch => {
+            kind: Kind.switch_stmt,
+            switch_stmt: {
+                subject: first,
+                cases: loop({
+                    pos: 0,
+                    rows: empty_cases
+                }, {
+                    while: state => state.pos < node.count,
+                    next: state => {
+                        const case_id = integers.widen(
+                            blocks.extra_data[node.head + state.pos]
+                        )
+
+                        const edge = blocks.cases[case_id]
+
+                        const case_val: u64? =
+                            edge.value == 0 ? null : edge.value - 1
+
+                        state.rows = state.rows.push({
+                            value: case_val,
+                            body: edge.body,
+                            span: edge.span
+                        })[0]
+                        state.pos += 1
+                    },
+                    return: state => state.rows
+                })
+            }
+        },
+        StatementKind.StoreSet => {
+            kind: Kind.store_set,
+            store_set: {
+                target: first,
+                value: second
+            }
+        },
+        StatementKind.Evaluate => {
+            kind: Kind.evaluate,
+            evaluate: first
+        },
+        _ => {
+            kind: Kind.state_update,
+            state_update: {
+                target: first,
+                value: second,
+                operator: operator == Operator.None ? null : operator
+            }
+        }
+    }
+
+    return {
+        span: node.span,
+        value
+    }
+}

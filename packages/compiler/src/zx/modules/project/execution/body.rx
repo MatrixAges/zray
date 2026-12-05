@@ -24,7 +24,7 @@
     </If>
 
     <If on={$in.facts != null && $in.options != null}>
-        <If on={$in.exports != null && $in.installation != null}>
+        <If on={$in.merge != null && $in.installation != null}>
             <Call
                 fn="body_plan"
                 in={[
@@ -36,12 +36,14 @@
             <Call module="../publication/plan" />
 
             <Call
-                module="body_exports/publish"
-                in={{
-                    ...$in.exports,
-                    entry: $ctx.plan.id
-                }}
+                fn="body_exports_from_merge"
+                in={[
+                    $in.merge,
+                    $ctx.plan.id
+                ]}
             />
+
+            <Call module="body_exports/publish" />
 
             <If on={$ctx.publish.duplicate != null}>
                 <Return
@@ -69,13 +71,24 @@
             />
 
             <Call
+                fn="body_merge"
+                in={[
+                    $in.merge,
+                    $ctx.plan.id
+                ]}
+            />
+
+            <Call fn="../exports/merge" />
+
+            <Call
                 fn="body_result"
                 in={[
                     $ctx.plan,
                     $ctx.publish.entry,
                     $ctx.register_cache,
                     $in.options.entry,
-                    $ctx.capacity
+                    $ctx.capacity,
+                    $ctx.merge
                 ]}
             />
 

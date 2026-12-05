@@ -4,7 +4,9 @@ export type Input = {
     effects: Effects,
     local: bool,
     scalar: bool,
-    inlined: bool
+    inlined: bool,
+    state: bool,
+    allocator: bool
 }
 
 export default function (in: Input): Output {
@@ -24,6 +26,8 @@ export default function (in: Input): Output {
         ...in.effects,
         inlined,
         value: in.local,
-        scalar: in.local && in.scalar
+        scalar: in.local && in.scalar,
+        state: in.state,
+        allocator: in.allocator
     }
 }

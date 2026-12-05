@@ -1,13 +1,15 @@
 <Module>
     <Type from="types" as="Types" />
     <Type from="patterns" as="Patterns" />
+    <Type from="blocks" as="Blocks" />
     <Type from="../../../syntax/program/order/model" as="Order" />
 
     <Args
         in={Types.Input & Order.Trees}
         out={{
             types: Types.Output,
-            patterns: Patterns.Output
+            patterns: Patterns.Output,
+            blocks: Blocks.Output
         }}
     />
 
@@ -28,10 +30,19 @@
         }}
     />
 
+    <Call
+        fn="blocks"
+        in={{
+            source: $in.source,
+            blocks: $in.blocks
+        }}
+    />
+
     <Return
         value={{
             types: $ctx.types,
-            patterns: $ctx.patterns
+            patterns: $ctx.patterns,
+            blocks: $ctx.blocks
         }}
     />
 </Module>

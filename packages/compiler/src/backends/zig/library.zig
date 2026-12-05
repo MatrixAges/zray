@@ -351,9 +351,9 @@ fn publishEntry(frame: *const Entries, index: usize, first: usize, end: usize, c
 
     frame.published.modules[index] = .{
         .name = identity.identity,
-        .value_entry = has_entry and analysis.hasValueEntry(),
-        .state_entry = has_entry and analysis.hasStateEntry(program.*),
-        .allocator_entry = has_entry and analysis.hasAllocatorEntry(),
+        .value_entry = has_entry and analysis.entry_flags.value,
+        .state_entry = has_entry and analysis.entry_flags.state,
+        .allocator_entry = has_entry and analysis.entry_flags.allocator,
         .pending_entry = has_entry and program.stores.count() > 0,
         .constant_only = constant_only,
         .io_requirement = if (analysis.entry_flags.io) .enabled else .disabled,
@@ -558,6 +558,20 @@ pub const Gateway = struct {
         const owned = arena.allocator();
         const existing = if (bundle) |value| value.modules else &.{};
         const facades = if (bundle) |value| value.public_modules else &.{};
+        const Columns = std.meta.Child(@typeInfo(@FieldType(Request, "existing")).optional.child);
+        const fields = .{ .names = "name", .sources = "source", .imports = "imports" };
+        const installed = memory.borrowReadFields(fields, existing);
+        const existing_cols = installed.bind(Columns);
+        const public_names = memory.borrowNestedColumn([]const u8, &.{ "file", "name" }, facades);
+        const public_sources = memory.borrowNestedColumn([]const u8, &.{ "file", "source" }, facades);
+        const public_imports = memory.borrowNestedColumn([]const []const u8, &.{ "file", "imports" }, facades);
+
+        const facade_cols: Columns = .{
+            .count = facades.len,
+            .names = zx.columns.pointer(@FieldType(Columns, "names"), &public_names),
+            .sources = zx.columns.pointer(@FieldType(Columns, "sources"), &public_sources),
+            .imports = zx.columns.pointer(@FieldType(Columns, "imports"), &public_imports),
+        };
 
         var input: Request = .{
             .library = null,
@@ -566,13 +580,14 @@ pub const Gateway = struct {
             .listen = options.listen,
             .max_header_bytes = options.max_header_bytes,
             .max_body_bytes = options.max_body_bytes,
-            .views = null,
+            .existing = &existing_cols,
+            .facades = &facade_cols,
         };
 
         const emitted = if (library) |value|
-            try bindAndRender(temporary, owned, arena.child_allocator, bundle.?, value, &input)
+            try bindAndRender(owned, arena.child_allocator, bundle.?, value, &input)
         else
-            try render(temporary, &input);
+            try render(owned, &input);
 
         switch (emitted.status) {
             .Valid => {},
@@ -581,30 +596,7 @@ pub const Gateway = struct {
 
         if (emitted.invalid_route) @panic("invalid Gateway method group");
 
-        const publication = zx.facade.Operation(@import("generated_execution_compiler_facade"), "PublishGatewayFiles", "publish_gateway_files");
-        const layout = emitted.files orelse return error.OutOfMemory;
-        const Publication = std.meta.Child(publication.Input);
-        const Columns = std.meta.Child(@FieldType(Publication, "existing"));
-        const fields = .{ .names = "name", .sources = "source", .imports = "imports" };
-        const installed = memory.borrowReadFields(fields, existing);
-        const public_names = memory.borrowNestedColumn([]const u8, &.{ "file", "name" }, facades);
-        const public_sources = memory.borrowNestedColumn([]const u8, &.{ "file", "source" }, facades);
-        const public_imports = memory.borrowNestedColumn([]const []const u8, &.{ "file", "imports" }, facades);
-
-        const published = publication.executeIn(owned, &.{
-            .existing = &installed.bind(Columns),
-            .facades = &.{
-                .count = facades.len,
-                .names = zx.columns.pointer(@FieldType(Columns, "names"), &public_names),
-                .sources = zx.columns.pointer(@FieldType(Columns, "sources"), &public_sources),
-                .imports = zx.columns.pointer(@FieldType(Columns, "imports"), &public_imports),
-            },
-            .rendered = layout,
-        }) catch |err| switch (@as(anyerror, err)) {
-            error.OutOfMemory, error.Overflow => return error.OutOfMemory,
-            else => unreachable,
-        };
-
+        const published = emitted.published orelse return error.OutOfMemory;
         const files = try owned.alloc(File, published.modules.len);
 
         for (published.modules, files) |item, *slot| slot.* = .{ .name = item.name, .source = item.source, .imports = item.imports };
@@ -619,7 +611,7 @@ pub const Gateway = struct {
             .store_initializers = if (bundle) |value| value.store_initializers else &.{},
         };
     }
-    fn bindAndRender(temporary: std.mem.Allocator, owned: std.mem.Allocator, backing: std.mem.Allocator, bundle: *const Bundle, library: *const Library, input: *Request) BindingError!rule.Output {
+    fn bindAndRender(owned: std.mem.Allocator, backing: std.mem.Allocator, bundle: *const Bundle, library: *const Library, input: *Request) BindingError!rule.Output {
         if (library.exports.len != bundle.public_modules.len) return error.InvalidModule;
 
         const independent = try frontend.storesOwnValues(backing, library.program);
@@ -659,28 +651,12 @@ pub const Gateway = struct {
 
         input.library = &binding;
 
-        return render(temporary, input);
+        return render(owned, input);
     }
 
-    fn render(temporary: std.mem.Allocator, input: *const Request) std.mem.Allocator.Error!rule.Output {
-        const first = rule.executeIn(temporary, input) catch |err| switch (@as(anyerror, err)) {
+    fn render(owned: std.mem.Allocator, input: *const Request) std.mem.Allocator.Error!rule.Output {
+        return rule.executeIn(owned, input) catch |err| switch (@as(anyerror, err)) {
             error.OutOfMemory, error.IntegerOverflow, error.Overflow => return error.OutOfMemory,
-            else => @panic("invalid Gateway entry AST"),
-        };
-
-        const columns = first.requested orelse return first;
-        const state = generating.zx.state;
-        const ViewsType = std.meta.Child(@typeInfo(@FieldType(Request, "views")).optional.child);
-        const Objects = std.meta.Child(@FieldType(ViewsType, "objects"));
-        var objects = state.ObjectColumns.fromBindings(columns.modules, columns.writable, columns.independent);
-        const view = objects.bind(Objects);
-        const views_val: ViewsType = .{ .objects = &view, .state = null };
-        var next_input = input.*;
-
-        next_input.views = &views_val;
-
-        return rule.executeIn(temporary, &next_input) catch |err| switch (@as(anyerror, err)) {
-            error.OutOfMemory, error.IntegerOverflow, error.Overflow => error.OutOfMemory,
             else => @panic("invalid Gateway entry AST"),
         };
     }

@@ -18,20 +18,35 @@ export default function (in: Input): Output {
     const first = source.types.first[index]
     const second = source.types.second[index]
 
-    const optional = {
-        ...state,
-        tags: state.tags.push(ExpressionsKind.OptionalType)[0],
-        offsets: state.offsets.push(integers.narrow(state.optional_type.length))[0],
-        optional_type: state.optional_type.push(source.abi_types[index])[0]
+    const pruned =
+        index < source.element_storage.length && source.element_storage[index]
+
+    const has_origin = !pruned
+
+    const optional = match {
+        has_origin => {
+            ...state,
+            tags: state.tags.push(ExpressionsKind.OptionalType)[0],
+            offsets:
+                state.offsets.push(integers.narrow(state.optional_type.length))[0],
+            optional_type: state.optional_type.push(source.abi_types[index])[0]
+        },
+        _ => state
     }
 
     if (kind(source.types.kinds[index]) == Kind.Object) {
-        const nullable = {
-            ...optional,
-            tags: optional.tags.push(ExpressionsKind.NullValue)[0],
-            offsets: optional.offsets.push(integers.narrow(optional.null_count))[0],
-            null_count: optional.null_count + 1
+        const nullable = match {
+            has_origin => {
+                ...optional,
+                tags: optional.tags.push(ExpressionsKind.NullValue)[0],
+                offsets:
+                    optional.offsets.push(integers.narrow(optional.null_count))[0],
+                null_count: optional.null_count + 1
+            },
+            _ => optional
         }
+
+        const field_total = has_origin ? second + 1 : second
 
         return {
             ...nullable,
@@ -48,15 +63,17 @@ export default function (in: Input): Output {
                     ) + nullable.field_count
                 )
             )[0],
-            struct_type_len: nullable.struct_type_len.push(second + 1)[0],
+            struct_type_len: nullable.struct_type_len.push(field_total)[0],
             records: nullable.records.push({
                 owner: index,
                 view: in.view,
                 start: in.start
             })[0],
-            field_count: nullable.field_count + integers.widen(second + 1)
+            field_count: nullable.field_count + integers.widen(field_total)
         }
     }
+
+    const origin_value: u32? = has_origin ? in.start : null
 
     return {
         ...optional,
@@ -68,7 +85,7 @@ export default function (in: Input): Output {
             first: integers.widen(first),
             count: integers.widen(second),
             values: in.view ? optional.views : optional.values,
-            origin: in.start
+            origin: origin_value
         }))[0]
     }
 }

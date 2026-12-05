@@ -1,0 +1,65 @@
+import integers from "std:integer"
+
+import readStatement from "./statement"
+
+import type { Span } from "../../../lexer/token_model"
+import type { Tree } from "../../body/model"
+import type { Output as StatementRow } from "./statement"
+
+export type Input = {
+    source: string,
+    blocks: Tree
+}
+
+export type Row = {
+    span: Span,
+    statements: StatementRow[]
+}
+
+export type Output = Row[]
+
+export default function (in: Input): Output {
+    const { source, blocks } = in
+
+    const rows: Row[] = []
+
+    return loop({
+        block_index: 0,
+        rows
+    }, {
+        while: outer => outer.block_index < blocks.blocks.length,
+        next: outer => {
+            const block = blocks.blocks[outer.block_index]
+            const items: StatementRow[] = []
+
+            const statements = loop({
+                index: 0,
+                items
+            }, {
+                while: state => state.index < block.count,
+                next: state => {
+                    const id = integers.widen(
+                        blocks.extra_data[block.head + state.index]
+                    )
+
+                    const statement = readStatement({
+                        source,
+                        blocks,
+                        index: id
+                    })
+
+                    state.items = state.items.push(statement)[0]
+                    state.index += 1
+                },
+                return: state => state.items
+            })
+
+            outer.rows = outer.rows.push({
+                span: block.span,
+                statements
+            })[0]
+            outer.block_index += 1
+        },
+        return: outer => outer.rows
+    })
+}

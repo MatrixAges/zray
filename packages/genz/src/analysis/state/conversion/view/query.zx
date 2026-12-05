@@ -46,7 +46,8 @@ export default function (in: Input): Output {
 
     if (kind(types.kinds[row]) == Kind.List) {
         const child = integers.widen(types.first[row])
-        const rows = kind(types.kinds[child]) == Kind.Object
+        const child_kind = kind(types.kinds[child])
+        const rows = child_kind == Kind.Object || child_kind == Kind.Tuple
 
         if (rows && inlineStored({
             ...source.pick([

@@ -15,46 +15,6 @@
         <Return value={$ctx.infer} />
     </If>
 
-    <Call fn="read_prepared" in={$in[4]} />
-
-    <If on={$ctx.read_prepared != null}>
-        <If on={$ctx.read_prepared}>
-            <Call fn="../select_result" in={$in[0].results} />
-            <Call fn="../base" in={$in[2]} />
-
-            <Return
-                value={{
-                    ...$ctx.base,
-                    pending: {
-                        kind: Operation.PendingKind.LowerTask,
-                        batch: $in[3],
-                        call_row: 0
-                    },
-                    finish_task: {
-                        bindings: $in[0].saved_bindings,
-                        evaluate: $ctx.select_result
-                    }
-                }}
-            />
-        </If>
-
-        <Call fn="../base" in={$in[2]} />
-
-        <Return
-            value={{
-                ...$ctx.base,
-                pending: {
-                    kind: Operation.PendingKind.LowerTask,
-                    batch: $in[3],
-                    call_row: 0
-                },
-                finish_task: {
-                    bindings: $in[0].saved_bindings
-                }
-            }}
-        />
-    </If>
-
     <Call fn="read_finished" in={$in[4]} />
 
     <If on={$ctx.read_finished != null}>
@@ -92,6 +52,26 @@
         />
     </If>
 
+    <If on={$in[0].task_has_output}>
+        <Call fn="../select_result" in={$in[0].results} />
+        <Call fn="../base" in={$in[2]} />
+
+        <Return
+            value={{
+                ...$ctx.base,
+                pending: {
+                    kind: Operation.PendingKind.LowerTask,
+                    batch: $in[3],
+                    call_row: 0
+                },
+                finish_task: {
+                    bindings: $in[0].saved_bindings,
+                    evaluate: $ctx.select_result
+                }
+            }}
+        />
+    </If>
+
     <Call fn="../base" in={$in[2]} />
 
     <Return
@@ -102,7 +82,9 @@
                 batch: $in[3],
                 call_row: 0
             },
-            prepare_task_output: true
+            finish_task: {
+                bindings: $in[0].saved_bindings
+            }
         }}
     />
 </Module>

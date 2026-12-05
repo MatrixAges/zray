@@ -25,8 +25,15 @@ export default function (in: Input): Output {
         _ => in.state
     }
 
-    const fallback_only = unboxed || mode == Mode.RowLayout ||
-        state.nodes[in.node].absent_origin
+    const missing_origin =
+        state.nodes[in.node].absent_origin ||
+        in.source.origins[in.node].length == 0
+
+    const fallback_only = (
+        - unboxed
+        - or mode == Mode.RowLayout
+        - or missing_origin
+    )
 
     if (fallback_only) {
         return {

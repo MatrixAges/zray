@@ -4,15 +4,17 @@ import { kind_tuple } from "core/type_table/const"
 import type { ExpressionsKind } from "ast_rows"
 import type { Request } from "./execute_model"
 
-export type Input = Request.Pick("id", "active", "selected", "borrow") & {
-    tags: ExpressionsKind[],
-    value: u32
-}
+export type Input =
+    Request.Pick("id", "active", "selected", "element_storage", "borrow") & {
+        tags: ExpressionsKind[],
+        value: u32
+    }
 
 export type Output = {
     is_tuple: bool,
     arity: u64,
     selected: bool,
+    origin: bool,
     value_kind: ExpressionsKind
 }
 
@@ -21,10 +23,14 @@ export default function (in: Input): Output {
     const index = integers.widen(in.id)
     const is_tuple = types.kinds[index] == kind_tuple
 
+    const pruned =
+        index < in.element_storage.length && in.element_storage[index]
+
     return {
         is_tuple,
         arity: is_tuple ? integers.widen(types.second[index]) : 0,
         selected: in.active && in.selected[index],
+        origin: in.active && in.selected[index] && !pruned,
         value_kind: in.tags[integers.widen(in.value)]
     }
 }

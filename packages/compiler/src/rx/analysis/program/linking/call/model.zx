@@ -1,15 +1,20 @@
 import type { ExpressionKind } from "core/expression_table/kinds"
 import type { Span } from "../../capture/model"
-import type { Output as LoopRows } from "./loop_rows"
 
 export type Input = Span & {
     expression: u64,
     extra: u64,
+    symbol_count: u64,
     type_id: u32,
+    output_type: u32,
     function_id: u32,
     argument: u32,
     store_count: u64,
-    looped: bool
+    looped: bool,
+    out_name?: string,
+    loop_field?: u32,
+    loop_cond_param?: u32,
+    loop_condition?: u32
 }
 
 export type Row = Span & {
@@ -24,8 +29,18 @@ export type OperandRow = {
     argument: u32
 }
 
+export type SymbolRow = Span & {
+    name: string,
+    type_id: u32,
+    borrowed: bool
+}
+
 export type Output = {
-    row: Row,
+    rows: Row[],
     operands: OperandRow,
-    loop_tail?: LoopRows
+    store_count: u32,
+    tail_extra: u32[],
+    symbols: SymbolRow[],
+    value: u32,
+    symbol?: u32
 }

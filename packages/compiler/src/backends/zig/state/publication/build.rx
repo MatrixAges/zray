@@ -4,6 +4,22 @@
 
     <Args in={Publication.State} out={Publication.Bound} />
 
+    <If on={$in.render_only != null}>
+        <Call module="render_state" in={$in.render_only} />
+
+        <Return
+            value={{
+                status: Bindings.Status.Ready,
+                buckets: [],
+                file: {
+                    name: "",
+                    imports: [],
+                    source: $ctx.render_state
+                }
+            }}
+        />
+    </If>
+
     <If on={$in.availability != null}>
         <Call module="../available" in={$in.availability} />
 
@@ -17,37 +33,46 @@
         </If>
     </If>
 
-    <Call module="../build" in={$in.bindings} />
+    <If on={$in.bindings != null}>
+        <Call module="../build" in={$in.bindings} />
 
-    <If on={$ctx.build.status != Bindings.Status.Ready}>
+        <If on={$ctx.build.status != Bindings.Status.Ready}>
+            <Return
+                value={{
+                    status: $ctx.build.status,
+                    buckets: $ctx.build.buckets
+                }}
+            />
+        </If>
+
+        <Call
+            module="select_source"
+            in={{
+                name: $ctx.build.name,
+                key: {
+                    imports: $ctx.build.imports,
+                    writable: $in.writable,
+                    independent: $in.independent,
+                    io: $in.io,
+                    process: $in.process
+                },
+                cached: $in.cached
+            }}
+        />
+
         <Return
             value={{
                 status: $ctx.build.status,
-                buckets: $ctx.build.buckets
+                buckets: $ctx.build.buckets,
+                file: $ctx.select_source
             }}
         />
     </If>
 
-    <Call
-        module="select_source"
-        in={{
-            name: $ctx.build.name,
-            key: {
-                imports: $ctx.build.imports,
-                writable: $in.writable,
-                independent: $in.independent,
-                io: $in.io,
-                process: $in.process
-            },
-            cached: $in.cached
-        }}
-    />
-
     <Return
         value={{
-            status: $ctx.build.status,
-            buckets: $ctx.build.buckets,
-            file: $ctx.select_source
+            status: Bindings.Status.NoChange,
+            buckets: []
         }}
     />
 </Module>

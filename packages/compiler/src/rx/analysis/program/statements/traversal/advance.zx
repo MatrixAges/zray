@@ -3,18 +3,19 @@ import applyEffect from "../../control/write/apply_table"
 import blockCells from "../../control/write/block_cells"
 import { Action } from "./model"
 
+import type { Actual as BaseFunctions } from "../../functions/model"
 import type { HostWriteEffect, LoopState, Scan, Step } from "./workflow"
 
-export type Input = [Scan, Step]
+export type Input = [Scan, BaseFunctions, Step]
 
 export type Output = LoopState
 
 export default function (in: Input): Output {
-    const [scan, step] = in
+    const [scan, base_functions, step] = in
 
     const waiting = step.reject || step.prepare_call != null || step.link_call != null
 
-    const querying = waiting || step.emit_call != null || step.evaluate_value != null
+    const querying = waiting || step.evaluate_value != null
 
     if (querying || step.open_case != null) {
         const constant_count: u32? = match {
@@ -24,6 +25,7 @@ export default function (in: Input): Output {
 
         return {
             scan,
+            base_functions,
             paused: true,
             outcome: {
                 scan,
@@ -33,7 +35,6 @@ export default function (in: Input): Output {
                 prepare_call: step.prepare_call,
                 link_call: step.link_call,
                 constant_count,
-                emit_call: step.emit_call,
                 evaluate_value: step.evaluate_value,
                 open_case: step.open_case
             }
@@ -41,7 +42,18 @@ export default function (in: Input): Output {
     }
 
     const { effect, offset } = step
-    const { scope, restore, bindings, binding, statement, member, case_member } = effect
+
+    const {
+        scope,
+        restore,
+        bindings,
+        binding,
+        statement,
+        member,
+        case_member,
+        emit_call
+    } = effect
+
     const { saved, active } = scan
 
     const event = scan.events[scan.row]
@@ -112,19 +124,22 @@ export default function (in: Input): Output {
         active: retained + published
     }
 
-    const paused = restore != null || binding != null || bindings != null
+    const has_binding = restore != null || binding != null || bindings != null
+    const paused = has_binding || emit_call != null
 
     const write: HostWriteEffect? = match {
         paused => {
             restore,
             binding,
-            bindings
+            bindings,
+            emit_call
         },
         _ => null
     }
 
     return {
         scan: next_scan,
+        base_functions,
         paused,
         outcome: {
             scan: next_scan,

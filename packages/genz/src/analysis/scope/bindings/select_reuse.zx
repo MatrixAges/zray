@@ -20,12 +20,19 @@ export default function (in: Input): Output {
 
     const row = integers.widen(change)
     const previous = candidates.previous[row]
+    const type_id = candidates.types[row]
+    const type_index = integers.widen(type_id)
+
+    const pruned =
+        type_index < in.source.element_storage.length &&
+        in.source.element_storage[type_index]
 
     return {
         previous,
         target_name: in.source.names[integers.widen(previous)],
-        type_id: candidates.types[row],
+        type_id,
         field: candidates.field_indices[row],
-        value: candidates.field_values[row]
+        value: candidates.field_values[row],
+        clear_origin: !pruned
     }
 }

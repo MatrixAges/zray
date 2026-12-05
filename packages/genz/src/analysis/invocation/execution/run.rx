@@ -3,6 +3,19 @@
 
     <Args in={Call.Dispatch} out={Call.Execution} />
 
+    <If on={$in.materialize != null}>
+        <Call
+            module="../../value/call/argument/materialize/run"
+            in={$in.materialize}
+        />
+
+        <Return
+            value={{
+                materialized: $ctx.run
+            }}
+        />
+    </If>
+
     <If on={$in.resume != null}>
         <Call
             module="prepare"

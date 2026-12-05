@@ -1,0 +1,174 @@
+import integers from "std:integer"
+import { ExpressionKind } from "core/expression_table/kinds"
+import kind from "core/type_table/kind"
+import { Kind } from "core/type_table/model"
+
+import closure from "../types/closure"
+
+import type { Expressions } from "core/expression_table/model"
+import type { Program } from "../model"
+
+export type Input = {
+    program: Program,
+    visible: bool[],
+    boxed: bool[],
+    borrowed: bool[],
+    unboxed: bool[],
+    element_storage: bool[]
+}
+
+export type Output = bool[]
+
+export default function (in: Input): Output {
+    const types = in.program.types
+    const empty_roots: u32[] = []
+
+    const type_roots = loop({
+        index: 0,
+        roots: empty_roots
+    }, {
+        while: state => state.index < types.kinds.length,
+        next: state => {
+            const idx = state.index
+            const target = kind(types.kinds[idx])
+
+            if (in.visible[idx] || in.borrowed[idx]) {
+                state.roots = state.roots.push(integers.narrow(idx))[0]
+            }
+
+            if (target == Kind.Task) {
+                state.roots = state.roots.push(types.first[idx])[0]
+            }
+
+            state.index += 1
+        },
+        return: state => state.roots
+    })
+
+    const initial_tables: Expressions[] =
+        [in.program.expressions].concat(in.program.contracts.expressions)[0]
+
+    const collected = loop({
+        functions: in.program.functions,
+        tables: initial_tables,
+        roots: type_roots.concat(in.program.stores.types)[0],
+        index: 0
+    }, {
+        while: state => state.index < state.functions.output_types.length,
+        next: state => {
+            const pos = state.index
+
+            state.roots = state.roots.concat(
+                state.functions.stores[pos].types
+            )[0]
+            state.tables = state.tables
+                .push(state.functions.expressions[pos])[0]
+                .concat(
+                    state.functions.contracts[pos].expressions
+                )[0]
+            state.index += 1
+        }
+    })
+
+    const all_roots = loop({
+        tables: collected.tables,
+        roots: collected.roots,
+        index: 0
+    }, {
+        while: state => state.index < state.tables.length,
+        next: state => {
+            const expressions = state.tables[state.index]
+
+            state.roots = loop({
+                expressions,
+                roots: state.roots,
+                row: 0
+            }, {
+                while: inner => inner.row < inner.expressions.kinds.length,
+                next: inner => {
+                    const expr_kind = inner.expressions.kinds[inner.row]
+
+                    if (expr_kind == ExpressionKind.Iteration) {
+                        inner.roots = inner.roots.push(
+                            inner.expressions.types[inner.row]
+                        )[0]
+                    } else if (expr_kind == ExpressionKind.Object) {
+                        const row_type = inner.expressions.types[inner.row]
+                        const start = integers.widen(inner.expressions.lhs[inner.row])
+                        const end =
+                            start + integers.widen(inner.expressions.rhs[inner.row])
+
+                        const updated = loop({
+                            pos: start,
+                            found: false
+                        }, {
+                            while: field => !field.found && field.pos < end,
+                            next: field => {
+                                const child = integers.widen(
+                                    inner.expressions.extra[field.pos]
+                                )
+
+                                if (
+                                    inner.expressions.kinds[child] ==
+                                        ExpressionKind.Field
+                                ) {
+                                    const base = integers.widen(
+                                        inner.expressions.lhs[child]
+                                    )
+
+                                    if (
+                                        inner.expressions.types[base] == row_type
+                                    ) {
+                                        field.found = true
+                                    }
+                                }
+
+                                field.pos += 1
+                            },
+                            return: field => field.found
+                        })
+
+                        if (updated) {
+                            inner.roots = inner.roots.push(row_type)[0]
+                        }
+                    }
+
+                    inner.row += 1
+                },
+                return: inner => inner.roots
+            })
+
+            state.index += 1
+        },
+        return: state => state.roots
+    })
+
+    const empty_flags: bool[] = types.kinds.map(item => false)[0]
+
+    const needed = closure({
+        types,
+        boxed: empty_flags,
+        roots: all_roots
+    })
+
+    return loop({
+        values: in.element_storage.slice(),
+        index: 0
+    }, {
+        while: state => state.index < types.kinds.length,
+        next: state => {
+            const idx = state.index
+            const target = kind(types.kinds[idx])
+            const aggregate = target == Kind.Object || target == Kind.Tuple
+            const unboxed_state = !in.boxed[idx] && !in.unboxed[idx]
+            const prune = aggregate && unboxed_state && !needed[idx]
+
+            if (prune) {
+                state.values[idx] = true
+            }
+
+            state.index += 1
+        },
+        return: state => state.values
+    })
+}

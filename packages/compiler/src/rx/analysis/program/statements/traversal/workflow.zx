@@ -5,29 +5,36 @@ import type { Row as ParallelMember } from "../../control/write/parallel_member"
 import type { Control, Statement } from "../../control/write/publication"
 import type { Table } from "../../control/write/table"
 import type {
+    Actual as BaseFunctions,
+    Header as FunctionHeader
+} from "../../functions/model"
+import type {
     Input as CallRequest,
     Output as LinkedCall
 } from "../../linking/call/model"
 import type { Unit } from "../../linking/unit"
 import type { Config, Event, Scope } from "./model"
 
+export type SharedCall = FunctionHeader & {
+    index: u64,
+    has_suffix: bool,
+    init_count: u64,
+    init_verified: u64,
+    init_same_storage: bool
+}
+
 export type CallPrepared = {
     explicit_input: bool,
     loop_call: bool,
-    field_condition: bool,
     argument_start: u64,
-    argument_end: u64
+    argument_end: u64,
+    shared?: SharedCall
 }
 
 export type CallLink = {
     unit?: Unit,
     looped: bool,
-    loop_name?: string
-}
-
-export type CallEmit = {
-    linked_call: LinkedCall,
-    parallel: bool
+    check_initializers: bool
 }
 
 export type CallPublished = {
@@ -55,7 +62,6 @@ export type Reply = {
     label?: OptionalId,
     call_prepared?: CallPrepared,
     call_request?: CallRequest,
-    call_published?: CallPublished,
     getter_constants?: ConstantColumns
 }
 
@@ -84,12 +90,14 @@ export type Request = Config & {
     root: u32,
     expected: u32[],
     implicit_return: bool,
+    base_functions: BaseFunctions,
     scan?: Scan,
     reply?: Reply
 }
 
 export type Write = Scan.Pick("control", "active", "saved", "call_ids", "offset") & {
     event: Event,
+    base_functions: BaseFunctions,
     reply?: Reply
 }
 
@@ -101,7 +109,8 @@ export type WriteEffect = {
     case_member?: CaseMember,
     restore?: u64,
     binding?: u32,
-    bindings?: u32[]
+    bindings?: u32[],
+    emit_call?: LinkedCall
 }
 
 export type Effect = WriteEffect & {
@@ -114,7 +123,6 @@ export type Step = {
     reject: bool,
     prepare_call?: u32,
     link_call?: CallLink,
-    emit_call?: CallEmit,
     evaluate_value?: ValueRequest,
     open_case?: u32
 }
@@ -122,7 +130,8 @@ export type Step = {
 export type HostWriteEffect = {
     restore?: u64,
     binding?: u32,
-    bindings?: u32[]
+    bindings?: u32[],
+    emit_call?: LinkedCall
 }
 
 export type Outcome = {
@@ -135,13 +144,13 @@ export type Outcome = {
     prepare_call?: u32,
     link_call?: CallLink,
     constant_count?: u32,
-    emit_call?: CallEmit,
     evaluate_value?: ValueRequest,
     open_case?: u32
 }
 
 export type LoopState = {
     scan: Scan,
+    base_functions: BaseFunctions,
     reply?: Reply,
     outcome: Outcome,
     paused: bool

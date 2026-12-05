@@ -250,21 +250,6 @@
             </If>
         </Case>
 
-        <Case value={Facade.Op.MaterializeBorrowedArgument}>
-            <If on={$in.materialize_borrowed_argument != null}>
-                <Call
-                    module="../value/call/argument/materialize/run"
-                    in={$in.materialize_borrowed_argument}
-                />
-
-                <Return
-                    value={{
-                        materialize_borrowed_argument: $ctx.run
-                    }}
-                />
-            </If>
-        </Case>
-
         <Case value={Facade.Op.LowerIterationCall}>
             <If on={$in.lower_iteration_call != null}>
                 <Call
@@ -328,18 +313,6 @@
             </If>
         </Case>
 
-        <Case value={Facade.Op.LowerMatchResult}>
-            <If on={$in.lower_match_result != null}>
-                <Call module="../match/execute" in={$in.lower_match_result} />
-
-                <Return
-                    value={{
-                        lower_match_result: $ctx.execute
-                    }}
-                />
-            </If>
-        </Case>
-
         <Case value={Facade.Op.LowerScopeBindings}>
             <If on={$in.lower_scope_bindings != null}>
                 <Call module="../scope/bindings/run" in={$in.lower_scope_bindings} />
@@ -359,18 +332,6 @@
                 <Return
                     value={{
                         iteration_literals: $ctx.build
-                    }}
-                />
-            </If>
-        </Case>
-
-        <Case value={Facade.Op.LowerValue}>
-            <If on={$in.lower_value != null}>
-                <Call fn="../expressions/evaluate/value" in={$in.lower_value} />
-
-                <Return
-                    value={{
-                        lower_value: $ctx.value
                     }}
                 />
             </If>
@@ -434,21 +395,6 @@
                 <Return
                     value={{
                         uniqueness_program: $ctx.run
-                    }}
-                />
-            </If>
-        </Case>
-
-        <Case value={Facade.Op.UniquenessFlowSolve}>
-            <If on={$in.uniqueness_flow_solve != null}>
-                <Call
-                    module="../uniqueness/flow/solve/run"
-                    in={$in.uniqueness_flow_solve}
-                />
-
-                <Return
-                    value={{
-                        uniqueness_flow_solve: $ctx.run
                     }}
                 />
             </If>

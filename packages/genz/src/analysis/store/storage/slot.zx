@@ -1,5 +1,4 @@
 import bytes from "std:bytes"
-import readBool from "core/column_view/bool"
 
 import field from "../../../ast/context/field"
 import identifier from "../../../ast/context/identifier"
@@ -22,10 +21,7 @@ export type Output = State
 
 export default function (in: Input): Output {
     const owned = in.state.policy == Policy.Independent &&
-        readBool({
-            column: in.state.source.objects.writable,
-            row: in.index
-        })
+        in.state.source.objects.writable[in.index]
 
     const declarations = match {
         owned => declaration({

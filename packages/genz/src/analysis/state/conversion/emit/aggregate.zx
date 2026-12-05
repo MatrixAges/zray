@@ -76,8 +76,11 @@ export default function (in: Input): Output {
         }
     })
 
+    const emit_origin =
+        provenance_field && in.source.origins[in.node].length != 0
+
     const provenance = match {
-        provenance_field => origin(in),
+        emit_origin => origin(in),
         _ => {
             state: in.state.context,
             id: in.state.nodes[in.node].input
@@ -85,7 +88,7 @@ export default function (in: Input): Output {
     }
 
     const members = match {
-        provenance_field && category == Operation.Object => append({
+        emit_origin && category == Operation.Object => append({
             table: children.fields,
             name: in.source.origins[in.node],
             value: provenance.id,
@@ -96,7 +99,7 @@ export default function (in: Input): Output {
     }
 
     const items = match {
-        provenance_field && category == Operation.Tuple =>
+        emit_origin && category == Operation.Tuple =>
             children.values.push(provenance.id)[0],
         _ => children.values
     }

@@ -36,40 +36,21 @@ pub const Window = struct {
     pub fn bind(self: *Window, module: *const Module, index: usize, entry: bool, targets: []const u64, graph: anytype, mappings: []const []const u32, functions: []const ?u32) Error!?u32 {
         self.view.borrow(self, module, index, entry, targets, graph, mappings, functions);
 
-        const prepared = try self.executeBinding();
-
-        try checkBindingStatus(prepared.status);
-
-        if (prepared.native_rows) |rows| {
-            try native.publishRows(self.owned.allocator(), &self.native_modules, rows);
-
-            self.view.native_base = zx.columns.columns(NativeBase, self.native_modules.view());
-        }
-
-        const native_ids = prepared.native_ids.?;
-
-        self.view.input.phase = .Signatures;
-        self.view.input.native_ids = native_ids;
-        const signatures = try self.executeBinding();
-
-        try checkBindingStatus(signatures.status);
-
-        const published = signatures.signatures.?;
-        const first = self.functions.count();
-
-        if (published.len != 0) {
-            try self.functions.reserve(self.owned.allocator(), first + published.len);
-            for (published, 0..) |row, offset| self.functions.publishColumns(row, offset);
-
-            artifact.FunctionPublication.publishLengths(&self.functions, first + published.len);
-            self.view.dependency_view.refreshLinked(&self.functions);
-        }
-
-        self.view.input.phase = .Finalize;
-        self.view.input.signature_ids = signatures.signature_ids.?;
         const bound = try self.executeBinding();
 
         try checkBindingStatus(bound.status);
+        if (bound.native_rows) |rows| try native.publishRows(self.owned.allocator(), &self.native_modules, rows);
+
+        if (bound.signatures) |published| {
+            const first = self.functions.count();
+
+            if (published.len != 0) {
+                try self.functions.reserve(self.owned.allocator(), first + published.len);
+                for (published, 0..) |row, offset| self.functions.publishColumns(row, offset);
+
+                artifact.FunctionPublication.publishLengths(&self.functions, first + published.len);
+            }
+        }
 
         if (bound.body) |body| {
             try self.functions.reserve(self.owned.allocator(), self.functions.count() + 1);
@@ -188,9 +169,6 @@ const View = struct {
         self.dependency_view.init(module, targets, &window.functions, providers.tables, mappings, functions);
 
         self.input = .{
-            .phase = .Prepare,
-            .native_ids = &.{},
-            .signature_ids = &.{},
             .admission = &self.admission_view.input,
             .empty = &signature_body,
             .native_base = &self.native_base,

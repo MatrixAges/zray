@@ -198,7 +198,7 @@ pub fn link(allocator: std.mem.Allocator, inputs: []const Input) Error!Result {
     var cursor: @FieldType(Link.StepInput, "cursor") = null;
 
     while (true) {
-        const step = try Link.step(scratch, &.{ .input = &request, .cursor = cursor, .entry = null });
+        const step = try Link.step(scratch, &.{ .input = &request, .cursor = cursor, .entry = null, .publish = null });
 
         try Link.checkStatus(step.status);
 
@@ -220,23 +220,17 @@ pub fn link(allocator: std.mem.Allocator, inputs: []const Input) Error!Result {
         }
 
         const range = frame.nodes.functions.range;
+        const program_ir = &input.analysis.value.ir;
 
         const entry_req: Link.Entry = .{
             .requested = if (input.analysis.entry_function) |id| @backingInt(id) else null,
             .first = range.first,
             .count = range.count,
             .next = frame.functions.count(),
-            .type_only = input.analysis.value.ir.type_only,
+            .type_only = program_ir.type_only,
         };
 
-        const plan = try Link.step(scratch, &.{ .input = &request, .cursor = null, .entry = &entry_req });
-
-        try Link.checkStatus(plan.status);
-        if (plan.append_body) try frame.nodes.appendProgram(&frame.functions, &input.analysis.value.ir, frame.scratch);
-
-        const function: ?ir.FunctionId = if (plan.function_id) |id| @fromBackingInt(id) else null;
-
-        try frame.publish(row, input, function);
+        try frame.publishStep(row, input, &request, &entry_req);
     }
 
     const result: Result = .{
@@ -300,12 +294,11 @@ const Link = struct {
 
         try self.initializers.merge(self.owned, input.analysis.store_initializers, .{ .first = range.first, .count = range.count, .prefix = range.prefix }, &.{ .local = &self.functions }, true);
     }
-    fn publish(self: *Link, index: usize, source: Input, function: ?ir.FunctionId) Error!void {
+    fn publishStep(self: *Link, index: usize, source: Input, request: *const RuleInput, entry_req: *const Entry) Error!void {
         const allocator = self.owned;
         const nodes = &self.nodes;
         const program_ir = &source.analysis.value.ir;
-        const renderer = zx.facade.Operation(@import("generated_compiler_facade"), "LibrarySourceExports", "library_source_exports");
-        const Request = std.meta.Child(renderer.Input);
+        const Publish = std.meta.Child(@typeInfo(@FieldType(StepInput, "publish")).optional.child);
         const type_rows = ir.Export.borrowNames(program_ir.exports);
         const values = frontend.ConstantRows.borrow(program_ir.constant_exports);
         const direct = memory.borrowReadFields(member_fields, source.analysis.public_functions);
@@ -313,25 +306,29 @@ const Link = struct {
         const paths = memory.borrowTextColumn("path", source.analysis.modules);
         const range = nodes.functions.range;
 
-        const input: Request = .{
-            .rows = zx.columns.pointer(@FieldType(Request, "rows"), &type_rows),
+        const publish_req: Publish = .{
+            .rows = zx.columns.pointer(@FieldType(Publish, "rows"), &type_rows),
             .mapping = @ptrCast(nodes.types.mapped),
             .input_type = @backingInt(program_ir.input_type),
             .output_type = @backingInt(program_ir.output_type),
             .type_only = program_ir.type_only,
-            .constants = &values.view(std.meta.Child(@FieldType(Request, "constants"))),
-            .direct = &direct.bind(std.meta.Child(@FieldType(Request, "direct"))),
-            .reexports = &reexports.bind(std.meta.Child(@FieldType(Request, "reexports"))),
-            .module_paths = zx.columns.pointer(@FieldType(Request, "module_paths"), &paths),
+            .constants = &values.view(std.meta.Child(@FieldType(Publish, "constants"))),
+            .direct = &direct.bind(std.meta.Child(@FieldType(Publish, "direct"))),
+            .reexports = &reexports.bind(std.meta.Child(@FieldType(Publish, "reexports"))),
+            .module_paths = zx.columns.pointer(@FieldType(Publish, "module_paths"), &paths),
             .module_count = source.analysis.modules.len,
             .functions = &.{ .first = range.first, .prefix = range.prefix, .count = range.count },
             .row = &.{ .name = source.name, .path = program_ir.file_name },
         };
 
-        const result = renderer.executeIn(allocator, &input) catch |err| switch (@as(anyerror, err)) {
-            error.OutOfMemory => return error.OutOfMemory,
-            else => return error.InvalidModule,
-        };
+        const plan = try step(allocator, &.{ .input = request, .cursor = null, .entry = entry_req, .publish = &publish_req });
+
+        try checkStatus(plan.status);
+
+        if (plan.append_body) try nodes.appendProgram(&self.functions, program_ir, self.scratch);
+
+        const result = plan.published.?;
+        const function: ?ir.FunctionId = if (plan.function_id) |id| @fromBackingInt(id) else null;
 
         switch (result.status) {
             .Valid => {

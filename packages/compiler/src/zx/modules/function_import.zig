@@ -9,12 +9,6 @@ id: ?ir.FunctionId = null,
 input_type: ?ir.TypeId = null,
 output_type: ?ir.TypeId = null,
 intrinsic: ?Intrinsic.Operation = null,
-pub fn valid(self: @This()) bool {
-    if (self.intrinsic != null) return self.id == null and self.input_type == null and self.output_type == null;
-
-    return self.id != null and self.input_type != null and self.output_type != null;
-}
-
 pub fn borrow(self: *const @This(), comptime Row: type) Row {
     var row: Row = undefined;
 
@@ -52,17 +46,6 @@ fn publishedId(comptime Id: type, value: anytype) ?Id {
     const raw = if (comptime @typeInfo(@TypeOf(value)) == .optional) value orelse return null else value;
 
     return @fromBackingInt(raw);
-}
-
-pub fn Output(comptime Target: type) type {
-    return zx.memory.RowOutput(Self, Target, .{
-        .name = &.{"name"},
-        .namespace = &.{"namespace"},
-        .id = &.{"id"},
-        .input_type = &.{"input_type"},
-        .output_type = &.{"output_type"},
-        .intrinsic = &.{"intrinsic"},
-    });
 }
 
 pub const Readable = struct {

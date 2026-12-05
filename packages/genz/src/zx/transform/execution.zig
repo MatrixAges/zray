@@ -129,7 +129,7 @@ fn execute(context: *Context, temporary: std.mem.Allocator, renewal_source: ?*co
         value = try step(temporary, &request);
     }
 
-    value = try @import("../expressions/exchange.zig").run(entry, self, temporary, &request, value);
+    value = try @import("../expressions/evaluate.zig").runExchange(entry, self, temporary, &request, value);
     request.receipt = null;
 
     if (value.collection) |collection| {

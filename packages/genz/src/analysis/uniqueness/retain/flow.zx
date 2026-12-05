@@ -1,5 +1,8 @@
 import type { MemoWrite, Rows, Saved } from "../flow/solve/model"
 import type { Placement } from "../memo/table/batch/model"
+import type { Role } from "../order/model"
+import type { Effects } from "../sites/model"
+import type { Plan } from "../slots/model"
 
 export type Publication = {
     records: MemoWrite[],
@@ -14,18 +17,24 @@ export type Write = {
 
 export type Input = {
     tables?: Rows,
+    slots?: Plan,
+    effects?: Effects,
     publication?: Publication
 }
 
 export type Output = {
     tables?: Rows,
+    slots?: Plan,
+    effects?: Effects,
     writes: Write[]
 }
 
 export default function (in: Input): Output {
     const flags: bool[] = []
+    const ids: u32[] = []
+    const roles: Role[] = []
 
-    const { tables, publication } = in
+    const { tables, slots, effects, publication } = in
 
     return {
         tables: match {
@@ -34,6 +43,25 @@ export default function (in: Input): Output {
                 held: tables.held.map(row => flags.concat(row)[0])[0],
                 text_held: tables.text_held.map(row => flags.concat(row)[0])[0],
                 written: tables.written.map(row => flags.concat(row)[0])[0]
+            }
+        },
+        slots: match {
+            slots == null => null,
+            _ => {
+                counts: ids.concat(slots.counts)[0],
+                texts: flags.concat(slots.texts)[0],
+                offsets: slots.offsets.map(row => ids.concat(row)[0])[0],
+                members: slots.members.map(row => ids.concat(row)[0])[0],
+                unwrapped: ids.concat(slots.unwrapped)[0]
+            }
+        },
+        effects: match {
+            effects == null => null,
+            _ => {
+                kind: roles.concat(effects.kind)[0],
+                limit: ids.concat(effects.limit)[0],
+                return_only: flags.concat(effects.return_only)[0],
+                borrow_only: flags.concat(effects.borrow_only)[0]
             }
         },
         writes: match {

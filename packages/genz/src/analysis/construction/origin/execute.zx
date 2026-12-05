@@ -19,7 +19,8 @@ export type Input = {
     value: u32,
     type_id: u32,
     active: bool,
-    selected: bool[]
+    selected: bool[],
+    element_storage: bool[]
 }
 
 export type Output = u32
@@ -28,11 +29,14 @@ export default function (in: Input): Output {
     const row = integers.widen(in.type_id)
     const tuple = kind(in.types.kinds[row]) == Kind.Tuple
 
+    const pruned =
+        row < in.element_storage.length && in.element_storage[row]
+
     const output = build({
         table: in.table,
         value: in.value,
         active: in.active,
-        selected: in.active && in.selected[row],
+        selected: in.active && in.selected[row] && !pruned,
         is_tuple: tuple,
         arity: tuple ? integers.widen(in.types.second[row]) : 0,
         expression_base: astExpressionCount(in.writer)

@@ -7,6 +7,14 @@
     <If on={$in.resume.state.phase == Program.Phase.Open}>
         <Call module="standard" in={$in.source.writer} />
 
+        <Call
+            fn="adapter_selection"
+            in={[
+                $in.source,
+                $in.resume.reply.adapter_flags
+            ]}
+        />
+
         <Call fn="submit" in={Workflow.Step.Types} />
 
         <Return
@@ -17,7 +25,7 @@
                     state: {
                         ...$in.resume.state,
                         phase: Program.Phase.Types,
-                        adapter: $in.resume.reply.adapter
+                        adapter: $ctx.adapter_selection
                     }
                 }
             }}

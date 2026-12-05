@@ -1,12 +1,14 @@
-import type { ReadColumn, TextColumn } from "memory"
-import type { Files } from "../model"
+import type {
+    Files,
+    PublishedColumns as Columns,
+    PublishedFile as File
+} from "../model"
 
-export type Columns = {
-    names: TextColumn,
-    sources: TextColumn,
-    imports: ReadColumn,
-    count: u64
-}
+export type {
+    PublishedColumns as Columns,
+    PublishedFile as File,
+    PublishedOutput as Output
+} from "../model"
 
 export type Input = {
     existing: Columns,
@@ -14,19 +16,8 @@ export type Input = {
     rendered: Files
 }
 
-export type File = {
-    name: string,
-    source: u8[],
-    imports: string[]
-}
-
 export type Generated = {
     contract: File,
     state: File,
     application: File
-}
-
-export type Output = {
-    entry: File,
-    modules: File[]
 }

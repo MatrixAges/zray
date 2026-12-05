@@ -27,14 +27,17 @@ export default function (in: Input): Output {
         next: current => {
             const record = current.records[current.record]
             const owner = record.owner
-            const count = integers.widen(current.source.second[owner]) + 1
+            const has_origin = current.origins[owner].length != 0
+            const count =
+                integers.widen(current.source.second[owner]) +
+                (has_origin ? 1 : 0)
 
             if (current.member == count) {
                 current.record += 1
                 current.member = 0
             } else {
                 const row: Field = match {
-                    current.member + 1 == count => {
+                    has_origin && current.member + 1 == count => {
                         name: current.origins[owner],
                         value: record.start,
                         default_value: record.start + 1,

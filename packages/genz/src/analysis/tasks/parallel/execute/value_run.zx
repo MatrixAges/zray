@@ -1,0 +1,62 @@
+import lowerValue from "../../../expressions/evaluate/value"
+import { ValueMode } from "./model"
+
+import type { LoweringTermRequest } from "lowering_host"
+import type { Resume as ValueResume } from "../../../expressions/evaluate/value_model"
+import type { Dispatch as Output, Evaluation as Input } from "./model"
+
+export default function (in: Input): Output {
+    const mode = in.value_mode
+
+    const resumed: ValueResume? = match {
+        in.resume != null && in.resume.state.value != null => {
+            state: in.resume.state.value,
+            receipt: in.resume.receipt
+        },
+        _ => null
+    }
+
+    const result = lowerValue({
+        active: in.store.active,
+        cache: in.splice.regular,
+        flags: in.projection.flags,
+        frame: in.frame,
+        writer: in.writer,
+        expressions: in.expressions.pick([
+            "kinds",
+            "types",
+            "lhs",
+            "rhs",
+            "extra",
+            "strings"
+        ]),
+        functions: in.functions,
+        native_names: in.native_names,
+        types: in.types,
+        id: in.id,
+        selected: in.projection.selected,
+        unboxed: in.projection.unboxed,
+        queries: in.store.queries,
+        value_functions: in.projection.value_functions,
+        forced_capture: mode == ValueMode.Capture,
+        forced_tuple: mode == ValueMode.Tuple,
+        resume: resumed
+    })
+
+    const term: LoweringTermRequest? = match {
+        result.term != null => {
+            operation: result.term,
+            id: in.id
+        },
+        _ => null
+    }
+
+    return {
+        uses_context: false,
+        uses_io: false,
+        expression: result.expression,
+        term,
+        work: result.work,
+        value: result.work != null ? result : null
+    }
+}

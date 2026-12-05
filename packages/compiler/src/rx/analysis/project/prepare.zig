@@ -733,8 +733,6 @@ pub const Declarations = struct {
     const Input = std.meta.Child(entry.Input);
     pub const Kind = @FieldType(Input, "kind");
     pub const Error = std.mem.Allocator.Error || error{InvalidFlow};
-    const store_columns = zx.facade.Operation(@import("generated_execution_rx_facade"), "RxStoreReferenceColumns", "rx_store_reference_columns");
-    const type_columns = zx.facade.Operation(@import("generated_execution_rx_facade"), "RxRetainTypeImports", "rx_retain_type_imports");
 
     fn collect(source: rx.ast.Node, comptime kind: Kind, work: anytype) Error!(if (kind == .Store) Store.ReferenceScope else TypeImports.Imports) {
         if (source.children.len == 0) return if (kind == .Store) .{ .names = &.{}, .paths = &.{}, .types = &.{} } else .{};
@@ -774,7 +772,7 @@ pub const Declarations = struct {
             };
         }
 
-        const plan = entry.executeIn(allocator, &.{
+        const plan = entry.executeIn(work.allocator, &.{
             .kind = kind,
             .tree = &.{ .nodes = std.mem.sliceAsBytes(source.children), .borrowed = null, .layout = &comptime rx.astLayout(Layout) },
             .references = &work.references.view(References, if (kind == .Store) .store else .type_import),
@@ -815,11 +813,9 @@ pub const Declarations = struct {
             return error.InvalidFlow;
         }
 
-        const columns = if (kind == .Store) store_columns else type_columns;
-        const result = columns.executeIn(work.allocator, zx.columns.slice(columns.Input, plan.entries)) catch |err| return loadError(err);
+        if (comptime kind == .Store) return plan.stores.?.*;
 
-        if (comptime kind == .Store) return result.*;
-
+        const result = plan.imports.?;
         const types = std.mem.bytesAsSlice(zx.ir.TypeId, std.mem.sliceAsBytes(result.types));
 
         return .{

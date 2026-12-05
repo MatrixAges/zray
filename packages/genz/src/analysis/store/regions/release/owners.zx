@@ -1,5 +1,3 @@
-import readBool from "core/column_view/bool"
-
 import owner from "./owner"
 
 import type { Release as Input, Release as Output } from "../model"
@@ -15,10 +13,7 @@ export default function (in: Input): Output {
     }, {
         while: current => current.index < objects.count && current.context.valid,
         next: current => {
-            if (readBool({
-                column: objects.writable,
-                row: current.index
-            })) {
+            if (objects.writable[current.index]) {
                 const condition = owner({
                     context: current.context,
                     self: in.state.self,

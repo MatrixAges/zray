@@ -1,3 +1,7 @@
+import integers from "std:integer"
+
+import { Region } from "./model"
+
 import type { Input as Output } from "./effect"
 import type { Batch } from "./model"
 import type { Current } from "./workflow"
@@ -8,6 +12,14 @@ export default function (in: Input): Output {
     const [request, batch] = in
     const { cursor } = request
 
+    const item = integers.widen(cursor.item)
+    const in_task = cursor.region == Region.Task
+
+    const has_output =
+        in_task &&
+        item < request.task_has_output.length &&
+        request.task_has_output[item]
+
     return {
         ...request.pick([
             "lengths",
@@ -17,6 +29,7 @@ export default function (in: Input): Output {
             "returns",
             "results"
         ]),
+        task_has_output: has_output,
         inference: request.returns != null,
         ...cursor.pick([
             "saved_bindings",

@@ -1,5 +1,3 @@
-import readBool from "core/column_view/bool"
-
 import { Policy } from "./model"
 
 import type { Objects } from "../objects/model"
@@ -12,7 +10,6 @@ export type Output = Policy
 
 export default function (in: Input): Output {
     const objects = in.objects
-    const individual = objects.independent
 
     return loop({
         index: 0,
@@ -21,20 +18,12 @@ export default function (in: Input): Output {
     }, {
         while: current => current.index < objects.count && !current.complete,
         next: current => {
-            if (readBool({
-                column: objects.writable,
-                row: current.index
-            })) {
-                const independent = match {
-                    individual == null => objects.uniform_independent,
-                    _ => readBool({
-                        column: individual,
-                        row: current.index
-                    })
+            if (objects.writable[current.index]) {
+                current.policy = match {
+                    objects.uniform_independent => Policy.Independent,
+                    _ => Policy.Shared
                 }
-
-                current.policy = independent ? Policy.Independent : Policy.Shared
-                current.complete = individual == null || !independent
+                current.complete = true
             }
 
             current.index += 1

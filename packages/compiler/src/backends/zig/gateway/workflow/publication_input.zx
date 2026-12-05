@@ -1,0 +1,20 @@
+import type { Files, Input as Gateway } from "./model"
+import type { Input as PublicationInput } from "./publication/model"
+
+export type Input = [Gateway, Files]
+
+export type Output = PublicationInput?
+
+export default function (in: Input): Output {
+    const [gateway, rendered] = in
+
+    if (gateway.existing == null || gateway.facades == null) {
+        return null
+    }
+
+    return {
+        existing: gateway.existing,
+        facades: gateway.facades,
+        rendered
+    }
+}

@@ -1,0 +1,36 @@
+import integers from "std:integer"
+
+import type { Attempt } from "../../consumer/execute/attempt"
+import type { Input as ConsumerSource } from "../../consumer/execute/run_model"
+import type { Host, Scoped as Output } from "./model"
+
+export type Input = {
+    host: Host,
+    source: ConsumerSource,
+    attempt: Attempt
+}
+
+export default function (in: Input): Output {
+    const { host, source, attempt } = in
+
+    return {
+        frame: host.frame,
+        writer: host.writer,
+        analysis: {
+            types: source.types,
+            expressions: source.table,
+            subject: attempt.value,
+            consumer: {
+                symbol: attempt.symbol,
+                result: attempt.result
+            }
+        },
+        result_type: source.table.types[integers.widen(attempt.value)],
+        list_selection: {
+            active: false,
+            chosen: false,
+            kind: 0
+        },
+        scratch: false
+    }
+}

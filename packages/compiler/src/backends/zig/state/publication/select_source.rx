@@ -6,6 +6,26 @@
     <Call fn="fingerprint" in={$in} />
     <Call fn="render_imports" in={$in.key.imports} />
 
+    <If on={!$in.cached}>
+        <Call
+            module="render_state"
+            in={{
+                ...$in.key,
+                application: $in.key.imports[0],
+                imports: $ctx.render_imports
+            }}
+        />
+
+        <Return
+            value={{
+                cache_key: $ctx.fingerprint,
+                name: $in.name,
+                imports: $in.key.imports,
+                source: $ctx.render_state
+            }}
+        />
+    </If>
+
     <Return
         value={{
             cache_key: $ctx.fingerprint,

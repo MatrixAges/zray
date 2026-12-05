@@ -1,9 +1,10 @@
+import type { Actual as BaseFunctions } from "../../functions/model"
 import type { Reply, Scan, Write as Output } from "./workflow"
 
-export type Input = [Scan, Reply?]
+export type Input = [Scan, BaseFunctions, Reply?]
 
 export default function (in: Input): Output {
-    const [scan, reply] = in
+    const [scan, base_functions, reply] = in
 
     return {
         ...scan.pick([
@@ -14,6 +15,7 @@ export default function (in: Input): Output {
             "offset"
         ]),
         event: scan.events[scan.row],
+        base_functions,
         reply
     }
 }

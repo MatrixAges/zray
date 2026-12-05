@@ -234,16 +234,6 @@ pub const IndexedSyntax = struct {
 
                 return .{ .context = self, .index = id, .span = Header.span(self.storage.expressions.nodes[id].span), .condition_list = self.storage.expressions.nodes[id].condition_list, .condition_terms = @intCast(self.storage.expressions.nodes[id].condition_terms) };
             }
-            pub fn block(self: *const Self, index: u64) Model.Block {
-                const id: usize = @intCast(index);
-                const node = self.storage.blocks.blocks[id];
-
-                return .{
-                    .index = id,
-                    .span = Header.span(node.span),
-                    .statements = .{ .context = self, .first = @intCast(node.head), .len = @intCast(node.count) },
-                };
-            }
             pub fn typeValue(self: *const Self, index: u64) Model.Type {
                 return .{ .view = &self.types, .ref = .{ .node = @intCast(index) } };
             }
@@ -256,7 +246,7 @@ pub const IndexedSyntax = struct {
         };
     }
 
-    const Kind = enum { arguments, fields, parameters, parts, arms, statements, names, cases };
+    const Kind = enum { arguments, fields, parameters, parts, arms };
 
     fn SyntaxModel(comptime Context: type) type {
         return struct {
@@ -336,37 +326,20 @@ pub const IndexedSyntax = struct {
                     return readProjection(zx.facade.Operation(@import("generated_parser"), "SyntaxExpressionProjection", "syntax_expression_projection"), Value, context, node, node.head);
                 }
             };
-            pub const BindingPattern = struct { index: usize, span: zx.Span };
-            pub const Block = struct { index: usize, span: zx.Span, statements: Sequence(.statements) };
+            pub const Block = struct { index: usize };
 
-            pub const Statement = struct {
-                span: zx.Span,
-                value: union(enum) {
-                    evaluate: Expression,
-                    state_update: struct { target: Expression, value: Expression, operator: ?zx.syntax.Operator },
-                    constant: struct { name: zx.ast.Name, annotation: ?Type, value: Expression },
-                    destructure: struct { names: Sequence(.names), pattern: ?BindingPattern, value: Expression },
-                    branch: struct { condition: Expression, yes: Block, no: ?Block },
-                    switch_stmt: struct { subject: Expression, cases: Sequence(.cases) },
-                    store_set: struct { target: Expression, value: Expression },
-                    result: ?Expression,
-                },
-            };
             pub fn Sequence(comptime kind: Kind) type {
                 return struct {
                     const Self = @This();
                     context: *const Context,
                     first: usize,
                     len: usize,
-                    hole_span: if (kind == .names) ?zx.Span else void = if (kind == .names) null else {},
                     pub const Item = switch (kind) {
                         .arguments => Expression,
-                        .parameters, .names => zx.ast.Name,
+                        .parameters => zx.ast.Name,
                         .fields => struct { name: zx.ast.Name, value: Expression, spread: bool },
                         .parts => union(enum) { text: []const u8, expression: Expression },
                         .arms => struct { condition: Expression, result: Expression },
-                        .statements => Statement,
-                        .cases => struct { value: ?Expression, body: Block, span: zx.Span },
                     };
                     pub fn at(self: Self, index: usize) Item {
                         std.debug.assert(index < self.len);
@@ -406,9 +379,8 @@ pub const IndexedSyntax = struct {
         if (Target == []const u8) return slot.text.?;
         if (Target == zx.ast.Name) return .{ .text = slot.text.?, .span = Header.span(slot.name) };
         if (Target == Model.Expression) return context.expression(data);
-        if (Target == Model.Block) return context.block(data);
+        if (Target == Model.Block) return .{ .index = @intCast(data) };
         if (Target == Model.Type) return context.typeValue(data);
-        if (Target == Model.BindingPattern) return .{ .index = @intCast(data), .span = Header.span(context.storage.blocks.names[@intCast(data)].span) };
         if (Target == zx.syntax.Operator) return operator.get(data);
         if (@typeInfo(Target) == .@"enum") return if (data) .negate else .not;
         if (@typeInfo(Target) == .optional) return if (data) |value| attach(context, std.meta.Child(Target), value, slot) else null;
@@ -432,22 +404,11 @@ pub const IndexedSyntax = struct {
     }
     fn readItem(comptime kind: Kind, sequence: anytype, index: usize) @TypeOf(sequence).Item {
         const context = sequence.context;
-
-        const extra = switch (kind) {
-            .arguments, .parameters, .fields, .parts, .arms => context.storage.expressions.extra_data,
-            .names, .statements, .cases => context.storage.blocks.extra_data,
-        };
-
-        const id: usize = @intCast(extra[sequence.first + index]);
+        const id: usize = @intCast(context.storage.expressions.extra_data[sequence.first + index]);
 
         return switch (kind) {
             .arguments => context.expression(id),
             .parameters => context.name(context.storage.expressions.parameters[id].name),
-            .names => value: {
-                const node = context.storage.blocks.names[id];
-
-                break :value if (node.kind == .Hole) .{ .text = "_", .span = sequence.hole_span orelse Header.span(node.span) } else context.name(node.span);
-            },
             .fields => block: {
                 const edge = context.storage.expressions.fields[id];
 
@@ -463,31 +424,7 @@ pub const IndexedSyntax = struct {
 
                 break :block .{ .condition = context.expression(edge.condition), .result = context.expression(edge.result) };
             },
-            .statements => readStatement(context, id),
-            .cases => block: {
-                const edge = context.storage.blocks.cases[id];
-
-                break :block .{ .value = if (edge.value == 0) null else context.expression(edge.value - 1), .body = context.block(edge.body), .span = Header.span(edge.span) };
-            },
         };
-    }
-
-    fn readStatement(context: anytype, index: usize) @TypeOf(context.*).Model.Statement {
-        const node = context.storage.blocks.statements[index];
-
-        var value = readProjection(
-            zx.facade.Operation(@import("generated_parser"), "SyntaxStatementProjection", "syntax_statement_projection"),
-            @FieldType(@TypeOf(context.*).Model.Statement, "value"),
-            context,
-            node,
-            node.head,
-        );
-
-        if (value == .destructure) {
-            if (value.destructure.pattern) |pattern| value.destructure.names.hole_span = pattern.span;
-        }
-
-        return .{ .span = Header.span(node.span), .value = value };
     }
     pub const BinaryOperator = struct {
         pub fn get(value: anytype) zx.syntax.Operator {

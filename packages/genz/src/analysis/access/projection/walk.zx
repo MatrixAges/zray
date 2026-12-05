@@ -2,6 +2,7 @@ import integers from "std:integer"
 import kind from "core/type_table/kind"
 import { Kind } from "core/type_table/model"
 
+import integer from "../../../printer/text/integer"
 import { Route } from "./model"
 import route from "./route"
 
@@ -23,6 +24,7 @@ export default function (in: Input): Output {
         fields,
         keys,
         boundaries,
+        owned_names: false,
         walking: true
     }, {
         while: state => state.walking,
@@ -53,14 +55,24 @@ export default function (in: Input): Output {
 
                     state.fields = state.fields.push(name)[0]
                     state.id = target
+                } else if (selected == Route.TupleField) {
+                    const name = integer({
+                        output: [],
+                        value: integers.widen(in.rhs[row])
+                    })
+
+                    state.fields = state.fields.push(name)[0]
+                    state.owned_names = true
+                    state.id = in.lhs[row]
                 } else {
                     state.boundaries = state.boundaries.push(state.fields.length)[0]
                     state.keys = state.keys.push(in.rhs[row])[0]
                     state.id = in.lhs[row]
 
                     const type_id = integers.widen(in.types[row])
+                    const elem_kind = kind(in.type_kinds[type_id])
 
-                    if (kind(in.type_kinds[type_id]) == Kind.Object) {
+                    if (elem_kind == Kind.Object || elem_kind == Kind.Tuple) {
                         state.fallback = state.id
                         state.fallback_fields = state.fields.length
                         state.fallback_keys = state.keys.length

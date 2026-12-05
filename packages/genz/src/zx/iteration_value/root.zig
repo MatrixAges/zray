@@ -74,7 +74,7 @@ pub const Literals = struct {
         request.prepare = opened.prepare;
 
         const operands = try @import("../expression_map.zig").lowerOperands(entry, self, allocator, request);
-        const values = try @import("../expressions/exchange.zig").run(entry, self, allocator, &request, operands);
+        const values = try @import("../expressions/evaluate.zig").runExchange(entry, self, allocator, &request, operands);
 
         request.publication = values.publication;
         request.reads = context.reads;

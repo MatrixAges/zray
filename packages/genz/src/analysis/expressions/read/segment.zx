@@ -7,19 +7,21 @@ export type Input = {
     value: u32,
     fields: u8[][],
     start: u64,
-    end: u64
+    end: u64,
+    owned_names?: bool
 }
 
 export type Output = u32
 
 export default function (in: Input): Output {
-    const { writer, value, fields, start, end } = in
+    const { writer, value, fields, start, end, owned_names } = in
 
     return emitFieldPath({
         writer,
         target: value,
         fields,
         start,
-        end
+        end,
+        owned_names
     })
 }

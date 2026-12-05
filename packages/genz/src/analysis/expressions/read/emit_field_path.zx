@@ -17,7 +17,8 @@ export type Input = {
     target: u32,
     fields: u8[][],
     start: u64,
-    end: u64
+    end: u64,
+    owned_names?: bool
 }
 
 export type Output = u32
@@ -85,13 +86,18 @@ export default function (in: Input): Output {
         arguments: []
     })
 
+    const ownership = match {
+        in.owned_names ?? false => AstPayloadOwnership.Owned,
+        _ => AstPayloadOwnership.Borrowed
+    }
+
     const published = publishAstRows([
         writer,
         {
             expression: {
                 source: columns.rows,
                 forms: columns.forms,
-                ownership: AstPayloadOwnership.Borrowed
+                ownership
             }
         }
     ])

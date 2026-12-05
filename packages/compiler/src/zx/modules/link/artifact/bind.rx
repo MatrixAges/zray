@@ -6,87 +6,97 @@
 
     <Args in={Binding.Input} out={Binding.Output} />
 
-    <If on={$in.phase == Binding.Phase.Prepare}>
-        <Call module="admission/check" in={$in.admission} />
+    <Call module="admission/check" in={$in.admission} />
 
-        <If on={!$ctx.check}>
-            <Return
-                value={{
-                    status: Binding.Status.Invalid
-                }}
-            />
-        </If>
-
-        <Call
-            module="bind_native"
-            in={{
-                source: $in.admission.layout.native_modules,
-                base: $in.native_base,
-                types: $in.types
-            }}
-        />
-
-        <If on={$ctx.bind_native.failure != null}>
-            <Switch on={$ctx.bind_native.failure}>
-                <Case value={Native.Status.Conflict}>
-                    <Return
-                        value={{
-                            status: Binding.Status.Conflict
-                        }}
-                    />
-                </Case>
-
-                <Case value={Native.Status.Full}>
-                    <Return
-                        value={{
-                            status: Binding.Status.Full
-                        }}
-                    />
-                </Case>
-
-                <Default>
-                    <Return
-                        value={{
-                            status: Binding.Status.Invalid
-                        }}
-                    />
-                </Default>
-            </Switch>
-        </If>
-
+    <If on={!$ctx.check}>
         <Return
             value={{
-                status: Binding.Status.Ready,
-                native_ids: $ctx.bind_native.ids,
-                native_rows: $ctx.bind_native.published
+                status: Binding.Status.Invalid
             }}
         />
     </If>
 
-    <If on={$in.phase == Binding.Phase.Signatures}>
-        <Call fn="signatures" in={$in} />
+    <Call
+        module="bind_native"
+        in={{
+            source: $in.admission.layout.native_modules,
+            base: $in.native_base,
+            types: $in.types
+        }}
+    />
 
-        <Call
-            module="signature_batch"
-            in={{
-                source: $ctx.signatures,
-                native_ids: $in.native_ids,
-                row: 0,
-                running: $ctx.signatures.signatures.files.length != 0,
-                status: Binding.Status.Ready,
-                ids: [],
-                rows: []
-            }}
-        />
+    <If on={$ctx.bind_native.failure != null}>
+        <Switch on={$ctx.bind_native.failure}>
+            <Case value={Native.Status.Conflict}>
+                <Return
+                    value={{
+                        status: Binding.Status.Conflict
+                    }}
+                />
+            </Case>
 
+            <Case value={Native.Status.Full}>
+                <Return
+                    value={{
+                        status: Binding.Status.Full
+                    }}
+                />
+            </Case>
+
+            <Default>
+                <Return
+                    value={{
+                        status: Binding.Status.Invalid
+                    }}
+                />
+            </Default>
+        </Switch>
+    </If>
+
+    <Call
+        fn="extend_native_base"
+        in={{
+            base: $in.native_base,
+            added: $ctx.bind_native.published
+        }}
+    />
+
+    <Call
+        fn="signatures"
+        in={{
+            binding: $in,
+            native_base: $ctx.extend_native_base
+        }}
+    />
+
+    <Call
+        module="signature_batch"
+        in={{
+            source: $ctx.signatures,
+            native_ids: $ctx.bind_native.ids,
+            row: 0,
+            running: $ctx.signatures.signatures.files.length != 0,
+            status: Binding.Status.Ready,
+            ids: [],
+            rows: []
+        }}
+    />
+
+    <If on={$ctx.signature_batch.status != Binding.Status.Ready}>
         <Return
             value={{
-                status: $ctx.signature_batch.status,
-                signature_ids: $ctx.signature_batch.ids,
-                signatures: $ctx.signature_batch.rows
+                status: $ctx.signature_batch.status
             }}
         />
     </If>
+
+    <Call
+        fn="extend_linked"
+        in={{
+            base: $in.dependencies.walk.checks.linked,
+            added: $ctx.signature_batch.rows
+        }}
+    />
 
     <Call
         module="../dependencies/traversal/walk"
@@ -95,13 +105,14 @@
                 ...$in.dependencies.walk,
                 checks: {
                     ...$in.dependencies.walk.checks,
+                    linked: $ctx.extend_linked,
                     count: $in.admission.layout.signatures.files.length,
                     types: $in.types,
                     functions: []
                 },
                 native_specifiers: $in.admission.layout.native_modules.specifiers
             },
-            functions: $in.signature_ids
+            functions: $ctx.signature_batch.ids
         }}
     />
 
@@ -130,7 +141,7 @@
                 "path",
                 "source"
             ]),
-            first: $in.dependencies.walk.checks.linked.files.length
+            first: $ctx.extend_linked.files.length
         }}
     />
 
@@ -139,7 +150,9 @@
     <If on={$ctx.prepare == Body.Placement.Absent}>
         <Return
             value={{
-                status: Binding.Status.Ready
+                status: Binding.Status.Ready,
+                native_rows: $ctx.bind_native.published,
+                signatures: $ctx.signature_batch.rows
             }}
         />
     </If>
@@ -155,9 +168,9 @@
                     source: $in.source,
                     types: $in.types,
                     max_offset: $in.max_offset,
-                    functions: $in.signature_ids,
-                    natives: $in.native_ids,
-                    first: $in.dependencies.walk.checks.linked.files.length,
+                    functions: $ctx.signature_batch.ids,
+                    natives: $ctx.bind_native.ids,
+                    first: $ctx.extend_linked.files.length,
                     append: $ctx.prepare == Body.Placement.Append
                 }}
             />
@@ -174,6 +187,8 @@
                 <Return
                     value={{
                         status: Binding.Status.Ready,
+                        native_rows: $ctx.bind_native.published,
+                        signatures: $ctx.signature_batch.rows,
                         entry: $ctx.publish.entry,
                         linked: $ctx.publish.linked,
                         body: $ctx.publish.body

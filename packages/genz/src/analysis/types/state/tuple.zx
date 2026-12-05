@@ -5,7 +5,7 @@ export type Input = {
     first: u64,
     count: u64,
     values: u32[],
-    origin: u32
+    origin?: u32
 }
 
 export type Output = u32[]
@@ -28,6 +28,9 @@ export default function (in: Input): Output {
             )[0]
             current.index += 1
         },
-        return: state => state.items.push(state.origin)[0]
+        return: state => match {
+            state.origin != null => state.items.push(state.origin)[0],
+            _ => state.items
+        }
     })
 }

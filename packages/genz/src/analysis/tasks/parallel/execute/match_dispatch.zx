@@ -1,0 +1,47 @@
+import { MatchStage } from "./model"
+
+import type { Output as ArmsOutput } from "../../../match/workflow"
+import type { Dispatch as Output, MatchCursor } from "./model"
+
+export type Input = {
+    cursor: MatchCursor,
+    arms: ArmsOutput
+}
+
+export default function (in: Input): Output {
+    const { cursor, arms } = in
+
+    if (arms.expression != null) {
+        return {
+            uses_context: false,
+            uses_io: false,
+            expression: arms.expression
+        }
+    }
+
+    const work = arms.work
+
+    if (work == null) {
+        return {
+            uses_context: false,
+            uses_io: false
+        }
+    }
+
+    return {
+        uses_context: false,
+        uses_io: false,
+        work: {
+            expression: {
+                id: work.children.left,
+                layout: work.children.layout
+            }
+        },
+        match_state: {
+            ...cursor,
+            pending: work,
+            left: null,
+            stage: MatchStage.ArmLeft
+        }
+    }
+}

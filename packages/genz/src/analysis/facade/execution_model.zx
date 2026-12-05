@@ -1,7 +1,6 @@
 import type { Execute as ConstructionInput } from "../construction/execute_model"
 import type { Input as AnalysisReentryInput } from "../entry/model"
 import type { Input as LowerBufferedInput } from "../expressions/evaluate/buffered_model"
-import type { Input as LowerValueInput } from "../expressions/evaluate/value_model"
 import type {
     Analysis as AnalysisWorkflowInput,
     Basis as BasisWorkflowInput
@@ -19,7 +18,6 @@ import type {
 } from "../iteration/types/emit/execute_model"
 import type { Input as LowerLoopInput } from "../iteration/workflow/execute/flow_model"
 import type { Input as GrowthDeliveryInput } from "../iteration_value/growth/model"
-import type { Execution as LowerMatchResultInput } from "../match/workflow"
 import type {
     Input as LowerEntryDeclarationsInput
 } from "../module/workflow/execute/entry_program"
@@ -51,11 +49,7 @@ import type {
 } from "../tasks/worker/execute/step_model"
 import type { Request as ExecuteTransformInput } from "../transform/execute/run_model"
 import type { Input as SharedStateInput } from "../types/cache/prepare_model"
-import type { Input as UniquenessFlowSolveInput } from "../uniqueness/flow/solve/model"
 import type { Run as UniquenessProgramInput } from "../uniqueness/program/driver/model"
-import type {
-    Run as MaterializeBorrowedArgumentInput
-} from "../value/call/argument/materialize/model"
 
 export enum Op {
     SharedState,
@@ -76,22 +70,18 @@ export enum Op {
     LowerInvocation,
     IterationTypesEmit,
     Construction,
-    MaterializeBorrowedArgument,
     LowerIterationCall,
     ExecuteTaskWorker,
     ExecuteTaskStart,
     LowerParallel,
     LowerLoop,
-    LowerMatchResult,
     LowerScopeBindings,
     IterationLiterals,
-    LowerValue,
     LowerBuffered,
     ExecuteTransform,
     ExecuteSortWorker,
     ExecuteSimd,
-    UniquenessProgram,
-    UniquenessFlowSolve
+    UniquenessProgram
 }
 
 export type Request = {
@@ -114,20 +104,16 @@ export type Request = {
     lower_invocation?: LowerInvocationInput,
     iteration_types_emit?: IterationTypesEmitInput,
     construction?: ConstructionInput,
-    materialize_borrowed_argument?: MaterializeBorrowedArgumentInput,
     lower_iteration_call?: LowerIterationCallInput,
     execute_task_worker?: ExecuteTaskWorkerInput,
     execute_task_start?: ExecuteTaskStartInput,
     lower_parallel?: LowerParallelInput,
     lower_loop?: LowerLoopInput,
-    lower_match_result?: LowerMatchResultInput,
     lower_scope_bindings?: LowerScopeBindingsInput,
     iteration_literals?: IterationLiteralsInput,
-    lower_value?: LowerValueInput,
     lower_buffered?: LowerBufferedInput,
     execute_transform?: ExecuteTransformInput,
     execute_sort_worker?: ExecuteSortWorkerInput,
     execute_simd?: ExecuteSimdInput,
-    uniqueness_program?: UniquenessProgramInput,
-    uniqueness_flow_solve?: UniquenessFlowSolveInput
+    uniqueness_program?: UniquenessProgramInput
 }

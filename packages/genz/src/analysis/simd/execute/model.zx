@@ -2,6 +2,7 @@ import type { AstWriter } from "ast_rows"
 import type { Lowering } from "lowering_host"
 import type {
     Outcome as ConsumerOutcome,
+    Pending as ConsumerPending,
     Progress
 } from "../../consumer/execute/run_model"
 import type { Input as ListSelection } from "../../state/list/selected"
@@ -29,9 +30,15 @@ export type Literals = {
     vector_complete: bool
 }
 
+export type Host = {
+    frame: Lowering,
+    writer: AstWriter
+}
+
 export type Request = {
     simd?: Input,
     consumer?: Progress,
+    host?: Host,
     receipt?: Receipt
 }
 
@@ -49,7 +56,8 @@ export type Cursor = {
 
 export type Work = {
     cursor: Cursor,
-    child: u32
+    child: u32,
+    consumer_pending?: ConsumerPending
 }
 
 export type Receipt = {

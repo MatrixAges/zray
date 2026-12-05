@@ -1,0 +1,50 @@
+import { ColumnOwnership } from "memory/columns"
+
+import type { FunctionRow } from "memory/columns"
+import type { LinkedSignatures } from "../dependencies/model"
+
+export type Input = {
+    base: LinkedSignatures,
+    added: FunctionRow[]
+}
+
+export type Output = LinkedSignatures
+
+export default function (in: Input): Output {
+    if (in.added.length == 0) {
+        return in.base
+    }
+
+    const added = in.added
+
+    return loop({
+        index: 0,
+        files: in.base.files,
+        input_types: in.base.input_types,
+        output_types: in.base.output_types,
+        ownership: in.base.ownership
+    }, {
+        while: state => state.index < added.length,
+        next: state => {
+            const row = added[state.index]
+
+            const code: u8 = match row.ownership {
+                ColumnOwnership.Copy => 0,
+                ColumnOwnership.Borrowed => 1,
+                _ => 2
+            }
+
+            state.files = state.files.push(row.files)[0]
+            state.input_types = state.input_types.push(row.input_types)[0]
+            state.output_types = state.output_types.push(row.output_types)[0]
+            state.ownership = state.ownership.push(code)[0]
+            state.index += 1
+        },
+        return: state => ({
+            files: state.files,
+            input_types: state.input_types,
+            output_types: state.output_types,
+            ownership: state.ownership
+        })
+    })
+}

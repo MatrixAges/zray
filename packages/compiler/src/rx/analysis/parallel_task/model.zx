@@ -1,6 +1,8 @@
 import type { Tables } from "core/type_table/model"
 import type { Input as Purity } from "../../../zx/ir/canonical/program_purity"
+import type { Argument, ArgumentOutput } from "../program/capture/model"
 import type { Output as CaptureLayout } from "../task_captures/layout/model"
+import type { Input as MarkInput } from "../task_captures/mark"
 
 export type Label = {
     parent: string,
@@ -35,14 +37,16 @@ export type Capture = {
 export type Program = {
     purity: Purity,
     result_row: u64,
-    result_types: u32[]
+    result_types: u32[],
+    argument: Argument
 }
 
 export type Input = {
     prepare?: Prepare,
     calls?: Calls,
     capture?: Capture,
-    program?: Program
+    program?: Program,
+    mark?: MarkInput
 }
 
 export type Output = {
@@ -52,5 +56,8 @@ export type Output = {
     pure: bool,
     layout?: CaptureLayout,
     result_row: u64,
-    visible: bool
+    visible: bool,
+    marked: bool[],
+    remaining: u64,
+    argument?: ArgumentOutput
 }

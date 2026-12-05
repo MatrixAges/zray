@@ -47,11 +47,20 @@
                 module="../../facade/unit_meta/entry"
             />
 
+            <Call
+                fn="attach_meta"
+                in={[
+                    $ctx.initializers,
+                    $ctx.entry
+                ]}
+            />
+
             <Return
                 value={{
                     valid: true,
                     files: $ctx.initializers,
-                    meta: $ctx.entry
+                    meta: $ctx.entry,
+                    published: $ctx.attach_meta
                 }}
             />
         </If>
@@ -80,11 +89,20 @@
             module="../../facade/unit_meta/entry"
         />
 
+        <Call
+            fn="attach_meta"
+            in={[
+                $ctx.publication,
+                $ctx.entry
+            ]}
+        />
+
         <Return
             value={{
                 valid: true,
                 files: $ctx.publication,
-                meta: $ctx.entry
+                meta: $ctx.entry,
+                published: $ctx.attach_meta
             }}
         />
     </If>

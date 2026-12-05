@@ -1,18 +1,24 @@
+import type { Modules } from "core/native_module_table/model"
 import type { Batch } from "../signature/model"
-import type { Input } from "./binding"
+import type { Input as Binding } from "./binding"
+
+export type Input = {
+    binding: Binding,
+    native_base: Modules
+}
 
 export type Output = Batch
 
 export default function (in: Input): Output {
-    const { admission, signatures } = in
+    const { admission, signatures } = in.binding
 
     return {
         ...signatures,
         modules: in.native_base,
-        functions: in.dependencies.walk.providers.functions,
+        functions: in.binding.dependencies.walk.providers.functions,
         signatures: admission.layout.signatures,
-        empty: in.empty,
-        types: in.types,
-        edges: in.dependencies.walk.imports.edges
+        empty: in.binding.empty,
+        types: in.binding.types,
+        edges: in.binding.dependencies.walk.imports.edges
     }
 }

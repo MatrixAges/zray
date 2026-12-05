@@ -1,0 +1,47 @@
+import type { Binding, Modules } from "core/native_module_table/model"
+
+export type Input = {
+    base: Modules,
+    added?: Binding[]
+}
+
+export type Output = Modules
+
+export default function (in: Input): Output {
+    const added = in.added
+
+    if (added == null || added.length == 0) {
+        return in.base
+    }
+
+    return loop({
+        index: 0,
+        identities: in.base.identities,
+        import_names: in.base.import_names,
+        specifiers: in.base.specifiers,
+        type_ids: in.base.type_ids,
+        type_names: in.base.type_names,
+        type_namespaces: in.base.type_namespaces
+    }, {
+        while: state => state.index < added.length,
+        next: state => {
+            const row = added[state.index]
+
+            state.identities = state.identities.push(row.identity)[0]
+            state.import_names = state.import_names.push(row.import_name)[0]
+            state.specifiers = state.specifiers.push(row.specifier)[0]
+            state.type_ids = state.type_ids.push(row.ids)[0]
+            state.type_names = state.type_names.push(row.names)[0]
+            state.type_namespaces = state.type_namespaces.push(row.namespace)[0]
+            state.index += 1
+        },
+        return: state => ({
+            identities: state.identities,
+            import_names: state.import_names,
+            specifiers: state.specifiers,
+            type_ids: state.type_ids,
+            type_names: state.type_names,
+            type_namespaces: state.type_namespaces
+        })
+    })
+}

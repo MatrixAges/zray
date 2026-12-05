@@ -80,7 +80,13 @@ export default function (in: Input): Output {
         value: pointer.id
     })
 
-    const reuse_origin = !unboxed && !frame.absent_origin
+    const has_origin = in.source.origins[in.node].length != 0
+
+    const reuse_origin = (
+        - !unboxed
+        - and !frame.absent_origin
+        - and has_origin
+    )
 
     const origin = match {
         reuse_origin => field({

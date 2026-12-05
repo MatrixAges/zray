@@ -1,7 +1,6 @@
 const std = @import("std");
 const builtin = @import("builtin");
 const zx = @import("zx");
-const paths = Paths;
 const scopes = @import("../../package_scope.zig");
 const intrinsic = @import("../../function_import.zig").Intrinsic.specifier;
 const source_index = @import("../../source_index.zig");
@@ -213,31 +212,5 @@ pub const Specifier = struct {
             .LegacyLibrary => .legacy_library,
             .Invalid => error.InvalidSpecifier,
         };
-    }
-};
-
-pub const Paths = struct {
-    const path_rule = zx.facade.Operation(@import("generated_frontend_modules_facade"), "ModulePath", "module_path");
-    const Input = std.meta.Child(path_rule.Input);
-    const Execution = @TypeOf(path_rule.executeIn(undefined, undefined));
-    const Result = @typeInfo(Execution).error_union.payload;
-    const Output = if (@typeInfo(Result) == .pointer) std.meta.Child(Result) else Result;
-
-    fn inspect(allocator: std.mem.Allocator, input: Input) @typeInfo(Execution).error_union.error_set!Output {
-        const result = try zx.columns.invoke(path_rule.executeIn, allocator, &input);
-
-        return if (@typeInfo(Result) == .pointer) result.* else result;
-    }
-    fn metadata(action: @FieldType(Input, "action"), path: []const u8, basename: []const u8) Output {
-        var buffer: [2048]u8 = undefined;
-        var scratch = std.heap.FixedBufferAllocator.init(&buffer);
-
-        return inspect(scratch.allocator(), .{ .action = action, .path = path, .basename = basename, .rx = false }) catch unreachable;
-    }
-    pub fn callMember(reference: []const u8) ?[]const u8 {
-        const name = std.fs.path.basename(reference);
-        const action = metadata(.Member, reference, name);
-
-        return if (action.member) |offset| name[@intCast(offset)..] else null;
     }
 };

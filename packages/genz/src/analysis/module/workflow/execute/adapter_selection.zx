@@ -1,0 +1,35 @@
+import integers from "std:integer"
+
+import type { Selection } from "../../../functions/adapter/model"
+import type { Function } from "./model"
+import type { AdapterFlags } from "./operation"
+
+export type Input = [Function, AdapterFlags?]
+
+export type Output = Selection?
+
+export default function (in: Input): Output {
+    const [source, flags] = in
+
+    if (flags == null) {
+        return null
+    }
+
+    const row = integers.widen(source.id)
+    const input_id = integers.widen(source.native_signatures.input_types[row])
+    const output_id = integers.widen(source.native_signatures.output_types[row])
+
+    return {
+        eligibility: {
+            value: source.value_function,
+            tasks: flags.tasks,
+            io: flags.io,
+            process: flags.process,
+            stores: source.store_types.length != 0,
+            contracts: source.contracts,
+            input: source.queries[input_id],
+            output: source.queries[output_id]
+        },
+        argument: source.adapter_argument
+    }
+}

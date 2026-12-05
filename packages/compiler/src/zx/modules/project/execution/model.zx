@@ -1,20 +1,35 @@
 import type { Input as CallRows } from "core/expression_table/calls"
 import type { Symbols } from "core/symbol_table/model"
 import type { FunctionBodyRow } from "memory/columns"
+import type { Source as MemberSource } from "../../artifact/surface/bindings"
 import type { FunctionColumns } from "../../entry_body/model"
 import type { Update } from "../../entry_body/publication/model"
+import type {
+    ConstantsPair,
+    Output as MergedExports,
+    TypesPair
+} from "../exports/merge"
 import type { Publication, Request } from "../publication/model"
 import type { PlanFacts } from "./body_effect"
 import type { Input as BodyExports } from "./body_exports/model"
 import type { Installation, Reservation } from "./body_install/model"
 import type { Fingerprint, Request as BodyCache } from "./cache/model"
 
+export type BodyMerge = {
+    types: TypesPair,
+    constants: ConstantsPair,
+    forwarded_members: MemberSource,
+    input_type: u32,
+    output_type: u32
+}
+
 export type Body = {
     cache?: BodyCache,
     facts?: PlanFacts,
     options?: BodyOptions,
     exports?: BodyExports,
-    installation?: Installation
+    installation?: Installation,
+    merge?: BodyMerge
 }
 
 export type BodyOptions = Request.Pick("entry", "declared", "cache")
@@ -27,7 +42,8 @@ export type BodyResult = {
     cache_root?: u64,
     record?: RecordedBody,
     cache_record?: u64,
-    reservation?: Reservation
+    reservation?: Reservation,
+    merged?: MergedExports
 }
 
 export type RecordedBody = {

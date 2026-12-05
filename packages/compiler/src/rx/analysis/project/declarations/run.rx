@@ -1,11 +1,43 @@
 <Module>
+    <Type from="model" as="Model" />
+    <Type from="result" as="Outcome" />
     <Type from="workflow" as="Declaration" />
 
-    <Args in={Declaration.Run} out={Declaration.Plan} />
+    <Args in={Declaration.Run} out={Outcome.Result} />
 
     <Call fn="start" in={$in} />
 
     <Call module="visit" />
 
-    <Return value={$ctx.visit} />
+    <If on={$ctx.visit.failure != null}>
+        <Return
+            value={{
+                failure: $ctx.visit.failure
+            }}
+        />
+    </If>
+
+    <If on={$in.kind == Model.Kind.Store}>
+        <Call
+            fn="../../store/references/columns"
+            in={$ctx.visit.entries}
+        />
+
+        <Return
+            value={{
+                stores: $ctx.columns
+            }}
+        />
+    </If>
+
+    <Call
+        fn="../type_imports/retain"
+        in={$ctx.visit.entries}
+    />
+
+    <Return
+        value={{
+            imports: $ctx.retain
+        }}
+    />
 </Module>

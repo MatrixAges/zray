@@ -38,7 +38,7 @@
     <Call fn="cases/read_selection" in={$in[4]} />
 
     <If on={$ctx.read_selection != null}>
-        <Call fn="../../../selection/domain" in={$ctx.read_selection} />
+        <Call fn="../../../selection/domain" in={$ctx.read_selection.subject} />
 
         <If on={!$ctx.domain.valid}>
             <Call
@@ -62,101 +62,24 @@
             />
         </If>
 
-        <Call fn="../../../selection/scan_start" in={$ctx.read_selection.case_count} />
-
-        <If on={$ctx.scan_start.labels.length < $ctx.scan_start.count}>
-            <Call fn="base" in={$in[1]} />
-
-            <Return
-                value={{
-                    ...$ctx.base,
-                    pending: {
-                        kind: Operation.PendingKind.CloseSelection,
-                        batch: $in[2],
-                        call_row: 0,
-                        selection_domain: $ctx.domain,
-                        selection_scan: $ctx.scan_start
-                    },
-                    read_selection_label: 0
-                }}
-            />
-        </If>
-
         <Call
-            fn="publish_step"
-            in={[
-                $in[0].cursor.destination,
-                Operation.FlowKind.Selection,
-                $in[0].cursor.target_first,
-                $ctx.domain.exhaustive,
-                null,
-                $in[0].cursor.target_count
-            ]}
+            fn="../../../selection/scan_start"
+            in={$ctx.read_selection.subject.case_count}
         />
 
         <Call
-            fn="move"
+            fn="../../../selection/scan_all"
             in={[
-                $in[1],
-                $in[2]
+                $ctx.scan_start,
+                $ctx.read_selection.labels
             ]}
         />
-
-        <Call fn="base" />
-
-        <Return
-            value={{
-                ...$ctx.base,
-
-                pop: true,
-                write: $ctx.publish_step
-            }}
-        />
-    </If>
-
-    <Call
-        fn="cases/read_scan"
-        in={[
-            $in[3],
-            $in[4]
-        ]}
-    />
-
-    <If on={$ctx.read_scan != null}>
-        <Call
-            fn="../../../selection/scan"
-            in={[
-                $ctx.read_scan.scan,
-                $ctx.read_scan.label
-            ]}
-        />
-
-        <If
-            on={$ctx.scan.failure.index == null &&
-                $ctx.scan.labels.length < $ctx.scan.count}
-        >
-            <Call fn="base" in={$in[1]} />
-
-            <Return
-                value={{
-                    ...$ctx.base,
-                    pending: {
-                        kind: Operation.PendingKind.CloseSelection,
-                        batch: $in[2],
-                        call_row: 0,
-                        selection_domain: $ctx.read_scan.domain,
-                        selection_scan: $ctx.scan
-                    },
-                    read_selection_label: $ctx.scan.labels.length
-                }}
-            />
-        </If>
 
         <Call
             fn="cases/diagnostic"
             in={{
-                coverage: $ctx.read_scan.domain,
-                failure: $ctx.scan.failure
+                coverage: $ctx.domain,
+                failure: $ctx.scan_all.failure
             }}
         />
 
@@ -178,7 +101,7 @@
                 $in[0].cursor.destination,
                 Operation.FlowKind.Selection,
                 $in[0].cursor.target_first,
-                $ctx.read_scan.domain.exhaustive || $ctx.scan.has_default,
+                $ctx.domain.exhaustive || $ctx.scan_all.has_default,
                 null,
                 $in[0].cursor.target_count
             ]}

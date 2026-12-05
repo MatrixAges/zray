@@ -71,9 +71,17 @@ export default function (in: Input): Output {
                 })
             })
             const nested = optional ? child : members.found
+            const first_kind = match target {
+                Kind.List => kind(types.kinds[first]),
+                _ => Kind.Scalar
+            }
+
+            const inline_kind =
+                first_kind == Kind.Object || first_kind == Kind.Tuple
+
             const rows = match target {
                 Kind.List => current.source.element_storage[current.index] &&
-                    kind(types.kinds[first]) == Kind.Object &&
+                    inline_kind &&
                     current.source.selected[first],
                 Kind.Optional => read({
                     value: current.values[first],

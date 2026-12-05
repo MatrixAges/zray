@@ -21,12 +21,39 @@ import type { Expressions } from "../../../expressions/evaluate/model"
 import type { Output as Operands } from "../../../expressions/evaluate/operator"
 import type { Input as RegularInput } from "../../../expressions/evaluate/regular"
 import type { Receipt, Request as Work } from "../../../expressions/evaluate/requests"
+import type { Output as ValueOutput } from "../../../expressions/evaluate/value_model"
 import type { Cursor as ReadCursor } from "../../../expressions/read/progress"
 import type {
     Cursor as TaggedUnionCursor
 } from "../../../expressions/tagged_union/model"
+import type { Pending as MatchPending } from "../../../match/workflow"
 import type { Sequence } from "../../../node_headers/block/sequence/model"
 import type { Work as ObjectWork } from "../../../object_update/emit/request"
+
+export enum ValueMode {
+    Normal,
+    Capture,
+    Tuple
+}
+
+export enum MatchStage {
+    Subject,
+    BindSubject,
+    Fallback,
+    ArmLeft,
+    ArmRight
+}
+
+export type MatchCursor = {
+    layout: bool,
+    subject_key?: u32,
+    fallback_id: u32,
+    spans: u64[],
+    fallback?: u32,
+    pending?: MatchPending,
+    left?: u32,
+    stage: MatchStage
+}
 
 export type ObjectContext = {
     layout_only: bool,
@@ -84,7 +111,9 @@ export type Evaluation = RegularInput.Omit(
     union_layout?: bool,
     named: bool,
     comparisons: u32[],
-    object: ObjectContext
+    object: ObjectContext,
+    value_mode?: ValueMode,
+    match_layout?: bool
 }
 
 export type Input = Source & {
@@ -139,7 +168,9 @@ export type Dispatch = RegularOutput & {
     collection?: CollectionWork,
     tagged_union?: TaggedUnionCursor,
     object?: ObjectCursor,
-    comparison?: u32
+    comparison?: u32,
+    value?: ValueOutput,
+    match_state?: MatchCursor
 }
 
 export type OperatorInput = {

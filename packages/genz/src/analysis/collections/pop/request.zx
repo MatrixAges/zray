@@ -31,6 +31,10 @@ export default function (in: Input): Output {
 
     const result_type = integers.widen(source.result_type)
     const arity = source.ast.elements.types.second[result_type]
+    const elements = source.conversion.source.element_storage
+
+    const pruned =
+        result_type < elements.length && elements[result_type]
 
     return {
         ...source.pick([
@@ -42,7 +46,7 @@ export default function (in: Input): Output {
         ]),
         dynamic: source.represented,
         detached: source.detached,
-        origin: source.result_selected,
+        origin: source.result_selected && !pruned,
         arity: integers.widen(arity),
         layout,
         element,

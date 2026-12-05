@@ -19,12 +19,15 @@ export default function (in: Input): Output {
     const child = integers.widen(source.types.first[index])
     const child_kind = kind(source.types.kinds[child])
 
+    const stored = source.element_storage[index] && source.selected[child]
+
+    const inline_aggregate =
+        child_kind == Kind.Object || child_kind == Kind.Tuple
+
     const element = match {
-        source.element_storage[index] && source.selected[child] &&
-            child_kind == Kind.List =>
+        stored && child_kind == Kind.List =>
             state.values[child],
-        source.element_storage[index] && source.selected[child] &&
-            child_kind == Kind.Object =>
+        stored && inline_aggregate =>
             source.abi_layouts[child],
         _ => source.abi_types[child]
     }

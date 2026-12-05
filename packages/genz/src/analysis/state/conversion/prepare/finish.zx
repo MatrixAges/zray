@@ -11,7 +11,8 @@ export type Input = [Request, Plan]
 
 export default function (in: Input): Output {
     const [request, plan] = in
-    const { frame, writer, tables, types, referenced, unboxed, shared } = request.source
+    const { source } = request
+    const { frame, writer, tables, types, referenced, unboxed, shared } = source
 
     const resources = resolve({
         frame,
@@ -19,6 +20,7 @@ export default function (in: Input): Output {
         types: tables,
         table: types,
         referenced,
+        element_storage: source.element_storage,
         plan
     })
 

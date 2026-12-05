@@ -1,4 +1,6 @@
 import type { Table as Functions } from "core/function_table/model"
+import type { Symbols } from "core/symbol_table/model"
+import type { Memo, Output as FlowOutput } from "../../uniqueness/flow/solve/model"
 import type { Effects } from "../../uniqueness/sites/model"
 import type { Plan, Types } from "../../uniqueness/slots/model"
 
@@ -19,23 +21,14 @@ export type AnalysisPlan = {
 }
 
 export type Basis = {
-    persistent: bool,
     types: Types,
     functions: Functions,
-    flow?: Flow
-}
-
-export type Flow = {
-    held: bool[][],
-    written: bool[][]
-}
-
-export type BasisPlan = {
-    slots: Plan,
-    hash: bool
+    symbols: Symbols[],
+    memo?: Memo
 }
 
 export type BasisOutput = {
-    plan?: BasisPlan,
-    effects?: Effects
+    slots: Plan,
+    flow: FlowOutput,
+    effects: Effects
 }

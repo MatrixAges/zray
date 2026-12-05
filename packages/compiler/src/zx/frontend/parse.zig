@@ -220,15 +220,7 @@ pub const NativeTree = struct {
 
         for (context.types, publication.types) |*target, row| target.* = try materialize(context, zx.ast.Type, row);
         for (context.patterns, publication.patterns) |*target, row| target.* = try materialize(context, zx.ast.BindingPattern, row);
-
-        for (context.blocks, 0..) |*target, index| {
-            const block = view.block(index);
-            const statements = try allocator.alloc(zx.ast.Statement, block.statements.len);
-
-            for (statements, 0..) |*slot, position| slot.* = try materialize(context, zx.ast.Statement, block.statements.at(position));
-
-            target.* = .{ .span = block.span, .statements = statements };
-        }
+        for (context.blocks, publication.blocks) |*target, row| target.* = try materialize(context, zx.ast.Block, row);
 
         for (context.expressions, tables.expressions.nodes, 0..) |*target, row, index| {
             const node = view.expression(index);
@@ -265,10 +257,11 @@ pub const NativeTree = struct {
         };
 
         if (Target == zx.syntax.ContractKind) return @fromBackingInt(@backingInt(input));
+        if (Target == zx.syntax.Operator) return @fromBackingInt(@intCast(@backingInt(input) - @backingInt(@TypeOf(input).Coalesce)));
         if (Target == *const zx.ast.Expression) return &context.expressions[@intCast(if (@TypeOf(input) == u64) input else input.index)];
         if (Target == *const zx.ast.Type) return &context.types[@intCast(if (@TypeOf(input) == u64) input else input.ref.node)];
         if (Target == *const zx.ast.BindingPattern) return &context.patterns[@intCast(if (@TypeOf(input) == u64) input else input.index)];
-        if (Target == zx.ast.Block) return context.blocks[input.index];
+        if (Target == zx.ast.Block and (@TypeOf(input) == u64 or (@typeInfo(@TypeOf(input)) == .@"struct" and @hasField(@TypeOf(input), "index")))) return context.blocks[@intCast(if (@TypeOf(input) == u64) input else input.index)];
 
         return switch (@typeInfo(Target)) {
             .optional => |info| if (input) |value| try materialize(context, info.child, value) else null,
@@ -283,7 +276,10 @@ pub const NativeTree = struct {
 
                     if (comptime !@hasField(Target, name)) unreachable;
 
-                    break :value @unionInit(Target, name, try materialize(context, @FieldType(Target, name), @field(input, name).?));
+                    const payload = @field(input, name);
+                    const unwrapped = if (@typeInfo(@FieldType(Target, name)) == .optional) payload else payload.?;
+
+                    break :value @unionInit(Target, name, try materialize(context, @FieldType(Target, name), unwrapped));
                 },
             },
             .@"struct" => value: {

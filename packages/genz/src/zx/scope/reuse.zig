@@ -37,6 +37,7 @@ pub const Matching = struct {
             .state_active = lowering.state_active,
             .iteration = lowering.iteration_value != null,
             .loop_fields = lowering.loop_fields != null,
+            .element_storage = lowering.state_plan.element_storage,
             .cache = &self.cache,
         };
     }

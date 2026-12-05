@@ -3,32 +3,55 @@
 
     <Args in={Workflow.Basis} out={Workflow.BasisOutput} />
 
-    <If on={$in.flow != null}>
-        <Call fn="../../uniqueness/return_only" in={$in.functions} />
-
-        <Call
-            fn="../../uniqueness/sites/effects"
-            in={{
-                ...$in.flow,
-                return_only: $ctx.return_only
-            }}
-        />
-
-        <Return
-            value={{
-                effects: $ctx.effects
-            }}
-        />
-    </If>
-
     <Call module="../../uniqueness/slots/build" in={$in.types} />
+
+    <Call
+        module="../../uniqueness/flow/solve/run"
+        in={{
+            functions: {
+                ...$in.functions.pick([
+                    "native_modules",
+                    "expressions",
+                    "control",
+                    "roots"
+                ]),
+                symbols: $in.symbols
+            },
+            environment: {
+                layout: $ctx.build.pick([
+                    "offsets",
+                    "members",
+                    "unwrapped"
+                ]),
+                type_kinds: $in.types.kinds,
+                type_first: $in.types.first,
+                counts: $ctx.build.counts
+            },
+            initial: {
+                input_types: $in.functions.input_types,
+                output_types: $in.functions.output_types,
+                texts: $ctx.build.texts
+            },
+            memo: $in.memo
+        }}
+    />
+
+    <Call fn="../../uniqueness/return_only" in={$in.functions} />
+
+    <Call
+        fn="../../uniqueness/sites/effects"
+        in={{
+            held: $ctx.run.held,
+            written: $ctx.run.written,
+            return_only: $ctx.return_only
+        }}
+    />
 
     <Return
         value={{
-            plan: {
-                slots: $ctx.build,
-                hash: $in.persistent
-            }
+            slots: $ctx.build,
+            flow: $ctx.run,
+            effects: $ctx.effects
         }}
     />
 </Module>

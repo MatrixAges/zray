@@ -1,51 +1,99 @@
+import integers from "std:integer"
 import { ExpressionKind } from "core/expression_table/kinds"
+import kind from "core/type_table/kind"
+import { Kind } from "core/type_table/model"
 
 import lookup from "../../expressions/cache/lookup"
 import { CallArgument } from "../../invocation/model"
 import descendant from "../../types/descendant"
 import shared from "../shares_aggregate"
 
-import type { Input } from "./model"
+import type { Boundary, Facts } from "./model"
 
-export type Output = CallArgument
+export type Input = {
+    facts: Facts,
+    boundary: Boundary
+}
+
+export type Output = {
+    argument: CallArgument,
+    inline_object: bool
+}
 
 export default function (in: Input): Output {
+    const { facts, boundary } = in
+
+    const object = facts.argument_kind == ExpressionKind.Object
+    const uncached = lookup(facts.cache) == null
+    const input_index = integers.widen(facts.input)
+    const value_adapt = !boundary.legacy && boundary.transition && boundary.input_value
+
+    const empty_object =
+        kind(facts.types.kinds[input_index]) == Kind.Object &&
+        facts.types.second[input_index] == 0
+
+    const origin_pruned = facts.element_storage[input_index]
+
+    const inline_value = (
+        - value_adapt
+        - and empty_object
+        - and origin_pruned
+    )
+
+    const inline_source = (
+        - !facts.active
+        - and object
+        - and uncached
+    )
+
+    if (inline_value && inline_source) {
+        return {
+            argument: CallArgument.Value,
+            inline_object: true
+        }
+    }
+
     const can_stack = !descendant({
-        types: in.types,
-        parent: in.output,
-        root: in.input
+        types: facts.types,
+        parent: facts.output,
+        root: facts.input
     })
 
-    const object = in.argument_kind == ExpressionKind.Object
-    const active = in.active
-
     const eligible = (
-        - !active
+        - !facts.active
         - and can_stack
         - and object
     )
 
-    if (!eligible) {
-        return CallArgument.Value
+    if (!eligible || !uncached) {
+        return {
+            argument: CallArgument.Value,
+            inline_object: false
+        }
     }
 
-    if (lookup(in.cache) != null) {
-        return CallArgument.Value
-    }
-
-    const shares = shared(in.pick([
+    const shares = shared(facts.pick([
         "types",
         "input",
         "output"
     ]))
 
-    if (in.pointer && shares) {
-        return CallArgument.Value
+    if (facts.pointer && shares) {
+        return {
+            argument: CallArgument.Value,
+            inline_object: false
+        }
     }
 
-    if (in.borrowed || !shares) {
-        return CallArgument.Borrow
+    if (facts.borrowed || !shares) {
+        return {
+            argument: CallArgument.Borrow,
+            inline_object: false
+        }
     }
 
-    return CallArgument.Stack
+    return {
+        argument: CallArgument.Stack,
+        inline_object: false
+    }
 }

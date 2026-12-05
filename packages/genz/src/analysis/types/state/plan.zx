@@ -61,6 +61,13 @@ export default function (in: Input): Output {
                 _ => child || (selected && target == Kind.List)
             }
 
+            const pruned =
+                index < current.source.element_storage.length &&
+                current.source.element_storage[index]
+
+            const needs_origin =
+                selected && target == Kind.Object && !unboxed
+
             current = {
                 ...current,
                 names: current.names.push(match {
@@ -78,7 +85,7 @@ export default function (in: Input): Output {
                     different || current.source.borrowed[index]
                 )[0],
                 origins: current.origins.push(match {
-                    selected && target == Kind.Object && !unboxed => origin({
+                    needs_origin && !pruned => origin({
                         names: current.source.types.field_names,
                         start: first,
                         count

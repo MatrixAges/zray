@@ -18,7 +18,8 @@ export type Input = {
     plan: Plan,
     types: Types,
     table: Table,
-    referenced: bool[]
+    referenced: bool[],
+    element_storage?: bool[]
 }
 
 export type Output = {
@@ -48,11 +49,17 @@ export default function (in: Input): Output {
             const row = state.row
             const id = plan.types[row]
             const type_index = integers.widen(id)
+            const has_origin = !(
+                in.element_storage != null &&
+                    type_index < in.element_storage.length &&
+                    in.element_storage[type_index]
+            )
             const resource = select({
                 mode: plan.modes[row],
                 operation: plan.kinds[row],
                 referenced: type_index < referenced.length && referenced[type_index],
-                has_children: plan.count[row] != 0
+                has_children: plan.count[row] != 0,
+                has_origin
             })
 
             const layout = resolve({

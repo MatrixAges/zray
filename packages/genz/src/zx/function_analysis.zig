@@ -15,8 +15,8 @@ pub const Entry = struct {
         io: []const bool,
         process: []const bool,
         tasks: []const bool,
+        state_queries: @FieldType(@import("state_value/analysis.zig"), "queries"),
     };
-
     pub fn analyze(workspace: std.mem.Allocator, program: ir.Program, functions: Functions) std.mem.Allocator.Error!Flags {
         const generated = zx.facade.Operation(@import("generated_execution_genz_facade"), "AnalysisReentry", "analysis_reentry");
         const Input = std.meta.Child(generated.Input);
@@ -41,6 +41,7 @@ pub const Entry = struct {
             .io = functions.io,
             .process = functions.process,
             .tasks = functions.tasks,
+            .state_queries = zx.columns.slice(@typeInfo(@FieldType(Input, "state_queries")).optional.child, functions.state_queries),
         };
 
         const output = zx.columns.invoke(generated.executeValue, scratch.allocator(), &input) catch |err| return @import("construction/publication.zig").failure(err);
@@ -69,43 +70,8 @@ uniqueness: Uniqueness.Result,
 basis: *const Uniqueness.Basis,
 /// Replaces the entry plan for a body sharing the types and functions of the original analysis.
 pub fn reentry(self: *Self, allocator: std.mem.Allocator, workspace: std.mem.Allocator, program: ir.Program) std.mem.Allocator.Error!void {
-    self.entry_flags = try Entry.analyze(workspace, program, .{ .local = self.value.local, .pure = self.value.pure, .io = self.io, .process = self.process, .tasks = self.tasks });
+    self.entry_flags = try Entry.analyze(workspace, program, .{ .local = self.value.local, .pure = self.value.pure, .io = self.io, .process = self.process, .tasks = self.tasks, .state_queries = self.value.state.queries });
     self.uniqueness.entry = try Uniqueness.analyzeEntry(allocator, workspace, program, self.basis);
-}
-
-pub fn hasValueEntry(self: Self) bool {
-    return self.entry_flags.value;
-}
-
-pub fn hasStateEntry(self: Self, program: ir.Program) bool {
-    const policy_fn = @import("generated_genz_exports").public_entry_policy;
-
-    const input: std.meta.Child(@typeInfo(@TypeOf(policy_fn)).@"fn".param_types[1].?) = .{
-        .tasks = self.entry_flags.tasks,
-        .enabled = self.entry_flags.value,
-        .type_only = program.type_only,
-        .input_query = self.value.state.queries[@backingInt(program.input_type)],
-        .output_query = self.value.state.queries[@backingInt(program.output_type)],
-        .output_kind = @fromBackingInt(@intCast(program.types.kinds[@backingInt(program.output_type)])),
-    };
-
-    var storage: [1024]u8 = undefined;
-    var scratch = std.heap.FixedBufferAllocator.init(&storage);
-    const policy = zx.columns.invoke(policy_fn, scratch.allocator(), &input) catch unreachable;
-
-    return policy.state;
-}
-
-/// Whether the entry of `program` has `executeIn`: a body that starts tasks shares its allocator between threads, so
-/// it runs in the arena `execute` lends alone.
-pub fn hasAllocatorEntry(self: Self) bool {
-    const base_fn = @import("generated_genz_exports").public_entry_base;
-    const input: std.meta.Child(@typeInfo(@TypeOf(base_fn)).@"fn".param_types[1].?) = .{ .tasks = self.entry_flags.tasks };
-    var storage: [1024]u8 = undefined;
-    var scratch = std.heap.FixedBufferAllocator.init(&storage);
-    const policy = zx.columns.invoke(base_fn, scratch.allocator(), &input) catch unreachable;
-
-    return policy.forward;
 }
 
 pub const Owned = struct {

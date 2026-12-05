@@ -10,6 +10,8 @@ const restore = @import("../../semantic_cache/restoring/run.zig");
 const CacheEntry = @import("../../semantic_cache/entries.zig").Entry;
 const SemanticCache = @import("../../semantic_cache.zig");
 const errorSet = project_api.executionError;
+const surface = @import("../../artifact/surface.zig");
+const ConstantRows = @import("../../../analysis/constants/input.zig").Rows;
 const entry = zx.facade.Operation(@import("generated_execution_frontend_facade"), "ProjectExecuteBody", "project_execute_body");
 
 const Body = struct {
@@ -22,7 +24,6 @@ const Body = struct {
     restored: ?restore.Result = null,
     program: ir.Program = undefined,
     installation: @import("body.zig").Installation = undefined,
-    exports: @import("body.zig").ExportView = undefined,
 };
 
 pub fn run(project: *Project, frame: *LoadFrame, input: anytype) zx.Error!void {
@@ -91,6 +92,7 @@ pub fn run(project: *Project, frame: *LoadFrame, input: anytype) zx.Error!void {
             .options = null,
             .exports = null,
             .installation = null,
+            .merge = null,
         };
 
         const probe = entry.executeIn(scratch.allocator(), &probe_request) catch |err| return switch (@as(anyerror, err)) {
@@ -125,12 +127,18 @@ pub fn run(project: *Project, frame: *LoadFrame, input: anytype) zx.Error!void {
         try analyzeParsed(&body);
     }
 
-    body.exports.bind(&body.program, body.frame);
-
     const restored_function = if (body.restored) |value| value.recursive else null;
     const Facts = std.meta.Child(@typeInfo(@FieldType(Input, "facts")).optional.child);
     const Options = std.meta.Child(@typeInfo(@FieldType(Input, "options")).optional.child);
+    const Merge = std.meta.Child(@typeInfo(@FieldType(Input, "merge")).optional.child);
+    const MergeExports = std.meta.Child(@FieldType(std.meta.Child(@FieldType(Merge, "types")), "own"));
+    const MergeConstants = std.meta.Child(@FieldType(std.meta.Child(@FieldType(Merge, "constants")), "own"));
     const calls = zx.columns.view(std.meta.Child(@FieldType(Facts, "call_rows")), body.program.expressions);
+    const own_exports = ir.Export.borrowNames(body.program.exports);
+    const fwd_exports = ir.Export.borrowNames(frame.export_aliases.items);
+    const own_constants = ConstantRows.borrow(body.program.constant_exports);
+    const fwd_constants = ConstantRows.borrow(frame.export_constants.items);
+    const fwd_members = project_api.FunctionImport.borrowColumns(frame.export_functions.items);
 
     const facts: Facts = .{
         .type_only = body.program.type_only,
@@ -150,11 +158,18 @@ pub fn run(project: *Project, frame: *LoadFrame, input: anytype) zx.Error!void {
         .cache = null,
         .facts = &facts,
         .options = &options,
-        .exports = &body.exports.input,
+        .exports = null,
         .installation = &body.installation.input,
+        .merge = &.{
+            .types = &.{ .own = &ir.Export.viewNames(MergeExports, &own_exports), .forwarded = &ir.Export.viewNames(MergeExports, &fwd_exports) },
+            .constants = &.{ .own = &own_constants.view(MergeConstants), .forwarded = &fwd_constants.view(MergeConstants) },
+            .forwarded_members = &fwd_members.bind(std.meta.Child(@FieldType(Merge, "forwarded_members"))),
+            .input_type = @backingInt(body.program.input_type),
+            .output_type = @backingInt(body.program.output_type),
+        },
     };
 
-    const outcome = entry.executeIn(scratch.allocator(), &finalize_request) catch |err| return switch (@as(anyerror, err)) {
+    const outcome = entry.executeIn(project.allocator, &finalize_request) catch |err| return switch (@as(anyerror, err)) {
         error.IntegerOverflow, error.Overflow => error.OutOfMemory,
         else => errorSet(err),
     };
@@ -167,12 +182,12 @@ pub fn run(project: *Project, frame: *LoadFrame, input: anytype) zx.Error!void {
     }
 
     if (outcome.record) |pending| {
-        try publishRecord(&body, pending);
+        try publishRecord(&body, pending, outcome.merged.?);
         if (pending.retain_entry) retainEntry(&body);
     }
 
     if (outcome.cache_record) |index| project.cache_records.appendAssumeCapacity(@intCast(index));
-    if (outcome.duplicate) |issue| return project.reporter.fail(.name, .{ .start = 0, .end = 0 }, try project.allocator.dupe(u8, issue));
+    if (outcome.duplicate) |issue| return project.reporter.fail(.name, .{ .start = 0, .end = 0 }, issue);
     if (outcome.cache_root) |root| project.cache_root = @intCast(root);
 
     return;
@@ -215,49 +230,12 @@ fn analyze(body: *Body, input: anytype) zx.Error!void {
     body.program = try @import("../../../analysis/analyze.zig").analyzeBody(input, &analyzer, path);
 }
 
-fn installExports(body: *Body, function: ?ir.FunctionId) std.mem.Allocator.Error!void {
+fn publishRecord(body: *Body, pending: anytype, merged: anytype) zx.Error!void {
     const project = body.project;
-    const frame = body.frame;
-    const program = &body.program;
     const unit = body.unit;
-    const surface = @import("../../artifact/surface.zig");
-    const ConstantRows = @import("../../../analysis/constants/input.zig").Rows;
-    const merge = zx.facade.Operation(@import("generated_frontend_modules_facade"), "ProjectExportMerge", "project_export_merge");
-    const MergeInput = std.meta.Child(merge.Input);
-    const TypesPair = std.meta.Child(@FieldType(MergeInput, "types"));
-    const ConstantsPair = std.meta.Child(@FieldType(MergeInput, "constants"));
-    const MembersPair = std.meta.Child(@typeInfo(@FieldType(MergeInput, "members")).optional.child);
-    const Exports = std.meta.Child(@FieldType(TypesPair, "own"));
-    const Constants = std.meta.Child(@FieldType(ConstantsPair, "own"));
-    const MemberSource = std.meta.Child(@FieldType(MembersPair, "forwarded"));
-    const OwnMember = std.meta.Child(@typeInfo(@FieldType(MembersPair, "own")).optional.child);
-    const own_exports = ir.Export.borrowNames(program.exports);
-    const fwd_exports = ir.Export.borrowNames(frame.export_aliases.items);
-    const own_constants = ConstantRows.borrow(program.constant_exports);
-    const fwd_constants = ConstantRows.borrow(frame.export_constants.items);
-    const fwd_members = project_api.FunctionImport.borrowColumns(frame.export_functions.items);
-    var own: OwnMember = undefined;
-
-    if (function) |id| own = project_api.FunctionImport.borrow(&.{ .name = "", .id = id, .input_type = program.input_type, .output_type = program.output_type }, OwnMember);
-
-    const merged = merge.executeIn(project.allocator, &.{
-        .types = &.{ .own = &ir.Export.viewNames(Exports, &own_exports), .forwarded = &ir.Export.viewNames(Exports, &fwd_exports) },
-        .constants = &.{ .own = &own_constants.view(Constants), .forwarded = &fwd_constants.view(Constants) },
-        .members = &.{ .own = if (function != null) &own else null, .forwarded = &fwd_members.bind(MemberSource) },
-    }) catch |err| return switch (@as(anyerror, err)) {
-        error.OutOfMemory, error.IntegerOverflow, error.Overflow => error.OutOfMemory,
-        else => unreachable,
-    };
-
     unit.exports = try surface.Owned.takeTypes(project.allocator, merged.types);
     unit.constants = try surface.Owned.takeConstants(project.allocator, merged.constants);
     unit.members = try project_api.FunctionImport.takePublished(project.allocator, merged.members);
-}
-
-fn publishRecord(body: *Body, pending: anytype) zx.Error!void {
-    try installExports(body, if (pending.function_id) |id| @fromBackingInt(id) else null);
-
-    const unit = body.unit;
     unit.function = if (pending.entry) |id| @fromBackingInt(id) else null;
 
     const kind: @FieldType(ModuleRecord, "body") = switch (pending.publication) {
@@ -324,28 +302,5 @@ pub const Installation = struct {
             .limit = std.math.maxInt(usize),
             .base = @max(1, std.atomic.cache_line / @sizeOf(Row)),
         };
-    }
-};
-
-const ExportView = struct {
-    const Input = std.meta.Child(@typeInfo(@FieldType(std.meta.Child(entry.Input), "exports")).optional.child);
-    const Names = std.meta.Child(@FieldType(Input, "names"));
-    const memory = zx.memory;
-    columns: [5]memory.TextColumn,
-    ids: memory.ReadColumn,
-    names: Names,
-    input: Input,
-    fn bind(self: *ExportView, program: *const ir.Program, frame: *const LoadFrame) void {
-        self.columns = .{
-            memory.borrowTextColumn("name", program.exports),
-            memory.borrowTextColumn("name", frame.export_aliases.items),
-            memory.borrowTextColumn("name", program.constant_exports),
-            memory.borrowTextColumn("name", frame.export_constants.items),
-            memory.borrowTextColumn("name", frame.export_functions.items),
-        };
-
-        self.ids = memory.borrowOptionalU32Column("id", frame.export_functions.items);
-        self.names = .{ .types = @ptrCast(&self.columns[0]), .type_aliases = @ptrCast(&self.columns[1]), .constants = @ptrCast(&self.columns[2]), .constant_aliases = @ptrCast(&self.columns[3]) };
-        self.input = .{ .names = &self.names, .functions = @ptrCast(&self.columns[4]), .ids = @ptrCast(&self.ids), .entry = null };
     }
 };

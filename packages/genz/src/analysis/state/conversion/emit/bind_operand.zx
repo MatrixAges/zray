@@ -7,6 +7,8 @@ import dereference from "../../../../ast/context/dereference"
 import identifier from "../../../../ast/context/identifier"
 import fresh from "../../../../ast/fresh"
 import { ExpressionsKind } from "../../../../printer/model/expressions"
+import isInput from "../is_input"
+import isView from "../is_view"
 import { Mode, Operation } from "../model"
 import publishedRows from "./published_rows"
 
@@ -34,7 +36,20 @@ export default function (in: Input): Output {
     const mode = source.plan.modes[node]
 
     const aggregate = category == Operation.Object || category == Operation.Tuple
-    const omits_source = in.absent_origin && source.plan.count[node] == 0
+    const provenance_field = isInput(mode) || isView(mode)
+    const has_origin = source.origins[node].length != 0
+    const unboxed = source.unboxed[integers.widen(source.plan.types[node])]
+
+    const uses_origin = match {
+        !has_origin => false,
+        provenance_field => mode != Mode.RowValue,
+        mode == Mode.RowLayout => false,
+        _ => !unboxed && !in.absent_origin
+    }
+
+    const omits_source =
+        aggregate && source.plan.count[node] == 0 && !uses_origin
+
     const needs_operand = aggregate || category == Operation.Optional
 
     if (!needs_operand || omits_source) {

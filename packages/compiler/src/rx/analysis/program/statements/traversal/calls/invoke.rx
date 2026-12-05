@@ -1,4 +1,5 @@
 <Module>
+    <Type from="../../../functions/model" as="Functions" />
     <Type from="model" as="Calls" />
     <Type from="../workflow" as="Traversal" />
 
@@ -7,7 +8,73 @@
     <Call fn="read_prepared" in={$in.reply} />
 
     <If on={$ctx.read_prepared != null}>
-        <Call fn="loop_name" in={$ctx.read_prepared} />
+        <If on={$ctx.read_prepared.shared != null}>
+            <Call
+                module="../../../functions/check"
+                in={{
+                    actual: $in.base_functions,
+                    expected: $ctx.read_prepared.shared.pick([
+                        "file_name",
+                        "input_type",
+                        "output_type",
+                        "ownership",
+                        "store_mode",
+                        "stores"
+                    ]),
+                    index: $ctx.read_prepared.shared.index,
+                    has_suffix: $ctx.read_prepared.shared.has_suffix,
+                    initializers: {
+                        count: $ctx.read_prepared.shared.init_count,
+                        verified: $ctx.read_prepared.shared.init_verified,
+                        same_storage: $ctx.read_prepared.shared.init_same_storage
+                    }
+                }}
+            />
+
+            <If on={$ctx.check == Functions.Reuse.Invalid}>
+                <Return
+                    value={{
+                        effect: {},
+                        reject: true
+                    }}
+                />
+            </If>
+
+            <If on={$ctx.read_prepared.explicit_input}>
+                <Return
+                    value={{
+                        effect: {},
+                        reject: false,
+                        link_call: {
+                            looped: $ctx.read_prepared.loop_call,
+                            check_initializers:
+                                $ctx.check == Functions.Reuse.CheckInitializers
+                        }
+                    }}
+                />
+            </If>
+
+            <Call
+                fn="../../../linking/unit"
+                in={[
+                    $ctx.read_prepared.argument_start,
+                    $ctx.read_prepared.argument_end
+                ]}
+            />
+
+            <Return
+                value={{
+                    effect: {},
+                    reject: false,
+                    link_call: {
+                        unit: $ctx.unit,
+                        looped: $ctx.read_prepared.loop_call,
+                        check_initializers:
+                            $ctx.check == Functions.Reuse.CheckInitializers
+                    }
+                }}
+            />
+        </If>
 
         <If on={$ctx.read_prepared.explicit_input}>
             <Return
@@ -16,7 +83,7 @@
                     reject: false,
                     link_call: {
                         looped: $ctx.read_prepared.loop_call,
-                        loop_name: $ctx.loop_name
+                        check_initializers: false
                     }
                 }}
             />
@@ -37,27 +104,7 @@
                 link_call: {
                     unit: $ctx.unit,
                     looped: $ctx.read_prepared.loop_call,
-                    loop_name: $ctx.loop_name
-                }
-            }}
-        />
-    </If>
-
-    <Call fn="read_request" in={$in.reply} />
-
-    <If on={$ctx.read_request != null}>
-        <Call
-            module="../../../linking/call/publish"
-            in={$ctx.read_request}
-        />
-
-        <Return
-            value={{
-                effect: {},
-                reject: false,
-                emit_call: {
-                    linked_call: $ctx.publish,
-                    parallel: $in.parallel
+                    check_initializers: false
                 }
             }}
         />

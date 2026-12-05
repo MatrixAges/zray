@@ -1,14 +1,17 @@
 const std = @import("std");
 const zx = @import("zx");
 const ir = zx.ir;
-const Flow = @import("flow.zig");
 const Memo = @import("memo.zig");
 const Slots = @import("slots.zig");
+const Retain = @import("row_output.zig").Retain;
 const Self = @This();
 const publication = @import("../construction/publication.zig");
 const identity = @import("identity.zig");
 const Error = std.mem.Allocator.Error;
+const retaining = @import("generated_genz_exports").uniqueness_retain_flow;
+const Retention = std.meta.Child(@typeInfo(@TypeOf(retaining)).@"fn".param_types[1].?);
 pub const Effects = @typeInfo(@typeInfo(@TypeOf(@import("generated_genz_exports").uniqueness_effects)).@"fn".return_type.?).error_union.payload;
+pub const Flow = struct { held: []const []const bool, text_held: []const []const bool, written: []const []const bool };
 
 /// What every body analysis of a program reads and none writes: the list slots of each type, and which input slots
 /// each function's output can hold and its updates may write in place. They depend only on the types and function
@@ -23,35 +26,59 @@ contents: []const [32]u8 = &.{},
 types: [32]u8 = @splat(0),
 pub fn create(allocator: std.mem.Allocator, workspace: std.mem.Allocator, program: ir.Program, memo: ?*Memo) Error!Self {
     const kept = if (memo) |value| if (value.persistent) value else null else null;
+    const contents = if (kept != null) try identity.contents(allocator, &program) else &.{};
+    const digest: [32]u8 = if (kept != null) identity.types(program.types) else @splat(0);
+    var arena = std.heap.ArenaAllocator.init(workspace);
+
+    defer arena.deinit();
+
+    const scratch = arena.allocator();
     const entry = zx.facade.Operation(@import("generated_execution_genz_facade"), "BasisWorkflow", "basis_workflow");
     const Input = std.meta.Child(entry.Input);
     const Functions = std.meta.Child(@FieldType(Input, "functions"));
-    const FlowRows = std.meta.Child(@typeInfo(@FieldType(Input, "flow")).optional.child);
+    const MemoView = std.meta.Child(std.meta.Child(@FieldType(Input, "memo")));
     var functions: Functions = undefined;
 
-    inline for (@typeInfo(Functions).@"struct".field_names) |name| {
-        @field(functions, name) = zx.columns.slice(@FieldType(Functions, name), @field(program.functions, name));
+    inline for (@typeInfo(Functions).@"struct".field_names) |name| @field(functions, name) = zx.columns.slice(@FieldType(Functions, name), @field(program.functions, name));
+
+    var memo_view: MemoView = undefined;
+
+    if (kept) |cache| {
+        const table = &cache.flowed;
+        memo_view = .{ .keys = std.mem.sliceAsBytes(table.keys.items), .buckets = table.buckets, .limit = table.limit, .rows = try zx.columns.pointers(@FieldType(MemoView, "rows"), scratch, table.values.items), .types = &digest, .contents = std.mem.sliceAsBytes(contents), .little_endian = @import("builtin").cpu.arch.endian() == .little };
     }
 
     const types = zx.columns.borrow(std.meta.Child(@FieldType(Input, "types")), &program.types);
-    var input: Input = .{ .persistent = kept != null, .types = &types, .functions = &functions, .flow = null };
-    const prepared = entry.executeIn(allocator, &input) catch |err| return publication.failure(err);
-    const plan = prepared.plan.?;
-    const slots = @import("slots.zig").bindGenerated(program.types, plan.slots.*);
-    const contents = if (plan.hash) try identity.contents(allocator, &program) else &.{};
-    const digest: [32]u8 = if (plan.hash) identity.types(program.types) else @splat(0);
-    const flow = try Flow.create(allocator, workspace, program, slots, plan.slots.texts, contents, digest, kept);
-    const rows: FlowRows = .{ .held = flow.held, .written = flow.written };
-    input.flow = &rows;
+    const symbols = zx.columns.slice(@FieldType(Input, "symbols"), program.functions.symbols);
+    const out = entry.executeIn(scratch, &.{ .types = &types, .functions = &functions, .symbols = symbols, .memo = if (kept != null) &memo_view else null }) catch |err| return publication.failure(err);
 
-    const completed = entry.executeIn(allocator, &input) catch |err| return publication.failure(err);
-    const effects = completed.effects.?;
+    if (kept) |cache| {
+        const table = &cache.flowed;
+
+        if (out.flow.publication) |batch| {
+            const Publication = std.meta.Child(@typeInfo(@FieldType(Retention, "publication")).optional.child);
+            const pub_ret = try Retain.retain(retaining, cache.arena.allocator(), Retention{ .tables = null, .slots = null, .effects = null, .publication = &zx.columns.view(Publication, &.{ .records = out.flow.publish, .placements = batch.placements }) });
+
+            if (batch.reserved) |reserve| try table.installCapacity(cache.arena.child_allocator, reserve.limit, reserve.buckets);
+            for (pub_ret.writes) |record| table.install(record.key[0..@sizeOf(Memo.Digest)].*, zx.columns.view(Memo.Flowed, record.rows), record.slot);
+
+            cache.changed = true;
+        }
+
+        for (out.flow.keep) |row| table.values.items[row].used = true;
+    }
+
+    const Tables = std.meta.Child(std.meta.Child(@FieldType(Retention, "tables")));
+    const tables = zx.columns.view(Tables, out.flow.*);
+    const retained = try Retain.retain(retaining, allocator, Retention{ .tables = &tables, .slots = zx.columns.pointer(@typeInfo(@FieldType(Retention, "slots")).optional.child, out.slots), .effects = zx.columns.pointer(@typeInfo(@FieldType(Retention, "effects")).optional.child, out.effects), .publication = null });
+    const flow_ret = retained.tables.?;
+    const eff_ret = retained.effects.?;
 
     return .{
-        .slots = slots,
-        .flow = flow,
-        .return_only = effects.return_only,
-        .effects = zx.columns.view(Effects, effects),
+        .slots = Slots.bindGenerated(program.types, retained.slots.?.*),
+        .flow = .{ .held = flow_ret.held, .text_held = flow_ret.text_held, .written = flow_ret.written },
+        .return_only = eff_ret.return_only,
+        .effects = zx.columns.view(Effects, eff_ret),
         .contents = contents,
         .types = digest,
     };

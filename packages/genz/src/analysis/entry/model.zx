@@ -3,6 +3,7 @@ import type { Control } from "core/control_table/model"
 import type { Expressions } from "core/expression_table/model"
 import type { Stores } from "core/store_table/model"
 import type { Table } from "core/type_table/model"
+import type { Query } from "../state/queries/model"
 
 export type Input = {
     types: Table,
@@ -18,7 +19,8 @@ export type Input = {
     pure: bool[],
     io: bool[],
     process: bool[],
-    tasks: bool[]
+    tasks: bool[],
+    state_queries?: Query[]
 }
 
 export type Effects = {
@@ -31,5 +33,7 @@ export type Effects = {
 export type Flags = Effects & {
     inlined: bool,
     value: bool,
-    scalar: bool
+    scalar: bool,
+    state: bool,
+    allocator: bool
 }

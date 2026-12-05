@@ -189,37 +189,20 @@ pub const Walk = struct {
 
         var buffer: [512]u8 = undefined;
         var scratch = std.heap.BufferFirstAllocator.init(&buffer, arena.allocator());
-
-        const initial = entry.executeIn(scratch.allocator(), &.{
-            .admit = &.{
-                .states = std.mem.sliceAsBytes(project.load_states),
-                .row = index,
-                .depth = walk.base,
-            },
-            .cursor = null,
-        }) catch |err| return owner.executionError(err);
-
-        switch (initial.action) {
-            .Skip => return,
-            .Cycle => return project.dependencyCycle(),
-            .Depth => return project.dependencyDepth(),
-            .Push => {
-                project.load_states[index] = .Visiting;
-                _ = walk.paths.reset(.free_all);
-
-                try project.pushFrame(index);
-
-                walk.readCursor();
-            },
-            else => unreachable,
-        }
-
         var first: u64 = 0;
         var completed: ?u64 = null;
         var parents: []const u64 = &.{};
+        var admitted = false;
 
-        while (walk.cursor.depth > walk.base) {
-            const effect = entry.executeIn(scratch.allocator(), &.{
+        while (!admitted or walk.cursor.depth > walk.base) {
+            const effect = entry.executeIn(scratch.allocator(), if (!admitted) &.{
+                .admit = &.{
+                    .states = std.mem.sliceAsBytes(project.load_states),
+                    .row = index,
+                    .depth = walk.base,
+                },
+                .cursor = null,
+            } else &.{
                 .admit = null,
                 .cursor = &.{
                     .row = walk.cursor.row,
@@ -233,15 +216,18 @@ pub const Walk = struct {
                 },
             }) catch |err| return owner.executionError(err);
 
-            first = effect.first;
-            parents = effect.parents;
+            if (admitted) {
+                first = effect.first;
+                parents = effect.parents;
+            }
 
             switch (effect.action) {
                 .Cycle => return project.dependencyCycle(),
                 .Depth => return project.dependencyDepth(),
                 .Skip => break,
                 .Push => {
-                    const row: usize = @intCast(effect.row.?);
+                    const row: usize = if (!admitted) index else @intCast(effect.row.?);
+
                     project.load_states[row] = .Visiting;
                     _ = walk.paths.reset(.free_all);
 
@@ -250,6 +236,7 @@ pub const Walk = struct {
                     walk.readCursor();
 
                     completed = null;
+                    admitted = true;
                 },
                 .Resume => {
                     _ = try delivery.run(&walk, @intCast(effect.row.?), effect.completed);

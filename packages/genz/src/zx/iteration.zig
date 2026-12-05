@@ -4,7 +4,7 @@ const zx = @import("zx");
 const ir = zx.ir;
 const node = @import("../node.zig");
 const Lower = @import("lower.zig");
-const Consumer = @import("iteration_consumer.zig").Consumer;
+pub const Consumer = struct { symbol: ir.SymbolId, result: ir.ExprId, layout: bool = false };
 const Frame = @import("iteration/execution/frame.zig");
 const prepare = @import("iteration/execution/frame.zig").Preparation;
 const entry = zx.facade.Operation(@import("generated_execution_genz_facade"), "LowerLoop", "lower_loop");

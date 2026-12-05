@@ -79,14 +79,10 @@ export default function (in: Input): Output {
                 const visible_row =
                     in.visible[state.index] || in.visible[child]
 
-                const read_only_record =
-                    in.records[child] && !in.built[child]
+                const inline_aggregate =
+                    child_kind == Kind.Object || child_kind == Kind.Tuple
 
-                const inline_rows = (
-                    - child_kind == Kind.Object
-                    - and !visible_row
-                    - and read_only_record
-                )
+                const inline_rows = inline_aggregate && !visible_row
 
                 const nested_list =
                     child_kind == Kind.List && state.values[child]

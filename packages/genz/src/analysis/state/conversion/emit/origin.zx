@@ -11,6 +11,10 @@ export default function (in: Input): Output {
     const mode = in.source.plan.modes[in.node]
 
     if (isView(mode)) {
+        if (in.source.origins[in.node].length == 0) {
+            return nullValue(in.state.context)
+        }
+
         return field({
             state: in.state.context,
             target: in.state.nodes[in.node].input,

@@ -27,18 +27,24 @@ export default function (in: Input): Output {
     const changed = in.source.changed[index]
     const aggregate = target == Kind.Object || target == Kind.Tuple
 
+    const pruned =
+        index < source.element_storage.length && source.element_storage[index]
+
+    const has_origin = aggregate && !unboxed && !pruned
+
     const count = match {
         target == Kind.Optional => changed ? 2 : 1,
         !selected_type => 0,
         unboxed => 1,
         target == Kind.List => list_nodes,
-        target == Kind.Object => object_nodes * (changed ? 2 : 1),
-        _ => tuple_nodes * (changed ? 2 : 1)
+        target == Kind.Object =>
+            (has_origin ? object_nodes : 2) * (changed ? 2 : 1),
+        _ => (has_origin ? tuple_nodes : 2) * (changed ? 2 : 1)
     }
 
     const field_count = match {
         selected_type && !unboxed && target == Kind.Object =>
-            (integers.widen(second) + 1) * (changed ? 2 : 1),
+            (integers.widen(second) + (has_origin ? 1 : 0)) * (changed ? 2 : 1),
         _ => 0
     }
 
@@ -83,9 +89,15 @@ export default function (in: Input): Output {
         source.element_storage[index] &&
         source.selected[child]
 
+    const child_kind = match target {
+        Kind.List => kind(source.types.kinds[child]),
+        _ => Kind.Scalar
+    }
+
     const view = match {
         target == Kind.Optional => changed ? start + 1 : value,
-        inline_rows && kind(source.types.kinds[child]) == Kind.Object => start,
+        inline_rows && (child_kind == Kind.Object || child_kind == Kind.Tuple) =>
+            start,
         selected_type && aggregate => match {
             changed => start + integers.narrow(count) - 1,
             _ => value

@@ -22,6 +22,10 @@ import type {
 } from "../../functions/requests/reference/model"
 import type { Query } from "../../state/queries/model"
 import type { Input as StoreAdapter } from "../../store/adapter/execute"
+import type {
+    Outcome as MaterializeOutcome,
+    Run as MaterializeRun
+} from "../../value/call/argument/materialize/model"
 import type { Output as ValuePolicy } from "../../value/call/model"
 import type { Input as RegularPolicy, Output as RegularPlan } from "../regular/model"
 
@@ -44,6 +48,7 @@ export type Input = {
     input_type: u32,
     output_type: u32,
     argument: CallArgument,
+    inline_object: bool,
     tuple?: u32,
     adapt?: StateValueMode,
     clip: bool,
@@ -95,7 +100,7 @@ export type Request = Input.Pick(
     source: Source,
     reference: Reference,
     tuple_expressions: SequenceColumns,
-    selected: bool[],
+    element_storage: bool[],
     unboxed: bool[],
     borrowed: bool,
     pointer?: bool,
@@ -136,7 +141,8 @@ export type Dispatch = Request.Omit(
     operation?: Operation,
     expression?: u32,
     local?: Local,
-    resume?: Resume
+    resume?: Resume,
+    materialize?: MaterializeRun
 }
 
 export type Selection = Request.Pick("pointer") & {
@@ -198,5 +204,6 @@ export type Prepare = {
 export type Execution = {
     invocation?: Invocation,
     work?: Work,
-    plan?: Input
+    plan?: Input,
+    materialized?: MaterializeOutcome
 }

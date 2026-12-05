@@ -24,10 +24,16 @@ export type Output = {
 export type MetaRequest =
     MetaInput.Omit("names", "unit_ids", "file_names", "initializers")
 
+export type PublishedFile = File & {
+    variants: string[],
+    inline_names: string[]
+}
+
 export type Result = {
     valid: bool,
     files: File[],
-    meta?: Meta[]
+    meta?: Meta[],
+    published?: PublishedFile[]
 }
 
 export type Initializers = {

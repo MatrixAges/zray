@@ -39,7 +39,7 @@ pub const Bundle = struct {
     native_modules: @import("zx").ir.NativeModuleTable = .{},
     store_initializers: []const StoreInitializer = &.{},
     state_module: ?[]const u8 = null,
-    requirements: ?@import("genz").zx.state.Requirements = null,
+    requirements: ?state.Requirements = null,
     runner: ?[]const u8 = null,
     signature: ?Signature = null,
     pub fn deinit(self: *Bundle) void {
@@ -173,18 +173,18 @@ pub fn functionFilesFrom(owned: std.mem.Allocator, batch: *const Batch, units: [
 
     if (!result.valid) return error.ConflictingFunction;
 
-    const output = try owned.alloc(File, result.files.len);
-    const variant_lists = [_][]const []const u8{ &.{}, &.{"call"}, &.{"callValue"}, &.{ "call", "callValue" } };
+    const published = result.published.?;
+    const output = try owned.alloc(File, published.len);
 
-    for (result.files, result.meta.?, 0..) |item, m, i| {
-        const variants = variant_lists[m.variant];
+    for (published, output) |item, *slot| {
+        const variants = if (item.variants.len == 0) &.{} else try owned.dupe([]const u8, item.variants);
 
-        output[i] = .{
+        slot.* = .{
             .name = item.name,
             .source = item.source,
             .imports = if (item.imports.len == 0) &.{} else try owned.dupe([]const u8, item.imports),
             .variants = variants,
-            .inline_names = if (m.inlined) variants else &.{},
+            .inline_names = if (item.inline_names.len == 0) &.{} else variants,
         };
     }
 
@@ -698,7 +698,7 @@ pub const Sources = struct {
 
 pub const state = struct {
     const frontend = @import("frontend");
-    const state_codegen = @import("genz").zx.state;
+    pub const Requirements = struct { io: bool = false, process: bool = false };
     pub const Options = struct { analysis: *const frontend.AnalysisResult, cache: ?*Cache = null };
     pub const Error = names.Error || error{ InvalidAnalysis, MissingInitializer, InvalidInitializer, DuplicateState };
 
@@ -745,18 +745,19 @@ pub const state = struct {
         buckets: []const u64 = &.{},
     };
 
-    pub fn bind(bindings: *Bindings, program: *const zx.ir.Program, shared: generating.Names, requirements: ?state_codegen.Requirements, application: ?[]const u8, independent: bool) state.Error!File {
+    pub fn bind(bindings: *Bindings, program: *const zx.ir.Program, shared: generating.Names, requirements: ?Requirements, application: ?[]const u8, independent: bool) state.Error!File {
         return (try bindWith(bindings, program, shared, requirements, application, independent, null)).?;
     }
-    fn bindWith(bindings: *Bindings, program: *const zx.ir.Program, shared: generating.Names, requirements: ?state_codegen.Requirements, application: ?[]const u8, independent: bool, availability: ?*const Availability) state.Error!?File {
+
+    fn bindWith(bindings: *Bindings, program: *const zx.ir.Program, shared: generating.Names, requirements: ?Requirements, application: ?[]const u8, independent: bool, availability: ?*const Availability) state.Error!?File {
         const entry = Publication.entry;
         const Input = std.meta.Child(entry.Input);
-        const Request = std.meta.Child(@FieldType(Input, "bindings"));
+        const Request = std.meta.Child(@typeInfo(@FieldType(Input, "bindings")).optional.child);
         const Stores = std.meta.Child(@FieldType(Request, "stores"));
         const Initializers = std.meta.Child(@FieldType(Request, "initializers"));
         const stores = zx.columns.borrow(Stores, &program.stores);
         const initializers = borrowInitializers(bindings.initializers);
-        const capabilities = requirements orelse state_codegen.Requirements{};
+        const capabilities = requirements orelse Requirements{};
 
         const input: Input = .{
             .availability = availability,
@@ -768,6 +769,7 @@ pub const state = struct {
                 .buckets = bindings.buckets,
                 .application = application,
             },
+            .render_only = null,
             .writable = program.stores.writable,
             .independent = independent,
             .io = capabilities.io,
@@ -792,7 +794,7 @@ pub const state = struct {
             if (try bindings.cache.?.get(file.name, key[0..32].*)) |hit|
                 try allocator.dupe(u8, hit)
             else blk: {
-                const rendered = try renderState(allocator, file.render.?);
+                const rendered = (entry.executeIn(allocator, &.{ .availability = null, .bindings = null, .render_only = file.render.?, .writable = &.{}, .independent = false, .io = false, .process = false, .cached = false }) catch |err| return failure(err)).file.?.source orelse return error.OutOfMemory;
 
                 bindings.cache.?.generated += 1;
 
@@ -802,18 +804,11 @@ pub const state = struct {
             }
 
         else
-            try renderState(allocator, file.render.?);
+            file.source orelse return error.OutOfMemory;
 
         return .{ .name = file.name, .source = source, .imports = file.imports };
     }
-    fn renderState(allocator: std.mem.Allocator, render: anytype) std.mem.Allocator.Error![]const u8 {
-        const capabilities: state_codegen.Requirements = .{ .io = render.io, .process = render.process };
-        var columns = state_codegen.ObjectColumns.fromBindings(render.imports, render.writable, render.independent);
 
-        columns.application = render.application;
-
-        return state_codegen.renderColumns(allocator, columns, capabilities, true);
-    }
     fn failure(err: anyerror) std.mem.Allocator.Error {
         return switch (err) {
             error.OutOfMemory, error.Overflow, error.IntegerOverflow => error.OutOfMemory,

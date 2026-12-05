@@ -1,6 +1,5 @@
 import type { Coverage as BooleanCoverage } from "../../../condition/coverage"
-import type { Output as DomainCoverage } from "../../../selection/domain"
-import type { LabelView, Scan as SelectionScan, Subject } from "../../../selection/model"
+import type { LabelView, Subject } from "../../../selection/model"
 import type { Input as LoopPredicate } from "./calls/loop_predicate"
 import type { Lookahead } from "./effect"
 import type { Action, Batch, Lengths } from "./model"
@@ -119,8 +118,9 @@ export type TaskFinished = {
     body: u32
 }
 
-export type LabelReply = {
-    label?: LabelView
+export type SelectionReply = {
+    subject: Subject,
+    labels: (LabelView?)[]
 }
 
 export type Reply = {
@@ -128,10 +128,8 @@ export type Reply = {
     call_committed?: OptionalId,
     label?: OptionalTruth,
     task_output?: OptionalId,
-    task_prepared?: bool,
     task_finished?: TaskFinished,
-    selection?: Subject,
-    selection_label?: LabelReply
+    selection?: SelectionReply
 }
 
 export enum PendingKind {
@@ -151,7 +149,5 @@ export type Pending = {
     call_row: u64,
     saved?: Lengths,
     case_truth?: bool,
-    lookahead?: Lookahead,
-    selection_domain?: DomainCoverage,
-    selection_scan?: SelectionScan
+    lookahead?: Lookahead
 }

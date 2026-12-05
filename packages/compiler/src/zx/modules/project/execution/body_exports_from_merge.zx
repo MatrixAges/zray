@@ -1,0 +1,33 @@
+import type { Input as Output } from "./body_exports/model"
+import type { BodyMerge } from "./model"
+
+export type Input = [BodyMerge, u32?]
+
+export default function (in: Input): Output {
+    const [merge, entry] = in
+
+    const own_types = merge.types.own.rows
+    const fwd_types = merge.types.forwarded.rows
+
+    return {
+        names: {
+            types: {
+                bytes: own_types.bytes,
+                count: own_types.count,
+                offset: own_types.name_offset,
+                stride: own_types.stride
+            },
+            type_aliases: {
+                bytes: fwd_types.bytes,
+                count: fwd_types.count,
+                offset: fwd_types.name_offset,
+                stride: fwd_types.stride
+            },
+            constants: merge.constants.own.names,
+            constant_aliases: merge.constants.forwarded.names
+        },
+        functions: merge.forwarded_members.name,
+        ids: merge.forwarded_members.id,
+        entry
+    }
+}

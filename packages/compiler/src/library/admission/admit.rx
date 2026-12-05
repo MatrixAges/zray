@@ -27,6 +27,20 @@
             />
         </If>
 
+        <If on={$in.publish != null}>
+            <Call module="../publication/publish" in={$in.publish} />
+
+            <Return
+                value={{
+                    status: Link.Status.Accepted,
+                    done: false,
+                    append_body: $ctx.plan.kind == Entry.Kind.Body,
+                    function_id: $ctx.plan.id,
+                    published: $ctx.publish
+                }}
+            />
+        </If>
+
         <Return
             value={{
                 status: Link.Status.Accepted,

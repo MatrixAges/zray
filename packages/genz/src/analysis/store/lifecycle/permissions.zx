@@ -1,5 +1,4 @@
 import bytes from "std:bytes"
-import readBool from "core/column_view/bool"
 
 import { readonly_error } from "./const"
 import present from "./present"
@@ -22,10 +21,7 @@ export default function (in: Input): Output {
             current.index < objects.count && current.context.valid &&
             current.statements.valid,
         next: current => {
-            if (!readBool({
-                column: objects.writable,
-                row: current.index
-            })) {
+            if (!objects.writable[current.index]) {
                 const condition = present({
                     context: current.context,
                     changes,

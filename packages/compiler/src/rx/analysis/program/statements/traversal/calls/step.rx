@@ -5,22 +5,34 @@
     <Args in={Calls.Step} out={Traversal.Step} />
 
     <If on={$in.reply != null}>
-        <Call fn="read_published" in={$in.reply} />
+        <Call fn="read_request" in={$in.reply} />
 
-        <If on={$ctx.read_published != null}>
+        <If on={$ctx.read_request != null}>
+            <Call
+                module="../../../linking/call/publish"
+                in={{
+                    call: $ctx.read_request,
+                    parallel: $in.parallel_position != null
+                }}
+            />
+
             <If on={$in.parallel_position != null}>
                 <Call
                     module="parallel_member"
                     in={{
                         position: $in.parallel_position,
-                        published: $ctx.read_published
+                        published: {
+                            value: $ctx.publish.value,
+                            symbol: $ctx.publish.symbol
+                        }
                     }}
                 />
 
                 <Return
                     value={{
                         effect: {
-                            member: $ctx.parallel_member
+                            member: $ctx.parallel_member,
+                            emit_call: $ctx.publish
                         },
                         reject: false
                     }}
@@ -31,13 +43,19 @@
                 module="publish_call"
                 in={{
                     control: $in.control,
-                    published: $ctx.read_published
+                    published: {
+                        value: $ctx.publish.value,
+                        symbol: $ctx.publish.symbol
+                    }
                 }}
             />
 
             <Return
                 value={{
-                    effect: $ctx.publish_call,
+                    effect: {
+                        ...$ctx.publish_call,
+                        emit_call: $ctx.publish
+                    },
                     reject: false
                 }}
             />
@@ -46,6 +64,7 @@
         <Call
             module="invoke"
             in={{
+                base_functions: $in.base_functions,
                 parallel: $in.parallel_position != null,
                 reply: $in.reply
             }}

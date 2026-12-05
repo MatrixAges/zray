@@ -20,6 +20,9 @@ import type {
 } from "../parse_xml/document_model"
 import type { Program } from "../parser/syntax/model"
 import type {
+    Output as NativeBlockTable
+} from "../parser/syntax/native/blocks"
+import type {
     Input as ProgramInspectionInput,
     Output as ProgramInspectionOutput
 } from "../parser/syntax/native/inspect"
@@ -65,14 +68,11 @@ import type {
     Input as SyntaxExpressionProjectionInput,
     Output as SyntaxExpressionProjectionOutput
 } from "../syntax/program/view/expression"
-import type {
-    Input as SyntaxStatementProjectionInput,
-    Output as SyntaxStatementProjectionOutput
-} from "../syntax/program/view/statement"
 
 export type NativeSyntaxTablesResponse = {
     types: NativeTypeTable,
-    patterns: NativePatternTable
+    patterns: NativePatternTable,
+    blocks: NativeBlockTable
 }
 
 export enum Operation {
@@ -85,7 +85,6 @@ export enum Operation {
     NativeSyntaxTables,
     ProgramInspection,
     SyntaxExpressionProjection,
-    SyntaxStatementProjection,
     ExpressionQuote,
     XmlDocument,
     XmlFormatText,
@@ -109,7 +108,6 @@ export type Request = {
     native_syntax_tables?: NativeSyntaxTablesInput & Trees,
     program_inspection?: ProgramInspectionInput,
     syntax_expression_projection?: SyntaxExpressionProjectionInput,
-    syntax_statement_projection?: SyntaxStatementProjectionInput,
     expression_quote?: ExpressionQuoteInput,
     xml_document?: XmlDocumentInput,
     xml_format_text?: TextInput,
@@ -132,7 +130,6 @@ export type Response = {
     native_syntax_tables?: NativeSyntaxTablesResponse,
     program_inspection?: ProgramInspectionOutput,
     syntax_expression_projection?: SyntaxExpressionProjectionOutput,
-    syntax_statement_projection?: SyntaxStatementProjectionOutput,
     expression_quote?: ExpressionQuoteOutput,
     xml_document?: XmlDocumentOutput,
     xml_format_text?: Text,

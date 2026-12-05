@@ -34,7 +34,7 @@ pub const Planned = struct {
 pub const Flowed = FlowStorage.Row;
 
 const FlowStorage = struct {
-    const Input = std.meta.Child(zx.facade.Operation(@import("generated_execution_genz_facade"), "UniquenessFlowSolve", "uniqueness_flow_solve").Input);
+    const Input = std.meta.Child(zx.facade.Operation(@import("generated_execution_genz_facade"), "BasisWorkflow", "basis_workflow").Input);
     const View = std.meta.Child(std.meta.Child(@FieldType(Input, "memo")));
     const Row = std.meta.Child(std.meta.Elem(@FieldType(View, "rows")));
 };

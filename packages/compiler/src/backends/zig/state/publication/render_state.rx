@@ -1,0 +1,29 @@
+<Module>
+    <Type from="model" as="Publish" />
+
+    <Args in={Publish.Render} out={u8[]?} />
+
+    <Call
+        module="../../../../genz/analysis/store/state/build"
+        in={{
+            objects: {
+                modules: $in.imports,
+                writable: $in.writable,
+                uniform_independent: $in.independent,
+                count: $in.imports.length
+            },
+            application: $in.application,
+            execute: true,
+            io: $in.io,
+            process: $in.process
+        }}
+    />
+
+    <If on={$ctx.build != null}>
+        <Call fn="join_chunks" in={$ctx.build} />
+
+        <Return value={$ctx.join_chunks} />
+    </If>
+
+    <Return value={null} />
+</Module>

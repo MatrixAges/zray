@@ -1,5 +1,4 @@
 import type { FieldRows } from "ast_rows"
-import type { Selection as Adapter } from "../../../functions/adapter/model"
 import type {
     Output as FunctionBody
 } from "../../../functions/body/execute/result_model"
@@ -52,6 +51,12 @@ export type Body = FunctionBody
 
 export type View = Wrapper.Pick("errors", "inferred")
 
+export type AdapterFlags = {
+    tasks: bool,
+    io: bool,
+    process: bool
+}
+
 export type State = {
     step?: Step,
     suffix?: u64,
@@ -69,5 +74,5 @@ export type State = {
     view?: View,
     references?: u64[],
     signature?: Signature,
-    adapter?: Adapter
+    adapter_flags?: AdapterFlags
 }

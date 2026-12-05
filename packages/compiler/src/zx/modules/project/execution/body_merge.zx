@@ -1,0 +1,30 @@
+import type { Published as Member } from "../../artifact/surface/bindings"
+import type { Input as Output } from "../exports/merge"
+import type { BodyMerge } from "./model"
+
+export type Input = [BodyMerge, u32?]
+
+export default function (in: Input): Output {
+    const [merge, function_id] = in
+
+    const own: Member? = match {
+        function_id == null => null,
+        _ => {
+            name: "",
+            namespace: null,
+            id: function_id,
+            input_type: merge.input_type,
+            output_type: merge.output_type,
+            intrinsic: null
+        }
+    }
+
+    return {
+        types: merge.types,
+        constants: merge.constants,
+        members: {
+            own,
+            forwarded: merge.forwarded_members
+        }
+    }
+}

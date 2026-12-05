@@ -45,7 +45,6 @@ pub const import_view = struct {
 };
 
 pub const source_index = @import("source_index.zig");
-pub const module_path = Target.Paths;
 pub const Resource = struct { path: []const u8, source: []const u8 };
 pub const Source = struct { path: []const u8, source: []const u8, templates: []const Resource = &.{}, original: ?[]const u8 = null, template_origins: []const @import("../frontend/resources/root.zig").Origin = &.{} };
 pub const resources = @import("../frontend/resources/root.zig");

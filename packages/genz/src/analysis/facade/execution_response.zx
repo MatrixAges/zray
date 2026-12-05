@@ -2,7 +2,6 @@ import type { Flags as AnalysisReentryOutput } from "../entry/model"
 import type {
     Output as LowerBufferedOutput
 } from "../expressions/evaluate/buffered_model"
-import type { Output as LowerValueOutput } from "../expressions/evaluate/value_model"
 import type {
     AnalysisPlan as AnalysisWorkflowOutput,
     BasisOutput as BasisWorkflowOutput
@@ -21,7 +20,6 @@ import type {
 import type {
     Outcome as LowerLoopOutput
 } from "../iteration/workflow/execute/flow_model"
-import type { Output as LowerMatchResultOutput } from "../match/workflow"
 import type {
     Output as LowerEntryDeclarationsOutput
 } from "../module/workflow/execute/entry_program"
@@ -53,13 +51,9 @@ import type {
 } from "../tasks/worker/execute/step_model"
 import type { Outcome as ExecuteTransformOutput } from "../transform/execute/run_model"
 import type { Output as SharedStateOutput } from "../types/cache/prepare_model"
-import type { Output as UniquenessFlowSolveOutput } from "../uniqueness/flow/solve/model"
 import type {
     ResultStep as UniquenessProgramOutput
 } from "../uniqueness/program/driver/model"
-import type {
-    Outcome as MaterializeBorrowedArgumentOutput
-} from "../value/call/argument/materialize/model"
 
 export type Response = {
     shared_state?: {
@@ -82,20 +76,16 @@ export type Response = {
     lower_invocation?: LowerInvocationOutput,
     iteration_types_emit?: IterationTypesEmitOutput,
     construction?: u32,
-    materialize_borrowed_argument?: MaterializeBorrowedArgumentOutput,
     lower_iteration_call?: LowerIterationCallOutput,
     execute_task_worker?: ExecuteTaskWorkerOutput,
     execute_task_start?: ExecuteTaskStartOutput,
     lower_parallel?: LowerParallelOutput,
     lower_loop?: LowerLoopOutput,
-    lower_match_result?: LowerMatchResultOutput,
     lower_scope_bindings?: LowerScopeBindingsOutput,
     iteration_literals?: IterationLiteralsOutput,
-    lower_value?: LowerValueOutput,
     lower_buffered?: LowerBufferedOutput,
     execute_transform?: ExecuteTransformOutput,
     execute_sort_worker?: ExecuteSortWorkerOutput,
     execute_simd?: ExecuteSimdOutput,
-    uniqueness_program?: UniquenessProgramOutput,
-    uniqueness_flow_solve?: UniquenessFlowSolveOutput
+    uniqueness_program?: UniquenessProgramOutput
 }
