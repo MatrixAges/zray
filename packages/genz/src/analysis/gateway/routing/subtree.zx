@@ -1,0 +1,121 @@
+import commonPrefix from "./lcp"
+
+import type { Entry, Trie } from "./model"
+
+export type Input = {
+    trie: Trie,
+    entries: Entry[],
+    offset: u64
+}
+
+export type Output = {
+    trie: Trie,
+    node: u64
+}
+
+export default function buildSubtree(in: Input): Output {
+    const lcp = commonPrefix({
+        entries: in.entries,
+        offset: in.offset
+    })
+
+    const next_off = in.offset + lcp
+    const empty_prefix: u8[] = []
+
+    const prefix = loop({
+        pos: in.offset,
+        out: empty_prefix
+    }, {
+        while: current => current.pos < next_off,
+        next: current => {
+            current.out = current.out.push(in.entries[0].path[current.pos])[0]
+            current.pos += 1
+        },
+        return: current => current.out
+    })
+
+    const no_terminal: u64? = null
+    const empty_keys: u8[] = []
+    const empty_buckets: Entry[][] = []
+
+    const split = loop({
+        index: 0,
+        terminal: no_terminal,
+        keys: empty_keys,
+        buckets: empty_buckets
+    }, {
+        while: current => current.index < in.entries.length,
+        next: current => {
+            const entry = in.entries[current.index]
+
+            if (entry.path.length == next_off) {
+                current.terminal = entry.route_index
+            } else {
+                const key = entry.path[next_off]
+                const no_match: u64? = null
+
+                const found = loop({
+                    pos: 0,
+                    match_idx: no_match
+                }, {
+                    while: inner =>
+                        inner.match_idx == null && inner.pos < current.keys.length,
+                    next: inner => {
+                        if (current.keys[inner.pos] == key) {
+                            inner.match_idx = inner.pos
+                        }
+
+                        inner.pos += 1
+                    },
+                    return: inner => inner.match_idx
+                })
+
+                if (found != null) {
+                    const updated = current.buckets[found].push(entry)[0]
+
+                    current.buckets = current.buckets.with(found, updated)
+                } else {
+                    current.keys = current.keys.push(key)[0]
+                    current.buckets = current.buckets.push([entry])[0]
+                }
+            }
+
+            current.index += 1
+        },
+        return: current => current
+    })
+
+    const empty_ids: u64[] = []
+
+    const built_children = loop({
+        trie: in.trie,
+        index: 0,
+        child_ids: empty_ids
+    }, {
+        while: current => current.index < split.buckets.length,
+        next: current => {
+            const sub = buildSubtree({
+                trie: current.trie,
+                entries: split.buckets[current.index],
+                offset: next_off
+            })
+
+            current.trie = sub.trie
+            current.child_ids = current.child_ids.push(sub.node)[0]
+            current.index += 1
+        },
+        return: current => current
+    })
+
+    const node = built_children.trie.prefix.length
+
+    return {
+        trie: {
+            prefix: built_children.trie.prefix.push(prefix)[0],
+            terminal: built_children.trie.terminal.push(split.terminal)[0],
+            children: built_children.trie.children.push(built_children.child_ids)[0],
+            root: node
+        },
+        node
+    }
+}

@@ -1,0 +1,110 @@
+import bytes from "std:bytes"
+import integers from "std:integer"
+
+import object from "../../../ast/context/object"
+import constant from "../../../ast/declarations/table/constant"
+import append from "../../../ast/fields/append"
+import { std_name, alloc_name, free_name } from "./const"
+import {
+    limited_vtable_name,
+    limited_alloc_name,
+    limited_resize_name,
+    limited_remap_name,
+    limited_free_name,
+    mem_name,
+    allocator_type_name,
+    vtable_type_name,
+    resize_name,
+    remap_name
+} from "./limited_const"
+import path from "./path"
+
+import type { State as Input, State as Output } from "./model"
+
+export default function (in: Input): Output {
+    const vt_type = path({
+        state: in,
+        path: [
+            std_name,
+            mem_name,
+            allocator_type_name,
+            vtable_type_name
+        ]
+    })
+
+    const fn_alloc = path({
+        state: vt_type.state,
+        path: [limited_alloc_name]
+    })
+
+    const fn_resize = path({
+        state: fn_alloc.state,
+        path: [limited_resize_name]
+    })
+
+    const fn_remap = path({
+        state: fn_resize.state,
+        path: [limited_remap_name]
+    })
+
+    const fn_free = path({
+        state: fn_remap.state,
+        path: [limited_free_name]
+    })
+
+    const vt_first =
+        fn_free.state.context.source.field_base +
+        integers.narrow(fn_free.state.fields.name.length)
+
+    const v1 = append({
+        table: fn_free.state.fields,
+        name: bytes.fromText(alloc_name),
+        value: fn_alloc.id,
+        comptime_parameter: false
+    })
+
+    const v2 = append({
+        table: v1,
+        name: bytes.fromText(resize_name),
+        value: fn_resize.id,
+        comptime_parameter: false
+    })
+
+    const v3 = append({
+        table: v2,
+        name: bytes.fromText(remap_name),
+        value: fn_remap.id,
+        comptime_parameter: false
+    })
+
+    const v4 = append({
+        table: v3,
+        name: bytes.fromText(free_name),
+        value: fn_free.id,
+        comptime_parameter: false
+    })
+
+    const vt_obj = object({
+        state: fn_free.state.context,
+        type_expr: vt_type.id,
+        first: vt_first,
+        count: 4
+    })
+
+    const vt_decl = constant({
+        state: fn_free.state.declarations,
+        value: {
+            name: bytes.fromText(limited_vtable_name),
+            value: vt_obj.id,
+            exported: false
+        }
+    })
+
+    return {
+        ...fn_free.state,
+        context: vt_obj.state,
+        fields: v4,
+        declarations: vt_decl.state,
+        valid: fn_free.state.valid && vt_decl.valid
+    }
+}

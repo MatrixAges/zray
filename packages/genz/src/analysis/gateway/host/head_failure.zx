@@ -11,6 +11,7 @@ import {
     ExpressionsBinaryOperator as B
 } from "../../../printer/model/expressions"
 import caught from "./catch"
+import catchReturn from "./catch_return"
 import { closing_name, oversize_name, large_status, invalid_status } from "./const"
 import evaluate from "./evaluate"
 import reject from "./reject_head"
@@ -20,13 +21,13 @@ import type { Node as Input, Node as Output } from "./model"
 export default function (in: Input): Output {
     const scope = open(in.state.statements)
 
-    const checked = evaluate({
+    const checked = evaluate(catchReturn({
         state: {
             ...in.state,
             statements: scope.state
         },
         id: in.state.symbols.check
-    })
+    }))
 
     const closing = text({
         state: checked.context,

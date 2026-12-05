@@ -1,5 +1,6 @@
 import binding from "./binding"
 import call from "./call"
+import catchReturn from "./catch_return"
 import {
     application_name,
     max_header_bytes_name,
@@ -34,11 +35,11 @@ export default function (in: Input): Output {
             in.types.byte,
             size.id
         ],
-        fallible: true
+        fallible: false
     })
 
     const bound = binding({
-        node: allocated,
+        node: catchReturn(allocated),
         name: head_buffer_name,
         mutable: false
     })

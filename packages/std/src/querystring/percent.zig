@@ -21,9 +21,19 @@ pub fn encode(allocator: Allocator, input: []const u8) ![]const u8 {
 }
 
 pub fn decode(allocator: Allocator, input: []const u8, plus_space: bool) ![]const u8 {
+    const needles: []const u8 = if (plus_space) "%+" else "%";
+
+    if (std.mem.indexOfAny(u8, input, needles) == null) {
+        if (fast.isValidUtf8(input)) return input;
+
+        return @import("utf8.zig").replaceInvalid(allocator, input);
+    }
+
     var bytes: std.ArrayList(u8) = .empty;
 
     defer bytes.deinit(allocator);
+
+    try bytes.ensureTotalCapacity(allocator, input.len);
 
     var index: usize = 0;
 

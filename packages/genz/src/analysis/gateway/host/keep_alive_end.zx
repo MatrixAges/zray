@@ -1,0 +1,83 @@
+import bytes from "std:bytes"
+
+import binary from "../../../ast/context/binary"
+import text from "../../../ast/context/text"
+import assignment from "../../../ast/statements/builder/assignment"
+import branch from "../../../ast/statements/builder/branch"
+import open from "../../../ast/statements/builder/open"
+import result from "../../../ast/statements/builder/result"
+import {
+    ExpressionsBinaryOperator as B,
+    ExpressionsKind as K
+} from "../../../printer/model/expressions"
+import { reader_name, server_name, state_name } from "./const"
+import { ready_name } from "./limited_const"
+import path from "./path"
+
+import type { State as Output, State } from "./model"
+
+export type Input = {
+    state: State,
+    served: u32,
+    next_served: u32,
+    not_ka: u32
+}
+
+export default function (in: Input): Output {
+    const incremented = {
+        ...in.state,
+        statements: assignment({
+            state: in.state.statements,
+            target: in.served,
+            value: in.next_served
+        })
+    }
+
+    const reader_state = path({
+        state: incremented,
+        path: [
+            server_name,
+            reader_name,
+            state_name
+        ]
+    })
+
+    const ready_lit = text({
+        state: reader_state.state.context,
+        kind: K.EnumLiteral,
+        value: bytes.fromText(ready_name)
+    })
+
+    const not_ready = binary({
+        state: ready_lit.state,
+        operator: B.NotEqual,
+        left: reader_state.id,
+        right: ready_lit.id
+    })
+
+    const done_cond = binary({
+        state: not_ready.state,
+        operator: B.LogicalOr,
+        left: in.not_ka,
+        right: not_ready.id
+    })
+
+    const exit_scope = open(reader_state.state.statements)
+
+    const exited = branch({
+        scope: {
+            ...exit_scope,
+            state: result({
+                state: exit_scope.state,
+                value: null
+            })
+        },
+        condition: done_cond.id
+    })
+
+    return {
+        ...reader_state.state,
+        context: done_cond.state,
+        statements: exited
+    }
+}

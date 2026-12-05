@@ -175,6 +175,36 @@ def check_serve_procs() -> int:
         return -1
 
 
+def check_lingering_zig_procs() -> int:
+    pids: set[str] = set()
+    for pat in (
+        "[p]artition-objects",
+        "bin/[z]ig (build|test|build-obj|build-exe|build-lib)",
+    ):
+        try:
+            out = subprocess.check_output(["pgrep", "-f", pat], text=True, timeout=15)
+            for ln in out.splitlines():
+                if ln.strip():
+                    pids.add(ln.strip())
+        except subprocess.CalledProcessError:
+            continue
+        except Exception:
+            return -1
+    return len(pids)
+
+
+def check_extra_worktrees(workdir: str) -> list[str]:
+    proc = run_git(workdir, ["worktree", "list", "--porcelain"], check=False)
+    if proc.returncode != 0:
+        return []
+    wts = [
+        ln[len("worktree ") :].strip()
+        for ln in proc.stdout.splitlines()
+        if ln.startswith("worktree ")
+    ]
+    return wts[1:] if len(wts) > 1 else []
+
+
 def check_unreferenced_new_rxzx(workdir: str, new_rxzx_paths: list[str]) -> list[str]:
     """
     Verify newly added non-auto-rooted .rx/.zx files are referenced somewhere else under packages/.
@@ -265,6 +295,7 @@ def main() -> int:
     ap.add_argument("--cap", type=int, default=50, help="Max allowed net add per prod .zig file (default: 50)")
     ap.add_argument("--max-ratio", type=float, default=0.0, help="Max allowed prod Zig add/del ratio (default: 0 disables ratio gating; observational only)")
     ap.add_argument("--wave-gate", action="store_true", help="Enforce Proof-of-Work & whole-file retirement release gate (blocks if unmet)")
+    ap.add_argument("--diagnosis-gate", action="store_true", help="Carbon diagnosis phase gate: enforce architecture/governance/hygiene/unref checks while exempting self-hosting Zig-cut, deleted-file count, and +50 single-file cap")
     ap.add_argument("--min-eff-rxzx", type=int, default=0, help="PoW floor: net effective RX/ZX lines added (default: 0, disabled per DeepThink Phase 1)")
     ap.add_argument("--min-zig-cut", type=int, default=1000, help="PoW floor: prod Zig net lines removed (default: 1000)")
     ap.add_argument("--min-del-zig-files", type=int, default=2, help="PoW floor: prod .zig files physically deleted (default: 2)")
@@ -520,7 +551,7 @@ def main() -> int:
     )
 
     hard_fails = []
-    if cap_violations and not monolith_cap_exempt:
+    if cap_violations and not monolith_cap_exempt and not args.diagnosis_gate:
         hard_fails.append(f"single_zig_cap(>{args.cap}): {', '.join(cap_violations[:5])}")
     if seed_net > 0 or seed_violations:
         hard_fails.append(f"seed_net({seed_net:+d}): {', '.join(seed_violations[:5])}")
@@ -547,15 +578,29 @@ def main() -> int:
         hard_fails.append("protected_dir_modified")
     if diff_check_proc.returncode != 0:
         hard_fails.append("git_diff_check_failed")
-    if args.wave_gate and pow_fails:
+    if args.diagnosis_gate and unref_new_rxzx:
+        hard_fails.append(f"unref_new_rxzx({len(unref_new_rxzx)}: {', '.join(unref_new_rxzx[:4])})")
+    if args.wave_gate and not args.diagnosis_gate and pow_fails:
         hard_fails.extend(pow_fails)
 
-    serve_count = check_serve_procs() if args.check_serve else None
+    extra_worktrees = check_extra_worktrees(workdir)
+    if extra_worktrees:
+        hard_fails.append(f"extra_worktrees({len(extra_worktrees)}): {', '.join(extra_worktrees[:3])}")
 
+    serve_count = check_serve_procs() if args.check_serve else None
+    zig_proc_count = check_lingering_zig_procs() if args.check_serve else None
+    if serve_count is not None and serve_count > 0:
+        hard_fails.append(f"lingering_serve_procs({serve_count})")
+    if zig_proc_count is not None and zig_proc_count > 0:
+        hard_fails.append(f"lingering_zig_procs({zig_proc_count})")
+
+    gate_mode = "diagnosis" if args.diagnosis_gate else ("wave" if args.wave_gate else "pass")
+    pow_status = "EXEMPT(diagnosis)" if args.diagnosis_gate else ("PASS" if not pow_fails else "UNMET")
     report = {
         "audit_status": "FAIL" if hard_fails else "PASS",
-        "pow_status": "PASS" if not pow_fails else "UNMET",
+        "pow_status": pow_status,
         "wave_gate": args.wave_gate,
+        "diagnosis_gate": args.diagnosis_gate,
         "base": args.commit or args.base,
         "prod_zig": {
             "add": z_a,
@@ -597,15 +642,18 @@ def main() -> int:
         "pow_fails": pow_fails,
         "hard_fails": hard_fails,
     }
+    report["extra_worktrees"] = extra_worktrees
     if serve_count is not None:
         report["serve_procs"] = serve_count
+    if zig_proc_count is not None:
+        report["zig_procs"] = zig_proc_count
 
     if args.json:
         print(json.dumps(report, indent=2, ensure_ascii=False))
         return 1 if hard_fails else 0
 
     ratio_s = f"{z_a / z_d:.4f}" if z_d else "inf"
-    print(f"AUDIT={report['audit_status']} POW={report['pow_status']} GATE={'wave' if args.wave_gate else 'pass'} BASE={report['base']} FILES_ZIG={len(prod_files)}")
+    print(f"AUDIT={report['audit_status']} POW={report['pow_status']} GATE={gate_mode} BASE={report['base']} FILES_ZIG={len(prod_files)}")
     print(f"PROD_ZIG: +{z_a} -{z_d} NET={prod_zig_net:+d} RATIO={ratio_s} DEL_FILES={len(deleted_prod_zig)}")
     print(f"MAX_SINGLE: {max_single_net:+d} ({max_single_file}) CAP<={args.cap}{' (monolith_exempt)' if monolith_cap_exempt else ''} | SEED_NET: {seed_net:+d}")
     print(
@@ -618,8 +666,10 @@ def main() -> int:
         f"bad_mem={len(bad_mem)} zig_imp={len(bad_zig_imp)} std_opaque={len(std_opaque)} "
         f"commit_fn={commit_fn_net:+d} cg_store={cg_store_net:+d} op_switch={op_switch_net:+d}(+{op_switch_plus}/-{op_switch_minus}) entries={entries_net:+d} "
         f"prot_empty={not bool(prot_diff.strip())} "
-        f"diff_check={'ok' if diff_check_proc.returncode == 0 else 'FAIL'}"
+        f"diff_check={'ok' if diff_check_proc.returncode == 0 else 'FAIL'} "
+        f"extra_wt={len(extra_worktrees)}"
         + (f" serve_procs={serve_count}" if serve_count is not None else "")
+        + (f" zig_procs={zig_proc_count}" if zig_proc_count is not None else "")
     )
     if deleted_prod_zig:
         print(f"DELETED_PROD_ZIG({len(deleted_prod_zig)}): {', '.join(deleted_prod_zig[:8])}")

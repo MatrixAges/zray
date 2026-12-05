@@ -1,0 +1,96 @@
+import integers from "std:integer"
+import {
+    kind_list,
+    kind_object,
+    kind_optional,
+    kind_scalar,
+    kind_tagged_union,
+    kind_tuple,
+    scalar_f32,
+    scalar_f64
+} from "core/type_table/const"
+
+import type { Input as Invocation } from "../model"
+
+export type Input = Invocation.Pick("types", "output_type")
+
+export type Output = bool
+
+export default function (in: Input): Output {
+    const types = in.types
+    const total = types.kinds.length
+    const empty_visited: bool[] = []
+
+    const init_visited = loop({
+        idx: 0,
+        flags: empty_visited
+    }, {
+        while: current => current.idx < total,
+        next: current => {
+            current.flags = current.flags.push(false)[0]
+            current.idx += 1
+        },
+        return: current => current.flags
+    })
+
+    return loop({
+        queue: [in.output_type],
+        head: 0,
+        visited: init_visited,
+        found: false
+    }, {
+        while: current => !current.found && current.head < current.queue.length,
+        next: current => {
+            const idx = integers.widen(current.queue[current.head])
+
+            current.head += 1
+
+            if (idx < total && !current.visited[idx]) {
+                current.visited = current.visited.with(idx, true)
+
+                const kind = types.kinds[idx]
+                const first = integers.widen(types.first[idx])
+                const count = integers.widen(types.second[idx])
+
+                if (kind == kind_scalar) {
+                    const scalar = types.first[idx]
+
+                    if (scalar == scalar_f32 || scalar == scalar_f64) {
+                        current.found = true
+                    }
+                } else if (kind == kind_optional || kind == kind_list) {
+                    current.queue = current.queue.push(types.first[idx])[0]
+                } else if (kind == kind_object || kind == kind_tagged_union) {
+                    current.queue = loop({
+                        pos: 0,
+                        q: current.queue
+                    }, {
+                        while: inner => inner.pos < count,
+                        next: inner => {
+                            inner.q =
+                                inner.q.push(
+                                    types.field_types[first + inner.pos]
+                                )[0]
+                            inner.pos += 1
+                        },
+                        return: inner => inner.q
+                    })
+                } else if (kind == kind_tuple) {
+                    current.queue = loop({
+                        pos: 0,
+                        q: current.queue
+                    }, {
+                        while: inner => inner.pos < count,
+                        next: inner => {
+                            inner.q =
+                                inner.q.push(types.children[first + inner.pos])[0]
+                            inner.pos += 1
+                        },
+                        return: inner => inner.q
+                    })
+                }
+            }
+        },
+        return: current => current.found
+    })
+}

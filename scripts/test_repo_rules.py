@@ -142,6 +142,16 @@ class StaticFileRuleTests(unittest.TestCase):
             errs = rules.check_readme_local_links(root)
             self.assertEqual(len(errs), 1)
 
+    def test_extra_worktrees_rejected(self) -> None:
+        single = "worktree /repo/zxc\nHEAD abc123\nbranch refs/heads/master\n"
+        self.assertEqual(rules.parse_extra_worktrees(single), [])
+        multi = (
+            "worktree /repo/zxc\nHEAD abc123\nbranch refs/heads/master\n\n"
+            "worktree /tmp/wt-1\nHEAD abc123\nbranch refs/heads/wt-1\n\n"
+            "worktree /tmp/wt-2\nHEAD def456\ndetached\n"
+        )
+        self.assertEqual(rules.parse_extra_worktrees(multi), ["/tmp/wt-1", "/tmp/wt-2"])
+
 
 @unittest.skipUnless(ZXC_BIN.is_file(), "zxc binary not built")
 class ZxcBuiltInEnforcementProofTests(unittest.TestCase):

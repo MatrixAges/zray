@@ -1,14 +1,100 @@
+import address from "../../../ast/context/address"
+import integer from "../../../ast/context/integer"
+import assignment from "../../../ast/statements/builder/assignment"
 import binding from "./binding"
 import call from "./call"
-import { state_name, request_name, scope_name, deinit_name } from "./const"
+import {
+    state_name,
+    state_mutex_name,
+    lock_uncancelable_name,
+    unlock_name,
+    release_retired_name,
+    request_name,
+    scope_name,
+    arena_name,
+    deinit_name
+} from "./const"
 import defer from "./defer"
+import evaluate from "./evaluate"
+import {
+    limited_init_name,
+    limited_allocator_fn_name,
+    quota_name,
+    child_allocator_name,
+    max_request_memory
+} from "./limited_const"
+import path from "./path"
 
 import type { State as Input, State as Output } from "./model"
 
 export default function (in: Input): Output {
+    const limit = integer({
+        state: in.context,
+        value: max_request_memory
+    })
+
+    const quota = binding({
+        node: call({
+            state: {
+                ...in,
+                context: limit.state
+            },
+            path: [limited_init_name],
+            arguments: [
+                in.symbols.gpa,
+                limit.id
+            ],
+            fallible: false
+        }),
+        name: quota_name,
+        mutable: true
+    })
+
+    const locked = evaluate(call({
+        state: quota,
+        path: [
+            state_mutex_name,
+            lock_uncancelable_name
+        ],
+        arguments: [in.symbols.io],
+        fallible: false
+    }))
+
+    const unlocked = call({
+        state: locked,
+        path: [
+            state_mutex_name,
+            unlock_name
+        ],
+        arguments: [in.symbols.io],
+        fallible: false
+    })
+
+    const defer_unlock = defer({
+        state: unlocked.state,
+        value: unlocked.id,
+        discard_error: false
+    })
+
+    const retired = call({
+        state: defer_unlock,
+        path: [
+            state_name,
+            release_retired_name
+        ],
+        arguments: [],
+        fallible: false
+    })
+
+    const defer_retire = defer({
+        state: retired.state,
+        value: retired.id,
+        discard_error: false
+    })
+
     const scope = binding({
         node: call({
-            state: in,
+            state: defer_retire,
             path: [
                 state_name,
                 request_name
@@ -20,8 +106,46 @@ export default function (in: Input): Output {
         mutable: true
     })
 
-    const release = call({
+    const child_target = path({
         state: scope,
+        path: [
+            scope_name,
+            arena_name,
+            child_allocator_name
+        ]
+    })
+
+    const quota_sym = path({
+        state: child_target.state,
+        path: [quota_name]
+    })
+
+    const quota_ref = address({
+        state: quota_sym.state.context,
+        value: quota_sym.id
+    })
+
+    const quota_alloc = call({
+        state: {
+            ...quota_sym.state,
+            context: quota_ref.state
+        },
+        path: [limited_allocator_fn_name],
+        arguments: [quota_ref.id],
+        fallible: false
+    })
+
+    const assigned = {
+        ...quota_alloc.state,
+        statements: assignment({
+            state: quota_alloc.state.statements,
+            target: child_target.id,
+            value: quota_alloc.id
+        })
+    }
+
+    const release = call({
+        state: assigned,
         path: [
             scope_name,
             deinit_name

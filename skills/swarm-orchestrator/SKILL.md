@@ -24,14 +24,15 @@ description: 当 AGENTS.md 中 CODEX_DELEGATION=off 时启用 Antigravity 原生
 
 除“3 个子执行者、使用 `neon medium`”外，**具体如何调度完全由 Orchestrator 自主决定**：
 
-- **任务切分与派单方式**：自行决定按职责/目录切片，使用独立命名多次 `add` 或使用 `n` / `tasks` 批量派生。
-- **工作区模式**：自行按任务冲突情况选用 `workspace="share"` / `"branch"`（并行修改或构建）或 `"inherit"`（只读/互斥目录）。
+- **任务切分与派单方式**：自行决定按职责/目录切片，使用独立命名多次 `add` 或使用 `n` / `tasks` 批量派生，但必须在 `brief` 中为每个 worker 指定严格互斥的文件/目录边界（`--owns`），严禁多 worker 同时修改同一文件。
+- **工作区模式（硬红线）**：**严禁创建或使用任何 Git worktree（禁止 `workspace="share"`、`workspace="branch"` 及 `git worktree add`）**；所有 Swarm worker **必须使用 `workspace="inherit"`**（直接在主工作区协作），并通过严格互斥的目录/文件 `--owns` 防止冲突；**Swarm worker / 子 agent 一律禁止运行 `zig build`（含 `zig build test` / `zig build-*` / `zxc-bootstrap` / `zxc build`）**，worker 仅在互斥 `--owns` 内改代码并运行轻量静态检查（`zxc fmt --write` / `zxc lint` / `zig ast-check` / `git diff --check`），所有 `zig build` 与测试统一交由主 agent（Orchestrator）经 `python3 scripts/run_bounded.py` 串行执行。
 - **消息板协同与纠偏**：通过 Swarm 消息板协调 3 个子执行者的进度、答疑、返工与收口节奏。
-- **生命周期管理**：自主决定何时使用 `swarm(action="status")` 巡检，以及任务完成后何时 `swarm(action="kill", ...)` 清理 worker。
+- **生命周期管理**：自主决定何时使用 `swarm(action="status")` 巡检，任务完成后**必须**及时 `swarm(action="kill", ...)` 清理 worker，避免后台续跑或占用内存。
 
-## 4. 对齐 `AGENTS.md` 的最小安全提醒
+## 4. 对齐 `AGENTS.md` 的安全护栏与并发约束
 
-- **自包含 `brief`**：Swarm worker 默认以全新上下文启动（除非显式 `fork`），`add` 时须在 `brief` 中写明边界、目标与完成标准。
+- **自包含 `brief`**：Swarm worker 默认以全新上下文启动（除非显式 `fork`），`add` 时须在 `brief` 中写明互斥 `--owns` 边界、目标、完成标准与本节护栏。
 - **强制非驻留**：所有构建与测试命令（含 worker 内）须显式设置 `export ZXC_RESIDENT_GENERATOR=0`，避免 `zxc-bootstrap --serve` 残留。
-- **先落盘再销毁**：对使用 `share` 或 `branch` 工作区的 worker，必须先将其改动合并/落盘到主工作区并验收，再调用 `swarm(action="kill", ...)`（`kill` 会直接删除独立工作区）。
+- **禁止 worktree 与禁止子 agent 运行 `zig build`**：所有 worker 必须使用 `workspace="inherit"`；**严禁任何子 agent / Swarm worker 运行 `zig build`（含 `zig build test` / `zig build-*` / `zxc-bootstrap` / `zxc build`）**，worker 仅在各自严格互斥的 `--owns` 内修改文件并运行 `zxc fmt --write` / `zxc lint` / `zig ast-check` / `git diff --check`；全部 `zig build` 与测试统一由主 agent（Orchestrator）经 `python3 scripts/run_bounded.py`（全局 `flock` 串行锁 + 12 GB RSS 看门狗）串行执行。
+- **进程与 worktree 清零**：收口、提交与接力前，Orchestrator 必须确认已完成所有 `swarm(action="kill", ...)`，且零 `zxc-bootstrap --serve`、零孤儿 `zig`/`maker`/`partition-objects` 构建进程、零多余 Git worktree（由 `audit_wave.py --base HEAD --wave-gate --check-serve` 与 `check_repo_rules.py --files --base HEAD --check-serve` 强制把守）。
 - **主控收口与门禁**：最终集成、构建测试、门禁审计（`audit_wave.py --base HEAD --wave-gate --check-serve`）、`HANDOFF.md` 更新、全量提交推送与会话接力由 Orchestrator 亲自收口。

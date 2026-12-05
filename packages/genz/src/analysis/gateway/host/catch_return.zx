@@ -1,0 +1,63 @@
+import construct from "../../../ast/expressions/catch_scope"
+import close from "../../../ast/statements/builder/close"
+import open from "../../../ast/statements/builder/open"
+import result from "../../../ast/statements/builder/result"
+
+import type { Node as Input, Node as Output } from "./model"
+
+export default function (in: Input): Output {
+    const scope = open(in.state.statements)
+
+    const body = close(result({
+        state: scope.state,
+        value: null
+    }))
+
+    const node = construct({
+        table: {
+            ...in.state.context.expressions.pick([
+                "tags",
+                "offsets"
+            ]),
+            ...in.state.extra.pick([
+                "catch_scope_value",
+                "catch_scope_capture",
+                "catch_scope_body_start",
+                "catch_scope_body_len"
+            ])
+        },
+        base: in.state.context.source.expression_base,
+        value: in.id,
+        capture: null,
+        start: body.first,
+        count: body.count
+    })
+
+    return {
+        id: node.id,
+        state: {
+            ...in.state,
+            context: {
+                ...in.state.context,
+                expressions: {
+                    ...in.state.context.expressions,
+                    tags: node.table.tags,
+                    offsets: node.table.offsets
+                },
+                valid: in.state.context.valid && node.valid
+            },
+            extra: {
+                ...in.state.extra,
+                ...node.table.omit([
+                    "tags",
+                    "offsets"
+                ])
+            },
+            statements: {
+                ...body.state,
+                root_tags: scope.parent_tags,
+                root_offsets: scope.parent_offsets
+            }
+        }
+    }
+}

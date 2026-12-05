@@ -1,0 +1,138 @@
+import bytes from "std:bytes"
+
+import binary from "../../../ast/context/binary"
+import conditional from "../../../ast/context/conditional"
+import identifier from "../../../ast/context/identifier"
+import method from "../../../ast/context/method"
+import slice from "../../../ast/context/slice"
+import text from "../../../ast/context/text"
+import tryValue from "../../../ast/context/try_value"
+import assignment from "../../../ast/statements/builder/assignment"
+import binding from "../../../ast/statements/builder/binding"
+import branch from "../../../ast/statements/builder/branch"
+import open from "../../../ast/statements/builder/open"
+import result from "../../../ast/statements/builder/result"
+import {
+    ExpressionsBinaryOperator as B,
+    ExpressionsKind as K
+} from "../../../printer/model/expressions"
+import { end_of_stream_name } from "./const"
+import {
+    chunk_end_name,
+    n_name,
+    read_slice_short_name
+} from "./progressive_const"
+
+import type { State as Output, State } from "./model"
+
+export type Input = {
+    state: State,
+    buf_sym: u32,
+    buf_len: u32,
+    filled_sym: u32,
+    target_sym: u32
+}
+
+export default function (in: Input): Output {
+    const buf_lt_target = binary({
+        state: in.state.context,
+        operator: B.Less,
+        left: in.buf_len,
+        right: in.target_sym
+    })
+
+    const chunk_end_expr = conditional({
+        state: buf_lt_target.state,
+        condition: buf_lt_target.id,
+        yes: in.buf_len,
+        no: in.target_sym
+    })
+
+    const chunk_end_decl = binding({
+        state: in.state.statements,
+        name: bytes.fromText(chunk_end_name),
+        value: chunk_end_expr.id,
+        mutable: false
+    })
+
+    const chunk_end_sym = identifier({
+        state: chunk_end_expr.state,
+        name: bytes.fromText(chunk_end_name)
+    })
+
+    const read_buf = slice({
+        state: chunk_end_sym.state,
+        target: in.buf_sym,
+        start: in.filled_sym,
+        end: chunk_end_sym.id
+    })
+
+    const read_short = method({
+        state: read_buf.state,
+        target: in.state.symbols.reader,
+        path: [read_slice_short_name],
+        arguments: [read_buf.id]
+    })
+
+    const try_read = tryValue({
+        state: read_short.state,
+        value: read_short.id
+    })
+
+    const n_decl = binding({
+        state: chunk_end_decl,
+        name: bytes.fromText(n_name),
+        value: try_read.id,
+        mutable: false
+    })
+
+    const n_sym = identifier({
+        state: try_read.state,
+        name: bytes.fromText(n_name)
+    })
+
+    const next_filled = binary({
+        state: n_sym.state,
+        operator: B.Add,
+        left: in.filled_sym,
+        right: n_sym.id
+    })
+
+    const filled_updated = assignment({
+        state: n_decl,
+        target: in.filled_sym,
+        value: next_filled.id
+    })
+
+    const eof_err = text({
+        state: next_filled.state,
+        kind: K.ErrorValue,
+        value: bytes.fromText(end_of_stream_name)
+    })
+
+    const short_eof = binary({
+        state: eof_err.state,
+        operator: B.Less,
+        left: in.filled_sym,
+        right: chunk_end_sym.id
+    })
+
+    const eof_scope = open(filled_updated)
+
+    const eof_checked = branch({
+        scope: {
+            ...eof_scope,
+            state: result({
+                state: eof_scope.state,
+                value: eof_err.id
+            })
+        },
+        condition: short_eof.id
+    })
+
+    return {
+        ...in.state,
+        context: short_eof.state,
+        statements: eof_checked
+    }
+}

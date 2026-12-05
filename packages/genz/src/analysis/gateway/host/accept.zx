@@ -1,65 +1,207 @@
+import bytes from "std:bytes"
+
+import address from "../../../ast/context/address"
+import builtin from "../../../ast/context/builtin"
+import text from "../../../ast/context/text"
+import tuple from "../../../ast/context/tuple"
 import open from "../../../ast/statements/builder/open"
 import whileLoop from "../../../ast/statements/builder/while_loop"
+import {
+    ExpressionsBuiltinName as Builtin,
+    ExpressionsKind as K
+} from "../../../printer/model/expressions"
+import acceptError from "./accept_error"
 import binding from "./binding"
 import call from "./call"
+import caught from "./catch"
 import complete from "./complete"
-import cleanup from "./connection_cleanup"
 import {
     listener_name,
     accept_name,
     stream_name,
-    state_name,
-    release_retired_name,
+    permits_name,
+    wait_name,
+    post_name,
+    group_name,
+    concurrent_name,
+    handle_name,
+    close_name,
+    std_name,
+    log_name,
+    err_name,
+    spawn_failure_message,
     main_name,
     init_name
 } from "./const"
 import evaluate from "./evaluate"
-import failure from "./failure"
-import handle from "./invoke_handle"
+import path from "./path"
 
 import type { State as Input, State as Output } from "./model"
 
 export default function (in: Input): Output {
     const scope = open(in.statements)
 
-    const stream = call({
+    const acquired = evaluate(call({
         state: {
             ...in,
             statements: scope.state
         },
         path: [
+            permits_name,
+            wait_name
+        ],
+        arguments: [in.symbols.io],
+        fallible: true
+    }))
+
+    const stream = call({
+        state: acquired,
+        path: [
             listener_name,
             accept_name
         ],
         arguments: [in.symbols.io],
-        fallible: true
+        fallible: false
     })
 
     const bound = binding({
-        node: stream,
+        node: acceptError(stream),
         name: stream_name,
         mutable: false
     })
 
-    const cleaned = cleanup(bound)
-    const handled = evaluate(failure(handle(cleaned)))
+    const init_sym = path({
+        state: bound,
+        path: [init_name]
+    })
+
+    const state_ref = address({
+        state: init_sym.state.context,
+        value: init_sym.state.symbols.state
+    })
+
+    const mutex_ref = address({
+        state: state_ref.state,
+        value: init_sym.state.symbols.state_mutex
+    })
+
+    const permits_ref = address({
+        state: mutex_ref.state,
+        value: init_sym.state.symbols.permits
+    })
+
+    const stream_sym = path({
+        state: {
+            ...init_sym.state,
+            context: permits_ref.state
+        },
+        path: [stream_name]
+    })
+
+    const handle_sym = path({
+        state: stream_sym.state,
+        path: [handle_name]
+    })
+
+    const args = tuple({
+        state: handle_sym.state.context,
+        values: [
+            init_sym.id,
+            state_ref.id,
+            mutex_ref.id,
+            permits_ref.id,
+            stream_sym.id
+        ]
+    })
+
+    const spawned = call({
+        state: {
+            ...handle_sym.state,
+            context: args.state
+        },
+        path: [
+            group_name,
+            concurrent_name
+        ],
+        arguments: [
+            in.symbols.io,
+            handle_sym.id,
+            args.id
+        ],
+        fallible: false
+    })
+
+    const spawn_catch = open(spawned.state.statements)
+
+    const closed = evaluate(call({
+        state: {
+            ...spawned.state,
+            statements: spawn_catch.state
+        },
+        path: [
+            stream_name,
+            close_name
+        ],
+        arguments: [in.symbols.io],
+        fallible: false
+    }))
 
     const released = evaluate(call({
-        state: handled,
+        state: closed,
         path: [
-            state_name,
-            release_retired_name
+            permits_name,
+            post_name
         ],
-        arguments: [],
+        arguments: [in.symbols.io],
         fallible: false
+    }))
+
+    const format = text({
+        state: released.context,
+        kind: K.String,
+        value: bytes.fromText(spawn_failure_message)
+    })
+
+    const err_name_node = builtin({
+        state: format.state,
+        name: Builtin.ErrorName,
+        arguments: [in.symbols.err]
+    })
+
+    const log_args = tuple({
+        state: err_name_node.state,
+        values: [err_name_node.id]
+    })
+
+    const logged = evaluate(call({
+        state: {
+            ...released,
+            context: log_args.state
+        },
+        path: [
+            std_name,
+            log_name,
+            err_name
+        ],
+        arguments: [
+            format.id,
+            log_args.id
+        ],
+        fallible: false
+    }))
+
+    const handled = evaluate(caught({
+        state: logged,
+        value: spawned.id,
+        scope: spawn_catch
     }))
 
     const loop = whileLoop({
         scope: {
             ...scope,
-            state: released.statements
+            state: handled.statements
         },
-        columns: released.control.pick([
+        columns: handled.control.pick([
             "while_loop_condition",
             "while_loop_body_start",
             "while_loop_body_len",
@@ -70,10 +212,10 @@ export default function (in: Input): Output {
 
     return complete({
         state: {
-            ...released,
+            ...handled,
             statements: loop.state,
             control: {
-                ...released.control,
+                ...handled.control,
                 ...loop.columns
             }
         },

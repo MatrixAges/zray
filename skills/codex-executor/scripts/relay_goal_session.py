@@ -56,6 +56,20 @@ def run_cmd(cmd: list[str], cwd: str, check: bool = True) -> subprocess.Complete
 
 
 def preflight_git(workdir: str, allow_dirty: bool, allow_unpushed: bool) -> tuple[str, str, str]:
+    wt_proc = run_cmd(["git", "worktree", "list", "--porcelain"], cwd=workdir, check=False)
+    if wt_proc.returncode == 0:
+        wts = [
+            ln[len("worktree ") :].strip()
+            for ln in wt_proc.stdout.splitlines()
+            if ln.startswith("worktree ")
+        ]
+        if len(wts) > 1:
+            extra = wts[1:]
+            raise RuntimeError(
+                f"Found {len(extra)} forbidden extra git worktree(s): {', '.join(extra)}. "
+                "Remove all worktrees before relaying."
+            )
+
     st = run_cmd(["git", "status", "--porcelain"], cwd=workdir).stdout.strip()
     if st and not allow_dirty:
         lines = st.splitlines()
@@ -87,16 +101,21 @@ def preflight_executors(workdir: str) -> None:
         except json.JSONDecodeError:
             pass
 
-    serve_proc = subprocess.run(
-        ["pgrep", "-f", "[z]xc-bootstrap --serve"],
-        stdout=subprocess.PIPE,
-        stderr=subprocess.PIPE,
-        text=True,
-        timeout=15,
-    )
-    if serve_proc.returncode == 0 and serve_proc.stdout.strip():
-        pids = serve_proc.stdout.strip().splitlines()
-        raise RuntimeError(f"Found {len(pids)} lingering zxc-bootstrap --serve process(es): {', '.join(pids)}")
+    for pattern, label in (
+        ("[z]xc-bootstrap --serve", "zxc-bootstrap --serve"),
+        ("[p]artition-objects", "partition-objects"),
+        ("bin/[z]ig (build|test|build-obj|build-exe|build-lib)", "zig build/test"),
+    ):
+        proc_chk = subprocess.run(
+            ["pgrep", "-f", pattern],
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+            timeout=15,
+        )
+        if proc_chk.returncode == 0 and proc_chk.stdout.strip():
+            pids = proc_chk.stdout.strip().splitlines()
+            raise RuntimeError(f"Found {len(pids)} lingering {label} process(es): {', '.join(pids)}")
 
 
 def call_conversation_service(ls_addr: str, csrf: str, method: str, payload: dict) -> dict:

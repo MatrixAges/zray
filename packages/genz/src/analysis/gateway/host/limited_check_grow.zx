@@ -1,0 +1,96 @@
+import binary from "../../../ast/context/binary"
+import branch from "../../../ast/statements/builder/branch"
+import open from "../../../ast/statements/builder/open"
+import result from "../../../ast/statements/builder/result"
+import { ExpressionsBinaryOperator as B } from "../../../printer/model/expressions"
+import { limit_name, self_name, used_name } from "./limited_const"
+import path from "./path"
+
+import type { State } from "./model"
+
+export type Input = {
+    state: State,
+    mem_len: u32,
+    new_len: u32,
+    fail_val: u32
+}
+
+export type Output = {
+    state: State,
+    used_field: u32
+}
+
+export default function (in: Input): Output {
+    const lim_field = path({
+        state: in.state,
+        path: [
+            self_name,
+            limit_name
+        ]
+    })
+
+    const used_field = path({
+        state: lim_field.state,
+        path: [
+            self_name,
+            used_name
+        ]
+    })
+
+    const growing = binary({
+        state: used_field.state.context,
+        operator: B.Greater,
+        left: in.new_len,
+        right: in.mem_len
+    })
+
+    const delta = binary({
+        state: growing.state,
+        operator: B.Subtract,
+        left: in.new_len,
+        right: in.mem_len
+    })
+
+    const avail = binary({
+        state: delta.state,
+        operator: B.Subtract,
+        left: lim_field.id,
+        right: used_field.id
+    })
+
+    const exceeds = binary({
+        state: avail.state,
+        operator: B.Greater,
+        left: delta.id,
+        right: avail.id
+    })
+
+    const over = binary({
+        state: exceeds.state,
+        operator: B.LogicalAnd,
+        left: growing.id,
+        right: exceeds.id
+    })
+
+    const over_scope = open(used_field.state.statements)
+
+    const checked = branch({
+        scope: {
+            ...over_scope,
+            state: result({
+                state: over_scope.state,
+                value: in.fail_val
+            })
+        },
+        condition: over.id
+    })
+
+    return {
+        state: {
+            ...used_field.state,
+            context: over.state,
+            statements: checked
+        },
+        used_field: used_field.id
+    }
+}

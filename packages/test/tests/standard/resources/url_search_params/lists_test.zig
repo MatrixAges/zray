@@ -43,3 +43,27 @@ test "URL remove by value preserves nonmatching duplicate pointers" {
 test "URL remove absent key preserves every entry across allocation failures" {
     try allocation_testing.checkAllAllocationFailures(std.testing.allocator, check, .{Operation.remove_absent});
 }
+
+test "URL sort orders supplementary code points before U+E000..U+FFFF in UTF-16 code unit order" {
+    // In UTF-16: "a" (0x0061) < "😀" (0xD83D 0xDE00) < "\u{E000}" (0xE000) < "\u{FFFD}" (0xFFFD).
+    // In UTF-8 byte order, "\u{E000}" would wrongly precede "😀".
+    const input: Entries = &.{
+        &.{ .key = "\u{FFFD}", .value = "1" },
+        &.{ .key = "\u{E000}", .value = "2" },
+        &.{ .key = "😀", .value = "3" },
+        &.{ .key = "a", .value = "4" },
+        &.{ .key = "😀", .value = "5" },
+    };
+
+    const output = try params.sort(std.testing.allocator, input);
+
+    defer std.testing.allocator.free(output);
+
+    const expected_keys = [_][]const u8{ "a", "😀", "😀", "\u{E000}", "\u{FFFD}" };
+    const expected_vals = [_][]const u8{ "4", "3", "5", "2", "1" };
+
+    for (output, expected_keys, expected_vals) |entry, key, val| {
+        try std.testing.expectEqualStrings(key, entry.key);
+        try std.testing.expectEqualStrings(val, entry.value);
+    }
+}

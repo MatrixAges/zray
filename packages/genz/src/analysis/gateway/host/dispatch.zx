@@ -1,16 +1,40 @@
+import bytes from "std:bytes"
+
 import address from "../../../ast/context/address"
+import binary from "../../../ast/context/binary"
+import builtin from "../../../ast/context/builtin"
+import text from "../../../ast/context/text"
+import tuple from "../../../ast/context/tuple"
+import branch from "../../../ast/statements/builder/branch"
 import open from "../../../ast/statements/builder/open"
 import result from "../../../ast/statements/builder/result"
+import {
+    ExpressionsBinaryOperator as B,
+    ExpressionsBuiltinName as Builtin,
+    ExpressionsKind as K
+} from "../../../printer/model/expressions"
 import call from "./call"
 import caught from "./catch"
+import catchReturn from "./catch_return"
 import {
     scope_name,
     init_name,
     minimal_name,
     request_name,
     application_name,
-    dispatch_name
+    dispatch_name,
+    out_of_memory_name,
+    oom_response,
+    output_name,
+    interface_name,
+    write_all_name,
+    flush_name,
+    std_name,
+    log_name,
+    err_name,
+    failure_message
 } from "./const"
+import defer from "./defer"
 import evaluate from "./evaluate"
 import path from "./path"
 
@@ -68,30 +92,127 @@ export default function (in: Input): Output {
 
     const failure_scope = open(dispatched.state.statements)
 
-    const checked = evaluate({
-        state: {
-            ...dispatched.state,
-            statements: failure_scope.state
-        },
-        id: in.symbols.check
+    const oom = text({
+        state: dispatched.state.context,
+        kind: K.ErrorValue,
+        value: bytes.fromText(out_of_memory_name)
     })
 
-    const propagated = {
-        ...checked,
+    const is_oom = binary({
+        state: oom.state,
+        operator: B.Equal,
+        left: in.symbols.err,
+        right: oom.id
+    })
+
+    const oom_scope = open(failure_scope.state)
+
+    const oom_body = text({
+        state: is_oom.state,
+        kind: K.String,
+        value: bytes.fromText(oom_response)
+    })
+
+    const wrote = call({
+        state: {
+            ...dispatched.state,
+            context: oom_body.state,
+            statements: oom_scope.state
+        },
+        path: [
+            output_name,
+            interface_name,
+            write_all_name
+        ],
+        arguments: [oom_body.id],
+        fallible: false
+    })
+
+    const wrote_ignored = defer({
+        state: wrote.state,
+        value: wrote.id,
+        discard_error: true
+    })
+
+    const flushed = call({
+        state: wrote_ignored,
+        path: [
+            output_name,
+            interface_name,
+            flush_name
+        ],
+        arguments: [],
+        fallible: false
+    })
+
+    const flushed_ignored = defer({
+        state: flushed.state,
+        value: flushed.id,
+        discard_error: true
+    })
+
+    const oom_handled = branch({
+        scope: {
+            ...oom_scope,
+            state: result({
+                state: flushed_ignored.statements,
+                value: null
+            })
+        },
+        condition: is_oom.id
+    })
+
+    const format = text({
+        state: flushed_ignored.context,
+        kind: K.String,
+        value: bytes.fromText(failure_message)
+    })
+
+    const err_name_node = builtin({
+        state: format.state,
+        name: Builtin.ErrorName,
+        arguments: [in.symbols.err]
+    })
+
+    const log_args = tuple({
+        state: err_name_node.state,
+        values: [err_name_node.id]
+    })
+
+    const logged = evaluate(call({
+        state: {
+            ...flushed_ignored,
+            context: log_args.state,
+            statements: oom_handled
+        },
+        path: [
+            std_name,
+            log_name,
+            err_name
+        ],
+        arguments: [
+            format.id,
+            log_args.id
+        ],
+        fallible: false
+    }))
+
+    const exited = {
+        ...logged,
         statements: result({
-            state: checked.statements,
-            value: in.symbols.err
+            state: logged.statements,
+            value: null
         })
     }
 
     const handled = evaluate(caught({
-        state: propagated,
+        state: exited,
         value: dispatched.id,
         scope: failure_scope
     }))
 
-    return evaluate({
+    return evaluate(catchReturn({
         state: handled,
         id: in.symbols.check
-    })
+    }))
 }

@@ -1,0 +1,199 @@
+import binary from "../../../ast/context/binary"
+import integer from "../../../ast/context/integer"
+import unary from "../../../ast/context/unary"
+import assignment from "../../../ast/statements/builder/assignment"
+import branch from "../../../ast/statements/builder/branch"
+import open from "../../../ast/statements/builder/open"
+import whileLoop from "../../../ast/statements/builder/while_loop"
+import {
+    ExpressionsBinaryOperator as B,
+    ExpressionsUnaryOperator as U
+} from "../../../printer/model/expressions"
+import binding from "./binding"
+import bodyTimeout from "./body_timeout"
+import { request_name } from "./const"
+import dispatch from "./dispatch"
+import headerTimeout from "./header_timeout"
+import finishStep from "./keep_alive_end"
+import {
+    requests_served_name,
+    max_requests_per_conn,
+    keep_alive_name,
+    head_name
+} from "./limited_const"
+import path from "./path"
+import receive from "./receive"
+import requestScope from "./request_scope"
+
+import type { State as Input, State as Output } from "./model"
+
+export default function (in: Input): Output {
+    const zero = integer({
+        state: in.context,
+        value: 0
+    })
+
+    const counter = binding({
+        node: {
+            state: {
+                ...in,
+                context: zero.state
+            },
+            id: zero.id
+        },
+        name: requests_served_name,
+        type_expr: in.types.u32_type,
+        mutable: true
+    })
+
+    const served = path({
+        state: counter,
+        path: [requests_served_name]
+    })
+
+    const max_reqs = integer({
+        state: served.state.context,
+        value: max_requests_per_conn
+    })
+
+    const cond = binary({
+        state: max_reqs.state,
+        operator: B.Less,
+        left: served.id,
+        right: max_reqs.id
+    })
+
+    const loop_scope = open(served.state.statements)
+
+    const hdr = headerTimeout({
+        state: {
+            ...served.state,
+            context: cond.state,
+            statements: loop_scope.state
+        },
+        served: served.id,
+        zero: zero.id
+    })
+
+    const received = receive(hdr.state)
+
+    const timed = bodyTimeout({
+        state: received,
+        stream_sym: hdr.stream_sym,
+        rcv_opt: hdr.rcv_opt,
+        snd_opt: hdr.snd_opt
+    })
+
+    const one = integer({
+        state: timed.context,
+        value: 1
+    })
+
+    const next_served = binary({
+        state: one.state,
+        operator: B.Add,
+        left: served.id,
+        right: one.id
+    })
+
+    const under_limit = binary({
+        state: next_served.state,
+        operator: B.Less,
+        left: next_served.id,
+        right: max_reqs.id
+    })
+
+    const req_ka = path({
+        state: {
+            ...timed,
+            context: under_limit.state
+        },
+        path: [
+            request_name,
+            head_name,
+            keep_alive_name
+        ]
+    })
+
+    const ka_val = binary({
+        state: req_ka.state.context,
+        operator: B.LogicalAnd,
+        left: req_ka.id,
+        right: under_limit.id
+    })
+
+    const ka_bound = binding({
+        node: {
+            state: {
+                ...req_ka.state,
+                context: ka_val.state
+            },
+            id: ka_val.id
+        },
+        name: keep_alive_name,
+        mutable: false
+    })
+
+    const ka_sym = path({
+        state: ka_bound,
+        path: [keep_alive_name]
+    })
+
+    const not_ka = unary({
+        state: ka_sym.state.context,
+        operator: U.Not,
+        operand: ka_sym.id
+    })
+
+    const disable_scope = open(ka_sym.state.statements)
+
+    const disabled = branch({
+        scope: {
+            ...disable_scope,
+            state: assignment({
+                state: disable_scope.state,
+                target: req_ka.id,
+                value: in.no
+            })
+        },
+        condition: not_ka.id
+    })
+
+    const scoped = requestScope({
+        ...ka_sym.state,
+        context: not_ka.state,
+        statements: disabled
+    })
+
+    const dispatched = dispatch(scoped)
+
+    const stepped = finishStep({
+        state: dispatched,
+        served: served.id,
+        next_served: next_served.id,
+        not_ka: not_ka.id
+    })
+
+    const loop = whileLoop({
+        scope: {
+            ...loop_scope,
+            state: stepped.statements
+        },
+        columns: stepped.control.pick([
+            "while_loop_condition",
+            "while_loop_body_start",
+            "while_loop_body_len",
+            "while_loop_capture"
+        ]),
+        condition: cond.id
+    })
+
+    return {
+        ...stepped,
+        statements: loop.state,
+        control: {
+            ...stepped.control,
+            ...loop.columns
+        }
+    }
+}

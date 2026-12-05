@@ -2,6 +2,7 @@ import boolean from "../../../ast/context/boolean"
 import constSlice from "../../../ast/context/const_slice"
 import initialize from "../../../ast/context/initialize"
 import nullValue from "../../../ast/context/null_value"
+import pointer from "../../../ast/context/pointer"
 import primitive from "../../../ast/context/primitive"
 import undefinedValue from "../../../ast/context/undefined"
 import declarations from "../../../ast/declarations/table/create"
@@ -17,7 +18,12 @@ export default function (in: Input): Output {
         value: true
     })
 
-    const none = nullValue(yes.state)
+    const no = boolean({
+        state: yes.state,
+        value: false
+    })
+
+    const none = nullValue(no.state)
     const absent = undefinedValue(none.state)
 
     const byte = primitive({
@@ -30,8 +36,33 @@ export default function (in: Input): Output {
         value: P.Void
     })
 
-    const error_type = primitive({
+    const u32_type = primitive({
         state: unit.state,
+        value: P.U32
+    })
+
+    const usize_type = primitive({
+        state: u32_type.state,
+        value: P.Usize
+    })
+
+    const bool_type = primitive({
+        state: usize_type.state,
+        value: P.Bool
+    })
+
+    const anyopaque = primitive({
+        state: bool_type.state,
+        value: P.Anyopaque
+    })
+
+    const anyopaque_ptr = pointer({
+        state: anyopaque.state,
+        value: anyopaque.id
+    })
+
+    const error_type = primitive({
+        state: anyopaque_ptr.state,
         value: P.Anyerror
     })
 
@@ -48,6 +79,9 @@ export default function (in: Input): Output {
         extra: {
             mutable_slice: [],
             optional_type: [],
+            many_pointer: [],
+            struct_type_start: [],
+            struct_type_len: [],
             error_union_payload: [],
             error_union_errors: [],
             error_union_inferred: [],
@@ -70,6 +104,9 @@ export default function (in: Input): Output {
             io: 0,
             gpa: 0,
             state: 0,
+            state_mutex: 0,
+            permits: 0,
+            group: 0,
             err: 0,
             output: 0,
             check: 0,
@@ -79,17 +116,27 @@ export default function (in: Input): Output {
             byte: byte.id,
             bytes: bytes.id,
             unit: unit.id,
+            u32_type: u32_type.id,
+            usize_type: usize_type.id,
+            bool_type: bool_type.id,
+            anyopaque_ptr: anyopaque_ptr.id,
             anyerror: error_type.id,
             optional_error: 0,
+            optional_many_u8: 0,
             init: 0,
             state: 0,
+            state_mutex: 0,
+            permits: 0,
             stream: 0,
             buffer: 0,
+            allocator: 0,
+            alignment: 0,
             result: 0,
             canceled: 0
         },
         none: none.id,
         yes: yes.id,
+        no: no.id,
         undefined: absent.id,
         valid: true
     }

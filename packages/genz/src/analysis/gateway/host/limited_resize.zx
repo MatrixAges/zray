@@ -1,0 +1,29 @@
+import {
+    limited_remap_name,
+    limited_resize_name,
+    remap_name,
+    resize_name
+} from "./limited_const"
+import growOp from "./limited_grow_op"
+
+import type { State as Input, State as Output } from "./model"
+
+export default function (in: Input): Output {
+    const after_resize = growOp({
+        state: in,
+        fn_name: limited_resize_name,
+        vtable_method: resize_name,
+        fail_val: in.no,
+        ret_type: in.types.bool_type,
+        is_bool: true
+    })
+
+    return growOp({
+        state: after_resize,
+        fn_name: limited_remap_name,
+        vtable_method: remap_name,
+        fail_val: in.none,
+        ret_type: in.types.optional_many_u8,
+        is_bool: false
+    })
+}

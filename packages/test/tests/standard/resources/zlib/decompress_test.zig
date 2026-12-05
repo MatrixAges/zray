@@ -103,3 +103,96 @@ fn checkFailure(allocator: std.mem.Allocator, format: Format, failure: Failure) 
 
     return error.TestExpectedError;
 }
+
+test "zlib gunzip handles multi-member and large online-checksummed streams" {
+    const allocator = std.testing.allocator;
+    const combined = fixtures.gzip ++ fixtures.gzip;
+    const multi = try zlib.gunzip(allocator, &.{ .data = &combined, .max_output_length = 16 });
+
+    defer allocator.free(multi);
+
+    try std.testing.expectEqualStrings("abcabc", multi);
+
+    const large = try allocator.alloc(u8, 80 * 1024);
+
+    defer allocator.free(large);
+
+    for (large, 0..) |*byte, index| byte.* = @truncate(index *% 31 +% 7);
+
+    const compressed = try zlib.gzip(allocator, large);
+
+    defer allocator.free(compressed);
+
+    const roundtrip = try zlib.gunzip(allocator, &.{ .data = compressed, .max_output_length = @intCast(large.len) });
+
+    defer allocator.free(roundtrip);
+
+    try std.testing.expectEqualSlices(u8, large, roundtrip);
+}
+
+fn buildZstdRawFrame(payload: []const u8, out: []u8) []const u8 {
+    var pos: usize = 0;
+
+    std.mem.writeInt(u32, out[pos..][0..4], 0xFD2FB528, .little);
+
+    pos += 4;
+    // Single_Segment_Flag (0x20) | Content_Checksum_Flag (0x04), 1-byte Frame_Content_Size.
+    out[pos] = 0x24;
+    pos += 1;
+    out[pos] = @intCast(payload.len);
+    pos += 1;
+
+    // Block header: Last_Block=1, Block_Type=0 (raw), Block_Size=payload.len.
+    const block_header: u24 = (@as(u24, @intCast(payload.len)) << 3) | 1;
+
+    std.mem.writeInt(u24, out[pos..][0..3], block_header, .little);
+
+    pos += 3;
+
+    @memcpy(out[pos..][0..payload.len], payload);
+
+    pos += payload.len;
+
+    const checksum: u32 = @truncate(std.hash.XxHash64.hash(0, payload));
+
+    std.mem.writeInt(u32, out[pos..][0..4], checksum, .little);
+
+    pos += 4;
+
+    return out[0..pos];
+}
+
+fn checkZstdSmallFrame(allocator: std.mem.Allocator) !void {
+    var frame_buf: [64]u8 = undefined;
+    const frame = buildZstdRawFrame("abc", &frame_buf);
+    const decoded = try zlib.zstdDecompress(allocator, &.{ .data = frame, .max_output_length = 3, .max_window_length = 1024 });
+
+    defer allocator.free(decoded);
+
+    try std.testing.expectEqualStrings("abc", decoded);
+
+    if (zlib.zstdDecompress(allocator, &.{ .data = frame, .max_output_length = 2, .max_window_length = 1024 })) |unexpected| {
+        allocator.free(unexpected);
+
+        return error.TestExpectedError;
+    } else |err| {
+        if (err == error.OutOfMemory) return err;
+
+        try std.testing.expectEqual(error.OutputTooLarge, err);
+    }
+
+    frame_buf[frame.len - 1] ^= 1;
+
+    if (zlib.zstdDecompress(allocator, &.{ .data = frame, .max_output_length = 3, .max_window_length = 1024 })) |unexpected| {
+        allocator.free(unexpected);
+
+        return error.TestExpectedError;
+    } else |err| {
+        if (err == error.OutOfMemory) return err;
+        try std.testing.expectEqual(error.InvalidChecksum, err);
+    }
+}
+
+test "zlib zstdDecompress validates small frames and online checksum across allocation failures" {
+    try allocation_testing.checkAllAllocationFailures(std.testing.allocator, checkZstdSmallFrame, .{});
+}

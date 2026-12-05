@@ -1,0 +1,140 @@
+import bytes from "std:bytes"
+
+import binary from "../../../ast/context/binary"
+import field from "../../../ast/context/field"
+import integer from "../../../ast/context/integer"
+import branch from "../../../ast/statements/builder/branch"
+import open from "../../../ast/statements/builder/open"
+import { ExpressionsBinaryOperator as B } from "../../../printer/model/expressions"
+import { length_name } from "../dispatch/const"
+import prefixCondition from "./prefix"
+import emitTerminal from "./terminal"
+
+import type { State as Output, State } from "../dispatch/model"
+import type { Trie } from "./model"
+
+export type Input = {
+    state: State,
+    trie: Trie,
+    node_id: u64,
+    offset: u64
+}
+
+export default function emitNode(in: Input): Output {
+    const prefix = in.trie.prefix[in.node_id]
+    const next_off = in.offset + prefix.length
+    const terminal = in.trie.terminal[in.node_id]
+    const children = in.trie.children[in.node_id]
+
+    const zero_id: u32 = 0
+
+    const cond = match {
+        prefix.length > 0 => prefixCondition({
+            state: in.state,
+            offset: in.offset,
+            prefix
+        }),
+        _ => {
+            state: in.state,
+            id: zero_id
+        }
+    }
+
+    const outer = open(cond.state.statements)
+
+    const body_start: State = match {
+        prefix.length > 0 => {
+            ...cond.state,
+            statements: outer.state
+        },
+        _ => cond.state
+    }
+
+    const after_term = match {
+        terminal != null => emitTerminal({
+            state: body_start,
+            route_index: terminal,
+            next_off
+        }),
+        _ => body_start
+    }
+
+    const after_body = loop({
+        state: after_term,
+        done: false
+    }, {
+        while: current =>
+            !current.done && !current.state.invalid_route && children.length > 0,
+        next: current => {
+            const child_scope = open(current.state.statements)
+
+            const after_children = loop({
+                state: {
+                    ...current.state,
+                    statements: child_scope.state
+                },
+                index: 0
+            }, {
+                while: inner =>
+                    !inner.state.invalid_route && inner.index < children.length,
+                next: inner => {
+                    inner.state = emitNode({
+                        state: inner.state,
+                        trie: in.trie,
+                        node_id: children[inner.index],
+                        offset: next_off
+                    })
+                    inner.index += 1
+                },
+                return: inner => inner.state
+            })
+
+            const path_len = field({
+                state: after_children.context,
+                target: after_children.symbols.path,
+                name: bytes.fromText(length_name)
+            })
+
+            const min_len = integer({
+                state: path_len.state,
+                value: next_off
+            })
+
+            const has_more = binary({
+                state: min_len.state,
+                operator: B.Greater,
+                left: path_len.id,
+                right: min_len.id
+            })
+
+            current.state = {
+                ...after_children,
+                context: has_more.state,
+                statements: branch({
+                    scope: {
+                        ...child_scope,
+                        state: after_children.statements
+                    },
+                    condition: has_more.id
+                })
+            }
+            current.done = true
+        },
+        return: current => current.state
+    })
+
+    if (prefix.length == 0) {
+        return after_body
+    }
+
+    return {
+        ...after_body,
+        statements: branch({
+            scope: {
+                ...outer,
+                state: after_body.statements
+            },
+            condition: cond.id
+        })
+    }
+}

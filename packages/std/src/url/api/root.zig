@@ -1,46 +1,43 @@
 const std = @import("std");
 const core = @import("../root.zig");
+const parser = @import("../parser/root.zig");
 const api = @import("zxc_abi").native.@"std:url";
 const record = @import("record.zig");
 pub const domainToASCII = @import("domain.zig").domainToASCII;
 pub const domainToUnicode = @import("domain.zig").domainToUnicode;
+const stack_buffer_capacity = 512;
+
+fn parseRecord(allocator: std.mem.Allocator, input: []const u8, base: ?[]const u8) !api.Url {
+    var stack_buf: [stack_buffer_capacity]u8 = undefined;
+    var fallback = std.heap.ArenaAllocator.init(allocator);
+
+    defer fallback.deinit();
+
+    var scratch = std.heap.BufferFirstAllocator.init(&stack_buf, fallback.allocator());
+    const memory = scratch.allocator();
+    const parent = if (base) |text| try parser.parse(memory, text, null) else null;
+    const value = try parser.parse(memory, input, parent);
+
+    return record.copy(allocator, value);
+}
 
 pub fn parse(allocator: std.mem.Allocator, input: []const u8) !api.Url {
-    var parsed = try core.parse(allocator, input, null);
-
-    defer parsed.deinit();
-
-    return record.copy(allocator, parsed.value);
+    return parseRecord(allocator, input, null);
 }
 
 pub fn resolve(allocator: std.mem.Allocator, input: api.Resolve) !api.Url {
-    var parsed = try core.parse(allocator, input.input, input.base);
-
-    defer parsed.deinit();
-
-    return record.copy(allocator, parsed.value);
+    return parseRecord(allocator, input.input, input.base);
 }
 
 pub fn tryParse(allocator: std.mem.Allocator, input: api.Resolve) !?api.Url {
-    var parsed = core.parse(allocator, input.input, input.base) catch |err| switch (err) {
+    return parseRecord(allocator, input.input, input.base) catch |err| switch (err) {
         error.OutOfMemory => return err,
         else => return null,
     };
-
-    defer parsed.deinit();
-
-    return try record.copy(allocator, parsed.value);
 }
 
 pub fn canParse(allocator: std.mem.Allocator, input: api.Resolve) !bool {
-    var parsed = core.parse(allocator, input.input, input.base) catch |err| switch (err) {
-        error.OutOfMemory => return err,
-        else => return false,
-    };
-
-    parsed.deinit();
-
-    return true;
+    return core.canParse(allocator, input.input, input.base);
 }
 
 pub fn stringify(allocator: std.mem.Allocator, input: api.Url) ![]const u8 {

@@ -373,21 +373,51 @@ def check_diff_governance(workdir: Path, base: str) -> list[str]:
     return errors
 
 
-def check_serve_procs() -> list[str]:
-    try:
-        out = subprocess.check_output(
-            ["pgrep", "-f", "[z]xc-bootstrap --serve"], text=True, timeout=15
-        )
-        pids = [ln.strip() for ln in out.splitlines() if ln.strip()]
-        if pids:
-            return [f"lingering zxc-bootstrap --serve processes: {', '.join(pids)}"]
-    except subprocess.TimeoutExpired:
-        return ["timed out checking zxc-bootstrap --serve processes"]
-    except subprocess.CalledProcessError:
+def parse_extra_worktrees(porcelain: str) -> list[str]:
+    worktrees = [
+        ln[len("worktree ") :].strip()
+        for ln in porcelain.splitlines()
+        if ln.startswith("worktree ")
+    ]
+    return worktrees[1:] if len(worktrees) > 1 else []
+
+
+def check_no_extra_worktrees(workdir: Path) -> list[str]:
+    proc = run_git(workdir, ["worktree", "list", "--porcelain"], check=False)
+    if proc.returncode != 0:
         return []
-    except FileNotFoundError:
-        return []
+    extra = parse_extra_worktrees(proc.stdout)
+    if extra:
+        return [
+            f"forbidden extra git worktree(s) detected ({len(extra)}): {', '.join(extra)}"
+        ]
     return []
+
+
+def _pgrep_pids(pattern: str) -> list[str]:
+    try:
+        out = subprocess.check_output(["pgrep", "-f", pattern], text=True, timeout=15)
+        return [ln.strip() for ln in out.splitlines() if ln.strip()]
+    except subprocess.TimeoutExpired:
+        return ["<timeout>"]
+    except (subprocess.CalledProcessError, FileNotFoundError):
+        return []
+
+
+def check_serve_procs() -> list[str]:
+    errors: list[str] = []
+    checks = (
+        ("[z]xc-bootstrap --serve", "zxc-bootstrap --serve"),
+        ("[p]artition-objects", "partition-objects"),
+        ("bin/[z]ig (build|test|build-obj|build-exe|build-lib)", "zig build/test"),
+    )
+    for pattern, label in checks:
+        pids = _pgrep_pids(pattern)
+        if pids == ["<timeout>"]:
+            errors.append(f"timed out checking {label} processes")
+        elif pids:
+            errors.append(f"lingering {label} processes: {', '.join(pids)}")
+    return errors
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -395,7 +425,8 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("-C", "--workdir", default=os.getcwd(), help="Repository root")
     ap.add_argument("--files", action="store_true", help="Run repo-wide static file checks")
     ap.add_argument("--base", default="", help="Run diff governance checks against git base ref")
-    ap.add_argument("--check-serve", action="store_true", help="Fail if zxc-bootstrap --serve is running")
+    ap.add_argument("--check-serve", action="store_true", help="Fail if lingering zxc-bootstrap --serve or zig build/test processes are running")
+    ap.add_argument("--check-worktrees", action="store_true", help="Fail if any extra git worktree exists")
     ap.add_argument("--check-commit-msg", default="", help="Validate commit message file")
     args = ap.parse_args(argv)
 
@@ -418,6 +449,9 @@ def main(argv: list[str] | None = None) -> int:
         errors.extend(check_deprecated_zig_reflection(workdir, files))
         errors.extend(check_store_contract_mixing(workdir, files))
         errors.extend(check_readme_local_links(workdir))
+        errors.extend(check_no_extra_worktrees(workdir))
+    elif args.check_worktrees:
+        errors.extend(check_no_extra_worktrees(workdir))
 
     if args.base:
         errors.extend(check_diff_governance(workdir, args.base))

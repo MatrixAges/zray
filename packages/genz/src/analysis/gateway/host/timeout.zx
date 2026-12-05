@@ -1,0 +1,167 @@
+import bytes from "std:bytes"
+
+import address from "../../../ast/context/address"
+import binary from "../../../ast/context/binary"
+import text from "../../../ast/context/text"
+import branch from "../../../ast/statements/builder/branch"
+import open from "../../../ast/statements/builder/open"
+import {
+    ExpressionsBinaryOperator as B,
+    ExpressionsKind as K
+} from "../../../printer/model/expressions"
+import call from "./call"
+import complete from "./complete"
+import { std_name, stream_name } from "./const"
+import defer from "./defer"
+import {
+    builtin_name,
+    os_name,
+    tag_name,
+    windows_name,
+    set_socket_timeout_name,
+    optname_name,
+    timeout_ms_name,
+    posix_name,
+    tv_name,
+    setsockopt_name,
+    socket_name,
+    handle_field_name,
+    sol_name,
+    socket_level_name,
+    mem_name,
+    as_bytes_name
+} from "./limited_const"
+import path from "./path"
+import buildTv from "./timeout_tv"
+
+import type { State as Input, State as Output } from "./model"
+
+export default function (in: Input): Output {
+    const os_tag = path({
+        state: in,
+        path: [
+            builtin_name,
+            os_name,
+            tag_name
+        ]
+    })
+
+    const windows = text({
+        state: os_tag.state.context,
+        kind: K.EnumLiteral,
+        value: bytes.fromText(windows_name)
+    })
+
+    const not_windows = binary({
+        state: windows.state,
+        operator: B.NotEqual,
+        left: os_tag.id,
+        right: windows.id
+    })
+
+    const scope = open(os_tag.state.statements)
+
+    const tv_bound = buildTv({
+        ...os_tag.state,
+        context: not_windows.state,
+        statements: scope.state
+    })
+
+    const tv_sym = path({
+        state: tv_bound,
+        path: [tv_name]
+    })
+
+    const tv_ref = address({
+        state: tv_sym.state.context,
+        value: tv_sym.id
+    })
+
+    const tv_bytes = call({
+        state: {
+            ...tv_sym.state,
+            context: tv_ref.state
+        },
+        path: [
+            std_name,
+            mem_name,
+            as_bytes_name
+        ],
+        arguments: [tv_ref.id],
+        fallible: false
+    })
+
+    const fd = path({
+        state: tv_bytes.state,
+        path: [
+            stream_name,
+            socket_name,
+            handle_field_name
+        ]
+    })
+
+    const level = path({
+        state: fd.state,
+        path: [
+            std_name,
+            posix_name,
+            sol_name,
+            socket_level_name
+        ]
+    })
+
+    const opt = path({
+        state: level.state,
+        path: [optname_name]
+    })
+
+    const applied = call({
+        state: opt.state,
+        path: [
+            std_name,
+            posix_name,
+            setsockopt_name
+        ],
+        arguments: [
+            fd.id,
+            level.id,
+            opt.id,
+            tv_bytes.id
+        ],
+        fallible: false
+    })
+
+    const ignored = defer({
+        state: applied.state,
+        value: applied.id,
+        discard_error: true
+    })
+
+    const guarded = branch({
+        scope: {
+            ...scope,
+            state: ignored.statements
+        },
+        condition: not_windows.id
+    })
+
+    return complete({
+        state: {
+            ...ignored,
+            statements: guarded
+        },
+        name: set_socket_timeout_name,
+        names: [
+            stream_name,
+            optname_name,
+            timeout_ms_name
+        ],
+        types: [
+            in.types.stream,
+            in.types.u32_type,
+            in.types.u32_type
+        ],
+        result: in.types.unit,
+        exported: false
+    })
+}

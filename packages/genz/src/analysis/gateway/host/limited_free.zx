@@ -1,0 +1,140 @@
+import binary from "../../../ast/context/binary"
+import conditional from "../../../ast/context/conditional"
+import integer from "../../../ast/context/integer"
+import assignment from "../../../ast/statements/builder/assignment"
+import { ExpressionsBinaryOperator as B } from "../../../printer/model/expressions"
+import call from "./call"
+import complete from "./complete"
+import { free_name } from "./const"
+import evaluate from "./evaluate"
+import castSelf from "./limited_cast"
+import {
+    limited_free_name,
+    child_name,
+    vtable_name,
+    ptr_name,
+    used_name,
+    self_name,
+    ctx_name,
+    len_name,
+    alignment_name,
+    ret_addr_name,
+    memory_name
+} from "./limited_const"
+import path from "./path"
+
+import type { State as Input, State as Output } from "./model"
+
+export default function (in: Input): Output {
+    const free_self = castSelf(in)
+
+    const f_child_ptr = path({
+        state: free_self,
+        path: [
+            self_name,
+            child_name,
+            ptr_name
+        ]
+    })
+
+    const mem_sym = path({
+        state: f_child_ptr.state,
+        path: [memory_name]
+    })
+
+    const f_align = path({
+        state: mem_sym.state,
+        path: [alignment_name]
+    })
+
+    const f_ret = path({
+        state: f_align.state,
+        path: [ret_addr_name]
+    })
+
+    const freed = evaluate(call({
+        state: f_ret.state,
+        path: [
+            self_name,
+            child_name,
+            vtable_name,
+            free_name
+        ],
+        arguments: [
+            f_child_ptr.id,
+            mem_sym.id,
+            f_align.id,
+            f_ret.id
+        ],
+        fallible: false
+    }))
+
+    const f_used = path({
+        state: freed,
+        path: [
+            self_name,
+            used_name
+        ]
+    })
+
+    const mem_len = path({
+        state: f_used.state,
+        path: [
+            memory_name,
+            len_name
+        ]
+    })
+
+    const zero = integer({
+        state: mem_len.state.context,
+        value: 0
+    })
+
+    const can_sub = binary({
+        state: zero.state,
+        operator: B.GreaterEqual,
+        left: f_used.id,
+        right: mem_len.id
+    })
+
+    const subbed = binary({
+        state: can_sub.state,
+        operator: B.Subtract,
+        left: f_used.id,
+        right: mem_len.id
+    })
+
+    const clamped = conditional({
+        state: subbed.state,
+        condition: can_sub.id,
+        yes: subbed.id,
+        no: zero.id
+    })
+
+    return complete({
+        state: {
+            ...mem_len.state,
+            context: clamped.state,
+            statements: assignment({
+                state: mem_len.state.statements,
+                target: f_used.id,
+                value: clamped.id
+            })
+        },
+        name: limited_free_name,
+        names: [
+            ctx_name,
+            memory_name,
+            alignment_name,
+            ret_addr_name
+        ],
+        types: [
+            in.types.anyopaque_ptr,
+            in.types.buffer,
+            in.types.alignment,
+            in.types.usize_type
+        ],
+        result: in.types.unit,
+        exported: false
+    })
+}

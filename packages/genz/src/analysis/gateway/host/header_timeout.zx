@@ -1,0 +1,121 @@
+import binary from "../../../ast/context/binary"
+import conditional from "../../../ast/context/conditional"
+import integer from "../../../ast/context/integer"
+import { ExpressionsBinaryOperator as B } from "../../../printer/model/expressions"
+import binding from "./binding"
+import call from "./call"
+import { std_name, stream_name } from "./const"
+import evaluate from "./evaluate"
+import {
+    header_timeout_ms,
+    idle_timeout_ms,
+    read_timeout_name,
+    set_socket_timeout_name,
+    posix_name,
+    so_name,
+    rcvtimeo_name,
+    sndtimeo_name
+} from "./limited_const"
+import path from "./path"
+
+import type { State } from "./model"
+
+export type Input = {
+    state: State,
+    served: u32,
+    zero: u32
+}
+
+export type Output = {
+    state: State,
+    stream_sym: u32,
+    rcv_opt: u32,
+    snd_opt: u32
+}
+
+export default function (in: Input): Output {
+    const is_first = binary({
+        state: in.state.context,
+        operator: B.Equal,
+        left: in.served,
+        right: in.zero
+    })
+
+    const hdr_ms = integer({
+        state: is_first.state,
+        value: header_timeout_ms
+    })
+
+    const idle_ms = integer({
+        state: hdr_ms.state,
+        value: idle_timeout_ms
+    })
+
+    const read_ms = conditional({
+        state: idle_ms.state,
+        condition: is_first.id,
+        yes: hdr_ms.id,
+        no: idle_ms.id
+    })
+
+    const read_timeout = binding({
+        node: {
+            state: {
+                ...in.state,
+                context: read_ms.state
+            },
+            id: read_ms.id
+        },
+        name: read_timeout_name,
+        type_expr: in.state.types.u32_type,
+        mutable: false
+    })
+
+    const stream_sym = path({
+        state: read_timeout,
+        path: [stream_name]
+    })
+
+    const rcv_opt = path({
+        state: stream_sym.state,
+        path: [
+            std_name,
+            posix_name,
+            so_name,
+            rcvtimeo_name
+        ]
+    })
+
+    const snd_opt = path({
+        state: rcv_opt.state,
+        path: [
+            std_name,
+            posix_name,
+            so_name,
+            sndtimeo_name
+        ]
+    })
+
+    const timeout_sym = path({
+        state: snd_opt.state,
+        path: [read_timeout_name]
+    })
+
+    const set_hdr = evaluate(call({
+        state: timeout_sym.state,
+        path: [set_socket_timeout_name],
+        arguments: [
+            stream_sym.id,
+            rcv_opt.id,
+            timeout_sym.id
+        ],
+        fallible: false
+    }))
+
+    return {
+        state: set_hdr,
+        stream_sym: stream_sym.id,
+        rcv_opt: rcv_opt.id,
+        snd_opt: snd_opt.id
+    }
+}

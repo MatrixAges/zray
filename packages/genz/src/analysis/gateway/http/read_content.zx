@@ -15,9 +15,9 @@ import {
 import {
     allocate_remaining_name,
     limited_name,
-    read_exact_name,
     size_name
 } from "./const"
+import { read_progressive_name } from "./progressive_const"
 
 import type { Read as Input, Read as Output } from "./model"
 
@@ -36,14 +36,20 @@ export default function (in: Input): Output {
         arguments: [size.id]
     })
 
-    const fixed = method({
+    const progressive = identifier({
         state: count.state,
-        target: symbols.reader,
-        path: [read_exact_name],
+        name: bytes.fromText(read_progressive_name)
+    })
+
+    const fixed = call({
+        state: progressive.state,
+        callee: progressive.id,
         arguments: [
             symbols.allocator,
+            symbols.reader,
             count.id
-        ]
+        ],
+        fallible: false
     })
 
     const limit = binary({

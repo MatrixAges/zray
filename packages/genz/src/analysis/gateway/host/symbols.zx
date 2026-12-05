@@ -7,6 +7,9 @@ import {
     io_name,
     gpa_name,
     state_name,
+    state_mutex_name,
+    permits_name,
+    group_name,
     err_name,
     output_name,
     interface_name,
@@ -38,8 +41,23 @@ export default function (in: Input): Output {
         path: [state_name]
     })
 
-    const err = path({
+    const state_mutex = path({
         state: state.state,
+        path: [state_mutex_name]
+    })
+
+    const permits = path({
+        state: state_mutex.state,
+        path: [permits_name]
+    })
+
+    const group = path({
+        state: permits.state,
+        path: [group_name]
+    })
+
+    const err = path({
+        state: group.state,
         path: [err_name]
     })
 
@@ -64,6 +82,9 @@ export default function (in: Input): Output {
             io: io.id,
             gpa: gpa.id,
             state: state.id,
+            state_mutex: state_mutex.id,
+            permits: permits.id,
+            group: group.id,
             err: err.id,
             output: output.id,
             check: 0,

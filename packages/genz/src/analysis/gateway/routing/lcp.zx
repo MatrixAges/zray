@@ -1,0 +1,63 @@
+import type { Entry } from "./model"
+
+export type Input = {
+    entries: Entry[],
+    offset: u64
+}
+
+export type Output = u64
+
+export default function (in: Input): Output {
+    const first = in.entries[0].path
+
+    const min_len = loop({
+        index: 1,
+        len: first.length
+    }, {
+        while: current => current.index < in.entries.length,
+        next: current => {
+            const candidate = in.entries[current.index].path.length
+
+            if (candidate < current.len) {
+                current.len = candidate
+            }
+
+            current.index += 1
+        },
+        return: current => current.len
+    })
+
+    return loop({
+        pos: in.offset,
+        matched: true
+    }, {
+        while: current => current.matched && current.pos < min_len,
+        next: current => {
+            const expected = first[current.pos]
+
+            const all_match = loop({
+                index: 1,
+                ok: true
+            }, {
+                while: inner => inner.ok && inner.index < in.entries.length,
+                next: inner => {
+                    if (
+                        in.entries[inner.index].path[current.pos] != expected
+                    ) {
+                        inner.ok = false
+                    }
+
+                    inner.index += 1
+                },
+                return: inner => inner.ok
+            })
+
+            if (all_match) {
+                current.pos += 1
+            } else {
+                current.matched = false
+            }
+        },
+        return: current => current.pos - in.offset
+    })
+}

@@ -5,7 +5,7 @@ pub const Input = @typeInfo(api.Options).pointer.child;
 pub const empty_response = "HTTP/1.1 200 OK\r\nContent-Length: 0\r\n\r\n";
 
 pub fn input() Input {
-    return .{ .url = "http://127.0.0.1:18000/path?key=value", .method = .Get, .headers = &.{}, .body = null, .max_body_bytes = 1024, .max_header_bytes = 8192 };
+    return .{ .url = "http://127.0.0.1:18000/path?key=value", .method = .Get, .headers = &.{}, .body = null, .max_body_bytes = 1024, .max_header_bytes = 8192, .timeout_ms = null, .max_redirects = null };
 }
 
 pub fn release(gpa: std.mem.Allocator, result: api.Response) void {

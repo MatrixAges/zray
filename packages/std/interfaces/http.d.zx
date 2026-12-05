@@ -19,7 +19,9 @@ export type Options = {
     headers: Header[],
     body?: u8[],
     max_body_bytes: u64,
-    max_header_bytes: u64
+    max_header_bytes: u64,
+    timeout_ms?: u64,
+    max_redirects?: u32
 }
 
 export type Response = {
@@ -42,8 +44,8 @@ export declare function request(allocator, io, in: Options): Response throws {
   NoAddressReturned, OptionUnsupported, OutOfMemory, ProcessFdQuotaExceeded,
   ProtocolUnsupportedByAddressFamily, ProtocolUnsupportedBySystem, ReadFailed,
   RedirectRequiresResend, ResolvConfParseFailed, SocketModeUnsupported, StreamTooLong,
-  SystemFdQuotaExceeded, SystemResources, Timeout, TlsInitializationFailed,
-  TooManyHttpRedirects, Unexpected, UnexpectedCharacter, UnknownHostName,
+  SystemFdQuotaExceeded, SystemResources, Timeout, TlsDisabled, TlsInitializationFailed,
+  TooManyHttpRedirects, TooManyRedirects, Unexpected, UnexpectedCharacter, UnknownHostName,
   UnsupportedRequestBody, UnsupportedUriScheme, UriMissingHost, UrlCredentialsUnsupported,
   WouldBlock, WriteFailed
 } concurrent

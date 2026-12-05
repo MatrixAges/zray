@@ -1,0 +1,189 @@
+import binary from "../../../ast/context/binary"
+import assignment from "../../../ast/statements/builder/assignment"
+import branch from "../../../ast/statements/builder/branch"
+import open from "../../../ast/statements/builder/open"
+import result from "../../../ast/statements/builder/result"
+import { ExpressionsBinaryOperator as B } from "../../../printer/model/expressions"
+import binding from "./binding"
+import call from "./call"
+import complete from "./complete"
+import { alloc_name } from "./const"
+import castSelf from "./limited_cast"
+import {
+    limited_alloc_name,
+    child_name,
+    vtable_name,
+    ptr_name,
+    limit_name,
+    used_name,
+    self_name,
+    ctx_name,
+    len_name,
+    alignment_name,
+    ret_addr_name
+} from "./limited_const"
+import path from "./path"
+
+import type { State as Input, State as Output } from "./model"
+
+export default function (in: Input): Output {
+    const with_self = castSelf(in)
+
+    const len_sym = path({
+        state: with_self,
+        path: [len_name]
+    })
+
+    const lim_field = path({
+        state: len_sym.state,
+        path: [
+            self_name,
+            limit_name
+        ]
+    })
+
+    const used_field = path({
+        state: lim_field.state,
+        path: [
+            self_name,
+            used_name
+        ]
+    })
+
+    const avail = binary({
+        state: used_field.state.context,
+        operator: B.Subtract,
+        left: lim_field.id,
+        right: used_field.id
+    })
+
+    const over = binary({
+        state: avail.state,
+        operator: B.Greater,
+        left: len_sym.id,
+        right: avail.id
+    })
+
+    const over_scope = open(used_field.state.statements)
+
+    const checked = branch({
+        scope: {
+            ...over_scope,
+            state: result({
+                state: over_scope.state,
+                value: in.none
+            })
+        },
+        condition: over.id
+    })
+
+    const child_ptr = path({
+        state: {
+            ...used_field.state,
+            context: over.state,
+            statements: checked
+        },
+        path: [
+            self_name,
+            child_name,
+            ptr_name
+        ]
+    })
+
+    const align_sym = path({
+        state: child_ptr.state,
+        path: [alignment_name]
+    })
+
+    const ret_sym = path({
+        state: align_sym.state,
+        path: [ret_addr_name]
+    })
+
+    const raw_alloc = call({
+        state: ret_sym.state,
+        path: [
+            self_name,
+            child_name,
+            vtable_name,
+            alloc_name
+        ],
+        arguments: [
+            child_ptr.id,
+            len_sym.id,
+            align_sym.id,
+            ret_sym.id
+        ],
+        fallible: false
+    })
+
+    const ptr_bound = binding({
+        node: raw_alloc,
+        name: ptr_name,
+        mutable: false
+    })
+
+    const ptr_sym = path({
+        state: ptr_bound,
+        path: [ptr_name]
+    })
+
+    const ptr_is_null = binary({
+        state: ptr_sym.state.context,
+        operator: B.Equal,
+        left: ptr_sym.id,
+        right: in.none
+    })
+
+    const null_scope = open(ptr_sym.state.statements)
+
+    const null_checked = branch({
+        scope: {
+            ...null_scope,
+            state: result({
+                state: null_scope.state,
+                value: in.none
+            })
+        },
+        condition: ptr_is_null.id
+    })
+
+    const new_used = binary({
+        state: ptr_is_null.state,
+        operator: B.Add,
+        left: used_field.id,
+        right: len_sym.id
+    })
+
+    const updated = assignment({
+        state: null_checked,
+        target: used_field.id,
+        value: new_used.id
+    })
+
+    return complete({
+        state: {
+            ...ptr_sym.state,
+            context: new_used.state,
+            statements: result({
+                state: updated,
+                value: ptr_sym.id
+            })
+        },
+        name: limited_alloc_name,
+        names: [
+            ctx_name,
+            len_name,
+            alignment_name,
+            ret_addr_name
+        ],
+        types: [
+            in.types.anyopaque_ptr,
+            in.types.usize_type,
+            in.types.alignment,
+            in.types.usize_type
+        ],
+        result: in.types.optional_many_u8,
+        exported: false
+    })
+}

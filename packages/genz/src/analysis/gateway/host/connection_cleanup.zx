@@ -4,7 +4,14 @@ import text from "../../../ast/context/text"
 import open from "../../../ast/statements/builder/open"
 import { ExpressionsKind } from "../../../printer/model/expressions"
 import call from "./call"
-import { stream_name, shutdown_name, both_name, close_name } from "./const"
+import {
+    stream_name,
+    shutdown_name,
+    both_name,
+    close_name,
+    permits_name,
+    post_name
+} from "./const"
 import defer from "./defer"
 import deferScope from "./defer_scope"
 import evaluate from "./evaluate"
@@ -53,8 +60,18 @@ export default function (in: Input): Output {
         fallible: false
     }))
 
-    return deferScope({
+    const released = evaluate(call({
         state: closed,
+        path: [
+            permits_name,
+            post_name
+        ],
+        arguments: [in.symbols.io],
+        fallible: false
+    }))
+
+    return deferScope({
+        state: released,
         scope
     })
 }

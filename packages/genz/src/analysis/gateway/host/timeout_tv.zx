@@ -1,0 +1,127 @@
+import bytes from "std:bytes"
+import integers from "std:integer"
+
+import binary from "../../../ast/context/binary"
+import builtin from "../../../ast/context/builtin"
+import integer from "../../../ast/context/integer"
+import object from "../../../ast/context/object"
+import append from "../../../ast/fields/append"
+import {
+    ExpressionsBinaryOperator as B,
+    ExpressionsBuiltinName as Builtin
+} from "../../../printer/model/expressions"
+import binding from "./binding"
+import { std_name } from "./const"
+import {
+    timeout_ms_name,
+    posix_name,
+    timeval_name,
+    sec_name,
+    usec_name,
+    tv_name
+} from "./limited_const"
+import path from "./path"
+
+import type { State as Input, State as Output } from "./model"
+
+export default function (in: Input): Output {
+    const timeout_sym = path({
+        state: in,
+        path: [timeout_ms_name]
+    })
+
+    const thousand = integer({
+        state: timeout_sym.state.context,
+        value: 1000
+    })
+
+    const secs = binary({
+        state: thousand.state,
+        operator: B.Divide,
+        left: timeout_sym.id,
+        right: thousand.id
+    })
+
+    const sec_ms = binary({
+        state: secs.state,
+        operator: B.Multiply,
+        left: secs.id,
+        right: thousand.id
+    })
+
+    const rem_ms = binary({
+        state: sec_ms.state,
+        operator: B.Subtract,
+        left: timeout_sym.id,
+        right: sec_ms.id
+    })
+
+    const usecs = binary({
+        state: rem_ms.state,
+        operator: B.Multiply,
+        left: rem_ms.id,
+        right: thousand.id
+    })
+
+    const sec_cast = builtin({
+        state: usecs.state,
+        name: Builtin.IntCast,
+        arguments: [secs.id]
+    })
+
+    const usec_cast = builtin({
+        state: sec_cast.state,
+        name: Builtin.IntCast,
+        arguments: [usecs.id]
+    })
+
+    const tv_type = path({
+        state: {
+            ...timeout_sym.state,
+            context: usec_cast.state
+        },
+        path: [
+            std_name,
+            posix_name,
+            timeval_name
+        ]
+    })
+
+    const first =
+        tv_type.state.context.source.field_base +
+        integers.narrow(tv_type.state.fields.name.length)
+
+    const f1 = append({
+        table: tv_type.state.fields,
+        name: bytes.fromText(sec_name),
+        value: sec_cast.id,
+        comptime_parameter: false
+    })
+
+    const f2 = append({
+        table: f1,
+        name: bytes.fromText(usec_name),
+        value: usec_cast.id,
+        comptime_parameter: false
+    })
+
+    const tv_obj = object({
+        state: tv_type.state.context,
+        type_expr: tv_type.id,
+        first,
+        count: 2
+    })
+
+    return binding({
+        node: {
+            state: {
+                ...tv_type.state,
+                context: tv_obj.state,
+                fields: f2
+            },
+            id: tv_obj.id
+        },
+        name: tv_name,
+        mutable: false
+    })
+}

@@ -2,7 +2,8 @@ import bytes from "std:bytes"
 
 import identifier from "../../../../ast/context/identifier"
 import method from "../../../../ast/context/method"
-import { response_writer_name, written_name } from "../const"
+import { end_name, response_writer_name, written_name } from "../const"
+import hasFloat from "./has_float"
 
 import type { State as Input, State as Output } from "../model"
 
@@ -12,16 +13,26 @@ export default function (in: Input): Output {
         name: bytes.fromText(response_writer_name)
     })
 
-    const written = method({
+    const is_buffered = hasFloat({
+        types: in.source.types,
+        output_type: in.source.output_type
+    })
+
+    const action = match is_buffered {
+        true => written_name,
+        _ => end_name
+    }
+
+    const finished = method({
         state: writer.state,
         target: writer.id,
-        path: [written_name],
+        path: [action],
         arguments: []
     })
 
     return {
         ...in,
-        context: written.state,
-        encoded: written.id
+        context: finished.state,
+        encoded: finished.id
     }
 }

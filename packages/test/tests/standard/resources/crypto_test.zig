@@ -92,3 +92,66 @@ fn DerivationCheck(comptime bits: usize) type {
         }
     };
 }
+
+test "crypto blake3 one-shot and compact state snapshots match stdlib Blake3" {
+    try allocation_testing.checkAllAllocationFailures(std.testing.allocator, checkBlake3OneShot, .{});
+    try allocation_testing.checkAllAllocationFailures(std.testing.allocator, checkBlake3CompactState, .{});
+}
+
+fn checkBlake3OneShot(allocator: std.mem.Allocator) !void {
+    const large_input: [2500]u8 = @splat('z');
+    const inputs = [_][]const u8{ "", "hello blake3", &large_input };
+
+    for (inputs) |input| {
+        var expected: [32]u8 = undefined;
+
+        std.crypto.hash.Blake3.hash(input, &expected, .{});
+
+        const actual = try crypto.blake3.blake3(allocator, input);
+
+        defer allocator.free(actual);
+
+        try std.testing.expectEqualSlices(u8, &expected, actual);
+    }
+}
+
+fn checkBlake3CompactState(allocator: std.mem.Allocator) !void {
+    // Short input (< 1 KiB) has stack_depth == 0 so state snapshot must be compact (107 bytes, not 1835 bytes).
+    const short_state = try crypto.blake3.blake3Init(allocator, "short input");
+
+    defer {
+        allocator.free(short_state.bytes);
+        allocator.destroy(short_state);
+    }
+
+    try std.testing.expectEqual(@as(usize, 107), short_state.bytes.len);
+
+    // Multi-chunk update grows snapshot dynamically by stack_depth * 32 and matches stdlib Blake3.
+    const chunk: [2048]u8 = @splat('x');
+    const updated = try crypto.blake3.blake3Update(allocator, &.{ .state = short_state, .data = &chunk });
+
+    defer {
+        allocator.free(updated.bytes);
+        allocator.destroy(updated);
+    }
+
+    try std.testing.expect(updated.bytes.len > short_state.bytes.len);
+    try std.testing.expect(updated.bytes.len < 1835);
+
+    const actual_hex = try crypto.blake3.blake3FinalHex(allocator, updated);
+
+    defer allocator.free(actual_hex);
+
+    var expected_hasher = std.crypto.hash.Blake3.init(.{});
+
+    expected_hasher.update("short input");
+    expected_hasher.update(&chunk);
+
+    var expected_digest: [32]u8 = undefined;
+
+    expected_hasher.final(&expected_digest);
+
+    const expected_hex = std.fmt.bytesToHex(expected_digest, .lower);
+
+    try std.testing.expectEqualStrings(&expected_hex, actual_hex);
+}

@@ -1,0 +1,181 @@
+import binary from "../../../ast/context/binary"
+import unary from "../../../ast/context/unary"
+import branch from "../../../ast/statements/builder/branch"
+import open from "../../../ast/statements/builder/open"
+import result from "../../../ast/statements/builder/result"
+import {
+    ExpressionsBinaryOperator as B,
+    ExpressionsUnaryOperator as U
+} from "../../../printer/model/expressions"
+import binding from "./binding"
+import call from "./call"
+import complete from "./complete"
+import castSelf from "./limited_cast"
+import checkGrow from "./limited_check_grow"
+import {
+    child_name,
+    vtable_name,
+    ptr_name,
+    self_name,
+    ctx_name,
+    len_name,
+    alignment_name,
+    ret_addr_name,
+    memory_name,
+    new_len_name
+} from "./limited_const"
+import updateUsed from "./limited_used"
+import path from "./path"
+
+import type { State as Output, State } from "./model"
+
+export type Input = {
+    state: State,
+    fn_name: string,
+    vtable_method: string,
+    fail_val: u32,
+    ret_type: u32,
+    is_bool: bool
+}
+
+export default function (in: Input): Output {
+    const with_self = castSelf(in.state)
+
+    const mem_sym = path({
+        state: with_self,
+        path: [memory_name]
+    })
+
+    const mem_len = path({
+        state: mem_sym.state,
+        path: [
+            memory_name,
+            len_name
+        ]
+    })
+
+    const new_len = path({
+        state: mem_len.state,
+        path: [new_len_name]
+    })
+
+    const quota = checkGrow({
+        state: new_len.state,
+        mem_len: mem_len.id,
+        new_len: new_len.id,
+        fail_val: in.fail_val
+    })
+
+    const child_ptr = path({
+        state: quota.state,
+        path: [
+            self_name,
+            child_name,
+            ptr_name
+        ]
+    })
+
+    const align_sym = path({
+        state: child_ptr.state,
+        path: [alignment_name]
+    })
+
+    const ret_sym = path({
+        state: align_sym.state,
+        path: [ret_addr_name]
+    })
+
+    const invoked = call({
+        state: ret_sym.state,
+        path: [
+            self_name,
+            child_name,
+            vtable_name,
+            in.vtable_method
+        ],
+        arguments: [
+            child_ptr.id,
+            mem_sym.id,
+            align_sym.id,
+            new_len.id,
+            ret_sym.id
+        ],
+        fallible: false
+    })
+
+    const res_bound = binding({
+        node: invoked,
+        name: ptr_name,
+        mutable: false
+    })
+
+    const res_sym = path({
+        state: res_bound,
+        path: [ptr_name]
+    })
+
+    const failed = match in.is_bool {
+        true => unary({
+            state: res_sym.state.context,
+            operator: U.Not,
+            operand: res_sym.id
+        }),
+        _ => binary({
+            state: res_sym.state.context,
+            operator: B.Equal,
+            left: res_sym.id,
+            right: in.fail_val
+        })
+    }
+
+    const fail_scope = open(res_sym.state.statements)
+
+    const fail_checked = branch({
+        scope: {
+            ...fail_scope,
+            state: result({
+                state: fail_scope.state,
+                value: in.fail_val
+            })
+        },
+        condition: failed.id
+    })
+
+    const updated = updateUsed({
+        state: {
+            ...res_sym.state,
+            context: failed.state,
+            statements: fail_checked
+        },
+        used_id: quota.used_field,
+        old_len: mem_len.id,
+        new_len: new_len.id
+    })
+
+    return complete({
+        state: {
+            ...updated,
+            statements: result({
+                state: updated.statements,
+                value: res_sym.id
+            })
+        },
+        name: in.fn_name,
+        names: [
+            ctx_name,
+            memory_name,
+            alignment_name,
+            new_len_name,
+            ret_addr_name
+        ],
+        types: [
+            in.state.types.anyopaque_ptr,
+            in.state.types.buffer,
+            in.state.types.alignment,
+            in.state.types.usize_type,
+            in.state.types.usize_type
+        ],
+        result: in.ret_type,
+        exported: false
+    })
+}

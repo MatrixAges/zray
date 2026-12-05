@@ -3,8 +3,9 @@ import {
     handle_name,
     init_name,
     state_name,
-    stream_name,
-    head_buffer_name
+    state_mutex_name,
+    permits_name,
+    stream_name
 } from "./const"
 
 import type { State as Input, State as Output } from "./model"
@@ -16,16 +17,18 @@ export default function (in: Input): Output {
         names: [
             init_name,
             state_name,
-            stream_name,
-            head_buffer_name
+            state_mutex_name,
+            permits_name,
+            stream_name
         ],
         types: [
             in.types.init,
             in.types.state,
-            in.types.stream,
-            in.types.buffer
+            in.types.state_mutex,
+            in.types.permits,
+            in.types.stream
         ],
-        result: in.types.result,
+        result: in.types.unit,
         exported: false
     })
 }

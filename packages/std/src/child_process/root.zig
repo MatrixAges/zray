@@ -29,7 +29,7 @@ fn execute(allocator: std.mem.Allocator, io: std.Io, input: Options, bytes: ?[]c
         .stderr_limit = .limited64(input.max_stderr_bytes),
     };
 
-    return capture(allocator, io, options, bytes);
+    return capture(allocator, io, options, bytes, input.timeout_ms);
 }
 
 pub fn spawnSyncBytes(allocator: std.mem.Allocator, io: std.Io, input: api.ByteArguments) !Result {
@@ -39,15 +39,17 @@ pub fn spawnSyncBytes(allocator: std.mem.Allocator, io: std.Io, input: api.ByteA
         .argv = input.argv,
         .stdout_limit = .limited64(input.max_stdout_bytes),
         .stderr_limit = .limited64(input.max_stderr_bytes),
-    }, null);
+    }, null, input.timeout_ms);
 }
 
-fn capture(allocator: std.mem.Allocator, io: std.Io, options: std.process.RunOptions, bytes: ?[]const u8) !Result {
+fn capture(allocator: std.mem.Allocator, io: std.Io, options: std.process.RunOptions, bytes: ?[]const u8, timeout_ms: ?u64) !Result {
     const result = try allocator.create(api.spawnSync.OutputValue);
 
     errdefer allocator.destroy(result);
 
-    const captured = if (bytes) |data|
+    const captured = if (timeout_ms) |limit_ms|
+        try @import("run.zig").runWithTimeout(allocator, io, options, bytes, limit_ms)
+    else if (bytes) |data|
         try @import("run.zig").run(allocator, io, options, data)
     else
         try std.process.run(allocator, io, options);

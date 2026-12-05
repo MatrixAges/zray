@@ -1,0 +1,102 @@
+import bytes from "std:bytes"
+
+import builtin from "../../../ast/context/builtin"
+import identifier from "../../../ast/context/identifier"
+import method from "../../../ast/context/method"
+import slice from "../../../ast/context/slice"
+import tryValue from "../../../ast/context/try_value"
+import assignment from "../../../ast/statements/builder/assignment"
+import binding from "../../../ast/statements/builder/binding"
+import evaluate from "../../../ast/statements/builder/evaluate"
+import { ExpressionsBuiltinName as Builtin } from "../../../printer/model/expressions"
+import { alloc_name, free_name, replacement_name } from "./progressive_const"
+
+import type { State as Output, State } from "./model"
+
+export type Input = {
+    state: State,
+    buf_sym: u32,
+    filled_sym: u32,
+    next_cap_sym: u32
+}
+
+export default function (in: Input): Output {
+    const alloc_next = method({
+        state: in.state.context,
+        target: in.state.symbols.allocator,
+        path: [alloc_name],
+        arguments: [
+            in.state.types.byte,
+            in.next_cap_sym
+        ]
+    })
+
+    const try_alloc_next = tryValue({
+        state: alloc_next.state,
+        value: alloc_next.id
+    })
+
+    const repl_decl = binding({
+        state: in.state.statements,
+        name: bytes.fromText(replacement_name),
+        value: try_alloc_next.id,
+        mutable: false
+    })
+
+    const repl_sym = identifier({
+        state: try_alloc_next.state,
+        name: bytes.fromText(replacement_name)
+    })
+
+    const dst_slice = slice({
+        state: repl_sym.state,
+        target: repl_sym.id,
+        start: in.state.values.zero,
+        end: in.filled_sym
+    })
+
+    const src_slice = slice({
+        state: dst_slice.state,
+        target: in.buf_sym,
+        start: in.state.values.zero,
+        end: in.filled_sym
+    })
+
+    const copied = builtin({
+        state: src_slice.state,
+        name: Builtin.Memcpy,
+        arguments: [
+            dst_slice.id,
+            src_slice.id
+        ]
+    })
+
+    const after_copy = evaluate({
+        state: repl_decl,
+        value: copied.id,
+        discard: false
+    })
+
+    const freed = method({
+        state: copied.state,
+        target: in.state.symbols.allocator,
+        path: [free_name],
+        arguments: [in.buf_sym]
+    })
+
+    const after_free = evaluate({
+        state: after_copy,
+        value: freed.id,
+        discard: false
+    })
+
+    return {
+        ...in.state,
+        context: freed.state,
+        statements: assignment({
+            state: after_free,
+            target: in.buf_sym,
+            value: repl_sym.id
+        })
+    }
+}

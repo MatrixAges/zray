@@ -1,0 +1,120 @@
+import bytes from "std:bytes"
+
+import integer from "../../../ast/context/integer"
+import text from "../../../ast/context/text"
+import { ExpressionsKind as K } from "../../../printer/model/expressions"
+import binding from "./binding"
+import call from "./call"
+import {
+    std_name,
+    io_type_name,
+    mutex_type_name,
+    semaphore_type_name,
+    group_type_name,
+    init_name,
+    state_mutex_name,
+    permits_name,
+    group_name,
+    cancel_name
+} from "./const"
+import defer from "./defer"
+import { max_connections } from "./limited_const"
+import object from "./object"
+import path from "./path"
+
+import type { State as Input, State as Output } from "./model"
+
+export default function (in: Input): Output {
+    const mutex_type = path({
+        state: in,
+        path: [
+            std_name,
+            io_type_name,
+            mutex_type_name
+        ]
+    })
+
+    const init_lit = text({
+        state: mutex_type.state.context,
+        kind: K.EnumLiteral,
+        value: bytes.fromText(init_name)
+    })
+
+    const mutex = binding({
+        node: {
+            state: {
+                ...mutex_type.state,
+                context: init_lit.state
+            },
+            id: init_lit.id
+        },
+        name: state_mutex_name,
+        type_expr: mutex_type.id,
+        mutable: true
+    })
+
+    const sem_type = path({
+        state: mutex,
+        path: [
+            std_name,
+            io_type_name,
+            semaphore_type_name
+        ]
+    })
+
+    const limit = integer({
+        state: sem_type.state.context,
+        value: max_connections
+    })
+
+    const sem_value = object({
+        state: {
+            ...sem_type.state,
+            context: limit.state
+        },
+        name: permits_name,
+        value: limit.id,
+        type_expr: sem_type.id
+    })
+
+    const sem = binding({
+        node: sem_value,
+        name: permits_name,
+        mutable: true
+    })
+
+    const group_type = path({
+        state: sem,
+        path: [
+            std_name,
+            io_type_name,
+            group_type_name
+        ]
+    })
+
+    const group = binding({
+        node: {
+            state: group_type.state,
+            id: init_lit.id
+        },
+        name: group_name,
+        type_expr: group_type.id,
+        mutable: true
+    })
+
+    const canceled = call({
+        state: group,
+        path: [
+            group_name,
+            cancel_name
+        ],
+        arguments: [in.symbols.io],
+        fallible: false
+    })
+
+    return defer({
+        state: canceled.state,
+        value: canceled.id,
+        discard_error: false
+    })
+}

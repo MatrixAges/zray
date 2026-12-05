@@ -10,8 +10,8 @@ pub fn parse(allocator: std.mem.Allocator, input: abi.ParseOptions) ![]const abi
 
     errdefer {
         for (output.items) |entry| {
-            allocator.free(entry.key);
-            allocator.free(entry.value);
+            freeIfOwned(allocator, entry.key, input.query);
+            freeIfOwned(allocator, entry.value, input.query);
             allocator.destroy(entry);
         }
 
@@ -31,11 +31,11 @@ pub fn parse(allocator: std.mem.Allocator, input: abi.ParseOptions) ![]const abi
         const boundary = std.mem.indexOf(u8, part, assignment);
         const key = try percent.decode(allocator, part[0 .. boundary orelse part.len], true);
 
-        errdefer allocator.free(key);
+        errdefer freeIfOwned(allocator, key, input.query);
 
         const value = try percent.decode(allocator, if (boundary) |index| part[index + assignment.len ..] else "", true);
 
-        errdefer allocator.free(value);
+        errdefer freeIfOwned(allocator, value, input.query);
 
         const entry = try allocator.create(layouts.Entry);
 
@@ -47,4 +47,17 @@ pub fn parse(allocator: std.mem.Allocator, input: abi.ParseOptions) ![]const abi
     }
 
     return output.toOwnedSlice(allocator);
+}
+
+fn freeIfOwned(allocator: std.mem.Allocator, slice: []const u8, source: []const u8) void {
+    if (slice.len == 0) return;
+
+    if (source.len != 0) {
+        const slice_addr = @intFromPtr(slice.ptr);
+        const source_addr = @intFromPtr(source.ptr);
+
+        if (slice_addr >= source_addr and slice_addr < source_addr + source.len) return;
+    }
+
+    allocator.free(slice);
 }

@@ -1,0 +1,161 @@
+import bytes from "std:bytes"
+
+import integer from "../../../ast/context/integer"
+import text from "../../../ast/context/text"
+import branch from "../../../ast/statements/builder/branch"
+import continueLoop from "../../../ast/statements/builder/continue_loop"
+import open from "../../../ast/statements/builder/open"
+import result from "../../../ast/statements/builder/result"
+import { ExpressionsKind as K } from "../../../printer/model/expressions"
+import anyError from "./any_error"
+import call from "./call"
+import caught from "./catch"
+import {
+    permits_name,
+    post_name,
+    connection_aborted_name,
+    network_down_name,
+    would_block_name,
+    blocked_by_firewall_name,
+    protocol_failure_name,
+    process_fd_quota_name,
+    system_fd_quota_name,
+    system_resources_name,
+    std_name,
+    io_type_name,
+    duration_name,
+    from_milliseconds_name,
+    awake_name,
+    init_name,
+    io_name,
+    sleep_name
+} from "./const"
+import defer from "./defer"
+import evaluate from "./evaluate"
+import { backoff_ms } from "./limited_const"
+
+import type { Node as Input, Node as Output } from "./model"
+
+export default function (in: Input): Output {
+    const scope = open(in.state.statements)
+
+    const posted = evaluate(call({
+        state: {
+            ...in.state,
+            statements: scope.state
+        },
+        path: [
+            permits_name,
+            post_name
+        ],
+        arguments: [in.state.symbols.io],
+        fallible: false
+    }))
+
+    const immediate = anyError({
+        state: posted,
+        names: [
+            connection_aborted_name,
+            network_down_name,
+            would_block_name,
+            blocked_by_firewall_name,
+            protocol_failure_name
+        ]
+    })
+
+    const retry_scope = open(immediate.state.statements)
+
+    const retried = branch({
+        scope: {
+            ...retry_scope,
+            state: continueLoop(retry_scope.state)
+        },
+        condition: immediate.id
+    })
+
+    const backoff = anyError({
+        state: {
+            ...immediate.state,
+            statements: retried
+        },
+        names: [
+            process_fd_quota_name,
+            system_fd_quota_name,
+            system_resources_name
+        ]
+    })
+
+    const backoff_scope = open(backoff.state.statements)
+
+    const ms = integer({
+        state: backoff.state.context,
+        value: backoff_ms
+    })
+
+    const duration = call({
+        state: {
+            ...backoff.state,
+            context: ms.state,
+            statements: backoff_scope.state
+        },
+        path: [
+            std_name,
+            io_type_name,
+            duration_name,
+            from_milliseconds_name
+        ],
+        arguments: [ms.id],
+        fallible: false
+    })
+
+    const clock = text({
+        state: duration.state.context,
+        kind: K.EnumLiteral,
+        value: bytes.fromText(awake_name)
+    })
+
+    const slept = call({
+        state: {
+            ...duration.state,
+            context: clock.state
+        },
+        path: [
+            init_name,
+            io_name,
+            sleep_name
+        ],
+        arguments: [
+            duration.id,
+            clock.id
+        ],
+        fallible: false
+    })
+
+    const discarded = defer({
+        state: slept.state,
+        value: slept.id,
+        discard_error: true
+    })
+
+    const backed_off = branch({
+        scope: {
+            ...backoff_scope,
+            state: continueLoop(discarded.statements)
+        },
+        condition: backoff.id
+    })
+
+    const fatal = result({
+        state: backed_off,
+        value: in.state.symbols.err
+    })
+
+    return caught({
+        state: {
+            ...discarded,
+            statements: fatal
+        },
+        value: in.id,
+        scope
+    })
+}

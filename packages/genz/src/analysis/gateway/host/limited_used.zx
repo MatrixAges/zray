@@ -1,0 +1,87 @@
+import binary from "../../../ast/context/binary"
+import conditional from "../../../ast/context/conditional"
+import integer from "../../../ast/context/integer"
+import assignment from "../../../ast/statements/builder/assignment"
+import { ExpressionsBinaryOperator as B } from "../../../printer/model/expressions"
+
+import type { State as Output, State } from "./model"
+
+export type Input = {
+    state: State,
+    used_id: u32,
+    old_len: u32,
+    new_len: u32
+}
+
+export default function (in: Input): Output {
+    const zero = integer({
+        state: in.state.context,
+        value: 0
+    })
+
+    const grew = binary({
+        state: zero.state,
+        operator: B.GreaterEqual,
+        left: in.new_len,
+        right: in.old_len
+    })
+
+    const delta_up = binary({
+        state: grew.state,
+        operator: B.Subtract,
+        left: in.new_len,
+        right: in.old_len
+    })
+
+    const added = binary({
+        state: delta_up.state,
+        operator: B.Add,
+        left: in.used_id,
+        right: delta_up.id
+    })
+
+    const delta_down = binary({
+        state: added.state,
+        operator: B.Subtract,
+        left: in.old_len,
+        right: in.new_len
+    })
+
+    const can_sub = binary({
+        state: delta_down.state,
+        operator: B.GreaterEqual,
+        left: in.used_id,
+        right: delta_down.id
+    })
+
+    const subbed = binary({
+        state: can_sub.state,
+        operator: B.Subtract,
+        left: in.used_id,
+        right: delta_down.id
+    })
+
+    const shrunk = conditional({
+        state: subbed.state,
+        condition: can_sub.id,
+        yes: subbed.id,
+        no: zero.id
+    })
+
+    const next_used = conditional({
+        state: shrunk.state,
+        condition: grew.id,
+        yes: added.id,
+        no: shrunk.id
+    })
+
+    return {
+        ...in.state,
+        context: next_used.state,
+        statements: assignment({
+            state: in.state.statements,
+            target: in.used_id,
+            value: next_used.id
+        })
+    }
+}

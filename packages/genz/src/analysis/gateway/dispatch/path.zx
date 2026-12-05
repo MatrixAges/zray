@@ -3,30 +3,51 @@ import integers from "std:integer"
 import { ascii_question } from "core/ascii/const"
 
 import binary from "../../../ast/context/binary"
+import conditional from "../../../ast/context/conditional"
 import field from "../../../ast/context/field"
+import identifier from "../../../ast/context/identifier"
 import integer from "../../../ast/context/integer"
 import slice from "../../../ast/context/slice"
 import standard from "../../../ast/context/standard"
+import text from "../../../ast/context/text"
 import binding from "../../../ast/statements/builder/binding"
-import { ExpressionsBinaryOperator as B } from "../../../printer/model/expressions"
+import evaluate from "../../../ast/statements/builder/evaluate"
+import {
+    ExpressionsBinaryOperator as B,
+    ExpressionsKind as K
+} from "../../../printer/model/expressions"
 import {
     head_name,
     target_name,
+    query_index_name,
+    query_offset_name,
     path_name,
+    raw_query_name,
     memory_name,
-    index_name,
-    length_name
+    index_name
 } from "./const"
 
 import type { State as Input, State as Output } from "./model"
 
 export default function (in: Input): Output {
-    const mark = integer({
+    const head = field({
         state: in.context,
+        target: in.symbols.request,
+        name: bytes.fromText(head_name)
+    })
+
+    const target = field({
+        state: head.state,
+        target: head.id,
+        name: bytes.fromText(target_name)
+    })
+
+    const mark = integer({
+        state: target.state,
         value: integers.widenByte(ascii_question)
     })
 
-    const query = standard({
+    const query_scan = standard({
         state: mark.state,
         path: [
             memory_name,
@@ -40,58 +61,113 @@ export default function (in: Input): Output {
         fallible: false
     })
 
-    const length = field({
-        state: query.state,
-        target: in.symbols.target,
-        name: bytes.fromText(length_name)
+    const qi_sym = identifier({
+        state: query_scan.state,
+        name: bytes.fromText(query_index_name)
     })
 
-    const end = binary({
-        state: length.state,
-        operator: B.Coalesce,
-        left: query.id,
-        right: length.id
+    const qoff_capture = bytes.fromText(query_offset_name)
+
+    const qoff_sym = identifier({
+        state: qi_sym.state,
+        name: qoff_capture
     })
 
     const zero = integer({
-        state: end.state,
+        state: qoff_sym.state,
         value: 0
     })
 
-    const value = slice({
+    const one = integer({
         state: zero.state,
+        value: 1
+    })
+
+    const path_slice = slice({
+        state: one.state,
         target: in.symbols.target,
         start: zero.id,
-        end: end.id
+        end: qoff_sym.id
     })
 
-    const head = field({
-        state: value.state,
-        target: in.symbols.request,
-        name: bytes.fromText(head_name)
+    const path_val = conditional({
+        state: path_slice.state,
+        condition: qi_sym.id,
+        yes: path_slice.id,
+        no: in.symbols.target,
+        capture: qoff_capture
     })
 
-    const target = field({
-        state: head.state,
-        target: head.id,
-        name: bytes.fromText(target_name)
+    const query_start = binary({
+        state: path_val.state,
+        operator: B.Add,
+        left: qoff_sym.id,
+        right: one.id
     })
 
-    const statements = binding({
+    const query_slice = slice({
+        state: query_start.state,
+        target: in.symbols.target,
+        start: query_start.id,
+        end: null
+    })
+
+    const empty_str = text({
+        state: query_slice.state,
+        kind: K.String,
+        value: bytes.fromText("")
+    })
+
+    const query_val = conditional({
+        state: empty_str.state,
+        condition: qi_sym.id,
+        yes: query_slice.id,
+        no: empty_str.id,
+        capture: qoff_capture
+    })
+
+    const raw_query_sym = identifier({
+        state: query_val.state,
+        name: bytes.fromText(raw_query_name)
+    })
+
+    const s1 = binding({
         state: in.statements,
         name: bytes.fromText(target_name),
         value: target.id,
         mutable: false
     })
 
+    const s2 = binding({
+        state: s1,
+        name: bytes.fromText(query_index_name),
+        value: query_scan.id,
+        mutable: false
+    })
+
+    const s3 = binding({
+        state: s2,
+        name: bytes.fromText(path_name),
+        value: path_val.id,
+        mutable: false
+    })
+
+    const s4 = binding({
+        state: s3,
+        name: bytes.fromText(raw_query_name),
+        value: query_val.id,
+        mutable: false
+    })
+
+    const s5 = evaluate({
+        state: s4,
+        value: raw_query_sym.id,
+        discard: true
+    })
+
     return {
         ...in,
-        context: target.state,
-        statements: binding({
-            state: statements,
-            name: bytes.fromText(path_name),
-            value: value.id,
-            mutable: false
-        })
+        context: raw_query_sym.state,
+        statements: s5
     }
 }

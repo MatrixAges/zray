@@ -1,0 +1,130 @@
+import bytes from "std:bytes"
+import integers from "std:integer"
+
+import binary from "../../../ast/context/binary"
+import field from "../../../ast/context/field"
+import integer from "../../../ast/context/integer"
+import slice from "../../../ast/context/slice"
+import standard from "../../../ast/context/standard"
+import subscript from "../../../ast/context/subscript"
+import text from "../../../ast/context/text"
+import {
+    ExpressionsBinaryOperator as B,
+    ExpressionsKind as K
+} from "../../../printer/model/expressions"
+import { equal_name, length_name, memory_name } from "../dispatch/const"
+
+import type { Node as Output, State } from "../dispatch/model"
+
+export type Input = {
+    state: State,
+    offset: u64,
+    prefix: u8[]
+}
+
+export default function (in: Input): Output {
+    const state = in.state
+    const offset = in.offset
+    const prefix = in.prefix
+    const next_off = offset + prefix.length
+
+    const path_len = field({
+        state: state.context,
+        target: state.symbols.path,
+        name: bytes.fromText(length_name)
+    })
+
+    const min_len = integer({
+        state: path_len.state,
+        value: next_off
+    })
+
+    const has_len = binary({
+        state: min_len.state,
+        operator: B.GreaterEqual,
+        left: path_len.id,
+        right: min_len.id
+    })
+
+    const start_lit = integer({
+        state: has_len.state,
+        value: offset
+    })
+
+    if (prefix.length == 1) {
+        const elem = subscript({
+            state: start_lit.state,
+            target: state.symbols.path,
+            index: start_lit.id
+        })
+
+        const expected = integer({
+            state: elem.state,
+            value: integers.widenByte(prefix[0])
+        })
+
+        const byte_eq = binary({
+            state: expected.state,
+            operator: B.Equal,
+            left: elem.id,
+            right: expected.id
+        })
+
+        const combined = binary({
+            state: byte_eq.state,
+            operator: B.LogicalAnd,
+            left: has_len.id,
+            right: byte_eq.id
+        })
+
+        return {
+            state: {
+                ...state,
+                context: combined.state
+            },
+            id: combined.id
+        }
+    }
+
+    const segment = slice({
+        state: start_lit.state,
+        target: state.symbols.path,
+        start: start_lit.id,
+        end: min_len.id
+    })
+
+    const lit = text({
+        state: segment.state,
+        kind: K.String,
+        value: prefix
+    })
+
+    const eq = standard({
+        state: lit.state,
+        path: [
+            memory_name,
+            equal_name
+        ],
+        arguments: [
+            state.byte,
+            segment.id,
+            lit.id
+        ],
+        fallible: false
+    })
+
+    const combined = binary({
+        state: eq.state,
+        operator: B.LogicalAnd,
+        left: has_len.id,
+        right: eq.id
+    })
+
+    return {
+        state: {
+            ...state,
+            context: combined.state
+        },
+        id: combined.id
+    }
+}

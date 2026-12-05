@@ -1,12 +1,18 @@
 import bytes from "std:bytes"
 import integers from "std:integer"
 
+import binary from "../../../ast/context/binary"
 import call from "../../../ast/context/call"
 import path from "../../../ast/context/member_path"
 import object from "../../../ast/context/object"
+import text from "../../../ast/context/text"
 import field from "../../../ast/fields/append"
 import assignment from "../../../ast/statements/builder/assignment"
 import evaluate from "../../../ast/statements/builder/evaluate"
+import {
+    ExpressionsBinaryOperator as B,
+    ExpressionsKind as K
+} from "../../../printer/model/expressions"
 import complete from "./complete"
 import {
     head_name,
@@ -19,10 +25,84 @@ import {
     keep_alive_name,
     extra_headers_name
 } from "./const"
+import {
+    ok_name,
+    not_found_name,
+    method_not_allowed_name
+} from "./progressive_const"
 
 import type { State as Input, State as Output } from "./model"
 
 export default function (in: Input): Output {
+    const req_ka = path({
+        state: in.context,
+        target: in.symbols.request,
+        path: [
+            head_name,
+            keep_alive_name
+        ]
+    })
+
+    const ok_lit = text({
+        state: req_ka.state,
+        kind: K.EnumLiteral,
+        value: bytes.fromText(ok_name)
+    })
+
+    const nf_lit = text({
+        state: ok_lit.state,
+        kind: K.EnumLiteral,
+        value: bytes.fromText(not_found_name)
+    })
+
+    const mna_lit = text({
+        state: nf_lit.state,
+        kind: K.EnumLiteral,
+        value: bytes.fromText(method_not_allowed_name)
+    })
+
+    const is_ok = binary({
+        state: mna_lit.state,
+        operator: B.Equal,
+        left: in.symbols.status,
+        right: ok_lit.id
+    })
+
+    const is_nf = binary({
+        state: is_ok.state,
+        operator: B.Equal,
+        left: in.symbols.status,
+        right: nf_lit.id
+    })
+
+    const is_mna = binary({
+        state: is_nf.state,
+        operator: B.Equal,
+        left: in.symbols.status,
+        right: mna_lit.id
+    })
+
+    const ok_or_nf = binary({
+        state: is_mna.state,
+        operator: B.LogicalOr,
+        left: is_ok.id,
+        right: is_nf.id
+    })
+
+    const safe_status = binary({
+        state: ok_or_nf.state,
+        operator: B.LogicalOr,
+        left: ok_or_nf.id,
+        right: is_mna.id
+    })
+
+    const keep_alive = binary({
+        state: safe_status.state,
+        operator: B.LogicalAnd,
+        left: req_ka.id,
+        right: safe_status.id
+    })
+
     const first = in.context.source.field_base + integers.narrow(in.fields.name.length)
 
     const status = field({
@@ -35,7 +115,7 @@ export default function (in: Input): Output {
     const alive = field({
         table: status,
         name: bytes.fromText(keep_alive_name),
-        value: in.values.no,
+        value: keep_alive.id,
         comptime_parameter: false
     })
 
@@ -47,7 +127,7 @@ export default function (in: Input): Output {
     })
 
     const options = object({
-        state: in.context,
+        state: keep_alive.state,
         first,
         count: 3
     })

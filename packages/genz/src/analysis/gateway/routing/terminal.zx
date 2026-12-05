@@ -1,0 +1,72 @@
+import bytes from "std:bytes"
+
+import binary from "../../../ast/context/binary"
+import field from "../../../ast/context/field"
+import integer from "../../../ast/context/integer"
+import branch from "../../../ast/statements/builder/branch"
+import open from "../../../ast/statements/builder/open"
+import { ExpressionsBinaryOperator as B } from "../../../printer/model/expressions"
+import allowed from "../dispatch/allowed"
+import { length_name } from "../dispatch/const"
+import methods from "../dispatch/methods"
+import wildcard from "../dispatch/wildcard"
+
+import type { Group, State as Output, State } from "../dispatch/model"
+
+export type Input = {
+    state: State,
+    route_index: u64,
+    next_off: u64
+}
+
+export default function (in: Input): Output {
+    const route = in.state.source.routes[in.route_index]
+    const scope = open(in.state.statements)
+
+    const initial: Group = {
+        state: {
+            ...in.state,
+            statements: scope.state
+        },
+        index: in.route_index,
+        parent_tags: scope.parent_tags,
+        parent_offsets: scope.parent_offsets,
+        methods: []
+    }
+
+    const matched = match {
+        route.method == null => wildcard(initial),
+        _ => allowed(methods(initial))
+    }
+
+    const path_len = field({
+        state: matched.state.context,
+        target: in.state.symbols.path,
+        name: bytes.fromText(length_name)
+    })
+
+    const target_len = integer({
+        state: path_len.state,
+        value: in.next_off
+    })
+
+    const exact = binary({
+        state: target_len.state,
+        operator: B.Equal,
+        left: path_len.id,
+        right: target_len.id
+    })
+
+    return {
+        ...matched.state,
+        context: exact.state,
+        statements: branch({
+            scope: {
+                state: matched.state.statements,
+                parent_tags: matched.parent_tags,
+                parent_offsets: matched.parent_offsets
+            },
+            condition: exact.id
+        })
+    }
+}

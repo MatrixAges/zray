@@ -1,0 +1,45 @@
+import integer from "../../../ast/context/integer"
+import call from "./call"
+import evaluate from "./evaluate"
+import { body_write_timeout_ms, set_socket_timeout_name } from "./limited_const"
+
+import type { State as Output, State } from "./model"
+
+export type Input = {
+    state: State,
+    stream_sym: u32,
+    rcv_opt: u32,
+    snd_opt: u32
+}
+
+export default function (in: Input): Output {
+    const bw_ms = integer({
+        state: in.state.context,
+        value: body_write_timeout_ms
+    })
+
+    const set_body = evaluate(call({
+        state: {
+            ...in.state,
+            context: bw_ms.state
+        },
+        path: [set_socket_timeout_name],
+        arguments: [
+            in.stream_sym,
+            in.rcv_opt,
+            bw_ms.id
+        ],
+        fallible: false
+    }))
+
+    return evaluate(call({
+        state: set_body,
+        path: [set_socket_timeout_name],
+        arguments: [
+            in.stream_sym,
+            in.snd_opt,
+            bw_ms.id
+        ],
+        fallible: false
+    }))
+}

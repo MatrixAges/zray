@@ -1,0 +1,53 @@
+import builtin from "../../../ast/context/builtin"
+import pointer from "../../../ast/context/pointer"
+import { ExpressionsBuiltinName as Builtin } from "../../../printer/model/expressions"
+import binding from "./binding"
+import { ctx_name, limited_allocator_name, self_name } from "./limited_const"
+import path from "./path"
+
+import type { State as Input, State as Output } from "./model"
+
+export default function (in: Input): Output {
+    const lim_type = path({
+        state: in,
+        path: [limited_allocator_name]
+    })
+
+    const lim_ptr = pointer({
+        state: lim_type.state.context,
+        value: lim_type.id
+    })
+
+    const ctx_sym = path({
+        state: {
+            ...lim_type.state,
+            context: lim_ptr.state
+        },
+        path: [ctx_name]
+    })
+
+    const aligned = builtin({
+        state: ctx_sym.state.context,
+        name: Builtin.AlignCast,
+        arguments: [ctx_sym.id]
+    })
+
+    const casted = builtin({
+        state: aligned.state,
+        name: Builtin.PtrCast,
+        arguments: [aligned.id]
+    })
+
+    return binding({
+        node: {
+            state: {
+                ...ctx_sym.state,
+                context: casted.state
+            },
+            id: casted.id
+        },
+        name: self_name,
+        type_expr: lim_ptr.id,
+        mutable: false
+    })
+}

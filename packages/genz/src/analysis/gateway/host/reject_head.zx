@@ -6,6 +6,7 @@ import result from "../../../ast/statements/builder/result"
 import { ExpressionsKind } from "../../../printer/model/expressions"
 import binding from "./binding"
 import call from "./call"
+import catchReturn from "./catch_return"
 import {
     status_name,
     response_format,
@@ -46,7 +47,7 @@ export default function (in: Input): Output {
         values: [status.id]
     })
 
-    const printed = evaluate(call({
+    const printed = evaluate(catchReturn(call({
         state: {
             ...status.state,
             context: arguments.state
@@ -60,10 +61,10 @@ export default function (in: Input): Output {
             format.id,
             arguments.id
         ],
-        fallible: true
-    }))
+        fallible: false
+    })))
 
-    const flushed = evaluate(call({
+    const flushed = evaluate(catchReturn(call({
         state: printed,
         path: [
             output_name,
@@ -71,8 +72,8 @@ export default function (in: Input): Output {
             flush_name
         ],
         arguments: [],
-        fallible: true
-    }))
+        fallible: false
+    })))
 
     return {
         ...flushed,

@@ -1,0 +1,26 @@
+import buildSubtree from "./subtree"
+
+import type { Entry, Trie } from "./model"
+
+export type Input = Entry[]
+
+export type Output = Trie
+
+export default function (in: Input): Output {
+    const empty: Trie = {
+        prefix: [],
+        terminal: [],
+        children: [],
+        root: 0
+    }
+
+    if (in.length == 0) {
+        return empty
+    }
+
+    return buildSubtree({
+        trie: empty,
+        entries: in,
+        offset: 0
+    }).trie
+}

@@ -8,16 +8,62 @@ pub fn equal(windows: bool, left: []const u8, right: []const u8) bool {
     return @import("lowercase.zig").equal(left, right);
 }
 
+const stack_segment_capacity = 64;
+
+const SegmentStack = struct {
+    stack: [stack_segment_capacity][]const u8 = undefined,
+    len: usize = 0,
+    heap: std.ArrayList([]const u8) = .empty,
+    using_heap: bool = false,
+    fn deinit(self: *SegmentStack, allocator: Allocator) void {
+        self.heap.deinit(allocator);
+    }
+
+    fn items(self: *const SegmentStack) []const []const u8 {
+        return if (self.using_heap) self.heap.items else self.stack[0..self.len];
+    }
+    fn push(self: *SegmentStack, allocator: Allocator, segment: []const u8) Allocator.Error!void {
+        if (self.using_heap) {
+            try self.heap.append(allocator, segment);
+
+            return;
+        }
+
+        if (self.len < self.stack.len) {
+            self.stack[self.len] = segment;
+            self.len += 1;
+
+            return;
+        }
+
+        try self.heap.ensureTotalCapacity(allocator, self.stack.len * 2);
+
+        self.heap.appendSliceAssumeCapacity(self.stack[0..self.len]);
+        self.heap.appendAssumeCapacity(segment);
+
+        self.using_heap = true;
+    }
+
+    fn pop(self: *SegmentStack) void {
+        if (self.using_heap) {
+            _ = self.heap.pop();
+        } else if (self.len > 0) {
+            self.len -= 1;
+        }
+    }
+};
+
 pub fn resolve(allocator: Allocator, windows: bool, cwd: []const u8, paths: []const []const u8) ![]const u8 {
     const cwd_root = syntax.root(windows, cwd);
 
     if (!cwd_root.absolute or (windows and cwd_root.device_end == 0)) return error.InvalidWorkingDirectory;
 
-    var tail = try allocator.dupe(u8, "");
+    var tails: SegmentStack = .{};
 
-    defer allocator.free(tail);
+    defer tails.deinit(allocator);
 
     var device: []const u8 = "";
+    var device_root: syntax.Root = .{};
     var absolute = false;
     var offset = paths.len + 1;
 
@@ -36,14 +82,14 @@ pub fn resolve(allocator: Allocator, windows: bool, cwd: []const u8, paths: []co
             if (device.len != 0 and !sameDevice(windows, device, candidate)) continue;
 
             device = candidate;
+            device_root = root;
         }
 
         if (!absolute) {
-            const next = try std.fmt.allocPrint(allocator, "{s}{c}{s}", .{ path[root.end..], if (windows) @as(u8, '\\') else '/', tail });
+            const tail = path[root.end..];
 
-            allocator.free(tail);
+            if (tail.len != 0) try tails.push(allocator, tail);
 
-            tail = next;
             absolute = root.absolute;
         }
 
@@ -52,20 +98,90 @@ pub fn resolve(allocator: Allocator, windows: bool, cwd: []const u8, paths: []co
 
     if (!absolute or (windows and device.len == 0)) return error.MissingDriveDirectory;
 
-    const combined = try std.fmt.allocPrint(allocator, "{s}{c}{s}", .{ device, if (windows) @as(u8, '\\') else '/', tail });
+    var segments: SegmentStack = .{};
 
-    defer allocator.free(combined);
+    defer segments.deinit(allocator);
 
-    const normalized = try @import("normalize.zig").normalize(allocator, windows, combined);
+    const collected_tails = tails.items();
+    var tail_index = collected_tails.len;
 
-    defer allocator.free(normalized);
+    while (tail_index > 0) {
+        tail_index -= 1;
+        const slice = collected_tails[tail_index];
+        var begin: usize = 0;
+        var index: usize = 0;
 
-    const root = syntax.root(windows, normalized);
-    var end = normalized.len;
+        while (index <= slice.len) : (index += 1) {
+            if (index != slice.len and !syntax.separator(windows, slice[index])) continue;
 
-    while (end > root.end and syntax.separator(windows, normalized[end - 1])) : (end -= 1) {}
+            const part = slice[begin..index];
 
-    return allocator.dupe(u8, normalized[0..end]);
+            begin = index + 1;
+
+            if (part.len == 0 or std.mem.eql(u8, part, ".")) continue;
+
+            if (std.mem.eql(u8, part, "..")) {
+                segments.pop();
+            } else try segments.push(allocator, part);
+        }
+    }
+
+    const separator: u8 = if (windows) '\\' else '/';
+    const resolved_segments = segments.items();
+
+    const prefix_len = if (device_root.server.len != 0)
+        2 + device_root.server.len + 1 + device_root.share.len + 1
+
+    else
+        device.len + 1;
+
+    var total_len = prefix_len;
+
+    for (resolved_segments, 0..) |segment, i| {
+        if (i != 0) total_len += 1;
+
+        total_len += segment.len;
+    }
+
+    const output = try allocator.alloc(u8, total_len);
+    var pos: usize = 0;
+
+    if (device_root.server.len != 0) {
+        output[pos] = '\\';
+        output[pos + 1] = '\\';
+        pos += 2;
+
+        @memcpy(output[pos..][0..device_root.server.len], device_root.server);
+
+        pos += device_root.server.len;
+        output[pos] = '\\';
+        pos += 1;
+
+        @memcpy(output[pos..][0..device_root.share.len], device_root.share);
+
+        pos += device_root.share.len;
+        output[pos] = '\\';
+        pos += 1;
+    } else {
+        @memcpy(output[pos..][0..device.len], device);
+
+        pos += device.len;
+        output[pos] = separator;
+        pos += 1;
+    }
+
+    for (resolved_segments, 0..) |segment, i| {
+        if (i != 0) {
+            output[pos] = separator;
+            pos += 1;
+        }
+
+        @memcpy(output[pos..][0..segment.len], segment);
+
+        pos += segment.len;
+    }
+
+    return output;
 }
 
 fn sameDevice(windows: bool, left: []const u8, right: []const u8) bool {

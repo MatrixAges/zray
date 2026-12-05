@@ -1,28 +1,38 @@
+import emitTrie from "../routing/emit"
+import buildTrie from "../routing/trie"
 import first from "./first"
-import group from "./group"
 
+import type { Entry } from "../routing/model"
 import type { State as Input, State as Output } from "./model"
 
 export default function (in: Input): Output {
-    return loop({
-        state: in,
-        index: 0
+    const empty: Entry[] = []
+
+    const entries = loop({
+        index: 0,
+        items: empty
     }, {
-        while: current =>
-            !current.state.invalid_route && current.index < in.source.routes.length,
+        while: current => current.index < in.source.routes.length,
         next: current => {
             if (first({
                 routes: in.source.routes,
                 index: current.index
             })) {
-                current.state = group({
-                    state: current.state,
-                    index: current.index
-                })
+                current.items = current.items.push({
+                    path: in.source.routes[current.index].path,
+                    route_index: current.index
+                })[0]
             }
 
             current.index += 1
         },
-        return: current => current.state
+        return: current => current.items
+    })
+
+    const trie = buildTrie(entries)
+
+    return emitTrie({
+        state: in,
+        trie
     })
 }

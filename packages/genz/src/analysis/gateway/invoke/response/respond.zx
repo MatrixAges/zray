@@ -8,12 +8,31 @@ import binding from "../../../../ast/statements/builder/binding"
 import result from "../../../../ast/statements/builder/result"
 import { ExpressionsKind as K } from "../../../../printer/model/expressions"
 import { header_name, header_value_name } from "../../const"
-import { encoded_name, content_type_name, json_media_type, ok_name } from "../const"
+import {
+    content_type_name,
+    encoded_name,
+    json_media_type,
+    ok_name
+} from "../const"
 import reply from "../reply"
+import hasFloat from "./has_float"
 
 import type { State as Input, State as Output } from "../model"
 
 export default function (in: Input): Output {
+    if (!hasFloat({
+        types: in.source.types,
+        output_type: in.source.output_type
+    })) {
+        return {
+            ...in,
+            statements: result({
+                state: in.statements,
+                value: in.encoded
+            })
+        }
+    }
+
     const declared = binding({
         state: in.statements,
         name: bytes.fromText(encoded_name),

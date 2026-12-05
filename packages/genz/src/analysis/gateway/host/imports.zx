@@ -3,13 +3,15 @@ import bytes from "std:bytes"
 import importPath from "../../../ast/context/import_path"
 import constant from "../../../ast/declarations/table/constant"
 import { std_name, application_name } from "./const"
+import { builtin_name } from "./limited_const"
 
 import type { State as Input, State as Output } from "./model"
 
 export default function (in: Input): Output {
     const names = [
         std_name,
-        application_name
+        application_name,
+        builtin_name
     ]
 
     return loop({

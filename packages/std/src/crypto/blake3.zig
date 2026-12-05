@@ -11,9 +11,16 @@ const blocks_offset = block_len_offset + 1;
 const stack_len_offset = blocks_offset + 1;
 const stack_offset = stack_len_offset + 1;
 const stack_capacity = @typeInfo(@FieldType(Blake3, "cv_stack")).array.len;
-const Snapshot = [stack_offset + stack_capacity * cv_bytes]u8;
 const chunk_bytes = 1024;
 const file_buffer_size = 16 * 1024;
+
+pub fn blake3(allocator: Allocator, input: []const u8) Allocator.Error![]const u8 {
+    const output = try allocator.create([Blake3.digest_length]u8);
+
+    Blake3.hash(input, output, .{});
+
+    return output;
+}
 
 pub fn blake3Init(allocator: Allocator, input: []const u8) error{OutOfMemory}!api.Blake3State {
     var hash = Blake3.init(.{});
@@ -97,12 +104,13 @@ fn snapshot(allocator: Allocator, hash: *const Blake3) error{OutOfMemory}!api.Bl
 
     errdefer allocator.destroy(state);
 
-    const bytes = try allocator.create(Snapshot);
+    const total_len = stack_offset + @as(usize, hash.cv_stack_len) * cv_bytes;
+    const bytes = try allocator.alloc(u8, total_len);
 
-    @memset(bytes, 0);
     writeCv(bytes[0..cv_bytes], hash.chunk.cv);
     std.mem.writeInt(u64, bytes[counter_offset..][0..8], hash.chunk.chunk_counter, .little);
     @memcpy(bytes[block_offset..][0..hash.chunk.buf_len], hash.chunk.buf[0..hash.chunk.buf_len]);
+    @memset(bytes[block_offset + hash.chunk.buf_len .. block_len_offset], 0);
 
     bytes[block_len_offset] = hash.chunk.buf_len;
     bytes[blocks_offset] = hash.chunk.blocks_compressed;
@@ -118,7 +126,7 @@ fn snapshot(allocator: Allocator, hash: *const Blake3) error{OutOfMemory}!api.Bl
 }
 
 fn restore(state: api.Blake3State) error{InvalidState}!Blake3 {
-    if (state.bytes.len != @sizeOf(Snapshot)) return error.InvalidState;
+    if (state.bytes.len < stack_offset) return error.InvalidState;
 
     const bytes = state.bytes;
     const counter = std.mem.readInt(u64, bytes[counter_offset..][0..8], .little);
@@ -128,6 +136,8 @@ fn restore(state: api.Blake3State) error{InvalidState}!Blake3 {
 
     if (block_len > Blake3.block_length or blocks >= chunk_bytes / Blake3.block_length or
         stack_len > stack_capacity) return error.InvalidState;
+
+    if (bytes.len != stack_offset + @as(usize, stack_len) * cv_bytes) return error.InvalidState;
 
     // With an empty partial chunk after complete subtrees, std.crypto.hash.Blake3 defers
     // cv_stack merging until the next push or final, leaving 1..@ctz(counter) extra nodes.

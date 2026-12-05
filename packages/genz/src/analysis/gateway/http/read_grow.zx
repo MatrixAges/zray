@@ -1,0 +1,171 @@
+import bytes from "std:bytes"
+
+import binary from "../../../ast/context/binary"
+import conditional from "../../../ast/context/conditional"
+import identifier from "../../../ast/context/identifier"
+import method from "../../../ast/context/method"
+import assignment from "../../../ast/statements/builder/assignment"
+import binding from "../../../ast/statements/builder/binding"
+import branch from "../../../ast/statements/builder/branch"
+import close from "../../../ast/statements/builder/close"
+import elseBranch from "../../../ast/statements/builder/else_branch"
+import open from "../../../ast/statements/builder/open"
+import { ExpressionsBinaryOperator as B } from "../../../printer/model/expressions"
+import {
+    grown_name,
+    next_cap_name,
+    remapped_name,
+    remap_name
+} from "./progressive_const"
+import copyGrow from "./read_copy"
+
+import type { State as Output, State } from "./model"
+
+export type Input = {
+    state: State,
+    cap_sym: u32,
+    buf_sym: u32,
+    buf_len: u32,
+    filled_sym: u32,
+    target_sym: u32
+}
+
+export default function (in: Input): Output {
+    const at_cap = binary({
+        state: in.state.context,
+        operator: B.Equal,
+        left: in.filled_sym,
+        right: in.buf_len
+    })
+
+    const grow_scope = open(in.state.statements)
+
+    const half = binary({
+        state: at_cap.state,
+        operator: B.Divide,
+        left: in.cap_sym,
+        right: in.state.values.two
+    })
+
+    const grown_expr = binary({
+        state: half.state,
+        operator: B.Add,
+        left: in.cap_sym,
+        right: half.id
+    })
+
+    const grown_decl = binding({
+        state: grow_scope.state,
+        name: bytes.fromText(grown_name),
+        value: grown_expr.id,
+        mutable: false
+    })
+
+    const grown_sym = identifier({
+        state: grown_expr.state,
+        name: bytes.fromText(grown_name)
+    })
+
+    const lt_target = binary({
+        state: grown_sym.state,
+        operator: B.Less,
+        left: grown_sym.id,
+        right: in.target_sym
+    })
+
+    const gt_cap = binary({
+        state: lt_target.state,
+        operator: B.Greater,
+        left: grown_sym.id,
+        right: in.cap_sym
+    })
+
+    const use_grown = binary({
+        state: gt_cap.state,
+        operator: B.LogicalAnd,
+        left: lt_target.id,
+        right: gt_cap.id
+    })
+
+    const next_cap_expr = conditional({
+        state: use_grown.state,
+        condition: use_grown.id,
+        yes: grown_sym.id,
+        no: in.target_sym
+    })
+
+    const next_cap_decl = binding({
+        state: grown_decl,
+        name: bytes.fromText(next_cap_name),
+        value: next_cap_expr.id,
+        mutable: false
+    })
+
+    const next_cap_sym = identifier({
+        state: next_cap_expr.state,
+        name: bytes.fromText(next_cap_name)
+    })
+
+    const remap_call = method({
+        state: next_cap_sym.state,
+        target: in.state.symbols.allocator,
+        path: [remap_name],
+        arguments: [
+            in.buf_sym,
+            next_cap_sym.id
+        ]
+    })
+
+    const remapped_sym = identifier({
+        state: remap_call.state,
+        name: bytes.fromText(remapped_name)
+    })
+
+    const yes_scope = open(next_cap_decl)
+
+    const yes_closed = close(assignment({
+        state: yes_scope.state,
+        target: in.buf_sym,
+        value: remapped_sym.id
+    }))
+
+    const copied = copyGrow({
+        state: {
+            ...in.state,
+            context: remapped_sym.state,
+            statements: yes_closed.state
+        },
+        buf_sym: in.buf_sym,
+        filled_sym: in.filled_sym,
+        next_cap_sym: next_cap_sym.id
+    })
+
+    const after_remap = elseBranch({
+        scope: {
+            state: copied.statements,
+            parent_tags: yes_scope.parent_tags,
+            parent_offsets: yes_scope.parent_offsets
+        },
+        condition: remap_call.id,
+        yes_first: yes_closed.first,
+        yes_count: yes_closed.count,
+        capture: bytes.fromText(remapped_name)
+    })
+
+    const cap_updated = assignment({
+        state: after_remap,
+        target: in.cap_sym,
+        value: next_cap_sym.id
+    })
+
+    return {
+        ...copied,
+        statements: branch({
+            scope: {
+                ...grow_scope,
+                state: cap_updated
+            },
+            condition: at_cap.id
+        })
+    }
+}

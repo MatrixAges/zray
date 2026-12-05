@@ -1,0 +1,22 @@
+import emitNode from "./emit_node"
+
+import type { State as Output, State } from "../dispatch/model"
+import type { Trie } from "./model"
+
+export type Input = {
+    state: State,
+    trie: Trie
+}
+
+export default function (in: Input): Output {
+    if (in.trie.prefix.length == 0) {
+        return in.state
+    }
+
+    return emitNode({
+        state: in.state,
+        trie: in.trie,
+        node_id: in.trie.root,
+        offset: 0
+    })
+}

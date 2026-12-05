@@ -1,0 +1,68 @@
+import bytes from "std:bytes"
+
+import binary from "../../../ast/context/binary"
+import text from "../../../ast/context/text"
+import {
+    ExpressionsBinaryOperator as B,
+    ExpressionsKind as K
+} from "../../../printer/model/expressions"
+
+import type { Node as Output, State } from "./model"
+
+export type Input = {
+    state: State,
+    names: string[]
+}
+
+export default function (in: Input): Output {
+    const initial_id: u32 = 0
+
+    return loop({
+        state: in.state,
+        index: 0,
+        id: initial_id
+    }, {
+        while: current => current.index < in.names.length,
+        next: current => {
+            const err_val = text({
+                state: current.state.context,
+                kind: K.ErrorValue,
+                value: bytes.fromText(in.names[current.index])
+            })
+
+            const cmp = binary({
+                state: err_val.state,
+                operator: B.Equal,
+                left: current.state.symbols.err,
+                right: err_val.id
+            })
+
+            if (current.index == 0) {
+                current.state = {
+                    ...current.state,
+                    context: cmp.state
+                }
+                current.id = cmp.id
+            } else {
+                const combined = binary({
+                    state: cmp.state,
+                    operator: B.LogicalOr,
+                    left: current.id,
+                    right: cmp.id
+                })
+
+                current.state = {
+                    ...current.state,
+                    context: combined.state
+                }
+                current.id = combined.id
+            }
+
+            current.index += 1
+        },
+        return: current => ({
+            state: current.state,
+            id: current.id
+        })
+    })
+}

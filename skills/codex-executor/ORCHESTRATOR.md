@@ -16,7 +16,7 @@
     - 禁用 `--worktree`；强制显式 `export ZXC_RESIDENT_GENERATOR=0`；禁止遗留常驻守护进程/watcher/孤儿进程；保持 Codex 清理定时任务禁用。
 - **提示词精简原则**：所有公共执行红线与 `OUTCOME` 返回格式均已沉淀在 [RULES.md](RULES.md)。每次派发只需在启动提示词中注明阅读 `skills/codex-executor/RULES.md`，仅传本次任务差异目标、`--owns` 范围与特殊验收点（优先用 `write_file` 写到 `/tmp/`），严禁重复发送大段公共规则。
 - **有限度 Session 复用**：同主题通过 `-t <topic>` 复用，**单个 session 最多复用 1 次（1 次新建 + 最多 1 次 resume = 2 轮）**，达到上限后自动轮换新 session 或显式使用 `--new-session` / `--forget-topic`，避免长上下文消耗过多 token。
-- **并发与串行构建隔离**：最大并发槽位数遵循 `AGENTS.md` 中的 `CODEX_CONCURRENT`（当前 `6` 路）+ `--owns` 互不重叠；**并发开发波次（2–6 worker 并行）严禁同时跑全量 `zig build`、全包测试、三阶段自编译或冷基准**（并发阶段仅允许改代码与快速窄范围静态检查）；所有并发 Codex 编码任务结束后，必须在无竞争环境下**由主控亲自串行执行收口验证**。
+- **并发与串行构建隔离**：最大并发槽位数遵循 `AGENTS.md` 中的 `CODEX_CONCURRENT`（当前 `6` 路）+ `--owns` 互不重叠；**所有子 agent / Codex worker 一律严禁运行 `zig build`（含 `zig build test` / `bootstrap-stage` / 三阶段自编译 / 冷基准）**，worker 仅允许在 `--owns` 内改代码并运行快速静态检查（`zig ast-check` / `zxc fmt --write` / `zxc lint` / `git diff --check`）；所有 `zig build` 与测试统一交由**主控（主 agent）经 `scripts/run_bounded.py` 串行执行**。
 
 ---
 

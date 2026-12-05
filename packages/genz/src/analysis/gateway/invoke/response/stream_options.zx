@@ -1,0 +1,140 @@
+import bytes from "std:bytes"
+import integers from "std:integer"
+
+import address from "../../../../ast/context/address"
+import member from "../../../../ast/context/member_path"
+import object from "../../../../ast/context/object"
+import text from "../../../../ast/context/text"
+import tuple from "../../../../ast/context/tuple"
+import append from "../../../../ast/fields/append"
+import { ExpressionsKind as K } from "../../../../printer/model/expressions"
+import { header_name, header_value_name } from "../../const"
+import {
+    content_type_name,
+    extra_headers_name,
+    head_name,
+    json_media_type,
+    keep_alive_name,
+    ok_name,
+    respond_options_name,
+    status_name
+} from "../const"
+
+import type { Node as Output, State as Input } from "../model"
+
+export default function (in: Input): Output {
+    const hdr_name = text({
+        state: in.context,
+        kind: K.String,
+        value: bytes.fromText(content_type_name)
+    })
+
+    const hdr_val = text({
+        state: hdr_name.state,
+        kind: K.String,
+        value: bytes.fromText(json_media_type)
+    })
+
+    const hdr_first =
+        in.source.bases.field_base + integers.narrow(in.fields.name.length)
+
+    const f_name = append({
+        table: in.fields,
+        name: bytes.fromText(header_name),
+        value: hdr_name.id,
+        comptime_parameter: false
+    })
+
+    const f_val = append({
+        table: f_name,
+        name: bytes.fromText(header_value_name),
+        value: hdr_val.id,
+        comptime_parameter: false
+    })
+
+    const header_obj = object({
+        state: hdr_val.state,
+        first: hdr_first,
+        count: 2
+    })
+
+    const headers_tuple = tuple({
+        state: header_obj.state,
+        values: [header_obj.id]
+    })
+
+    const headers_ref = address({
+        state: headers_tuple.state,
+        value: headers_tuple.id
+    })
+
+    const ok_lit = text({
+        state: headers_ref.state,
+        kind: K.EnumLiteral,
+        value: bytes.fromText(ok_name)
+    })
+
+    const req_ka = member({
+        state: ok_lit.state,
+        target: in.symbols.request,
+        path: [
+            head_name,
+            keep_alive_name
+        ]
+    })
+
+    const opts_first =
+        in.source.bases.field_base + integers.narrow(f_val.name.length)
+
+    const o1 = append({
+        table: f_val,
+        name: bytes.fromText(status_name),
+        value: ok_lit.id,
+        comptime_parameter: false
+    })
+
+    const o2 = append({
+        table: o1,
+        name: bytes.fromText(keep_alive_name),
+        value: req_ka.id,
+        comptime_parameter: false
+    })
+
+    const o3 = append({
+        table: o2,
+        name: bytes.fromText(extra_headers_name),
+        value: headers_ref.id,
+        comptime_parameter: false
+    })
+
+    const respond_opts = object({
+        state: req_ka.state,
+        first: opts_first,
+        count: 3
+    })
+
+    const wrap_first =
+        in.source.bases.field_base + integers.narrow(o3.name.length)
+
+    const fields = append({
+        table: o3,
+        name: bytes.fromText(respond_options_name),
+        value: respond_opts.id,
+        comptime_parameter: false
+    })
+
+    const stream_opts = object({
+        state: respond_opts.state,
+        first: wrap_first,
+        count: 1
+    })
+
+    return {
+        state: {
+            ...in,
+            context: stream_opts.state,
+            fields
+        },
+        id: stream_opts.id
+    }
+}

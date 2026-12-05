@@ -3,20 +3,23 @@ const allocation_testing = @import("allocation_testing");
 const api = @import("implementation").url_api;
 const Url = @typeInfo(@typeInfo(@TypeOf(api.stringify)).@"fn".param_types[1].?).pointer.child;
 
+fn totalTextBytes(value: *const Url) usize {
+    var total: usize = value.scheme.len + value.username.len + value.password.len;
+
+    if (value.host) |text| total += text.len;
+    if (value.opaque_path) |text| total += text.len;
+    if (value.query) |text| total += text.len;
+    if (value.fragment) |text| total += text.len;
+    for (value.path) |text| total += text.len;
+
+    return total;
+}
+
 fn freeRecord(allocator: std.mem.Allocator, value: *const Url) void {
-    inline for (@typeInfo(Url).@"struct".field_names) |field| {
-        const item = @field(value, field);
+    const total = totalTextBytes(value);
 
-        if (@FieldType(Url, field) == []const u8) {
-            allocator.free(item);
-        } else if (@FieldType(Url, field) == ?[]const u8) {
-            if (item) |text| allocator.free(text);
-        } else if (@FieldType(Url, field) == []const []const u8) {
-            for (item) |text| allocator.free(text);
-
-            allocator.free(item);
-        }
-    }
+    if (total != 0) allocator.free(value.scheme.ptr[0..total]);
+    if (value.path.len != 0) allocator.free(value.path);
 
     allocator.destroy(value);
 }
@@ -112,4 +115,38 @@ test "public record does not retain input buffer references" {
     defer std.testing.allocator.free(text);
 
     try std.testing.expectEqualStrings("https://user:pass@example.org:8443/a/b?x#f", text);
+}
+
+test "public record packs all URL fields into a single contiguous buffer" {
+    const value = try api.parse(std.testing.allocator, "https://user:pass@example.org:8443/a/b?x=1#frag");
+
+    defer freeRecord(std.testing.allocator, value);
+
+    const total = totalTextBytes(value);
+    const start = @intFromPtr(value.scheme.ptr);
+    const end = start + total;
+
+    try std.testing.expect(start <= @intFromPtr(value.username.ptr) and @intFromPtr(value.username.ptr) + value.username.len <= end);
+    try std.testing.expect(start <= @intFromPtr(value.password.ptr) and @intFromPtr(value.password.ptr) + value.password.len <= end);
+    try std.testing.expect(start <= @intFromPtr(value.host.?.ptr) and @intFromPtr(value.host.?.ptr) + value.host.?.len <= end);
+    try std.testing.expect(start <= @intFromPtr(value.query.?.ptr) and @intFromPtr(value.query.?.ptr) + value.query.?.len <= end);
+    try std.testing.expect(start <= @intFromPtr(value.fragment.?.ptr) and @intFromPtr(value.fragment.?.ptr) + value.fragment.?.len <= end);
+
+    for (value.path) |segment| {
+        try std.testing.expect(start <= @intFromPtr(segment.ptr) and @intFromPtr(segment.ptr) + segment.len <= end);
+    }
+}
+
+test "public canParse validates ASCII IPv4 IPv6 and relative URLs with zero heap allocations" {
+    const failing = std.testing.failing_allocator;
+
+    try std.testing.expect(try api.canParse(failing, &.{ .input = "https://user:pass@example.org:8443/a/b?x=1#f", .base = null }));
+    try std.testing.expect(try api.canParse(failing, &.{ .input = "http://127.0.0.1:8080/path", .base = null }));
+    try std.testing.expect(try api.canParse(failing, &.{ .input = "https://[::1]:443/path", .base = null }));
+    try std.testing.expect(try api.canParse(failing, &.{ .input = "../a?x#f", .base = "https://example.org/one/two" }));
+    try std.testing.expect(try api.canParse(failing, &.{ .input = "#frag", .base = "data:text/plain,hello" }));
+    try std.testing.expect(!try api.canParse(failing, &.{ .input = "foo", .base = "data:text/plain,hello" }));
+    try std.testing.expect(!try api.canParse(failing, &.{ .input = "http://[bad", .base = null }));
+    try std.testing.expect(!try api.canParse(failing, &.{ .input = "https://example.org:99999/", .base = null }));
+    try std.testing.expect(!try api.canParse(failing, &.{ .input = "relative/without/base", .base = null }));
 }

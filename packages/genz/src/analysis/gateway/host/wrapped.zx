@@ -11,7 +11,13 @@ export type Input = {
 
 export default function (in: Input): Output {
     const optional = in.kind == ExpressionsKind.OptionalType
-    const values = optional ? in.state.extra.optional_type : in.state.extra.mutable_slice
+    const many = in.kind == ExpressionsKind.ManyPointer
+
+    const values = match {
+        optional => in.state.extra.optional_type,
+        many => in.state.extra.many_pointer,
+        _ => in.state.extra.mutable_slice
+    }
 
     const node = header({
         ...in.state.context.expressions.pick([
@@ -29,6 +35,10 @@ export default function (in: Input): Output {
         optional => {
             ...in.state.extra,
             optional_type: appended
+        },
+        many => {
+            ...in.state.extra,
+            many_pointer: appended
         },
         _ => {
             ...in.state.extra,

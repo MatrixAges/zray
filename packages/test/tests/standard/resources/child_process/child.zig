@@ -53,5 +53,23 @@ pub fn main(init: std.process.Init) !void {
         };
 
         return error.UnexpectedInput;
+    } else if (std.mem.eql(u8, mode, "sleep")) {
+        const ms = try std.fmt.parseInt(i64, args[2], 10);
+
+        try init.io.sleep(std.Io.Duration.fromMilliseconds(ms), .awake);
+        try stdout.writeStreamingAll(init.io, "awake");
+    } else if (std.mem.eql(u8, mode, "ignore_term") and @import("builtin").os.tag != .windows) {
+        const action: std.posix.Sigaction = .{
+            .handler = .{ .handler = std.posix.SIG.IGN },
+            .mask = std.posix.sigemptyset(),
+            .flags = 0,
+        };
+
+        std.posix.sigaction(.TERM, &action, null);
+
+        const ms = try std.fmt.parseInt(i64, args[2], 10);
+
+        try init.io.sleep(std.Io.Duration.fromMilliseconds(ms), .awake);
+        try stdout.writeStreamingAll(init.io, "survived");
     } else return error.UnknownMode;
 }

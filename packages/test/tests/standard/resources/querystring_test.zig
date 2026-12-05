@@ -40,17 +40,32 @@ test "querystring stringify rejects invalid value after key allocation" {
     try allocation_testing.checkAllAllocationFailures(std.testing.allocator, checkInvalid, .{Invalid.value});
 }
 
+fn freeIfOwned(allocator: std.mem.Allocator, slice: []const u8, source: []const u8) void {
+    if (slice.len == 0) return;
+
+    if (source.len != 0) {
+        const slice_addr = @intFromPtr(slice.ptr);
+        const source_addr = @intFromPtr(source.ptr);
+
+        if (slice_addr >= source_addr and slice_addr < source_addr + source.len) return;
+    }
+
+    allocator.free(slice);
+}
+
 fn checkSuccess(allocator: std.mem.Allocator, operation: Operation) !void {
     if (operation == .parse or operation == .parse_with) {
+        const raw = if (operation == .parse) "a=one&a=%E4%B8%AD&=value" else "a:one;a:%E4%B8%AD;:value";
+
         const output = if (operation == .parse)
-            try query.parse(allocator, "a=one&a=%E4%B8%AD&=value")
+            try query.parse(allocator, raw)
         else
-            try query.parseWith(allocator, &.{ .query = "a:one;a:%E4%B8%AD;:value", .separator = ";", .assignment = ":", .max_keys = 0 });
+            try query.parseWith(allocator, &.{ .query = raw, .separator = ";", .assignment = ":", .max_keys = 0 });
 
         defer {
             for (output) |entry| {
-                allocator.free(entry.key);
-                allocator.free(entry.value);
+                freeIfOwned(allocator, entry.key, raw);
+                freeIfOwned(allocator, entry.value, raw);
                 allocator.destroy(entry);
             }
 
@@ -105,4 +120,31 @@ fn checkInvalid(allocator: std.mem.Allocator, invalid: Invalid) !void {
     defer allocator.free(output);
 
     return error.TestExpectedError;
+}
+
+test "querystring unescape and parse use zero-copy fast path when no percent or plus decoding is needed" {
+    const plain = "plain_ascii_value_123";
+    const unescaped = try query.unescape(std.testing.failing_allocator, plain);
+
+    try std.testing.expectEqual(plain.ptr, unescaped.ptr);
+    try std.testing.expectEqualStrings(plain, unescaped);
+
+    const raw = "foo=bar&baz=qux";
+    const entries = try query.parse(std.testing.allocator, raw);
+
+    defer {
+        for (entries) |entry| {
+            freeIfOwned(std.testing.allocator, entry.key, raw);
+            freeIfOwned(std.testing.allocator, entry.value, raw);
+            std.testing.allocator.destroy(entry);
+        }
+
+        std.testing.allocator.free(entries);
+    }
+
+    try std.testing.expectEqual(@as(usize, 2), entries.len);
+    try std.testing.expectEqual(raw.ptr, entries[0].key.ptr);
+    try std.testing.expectEqual(raw.ptr + 4, entries[0].value.ptr);
+    try std.testing.expectEqual(raw.ptr + 8, entries[1].key.ptr);
+    try std.testing.expectEqual(raw.ptr + 12, entries[1].value.ptr);
 }

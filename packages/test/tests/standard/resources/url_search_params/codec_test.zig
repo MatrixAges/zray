@@ -3,13 +3,27 @@ const allocation_testing = @import("allocation_testing");
 const params = @import("standard").url_search_params;
 const Invalid = enum { key, value, sort_key };
 
+fn freeIfOwned(allocator: std.mem.Allocator, slice: []const u8, source: []const u8) void {
+    if (slice.len == 0) return;
+
+    if (source.len != 0) {
+        const slice_addr = @intFromPtr(slice.ptr);
+        const source_addr = @intFromPtr(source.ptr);
+
+        if (slice_addr >= source_addr and slice_addr < source_addr + source.len) return;
+    }
+
+    allocator.free(slice);
+}
+
 fn checkParse(allocator: std.mem.Allocator, invalid: bool) !void {
-    const output = try params.parse(allocator, if (invalid) "?first=ok&\xff=\xe2\x82&x=%ED%A0%80" else "?a=one&a=%E4%B8%AD&=+");
+    const raw = if (invalid) "?first=ok&\xff=\xe2\x82&x=%ED%A0%80" else "?a=one&a=%E4%B8%AD&=+";
+    const output = try params.parse(allocator, raw);
 
     defer {
         for (output) |entry| {
-            allocator.free(entry.key);
-            allocator.free(entry.value);
+            freeIfOwned(allocator, entry.key, raw);
+            freeIfOwned(allocator, entry.value, raw);
             allocator.destroy(entry);
         }
 

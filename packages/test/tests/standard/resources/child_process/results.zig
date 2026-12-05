@@ -167,3 +167,70 @@ test "child process repeated stream failures allow later successful execution" {
 
     try f.expect(f.options(&.{ "exit", "0" }), "", "", 0);
 }
+
+test "child process timeout_ms allows fast child to succeed" {
+    var input = f.options(&.{ "sleep", "10" });
+
+    input.timeout_ms = 5000;
+
+    try f.expect(input, "awake", "", 0);
+}
+
+test "child process timeout_ms terminates sleeping child with Timeout" {
+    var input = f.options(&.{ "sleep", "10000" });
+    input.timeout_ms = 50;
+    const started = std.Io.Timestamp.now(f.io, .awake);
+
+    try std.testing.expectError(error.Timeout, f.child.spawnSync(f.allocator, f.io, &input));
+
+    const elapsed_ms = started.durationTo(std.Io.Timestamp.now(f.io, .awake)).toMilliseconds();
+
+    try std.testing.expect(elapsed_ms < 5000);
+}
+
+test "child process timeout_ms escalates SIGTERM to SIGKILL after 200ms grace" {
+    if (@import("builtin").os.tag == .windows) return error.SkipZigTest;
+
+    var input = f.options(&.{ "ignore_term", "10000" });
+
+    input.timeout_ms = 50;
+    const started = std.Io.Timestamp.now(f.io, .awake);
+
+    try std.testing.expectError(error.Timeout, f.child.spawnSync(f.allocator, f.io, &input));
+
+    const elapsed_ms = started.durationTo(std.Io.Timestamp.now(f.io, .awake)).toMilliseconds();
+
+    try std.testing.expect(elapsed_ms >= 200);
+    try std.testing.expect(elapsed_ms < 5000);
+}
+
+test "child process spawnBatchSync ignores large stdout and has zero leaks" {
+    const commands: []const []const []const u8 = &.{
+        &.{ f.executable, "streams", "100000" },
+        &.{ f.executable, "exit", "7" },
+        &.{},
+    };
+
+    const results = try f.child.spawnBatchSync(f.allocator, f.io, commands);
+
+    defer {
+        for (results) |entry| {
+            if (entry) |failure| {
+                if (failure.spawn_error) |name| f.allocator.free(name);
+                if (failure.termination) |term| f.allocator.free(term);
+
+                f.allocator.free(failure.stderr);
+                f.allocator.destroy(failure);
+            }
+        }
+
+        f.allocator.free(results);
+    }
+
+    try std.testing.expectEqual(@as(usize, 3), results.len);
+    try std.testing.expect(results[0] == null);
+    try std.testing.expect(results[1] != null);
+    try std.testing.expect(results[1].?.termination != null);
+    try std.testing.expect(results[2] != null);
+    try std.testing.expectEqualStrings("EmptyCommand", results[2].?.spawn_error.?);
+}

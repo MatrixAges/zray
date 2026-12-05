@@ -19,6 +19,33 @@ pub fn prepare(allocator: std.mem.Allocator, input: []const api.Header) ![]std.h
     return output;
 }
 
+pub fn filterForRedirect(
+    allocator: std.mem.Allocator,
+    input: []const std.http.Header,
+    strip_sensitive: bool,
+    strip_content_type: bool,
+) ![]std.http.Header {
+    if (!strip_sensitive and !strip_content_type) return try allocator.dupe(std.http.Header, input);
+
+    var output: std.ArrayList(std.http.Header) = .empty;
+
+    errdefer output.deinit(allocator);
+
+    for (input) |header| {
+        if (strip_sensitive and (std.ascii.eqlIgnoreCase(header.name, "authorization") or std.ascii.eqlIgnoreCase(header.name, "cookie"))) {
+            continue;
+        }
+
+        if (strip_content_type and std.ascii.eqlIgnoreCase(header.name, "content-type")) {
+            continue;
+        }
+
+        try output.append(allocator, header);
+    }
+
+    return output.toOwnedSlice(allocator);
+}
+
 pub fn copy(allocator: std.mem.Allocator, head: std.http.Client.Response.Head) ![]const api.Header {
     var output: std.ArrayList(api.Header) = .empty;
 

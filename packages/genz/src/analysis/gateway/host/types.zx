@@ -7,9 +7,16 @@ import {
     application_name,
     state_type_name,
     io_type_name,
+    mutex_type_name,
+    semaphore_type_name,
     net_name,
     stream_type_name
 } from "./const"
+import {
+    mem_name,
+    allocator_type_name,
+    alignment_type_name
+} from "./limited_const"
 import path from "./path"
 import wrapped from "./wrapped"
 
@@ -38,10 +45,44 @@ export default function (in: Input): Output {
         value: state.id
     })
 
-    const stream = path({
+    const mutex = path({
         state: {
             ...state.state,
             context: state_pointer.state
+        },
+        path: [
+            std_name,
+            io_type_name,
+            mutex_type_name
+        ]
+    })
+
+    const mutex_pointer = pointer({
+        state: mutex.state.context,
+        value: mutex.id
+    })
+
+    const semaphore = path({
+        state: {
+            ...mutex.state,
+            context: mutex_pointer.state
+        },
+        path: [
+            std_name,
+            io_type_name,
+            semaphore_type_name
+        ]
+    })
+
+    const semaphore_pointer = pointer({
+        state: semaphore.state.context,
+        value: semaphore.id
+    })
+
+    const stream = path({
+        state: {
+            ...semaphore.state,
+            context: semaphore_pointer.state
         },
         path: [
             std_name,
@@ -51,14 +92,44 @@ export default function (in: Input): Output {
         ]
     })
 
-    const buffer = wrapped({
+    const allocator = path({
         state: stream.state,
+        path: [
+            std_name,
+            mem_name,
+            allocator_type_name
+        ]
+    })
+
+    const alignment = path({
+        state: allocator.state,
+        path: [
+            std_name,
+            mem_name,
+            alignment_type_name
+        ]
+    })
+
+    const buffer = wrapped({
+        state: alignment.state,
         kind: ExpressionsKind.MutableSlice,
         value: in.types.byte
     })
 
-    const optional = wrapped({
+    const many_byte = wrapped({
         state: buffer.state,
+        kind: ExpressionsKind.ManyPointer,
+        value: in.types.byte
+    })
+
+    const optional_many = wrapped({
+        state: many_byte.state,
+        kind: ExpressionsKind.OptionalType,
+        value: many_byte.id
+    })
+
+    const optional = wrapped({
+        state: optional_many.state,
         kind: ExpressionsKind.OptionalType,
         value: in.types.anyerror
     })
@@ -69,8 +140,13 @@ export default function (in: Input): Output {
             ...in.types,
             init: init.id,
             state: state_pointer.id,
+            state_mutex: mutex_pointer.id,
+            permits: semaphore_pointer.id,
             stream: stream.id,
             buffer: buffer.id,
+            allocator: allocator.id,
+            alignment: alignment.id,
+            optional_many_u8: optional_many.id,
             optional_error: optional.id
         }
     }

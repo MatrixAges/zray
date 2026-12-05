@@ -11,6 +11,12 @@ pub fn validate(input: api.Options) !std.Uri {
 
     var uri = try std.Uri.parse(input.url);
 
+    try validateUri(&uri);
+
+    return uri;
+}
+
+pub fn validateUri(uri: *std.Uri) !void {
     if (!std.ascii.eqlIgnoreCase(uri.scheme, "http") and !std.ascii.eqlIgnoreCase(uri.scheme, "https")) return error.UnsupportedUriScheme;
     if (std.http.Client.disable_tls and std.ascii.eqlIgnoreCase(uri.scheme, "https")) return error.TlsDisabled;
     if (uri.user != null or uri.password != null) return error.UrlCredentialsUnsupported;
@@ -22,8 +28,24 @@ pub fn validate(input: api.Options) !std.Uri {
     }) return error.UriMissingHost;
 
     uri.scheme = if (std.ascii.eqlIgnoreCase(uri.scheme, "https")) "https" else "http";
+}
 
-    return uri;
+pub fn effectivePort(uri: std.Uri) u16 {
+    if (uri.port) |port| return port;
+
+    return if (std.ascii.eqlIgnoreCase(uri.scheme, "https")) 443 else 80;
+}
+
+pub fn sameOrigin(a: std.Uri, b: std.Uri) bool {
+    if (!std.ascii.eqlIgnoreCase(a.scheme, b.scheme)) return false;
+    if (effectivePort(a) != effectivePort(b)) return false;
+
+    var buf_a: [std.Io.net.HostName.max_len]u8 = undefined;
+    var buf_b: [std.Io.net.HostName.max_len]u8 = undefined;
+    const host_a = std.Io.net.HostName.fromUri(a, &buf_a) catch return false;
+    const host_b = std.Io.net.HostName.fromUri(b, &buf_b) catch return false;
+
+    return host_a.eql(host_b);
 }
 
 pub fn method(value: api.Method) std.http.Method {

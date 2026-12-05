@@ -1,0 +1,240 @@
+import bytes from "std:bytes"
+
+import binary from "../../../ast/context/binary"
+import identifier from "../../../ast/context/identifier"
+import integer from "../../../ast/context/integer"
+import path from "../../../ast/context/member_path"
+import method from "../../../ast/context/method"
+import pointer from "../../../ast/context/pointer"
+import primitive from "../../../ast/context/primitive"
+import slice from "../../../ast/context/slice"
+import standard from "../../../ast/context/standard_field"
+import tryValue from "../../../ast/context/try_value"
+import binding from "../../../ast/statements/builder/binding"
+import branch from "../../../ast/statements/builder/branch"
+import open from "../../../ast/statements/builder/open"
+import result from "../../../ast/statements/builder/result"
+import whileLoop from "../../../ast/statements/builder/while_loop"
+import {
+    ExpressionsBinaryOperator as B,
+    ExpressionsPrimitive as P
+} from "../../../printer/model/expressions"
+import complete from "./complete"
+import {
+    allocator_name,
+    reader_name,
+    read_exact_name,
+    len_name
+} from "./const"
+import fallible from "./fallible"
+import {
+    read_progressive_name,
+    target_name,
+    capacity_name,
+    buf_name,
+    filled_name,
+    alloc_name,
+    io_type_name,
+    reader_type_name,
+    progressive_initial_bytes
+} from "./progressive_const"
+import readChunk from "./read_chunk"
+import grow from "./read_grow"
+
+import type { State as Input, State as Output } from "./model"
+
+export default function (in: Input): Output {
+    const usize_type = primitive({
+        state: in.context,
+        value: P.Usize
+    })
+
+    const reader_type = standard({
+        state: usize_type.state,
+        path: [
+            io_type_name,
+            reader_type_name
+        ]
+    })
+
+    const reader_ptr = pointer({
+        state: reader_type.state,
+        value: reader_type.id
+    })
+
+    const target_sym = identifier({
+        state: reader_ptr.state,
+        name: bytes.fromText(target_name)
+    })
+
+    const initial_cap = integer({
+        state: target_sym.state,
+        value: progressive_initial_bytes
+    })
+
+    const is_small = binary({
+        state: initial_cap.state,
+        operator: B.LessEqual,
+        left: target_sym.id,
+        right: initial_cap.id
+    })
+
+    const small_read = method({
+        state: is_small.state,
+        target: in.symbols.reader,
+        path: [read_exact_name],
+        arguments: [
+            in.symbols.allocator,
+            target_sym.id
+        ]
+    })
+
+    const small_scope = open(in.statements)
+
+    const after_small = branch({
+        scope: {
+            ...small_scope,
+            state: result({
+                state: small_scope.state,
+                value: small_read.id
+            })
+        },
+        condition: is_small.id
+    })
+
+    const cap_decl = binding({
+        state: after_small,
+        name: bytes.fromText(capacity_name),
+        type_expr: usize_type.id,
+        value: initial_cap.id,
+        mutable: true
+    })
+
+    const cap_sym = identifier({
+        state: small_read.state,
+        name: bytes.fromText(capacity_name)
+    })
+
+    const raw_alloc = method({
+        state: cap_sym.state,
+        target: in.symbols.allocator,
+        path: [alloc_name],
+        arguments: [
+            in.types.byte,
+            cap_sym.id
+        ]
+    })
+
+    const init_alloc = tryValue({
+        state: raw_alloc.state,
+        value: raw_alloc.id
+    })
+
+    const buf_decl = binding({
+        state: cap_decl,
+        name: bytes.fromText(buf_name),
+        value: init_alloc.id,
+        mutable: true
+    })
+
+    const filled_decl = binding({
+        state: buf_decl,
+        name: bytes.fromText(filled_name),
+        type_expr: usize_type.id,
+        value: in.values.zero,
+        mutable: true
+    })
+
+    const buf_sym = identifier({
+        state: init_alloc.state,
+        name: bytes.fromText(buf_name)
+    })
+
+    const filled_sym = identifier({
+        state: buf_sym.state,
+        name: bytes.fromText(filled_name)
+    })
+
+    const loop_cond = binary({
+        state: filled_sym.state,
+        operator: B.Less,
+        left: filled_sym.id,
+        right: target_sym.id
+    })
+
+    const loop_scope = open(filled_decl)
+
+    const buf_len = path({
+        state: loop_cond.state,
+        target: buf_sym.id,
+        path: [len_name]
+    })
+
+    const grown = grow({
+        state: {
+            ...in,
+            context: buf_len.state,
+            statements: loop_scope.state
+        },
+        cap_sym: cap_sym.id,
+        buf_sym: buf_sym.id,
+        buf_len: buf_len.id,
+        filled_sym: filled_sym.id,
+        target_sym: target_sym.id
+    })
+
+    const chunked = readChunk({
+        state: grown,
+        buf_sym: buf_sym.id,
+        buf_len: buf_len.id,
+        filled_sym: filled_sym.id,
+        target_sym: target_sym.id
+    })
+
+    const looped = whileLoop({
+        scope: {
+            ...loop_scope,
+            state: chunked.statements
+        },
+        columns: chunked.whiles,
+        condition: loop_cond.id
+    })
+
+    const out_slice = slice({
+        state: chunked.context,
+        target: buf_sym.id,
+        start: in.values.zero,
+        end: filled_sym.id
+    })
+
+    const returned = result({
+        state: looped.state,
+        value: out_slice.id
+    })
+
+    const ret_type = fallible({
+        state: {
+            ...chunked,
+            context: out_slice.state,
+            statements: returned,
+            whiles: looped.columns
+        },
+        value: in.types.bytes
+    })
+
+    return complete({
+        state: ret_type.state,
+        name: read_progressive_name,
+        names: [
+            allocator_name,
+            reader_name,
+            target_name
+        ],
+        types: [
+            in.types.allocator,
+            reader_ptr.id,
+            usize_type.id
+        ],
+        result: ret_type.id
+    })
+}
