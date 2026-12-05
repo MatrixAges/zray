@@ -1,0 +1,31 @@
+import type { Interface } from "../../../analysis/constants/validation/model"
+import type { Input } from "./model"
+
+export type Output = Interface?
+
+export default function (in: Input): Output {
+    const { preparation, materialization } = in
+    const { exported, imported } = materialization.surface
+
+    if (exported.constants.count == 0 && imported.constants.count == 0) {
+        return null
+    }
+
+    return {
+        types: {
+            base: preparation.source.table,
+            delta: {
+                kinds: [],
+                first: [],
+                second: [],
+                labels: [],
+                children: [],
+                field_types: [],
+                field_names: [],
+                names: []
+            }
+        },
+        exports: exported.constants,
+        imports: imported.constants
+    }
+}

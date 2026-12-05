@@ -11,8 +11,6 @@ const Replay = std.meta.Child(@FieldType(Solve, "bindings"));
 const Topology = std.meta.Child(@FieldType(Replay, "topology"));
 const View = std.meta.Child(@FieldType(Topology, "graph"));
 const Collisions = std.meta.Child(@FieldType(Replay, "collisions"));
-const require_rule = zx.facade.Operation(@import("generated_execution_rx_facade"), "RxRequireBindingValue", "rx_require_binding_value");
-const Requirement = std.meta.Child(require_rule.Input);
 
 pub const Frame = struct {
     graph: *Graph,
@@ -63,22 +61,6 @@ pub const Frame = struct {
         return self.graph.reporter.fail(.name, spans[@intCast(diagnostic.row)], diagnostic.message);
     }
 };
-
-pub fn require(graph: *Graph, value: Graph.Id, span: zx.Span) zx.Error!void {
-    const RequireTopology = std.meta.Child(@FieldType(Requirement, "topology"));
-
-    const input: Requirement = .{
-        .topology = &.{ .graph = &view(RequireTopology, graph), .parents = graph.parents() },
-        .value = @backingInt(value),
-    };
-
-    var buffer: [512]u8 = undefined;
-    var scratch = std.heap.FixedBufferAllocator.init(&buffer);
-    const result = require_rule.executeIn(scratch.allocator(), &input) catch |err| return @import("frontend").project.executionError(err);
-
-    if (result.message) |message| return graph.reporter.fail(.name, span, message);
-    if (result.pending) try graph.pending.value_uses.append(graph.pending.allocator, .{ .value = value, .span = span });
-}
 
 pub fn view(comptime Target: type, graph: *const Graph) std.meta.Child(@FieldType(Target, "graph")) {
     const Columns = std.meta.Child(@FieldType(Target, "graph"));

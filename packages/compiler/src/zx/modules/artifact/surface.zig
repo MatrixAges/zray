@@ -90,7 +90,9 @@ pub fn Publication(comptime Input: type) type {
             self.input = .{
                 .types = &self.mapping,
                 .exports = &self.export_source,
+                .export_type_ids = null,
                 .constants = &self.constant_source,
+                .constant_type_ids = null,
             };
         }
 

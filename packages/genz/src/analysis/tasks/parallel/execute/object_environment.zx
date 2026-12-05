@@ -1,0 +1,34 @@
+import type { Environment } from "../../../object_update/match/model"
+import type { Evaluation } from "./model"
+
+export type Input = Evaluation
+
+export type Output = Environment
+
+export default function (in: Input): Output {
+    return {
+        expressions: {
+            ...in.expressions.pick([
+                "kinds",
+                "types",
+                "lhs",
+                "rhs",
+                "extra",
+                "strings"
+            ]),
+            spans: []
+        },
+        types: in.types,
+        state_members: in.references.state,
+        stack_members: in.references.stack,
+        symbol_types: in.object.symbol_types,
+        flags: in.projection.flags,
+        selected: in.projection.selected,
+        borrowed: in.object.borrowed,
+        unboxed: in.projection.unboxed,
+        state_active: in.store.active,
+        iteration: in.projection.iteration,
+        loop_fields: in.projection.loop_fields != null,
+        cache: in.splice.regular
+    }
+}

@@ -1,0 +1,42 @@
+import integers from "std:integer"
+import { borrowU32Range } from "memory"
+
+import type {
+    Source as ObjectSource
+} from "../../../expressions/aggregate/execute/object/model"
+import type { Evaluation } from "./model"
+
+export type Input = Evaluation
+
+export type Output = ObjectSource
+
+export default function (in: Input): Output {
+    const row = integers.widen(in.id)
+    const base = in.expressions.lhs[row]
+    const fields = in.expressions.rhs[row]
+    const first = integers.widen((base + 1 + 2 * fields))
+    const count = integers.widen(in.expressions.extra[integers.widen(base)])
+
+    const loop_states: bool[]? =
+        in.projection.loop_fields != null ? in.projection.loop_fields.states : null
+
+    const borrowed: bool[]? =
+        in.projection.loop_fields != null ? in.projection.loop_fields.borrowed : null
+
+    const projection_seed: u32? =
+        in.collection_loop != null ? in.collection_loop.seed : null
+
+    return {
+        frame: in.frame,
+        writer: in.writer,
+        id: in.id,
+        layout_only: in.object.layout_only,
+        thread_return: in.object.thread_return,
+        loop_states,
+        borrowed,
+        projection_seed,
+        projection_layout: in.object.projection_layout,
+        evaluation: borrowU32Range(in.expressions.extra, first, count),
+        cache_reads: in.object.cache_reads
+    }
+}

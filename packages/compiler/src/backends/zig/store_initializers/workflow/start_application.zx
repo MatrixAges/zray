@@ -3,12 +3,14 @@ import { max_u64 } from "core/const"
 
 import { Status } from "./model"
 
-import type { Cursor as Output, Input } from "./model"
+import type { Cursor as Output, StartInput as Input } from "./model"
 
 export default function (in: Input): Output {
+    const { selection, owned, expected, paths, types } = in
+
     const capacity = match {
-        in.plan.count > 1 => capacityFor({
-            count: in.plan.count,
+        selection.count > 1 => capacityFor({
+            count: selection.count,
             limit: max_u64
         }),
         _ => 0
@@ -25,7 +27,15 @@ export default function (in: Input): Output {
     })
 
     return {
-        ...in,
+        plan: {
+            count: selection.count,
+            owned,
+            source_end: selection.source_end,
+            linked: selection.indices,
+            expected
+        },
+        paths,
+        types,
         row: 0,
         values: [],
         buckets,

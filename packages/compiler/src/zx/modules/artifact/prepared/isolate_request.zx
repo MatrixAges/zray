@@ -1,0 +1,78 @@
+import { BodyKind as MaterializeBodyKind } from "../materializing/body"
+import initOrigins from "../type_builder/init"
+import { BodyKind } from "../type_builder/model"
+
+import type { Request as Output } from "../type_builder/model"
+import type { Input } from "./model"
+
+export default function (in: Input): Output {
+    const { preparation, materialization } = in
+    const { source, body, origins, origin_names } = preparation
+    const { exported, imported, function_imports, members } = materialization.surface
+
+    const exp_rows = exported.exports.rows
+    const imp_rows = imported.exports.rows
+
+    const origin_index =
+        preparation.origin_index ??
+        initOrigins({
+            type_count: source.table.kinds.length,
+            origin_ids: origins.ids
+        })
+
+    const body_kind = match {
+        body.kind == MaterializeBodyKind.Types => BodyKind.Types,
+        body.kind == MaterializeBodyKind.Entry => BodyKind.Entry,
+        _ => BodyKind.Function
+    }
+
+    return {
+        table: source.table,
+        functions: source.functions,
+        natives: source.modules,
+        entry: source.entry.pick([
+            "input_type",
+            "output_type",
+            "symbols",
+            "expressions",
+            "contracts",
+            "stores"
+        ]),
+        origins: {
+            ...origins,
+            names: origin_names
+        },
+        origin_index,
+        record: {
+            type_start: preparation.start,
+            type_end: preparation.end,
+            export_types: {
+                bytes: exp_rows.bytes,
+                count: exp_rows.count,
+                offset: exp_rows.id_offset,
+                stride: exp_rows.stride
+            },
+            type_import_types: {
+                bytes: imp_rows.bytes,
+                count: imp_rows.count,
+                offset: imp_rows.id_offset,
+                stride: imp_rows.stride
+            },
+            constant_export_types: exported.constants.types,
+            constant_import_types: imported.constants.types,
+            function_imports: function_imports.omit([
+                "name",
+                "namespace"
+            ]),
+            reexport_functions: members.omit([
+                "name",
+                "namespace"
+            ]),
+            imports: materialization.dependencies.header,
+            body_kind,
+            body_function: body.function_id,
+            own_function: body.own_function
+        },
+        scalars: preparation.scalar_count
+    }
+}

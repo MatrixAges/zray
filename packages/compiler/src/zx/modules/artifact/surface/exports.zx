@@ -8,6 +8,7 @@ import type { Mapping } from "../remapping/model"
 
 export type Request = {
     source: Rows,
+    override?: u32[],
     types: Mapping,
     imported: bool
 }
@@ -24,13 +25,18 @@ export type Output = {
 }
 
 export default function (in: Input): Output {
-    const { source, types, row, imported } = in
+    const { source, override, types, row, imported } = in
 
-    const id = remap({
-        id: readRowId({
+    const raw_id = match {
+        override != null => override[row],
+        _ => readRowId({
             rows: source.rows,
             index: row
-        }),
+        })
+    }
+
+    const id = remap({
+        id: raw_id,
         mapping: types
     })
 

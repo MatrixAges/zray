@@ -27,13 +27,21 @@
 
         <Else>
             <Call
+                fn="resume_scan"
+                in={[
+                    $in.scan,
+                    $in.reply
+                ]}
+            />
+
+            <Call
                 module="loop"
                 in={{
-                    scan: $in.scan,
+                    scan: $ctx.resume_scan,
                     reply: $in.reply,
                     paused: false,
                     outcome: {
-                        scan: $in.scan,
+                        scan: $ctx.resume_scan,
                         done: false,
                         block: 0,
                         reject: false

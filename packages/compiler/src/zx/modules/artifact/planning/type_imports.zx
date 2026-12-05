@@ -13,7 +13,8 @@ import type { Rows } from "../../../ir/canonical/validation/names/model"
 export type Input = {
     request: Request,
     state: State,
-    aliases: Rows
+    aliases: Rows,
+    override?: u32[]
 }
 
 export type Output = State
@@ -27,10 +28,13 @@ export default function (in: Input): Output {
         while: current =>
             current.plan.status == Status.Ready && current.index < in.aliases.length,
         next: current => {
-            const id = readRowId({
-                rows: in.aliases.rows,
-                index: current.index
-            })
+            const id = match {
+                in.override != null => in.override[current.index],
+                _ => readRowId({
+                    rows: in.aliases.rows,
+                    index: current.index
+                })
+            }
 
             current.plan = visit({
                 request: current.request,

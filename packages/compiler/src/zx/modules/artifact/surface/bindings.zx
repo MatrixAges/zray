@@ -4,6 +4,7 @@ import memory from "memory"
 import remap from "./binding"
 
 import type { ReadColumn, TextColumn } from "memory"
+import type { PortShape } from "../../binding/model"
 import type { Mapping } from "../remapping/model"
 import type { Output as Binding } from "./binding"
 
@@ -19,6 +20,7 @@ export type Source = {
 
 export type Rows = {
     source: Source,
+    override?: PortShape[],
     types: Mapping,
     functions: Mapping
 }
@@ -32,7 +34,7 @@ export type Input = Rows
 export type Output = Published[]
 
 export default function (in: Input): Output {
-    const { source, types, functions } = in
+    const { source, override, types, functions } = in
 
     const rows: Published[] = []
 
@@ -48,9 +50,18 @@ export default function (in: Input): Output {
             const value = remap({
                 name: (memory.readTextColumn(source.name, row, false) ?? ""),
                 namespace: memory.readTextColumn(source.namespace, row, true),
-                id: memory.readColumnOptionalU32(source.id, row),
-                input_type: memory.readColumnOptionalU32(source.input_type, row),
-                output_type: memory.readColumnOptionalU32(source.output_type, row),
+                id: match {
+                    override != null => override[row].id,
+                    _ => memory.readColumnOptionalU32(source.id, row)
+                },
+                input_type: match {
+                    override != null => override[row].input_type,
+                    _ => memory.readColumnOptionalU32(source.input_type, row)
+                },
+                output_type: match {
+                    override != null => override[row].output_type,
+                    _ => memory.readColumnOptionalU32(source.output_type, row)
+                },
                 types,
                 functions
             })

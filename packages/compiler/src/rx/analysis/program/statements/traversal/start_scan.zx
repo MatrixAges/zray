@@ -1,3 +1,7 @@
+import blockCells from "../../control/write/block_cells"
+import initTable from "../../control/write/table"
+
+import type { Control } from "../../control/write/publication"
 import type { Event } from "./model"
 import type { LoopState, Request, Scan } from "./workflow"
 
@@ -7,15 +11,54 @@ export type Output = LoopState
 
 export default function (in: Input): Output {
     const [request, events] = in
-    const { control, active, shape } = request
+
+    const {
+        capacity,
+        block_firsts,
+        block_counts,
+        capture,
+        capture_statement,
+        capture_constant,
+        active,
+        root,
+        shape,
+        layout
+    } = request
+
+    const initialized = initTable({
+        capacity,
+        units: shape.units,
+        layout,
+        block_firsts,
+        root,
+        capture,
+        capture_statement,
+        capture_constant
+    })
+
+    const control: Control = {
+        writer: {
+            parallel_symbols: initialized.table.parallel_symbols,
+            cells: blockCells([
+                initialized.cursors,
+                layout,
+                root
+            ])
+        },
+        layout,
+        firsts: block_firsts,
+        lengths: block_counts
+    }
 
     const scan: Scan = {
         control,
+        table: initialized.table,
+        cursors: initialized.cursors,
         active,
         saved: [],
         events,
         call_ids: shape.steps.firsts,
-        selected: null,
+        selected: root,
         row: 0,
         offset: 0,
         finished_implicit: false

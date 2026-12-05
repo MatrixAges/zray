@@ -2,19 +2,20 @@ import readPorts from "../../binding/read_ports"
 import shape from "../../binding/shape"
 import markFunction from "./mark_function"
 
-import type { PortRows } from "../../binding/model"
+import type { PortRows, PortShape } from "../../binding/model"
 import type { Request } from "./model"
 
 export type Input = {
     request: Request,
     roots?: bool[],
-    bindings: PortRows
+    bindings: PortRows,
+    override?: PortShape[]
 }
 
 export type Output = bool[]?
 
 export default function (in: Input): Output {
-    const { request, bindings, roots } = in
+    const { request, bindings, roots, override } = in
 
     if (roots == null) {
         return null
@@ -27,10 +28,13 @@ export default function (in: Input): Output {
     }, {
         while: state => state.valid && state.row < bindings.count,
         next: state => {
-            const ports = readPorts({
-                source: bindings,
-                row: state.row
-            })
+            const ports = match {
+                override != null => override[state.row],
+                _ => readPorts({
+                    source: bindings,
+                    row: state.row
+                })
+            }
 
             if (!shape(ports)) {
                 state.valid = false

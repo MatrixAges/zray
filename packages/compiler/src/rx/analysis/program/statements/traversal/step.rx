@@ -3,32 +3,18 @@
 
     <Args in={Traversal.LoopState} out={Traversal.LoopState} />
 
-    <If on={$in.scan.selected != $in.scan.events[$in.scan.row].block}>
-        <Return
-            value={{
-                scan: {
-                    ...$in.scan,
-                    selected: $in.scan.events[$in.scan.row].block
-                },
-                paused: true,
-                outcome: {
-                    scan: {
-                        ...$in.scan,
-                        selected: $in.scan.events[$in.scan.row].block
-                    },
-                    done: false,
-                    block: 0,
-                    reject: false,
-                    select_block: $in.scan.events[$in.scan.row].block
-                }
-            }}
-        />
-    </If>
+    <Call
+        fn="select_block"
+        in={[
+            $in.scan,
+            $in.scan.events[$in.scan.row].block
+        ]}
+    />
 
     <Call
         fn="write_input"
         in={[
-            $in.scan,
+            $ctx.select_block,
             $in.reply
         ]}
     />
@@ -38,7 +24,7 @@
     <Call
         fn="advance"
         in={[
-            $in.scan,
+            $ctx.select_block,
             $ctx.apply
         ]}
     />

@@ -227,25 +227,14 @@ pub fn unify(self: *Self, left: Id, right: Id, span: zx.Span) zx.Error!void {
     return Unification.run(self, left, right, span);
 }
 
-pub fn expect(self: *Self, value: Id, expected: Id, span: zx.Span) zx.Error!void {
-    return self.expectRows(&.{value}, .{ .repeated = span }, .{ .repeated = expected });
-}
+pub fn expect(self: *Self, value: Id, expected: Id, span: zx.Span) zx.Error!void { return self.expectRows(&.{value}, .{ .repeated = span }, .{ .repeated = expected }); }
 
-pub const AssignmentTargets = union(enum) {
-    repeated: Id,
-    inferred: []const u32,
-    declared: []const u32,
-};
+pub const AssignmentTargets = union(enum) { repeated: Id, inferred: []const u32, declared: []const u32 };
 
 const AssignmentSpans = union(enum) {
     rows: []const zx.Span,
     repeated: zx.Span,
-    fn at(self: AssignmentSpans, index: u64) zx.Span {
-        return switch (self) {
-            .rows => |spans| spans[@intCast(index)],
-            .repeated => |span| span,
-        };
-    }
+    fn at(self: AssignmentSpans, index: u64) zx.Span { return switch (self) { .rows => |spans| spans[@intCast(index)], .repeated => |span| span }; }
 };
 
 pub fn expectMany(self: *Self, values: []const Id, spans: []const zx.Span, targets: AssignmentTargets) zx.Error!void {
@@ -254,15 +243,10 @@ pub fn expectMany(self: *Self, values: []const Id, spans: []const zx.Span, targe
     return self.expectRows(values, .{ .rows = spans }, targets);
 }
 
-pub fn expectFields(self: *Self, values: []const u32, targets: []const u32, span: zx.Span) zx.Error!void {
-    return self.expectRows(@ptrCast(values), .{ .repeated = span }, .{ .inferred = targets });
-}
+pub fn expectFields(self: *Self, values: []const u32, targets: []const u32, span: zx.Span) zx.Error!void { return self.expectRows(@ptrCast(values), .{ .repeated = span }, .{ .inferred = targets }); }
 
 fn expectRows(self: *Self, values: []const Id, spans: AssignmentSpans, targets: AssignmentTargets) zx.Error!void {
-    const members = switch (targets) {
-        .inferred, .declared => |ids| ids,
-        .repeated => &.{},
-    };
+    const members = switch (targets) { .inferred, .declared => |ids| ids, .repeated => &.{} };
 
     std.debug.assert(targets == .repeated or values.len == members.len);
 
@@ -271,11 +255,7 @@ fn expectRows(self: *Self, values: []const Id, spans: AssignmentSpans, targets: 
     const rule = zx.facade.Operation(@import("generated_execution_rx_facade"), "RxRegisterAssignmentSeries", "rx_register_assignment_series");
 
     const input: std.meta.Child(rule.Input) = .{
-        .storage = &.{
-            .keys = self.pending.assignments.items(.key),
-            .parents = self.parents(),
-            .buckets = self.pending.assignment_keys,
-        },
+        .storage = &.{ .keys = self.pending.assignments.items(.key), .parents = self.parents(), .buckets = self.pending.assignment_keys },
         .values = @ptrCast(values),
         .targets = members,
         .repeated = if (targets == .repeated) @backingInt(targets.repeated) else null,
@@ -313,12 +293,7 @@ fn expectRows(self: *Self, values: []const Id, spans: AssignmentSpans, targets: 
     for (result.rows) |row| {
         if (result.buckets == null) pending.assignment_keys[@intCast(row.slot)] = @intCast(pending.assignments.len);
 
-        pending.assignments.appendAssumeCapacity(.{
-            .value = @fromBackingInt(row.left),
-            .expected = @fromBackingInt(row.right),
-            .span = spans.at(row.span_index),
-            .key = row.key,
-        });
+        pending.assignments.appendAssumeCapacity(.{ .value = @fromBackingInt(row.left), .expected = @fromBackingInt(row.right), .span = spans.at(row.span_index), .key = row.key });
     }
 
     self.revision += result.rows.len;
@@ -386,15 +361,9 @@ pub const Fields = struct {
     pub const Member = struct { name: []const u8, value: Graph.Id };
     const Table = std.MultiArrayList(Member);
     const Descriptor = @import("object_closure/replay.zig").Storage;
-    // Node columns borrow these descriptors across hash table growth.
     const Buffer = struct { rows: Table.Slice, descriptor: Descriptor };
     pub const Buffers = std.AutoHashMapUnmanaged([*]const Graph.Id, *Buffer);
-
-    pub const View = struct {
-        names: []const []const u8 = &.{},
-        values: []const Graph.Id = &.{},
-        len: usize = 0,
-    };
+    pub const View = struct { names: []const []const u8 = &.{}, values: []const Graph.Id = &.{}, len: usize = 0 };
     buffer: ?*Buffer = null,
     len: usize = 0,
     pub fn grow(buffers: *Buffers, allocator: std.mem.Allocator, existing: Storage, count: usize, capacity: ?usize) std.mem.Allocator.Error!Storage {
@@ -434,23 +403,16 @@ pub const Fields = struct {
 
         return .{ .buffer = existing.buffer, .len = count };
     }
-    pub fn storage(self: Storage) ?*const Descriptor {
-        return if (self.buffer) |buffer| &buffer.descriptor else null;
-    }
+
+    pub fn storage(self: Storage) ?*const Descriptor { return if (self.buffer) |buffer| &buffer.descriptor else null; }
 
     pub fn view(self: Storage) View {
         const buffer = self.buffer orelse return .{};
 
-        return .{
-            .names = buffer.rows.items(.name)[0..self.len],
-            .values = buffer.rows.items(.value)[0..self.len],
-            .len = self.len,
-        };
+        return .{ .names = buffer.rows.items(.name)[0..self.len], .values = buffer.rows.items(.value)[0..self.len], .len = self.len };
     }
 
-    pub fn set(self: Storage, index: usize, name: []const u8, value: Graph.Id) void {
-        self.buffer.?.rows.set(index, .{ .name = name, .value = value });
-    }
+    pub fn set(self: Storage, index: usize, name: []const u8, value: Graph.Id) void { self.buffer.?.rows.set(index, .{ .name = name, .value = value }); }
 };
 
 const Unification = struct {
@@ -531,34 +493,29 @@ const Unification = struct {
             input.child = null;
             input.cursor = out.cursor;
 
-            switch (out.action) {
-                .Done => {
-                    if (out.publish) |effect| try publishNode(graph, span, effect, try publishMembers(graph, effect));
+            if (out.diagnostic) |issue| return graph.reporter.fail(if (issue.depth) .unsupported else .type_mismatch, span, try graph.allocator.dupe(u8, issue.message));
 
-                    return;
-                },
-                .Reject => {
-                    const issue = out.diagnostic.?;
+            if (out.publish) |effect| {
+                const members: []const u32 = if (out.frame) |frame|
+                    @ptrCast(try publishFields(graph, graph.mutableFields(frame.left_members), out.length, out.capacity, out.additions))
 
-                    return graph.reporter.fail(if (issue.depth) .unsupported else .type_mismatch, span, try graph.allocator.dupe(u8, issue.message));
-                },
-                .PublishFields => {
-                    const left_fields = graph.mutableFields(out.frame.?.left_members);
-                    const merged = try publishFields(graph, left_fields, out.length, out.capacity, out.additions);
-
-                    try publishNode(graph, span, out.publish.?, @ptrCast(merged));
-                },
-                .Publish => try publishNode(graph, span, out.publish.?, try publishMembers(graph, out.publish.?)),
-                .Intern => {
-                    const scan = out.scan.?;
-                    const id = @backingInt(try graph.known(@fromBackingInt(scan.right), span));
-
-                    work.bind();
-
-                    child_buf = .{ .scan = scan, .right = id };
-                    input.child = &child_buf;
-                },
+                else
+                    try publishMembers(graph, effect);
+                try publishNode(graph, span, effect, members);
             }
+
+            if (out.scan) |scan| {
+                const id = @backingInt(try graph.known(@fromBackingInt(scan.right), span));
+
+                work.bind();
+
+                child_buf = .{ .scan = scan, .right = id };
+                input.child = &child_buf;
+
+                continue;
+            }
+
+            if (out.done) return;
         }
     }
 
@@ -750,7 +707,7 @@ pub const FieldAccess = struct {
             .DeferLength => {
                 const id = try frame.graph.add(.unknown, frame.span);
 
-                try appendLengthProjection(frame, @backingInt(id));
+                try frame.graph.pending.lengths.append(frame.graph.pending.allocator, .{ .target = frame.target, .value = id, .span = frame.span });
 
                 return id;
             },
@@ -770,8 +727,7 @@ pub const FieldAccess = struct {
         const root_index = @backingInt(frame.root_id);
         const prev_kind = graph.nodes.items(.kind)[root_index];
         const existing = if (prev_kind == .Object) graph.mutableFields(graph.nodes.items(.members)[root_index]) else Fields{};
-        const count = existing.len + 1;
-        const next = try Graph.Fields.grow(&graph.field_buffers, graph.allocator, existing, count, if (capacity) |size| std.math.cast(usize, size) orelse return error.OutOfMemory else null);
+        const next = try Graph.Fields.grow(&graph.field_buffers, graph.allocator, existing, existing.len + 1, if (capacity) |size| std.math.cast(usize, size) orelse return error.OutOfMemory else null);
 
         next.set(existing.len, owned_name, value);
 
@@ -783,16 +739,6 @@ pub const FieldAccess = struct {
 
         return @backingInt(value);
     }
-    fn appendLengthProjection(frame: *Frame, value: u32) std.mem.Allocator.Error!void {
-        const pending = &frame.graph.pending;
-
-        try pending.lengths.append(pending.allocator, .{
-            .target = frame.target,
-            .value = @fromBackingInt(value),
-            .span = frame.span,
-        });
-    }
-
     pub const length_name = "length";
 
     pub fn field(graph: *Graph, target: Graph.Id, name: []const u8, span: zx.Span) zx.Error!Graph.Id { return read(graph, target, graph.root(target), name, span, false); }
@@ -819,14 +765,14 @@ pub const Resolution = struct {
         base: Table = undefined,
         pub fn bind(self: *Cursor, graph: *Graph, _: *zx.memory.ArenaScope) void {
             const rows = graph.nodes.slice();
-            const kinds: []const Nodes.Kind = rows.items(.kind);
+
             self.graph = graph;
             self.rows = rows;
 
             comptime std.debug.assert(@sizeOf(Nodes.Kind) == @sizeOf(u8));
 
             self.graph_view = .{
-                .kinds = zx.columns.slice(@FieldType(View, "kinds"), kinds),
+                .kinds = zx.columns.slice(@FieldType(View, "kinds"), @as([]const Nodes.Kind, rows.items(.kind))),
                 .arguments = rows.items(.argument),
                 .members = rows.items(.members),
                 .allowed = rows.items(.allowed),
@@ -836,12 +782,7 @@ pub const Resolution = struct {
 
             self.base = zx.ir.TypeTable.borrow(Table, graph.types.items.view());
             self.tables = .{ .base = &self.base, .delta = &empty_table };
-
-            self.view = .{
-                .graph = &self.graph_view,
-                .parents = graph.parents(),
-                .tables = &self.tables,
-            };
+            self.view = .{ .graph = &self.graph_view, .parents = graph.parents(), .tables = &self.tables };
         }
     };
     pub fn apply(frame: *Cursor, outcome: anytype) zx.Error!void {
@@ -849,38 +790,32 @@ pub const Resolution = struct {
             .Complete => {},
             .Prepare => unreachable,
             .Record => {
-                if (outcome.publication) |plan| {
-                    try publishType(frame.graph, plan);
+                const graph = frame.graph;
 
-                    frame.base = zx.ir.TypeTable.borrow(Table, frame.graph.types.items.view());
+                if (outcome.publication) |plan| {
+                    var writer: Writer = undefined;
+
+                    writer.init(.{ .allocator = graph.types.allocator, .payload = graph.types.allocator, .types = &graph.types.items, .origins = null, .text_mode = .Borrow });
+
+                    try writer.commit(plan);
+
+                    frame.base = zx.ir.TypeTable.borrow(Table, graph.types.items.view());
                 }
 
-                try recordType(frame, outcome.node, outcome.type_id.?);
+                const node = outcome.node;
+                const type_id = outcome.type_id.?;
+
+                frame.rows.items(.argument)[node] = type_id;
+                frame.rows.items(.kind)[node] = .Known;
+
+                try graph.watch_events.append(graph.allocator, node);
+                if (type_id == @backingInt(Types.scalarId(.void))) graph.void_revision += 1;
+
+                graph.object_revision += @intFromBool(frame.rows.items(.readiness_key)[node] != null);
             },
-            .Reject => return reportFailure(frame, outcome.node, outcome.code.?, outcome.message.?),
+            .Reject => return frame.graph.reporter.fail(std.meta.stringToEnum(@FieldType(zx.Diagnostic, "code"), outcome.code.?) orelse unreachable, frame.rows.items(.span)[outcome.node], outcome.message.?),
             .RejectType => return frontend.reportTypeConstruction(&frame.graph.types, .{ .start = 0, .end = 0 }, outcome.code.?, outcome.message.?),
         }
-    }
-    fn recordType(frame: *Cursor, node: u32, type_id: u32) std.mem.Allocator.Error!void {
-        const graph = frame.graph;
-
-        frame.rows.items(.argument)[node] = type_id;
-        frame.rows.items(.kind)[node] = .Known;
-
-        try graph.watch_events.append(graph.allocator, node);
-        if (type_id == @backingInt(Types.scalarId(.void))) graph.void_revision += 1;
-
-        graph.object_revision += @intFromBool(frame.rows.items(.readiness_key)[node] != null);
-    }
-    fn reportFailure(frame: *Cursor, node: u32, code: []const u8, message: []const u8) zx.Error!void {
-        return frame.graph.reporter.fail(std.meta.stringToEnum(@FieldType(zx.Diagnostic, "code"), code) orelse unreachable, frame.rows.items(.span)[node], message);
-    }
-    fn publishType(graph: *Graph, plan: anytype) std.mem.Allocator.Error!void {
-        var writer: Writer = undefined;
-
-        writer.init(.{ .allocator = graph.types.allocator, .payload = graph.types.allocator, .types = &graph.types.items, .origins = null, .text_mode = .Borrow });
-
-        try writer.commit(plan);
     }
 };
 

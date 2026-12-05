@@ -8,7 +8,7 @@ import type { Ownership, Symbols } from "core/symbol_table/model"
 import type { Table } from "core/type_table/model"
 import type { ReadColumn } from "memory"
 import type { Rows } from "../../../ir/canonical/validation/names/model"
-import type { PortRows } from "../../binding/model"
+import type { PortRows, PortShape } from "../../binding/model"
 import type { Header } from "../../module_record/model"
 
 export type Functions = Complete
@@ -34,11 +34,17 @@ export type Record = {
     start: u64,
     end: u64,
     exports: Rows,
+    export_type_ids?: u32[],
     constant_exports: ReadColumn,
+    constant_export_type_ids?: u32[],
     constant_imports: ReadColumn,
+    constant_import_type_ids?: u32[],
     type_imports: Rows,
+    type_import_type_ids?: u32[],
     function_imports: PortRows,
+    function_import_ports?: PortShape[],
     function_exports: PortRows,
+    function_export_ports?: PortShape[],
     dependencies: Header,
     allow_compiled?: bool,
     has_body: bool,

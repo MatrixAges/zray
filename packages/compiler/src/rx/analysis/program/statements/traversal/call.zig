@@ -16,11 +16,10 @@ pub fn prepareCall(state: *State, item: u32, out: anytype) void {
     };
 }
 
-pub fn linkCall(state: *State, link: anytype) Error!void {
+pub fn linkCall(state: *State, link: anytype, constant_count: u32) Error!void {
     const statements = state.statements;
     const builder = statements.builder;
-
-    try statements.bindGetters(state.writer, state.call.call);
+    state.has_getters = try statements.bindGetters(state.allocator, constant_count, state.call.call, &state.getter_constants);
 
     if (link.unit) |unit| {
         const storage = &builder.expressions;

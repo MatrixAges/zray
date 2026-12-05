@@ -3,8 +3,6 @@ const ir = zx.ir;
 const Builder = @import("../program.zig").Builder;
 const Flow = @import("../program.zig").Flow;
 const Module = @import("../module.zig");
-const Plan = @import("control/writer.zig").Plan;
-const Writer = @import("control/writer.zig");
 const Invocation = @import("statements/traversal/call.zig").Invocation;
 const inlineValue = @import("../program.zig").inlineValue;
 const Self = @This();
@@ -13,8 +11,6 @@ pub const lower = Traversal.emit;
 
 builder: *Builder,
 flow: *const Flow,
-plan: Plan,
-writer: *Writer,
 calls: []const Module.Call,
 retain_metadata: bool,
 pub fn restoreBindings(self: *const Self, count: usize) void {
@@ -25,14 +21,21 @@ pub fn evaluateArgument(self: *const Self, invocation: *const Module.Call) Error
     return inlineValue(self.builder, invocation.argument, self.retain_metadata);
 }
 
-pub fn bindGetters(self: *const Self, cursor: *Writer.Cursor, invocation: *const Module.Call) Error!void {
-    const builder = self.builder;
+pub fn bindGetters(self: *const Self, allocator: @import("std").mem.Allocator, first_constant: u32, invocation: *const Module.Call, out: anytype) Error!bool {
     const getters = invocation.getters;
-    const location = invocation.argument.symbols.at(0).span;
 
-    if (getters.len == 0) return;
+    if (getters.len == 0) return false;
 
-    return @import("../program.zig").StoreBindings.publishGetters(builder, self.writer, cursor, getters, location);
+    const constants = try @import("../program.zig").StoreBindings.publishGetters(self.builder, allocator, first_constant, getters, invocation.argument.symbols.at(0).span);
+
+    out.* = .{
+        .statement_kinds = zx.columns.slice(@FieldType(@TypeOf(out.*), "statement_kinds"), constants.statement_kinds),
+        .statement_payloads = constants.statement_payloads,
+        .constant_symbols = constants.constant_symbols,
+        .constant_values = constants.constant_values,
+    };
+
+    return true;
 }
 
 const Traversal = struct {
@@ -43,26 +46,14 @@ const Traversal = struct {
     pub const Input = std.meta.Child(rule.Input);
     const Output = rule.Output;
 
-    pub fn emit(self: *const Statements, allocator: std.mem.Allocator, root_writer: *Writer.Cursor) Statements.Error!zx.ir.BlockId {
+    pub fn emit(self: *const Statements, allocator: std.mem.Allocator, layout: anytype, root: u32) Statements.Error!ir.ControlBody {
         const Shape = std.meta.Child(@FieldType(Input, "shape"));
         const Steps = std.meta.Child(@FieldType(Shape, "steps"));
         const flow = self.flow;
         const steps = flow.steps.slice();
         const cases = flow.cases.slice();
         const units = flow.units.slice();
-        const layout = self.plan.layout;
-        const root = self.plan.root;
-
-        var state: host_api.State = .{
-            .statements = self,
-            .allocator = allocator,
-            .root = root,
-            .root_writer = root_writer,
-            .writers = try allocator.alloc(Writer.Cursor, self.plan.block(root)),
-        };
-
-        state.initControl(layout.layout);
-
+        var state: host_api.State = .{ .statements = self, .allocator = allocator };
         const bindings = self.builder.bindings.items.len;
 
         errdefer self.restoreBindings(bindings);
@@ -74,10 +65,23 @@ const Traversal = struct {
         var label_reply: std.meta.Child(@typeInfo(@FieldType(@TypeOf(reply_val), "label")).optional.child) = undefined;
         var call_prepared: std.meta.Child(@typeInfo(@FieldType(@TypeOf(reply_val), "call_prepared")).optional.child) = undefined;
         var call_published: std.meta.Child(@typeInfo(@FieldType(@TypeOf(reply_val), "call_published")).optional.child) = undefined;
+        const CaptureCols = std.meta.Child(@typeInfo(@FieldType(Input, "capture")).optional.child);
+
+        const capture_cols: ?CaptureCols = if (layout.capture) |cap| .{
+            .statement_kinds = zx.columns.slice(@FieldType(CaptureCols, "statement_kinds"), cap.control.statement_kinds),
+            .statement_payloads = cap.control.statement_payloads,
+            .constant_symbols = cap.control.constant_symbols,
+            .constant_values = cap.control.constant_values,
+        } else null;
 
         while (true) {
             const input: Input = .{
-                .control = &state.control,
+                .capacity = zx.columns.pointer(@FieldType(Input, "capacity"), layout.capacity),
+                .block_firsts = layout.block_firsts,
+                .block_counts = layout.block_counts,
+                .capture = if (capture_cols) |*cols| cols else null,
+                .capture_statement = if (layout.capture) |cap| cap.statement else 0,
+                .capture_constant = if (layout.capture) |cap| cap.constant else 0,
                 .active = self.builder.bindings.items.len,
                 .root = root,
                 .expected = layout.expected,
@@ -90,11 +94,7 @@ const Traversal = struct {
                         .counts = steps.items(.count),
                         .exhaustive = steps.items(.exhaustive),
                     },
-                    .units = &.{
-                        .firsts = units.items(.first),
-                        .counts = units.items(.count),
-                        .blocks = units.items(.block),
-                    },
+                    .units = &.{ .firsts = units.items(.first), .counts = units.items(.count), .blocks = units.items(.block) },
                     .cases = cases.items(.body),
                 },
                 .layout = layout.layout,
@@ -105,16 +105,30 @@ const Traversal = struct {
 
             const out = try execute(allocator, &input);
 
-            if (out.select_block) |block| host_api.selectWriter(&state, block);
             if (out.write) |write| try state.applyWrite(write);
             if (out.reject) return error.InvalidModule;
-            if (out.done) return @fromBackingInt(out.block);
+            if (out.done) return finishTable(self.builder.allocator, out.table.?, layout.block_firsts, layout.block_counts, @fromBackingInt(out.block));
 
             reply_ptr = try host_api.fulfill(&state, out, &reply_val, &value_reply, &label_reply, &call_prepared, &call_published);
             scan = out.scan;
         }
     }
+    fn finishTable(allocator: std.mem.Allocator, table: anytype, block_firsts: []const u32, block_counts: []const u32, root: ir.BlockId) Error!ir.ControlBody {
+        var columns: ir.ControlStorage = .{};
 
+        errdefer columns.deinit(allocator);
+
+        inline for (@typeInfo(@TypeOf(table.*)).@"struct".field_names) |name| {
+            const column = &@field(columns, name);
+
+            try column.appendSlice(allocator, zx.columns.slice([]const std.meta.Elem(@TypeOf(column.items)), @field(table, name)));
+        }
+
+        try columns.block_first.appendSlice(allocator, block_firsts);
+        try columns.block_count.appendSlice(allocator, block_counts);
+
+        return columns.finish(allocator, root);
+    }
     fn execute(allocator: std.mem.Allocator, input: *const Input) Statements.Error!Output {
         return rule.executeIn(allocator, input) catch |err| switch (@as(anyerror, err)) {
             error.OutOfMemory, error.IntegerOverflow, error.Overflow => error.OutOfMemory,
@@ -130,40 +144,21 @@ pub const TraversalHost = struct {
     const Statements = Self;
     const call_host = @import("statements/traversal/call.zig");
     const request = Traversal.Input;
-    const Control = std.meta.Child(@FieldType(request, "control"));
-    const Cursor = std.meta.Child(@FieldType(Control, "writer"));
     const Reply = std.meta.Child(@typeInfo(@FieldType(request, "reply")).optional.child);
     const CallRequest = std.meta.Child(@typeInfo(@FieldType(Reply, "call_request")).optional.child);
+    const GetterConstants = std.meta.Child(@typeInfo(@FieldType(Reply, "getter_constants")).optional.child);
 
     pub const State = struct {
         statements: *const Statements,
         allocator: std.mem.Allocator,
-        root: u32,
-        root_writer: *Writer.Cursor,
-        writers: []Writer.Cursor = undefined,
-        writer: *Writer.Cursor = undefined,
-        block: u32 = undefined,
         call: Invocation = undefined,
         loop: call_host.Link.Loop = undefined,
         call_binding_count: usize = undefined,
         call_request: CallRequest = undefined,
-        control: Control = undefined,
-        view: Cursor = undefined,
-        pub fn initControl(self: *State, layout: []const u32) void {
-            const statements = self.statements;
-            const table = &statements.writer.columns;
-            self.view = .{ .parallel_symbols = table.parallel_symbols.items, .cells = undefined };
-
-            self.control = .{
-                .writer = &self.view,
-                .layout = layout,
-                .firsts = table.block_first.items,
-                .lengths = table.block_count.items,
-            };
-        }
+        getter_constants: GetterConstants = undefined,
+        has_getters: bool = false,
         pub fn applyWrite(self: *State, effect: anytype) Error!void {
             const statements = self.statements;
-            const writer = statements.writer;
 
             if (effect.bindings) |bindings| {
                 const builder = statements.builder;
@@ -172,19 +167,11 @@ pub const TraversalHost = struct {
                 for (bindings) |symbol| builder.bindings.appendAssumeCapacity(@fromBackingInt(symbol));
             }
 
-            if (effect.statement) |statement| writer.commit(self.writer, statement);
-
-            if (effect.member) |item| {
-                const symbol: ?ir.SymbolId = if (item.symbol) |id| @fromBackingInt(id) else null;
-
-                writer.parallelBranch(item.position, symbol, @fromBackingInt(item.value));
-            }
-
-            if (effect.case_member) |item| writer.commitCase(item.position, item.block, item.label);
             if (effect.restore) |count| statements.restoreBindings(@intCast(count));
             if (effect.binding) |symbol| try statements.builder.bindings.append(statements.builder.allocator, @fromBackingInt(symbol));
         }
     };
+
     fn fulfill(state: *State, out: Traversal.Output, reply_val: *Reply, value_reply: anytype, label_reply: anytype, call_prepared: anytype, call_published: anytype) Error!?*const Reply {
         inline for (@typeInfo(Reply).@"struct".field_names) |name| @field(reply_val, name) = null;
 
@@ -199,7 +186,6 @@ pub const TraversalHost = struct {
 
             reply_val.value = value_reply;
         } else if (out.open_case) |row| {
-            state.writer.* = state.statements.plan.cursor(state.block);
             label_reply.* = .{ .id = try evaluateCaseLabel(state, row) };
             reply_val.label = label_reply;
         } else if (out.prepare_call) |item| {
@@ -207,9 +193,11 @@ pub const TraversalHost = struct {
 
             reply_val.call_prepared = call_prepared;
         } else if (out.link_call) |link| {
-            try call_host.linkCall(state, link);
+            try call_host.linkCall(state, link, out.constant_count.?);
 
             reply_val.call_request = &state.call_request;
+
+            if (state.has_getters) reply_val.getter_constants = &state.getter_constants;
         } else if (out.emit_call) |emit_req| {
             try call_host.emitCall(state, emit_req, call_published);
 
@@ -217,11 +205,6 @@ pub const TraversalHost = struct {
         } else return null;
 
         return reply_val;
-    }
-    fn selectWriter(state: *State, block: u32) void {
-        state.block = block;
-        state.writer = if (block == state.root) state.root_writer else &state.writers[state.statements.plan.block(block)];
-        state.view.cells = &state.writer.cells;
     }
     fn evaluateCaseLabel(state: *State, row: u32) Error!?u32 {
         const program = state.statements.flow.cases.items(.value)[row] orelse return null;

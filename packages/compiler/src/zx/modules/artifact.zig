@@ -12,27 +12,27 @@ pub fn extract(allocator: std.mem.Allocator, analysis: *const Analysis.Result, m
     if (module_index >= analysis.modules.len) return error.InvalidModule;
     if (try @import("../ir/validate.zig").validate(allocator, analysis.value.ir) != null) return error.InvalidIr;
 
-    return extractWithBuilder(allocator, analysis, analysis.modules[module_index], null, null);
+    return extractWithOriginIndex(allocator, analysis, analysis.modules[module_index], null, null);
 }
 
 const Record = @import("module_record.zig");
-pub const TypeBuilder = @import("artifact/type_builder.zig").Builder;
 
-pub fn extractWithBuilder(allocator: std.mem.Allocator, analysis: *const Analysis.Result, record: Record, compiled_context: ?[32]u8, builder: ?*TypeBuilder) Error!Result {
+pub const OriginIndex = struct { head: []const u32, next: []const u32 };
+
+pub fn buildOriginIndex(allocator: std.mem.Allocator, analysis: *const Analysis.Result) std.mem.Allocator.Error!OriginIndex {
+    const rule = zx.facade.Operation(@import("generated_frontend_modules_facade"), "TypeBuilderInit", "type_builder_init");
+    const input: std.meta.Child(rule.Input) = .{ .type_count = analysis.value.ir.types.count(), .origin_ids = analysis.nominal_types.ids };
+    const index = zx.columns.invoke(rule.executeIn, allocator, &input) catch |err| return if (err == error.OutOfMemory) error.OutOfMemory else unreachable;
+
+    return .{ .head = index.head, .next = index.next };
+}
+
+pub fn extractWithOriginIndex(allocator: std.mem.Allocator, analysis: *const Analysis.Result, record: Record, compiled_context: ?[32]u8, origin_index: ?OriginIndex) Error!Result {
     var arena = std.heap.ArenaAllocator.init(allocator);
 
     errdefer arena.deinit();
 
     const owned = arena.allocator();
-
-    var isolated = if (builder) |b| try b.isolate(owned, analysis, record) else blk: {
-        var local = try TypeBuilder.init(owned, analysis);
-
-        break :blk try local.isolate(owned, analysis, record);
-    };
-
-    const iso_analysis = if (isolated) |*iso| &iso.analysis else analysis;
-    const iso_record = if (isolated) |iso| iso.record else record;
     const rule = zx.facade.Operation(@import("generated_execution_frontend_facade"), "ArtifactExtract", "artifact_extract");
     const Input = std.meta.Child(rule.Input);
     const Prep = std.meta.Child(@FieldType(Input, "preparation"));
@@ -42,18 +42,18 @@ pub fn extractWithBuilder(allocator: std.mem.Allocator, analysis: *const Analysi
     const surface = @import("artifact/surface.zig");
     const Origins = @import("nominal_origins.zig").Table;
     const Binding = @import("function_import.zig");
-    const program = &iso_analysis.value.ir;
+    const program = &analysis.value.ir;
     const table = ir.TypeTable.borrow(std.meta.Child(@FieldType(Source, "table")), program.types);
-    const origins = Origins.borrow(std.meta.Child(@FieldType(Prep, "origins")), iso_analysis.nominal_types);
+    const origins = Origins.borrow(std.meta.Child(@FieldType(Prep, "origins")), analysis.nominal_types);
     var exported: surface.Publication(std.meta.Child(@FieldType(Surface, "exported"))) = undefined;
     var imported: surface.Publication(std.meta.Child(@FieldType(Surface, "imported"))) = undefined;
     var imports: Record.ArtifactRows(std.meta.Child(@FieldType(Views, "dependencies"))) = undefined;
-    const function_imports = Binding.borrowColumns(iso_record.function_imports);
-    const members = Binding.borrowColumns(iso_record.reexports.functions);
+    const function_imports = Binding.borrowColumns(record.function_imports);
+    const members = Binding.borrowColumns(record.reexports.functions);
 
-    exported.init(iso_record.exports, iso_record.constant_exports, .{ .mapped = &.{} });
-    imported.init(iso_record.type_imports, iso_record.constant_imports, .{ .mapped = &.{} });
-    imports.bind(iso_record.imports);
+    exported.init(record.exports, record.constant_exports, .{ .mapped = &.{} });
+    imported.init(record.type_imports, record.constant_imports, .{ .mapped = &.{} });
+    imports.bind(record.imports);
 
     const body: std.meta.Child(@FieldType(Source, "entry")) = .{
         .input_type = @backingInt(program.input_type),
@@ -68,28 +68,31 @@ pub fn extractWithBuilder(allocator: std.mem.Allocator, analysis: *const Analysi
         .control = zx.columns.pointer(@FieldType(std.meta.Child(@FieldType(Source, "entry")), "control"), program.body.control),
     };
 
+    const cached_origins: std.meta.Child(@typeInfo(@FieldType(Prep, "origin_index")).optional.child) = if (origin_index) |idx| .{ .head = idx.head, .next = idx.next } else undefined;
+
     const request: Input = .{
         .preparation = &.{
             .source = &.{ .file_name = program.file_name, .type_only = program.type_only, .table = &table, .functions = &zx.columns.view(std.meta.Child(@FieldType(Source, "functions")), program.functions), .modules = zx.columns.pointer(@FieldType(Source, "modules"), &program.native_modules), .entry = &body },
-            .body = &.{ .kind = switch (iso_record.body) {
+            .body = &.{ .kind = switch (record.body) {
                 .types => .Types,
                 .entry => .Entry,
                 .function => .Function,
-            }, .function_id = if (iso_record.body == .function) @backingInt(iso_record.body.function) else null, .own_function = if (iso_record.own_function) |id| @backingInt(id) else null },
-            .start = iso_record.type_range.start,
-            .end = iso_record.type_range.end,
+            }, .function_id = if (record.body == .function) @backingInt(record.body.function) else null, .own_function = if (record.own_function) |id| @backingInt(id) else null },
+            .start = record.type_range.start,
+            .end = record.type_range.end,
+            .origin_index = if (origin_index != null) &cached_origins else null,
             .origins = &origins,
-            .origin_names = iso_analysis.nominal_types.names,
+            .origin_names = analysis.nominal_types.names,
             .scalar_count = std.enums.values(ir.Scalar).len,
             .maximum_count = std.math.maxInt(u32),
         },
-        .materialization = &.{ .surface = &.{ .exported = &exported.input, .imported = &imported.input, .function_imports = &function_imports.bind(std.meta.Child(@FieldType(Surface, "function_imports"))), .members = &members.bind(std.meta.Child(@FieldType(Surface, "members"))) }, .path = iso_record.path, .dependencies = &imports.input, .allow_compiled = compiled_context != null },
+        .materialization = &.{ .surface = &.{ .exported = &exported.input, .imported = &imported.input, .function_imports = &function_imports.bind(std.meta.Child(@FieldType(Surface, "function_imports"))), .function_import_ports = null, .members = &members.bind(std.meta.Child(@FieldType(Surface, "members"))), .member_ports = null }, .path = record.path, .dependencies = &imports.input, .allow_compiled = compiled_context != null },
         .max_offset = std.math.maxInt(usize),
     };
 
     const result = rule.executeIn(owned, &request) catch |err| return if (err == error.OutOfMemory) error.OutOfMemory else error.InvalidModule;
     const published = result.artifact orelse return if (result.status == .MissingOrigin) error.MissingNominalOrigin else error.InvalidModule;
-    var value = try surface.Owned.artifact(owned, iso_record.source_digest, published);
+    var value = try surface.Owned.artifact(owned, record.source_digest, published);
 
     value.compiled_context_digest = compiled_context;
 

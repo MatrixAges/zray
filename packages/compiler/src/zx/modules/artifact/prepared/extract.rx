@@ -4,7 +4,34 @@
 
     <Args in={Extraction.Input} out={Extraction.Result} />
 
-    <Call fn="request" in={$in} />
+    <Call fn="constants_request" in={$in} />
+
+    <If on={$ctx.constants_request != null}>
+        <Call
+            module="../../../analysis/constants/validation/pair"
+            in={$ctx.constants_request}
+        />
+
+        <If on={!$ctx.pair}>
+            <Return
+                value={{
+                    status: Planning.Status.Invalid
+                }}
+            />
+        </If>
+    </If>
+
+    <Call fn="isolate_request" in={$in} />
+
+    <Call fn="../type_builder/isolate" />
+
+    <Call
+        fn="request"
+        in={[
+            $in,
+            $ctx.isolate.value
+        ]}
+    />
 
     <Call module="../planning/prepare" />
 
@@ -13,7 +40,8 @@
             fn="materialization_request"
             in={[
                 $in,
-                $ctx.prepare.prepared
+                $ctx.prepare.prepared,
+                $ctx.isolate.value
             ]}
         />
 

@@ -4,7 +4,8 @@
 
     <Args
         in={Model.ImportRequest & {
-            reexports: Binding.PortRows
+            reexports: Binding.PortRows,
+            reexport_override?: Binding.PortShape[]
         }}
         out={Model.Plan}
     />
@@ -30,7 +31,10 @@
         <Call
             fn="functions/imports"
             in={{
-                ...$in.omit(["reexports"]),
+                ...$in.omit([
+                    "reexports",
+                    "reexport_override"
+                ]),
                 plan: $ctx.validate
             }}
         />
@@ -39,8 +43,12 @@
     <Call
         fn="functions/imports"
         in={{
-            ...$in.omit(["reexports"]),
+            ...$in.omit([
+                "reexports",
+                "reexport_override"
+            ]),
             imports: $in.reexports,
+            override: $in.reexport_override,
             plan: $ctx.task.declared
         }}
     />

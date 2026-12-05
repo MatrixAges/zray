@@ -12,41 +12,66 @@
         <Return value={$ctx.enter_loop.outcome} />
     </If>
 
-    <If on={$ctx.enter_loop.scan.selected != $in.root}>
-        <Return
-            value={{
-                scan: {
-                    ...$ctx.enter_loop.scan,
-                    selected: $in.root
-                },
-                done: false,
-                block: 0,
-                reject: false,
-                select_block: $in.root
-            }}
-        />
-    </If>
+    <Call
+        fn="select_block"
+        in={[
+            $ctx.enter_loop.scan,
+            $in.root
+        ]}
+    />
 
-    <If on={$in.implicit_return && !$ctx.enter_loop.scan.finished_implicit}>
+    <If on={$in.implicit_return && !$ctx.select_block.finished_implicit}>
         <Call
             fn="../../control/write/result"
             in={{
-                writer: $in.control.writer
+                writer: $ctx.select_block.control.writer
             }}
         />
 
+        <Call
+            fn="apply_statement"
+            in={[
+                $ctx.select_block,
+                $ctx.result,
+                $in.root
+            ]}
+        />
+
+        <Call
+            fn="../../control/write/block_id"
+            in={{
+                layout: $ctx.apply_statement.control.layout,
+                unit: $in.root
+            }}
+        />
+
+        <Call
+            fn="../../control/write/finish_block"
+            in={{
+                control: $ctx.apply_statement.control,
+                block: $ctx.block_id,
+                expected: $in.expected
+            }}
+        />
+
+        <If on={!$ctx.finish_block}>
+            <Return
+                value={{
+                    scan: $ctx.apply_statement,
+                    done: false,
+                    block: 0,
+                    reject: true
+                }}
+            />
+        </If>
+
         <Return
             value={{
-                scan: {
-                    ...$ctx.enter_loop.scan,
-                    finished_implicit: true
-                },
-                done: false,
-                block: 0,
+                scan: $ctx.apply_statement,
+                done: true,
+                block: $ctx.block_id,
                 reject: false,
-                write: {
-                    statement: $ctx.result
-                }
+                table: $ctx.apply_statement.table
             }}
         />
     </If>
@@ -54,7 +79,7 @@
     <Call
         fn="../../control/write/block_id"
         in={{
-            layout: $in.control.layout,
+            layout: $ctx.select_block.control.layout,
             unit: $in.root
         }}
     />
@@ -62,7 +87,7 @@
     <Call
         fn="../../control/write/finish_block"
         in={{
-            control: $in.control,
+            control: $ctx.select_block.control,
             block: $ctx.block_id,
             expected: $in.expected
         }}
@@ -71,7 +96,7 @@
     <If on={!$ctx.finish_block}>
         <Return
             value={{
-                scan: $ctx.enter_loop.scan,
+                scan: $ctx.select_block,
                 done: false,
                 block: 0,
                 reject: true
@@ -81,10 +106,11 @@
 
     <Return
         value={{
-            scan: $ctx.enter_loop.scan,
+            scan: $ctx.select_block,
             done: true,
             block: $ctx.block_id,
-            reject: false
+            reject: false,
+            table: $ctx.select_block.table
         }}
     />
 </Module>

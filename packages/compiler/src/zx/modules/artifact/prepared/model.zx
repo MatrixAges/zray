@@ -2,11 +2,13 @@ import type { Status } from "../../../analysis/semantic/extracting/planning/mode
 import type { Output, Views } from "../materializing/model"
 import type { Request } from "../planning/prepare_model"
 import type { Request as Roots } from "../roots/model"
+import type { OriginIndex } from "../type_builder/model"
 
 export type Preparation = Request.Omit("source", "constants") & {
     source: Roots.Omit("record"),
     start: u64,
-    end: u64
+    end: u64,
+    origin_index?: OriginIndex
 }
 
 export type Input = {

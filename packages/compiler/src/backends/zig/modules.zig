@@ -475,6 +475,7 @@ pub const Sources = struct {
             const res = Workflow.entry.executeIn(buffered.allocator(), &.{
                 .lookup = &lookup,
                 .publication = null,
+                .commit = null,
             }) catch |err| return generationError(err);
 
             const hit = res.cached.?;
@@ -506,6 +507,7 @@ pub const Sources = struct {
                 const res = Workflow.entry.executeIn(buffered.allocator(), &.{
                     .lookup = null,
                     .publication = &publication,
+                    .commit = null,
                 }) catch |err| return generationError(err);
 
                 try frame.copy(res.packing.?.*);
@@ -600,67 +602,54 @@ pub const Sources = struct {
             const cached = &self.cached.?;
             const cache = cached.cache;
             const borrow = self.jobs.batch.borrow_cached;
-            // Each stable cache row points to its most recent result, using one-based indices.
-            const heads: []usize = if (borrow) try self.temporary.alloc(usize, cache.entries.values.items.len + positions.len) else &.{};
+            const lookup_names = zx.memory.borrowTextColumn("name", cached.lookups);
+            const lookup_keys = zx.memory.borrowReadColumn([32]u8, "key", cached.lookups);
+            const generated_sources = zx.memory.borrowReadColumn(?[]u8, "owned", self.results);
+            const existing_keys = zx.memory.borrowReadColumn([32]u8, "key", cache.entries.values.items);
+            const existing_sources = zx.memory.borrowReadColumn([]u8, "source", cache.entries.values.items);
+            const CommitInput = std.meta.Child(@typeInfo(@FieldType(Workflow.Input, "commit")).optional.child);
 
-            @memset(heads, 0);
+            const req: CommitInput = .{
+                .positions = positions,
+                .borrow = borrow,
+                .lookup_names = zx.columns.pointer(@FieldType(CommitInput, "lookup_names"), &lookup_names),
+                .lookup_keys = @ptrCast(&lookup_keys),
+                .generated_sources = @ptrCast(&generated_sources),
+                .cache_keys = cache.entries.keys.items,
+                .cache_buckets = cache.entries.buckets,
+                .existing_keys = @ptrCast(&existing_keys),
+                .existing_sources = zx.columns.pointer(@FieldType(CommitInput, "existing_sources"), &existing_sources),
+            };
 
-            for (positions, self.results, 0..) |row, *result, i| {
-                const found = cached.lookups[@intCast(row)];
+            const res = Workflow.entry.executeIn(self.temporary, &.{ .lookup = null, .publication = null, .commit = &req }) catch |err| return if (err == error.OutOfMemory) error.OutOfMemory else unreachable;
+            const plan = res.committed.?;
+
+            for (positions, self.results, plan.steps) |row, *result, step| {
                 const source = result.owned.?;
-                const position = cache.entries.position(found.name);
-                const entry_row = position.row orelse cache.entries.values.items.len;
-                const head = if (borrow) &heads[entry_row] else null;
 
-                if (position.row != null) {
-                    const existing = cache.entries.values.items[entry_row];
+                if (step.reuse) {
+                    self.sources[@intCast(row)] = if (borrow) step.source else try self.owned.dupe(u8, step.source);
+                    std.heap.smp_allocator.free(source);
+                } else {
+                    if (step.save_rows.len != 0) {
+                        const saved = try self.owned.dupe(u8, step.save_source);
 
-                    if (std.mem.eql(u8, &existing.key, &found.key) and std.mem.eql(u8, existing.source, source)) {
-                        self.sources[@intCast(row)] = if (head) |link| current: {
-                            result.previous = link.*;
-                            link.* = i + 1;
-
-                            break :current existing.source;
-                        } else try self.owned.dupe(u8, existing.source);
-
-                        std.heap.smp_allocator.free(source);
-
-                        result.source = null;
-                        result.owned = null;
-
-                        continue;
+                        for (step.save_rows) |target| self.sources[@intCast(target)] = saved;
                     }
 
-                    if (head) |link| if (link.* != 0) {
-                        const saved = try self.owned.dupe(u8, existing.source);
-                        var earlier = link.*;
+                    const found = cached.lookups[@intCast(row)];
+                    const output = if (borrow) source else try self.owned.dupe(u8, source);
 
-                        while (earlier != 0) {
-                            const previous = earlier - 1;
+                    try cache.putSharedAt(cache.entries.position(found.name), found.name, found.key, source);
 
-                            self.sources[@intCast(positions[previous])] = saved;
-
-                            earlier = self.results[previous].previous;
-                        }
-                    };
+                    self.sources[@intCast(row)] = output;
                 }
-
-                const output = if (borrow) source else try self.owned.dupe(u8, source);
-
-                cache.generated += 1;
-
-                try cache.putSharedAt(position, found.name, found.key, source);
-
-                if (head) |link| {
-                    link.* = i + 1;
-                    result.previous = 0;
-                }
-
-                self.sources[@intCast(row)] = output;
 
                 result.source = null;
                 result.owned = null;
             }
+
+            cache.generated += @intCast(plan.generated);
         }
     };
     const Workflow = struct {
@@ -703,7 +692,7 @@ pub const Sources = struct {
         if (code != 0) return @errorCast(@errorFromInt(@as(u16, @intCast(code))));
     }
     const Publication = struct {
-        pub const Result = struct { source: ?[]const u8, owned: ?[]u8 = null, previous: usize = 0 };
+        pub const Result = struct { source: ?[]const u8, owned: ?[]u8 = null };
     };
 };
 

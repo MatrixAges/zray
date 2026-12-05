@@ -12,7 +12,7 @@ export type Input = ImportRequest
 export type Output = Plan
 
 export default function (in: Input): Output {
-    const { request, modules, signatures, imports } = in
+    const { request, modules, signatures, imports, override } = in
 
     return loop({
         plan: in.plan,
@@ -23,12 +23,16 @@ export default function (in: Input): Output {
             state.row < imports.count,
         next: state => {
             const row = state.row
-            const function_id = memory.readColumnOptionalU32(imports.id, row)
+            const function_id = match {
+                override != null => override[row].id,
+                _ => memory.readColumnOptionalU32(imports.id, row)
+            }
 
             if (function_id != null) {
                 const index = integers.widen(function_id)
                 const valid = matches({
                     bindings: imports,
+                    override,
                     row,
                     index,
                     signatures

@@ -1,0 +1,129 @@
+import integers from "std:integer"
+import { StatementKind } from "core/control_table/model"
+
+import { lane_count, statement_lane, tag_lane } from "../const"
+
+import type { Row as CaseMember } from "./case_member"
+import type { Row as ParallelMember } from "./parallel_member"
+import type { Statement } from "./publication"
+import type { Table } from "./table"
+
+export type Input = {
+    table: Table,
+    cursors: u32[],
+    layout: u32[],
+    unit: u32,
+    statement?: Statement,
+    member?: ParallelMember,
+    case_member?: CaseMember
+}
+
+export type Output = {
+    table: Table,
+    cursors: u32[]
+}
+
+export default function (in: Input): Output {
+    const { table, cursors, layout, unit, statement, member, case_member } = in
+
+    const block_id =
+        integers.widen(layout[integers.widen(unit) * lane_count + tag_lane])
+
+    const base = block_id * lane_count
+
+    return loop({
+        done: false,
+        statement_kinds: table.statement_kinds,
+        statement_payloads: table.statement_payloads,
+        evaluations: table.evaluations,
+        constant_symbols: table.constant_symbols,
+        constant_values: table.constant_values,
+        parallel_first: table.parallel_first,
+        parallel_count: table.parallel_count,
+        parallel_symbols: table.parallel_symbols,
+        parallel_values: table.parallel_values,
+        selection_subjects: table.selection_subjects,
+        selection_first: table.selection_first,
+        selection_count: table.selection_count,
+        selection_exhaustive: table.selection_exhaustive,
+        case_values: table.case_values,
+        case_bodies: table.case_bodies,
+        results: table.results,
+        cursors
+    }, {
+        while: state => !state.done,
+        next: state => {
+            if (statement != null) {
+                const { header } = statement
+                const row = integers.widen(header.row)
+                const stmt = integers.widen(header.statement)
+
+                if (header.kind == StatementKind.Evaluate) {
+                    if (statement.value != null) {
+                        state.evaluations[row] = statement.value
+                    }
+                } else if (header.kind == StatementKind.Constant) {
+                    if (statement.value != null && statement.symbol != null) {
+                        state.constant_values[row] = statement.value
+                        state.constant_symbols[row] = statement.symbol
+                    }
+                } else if (header.kind == StatementKind.Result) {
+                    state.results[row] = statement.value
+                } else if (header.kind == StatementKind.Parallel) {
+                    if (statement.first != null && statement.count != null) {
+                        state.parallel_first[row] = statement.first
+                        state.parallel_count[row] = statement.count
+                    }
+                } else if (header.kind == StatementKind.Switch) {
+                    const has_bounds =
+                        statement.first != null && statement.count != null
+                    const has_meta =
+                        statement.value != null && statement.exhaustive != null
+
+                    if (has_bounds && has_meta) {
+                        state.selection_subjects[row] = statement.value
+                        state.selection_first[row] = statement.first
+                        state.selection_count[row] = statement.count
+                        state.selection_exhaustive[row] = statement.exhaustive
+                    }
+                }
+
+                state.statement_kinds[stmt] = header.kind
+                state.statement_payloads[stmt] = header.row
+                state.cursors[base + statement_lane] = header.next_statement
+                state.cursors[base + header.lane] = header.next_row
+
+                if (
+                    statement.member_lane != null && statement.next_member != null
+                ) {
+                    state.cursors[base + statement.member_lane] = statement.next_member
+                }
+            }
+
+            if (member != null) {
+                const pos = integers.widen(member.position)
+
+                state.parallel_symbols[pos] = member.symbol
+                state.parallel_values[pos] = member.value
+            }
+
+            if (case_member != null) {
+                const pos = integers.widen(case_member.position)
+
+                state.case_values[pos] = case_member.label
+                state.case_bodies[pos] = case_member.block
+            }
+
+            state.done = true
+        },
+        return: state => {
+            return {
+                table: state.omit([
+                    "done",
+                    "cursors"
+                ]),
+                cursors: state.cursors
+            }
+        }
+    })
+}

@@ -94,14 +94,6 @@ export type Diagnostic = {
     depth: bool
 }
 
-export enum MergeAction {
-    Done,
-    Reject,
-    PublishFields,
-    Publish,
-    Intern
-}
-
 export type PublishEffect = {
     parent: u32,
     child: u32,
@@ -139,7 +131,7 @@ export type MergeInput = Request & {
 }
 
 export type Outcome = {
-    action: MergeAction,
+    done: bool,
     cursor?: Cursor,
     frame?: Frame,
     scan?: Scan,

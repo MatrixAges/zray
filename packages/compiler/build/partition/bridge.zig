@@ -68,33 +68,27 @@ fn Forward(comptime F: type, comptime symbol: []const u8, comptime implementatio
             }
         }
 
-        inline fn take0() Return(F) {
-            return forward(&Arguments(F){});
-        }
+        inline fn take0() Return(F) { return forward(&Arguments(F){}); }
+        inline fn take1(a0: parameters[0].?) Return(F) { return forward(&Arguments(F){&a0}); }
+        inline fn take2(a0: parameters[0].?, a1: parameters[1].?) Return(F) { return forward(&Arguments(F){ &a0, &a1 }); }
+        inline fn take3(a0: parameters[0].?, a1: parameters[1].?, a2: parameters[2].?) Return(F) { return forward(&Arguments(F){ &a0, &a1, &a2 }); }
+        inline fn take4(a0: parameters[0].?, a1: parameters[1].?, a2: parameters[2].?, a3: parameters[3].?) Return(F) { return forward(&Arguments(F){ &a0, &a1, &a2, &a3 }); }
+        inline fn take5(a0: parameters[0].?, a1: parameters[1].?, a2: parameters[2].?, a3: parameters[3].?, a4: parameters[4].?) Return(F) { return forward(&Arguments(F){ &a0, &a1, &a2, &a3, &a4 }); }
+        inline fn take6(a0: parameters[0].?, a1: parameters[1].?, a2: parameters[2].?, a3: parameters[3].?, a4: parameters[4].?, a5: parameters[5].?) Return(F) { return forward(&Arguments(F){ &a0, &a1, &a2, &a3, &a4, &a5 }); }
+        inline fn take7(a0: parameters[0].?, a1: parameters[1].?, a2: parameters[2].?, a3: parameters[3].?, a4: parameters[4].?, a5: parameters[5].?, a6: parameters[6].?) Return(F) { return forward(&Arguments(F){ &a0, &a1, &a2, &a3, &a4, &a5, &a6 }); }
+        inline fn take8(a0: parameters[0].?, a1: parameters[1].?, a2: parameters[2].?, a3: parameters[3].?, a4: parameters[4].?, a5: parameters[5].?, a6: parameters[6].?, a7: parameters[7].?) Return(F) { return forward(&Arguments(F){ &a0, &a1, &a2, &a3, &a4, &a5, &a6, &a7 }); }
+        inline fn take9(a0: parameters[0].?, a1: parameters[1].?, a2: parameters[2].?, a3: parameters[3].?, a4: parameters[4].?, a5: parameters[5].?, a6: parameters[6].?, a7: parameters[7].?, a8: parameters[8].?) Return(F) { return forward(&Arguments(F){ &a0, &a1, &a2, &a3, &a4, &a5, &a6, &a7, &a8 }); }
+        inline fn take10(a0: parameters[0].?, a1: parameters[1].?, a2: parameters[2].?, a3: parameters[3].?, a4: parameters[4].?, a5: parameters[5].?, a6: parameters[6].?, a7: parameters[7].?, a8: parameters[8].?, a9: parameters[9].?) Return(F) { return forward(&Arguments(F){ &a0, &a1, &a2, &a3, &a4, &a5, &a6, &a7, &a8, &a9 }); }
 
-        inline fn take1(a: parameters[0].?) Return(F) {
-            return forward(&Arguments(F){&a});
-        }
+        inline fn take11(a0: parameters[0].?, a1: parameters[1].?, a2: parameters[2].?, a3: parameters[3].?, a4: parameters[4].?, a5: parameters[5].?, a6: parameters[6].?, a7: parameters[7].?, a8: parameters[8].?, a9: parameters[9].?, a10: parameters[10].?) Return(F) { return forward(&Arguments(F){ &a0, &a1, &a2, &a3, &a4, &a5, &a6, &a7, &a8, &a9, &a10 }); }
 
-        inline fn take2(a: parameters[0].?, b: parameters[1].?) Return(F) {
-            return forward(&Arguments(F){ &a, &b });
-        }
+        inline fn take12(a0: parameters[0].?, a1: parameters[1].?, a2: parameters[2].?, a3: parameters[3].?, a4: parameters[4].?, a5: parameters[5].?, a6: parameters[6].?, a7: parameters[7].?, a8: parameters[8].?, a9: parameters[9].?, a10: parameters[10].?, a11: parameters[11].?) Return(F) { return forward(&Arguments(F){ &a0, &a1, &a2, &a3, &a4, &a5, &a6, &a7, &a8, &a9, &a10, &a11 }); }
 
-        inline fn take3(a: parameters[0].?, b: parameters[1].?, c: parameters[2].?) Return(F) {
-            return forward(&Arguments(F){ &a, &b, &c });
-        }
+        inline fn take13(a0: parameters[0].?, a1: parameters[1].?, a2: parameters[2].?, a3: parameters[3].?, a4: parameters[4].?, a5: parameters[5].?, a6: parameters[6].?, a7: parameters[7].?, a8: parameters[8].?, a9: parameters[9].?, a10: parameters[10].?, a11: parameters[11].?, a12: parameters[12].?) Return(F) { return forward(&Arguments(F){ &a0, &a1, &a2, &a3, &a4, &a5, &a6, &a7, &a8, &a9, &a10, &a11, &a12 }); }
 
-        inline fn take4(a: parameters[0].?, b: parameters[1].?, c: parameters[2].?, d: parameters[3].?) Return(F) {
-            return forward(&Arguments(F){ &a, &b, &c, &d });
-        }
-
-        inline fn take5(a: parameters[0].?, b: parameters[1].?, c: parameters[2].?, d: parameters[3].?, e: parameters[4].?) Return(F) {
-            return forward(&Arguments(F){ &a, &b, &c, &d, &e });
-        }
-
-        inline fn take6(a: parameters[0].?, b: parameters[1].?, c: parameters[2].?, d: parameters[3].?, e: parameters[4].?, f: parameters[5].?) Return(F) {
-            return forward(&Arguments(F){ &a, &b, &c, &d, &e, &f });
-        }
+        inline fn take14(a0: parameters[0].?, a1: parameters[1].?, a2: parameters[2].?, a3: parameters[3].?, a4: parameters[4].?, a5: parameters[5].?, a6: parameters[6].?, a7: parameters[7].?, a8: parameters[8].?, a9: parameters[9].?, a10: parameters[10].?, a11: parameters[11].?, a12: parameters[12].?, a13: parameters[13].?) Return(F) { return forward(&Arguments(F){ &a0, &a1, &a2, &a3, &a4, &a5, &a6, &a7, &a8, &a9, &a10, &a11, &a12, &a13 }); }
+        inline fn take15(a0: parameters[0].?, a1: parameters[1].?, a2: parameters[2].?, a3: parameters[3].?, a4: parameters[4].?, a5: parameters[5].?, a6: parameters[6].?, a7: parameters[7].?, a8: parameters[8].?, a9: parameters[9].?, a10: parameters[10].?, a11: parameters[11].?, a12: parameters[12].?, a13: parameters[13].?, a14: parameters[14].?) Return(F) { return forward(&Arguments(F){ &a0, &a1, &a2, &a3, &a4, &a5, &a6, &a7, &a8, &a9, &a10, &a11, &a12, &a13, &a14 }); }
+        inline fn take16(a0: parameters[0].?, a1: parameters[1].?, a2: parameters[2].?, a3: parameters[3].?, a4: parameters[4].?, a5: parameters[5].?, a6: parameters[6].?, a7: parameters[7].?, a8: parameters[8].?, a9: parameters[9].?, a10: parameters[10].?, a11: parameters[11].?, a12: parameters[12].?, a13: parameters[13].?, a14: parameters[14].?, a15: parameters[15].?) Return(F) { return forward(&Arguments(F){ &a0, &a1, &a2, &a3, &a4, &a5, &a6, &a7, &a8, &a9, &a10, &a11, &a12, &a13, &a14, &a15 }); }
     };
 }
 
@@ -109,7 +103,17 @@ fn ForwardType(comptime F: type) type {
         4 => forward.take4,
         5 => forward.take5,
         6 => forward.take6,
-        else => @compileError("partition forwarders take at most six parameters"),
+        7 => forward.take7,
+        8 => forward.take8,
+        9 => forward.take9,
+        10 => forward.take10,
+        11 => forward.take11,
+        12 => forward.take12,
+        13 => forward.take13,
+        14 => forward.take14,
+        15 => forward.take15,
+        16 => forward.take16,
+        else => @compileError("partition forwarders take at most sixteen parameters"),
     });
 }
 
@@ -124,7 +128,17 @@ fn forwarder(comptime F: type, comptime symbol: []const u8, comptime implementat
         4 => forward.take4,
         5 => forward.take5,
         6 => forward.take6,
-        else => @compileError("partition forwarders take at most six parameters"),
+        7 => forward.take7,
+        8 => forward.take8,
+        9 => forward.take9,
+        10 => forward.take10,
+        11 => forward.take11,
+        12 => forward.take12,
+        13 => forward.take13,
+        14 => forward.take14,
+        15 => forward.take15,
+        16 => forward.take16,
+        else => @compileError("partition forwarders take at most sixteen parameters"),
     };
 }
 
@@ -139,17 +153,24 @@ fn Arguments(comptime F: type) type {
     return @Tuple(&fields);
 }
 
+fn Values(comptime F: type) type {
+    const parameters = @typeInfo(F).@"fn".param_types;
+    var fields: [parameters.len]type = undefined;
+
+    for (parameters, &fields) |parameter, *field| field.* = parameter.?;
+
+    return @Tuple(&fields);
+}
+
 inline fn invoke(comptime function: anytype, arguments: *const Arguments(@TypeOf(function))) Return(@TypeOf(function)) {
-    return switch (@typeInfo(@TypeOf(function)).@"fn".param_types.len) {
-        0 => function(),
-        1 => function(arguments.@"0".*),
-        2 => function(arguments.@"0".*, arguments.@"1".*),
-        3 => function(arguments.@"0".*, arguments.@"1".*, arguments.@"2".*),
-        4 => function(arguments.@"0".*, arguments.@"1".*, arguments.@"2".*, arguments.@"3".*),
-        5 => function(arguments.@"0".*, arguments.@"1".*, arguments.@"2".*, arguments.@"3".*, arguments.@"4".*),
-        6 => function(arguments.@"0".*, arguments.@"1".*, arguments.@"2".*, arguments.@"3".*, arguments.@"4".*, arguments.@"5".*),
-        else => @compileError("partition forwarders take at most six parameters"),
-    };
+    const F = @TypeOf(function);
+    var values: Values(F) = undefined;
+
+    inline for (0..@typeInfo(F).@"fn".param_types.len) |index| {
+        values[index] = arguments.*[index].*;
+    }
+
+    return @call(.always_inline, function, values);
 }
 
 /// The panic handler of a partition's root. Each partition is its own compilation unit, and Zig's default handler

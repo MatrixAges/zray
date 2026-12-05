@@ -9,18 +9,6 @@
         <Return value={$ctx.lower} />
     </If>
 
-    <If on={$in.state.stage == Phase.Stage.Statements}>
-        <Return
-            value={{
-                state: {
-                    ...$in.state,
-                    stage: Phase.Stage.Contracts
-                },
-                statements: true
-            }}
-        />
-    </If>
-
     <If on={$in.state.stage == Phase.Stage.Contracts}>
         <Call
             module="contracts"
@@ -46,19 +34,6 @@
             }}
         />
 
-        <Return
-            value={{
-                state: {
-                    ...$in.state,
-                    stage: Phase.Stage.PredicateClose,
-                    predicate_span: $ctx.lower
-                },
-                close_predicate: true
-            }}
-        />
-    </If>
-
-    <If on={$in.state.stage == Phase.Stage.PredicateClose}>
         <Call
             fn="../../precondition/execute/advance"
             in={{
@@ -68,7 +43,7 @@
                     spans: $in.state.contract_spans,
                     running: true
                 },
-                span: $in.state.predicate_span
+                span: $ctx.lower
             }}
         />
 
@@ -79,8 +54,7 @@
                 state: {
                     ...$in.state,
                     contract_index: $ctx.advance.index,
-                    contract_spans: $ctx.advance.spans,
-                    predicate_span: null
+                    contract_spans: $ctx.advance.spans
                 }
             }}
         />

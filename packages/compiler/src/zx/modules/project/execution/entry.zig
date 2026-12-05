@@ -83,9 +83,7 @@ fn publishCache(state: *Entry) std.mem.Allocator.Error!void {
 
     defer arena.deinit();
 
-    var builder = try Artifact.TypeBuilder.init(project.scratch(), &state.result);
-
-    defer builder.deinit();
+    const origin_index = try Artifact.buildOriginIndex(project.scratch(), &state.result);
 
     for (project.cache_records.items) |row| {
         if (!arena.reset(.retain_capacity)) return error.OutOfMemory;
@@ -93,7 +91,7 @@ fn publishCache(state: *Entry) std.mem.Allocator.Error!void {
         var temporary = std.heap.BufferFirstAllocator.init(&buffer, arena.allocator());
         const digest = if (project.cache_root == row) project.cache_context.root else project.cache_context.dependency;
 
-        switch (try extract(state, row, digest, &builder)) {
+        switch (try extract(state, row, digest, origin_index)) {
             .Invalid => {
                 state.result = .{ .arena = project.arena.*, .value = .{ .diagnostic = cache_publication.invalid } };
 
@@ -154,11 +152,11 @@ fn validate(entry: *Entry) std.mem.Allocator.Error!bool {
     return true;
 }
 
-fn extract(entry: *Entry, index: usize, context_digest: [32]u8, builder: *Artifact.TypeBuilder) std.mem.Allocator.Error!ExtractStatus {
+fn extract(entry: *Entry, index: usize, context_digest: [32]u8, origin_index: Artifact.OriginIndex) std.mem.Allocator.Error!ExtractStatus {
     const cache = entry.project.semantic_cache.?;
     const compiled_context = entry.project.cacheContextDigest(context_digest);
 
-    const artifact = Artifact.extractWithBuilder(cache.allocator, &entry.result, entry.result.modules[index], compiled_context, builder) catch |err| return switch (err) {
+    const artifact = Artifact.extractWithOriginIndex(cache.allocator, &entry.result, entry.result.modules[index], compiled_context, origin_index) catch |err| return switch (err) {
         error.OutOfMemory => error.OutOfMemory,
         error.MissingNominalOrigin => .MissingOrigin,
         error.InvalidAnalysis, error.InvalidModule, error.InvalidIr => .Invalid,

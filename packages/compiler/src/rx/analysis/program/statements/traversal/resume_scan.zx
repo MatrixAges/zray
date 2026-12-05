@@ -1,0 +1,49 @@
+import applyConstants from "../../control/write/apply_constants"
+import blockCells from "../../control/write/block_cells"
+
+import type { Reply, Scan } from "./workflow"
+
+export type Input = [Scan, Reply?]
+
+export type Output = Scan
+
+export default function (in: Input): Output {
+    const [scan, reply] = in
+
+    if (reply == null) {
+        return scan
+    }
+
+    const constants = reply.getter_constants
+
+    if (constants == null) {
+        return scan
+    }
+
+    const unit = scan.selected ?? 0
+
+    const updated = applyConstants({
+        table: scan.table,
+        cursors: scan.cursors,
+        layout: scan.control.layout,
+        unit,
+        constants
+    })
+
+    return {
+        ...scan,
+        table: updated.table,
+        cursors: updated.cursors,
+        control: {
+            ...scan.control,
+            writer: {
+                parallel_symbols: updated.table.parallel_symbols,
+                cells: blockCells([
+                    updated.cursors,
+                    scan.control.layout,
+                    unit
+                ])
+            }
+        }
+    }
+}

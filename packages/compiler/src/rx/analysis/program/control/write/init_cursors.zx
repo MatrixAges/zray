@@ -1,0 +1,58 @@
+import integers from "std:integer"
+
+import { lane_count, tag_lane } from "../const"
+
+import type { Units } from "../model"
+
+export type Input = {
+    units: Units,
+    layout: u32[],
+    block_firsts: u32[]
+}
+
+export type Output = u32[]
+
+export default function (in: Input): Output {
+    const { units, layout, block_firsts } = in
+
+    const cursor_total = block_firsts.length * lane_count
+    const empty: u32[] = []
+
+    const initial = loop({
+        index: 0,
+        items: empty
+    }, {
+        while: state => state.index < cursor_total,
+        next: state => {
+            state.items = state.items.push(0)[0]
+            state.index += 1
+        },
+        return: state => state.items
+    })
+
+    return loop({
+        unit: 0,
+        cursors: initial
+    }, {
+        while: state => state.unit < units.blocks.length,
+        next: state => {
+            if (units.blocks[state.unit]) {
+                const src = state.unit * lane_count
+                const block_id = integers.widen(layout[src + tag_lane])
+                const dst = block_id * lane_count
+
+                state.cursors[dst] = layout[src]
+                state.cursors[dst + 1] = layout[src + 1]
+                state.cursors[dst + 2] = layout[src + 2]
+                state.cursors[dst + 3] = layout[src + 3]
+                state.cursors[dst + 4] = layout[src + 4]
+                state.cursors[dst + 5] = layout[src + 5]
+                state.cursors[dst + 6] = layout[src + 6]
+                state.cursors[dst + 7] = block_firsts[block_id]
+            }
+
+            state.unit += 1
+        },
+        return: state => state.cursors
+    })
+}

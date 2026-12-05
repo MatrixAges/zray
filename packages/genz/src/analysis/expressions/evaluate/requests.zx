@@ -21,11 +21,17 @@ export type Expression = {
     capture_symbol?: u32
 }
 
+export type Observe = {
+    key: u32,
+    reference: u32
+}
+
 export type Request = {
     borrow?: Borrow,
     task?: Task,
     consumer?: Consumer,
-    expression?: Expression
+    expression?: Expression,
+    observe?: Observe
 }
 
 export type Receipt = {
@@ -33,5 +39,6 @@ export type Receipt = {
     task?: Started,
     consumer?: u32,
     expression?: u32,
-    capture_unused?: bool
+    capture_unused?: bool,
+    prior?: u64
 }

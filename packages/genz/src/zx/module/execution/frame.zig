@@ -10,7 +10,6 @@ const Body = @import("../../functions/body.zig");
 const Adapter = @import("../../functions/adapter.zig");
 const Auxiliary = @import("../../auxiliary.zig");
 const Self = @This();
-const Frame = Self;
 
 pub const RequestsFrame = struct {
     queue: @FieldType(RequestsRequest, "state"),
@@ -25,20 +24,14 @@ requests: ?*RequestsFrame = null,
 
 function: ?ir.FunctionId = null,
 pub fn init(lowering: *Lower) Self {
-    return .{
-        .lowering = lowering,
-        .output = publication.init(lowering.builder.nodes, lowering.workspace),
-        .tasks = Auxiliary.init(),
-    };
+    return .{ .lowering = lowering, .output = publication.init(lowering.builder.nodes, lowering.workspace), .tasks = Auxiliary.init() };
 }
 
 pub fn install(self: *Self) void {
-    const lowering = self.lowering;
+    self.lowering.comparisons = &self.comparisons;
+    self.lowering.task_declarations = &self.tasks;
 
-    lowering.comparisons = &self.comparisons;
-    lowering.task_declarations = &self.tasks;
-
-    if (self.requests) |requests| lowering.function_requests = &requests.queue;
+    if (self.requests) |requests| self.lowering.function_requests = &requests.queue;
 }
 
 pub fn deinit(self: *Self) void {
@@ -88,9 +81,10 @@ pub fn run(self: *Self, comptime entry: type, input: entry.Input) Lower.Error!bo
 }
 
 fn Delivery(comptime Record: type) type {
-    const requests = RequestDelivery;
     const signatures = @import("../../modules/signature.zig");
     const state_value = @import("../../state_value/root.zig");
+    const scope = @import("../../functions/scope.zig");
+    const context = @import("../../functions/context.zig");
     const Signature = std.meta.Child(@typeInfo(@FieldType(Record, "signature")).optional.child);
     const Prototypes = std.meta.Child(@typeInfo(@FieldType(Signature, "prototypes")).optional.child);
     const View = std.meta.Child(std.meta.Child(@FieldType(Record, "view")));
@@ -108,96 +102,107 @@ fn Delivery(comptime Record: type) type {
         argument: std.meta.Child(@FieldType(Adapt, "argument")) = undefined,
         fn perform(host: *@This(), operation: *const Record) Lower.Error!Record {
             const frame = host.frame;
+            const self = frame.lowering;
             var receipt = operation.*;
 
             switch (operation.step.?) {
-                .Types => try @import("../../types.zig").lower(frame.lowering, &frame.output, false),
+                .Types => try @import("../../types.zig").lower(self, &frame.output, false),
                 .SignaturePrototype => {
                     const selected = receipt.signature.?;
                     _ = host.body_scratch.reset(.retain_capacity);
-                    host.signature = .{ .row = selected.row, .prototypes = try host.prototypes.read(frame.lowering, host.body_scratch.allocator(), selected.row) };
+                    host.signature = .{ .row = selected.row, .prototypes = try host.prototypes.read(self, host.body_scratch.allocator(), selected.row) };
                     receipt.signature = &host.signature;
                 },
                 .Body => {
                     _ = host.body_scratch.reset(.retain_capacity);
-
-                    const request = operation.body_request.?;
-                    const lowering = if (request.requested) &frame.requests.?.selected else frame.lowering;
-                    const temporary = host.body_scratch.allocator();
+                    const req = operation.body_request.?;
+                    const lowering = if (req.requested) &frame.requests.?.selected else self;
                     const prior = lowering.public_value_output;
                     const prior_thread = lowering.thread_state;
-                    lowering.public_value_output = request.public_value_output;
-                    lowering.thread_state = request.thread;
+                    lowering.public_value_output = req.public_value_output;
+                    lowering.thread_state = req.thread;
 
                     defer {
                         lowering.public_value_output = prior;
                         lowering.thread_state = prior_thread;
                     }
 
-                    const body = if (request.adapter_id) |id|
-                        try Adapter.lower(lowering, temporary, frame.function.?, @fromBackingInt(id))
+                    const body = if (req.adapter_id) |id|
+                        try Adapter.lower(lowering, host.body_scratch.allocator(), frame.function.?, @fromBackingInt(id))
                     else
-                        try Body.run(lowering, temporary, .{
-                            .name = request.name,
-                            .exported = request.exported,
-                            .aggregate = request.aggregate,
-                        });
+                        try Body.run(lowering, host.body_scratch.allocator(), .{ .name = req.name, .exported = req.exported, .aggregate = req.aggregate });
 
-                    const Result = @typeInfo(@FieldType(Record, "body")).optional.child;
-
-                    receipt.body = zx.columns.pointer(Result, body);
+                    receipt.body = zx.columns.pointer(@typeInfo(@FieldType(Record, "body")).optional.child, body);
                 },
                 .OpenView => {
-                    const lowering = frame.lowering;
-                    host.view_scope = try state_value.enter(lowering);
-                    @import("../../functions/context.zig").reset(lowering, .StateView);
-                    const errors = lowering.builder.nodes.get(@fromBackingInt(operation.view_return_type.?)).error_union;
+                    host.view_scope = try state_value.enter(self);
+
+                    context.reset(self, .StateView);
+
+                    const errors = self.builder.nodes.get(@fromBackingInt(operation.view_return_type.?)).error_union;
                     host.view = .{ .errors = errors.errors, .inferred = errors.inferred };
                     receipt.view = &host.view;
                 },
                 .ViewReferences => {
-                    receipt.references = frame.lowering.reference_storage.items;
+                    receipt.references = self.reference_storage.items;
 
-                    if (host.view_scope) |scope| scope.restore();
+                    if (host.view_scope) |saved| saved.restore();
 
                     host.view_scope = null;
                 },
                 .Suffix => {
-                    receipt.uses_parallel = frame.lowering.uses_parallel;
+                    receipt.uses_parallel = self.uses_parallel;
                     receipt.comparisons = @ptrCast(frame.comparisons.items);
-                    receipt.scalars = frame.lowering.program.types.first;
-                    receipt.named = frame.lowering.type_names != null;
+                    receipt.scalars = self.program.types.first;
+                    receipt.named = self.type_names != null;
                 },
                 .Auxiliary => {
-                    try frame.output.spans.append(try frame.tasks.store(frame.lowering.allocator, frame.lowering.builder.nodes));
+                    try frame.output.spans.append(try frame.tasks.store(self.allocator, self.builder.nodes));
 
                     const suffix = @import("../../construction/publication.zig").unpackSpan(operation.suffix.?);
 
                     try frame.output.spans.append(.{ .start = suffix.start, .len = suffix.len });
                 },
                 .OpenFunction, .OpenValue => {
-                    frame.lowering.local_regular_function = operation.step.? == .OpenFunction;
+                    self.local_regular_function = operation.step.? == .OpenFunction;
+                    const id = frame.function.?;
 
-                    try openFunctionModule(frame);
+                    try self.selectFunction(id);
 
-                    if (frame.lowering.local_regular_function) {
-                        Adapter.facts(frame.lowering, frame.function.?, &host.adapter, &host.eligibility, &host.argument);
+                    context.selectPlan(self, id);
+
+                    try context.reserve(self);
+
+                    if (self.local_regular_function) {
+                        Adapter.facts(self, id, &host.adapter, &host.eligibility, &host.argument);
 
                         receipt.adapter = &host.adapter;
                     }
                 },
                 .OpenNative => {
-                    frame.lowering.local_regular_function = true;
+                    self.local_regular_function = true;
 
-                    openNativeFunctionModule(frame);
+                    scope.installFunction(&self.program, @backingInt(frame.function.?), .Native);
                 },
                 .ReadRequests => {
                     const queue = &frame.requests.?.queue;
                     receipt.queued_ids = zx.columns.listSlice(@FieldType(Record, "queued_ids"), queue.ids);
                     receipt.queued_forms = zx.columns.listSlice(@FieldType(Record, "queued_forms"), queue.forms);
                 },
-                .RequestedOpen => try requests.openRequestedFunction(frame, @fromBackingInt(operation.requested_id.?), operation.function_name.?),
-                .RequestedPublish => requests.publishRequestedFunction(frame),
+                .RequestedOpen => {
+                    const id: ir.FunctionId = @fromBackingInt(operation.requested_id.?);
+                    const helper = &frame.requests.?.selected;
+                    helper.* = scope.inherit(self, .Function);
+
+                    try helper.selectFunction(id);
+
+                    context.selectPlan(helper, id);
+
+                    helper.pending_name = operation.function_name.?;
+
+                    try context.reserve(helper);
+                },
+                .RequestedPublish => scope.publish(self, &frame.requests.?.selected, .Function),
             }
 
             return receipt;
@@ -229,8 +234,7 @@ pub fn lower(self: *Lower) Lower.Error!Stored {
     const Input = std.meta.Child(entry.Input);
     const constants = zx.memory.borrowReadFields(.{ .names = "name", .types = "type_id", .values = "value" }, self.program.constant_exports);
     const exports = zx.memory.borrowReadFields(.{ .names = "name", .types = "type_id" }, self.program.exports);
-    const Shape = std.meta.Child(@FieldType(Input, "shape"));
-    const table = ir.TypeTable.borrow(std.meta.Child(@FieldType(Shape, "types")), self.program.types);
+    const table = ir.TypeTable.borrow(std.meta.Child(@FieldType(std.meta.Child(@FieldType(Input, "shape")), "types")), self.program.types);
     const ast_writer = @import("../../construction/publication.zig").Writer.init(self);
     const writer = ast_writer.bind();
     const Forward = std.meta.Child(@FieldType(Input, "forward"));
@@ -252,11 +256,7 @@ pub fn lower(self: *Lower) Lower.Error!Stored {
         .exports = &exports.bind(std.meta.Child(@FieldType(Input, "exports"))),
         .io = self.entry_flags.io,
         .process = self.entry_flags.process,
-        .public = &.{
-            .tasks = self.entry_flags.tasks,
-            .enabled = self.entry_flags.value,
-            .queries = zx.columns.slice(@FieldType(std.meta.Child(@FieldType(Input, "public")), "queries"), self.state_plan.queries),
-        },
+        .public = &.{ .tasks = self.entry_flags.tasks, .enabled = self.entry_flags.value, .queries = zx.columns.slice(@FieldType(std.meta.Child(@FieldType(Input, "public")), "queries"), self.state_plan.queries) },
         .forward = &.{
             .control = zx.columns.pointer(@FieldType(Forward, "control"), self.program.body.control),
             .root = if (self.program.body.root) |root| @backingInt(root) else null,
@@ -264,30 +264,17 @@ pub fn lower(self: *Lower) Lower.Error!Stored {
             .contracts = self.program.contracts.count(),
             .values = self.value_functions,
             .flags = std.mem.sliceAsBytes(self.plan.flags),
-            .ownership = &.{
-                .selected = self.state_plan.selected,
-                .counts = self.slot_counts,
-                .first = self.plan.slot_first,
-                .transfers = self.plan.transfers,
-            },
-            .environment = &.{
-                .modules = self.function_modules,
-                .self_function = if (self.self_function) |id| @backingInt(id) else null,
-                .local_regular = self.local_regular_function,
-            },
+            .ownership = &.{ .selected = self.state_plan.selected, .counts = self.slot_counts, .first = self.plan.slot_first, .transfers = self.plan.transfers },
+            .environment = &.{ .modules = self.function_modules, .self_function = if (self.self_function) |id| @backingInt(id) else null, .local_regular = self.local_regular_function },
         },
-        .shape = &.{
-            .types = &table,
-            .input = @backingInt(self.program.input_type),
-            .output = @backingInt(self.program.output_type),
-        },
+        .shape = &.{ .types = &table, .input = @backingInt(self.program.input_type), .output = @backingInt(self.program.output_type) },
     };
 
     return frame.execute(entry, &input);
 }
 
 pub fn lowerFunction(self: *Lower, id: ir.FunctionId, regular: bool) Lower.Error!Stored {
-    var frame = Frame.init(self);
+    var frame = Self.init(self);
 
     defer frame.deinit();
 
@@ -296,8 +283,6 @@ pub fn lowerFunction(self: *Lower, id: ir.FunctionId, regular: bool) Lower.Error
     frame.install();
 
     const index = @backingInt(id);
-    const native_module = self.program.functions.native_modules[index];
-    const value = self.value_functions[index];
     const entry = zx.facade.Operation(@import("generated_execution_genz_facade"), "LowerFunctionDeclarations", "lower_function_declarations");
     const Input = std.meta.Child(entry.Input);
     const ast_writer = @import("../../construction/publication.zig").Writer.init(self);
@@ -305,12 +290,12 @@ pub fn lowerFunction(self: *Lower, id: ir.FunctionId, regular: bool) Lower.Error
 
     return frame.execute(entry, &.{
         .@"resume" = null,
-        .value_function = value,
+        .value_function = self.value_functions[index],
         .pointer_variant = regular,
         .writer = @ptrCast(&writer),
         .frame = @ptrCast(self),
         .native_modules = self.program.native_modules.import_names,
-        .native_module = native_module,
+        .native_module = self.program.functions.native_modules[index],
         .native_signatures = &ir.SignatureTable.borrow(std.meta.Child(@FieldType(Input, "native_signatures")), &self.program.functions),
         .native_types = &ir.TypeTable.borrow(std.meta.Child(@FieldType(Input, "native_types")), self.program.types),
         .store_types = self.program.functions.stores[index].types,
@@ -318,46 +303,3 @@ pub fn lowerFunction(self: *Lower, id: ir.FunctionId, regular: bool) Lower.Error
         .id = index,
     });
 }
-
-pub fn openFunctionModule(frame: *Frame) Lower.Error!void {
-    const self = frame.lowering;
-    const id = frame.function.?;
-    const context = @import("../../functions/context.zig");
-
-    try self.selectFunction(id);
-
-    context.selectPlan(self, id);
-
-    try context.reserve(self);
-}
-
-pub fn openNativeFunctionModule(frame: *Frame) void {
-    @import("../../functions/scope.zig").installFunction(&frame.lowering.program, @backingInt(frame.function.?), .Native);
-}
-
-pub const RequestDelivery = struct {
-    const scope = @import("../../functions/scope.zig");
-    const context = @import("../../functions/context.zig");
-    const Error = Lower.Error;
-
-    fn openRequestedFunction(frame: *Frame, id: ir.FunctionId, pending_name: []const u8) Error!void {
-        const state = frame.requests.?;
-        const self = frame.lowering;
-        const helper = &state.selected;
-        helper.* = scope.inherit(self, .Function);
-
-        try helper.selectFunction(id);
-
-        context.selectPlan(helper, id);
-
-        helper.pending_name = pending_name;
-
-        try context.reserve(helper);
-    }
-    pub fn publishRequestedFunction(frame: *Frame) void {
-        const self = frame.lowering;
-        const helper = &frame.requests.?.selected;
-
-        scope.publish(self, helper, .Function);
-    }
-};

@@ -1,0 +1,64 @@
+import type { Output as UpdateOutput } from "../../../object_update/emit/request"
+import type { Dispatch } from "./model"
+
+export type Input = UpdateOutput
+
+export type Output = Dispatch
+
+export default function (in: Input): Output {
+    if (in.operands != null) {
+        if (in.operands.prepared != null) {
+            return {
+                object: {
+                    operands: in.operands
+                },
+                work: {
+                    expression: {
+                        id: in.operands.prepared.key,
+                        layout: false
+                    }
+                },
+                uses_context: false,
+                uses_io: false
+            }
+        }
+
+        if (in.operands.operand != null) {
+            return {
+                object: {
+                    operands: in.operands
+                },
+                work: {
+                    observe: {
+                        key: in.operands.operand.key,
+                        reference: in.operands.operand.reference
+                    }
+                },
+                uses_context: false,
+                uses_io: false
+            }
+        }
+    }
+
+    if (in.work != null) {
+        return {
+            object: {
+                work: in.work
+            },
+            work: {
+                expression: {
+                    id: in.work.child,
+                    layout: false
+                }
+            },
+            uses_context: false,
+            uses_io: false
+        }
+    }
+
+    return {
+        expression: in.expression,
+        uses_context: false,
+        uses_io: false
+    }
+}

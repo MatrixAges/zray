@@ -1,38 +1,107 @@
 import { BodyKind } from "../materializing/body"
+import emptyTables from "../type_builder/empty_tables"
 
 import type { Request as Output } from "../planning/prepare_model"
-import type { Input } from "./model"
+import type { Isolated } from "../type_builder/model"
+import type { Input as Extraction } from "./model"
+
+export type Input = [Extraction, Isolated?]
 
 export default function (in: Input): Output {
-    const { preparation, materialization } = in
+    const [extraction, isolated] = in
+    const { preparation, materialization } = extraction
     const { exported, imported, function_imports, members } = materialization.surface
+
+    if (isolated != null) {
+        const empty = emptyTables()
+
+        const body = {
+            kind: match {
+                isolated.body_function != null => BodyKind.Function,
+                _ => preparation.body.kind
+            },
+            function_id: match {
+                isolated.body_function != null => isolated.body_function,
+                _ => preparation.body.function_id
+            },
+            own_function: match {
+                isolated.own_function != null => isolated.own_function,
+                _ => preparation.body.own_function
+            }
+        }
+
+        const entry = {
+            ...preparation.source.entry,
+            input_type: isolated.entry_input_type,
+            output_type: isolated.entry_output_type,
+            symbols: isolated.entry_symbols,
+            expressions: isolated.entry_expressions,
+            contracts: isolated.entry_contracts,
+            stores: isolated.entry_stores,
+            root: isolated.keep_entry_body ? preparation.source.entry.root : null,
+            control: match {
+                isolated.keep_entry_body => preparation.source.entry.control,
+                _ => empty.control
+            }
+        }
+
+        return {
+            ...preparation.omit([
+                "source",
+                "start",
+                "end",
+                "origin_index"
+            ]),
+            body,
+            origins: isolated.origins.omit(["names"]),
+            origin_names: isolated.origins.names,
+            constants: null,
+            source: {
+                ...preparation.source,
+                table: isolated.table,
+                functions: isolated.functions,
+                modules: isolated.natives,
+                entry,
+                record: {
+                    path: materialization.path,
+                    start: isolated.own_start,
+                    end: isolated.own_end,
+                    exports: exported.exports,
+                    export_type_ids: isolated.export_types,
+                    constant_exports: exported.constants.types,
+                    constant_export_type_ids: isolated.constant_export_types,
+                    constant_imports: imported.constants.types,
+                    constant_import_type_ids: isolated.constant_import_types,
+                    type_imports: imported.exports,
+                    type_import_type_ids: isolated.type_import_types,
+                    function_imports: function_imports.omit([
+                        "name",
+                        "namespace"
+                    ]),
+                    function_import_ports: isolated.function_imports,
+                    function_exports: members.omit([
+                        "name",
+                        "namespace"
+                    ]),
+                    function_export_ports: isolated.reexport_functions,
+                    dependencies: materialization.dependencies.header,
+                    allow_compiled: materialization.allow_compiled,
+                    has_body: body.kind != BodyKind.Types,
+                    function_id: body.function_id,
+                    own_function: body.own_function
+                }
+            }
+        }
+    }
 
     return {
         ...preparation.omit([
             "source",
             "start",
-            "end"
+            "end",
+            "origin_index"
         ]),
-        constants: match {
-            exported.constants.count == 0 && imported.constants.count == 0 => null,
-            _ => {
-                types: {
-                    base: preparation.source.table,
-                    delta: {
-                        kinds: [],
-                        first: [],
-                        second: [],
-                        labels: [],
-                        children: [],
-                        field_types: [],
-                        field_names: [],
-                        names: []
-                    }
-                },
-                exports: exported.constants,
-                imports: imported.constants
-            }
-        },
+        constants: null,
         source: {
             ...preparation.source,
             record: {

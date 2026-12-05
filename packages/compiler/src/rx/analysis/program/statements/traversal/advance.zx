@@ -1,6 +1,9 @@
+import { constants_lane } from "../../control/const"
+import applyEffect from "../../control/write/apply_table"
+import blockCells from "../../control/write/block_cells"
 import { Action } from "./model"
 
-import type { LoopState, Scan, Step, WriteEffect } from "./workflow"
+import type { HostWriteEffect, LoopState, Scan, Step } from "./workflow"
 
 export type Input = [Scan, Step]
 
@@ -14,6 +17,11 @@ export default function (in: Input): Output {
     const querying = waiting || step.emit_call != null || step.evaluate_value != null
 
     if (querying || step.open_case != null) {
+        const constant_count: u32? = match {
+            step.link_call != null => scan.control.writer.cells[constants_lane],
+            _ => null
+        }
+
         return {
             scan,
             paused: true,
@@ -24,6 +32,7 @@ export default function (in: Input): Output {
                 reject: step.reject,
                 prepare_call: step.prepare_call,
                 link_call: step.link_call,
+                constant_count,
                 emit_call: step.emit_call,
                 evaluate_value: step.evaluate_value,
                 open_case: step.open_case
@@ -32,7 +41,7 @@ export default function (in: Input): Output {
     }
 
     const { effect, offset } = step
-    const { scope, restore, bindings, binding } = effect
+    const { scope, restore, bindings, binding, statement, member, case_member } = effect
     const { saved, active } = scan
 
     const event = scan.events[scan.row]
@@ -56,8 +65,46 @@ export default function (in: Input): Output {
     const published = binding == null ? 0 : 1
     const retained = restore ?? (active + appended)
 
+    const has_control_write =
+        statement != null || member != null || case_member != null
+
+    const applied = match {
+        has_control_write =>
+            applyEffect({
+                table: scan.table,
+                cursors: scan.cursors,
+                layout: scan.control.layout,
+                unit: event.block,
+                statement,
+                member,
+                case_member
+            }),
+        _ => {
+            table: scan.table,
+            cursors: scan.cursors
+        }
+    }
+
+    const next_control = match {
+        has_control_write => {
+            ...scan.control,
+            writer: {
+                parallel_symbols: applied.table.parallel_symbols,
+                cells: blockCells([
+                    applied.cursors,
+                    scan.control.layout,
+                    event.block
+                ])
+            }
+        },
+        _ => scan.control
+    }
+
     const next_scan: Scan = {
         ...scan,
+        control: next_control,
+        table: applied.table,
+        cursors: applied.cursors,
         selected: event.block,
         row: offset == null ? scan.row + 1 : scan.row,
         offset: offset ?? 0,
@@ -65,14 +112,14 @@ export default function (in: Input): Output {
         active: retained + published
     }
 
-    const has_write = effect.statement != null || effect.member != null
-    const has_extra = effect.case_member != null || effect.restore != null
-    const has_bind = effect.binding != null || effect.bindings != null
+    const paused = restore != null || binding != null || bindings != null
 
-    const paused = has_write || has_extra || has_bind
-
-    const write: WriteEffect? = match {
-        paused => effect.omit(["scope"]),
+    const write: HostWriteEffect? = match {
+        paused => {
+            restore,
+            binding,
+            bindings
+        },
         _ => null
     }
 

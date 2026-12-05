@@ -2,8 +2,6 @@ const std = @import("std");
 const zx = @import("zx");
 const ir = zx.ir;
 const Module = @import("module.zig");
-const Plan = @import("program/control/writer.zig").Plan;
-const Writer = @import("program/control/writer.zig");
 const Statements = @import("program/statements.zig");
 pub const scratch_backing = if (@import("builtin").single_threaded) std.heap.page_allocator else std.heap.smp_allocator;
 
@@ -75,29 +73,63 @@ fn lowerBody(builder: *Builder, contract: Options) Builder.Error!ir.ControlBody 
     defer arena.deinit();
 
     const temporary = scratch.allocator();
-    const plan = try Plan.make(temporary, contract);
-    var writer = try Writer.init(builder.allocator, plan);
-
-    errdefer writer.columns.deinit(builder.allocator);
-
-    var cursor = plan.cursor(plan.root);
+    const layout = try planControl(temporary, contract);
     const start = zx.Span{ .start = 0, .end = 0 };
 
-    if (plan.layout.capture) |capture| {
-        try publishCapture(builder, &writer, &cursor, capture);
+    if (layout.capture) |capture| {
+        try publishCapture(builder, capture);
     } else {
         const input = try builder.symbol("$in", contract.input_type, start);
 
         if (@backingInt(contract.input_type) != @backingInt(ir.Scalar.void)) try builder.bindings.append(builder.allocator, input);
     }
 
-    const statements = Statements{ .builder = builder, .flow = contract.flow, .plan = plan, .writer = &writer, .calls = contract.calls, .retain_metadata = contract.retain_metadata };
-    const root = try statements.lower(temporary, &cursor);
+    const statements = Statements{ .builder = builder, .flow = contract.flow, .calls = contract.calls, .retain_metadata = contract.retain_metadata };
 
-    return writer.columns.finish(builder.allocator, root);
+    return statements.lower(temporary, layout, @intCast(contract.flow.units.len - 1));
 }
 
-fn publishCapture(builder: *Builder, writer: *Writer, cursor: *Writer.Cursor, plan: anytype) Builder.Error!void {
+fn planControl(allocator: std.mem.Allocator, contract: Options) Builder.Error!zx.facade.Operation(@import("generated_rx_analysis_facade"), "RxControlLayout", "rx_control_layout").Output {
+    const rule = zx.facade.Operation(@import("generated_rx_analysis_facade"), "RxControlLayout", "rx_control_layout");
+    const shape = contract.flow;
+    const Input = std.meta.Child(rule.Input);
+    const Steps = std.meta.Child(@FieldType(std.meta.Child(@FieldType(Input, "shape")), "steps"));
+
+    const planned = rule.executeIn(allocator, &.{
+        .shape = &.{
+            .steps = &.{
+                .kinds = zx.columns.slice(@FieldType(Steps, "kinds"), @as([]const Flow.Kind, shape.steps.items(.kind))),
+                .outputs = zx.columns.slice(@FieldType(Steps, "outputs"), @as([]const Flow.Publish, shape.steps.items(.output))),
+                .firsts = shape.steps.items(.first),
+                .counts = shape.steps.items(.count),
+                .exhaustive = shape.steps.items(.exhaustive),
+            },
+            .units = &.{ .firsts = shape.units.items(.first), .counts = shape.units.items(.count), .blocks = shape.units.items(.block) },
+            .cases = shape.cases.items(.body),
+            .calls = &.{ .getters = shape.calls.items(.getters), .publishes = shape.calls.items(.publishes) },
+        },
+        .capture = if (contract.captures) |captures| &.{
+            .types = zx.columns.storage.view([]const u32, captures.types),
+            .source = captures.names,
+            .positions = captures.positions,
+            .input_type = @backingInt(contract.input_type),
+        } else null,
+        .void_output = @backingInt(contract.output_type) == @backingInt(ir.Scalar.void),
+    }) catch |err| switch (@as(anyerror, err)) {
+        error.IndexOutOfBounds => return error.InvalidModule,
+        error.OutOfMemory, error.IntegerOverflow, error.Overflow => return error.OutOfMemory,
+        else => unreachable,
+    };
+
+    return switch (planned.status) {
+        .Ready => planned,
+        .Unreachable => error.UnreachableFlow,
+        .Incomplete => error.IncompleteFlow,
+        .Overflow => error.OutOfMemory,
+    };
+}
+
+fn publishCapture(builder: *Builder, plan: anytype) Builder.Error!void {
     const allocator = builder.allocator;
 
     errdefer {
@@ -120,7 +152,7 @@ fn publishCapture(builder: *Builder, writer: *Writer, cursor: *Writer.Cursor, pl
 
     try builder.bindings.ensureUnusedCapacity(allocator, plan.control.constant_symbols.len);
 
-    writer.publishConstants(cursor, plan.control, plan.statement, plan.constant, &builder.bindings);
+    builder.bindings.appendSliceAssumeCapacity(@ptrCast(plan.control.constant_symbols));
 }
 
 pub const Flow = struct {
@@ -292,27 +324,21 @@ pub const StoreBindings = struct {
 
         return result.getters;
     }
-    pub fn publishGetters(builder: *Builder, writer: *Writer, cursor: *Writer.Cursor, getters: []const Binding, span: zx.Span) Builder.Error!void {
+    pub fn publishGetters(builder: *Builder, scratch: std.mem.Allocator, first_constant: u32, getters: []const Binding, span: zx.Span) Builder.Error!@FieldType(GetterOutput, "constants") {
         const count = getters.len;
         const expressions = &builder.expressions;
         const symbols = &builder.symbols;
 
         if (count > std.math.maxInt(u32) - symbols.count()) return error.OutOfMemory;
+
         try expressions.reserveHeaders(builder.allocator, count);
         try builder.bindings.ensureUnusedCapacity(builder.allocator, count);
-
-        var arena = std.heap.ArenaAllocator.init(builder.allocator);
-
-        defer arena.deinit();
-
-        var scratch_bytes: [4096]u8 = undefined;
-        var fallback = std.heap.BufferFirstAllocator.init(&scratch_bytes, arena.allocator());
 
         const input: GetterInput = .{
             .span = &.{ .start = span.start, .end = span.end },
             .first_symbol = @intCast(symbols.count()),
             .first_expression = @intCast(expressions.count()),
-            .first_constant = cursor.constantCount(),
+            .first_constant = first_constant,
             .copy_tag = @backingInt(ir.SymbolTable.Ownership.Copy),
         };
 
@@ -328,7 +354,7 @@ pub const StoreBindings = struct {
         };
 
         const empty = zx.columns.view(Slots, @as(ir.StoreTable, .{}));
-        const result = (try bind(builder, fallback.allocator(), &.{ .slots = &empty, .getters = &incoming }, null, &input)).?;
+        const result = (try bind(builder, scratch, &.{ .slots = &empty, .getters = &incoming }, null, &input)).?;
 
         try Linker.publishSymbols(builder, result.symbols);
 
@@ -338,9 +364,9 @@ pub const StoreBindings = struct {
             column.appendSliceAssumeCapacity(zx.columns.slice([]const std.meta.Elem(@TypeOf(column.items)), @field(result.expressions, name)));
         }
 
-        const size: u32 = @intCast(count);
+        builder.bindings.appendSliceAssumeCapacity(@ptrCast(result.constants.constant_symbols));
 
-        writer.publishConstants(cursor, result.constants, cursor.statement() + size, cursor.constantCount() + size, &builder.bindings);
+        return result.constants;
     }
 };
 

@@ -1,6 +1,9 @@
+import type { ConstantColumns } from "../../capture/model"
+import type { Capacity } from "../../control/model"
 import type { Row as CaseMember } from "../../control/write/case_member"
 import type { Row as ParallelMember } from "../../control/write/parallel_member"
 import type { Control, Statement } from "../../control/write/publication"
+import type { Table } from "../../control/write/table"
 import type {
     Input as CallRequest,
     Output as LinkedCall
@@ -52,11 +55,14 @@ export type Reply = {
     label?: OptionalId,
     call_prepared?: CallPrepared,
     call_request?: CallRequest,
-    call_published?: CallPublished
+    call_published?: CallPublished,
+    getter_constants?: ConstantColumns
 }
 
 export type Scan = {
     control: Control,
+    table: Table,
+    cursors: u32[],
     active: u64,
     saved: Scope[],
     events: Event[],
@@ -68,7 +74,12 @@ export type Scan = {
 }
 
 export type Request = Config & {
-    control: Control,
+    capacity: Capacity,
+    block_firsts: u32[],
+    block_counts: u32[],
+    capture?: ConstantColumns,
+    capture_statement: u32,
+    capture_constant: u32,
     active: u64,
     root: u32,
     expected: u32[],
@@ -108,15 +119,22 @@ export type Step = {
     open_case?: u32
 }
 
+export type HostWriteEffect = {
+    restore?: u64,
+    binding?: u32,
+    bindings?: u32[]
+}
+
 export type Outcome = {
     scan: Scan,
     done: bool,
     block: u32,
     reject: bool,
-    select_block?: u32,
-    write?: WriteEffect,
+    table?: Table,
+    write?: HostWriteEffect,
     prepare_call?: u32,
     link_call?: CallLink,
+    constant_count?: u32,
     emit_call?: CallEmit,
     evaluate_value?: ValueRequest,
     open_case?: u32

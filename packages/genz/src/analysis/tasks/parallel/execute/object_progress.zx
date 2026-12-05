@@ -1,0 +1,34 @@
+import type {
+    Exchange as OperandExchange,
+    Progress as OperandProgress
+} from "../../../aggregate/operands/evaluation"
+import type { Receipt } from "../../../expressions/evaluate/requests"
+
+export type Input = {
+    exchange: OperandExchange,
+    receipt: Receipt
+}
+
+export type Output = OperandProgress?
+
+export default function (in: Input): Output {
+    const { exchange, receipt } = in
+
+    if (exchange.cursor == null) {
+        return null
+    }
+
+    if (exchange.prepared != null) {
+        return {
+            cursor: exchange.cursor,
+            prepared: exchange.prepared,
+            value: receipt.expression
+        }
+    }
+
+    return {
+        cursor: exchange.cursor,
+        operand: exchange.operand,
+        prior: receipt.prior
+    }
+}

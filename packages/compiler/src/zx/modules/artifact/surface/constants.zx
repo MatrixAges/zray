@@ -27,6 +27,7 @@ export type Row = {
 
 export type Input = {
     source: Rows,
+    override?: u32[],
     types: Mapping,
     own_text: bool
 }
@@ -34,7 +35,7 @@ export type Input = {
 export type Output = Row[]
 
 export default function (in: Input): Output {
-    const { source, types, own_text } = in
+    const { source, override, types, own_text } = in
 
     const rows: Row[] = []
 
@@ -77,10 +78,13 @@ export default function (in: Input): Output {
                 name: own_text ? strings.copy(name) : name,
                 value: {
                     type_id: remap({
-                        id: readU32({
-                            ...source.types,
-                            row
-                        }),
+                        id: match {
+                            override != null => override[row],
+                            _ => readU32({
+                                ...source.types,
+                                row
+                            })
+                        },
                         mapping: types
                     }),
                     kind: valueKind(kind),

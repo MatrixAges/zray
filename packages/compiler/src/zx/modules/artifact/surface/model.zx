@@ -1,5 +1,6 @@
 import type { Rows as Constants } from "core/constant/rows"
 import type { Rows as Exports } from "../../../ir/canonical/validation/names/model"
+import type { PortShape } from "../../binding/model"
 import type { Mapping } from "../remapping/model"
 import type {
     Output as Published,
@@ -11,7 +12,9 @@ import type { Output as OwnedTypes } from "./owned_types"
 
 export type Input = {
     exports: Exports,
+    export_type_ids?: u32[],
     constants: Constants,
+    constant_type_ids?: u32[],
     types: Mapping
 }
 
@@ -26,7 +29,9 @@ export type Sources = {
     exported: Input,
     imported: Input,
     function_imports: BindingSource,
-    members: BindingSource
+    function_import_ports?: PortShape[],
+    members: BindingSource,
+    member_ports?: PortShape[]
 }
 
 export type Owned = {

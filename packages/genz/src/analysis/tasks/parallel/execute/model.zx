@@ -1,5 +1,6 @@
 import type { AstWriter } from "ast_rows"
 import type { Lowering } from "lowering_host"
+import type { Exchange as OperandExchange } from "../../../aggregate/operands/evaluation"
 import type { Plan as Capture } from "../../../capture/lower"
 import type {
     Buffer,
@@ -25,6 +26,21 @@ import type {
     Cursor as TaggedUnionCursor
 } from "../../../expressions/tagged_union/model"
 import type { Sequence } from "../../../node_headers/block/sequence/model"
+import type { Work as ObjectWork } from "../../../object_update/emit/request"
+
+export type ObjectContext = {
+    layout_only: bool,
+    thread_return: bool,
+    projection_layout?: u32,
+    symbol_types: u32[],
+    borrowed: bool[],
+    cache_reads: u64[]
+}
+
+export type ObjectCursor = {
+    operands?: OperandExchange,
+    work?: ObjectWork
+}
 
 export { ReadAction } from "../../../expressions/read/model"
 
@@ -67,7 +83,8 @@ export type Evaluation = RegularInput.Omit(
     collection_removed?: bool,
     union_layout?: bool,
     named: bool,
-    comparisons: u32[]
+    comparisons: u32[],
+    object: ObjectContext
 }
 
 export type Input = Source & {
@@ -121,6 +138,7 @@ export type Dispatch = RegularOutput & {
     parallel?: Pending,
     collection?: CollectionWork,
     tagged_union?: TaggedUnionCursor,
+    object?: ObjectCursor,
     comparison?: u32
 }
 

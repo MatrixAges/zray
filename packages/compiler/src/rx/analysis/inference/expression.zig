@@ -34,7 +34,7 @@ fn inferValue(self: *Self, expression: anytype, expected: ?Graph.Id, comptime re
     const base = reference.value orelse try self.inferNode(node, expression, span, expected, try self.payload(expected), reference.implicit_input);
     const value = try self.refined(reference.refined, base, span);
 
-    if (reference.value != null) try @import("bindings.zig").require(self.graph, value, span);
+    if (reference.require_pending) try self.graph.pending.value_uses.append(self.graph.pending.allocator, .{ .value = value, .span = span });
 
     if (expected) |target| {
         try self.graph.expect(value, target, span);

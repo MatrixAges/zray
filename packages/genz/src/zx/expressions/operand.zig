@@ -8,7 +8,7 @@ pub fn lower(self: *Lower, request: anytype) Lower.Error!node.ExpressionId {
 
     if (request.discard orelse false) return @import("../iteration.zig").discard(self, id);
     if (request.tuple orelse false) return evaluation.tuple(self, id);
-    if (request.object orelse false) return @import("../aggregate.zig").objectValue(self, id);
+    if (request.object orelse false) return evaluation.objectValue(self, id);
     if (request.forced_capture orelse false) return evaluation.capture(self, id);
     if (request.checked_regular orelse false) return self.regularWithCache(id, .{ .checked = true, .value = null });
 

@@ -3,12 +3,16 @@ import memory from "memory"
 import probe from "../index_slots/probe"
 import { Status } from "./model"
 
-import type { Cursor as Input } from "./model"
+import type { TextColumn } from "memory"
+import type { Cursor } from "./model"
+
+export type Input = [Cursor, TextColumn?]
 
 export type Output = Status
 
 export default function (in: Input): Output {
-    const { plan, paths, types, values, buckets } = in
+    const [cursor, keys] = in
+    const { plan, paths, types, values, buckets } = cursor
 
     return loop({
         row: 0,
@@ -18,13 +22,14 @@ export default function (in: Input): Output {
         next: state => {
             const key = paths[state.row]
             const found: u64? = match {
+                keys == null => null,
                 buckets.length != 0 => probe({
-                    keys: plan.keys,
+                    keys,
                     buckets,
                     key
                 }).row,
                 plan.count == 0 => null,
-                (memory.readTextColumn(plan.keys, 0, false) ?? "") == key => 0,
+                (memory.readTextColumn(keys, 0, false) ?? "") == key => 0,
                 _ => null
             }
 

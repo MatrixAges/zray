@@ -162,3 +162,4 @@ flowchart TD
 - [Wave 151](waves/wave-151.md)（Tier 1 · 已验收 · `PROD_ZIG -1,028` / `DEL_FILES 2` / `EFF_RX_ZX +428` · `emit` O(N^2) 根因定位 + `W2a` 双布局清理 + `rx`/`inference` 自举）
 
 - [Wave 152](waves/wave-152.md)（Tier 2 · 已验收 · `PROD_ZIG -1,155` / `DEL_FILES 5` / `EFF_RX_ZX +1,023` · `emit 11.84s -> 4.19s` 2.82x 根治 + `rx`/`zx` 自举 · `wave152-stage2 == wave152-stage3` SHA-256 `0b2afab2...`）
+- [Wave 153](waves/wave-153.md)（Tier 1 · 已验收 · `PROD_ZIG -1,099` / `DEL_FILES 5` / `EFF_RX_ZX +1,173` · `W2b Phase 1` `bridge.zig` 扩至 16 参 + `genz`/`rx`/`zx+backends` 正向自举）

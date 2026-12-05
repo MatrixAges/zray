@@ -1,0 +1,209 @@
+import integers from "std:integer"
+import { StatementKind } from "core/control_table/model"
+
+import { constants_lane, lane_count, statement_lane, tag_lane } from "../const"
+import initCursors from "./init_cursors"
+
+import type { Control } from "core/control_table/model"
+import type { ConstantColumns } from "../../capture/model"
+import type { Capacity, Units } from "../model"
+
+export type Table = Control.Pick(
+    "statement_kinds",
+    "statement_payloads",
+    "evaluations",
+    "constant_symbols",
+    "constant_values",
+    "parallel_first",
+    "parallel_count",
+    "parallel_symbols",
+    "parallel_values",
+    "selection_subjects",
+    "selection_first",
+    "selection_count",
+    "selection_exhaustive",
+    "case_values",
+    "case_bodies",
+    "results"
+)
+
+export type Input = {
+    capacity: Capacity,
+    units: Units,
+    layout: u32[],
+    block_firsts: u32[],
+    root: u32,
+    capture?: ConstantColumns,
+    capture_statement: u32,
+    capture_constant: u32
+}
+
+export type Output = {
+    table: Table,
+    cursors: u32[]
+}
+
+export default function (in: Input): Output {
+    const { capacity, units, layout, block_firsts, root, capture } = in
+
+    const cursors = initCursors({
+        units,
+        layout,
+        block_firsts
+    })
+
+    const caps = [
+        capacity.statement_kinds,
+        capacity.evaluations,
+        capacity.constant_symbols,
+        capacity.parallel_first,
+        capacity.parallel_symbols,
+        capacity.selection_subjects,
+        capacity.case_values,
+        capacity.results
+    ]
+
+    const max_cap = loop({
+        index: 0,
+        limit: 0
+    }, {
+        while: state => state.index < caps.length,
+        next: state => {
+            const count = integers.widen(caps[state.index])
+
+            if (count > state.limit) {
+                state.limit = count
+            }
+
+            state.index += 1
+        },
+        return: state => state.limit
+    })
+
+    const empty_u32: u32[] = []
+    const empty_opt: u32?[] = []
+    const empty_bool: bool[] = []
+    const empty_kind: StatementKind[] = []
+
+    const base_table: Table = loop({
+        index: 0,
+        statement_kinds: empty_kind,
+        statement_payloads: empty_u32,
+        evaluations: empty_u32,
+        constant_symbols: empty_u32,
+        constant_values: empty_u32,
+        parallel_first: empty_u32,
+        parallel_count: empty_u32,
+        parallel_symbols: empty_opt,
+        parallel_values: empty_u32,
+        selection_subjects: empty_u32,
+        selection_first: empty_u32,
+        selection_count: empty_u32,
+        selection_exhaustive: empty_bool,
+        case_values: empty_opt,
+        case_bodies: empty_u32,
+        results: empty_opt
+    }, {
+        while: state => state.index < max_cap,
+        next: state => {
+            if (state.index < integers.widen(capacity.statement_kinds)) {
+                state.statement_kinds =
+                    state.statement_kinds.push(StatementKind.Evaluate)[0]
+                state.statement_payloads = state.statement_payloads.push(0)[0]
+            }
+
+            if (state.index < integers.widen(capacity.evaluations)) {
+                state.evaluations = state.evaluations.push(0)[0]
+            }
+
+            if (state.index < integers.widen(capacity.constant_symbols)) {
+                state.constant_symbols = state.constant_symbols.push(0)[0]
+                state.constant_values = state.constant_values.push(0)[0]
+            }
+
+            if (state.index < integers.widen(capacity.parallel_first)) {
+                state.parallel_first = state.parallel_first.push(0)[0]
+                state.parallel_count = state.parallel_count.push(0)[0]
+            }
+
+            if (state.index < integers.widen(capacity.parallel_symbols)) {
+                state.parallel_symbols = state.parallel_symbols.push(null)[0]
+                state.parallel_values = state.parallel_values.push(0)[0]
+            }
+
+            if (state.index < integers.widen(capacity.selection_subjects)) {
+                state.selection_subjects = state.selection_subjects.push(0)[0]
+                state.selection_first = state.selection_first.push(0)[0]
+                state.selection_count = state.selection_count.push(0)[0]
+                state.selection_exhaustive = state.selection_exhaustive.push(false)[0]
+            }
+
+            if (state.index < integers.widen(capacity.case_values)) {
+                state.case_values = state.case_values.push(null)[0]
+                state.case_bodies = state.case_bodies.push(0)[0]
+            }
+
+            if (state.index < integers.widen(capacity.results)) {
+                state.results = state.results.push(null)[0]
+            }
+
+            state.index += 1
+        },
+        return: state => state.omit(["index"])
+    })
+
+    if (capture == null) {
+        return {
+            table: base_table,
+            cursors
+        }
+    }
+
+    const root_block =
+        integers.widen(layout[integers.widen(root) * lane_count + tag_lane])
+
+    const root_base = root_block * lane_count
+    const stmt_start = integers.widen(cursors[root_base + statement_lane])
+    const const_start = integers.widen(cursors[root_base + constants_lane])
+
+    const updated = loop({
+        index: 0,
+        statement_kinds: base_table.statement_kinds,
+        statement_payloads: base_table.statement_payloads,
+        constant_symbols: base_table.constant_symbols,
+        constant_values: base_table.constant_values
+    }, {
+        while: state => state.index < capture.constant_symbols.length,
+        next: state => {
+            const i = state.index
+
+            state.statement_kinds[stmt_start + i] = capture.statement_kinds[i]
+            state.statement_payloads[stmt_start + i] = capture.statement_payloads[i]
+            state.constant_symbols[const_start + i] = capture.constant_symbols[i]
+            state.constant_values[const_start + i] = capture.constant_values[i]
+            state.index += 1
+        },
+        return: state => state.omit(["index"])
+    })
+
+    const next_cursors = loop({
+        done: false,
+        cursors
+    }, {
+        while: state => !state.done,
+        next: state => {
+            state.cursors[root_base + statement_lane] = in.capture_statement
+            state.cursors[root_base + constants_lane] = in.capture_constant
+            state.done = true
+        },
+        return: state => state.cursors
+    })
+
+    return {
+        table: {
+            ...base_table,
+            ...updated
+        },
+        cursors: next_cursors
+    }
+}

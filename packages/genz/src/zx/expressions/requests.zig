@@ -18,6 +18,10 @@ pub fn resolve(self: *Lower, allocator: std.mem.Allocator, request: anytype, com
         receipt.task = result;
     } else if (request.consumer) |pending| {
         receipt.consumer = try consumer.consume(self, allocator, zx.columns.pointer(consumer.Source, pending));
+    } else if (@hasField(@TypeOf(request.*), "observe") and request.observe != null) {
+        const obs = request.observe.?;
+
+        receipt.prior = try self.cache.observe(self.allocator, @fromBackingInt(obs.key), @fromBackingInt(obs.reference), self.cache_reads);
     } else {
         const expr = request.expression.?;
 

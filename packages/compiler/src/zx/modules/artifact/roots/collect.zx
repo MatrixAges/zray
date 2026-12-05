@@ -26,7 +26,8 @@ export default function (in: Input): Output {
 
     const with_exports = markNamed({
         roots: own,
-        declarations: record.exports
+        declarations: record.exports,
+        override: record.export_type_ids
     })
 
     if (with_exports == null) {
@@ -35,7 +36,8 @@ export default function (in: Input): Output {
 
     const with_constant_exports = markConstants({
         roots: with_exports,
-        constants: record.constant_exports
+        constants: record.constant_exports,
+        override: record.constant_export_type_ids
     })
 
     if (with_constant_exports == null) {
@@ -44,7 +46,8 @@ export default function (in: Input): Output {
 
     const with_constant_imports = markConstants({
         roots: with_constant_exports,
-        constants: record.constant_imports
+        constants: record.constant_imports,
+        override: record.constant_import_type_ids
     })
 
     if (with_constant_imports == null) {
@@ -53,6 +56,7 @@ export default function (in: Input): Output {
 
     return markNamed({
         roots: with_constant_imports,
-        declarations: record.type_imports
+        declarations: record.type_imports,
+        override: record.type_import_type_ids
     })
 }

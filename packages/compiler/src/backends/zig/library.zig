@@ -690,9 +690,9 @@ pub const store_initializers = struct {
     const names = @import("genz").zx.names;
     const workflow = zx.facade.Operation(@import("generated_execution_compiler_facade"), "ApplicationInitializerWorkflow", "application_initializer_workflow");
     const StepInput = std.meta.Child(workflow.Input);
-    const Input = std.meta.Child(@FieldType(StepInput, "input"));
-    const Plan = std.meta.Child(@FieldType(Input, "plan"));
+    const Selection = std.meta.Child(@typeInfo(@FieldType(StepInput, "selection")).optional.child);
     const Candidate = std.meta.Child(@typeInfo(@FieldType(StepInput, "candidate")).optional.child);
+    const ValidationStorage = frontend.ir_validation_input.Storage(std.meta.Child(@FieldType(Candidate, "validation")));
     pub const Initializer = frontend.project.SourceStoreInitializer;
     pub const Options = struct {
         analysis: *const frontend.AnalysisResult,
@@ -707,126 +707,105 @@ pub const store_initializers = struct {
         if (options.analysis.value != .ir or bundle.store_initializers.len != 0) return error.InvalidInitializer;
 
         const application = &options.analysis.value.ir;
-        var scratch = std.heap.ArenaAllocator.init(bundle.arena.child_allocator);
+        const backing = bundle.arena.child_allocator;
+        const owned = bundle.arena.allocator();
+        var scratch = std.heap.ArenaAllocator.init(backing);
+        var name_workspace = std.heap.ArenaAllocator.init(backing);
         var buffer: [4096]u8 = undefined;
         var buffered = std.heap.BufferFirstAllocator.init(&buffer, scratch.allocator());
 
         defer scratch.deinit();
+        defer name_workspace.deinit();
 
-        var frame: Application = .{
-            .options = options,
-            .application = application,
-            .owned = bundle.arena.allocator(),
-            .scratch = scratch.allocator(),
-            .name_workspace = .init(bundle.arena.child_allocator),
-            .existing = bundle.modules,
+        const expected = try names.createTypes(owned, backing, application, options.analysis.nominal_types);
+        const paths = application.stores.paths;
+        const path_keys = memory.borrowTextSlice(paths);
+        const linked_inits = options.analysis.store_initializers;
+        const init_keys = memory.borrowTextColumn("identity", linked_inits);
+        const init_fns = memory.borrowReadColumn(zx.ir.FunctionId, "function", linked_inits);
+
+        const selection: Selection = .{
+            .sources = &.{ .owned = options.initializers.len, .borrowed = options.borrowed_initializers.len, .files = bundle.modules.len, .maximum = std.math.maxInt(usize) },
+            .paths = paths,
+            .path_keys = zx.columns.pointer(@FieldType(Selection, "path_keys"), &path_keys),
+            .candidates = &.{ .keys = @ptrCast(&init_keys), .count = linked_inits.len, .functions = @ptrCast(&init_fns), .function_count = application.functions.count(), .native_modules = application.functions.native_modules },
         };
 
-        defer frame.name_workspace.deinit();
-
-        try frame.prepare();
-
-        const input: Input = .{
-            .plan = &frame.plan,
-            .paths = application.stores.paths,
-            .types = application.stores.types,
-        };
-
+        var files: []modules.File = undefined;
+        var entries: []modules.StoreInitializer = undefined;
+        var keys: memory.TextColumn = undefined;
         var cursor: @FieldType(StepInput, "cursor") = null;
+        var candidate: ?Candidate = null;
+        var validation_input: ValidationStorage = undefined;
+        var linked_source: Initializer = undefined;
+        var current: Initializer.Borrowed = undefined;
 
         while (true) {
-            const step_input: StepInput = .{
-                .input = &input,
+            const step = workflow.executeIn(buffered.allocator(), &.{
+                .selection = if (cursor == null) &selection else null,
+                .expected = if (cursor == null) expected else null,
+                .types = if (cursor == null) application.stores.types else null,
+                .keys = if (cursor != null) @ptrCast(&keys) else null,
                 .cursor = cursor,
-                .candidate = if (frame.candidate) |*value| value else null,
-            };
+                .candidate = if (candidate) |*value| value else null,
+            }) catch |err| return failure(err);
 
-            const step = workflow.executeIn(buffered.allocator(), &step_input) catch |err| return failure(err);
+            if (step.emit_row) |row| {
+                _ = name_workspace.reset(.retain_capacity);
+                const published = try InitializerPublication.emit(owned, backing, current.identity, current.schema_version, current.program, .{ .types = expected, .functions = &.{} }, options.cache);
 
-            if (step.emit_row) |row| try frame.emit(@intCast(row), frame.current);
-            try check(step.status);
+                files[bundle.modules.len + @as(usize, @intCast(row))] = published.file;
+                entries[@intCast(row)] = published.entry;
+            }
+
+            switch (step.status) {
+                .Ready => {},
+                .Overflow => return error.OutOfMemory,
+                inline else => |status| return @field(store_initializers.Error, @tagName(status)),
+            }
+
+            if (cursor == null) {
+                files = try owned.alloc(modules.File, @intCast(step.file_count.?));
+                entries = try owned.alloc(modules.StoreInitializer, @intCast(step.count.?));
+                keys = memory.borrowTextColumn("identity", @as([]const modules.StoreInitializer, entries));
+
+                @memcpy(files[0..bundle.modules.len], bundle.modules);
+            }
 
             const request = step.request orelse break;
-
-            frame.current = frame.source(request, &frame.linked_source);
-            frame.entries[@intCast(step.cursor.?.row)].identity = frame.current.identity;
-            frame.candidate = try frame.describe(frame.current);
-            cursor = step.cursor;
-        }
-
-        bundle.modules = frame.files;
-        bundle.store_initializers = frame.entries;
-    }
-
-    const Application = struct {
-        options: store_initializers.Options,
-        application: *const zx.ir.Program,
-        owned: std.mem.Allocator,
-        scratch: std.mem.Allocator,
-        name_workspace: std.heap.ArenaAllocator,
-        existing: []const modules.File,
-        files: []modules.File = undefined,
-        entries: []modules.StoreInitializer = undefined,
-        keys: zx.memory.TextColumn = undefined,
-        plan: Plan = undefined,
-        candidate: ?Candidate = null,
-        linked_source: Initializer = undefined,
-        current: Initializer.Borrowed = undefined,
-        fn prepare(self: *@This()) (names.Error || error{InvalidInitializer})!void {
-            const options = self.options;
-            const backing = self.name_workspace.child_allocator;
-            const expected = try names.createTypes(self.owned, backing, self.application, options.analysis.nominal_types);
-            const selection = try selectInitializers(self.scratch, self.application, options.analysis.store_initializers, options.initializers.len, options.borrowed_initializers.len, self.existing.len);
-            const count: usize = @intCast(selection.count);
-            self.files = try self.owned.alloc(modules.File, @intCast(selection.file_count));
-            self.entries = try self.owned.alloc(modules.StoreInitializer, count);
-
-            // Only published rows can be read by a later lookup.
-            self.keys = zx.memory.borrowTextColumn("identity", @as([]const modules.StoreInitializer, self.entries));
-
-            @memcpy(self.files[0..self.existing.len], self.existing);
-
-            self.plan = .{
-                .count = count,
-                .owned = options.initializers.len,
-                .source_end = selection.source_end,
-                .linked = selection.indices,
-                .expected = expected,
-                .keys = @ptrCast(&self.keys),
-            };
-        }
-        fn source(self: *const Application, request: anytype, linked_source: *Initializer) Initializer.Borrowed {
             const index: usize = @intCast(request.index);
 
-            return switch (request.origin) {
-                .Owned => self.options.initializers[index].borrow(),
-                .Borrowed => self.options.borrowed_initializers[index],
+            current = switch (request.origin) {
+                .Owned => options.initializers[index].borrow(),
+                .Borrowed => options.borrowed_initializers[index],
                 .Linked => selected: {
-                    linked_source.* = linked(self.application, self.options.analysis.store_initializers[index]);
+                    const initial = linked_inits[index];
+                    var prog = model.program(application.types, application.functions, .{});
+
+                    model.applyEntry(&prog, initial.function, false);
+
+                    prog.functions = .{};
+                    linked_source = .{ .identity = initial.identity, .schema_version = initial.schema_version, .program = prog };
 
                     break :selected linked_source.borrow();
                 },
             };
-        }
-        fn describe(self: *Application, current: Initializer.Borrowed) names.Error!?Candidate {
-            if (!try validateInitializer(self.name_workspace.child_allocator, current.program)) return null;
 
-            const actual = try names.typeNamesIn(self.name_workspace.allocator(), current.program, self.options.analysis.nominal_types);
+            entries[@intCast(step.cursor.?.row)].identity = current.identity;
+            validation_input.init(current.program, .{});
 
-            return .{ .identity = current.identity, .type_id = @backingInt(current.program.output_type), .names = actual };
+            candidate = .{
+                .identity = current.identity,
+                .type_id = @backingInt(current.program.output_type),
+                .names = try names.typeNamesIn(name_workspace.allocator(), current.program, options.analysis.nominal_types),
+                .validation = &validation_input.input,
+            };
+
+            cursor = step.cursor;
         }
-        fn emit(self: *Application, row: usize, current: Initializer.Borrowed) modules.Error!void {
-            _ = self.name_workspace.reset(.retain_capacity);
-            const published = try InitializerPublication.emit(self.owned, self.name_workspace.child_allocator, current.identity, current.schema_version, current.program, .{ .types = self.plan.expected, .functions = &.{} }, self.options.cache);
-            self.files[self.existing.len + row] = published.file;
-            self.entries[row] = published.entry;
-        }
-    };
-    fn check(status: anytype) store_initializers.Error!void {
-        return switch (status) {
-            .Ready => {},
-            inline else => |failure_status| @field(store_initializers.Error, @tagName(failure_status)),
-        };
+
+        bundle.modules = files;
+        bundle.store_initializers = entries;
     }
 
     fn failure(err: anyerror) store_initializers.Error {
@@ -834,61 +813,6 @@ pub const store_initializers = struct {
             error.OutOfMemory, error.Overflow, error.IntegerOverflow => error.OutOfMemory,
             error.InvalidInitializer, error.InvalidAnalysis, error.ConflictingFunction, error.InvalidNames, error.InvalidFunction, error.MissingNominalOrigin, error.InvalidNominalOrigin => @errorCast(err),
             else => unreachable,
-        };
-    }
-    fn linked(application: *const zx.ir.Program, initial: frontend.project.compiled.StoreInitializer) Initializer {
-        var program = model.program(application.types, application.functions, .{});
-
-        model.applyEntry(&program, initial.function, false);
-
-        program.functions = .{};
-
-        return .{ .identity = initial.identity, .schema_version = initial.schema_version, .program = program };
-    }
-
-    const SelectionResult = zx.facade.Operation(@import("generated_compiler_facade"), "StoreInitializerSelection", "store_initializer_selection").Output;
-
-    fn selectInitializers(scratch: std.mem.Allocator, application: *const zx.ir.Program, initializers: []const frontend.project.compiled.StoreInitializer, owned: usize, borrowed: usize, files: usize) (std.mem.Allocator.Error || error{InvalidInitializer})!SelectionResult {
-        const selection = zx.facade.Operation(@import("generated_compiler_facade"), "StoreInitializerSelection", "store_initializer_selection");
-        const paths = application.stores.paths;
-        const path_keys = memory.borrowTextSlice(paths);
-        const keys = memory.borrowTextColumn("identity", initializers);
-        const functions = memory.borrowReadColumn(zx.ir.FunctionId, "function", initializers);
-
-        const input: std.meta.Child(selection.Input) = .{
-            .sources = &.{ .owned = owned, .borrowed = borrowed, .files = files, .maximum = std.math.maxInt(usize) },
-            .paths = paths,
-            .path_keys = zx.columns.pointer(@FieldType(std.meta.Child(selection.Input), "path_keys"), &path_keys),
-            .candidates = &.{ .keys = @ptrCast(&keys), .count = initializers.len, .functions = @ptrCast(&functions), .function_count = application.functions.count(), .native_modules = application.functions.native_modules },
-        };
-
-        const result = selection.executeIn(scratch, &input) catch |err| switch (@as(anyerror, err)) {
-            error.OutOfMemory, error.IntegerOverflow, error.Overflow => return error.OutOfMemory,
-            else => return error.InvalidInitializer,
-        };
-
-        return switch (result.status) {
-            .Invalid => error.InvalidInitializer,
-            .Overflow => error.OutOfMemory,
-            .Ready => result,
-        };
-    }
-    fn validateInitializer(workspace: std.mem.Allocator, program: *const zx.ir.Program) std.mem.Allocator.Error!bool {
-        _ = workspace;
-
-        const entry = zx.facade.Operation(@import("generated_compiler_facade"), "StoreInitializerValidation", "store_initializer_validation");
-        const Storage = frontend.ir_validation_input.Storage(std.meta.Child(entry.Input));
-        var arena = std.heap.ArenaAllocator.init(default_backing);
-
-        defer arena.deinit();
-
-        var storage: Storage = undefined;
-
-        storage.init(program, .{});
-
-        return entry.execute(&arena, &storage.input) catch |err| switch (err) {
-            error.OutOfMemory, error.IntegerOverflow, error.Overflow => return error.OutOfMemory,
-            else => return false,
         };
     }
 };

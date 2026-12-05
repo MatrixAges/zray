@@ -2,12 +2,13 @@ import probe from "../index_slots/probe"
 import compatible from "../validation/names"
 import { Status } from "./model"
 
+import type { TextColumn } from "memory"
 import type { Admission as Output, Candidate, Cursor } from "./model"
 
-export type Input = [Cursor, Candidate?]
+export type Input = [Cursor, Candidate?, TextColumn?]
 
 export default function (in: Input): Output {
-    const [cursor, candidate] = in
+    const [cursor, candidate, keys] = in
     const { plan, buckets } = cursor
 
     if (candidate == null || !compatible({
@@ -20,7 +21,7 @@ export default function (in: Input): Output {
         }
     }
 
-    if (buckets.length == 0) {
+    if (buckets.length == 0 || keys == null) {
         return {
             status: Status.Ready,
             type_id: candidate.type_id
@@ -28,7 +29,7 @@ export default function (in: Input): Output {
     }
 
     const slot = probe({
-        keys: plan.keys,
+        keys,
         buckets,
         key: candidate.identity
     })

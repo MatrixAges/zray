@@ -5,6 +5,12 @@
     <Args in={Parallel.Evaluation} out={Parallel.Dispatch} />
 
     <If on={$in.resume != null}>
+        <If on={$in.resume.state.object != null}>
+            <Call module="object_run" in={$in} />
+
+            <Return value={$ctx.object_run} />
+        </If>
+
         <If
             on={$in.resume.state.tagged_union != null &&
                 $in.resume.receipt.expression != null}
@@ -680,6 +686,12 @@
         <Return value={$ctx.start} />
     </If>
 
+    <If on={$ctx.header.kind == Parallel.ExpressionKind.Object}>
+        <Call module="object_run" in={$in} />
+
+        <Return value={$ctx.object_run} />
+    </If>
+
     <Call
         fn="../../../expressions/evaluate/regular"
         in={{
@@ -692,9 +704,17 @@
                 "collection_removed",
                 "union_layout",
                 "named",
-                "comparisons"
+                "comparisons",
+                "object"
             ]),
-            expressions: $in.expressions,
+            expressions: $in.expressions.pick([
+                "kinds",
+                "types",
+                "lhs",
+                "rhs",
+                "extra",
+                "strings"
+            ]),
             ...$ctx.header,
             result_type: $ctx.type_expression
         }}

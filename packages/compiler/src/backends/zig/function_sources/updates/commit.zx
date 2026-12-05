@@ -1,16 +1,192 @@
+import bytes from "std:bytes"
+import memory from "memory"
+
+import collectSaveRows from "./collect_save_rows"
+import findCacheRow from "./find_cache_row"
+
+import type { ReadColumn, TextColumn } from "memory"
+
 export type Input = {
     positions: u64[],
-    index: u64
+    borrow: bool,
+    lookup_names: TextColumn,
+    lookup_keys: ReadColumn,
+    generated_sources: ReadColumn,
+    cache_keys: string[],
+    cache_buckets: u64[],
+    existing_keys: ReadColumn,
+    existing_sources: TextColumn
+}
+
+export type Step = {
+    reuse: bool,
+    source: string,
+    save_source: string,
+    save_rows: u64[]
 }
 
 export type Output = {
-    position: u64,
-    result: u64
+    steps: Step[],
+    generated: u64
 }
 
 export default function (in: Input): Output {
-    return {
-        position: in.positions[in.index],
-        result: in.index
-    }
+    const empty_steps: Step[] = []
+    const empty_names: string[] = []
+    const empty_keys: u8[][] = []
+    const empty_sources: string[] = []
+    const empty_u64: u64[] = []
+    const none: u64? = null
+
+    return loop({
+        index: 0,
+        steps: empty_steps,
+        generated: 0,
+        names: empty_names,
+        keys: empty_keys,
+        sources: empty_sources,
+        heads: empty_u64,
+        prev: empty_u64
+    }, {
+        while: state => state.index < in.positions.length,
+        next: state => {
+            const i = state.index
+            const row = in.positions[i]
+            const name = memory.readTextColumn(in.lookup_names, row, false) ?? ""
+            const key_start = row * in.lookup_keys.stride + in.lookup_keys.offset
+            const key = bytes.slice(in.lookup_keys.bytes, key_start, key_start + 32)
+            const source = memory.readTextColumn(in.generated_sources, i, true) ?? ""
+
+            const batch_slot = loop({
+                slot: 0,
+                found: none
+            }, {
+                while: search => search.found == null && search.slot < state.names.length,
+                next: search => {
+                    if (state.names[search.slot] == name) {
+                        search.found = search.slot
+                    } else {
+                        search.slot += 1
+                    }
+                },
+                return: search => search.found
+            })
+
+            if (batch_slot != null) {
+                const existing_key = state.keys[batch_slot]
+                const existing_source = state.sources[batch_slot]
+
+                if (
+                    bytes.equals(existing_key, key) && existing_source == source
+                ) {
+                    const link = in.borrow ? state.heads[batch_slot] : 0
+
+                    state.prev = state.prev.push(link)[0]
+
+                    if (in.borrow) {
+                        state.heads[batch_slot] = i + 1
+                    }
+
+                    state.steps = state.steps.push({
+                        reuse: true,
+                        source: existing_source,
+                        save_source: "",
+                        save_rows: []
+                    })[0]
+                } else {
+                    const head = in.borrow ? state.heads[batch_slot] : 0
+
+                    const save_rows = match {
+                        head != 0 => collectSaveRows({
+                            positions: in.positions,
+                            prev: state.prev,
+                            head
+                        }),
+                        _ => empty_u64
+                    }
+
+                    state.prev = state.prev.push(0)[0]
+                    state.keys[batch_slot] = key
+                    state.sources[batch_slot] = source
+                    state.heads[batch_slot] = in.borrow ? i + 1 : 0
+                    state.generated += 1
+
+                    state.steps = state.steps.push({
+                        reuse: false,
+                        source: "",
+                        save_source: head != 0 ? existing_source : "",
+                        save_rows
+                    })[0]
+                }
+            } else {
+                const cache_row = findCacheRow({
+                    keys: in.cache_keys,
+                    buckets: in.cache_buckets,
+                    key: name
+                })
+
+                const matched_existing = match {
+                    cache_row != null =>
+                        bytes.equals(
+                            bytes.slice(
+                                in.existing_keys.bytes,
+                                cache_row * in.existing_keys.stride +
+                                    in.existing_keys.offset,
+                                cache_row * in.existing_keys.stride +
+                                    in.existing_keys.offset +
+                                    32
+                            ),
+                            key
+                        ) &&
+                        (
+                            memory.readTextColumn(
+                                in.existing_sources,
+                                cache_row,
+                                false
+                            ) ??
+                                ""
+                        ) == source,
+                    _ => false
+                }
+
+                if (matched_existing && cache_row != null) {
+                    const ex_source =
+                        memory.readTextColumn(in.existing_sources, cache_row, false) ?? ""
+
+                    state.names = state.names.push(name)[0]
+                    state.keys = state.keys.push(key)[0]
+                    state.sources = state.sources.push(ex_source)[0]
+                    state.heads = state.heads.push(in.borrow ? i + 1 : 0)[0]
+                    state.prev = state.prev.push(0)[0]
+
+                    state.steps = state.steps.push({
+                        reuse: true,
+                        source: ex_source,
+                        save_source: "",
+                        save_rows: []
+                    })[0]
+                } else {
+                    state.names = state.names.push(name)[0]
+                    state.keys = state.keys.push(key)[0]
+                    state.sources = state.sources.push(source)[0]
+                    state.heads = state.heads.push(in.borrow ? i + 1 : 0)[0]
+                    state.prev = state.prev.push(0)[0]
+                    state.generated += 1
+
+                    state.steps = state.steps.push({
+                        reuse: false,
+                        source: "",
+                        save_source: "",
+                        save_rows: []
+                    })[0]
+                }
+            }
+
+            state.index += 1
+        },
+        return: state => ({
+            steps: state.steps,
+            generated: state.generated
+        })
+    })
 }

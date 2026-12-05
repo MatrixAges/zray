@@ -1,12 +1,61 @@
+import emptyTables from "../type_builder/empty_tables"
+
 import type { Input as Output } from "../materializing/model"
 import type { Prepared } from "../planning/prepare_model"
+import type { Isolated } from "../type_builder/model"
 import type { Input as Extraction } from "./model"
 
-export type Input = [Extraction, Prepared]
+export type Input = [Extraction, Prepared, Isolated?]
 
 export default function (in: Input): Output {
-    const [extraction, prepared] = in
+    const [extraction, prepared, isolated] = in
     const { functions, entry, file_name, table, modules } = extraction.preparation.source
+
+    if (isolated != null) {
+        const empty = emptyTables()
+
+        const { surface } = extraction.materialization
+
+        return {
+            views: {
+                ...extraction.materialization,
+                surface: {
+                    exported: {
+                        ...surface.exported,
+                        export_type_ids: isolated.export_types,
+                        constant_type_ids: isolated.constant_export_types
+                    },
+                    imported: {
+                        ...surface.imported,
+                        export_type_ids: isolated.type_import_types,
+                        constant_type_ids: isolated.constant_import_types
+                    },
+                    function_imports: surface.function_imports,
+                    function_import_ports: isolated.function_imports,
+                    members: surface.members,
+                    member_ports: isolated.reexport_functions
+                }
+            },
+            max_offset: extraction.max_offset,
+            origins: isolated.origins.omit(["names"]),
+            functions: isolated.functions,
+            entry: {
+                ...entry,
+                input_type: isolated.entry_input_type,
+                output_type: isolated.entry_output_type,
+                symbols: isolated.entry_symbols,
+                expressions: isolated.entry_expressions,
+                contracts: isolated.entry_contracts,
+                stores: isolated.entry_stores,
+                root: isolated.keep_entry_body ? entry.root : null,
+                control: isolated.keep_entry_body ? entry.control : empty.control
+            },
+            file: file_name,
+            table: isolated.table,
+            modules: isolated.natives,
+            prepared
+        }
+    }
 
     return {
         views: extraction.materialization,

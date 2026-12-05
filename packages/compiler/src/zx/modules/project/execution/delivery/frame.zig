@@ -391,7 +391,6 @@ pub const Delivery = struct {
     }
     pub fn bind(frame: *Frame, target: anytype, signature: bool, exported: bool) zx.Error!void {
         const project = frame.walk.project;
-        const active = frame.active;
         var deferred: [1]Signature = undefined;
 
         const imported: Imported = switch (target.kind) {
@@ -408,49 +407,15 @@ pub const Delivery = struct {
             .External => unreachable,
         };
 
-        const functions: Binding.Members = .{
-            .default = if (imported.default_member) |*member| member else null,
-            .named = imported.members,
-        };
-
-        const symbols: Binding.Symbols = .{
-            .target = if (signature) .source else switch (target.kind) {
-                .Source => .source,
-                .Compiled => .compiled,
-                .Native, .Intrinsic => .native,
-                .Deferred, .External => unreachable,
-            },
-            .types = project.types.view(),
-            .exports = imported.exports,
-            .constants = imported.constant_exports,
-            .functions = functions.names(),
-            .signatures = if (signature) imported.signatures else &.{},
-        };
-
-        const temporary = project.bindingAllocator();
-
-        const lists: Binding.Lists = .{
-            .types = .{
-                .exports = imported.exports,
-                .values = imported.constant_exports,
-                .aliases = if (exported) &active.export_aliases else &active.aliases,
-                .constants = if (exported) &active.export_constants else &active.constant_imports,
-            },
-            .functions = if (signature) null else .{
-                .members = functions,
-                .imports = if (exported) &active.export_functions else &active.imports,
-            },
-            .reexports = if (signature and exported) .{
-                .signatures = imported.signatures,
-                .bindings = functions,
-                .stores = project.functions.stores.items,
-                .rows = &active.signature_members,
-                .backing = project.scratch(),
-            } else null,
+        const kind: Binding.Target = if (signature) .source else switch (target.kind) {
+            .Source => .source,
+            .Compiled => .compiled,
+            .Native, .Intrinsic => .native,
+            .Deferred, .External => unreachable,
         };
 
         return switch (frame.item) {
-            inline else => |item| Binding.deliver(project.allocator, temporary, item, &symbols, project.reporter, lists),
+            inline else => |item| Binding.deliver(project, frame.active, item, imported, kind, signature, exported),
         };
     }
     pub fn record(frame: *Frame, target: anytype) error{OutOfMemory}!void {

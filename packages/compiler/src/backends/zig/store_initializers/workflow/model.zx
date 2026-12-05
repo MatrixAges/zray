@@ -1,10 +1,16 @@
 import type { TextColumn } from "memory"
+import type { Program as Validation } from "../../../../zx/ir/canonical/validation/model"
+import type {
+    Input as SelectionInput,
+    Output as SelectionOutput
+} from "../selection/model"
 
 export enum Status {
     Ready,
     DuplicateInitializer,
     MissingInitializer,
-    InvalidInitializer
+    InvalidInitializer,
+    Overflow
 }
 
 export enum Origin {
@@ -18,8 +24,7 @@ export type Plan = {
     owned: u64,
     source_end: u64,
     linked: u64[],
-    expected: u8[][],
-    keys: TextColumn
+    expected: u8[][]
 }
 
 export type Request = {
@@ -30,11 +35,20 @@ export type Request = {
 export type Candidate = {
     identity: string,
     type_id: u32,
-    names: u8[][]
+    names: u8[][],
+    validation: Validation
 }
 
 export type Input = {
     plan: Plan,
+    paths: string[],
+    types: u32[]
+}
+
+export type StartInput = {
+    selection: SelectionOutput,
+    owned: u64,
+    expected: u8[][],
     paths: string[],
     types: u32[]
 }
@@ -53,7 +67,10 @@ export type Admission = {
 }
 
 export type StepInput = {
-    input: Input,
+    selection?: SelectionInput,
+    expected?: u8[][],
+    types?: u32[],
+    keys?: TextColumn,
     cursor?: Cursor,
     candidate?: Candidate
 }
@@ -62,5 +79,7 @@ export type StepOutput = {
     cursor?: Cursor,
     request?: Request,
     emit_row?: u64,
+    count?: u64,
+    file_count?: u64,
     status: Status
 }

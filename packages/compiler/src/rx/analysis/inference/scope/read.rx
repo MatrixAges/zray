@@ -1,1 +1,45 @@
-<Module fn="lookup" />
+<Module>
+    <Type from="lookup" as="Lookup" />
+    <Type from="model" as="Scope" />
+
+    <Args in={Lookup.Input} out={Scope.ReadResult} />
+
+    <Call fn="lookup" in={$in} />
+
+    <If
+        on={$ctx.lookup.candidates != null ||
+            ($ctx.lookup.value != null && $ctx.lookup.refined)}
+    >
+        <Return
+            value={{
+                ...$ctx.lookup,
+                require_pending: true
+            }}
+        />
+    </If>
+
+    <If on={$ctx.lookup.value != null}>
+        <Call
+            module="../bindings/require"
+            in={{
+                topology: $in.topology,
+                value: $ctx.lookup.value
+            }}
+        />
+
+        <Return
+            value={{
+                ...$ctx.lookup,
+                require_pending: $ctx.require.pending,
+                require_message: $ctx.require.message
+            }}
+        />
+    </If>
+
+    <Return
+        value={{
+            ...$ctx.lookup,
+            require_pending: false
+        }}
+    />
+</Module>

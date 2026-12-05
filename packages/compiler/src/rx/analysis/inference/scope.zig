@@ -10,6 +10,7 @@ pub const Reference = struct {
     value: ?Graph.Id = null,
     implicit_input: bool = false,
     refined: bool = false,
+    require_pending: bool = false,
 };
 
 pub fn rooted(names: []const []const u8, path: paths.Path, implicit_input: bool) bool {
@@ -108,6 +109,8 @@ pub fn read(graph: *Graph, rows: Storage.Slice, facts: []const []const u8, name:
 
     const result = zx.columns.invoke(lookup.executeIn, graph.pending.allocator, &query) catch |err| return @import("frontend").project.executionError(err);
 
+    if (result.require_message) |message| return graph.reporter.fail(.name, span, message);
+
     if (result.candidates) |list| {
         const value = try graph.add(.unknown, span);
 
@@ -123,6 +126,7 @@ pub fn read(graph: *Graph, rows: Storage.Slice, facts: []const []const u8, name:
             .value = value,
             .implicit_input = result.implicit_input,
             .refined = result.refined,
+            .require_pending = result.require_pending,
         };
     }
 
@@ -130,5 +134,6 @@ pub fn read(graph: *Graph, rows: Storage.Slice, facts: []const []const u8, name:
         .value = if (result.value) |id| @fromBackingInt(id) else null,
         .implicit_input = result.implicit_input,
         .refined = result.refined,
+        .require_pending = result.require_pending,
     };
 }

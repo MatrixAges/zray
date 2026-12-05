@@ -5,7 +5,8 @@ import type { ReadColumn } from "memory"
 
 export type Input = {
     roots: bool[],
-    constants: ReadColumn
+    constants: ReadColumn,
+    override?: u32[]
 }
 
 export type Output = bool[]?
@@ -22,10 +23,13 @@ export default function (in: Input): Output {
     }, {
         while: state => state.valid && state.row < constants.count,
         next: state => {
-            const id = readU32({
-                ...constants,
-                row: state.row
-            })
+            const id = match {
+                in.override != null => in.override[state.row],
+                _ => readU32({
+                    ...constants,
+                    row: state.row
+                })
+            }
             const index = integers.widen(id)
 
             state.valid = index < count

@@ -1,0 +1,80 @@
+import integers from "std:integer"
+
+import { constants_lane, lane_count, statement_lane, tag_lane } from "../const"
+
+import type { ConstantColumns } from "../../capture/model"
+import type { Table } from "./table"
+
+export type Input = {
+    table: Table,
+    cursors: u32[],
+    layout: u32[],
+    unit: u32,
+    constants: ConstantColumns
+}
+
+export type Output = {
+    table: Table,
+    cursors: u32[]
+}
+
+export default function (in: Input): Output {
+    const { table, cursors, layout, unit, constants } = in
+
+    const count = constants.constant_symbols.length
+
+    if (count == 0) {
+        return {
+            table,
+            cursors
+        }
+    }
+
+    const block_id =
+        integers.widen(layout[integers.widen(unit) * lane_count + tag_lane])
+
+    const base = block_id * lane_count
+    const stmt_start = integers.widen(cursors[base + statement_lane])
+    const const_start = integers.widen(cursors[base + constants_lane])
+
+    const updated = loop({
+        index: 0,
+        statement_kinds: table.statement_kinds,
+        statement_payloads: table.statement_payloads,
+        constant_symbols: table.constant_symbols,
+        constant_values: table.constant_values
+    }, {
+        while: state => state.index < count,
+        next: state => {
+            const i = state.index
+
+            state.statement_kinds[stmt_start + i] = constants.statement_kinds[i]
+            state.statement_payloads[stmt_start + i] = constants.statement_payloads[i]
+            state.constant_symbols[const_start + i] = constants.constant_symbols[i]
+            state.constant_values[const_start + i] = constants.constant_values[i]
+            state.index += 1
+        },
+        return: state => state.omit(["index"])
+    })
+
+    const next_cursors = loop({
+        done: false,
+        cursors
+    }, {
+        while: state => !state.done,
+        next: state => {
+            state.cursors[base + statement_lane] = integers.narrow(stmt_start + count)
+            state.cursors[base + constants_lane] = integers.narrow(const_start + count)
+            state.done = true
+        },
+        return: state => state.cursors
+    })
+
+    return {
+        table: {
+            ...table,
+            ...updated
+        },
+        cursors: next_cursors
+    }
+}

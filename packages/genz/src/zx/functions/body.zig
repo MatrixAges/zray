@@ -10,88 +10,6 @@ const BodyInput = std.meta.Child(@FieldType(Execution, "source"));
 const Outcome = std.meta.Child(entry.Output);
 const Reply = std.meta.Child(@FieldType(Execution, "reply"));
 const PreludeState = std.meta.Child(@typeInfo(@FieldType(Reply, "prelude")).optional.child);
-
-const Host = struct {
-    parent: *Lower,
-    predicate: *Lower,
-    value_scope: Value.Scope = .{},
-    fn run(self: *@This(), arena: std.mem.Allocator, input: *const BodyInput) Error!Result {
-        const body = self.parent;
-        const empty: Reply = .{ .statements = 0, .predicate = null, .prelude = null, .references = &.{} };
-        var reply = empty;
-        var request: Execution = .{ .source = input, .state = null, .reply = &reply };
-        var prelude_state: PreludeState = undefined;
-
-        while (true) {
-            const outcome = entry.executeIn(arena, &request) catch |err| return publication.failure(err);
-
-            if (outcome.result) |result| return result;
-
-            reply = empty;
-
-            if (outcome.open_value) |value| {
-                try self.value_scope.open(body, value.mode);
-                if (value.reset) @import("context.zig").reset(body, .Body);
-            } else if (outcome.prepare) |prepare| {
-                const placement = prepare.placement;
-
-                body.placement = .{
-                    .scratch_sites = placement.sites,
-                    .scratch_loops = placement.iterations,
-                    .store_backed = placement.store_backed,
-                    .ephemeral_getters = placement.ephemeral_getters,
-                };
-
-                try @import("context.zig").prepare(body, prepare.errors);
-            } else if (outcome.statements != null) {
-                reply.statements = publication.packSpan(try body.statements(body.program.body.block()));
-            } else if (outcome.open_predicate) |predicate| {
-                try self.predicateScope(predicate.row);
-
-                reply.predicate = @backingInt(try self.predicate.expr(@fromBackingInt(predicate.expression)));
-            } else if (outcome.close_predicate != null) {
-                try self.predicateScope(null);
-            } else if (outcome.read_prelude != null) {
-                prelude_state = .{
-                    .uses_allocator = body.uses_allocator,
-                    .uses_scratch = body.placement.used,
-                    .loop_scratch = body.placement.scratch_loops.len != 0,
-                    .uses_io = body.uses_io,
-                    .uses_process = body.uses_process,
-                    .uses_context = body.uses_context,
-                    .used_input = body.used[0],
-                    .auxiliary_base = @intCast(body.task_declarations.count()),
-                };
-
-                reply.prelude = &prelude_state;
-            } else if (outcome.publish) |prelude| {
-                _ = try body.task_declarations.appendConstants(body.allocator, prelude.declarations, true);
-                body.uses_io = prelude.uses_io;
-                reply.references = body.reference_storage.items;
-            }
-
-            request.state = outcome.state;
-        }
-    }
-    fn predicateScope(self: *@This(), index: ?u64) Error!void {
-        const scope = @import("scope.zig");
-
-        if (index) |row| {
-            const predicate = self.predicate;
-            const parent = self.parent;
-
-            predicate.* = scope.inherit(parent, .Predicate);
-
-            scope.installPredicate(&predicate.program, &parent.program.contracts, @intCast(row));
-
-            try predicate.refreshEntry();
-            try scope.reserve(predicate, parent.allocator, .Predicate);
-        } else {
-            scope.publish(self.parent, self.predicate, .Predicate);
-        }
-    }
-};
-
 pub const Result = @typeInfo(@FieldType(Outcome, "result")).optional.child;
 
 pub const Request = struct {
@@ -106,52 +24,27 @@ pub const Request = struct {
 pub fn run(self: *Lower, temporary: std.mem.Allocator, request: Request) Error!Result {
     const program = &self.program;
     const queries = self.state_plan.queries;
-
-    const value_mode: @FieldType(BodyInput, "value_mode") = if (request.aggregate) &.{
-        .input = @fromBackingInt(@backingInt(queries[@backingInt(program.input_type)])),
-        .output = @fromBackingInt(@backingInt(queries[@backingInt(program.output_type)])),
-        .kinds = program.types.kinds,
-        .first = program.types.first,
-        .output_type = @backingInt(program.output_type),
-        .state_active = self.state_active,
-        .public_value = self.public_value_output,
-    } else null;
+    const value_mode: @FieldType(BodyInput, "value_mode") = if (request.aggregate) &.{ .input = @fromBackingInt(@backingInt(queries[@backingInt(program.input_type)])), .output = @fromBackingInt(@backingInt(queries[@backingInt(program.output_type)])), .kinds = program.types.kinds, .first = program.types.first, .output_type = @backingInt(program.output_type), .state_active = self.state_active, .public_value = self.public_value_output } else null;
 
     if (!request.aggregate and !request.prototype_only) @import("context.zig").reset(self, .Body);
 
-    const Input = BodyInput;
-    const Contracts = std.meta.Child(@FieldType(Input, "contracts"));
-    const Transaction = std.meta.Child(@FieldType(Input, "transaction"));
-    const body = self.program.body;
-    const block = body.block();
-    var predicate: Lower = undefined;
+    const Contracts = std.meta.Child(@FieldType(BodyInput, "contracts"));
+    const Transaction = std.meta.Child(@FieldType(BodyInput, "transaction"));
+    const Placement = std.meta.Child(@FieldType(BodyInput, "placement"));
+    const ErrorSource = std.meta.Child(@FieldType(BodyInput, "error_source"));
+    const block = program.body.block();
     const ast_writer = publication.Writer.init(self);
     const writer = ast_writer.bind();
-    const Placement = std.meta.Child(@FieldType(Input, "placement"));
-    const ErrorSource = std.meta.Child(@FieldType(Input, "error_source"));
+    const types = zx.ir.TypeTable.borrow(std.meta.Child(@FieldType(Placement, "types")), program.types);
+    const functions = zx.columns.borrow(std.meta.Child(@FieldType(Placement, "functions")), @as(*const zx.ir.FunctionTable, &program.functions));
 
-    const contracts: Contracts = .{
-        .writer = @ptrCast(&writer),
-        .kinds = zx.columns.slice(@FieldType(Contracts, "kinds"), self.program.contracts.kinds),
-        .predicates = self.program.contracts.predicates,
-    };
-
-    const transaction: Transaction = .{
-        .mode = @fromBackingInt(@backingInt(self.program.store_mode)),
-        .name = self.pending_name,
-        .control = zx.columns.pointer(@FieldType(Transaction, "control"), block.control),
-        .first = block.first,
-        .count = block.len,
-        .block = if (body.root) |root| @backingInt(root) else null,
-    };
-
-    const input: Input = .{
+    const input: BodyInput = .{
         .frame = @ptrCast(self),
         .writer = @ptrCast(&writer),
         .name = request.name,
-        .input_id = @backingInt(self.program.input_type),
-        .output_id = @backingInt(self.program.output_type),
-        .store_count = self.program.stores.count(),
+        .input_id = @backingInt(program.input_type),
+        .output_id = @backingInt(program.output_type),
+        .store_count = program.stores.count(),
         .exported = request.exported,
         .inlined = self.entry_flags.inlined,
         .io = self.entry_flags.io,
@@ -160,22 +53,10 @@ pub fn run(self: *Lower, temporary: std.mem.Allocator, request: Request) Error!R
         .value_mode = value_mode,
         .public_value = self.public_value_output,
         .thread = self.thread_state,
-        .placement = &.{
-            .expressions = zx.columns.pointer(@FieldType(Placement, "expressions"), @as(*const zx.ir.ExpressionTable, &self.program.expressions)),
-            .symbols = self.program.symbols.count(),
-            .types = &zx.ir.TypeTable.borrow(std.meta.Child(@FieldType(Placement, "types")), self.program.types),
-            .native_modules = self.program.functions.native_modules,
-            .pure = self.pure_functions,
-            .tasks = self.entry_flags.tasks,
-            .functions = &zx.columns.borrow(std.meta.Child(@FieldType(Placement, "functions")), @as(*const zx.ir.FunctionTable, &self.program.functions)),
-        },
-        .contracts = &contracts,
-        .transaction = &transaction,
-        .error_source = &.{
-            .functions = &zx.columns.borrow(std.meta.Child(@FieldType(ErrorSource, "functions")), @as(*const zx.ir.FunctionTable, &self.program.functions)),
-            .contracts = zx.columns.pointer(@FieldType(ErrorSource, "contracts"), @as(*const zx.ir.ContractTable, &self.program.contracts)),
-            .known = self.function_errors,
-        },
+        .placement = &.{ .expressions = zx.columns.pointer(@FieldType(Placement, "expressions"), @as(*const zx.ir.ExpressionTable, &program.expressions)), .symbols = program.symbols.count(), .types = &types, .native_modules = program.functions.native_modules, .pure = self.pure_functions, .tasks = self.entry_flags.tasks, .functions = &functions },
+        .contracts = &.{ .writer = @ptrCast(&writer), .kinds = zx.columns.slice(@FieldType(Contracts, "kinds"), program.contracts.kinds), .predicates = program.contracts.predicates },
+        .transaction = &.{ .mode = @fromBackingInt(@backingInt(program.store_mode)), .name = self.pending_name, .control = zx.columns.pointer(@FieldType(Transaction, "control"), block.control), .first = block.first, .count = block.len, .block = if (program.body.root) |root| @backingInt(root) else null },
+        .error_source = &.{ .functions = &zx.columns.borrow(std.meta.Child(@FieldType(ErrorSource, "functions")), @as(*const zx.ir.FunctionTable, &program.functions)), .contracts = zx.columns.pointer(@FieldType(ErrorSource, "contracts"), @as(*const zx.ir.ContractTable, &program.contracts)), .known = self.function_errors },
         .selected_function = if (self.self_function) |id| @backingInt(id) else null,
         .prototype_only = request.prototype_only,
         .prototype_errors = request.errors,
@@ -186,11 +67,54 @@ pub fn run(self: *Lower, temporary: std.mem.Allocator, request: Request) Error!R
         self.placement = .{};
     };
 
-    var host: Host = .{ .parent = self, .predicate = &predicate };
+    var value_scope: Value.Scope = .{};
 
-    defer host.value_scope.close(self);
+    defer value_scope.close(self);
 
-    return host.run(temporary, &input);
+    const empty: Reply = .{ .statements = 0, .predicate = null, .prelude = null, .references = &.{} };
+    var reply = empty;
+    var req: Execution = .{ .source = &input, .state = null, .reply = &reply };
+    var prelude_state: PreludeState = undefined;
+
+    while (true) {
+        const outcome = entry.executeIn(temporary, &req) catch |err| return publication.failure(err);
+
+        if (outcome.result) |result| return result;
+
+        reply = empty;
+
+        if (outcome.open_value) |value| {
+            try value_scope.open(self, value.mode);
+            if (value.reset) @import("context.zig").reset(self, .Body);
+        } else if (outcome.prepare) |prepare| {
+            self.placement = .{ .scratch_sites = prepare.placement.sites, .scratch_loops = prepare.placement.iterations, .store_backed = prepare.placement.store_backed, .ephemeral_getters = prepare.placement.ephemeral_getters };
+
+            try @import("context.zig").prepare(self, prepare.errors);
+
+            reply.statements = publication.packSpan(try self.statements(program.body.block()));
+        } else if (outcome.open_predicate) |predicate| {
+            const scope = @import("scope.zig");
+            var pred = scope.inherit(self, .Predicate);
+
+            scope.installPredicate(&pred.program, &program.contracts, @intCast(predicate.row));
+
+            try pred.refreshEntry();
+            try scope.reserve(&pred, self.allocator, .Predicate);
+
+            reply.predicate = @backingInt(try pred.expr(@fromBackingInt(predicate.expression)));
+
+            scope.publish(self, &pred, .Predicate);
+        } else if (outcome.read_prelude != null) {
+            prelude_state = .{ .uses_allocator = self.uses_allocator, .uses_scratch = self.placement.used, .loop_scratch = self.placement.scratch_loops.len != 0, .uses_io = self.uses_io, .uses_process = self.uses_process, .uses_context = self.uses_context, .used_input = self.used[0], .auxiliary_base = @intCast(self.task_declarations.count()) };
+            reply.prelude = &prelude_state;
+        } else if (outcome.publish) |prelude| {
+            _ = try self.task_declarations.appendConstants(self.allocator, prelude.declarations, true);
+            self.uses_io = prelude.uses_io;
+            reply.references = self.reference_storage.items;
+        }
+
+        req.state = outcome.state;
+    }
 }
 
 pub const Value = struct {

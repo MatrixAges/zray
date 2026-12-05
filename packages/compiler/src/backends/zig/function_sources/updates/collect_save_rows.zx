@@ -1,0 +1,25 @@
+export type Input = {
+    positions: u64[],
+    prev: u64[],
+    head: u64
+}
+
+export type Output = u64[]
+
+export default function (in: Input): Output {
+    const empty: u64[] = []
+
+    return loop({
+        earlier: in.head,
+        rows: empty
+    }, {
+        while: state => state.earlier != 0,
+        next: state => {
+            const previous = state.earlier - 1
+
+            state.rows = state.rows.push(in.positions[previous])[0]
+            state.earlier = in.prev[previous]
+        },
+        return: state => state.rows
+    })
+}

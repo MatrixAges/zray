@@ -1,0 +1,31 @@
+import blockCells from "../../control/write/block_cells"
+
+import type { Scan } from "./workflow"
+
+export type Input = [Scan, u32]
+
+export type Output = Scan
+
+export default function (in: Input): Output {
+    const [scan, block] = in
+
+    if (scan.selected == block) {
+        return scan
+    }
+
+    return {
+        ...scan,
+        selected: block,
+        control: {
+            ...scan.control,
+            writer: {
+                parallel_symbols: scan.table.parallel_symbols,
+                cells: blockCells([
+                    scan.cursors,
+                    scan.control.layout,
+                    block
+                ])
+            }
+        }
+    }
+}

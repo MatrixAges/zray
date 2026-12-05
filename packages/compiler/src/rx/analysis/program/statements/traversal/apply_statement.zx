@@ -1,0 +1,38 @@
+import applyEffect from "../../control/write/apply_table"
+import blockCells from "../../control/write/block_cells"
+
+import type { Statement } from "../../control/write/publication"
+import type { Scan } from "./workflow"
+
+export type Input = [Scan, Statement, u32]
+
+export type Output = Scan
+
+export default function (in: Input): Output {
+    const [scan, statement, unit] = in
+
+    const updated = applyEffect({
+        table: scan.table,
+        cursors: scan.cursors,
+        layout: scan.control.layout,
+        unit,
+        statement
+    })
+
+    return {
+        ...scan,
+        table: updated.table,
+        cursors: updated.cursors,
+        control: {
+            ...scan.control,
+            writer: {
+                parallel_symbols: updated.table.parallel_symbols,
+                cells: blockCells([
+                    updated.cursors,
+                    scan.control.layout,
+                    unit
+                ])
+            }
+        }
+    }
+}
