@@ -100,3 +100,82 @@ test "fs missing directory enumeration and removal preserve missing state" {
     try std.testing.expectError(error.FileNotFound, f.fs.rmdir(f.io, path));
     try fixture.expectMissing("missing");
 }
+
+test "fs mkdtemp creates unique directories with CSPRNG hex suffix and validates prefix" {
+    var fixture = try f.init();
+
+    defer fixture.deinit();
+
+    const prefix = try fixture.path("tmp-");
+    const first = try f.fs.mkdtemp(f.allocator, f.io, prefix);
+
+    defer f.allocator.free(first);
+
+    const second = try f.fs.mkdtemp(f.allocator, f.io, prefix);
+
+    defer f.allocator.free(second);
+
+    try std.testing.expect(std.mem.startsWith(u8, first, prefix));
+    try std.testing.expect(std.mem.startsWith(u8, second, prefix));
+    try std.testing.expectEqual(prefix.len + 12, first.len);
+    try std.testing.expectEqual(prefix.len + 12, second.len);
+    try std.testing.expect(!std.mem.eql(u8, first, second));
+
+    for (first[prefix.len..]) |ch| {
+        try std.testing.expect((ch >= '0' and ch <= '9') or (ch >= 'a' and ch <= 'f'));
+    }
+
+    const stat_first = try std.Io.Dir.cwd().statFile(f.io, first, .{});
+
+    try std.testing.expectEqual(.directory, stat_first.kind);
+    try std.testing.expectError(error.FileNotFound, f.fs.mkdtemp(f.allocator, f.io, try fixture.path("missing/prefix-")));
+    try std.testing.expectError(error.InvalidPath, f.fs.mkdtemp(f.allocator, f.io, "bad\x00prefix-"));
+    try std.testing.expectError(error.InvalidUtf8, f.fs.mkdtemp(f.allocator, f.io, "bad\xffprefix-"));
+}
+
+test "fs readdirMetadataBytes lists entries with metadata" {
+    var fixture = try f.init();
+
+    defer fixture.deinit();
+
+    try fixture.write("alpha", "hello");
+    try fixture.temporary.dir.createDir(f.io, "sub", .default_dir);
+
+    const entries = try f.fs.readdirMetadataBytes(f.allocator, f.io, fixture.root);
+
+    defer {
+        for (entries) |entry| {
+            if (entry.mtime_ns) |modified| f.allocator.destroy(modified);
+
+            if (comptime @hasField(@TypeOf(entry.*), "ctime_ns")) {
+                if (entry.ctime_ns) |changed| f.allocator.destroy(changed);
+            }
+
+            f.allocator.free(entry.name);
+            f.allocator.destroy(entry);
+        }
+
+        f.allocator.free(entries);
+    }
+
+    try std.testing.expectEqual(@as(usize, 2), entries.len);
+
+    var found_alpha = false;
+    var found_sub = false;
+
+    for (entries) |entry| {
+        if (std.mem.eql(u8, entry.name, "alpha")) {
+            found_alpha = true;
+
+            try std.testing.expectEqual(f.fs.Kind.File, entry.kind);
+            try std.testing.expectEqual(@as(?u64, 5), entry.size);
+        } else if (std.mem.eql(u8, entry.name, "sub")) {
+            found_sub = true;
+
+            try std.testing.expectEqual(f.fs.Kind.Directory, entry.kind);
+        }
+    }
+
+    try std.testing.expect(found_alpha);
+    try std.testing.expect(found_sub);
+}

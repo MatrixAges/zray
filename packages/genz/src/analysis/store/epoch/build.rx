@@ -1,0 +1,42 @@
+<Module>
+    <Type from="model" as="Epoch" />
+    <Type from="../lifecycle/model" as="Lifecycle" />
+
+    <Args in={Epoch.Input} out={Epoch.Output} />
+
+    <Call
+        fn="../lifecycle/policy"
+        in={{
+            objects: $in.objects
+        }}
+    />
+
+    <Call
+        fn="prepare"
+        in={{
+            source: $in,
+            policy: $ctx.policy
+        }}
+    />
+
+    <If on={$ctx.policy == Lifecycle.Policy.ReadOnly}>
+        <Call fn="publish" in={$ctx.prepare} />
+
+        <Return value={$ctx.publish} />
+    </If>
+
+    <Call fn="types" in={$ctx.prepare} />
+
+    <Call fn="arena_contains" />
+    <Call fn="needs_promotion" />
+    <Call fn="promote_slice" />
+    <Call fn="promote_fields" />
+    <Call fn="promote" />
+    <Call fn="reader" />
+    <Call fn="evacuate" />
+    <Call fn="rekey_claim" />
+    <Call fn="commit_helper" />
+    <Call fn="publish" />
+
+    <Return value={$ctx.publish} />
+</Module>

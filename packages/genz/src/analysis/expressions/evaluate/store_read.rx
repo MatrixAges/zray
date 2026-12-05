@@ -4,14 +4,10 @@
     <Args in={Store.Input} out={u32} />
 
     <Call fn="store_source" in={$in} />
-    <Call fn="../../../ast/rows/counts.astExpressionCount" in={$in.writer} />
 
     <Call
         fn="../../access/store"
-        in={[
-            $ctx.store_source.access,
-            $ctx.astExpressionCount
-        ]}
+        in={$ctx.store_source.access}
     />
 
     <Call fn="store_source.requireAllocation" in={$ctx.store.valid} />
@@ -23,7 +19,8 @@
             {
                 expression: {
                     source: $ctx.store.nodes,
-                    ownership: Store.AstPayloadOwnership.Borrowed
+                    forms: $ctx.store.forms,
+                    ownership: Store.AstPayloadOwnership.BorrowingText
                 }
             }
         ]}

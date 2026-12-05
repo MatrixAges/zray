@@ -69,10 +69,7 @@ fn run(allocator: std.mem.Allocator, together: bool) !void {
 
     state.releaseRetired();
 
-    if (together) {
-        try std.testing.expectEqual(before_left, tracked.freed_bytes);
-    } else try std.testing.expect(tracked.freed_bytes > before_left);
-
+    try std.testing.expect(tracked.freed_bytes > before_left);
     for (state.value_0.history) |item| try std.testing.expectEqual(@as(u64, 30), item);
     for (state.value_1.history) |item| try std.testing.expectEqual(@as(u64, 20), item);
 
@@ -97,7 +94,7 @@ test "two Store roots retain two independent current request regions" {
     try run(std.testing.allocator, false);
 }
 
-test "one remaining Store root keeps its shared request region alive" {
+test "one remaining Store root reclaims replaced sibling via O(Live) compaction" {
     try run(std.testing.allocator, true);
 }
 

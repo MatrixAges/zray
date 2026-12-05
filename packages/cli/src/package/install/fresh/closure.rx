@@ -3,6 +3,9 @@
 
     <Args in={Installation.Closure} out={Installation.Closure} />
 
+    <Store from="lock" as="lock" />
+    <Store from="archive_cache" as="cache" />
+
     <If on={$in.owner >= $in.count}>
         <Return
             value={{
@@ -32,6 +35,37 @@
             remaining: $in.maximum_edges - $in.consumed
         }}
     />
+
+    <If on={$ctx.edges.restart == true}>
+        <Call
+            fn="reset_closure"
+            in={{
+                build: $store.lock.build,
+                members: $in.members,
+                paths: $in.paths
+            }}
+            setter={[$store.lock.build]}
+        />
+
+        <Call
+            fn="reset_entries"
+            in={$store.cache.entries}
+            setter={[$store.cache.entries]}
+        />
+
+        <Return
+            value={{
+                ...$in,
+                progress: null,
+                owner: 0,
+                consumed: 0,
+                count: $in.members,
+                paths: $ctx.reset_closure,
+                running: true,
+                status: Installation.Status.Installed
+            }}
+        />
+    </If>
 
     <If on={$ctx.edges.progress != null}>
         <Return

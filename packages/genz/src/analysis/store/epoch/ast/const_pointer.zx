@@ -1,0 +1,46 @@
+import header from "../../../../ast/expressions/header"
+import { ExpressionsKind } from "../../../../printer/model/expressions"
+
+import type { State } from "../model"
+
+export type Input = {
+    state: State,
+    value: u32
+}
+
+export type Output = {
+    state: State,
+    id: u32
+}
+
+export default function (in: Input): Output {
+    const hdr = header({
+        ...in.state.context.expressions.pick([
+            "tags",
+            "offsets"
+        ]),
+        base: in.state.source.bases.expression_base,
+        kind: ExpressionsKind.ConstPointer,
+        offset: in.state.extra.const_pointer.length
+    })
+
+    return {
+        id: hdr.id,
+        state: {
+            ...in.state,
+            context: {
+                ...in.state.context,
+                expressions: {
+                    ...in.state.context.expressions,
+                    tags: hdr.tags,
+                    offsets: hdr.offsets
+                },
+                valid: in.state.context.valid && hdr.valid
+            },
+            extra: {
+                ...in.state.extra,
+                const_pointer: in.state.extra.const_pointer.push(in.value)[0]
+            }
+        }
+    }
+}

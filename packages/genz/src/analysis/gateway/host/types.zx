@@ -7,7 +7,6 @@ import {
     application_name,
     state_type_name,
     io_type_name,
-    mutex_type_name,
     semaphore_type_name,
     net_name,
     stream_type_name
@@ -45,27 +44,10 @@ export default function (in: Input): Output {
         value: state.id
     })
 
-    const mutex = path({
+    const semaphore = path({
         state: {
             ...state.state,
             context: state_pointer.state
-        },
-        path: [
-            std_name,
-            io_type_name,
-            mutex_type_name
-        ]
-    })
-
-    const mutex_pointer = pointer({
-        state: mutex.state.context,
-        value: mutex.id
-    })
-
-    const semaphore = path({
-        state: {
-            ...mutex.state,
-            context: mutex_pointer.state
         },
         path: [
             std_name,
@@ -140,7 +122,6 @@ export default function (in: Input): Output {
             ...in.types,
             init: init.id,
             state: state_pointer.id,
-            state_mutex: mutex_pointer.id,
             permits: semaphore_pointer.id,
             stream: stream.id,
             buffer: buffer.id,

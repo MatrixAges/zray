@@ -155,3 +155,54 @@ fn checkBlake3CompactState(allocator: std.mem.Allocator) !void {
 
     try std.testing.expectEqualStrings(&expected_hex, actual_hex);
 }
+
+test "crypto CSPRNG randomBytes and randomUuidV4 honor RFC 4122 and OOM cleanup" {
+    try allocation_testing.checkAllAllocationFailures(std.testing.allocator, checkCsprng, .{});
+}
+
+fn checkCsprng(allocator: std.mem.Allocator) !void {
+    const empty = try crypto.randomBytes(allocator, std.testing.io, 0);
+
+    defer allocator.free(empty);
+
+    try std.testing.expectEqual(@as(usize, 0), empty.len);
+
+    const first = try crypto.randomBytes(allocator, std.testing.io, 32);
+
+    defer allocator.free(first);
+
+    const second = try crypto.randomBytes(allocator, std.testing.io, 32);
+
+    defer allocator.free(second);
+
+    try std.testing.expectEqual(@as(usize, 32), first.len);
+    try std.testing.expectEqual(@as(usize, 32), second.len);
+    try std.testing.expect(!std.mem.eql(u8, first, second));
+
+    const uuid_a = try crypto.randomUuidV4(allocator, std.testing.io);
+
+    defer allocator.free(uuid_a);
+
+    const uuid_b = try crypto.randomUuidV4(allocator, std.testing.io);
+
+    defer allocator.free(uuid_b);
+
+    try expectValidUuidV4(uuid_a);
+    try expectValidUuidV4(uuid_b);
+    try std.testing.expect(!std.mem.eql(u8, uuid_a, uuid_b));
+}
+
+fn expectValidUuidV4(uuid: []const u8) !void {
+    try std.testing.expectEqual(@as(usize, 36), uuid.len);
+    try std.testing.expectEqual(@as(u8, '-'), uuid[8]);
+    try std.testing.expectEqual(@as(u8, '-'), uuid[13]);
+    try std.testing.expectEqual(@as(u8, '-'), uuid[18]);
+    try std.testing.expectEqual(@as(u8, '-'), uuid[23]);
+    try std.testing.expectEqual(@as(u8, '4'), uuid[14]);
+    try std.testing.expect(uuid[19] == '8' or uuid[19] == '9' or uuid[19] == 'a' or uuid[19] == 'b');
+
+    for (uuid, 0..) |ch, index| {
+        if (index == 8 or index == 13 or index == 18 or index == 23) continue;
+        try std.testing.expect((ch >= '0' and ch <= '9') or (ch >= 'a' and ch <= 'f'));
+    }
+}

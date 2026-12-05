@@ -128,3 +128,37 @@ test "fs readText accepts empty UTF8 at a zero byte limit" {
 
     try std.testing.expectEqualStrings("", actual);
 }
+
+test "fs readRange reads positional slices and handles EOF and zero length" {
+    var fixture = try f.init();
+
+    defer fixture.deinit();
+
+    try fixture.write("range", "0123456789abcdef");
+
+    const path = try fixture.path("range");
+    const middle = try f.fs.readRange(f.allocator, f.io, &.{ .path = path, .offset = 4, .length = 6 });
+
+    defer f.allocator.free(middle);
+
+    try std.testing.expectEqualStrings("456789", middle);
+
+    const tail = try f.fs.readRange(f.allocator, f.io, &.{ .path = path, .offset = 12, .length = 100 });
+
+    defer f.allocator.free(tail);
+
+    try std.testing.expectEqualStrings("cdef", tail);
+
+    const past_eof = try f.fs.readRange(f.allocator, f.io, &.{ .path = path, .offset = 64, .length = 8 });
+
+    defer f.allocator.free(past_eof);
+
+    try std.testing.expectEqual(@as(usize, 0), past_eof.len);
+
+    const empty = try f.fs.readRange(f.allocator, f.io, &.{ .path = path, .offset = 2, .length = 0 });
+
+    defer f.allocator.free(empty);
+
+    try std.testing.expectEqual(@as(usize, 0), empty.len);
+    try std.testing.expectError(error.FileNotFound, f.fs.readRange(f.allocator, f.io, &.{ .path = try fixture.path("missing"), .offset = 0, .length = 4 }));
+}

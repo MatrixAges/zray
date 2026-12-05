@@ -1,0 +1,255 @@
+import bytes from "std:bytes"
+
+import binary from "../../../ast/context/binary"
+import boolean from "../../../ast/context/boolean"
+import builtin from "../../../ast/context/builtin"
+import dereference from "../../../ast/context/dereference"
+import field from "../../../ast/context/field"
+import identifier from "../../../ast/context/identifier"
+import member from "../../../ast/context/member_path"
+import primitive from "../../../ast/context/primitive"
+import standardField from "../../../ast/context/standard_field"
+import assignment from "../../../ast/statements/builder/assignment"
+import binding from "../../../ast/statements/builder/binding"
+import branch from "../../../ast/statements/builder/branch"
+import open from "../../../ast/statements/builder/open"
+import result from "../../../ast/statements/builder/result"
+import whileLoop from "../../../ast/statements/builder/while_loop"
+import {
+    ExpressionsBinaryOperator as Op,
+    ExpressionsBuiltinName as Builtin,
+    ExpressionsPrimitive as P
+} from "../../../printer/model/expressions"
+import { arena_allocator_name, heap_name } from "../storage/const"
+import addFunction from "./ast/add_function"
+import constPointer from "./ast/const_pointer"
+
+import type { State as Input, State as Output } from "./model"
+
+export default function (in: Input): Output {
+    // fn arenaContains(arena: *const std.heap.ArenaAllocator, address: usize) bool {
+    //     var it = arena.state.used_list;
+    //     while (it) |node| {
+    //         const start = @intFromPtr(node) + @sizeOf(@TypeOf(node.*));
+    //         if (address >= start and address < start + node.end_index) {
+    //             return true;
+    //         }
+    //         it = node.next;
+    //     }
+    //     return false;
+    // }
+    const arena_t = standardField({
+        state: in.context,
+        path: [
+            heap_name,
+            arena_allocator_name
+        ]
+    })
+
+    const arena_ptr = constPointer({
+        state: {
+            ...in,
+            context: arena_t.state
+        },
+        value: arena_t.id
+    })
+
+    const usize_t = primitive({
+        state: arena_ptr.state.context,
+        value: P.Usize
+    })
+
+    const bool_t = primitive({
+        state: usize_t.state,
+        value: P.Bool
+    })
+
+    const arena_id = identifier({
+        state: bool_t.state,
+        name: bytes.fromText("arena")
+    })
+
+    const addr_id = identifier({
+        state: arena_id.state,
+        name: bytes.fromText("address")
+    })
+
+    const used_list = member({
+        state: addr_id.state,
+        target: arena_id.id,
+        path: [
+            "state",
+            "used_list"
+        ]
+    })
+
+    const it_id = identifier({
+        state: used_list.state,
+        name: bytes.fromText("it")
+    })
+
+    const node_id = identifier({
+        state: it_id.state,
+        name: bytes.fromText("node")
+    })
+
+    const node_ptr_int = builtin({
+        state: node_id.state,
+        name: Builtin.IntFromPtr,
+        arguments: [node_id.id]
+    })
+
+    const node_deref = dereference({
+        state: node_ptr_int.state,
+        value: node_id.id
+    })
+
+    const node_type = builtin({
+        state: node_deref.state,
+        name: Builtin.TypeOf,
+        arguments: [node_deref.id]
+    })
+
+    const node_size = builtin({
+        state: node_type.state,
+        name: Builtin.SizeOf,
+        arguments: [node_type.id]
+    })
+
+    const start_expr = binary({
+        state: node_size.state,
+        operator: Op.Add,
+        left: node_ptr_int.id,
+        right: node_size.id
+    })
+
+    const start_id = identifier({
+        state: start_expr.state,
+        name: bytes.fromText("start")
+    })
+
+    const end_idx = field({
+        state: start_id.state,
+        target: node_id.id,
+        name: bytes.fromText("end_index")
+    })
+
+    const limit_expr = binary({
+        state: end_idx.state,
+        operator: Op.Add,
+        left: start_id.id,
+        right: end_idx.id
+    })
+
+    const ge = binary({
+        state: limit_expr.state,
+        operator: Op.GreaterEqual,
+        left: addr_id.id,
+        right: start_id.id
+    })
+
+    const lt = binary({
+        state: ge.state,
+        operator: Op.Less,
+        left: addr_id.id,
+        right: limit_expr.id
+    })
+
+    const cond = binary({
+        state: lt.state,
+        operator: Op.LogicalAnd,
+        left: ge.id,
+        right: lt.id
+    })
+
+    const yes = boolean({
+        state: cond.state,
+        value: true
+    })
+
+    const no = boolean({
+        state: yes.state,
+        value: false
+    })
+
+    const next_node = field({
+        state: no.state,
+        target: node_id.id,
+        name: bytes.fromText("next")
+    })
+
+    const s0 = binding({
+        state: arena_ptr.state.statements,
+        name: bytes.fromText("it"),
+        type_expr: null,
+        value: used_list.id,
+        mutable: true
+    })
+
+    const w_scope = open(s0)
+
+    const w_s1 = binding({
+        state: w_scope.state,
+        name: bytes.fromText("start"),
+        type_expr: null,
+        value: start_expr.id,
+        mutable: false
+    })
+
+    const if_scope = open(w_s1)
+
+    const if_body = result({
+        state: if_scope.state,
+        value: yes.id
+    })
+
+    const w_s2 = branch({
+        scope: {
+            ...if_scope,
+            state: if_body
+        },
+        condition: cond.id
+    })
+
+    const w_s3 = assignment({
+        state: w_s2,
+        target: it_id.id,
+        value: next_node.id
+    })
+
+    const looped = whileLoop({
+        scope: {
+            ...w_scope,
+            state: w_s3
+        },
+        columns: arena_ptr.state.loops,
+        condition: it_id.id,
+        capture: bytes.fromText("node")
+    })
+
+    const done = result({
+        state: looped.state,
+        value: no.id
+    })
+
+    return addFunction({
+        state: {
+            ...arena_ptr.state,
+            context: next_node.state,
+            statements: done,
+            loops: looped.columns
+        },
+        name: bytes.fromText("arenaContains"),
+        names: [
+            bytes.fromText("arena"),
+            bytes.fromText("address")
+        ],
+        types: [
+            arena_ptr.id,
+            usize_t.id
+        ],
+        return_type: bool_t.id,
+        exported: false,
+        root: true
+    })
+}

@@ -41,7 +41,7 @@ export default function (in: Input): Output {
                 s.root += 1
 
                 if (mark == workspace_root) {
-                    s.marks = s.marks.splice(row, 1, [visiting])[0]
+                    s.marks = s.marks.with(row, visiting)
                     s.nodes = [row]
                     s.cursors = [0]
                 }
@@ -53,9 +53,9 @@ export default function (in: Input): Output {
                 const length = offsets[owner + 1] - first
 
                 if (edge == length) {
-                    s.marks = s.marks.splice(owner, 1, [finished])[0]
-                    s.nodes = s.nodes.splice(frame, 1, [])[0]
-                    s.cursors = s.cursors.splice(frame, 1, [])[0]
+                    s.marks = s.marks.with(owner, finished)
+                    s.nodes = s.nodes.pop()[0]
+                    s.cursors = s.cursors.pop()[0]
                 } else {
                     const target = edges[first + edge]
                     const mark = s.marks[target]
@@ -69,10 +69,10 @@ export default function (in: Input): Output {
                         s.status = Status.PackageDependencyDepthExceeded
                         s.owner = target
                     } else if (mark == finished) {
-                        s.cursors = s.cursors.splice(frame, 1, [edge + 1])[0]
+                        s.cursors = s.cursors.with(frame, edge + 1)
                     } else {
-                        s.cursors = s.cursors.splice(frame, 1, [edge + 1])[0]
-                        s.marks = s.marks.splice(target, 1, [visiting])[0]
+                        s.cursors = s.cursors.with(frame, edge + 1)
+                        s.marks = s.marks.with(target, visiting)
                         s.nodes = s.nodes.push(target)[0]
                         s.cursors = s.cursors.push(0)[0]
                     }

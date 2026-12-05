@@ -1,4 +1,6 @@
+import type { Release } from "installation_host"
 import type { Index } from "../../../core/bytes/index/model"
+import type { Track as CompatTrack } from "../../../package_rules/version/compat_track"
 
 export type { Index } from "../../../core/bytes/index/model"
 
@@ -10,4 +12,17 @@ export type Identity = {
 export type Entries = {
     index: Index,
     identities: Identity[]
+}
+
+export type Track = {
+    name: string,
+    track: CompatTrack,
+    ranges: string[],
+    pinned: bool,
+    selected?: Release
+}
+
+export type Tracks = {
+    items: Track[],
+    restarts: u64
 }

@@ -20,8 +20,6 @@ test "a failing second edit preserves both Objects and Region roots" {
     const left_first = first.untouched[0] == 31;
     const left = if (left_first) first.items else second.items;
     const right = if (left_first) second.items else first.items;
-    const root = state.retained.?;
-    const next = root.next;
     var input = small(0, 0, null);
 
     input.second_index = left.len;
@@ -32,11 +30,8 @@ test "a failing second edit preserves both Objects and Region roots" {
         defer request.deinit();
 
         try std.testing.expectError(error.IndexOutOfBounds, request.execute(&input));
-        try std.testing.expectEqual(null, request.retained);
         try std.testing.expectEqual(first, state.value_0);
         try std.testing.expectEqual(second, state.value_1);
-        try std.testing.expectEqual(root, state.retained.?);
-        try std.testing.expectEqual(next, root.next);
     }
 
     try std.testing.expectEqualSlices(u64, &.{ 11, 9 }, left);
@@ -125,7 +120,6 @@ test "a failing nested Store loop preserves both Objects and the same State can 
 
     const first = state.value_0;
     const second = state.value_1;
-    const root = state.retained;
     const left_first = first.items[0] == 11;
     const left = if (left_first) first.items else second.items;
     const right = if (left_first) second.items else first.items;
@@ -147,7 +141,6 @@ test "a failing nested Store loop preserves both Objects and the same State can 
     try std.testing.expectError(error.IndexOutOfBounds, execute(&state, &small(0, 2, null)));
     try std.testing.expectEqual(first, state.value_0);
     try std.testing.expectEqual(second, state.value_1);
-    try std.testing.expectEqual(root, state.retained);
     try std.testing.expectError(error.IndexOutOfBounds, execute(&state, &small(0, 1, 3)));
 
     const partial = if (left_first) state.value_0.items else state.value_1.items;
@@ -184,7 +177,6 @@ test "Store loop leaves both Objects and Region roots unchanged when the first r
 
     const left = state.value_0;
     const right = state.value_1;
-    const root = state.retained;
 
     failing.fail_index = failing.alloc_index;
 
@@ -197,10 +189,8 @@ test "Store loop leaves both Objects and Region roots unchanged when the first r
 
         try std.testing.expectError(error.OutOfMemory, request.execute(&small(0, 1, null)));
         try std.testing.expect(failing.has_induced_failure);
-        try std.testing.expectEqual(null, request.retained);
     }
 
-    try std.testing.expectEqual(root, state.retained);
     try std.testing.expectEqual(left, state.value_0);
     try std.testing.expectEqual(right, state.value_1);
 

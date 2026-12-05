@@ -1,0 +1,156 @@
+import { Decision } from "../../../package_rules/version/accepts"
+import accepts from "../../../package_rules/version/accepts"
+import parseTrack from "../../../package_rules/version/parse_track"
+import sameTrack from "../../../package_rules/version/same_track"
+
+import type { Release } from "installation_host"
+import type { Track as CompatTrack } from "../../../package_rules/version/compat_track"
+import type { Track, Tracks } from "./archive_index"
+
+export enum Action {
+    Use,
+    Reselect
+}
+
+export type Input = {
+    tracks: Tracks,
+    release: Release,
+    range: string,
+    limit: u64
+}
+
+export type Output = {
+    action: Action,
+    release?: Release,
+    ranges: string[],
+    track: CompatTrack,
+    index: u64,
+    need_restart: bool
+}
+
+export default function (in: Input, {
+    $store
+}): Output {
+    const { tracks, release, range, limit } = in
+
+    const parsed = parseTrack({
+        version: release.version,
+        limit
+    })
+
+    if (parsed == null) {
+        return {
+            action: Action.Use,
+            release,
+            ranges: [],
+            track: {
+                major: 0,
+                minor: 0,
+                patch: 0
+            },
+            index: 0,
+            need_restart: false
+        }
+    }
+
+    const track = parsed
+
+    const index = loop(0, {
+        while: i =>
+            i < tracks.items.length &&
+            !(tracks.items[i].name == release.name &&
+                sameTrack({
+                    left: tracks.items[i].track,
+                    right: track
+                })),
+        next: i => {
+            i += 1
+        }
+    })
+
+    if (index == tracks.items.length) {
+        const entry: Track = {
+            name: release.name,
+            track,
+            ranges: [range],
+            pinned: false,
+            selected: release
+        }
+
+        $store.cache.tracks = {
+            ...tracks,
+            items: tracks.items.push(entry)[0]
+        }
+
+        return {
+            action: Action.Use,
+            release,
+            ranges: [],
+            track,
+            index: tracks.items.length,
+            need_restart: false
+        }
+    }
+
+    const existing = tracks.items[index]
+
+    const exists = loop(0, {
+        while: i => i < existing.ranges.length && existing.ranges[i] != range,
+        next: i => {
+            i += 1
+        },
+        return: i => i < existing.ranges.length
+    })
+
+    const merged = match {
+        exists => existing.ranges,
+        _ => existing.ranges.push(range)[0]
+    }
+
+    const current = existing.selected
+
+    if (current != null) {
+        const decision = accepts({
+            version: current.version,
+            range,
+            limit
+        })
+
+        if (decision == Decision.Accepted) {
+            if (merged.length != existing.ranges.length) {
+                $store.cache.tracks = {
+                    ...tracks,
+                    items: tracks.items.with(index, {
+                        ...existing,
+                        ranges: merged
+                    })
+                }
+            }
+
+            return {
+                action: Action.Use,
+                release: current,
+                ranges: merged,
+                track,
+                index,
+                need_restart: false
+            }
+        }
+
+        return {
+            action: Action.Reselect,
+            ranges: merged,
+            track,
+            index,
+            need_restart: true
+        }
+    }
+
+    return {
+        action: Action.Reselect,
+        ranges: merged,
+        track,
+        index,
+        need_restart: false
+    }
+}

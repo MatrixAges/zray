@@ -11,8 +11,7 @@ import result from "../../../../ast/statements/builder/result"
 import { ExpressionsUnaryOperator } from "../../../../printer/model/expressions"
 import { parent_name } from "../../adapter/const"
 import { arena_name, changes_name, validate_name } from "../../lifecycle/const"
-import { child_allocator_name, region_variable_name } from "../../regions/const"
-import { retained_name } from "../../storage/const"
+import { child_allocator_name } from "../../regions/const"
 
 import type { State as Input, Commit as Output } from "../model"
 
@@ -49,19 +48,8 @@ export default function (in: Input): Output {
         capture: null
     })
 
-    const retained = field({
-        state: rejected.state,
-        target: in.self,
-        name: bytes.fromText(retained_name)
-    })
-
-    const region = identifier({
-        state: retained.state,
-        name: bytes.fromText(region_variable_name)
-    })
-
     const parent = field({
-        state: region.state,
+        state: rejected.state,
         target: in.self,
         name: bytes.fromText(parent_name)
     })
@@ -86,8 +74,8 @@ export default function (in: Input): Output {
         },
         changes: changes.id,
         parent: parent.id,
-        retained: retained.id,
-        region: region.id,
+        retained: 0,
+        region: 0,
         child_allocator: child.id
     }
 }

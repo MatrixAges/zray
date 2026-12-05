@@ -1,0 +1,341 @@
+import bytes from "std:bytes"
+
+import binary from "../../../ast/context/binary"
+import builtin from "../../../ast/context/builtin"
+import comptime from "../../../ast/context/comptime"
+import fixedArray from "../../../ast/context/fixed_array"
+import identifier from "../../../ast/context/identifier"
+import integer from "../../../ast/context/integer"
+import invoke from "../../../ast/context/method"
+import nullValue from "../../../ast/context/null_value"
+import primitive from "../../../ast/context/primitive"
+import binding from "../../../ast/statements/builder/binding"
+import branch from "../../../ast/statements/builder/branch"
+import evaluate from "../../../ast/statements/builder/evaluate"
+import open from "../../../ast/statements/builder/open"
+import result from "../../../ast/statements/builder/result"
+import {
+    ExpressionsBinaryOperator as Op,
+    ExpressionsBuiltinName as Builtin,
+    ExpressionsPrimitive as P
+} from "../../../printer/model/expressions"
+import addFunction from "./ast/add_function"
+import rekeyLoops from "./rekey_loops"
+
+import type { State as Input, State as Output } from "./model"
+
+export default function (in: Input): Output {
+    const any_t = primitive({
+        state: in.context,
+        value: P.Anytype
+    })
+
+    const usize_t = primitive({
+        state: any_t.state,
+        value: P.Usize
+    })
+
+    const bool_t = primitive({
+        state: usize_t.state,
+        value: P.Bool
+    })
+
+    const zero = integer({
+        state: bool_t.state,
+        value: 0
+    })
+
+    const one = integer({
+        state: zero.state,
+        value: 1
+    })
+
+    const two = integer({
+        state: one.state,
+        value: 2
+    })
+
+    const three = integer({
+        state: two.state,
+        value: 3
+    })
+
+    const limit = integer({
+        state: three.state,
+        value: 64
+    })
+
+    const entry_t = fixedArray({
+        state: limit.state,
+        length: three.id,
+        element: usize_t.id
+    })
+
+    const array_t = fixedArray({
+        state: entry_t.state,
+        length: limit.id,
+        element: entry_t.id
+    })
+
+    const nil = nullValue(array_t.state)
+
+    const claim_id = identifier({
+        state: nil.state,
+        name: bytes.fromText("claim")
+    })
+
+    const prev_id = identifier({
+        state: claim_id.state,
+        name: bytes.fromText("prev_slot")
+    })
+
+    const next_id = identifier({
+        state: prev_id.state,
+        name: bytes.fromText("next_slot")
+    })
+
+    const reset_id = identifier({
+        state: next_id.state,
+        name: bytes.fromText("reset_only")
+    })
+
+    const zx_claim_id = identifier({
+        state: reset_id.state,
+        name: bytes.fromText("zx_claim")
+    })
+
+    const count_id = identifier({
+        state: zx_claim_id.state,
+        name: bytes.fromText("count")
+    })
+
+    const ci_id = identifier({
+        state: count_id.state,
+        name: bytes.fromText("ci")
+    })
+
+    const saved_id = identifier({
+        state: ci_id.state,
+        name: bytes.fromText("saved")
+    })
+
+    const keys_id = identifier({
+        state: saved_id.state,
+        name: bytes.fromText("keys")
+    })
+
+    const vals_id = identifier({
+        state: keys_id.state,
+        name: bytes.fromText("vals")
+    })
+
+    const claim_t = builtin({
+        state: vals_id.state,
+        name: Builtin.TypeOf,
+        arguments: [claim_id.id]
+    })
+
+    const nil_t = builtin({
+        state: claim_t.state,
+        name: Builtin.TypeOf,
+        arguments: [nil.id]
+    })
+
+    const claim_not_null = binary({
+        state: nil_t.state,
+        operator: Op.NotEqual,
+        left: claim_t.id,
+        right: nil_t.id
+    })
+
+    const ct_not_null = comptime({
+        state: claim_not_null.state,
+        value: claim_not_null.id
+    })
+
+    const clear_call = invoke({
+        state: ct_not_null.state,
+        target: zx_claim_id.id,
+        path: ["clearRetainingCapacity"],
+        arguments: []
+    })
+
+    const count_call = invoke({
+        state: clear_call.state,
+        target: zx_claim_id.id,
+        path: ["count"],
+        arguments: []
+    })
+
+    const ne_slots = binary({
+        state: count_call.state,
+        operator: Op.NotEqual,
+        left: next_id.id,
+        right: prev_id.id
+    })
+
+    const gt_limit = binary({
+        state: ne_slots.state,
+        operator: Op.Greater,
+        left: count_id.id,
+        right: limit.id
+    })
+
+    const gt_zero = binary({
+        state: gt_limit.state,
+        operator: Op.Greater,
+        left: count_id.id,
+        right: zero.id
+    })
+
+    const le_limit = binary({
+        state: gt_zero.state,
+        operator: Op.LessEqual,
+        left: count_id.id,
+        right: limit.id
+    })
+
+    const c_copy_1 = binary({
+        state: le_limit.state,
+        operator: Op.LogicalAnd,
+        left: ne_slots.id,
+        right: gt_zero.id
+    })
+
+    const c_copy = binary({
+        state: c_copy_1.state,
+        operator: Op.LogicalAnd,
+        left: c_copy_1.id,
+        right: le_limit.id
+    })
+
+    const c_clear = binary({
+        state: c_copy.state,
+        operator: Op.LogicalAnd,
+        left: ne_slots.id,
+        right: gt_limit.id
+    })
+
+    const ct_s = open(in.statements)
+    const opt_s = open(ct_s.state)
+    const rst_s = open(opt_s.state)
+
+    const rst_ret = result({
+        state: evaluate({
+            state: rst_s.state,
+            value: clear_call.id,
+            discard: false
+        })
+    })
+
+    const after_rst = branch({
+        scope: {
+            ...rst_s,
+            state: rst_ret
+        },
+        condition: reset_id.id
+    })
+
+    const s_cnt = binding({
+        state: after_rst,
+        name: bytes.fromText("count"),
+        type_expr: null,
+        value: count_call.id,
+        mutable: false
+    })
+
+    const clr_s = open(s_cnt)
+
+    const clr_done = result({
+        state: evaluate({
+            state: clr_s.state,
+            value: clear_call.id,
+            discard: false
+        })
+    })
+
+    const after_clr = branch({
+        scope: {
+            ...clr_s,
+            state: clr_done
+        },
+        condition: c_clear.id
+    })
+
+    const cpy_s = open(after_clr)
+
+    const loops_done = rekeyLoops({
+        context: c_clear.state,
+        statements: cpy_s.state,
+        loops: in.loops,
+        zx_claim: zx_claim_id.id,
+        prev_slot: prev_id.id,
+        next_slot: next_id.id,
+        count_id: count_id.id,
+        ci_id: ci_id.id,
+        zero: zero.id,
+        one: one.id,
+        two: two.id,
+        usize_t: usize_t.id,
+        array_t: array_t.id,
+        saved_id: saved_id.id,
+        keys_id: keys_id.id,
+        vals_id: vals_id.id
+    })
+
+    const after_cpy = branch({
+        scope: {
+            ...cpy_s,
+            state: loops_done.statements
+        },
+        condition: c_copy.id
+    })
+
+    const after_opt = branch({
+        scope: {
+            ...opt_s,
+            state: after_cpy
+        },
+        condition: claim_id.id,
+        capture: bytes.fromText("zx_claim")
+    })
+
+    const after_ct = branch({
+        scope: {
+            ...ct_s,
+            state: after_opt
+        },
+        condition: ct_not_null.id
+    })
+
+    return addFunction({
+        state: {
+            ...in,
+            context: loops_done.context,
+            statements: after_ct,
+            loops: loops_done.loops
+        },
+        name: bytes.fromText("updateClaimSlot"),
+        names: [
+            bytes.fromText("claim"),
+            bytes.fromText("prev_slot"),
+            bytes.fromText("next_slot"),
+            bytes.fromText("reset_only")
+        ],
+        types: [
+            any_t.id,
+            usize_t.id,
+            usize_t.id,
+            bool_t.id
+        ],
+        comptime_flags: [
+            false,
+            false,
+            false,
+            false
+        ],
+        return_type: in.unit,
+        exported: false,
+        root: true
+    })
+}

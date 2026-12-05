@@ -1,9 +1,18 @@
 <Module>
     <Type from="model" as="Fresh" />
+    <Type from="check_track" as="Track" />
 
     <Args in={Fresh.AdvanceInput} out={Fresh.Advance} />
 
-    <Call fn="scan" in={$in.omit(["catalog"])} />
+    <Store from="archive_cache" as="cache" />
+
+    <Call
+        fn="scan"
+        in={$in.omit([
+            "catalog",
+            "maximum_packages"
+        ])}
+    />
 
     <If on={$ctx.scan.pending != null}>
         <Call
@@ -22,6 +31,55 @@
                 selected: $ctx.select_rows
             }}
         />
+
+        <If on={$ctx.selected_release.release != null}>
+            <Call
+                fn="check_track"
+                in={{
+                    tracks: $store.cache.tracks,
+                    release: $ctx.selected_release.release,
+                    range: $ctx.scan.pending.range,
+                    limit: $in.limit
+                }}
+                setter={[$store.cache.tracks]}
+            />
+
+            <If on={$ctx.check_track.action == Track.Action.Use}>
+                <Return
+                    value={{
+                        ...$ctx.selected_release,
+                        release: $ctx.check_track.release
+                    }}
+                />
+            </If>
+
+            <Call
+                module="../../../package_rules/registry/select_constrained"
+                in={{
+                    rows: $in.catalog,
+                    name: $ctx.scan.pending.name,
+                    ranges: $ctx.check_track.ranges,
+                    track: $ctx.check_track.track
+                }}
+            />
+
+            <Call
+                fn="commit_track"
+                in={{
+                    tracks: $store.cache.tracks,
+                    scan: $ctx.scan,
+                    name: $ctx.scan.pending.name,
+                    selected: $ctx.select_constrained,
+                    ranges: $ctx.check_track.ranges,
+                    index: $ctx.check_track.index,
+                    need_restart: $ctx.check_track.need_restart,
+                    maximum_restarts: $in.maximum_packages
+                }}
+                setter={[$store.cache.tracks]}
+            />
+
+            <Return value={$ctx.commit_track} />
+        </If>
 
         <Return value={$ctx.selected_release} />
     </If>

@@ -1,25 +1,27 @@
 import bytes from "std:bytes"
-import { max_u32 } from "core/const"
 import kind from "core/type_table/kind"
 import { Kind } from "core/type_table/model"
 
-import emptyExpressions from "../../ast/expressions/empty"
-import retainText from "../../ast/rows/retain_text"
-import {
-    ExpressionsKind,
-    ExpressionsBinaryOperator
-} from "../../printer/model/expressions"
+import binary from "../../ast/context/binary"
+import dereference from "../../ast/context/dereference"
+import field from "../../ast/context/field"
+import identifier from "../../ast/context/identifier"
+import initialize from "../../ast/context/initialize"
+import origin from "../../ast/rows/origin"
+import { ExpressionsBinaryOperator } from "../../printer/model/expressions"
 import { context_name } from "../comparison/const"
 import { Property } from "../state/queries/model"
 import query from "../state/queries/read"
+import slotPointer from "../store/claim/slot_pointer"
 import { pending_name } from "../store/const"
-import slotName from "../store/slot_name"
+import retainSlotName from "../store/retain_slot_name"
 import policy from "../store/transaction/policy"
 import { Result } from "./model"
 
-import type { ExpressionRows } from "ast_rows"
 import type { AstWriter } from "ast_rows"
 import type { StoreMode } from "core/function_table/complete"
+import type { Columns as Forms } from "../../ast/expressions/forms/model"
+import type { Columns as Expressions } from "../../ast/expressions/model"
 import type { Query } from "../state/queries/model"
 
 export type Source = {
@@ -32,99 +34,86 @@ export type Source = {
     store_mode: StoreMode
 }
 
-export type Input = [Source, u32]
+export type Input = Source
 
 export type Output = {
-    nodes: ExpressionRows,
+    nodes: Expressions,
+    forms: Forms,
     root: u32,
     result: Result,
     valid: bool
 }
 
 export default function (in: Input): Output {
-    const [source, base] = in
-
     const transaction = policy([
-        source.store_mode,
-        source.store_count
+        in.store_mode,
+        in.store_count
     ])
 
-    const count: u32 = transaction ? 6 : 3
-
-    const represented = source.active && query({
-        value: source.query,
+    const represented = in.active && query({
+        value: in.query,
         property: Property.Represented
     })
 
     const result = match {
         !represented => Result.Direct,
-        kind(source.type_kind) == Kind.List => Result.BorrowedList,
+        kind(in.type_kind) == Kind.List => Result.BorrowedList,
         _ => Result.Value
     }
 
-    if (base > max_u32 - count) {
-        return {
-            nodes: emptyExpressions({}),
-            root: base,
-            result,
-            valid: false
-        }
-    }
+    const context = identifier({
+        state: initialize(origin(in.writer)),
+        name: bytes.fromText(context_name)
+    })
 
-    const name = retainText([
-        source.writer,
-        slotName(source.slot)
-    ])
+    const pointer = slotPointer({
+        state: context.state,
+        writer: in.writer,
+        context: context.id,
+        slot: in.slot
+    })
 
-    const nodes: ExpressionRows = {
-        ...emptyExpressions({}),
-        tags: [
-            ExpressionsKind.Identifier,
-            ExpressionsKind.Field,
-            ExpressionsKind.Dereference
-        ],
-        offsets: [
-            0,
-            0,
-            0
-        ],
-        identifier: [bytes.fromText(context_name)],
-        field_target: [base],
-        field_name: [name],
-        dereference: [base + 1]
-    }
+    const value = dereference({
+        state: pointer.state,
+        value: pointer.id
+    })
 
     if (!transaction) {
         return {
-            nodes,
-            root: base + 2,
+            nodes: value.state.expressions,
+            forms: value.state.forms,
+            root: value.id,
             result,
-            valid: true
+            valid: value.state.valid
         }
     }
 
+    const pending = identifier({
+        state: value.state,
+        name: bytes.fromText(pending_name)
+    })
+
+    const staged = field({
+        state: pending.state,
+        target: pending.id,
+        name: retainSlotName([
+            in.writer,
+            in.slot
+        ])
+    })
+
+    const coalesced = binary({
+        state: staged.state,
+        operator: ExpressionsBinaryOperator.Coalesce,
+        left: staged.id,
+        right: value.id
+    })
+
     return {
-        nodes: {
-            ...nodes,
-            tags: nodes.tags.concat([
-                ExpressionsKind.Identifier,
-                ExpressionsKind.Field,
-                ExpressionsKind.Binary
-            ])[0],
-            offsets: nodes.offsets.concat([
-                1,
-                1,
-                0
-            ])[0],
-            identifier: nodes.identifier.push(bytes.fromText(pending_name))[0],
-            field_target: nodes.field_target.push(base + 3)[0],
-            field_name: nodes.field_name.push(name)[0],
-            binary_operator: [ExpressionsBinaryOperator.Coalesce],
-            binary_left: [base + 4],
-            binary_right: [base + 2]
-        },
-        root: base + 5,
+        nodes: coalesced.state.expressions,
+        forms: coalesced.state.forms,
+        root: coalesced.id,
         result,
-        valid: true
+        valid: coalesced.state.valid
     }
 }

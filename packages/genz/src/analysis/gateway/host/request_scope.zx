@@ -5,9 +5,6 @@ import binding from "./binding"
 import call from "./call"
 import {
     state_name,
-    state_mutex_name,
-    lock_uncancelable_name,
-    unlock_name,
     release_retired_name,
     request_name,
     scope_name,
@@ -15,7 +12,6 @@ import {
     deinit_name
 } from "./const"
 import defer from "./defer"
-import evaluate from "./evaluate"
 import {
     limited_init_name,
     limited_allocator_fn_name,
@@ -50,34 +46,8 @@ export default function (in: Input): Output {
         mutable: true
     })
 
-    const locked = evaluate(call({
-        state: quota,
-        path: [
-            state_mutex_name,
-            lock_uncancelable_name
-        ],
-        arguments: [in.symbols.io],
-        fallible: false
-    }))
-
-    const unlocked = call({
-        state: locked,
-        path: [
-            state_mutex_name,
-            unlock_name
-        ],
-        arguments: [in.symbols.io],
-        fallible: false
-    })
-
-    const defer_unlock = defer({
-        state: unlocked.state,
-        value: unlocked.id,
-        discard_error: false
-    })
-
     const retired = call({
-        state: defer_unlock,
+        state: quota,
         path: [
             state_name,
             release_retired_name

@@ -29,7 +29,7 @@ fn execute(allocator: std.mem.Allocator, io: std.Io, input: Options, bytes: ?[]c
         .stderr_limit = .limited64(input.max_stderr_bytes),
     };
 
-    return capture(allocator, io, options, bytes, input.timeout_ms);
+    return capture(allocator, io, options, bytes, optionalTimeoutMs(input));
 }
 
 pub fn spawnSyncBytes(allocator: std.mem.Allocator, io: std.Io, input: api.ByteArguments) !Result {
@@ -39,7 +39,17 @@ pub fn spawnSyncBytes(allocator: std.mem.Allocator, io: std.Io, input: api.ByteA
         .argv = input.argv,
         .stdout_limit = .limited64(input.max_stdout_bytes),
         .stderr_limit = .limited64(input.max_stderr_bytes),
-    }, null, input.timeout_ms);
+    }, null, optionalTimeoutMs(input));
+}
+
+fn optionalTimeoutMs(input: anytype) ?u64 {
+    const Target = switch (@typeInfo(@TypeOf(input))) {
+        .pointer => |ptr| ptr.child,
+        else => @TypeOf(input),
+    };
+
+    // An older pinned stage0 generator may still emit the ABI without `timeout_ms`.
+    return if (comptime @hasField(Target, "timeout_ms")) input.timeout_ms else null;
 }
 
 fn capture(allocator: std.mem.Allocator, io: std.Io, options: std.process.RunOptions, bytes: ?[]const u8, timeout_ms: ?u64) !Result {

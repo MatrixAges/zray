@@ -79,3 +79,23 @@ export declare function truncate(io, in: { path: string, length: u64 }): void th
   ReadOnlyFileSystem, SymLinkLoop, SystemFdQuotaExceeded, SystemResources, Unexpected,
   WouldBlock
 } concurrent
+
+export declare function readRange(
+    allocator,
+    io,
+    in: { path: string, offset: u64, length: u64 }
+): u8[] throws {
+  AccessDenied, AntivirusInterference, BadPathName, Canceled, DeviceBusy, FileBusy,
+  FileLocksUnsupported, FileNotFound, FileTooBig, InputOutput, InvalidPath, InvalidUtf8,
+  IsDir, LockViolation, NameTooLong, NetworkNotFound, NoDevice, NoSpaceLeft, NotDir,
+  NotOpenForReading, OutOfMemory, PathAlreadyExists, PermissionDenied, PipeBusy,
+  ProcessFdQuotaExceeded, ReadOnlyFileSystem, Streaming, SymLinkLoop,
+  SystemFdQuotaExceeded, SystemResources, Unexpected, Unseekable, WouldBlock
+} concurrent
+
+export declare function chmod(io, in: { path: string, mode: u32 }): void throws {
+  AccessDenied, BadPathName, Canceled, FileNotFound, InputOutput, InvalidPath,
+  InvalidUtf8, NameTooLong, OperationUnsupported, PermissionDenied,
+  ProcessFdQuotaExceeded, ReadOnlyFileSystem, SymLinkLoop, SystemFdQuotaExceeded,
+  SystemResources, Unexpected
+} concurrent

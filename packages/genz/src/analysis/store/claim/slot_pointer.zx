@@ -1,0 +1,53 @@
+import conditional from "../../../ast/context/conditional"
+import field from "../../../ast/context/field"
+import integer from "../../../ast/context/integer"
+import invoke from "../../../ast/context/method"
+import hasMethod from "../has_method"
+import retainSlotName from "../retain_slot_name"
+import { read_method } from "./const"
+
+import type { AstWriter } from "ast_rows"
+import type { State, Node as Output } from "../../../ast/context/model"
+
+export type Input = {
+    state: State,
+    writer: AstWriter,
+    context: u32,
+    slot: u64
+}
+
+export default function (in: Input): Output {
+    const supported = hasMethod({
+        state: in.state,
+        context: in.context,
+        method: read_method
+    })
+
+    const index = integer({
+        state: supported.state,
+        value: in.slot
+    })
+
+    const fetched = invoke({
+        state: index.state,
+        target: in.context,
+        path: [read_method],
+        arguments: [index.id]
+    })
+
+    const fallback = field({
+        state: fetched.state,
+        target: in.context,
+        name: retainSlotName([
+            in.writer,
+            in.slot
+        ])
+    })
+
+    return conditional({
+        state: fallback.state,
+        condition: supported.id,
+        yes: fetched.id,
+        no: fallback.id
+    })
+}

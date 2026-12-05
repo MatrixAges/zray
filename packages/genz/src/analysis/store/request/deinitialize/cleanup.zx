@@ -1,17 +1,13 @@
 import bytes from "std:bytes"
 
 import field from "../../../../ast/context/field"
-import identifier from "../../../../ast/context/identifier"
 import invoke from "../../../../ast/context/method"
-import assignment from "../../../../ast/statements/builder/assignment"
-import close from "../../../../ast/statements/builder/close"
-import branch from "../../../../ast/statements/builder/else_branch"
 import evaluate from "../../../../ast/statements/builder/evaluate"
-import open from "../../../../ast/statements/builder/open"
+import { parent_name } from "../../adapter/const"
 import { arena_name } from "../../lifecycle/const"
 import { Policy } from "../../lifecycle/model"
-import { deinit_name, region_variable_name } from "../../regions/const"
-import { retained_name } from "../../storage/const"
+import { deinit_name } from "../../regions/const"
+import { epoch_slot_name } from "../../storage/const"
 
 import type { State as Input, State as Output } from "../model"
 
@@ -29,63 +25,46 @@ export default function (in: Input): Output {
         arguments: []
     })
 
-    if (in.policy == Policy.ReadOnly) {
-        return {
-            ...in,
-            context: release.state,
-            statements: evaluate({
-                state: in.statements,
-                value: release.id,
-                discard: false
-            })
-        }
-    }
-
-    const retained = field({
-        state: release.state,
-        target: in.self,
-        name: bytes.fromText(retained_name)
-    })
-
-    const region = identifier({
-        state: retained.state,
-        name: bytes.fromText(region_variable_name)
-    })
-
-    const destination = field({
-        state: region.state,
-        target: region.id,
-        name: bytes.fromText(arena_name)
-    })
-
-    const scope = open(in.statements)
-
-    const assigned = assignment({
-        state: scope.state,
-        target: destination.id,
-        value: arena.id
-    })
-
-    const yes = close(assigned)
-
-    const no = evaluate({
-        state: yes.state,
+    const freed = evaluate({
+        state: in.statements,
         value: release.id,
         discard: false
     })
 
+    if (in.policy == Policy.ReadOnly) {
+        return {
+            ...in,
+            context: release.state,
+            statements: freed
+        }
+    }
+
+    const parent = field({
+        state: release.state,
+        target: in.self,
+        name: bytes.fromText(parent_name)
+    })
+
+    const slot = field({
+        state: parent.state,
+        target: in.self,
+        name: bytes.fromText(epoch_slot_name)
+    })
+
+    const unpinned = invoke({
+        state: slot.state,
+        target: parent.id,
+        path: ["unpinReader"],
+        arguments: [slot.id]
+    })
+
     return {
         ...in,
-        context: destination.state,
-        statements: branch({
-            scope: {
-                ...scope,
-                state: no
-            },
-            condition: retained.id,
-            capture: bytes.fromText(region_variable_name),
-            yes_first: yes.first,
-            yes_count: yes.count
+        context: unpinned.state,
+        statements: evaluate({
+            state: freed,
+            value: unpinned.id,
+            discard: false
         })
     }
 }

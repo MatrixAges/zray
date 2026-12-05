@@ -4,6 +4,22 @@
     <Args in={Cache.Input} out={Cache.Result} />
 
     <Call
+        fn="index.hasVerifiedStamp"
+        in={[
+            $in.destination,
+            $in.hex
+        ]}
+    />
+
+    <If on={$ctx.hasVerifiedStamp}>
+        <Return
+            value={{
+                status: Cache.Status.Ready
+            }}
+        />
+    </If>
+
+    <Call
         module="../receipt/verify"
         in={{
             root: $in.destination,

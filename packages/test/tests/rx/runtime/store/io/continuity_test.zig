@@ -24,7 +24,7 @@ fn continuity(allocator: std.mem.Allocator) !void {
     const original = state.value_0;
     const input = try execute.input(&fixture, "data", "after");
     const texts = [_][]const u8{ "first", "", "你好 🌿\x00" };
-    var outputs: [texts.len]application.Output = undefined;
+    var outputs: [texts.len]std.meta.Child(application.Output) = undefined;
 
     for (texts, &outputs) |text, *output| {
         try fixture.write("data", text);

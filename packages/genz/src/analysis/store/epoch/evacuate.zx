@@ -1,0 +1,617 @@
+import bytes from "std:bytes"
+
+import address from "../../../ast/context/address"
+import binary from "../../../ast/context/binary"
+import call from "../../../ast/context/call"
+import checked from "../../../ast/context/checked"
+import dereference from "../../../ast/context/dereference"
+import emptyObject from "../../../ast/context/empty_object"
+import field from "../../../ast/context/field"
+import identifier from "../../../ast/context/identifier"
+import integer from "../../../ast/context/integer"
+import invoke from "../../../ast/context/method"
+import nullValue from "../../../ast/context/null_value"
+import primitive from "../../../ast/context/primitive"
+import subscript from "../../../ast/context/subscript"
+import text from "../../../ast/context/text"
+import assignment from "../../../ast/statements/builder/assignment"
+import binding from "../../../ast/statements/builder/binding"
+import evaluate from "../../../ast/statements/builder/evaluate"
+import {
+    ExpressionsBinaryOperator as Op,
+    ExpressionsKind as K,
+    ExpressionsPrimitive as P
+} from "../../../printer/model/expressions"
+import { arena_name, initial_prefix, self_name, value_prefix } from "../lifecycle/const"
+import name from "../lifecycle/name"
+import { child_allocator_name, deinit_name } from "../regions/const"
+import {
+    active_name,
+    dead_bytes_name,
+    global_epoch_name,
+    live_bytes_name,
+    output_name,
+    pending_reset_epoch_name,
+    promote_stats_name,
+    ptr_forward_map_name,
+    published_prefix,
+    regions_name
+} from "../storage/const"
+import addFunction from "./ast/add_function"
+import deferExpression from "./ast/defer_expr"
+import discardError from "./ast/discard_error"
+import errdeferExpression from "./ast/errdefer_expr"
+import fallibleType from "./ast/fallible_type"
+
+import type { State as Input, State as Output } from "./model"
+
+export default function (in: Input): Output {
+    const bool_t = primitive({
+        state: in.context,
+        value: P.Bool
+    })
+
+    const s_ret = fallibleType({
+        state: {
+            ...in,
+            context: bool_t.state
+        },
+        payload: in.unit
+    })
+
+    const zero = integer({
+        state: s_ret.state.context,
+        value: 0
+    })
+
+    const one = integer({
+        state: zero.state,
+        value: 1
+    })
+
+    const nil = nullValue(one.state)
+    const empty_obj = emptyObject(nil.state)
+
+    const mono = text({
+        state: empty_obj.state,
+        kind: K.EnumLiteral,
+        value: bytes.fromText("monotonic")
+    })
+
+    const rel = text({
+        state: mono.state,
+        kind: K.EnumLiteral,
+        value: bytes.fromText("release")
+    })
+
+    const acq_rel = text({
+        state: rel.state,
+        kind: K.EnumLiteral,
+        value: bytes.fromText("acq_rel")
+    })
+
+    const free_all_lit = text({
+        state: acq_rel.state,
+        kind: K.EnumLiteral,
+        value: bytes.fromText("free_all")
+    })
+
+    const free_old_id = identifier({
+        state: free_all_lit.state,
+        name: bytes.fromText("free_old")
+    })
+
+    const active_field = field({
+        state: free_old_id.state,
+        target: in.self,
+        name: bytes.fromText(active_name)
+    })
+
+    const old_idx_id = identifier({
+        state: active_field.state,
+        name: bytes.fromText("old_idx")
+    })
+
+    const standby_expr = binary({
+        state: old_idx_id.state,
+        operator: Op.Subtract,
+        left: one.id,
+        right: old_idx_id.id
+    })
+
+    const standby_id = identifier({
+        state: standby_expr.state,
+        name: bytes.fromText("standby_idx")
+    })
+
+    const regions_field = field({
+        state: standby_id.state,
+        target: in.self,
+        name: bytes.fromText(regions_name)
+    })
+
+    const region_standby = subscript({
+        state: regions_field.state,
+        target: regions_field.id,
+        index: standby_id.id
+    })
+
+    const region_old = subscript({
+        state: region_standby.state,
+        target: regions_field.id,
+        index: old_idx_id.id
+    })
+
+    const errdefer_reset = invoke({
+        state: region_old.state,
+        target: in.self,
+        path: ["resetRegionFree"],
+        arguments: [standby_id.id]
+    })
+
+    const arena_field = field({
+        state: errdefer_reset.state,
+        target: in.self,
+        name: bytes.fromText(arena_name)
+    })
+
+    const backing_expr = field({
+        state: arena_field.state,
+        target: arena_field.id,
+        name: bytes.fromText(child_allocator_name)
+    })
+
+    const backing_id = identifier({
+        state: backing_expr.state,
+        name: bytes.fromText("backing")
+    })
+
+    const map_t = identifier({
+        state: backing_id.state,
+        name: bytes.fromText(ptr_forward_map_name)
+    })
+
+    const map_id = identifier({
+        state: map_t.state,
+        name: bytes.fromText("map")
+    })
+
+    const map_addr = address({
+        state: map_id.state,
+        value: map_id.id
+    })
+
+    const map_deinit = invoke({
+        state: map_addr.state,
+        target: map_id.id,
+        path: [deinit_name],
+        arguments: [backing_id.id]
+    })
+
+    const stats_t = identifier({
+        state: map_deinit.state,
+        name: bytes.fromText(promote_stats_name)
+    })
+
+    const stats_id = identifier({
+        state: stats_t.state,
+        name: bytes.fromText("stats")
+    })
+
+    const stats_addr = address({
+        state: stats_id.state,
+        value: stats_id.id
+    })
+
+    const stats_bytes = field({
+        state: stats_addr.state,
+        target: stats_id.id,
+        name: bytes.fromText("bytes")
+    })
+
+    const dst_expr = invoke({
+        state: stats_bytes.state,
+        target: region_standby.id,
+        path: ["allocator"],
+        arguments: []
+    })
+
+    const dst_id = identifier({
+        state: dst_expr.state,
+        name: bytes.fromText("dst")
+    })
+
+    const src_expr = address({
+        state: dst_id.state,
+        value: region_old.id
+    })
+
+    const src_id = identifier({
+        state: src_expr.state,
+        name: bytes.fromText("src")
+    })
+
+    const promote_fn = identifier({
+        state: src_id.state,
+        name: bytes.fromText("promote")
+    })
+
+    // Prologue statements
+    const s0 = binding({
+        state: s_ret.state.statements,
+        name: bytes.fromText("old_idx"),
+        type_expr: null,
+        value: active_field.id,
+        mutable: false
+    })
+
+    const s1 = binding({
+        state: s0,
+        name: bytes.fromText("standby_idx"),
+        type_expr: null,
+        value: standby_expr.id,
+        mutable: false
+    })
+
+    const st_ed = errdeferExpression({
+        state: {
+            ...s_ret.state,
+            context: promote_fn.state,
+            statements: s1
+        },
+        value: errdefer_reset.id
+    })
+
+    const s2 = binding({
+        state: st_ed.statements,
+        name: bytes.fromText("backing"),
+        type_expr: null,
+        value: backing_expr.id,
+        mutable: false
+    })
+
+    const s3 = binding({
+        state: s2,
+        name: bytes.fromText("map"),
+        type_expr: map_t.id,
+        value: empty_obj.id,
+        mutable: true
+    })
+
+    const st_md = deferExpression({
+        state: {
+            ...st_ed,
+            statements: s3
+        },
+        value: map_deinit.id
+    })
+
+    const s4 = binding({
+        state: st_md.statements,
+        name: bytes.fromText("stats"),
+        type_expr: stats_t.id,
+        value: empty_obj.id,
+        mutable: true
+    })
+
+    const s5 = binding({
+        state: s4,
+        name: bytes.fromText("dst"),
+        type_expr: null,
+        value: dst_expr.id,
+        mutable: false
+    })
+
+    const s6 = binding({
+        state: s5,
+        name: bytes.fromText("src"),
+        type_expr: null,
+        value: src_expr.id,
+        mutable: false
+    })
+
+    // Phase 1: promote and box all store slots 0..N-1 (fallible, before any state mutation)
+    const count = in.source.objects.count
+
+    const phase1 = loop({
+        context: st_md.context,
+        statements: s6,
+        index: 0
+    }, {
+        while: cur => cur.index < count,
+        next: cur => {
+            const init_mod = identifier({
+                state: cur.context,
+                name: name({
+                    prefix: bytes.fromText(initial_prefix),
+                    index: cur.index
+                })
+            })
+            const out_t = field({
+                state: init_mod.state,
+                target: init_mod.id,
+                name: bytes.fromText(output_name)
+            })
+            const pub_field = field({
+                state: out_t.state,
+                target: in.self,
+                name: name({
+                    prefix: bytes.fromText(published_prefix),
+                    index: cur.index
+                })
+            })
+            const pub_load = invoke({
+                state: pub_field.state,
+                target: pub_field.id,
+                path: ["load"],
+                arguments: [mono.id]
+            })
+            const cur_val = dereference({
+                state: pub_load.state,
+                value: pub_load.id
+            })
+            const prom_call = checked(call({
+                state: cur_val.state,
+                callee: promote_fn.id,
+                arguments: [
+                    out_t.id,
+                    dst_id.id,
+                    src_id.id,
+                    map_addr.id,
+                    backing_id.id,
+                    cur_val.id,
+                    stats_addr.id,
+                    nil.id
+                ],
+                fallible: false
+            }))
+            const next_name = name({
+                prefix: bytes.fromText("next_"),
+                index: cur.index
+            })
+            const next_id = identifier({
+                state: prom_call.state,
+                name: next_name
+            })
+            const box_call = checked(invoke({
+                state: next_id.state,
+                target: dst_id.id,
+                path: ["create"],
+                arguments: [out_t.id]
+            }))
+            const box_name = name({
+                prefix: bytes.fromText("box_"),
+                index: cur.index
+            })
+            const box_id = identifier({
+                state: box_call.state,
+                name: box_name
+            })
+            const box_deref = dereference({
+                state: box_id.state,
+                value: box_id.id
+            })
+
+            const b_next = binding({
+                state: cur.statements,
+                name: next_name,
+                type_expr: null,
+                value: prom_call.id,
+                mutable: false
+            })
+            const b_box = binding({
+                state: b_next,
+                name: box_name,
+                type_expr: null,
+                value: box_call.id,
+                mutable: false
+            })
+            const b_set = assignment({
+                state: b_box,
+                target: box_deref.id,
+                value: next_id.id
+            })
+
+            cur.context = box_deref.state
+            cur.statements = b_set
+            cur.index += 1
+        }
+    })
+
+    // Phase 2: commit all slots infallibly
+    const phase2 = loop({
+        context: phase1.context,
+        statements: phase1.statements,
+        index: 0
+    }, {
+        while: cur => cur.index < count,
+        next: cur => {
+            const val_field = field({
+                state: cur.context,
+                target: in.self,
+                name: name({
+                    prefix: bytes.fromText(value_prefix),
+                    index: cur.index
+                })
+            })
+            const next_id = identifier({
+                state: val_field.state,
+                name: name({
+                    prefix: bytes.fromText("next_"),
+                    index: cur.index
+                })
+            })
+            const box_id = identifier({
+                state: next_id.state,
+                name: name({
+                    prefix: bytes.fromText("box_"),
+                    index: cur.index
+                })
+            })
+            const pub_field = field({
+                state: box_id.state,
+                target: in.self,
+                name: name({
+                    prefix: bytes.fromText(published_prefix),
+                    index: cur.index
+                })
+            })
+            const pub_store = invoke({
+                state: pub_field.state,
+                target: pub_field.id,
+                path: ["store"],
+                arguments: [
+                    box_id.id,
+                    rel.id
+                ]
+            })
+            const a1 = assignment({
+                state: cur.statements,
+                target: val_field.id,
+                value: next_id.id
+            })
+            const a2 = evaluate({
+                state: a1,
+                value: pub_store.id,
+                discard: false
+            })
+
+            cur.context = pub_store.state
+            cur.statements = a2
+            cur.index += 1
+        }
+    })
+
+    // Phase 3: advance epoch, flip active, reset accounting, drain old region if safe
+    const fetch_add = invoke({
+        state: phase2.context,
+        target: in.self,
+        path: [
+            global_epoch_name,
+            "fetchAdd"
+        ],
+        arguments: [
+            one.id,
+            acq_rel.id
+        ]
+    })
+
+    const old_epoch_id = identifier({
+        state: fetch_add.state,
+        name: bytes.fromText("old_epoch")
+    })
+
+    const live_field = field({
+        state: old_epoch_id.state,
+        target: in.self,
+        name: bytes.fromText(live_bytes_name)
+    })
+
+    const dead_field = field({
+        state: live_field.state,
+        target: in.self,
+        name: bytes.fromText(dead_bytes_name)
+    })
+
+    const pend_field = field({
+        state: dead_field.state,
+        target: in.self,
+        name: bytes.fromText(pending_reset_epoch_name)
+    })
+
+    const drain_call = invoke({
+        state: pend_field.state,
+        target: in.self,
+        path: ["drainPending"],
+        arguments: [free_old_id.id]
+    })
+
+    const e1 = binding({
+        state: phase2.statements,
+        name: bytes.fromText("old_epoch"),
+        type_expr: null,
+        value: fetch_add.id,
+        mutable: false
+    })
+
+    const e2 = assignment({
+        state: e1,
+        target: active_field.id,
+        value: standby_id.id
+    })
+
+    const e3 = assignment({
+        state: e2,
+        target: live_field.id,
+        value: stats_bytes.id
+    })
+
+    const e4 = assignment({
+        state: e3,
+        target: dead_field.id,
+        value: zero.id
+    })
+
+    const e5 = assignment({
+        state: e4,
+        target: pend_field.id,
+        value: old_epoch_id.id
+    })
+
+    const e6 = evaluate({
+        state: e5,
+        value: drain_call.id,
+        discard: false
+    })
+
+    const after_evac = addFunction({
+        state: {
+            ...st_md,
+            context: drain_call.state,
+            statements: e6
+        },
+        name: bytes.fromText("evacuate"),
+        names: [
+            bytes.fromText(self_name),
+            bytes.fromText("free_old")
+        ],
+        types: [
+            in.self_type,
+            bool_t.id
+        ],
+        return_type: s_ret.id,
+        exported: false,
+        root: true
+    })
+
+    const call_evac = invoke({
+        state: after_evac.context,
+        target: in.self,
+        path: ["evacuate"],
+        arguments: [free_old_id.id]
+    })
+
+    const after_discard = discardError({
+        state: {
+            ...after_evac,
+            context: call_evac.state
+        },
+        value: call_evac.id
+    })
+
+    return addFunction({
+        state: after_discard,
+        name: bytes.fromText("tryEvacuate"),
+        names: [
+            bytes.fromText(self_name),
+            bytes.fromText("free_old")
+        ],
+        types: [
+            in.self_type,
+            bool_t.id
+        ],
+        return_type: in.unit,
+        exported: false,
+        root: true
+    })
+}

@@ -84,3 +84,32 @@ test "fs truncate missing file reports failure without creating it" {
     try std.testing.expectError(error.FileNotFound, f.fs.truncate(f.io, &.{ .path = try fixture.path("missing"), .length = 3 }));
     try fixture.expectMissing("missing");
 }
+
+test "fs chmod updates file permissions and rejects missing or invalid paths" {
+    var fixture = try f.init();
+
+    defer fixture.deinit();
+
+    try fixture.write("script", "echo ok\n");
+
+    const path = try fixture.path("script");
+
+    try f.fs.chmod(f.io, &.{ .path = path, .mode = 0o600 });
+
+    if (@import("builtin").os.tag != .windows and std.posix.mode_t != u0) {
+        const stat_restricted = try fixture.temporary.dir.statFile(f.io, "script", .{});
+
+        try std.testing.expectEqual(@as(u32, 0o600), @as(u32, stat_restricted.permissions.toMode()) & 0o777);
+    }
+
+    try f.fs.chmod(f.io, &.{ .path = path, .mode = 0o755 });
+
+    if (@import("builtin").os.tag != .windows and std.posix.mode_t != u0) {
+        const stat_exec = try fixture.temporary.dir.statFile(f.io, "script", .{});
+
+        try std.testing.expectEqual(@as(u32, 0o755), @as(u32, stat_exec.permissions.toMode()) & 0o777);
+    }
+
+    try std.testing.expectError(error.FileNotFound, f.fs.chmod(f.io, &.{ .path = try fixture.path("missing"), .mode = 0o644 }));
+    try std.testing.expectError(error.InvalidPath, f.fs.chmod(f.io, &.{ .path = "bad\x00path", .mode = 0o644 }));
+}

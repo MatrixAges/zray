@@ -20,6 +20,28 @@
         <Return value={null} />
     </If>
 
+    <Task name="epoch" out={$ctx.render_part}>
+        <Call
+            module="../epoch/build"
+            in={{
+                objects: $in.objects,
+                bases: $ctx.initialize.bases,
+                declaration_base: 0
+            }}
+        />
+
+        <Call
+            module="render_part"
+            in={{
+                snapshot: $ctx.build
+            }}
+        />
+    </Task>
+
+    <If on={$ctx.task.epoch == null}>
+        <Return value={null} />
+    </If>
+
     <Task name="lifecycle" out={$ctx.render_part}>
         <Call
             module="../lifecycle/build"
@@ -91,6 +113,7 @@
     <Return
         value={[
             ($ctx.task.storage ?? []),
+            ($ctx.task.epoch ?? []),
             ($ctx.task.lifecycle ?? []),
             ($ctx.task.regions ?? []),
             ($ctx.task.request ?? [])

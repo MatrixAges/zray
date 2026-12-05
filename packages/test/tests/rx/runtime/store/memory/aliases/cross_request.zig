@@ -18,7 +18,11 @@ fn run(allocator: std.mem.Allocator, case: Case) !void {
         try Fixture.left(&request, 100, try Fixture.values(&request, case.count, 1000));
     }
 
-    const first = state.value_0;
+    var reader = state.request();
+
+    defer reader.deinit();
+
+    const first = reader.store_0.*;
 
     {
         var request = state.request();

@@ -24,9 +24,20 @@
             archive: $ctx.archive_declarations,
             cursor: $in.cursor,
             remaining: $in.remaining,
-            limit: $in.limit
+            limit: $in.limit,
+            maximum_packages: $in.maximum_packages
         }}
     />
+
+    <If on={$ctx.advance.restart == true}>
+        <Return
+            value={{
+                ...$in,
+                restart: true,
+                running: false
+            }}
+        />
+    </If>
 
     <If on={$ctx.advance.status != Installation.Status.Installed}>
         <Return

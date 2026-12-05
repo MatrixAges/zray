@@ -1,0 +1,1009 @@
+import bytes from "std:bytes"
+import integers from "std:integer"
+
+import binary from "../../../ast/context/binary"
+import boolean from "../../../ast/context/boolean"
+import builtin from "../../../ast/context/builtin"
+import call from "../../../ast/context/call"
+import checked from "../../../ast/context/checked"
+import comptime from "../../../ast/context/comptime"
+import field from "../../../ast/context/field"
+import identifier from "../../../ast/context/identifier"
+import integer from "../../../ast/context/integer"
+import invoke from "../../../ast/context/method"
+import nullValue from "../../../ast/context/null_value"
+import object from "../../../ast/context/object"
+import pointer from "../../../ast/context/pointer"
+import primitive from "../../../ast/context/primitive"
+import slice from "../../../ast/context/slice"
+import standardField from "../../../ast/context/standard_field"
+import subscript from "../../../ast/context/subscript"
+import tuple from "../../../ast/context/tuple"
+import unary from "../../../ast/context/unary"
+import appendFields from "../../../ast/fields/append_values"
+import assignment from "../../../ast/statements/builder/assignment"
+import binding from "../../../ast/statements/builder/binding"
+import branch from "../../../ast/statements/builder/branch"
+import close from "../../../ast/statements/builder/close"
+import elseBranch from "../../../ast/statements/builder/else_branch"
+import evaluate from "../../../ast/statements/builder/evaluate"
+import open from "../../../ast/statements/builder/open"
+import result from "../../../ast/statements/builder/result"
+import whileLoop from "../../../ast/statements/builder/while_loop"
+import {
+    ExpressionsBinaryOperator as Op,
+    ExpressionsBuiltinName as Builtin,
+    ExpressionsPrimitive as P,
+    ExpressionsUnaryOperator as UOp
+} from "../../../printer/model/expressions"
+import {
+    arena_allocator_name,
+    heap_name,
+    promote_stats_name,
+    ptr_forward_key_name,
+    ptr_forward_map_name
+} from "../storage/const"
+import addFunction from "./ast/add_function"
+import constPointer from "./ast/const_pointer"
+import fallibleType from "./ast/fallible_type"
+import manyPointer from "./ast/many_pointer"
+
+import type { State as Input, State as Output } from "./model"
+
+export default function (in: Input): Output {
+    const type_t = primitive({
+        state: in.context,
+        value: P.Type
+    })
+
+    const usize_t = primitive({
+        state: type_t.state,
+        value: P.Usize
+    })
+
+    const any_t = primitive({
+        state: usize_t.state,
+        value: P.Anytype
+    })
+
+    const alloc_t = standardField({
+        state: any_t.state,
+        path: [
+            "mem",
+            "Allocator"
+        ]
+    })
+
+    const arena_t = standardField({
+        state: alloc_t.state,
+        path: [
+            heap_name,
+            arena_allocator_name
+        ]
+    })
+
+    const map_t = identifier({
+        state: arena_t.state,
+        name: bytes.fromText(ptr_forward_map_name)
+    })
+
+    const map_ptr = pointer({
+        state: map_t.state,
+        value: map_t.id
+    })
+
+    const stats_t = identifier({
+        state: map_ptr.state,
+        name: bytes.fromText(promote_stats_name)
+    })
+
+    const stats_ptr = pointer({
+        state: stats_t.state,
+        value: stats_t.id
+    })
+
+    const t_id = identifier({
+        state: stats_ptr.state,
+        name: bytes.fromText("T")
+    })
+
+    const child_id = identifier({
+        state: t_id.state,
+        name: bytes.fromText("Child")
+    })
+
+    const s_arena_ptr = constPointer({
+        state: {
+            ...in,
+            context: child_id.state
+        },
+        value: arena_t.id
+    })
+
+    const s_ret = fallibleType({
+        state: s_arena_ptr.state,
+        payload: t_id.id
+    })
+
+    const s_many_child = manyPointer({
+        state: s_ret.state,
+        value: child_id.id
+    })
+
+    const dst_id = identifier({
+        state: s_many_child.state.context,
+        name: bytes.fromText("dst")
+    })
+
+    const src_id = identifier({
+        state: dst_id.state,
+        name: bytes.fromText("src_arena")
+    })
+
+    const map_id = identifier({
+        state: src_id.state,
+        name: bytes.fromText("map")
+    })
+
+    const map_alloc_id = identifier({
+        state: map_id.state,
+        name: bytes.fromText("map_alloc")
+    })
+
+    const val_id = identifier({
+        state: map_alloc_id.state,
+        name: bytes.fromText("value")
+    })
+
+    const stats_id = identifier({
+        state: val_id.state,
+        name: bytes.fromText("stats")
+    })
+
+    const claim_id = identifier({
+        state: stats_id.state,
+        name: bytes.fromText("claim")
+    })
+
+    const zero = integer({
+        state: claim_id.state,
+        value: 0
+    })
+
+    const one = integer({
+        state: zero.state,
+        value: 1
+    })
+
+    const yes = boolean({
+        state: one.state,
+        value: true
+    })
+
+    const no = boolean({
+        state: yes.state,
+        value: false
+    })
+
+    const nil = nullValue(no.state)
+
+    const val_len = field({
+        state: nil.state,
+        target: val_id.id,
+        name: bytes.fromText("len")
+    })
+
+    const val_ptr = field({
+        state: val_len.state,
+        target: val_id.id,
+        name: bytes.fromText("ptr")
+    })
+
+    const len_zero = binary({
+        state: val_ptr.state,
+        operator: Op.Equal,
+        left: val_len.id,
+        right: zero.id
+    })
+
+    const addr_expr = builtin({
+        state: len_zero.state,
+        name: Builtin.IntFromPtr,
+        arguments: [val_ptr.id]
+    })
+
+    const addr_id = identifier({
+        state: addr_expr.state,
+        name: bytes.fromText("addr")
+    })
+
+    const ac_fn = identifier({
+        state: addr_id.state,
+        name: bytes.fromText("arenaContains")
+    })
+
+    const in_arena = call({
+        state: ac_fn.state,
+        callee: ac_fn.id,
+        arguments: [
+            src_id.id,
+            addr_id.id
+        ],
+        fallible: false
+    })
+
+    const not_in_arena = unary({
+        state: in_arena.state,
+        operator: UOp.Not,
+        operand: in_arena.id
+    })
+
+    // key: PtrForwardKey = .{ .ptr = addr, .len = value.len }
+    const pfk_t = identifier({
+        state: not_in_arena.state,
+        name: bytes.fromText(ptr_forward_key_name)
+    })
+
+    const key_fields_start =
+        in.source.bases.field_base +
+        integers.narrow(s_many_child.state.fields.name.length)
+
+    const fields_with_key = appendFields({
+        table: s_many_child.state.fields,
+        names: [
+            bytes.fromText("ptr"),
+            bytes.fromText("len")
+        ],
+        values: [
+            addr_id.id,
+            val_len.id
+        ]
+    })
+
+    const key_obj = object({
+        state: pfk_t.state,
+        type_expr: pfk_t.id,
+        first: key_fields_start,
+        count: 2
+    })
+
+    const key_id = identifier({
+        state: key_obj.state,
+        name: bytes.fromText("key")
+    })
+
+    const map_get = invoke({
+        state: key_id.state,
+        target: map_id.id,
+        path: ["get"],
+        arguments: [key_id.id]
+    })
+
+    const cached_id = identifier({
+        state: map_get.state,
+        name: bytes.fromText("cached")
+    })
+
+    const align_cached = builtin({
+        state: cached_id.state,
+        name: Builtin.AlignCast,
+        arguments: [cached_id.id]
+    })
+
+    const ptr_cached = builtin({
+        state: align_cached.state,
+        name: Builtin.PtrCast,
+        arguments: [align_cached.id]
+    })
+
+    const ptr_id = identifier({
+        state: ptr_cached.state,
+        name: bytes.fromText("ptr")
+    })
+
+    const cached_slice = slice({
+        state: ptr_id.state,
+        target: ptr_id.id,
+        start: zero.id,
+        end: val_len.id
+    })
+
+    // Claim check expressions
+    const claim_typeof = builtin({
+        state: cached_slice.state,
+        name: Builtin.TypeOf,
+        arguments: [claim_id.id]
+    })
+
+    const null_typeof = builtin({
+        state: claim_typeof.state,
+        name: Builtin.TypeOf,
+        arguments: [nil.id]
+    })
+
+    const claim_not_null_t = binary({
+        state: null_typeof.state,
+        operator: Op.NotEqual,
+        left: claim_typeof.id,
+        right: null_typeof.id
+    })
+
+    const ct_has_claim_t = comptime({
+        state: claim_not_null_t.state,
+        value: claim_not_null_t.id
+    })
+
+    const zx_claim_id = identifier({
+        state: ct_has_claim_t.state,
+        name: bytes.fromText("zx_claim")
+    })
+
+    const keys_call = invoke({
+        state: zx_claim_id.state,
+        target: zx_claim_id.id,
+        path: ["keys"],
+        arguments: []
+    })
+
+    const vals_call = invoke({
+        state: keys_call.state,
+        target: zx_claim_id.id,
+        path: ["values"],
+        arguments: []
+    })
+
+    const keys_id = identifier({
+        state: vals_call.state,
+        name: bytes.fromText("keys")
+    })
+
+    const vals_id = identifier({
+        state: keys_id.state,
+        name: bytes.fromText("vals")
+    })
+
+    const keys_len = field({
+        state: vals_id.state,
+        target: keys_id.id,
+        name: bytes.fromText("len")
+    })
+
+    const ci_id = identifier({
+        state: keys_len.state,
+        name: bytes.fromText("ci")
+    })
+
+    const ci_lt = binary({
+        state: ci_id.state,
+        operator: Op.Less,
+        left: ci_id.id,
+        right: keys_len.id
+    })
+
+    const key_ci = subscript({
+        state: ci_lt.state,
+        target: keys_id.id,
+        index: ci_id.id
+    })
+
+    const key_ci_0 = subscript({
+        state: key_ci.state,
+        target: key_ci.id,
+        index: zero.id
+    })
+
+    const key_ci_1 = subscript({
+        state: key_ci_0.state,
+        target: key_ci.id,
+        index: one.id
+    })
+
+    const val_ci = subscript({
+        state: key_ci_1.state,
+        target: vals_id.id,
+        index: ci_id.id
+    })
+
+    const match_ptr = binary({
+        state: val_ci.state,
+        operator: Op.Equal,
+        left: key_ci_1.id,
+        right: addr_id.id
+    })
+
+    const match_cap = binary({
+        state: match_ptr.state,
+        operator: Op.GreaterEqual,
+        left: val_ci.id,
+        right: val_len.id
+    })
+
+    const match_claim = binary({
+        state: match_cap.state,
+        operator: Op.LogicalAnd,
+        left: match_ptr.id,
+        right: match_cap.id
+    })
+
+    const ci_next = binary({
+        state: match_claim.state,
+        operator: Op.Add,
+        left: ci_id.id,
+        right: one.id
+    })
+
+    const alloc_len_id = identifier({
+        state: ci_next.state,
+        name: bytes.fromText("alloc_len")
+    })
+
+    const claim_slot_id = identifier({
+        state: alloc_len_id.state,
+        name: bytes.fromText("claim_slot")
+    })
+
+    const has_claim_id = identifier({
+        state: claim_slot_id.state,
+        name: bytes.fromText("has_claim")
+    })
+
+    // Allocate & copy
+    const alloc_call = checked(invoke({
+        state: has_claim_id.state,
+        target: dst_id.id,
+        path: ["alloc"],
+        arguments: [
+            child_id.id,
+            alloc_len_id.id
+        ]
+    }))
+
+    const full_id = identifier({
+        state: alloc_call.state,
+        name: bytes.fromText("full")
+    })
+
+    const copied_expr = slice({
+        state: full_id.state,
+        target: full_id.id,
+        start: zero.id,
+        end: val_len.id
+    })
+
+    const copied_id = identifier({
+        state: copied_expr.state,
+        name: bytes.fromText("copied")
+    })
+
+    const copied_ptr = field({
+        state: copied_id.state,
+        target: copied_id.id,
+        name: bytes.fromText("ptr")
+    })
+
+    const child_size = builtin({
+        state: copied_ptr.state,
+        name: Builtin.SizeOf,
+        arguments: [child_id.id]
+    })
+
+    const added_bytes = binary({
+        state: child_size.state,
+        operator: Op.Multiply,
+        left: alloc_len_id.id,
+        right: child_size.id
+    })
+
+    const stats_bytes = field({
+        state: added_bytes.state,
+        target: stats_id.id,
+        name: bytes.fromText("bytes")
+    })
+
+    const new_stats_bytes = binary({
+        state: stats_bytes.state,
+        operator: Op.Add,
+        left: stats_bytes.id,
+        right: added_bytes.id
+    })
+
+    const copied_any = builtin({
+        state: new_stats_bytes.state,
+        name: Builtin.PtrCast,
+        arguments: [copied_ptr.id]
+    })
+
+    const map_put = checked(invoke({
+        state: copied_any.state,
+        target: map_id.id,
+        path: ["put"],
+        arguments: [
+            map_alloc_id.id,
+            key_id.id,
+            copied_any.id
+        ]
+    }))
+
+    // Update claim map if has_claim
+    const old_claim_key = tuple({
+        state: map_put.state,
+        values: [
+            claim_slot_id.id,
+            addr_id.id
+        ]
+    })
+
+    const swap_rm = invoke({
+        state: old_claim_key.state,
+        target: zx_claim_id.id,
+        path: ["swapRemove"],
+        arguments: [old_claim_key.id]
+    })
+
+    const new_addr = builtin({
+        state: swap_rm.state,
+        name: Builtin.IntFromPtr,
+        arguments: [copied_ptr.id]
+    })
+
+    const new_claim_key = tuple({
+        state: new_addr.state,
+        values: [
+            claim_slot_id.id,
+            new_addr.id
+        ]
+    })
+
+    const claim_put = invoke({
+        state: new_claim_key.state,
+        target: zx_claim_id.id,
+        path: ["putAssumeCapacity"],
+        arguments: [
+            new_claim_key.id,
+            alloc_len_id.id
+        ]
+    })
+
+    // Element copy: if (comptime needsPromotion(Child)) { loop } else { @memcpy(copied, value); }
+    const np_fn = identifier({
+        state: claim_put.state,
+        name: bytes.fromText("needsPromotion")
+    })
+
+    const np_child = call({
+        state: np_fn.state,
+        callee: np_fn.id,
+        arguments: [child_id.id],
+        fallible: false
+    })
+
+    const ct_np_child = comptime({
+        state: np_child.state,
+        value: np_child.id
+    })
+
+    const idx_id = identifier({
+        state: ct_np_child.state,
+        name: bytes.fromText("idx")
+    })
+
+    const idx_lt = binary({
+        state: idx_id.state,
+        operator: Op.Less,
+        left: idx_id.id,
+        right: val_len.id
+    })
+
+    const copied_at = subscript({
+        state: idx_lt.state,
+        target: copied_id.id,
+        index: idx_id.id
+    })
+
+    const val_at = subscript({
+        state: copied_at.state,
+        target: val_id.id,
+        index: idx_id.id
+    })
+
+    const promote_fn = identifier({
+        state: val_at.state,
+        name: bytes.fromText("promote")
+    })
+
+    const promote_elem = checked(call({
+        state: promote_fn.state,
+        callee: promote_fn.id,
+        arguments: [
+            child_id.id,
+            dst_id.id,
+            src_id.id,
+            map_id.id,
+            map_alloc_id.id,
+            val_at.id,
+            stats_id.id,
+            claim_id.id
+        ],
+        fallible: false
+    }))
+
+    const idx_next = binary({
+        state: promote_elem.state,
+        operator: Op.Add,
+        left: idx_id.id,
+        right: one.id
+    })
+
+    const memcpy_call = builtin({
+        state: idx_next.state,
+        name: Builtin.Memcpy,
+        arguments: [
+            copied_id.id,
+            val_id.id
+        ]
+    })
+
+    // Build statements
+    const s0_scope = open(s_many_child.state.statements)
+
+    const s0 = branch({
+        scope: {
+            ...s0_scope,
+            state: result({
+                state: s0_scope.state,
+                value: val_id.id
+            })
+        },
+        condition: len_zero.id
+    })
+
+    const s1 = binding({
+        state: s0,
+        name: bytes.fromText("addr"),
+        type_expr: null,
+        value: addr_expr.id,
+        mutable: false
+    })
+
+    const s2_scope = open(s1)
+
+    const s2 = branch({
+        scope: {
+            ...s2_scope,
+            state: result({
+                state: s2_scope.state,
+                value: val_id.id
+            })
+        },
+        condition: not_in_arena.id
+    })
+
+    const s3 = binding({
+        state: s2,
+        name: bytes.fromText("key"),
+        type_expr: null,
+        value: key_obj.id,
+        mutable: false
+    })
+
+    const hit_scope = open(s3)
+
+    const hit_b1 = binding({
+        state: hit_scope.state,
+        name: bytes.fromText("ptr"),
+        type_expr: s_many_child.id,
+        value: ptr_cached.id,
+        mutable: false
+    })
+
+    const hit_b2 = result({
+        state: hit_b1,
+        value: cached_slice.id
+    })
+
+    const s4 = branch({
+        scope: {
+            ...hit_scope,
+            state: hit_b2
+        },
+        condition: map_get.id,
+        capture: bytes.fromText("cached")
+    })
+
+    const s5 = binding({
+        state: s4,
+        name: bytes.fromText("alloc_len"),
+        type_expr: usize_t.id,
+        value: val_len.id,
+        mutable: true
+    })
+
+    const s6 = binding({
+        state: s5,
+        name: bytes.fromText("claim_slot"),
+        type_expr: usize_t.id,
+        value: zero.id,
+        mutable: true
+    })
+
+    const s7 = binding({
+        state: s6,
+        name: bytes.fromText("has_claim"),
+        type_expr: null,
+        value: no.id,
+        mutable: true
+    })
+
+    // Claim scan block
+    const ct_claim_scope = open(s7)
+    const claim_if_scope = open(ct_claim_scope.state)
+
+    const cs1 = binding({
+        state: claim_if_scope.state,
+        name: bytes.fromText("keys"),
+        type_expr: null,
+        value: keys_call.id,
+        mutable: false
+    })
+
+    const cs2 = binding({
+        state: cs1,
+        name: bytes.fromText("vals"),
+        type_expr: null,
+        value: vals_call.id,
+        mutable: false
+    })
+
+    const cs3 = binding({
+        state: cs2,
+        name: bytes.fromText("ci"),
+        type_expr: usize_t.id,
+        value: zero.id,
+        mutable: true
+    })
+
+    const cw_scope = open(cs3)
+    const cm_scope = open(cw_scope.state)
+
+    const cm1 = assignment({
+        state: cm_scope.state,
+        target: alloc_len_id.id,
+        value: val_ci.id
+    })
+
+    const cm2 = assignment({
+        state: cm1,
+        target: claim_slot_id.id,
+        value: key_ci_0.id
+    })
+
+    const cm3 = assignment({
+        state: cm2,
+        target: has_claim_id.id,
+        value: yes.id
+    })
+
+    const cm4 = assignment({
+        state: cm3,
+        target: ci_id.id,
+        value: keys_len.id
+    })
+
+    const cm_yes = close(cm4)
+
+    const cm_no = assignment({
+        state: cm_yes.state,
+        target: ci_id.id,
+        value: ci_next.id
+    })
+
+    const cm_done = elseBranch({
+        scope: {
+            ...cm_scope,
+            state: cm_no
+        },
+        condition: match_claim.id,
+        yes_first: cm_yes.first,
+        yes_count: cm_yes.count
+    })
+
+    const cw_loop = whileLoop({
+        scope: {
+            ...cw_scope,
+            state: cm_done
+        },
+        columns: s_many_child.state.loops,
+        condition: ci_lt.id
+    })
+
+    const claim_if_done = branch({
+        scope: {
+            ...claim_if_scope,
+            state: cw_loop.state
+        },
+        condition: claim_id.id,
+        capture: bytes.fromText("zx_claim")
+    })
+
+    const s8 = branch({
+        scope: {
+            ...ct_claim_scope,
+            state: claim_if_done
+        },
+        condition: ct_has_claim_t.id
+    })
+
+    const s9 = binding({
+        state: s8,
+        name: bytes.fromText("full"),
+        type_expr: null,
+        value: alloc_call.id,
+        mutable: false
+    })
+
+    const s10 = binding({
+        state: s9,
+        name: bytes.fromText("copied"),
+        type_expr: null,
+        value: copied_expr.id,
+        mutable: false
+    })
+
+    const s11 = assignment({
+        state: s10,
+        target: stats_bytes.id,
+        value: new_stats_bytes.id
+    })
+
+    const s12 = evaluate({
+        state: s11,
+        value: map_put.id,
+        discard: false
+    })
+
+    // Update claim if has_claim
+    const upd_ct_scope = open(s12)
+    const upd_hc_scope = open(upd_ct_scope.state)
+    const upd_cl_scope = open(upd_hc_scope.state)
+
+    const u1 = evaluate({
+        state: upd_cl_scope.state,
+        value: swap_rm.id,
+        discard: true
+    })
+
+    const u2 = evaluate({
+        state: u1,
+        value: claim_put.id,
+        discard: false
+    })
+
+    const upd_cl_done = branch({
+        scope: {
+            ...upd_cl_scope,
+            state: u2
+        },
+        condition: claim_id.id,
+        capture: bytes.fromText("zx_claim")
+    })
+
+    const upd_hc_done = branch({
+        scope: {
+            ...upd_hc_scope,
+            state: upd_cl_done
+        },
+        condition: has_claim_id.id
+    })
+
+    const s13 = branch({
+        scope: {
+            ...upd_ct_scope,
+            state: upd_hc_done
+        },
+        condition: ct_has_claim_t.id
+    })
+
+    // Copy elements
+    const copy_scope = open(s13)
+
+    const cp_b1 = binding({
+        state: copy_scope.state,
+        name: bytes.fromText("idx"),
+        type_expr: usize_t.id,
+        value: zero.id,
+        mutable: true
+    })
+
+    const cp_w_scope = open(cp_b1)
+
+    const cp_w1 = assignment({
+        state: cp_w_scope.state,
+        target: copied_at.id,
+        value: promote_elem.id
+    })
+
+    const cp_w2 = assignment({
+        state: cp_w1,
+        target: idx_id.id,
+        value: idx_next.id
+    })
+
+    const cp_loop = whileLoop({
+        scope: {
+            ...cp_w_scope,
+            state: cp_w2
+        },
+        columns: cw_loop.columns,
+        condition: idx_lt.id
+    })
+
+    const cp_yes = close(cp_loop.state)
+
+    const cp_no = evaluate({
+        state: cp_yes.state,
+        value: memcpy_call.id,
+        discard: false
+    })
+
+    const s14 = elseBranch({
+        scope: {
+            ...copy_scope,
+            state: cp_no
+        },
+        condition: ct_np_child.id,
+        yes_first: cp_yes.first,
+        yes_count: cp_yes.count
+    })
+
+    const s15 = result({
+        state: s14,
+        value: copied_id.id
+    })
+
+    return addFunction({
+        state: {
+            ...s_many_child.state,
+            context: memcpy_call.state,
+            statements: s15,
+            loops: cp_loop.columns,
+            fields: fields_with_key
+        },
+        name: bytes.fromText("promoteSlice"),
+        names: [
+            bytes.fromText("T"),
+            bytes.fromText("Child"),
+            bytes.fromText("dst"),
+            bytes.fromText("src_arena"),
+            bytes.fromText("map"),
+            bytes.fromText("map_alloc"),
+            bytes.fromText("value"),
+            bytes.fromText("stats"),
+            bytes.fromText("claim")
+        ],
+        types: [
+            type_t.id,
+            type_t.id,
+            alloc_t.id,
+            s_arena_ptr.id,
+            map_ptr.id,
+            alloc_t.id,
+            t_id.id,
+            stats_ptr.id,
+            any_t.id
+        ],
+        comptime_flags: [
+            true,
+            true,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false
+        ],
+        return_type: s_ret.id,
+        exported: false,
+        root: true
+    })
+}

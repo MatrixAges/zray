@@ -661,7 +661,7 @@ pub const state = struct {
         const allocator = bundle.arena.allocator();
         const shared = try names.create(allocator, bundle.arena.child_allocator, program, options.analysis.nominal_types);
         var bindings: Bindings = .{ .allocator = allocator, .temporary = scratch.allocator(), .initializers = bundle.store_initializers, .cache = options.cache };
-        const independent = try frontend.storesOwnValues(bundle.arena.child_allocator, program);
+        const independent = true;
 
         if (try bindWith(&bindings, &program, shared, bundle.requirements, null, independent, &availability)) |file| {
             const old = bundle.modules;

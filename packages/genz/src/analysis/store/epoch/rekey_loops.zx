@@ -1,0 +1,270 @@
+import bytes from "std:bytes"
+
+import binary from "../../../ast/context/binary"
+import conditional from "../../../ast/context/conditional"
+import invoke from "../../../ast/context/method"
+import index from "../../../ast/context/subscript"
+import tuple from "../../../ast/context/tuple"
+import undefinedValue from "../../../ast/context/undefined"
+import assignment from "../../../ast/statements/builder/assignment"
+import binding from "../../../ast/statements/builder/binding"
+import evaluate from "../../../ast/statements/builder/evaluate"
+import open from "../../../ast/statements/builder/open"
+import whileLoop from "../../../ast/statements/builder/while_loop"
+import { ExpressionsBinaryOperator as Op } from "../../../printer/model/expressions"
+
+import type { State as Context } from "../../../ast/context/model"
+import type { State as Statements } from "../../../ast/statements/builder/model"
+import type { Columns as Loops } from "../../../ast/statements/builder/while_loop"
+
+export type Input = {
+    context: Context,
+    statements: Statements,
+    loops: Loops,
+    zx_claim: u32,
+    prev_slot: u32,
+    next_slot: u32,
+    count_id: u32,
+    ci_id: u32,
+    zero: u32,
+    one: u32,
+    two: u32,
+    usize_t: u32,
+    array_t: u32,
+    saved_id: u32,
+    keys_id: u32,
+    vals_id: u32
+}
+
+export type Output = {
+    context: Context,
+    statements: Statements,
+    loops: Loops
+}
+
+export default function (in: Input): Output {
+    const undef = undefinedValue(in.context)
+
+    const keys_call = invoke({
+        state: undef.state,
+        target: in.zx_claim,
+        path: ["keys"],
+        arguments: []
+    })
+
+    const vals_call = invoke({
+        state: keys_call.state,
+        target: in.zx_claim,
+        path: ["values"],
+        arguments: []
+    })
+
+    const ci_lt = binary({
+        state: vals_call.state,
+        operator: Op.Less,
+        left: in.ci_id,
+        right: in.count_id
+    })
+
+    const ci_next = binary({
+        state: ci_lt.state,
+        operator: Op.Add,
+        left: in.ci_id,
+        right: in.one
+    })
+
+    const saved_at = index({
+        state: ci_next.state,
+        target: in.saved_id,
+        index: in.ci_id
+    })
+
+    const s0 = index({
+        state: saved_at.state,
+        target: saved_at.id,
+        index: in.zero
+    })
+
+    const s1 = index({
+        state: s0.state,
+        target: saved_at.id,
+        index: in.one
+    })
+
+    const s2 = index({
+        state: s1.state,
+        target: saved_at.id,
+        index: in.two
+    })
+
+    const k_at = index({
+        state: s2.state,
+        target: in.keys_id,
+        index: in.ci_id
+    })
+
+    const k0 = index({
+        state: k_at.state,
+        target: k_at.id,
+        index: in.zero
+    })
+
+    const k1 = index({
+        state: k0.state,
+        target: k_at.id,
+        index: in.one
+    })
+
+    const v_at = index({
+        state: k1.state,
+        target: in.vals_id,
+        index: in.ci_id
+    })
+
+    const clear_call = invoke({
+        state: v_at.state,
+        target: in.zx_claim,
+        path: ["clearRetainingCapacity"],
+        arguments: []
+    })
+
+    const match_prev = binary({
+        state: clear_call.state,
+        operator: Op.Equal,
+        left: s0.id,
+        right: in.prev_slot
+    })
+
+    const key_slot = conditional({
+        state: match_prev.state,
+        condition: match_prev.id,
+        yes: in.next_slot,
+        no: s0.id
+    })
+
+    const new_key = tuple({
+        state: key_slot.state,
+        values: [
+            key_slot.id,
+            s1.id
+        ]
+    })
+
+    const put_call = invoke({
+        state: new_key.state,
+        target: in.zx_claim,
+        path: ["putAssumeCapacity"],
+        arguments: [
+            new_key.id,
+            s2.id
+        ]
+    })
+
+    const b_saved = binding({
+        state: in.statements,
+        name: bytes.fromText("saved"),
+        type_expr: in.array_t,
+        value: undef.id,
+        mutable: true
+    })
+
+    const b_keys = binding({
+        state: b_saved,
+        name: bytes.fromText("keys"),
+        type_expr: null,
+        value: keys_call.id,
+        mutable: false
+    })
+
+    const b_vals = binding({
+        state: b_keys,
+        name: bytes.fromText("vals"),
+        type_expr: null,
+        value: vals_call.id,
+        mutable: false
+    })
+
+    const b_ci = binding({
+        state: b_vals,
+        name: bytes.fromText("ci"),
+        type_expr: in.usize_t,
+        value: in.zero,
+        mutable: true
+    })
+
+    const w1 = open(b_ci)
+
+    const w1_0 = assignment({
+        state: w1.state,
+        target: s0.id,
+        value: k0.id
+    })
+
+    const w1_1 = assignment({
+        state: w1_0,
+        target: s1.id,
+        value: k1.id
+    })
+
+    const w1_2 = assignment({
+        state: w1_1,
+        target: s2.id,
+        value: v_at.id
+    })
+
+    const w1_inc = assignment({
+        state: w1_2,
+        target: in.ci_id,
+        value: ci_next.id
+    })
+
+    const loop1 = whileLoop({
+        scope: {
+            ...w1,
+            state: w1_inc
+        },
+        columns: in.loops,
+        condition: ci_lt.id
+    })
+
+    const cleared = evaluate({
+        state: loop1.state,
+        value: clear_call.id,
+        discard: false
+    })
+
+    const reset_ci = assignment({
+        state: cleared,
+        target: in.ci_id,
+        value: in.zero
+    })
+
+    const w2 = open(reset_ci)
+
+    const w2_0 = evaluate({
+        state: w2.state,
+        value: put_call.id,
+        discard: false
+    })
+
+    const w2_inc = assignment({
+        state: w2_0,
+        target: in.ci_id,
+        value: ci_next.id
+    })
+
+    const loop2 = whileLoop({
+        scope: {
+            ...w2,
+            state: w2_inc
+        },
+        columns: loop1.columns,
+        condition: ci_lt.id
+    })
+
+    return {
+        context: put_call.state,
+        statements: loop2.state,
+        loops: loop2.columns
+    }
+}

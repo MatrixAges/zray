@@ -15,29 +15,48 @@ fn continuity(allocator: std.mem.Allocator) !void {
     try state.initialize();
 
     const initial = state.value_0;
-    var outputs: [3]application.Output = undefined;
+
+    const Saved = struct {
+        before_left: u64,
+        before_right: u64,
+        after_left: u64,
+        after_right: u64,
+        left_history: []const u64,
+        right_history: []const u64,
+    };
+
+    var outputs: [3]Saved = undefined;
     const increments = [_]u64{ 1, 7, 2 };
 
-    for (increments, &outputs) |increment, *output| {
+    for (increments, &outputs) |increment, *saved| {
         var request = state.request();
 
         defer request.deinit();
 
-        output.* = try request.execute(increment);
+        const output = try request.execute(increment);
+
+        saved.* = .{
+            .before_left = output.before_left.value,
+            .before_right = output.before_right.value,
+            .after_left = output.after_left.value,
+            .after_right = output.after_right.value,
+            .left_history = state.value_0.history,
+            .right_history = state.value_1.history,
+        };
     }
 
     var total: u64 = 0;
 
-    for (increments, outputs, 0..) |increment, output, index| {
-        try std.testing.expectEqual(3 + total, output.before_left.value);
-        try std.testing.expectEqual(100 + total, output.before_right.value);
+    for (increments, outputs, 0..) |increment, saved, index| {
+        try std.testing.expectEqual(3 + total, saved.before_left);
+        try std.testing.expectEqual(100 + total, saved.before_right);
 
         total += increment;
 
-        try std.testing.expectEqual(3 + total, output.after_left.value);
-        try std.testing.expectEqual(100 + total, output.after_right.value);
-        try std.testing.expectEqualSlices(u64, &.{9 + @as(u64, @intCast(index))}, output.after_left.history);
-        try std.testing.expectEqualSlices(u64, &.{51 + @as(u64, @intCast(index))}, output.after_right.history);
+        try std.testing.expectEqual(3 + total, saved.after_left);
+        try std.testing.expectEqual(100 + total, saved.after_right);
+        try std.testing.expectEqualSlices(u64, &.{9 + @as(u64, @intCast(index))}, saved.left_history);
+        try std.testing.expectEqualSlices(u64, &.{51 + @as(u64, @intCast(index))}, saved.right_history);
     }
 
     try std.testing.expectEqual(@as(u64, 3), initial.value);
@@ -175,7 +194,7 @@ test "generated overlapping Request lifetimes observe current committed slots" {
 
     try state.initialize();
 
-    var first_output: application.Output = undefined;
+    var first_after_value: u64 = 0;
 
     {
         var first = state.request();
@@ -184,7 +203,8 @@ test "generated overlapping Request lifetimes observe current committed slots" {
         defer first.deinit();
         defer second.deinit();
 
-        first_output = try first.execute(1);
+        const first_output = try first.execute(1);
+        first_after_value = first_output.after_left.value;
 
         const next = try second.execute(2);
 
@@ -192,7 +212,7 @@ test "generated overlapping Request lifetimes observe current committed slots" {
         try std.testing.expectEqual(@as(u64, 101), next.before_right.value);
     }
 
-    try std.testing.expectEqual(@as(u64, 4), first_output.after_left.value);
+    try std.testing.expectEqual(@as(u64, 4), first_after_value);
     try std.testing.expectEqual(@as(u64, 6), state.value_0.value);
     try std.testing.expectEqual(@as(u64, 103), state.value_1.value);
 }

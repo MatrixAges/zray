@@ -19,10 +19,7 @@ export default function (in: Input): Output {
         while: current => current.index < objects.count && !current.complete,
         next: current => {
             if (objects.writable[current.index]) {
-                current.policy = match {
-                    objects.uniform_independent => Policy.Independent,
-                    _ => Policy.Shared
-                }
+                current.policy = Policy.Independent
                 current.complete = true
             }
 

@@ -1,0 +1,223 @@
+import bytes from "std:bytes"
+import integers from "std:integer"
+
+import boolean from "../../../ast/context/boolean"
+import builtin from "../../../ast/context/builtin"
+import conditional from "../../../ast/context/conditional"
+import field from "../../../ast/context/field"
+import identifier from "../../../ast/context/identifier"
+import invoke from "../../../ast/context/method"
+import primitive from "../../../ast/context/primitive"
+import result from "../../../ast/context/result"
+import index from "../../../ast/context/subscript"
+import tuple from "../../../ast/context/tuple"
+import declaration from "../../../ast/declarations/append_function"
+import appendFields from "../../../ast/fields/append_values"
+import {
+    ExpressionsBuiltinName,
+    ExpressionsPrimitive
+} from "../../../printer/model/expressions"
+import slots from "../begin/array"
+import { read_method, slot_parameter } from "../claim/const"
+import hasMethod from "../has_method"
+import retainSlotName from "../retain_slot_name"
+import { parent_name, self_name } from "./const"
+
+import type { Readable as Input, Readable as Output } from "./model"
+
+export default function (in: Input): Output {
+    const { state } = in
+
+    const has_readable = state.source.readable.some(flag => flag)
+
+    if (!has_readable || state.source.mapping.length == 0) {
+        return in
+    }
+
+    const writer = state.source.writer
+
+    const self = identifier({
+        state: state.context,
+        name: bytes.fromText(self_name)
+    })
+
+    const parent = field({
+        state: self.state,
+        target: self.id,
+        name: bytes.fromText(parent_name)
+    })
+
+    const slot = identifier({
+        state: parent.state,
+        name: bytes.fromText(slot_parameter)
+    })
+
+    const word = primitive({
+        state: slot.state,
+        value: ExpressionsPrimitive.Usize
+    })
+
+    const empty_slots: u32[] = []
+
+    const collected = loop({
+        context: word.state,
+        self_slots: empty_slots,
+        parent_slots: empty_slots,
+        index: 0
+    }, {
+        while: current => current.index < state.source.mapping.length,
+        next: current => {
+            if (state.source.readable[current.index]) {
+                const self_f = field({
+                    state: current.context,
+                    target: self.id,
+                    name: retainSlotName([
+                        writer,
+                        current.index
+                    ])
+                })
+
+                const parent_f = field({
+                    state: self_f.state,
+                    target: parent.id,
+                    name: retainSlotName([
+                        writer,
+                        integers.widen(
+                            state.source.mapping[current.index]
+                        )
+                    ])
+                })
+
+                current.context = parent_f.state
+                current.self_slots = current.self_slots.push(self_f.id)[0]
+                current.parent_slots = current.parent_slots.push(parent_f.id)[0]
+            } else {
+                const placeholder = boolean({
+                    state: current.context,
+                    value: false
+                })
+
+                current.context = placeholder.state
+                current.self_slots = current.self_slots.push(placeholder.id)[0]
+                current.parent_slots = current.parent_slots.push(placeholder.id)[0]
+            }
+
+            current.index += 1
+        },
+        return: current => current.omit(["index"])
+    })
+
+    const self_tuple = tuple({
+        state: collected.context,
+        values: collected.self_slots
+    })
+
+    const parent_tuple = tuple({
+        state: self_tuple.state,
+        values: collected.parent_slots
+    })
+
+    const selected = index({
+        state: parent_tuple.state,
+        target: self_tuple.id,
+        index: slot.id
+    })
+
+    const return_type = builtin({
+        state: selected.state,
+        name: ExpressionsBuiltinName.TypeOf,
+        arguments: [selected.id]
+    })
+
+    const mapping = slots({
+        state: return_type.state,
+        slots: state.source.mapping
+    })
+
+    const mapped = index({
+        state: mapping.state,
+        target: mapping.id,
+        index: slot.id
+    })
+
+    const forwarded = invoke({
+        state: mapped.state,
+        target: parent.id,
+        path: [read_method],
+        arguments: [mapped.id]
+    })
+
+    const fallback = index({
+        state: forwarded.state,
+        target: parent_tuple.id,
+        index: slot.id
+    })
+
+    const supported = hasMethod({
+        state: fallback.state,
+        context: parent.id,
+        method: read_method
+    })
+
+    const resolved = conditional({
+        state: supported.state,
+        condition: supported.id,
+        yes: forwarded.id,
+        no: fallback.id
+    })
+
+    const self_type = builtin({
+        state: resolved.state,
+        name: ExpressionsBuiltinName.This,
+        arguments: []
+    })
+
+    const context = result({
+        state: self_type.state,
+        value: resolved.id
+    })
+
+    const declared = declaration({
+        table: state.declarations,
+        value: {
+            base: state.source.declaration_base +
+                integers.narrow(state.declarations.tags.length),
+            name: bytes.fromText(read_method),
+            parameters_start: state.source.bases.field_base +
+                integers.narrow(state.fields.name.length),
+            parameters_count: 2,
+            return_type: return_type.id,
+            body_start: state.source.bases.statement_base +
+                integers.narrow(self_type.state.statements.tags.length),
+            body_count: 1,
+            exported: true,
+            abi_export: false,
+            inlined: false,
+            calling_convention: null
+        }
+    })
+
+    return {
+        ...in,
+        state: {
+            ...state,
+            context: {
+                ...context,
+                valid: context.valid && declared.valid
+            },
+            declarations: declared.table,
+            fields: appendFields({
+                table: state.fields,
+                names: [
+                    bytes.fromText(self_name),
+                    bytes.fromText(slot_parameter)
+                ],
+                values: [
+                    self_type.id,
+                    word.id
+                ],
+                comptime_parameter: 1
+            })
+        }
+    }
+}

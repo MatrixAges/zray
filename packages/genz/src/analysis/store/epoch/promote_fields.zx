@@ -1,0 +1,658 @@
+import bytes from "std:bytes"
+
+import binary from "../../../ast/context/binary"
+import builtin from "../../../ast/context/builtin"
+import call from "../../../ast/context/call"
+import checked from "../../../ast/context/checked"
+import comptime from "../../../ast/context/comptime"
+import dereference from "../../../ast/context/dereference"
+import field from "../../../ast/context/field"
+import identifier from "../../../ast/context/identifier"
+import integer from "../../../ast/context/integer"
+import pointer from "../../../ast/context/pointer"
+import primitive from "../../../ast/context/primitive"
+import standard from "../../../ast/context/standard"
+import standardField from "../../../ast/context/standard_field"
+import subscript from "../../../ast/context/subscript"
+import unreachableValue from "../../../ast/context/unreachable"
+import assignment from "../../../ast/statements/builder/assignment"
+import binding from "../../../ast/statements/builder/binding"
+import branch from "../../../ast/statements/builder/branch"
+import evaluate from "../../../ast/statements/builder/evaluate"
+import open from "../../../ast/statements/builder/open"
+import result from "../../../ast/statements/builder/result"
+import {
+    ExpressionsBinaryOperator as Op,
+    ExpressionsBuiltinName as Builtin,
+    ExpressionsPrimitive as P
+} from "../../../printer/model/expressions"
+import {
+    arena_allocator_name,
+    heap_name,
+    promote_stats_name,
+    ptr_forward_map_name
+} from "../storage/const"
+import addFunction from "./ast/add_function"
+import constPointer from "./ast/const_pointer"
+import fallibleType from "./ast/fallible_type"
+
+import type { State as Input, State as Output } from "./model"
+
+export default function (in: Input): Output {
+    const type_t = primitive({
+        state: in.context,
+        value: P.Type
+    })
+
+    const usize_t = primitive({
+        state: type_t.state,
+        value: P.Usize
+    })
+
+    const any_t = primitive({
+        state: usize_t.state,
+        value: P.Anytype
+    })
+
+    const alloc_t = standardField({
+        state: any_t.state,
+        path: [
+            "mem",
+            "Allocator"
+        ]
+    })
+
+    const arena_t = standardField({
+        state: alloc_t.state,
+        path: [
+            heap_name,
+            arena_allocator_name
+        ]
+    })
+
+    const map_t = identifier({
+        state: arena_t.state,
+        name: bytes.fromText(ptr_forward_map_name)
+    })
+
+    const map_ptr = pointer({
+        state: map_t.state,
+        value: map_t.id
+    })
+
+    const stats_t = identifier({
+        state: map_ptr.state,
+        name: bytes.fromText(promote_stats_name)
+    })
+
+    const stats_ptr = pointer({
+        state: stats_t.state,
+        value: stats_t.id
+    })
+
+    const t_id = identifier({
+        state: stats_ptr.state,
+        name: bytes.fromText("T")
+    })
+
+    const t_ptr = pointer({
+        state: t_id.state,
+        value: t_id.id
+    })
+
+    const s_arena_ptr = constPointer({
+        state: {
+            ...in,
+            context: t_ptr.state
+        },
+        value: arena_t.id
+    })
+
+    const s_void_ret = fallibleType({
+        state: s_arena_ptr.state,
+        payload: in.unit
+    })
+
+    const s_t_ret = fallibleType({
+        state: s_void_ret.state,
+        payload: t_id.id
+    })
+
+    const idx_id = identifier({
+        state: s_t_ret.state.context,
+        name: bytes.fromText("index")
+    })
+
+    const dst_id = identifier({
+        state: idx_id.state,
+        name: bytes.fromText("dst")
+    })
+
+    const src_id = identifier({
+        state: dst_id.state,
+        name: bytes.fromText("src_arena")
+    })
+
+    const map_id = identifier({
+        state: src_id.state,
+        name: bytes.fromText("map")
+    })
+
+    const map_alloc_id = identifier({
+        state: map_id.state,
+        name: bytes.fromText("map_alloc")
+    })
+
+    const out_id = identifier({
+        state: map_alloc_id.state,
+        name: bytes.fromText("out")
+    })
+
+    const val_id = identifier({
+        state: out_id.state,
+        name: bytes.fromText("value")
+    })
+
+    const stats_id = identifier({
+        state: val_id.state,
+        name: bytes.fromText("stats")
+    })
+
+    const claim_id = identifier({
+        state: stats_id.state,
+        name: bytes.fromText("claim")
+    })
+
+    const zero = integer({
+        state: claim_id.state,
+        value: 0
+    })
+
+    const one = integer({
+        state: zero.state,
+        value: 1
+    })
+
+    const ti = builtin({
+        state: one.state,
+        name: Builtin.TypeInfo,
+        arguments: [t_id.id]
+    })
+
+    const ti_struct = field({
+        state: ti.state,
+        target: ti.id,
+        name: bytes.fromText("struct")
+    })
+
+    const ct_info_struct = comptime({
+        state: ti_struct.state,
+        value: ti_struct.id
+    })
+
+    const ti_union = field({
+        state: ct_info_struct.state,
+        target: ti.id,
+        name: bytes.fromText("union")
+    })
+
+    const ct_info_union = comptime({
+        state: ti_union.state,
+        value: ti_union.id
+    })
+
+    const info_id = identifier({
+        state: ct_info_union.state,
+        name: bytes.fromText("info")
+    })
+
+    const info_names = field({
+        state: info_id.state,
+        target: info_id.id,
+        name: bytes.fromText("field_names")
+    })
+
+    const info_types = field({
+        state: info_names.state,
+        target: info_id.id,
+        name: bytes.fromText("field_types")
+    })
+
+    const info_len = field({
+        state: info_types.state,
+        target: info_names.id,
+        name: bytes.fromText("len")
+    })
+
+    const lt_len = binary({
+        state: info_len.state,
+        operator: Op.Less,
+        left: idx_id.id,
+        right: info_len.id
+    })
+
+    const ct_lt = comptime({
+        state: lt_len.state,
+        value: lt_len.id
+    })
+
+    const f_name_at = subscript({
+        state: ct_lt.state,
+        target: info_names.id,
+        index: idx_id.id
+    })
+
+    const ct_f_name = comptime({
+        state: f_name_at.state,
+        value: f_name_at.id
+    })
+
+    const f_type_at = subscript({
+        state: ct_f_name.state,
+        target: info_types.id,
+        index: idx_id.id
+    })
+
+    const ct_f_type = comptime({
+        state: f_type_at.state,
+        value: f_type_at.id
+    })
+
+    const f_name = identifier({
+        state: ct_f_type.state,
+        name: bytes.fromText("f_name")
+    })
+
+    const f_type = identifier({
+        state: f_name.state,
+        name: bytes.fromText("f_type")
+    })
+
+    const out_deref = dereference({
+        state: f_type.state,
+        value: out_id.id
+    })
+
+    const out_field = builtin({
+        state: out_deref.state,
+        name: Builtin.Field,
+        arguments: [
+            out_deref.id,
+            f_name.id
+        ]
+    })
+
+    const val_field = builtin({
+        state: out_field.state,
+        name: Builtin.Field,
+        arguments: [
+            val_id.id,
+            f_name.id
+        ]
+    })
+
+    const promote_fn = identifier({
+        state: val_field.state,
+        name: bytes.fromText("promote")
+    })
+
+    const promoted_field = checked(call({
+        state: promote_fn.state,
+        callee: promote_fn.id,
+        arguments: [
+            f_type.id,
+            dst_id.id,
+            src_id.id,
+            map_id.id,
+            map_alloc_id.id,
+            val_field.id,
+            stats_id.id,
+            claim_id.id
+        ],
+        fallible: false
+    }))
+
+    const next_idx = binary({
+        state: promoted_field.state,
+        operator: Op.Add,
+        left: idx_id.id,
+        right: one.id
+    })
+
+    const psf_fn = identifier({
+        state: next_idx.state,
+        name: bytes.fromText("promoteStructFields")
+    })
+
+    const rec_psf = checked(call({
+        state: psf_fn.state,
+        callee: psf_fn.id,
+        arguments: [
+            t_id.id,
+            next_idx.id,
+            dst_id.id,
+            src_id.id,
+            map_id.id,
+            map_alloc_id.id,
+            out_id.id,
+            val_id.id,
+            stats_id.id,
+            claim_id.id
+        ],
+        fallible: false
+    }))
+
+    // 1. promoteStructFields
+    const psf_s0 = binding({
+        state: s_t_ret.state.statements,
+        name: bytes.fromText("info"),
+        type_expr: null,
+        value: ct_info_struct.id,
+        mutable: false
+    })
+
+    const psf_scope = open(psf_s0)
+
+    const psf_b1a = binding({
+        state: psf_scope.state,
+        name: bytes.fromText("f_name"),
+        type_expr: null,
+        value: ct_f_name.id,
+        mutable: false
+    })
+
+    const psf_b1 = binding({
+        state: psf_b1a,
+        name: bytes.fromText("f_type"),
+        type_expr: null,
+        value: ct_f_type.id,
+        mutable: false
+    })
+
+    const psf_b2 = assignment({
+        state: psf_b1,
+        target: out_field.id,
+        value: promoted_field.id
+    })
+
+    const psf_b3 = evaluate({
+        state: psf_b2,
+        value: rec_psf.id,
+        discard: false
+    })
+
+    const psf_done = branch({
+        scope: {
+            ...psf_scope,
+            state: psf_b3
+        },
+        condition: ct_lt.id
+    })
+
+    const state1 = addFunction({
+        state: {
+            ...s_t_ret.state,
+            context: rec_psf.state,
+            statements: psf_done
+        },
+        name: bytes.fromText("promoteStructFields"),
+        names: [
+            bytes.fromText("T"),
+            bytes.fromText("index"),
+            bytes.fromText("dst"),
+            bytes.fromText("src_arena"),
+            bytes.fromText("map"),
+            bytes.fromText("map_alloc"),
+            bytes.fromText("out"),
+            bytes.fromText("value"),
+            bytes.fromText("stats"),
+            bytes.fromText("claim")
+        ],
+        types: [
+            type_t.id,
+            usize_t.id,
+            alloc_t.id,
+            s_arena_ptr.id,
+            map_ptr.id,
+            alloc_t.id,
+            t_ptr.id,
+            t_id.id,
+            stats_ptr.id,
+            any_t.id
+        ],
+        comptime_flags: [
+            true,
+            true,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false
+        ],
+        return_type: s_void_ret.id,
+        exported: false,
+        root: true
+    })
+
+    // 2. promoteUnionField
+    const active_tag = standard({
+        state: state1.context,
+        path: [
+            "meta",
+            "activeTag"
+        ],
+        arguments: [val_id.id],
+        fallible: false
+    })
+
+    const tag_type = standard({
+        state: active_tag.state,
+        path: [
+            "meta",
+            "Tag"
+        ],
+        arguments: [t_id.id],
+        fallible: false
+    })
+
+    const tag_member = builtin({
+        state: tag_type.state,
+        name: Builtin.Field,
+        arguments: [
+            tag_type.id,
+            f_name.id
+        ]
+    })
+
+    const tag_eq = binary({
+        state: tag_member.state,
+        operator: Op.Equal,
+        left: active_tag.id,
+        right: tag_member.id
+    })
+
+    const f_size = builtin({
+        state: tag_eq.state,
+        name: Builtin.SizeOf,
+        arguments: [f_type.id]
+    })
+
+    const f_size_zero = binary({
+        state: f_size.state,
+        operator: Op.Equal,
+        left: f_size.id,
+        right: zero.id
+    })
+
+    const ct_size_zero = comptime({
+        state: f_size_zero.state,
+        value: f_size_zero.id
+    })
+
+    const out_val_field = builtin({
+        state: ct_size_zero.state,
+        name: Builtin.Field,
+        arguments: [
+            out_id.id,
+            f_name.id
+        ]
+    })
+
+    const puf_fn = identifier({
+        state: out_val_field.state,
+        name: bytes.fromText("promoteUnionField")
+    })
+
+    const rec_puf = call({
+        state: puf_fn.state,
+        callee: puf_fn.id,
+        arguments: [
+            t_id.id,
+            next_idx.id,
+            dst_id.id,
+            src_id.id,
+            map_id.id,
+            map_alloc_id.id,
+            val_id.id,
+            stats_id.id,
+            claim_id.id
+        ],
+        fallible: false
+    })
+
+    const unreach = unreachableValue(rec_puf.state)
+
+    const puf_s0 = binding({
+        state: state1.statements,
+        name: bytes.fromText("info"),
+        type_expr: null,
+        value: ct_info_union.id,
+        mutable: false
+    })
+
+    const puf_outer = open(puf_s0)
+
+    const puf_b1a = binding({
+        state: puf_outer.state,
+        name: bytes.fromText("f_name"),
+        type_expr: null,
+        value: ct_f_name.id,
+        mutable: false
+    })
+
+    const puf_b1 = binding({
+        state: puf_b1a,
+        name: bytes.fromText("f_type"),
+        type_expr: null,
+        value: ct_f_type.id,
+        mutable: false
+    })
+
+    const puf_tag = open(puf_b1)
+    const puf_zst = open(puf_tag.state)
+
+    const puf_zst_done = branch({
+        scope: {
+            ...puf_zst,
+            state: result({
+                state: puf_zst.state,
+                value: val_id.id
+            })
+        },
+        condition: ct_size_zero.id
+    })
+
+    const puf_t1 = binding({
+        state: puf_zst_done,
+        name: bytes.fromText("out"),
+        type_expr: t_id.id,
+        value: val_id.id,
+        mutable: true
+    })
+
+    const puf_t2 = assignment({
+        state: puf_t1,
+        target: out_val_field.id,
+        value: promoted_field.id
+    })
+
+    const puf_t3 = result({
+        state: puf_t2,
+        value: out_id.id
+    })
+
+    const puf_after_tag = branch({
+        scope: {
+            ...puf_tag,
+            state: puf_t3
+        },
+        condition: tag_eq.id
+    })
+
+    const puf_rec = result({
+        state: puf_after_tag,
+        value: rec_puf.id
+    })
+
+    const puf_after_outer = branch({
+        scope: {
+            ...puf_outer,
+            state: puf_rec
+        },
+        condition: ct_lt.id
+    })
+
+    const puf_done = evaluate({
+        state: puf_after_outer,
+        value: unreach.id,
+        discard: false
+    })
+
+    return addFunction({
+        state: {
+            ...state1,
+            context: unreach.state,
+            statements: puf_done
+        },
+        name: bytes.fromText("promoteUnionField"),
+        names: [
+            bytes.fromText("T"),
+            bytes.fromText("index"),
+            bytes.fromText("dst"),
+            bytes.fromText("src_arena"),
+            bytes.fromText("map"),
+            bytes.fromText("map_alloc"),
+            bytes.fromText("value"),
+            bytes.fromText("stats"),
+            bytes.fromText("claim")
+        ],
+        types: [
+            type_t.id,
+            usize_t.id,
+            alloc_t.id,
+            s_arena_ptr.id,
+            map_ptr.id,
+            alloc_t.id,
+            t_id.id,
+            stats_ptr.id,
+            any_t.id
+        ],
+        comptime_flags: [
+            true,
+            true,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false
+        ],
+        return_type: s_t_ret.id,
+        exported: false,
+        root: true
+    })
+}

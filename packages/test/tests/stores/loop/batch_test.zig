@@ -71,13 +71,10 @@ test "a failed second column edit preserves a successful preceding publication" 
     try std.testing.expectEqualSlices(bool, &.{false}, state.value_0.rows[0]);
 
     const previous = state.value_0;
-    const region = state.retained;
-
     input.publish_first = false;
 
     try std.testing.expectError(error.IndexOutOfBounds, request.execute(&input));
     try std.testing.expectEqual(previous, state.value_0);
-    try std.testing.expectEqual(region, state.retained);
 
     _ = try request.execute(&defaults);
 
@@ -166,7 +163,6 @@ fn allocationFailure(allocator: std.mem.Allocator) !void {
     try state.initialize();
 
     const before = state.value_0;
-    const region = state.retained;
     var request = state.request();
 
     defer request.deinit();
@@ -174,7 +170,6 @@ fn allocationFailure(allocator: std.mem.Allocator) !void {
     const outcome = request.execute(&defaults);
 
     if (state.value_0 == before) {
-        try std.testing.expectEqual(region, state.retained);
         try std.testing.expectEqualSlices(u64, &.{11}, before.first);
         try std.testing.expectEqualSlices(u64, &.{22}, before.second);
         try std.testing.expectEqualSlices(bool, &.{false}, before.rows[0]);

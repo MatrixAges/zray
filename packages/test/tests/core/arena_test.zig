@@ -106,3 +106,149 @@ test "ScratchArena resize and remap grow last allocation in place" {
         try std.testing.expectEqualSlices(u8, &expected_5a, grown[0..64]);
     }
 }
+
+test "Arena contains and containsSlice track bounding box across single and multi-chunk lifecycles" {
+    const rodata: []const u8 = "static-rodata-slice";
+    var stack_buf: [64]u8 = @splat(0x11);
+    // 1. Empty arena
+    {
+        var arena = Arena.init(std.testing.allocator);
+
+        defer arena.deinit();
+
+        try std.testing.expectEqual(std.math.maxInt(usize), arena.min_addr);
+        try std.testing.expectEqual(@as(usize, 0), arena.max_addr);
+        try std.testing.expect(!arena.contains(@intFromPtr(rodata.ptr)));
+        try std.testing.expect(!arena.contains(@intFromPtr(&stack_buf)));
+        try std.testing.expect(!arena.containsSlice(rodata.ptr, rodata.len));
+        try std.testing.expect(!arena.containsSlice(stack_buf[0..0].ptr, 0));
+    }
+
+    // 2. initCapacity & single-chunk boundaries
+    {
+        var arena = try Arena.initCapacity(std.testing.allocator, 256);
+
+        defer arena.deinit();
+
+        try std.testing.expect(arena.min_addr < arena.max_addr);
+        try std.testing.expect(!arena.contains(arena.min_addr));
+
+        const a = arena.allocator();
+        const s = try a.alloc(u8, 64);
+
+        try std.testing.expect(arena.contains(@intFromPtr(s.ptr)));
+        try std.testing.expect(arena.contains(@intFromPtr(s.ptr) + 63));
+        try std.testing.expect(!arena.contains(@intFromPtr(s.ptr) + 64));
+        try std.testing.expect(!arena.contains(@intFromPtr(s.ptr) - 1));
+        try std.testing.expect(arena.containsSlice(s.ptr, s.len));
+        try std.testing.expect(!arena.containsSlice(s.ptr, 0));
+        try std.testing.expect(!arena.containsSlice(rodata.ptr, rodata.len));
+    }
+
+    // 3. Multi-chunk, rewind, rewindRetainingCapacity, reset(limit), reset(0)
+    {
+        var arena = Arena.init(std.testing.allocator);
+
+        defer arena.deinit();
+
+        const a = arena.allocator();
+        const first = try a.alloc(u8, 128);
+        const cp = arena.checkpoint();
+        const second = try a.alloc(u8, 8192);
+        const third = try a.alloc(u8, 16384);
+
+        try std.testing.expect(arena.containsSlice(first.ptr, first.len));
+        try std.testing.expect(arena.containsSlice(second.ptr, second.len));
+        try std.testing.expect(arena.containsSlice(third.ptr, third.len));
+        try std.testing.expect(!arena.containsSlice(rodata.ptr, rodata.len));
+        try std.testing.expect(!arena.containsSlice(stack_buf[0..].ptr, stack_buf.len));
+
+        // rewind releases later chunks and recomputes bounding box
+        arena.rewind(cp);
+
+        try std.testing.expect(arena.containsSlice(first.ptr, first.len));
+        try std.testing.expect(!arena.contains(@intFromPtr(second.ptr)));
+        try std.testing.expect(!arena.contains(@intFromPtr(third.ptr)));
+
+        // Re-allocate across chunks and test rewindRetainingCapacity
+        const fourth = try a.alloc(u8, 8192);
+
+        try std.testing.expect(arena.containsSlice(fourth.ptr, fourth.len));
+
+        arena.rewindRetainingCapacity(cp);
+
+        try std.testing.expect(arena.containsSlice(first.ptr, first.len));
+        try std.testing.expect(!arena.contains(@intFromPtr(fourth.ptr)));
+
+        // reset retaining first chunk: live bytes become 0 so contains returns false
+        arena.reset(4096);
+
+        try std.testing.expect(!arena.contains(@intFromPtr(first.ptr)));
+        try std.testing.expect(arena.min_addr < arena.max_addr);
+
+        const reused = try a.alloc(u8, 64);
+
+        try std.testing.expect(arena.containsSlice(reused.ptr, reused.len));
+
+        // reset(0) releases all chunks and resets bounding box to empty
+        arena.reset(0);
+
+        try std.testing.expectEqual(std.math.maxInt(usize), arena.min_addr);
+        try std.testing.expectEqual(@as(usize, 0), arena.max_addr);
+        try std.testing.expect(!arena.contains(@intFromPtr(reused.ptr)));
+    }
+}
+
+test "Arena contains updates bounding box on growChunk" {
+    const MockChild = struct {
+        reserved: [16384]u8 align(16) = undefined,
+        used: bool = false,
+        fn allocator(self: *@This()) std.mem.Allocator {
+            return .{
+                .ptr = self,
+                .vtable = &.{
+                    .alloc = rawAlloc,
+                    .resize = rawResize,
+                    .remap = rawRemap,
+                    .free = rawFree,
+                },
+            };
+        }
+        fn rawAlloc(ctx: *anyopaque, len: usize, alignment: std.mem.Alignment, _: usize) ?[*]u8 {
+            const self: *@This() = @ptrCast(@alignCast(ctx));
+
+            if (self.used or alignment.toByteUnits() > 16 or len > self.reserved.len) return null;
+
+            self.used = true;
+
+            return self.reserved[0..len].ptr;
+        }
+        fn rawResize(ctx: *anyopaque, memory: []u8, _: std.mem.Alignment, new_len: usize, _: usize) bool {
+            const self: *@This() = @ptrCast(@alignCast(ctx));
+
+            return @intFromPtr(memory.ptr) == @intFromPtr(&self.reserved) and new_len <= self.reserved.len;
+        }
+        fn rawRemap(_: *anyopaque, _: []u8, _: std.mem.Alignment, _: usize, _: usize) ?[*]u8 {
+            return null;
+        }
+        fn rawFree(ctx: *anyopaque, memory: []u8, _: std.mem.Alignment, _: usize) void {
+            const self: *@This() = @ptrCast(@alignCast(ctx));
+
+            if (@intFromPtr(memory.ptr) == @intFromPtr(&self.reserved)) self.used = false;
+        }
+    };
+
+    var mock: MockChild = .{};
+    var arena = Arena.initSmall(mock.allocator());
+
+    defer arena.deinit();
+
+    const a = arena.allocator();
+    const buf = try a.alloc(u8, 64);
+    const old_max = arena.max_addr;
+    const grown = a.remap(buf, 4096) orelse return error.TestUnexpectedResult;
+
+    try std.testing.expect(arena.max_addr > old_max);
+    try std.testing.expect(arena.contains(@intFromPtr(grown.ptr) + 4095));
+    try std.testing.expect(!arena.contains(@intFromPtr(grown.ptr) + 4096));
+}

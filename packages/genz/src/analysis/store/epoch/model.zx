@@ -1,0 +1,55 @@
+import type { Input as Bases, State as Context } from "../../../ast/context/model"
+import type { Table as Declarations } from "../../../ast/declarations/table/model"
+import type { Columns as Fields } from "../../../ast/fields/model"
+import type { Module as Snapshot } from "../../../ast/snapshot/model"
+import type { State as Statements } from "../../../ast/statements/builder/model"
+import type { Columns as Loops } from "../../../ast/statements/builder/while_loop"
+import type { Policy } from "../lifecycle/model"
+import type { Objects } from "../objects/model"
+
+export type Input = {
+    objects: Objects,
+    bases: Bases,
+    declaration_base: u32
+}
+
+export type Extra = {
+    optional_type: u32[],
+    const_pointer: u32[],
+    many_pointer: u32[],
+    struct_type_start: u32[],
+    struct_type_len: u32[],
+    container_type_fields_start: u32[],
+    container_type_fields_len: u32[],
+    container_type_declarations_start: u32[],
+    container_type_declarations_len: u32[],
+    error_union_payload: u32[],
+    error_union_errors: u8[][]?[],
+    error_union_inferred: bool[]
+}
+
+export type ExtraStatements = {
+    defer_expression: u32[],
+    errdefer_expression: u32[],
+    discard_error: u32[]
+}
+
+export type State = {
+    source: Input,
+    policy: Policy,
+    context: Context,
+    statements: Statements,
+    loops: Loops,
+    extra_statements: ExtraStatements,
+    fields: Fields,
+    declarations: Declarations,
+    roots: u32[],
+    extra: Extra,
+    self: u32,
+    self_type: u32,
+    const_self_type: u32,
+    unit: u32,
+    valid: bool
+}
+
+export type Output = Snapshot

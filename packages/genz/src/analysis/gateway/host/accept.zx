@@ -80,13 +80,8 @@ export default function (in: Input): Output {
         value: init_sym.state.symbols.state
     })
 
-    const mutex_ref = address({
-        state: state_ref.state,
-        value: init_sym.state.symbols.state_mutex
-    })
-
     const permits_ref = address({
-        state: mutex_ref.state,
+        state: state_ref.state,
         value: init_sym.state.symbols.permits
     })
 
@@ -108,7 +103,6 @@ export default function (in: Input): Output {
         values: [
             init_sym.id,
             state_ref.id,
-            mutex_ref.id,
             permits_ref.id,
             stream_sym.id
         ]

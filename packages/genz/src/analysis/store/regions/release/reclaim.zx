@@ -1,0 +1,208 @@
+import bytes from "std:bytes"
+
+import binary from "../../../../ast/context/binary"
+import boolean from "../../../../ast/context/boolean"
+import field from "../../../../ast/context/field"
+import integer from "../../../../ast/context/integer"
+import invoke from "../../../../ast/context/method"
+import nullValue from "../../../../ast/context/null_value"
+import text from "../../../../ast/context/text"
+import unary from "../../../../ast/context/unary"
+import branch from "../../../../ast/statements/builder/branch"
+import evaluate from "../../../../ast/statements/builder/evaluate"
+import guard from "../../../../ast/statements/builder/guard"
+import open from "../../../../ast/statements/builder/open"
+import {
+    ExpressionsBinaryOperator as Op,
+    ExpressionsKind as K,
+    ExpressionsUnaryOperator as UOp
+} from "../../../../printer/model/expressions"
+import { release_disabled_name } from "../../lifecycle/const"
+import {
+    commit_lock_field_name,
+    dead_bytes_name,
+    global_epoch_name,
+    pending_reset_epoch_name,
+    regions_initialized_name
+} from "../../storage/const"
+
+import type { State as Input, State as Output } from "../model"
+
+export default function (in: Input): Output {
+    const disabled = field({
+        state: in.context,
+        target: in.self,
+        name: bytes.fromText(release_disabled_name)
+    })
+
+    const reg_init = field({
+        state: disabled.state,
+        target: in.self,
+        name: bytes.fromText(regions_initialized_name)
+    })
+
+    const not_init = unary({
+        state: reg_init.state,
+        operator: UOp.Not,
+        operand: reg_init.id
+    })
+
+    const skip_cond = binary({
+        state: not_init.state,
+        operator: Op.LogicalOr,
+        left: disabled.id,
+        right: not_init.id
+    })
+
+    const yes = boolean({
+        state: skip_cond.state,
+        value: true
+    })
+
+    const zero = integer({
+        state: yes.state,
+        value: 0
+    })
+
+    const nil = nullValue(zero.state)
+
+    const mono = text({
+        state: nil.state,
+        kind: K.EnumLiteral,
+        value: bytes.fromText("monotonic")
+    })
+
+    const lock_call = invoke({
+        state: mono.state,
+        target: in.self,
+        path: [
+            commit_lock_field_name,
+            "lock"
+        ],
+        arguments: []
+    })
+
+    const unlock_call = invoke({
+        state: lock_call.state,
+        target: in.self,
+        path: [
+            commit_lock_field_name,
+            "unlock"
+        ],
+        arguments: []
+    })
+
+    const drain_call = invoke({
+        state: unlock_call.state,
+        target: in.self,
+        path: ["drainPending"],
+        arguments: [yes.id]
+    })
+
+    const pend = field({
+        state: drain_call.state,
+        target: in.self,
+        name: bytes.fromText(pending_reset_epoch_name)
+    })
+
+    const pend_null = binary({
+        state: pend.state,
+        operator: Op.Equal,
+        left: pend.id,
+        right: nil.id
+    })
+
+    const dead = field({
+        state: pend_null.state,
+        target: in.self,
+        name: bytes.fromText(dead_bytes_name)
+    })
+
+    const dead_gt = binary({
+        state: dead.state,
+        operator: Op.Greater,
+        left: dead.id,
+        right: zero.id
+    })
+
+    const load_epoch = invoke({
+        state: dead_gt.state,
+        target: in.self,
+        path: [
+            global_epoch_name,
+            "load"
+        ],
+        arguments: [mono.id]
+    })
+
+    const can_drain = invoke({
+        state: load_epoch.state,
+        target: in.self,
+        path: ["canDrainEpoch"],
+        arguments: [load_epoch.id]
+    })
+
+    const c1 = binary({
+        state: can_drain.state,
+        operator: Op.LogicalAnd,
+        left: pend_null.id,
+        right: dead_gt.id
+    })
+
+    const compact_cond = binary({
+        state: c1.state,
+        operator: Op.LogicalAnd,
+        left: c1.id,
+        right: can_drain.id
+    })
+
+    const evac_call = invoke({
+        state: compact_cond.state,
+        target: in.self,
+        path: ["tryEvacuate"],
+        arguments: [yes.id]
+    })
+
+    const s0 = guard({
+        state: in.statements,
+        condition: skip_cond.id
+    })
+
+    const s1 = evaluate({
+        state: s0,
+        value: lock_call.id,
+        discard: false
+    })
+
+    const s2 = evaluate({
+        state: s1,
+        value: drain_call.id,
+        discard: false
+    })
+
+    const if_scope = open(s2)
+
+    const s3 = branch({
+        scope: {
+            ...if_scope,
+            state: evaluate({
+                state: if_scope.state,
+                value: evac_call.id,
+                discard: false
+            })
+        },
+        condition: compact_cond.id
+    })
+
+    const s4 = evaluate({
+        state: s3,
+        value: unlock_call.id,
+        discard: false
+    })
+
+    return {
+        ...in,
+        context: evac_call.state,
+        statements: s4
+    }
+}

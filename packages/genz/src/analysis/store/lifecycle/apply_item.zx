@@ -1,11 +1,15 @@
 import bytes from "std:bytes"
 
+import address from "../../../ast/context/address"
+import call from "../../../ast/context/call"
 import field from "../../../ast/context/field"
 import identifier from "../../../ast/context/identifier"
 import assignment from "../../../ast/statements/builder/assignment"
 import branch from "../../../ast/statements/builder/branch"
+import evaluate from "../../../ast/statements/builder/evaluate"
 import open from "../../../ast/statements/builder/open"
-import { value_prefix, store_prefix, value_name } from "./const"
+import { output_name, published_prefix } from "../storage/const"
+import { initial_prefix, value_prefix, store_prefix, value_name } from "./const"
 import name from "./name"
 
 import type { Work } from "./model"
@@ -44,10 +48,61 @@ export default function (in: Input): Output {
         name: bytes.fromText(value_name)
     })
 
+    const init_mod = identifier({
+        state: value.state,
+        name: name({
+            prefix: bytes.fromText(initial_prefix),
+            index
+        })
+    })
+
+    const out_type = field({
+        state: init_mod.state,
+        target: init_mod.id,
+        name: bytes.fromText(output_name)
+    })
+
+    const pub_slot = field({
+        state: out_type.state,
+        target: in.self,
+        name: name({
+            prefix: bytes.fromText(published_prefix),
+            index
+        })
+    })
+
+    const pub_slot_addr = address({
+        state: pub_slot.state,
+        value: pub_slot.id
+    })
+
+    const pub_fn = identifier({
+        state: pub_slot_addr.state,
+        name: bytes.fromText("publishSlot")
+    })
+
+    const pub_call = call({
+        state: pub_fn.state,
+        callee: pub_fn.id,
+        arguments: [
+            out_type.id,
+            in.self,
+            pub_slot_addr.id,
+            value.id
+        ],
+        fallible: true
+    })
+
     const scope = open(in.work.statements)
 
-    const assigned = assignment({
+    const published = evaluate({
         state: scope.state,
+        value: pub_call.id,
+        discard: false
+    })
+
+    const assigned = assignment({
+        state: published,
         target: target.id,
         value: value.id
     })
@@ -62,7 +117,7 @@ export default function (in: Input): Output {
     })
 
     return {
-        context: value.state,
+        context: pub_call.state,
         statements: appended,
         index: index + 1
     }

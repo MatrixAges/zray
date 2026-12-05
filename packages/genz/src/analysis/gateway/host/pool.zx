@@ -8,11 +8,9 @@ import call from "./call"
 import {
     std_name,
     io_type_name,
-    mutex_type_name,
     semaphore_type_name,
     group_type_name,
     init_name,
-    state_mutex_name,
     permits_name,
     group_name,
     cancel_name
@@ -25,36 +23,17 @@ import path from "./path"
 import type { State as Input, State as Output } from "./model"
 
 export default function (in: Input): Output {
-    const mutex_type = path({
-        state: in,
-        path: [
-            std_name,
-            io_type_name,
-            mutex_type_name
-        ]
-    })
-
     const init_lit = text({
-        state: mutex_type.state.context,
+        state: in.context,
         kind: K.EnumLiteral,
         value: bytes.fromText(init_name)
     })
 
-    const mutex = binding({
-        node: {
-            state: {
-                ...mutex_type.state,
-                context: init_lit.state
-            },
-            id: init_lit.id
-        },
-        name: state_mutex_name,
-        type_expr: mutex_type.id,
-        mutable: true
-    })
-
     const sem_type = path({
-        state: mutex,
+        state: {
+            ...in,
+            context: init_lit.state
+        },
         path: [
             std_name,
             io_type_name,

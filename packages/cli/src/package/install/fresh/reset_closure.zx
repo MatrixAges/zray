@@ -1,0 +1,40 @@
+import type { Build } from "./lock"
+
+export type Input = {
+    build: Build,
+    members: u64,
+    paths: string[]
+}
+
+export type Output = string[]
+
+export default function (in: Input, {
+    $store
+}): Output {
+    const { build, members } = in
+
+    const packages = loop({
+        list: build.packages
+    }, {
+        while: s => s.list.length > members,
+        next: s => {
+            s.list = s.list.pop()[0]
+        },
+        return: s => s.list
+    })
+
+    $store.lock.build = {
+        packages,
+        dependencies: []
+    }
+
+    return loop({
+        list: in.paths
+    }, {
+        while: s => s.list.length > members,
+        next: s => {
+            s.list = s.list.pop()[0]
+        },
+        return: s => s.list
+    })
+}

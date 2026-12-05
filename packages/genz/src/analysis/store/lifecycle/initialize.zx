@@ -1,15 +1,36 @@
+import invoke from "../../../ast/context/method"
 import evaluate from "../../../ast/statements/builder/evaluate"
 import { Method } from "./const"
 import finish from "./finish"
 import item from "./initialize_item"
+import { Policy } from "./model"
 
 import type { State as Input, State as Output, Work } from "./model"
 
 export default function (in: Input): Output {
     const self = in.self
     const count = in.source.objects.count
+    const writable = in.policy != Policy.ReadOnly
+
+    const init_regions = match {
+        writable => invoke({
+            state: in.context,
+            target: self,
+            path: ["initRegions"],
+            arguments: []
+        }),
+        _ => {
+            state: in.context,
+            id: 0
+        }
+    }
 
     const prepared = match {
+        writable => evaluate({
+            state: in.statements,
+            value: init_regions.id,
+            discard: false
+        }),
         count == 0 => evaluate({
             state: in.statements,
             value: self,
@@ -19,7 +40,7 @@ export default function (in: Input): Output {
     }
 
     const work: Work = {
-        context: in.context,
+        context: init_regions.state,
         statements: prepared,
         index: 0
     }
@@ -29,7 +50,8 @@ export default function (in: Input): Output {
             current.index < count && current.context.valid && current.statements.valid,
         next: current => { current = item({
             work: current,
-            self
+            self,
+            writable
         }) }
     })
 

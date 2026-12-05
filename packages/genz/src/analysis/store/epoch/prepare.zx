@@ -1,0 +1,103 @@
+import bytes from "std:bytes"
+
+import identifier from "../../../ast/context/identifier"
+import context from "../../../ast/context/initialize"
+import pointer from "../../../ast/context/pointer"
+import primitive from "../../../ast/context/primitive"
+import declarations from "../../../ast/declarations/table/create"
+import header from "../../../ast/expressions/header"
+import fields from "../../../ast/fields/empty"
+import statements from "../../../ast/statements/builder/initialize"
+import {
+    ExpressionsKind,
+    ExpressionsPrimitive
+} from "../../../printer/model/expressions"
+import { self_name, self_type_name } from "../lifecycle/const"
+
+import type { Policy } from "../lifecycle/model"
+import type { Input as Source, State as Output } from "./model"
+
+export type Input = {
+    source: Source,
+    policy: Policy
+}
+
+export default function (in: Input): Output {
+    const self = identifier({
+        state: context(in.source.bases),
+        name: bytes.fromText(self_name)
+    })
+
+    const parent = identifier({
+        state: self.state,
+        name: bytes.fromText(self_type_name)
+    })
+
+    const address = pointer({
+        state: parent.state,
+        value: parent.id
+    })
+
+    const const_self_hdr = header({
+        ...address.state.expressions.pick([
+            "tags",
+            "offsets"
+        ]),
+        base: in.source.bases.expression_base,
+        kind: ExpressionsKind.ConstPointer,
+        offset: 0
+    })
+
+    const unit = primitive({
+        state: {
+            ...address.state,
+            expressions: {
+                ...address.state.expressions,
+                tags: const_self_hdr.tags,
+                offsets: const_self_hdr.offsets
+            },
+            valid: address.state.valid && const_self_hdr.valid
+        },
+        value: ExpressionsPrimitive.Void
+    })
+
+    return {
+        source: in.source,
+        policy: in.policy,
+        context: unit.state,
+        statements: statements(in.source.bases.statement_base),
+        loops: {
+            while_loop_condition: [],
+            while_loop_body_start: [],
+            while_loop_body_len: [],
+            while_loop_capture: []
+        },
+        extra_statements: {
+            defer_expression: [],
+            errdefer_expression: [],
+            discard_error: []
+        },
+        fields: fields({}),
+        declarations: declarations({}),
+        roots: [],
+        extra: {
+            optional_type: [],
+            const_pointer: [parent.id],
+            many_pointer: [],
+            struct_type_start: [],
+            struct_type_len: [],
+            container_type_fields_start: [],
+            container_type_fields_len: [],
+            container_type_declarations_start: [],
+            container_type_declarations_len: [],
+            error_union_payload: [],
+            error_union_errors: [],
+            error_union_inferred: []
+        },
+        self: self.id,
+        self_type: address.id,
+        const_self_type: const_self_hdr.id,
+        unit: unit.id,
+        valid: true
+    }
+}

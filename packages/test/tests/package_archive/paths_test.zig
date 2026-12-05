@@ -52,3 +52,7 @@ test "package archive rejects fifo" {
 test "package archive rejects pax" {
     try fixture.expectFailure(std.testing.allocator, @embedFile("fixtures/pax.tgz"), error.UnsupportedPackageTarEntry);
 }
+
+test "package archive rejects case-insensitive path collision" {
+    try fixture.expectFailure(std.testing.allocator, @embedFile("fixtures/case_collision.tgz"), error.DuplicatePackageArchivePath);
+}

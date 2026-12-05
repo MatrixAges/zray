@@ -11,11 +11,14 @@ import binding from "../../../../ast/statements/builder/binding"
 import evaluate from "../../../../ast/statements/builder/evaluate"
 import result from "../../../../ast/statements/builder/result"
 import { ExpressionsKind } from "../../../../printer/model/expressions"
+import { parent_name } from "../../adapter/const"
 import { claim_field, claim_local } from "../../claim/const"
 import claimType from "../../claim/type"
-import { arena_name } from "../../lifecycle/const"
+import { arena_name, store_prefix } from "../../lifecycle/const"
 import { Policy } from "../../lifecycle/model"
+import name from "../../lifecycle/name"
 import { child_allocator_name, deinit_name } from "../../regions/const"
+import { published_prefix } from "../../storage/const"
 
 import type { State as Output } from "../model"
 
@@ -81,15 +84,67 @@ export default function (in: Input): Output {
         value: location.id
     })
 
+    const acq = text({
+        state: claim.state,
+        kind: ExpressionsKind.EnumLiteral,
+        value: bytes.fromText("acquire")
+    })
+
+    const parent = field({
+        state: acq.state,
+        target: state.self,
+        name: bytes.fromText(parent_name)
+    })
+
+    const refreshed = loop({
+        context: parent.state,
+        statements: scoped,
+        index: 0
+    }, {
+        while: cur => cur.index < state.source.objects.count,
+        next: cur => {
+            const pub_field = field({
+                state: cur.context,
+                target: parent.id,
+                name: name({
+                    prefix: bytes.fromText(published_prefix),
+                    index: cur.index
+                })
+            })
+            const loaded = invoke({
+                state: pub_field.state,
+                target: pub_field.id,
+                path: ["load"],
+                arguments: [acq.id]
+            })
+            const req_slot = field({
+                state: loaded.state,
+                target: state.self,
+                name: name({
+                    prefix: bytes.fromText(store_prefix),
+                    index: cur.index
+                })
+            })
+
+            cur.context = req_slot.state
+            cur.statements = assignment({
+                state: cur.statements,
+                target: req_slot.id,
+                value: loaded.id
+            })
+            cur.index += 1
+        }
+    })
+
     const answer_name = bytes.fromText("zx_execute_result")
 
     const answer = identifier({
-        state: claim.state,
+        state: refreshed.context,
         name: answer_name
     })
 
     const saved = binding({
-        state: scoped,
+        state: refreshed.statements,
         name: answer_name,
         value: invoked,
         mutable: false

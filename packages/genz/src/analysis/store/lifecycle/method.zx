@@ -12,6 +12,7 @@ import {
     self_name,
     changes_name
 } from "./const"
+import { Policy } from "./model"
 
 import type { Columns as Functions } from "../../../ast/declarations/function"
 import type { Columns as Fields } from "../../../ast/fields/model"
@@ -77,7 +78,7 @@ export default function (in: Input): Output {
 
     const return_type = match method {
         Method.Validate => source.validation_type,
-        Method.Apply => source.unit,
+        Method.Apply => source.policy == Policy.ReadOnly ? source.unit : source.fallible,
         _ => source.fallible
     }
 

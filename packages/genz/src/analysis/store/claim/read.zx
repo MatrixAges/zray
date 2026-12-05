@@ -4,15 +4,14 @@ import { AstPayloadOwnership } from "ast_rows"
 import { requireAllocation } from "memory"
 
 import builtin from "../../../ast/context/builtin"
-import field from "../../../ast/context/field"
 import identifier from "../../../ast/context/identifier"
 import initialize from "../../../ast/context/initialize"
 import origin from "../../../ast/rows/origin"
 import publishAstRows from "../../../ast/rows/publish"
 import { ExpressionsBuiltinName } from "../../../printer/model/expressions"
 import { context_name } from "../const"
-import retainSlotName from "../retain_slot_name"
 import observe from "./observe_value"
+import slotPointer from "./slot_pointer"
 
 import type { AstWriter } from "ast_rows"
 
@@ -30,13 +29,11 @@ export default function (in: Input): Output {
         name: bytes.fromText(context_name)
     })
 
-    const slot = field({
+    const slot = slotPointer({
         state: context.state,
-        target: context.id,
-        name: retainSlotName([
-            in.writer,
-            integers.widen(in.slot)
-        ])
+        writer: in.writer,
+        context: context.id,
+        slot: integers.widen(in.slot)
     })
 
     const address = builtin({

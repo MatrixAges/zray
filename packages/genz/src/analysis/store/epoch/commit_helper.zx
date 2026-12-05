@@ -1,0 +1,738 @@
+import bytes from "std:bytes"
+
+import address from "../../../ast/context/address"
+import binary from "../../../ast/context/binary"
+import boolean from "../../../ast/context/boolean"
+import builtin from "../../../ast/context/builtin"
+import call from "../../../ast/context/call"
+import checked from "../../../ast/context/checked"
+import dereference from "../../../ast/context/dereference"
+import emptyObject from "../../../ast/context/empty_object"
+import field from "../../../ast/context/field"
+import identifier from "../../../ast/context/identifier"
+import integer from "../../../ast/context/integer"
+import invoke from "../../../ast/context/method"
+import nullValue from "../../../ast/context/null_value"
+import pointer from "../../../ast/context/pointer"
+import primitive from "../../../ast/context/primitive"
+import standard from "../../../ast/context/standard"
+import standardField from "../../../ast/context/standard_field"
+import subscript from "../../../ast/context/subscript"
+import text from "../../../ast/context/text"
+import unary from "../../../ast/context/unary"
+import assignment from "../../../ast/statements/builder/assignment"
+import binding from "../../../ast/statements/builder/binding"
+import branch from "../../../ast/statements/builder/branch"
+import evaluate from "../../../ast/statements/builder/evaluate"
+import open from "../../../ast/statements/builder/open"
+import {
+    ExpressionsBinaryOperator as Op,
+    ExpressionsBuiltinName as Builtin,
+    ExpressionsKind as K,
+    ExpressionsPrimitive as P,
+    ExpressionsUnaryOperator as UOp
+} from "../../../printer/model/expressions"
+import { release_disabled_name, self_name } from "../lifecycle/const"
+import {
+    active_name,
+    arena_allocator_name,
+    atomic_name,
+    atomic_value_name,
+    commit_lock_field_name,
+    dead_bytes_name,
+    heap_name,
+    live_bytes_name,
+    pending_reset_epoch_name,
+    promote_stats_name,
+    ptr_forward_map_name,
+    regions_name
+} from "../storage/const"
+import addFunction from "./ast/add_function"
+import deferExpression from "./ast/defer_expr"
+import fallibleType from "./ast/fallible_type"
+
+import type { State as Input, State as Output } from "./model"
+
+export default function (in: Input): Output {
+    const type_t = primitive({
+        state: in.context,
+        value: P.Type
+    })
+
+    const any_t = primitive({
+        state: type_t.state,
+        value: P.Anytype
+    })
+
+    const t_id = identifier({
+        state: any_t.state,
+        name: bytes.fromText("T")
+    })
+
+    const t_ptr = pointer({
+        state: t_id.state,
+        value: t_id.id
+    })
+
+    const t_ptr_ptr = pointer({
+        state: t_ptr.state,
+        value: t_ptr.id
+    })
+
+    const arena_t = standardField({
+        state: t_ptr_ptr.state,
+        path: [
+            heap_name,
+            arena_allocator_name
+        ]
+    })
+
+    const arena_ptr = pointer({
+        state: arena_t.state,
+        value: arena_t.id
+    })
+
+    const atomic_t_ptr = standard({
+        state: arena_ptr.state,
+        path: [
+            atomic_name,
+            atomic_value_name
+        ],
+        arguments: [t_ptr.id],
+        fallible: false
+    })
+
+    const atomic_slot_ptr = pointer({
+        state: atomic_t_ptr.state,
+        value: atomic_t_ptr.id
+    })
+
+    const s_ret = fallibleType({
+        state: {
+            ...in,
+            context: atomic_slot_ptr.state
+        },
+        payload: in.unit
+    })
+
+    const scratch_id = identifier({
+        state: s_ret.state.context,
+        name: bytes.fromText("scratch")
+    })
+
+    const slot_id = identifier({
+        state: scratch_id.state,
+        name: bytes.fromText("slot")
+    })
+
+    const vf_id = identifier({
+        state: slot_id.state,
+        name: bytes.fromText("value_field")
+    })
+
+    const rs_id = identifier({
+        state: vf_id.state,
+        name: bytes.fromText("request_slot")
+    })
+
+    const cand_id = identifier({
+        state: rs_id.state,
+        name: bytes.fromText("candidate")
+    })
+
+    const claim_id = identifier({
+        state: cand_id.state,
+        name: bytes.fromText("claim")
+    })
+
+    const zero = integer({
+        state: claim_id.state,
+        value: 0
+    })
+
+    const two = integer({
+        state: zero.state,
+        value: 2
+    })
+
+    const threshold = integer({
+        state: two.state,
+        value: 16384
+    })
+
+    const yes = boolean({
+        state: threshold.state,
+        value: true
+    })
+
+    const no = boolean({
+        state: yes.state,
+        value: false
+    })
+
+    const nil = nullValue(no.state)
+    const empty_obj = emptyObject(nil.state)
+
+    const mono = text({
+        state: empty_obj.state,
+        kind: K.EnumLiteral,
+        value: bytes.fromText("monotonic")
+    })
+
+    const rel = text({
+        state: mono.state,
+        kind: K.EnumLiteral,
+        value: bytes.fromText("release")
+    })
+
+    const lock_call = invoke({
+        state: rel.state,
+        target: in.self,
+        path: [
+            commit_lock_field_name,
+            "lock"
+        ],
+        arguments: []
+    })
+
+    const unlock_call = invoke({
+        state: lock_call.state,
+        target: in.self,
+        path: [
+            commit_lock_field_name,
+            "unlock"
+        ],
+        arguments: []
+    })
+
+    const drain_call = invoke({
+        state: unlock_call.state,
+        target: in.self,
+        path: ["drainPending"],
+        arguments: [no.id]
+    })
+
+    const map_t = identifier({
+        state: drain_call.state,
+        name: bytes.fromText(ptr_forward_map_name)
+    })
+
+    const map_id = identifier({
+        state: map_t.state,
+        name: bytes.fromText("map")
+    })
+
+    const map_addr = address({
+        state: map_id.state,
+        value: map_id.id
+    })
+
+    const stats_t = identifier({
+        state: map_addr.state,
+        name: bytes.fromText(promote_stats_name)
+    })
+
+    const stats_id = identifier({
+        state: stats_t.state,
+        name: bytes.fromText("stats")
+    })
+
+    const stats_addr = address({
+        state: stats_id.state,
+        value: stats_id.id
+    })
+
+    const stats_bytes = field({
+        state: stats_addr.state,
+        target: stats_id.id,
+        name: bytes.fromText("bytes")
+    })
+
+    const active_field = field({
+        state: stats_bytes.state,
+        target: in.self,
+        name: bytes.fromText(active_name)
+    })
+
+    const regions_field = field({
+        state: active_field.state,
+        target: in.self,
+        name: bytes.fromText(regions_name)
+    })
+
+    const active_reg = subscript({
+        state: regions_field.state,
+        target: regions_field.id,
+        index: active_field.id
+    })
+
+    const dst_expr = invoke({
+        state: active_reg.state,
+        target: active_reg.id,
+        path: ["allocator"],
+        arguments: []
+    })
+
+    const dst_id = identifier({
+        state: dst_expr.state,
+        name: bytes.fromText("dst")
+    })
+
+    const scratch_alloc = invoke({
+        state: dst_id.state,
+        target: scratch_id.id,
+        path: ["allocator"],
+        arguments: []
+    })
+
+    const promote_fn = identifier({
+        state: scratch_alloc.state,
+        name: bytes.fromText("promote")
+    })
+
+    const prom_call = checked(call({
+        state: promote_fn.state,
+        callee: promote_fn.id,
+        arguments: [
+            t_id.id,
+            dst_id.id,
+            scratch_id.id,
+            map_addr.id,
+            scratch_alloc.id,
+            cand_id.id,
+            stats_addr.id,
+            claim_id.id
+        ],
+        fallible: false
+    }))
+
+    const prom_id = identifier({
+        state: prom_call.state,
+        name: bytes.fromText("promoted")
+    })
+
+    const box_call = checked(invoke({
+        state: prom_id.state,
+        target: dst_id.id,
+        path: ["create"],
+        arguments: [t_id.id]
+    }))
+
+    const box_id = identifier({
+        state: box_call.state,
+        name: bytes.fromText("box")
+    })
+
+    const box_deref = dereference({
+        state: box_id.state,
+        value: box_id.id
+    })
+
+    const vf_deref = dereference({
+        state: box_deref.state,
+        value: vf_id.id
+    })
+
+    const rs_deref = dereference({
+        state: vf_deref.state,
+        value: rs_id.id
+    })
+
+    const prev_slot_expr = builtin({
+        state: rs_deref.state,
+        name: Builtin.IntFromPtr,
+        arguments: [rs_deref.id]
+    })
+
+    const prev_slot_id = identifier({
+        state: prev_slot_expr.state,
+        name: bytes.fromText("prev_slot")
+    })
+
+    const next_slot_expr = builtin({
+        state: prev_slot_id.state,
+        name: Builtin.IntFromPtr,
+        arguments: [box_id.id]
+    })
+
+    const loaded_slot_expr = builtin({
+        state: next_slot_expr.state,
+        name: Builtin.IntFromPtr,
+        arguments: [rs_deref.id]
+    })
+
+    const evac_moved = binary({
+        state: loaded_slot_expr.state,
+        operator: Op.NotEqual,
+        left: loaded_slot_expr.id,
+        right: next_slot_expr.id
+    })
+
+    const rekey_fn = identifier({
+        state: evac_moved.state,
+        name: bytes.fromText("updateClaimSlot")
+    })
+
+    const rekey_call = call({
+        state: rekey_fn.state,
+        callee: rekey_fn.id,
+        arguments: [
+            claim_id.id,
+            prev_slot_id.id,
+            next_slot_expr.id,
+            no.id
+        ],
+        fallible: false
+    })
+
+    const clear_claim_call = call({
+        state: rekey_call.state,
+        callee: rekey_fn.id,
+        arguments: [
+            claim_id.id,
+            zero.id,
+            zero.id,
+            yes.id
+        ],
+        fallible: false
+    })
+
+    const slot_store = invoke({
+        state: clear_claim_call.state,
+        target: slot_id.id,
+        path: ["store"],
+        arguments: [
+            box_id.id,
+            rel.id
+        ]
+    })
+
+    const slot_load = invoke({
+        state: slot_store.state,
+        target: slot_id.id,
+        path: ["load"],
+        arguments: [mono.id]
+    })
+
+    const t_size = builtin({
+        state: slot_load.state,
+        name: Builtin.SizeOf,
+        arguments: [t_id.id]
+    })
+
+    const added_expr = binary({
+        state: t_size.state,
+        operator: Op.Add,
+        left: stats_bytes.id,
+        right: t_size.id
+    })
+
+    const added_id = identifier({
+        state: added_expr.state,
+        name: bytes.fromText("added")
+    })
+
+    const live_field = field({
+        state: added_id.state,
+        target: in.self,
+        name: bytes.fromText(live_bytes_name)
+    })
+
+    const dead_field = field({
+        state: live_field.state,
+        target: in.self,
+        name: bytes.fromText(dead_bytes_name)
+    })
+
+    const live_zero = binary({
+        state: dead_field.state,
+        operator: Op.Equal,
+        left: live_field.id,
+        right: zero.id
+    })
+
+    const new_dead = binary({
+        state: live_zero.state,
+        operator: Op.Add,
+        left: dead_field.id,
+        right: added_id.id
+    })
+
+    const dis_field = field({
+        state: new_dead.state,
+        target: in.self,
+        name: bytes.fromText(release_disabled_name)
+    })
+
+    const not_dis = unary({
+        state: dis_field.state,
+        operator: UOp.Not,
+        operand: dis_field.id
+    })
+
+    const pend_field = field({
+        state: not_dis.state,
+        target: in.self,
+        name: bytes.fromText(pending_reset_epoch_name)
+    })
+
+    const pend_null = binary({
+        state: pend_field.state,
+        operator: Op.Equal,
+        left: pend_field.id,
+        right: nil.id
+    })
+
+    const twice_live = binary({
+        state: pend_null.state,
+        operator: Op.Multiply,
+        left: two.id,
+        right: live_field.id
+    })
+
+    const dead_gt_2l = binary({
+        state: twice_live.state,
+        operator: Op.Greater,
+        left: dead_field.id,
+        right: twice_live.id
+    })
+
+    const dead_ge_th = binary({
+        state: dead_gt_2l.state,
+        operator: Op.GreaterEqual,
+        left: dead_field.id,
+        right: threshold.id
+    })
+
+    const c1 = binary({
+        state: dead_ge_th.state,
+        operator: Op.LogicalAnd,
+        left: not_dis.id,
+        right: pend_null.id
+    })
+
+    const c2 = binary({
+        state: c1.state,
+        operator: Op.LogicalAnd,
+        left: c1.id,
+        right: dead_gt_2l.id
+    })
+
+    const evac_cond = binary({
+        state: c2.state,
+        operator: Op.LogicalAnd,
+        left: c2.id,
+        right: dead_ge_th.id
+    })
+
+    const try_evac = invoke({
+        state: evac_cond.state,
+        target: in.self,
+        path: ["tryEvacuate"],
+        arguments: [no.id]
+    })
+
+    const s0 = evaluate({
+        state: s_ret.state.statements,
+        value: lock_call.id,
+        discard: false
+    })
+
+    const st_def = deferExpression({
+        state: {
+            ...s_ret.state,
+            context: try_evac.state,
+            statements: s0
+        },
+        value: unlock_call.id
+    })
+
+    const s1 = evaluate({
+        state: st_def.statements,
+        value: drain_call.id,
+        discard: false
+    })
+
+    const s2 = binding({
+        state: s1,
+        name: bytes.fromText("prev_slot"),
+        type_expr: null,
+        value: prev_slot_expr.id,
+        mutable: false
+    })
+
+    const s2b = binding({
+        state: s2,
+        name: bytes.fromText("map"),
+        type_expr: map_t.id,
+        value: empty_obj.id,
+        mutable: true
+    })
+
+    const s3 = binding({
+        state: s2b,
+        name: bytes.fromText("stats"),
+        type_expr: stats_t.id,
+        value: empty_obj.id,
+        mutable: true
+    })
+
+    const s4 = binding({
+        state: s3,
+        name: bytes.fromText("dst"),
+        type_expr: null,
+        value: dst_expr.id,
+        mutable: false
+    })
+
+    const s5 = binding({
+        state: s4,
+        name: bytes.fromText("promoted"),
+        type_expr: null,
+        value: prom_call.id,
+        mutable: false
+    })
+
+    const s6 = binding({
+        state: s5,
+        name: bytes.fromText("box"),
+        type_expr: null,
+        value: box_call.id,
+        mutable: false
+    })
+
+    const s7 = assignment({
+        state: s6,
+        target: box_deref.id,
+        value: prom_id.id
+    })
+
+    const s8 = assignment({
+        state: s7,
+        target: vf_deref.id,
+        value: prom_id.id
+    })
+
+    const s9 = evaluate({
+        state: s8,
+        value: slot_store.id,
+        discard: false
+    })
+
+    const s10 = assignment({
+        state: s9,
+        target: rs_deref.id,
+        value: box_id.id
+    })
+
+    const s10b = evaluate({
+        state: s10,
+        value: rekey_call.id,
+        discard: false
+    })
+
+    const s11 = binding({
+        state: s10b,
+        name: bytes.fromText("added"),
+        type_expr: null,
+        value: added_expr.id,
+        mutable: false
+    })
+
+    const live_scope = open(s11)
+
+    const s12 = branch({
+        scope: {
+            ...live_scope,
+            state: assignment({
+                state: live_scope.state,
+                target: live_field.id,
+                value: added_id.id
+            })
+        },
+        condition: live_zero.id
+    })
+
+    const s13 = assignment({
+        state: s12,
+        target: dead_field.id,
+        value: new_dead.id
+    })
+
+    const evac_scope = open(s13)
+
+    const ev1 = evaluate({
+        state: evac_scope.state,
+        value: try_evac.id,
+        discard: false
+    })
+
+    const ev2 = assignment({
+        state: ev1,
+        target: rs_deref.id,
+        value: slot_load.id
+    })
+
+    const ev_clr_scope = open(ev2)
+
+    const ev3 = branch({
+        scope: {
+            ...ev_clr_scope,
+            state: evaluate({
+                state: ev_clr_scope.state,
+                value: clear_claim_call.id,
+                discard: false
+            })
+        },
+        condition: evac_moved.id
+    })
+
+    const s14 = branch({
+        scope: {
+            ...evac_scope,
+            state: ev3
+        },
+        condition: evac_cond.id
+    })
+
+    return addFunction({
+        state: {
+            ...st_def,
+            statements: s14
+        },
+        name: bytes.fromText("commitPromoted"),
+        names: [
+            bytes.fromText(self_name),
+            bytes.fromText("T"),
+            bytes.fromText("scratch"),
+            bytes.fromText("slot"),
+            bytes.fromText("value_field"),
+            bytes.fromText("request_slot"),
+            bytes.fromText("candidate"),
+            bytes.fromText("claim")
+        ],
+        types: [
+            in.self_type,
+            type_t.id,
+            arena_ptr.id,
+            atomic_slot_ptr.id,
+            t_ptr.id,
+            t_ptr_ptr.id,
+            t_id.id,
+            any_t.id
+        ],
+        comptime_flags: [
+            false,
+            true,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false
+        ],
+        return_type: s_ret.id,
+        exported: false,
+        root: true
+    })
+}

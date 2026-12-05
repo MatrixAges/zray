@@ -1,0 +1,58 @@
+<Module>
+    <Type from="model" as="Index" />
+
+    <Args in={Index.ConstrainedQuery} out={Index.SelectedRelease} />
+
+    <Call
+        fn="validation/find"
+        in={$in.pick([
+            "name",
+            "rows"
+        ])}
+    />
+
+    <If on={$ctx.find == null}>
+        <Return
+            value={{
+                status: Index.Status.Valid
+            }}
+        />
+    </If>
+
+    <Call
+        fn="highest_constrained"
+        in={{
+            rows: $in.rows,
+            row: $ctx.find ?? 0,
+            ranges: $in.ranges,
+            track: $in.track
+        }}
+    />
+
+    <If
+        on={$ctx.highest_constrained.status == Index.Status.Valid &&
+            $ctx.highest_constrained.found}
+    >
+        <Call
+            fn="validation/release"
+            in={[
+                $in.rows,
+                $ctx.highest_constrained.package,
+                $ctx.highest_constrained.release
+            ]}
+        />
+
+        <Return
+            value={{
+                status: Index.Status.Valid,
+                value: $ctx.release
+            }}
+        />
+    </If>
+
+    <Return
+        value={{
+            status: $ctx.highest_constrained.status
+        }}
+    />
+</Module>

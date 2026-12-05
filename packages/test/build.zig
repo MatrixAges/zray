@@ -1085,13 +1085,16 @@ pub fn build(b: *std.Build) void {
 
     const standard_step = b.step("test-standard-resources", "Validate standard library errors and allocation cleanup");
 
-    for ([_][]const u8{ "allocation", "bytes", "crypto", "path_resolve", "querystring", "zlib/compress", "zlib/decompress", "url_search_params/codec", "url_search_params/update", "url_search_params/lists", "url_search_params/views" }) |name| {
+    for ([_][]const u8{ "allocation", "bytes", "crypto", "math", "path_resolve", "querystring", "string", "time", "zlib/compress", "zlib/decompress", "url_search_params/codec", "url_search_params/update", "url_search_params/lists", "url_search_params/views" }) |name| {
         const standard_tests = b.addTest(.{
             .root_module = b.createModule(.{
                 .root_source_file = b.path(b.fmt("tests/standard/resources/{s}_test.zig", .{name})),
                 .target = target,
                 .optimize = optimize,
-                .imports = &.{.{ .name = "standard", .module = compiler.module("standard") }},
+                .imports = &.{
+                    .{ .name = "standard", .module = compiler.module("standard") },
+                    .{ .name = "string", .module = compiler.module("generated_string") },
+                },
             }),
         });
 

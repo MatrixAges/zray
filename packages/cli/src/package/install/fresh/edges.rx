@@ -12,6 +12,18 @@
         <Call module="dependency" />
     </Loop>
 
+    <If on={$ctx.dependency.restart == true}>
+        <Return
+            value={{
+                status: Installation.Status.Installed,
+                consumed: 0,
+                count: $in.count,
+                paths: $in.paths,
+                restart: true
+            }}
+        />
+    </If>
+
     <If on={$ctx.dependency.pending != null}>
         <Return
             value={{

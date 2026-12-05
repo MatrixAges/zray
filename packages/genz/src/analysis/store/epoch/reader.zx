@@ -1,0 +1,991 @@
+import bytes from "std:bytes"
+import integers from "std:integer"
+
+import binary from "../../../ast/context/binary"
+import boolean from "../../../ast/context/boolean"
+import checked from "../../../ast/context/checked"
+import dereference from "../../../ast/context/dereference"
+import emptyObject from "../../../ast/context/empty_object"
+import field from "../../../ast/context/field"
+import identifier from "../../../ast/context/identifier"
+import integer from "../../../ast/context/integer"
+import invoke from "../../../ast/context/method"
+import nullValue from "../../../ast/context/null_value"
+import object from "../../../ast/context/object"
+import pointer from "../../../ast/context/pointer"
+import primitive from "../../../ast/context/primitive"
+import standard from "../../../ast/context/standard"
+import standardField from "../../../ast/context/standard_field"
+import subscript from "../../../ast/context/subscript"
+import text from "../../../ast/context/text"
+import unary from "../../../ast/context/unary"
+import appendFields from "../../../ast/fields/append_values"
+import assignment from "../../../ast/statements/builder/assignment"
+import binding from "../../../ast/statements/builder/binding"
+import branch from "../../../ast/statements/builder/branch"
+import close from "../../../ast/statements/builder/close"
+import elseBranch from "../../../ast/statements/builder/else_branch"
+import evaluate from "../../../ast/statements/builder/evaluate"
+import open from "../../../ast/statements/builder/open"
+import result from "../../../ast/statements/builder/result"
+import whileLoop from "../../../ast/statements/builder/while_loop"
+import {
+    ExpressionsBinaryOperator as Op,
+    ExpressionsKind as K,
+    ExpressionsPrimitive as P,
+    ExpressionsUnaryOperator as UOp
+} from "../../../printer/model/expressions"
+import { arena_name, self_name } from "../lifecycle/const"
+import { child_allocator_name } from "../regions/const"
+import {
+    active_name,
+    arena_allocator_name,
+    atomic_name,
+    atomic_value_name,
+    global_epoch_name,
+    heap_name,
+    init_name,
+    max_reader_slots_name,
+    pending_reset_epoch_name,
+    reader_slots_name,
+    regions_initialized_name,
+    regions_name,
+    unpinned_name
+} from "../storage/const"
+import addFunction from "./ast/add_function"
+import fallibleType from "./ast/fallible_type"
+import optionalType from "./ast/optional_type"
+
+import type { State as Input, State as Output } from "./model"
+
+export default function (in: Input): Output {
+    const usize_t = primitive({
+        state: in.context,
+        value: P.Usize
+    })
+
+    const u64_t = primitive({
+        state: usize_t.state,
+        value: P.U64
+    })
+
+    const bool_t = primitive({
+        state: u64_t.state,
+        value: P.Bool
+    })
+
+    const s_opt_usize = optionalType({
+        state: {
+            ...in,
+            context: bool_t.state
+        },
+        value: usize_t.id
+    })
+
+    const zero = integer({
+        state: s_opt_usize.state.context,
+        value: 0
+    })
+
+    const one = integer({
+        state: zero.state,
+        value: 1
+    })
+
+    const limit_val = integer({
+        state: one.state,
+        value: 16384
+    })
+
+    const yes = boolean({
+        state: limit_val.state,
+        value: true
+    })
+
+    const no = boolean({
+        state: yes.state,
+        value: false
+    })
+
+    const nil = nullValue(no.state)
+
+    const mono = text({
+        state: nil.state,
+        kind: K.EnumLiteral,
+        value: bytes.fromText("monotonic")
+    })
+
+    const seq_cst = text({
+        state: mono.state,
+        kind: K.EnumLiteral,
+        value: bytes.fromText("seq_cst")
+    })
+
+    const acq = text({
+        state: seq_cst.state,
+        kind: K.EnumLiteral,
+        value: bytes.fromText("acquire")
+    })
+
+    const rel = text({
+        state: acq.state,
+        kind: K.EnumLiteral,
+        value: bytes.fromText("release")
+    })
+
+    const free_all_lit = text({
+        state: rel.state,
+        kind: K.EnumLiteral,
+        value: bytes.fromText("free_all")
+    })
+
+    const max_slots = identifier({
+        state: free_all_lit.state,
+        name: bytes.fromText(max_reader_slots_name)
+    })
+
+    const unpinned = identifier({
+        state: max_slots.state,
+        name: bytes.fromText(unpinned_name)
+    })
+
+    const reg_init = field({
+        state: unpinned.state,
+        target: in.self,
+        name: bytes.fromText(regions_initialized_name)
+    })
+
+    const not_reg_init = unary({
+        state: reg_init.state,
+        operator: UOp.Not,
+        operand: reg_init.id
+    })
+
+    const load_epoch = invoke({
+        state: not_reg_init.state,
+        target: in.self,
+        path: [
+            global_epoch_name,
+            "load"
+        ],
+        arguments: [mono.id]
+    })
+
+    const epoch_id = identifier({
+        state: load_epoch.state,
+        name: bytes.fromText("epoch")
+    })
+
+    const idx_id = identifier({
+        state: epoch_id.state,
+        name: bytes.fromText("idx")
+    })
+
+    const idx_lt = binary({
+        state: idx_id.state,
+        operator: Op.Less,
+        left: idx_id.id,
+        right: max_slots.id
+    })
+
+    const slots_field = field({
+        state: idx_lt.state,
+        target: in.self,
+        name: bytes.fromText(reader_slots_name)
+    })
+
+    const slot_at = subscript({
+        state: slots_field.state,
+        target: slots_field.id,
+        index: idx_id.id
+    })
+
+    const slot_cmpxchg = invoke({
+        state: slot_at.state,
+        target: slot_at.id,
+        path: [
+            "epoch",
+            "cmpxchgWeak"
+        ],
+        arguments: [
+            unpinned.id,
+            epoch_id.id,
+            seq_cst.id,
+            mono.id
+        ]
+    })
+
+    const pinned_ok = binary({
+        state: slot_cmpxchg.state,
+        operator: Op.Equal,
+        left: slot_cmpxchg.id,
+        right: nil.id
+    })
+
+    const idx_next = binary({
+        state: pinned_ok.state,
+        operator: Op.Add,
+        left: idx_id.id,
+        right: one.id
+    })
+
+    // 1. pinReader
+    const pr_g = open(s_opt_usize.state.statements)
+
+    const pr_s0 = branch({
+        scope: {
+            ...pr_g,
+            state: result({
+                state: pr_g.state,
+                value: nil.id
+            })
+        },
+        condition: not_reg_init.id
+    })
+
+    const pr_s1 = binding({
+        state: pr_s0,
+        name: bytes.fromText("epoch"),
+        type_expr: null,
+        value: load_epoch.id,
+        mutable: false
+    })
+
+    const pr_s2 = binding({
+        state: pr_s1,
+        name: bytes.fromText("idx"),
+        type_expr: usize_t.id,
+        value: zero.id,
+        mutable: true
+    })
+
+    const pr_w = open(pr_s2)
+    const pr_if = open(pr_w.state)
+
+    const pr_w1 = branch({
+        scope: {
+            ...pr_if,
+            state: result({
+                state: pr_if.state,
+                value: idx_id.id
+            })
+        },
+        condition: pinned_ok.id
+    })
+
+    const pr_w2 = assignment({
+        state: pr_w1,
+        target: idx_id.id,
+        value: idx_next.id
+    })
+
+    const pr_loop = whileLoop({
+        scope: {
+            ...pr_w,
+            state: pr_w2
+        },
+        columns: s_opt_usize.state.loops,
+        condition: idx_lt.id
+    })
+
+    const pr_done = result({
+        state: pr_loop.state,
+        value: nil.id
+    })
+
+    const state1 = addFunction({
+        state: {
+            ...s_opt_usize.state,
+            context: idx_next.state,
+            statements: pr_done,
+            loops: pr_loop.columns
+        },
+        name: bytes.fromText("pinReader"),
+        names: [bytes.fromText(self_name)],
+        types: [in.self_type],
+        return_type: s_opt_usize.id,
+        exported: false,
+        root: true
+    })
+
+    // 2. unpinReader
+    const slot_param = identifier({
+        state: state1.context,
+        name: bytes.fromText("slot")
+    })
+
+    const store_unpinned = invoke({
+        state: slot_param.state,
+        target: slot_at.id,
+        path: [
+            "epoch",
+            "store"
+        ],
+        arguments: [
+            unpinned.id,
+            rel.id
+        ]
+    })
+
+    const ur_if = open(state1.statements)
+
+    const ur_done = branch({
+        scope: {
+            ...ur_if,
+            state: evaluate({
+                state: ur_if.state,
+                value: store_unpinned.id,
+                discard: false
+            })
+        },
+        condition: slot_param.id,
+        capture: bytes.fromText("idx")
+    })
+
+    const state2 = addFunction({
+        state: {
+            ...state1,
+            context: store_unpinned.state,
+            statements: ur_done
+        },
+        name: bytes.fromText("unpinReader"),
+        names: [
+            bytes.fromText(self_name),
+            bytes.fromText("slot")
+        ],
+        types: [
+            in.self_type,
+            s_opt_usize.id
+        ],
+        return_type: in.unit,
+        exported: false,
+        root: true
+    })
+
+    // 3. canDrainEpoch
+    const target_param = identifier({
+        state: state2.context,
+        name: bytes.fromText("target")
+    })
+
+    const load_slot_e = invoke({
+        state: target_param.state,
+        target: slot_at.id,
+        path: [
+            "epoch",
+            "load"
+        ],
+        arguments: [acq.id]
+    })
+
+    const e_id = identifier({
+        state: load_slot_e.state,
+        name: bytes.fromText("e")
+    })
+
+    const e_ne_unp = binary({
+        state: e_id.state,
+        operator: Op.NotEqual,
+        left: e_id.id,
+        right: unpinned.id
+    })
+
+    const e_le_tgt = binary({
+        state: e_ne_unp.state,
+        operator: Op.LessEqual,
+        left: e_id.id,
+        right: target_param.id
+    })
+
+    const blocking = binary({
+        state: e_le_tgt.state,
+        operator: Op.LogicalAnd,
+        left: e_ne_unp.id,
+        right: e_le_tgt.id
+    })
+
+    const cd_s0 = binding({
+        state: state2.statements,
+        name: bytes.fromText("idx"),
+        type_expr: usize_t.id,
+        value: zero.id,
+        mutable: true
+    })
+
+    const cd_w = open(cd_s0)
+
+    const cd_w1 = binding({
+        state: cd_w.state,
+        name: bytes.fromText("e"),
+        type_expr: null,
+        value: load_slot_e.id,
+        mutable: false
+    })
+
+    const cd_if = open(cd_w1)
+
+    const cd_w2 = branch({
+        scope: {
+            ...cd_if,
+            state: result({
+                state: cd_if.state,
+                value: no.id
+            })
+        },
+        condition: blocking.id
+    })
+
+    const cd_w3 = assignment({
+        state: cd_w2,
+        target: idx_id.id,
+        value: idx_next.id
+    })
+
+    const cd_loop = whileLoop({
+        scope: {
+            ...cd_w,
+            state: cd_w3
+        },
+        columns: state2.loops,
+        condition: idx_lt.id
+    })
+
+    const cd_done = result({
+        state: cd_loop.state,
+        value: yes.id
+    })
+
+    const state3 = addFunction({
+        state: {
+            ...state2,
+            context: blocking.state,
+            statements: cd_done,
+            loops: cd_loop.columns
+        },
+        name: bytes.fromText("canDrainEpoch"),
+        names: [
+            bytes.fromText(self_name),
+            bytes.fromText("target")
+        ],
+        types: [
+            in.const_self_type,
+            u64_t.id
+        ],
+        return_type: bool_t.id,
+        exported: false,
+        root: true
+    })
+
+    // 4. drainPending
+    const free_all_param = identifier({
+        state: state3.context,
+        name: bytes.fromText("free_all")
+    })
+
+    const pend_field = field({
+        state: free_all_param.state,
+        target: in.self,
+        name: bytes.fromText(pending_reset_epoch_name)
+    })
+
+    const can_drain_call = invoke({
+        state: pend_field.state,
+        target: in.self,
+        path: ["canDrainEpoch"],
+        arguments: [target_param.id]
+    })
+
+    const active_field = field({
+        state: can_drain_call.state,
+        target: in.self,
+        name: bytes.fromText(active_name)
+    })
+
+    const standby_expr = binary({
+        state: active_field.state,
+        operator: Op.Subtract,
+        left: one.id,
+        right: active_field.id
+    })
+
+    const standby_id = identifier({
+        state: standby_expr.state,
+        name: bytes.fromText("standby")
+    })
+
+    const regions_field = field({
+        state: standby_id.state,
+        target: in.self,
+        name: bytes.fromText(regions_name)
+    })
+
+    const region_standby = subscript({
+        state: regions_field.state,
+        target: regions_field.id,
+        index: standby_id.id
+    })
+
+    const reset_free = invoke({
+        state: region_standby.state,
+        target: region_standby.id,
+        path: ["reset"],
+        arguments: [free_all_lit.id]
+    })
+
+    const retain_fields_start =
+        in.source.bases.field_base + integers.narrow(state3.fields.name.length)
+
+    const fields_with_retain = appendFields({
+        table: state3.fields,
+        names: [bytes.fromText("retain_with_limit")],
+        values: [limit_val.id]
+    })
+
+    const retain_mode = object({
+        state: reset_free.state,
+        type_expr: null,
+        first: retain_fields_start,
+        count: 1
+    })
+
+    const reset_retain = invoke({
+        state: retain_mode.state,
+        target: region_standby.id,
+        path: ["reset"],
+        arguments: [retain_mode.id]
+    })
+
+    const dp_outer = open(state3.statements)
+    const dp_inner = open(dp_outer.state)
+
+    const dp_b0 = binding({
+        state: dp_inner.state,
+        name: bytes.fromText("standby"),
+        type_expr: null,
+        value: standby_expr.id,
+        mutable: false
+    })
+
+    const dp_if = open(dp_b0)
+
+    const dp_yes = close(evaluate({
+        state: dp_if.state,
+        value: reset_free.id,
+        discard: true
+    }))
+
+    const dp_no = evaluate({
+        state: dp_yes.state,
+        value: reset_retain.id,
+        discard: true
+    })
+
+    const dp_b1 = elseBranch({
+        scope: {
+            ...dp_if,
+            state: dp_no
+        },
+        condition: free_all_param.id,
+        yes_first: dp_yes.first,
+        yes_count: dp_yes.count
+    })
+
+    const dp_b2 = assignment({
+        state: dp_b1,
+        target: pend_field.id,
+        value: nil.id
+    })
+
+    const dp_after_inner = branch({
+        scope: {
+            ...dp_inner,
+            state: dp_b2
+        },
+        condition: can_drain_call.id
+    })
+
+    const dp_done = branch({
+        scope: {
+            ...dp_outer,
+            state: dp_after_inner
+        },
+        condition: pend_field.id,
+        capture: bytes.fromText("target")
+    })
+
+    const state4 = addFunction({
+        state: {
+            ...state3,
+            context: reset_retain.state,
+            statements: dp_done,
+            fields: fields_with_retain
+        },
+        name: bytes.fromText("drainPending"),
+        names: [
+            bytes.fromText(self_name),
+            bytes.fromText("free_all")
+        ],
+        types: [
+            in.self_type,
+            bool_t.id
+        ],
+        return_type: in.unit,
+        exported: false,
+        root: true
+    })
+
+    // 5. resetRegionFree(self: *Self, index: usize) void
+    const reg_idx_param = identifier({
+        state: state4.context,
+        name: bytes.fromText("index")
+    })
+
+    const reg_at_idx = subscript({
+        state: reg_idx_param.state,
+        target: regions_field.id,
+        index: reg_idx_param.id
+    })
+
+    const reg_reset_free = invoke({
+        state: reg_at_idx.state,
+        target: reg_at_idx.id,
+        path: ["reset"],
+        arguments: [free_all_lit.id]
+    })
+
+    const rrf_done = evaluate({
+        state: state4.statements,
+        value: reg_reset_free.id,
+        discard: true
+    })
+
+    const state5 = addFunction({
+        state: {
+            ...state4,
+            context: reg_reset_free.state,
+            statements: rrf_done
+        },
+        name: bytes.fromText("resetRegionFree"),
+        names: [
+            bytes.fromText(self_name),
+            bytes.fromText("index")
+        ],
+        types: [
+            in.self_type,
+            usize_t.id
+        ],
+        return_type: in.unit,
+        exported: false,
+        root: true
+    })
+
+    // 6. initRegions(self: *Self) void
+    const arena_type = standardField({
+        state: state5.context,
+        path: [
+            heap_name,
+            arena_allocator_name
+        ]
+    })
+
+    const self_arena = field({
+        state: arena_type.state,
+        target: in.self,
+        name: bytes.fromText(arena_name)
+    })
+
+    const self_backing = field({
+        state: self_arena.state,
+        target: self_arena.id,
+        name: bytes.fromText(child_allocator_name)
+    })
+
+    const arena_init_call = invoke({
+        state: self_backing.state,
+        target: arena_type.id,
+        path: [init_name],
+        arguments: [self_backing.id]
+    })
+
+    const reg0 = subscript({
+        state: arena_init_call.state,
+        target: regions_field.id,
+        index: zero.id
+    })
+
+    const reg1 = subscript({
+        state: reg0.state,
+        target: regions_field.id,
+        index: one.id
+    })
+
+    const empty_slot = emptyObject(reg1.state)
+
+    const ir_s0 = assignment({
+        state: state5.statements,
+        target: reg0.id,
+        value: arena_init_call.id
+    })
+
+    const ir_s1 = assignment({
+        state: ir_s0,
+        target: reg1.id,
+        value: arena_init_call.id
+    })
+
+    const ir_s2 = assignment({
+        state: ir_s1,
+        target: reg_init.id,
+        value: yes.id
+    })
+
+    const ir_s3 = binding({
+        state: ir_s2,
+        name: bytes.fromText("idx"),
+        type_expr: usize_t.id,
+        value: zero.id,
+        mutable: true
+    })
+
+    const ir_w = open(ir_s3)
+
+    const ir_w1 = assignment({
+        state: ir_w.state,
+        target: slot_at.id,
+        value: empty_slot.id
+    })
+
+    const ir_w2 = assignment({
+        state: ir_w1,
+        target: idx_id.id,
+        value: idx_next.id
+    })
+
+    const ir_loop = whileLoop({
+        scope: {
+            ...ir_w,
+            state: ir_w2
+        },
+        columns: state5.loops,
+        condition: idx_lt.id
+    })
+
+    const state6 = addFunction({
+        state: {
+            ...state5,
+            context: empty_slot.state,
+            statements: ir_loop.state,
+            loops: ir_loop.columns
+        },
+        name: bytes.fromText("initRegions"),
+        names: [bytes.fromText(self_name)],
+        types: [in.self_type],
+        return_type: in.unit,
+        exported: false,
+        root: true
+    })
+
+    // 7. initSlot(comptime T: type, self: *Self, value: T) !std.atomic.Value(*T)
+    const type_t = primitive({
+        state: state6.context,
+        value: P.Type
+    })
+
+    const t_id = identifier({
+        state: type_t.state,
+        name: bytes.fromText("T")
+    })
+
+    const t_ptr = pointer({
+        state: t_id.state,
+        value: t_id.id
+    })
+
+    const atomic_t_ptr = standard({
+        state: t_ptr.state,
+        path: [
+            atomic_name,
+            atomic_value_name
+        ],
+        arguments: [t_ptr.id],
+        fallible: false
+    })
+
+    const s_init_slot_ret = fallibleType({
+        state: {
+            ...state6,
+            context: atomic_t_ptr.state
+        },
+        payload: atomic_t_ptr.id
+    })
+
+    const val_param = identifier({
+        state: s_init_slot_ret.state.context,
+        name: bytes.fromText("value")
+    })
+
+    const is_alloc = invoke({
+        state: val_param.state,
+        target: self_arena.id,
+        path: ["allocator"],
+        arguments: []
+    })
+
+    const box_create = checked(invoke({
+        state: is_alloc.state,
+        target: is_alloc.id,
+        path: ["create"],
+        arguments: [t_id.id]
+    }))
+
+    const box_id = identifier({
+        state: box_create.state,
+        name: bytes.fromText("box")
+    })
+
+    const box_deref = dereference({
+        state: box_id.state,
+        value: box_id.id
+    })
+
+    const atomic_init = invoke({
+        state: box_deref.state,
+        target: atomic_t_ptr.id,
+        path: [init_name],
+        arguments: [box_id.id]
+    })
+
+    const is_s0 = binding({
+        state: s_init_slot_ret.state.statements,
+        name: bytes.fromText("box"),
+        type_expr: null,
+        value: box_create.id,
+        mutable: false
+    })
+
+    const is_s1 = assignment({
+        state: is_s0,
+        target: box_deref.id,
+        value: val_param.id
+    })
+
+    const is_s2 = result({
+        state: is_s1,
+        value: atomic_init.id
+    })
+
+    const state7 = addFunction({
+        state: {
+            ...s_init_slot_ret.state,
+            context: atomic_init.state,
+            statements: is_s2
+        },
+        name: bytes.fromText("initSlot"),
+        names: [
+            bytes.fromText("T"),
+            bytes.fromText(self_name),
+            bytes.fromText("value")
+        ],
+        types: [
+            type_t.id,
+            in.self_type,
+            t_id.id
+        ],
+        comptime_flags: [
+            true,
+            false,
+            false
+        ],
+        return_type: s_init_slot_ret.id,
+        exported: false,
+        root: true
+    })
+
+    // 8. publishSlot(comptime T: type, self: *Self, slot: *std.atomic.Value(*T), value: T) !void
+    const slot_ptr_t = pointer({
+        state: state7.context,
+        value: atomic_t_ptr.id
+    })
+
+    const s_pub_ret = fallibleType({
+        state: {
+            ...state7,
+            context: slot_ptr_t.state
+        },
+        payload: in.unit
+    })
+
+    const pub_alloc = invoke({
+        state: s_pub_ret.state.context,
+        target: self_arena.id,
+        path: ["allocator"],
+        arguments: []
+    })
+
+    const box_create2 = checked(invoke({
+        state: pub_alloc.state,
+        target: pub_alloc.id,
+        path: ["create"],
+        arguments: [t_id.id]
+    }))
+
+    const slot_store = invoke({
+        state: box_create2.state,
+        target: slot_param.id,
+        path: ["store"],
+        arguments: [
+            box_id.id,
+            rel.id
+        ]
+    })
+
+    const ps_s0 = binding({
+        state: s_pub_ret.state.statements,
+        name: bytes.fromText("box"),
+        type_expr: null,
+        value: box_create2.id,
+        mutable: false
+    })
+
+    const ps_s1 = assignment({
+        state: ps_s0,
+        target: box_deref.id,
+        value: val_param.id
+    })
+
+    const ps_s2 = evaluate({
+        state: ps_s1,
+        value: slot_store.id,
+        discard: false
+    })
+
+    return addFunction({
+        state: {
+            ...s_pub_ret.state,
+            context: slot_store.state,
+            statements: ps_s2
+        },
+        name: bytes.fromText("publishSlot"),
+        names: [
+            bytes.fromText("T"),
+            bytes.fromText(self_name),
+            bytes.fromText("slot"),
+            bytes.fromText("value")
+        ],
+        types: [
+            type_t.id,
+            in.self_type,
+            slot_ptr_t.id,
+            t_id.id
+        ],
+        comptime_flags: [
+            true,
+            false,
+            false,
+            false
+        ],
+        return_type: s_pub_ret.id,
+        exported: false,
+        root: true
+    })
+}

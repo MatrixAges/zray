@@ -106,3 +106,50 @@ test "fs invalid readText frees bytes allocated before UTF8 validation fails" {
     try fixture.write("invalid", "valid-prefix\xff");
     try allocation_testing.checkAllAllocationFailures(f.allocator, invalidText, .{try fixture.path("invalid")});
 }
+
+test "fs readRange mkdtemp and readdirMetadataBytes release every failed allocation" {
+    var fixture = try f.init();
+
+    defer fixture.deinit();
+
+    try fixture.write("range", "0123456789abcdef");
+
+    const range_path = try fixture.path("range");
+    const prefix = try fixture.path("tmp-");
+
+    try allocation_testing.checkAllAllocationFailures(f.allocator, struct {
+        fn run(allocator: std.mem.Allocator, file_path: []const u8, dir_prefix: []const u8, root_path: []const u8) !void {
+            const slice = try f.fs.readRange(allocator, f.io, &.{ .path = file_path, .offset = 2, .length = 5 });
+
+            defer allocator.free(slice);
+
+            try std.testing.expectEqualStrings("23456", slice);
+
+            const created = try f.fs.mkdtemp(allocator, f.io, dir_prefix);
+
+            defer {
+                f.fs.rmdir(f.io, created) catch {};
+                allocator.free(created);
+            }
+
+            const entries = try f.fs.readdirMetadataBytes(allocator, f.io, root_path);
+
+            defer {
+                for (entries) |entry| {
+                    if (entry.mtime_ns) |modified| allocator.destroy(modified);
+
+                    if (comptime @hasField(@TypeOf(entry.*), "ctime_ns")) {
+                        if (entry.ctime_ns) |changed| allocator.destroy(changed);
+                    }
+
+                    allocator.free(entry.name);
+                    allocator.destroy(entry);
+                }
+
+                allocator.free(entries);
+            }
+
+            try std.testing.expect(entries.len >= 2);
+        }
+    }.run, .{ range_path, prefix, fixture.root });
+}

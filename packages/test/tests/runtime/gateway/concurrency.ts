@@ -179,4 +179,37 @@ export default async function checkConcurrency(args: { gateway: Gateway; check: 
         assert.equal(r3.body.toString(), '19')
         assert.equal(r4.status, 200)
     })
+
+    await check('lock-free concurrent GET readers and POST writers preserve Store state consistency', async () => {
+        const before = await gateway.request({ path: '/state' })
+        assert.equal(before.status, 200)
+        const initial_value = Number(JSON.parse(before.body.toString()).primary.value)
+
+        const writers = 8
+        const readers = 16
+        const writer_loop = (async () => {
+            for (let idx = 0; idx < writers; idx += 1) {
+                const res = await gateway.request({
+                    method: 'POST',
+                    path: '/advance',
+                    body: '1'
+                })
+                assert.equal(res.status, 200)
+            }
+        })()
+        const reader_tasks = Array.from({ length: readers }, () => gateway.request({ path: '/state' }))
+        const [_, ...reader_responses] = await Promise.all([writer_loop, ...reader_tasks])
+
+        for (const res of reader_responses) {
+            assert.equal(res.status, 200)
+            const parsed = JSON.parse(res.body.toString())
+            assert.ok(typeof parsed.primary.value === 'number' && parsed.primary.value >= initial_value)
+            assert.ok(Array.isArray(parsed.primary.history))
+            assert.ok(typeof parsed.secondary.value === 'number')
+        }
+
+        const after = await gateway.request({ path: '/state' })
+        assert.equal(after.status, 200)
+        assert.equal(Number(JSON.parse(after.body.toString()).primary.value), initial_value + writers)
+    })
 }

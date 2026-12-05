@@ -14,6 +14,9 @@ current: ?*Chunk = null,
 /// Bytes used in the current chunk.
 end: usize = 0,
 
+/// Bounding box of all live chunks `[min_addr, max_addr)` for O(1) fast-reject in `contains`.
+min_addr: usize = std.math.maxInt(usize),
+max_addr: usize = 0,
 minimum_chunk: usize = smallest - header,
 const Chunk = struct { next: ?*Chunk, size: usize };
 const header = std.mem.alignForward(usize, @sizeOf(Chunk), 16);
@@ -35,7 +38,9 @@ pub fn initCapacity(child: std.mem.Allocator, size: usize) std.mem.Allocator.Err
     const chunk: *Chunk = @ptrCast(@alignCast(memory));
     chunk.* = .{ .next = null, .size = size };
 
-    return .{ .child = child, .first = chunk, .current = chunk };
+    const start = base(chunk);
+
+    return .{ .child = child, .first = chunk, .current = chunk, .min_addr = start, .max_addr = start + size };
 }
 
 pub fn deinit(self: *Self) void {
@@ -57,6 +62,8 @@ pub fn rewind(self: *Self, position: Checkpoint) void {
     link.* = null;
     self.current = position.chunk;
     self.end = position.end;
+
+    self.recomputeBounds();
 }
 
 /// Reuses the chunks beyond this checkpoint for the next scoped allocation.
@@ -85,6 +92,64 @@ pub fn reset(self: *Self, limit: usize) void {
 
     self.current = self.first;
     self.end = 0;
+
+    self.recomputeBounds();
+}
+
+pub fn contains(self: *const Self, address: usize) bool {
+    if (address < self.min_addr or address >= self.max_addr) return false;
+
+    const active = self.current orelse return false;
+    const first = self.first orelse return false;
+
+    if (first == active) {
+        const start = base(first);
+
+        return address >= start and address < start + self.end;
+    }
+
+    var next: ?*Chunk = first;
+
+    while (next) |chunk| : (next = chunk.next) {
+        const start = base(chunk);
+        const used = if (chunk == active) self.end else chunk.size;
+
+        if (address >= start and address < start + used) return true;
+        if (chunk == active) break;
+    }
+
+    return false;
+}
+
+pub fn containsSlice(self: *const Self, ptr: anytype, len: usize) bool {
+    if (len == 0) return false;
+
+    return self.contains(@intFromPtr(ptr));
+}
+
+fn recordChunk(self: *Self, chunk: *Chunk) void {
+    const start = base(chunk);
+    const limit = start + chunk.size;
+
+    if (start < self.min_addr) self.min_addr = start;
+    if (limit > self.max_addr) self.max_addr = limit;
+}
+
+fn recomputeBounds(self: *Self) void {
+    var min_addr: usize = std.math.maxInt(usize);
+    var max_addr: usize = 0;
+    var next = self.first;
+
+    while (next) |chunk| : (next = chunk.next) {
+        const start = base(chunk);
+        const limit = start + chunk.size;
+
+        if (start < min_addr) min_addr = start;
+        if (limit > max_addr) max_addr = limit;
+    }
+
+    self.min_addr = min_addr;
+    self.max_addr = max_addr;
 }
 
 pub fn allocator(self: *Self) std.mem.Allocator {
@@ -156,6 +221,8 @@ fn alloc(context: *anyopaque, len: usize, alignment: std.mem.Alignment, _: usize
 
     if (current) |tail| tail.next = chunk else self.first = chunk;
 
+    self.recordChunk(chunk);
+
     self.current = chunk;
 
     const start = alignment.forward(base(chunk));
@@ -184,6 +251,9 @@ fn growChunk(self: *Self, chunk: *Chunk, required: usize, target: usize) bool {
         return false;
 
     chunk.size = capacity;
+
+    self.recordChunk(chunk);
+
     self.current = chunk;
     self.end = required;
 

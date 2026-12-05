@@ -55,6 +55,47 @@ pub fn readdirMetadata(allocator: Allocator, io: std.Io, input: []const u8) ![]c
     return listMetadata(allocator, io, input, false);
 }
 
+pub const readdirMetadataBytes = readdirMetadata;
+
+pub fn mkdtemp(allocator: Allocator, io: std.Io, prefix: []const u8) ![]const u8 {
+    try path.validate(prefix);
+
+    const hex_digits = "0123456789abcdef";
+    const suffix_len = 12;
+    const candidate = try allocator.alloc(u8, prefix.len + suffix_len);
+
+    errdefer allocator.free(candidate);
+    @memcpy(candidate[0..prefix.len], prefix);
+
+    const permissions: std.Io.Dir.Permissions = if (comptime builtin.os.tag != .windows and std.posix.mode_t != u0)
+        .fromMode(0o700)
+
+    else
+        .default_dir;
+
+    var attempt: usize = 0;
+
+    while (attempt < 64) : (attempt += 1) {
+        var random_bytes: [6]u8 = undefined;
+
+        io.random(&random_bytes);
+
+        for (random_bytes, 0..) |byte, index| {
+            candidate[prefix.len + index * 2] = hex_digits[byte >> 4];
+            candidate[prefix.len + index * 2 + 1] = hex_digits[byte & 0x0f];
+        }
+
+        std.Io.Dir.cwd().createDir(io, candidate, permissions) catch |err| switch (err) {
+            error.PathAlreadyExists => continue,
+            else => |failure| return failure,
+        };
+
+        return candidate;
+    }
+
+    return error.PathAlreadyExists;
+}
+
 fn listMetadata(allocator: Allocator, io: std.Io, input: []const u8, comptime bulk: bool) ![]const api.DirectoryEntry {
     const directory = try std.Io.Dir.cwd().openDir(io, input, .{ .iterate = true });
 

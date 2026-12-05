@@ -140,7 +140,7 @@ fn create(allocator: std.mem.Allocator, output: std.mem.Allocator, library: *con
     if (file_imports) for (entries.modules, entries.roots[0..entries.modules.len]) |*facade, root| {
         if (root.stores.count() == 0) continue;
 
-        const companion = try modules.state.bind(&state, root, identities, .{ .io = facade.io_requirement == .enabled, .process = facade.requires_process }, facade.file.name, false);
+        const companion = try modules.state.bind(&state, root, identities, .{ .io = facade.io_requirement == .enabled, .process = facade.requires_process }, facade.file.name, true);
 
         facade.state_companion = companion.name;
 
@@ -537,7 +537,7 @@ pub const Gateway = struct {
     fn bindAndRender(owned: std.mem.Allocator, backing: std.mem.Allocator, bundle: *const Bundle, library: *const Library, input: *Request) BindingError!rule.Output {
         if (library.exports.len != bundle.public_modules.len) return error.InvalidModule;
 
-        const independent = try frontend.storesOwnValues(backing, library.program);
+        const independent = true;
         const identities = try name_generator.create(owned, backing, library.program, library.nominal_types);
         const Members = std.meta.Child(@FieldType(Bindings, "members"));
         const initializers = modules.borrowInitializers(bundle.store_initializers);

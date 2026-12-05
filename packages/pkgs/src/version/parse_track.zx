@@ -1,0 +1,32 @@
+import compatTrack from "./compat_track"
+import { ParseStatus } from "./model"
+import parse from "./parse/partial"
+
+import type { Track } from "./compat_track"
+
+export type Input = {
+    version: string,
+    limit: u64
+}
+
+export type Output = Track?
+
+export default function (in: Input): Output {
+    const parsed = parse({
+        text: in.version,
+        start: 0,
+        end: in.version.length,
+        limit: in.limit,
+        release: true
+    })
+
+    if (parsed.status != ParseStatus.Valid) {
+        return null
+    }
+
+    return compatTrack(parsed.pick([
+        "major",
+        "minor",
+        "patch"
+    ]))
+}

@@ -1,15 +1,47 @@
 import bytes from "std:bytes"
 
 import boolean from "../../../ast/context/boolean"
+import emptyObject from "../../../ast/context/empty_object"
+import fixedArray from "../../../ast/context/fixed_array"
+import identifier from "../../../ast/context/identifier"
+import integer from "../../../ast/context/integer"
+import method from "../../../ast/context/method"
+import nullValue from "../../../ast/context/null_value"
 import pointer from "../../../ast/context/pointer"
 import primitive from "../../../ast/context/primitive"
+import standard from "../../../ast/context/standard"
 import standardField from "../../../ast/context/standard_field"
+import undefinedValue from "../../../ast/context/undefined"
 import constant from "../../../ast/declarations/builder/constant"
 import field from "../../../ast/declarations/builder/field"
+import optionalType from "../../../ast/expressions/optional_type"
 import { ExpressionsPrimitive } from "../../../printer/model/expressions"
 import { arena_name, release_disabled_name } from "../lifecycle/const"
 import { Policy } from "../lifecycle/model"
-import { arena_allocator_name, heap_name, reclaimable_name } from "./const"
+import {
+    active_name,
+    arena_allocator_name,
+    atomic_name,
+    atomic_value_name,
+    commit_lock_field_name,
+    commit_lock_name,
+    dead_bytes_name,
+    global_epoch_name,
+    heap_name,
+    init_name,
+    live_bytes_name,
+    math_name,
+    max_int_name,
+    max_reader_slots_name,
+    max_reader_slots_value,
+    pending_reset_epoch_name,
+    reader_slot_name,
+    reader_slots_name,
+    reclaimable_name,
+    regions_initialized_name,
+    regions_name,
+    unpinned_name
+} from "./const"
 
 import type { State as Input, State as Output } from "./model"
 
@@ -21,7 +53,7 @@ export default function (in: Input): Output {
         value: enabled
     })
 
-    const declarations = constant({
+    const decl_can_release = constant({
         state: in.declarations,
         name: bytes.fromText(reclaimable_name),
         value: permission.id,
@@ -29,55 +61,266 @@ export default function (in: Input): Output {
         exported: true
     })
 
-    const release = match {
-        enabled => primitive({
-            state: permission.state,
-            value: ExpressionsPrimitive.Bool
-        }),
-        _ => permission
-    }
-
-    const disabled = match {
-        enabled => boolean({
-            state: release.state,
-            value: false
-        }),
-        _ => release
-    }
-
-    const guarded = match {
-        enabled => field({
-            state: declarations,
-            name: bytes.fromText(release_disabled_name),
-            value: release.id,
-            default_value: disabled.id,
-            comptime_parameter: false
-        }),
-        _ => declarations
-    }
-
-    const arena = standardField({
-        state: disabled.state,
+    const arena_type = standardField({
+        state: permission.state,
         path: [
             heap_name,
             arena_allocator_name
         ]
     })
 
-    const address = pointer({
-        state: arena.state,
-        value: arena.id
+    const arena_ptr = pointer({
+        state: arena_type.state,
+        value: arena_type.id
+    })
+
+    if (!enabled) {
+        return {
+            ...in,
+            context: arena_ptr.state,
+            declarations: field({
+                state: decl_can_release,
+                name: bytes.fromText(arena_name),
+                value: arena_ptr.id,
+                default_value: null,
+                comptime_parameter: false
+            })
+        }
+    }
+
+    const usize_type = primitive({
+        state: arena_ptr.state,
+        value: ExpressionsPrimitive.Usize
+    })
+
+    const u64_type = primitive({
+        state: usize_type.state,
+        value: ExpressionsPrimitive.U64
+    })
+
+    const bool_type = primitive({
+        state: u64_type.state,
+        value: ExpressionsPrimitive.Bool
+    })
+
+    const false_lit = boolean({
+        state: bool_type.state,
+        value: false
+    })
+
+    const zero_lit = integer({
+        state: false_lit.state,
+        value: 0
+    })
+
+    const one_lit = integer({
+        state: zero_lit.state,
+        value: 1
+    })
+
+    const two_lit = integer({
+        state: one_lit.state,
+        value: 2
+    })
+
+    const max_slots_lit = integer({
+        state: two_lit.state,
+        value: max_reader_slots_value
+    })
+
+    const unpinned_val = standard({
+        state: max_slots_lit.state,
+        path: [
+            math_name,
+            max_int_name
+        ],
+        arguments: [u64_type.id],
+        fallible: false
+    })
+
+    const undef = undefinedValue(unpinned_val.state)
+
+    const regions_type = fixedArray({
+        state: undef.state,
+        length: two_lit.id,
+        element: arena_type.id
+    })
+
+    const optional_u64 = optionalType({
+        table: {
+            ...regions_type.state.expressions.pick([
+                "tags",
+                "offsets"
+            ]),
+            ...in.extra
+        },
+        base: in.source.bases.expression_base,
+        value: u64_type.id
+    })
+
+    const nil = nullValue({
+        ...regions_type.state,
+        expressions: {
+            ...regions_type.state.expressions,
+            ...optional_u64.table.pick([
+                "tags",
+                "offsets"
+            ])
+        },
+        valid: regions_type.state.valid && optional_u64.valid
+    })
+
+    const atomic_u64 = standard({
+        state: nil.state,
+        path: [
+            atomic_name,
+            atomic_value_name
+        ],
+        arguments: [u64_type.id],
+        fallible: false
+    })
+
+    const initial_epoch = method({
+        state: atomic_u64.state,
+        target: atomic_u64.id,
+        path: [init_name],
+        arguments: [one_lit.id]
+    })
+
+    const lock_type = identifier({
+        state: initial_epoch.state,
+        name: bytes.fromText(commit_lock_name)
+    })
+
+    const lock_default = emptyObject(lock_type.state)
+
+    const max_slots_ref = identifier({
+        state: lock_default.state,
+        name: bytes.fromText(max_reader_slots_name)
+    })
+
+    const reader_slot_ref = identifier({
+        state: max_slots_ref.state,
+        name: bytes.fromText(reader_slot_name)
+    })
+
+    const reader_slots_type = fixedArray({
+        state: reader_slot_ref.state,
+        length: max_slots_ref.id,
+        element: reader_slot_ref.id
+    })
+
+    const d0 = constant({
+        state: decl_can_release,
+        name: bytes.fromText(max_reader_slots_name),
+        value: max_slots_lit.id,
+        type_expr: usize_type.id,
+        exported: true
+    })
+
+    const d1 = constant({
+        state: d0,
+        name: bytes.fromText(unpinned_name),
+        value: unpinned_val.id,
+        type_expr: u64_type.id,
+        exported: true
+    })
+
+    const d2 = field({
+        state: d1,
+        name: bytes.fromText(release_disabled_name),
+        value: bool_type.id,
+        default_value: false_lit.id,
+        comptime_parameter: false
+    })
+
+    const d3 = field({
+        state: d2,
+        name: bytes.fromText(arena_name),
+        value: arena_ptr.id,
+        default_value: null,
+        comptime_parameter: false
+    })
+
+    const d4 = field({
+        state: d3,
+        name: bytes.fromText(regions_name),
+        value: regions_type.id,
+        default_value: undef.id,
+        comptime_parameter: false
+    })
+
+    const d5 = field({
+        state: d4,
+        name: bytes.fromText(regions_initialized_name),
+        value: bool_type.id,
+        default_value: false_lit.id,
+        comptime_parameter: false
+    })
+
+    const d6 = field({
+        state: d5,
+        name: bytes.fromText(active_name),
+        value: usize_type.id,
+        default_value: zero_lit.id,
+        comptime_parameter: false
+    })
+
+    const d7 = field({
+        state: d6,
+        name: bytes.fromText(live_bytes_name),
+        value: usize_type.id,
+        default_value: zero_lit.id,
+        comptime_parameter: false
+    })
+
+    const d8 = field({
+        state: d7,
+        name: bytes.fromText(dead_bytes_name),
+        value: usize_type.id,
+        default_value: zero_lit.id,
+        comptime_parameter: false
+    })
+
+    const d9 = field({
+        state: d8,
+        name: bytes.fromText(pending_reset_epoch_name),
+        value: optional_u64.id,
+        default_value: nil.id,
+        comptime_parameter: false
+    })
+
+    const d10 = field({
+        state: d9,
+        name: bytes.fromText(global_epoch_name),
+        value: atomic_u64.id,
+        default_value: initial_epoch.id,
+        comptime_parameter: false
+    })
+
+    const d11 = field({
+        state: d10,
+        name: bytes.fromText(commit_lock_field_name),
+        value: lock_type.id,
+        default_value: lock_default.id,
+        comptime_parameter: false
+    })
+
+    const d12 = field({
+        state: d11,
+        name: bytes.fromText(reader_slots_name),
+        value: reader_slots_type.id,
+        default_value: undef.id,
+        comptime_parameter: false
     })
 
     return {
         ...in,
-        context: address.state,
-        declarations: field({
-            state: guarded,
-            name: bytes.fromText(arena_name),
-            value: address.id,
-            default_value: null,
-            comptime_parameter: false
-        })
+        context: reader_slots_type.state,
+        extra: optional_u64.table.omit([
+            "tags",
+            "offsets"
+        ]),
+        declarations: d12
     }
 }

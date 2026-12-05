@@ -1,12 +1,13 @@
 import bytes from "std:bytes"
 
-import identifier from "../../../../ast/context/identifier"
+import invoke from "../../../../ast/context/method"
 import nullValue from "../../../../ast/context/null_value"
-import pointer from "../../../../ast/context/pointer"
+import primitive from "../../../../ast/context/primitive"
 import optionalType from "../../../../ast/expressions/optional_type"
 import field from "../../../../ast/fields/append"
+import { ExpressionsPrimitive } from "../../../../printer/model/expressions"
 import { Policy } from "../../lifecycle/model"
-import { region_name, retained_name } from "../../storage/const"
+import { epoch_slot_name } from "../../storage/const"
 
 import type { State as Input, State as Output } from "../model"
 
@@ -15,50 +16,61 @@ export default function (in: Input): Output {
         return in
     }
 
-    const region = identifier({
+    const usize_t = primitive({
         state: in.context,
-        name: bytes.fromText(region_name)
-    })
-
-    const address = pointer({
-        state: region.state,
-        value: region.id
+        value: ExpressionsPrimitive.Usize
     })
 
     const optional = optionalType({
         table: {
-            ...address.state.expressions.pick([
+            ...usize_t.state.expressions.pick([
                 "tags",
                 "offsets"
             ]),
             optional_type: in.extra.optional_type
         },
         base: in.source.bases.expression_base,
-        value: address.id
+        value: usize_t.id
     })
 
     const nil = nullValue({
-        ...address.state,
+        ...usize_t.state,
         expressions: {
-            ...address.state.expressions,
+            ...usize_t.state.expressions,
             ...optional.table.pick([
                 "tags",
                 "offsets"
             ])
         },
-        valid: address.state.valid && optional.valid
+        valid: usize_t.state.valid && optional.valid
     })
+
+    const pinned = invoke({
+        state: nil.state,
+        target: in.self,
+        path: ["pinReader"],
+        arguments: []
+    })
+
+    const slot_name = bytes.fromText(epoch_slot_name)
 
     return {
         ...in,
-        context: nil.state,
+        context: pinned.state,
         extra: {
             ...in.extra,
             optional_type: optional.table.optional_type
         },
+        initial: field({
+            table: in.initial,
+            name: slot_name,
+            value: pinned.id,
+            default_value: null,
+            comptime_parameter: false
+        }),
         members: field({
             table: in.members,
-            name: bytes.fromText(retained_name),
+            name: slot_name,
             value: optional.id,
             default_value: nil.id,
             comptime_parameter: false

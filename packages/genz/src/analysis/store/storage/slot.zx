@@ -3,12 +3,18 @@ import bytes from "std:bytes"
 import field from "../../../ast/context/field"
 import identifier from "../../../ast/context/identifier"
 import pointer from "../../../ast/context/pointer"
+import standard from "../../../ast/context/standard"
 import undefinedValue from "../../../ast/context/undefined"
 import declaration from "../../../ast/declarations/builder/field"
 import { initial_prefix, store_prefix, value_prefix } from "../lifecycle/const"
 import { Policy } from "../lifecycle/model"
 import name from "../lifecycle/name"
-import { output_name, owner_prefix } from "./const"
+import {
+    atomic_name,
+    atomic_value_name,
+    output_name,
+    published_prefix
+} from "./const"
 
 import type { State } from "./model"
 
@@ -20,23 +26,6 @@ export type Input = {
 export type Output = State
 
 export default function (in: Input): Output {
-    const owned = in.state.policy == Policy.Independent &&
-        in.state.source.objects.writable[in.index]
-
-    const declarations = match {
-        owned => declaration({
-            state: in.state.declarations,
-            name: name({
-                prefix: bytes.fromText(owner_prefix),
-                index: in.index
-            }),
-            value: in.state.region,
-            default_value: in.state.nil,
-            comptime_parameter: false
-        }),
-        _ => in.state.declarations
-    }
-
     const initial = identifier({
         state: in.state.context,
         name: name({
@@ -54,7 +43,7 @@ export default function (in: Input): Output {
     const undefined_value = undefinedValue(output.state)
 
     const value = declaration({
-        state: declarations,
+        state: in.state.declarations,
         name: name({
             prefix: bytes.fromText(value_prefix),
             index: in.index
@@ -69,16 +58,45 @@ export default function (in: Input): Output {
         value: output.id
     })
 
+    const store_decl = declaration({
+        state: value,
+        name: name({
+            prefix: bytes.fromText(store_prefix),
+            index: in.index
+        }),
+        value: address.id,
+        default_value: undefined_value.id,
+        comptime_parameter: false
+    })
+
+    if (in.state.policy == Policy.ReadOnly) {
+        return {
+            ...in.state,
+            context: address.state,
+            declarations: store_decl
+        }
+    }
+
+    const atomic_ptr = standard({
+        state: address.state,
+        path: [
+            atomic_name,
+            atomic_value_name
+        ],
+        arguments: [address.id],
+        fallible: false
+    })
+
     return {
         ...in.state,
-        context: address.state,
+        context: atomic_ptr.state,
         declarations: declaration({
-            state: value,
+            state: store_decl,
             name: name({
-                prefix: bytes.fromText(store_prefix),
+                prefix: bytes.fromText(published_prefix),
                 index: in.index
             }),
-            value: address.id,
+            value: atomic_ptr.id,
             default_value: undefined_value.id,
             comptime_parameter: false
         })

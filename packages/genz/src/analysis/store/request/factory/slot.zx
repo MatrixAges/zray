@@ -2,11 +2,15 @@ import bytes from "std:bytes"
 
 import field from "../../../../ast/context/field"
 import identifier from "../../../../ast/context/identifier"
+import invoke from "../../../../ast/context/method"
 import pointer from "../../../../ast/context/pointer"
+import text from "../../../../ast/context/text"
 import append from "../../../../ast/fields/append"
+import { ExpressionsKind } from "../../../../printer/model/expressions"
 import { initial_prefix, store_prefix } from "../../lifecycle/const"
+import { Policy } from "../../lifecycle/model"
 import name from "../../lifecycle/name"
-import { output_name } from "../../storage/const"
+import { output_name, published_prefix } from "../../storage/const"
 
 import type { State } from "../model"
 
@@ -23,14 +27,43 @@ export default function (in: Input): Output {
         index: in.index
     })
 
-    const value = field({
-        state: in.state.context,
-        target: in.state.self,
-        name: slot_name
-    })
+    const ro_val = match {
+        in.state.policy == Policy.ReadOnly => field({
+            state: in.state.context,
+            target: in.state.self,
+            name: slot_name
+        }),
+        _ => field({
+            state: in.state.context,
+            target: in.state.self,
+            name: name({
+                prefix: bytes.fromText(published_prefix),
+                index: in.index
+            })
+        })
+    }
+
+    const acq = match {
+        in.state.policy == Policy.ReadOnly => ro_val,
+        _ => text({
+            state: ro_val.state,
+            kind: ExpressionsKind.EnumLiteral,
+            value: bytes.fromText("acquire")
+        })
+    }
+
+    const init_val = match {
+        in.state.policy == Policy.ReadOnly => ro_val,
+        _ => invoke({
+            state: acq.state,
+            target: ro_val.id,
+            path: ["load"],
+            arguments: [acq.id]
+        })
+    }
 
     const initial = identifier({
-        state: value.state,
+        state: init_val.state,
         name: name({
             prefix: bytes.fromText(initial_prefix),
             index: in.index
@@ -54,7 +87,7 @@ export default function (in: Input): Output {
         initial: append({
             table: in.state.initial,
             name: slot_name,
-            value: value.id,
+            value: init_val.id,
             default_value: null,
             comptime_parameter: false
         }),

@@ -1,97 +1,102 @@
 import bytes from "std:bytes"
 
+import boolean from "../../../../ast/context/boolean"
 import field from "../../../../ast/context/field"
-import identifier from "../../../../ast/context/identifier"
-import nullValue from "../../../../ast/context/null_value"
+import integer from "../../../../ast/context/integer"
+import invoke from "../../../../ast/context/method"
+import subscript from "../../../../ast/context/subscript"
 import assignment from "../../../../ast/statements/builder/assignment"
-import binding from "../../../../ast/statements/builder/binding"
+import branch from "../../../../ast/statements/builder/branch"
+import evaluate from "../../../../ast/statements/builder/evaluate"
 import open from "../../../../ast/statements/builder/open"
-import whileLoop from "../../../../ast/statements/builder/while_loop"
-import { retained_name } from "../../storage/const"
-import { current_name, next_name, region_variable_name } from "../const"
-import destroy from "../destroy"
+import { regions_initialized_name, regions_name } from "../../storage/const"
+import { deinit_name } from "../const"
 
 import type { State as Input, State as Output } from "../model"
 
 export default function (in: Input): Output {
-    const head = field({
+    const initialized = field({
         state: in.context,
         target: in.self,
-        name: bytes.fromText(retained_name)
+        name: bytes.fromText(regions_initialized_name)
     })
 
-    const bound = binding({
-        state: in.statements,
-        name: bytes.fromText(region_variable_name),
-        type_expr: null,
-        value: head.id,
-        mutable: true
+    const regions = field({
+        state: initialized.state,
+        target: in.self,
+        name: bytes.fromText(regions_name)
     })
 
-    const region = identifier({
-        state: head.state,
-        name: bytes.fromText(region_variable_name)
+    const zero = integer({
+        state: regions.state,
+        value: 0
     })
 
-    const current = identifier({
-        state: region.state,
-        name: bytes.fromText(current_name)
+    const one = integer({
+        state: zero.state,
+        value: 1
     })
 
-    const next = field({
-        state: current.state,
-        target: current.id,
-        name: bytes.fromText(next_name)
+    const no = boolean({
+        state: one.state,
+        value: false
     })
 
-    const scope = open(bound)
+    const r0 = subscript({
+        state: no.state,
+        target: regions.id,
+        index: zero.id
+    })
 
-    const saved = binding({
+    const r1 = subscript({
+        state: r0.state,
+        target: regions.id,
+        index: one.id
+    })
+
+    const d0 = invoke({
+        state: r1.state,
+        target: r0.id,
+        path: [deinit_name],
+        arguments: []
+    })
+
+    const d1 = invoke({
+        state: d0.state,
+        target: r1.id,
+        path: [deinit_name],
+        arguments: []
+    })
+
+    const scope = open(in.statements)
+
+    const s0 = evaluate({
         state: scope.state,
-        name: bytes.fromText(next_name),
-        type_expr: null,
-        value: next.id,
-        mutable: false
+        value: d0.id,
+        discard: false
     })
 
-    const released = destroy({
-        context: next.state,
-        statements: saved,
-        self: in.self,
-        region: current.id
+    const s1 = evaluate({
+        state: s0,
+        value: d1.id,
+        discard: false
     })
 
-    const saved_next = identifier({
-        state: released.context,
-        name: bytes.fromText(next_name)
+    const s2 = assignment({
+        state: s1,
+        target: initialized.id,
+        value: no.id
     })
-
-    const advanced = assignment({
-        state: released.statements,
-        target: region.id,
-        value: saved_next.id
-    })
-
-    const walked = whileLoop({
-        scope: {
-            ...scope,
-            state: advanced
-        },
-        columns: in.loops,
-        condition: region.id,
-        capture: bytes.fromText(current_name)
-    })
-
-    const nil = nullValue(saved_next.state)
 
     return {
         ...in,
-        context: nil.state,
-        statements: assignment({
-            state: walked.state,
-            target: head.id,
-            value: nil.id
-        }),
-        loops: walked.columns
+        context: d1.state,
+        statements: branch({
+            scope: {
+                ...scope,
+                state: s2
+            },
+            condition: initialized.id
+        })
     }
 }

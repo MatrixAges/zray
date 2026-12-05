@@ -6,6 +6,7 @@ import field from "../../../ast/context/field"
 import identifier from "../../../ast/context/identifier"
 import unit from "../../../ast/context/unit"
 import assignment from "../../../ast/statements/builder/assignment"
+import { output_name, published_prefix } from "../storage/const"
 import {
     value_prefix,
     store_prefix,
@@ -19,7 +20,8 @@ import type { Work } from "./model"
 
 export type Input = {
     work: Work,
-    self: u32
+    self: u32,
+    writable: bool
 }
 
 export type Output = Work
@@ -94,9 +96,54 @@ export default function (in: Input): Output {
         value: pointer.id
     })
 
+    if (!in.writable) {
+        return {
+            context: pointer.state,
+            statements: linked,
+            index: index + 1
+        }
+    }
+
+    const out_type = field({
+        state: pointer.state,
+        target: module.id,
+        name: bytes.fromText(output_name)
+    })
+
+    const init_slot_fn = identifier({
+        state: out_type.state,
+        name: bytes.fromText("initSlot")
+    })
+
+    const init_slot_call = call({
+        state: init_slot_fn.state,
+        callee: init_slot_fn.id,
+        arguments: [
+            out_type.id,
+            in.self,
+            target.id
+        ],
+        fallible: true
+    })
+
+    const pub_slot = field({
+        state: init_slot_call.state,
+        target: in.self,
+        name: name({
+            prefix: bytes.fromText(published_prefix),
+            index
+        })
+    })
+
+    const published = assignment({
+        state: linked,
+        target: pub_slot.id,
+        value: init_slot_call.id
+    })
+
     return {
-        context: pointer.state,
-        statements: linked,
+        context: pub_slot.state,
+        statements: published,
         index: index + 1
     }
 }

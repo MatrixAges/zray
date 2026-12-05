@@ -1,0 +1,484 @@
+import bytes from "std:bytes"
+
+import binary from "../../../ast/context/binary"
+import boolean from "../../../ast/context/boolean"
+import builtin from "../../../ast/context/builtin"
+import call from "../../../ast/context/call"
+import comptime from "../../../ast/context/comptime"
+import constSlice from "../../../ast/context/const_slice"
+import field from "../../../ast/context/field"
+import identifier from "../../../ast/context/identifier"
+import integer from "../../../ast/context/integer"
+import primitive from "../../../ast/context/primitive"
+import subscript from "../../../ast/context/subscript"
+import text from "../../../ast/context/text"
+import branch from "../../../ast/statements/builder/branch"
+import open from "../../../ast/statements/builder/open"
+import result from "../../../ast/statements/builder/result"
+import {
+    ExpressionsBinaryOperator as Op,
+    ExpressionsBuiltinName as Builtin,
+    ExpressionsKind as K,
+    ExpressionsPrimitive as P
+} from "../../../printer/model/expressions"
+import addFunction from "./ast/add_function"
+
+import type { State as Input, State as Output } from "./model"
+
+export default function (in: Input): Output {
+    // 1. fn needsPromotionFields(comptime field_types: []const type, comptime index: usize) bool {
+    //     if (comptime index < field_types.len) {
+    //         if (comptime needsPromotion(field_types[index])) {
+    //             return true;
+    //         }
+    //         return needsPromotionFields(field_types, index + 1);
+    //     }
+    //     return false;
+    // }
+    const type_t = primitive({
+        state: in.context,
+        value: P.Type
+    })
+
+    const usize_t = primitive({
+        state: type_t.state,
+        value: P.Usize
+    })
+
+    const bool_t = primitive({
+        state: usize_t.state,
+        value: P.Bool
+    })
+
+    const type_slice_t = constSlice({
+        state: bool_t.state,
+        value: type_t.id
+    })
+
+    const t_id = identifier({
+        state: type_slice_t.state,
+        name: bytes.fromText("T")
+    })
+
+    const ft_id = identifier({
+        state: t_id.state,
+        name: bytes.fromText("field_types")
+    })
+
+    const idx_id = identifier({
+        state: ft_id.state,
+        name: bytes.fromText("index")
+    })
+
+    const np_id = identifier({
+        state: idx_id.state,
+        name: bytes.fromText("needsPromotion")
+    })
+
+    const npf_id = identifier({
+        state: np_id.state,
+        name: bytes.fromText("needsPromotionFields")
+    })
+
+    const ft_len = field({
+        state: npf_id.state,
+        target: ft_id.id,
+        name: bytes.fromText("len")
+    })
+
+    const lt_len = binary({
+        state: ft_len.state,
+        operator: Op.Less,
+        left: idx_id.id,
+        right: ft_len.id
+    })
+
+    const ct_lt = comptime({
+        state: lt_len.state,
+        value: lt_len.id
+    })
+
+    const f_type = subscript({
+        state: ct_lt.state,
+        target: ft_id.id,
+        index: idx_id.id
+    })
+
+    const call_np = call({
+        state: f_type.state,
+        callee: np_id.id,
+        arguments: [f_type.id],
+        fallible: false
+    })
+
+    const ct_call_np = comptime({
+        state: call_np.state,
+        value: call_np.id
+    })
+
+    const yes = boolean({
+        state: ct_call_np.state,
+        value: true
+    })
+
+    const no = boolean({
+        state: yes.state,
+        value: false
+    })
+
+    const one = integer({
+        state: no.state,
+        value: 1
+    })
+
+    const next_idx = binary({
+        state: one.state,
+        operator: Op.Add,
+        left: idx_id.id,
+        right: one.id
+    })
+
+    const call_next = call({
+        state: next_idx.state,
+        callee: npf_id.id,
+        arguments: [
+            ft_id.id,
+            next_idx.id
+        ],
+        fallible: false
+    })
+
+    const outer_scope = open(in.statements)
+    const inner_scope = open(outer_scope.state)
+
+    const inner_body = result({
+        state: inner_scope.state,
+        value: yes.id
+    })
+
+    const after_inner = branch({
+        scope: {
+            ...inner_scope,
+            state: inner_body
+        },
+        condition: ct_call_np.id
+    })
+
+    const outer_body = result({
+        state: after_inner,
+        value: call_next.id
+    })
+
+    const after_outer = branch({
+        scope: {
+            ...outer_scope,
+            state: outer_body
+        },
+        condition: ct_lt.id
+    })
+
+    const npf_done = result({
+        state: after_outer,
+        value: no.id
+    })
+
+    const state1 = addFunction({
+        state: {
+            ...in,
+            context: call_next.state,
+            statements: npf_done
+        },
+        name: bytes.fromText("needsPromotionFields"),
+        names: [
+            bytes.fromText("field_types"),
+            bytes.fromText("index")
+        ],
+        types: [
+            type_slice_t.id,
+            usize_t.id
+        ],
+        comptime_flags: [
+            true,
+            true
+        ],
+        return_type: bool_t.id,
+        exported: false,
+        root: true
+    })
+
+    // 2. fn needsPromotion(comptime T: type) bool {
+    //     if (comptime @typeInfo(T) == .pointer) { return true; }
+    //     if (comptime @typeInfo(T) == .optional) { return needsPromotion(@typeInfo(T).optional.child); }
+    //     if (comptime @typeInfo(T) == .array) { return needsPromotion(@typeInfo(T).array.child); }
+    //     if (comptime @typeInfo(T) == .@"struct") { return needsPromotionFields(@typeInfo(T).@"struct".field_types, 0); }
+    //     if (comptime @typeInfo(T) == .@"union") { return needsPromotionFields(@typeInfo(T).@"union".field_types, 0); }
+    //     return false;
+    // }
+    const ti = builtin({
+        state: state1.context,
+        name: Builtin.TypeInfo,
+        arguments: [t_id.id]
+    })
+
+    const zero = integer({
+        state: ti.state,
+        value: 0
+    })
+
+    const lit_ptr = text({
+        state: zero.state,
+        kind: K.EnumLiteral,
+        value: bytes.fromText("pointer")
+    })
+
+    const lit_opt = text({
+        state: lit_ptr.state,
+        kind: K.EnumLiteral,
+        value: bytes.fromText("optional")
+    })
+
+    const lit_arr = text({
+        state: lit_opt.state,
+        kind: K.EnumLiteral,
+        value: bytes.fromText("array")
+    })
+
+    const lit_str = text({
+        state: lit_arr.state,
+        kind: K.EnumLiteral,
+        value: bytes.fromText("struct")
+    })
+
+    const lit_uni = text({
+        state: lit_str.state,
+        kind: K.EnumLiteral,
+        value: bytes.fromText("union")
+    })
+
+    const eq_ptr = binary({
+        state: lit_uni.state,
+        operator: Op.Equal,
+        left: ti.id,
+        right: lit_ptr.id
+    })
+
+    const ct_ptr = comptime({
+        state: eq_ptr.state,
+        value: eq_ptr.id
+    })
+
+    const eq_opt = binary({
+        state: ct_ptr.state,
+        operator: Op.Equal,
+        left: ti.id,
+        right: lit_opt.id
+    })
+
+    const ct_opt = comptime({
+        state: eq_opt.state,
+        value: eq_opt.id
+    })
+
+    const ti_opt = field({
+        state: ct_opt.state,
+        target: ti.id,
+        name: bytes.fromText("optional")
+    })
+
+    const opt_child = field({
+        state: ti_opt.state,
+        target: ti_opt.id,
+        name: bytes.fromText("child")
+    })
+
+    const np_opt = call({
+        state: opt_child.state,
+        callee: np_id.id,
+        arguments: [opt_child.id],
+        fallible: false
+    })
+
+    const eq_arr = binary({
+        state: np_opt.state,
+        operator: Op.Equal,
+        left: ti.id,
+        right: lit_arr.id
+    })
+
+    const ct_arr = comptime({
+        state: eq_arr.state,
+        value: eq_arr.id
+    })
+
+    const ti_arr = field({
+        state: ct_arr.state,
+        target: ti.id,
+        name: bytes.fromText("array")
+    })
+
+    const arr_child = field({
+        state: ti_arr.state,
+        target: ti_arr.id,
+        name: bytes.fromText("child")
+    })
+
+    const np_arr = call({
+        state: arr_child.state,
+        callee: np_id.id,
+        arguments: [arr_child.id],
+        fallible: false
+    })
+
+    const eq_str = binary({
+        state: np_arr.state,
+        operator: Op.Equal,
+        left: ti.id,
+        right: lit_str.id
+    })
+
+    const ct_str = comptime({
+        state: eq_str.state,
+        value: eq_str.id
+    })
+
+    const eq_uni = binary({
+        state: ct_str.state,
+        operator: Op.Equal,
+        left: ti.id,
+        right: lit_uni.id
+    })
+
+    const ct_uni = comptime({
+        state: eq_uni.state,
+        value: eq_uni.id
+    })
+
+    const ti_str = field({
+        state: ct_uni.state,
+        target: ti.id,
+        name: bytes.fromText("struct")
+    })
+
+    const ti_str_ft = field({
+        state: ti_str.state,
+        target: ti_str.id,
+        name: bytes.fromText("field_types")
+    })
+
+    const np_str_fields = call({
+        state: ti_str_ft.state,
+        callee: npf_id.id,
+        arguments: [
+            ti_str_ft.id,
+            zero.id
+        ],
+        fallible: false
+    })
+
+    const ti_uni = field({
+        state: np_str_fields.state,
+        target: ti.id,
+        name: bytes.fromText("union")
+    })
+
+    const ti_uni_ft = field({
+        state: ti_uni.state,
+        target: ti_uni.id,
+        name: bytes.fromText("field_types")
+    })
+
+    const np_uni_fields = call({
+        state: ti_uni_ft.state,
+        callee: npf_id.id,
+        arguments: [
+            ti_uni_ft.id,
+            zero.id
+        ],
+        fallible: false
+    })
+
+    const b1_scope = open(state1.statements)
+
+    const b1 = branch({
+        scope: {
+            ...b1_scope,
+            state: result({
+                state: b1_scope.state,
+                value: yes.id
+            })
+        },
+        condition: ct_ptr.id
+    })
+
+    const b2_scope = open(b1)
+
+    const b2 = branch({
+        scope: {
+            ...b2_scope,
+            state: result({
+                state: b2_scope.state,
+                value: np_opt.id
+            })
+        },
+        condition: ct_opt.id
+    })
+
+    const b3_scope = open(b2)
+
+    const b3 = branch({
+        scope: {
+            ...b3_scope,
+            state: result({
+                state: b3_scope.state,
+                value: np_arr.id
+            })
+        },
+        condition: ct_arr.id
+    })
+
+    const b4_scope = open(b3)
+
+    const b4 = branch({
+        scope: {
+            ...b4_scope,
+            state: result({
+                state: b4_scope.state,
+                value: np_str_fields.id
+            })
+        },
+        condition: ct_str.id
+    })
+
+    const b5_scope = open(b4)
+
+    const b5 = branch({
+        scope: {
+            ...b5_scope,
+            state: result({
+                state: b5_scope.state,
+                value: np_uni_fields.id
+            })
+        },
+        condition: ct_uni.id
+    })
+
+    const np_done = result({
+        state: b5,
+        value: no.id
+    })
+
+    return addFunction({
+        state: {
+            ...state1,
+            context: np_uni_fields.state,
+            statements: np_done
+        },
+        name: bytes.fromText("needsPromotion"),
+        names: [bytes.fromText("T")],
+        types: [type_t.id],
+        comptime_flags: [true],
+        return_type: bool_t.id,
+        exported: false,
+        root: true
+    })
+}

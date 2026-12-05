@@ -2,9 +2,15 @@ import bytes from "std:bytes"
 
 import call from "../../../../ast/context/call"
 import field from "../../../../ast/context/field"
+import identifier from "../../../../ast/context/identifier"
+import invoke from "../../../../ast/context/method"
+import binding from "../../../../ast/statements/builder/binding"
 import evaluate from "../../../../ast/statements/builder/evaluate"
+import result from "../../../../ast/statements/builder/result"
+import { commit_lock_field_name } from "../../storage/const"
 import { apply_name, Method } from "../const"
 import finish from "../finish"
+import { Policy } from "../model"
 
 import type { State as Input, State as Output } from "../model"
 
@@ -22,17 +28,78 @@ export default function (in: Input): Output {
         fallible: false
     })
 
-    const applied = evaluate({
+    if (in.policy == Policy.ReadOnly) {
+        const applied = evaluate({
+            state: in.statements,
+            value: invoked.id,
+            discard: false
+        })
+
+        return finish({
+            state: {
+                ...in,
+                context: invoked.state,
+                statements: applied
+            },
+            method: Method.Commit
+        })
+    }
+
+    const lock_call = invoke({
+        state: invoked.state,
+        target: in.self,
+        path: [
+            commit_lock_field_name,
+            "lock"
+        ],
+        arguments: []
+    })
+
+    const unlock_call = invoke({
+        state: lock_call.state,
+        target: in.self,
+        path: [
+            commit_lock_field_name,
+            "unlock"
+        ],
+        arguments: []
+    })
+
+    const res_id = identifier({
+        state: unlock_call.state,
+        name: bytes.fromText("commit_result")
+    })
+
+    const s0 = evaluate({
         state: in.statements,
-        value: invoked.id,
+        value: lock_call.id,
         discard: false
+    })
+
+    const s1 = binding({
+        state: s0,
+        name: bytes.fromText("commit_result"),
+        type_expr: null,
+        value: invoked.id,
+        mutable: false
+    })
+
+    const s2 = evaluate({
+        state: s1,
+        value: unlock_call.id,
+        discard: false
+    })
+
+    const s3 = result({
+        state: s2,
+        value: res_id.id
     })
 
     return finish({
         state: {
             ...in,
-            context: invoked.state,
-            statements: applied
+            context: res_id.state,
+            statements: s3
         },
         method: Method.Commit
     })

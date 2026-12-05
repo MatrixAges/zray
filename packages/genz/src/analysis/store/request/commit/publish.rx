@@ -3,24 +3,27 @@
 
     <Args
         in={{
-            reserved: Request.Reserved,
+            commit: Request.Commit,
             sparse: bool
         }}
         out={Request.State}
     />
 
-    <Call fn="region" in={$in.reserved} />
-
     <Call
         fn="edit"
         in={{
-            commit: $ctx.region,
+            commit: $in.commit,
             sparse: $in.sparse
         }}
     />
 
-    <Call fn="apply" />
-    <Call fn="owners" />
+    <Call
+        fn="apply"
+        in={{
+            commit: $ctx.edit,
+            sparse: $in.sparse
+        }}
+    />
 
-    <Return value={$ctx.owners.state} />
+    <Return value={$ctx.apply.state} />
 </Module>

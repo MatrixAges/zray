@@ -1,0 +1,31 @@
+import type { Core } from "./model"
+
+export type Track = Core
+
+export type Input = Core
+
+export type Output = Track
+
+export default function (in: Input): Output {
+    if (in.major >= 1) {
+        return {
+            major: in.major,
+            minor: 0,
+            patch: 0
+        }
+    }
+
+    if (in.minor > 0) {
+        return {
+            major: 0,
+            minor: in.minor,
+            patch: 0
+        }
+    }
+
+    return {
+        major: 0,
+        minor: 0,
+        patch: in.patch
+    }
+}

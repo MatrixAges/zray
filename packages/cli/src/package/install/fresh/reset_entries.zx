@@ -1,0 +1,22 @@
+import type { Entries } from "./archive_index"
+
+export type Input = Entries
+
+export type Output = Entries
+
+export default function (in: Input, {
+    $store
+}): Output {
+    const empty: Entries = {
+        index: {
+            keys: [],
+            values: [],
+            buckets: []
+        },
+        identities: []
+    }
+
+    $store.cache.entries = empty
+
+    return empty
+}

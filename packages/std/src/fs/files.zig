@@ -84,3 +84,41 @@ pub fn truncate(io: std.Io, input: api.truncate.Input) !void {
 
     try file.setLength(io, input.length);
 }
+
+pub fn readRange(allocator: Allocator, io: std.Io, input: anytype) ![]const u8 {
+    try path.validate(input.path);
+
+    const file = try std.Io.Dir.cwd().openFile(io, input.path, .{ .allow_directory = false });
+
+    defer file.close(io);
+
+    const file_len = try file.length(io);
+
+    if (input.length == 0 or input.offset >= file_len) return try allocator.alloc(u8, 0);
+
+    const available = file_len - input.offset;
+    const to_read = std.math.cast(usize, @min(input.length, available)) orelse return error.FileTooBig;
+    const bytes = try allocator.alloc(u8, to_read);
+
+    errdefer allocator.free(bytes);
+
+    const actual = try file.readPositionalAll(io, bytes, input.offset);
+
+    if (actual == bytes.len) return bytes;
+
+    return try allocator.realloc(bytes, actual);
+}
+
+pub fn chmod(io: std.Io, input: anytype) !void {
+    try path.validate(input.path);
+
+    const permissions: std.Io.File.Permissions = if (comptime @import("builtin").os.tag == .windows)
+        std.Io.File.Permissions.default_file.setReadOnly((input.mode & 0o222) == 0)
+
+    else if (comptime std.posix.mode_t != u0)
+        std.Io.File.Permissions.fromMode(std.math.cast(std.posix.mode_t, input.mode) orelse return error.PermissionDenied)
+    else
+        return error.OperationUnsupported;
+
+    try std.Io.Dir.cwd().setFilePermissions(io, input.path, permissions, .{});
+}

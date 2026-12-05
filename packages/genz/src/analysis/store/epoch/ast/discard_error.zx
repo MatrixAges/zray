@@ -1,0 +1,28 @@
+import stmtHeader from "../../../../ast/statements/builder/header"
+import { StatementsKind } from "../../../../printer/model/statements"
+
+import type { State } from "../model"
+
+export type Input = {
+    state: State,
+    value: u32
+}
+
+export type Output = State
+
+export default function (in: Input): Output {
+    const stmts = stmtHeader({
+        state: in.state.statements,
+        kind: StatementsKind.DiscardError,
+        offset: in.state.extra_statements.discard_error.length
+    })
+
+    return {
+        ...in.state,
+        statements: stmts,
+        extra_statements: {
+            ...in.state.extra_statements,
+            discard_error: in.state.extra_statements.discard_error.push(in.value)[0]
+        }
+    }
+}

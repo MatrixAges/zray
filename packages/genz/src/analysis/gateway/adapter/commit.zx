@@ -8,9 +8,11 @@ import object from "../../../ast/context/object"
 import pointer from "../../../ast/context/pointer"
 import construct from "../../../ast/expressions/error_union"
 import concat from "../../../ast/fields/concat"
+import assignment from "../../../ast/statements/builder/assignment"
 import close from "../../../ast/statements/builder/close"
 import evaluate from "../../../ast/statements/builder/evaluate"
 import integer from "../../../printer/text/integer"
+import slotName from "../../store/slot_name"
 import {
     commit_name,
     request_name,
@@ -20,6 +22,7 @@ import {
     pending_name
 } from "./const"
 import method from "./method"
+import readSlot from "./read_slot"
 
 import type { State as Input, State as Output } from "./model"
 
@@ -60,10 +63,47 @@ export default function (in: Input): Output {
         discard: false
     })
 
-    const body = close(evaluated)
+    const synced = loop({
+        context: invoked.state,
+        statements: evaluated,
+        index: 0
+    }, {
+        while: current => current.index < in.source.slots.count,
+        next: current => {
+            const slot = readSlot([
+                in.source.slots,
+                in.source.slots.first + current.index
+            ])
+
+            if (slot.writable) {
+                const local_slot = field({
+                    state: current.context,
+                    target: in.symbols.self,
+                    name: slotName(current.index)
+                })
+                const req_slot = field({
+                    state: local_slot.state,
+                    target: request.id,
+                    name: slotName(slot.index)
+                })
+
+                current.context = req_slot.state
+                current.statements = assignment({
+                    state: current.statements,
+                    target: local_slot.id,
+                    value: req_slot.id
+                })
+            }
+
+            current.index += 1
+        },
+        return: current => current.omit(["index"])
+    })
+
+    const body = close(synced.statements)
 
     const self_type = pointer({
-        state: invoked.state,
+        state: synced.context,
         value: in.symbols.this_type
     })
 
