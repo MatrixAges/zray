@@ -14,18 +14,18 @@ fn check(allocator: std.mem.Allocator, scenario: Scenario) !void {
 
     const original_left = state.value_0;
     const original_right = state.value_1;
-    var candidate = original_left.*;
+    var candidate = original_left;
 
     candidate.value = 99;
 
     switch (scenario) {
-        .readonly => try std.testing.expectError(error.StoreNotWritable, state.commit(.{ .store_0 = &candidate, .store_1 = null })),
+        .readonly => try std.testing.expectError(error.StoreNotWritable, state.commit(.{ .store_0 = candidate, .store_1 = null })),
         .multiple => {
-            var right = original_right.*;
+            var right = original_right;
 
             right.value = 77;
 
-            try std.testing.expectError(error.MultipleStoreObjects, state.commit(.{ .store_0 = &candidate, .store_1 = &right }));
+            try std.testing.expectError(error.MultipleStoreObjects, state.commit(.{ .store_0 = candidate, .store_1 = right }));
         },
         .execution => {
             const result = try application.execute(&arena, 7, &state);

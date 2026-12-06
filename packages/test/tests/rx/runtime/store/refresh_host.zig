@@ -17,11 +17,7 @@ pub fn begin(self: *Self, comptime slots: anytype) !void {
     if (self.fail_at == self.begins) return error.RefreshFailed;
     if (self.begins > self.snapshots.len) return error.UnexpectedRefresh;
 
-    const next = try self.arena.allocator().create(std.meta.Child(initial.Output));
-
-    next.* = self.store_0.*.*;
-    next.value = self.snapshots[self.begins - 1];
-    self.store_0.* = next;
+    self.store_0.value = self.snapshots[self.begins - 1];
 }
 
 pub fn commit(self: *Self, pending: program.zx_pending) !void {

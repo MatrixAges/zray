@@ -1,4 +1,5 @@
 const std = @import("std");
+const rx = @import("rx");
 const zx = @import("zx");
 const Graph = @import("types.zig");
 const bindings = @import("bindings.zig");
@@ -30,21 +31,24 @@ pub fn publishParallel(graph: *Graph, active_scope: *Storage, allocator: std.mem
 
 const binding_host = @import("bindings.zig");
 const registration = zx.facade.Operation(@import("generated_execution_rx_facade"), "RxScopeRegister", "rx_scope_register");
-const Input = std.meta.Child(registration.Input);
-const Topology = std.meta.Child(@FieldType(Input, "topology"));
-const Active = std.meta.Child(@FieldType(Input, "active"));
+const Input = registration.ValueInput;
+const TopologyField = @FieldType(Input, "topology");
+const Topology = zx.facade.DerefOne(TopologyField);
+const ActiveField = @FieldType(Input, "active");
+const Active = zx.facade.DerefOne(ActiveField);
 
 fn columns(rows: Storage.Slice) Active {
     return .{ .names = rows.items(.name), .values = @ptrCast(rows.items(.value)) };
 }
 
 fn register(graph: *Graph, active: Active, incoming: Active, spans: []const zx.Span, message: []const u8, output: *Storage, allocator: std.mem.Allocator, parallel: bool) zx.Error!void {
-    const topology: Topology = .{ .graph = &binding_host.view(Topology, graph), .parents = graph.parents() };
+    const graph_view = binding_host.view(Topology, graph);
+    const topology: Topology = .{ .graph = rx.ptrOrVal(@FieldType(Topology, "graph"), &graph_view), .parents = graph.parents() };
 
     const input: Input = .{
-        .topology = &topology,
-        .active = &active,
-        .incoming = &incoming,
+        .topology = rx.ptrOrVal(TopologyField, &topology),
+        .active = rx.ptrOrVal(ActiveField, &active),
+        .incoming = rx.ptrOrVal(@FieldType(Input, "incoming"), &incoming),
         .parallel = parallel,
     };
 
@@ -54,7 +58,7 @@ fn register(graph: *Graph, active: Active, incoming: Active, spans: []const zx.S
     defer arena.deinit();
 
     var scratch = std.heap.BufferFirstAllocator.init(&buf, arena.allocator());
-    const result = zx.columns.invoke(registration.executeIn, scratch.allocator(), &input) catch |err| return @import("frontend").project.executionError(err);
+    const result = zx.columns.invoke(registration.executeCanonical, scratch.allocator(), &input) catch |err| return @import("frontend").project.executionError(err);
 
     for (result.deferred) |item| {
         try graph.pending.binding_collisions.append(graph.pending.allocator, .{
@@ -83,20 +87,26 @@ fn register(graph: *Graph, active: Active, incoming: Active, spans: []const zx.S
 }
 
 const lookup = zx.facade.Operation(@import("generated_execution_rx_facade"), "RxScopeLookup", "rx_scope_lookup");
-const LookupInput = std.meta.Child(lookup.Input);
-const LookupTopology = std.meta.Child(@FieldType(LookupInput, "topology"));
+const LookupInput = lookup.ValueInput;
+const LookupTopologyField = @FieldType(LookupInput, "topology");
+const LookupTopology = zx.facade.DerefOne(LookupTopologyField);
+const LookupActiveField = @FieldType(LookupInput, "active");
 
 pub fn read(graph: *Graph, rows: Storage.Slice, facts: []const []const u8, name: []const u8, identifier: bool, span: zx.Span) zx.Error!Reference {
+    const graph_view = binding_host.view(LookupTopology, graph);
+    const topology: LookupTopology = .{ .graph = rx.ptrOrVal(@FieldType(LookupTopology, "graph"), &graph_view), .parents = graph.parents() };
+    const active: zx.facade.DerefOne(LookupActiveField) = .{ .names = rows.items(.name), .values = @ptrCast(rows.items(.value)) };
+
     const query: LookupInput = .{
-        .topology = &.{ .graph = &binding_host.view(LookupTopology, graph), .parents = graph.parents() },
-        .active = &.{ .names = rows.items(.name), .values = @ptrCast(rows.items(.value)) },
+        .topology = rx.ptrOrVal(LookupTopologyField, &topology),
+        .active = rx.ptrOrVal(LookupActiveField, &active),
         .name = name,
         .start = 0,
         .facts = facts,
         .identifier = identifier,
     };
 
-    const result = zx.columns.invoke(lookup.executeIn, graph.pending.allocator, &query) catch |err| return @import("frontend").project.executionError(err);
+    const result = zx.columns.invoke(lookup.executeCanonical, graph.pending.allocator, &query) catch |err| return @import("frontend").project.executionError(err);
 
     if (result.require_message) |message| return graph.reporter.fail(.name, span, message);
 

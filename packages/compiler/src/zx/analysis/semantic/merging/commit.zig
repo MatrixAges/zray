@@ -6,8 +6,13 @@ const View = @import("publication/view.zig");
 const Options = View.Options;
 const ConstructionIndex = @import("../../types/hash_index.zig");
 const Merge = zx.facade.OperationWith(@import("generated_frontend_modules_facade"), "TypeMerge", "type_merge", .{ .value_out = true });
-const MergeInput = std.meta.Child(Merge.Input);
-pub const Preparation = std.meta.Child(@FieldType(MergeInput, "preparation"));
+const MergeInput = Merge.ValueInput;
+pub const Preparation = zx.facade.DerefOne(@FieldType(MergeInput, "preparation"));
+
+fn ptrOrVal(comptime T: type, value: anytype) T {
+    return if (comptime @typeInfo(T) == .pointer and @typeInfo(T).pointer.size == .one) value else value.*;
+}
+
 pub const Error = std.mem.Allocator.Error || error{InvalidModule};
 const scalars = std.enums.values(ir.Scalar);
 
@@ -128,7 +133,7 @@ pub fn merge(request: Request) MergeError![]const ir.TypeId {
 
     const input = registration.bind(MergeInput);
 
-    const result = Merge.executeIn(arena.allocator(), &input) catch |err| switch (@as(anyerror, err)) {
+    const result = Merge.executeCanonical(arena.allocator(), input) catch |err| switch (@as(anyerror, err)) {
         error.OutOfMemory, error.Overflow, error.IntegerOverflow => return error.OutOfMemory,
         else => return error.InvalidModule,
     };
@@ -164,11 +169,11 @@ pub fn write(options: Options, table: ir.TypeTable, bindings: anytype) std.mem.A
     pending.publish();
 }
 
-const Data = std.meta.Child(@FieldType(Preparation, "request"));
-const Table = std.meta.Child(@FieldType(Data, "source"));
-const Bindings = std.meta.Child(@FieldType(Data, "origins"));
-const Limits = std.meta.Child(@typeInfo(@FieldType(Preparation, "validation")).optional.child);
-const Index = std.meta.Child(@typeInfo(@FieldType(MergeInput, "base_index")).optional.child);
+const Data = zx.facade.DerefOne(@FieldType(Preparation, "request"));
+const Table = zx.facade.DerefOne(@FieldType(Data, "source"));
+const Bindings = zx.facade.DerefOne(@FieldType(Data, "origins"));
+const Limits = zx.facade.DerefOne(@typeInfo(@FieldType(Preparation, "validation")).optional.child);
+const Index = zx.facade.DerefOne(@typeInfo(@FieldType(MergeInput, "base_index")).optional.child);
 pub const MergeError = std.mem.Allocator.Error || error{ InvalidModule, MissingNominalOrigin, ConflictingNominalType };
 
 pub const Request = struct {
@@ -202,20 +207,20 @@ const MergePreparation = struct {
         self.limits = .{ .maximum_count = std.math.maxInt(u32), .scalar_count = std.enums.values(ir.Scalar).len };
 
         self.data = .{
-            .source = &self.source,
-            .origins = &self.origins,
-            .base = &self.base,
-            .base_origins = &self.base_origins,
+            .source = ptrOrVal(@FieldType(Data, "source"), &self.source),
+            .origins = ptrOrVal(@FieldType(Data, "origins"), &self.origins),
+            .base = ptrOrVal(@FieldType(Data, "base"), &self.base),
+            .base_origins = ptrOrVal(@FieldType(Data, "base_origins"), &self.base_origins),
             .first = request.first,
             .source_first = request.source_first,
             .checked = request.checked,
         };
 
         self.input = .{
-            .request = &self.data,
+            .request = ptrOrVal(@FieldType(Preparation, "request"), &self.data),
             .names = request.origins.names,
             .complete = request.complete,
-            .validation = &self.limits,
+            .validation = ptrOrVal(@typeInfo(@FieldType(Preparation, "validation")).optional.child, &self.limits),
         };
     }
 };

@@ -6,9 +6,9 @@ fn check(right: u64, left: u64, expected: u64) !void {
 
     defer arena.deinit();
 
-    const input: std.meta.Child(program.Input) = .{ right, left };
+    const input: program.Input = .{ right, left };
 
-    try std.testing.expectEqual(expected, try program.execute(&arena, &input));
+    try std.testing.expectEqual(expected, try program.execute(&arena, input));
 }
 
 test "binding declaration order differs from expression occurrence order" {

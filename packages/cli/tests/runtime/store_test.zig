@@ -19,10 +19,10 @@ test "store: injected getter sees staged setter and commits once" {
 
     defer arena.deinit();
 
-    var state: program.State = &.{ .count = 3, .items = &.{ 8, 9 } };
+    var state: program.State = .{ .count = 3, .items = &.{ 8, 9 } };
     var host = Host{ .store_0 = &state, .current = &state };
     const original_pointer = state.items.ptr;
-    const result = try program.execute(&arena, &.{ .increment = 2, .index = 0 }, &host);
+    const result = try program.execute(&arena, .{ .increment = 2, .index = 0 }, &host);
 
     try std.testing.expectEqual(@as(u64, 13), result);
     try std.testing.expectEqual(@as(u64, 5), state.count);
@@ -35,10 +35,10 @@ test "store: failure after staging leaves the snapshot unchanged" {
 
     defer arena.deinit();
 
-    var state: program.State = &.{ .count = 3, .items = &.{8} };
+    var state: program.State = .{ .count = 3, .items = &.{8} };
     var host = Host{ .store_0 = &state, .current = &state };
 
-    try std.testing.expectError(error.IndexOutOfBounds, program.execute(&arena, &.{ .increment = 2, .index = 1 }, &host));
+    try std.testing.expectError(error.IndexOutOfBounds, program.execute(&arena, .{ .increment = 2, .index = 1 }, &host));
     try std.testing.expectEqual(@as(u64, 3), state.count);
     try std.testing.expectEqual(@as(usize, 0), host.commits);
 }
@@ -48,10 +48,10 @@ test "store: host commit conflicts propagate without returning success" {
 
     defer arena.deinit();
 
-    var state: program.State = &.{ .count = 3, .items = &.{8} };
+    var state: program.State = .{ .count = 3, .items = &.{8} };
     var host = Host{ .store_0 = &state, .current = &state, .conflict = true };
 
-    try std.testing.expectError(error.Conflict, program.execute(&arena, &.{ .increment = 2, .index = 0 }, &host));
+    try std.testing.expectError(error.Conflict, program.execute(&arena, .{ .increment = 2, .index = 0 }, &host));
     try std.testing.expectEqual(@as(u64, 3), state.count);
     try std.testing.expectEqual(@as(usize, 0), host.commits);
 }
@@ -61,11 +61,11 @@ test "store: scalar update preserves the old snapshot and shares list storage" {
 
     defer arena.deinit();
 
-    var state: program.State = &.{ .count = 3, .items = &.{8} };
+    var state: program.State = .{ .count = 3, .items = &.{8} };
     var host = Host{ .store_0 = &state, .current = &state };
     const snapshot = state;
     const pointer = state.items.ptr;
-    _ = try program.execute(&arena, &.{ .increment = 2, .index = 0 }, &host);
+    _ = try program.execute(&arena, .{ .increment = 2, .index = 0 }, &host);
 
     try std.testing.expectEqual(@as(u64, 5), state.count);
     try std.testing.expectEqual(pointer, state.items.ptr);

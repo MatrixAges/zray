@@ -7,11 +7,11 @@ const publication = @import("../construction/publication.zig");
 const Ast = @import("execution_abi").layouts.@"zig:ast_rows";
 const Operation = @FieldType(@FieldType(ir.ExpressionRow, "value"), "call");
 const entry = zx.facade.Operation(@import("generated_execution_genz_facade"), "LowerInvocation", "lower_invocation");
-const Input = std.meta.Child(entry.Input);
-const Local = std.meta.Child(std.meta.Child(@FieldType(Input, "local")));
+const Input = zx.facade.DerefOne(entry.Input);
+const Local = zx.facade.DerefOptionalField(Input, "local");
 const Error = Lower.Error;
-const PlanInput = std.meta.Child(@FieldType(Input, "source"));
-const StoreSource = std.meta.Child(@FieldType(Input, "store"));
+const PlanInput = zx.facade.DerefField(Input, "source");
+const StoreSource = zx.facade.DerefField(Input, "store");
 
 pub fn value(lowering: *Lower, operation: anytype, pointer: ?bool) Error!node.ExpressionId {
     const mark = lowering.expr_scratch.checkpoint();
@@ -26,26 +26,29 @@ pub fn value(lowering: *Lower, operation: anytype, pointer: ?bool) Error!node.Ex
 pub fn iteration(context: *@import("../iteration_value/root.zig"), allocator: std.mem.Allocator, writer: *const Ast.AstWriter, id: ir.ExprId, value_call: bool) Error!node.ExpressionId {
     const self = context.lowering;
     const workflow = zx.facade.Operation(@import("generated_execution_genz_facade"), "LowerIterationCall", "lower_iteration_call");
-    const Request = std.meta.Child(workflow.Input);
-    const Source = std.meta.Child(@FieldType(Request, "source"));
-    const Borrow = std.meta.Child(@FieldType(Source, "borrow"));
-    const types = ir.TypeTable.borrow(std.meta.Child(@FieldType(Borrow, "types")), self.program.types);
+    const Request = zx.facade.DerefOne(workflow.Input);
+    const Source = zx.facade.DerefField(Request, "source");
+    const Borrow = zx.facade.DerefField(Source, "borrow");
+    const Resolved = zx.facade.DerefOptionalField(Request, "resolved");
+    const types = ir.TypeTable.borrow(zx.facade.DerefField(Borrow, "types"), self.program.types);
+    const expressions = zx.columns.borrow(zx.facade.DerefField(Source, "expressions"), @as(*const ir.ExpressionTable, &self.program.expressions));
+    const borrow_val: Borrow = .{ .types = zx.facade.ref(@FieldType(Borrow, "types"), &types), .layouts = zx.columns.slice(@FieldType(Borrow, "layouts"), self.layout_types) };
 
     const source: Source = .{
         .frame = @ptrCast(self),
-        .writer = writer,
+        .writer = zx.columns.pointer(@FieldType(Source, "writer"), writer),
         .call_id = @backingInt(id),
         .value_call = value_call,
         .inline_lists = context.inline_lists,
-        .expressions = &zx.columns.borrow(std.meta.Child(@FieldType(Source, "expressions")), @as(*const ir.ExpressionTable, &self.program.expressions)),
-        .borrow = &.{ .types = &types, .layouts = zx.columns.slice(@FieldType(Borrow, "layouts"), self.layout_types) },
+        .expressions = zx.facade.ref(@FieldType(Source, "expressions"), &expressions),
+        .borrow = zx.facade.ref(@FieldType(Source, "borrow"), &borrow_val),
     };
 
-    var request: Request = .{ .source = &source, .operand_value = null, .resolved = null };
-    const planned = workflow.executeIn(allocator, &request) catch |err| return publication.failure(err);
+    var request: Request = .{ .source = zx.facade.ref(@FieldType(Request, "source"), &source), .operand_value = null, .resolved = null };
+    const planned = workflow.executeCanonical(allocator, request) catch |err| return publication.failure(err);
 
     request.operand_value = @backingInt(try self.expr(@fromBackingInt(planned.operand.?)));
-    const prepared = (workflow.executeIn(allocator, &request) catch |err| return publication.failure(err)).prepared.?;
+    const prepared = (workflow.executeCanonical(allocator, request) catch |err| return publication.failure(err)).prepared.?;
     const operand: ir.ExprId = @fromBackingInt(prepared.operand);
     const argument_value: node.ExpressionId = @fromBackingInt(prepared.value);
     const binding = try self.cache.bind(self.allocator, operand, argument_value);
@@ -59,9 +62,11 @@ pub fn iteration(context: *@import("../iteration_value/root.zig"), allocator: st
     }
 
     const called = if (value_call) try value(self, id, false) else try self.regular(id);
+    const resolved_val: Resolved = .{ .prepared = prepared, .result = @backingInt(called) };
 
-    request.resolved = &.{ .prepared = prepared, .result = @backingInt(called) };
-    const result = (workflow.executeIn(allocator, &request) catch |err| return publication.failure(err)).result.?;
+    request.resolved = zx.facade.ref(@FieldType(Request, "resolved"), &resolved_val);
+
+    const result = (workflow.executeCanonical(allocator, request) catch |err| return publication.failure(err)).result.?;
 
     if (result.conversion_span) |span| try context.declarations.append(publication.unpackSpan(span));
 
@@ -72,18 +77,20 @@ fn execute(self: *Lower, allocator: std.mem.Allocator, request: anytype, borrowe
     const by_id = @TypeOf(request) == ir.ExprId;
     const direct = @TypeOf(request) != ir.ExprId and @TypeOf(request) != Local;
     const functions = &self.program.functions;
-    const types = ir.TypeTable.borrow(std.meta.Child(@FieldType(PlanInput, "types")), self.program.types);
-    const SignaturesView = std.meta.Child(@FieldType(PlanInput, "signatures"));
+    const types = ir.TypeTable.borrow(zx.facade.DerefField(PlanInput, "types"), self.program.types);
+    const SignaturesView = zx.facade.DerefField(PlanInput, "signatures");
     const SignaturesExtField = @FieldType(SignaturesView, "external");
     var signatures_view: SignaturesView = undefined;
-    var signatures_ext: if (@typeInfo(SignaturesExtField) == .pointer) std.meta.Child(SignaturesExtField) else SignaturesExtField = undefined;
+    var signatures_ext: zx.facade.DerefOne(SignaturesExtField) = undefined;
 
     ir.FunctionTable.bind(SignaturesView, &signatures_view, &signatures_ext, functions);
 
+    const cache_view = self.cache.view(zx.facade.DerefField(PlanInput, "cache"));
+
     const source: PlanInput = .{
-        .types = &types,
-        .cache = &self.cache.view(std.meta.Child(@FieldType(PlanInput, "cache"))),
-        .signatures = &signatures_view,
+        .types = zx.facade.ref(@FieldType(PlanInput, "types"), &types),
+        .cache = zx.facade.ref(@FieldType(PlanInput, "cache"), &cache_view),
+        .signatures = zx.facade.ref(@FieldType(PlanInput, "signatures"), &signatures_view),
         .queries = zx.columns.slice(@FieldType(PlanInput, "queries"), self.state_plan.queries),
         .active = self.state_active,
         .allows_allocation = self.allows_allocation,
@@ -98,49 +105,59 @@ fn execute(self: *Lower, allocator: std.mem.Allocator, request: anytype, borrowe
 
     const ast_writer = publication.Writer.init(self);
     const writer = ast_writer.bind();
-    const ExpressionView = std.meta.Child(@FieldType(Input, "expressions"));
+    const ExpressionView = zx.facade.DerefField(Input, "expressions");
+    const Environment = zx.facade.DerefField(Input, "environment");
+    const OpInput = zx.facade.DerefOptionalField(Input, "operation");
+    const expr_view = zx.columns.borrow(ExpressionView, @as(*const ir.ExpressionTable, &self.program.expressions));
+
+    const env_val: Environment = .{
+        .modules = self.function_modules,
+        .self_function = if (self.self_function) |id| @backingInt(id) else null,
+        .local_regular = self.local_regular_function,
+    };
+
+    const op_val: OpInput = if (direct) .{
+        .function = @backingInt(request.function),
+        .operand = @backingInt(request.argument),
+        .mapping = request.stores,
+        .bind = if (@hasField(@TypeOf(request), "bind")) request.bind else null,
+    } else undefined;
+
+    const store_val: StoreSource = .{
+        .functions = if (comptime @typeInfo(std.meta.Elem(@FieldType(StoreSource, "functions"))) == .pointer) zx.columns.slice(@FieldType(StoreSource, "functions"), functions.stores) else try zx.columns.pointers(@FieldType(StoreSource, "functions"), allocator, functions.stores),
+        .paths = self.program.stores.paths,
+        .pending_name = self.pending_name,
+    };
 
     var input: Input = .{
         .@"resume" = null,
         .frame = @ptrCast(self),
-        .writer = @ptrCast(&writer),
-        .environment = &.{
-            .modules = self.function_modules,
-            .self_function = if (self.self_function) |id| @backingInt(id) else null,
-            .local_regular = self.local_regular_function,
-        },
-        .source = &source,
-        .expressions = &zx.columns.borrow(ExpressionView, @as(*const ir.ExpressionTable, &self.program.expressions)),
-        .operation = if (direct) &.{
-            .function = @backingInt(request.function),
-            .operand = @backingInt(request.argument),
-            .mapping = request.stores,
-            .bind = if (@hasField(@TypeOf(request), "bind")) request.bind else null,
-        } else null,
+        .writer = zx.columns.pointer(@FieldType(Input, "writer"), &writer),
+        .environment = zx.facade.ref(@FieldType(Input, "environment"), &env_val),
+        .source = zx.facade.ref(@FieldType(Input, "source"), &source),
+        .expressions = zx.facade.ref(@FieldType(Input, "expressions"), &expr_view),
+        .operation = if (direct) zx.facade.ref(@FieldType(Input, "operation"), &op_val) else null,
         .expression = if (by_id) @backingInt(request) else null,
-        .local = if (@TypeOf(request) == Local) &request else null,
+        .local = if (@TypeOf(request) == Local) zx.facade.ref(@FieldType(Input, "local"), &request) else null,
         .element_storage = self.state_plan.element_storage,
         .unboxed = self.state_plan.unboxed,
         .borrowed = borrowed_argument,
         .pointer = pointer,
         .scratch = if (by_id) self.scratchFor(request) else null,
-        .store = &.{
-            .functions = zx.columns.slice(@FieldType(StoreSource, "functions"), functions.stores),
-            .paths = self.program.stores.paths,
-            .pending_name = self.pending_name,
-        },
+        .store = zx.facade.ref(@FieldType(Input, "store"), &store_val),
         .materialize = null,
     };
 
-    const Resume = std.meta.Child(@typeInfo(@FieldType(Input, "resume")).optional.child);
-    const Receipt = std.meta.Child(@FieldType(Resume, "receipt"));
-    const initial = entry.executeIn(allocator, &input) catch |err| return publication.failure(err);
+    const Resume = zx.facade.DerefOptionalField(Input, "resume");
+    const Receipt = zx.facade.DerefField(Resume, "receipt");
+    const initial = entry.executeCanonical(allocator, input) catch |err| return publication.failure(err);
 
     const outcome = if (initial.work) |work| resumed: {
         const receipt = try @import("../expressions/requests.zig").resolve(self, allocator, work, Receipt);
-        input.@"resume" = &.{ .plan = initial.plan.?, .receipt = &receipt };
+        const resumed_val: Resume = .{ .plan = initial.plan.?, .receipt = zx.facade.ref(@FieldType(Resume, "receipt"), &receipt) };
+        input.@"resume" = zx.facade.ref(@FieldType(Input, "resume"), &resumed_val);
 
-        break :resumed entry.executeIn(allocator, &input) catch |err| return publication.failure(err);
+        break :resumed entry.executeCanonical(allocator, input) catch |err| return publication.failure(err);
     } else initial;
 
     const output = outcome.invocation orelse return null;
@@ -162,10 +179,10 @@ pub const Value = struct {
 
 pub const BorrowedArgument = struct {
     const StateConversion = Ast.StateConversion;
-    const Run = std.meta.Child(@typeInfo(@FieldType(Input, "materialize")).optional.child);
-    const Materialization = std.meta.Child(@FieldType(Run, "source"));
-    const Resolution = std.meta.Child(@typeInfo(@FieldType(Run, "resolution")).optional.child);
-    const Object = std.meta.Child(std.meta.Child(@FieldType(Materialization, "object")));
+    const Run = zx.facade.DerefOptionalField(Input, "materialize");
+    const Materialization = zx.facade.DerefField(Run, "source");
+    const Resolution = zx.facade.DerefOptionalField(Run, "resolution");
+    const Object = zx.facade.DerefOptionalField(Materialization, "object");
 
     fn resolveValue(self: *Lower, allocator: std.mem.Allocator, request: anytype, comptime Result: type) Error!Result {
         const converted: ?StateConversion = switch (request.mode) {
@@ -187,8 +204,8 @@ pub const BorrowedArgument = struct {
 
                 defer self.cache.restore(self.allocator, evaluation, saved);
 
-                const types = zx.columns.borrow(std.meta.Child(@FieldType(Object, "types")), @as(*const ir.TypeTable, &self.program.types));
-                const object: Object = .{ .evaluation = @ptrCast(evaluation), .types = &types, .cache_reads = self.cache_reads };
+                const types = zx.columns.borrow(zx.facade.DerefField(Object, "types"), @as(*const ir.TypeTable, &self.program.types));
+                const object: Object = .{ .evaluation = @ptrCast(evaluation), .types = zx.facade.ref(@FieldType(Object, "types"), &types), .cache_reads = self.cache_reads };
 
                 break :blk try materialize(allocator, self, request.id, &object);
             },
@@ -215,30 +232,31 @@ pub const BorrowedArgument = struct {
         return result;
     }
     fn materialize(allocator: std.mem.Allocator, self: *Lower, id: u32, object: ?*const Object) Error!StateConversion {
-        const expressions = zx.columns.borrow(std.meta.Child(@FieldType(Materialization, "expressions")), @as(*const ir.ExpressionTable, &self.program.expressions));
+        const expressions = zx.columns.borrow(zx.facade.DerefField(Materialization, "expressions"), @as(*const ir.ExpressionTable, &self.program.expressions));
         const ast_writer = publication.Writer.init(self);
         const writer = ast_writer.bind();
+        const cache_view = self.cache.view(zx.facade.DerefField(Materialization, "cache"));
 
         const input: Materialization = .{
             .lowering = @ptrCast(self),
-            .writer = @ptrCast(&writer),
-            .expressions = &expressions,
-            .cache = &self.cache.view(std.meta.Child(@FieldType(Materialization, "cache"))),
+            .writer = zx.columns.pointer(@FieldType(Materialization, "writer"), &writer),
+            .expressions = zx.facade.ref(@FieldType(Materialization, "expressions"), &expressions),
+            .cache = zx.facade.ref(@FieldType(Materialization, "cache"), &cache_view),
             .value_functions = self.value_functions,
             .constructed_outputs = self.constructed_outputs,
             .id = id,
             .state_active = self.state_active,
             .queries = zx.columns.slice(@FieldType(Materialization, "queries"), self.state_plan.queries),
-            .object = object,
+            .object = if (object) |obj| zx.facade.ref(@FieldType(Materialization, "object"), obj) else null,
         };
 
-        var request: Run = .{ .source = &input, .resolution = null };
+        var request: Run = .{ .source = zx.facade.ref(@FieldType(Run, "source"), &input), .resolution = null };
         var dispatch: Input = undefined;
-        dispatch.materialize = &request;
+        dispatch.materialize = zx.facade.ref(@FieldType(Input, "materialize"), &request);
 
         var resolution: Resolution = undefined;
-        var outcome = (entry.executeIn(allocator, &dispatch) catch |err| return publication.failure(err)).materialized.?;
-        const Result = std.meta.Child(@FieldType(Resolution, "receipt"));
+        var outcome = (entry.executeCanonical(allocator, dispatch) catch |err| return publication.failure(err)).materialized.?;
+        const Result = zx.facade.DerefField(Resolution, "receipt");
         // The bind-call continuation can borrow a receipt across the next resume.
         var receipts: [2]Result = undefined;
         var slot: usize = 0;
@@ -251,9 +269,10 @@ pub const BorrowedArgument = struct {
                 .prepared = true,
             };
 
-            resolution = .{ .pending = outcome.pending, .receipt = &receipts[slot] };
-            request.resolution = &resolution;
-            outcome = (entry.executeIn(allocator, &dispatch) catch |err| return publication.failure(err)).materialized.?;
+            resolution = .{ .pending = outcome.pending, .receipt = zx.facade.ref(@FieldType(Resolution, "receipt"), &receipts[slot]) };
+            request.resolution = zx.facade.ref(@FieldType(Run, "resolution"), &resolution);
+            dispatch.materialize = zx.facade.ref(@FieldType(Input, "materialize"), &request);
+            outcome = (entry.executeCanonical(allocator, dispatch) catch |err| return publication.failure(err)).materialized.?;
             slot ^= 1;
         }
 

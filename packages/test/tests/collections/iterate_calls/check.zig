@@ -11,13 +11,13 @@ pub fn isMode(comptime name: []const u8) bool {
 pub fn run(allocator: std.mem.Allocator, case: Case) !usize {
     var values = [_]i64{ -4, 2, 0, -4, 9, 2, 0 };
     const input_values = if (case.empty) values[0..0] else &values;
-    const input: std.meta.Child(program.Input) = .{ .count = @intCast(case.count), .start = case.start, .values = input_values };
+    const input: program.Input = .{ .count = @intCast(case.count), .start = case.start, .values = input_values };
     var tracked = std.testing.FailingAllocator.init(allocator, .{ .resize_fail_index = if (case.forbid_resize) 0 else std.math.maxInt(usize) });
     var arena = std.heap.ArenaAllocator.init(tracked.allocator());
 
     defer arena.deinit();
 
-    const result = program.execute(&arena, &input);
+    const result = program.execute(&arena, input);
 
     try std.testing.expectEqual(@as(u64, @intCast(case.count)), input.count);
     try std.testing.expectEqual(case.start, input.start);

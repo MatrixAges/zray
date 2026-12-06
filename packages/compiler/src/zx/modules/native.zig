@@ -74,6 +74,10 @@ pub const Result = struct {
 const Origins = @import("nominal_origins.zig");
 const TypeTail = @import("../analysis/semantic/merging/publication/view.zig");
 
+fn ptrOrVal(comptime T: type, value: anytype) T {
+    return if (comptime @typeInfo(T) == .pointer and @typeInfo(T).pointer.size == .one) value else value.*;
+}
+
 pub const Installation = struct {
     allocator: std.mem.Allocator,
     types: *ir.TypeStorage,
@@ -110,9 +114,9 @@ pub const Installation = struct {
 
     pub fn restore(self: Installation, origins: *Origins, artifact: *const @import("artifact.zig").Module, declaration: Native, admitted: bool) @import("semantic_cache/native.zig").RestoreError!Result {
         const rule = zx.facade.Operation(@import("generated_frontend_modules_facade"), "NativeRestore", "native_restore");
-        const Input = std.meta.Child(rule.Input);
-        const Destination = std.meta.Child(@FieldType(Input, "destination"));
-        const Staging = std.meta.Child(@FieldType(Destination, "members"));
+        const Input = rule.ValueInput;
+        const Destination = zx.facade.DerefOne(@FieldType(Input, "destination"));
+        const Staging = zx.facade.DerefOne(@FieldType(Destination, "members"));
         const offsets = TypeTail.offsets(self.types);
         var types: TypeTail = undefined;
 
@@ -120,15 +124,31 @@ pub const Installation = struct {
 
         const names = ir.Export.borrowNames(artifact.exports);
         const imported = if (admitted) undefined else @import("function_import.zig").borrowColumns(artifact.function_imports);
-        const rows = if (admitted) undefined else imported.bind(std.meta.Child(std.meta.Child(@FieldType(Input, "admission"))));
-        const Signatures = std.meta.Child(@FieldType(Input, "signatures"));
-        const SignaturesExternal = if (@typeInfo(@FieldType(Signatures, "external")) == .pointer) std.meta.Child(@FieldType(Signatures, "external")) else @FieldType(Signatures, "external");
+        const rows = if (admitted) undefined else imported.bind(zx.facade.DerefOne(@typeInfo(@FieldType(Input, "admission")).optional.child));
+        const Signatures = zx.facade.DerefOne(@FieldType(Input, "signatures"));
+        const SignaturesExternal = zx.facade.DerefOne(@FieldType(Signatures, "external"));
         var signatures: Signatures = undefined;
         var signatures_external: SignaturesExternal = undefined;
 
         ir.SignatureTable.bind(Signatures, &signatures, &signatures_external, &artifact.functions);
 
-        const published = rule.executeIn(self.allocator, &.{
+        const modules_view = zx.columns.columns(zx.facade.DerefOne(@FieldType(Input, "modules")), artifact.native_modules);
+        const exports_view = ir.Export.viewNames(zx.facade.DerefOne(@FieldType(Input, "exports")), &names);
+        const origins_view = Origins.Table.borrow(zx.facade.DerefOne(@FieldType(Input, "origins")), artifact.nominal_types);
+        const decl_view: zx.facade.DerefOne(@FieldType(Input, "declaration")) = .{ .identity = declaration.identity, .specifier = declaration.specifier, .path = declaration.path, .import_name = declaration.module, .namespace = declaration.namespace };
+        const types_view = ir.TypeTable.borrow(zx.facade.DerefOne(@FieldType(Input, "types")), artifact.types);
+        const base_view = ir.TypeTable.borrow(zx.facade.DerefOne(@FieldType(Input, "base")), self.types.view());
+        const base_origins_view = Origins.Table.borrow(zx.facade.DerefOne(@FieldType(Input, "base_origins")), origins.items.view());
+        const empty_view = @import("artifact.zig").FunctionPublication.Descriptors.emptyBody(zx.facade.DerefOne(@FieldType(Staging, "empty")));
+        const members_view: Staging = .{ .first = self.functions.count(), .empty = ptrOrVal(@FieldType(Staging, "empty"), &empty_view) };
+
+        const dest_view: Destination = .{
+            .destination = zx.columns.pointer(@FieldType(Destination, "destination"), @as(*const TypeTail.Target, &types.target)),
+            .members = ptrOrVal(@FieldType(Destination, "members"), &members_view),
+            .module = @backingInt(self.module),
+        };
+
+        const published = rule.executeCanonical(self.allocator, .{
             .path = artifact.path,
             .has_function = artifact.function != null,
             .dependency_count = artifact.dependencies.len,
@@ -137,23 +157,19 @@ pub const Installation = struct {
             .constant_import_count = artifact.constant_imports.len,
             .store_count = artifact.stores.count(),
             .import_count = artifact.function_imports.len,
-            .signatures = &signatures,
-            .modules = &zx.columns.columns(std.meta.Child(@FieldType(Input, "modules")), artifact.native_modules),
-            .exports = &ir.Export.viewNames(std.meta.Child(@FieldType(Input, "exports")), &names),
-            .origins = &Origins.Table.borrow(std.meta.Child(@FieldType(Input, "origins")), artifact.nominal_types),
-            .declaration = &.{ .identity = declaration.identity, .specifier = declaration.specifier, .path = declaration.path, .import_name = declaration.module, .namespace = declaration.namespace },
-            .types = &ir.TypeTable.borrow(std.meta.Child(@FieldType(Input, "types")), artifact.types),
-            .base = &ir.TypeTable.borrow(std.meta.Child(@FieldType(Input, "base")), self.types.view()),
-            .base_origins = &Origins.Table.borrow(std.meta.Child(@FieldType(Input, "base_origins")), origins.items.view()),
+            .signatures = ptrOrVal(@FieldType(Input, "signatures"), &signatures),
+            .modules = ptrOrVal(@FieldType(Input, "modules"), &modules_view),
+            .exports = ptrOrVal(@FieldType(Input, "exports"), &exports_view),
+            .origins = ptrOrVal(@FieldType(Input, "origins"), &origins_view),
+            .declaration = ptrOrVal(@FieldType(Input, "declaration"), &decl_view),
+            .types = ptrOrVal(@FieldType(Input, "types"), &types_view),
+            .base = ptrOrVal(@FieldType(Input, "base"), &base_view),
+            .base_origins = ptrOrVal(@FieldType(Input, "base_origins"), &base_origins_view),
             .origin_names = artifact.nominal_types.names,
-            .admission = if (admitted) null else &rows,
+            .admission = if (admitted) null else ptrOrVal(@typeInfo(@FieldType(Input, "admission")).optional.child, &rows),
             .scalar_count = std.enums.values(ir.Scalar).len,
             .maximum_count = std.math.maxInt(u32),
-            .destination = &.{
-                .destination = zx.columns.pointer(@FieldType(Destination, "destination"), @as(*const TypeTail.Target, &types.target)),
-                .members = &.{ .first = self.functions.count(), .empty = &@import("artifact.zig").FunctionPublication.Descriptors.emptyBody(std.meta.Child(@FieldType(Staging, "empty"))) },
-                .module = @backingInt(self.module),
-            },
+            .destination = ptrOrVal(@FieldType(Input, "destination"), &dest_view),
         }) catch |err| return switch (@as(anyerror, err)) {
             error.OutOfMemory, error.Overflow, error.IntegerOverflow => error.OutOfMemory,
             else => error.InvalidModule,
@@ -169,8 +185,8 @@ pub const Installation = struct {
 
 pub fn deliver(project: *@import("project.zig").Project, entry: *const Native, module: ir.NativeModuleId, span: zx.Span) zx.Error!Result {
     const generated = zx.facade.Operation(@import("generated_frontend_modules_facade"), "NativeInterfaceDelivery", "native_interface_delivery");
-    const Input = std.meta.Child(generated.Input);
-    const MembersInput = std.meta.Child(@FieldType(Input, "member_targets"));
+    const Input = generated.ValueInput;
+    const MembersInput = zx.facade.DerefOne(@FieldType(Input, "member_targets"));
     const destination = @import("artifact.zig").FunctionPublication.Descriptors;
     const allocator = project.allocator;
     const owner = project.native_modules.view().at(@backingInt(module)).key();
@@ -180,20 +196,27 @@ pub fn deliver(project: *@import("project.zig").Project, entry: *const Native, m
 
     types.init(options);
 
+    const base_view = ir.TypeTable.borrow(zx.facade.DerefOne(@FieldType(Input, "base")), project.types.view());
+    const origins_view = Origins.Table.borrow(zx.facade.DerefOne(@FieldType(Input, "origins")), project.nominal_origins.items.view());
+    const owner_view: zx.facade.DerefOne(@FieldType(Input, "owner")) = .{ .path = entry.path, .namespace = entry.namespace, .module = @backingInt(module) };
+    const empty_view = destination.emptyBody(zx.facade.DerefOne(@FieldType(MembersInput, "empty")));
+
+    const members_view: MembersInput = .{
+        .first = project.functions.count(),
+        .empty = ptrOrVal(@FieldType(MembersInput, "empty"), &empty_view),
+    };
+
     const input: Input = .{
         .source = entry.source,
         .namespace_bytes = entry.namespace,
-        .base = &ir.TypeTable.borrow(std.meta.Child(@FieldType(Input, "base")), project.types.view()),
-        .origins = &Origins.Table.borrow(std.meta.Child(@FieldType(Input, "origins")), project.nominal_origins.items.view()),
-        .owner = &.{ .path = entry.path, .namespace = entry.namespace, .module = @backingInt(module) },
+        .base = ptrOrVal(@FieldType(Input, "base"), &base_view),
+        .origins = ptrOrVal(@FieldType(Input, "origins"), &origins_view),
+        .owner = ptrOrVal(@FieldType(Input, "owner"), &owner_view),
         .types = zx.columns.pointer(@FieldType(Input, "types"), @as(*const TypeTail.Target, &types.target)),
-        .member_targets = &.{
-            .first = project.functions.count(),
-            .empty = &destination.emptyBody(std.meta.Child(@FieldType(MembersInput, "empty"))),
-        },
+        .member_targets = ptrOrVal(@FieldType(Input, "member_targets"), &members_view),
     };
 
-    const delivered = generated.executeIn(allocator, &input) catch |err| switch (err) {
+    const delivered = generated.executeCanonical(allocator, input) catch |err| switch (err) {
         error.OutOfMemory, error.Overflow, error.IntegerOverflow => return error.OutOfMemory,
         else => return project.reporter.fail(.contract, span, try std.fmt.allocPrint(allocator, "{s}:1:1: internal compiler error: generated native delivery failed with {s}", .{ entry.path, @errorName(err) })),
     };
@@ -219,11 +242,9 @@ pub const Context = struct {
     }
     pub fn storage(allocator: std.mem.Allocator, modules: ir.NativeModuleTable) std.mem.Allocator.Error!ir.NativeModuleStorage {
         const entry = zx.facade.Operation(@import("generated_frontend_modules_facade"), "NativeContextCopy", "native_context_copy");
-        const Parameter = @typeInfo(@TypeOf(entry.executeIn)).@"fn".param_types[1].?;
-        const Input = if (@typeInfo(Parameter) == .pointer) std.meta.Child(Parameter) else Parameter;
-        const source = zx.columns.columns(Input, modules);
+        const source = zx.columns.columns(entry.ValueInput, modules);
 
-        const copied = entry.executeIn(allocator, if (@typeInfo(Parameter) == .pointer) &source else source) catch |err| switch (@as(anyerror, err)) {
+        const copied = entry.executeCanonical(allocator, source) catch |err| switch (@as(anyerror, err)) {
             error.OutOfMemory, error.Overflow, error.IntegerOverflow => return error.OutOfMemory,
             else => unreachable,
         };

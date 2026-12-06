@@ -9,7 +9,7 @@ fn runOnce(memory: std.mem.Allocator) !void {
 
     const rows = [_]u64{ 1, 2 };
 
-    const raw = try program.execute(&arena, &.{
+    const raw = try program.execute(&arena, .{
         .limit = 4,
         .rows = &rows,
     });

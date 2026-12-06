@@ -6,7 +6,7 @@ test "syntax runtime: every numeric comparison and logical operator" {
     defer arena.deinit();
 
     const program = @import("operators");
-    const negative = try program.execute(&arena, &.{ .left = -7, .right = 3 });
+    const negative = try program.execute(&arena, .{ .left = -7, .right = 3 });
 
     try std.testing.expectEqual(@as(i64, -4), negative.sum);
     try std.testing.expectEqual(@as(i64, -10), negative.difference);
@@ -22,14 +22,14 @@ test "syntax runtime: every numeric comparison and logical operator" {
     try std.testing.expectEqual(@as(i64, -8), negative.grouped);
     try std.testing.expectEqual(@as(i64, -11), negative.associative);
 
-    const equal = try program.execute(&arena, &.{ .left = 3, .right = 3 });
+    const equal = try program.execute(&arena, .{ .left = 3, .right = 3 });
 
     try std.testing.expect(equal.equal and !equal.not_equal);
     try std.testing.expect(!equal.less and equal.less_equal);
     try std.testing.expect(!equal.greater and equal.greater_equal);
     try std.testing.expect(!equal.and_value and !equal.or_value and equal.not_value);
 
-    const greater = try program.execute(&arena, &.{ .left = 7, .right = -3 });
+    const greater = try program.execute(&arena, .{ .left = 7, .right = -3 });
 
     try std.testing.expect(greater.greater and greater.greater_equal);
     try std.testing.expect(!greater.less and !greater.less_equal);

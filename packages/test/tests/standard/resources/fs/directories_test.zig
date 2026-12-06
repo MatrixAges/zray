@@ -8,8 +8,8 @@ test "fs recursive mkdir creates parents and accepts existing directories" {
 
     const path = try fixture.path("one/two/three");
 
-    try f.fs.mkdir(f.io, &.{ .path = path, .recursive = true });
-    try f.fs.mkdir(f.io, &.{ .path = path, .recursive = true });
+    try f.fs.mkdir(f.io, .{ .path = path, .recursive = true });
+    try f.fs.mkdir(f.io, .{ .path = path, .recursive = true });
 
     const actual = try fixture.temporary.dir.statFile(f.io, "one/two/three", .{});
 
@@ -23,9 +23,9 @@ test "fs nonrecursive mkdir reports duplicate and missing parent errors" {
 
     const path = try fixture.path("one");
 
-    try f.fs.mkdir(f.io, &.{ .path = path, .recursive = false });
-    try std.testing.expectError(error.PathAlreadyExists, f.fs.mkdir(f.io, &.{ .path = path, .recursive = false }));
-    try std.testing.expectError(error.FileNotFound, f.fs.mkdir(f.io, &.{ .path = try fixture.path("missing/child"), .recursive = false }));
+    try f.fs.mkdir(f.io, .{ .path = path, .recursive = false });
+    try std.testing.expectError(error.PathAlreadyExists, f.fs.mkdir(f.io, .{ .path = path, .recursive = false }));
+    try std.testing.expectError(error.FileNotFound, f.fs.mkdir(f.io, .{ .path = try fixture.path("missing/child"), .recursive = false }));
     try fixture.expectMissing("missing");
 }
 
@@ -145,14 +145,7 @@ test "fs readdirMetadataBytes lists entries with metadata" {
 
     defer {
         for (entries) |entry| {
-            if (entry.mtime_ns) |modified| f.allocator.destroy(modified);
-
-            if (comptime @hasField(@TypeOf(entry.*), "ctime_ns")) {
-                if (entry.ctime_ns) |changed| f.allocator.destroy(changed);
-            }
-
             f.allocator.free(entry.name);
-            f.allocator.destroy(entry);
         }
 
         f.allocator.free(entries);

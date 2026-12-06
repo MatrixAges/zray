@@ -17,16 +17,16 @@ export default function (in: Input): Output {
 
     const adapt: StateValueMode? = match argument {
         Argument.StateBorrow => StateValueMode.Borrow,
+        Argument.ScalarBorrow => source.active ? StateValueMode.Borrow : null,
         Argument.StatePointer => StateValueMode.Pointer,
         _ => null
     }
 
     const convert_output = source.active && represented
-    const call_argument = argument == Argument.ScalarBorrow
 
     return {
         route,
-        argument: call_argument ? CallArgument.Borrow : CallArgument.Value,
+        argument: CallArgument.Value,
         tuple: argument == Argument.ExternalTuple,
         adapt,
         convert: convert_output ? StateValueMode.Value : null,

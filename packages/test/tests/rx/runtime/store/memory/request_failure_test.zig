@@ -31,7 +31,7 @@ fn check(allocator: std.mem.Allocator, fail_first: bool) !void {
 
     defer req.deinit();
 
-    const result = try req.execute(&.{ .increment = 2, .left_index = 0, .right_index = 0 });
+    const result = try req.execute(.{ .increment = 2, .left_index = 0, .right_index = 0 });
 
     try std.testing.expectEqual(@as(u64, if (fail_first) 9 else 10), result.first);
     try std.testing.expectEqual(@as(u64, 51), result.second);

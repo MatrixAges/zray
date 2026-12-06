@@ -65,36 +65,32 @@ fn configuration(self: *State, type_output: ?*std.Io.Writer) compiler.CompileOpt
     };
 }
 
-fn outputIssue(allocator: std.mem.Allocator, self: *const State, original: []const u8, issue: compiler.Diagnostic) !*const OutputIssue {
+fn outputIssue(allocator: std.mem.Allocator, self: *const State, original: []const u8, issue: compiler.Diagnostic) !OutputIssue {
     defer issue.deinit();
 
     const source = if (issue.source_index) |index| self.sources[index] else compiler.project.Source{ .path = self.options().input, .source = original };
 
-    return rules.compilation_issue_record.executeIn(allocator, &.{ .path = source.path, .source = source.source, .original = source.original, .offset = issue.span.start, .code = @tagName(issue.code), .message = issue.message, .copy_message = true });
+    return rules.compilation_issue_record.executeIn(allocator, .{ .path = source.path, .source = source.source, .original = source.original, .offset = issue.span.start, .code = @tagName(issue.code), .message = issue.message, .copy_message = true });
 }
 
-pub fn emitCompilationText(allocator: std.mem.Allocator, self: *State, original: []const u8) !*const TextEmission {
+pub fn emitCompilationText(allocator: std.mem.Allocator, self: *State, original: []const u8) !TextEmission {
     var abi: std.Io.Writer.Allocating = .init(allocator);
 
     defer abi.deinit();
 
     const type_output = if (self.options().output != null) &abi.writer else null;
-    const emitted = try allocator.create(TextEmission);
     const result = try compiler.compileProjectVerified(self.context.allocator, configuration(self, type_output));
 
     if (result == .diagnostic) {
-        emitted.* = .{ .source = null, .abi = "", .issue = try outputIssue(allocator, self, original, result.diagnostic) };
-
-        return emitted;
+        return .{ .source = null, .abi = "", .issue = try outputIssue(allocator, self, original, result.diagnostic) };
     }
 
     self.text = result.source;
-    emitted.* = .{ .source = result.source, .abi = try abi.toOwnedSlice(), .issue = null };
 
-    return emitted;
+    return .{ .source = result.source, .abi = try abi.toOwnedSlice(), .issue = null };
 }
 
-pub fn emitCompilationModules(allocator: std.mem.Allocator, self: *State, original: []const u8, cache_directory: ?[]const u8) !?*const OutputIssue {
+pub fn emitCompilationModules(allocator: std.mem.Allocator, self: *State, original: []const u8, cache_directory: ?[]const u8) !?OutputIssue {
     if (cache_directory) |directory| {
         _ = try self.acquireGenerationCache(directory, @import("cache_identity").digest());
     }
@@ -108,19 +104,19 @@ pub fn emitCompilationModules(allocator: std.mem.Allocator, self: *State, origin
     return null;
 }
 
-pub fn finishCompilationGeneration(allocator: std.mem.Allocator, self: *State, show_stats: bool) std.mem.Allocator.Error!?*const GenerationStats {
+pub fn finishCompilationGeneration(allocator: std.mem.Allocator, self: *State, show_stats: bool) std.mem.Allocator.Error!?GenerationStats {
     const cache = self.generationCache();
 
     return generationStats(allocator, cache, self.options().cache, show_stats);
 }
 
-fn generationStats(allocator: std.mem.Allocator, cache: ?*Cache, enabled: bool, show_stats: bool) std.mem.Allocator.Error!?*const GenerationStats {
+fn generationStats(allocator: std.mem.Allocator, cache: ?*Cache, enabled: bool, show_stats: bool) std.mem.Allocator.Error!?GenerationStats {
     if (cache) |active| active.flush();
 
-    const Counts = std.meta.Child(std.meta.Child(@FieldType(std.meta.Child(rules.generation_cache_snapshot.Input), "active")));
+    const Counts = std.meta.Child(@FieldType(rules.generation_cache_snapshot.Input, "active"));
 
-    return rules.generation_cache_snapshot.executeIn(allocator, &.{
-        .active = if (cache) |active| &(try @import("zx").columns.bridge(Counts, allocator, active.*)) else null,
+    return rules.generation_cache_snapshot.executeIn(allocator, .{
+        .active = if (cache) |active| try @import("zx").columns.bridge(Counts, allocator, active.*) else null,
         .error_name = if (cache) |active| if (active.last_io_error) |err| @errorName(err) else null else null,
         .enabled = enabled,
         .show_stats = show_stats,
@@ -170,20 +166,20 @@ pub fn runFpga(context: Compilation.Context, program: *const compiler.ir.Program
     const rule = rules.run_fpga_program;
     const allocator = arena.allocator();
 
-    var input = (try rules.initial_fpga.executeIn(allocator, &.{
+    var input = try rules.initial_fpga.executeIn(allocator, .{
         .has_contracts = compiler.verification.hasContracts(program),
         .solver = context.options.solver,
         .output = context.options.output.?,
         .clocked = context.options.clocked,
         .ir_version = program.version,
-    })).*;
+    });
 
     var circuit: ?compiler.hardware.CircuitResult = null;
 
     defer if (circuit) |*result| result.deinit();
 
     while (true) {
-        const step = try rule.executeIn(allocator, &input, context.io);
+        const step = try rule.executeIn(allocator, input, context.io);
 
         input.stage = step.stage;
 
@@ -234,22 +230,23 @@ pub fn publishLibrary(self: *State, destination: []const u8, staging: []const u8
 
     defer if (!retained) snapshot.deinit();
 
-    const Request = std.meta.Child(publication.Input);
-    var kept: PublicationStore = &.{ .paths = &.{} };
+    const Request = publication.Input;
+    const kept_value: @import("zx").facade.DerefOne(PublicationStore) = .{ .paths = &.{} };
+    var kept: PublicationStore = if (comptime @typeInfo(PublicationStore) == .pointer) &kept_value else kept_value;
     var effects: PublicationHost = undefined;
     effects.store_0 = &kept;
 
     const paths = try @import("watch_inputs").Inputs.collectPaths(allocator, inputs);
 
-    const request: std.meta.Child(@FieldType(Request, "publication")) = .{
+    const request: @FieldType(Request, "publication") = .{
         .destination = destination,
-        .snapshot = &.{ .rows = snapshot.entries, .consistent = snapshot.consistent },
-        .inputs = &.{ .cwd = inputs.cwd, .logical_inputs = paths.logical, .physical_inputs = paths.physical },
+        .snapshot = .{ .rows = snapshot.entries, .consistent = snapshot.consistent },
+        .inputs = .{ .cwd = inputs.cwd, .logical_inputs = paths.logical, .physical_inputs = paths.physical },
         .versioned = inputs.retain_versions,
         .separator = std.fs.path.sep,
     };
 
-    const result = try publication.executeIn(allocator, &.{ .publication = &request, .managed = managed_paths, .input_path = context.options.input }, &effects, io);
+    const result = try publication.executeIn(allocator, .{ .publication = request, .managed = managed_paths, .input_path = context.options.input }, &effects, io);
 
     if (result.observation_error) |err| return observation.read.failure(err);
 
@@ -269,7 +266,7 @@ pub fn publishLibrary(self: *State, destination: []const u8, staging: []const u8
 
     defer staged.close(io);
 
-    const completed = try rules.publish_library.executeIn(allocator, &.{
+    const completed = try rules.publish_library.executeIn(allocator, .{
         .destination = destination,
         .inputs = request.inputs,
         .directory = host.handleValue(staged),

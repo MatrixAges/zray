@@ -8,7 +8,7 @@ const workflow = @import("cli_source").library_analyze;
 const Sources = @import("../sources.zig");
 const Libraries = @import("inputs.zig");
 const abi = @import("cli_abi").layouts.@"zig:library_workflow_host";
-const CompiledLoad = std.meta.Child(std.meta.Child(@FieldType(std.meta.Child(workflow.Output), "compiled")));
+const CompiledLoad = std.meta.Child(@FieldType(workflow.Output, "compiled"));
 const rules = @import("cli_source");
 const zx = @import("zx");
 
@@ -71,7 +71,7 @@ pub const Result = struct {
         const temporary = scratch.allocator();
         const sources = memory.borrowListColumn([]const u8, "sources", "path", modules);
 
-        const layout = rules.library_sources.executeIn(temporary, &.{ .sources = @ptrCast(&sources), .count = modules.len }) catch |err| switch (@as(anyerror, err)) {
+        const layout = rules.library_sources.executeIn(temporary, .{ .sources = zx.columns.columns(@FieldType(rules.library_sources.Input, "sources"), sources), .count = modules.len }) catch |err| switch (@as(anyerror, err)) {
             error.Overflow => return error.OutOfMemory,
             else => return err,
         };
@@ -105,12 +105,12 @@ pub fn run(allocator: std.mem.Allocator, options: Options) !?Result {
     defer invocation.deinit();
     defer analysis.deinit();
 
-    var input = (try rules.initial_library_analysis.executeIn(invocation.allocator(), &.{ .exports = exports, .root = options.loaded.project.root_dir, .library = options.loaded.config.library, .preserve_legacy = options.preserve_zig_entry })).*;
+    var input = try rules.initial_library_analysis.executeIn(invocation.allocator(), .{ .exports = exports, .root = options.loaded.project.root_dir, .library = options.loaded.config.library, .preserve_legacy = options.preserve_zig_entry });
 
     while (true) {
-        const step = try workflow.executeIn(invocation.allocator(), &input);
+        const step = try workflow.executeIn(invocation.allocator(), input);
 
-        input = step.next.*;
+        input = step.next;
 
         switch (step.phase) {
             .Begin => try beginLibraryAnalysis(&analysis),
@@ -208,7 +208,7 @@ fn readLibraryDependencies(self: *State, path: []const u8) anyerror!bool {
     return stored.has_rx;
 }
 
-fn inferLibraryRx(self: *State, row: u64, name: []const u8, path: []const u8) anyerror!*const abi.Inference {
+fn inferLibraryRx(self: *State, row: u64, name: []const u8, path: []const u8) anyerror!abi.Inference {
     const options = self.options;
 
     const project = self.active orelse direct: {
@@ -229,7 +229,7 @@ fn inferLibraryRx(self: *State, row: u64, name: []const u8, path: []const u8) an
         .inputs = options.inputs,
         .exports = &.{.{ .name = name, .path = project.entry }},
         .texts = &self.texts.?,
-    })) orelse return &.{ .valid = false, .issue = null };
+    })) orelse return .{ .valid = false, .issue = null };
 
     return append(self, row, .{
         .name = name,
@@ -239,7 +239,7 @@ fn inferLibraryRx(self: *State, row: u64, name: []const u8, path: []const u8) an
     });
 }
 
-fn inferLibraryZx(self: *State, row: u64, name: []const u8) anyerror!*const abi.Inference {
+fn inferLibraryZx(self: *State, row: u64, name: []const u8) anyerror!abi.Inference {
     const inferred = try compiler.analyzeProjectWithCache(self.memory(), self.detected, self.active.?, self.cache);
 
     self.active = null;
@@ -247,7 +247,7 @@ fn inferLibraryZx(self: *State, row: u64, name: []const u8) anyerror!*const abi.
     return append(self, row, .{ .name = name, .analysis = inferred, .sources = self.detected });
 }
 
-fn append(self: *State, row: u64, value: Module) !*const abi.Inference {
+fn append(self: *State, row: u64, value: Module) !abi.Inference {
     const module = &self.result.?.modules[@intCast(row)];
     const allocator = self.memory();
 
@@ -255,15 +255,15 @@ fn append(self: *State, row: u64, value: Module) !*const abi.Inference {
     self.count += 1;
     module.name = try allocator.dupe(u8, value.name);
 
-    if (module.analysis.value != .diagnostic) return &.{ .valid = true, .issue = null };
+    if (module.analysis.value != .diagnostic) return .{ .valid = true, .issue = null };
 
     const issue = module.analysis.value.diagnostic;
     const source = module.sources[issue.source_index orelse 0];
 
-    return rules.library_inference_issue.executeIn(allocator, &.{ .path = source.path, .source = source.source, .original = source.original, .offset = issue.span.start, .code = @tagName(issue.code), .message = issue.message });
+    return rules.library_inference_issue.executeIn(allocator, .{ .path = source.path, .source = source.source, .original = source.original, .offset = issue.span.start, .code = @tagName(issue.code), .message = issue.message });
 }
 
-fn loadCompiled(allocator: std.mem.Allocator, options: Options, plan: *const CompiledLoad) !Result {
+fn loadCompiled(allocator: std.mem.Allocator, options: Options, plan: CompiledLoad) !Result {
     const arena = try allocator.create(std.heap.ArenaAllocator);
     arena.* = std.heap.ArenaAllocator.init(allocator);
 

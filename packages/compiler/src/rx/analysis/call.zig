@@ -25,9 +25,9 @@ pub const result_name = struct {
 
     pub fn bind(allocator: std.mem.Allocator, name: []const u8, task: bool) std.mem.Allocator.Error!Binding {
         const rule = zx.facade.Operation(@import("generated_rx_analysis_facade"), "RxResultBinding", "rx_result_binding");
-        const input: std.meta.Child(rule.Input) = .{ .name = name, .task = task };
+        const input: rule.ValueInput = .{ .name = name, .task = task };
 
-        const output = zx.columns.invoke(rule.executeIn, allocator, &input) catch |err| switch (@as(anyerror, err)) {
+        const output = zx.columns.invoke(rule.executeCanonical, allocator, &input) catch |err| switch (@as(anyerror, err)) {
             error.InvalidUtf8 => return .invalid,
             error.OutOfMemory, error.Overflow, error.IntegerOverflow => return error.OutOfMemory,
             else => unreachable,
@@ -38,12 +38,14 @@ pub const result_name = struct {
             .Reserved => .reserved,
         } else .{ .name = output.path };
     }
+
     pub fn resolve(node: rx.ast.Node) Resolved {
         const rule = zx.facade.Operation(@import("generated_rx_analysis_facade"), "RxResultNameNode", "rx_result_name_node");
-        const Layout = std.meta.Child(@FieldType(std.meta.Child(rule.Input), "layout"));
+        const LayoutField = @FieldType(rule.ValueInput, "layout");
+        const layout_val = comptime rx.astLayout(zx.facade.DerefOne(LayoutField));
         var buffer: [2048]u8 = undefined;
         var scratch = std.heap.FixedBufferAllocator.init(&buffer);
-        const out = rule.executeIn(scratch.allocator(), &.{ .node = std.mem.asBytes(&node), .layout = &comptime rx.astLayout(Layout) }) catch unreachable;
+        const out = rule.executeCanonical(scratch.allocator(), .{ .node = std.mem.asBytes(&node), .layout = rx.ptrOrVal(LayoutField, &layout_val) }) catch unreachable;
 
         return .{ .name = out.name, .attribute = @import("project/flow.zig").borrow(rx.ast.Attribute, out.attribute).* };
     }
@@ -53,8 +55,8 @@ pub const result_name = struct {
         const rule = zx.facade.Operation(@import("generated_rx_analysis_facade"), "RxResultName", "rx_result_name");
         var buffer: [2048]u8 = undefined;
         var scratch = std.heap.FixedBufferAllocator.init(&buffer);
-        const input: std.meta.Child(rule.Input) = .{ .reference = attribute.value, .function_target = function_target };
-        const name = zx.columns.invoke(rule.executeIn, scratch.allocator(), &input) catch unreachable;
+        const input: rule.ValueInput = .{ .reference = attribute.value, .function_target = function_target };
+        const name = zx.columns.invoke(rule.executeCanonical, scratch.allocator(), &input) catch unreachable;
 
         return .{ .name = name, .attribute = attribute };
     }
@@ -75,25 +77,27 @@ pub const named = struct {
         }
 
         pub fn view(self: *const MemberColumns, comptime View: type) View {
-            return .{ .names = @ptrCast(&self.names), .ids = @ptrCast(&self.ids) };
+            return .{ .names = zx.columns.pointer(@FieldType(View, "names"), &self.names), .ids = zx.columns.pointer(@FieldType(View, "ids"), &self.ids) };
         }
     };
     pub fn linked(modules: @FieldType(frontend.AnalysisResult, "modules"), path: []const u8, name: []const u8) ?zx.ir.FunctionId {
         const entry = zx.facade.OperationWith(@import("generated_rx_analysis_facade"), "RxNamedRecord", "rx_named_record", .{ .wrap_out = true });
-        const Input = std.meta.Child(entry.Input);
+        const Input = entry.ValueInput;
+        const MembersField = @FieldType(Input, "members");
         const paths = zx.memory.borrowTextColumn("path", modules);
         const members = MemberColumns.borrow(&.{ "reexports", "functions" }, modules);
+        const members_view = members.view(zx.facade.DerefOne(MembersField));
         var buffer: [2048]u8 = undefined;
         var scratch = std.heap.FixedBufferAllocator.init(&buffer);
 
-        const input: std.meta.Child(entry.Input) = .{
-            .paths = @ptrCast(&paths),
+        const input: Input = .{
+            .paths = zx.columns.pointer(@FieldType(Input, "paths"), &paths),
             .path = path,
-            .members = &members.view(std.meta.Child(@FieldType(Input, "members"))),
+            .members = rx.ptrOrVal(MembersField, &members_view),
             .name = name,
         };
 
-        const id = entry.executeIn(scratch.allocator(), &input) catch unreachable;
+        const id = entry.executeCanonical(scratch.allocator(), input) catch unreachable;
 
         return if (id) |value| @fromBackingInt(value) else null;
     }
@@ -112,17 +116,21 @@ pub const named = struct {
         const stores = if (signed) zx.memory.borrowListPath(bool, member_path, &.{"has_store"}, modules) else {};
         var buffer: [2048]u8 = undefined;
         var scratch = std.heap.FixedBufferAllocator.init(&buffer);
+        const Input = entry.ValueInput;
+        const SigOptChild = @typeInfo(@FieldType(Input, "signatures")).optional.child;
+        const SigVal = zx.facade.DerefOne(SigOptChild);
+        const sig_val: SigVal = if (signed) .{ .stores = zx.columns.pointer(@FieldType(SigVal, "stores"), &stores), .callable = @backingInt(std.meta.Elem(Members).Kind.callable) } else undefined;
 
-        const input: std.meta.Child(entry.Input) = .{
-            .calls = @ptrCast(&requests),
-            .paths = @ptrCast(&paths),
+        const input: Input = .{
+            .calls = zx.columns.pointer(@FieldType(Input, "calls"), &requests),
+            .paths = zx.columns.pointer(@FieldType(Input, "paths"), &paths),
             .path = path,
-            .names = @ptrCast(members.column("names")),
-            .values = @ptrCast(members.column("values")),
-            .signatures = if (signed) &.{ .stores = @ptrCast(&stores), .callable = @backingInt(std.meta.Elem(Members).Kind.callable) } else null,
+            .names = zx.columns.pointer(@FieldType(Input, "names"), members.column("names")),
+            .values = zx.columns.pointer(@FieldType(Input, "values"), members.column("values")),
+            .signatures = if (signed) rx.ptrOrVal(SigOptChild, &sig_val) else null,
         };
 
-        const result = entry.executeIn(scratch.allocator(), &input) catch unreachable;
+        const result = entry.executeCanonical(scratch.allocator(), input) catch unreachable;
 
         return .{ .default_call = result.default_call, .rejected = result.rejected };
     }

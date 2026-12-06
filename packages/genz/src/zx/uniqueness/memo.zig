@@ -34,9 +34,9 @@ pub const Planned = struct {
 pub const Flowed = FlowStorage.Row;
 
 const FlowStorage = struct {
-    const Input = std.meta.Child(zx.facade.Operation(@import("generated_execution_genz_facade"), "BasisWorkflow", "basis_workflow").Input);
-    const View = std.meta.Child(std.meta.Child(@FieldType(Input, "memo")));
-    const Row = std.meta.Child(std.meta.Elem(@FieldType(View, "rows")));
+    const Input = zx.facade.DerefOne(zx.facade.Operation(@import("generated_execution_genz_facade"), "BasisWorkflow", "basis_workflow").Input);
+    const View = zx.facade.DerefOptionalField(Input, "memo");
+    const Row = zx.facade.DerefOne(std.meta.Elem(@FieldType(View, "rows")));
 };
 
 pub const Digest = [32]u8;
@@ -88,15 +88,16 @@ pub fn stale(self: *const Self) bool {
 
     const maps = .{ &self.settled, &self.demanded, &self.planned, &self.flowed };
     const usage = @import("generated_genz_exports").uniqueness_memo_unused;
-    const TableUsage = std.meta.Child(std.meta.Elem(@typeInfo(@TypeOf(usage)).@"fn".param_types[1].?));
+    const UsageElem = std.meta.Elem(@typeInfo(@TypeOf(usage)).@"fn".param_types[1].?);
+    const TableUsage = zx.facade.DerefOne(UsageElem);
     var columns: [maps.len]zx.memory.ReadColumn = undefined;
     var tables: [maps.len]TableUsage = undefined;
-    var input: [maps.len]*const TableUsage = undefined;
+    var input: [maps.len]UsageElem = undefined;
 
     inline for (maps, &columns, &tables, &input) |map, *column, *table, *parameter| {
         column.* = zx.memory.borrowReadColumn(bool, "used", map.values.items);
-        table.* = .{ .count = map.values.items.len, .used = @ptrCast(column) };
-        parameter.* = table;
+        table.* = .{ .count = map.values.items.len, .used = zx.columns.pointer(@FieldType(TableUsage, "used"), @as(*const zx.memory.ReadColumn, column)) };
+        parameter.* = zx.facade.ref(UsageElem, table);
     }
 
     var buffer: [2048]u8 = undefined;
@@ -112,19 +113,23 @@ pub fn save(self: *const Self, allocator: std.mem.Allocator) std.mem.Allocator.E
     var demanded: Writer("demanded", Disk.Write) = undefined;
     var planned: Writer("planned", Disk.Write) = undefined;
     var flowed: Writer("flowed", Disk.Write) = undefined;
+    const settled_v = settled.bind(&self.settled);
+    const demanded_v = demanded.bind(&self.demanded);
+    const planned_v = planned.bind(&self.planned);
+    const flowed_v = flowed.bind(&self.flowed);
 
     const request: Disk.Write = .{
-        .settled = &settled.bind(&self.settled),
-        .demanded = &demanded.bind(&self.demanded),
-        .planned = &planned.bind(&self.planned),
-        .flowed = &flowed.bind(&self.flowed),
+        .settled = zx.facade.ref(@FieldType(Disk.Write, "settled"), &settled_v),
+        .demanded = zx.facade.ref(@FieldType(Disk.Write, "demanded"), &demanded_v),
+        .planned = zx.facade.ref(@FieldType(Disk.Write, "planned"), &planned_v),
+        .flowed = zx.facade.ref(@FieldType(Disk.Write, "flowed"), &flowed_v),
     };
 
     var scratch = std.heap.ArenaAllocator.init(self.arena.child_allocator);
 
     defer scratch.deinit();
 
-    const encoded = Disk.write.executeIn(scratch.allocator(), &request) catch |err| switch (err) {
+    const encoded = Disk.write.executeCanonical(scratch.allocator(), request) catch |err| switch (err) {
         error.OutOfMemory => return error.OutOfMemory,
         else => std.debug.panic("memo disk write failed: {s}", .{@errorName(err)}),
     };
@@ -134,12 +139,18 @@ pub fn save(self: *const Self, allocator: std.mem.Allocator) std.mem.Allocator.E
 
 /// Takes the records of an earlier `save`; malformed data leaves the memo as it was.
 pub fn load(self: *Self, bytes: []const u8) std.mem.Allocator.Error!void {
-    const loaded = (Disk.read.executeIn(self.arena.allocator(), &.{
+    const ReadInput = zx.facade.DerefOne(Disk.read.Input);
+    const settled_p = self.settled.probe(Disk.Index);
+    const demanded_p = self.demanded.probe(Disk.Index);
+    const planned_p = self.planned.probe(Disk.Index);
+    const flowed_p = self.flowed.probe(Disk.Index);
+
+    const loaded = (Disk.read.executeCanonical(self.arena.allocator(), .{
         .source = bytes,
-        .settled = &self.settled.probe(Disk.Index),
-        .demanded = &self.demanded.probe(Disk.Index),
-        .planned = &self.planned.probe(Disk.Index),
-        .flowed = &self.flowed.probe(Disk.Index),
+        .settled = zx.facade.ref(@FieldType(ReadInput, "settled"), &settled_p),
+        .demanded = zx.facade.ref(@FieldType(ReadInput, "demanded"), &demanded_p),
+        .planned = zx.facade.ref(@FieldType(ReadInput, "planned"), &planned_p),
+        .flowed = zx.facade.ref(@FieldType(ReadInput, "flowed"), &flowed_p),
     }) catch |err| switch (@as(anyerror, err)) {
         error.OutOfMemory => return error.OutOfMemory,
         error.IndexOutOfBounds, error.IntegerOverflow, error.Overflow => return,
@@ -157,8 +168,8 @@ pub fn load(self: *Self, bytes: []const u8) std.mem.Allocator.Error!void {
 const Disk = struct {
     const read = zx.facade.OperationWith(@import("generated_genz_analysis_facade"), "UniquenessMemoDiskInspect", "uniqueness_memo_disk_inspect", .{ .wrap_out = true });
     const write = zx.facade.Operation(@import("generated_genz_analysis_facade"), "UniquenessMemoWrite", "uniqueness_memo_write");
-    const Write = std.meta.Child(write.Input);
-    const Index = std.meta.Child(@FieldType(std.meta.Child(read.Input), "settled"));
+    const Write = zx.facade.DerefOne(write.Input);
+    const Index = zx.facade.DerefField(read.Input, "settled");
     const tables = .{ "settled", "demanded", "planned", "flowed" };
 };
 
@@ -185,10 +196,10 @@ pub const BodyRows = struct {
             .identities = self.identities,
             .callees = self.callees,
             .empty_identity = &no_identity,
-            .normalized_keys = @ptrCast(&self.normalized_keys),
-            .normalized_wants = @ptrCast(&self.normalized_wants),
-            .renewed_keys = @ptrCast(&self.renewed_keys),
-            .renewed_wants = @ptrCast(&self.renewed_wants),
+            .normalized_keys = zx.columns.pointer(@FieldType(View, "normalized_keys"), &self.normalized_keys),
+            .normalized_wants = zx.columns.pointer(@FieldType(View, "normalized_wants"), &self.normalized_wants),
+            .renewed_keys = zx.columns.pointer(@FieldType(View, "renewed_keys"), &self.renewed_keys),
+            .renewed_wants = zx.columns.pointer(@FieldType(View, "renewed_wants"), &self.renewed_wants),
         };
     }
 

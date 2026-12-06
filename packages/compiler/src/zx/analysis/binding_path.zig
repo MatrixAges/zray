@@ -1,7 +1,7 @@
 const std = @import("std");
 const zx = @import("zx");
 const write_rule = zx.facade.OperationWith(@import("generated_frontend_modules_facade"), "BindingPathWrite", "binding_path_write", .{ .wrap_out = true });
-pub const IndexedNodes = @FieldType(std.meta.Child(write_rule.Input), "nodes");
+pub const IndexedNodes = @FieldType(write_rule.ValueInput, "nodes");
 
 pub const Path = struct {
     text: []const u8,
@@ -18,7 +18,7 @@ pub fn overlaps(left: []const u8, right: []const u8) bool {
     var buffer: [2048]u8 = undefined;
     var scratch = std.heap.FixedBufferAllocator.init(&buffer);
 
-    return zx.facade.Operation(@import("generated_frontend_modules_facade"), "BindingPathOverlaps", "binding_path_overlaps").executeIn(scratch.allocator(), &.{ .left = left, .right = right }) catch unreachable;
+    return zx.facade.Operation(@import("generated_frontend_modules_facade"), "BindingPathOverlaps", "binding_path_overlaps").executeCanonical(scratch.allocator(), .{ .left = left, .right = right }) catch unreachable;
 }
 
 /// Identifiers and contiguous field paths borrow or format the parsed expression source.
@@ -38,14 +38,14 @@ fn writeIndexed(allocator: std.mem.Allocator, source: []const u8, nodes: Indexed
     var buffer: [512]u8 = undefined;
     var scratch = std.heap.BufferFirstAllocator.init(&buffer, arena.allocator());
 
-    const input: std.meta.Child(write_rule.Input) = .{
+    const input: write_rule.ValueInput = .{
         .source = source,
         .nodes = nodes,
         .node = index,
         .force_render = force_render,
     };
 
-    const rendered = (zx.columns.invoke(write_rule.executeIn, scratch.allocator(), &input) catch |err| switch (@as(anyerror, err)) {
+    const rendered = (zx.columns.invoke(write_rule.executeCanonical, scratch.allocator(), &input) catch |err| switch (@as(anyerror, err)) {
         error.OutOfMemory, error.InvalidRange => return error.OutOfMemory,
         else => unreachable,
     }) orelse return null;

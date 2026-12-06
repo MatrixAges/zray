@@ -1,4 +1,5 @@
 const std = @import("std");
+const rx = @import("rx");
 const zx = @import("zx");
 const ir = zx.ir;
 const Module = @import("module.zig");
@@ -89,31 +90,46 @@ fn lowerBody(builder: *Builder, contract: Options) Builder.Error!ir.ControlBody 
     return statements.lower(temporary, layout, @intCast(contract.flow.units.len - 1));
 }
 
-fn planControl(allocator: std.mem.Allocator, contract: Options) Builder.Error!zx.facade.Operation(@import("generated_rx_analysis_facade"), "RxControlLayout", "rx_control_layout").Output {
+fn planControl(allocator: std.mem.Allocator, contract: Options) Builder.Error!zx.facade.Operation(@import("generated_rx_analysis_facade"), "RxControlLayout", "rx_control_layout").ValueOutput {
     const rule = zx.facade.Operation(@import("generated_rx_analysis_facade"), "RxControlLayout", "rx_control_layout");
     const shape = contract.flow;
-    const Input = std.meta.Child(rule.Input);
-    const Steps = std.meta.Child(@FieldType(std.meta.Child(@FieldType(Input, "shape")), "steps"));
+    const Input = rule.ValueInput;
+    const ShapeField = @FieldType(Input, "shape");
+    const Shape = zx.facade.DerefOne(ShapeField);
+    const StepsField = @FieldType(Shape, "steps");
+    const Steps = zx.facade.DerefOne(StepsField);
+    const UnitsField = @FieldType(Shape, "units");
+    const CallsField = @FieldType(Shape, "calls");
+    const CaptureOptChild = @typeInfo(@FieldType(Input, "capture")).optional.child;
 
-    const planned = rule.executeIn(allocator, &.{
-        .shape = &.{
-            .steps = &.{
-                .kinds = zx.columns.slice(@FieldType(Steps, "kinds"), @as([]const Flow.Kind, shape.steps.items(.kind))),
-                .outputs = zx.columns.slice(@FieldType(Steps, "outputs"), @as([]const Flow.Publish, shape.steps.items(.output))),
-                .firsts = shape.steps.items(.first),
-                .counts = shape.steps.items(.count),
-                .exhaustive = shape.steps.items(.exhaustive),
-            },
-            .units = &.{ .firsts = shape.units.items(.first), .counts = shape.units.items(.count), .blocks = shape.units.items(.block) },
-            .cases = shape.cases.items(.body),
-            .calls = &.{ .getters = shape.calls.items(.getters), .publishes = shape.calls.items(.publishes) },
-        },
-        .capture = if (contract.captures) |captures| &.{
-            .types = zx.columns.storage.view([]const u32, captures.types),
-            .source = captures.names,
-            .positions = captures.positions,
-            .input_type = @backingInt(contract.input_type),
-        } else null,
+    const steps_val: Steps = .{
+        .kinds = zx.columns.slice(@FieldType(Steps, "kinds"), @as([]const Flow.Kind, shape.steps.items(.kind))),
+        .outputs = zx.columns.slice(@FieldType(Steps, "outputs"), @as([]const Flow.Publish, shape.steps.items(.output))),
+        .firsts = shape.steps.items(.first),
+        .counts = shape.steps.items(.count),
+        .exhaustive = shape.steps.items(.exhaustive),
+    };
+
+    const units_val: zx.facade.DerefOne(UnitsField) = .{ .firsts = shape.units.items(.first), .counts = shape.units.items(.count), .blocks = shape.units.items(.block) };
+    const calls_val: zx.facade.DerefOne(CallsField) = .{ .getters = shape.calls.items(.getters), .publishes = shape.calls.items(.publishes) };
+
+    const shape_val: Shape = .{
+        .steps = rx.ptrOrVal(StepsField, &steps_val),
+        .units = rx.ptrOrVal(UnitsField, &units_val),
+        .cases = shape.cases.items(.body),
+        .calls = rx.ptrOrVal(CallsField, &calls_val),
+    };
+
+    const capture_val: zx.facade.DerefOne(CaptureOptChild) = if (contract.captures) |captures| .{
+        .types = zx.columns.storage.view([]const u32, captures.types),
+        .source = captures.names,
+        .positions = captures.positions,
+        .input_type = @backingInt(contract.input_type),
+    } else undefined;
+
+    const planned = rule.executeCanonical(allocator, .{
+        .shape = rx.ptrOrVal(ShapeField, &shape_val),
+        .capture = if (contract.captures != null) rx.ptrOrVal(CaptureOptChild, &capture_val) else null,
         .void_output = @backingInt(contract.output_type) == @backingInt(ir.Scalar.void),
     }) catch |err| switch (@as(anyerror, err)) {
         error.IndexOutOfBounds => return error.InvalidModule,
@@ -142,11 +158,13 @@ fn publishCapture(builder: *Builder, plan: anytype) Builder.Error!void {
 
     try builder.symbols.appendFresh(allocator, zx.columns.view(ir.SymbolTable, plan.symbols), 0, false);
 
+    const plan_exprs = if (comptime @typeInfo(@TypeOf(plan.expressions)) == .pointer) plan.expressions.* else plan.expressions;
+
     inline for (@typeInfo(ir.ExpressionStorage).@"struct".field_names) |name| {
-        if (comptime @hasField(@TypeOf(plan.expressions.*), name)) {
+        if (comptime @hasField(@TypeOf(plan_exprs), name)) {
             const column = &@field(builder.expressions, name);
 
-            try column.appendSlice(allocator, zx.columns.slice([]const std.meta.Elem(@TypeOf(column.items)), @field(plan.expressions.*, name)));
+            try column.appendSlice(allocator, zx.columns.slice([]const std.meta.Elem(@TypeOf(column.items)), @field(plan_exprs, name)));
         }
     }
 
@@ -260,12 +278,18 @@ pub const Builder = struct {
 pub const StoreBindings = struct {
     const Binding = @import("store.zig").Binding;
     const rule = zx.facade.Operation(@import("generated_execution_rx_facade"), "RxProgramStoreBind", "rx_program_store_bind");
-    const Input = std.meta.Child(rule.Input);
-    const Source = std.meta.Child(@FieldType(Input, "source"));
-    const Slots = std.meta.Child(@FieldType(Source, "slots"));
-    const Getters = std.meta.Child(@typeInfo(@FieldType(Source, "getters")).optional.child);
-    const GetterInput = std.meta.Child(@typeInfo(@FieldType(Input, "getters")).optional.child);
-    const GetterOutput = std.meta.Child(@typeInfo(@FieldType(std.meta.Child(rule.Output), "getters")).optional.child);
+    const Input = rule.ValueInput;
+    const RegisteredField = @FieldType(Input, "registered");
+    const SourceField = @FieldType(Input, "source");
+    const Source = zx.facade.DerefOne(SourceField);
+    const SlotsField = @FieldType(Source, "slots");
+    const Slots = zx.facade.DerefOne(SlotsField);
+    const GettersOptChild = @typeInfo(@FieldType(Source, "getters")).optional.child;
+    const Getters = zx.facade.DerefOne(GettersOptChild);
+    const GetterInputOptChild = @typeInfo(@FieldType(Input, "getters")).optional.child;
+    const GetterInput = zx.facade.DerefOne(GetterInputOptChild);
+    const GetterOutputOpt = @FieldType(rule.ValueOutput, "getters");
+    const GetterOutput = zx.facade.DerefOne(@typeInfo(GetterOutputOpt).optional.child);
 
     pub fn write(builder: *Builder, source: ir.StoreTable, target: []u32) Builder.Error!void {
         std.debug.assert(source.count() == target.len);
@@ -279,23 +303,23 @@ pub const StoreBindings = struct {
         defer scratch.deinit();
 
         const slots = zx.columns.view(Slots, source);
-
-        _ = try bind(builder, scratch.allocator(), &.{ .slots = &slots, .getters = null }, target, null);
+        const source_val: Source = .{ .slots = rx.ptrOrVal(SlotsField, &slots), .getters = null };
+        _ = try bind(builder, scratch.allocator(), &source_val, target, null);
     }
 
-    fn bind(builder: *Builder, scratch: std.mem.Allocator, source: *const Source, target: ?[]u32, getters: ?*const GetterInput) Builder.Error!?*const GetterOutput {
+    fn bind(builder: *Builder, scratch: std.mem.Allocator, source: *const Source, target: ?[]u32, getters: ?*const GetterInput) Builder.Error!GetterOutputOpt {
         const storage = &builder.stores;
         const existing = storage.paths.items.len;
         const registered = zx.columns.view(Slots, storage.view());
 
         const input: Input = .{
-            .registered = &registered,
-            .source = source,
+            .registered = rx.ptrOrVal(RegisteredField, &registered),
+            .source = rx.ptrOrVal(SourceField, source),
             .count = if (target) |slots| slots.len else source.getters.?.count,
-            .getters = getters,
+            .getters = if (getters) |g| rx.ptrOrVal(GetterInputOptChild, g) else null,
         };
 
-        const result = rule.executeIn(scratch, &input) catch |err| switch (@as(anyerror, err)) {
+        const result = rule.executeCanonical(scratch, input) catch |err| switch (@as(anyerror, err)) {
             error.OutOfMemory, error.Overflow, error.IntegerOverflow => return error.OutOfMemory,
             else => return error.InvalidModule,
         };
@@ -330,12 +354,14 @@ pub const StoreBindings = struct {
         const symbols = &builder.symbols;
 
         if (count > std.math.maxInt(u32) - symbols.count()) return error.OutOfMemory;
-
         try expressions.reserveHeaders(builder.allocator, count);
         try builder.bindings.ensureUnusedCapacity(builder.allocator, count);
 
+        const SpanField = @FieldType(GetterInput, "span");
+        const span_val: zx.facade.DerefOne(SpanField) = .{ .start = span.start, .end = span.end };
+
         const input: GetterInput = .{
-            .span = &.{ .start = span.start, .end = span.end },
+            .span = rx.ptrOrVal(SpanField, &span_val),
             .first_symbol = @intCast(symbols.count()),
             .first_expression = @intCast(expressions.count()),
             .first_constant = first_constant,
@@ -354,11 +380,12 @@ pub const StoreBindings = struct {
         };
 
         const empty = zx.columns.view(Slots, @as(ir.StoreTable, .{}));
-        const result = (try bind(builder, scratch, &.{ .slots = &empty, .getters = &incoming }, null, &input)).?;
+        const source_val: Source = .{ .slots = rx.ptrOrVal(SlotsField, &empty), .getters = rx.ptrOrVal(GettersOptChild, &incoming) };
+        const result = (try bind(builder, scratch, &source_val, null, &input)).?;
 
         try Linker.publishSymbols(builder, result.symbols);
 
-        inline for (@typeInfo(std.meta.Child(@TypeOf(result.expressions))).@"struct".field_names) |name| {
+        inline for (@typeInfo(zx.facade.DerefOne(@TypeOf(result.expressions))).@"struct".field_names) |name| {
             const column = &@field(expressions, name);
 
             column.appendSliceAssumeCapacity(zx.columns.slice([]const std.meta.Elem(@TypeOf(column.items)), @field(result.expressions, name)));
@@ -375,40 +402,56 @@ pub const inlineValue = Linker.inlineValue;
 
 const Linker = struct {
     const entry = zx.facade.Operation(@import("generated_execution_rx_facade"), "RxInlineExpression", "rx_inline_expression");
-    const Request = std.meta.Child(entry.Input);
-    const Control = std.meta.Child(@FieldType(Request, "control"));
+    const Request = entry.ValueInput;
+    const PlanField = @FieldType(Request, "plan");
+    const ControlField = @FieldType(Request, "control");
+    const Control = zx.facade.DerefOne(ControlField);
+    const ScopeField = @FieldType(Request, "scope");
+    const SourceField = @FieldType(Request, "source");
+    const SourcePayload = zx.facade.DerefOne(SourceField);
+    const NamesField = @FieldType(SourcePayload, "names");
+    const ExprsField = @FieldType(Request, "expressions");
     const Error = Builder.Error;
 
     fn run(builder: *Builder, program: *const ir.Program, borrow_text: bool, allocator: std.mem.Allocator) Error!ir.ExprId {
         const target = builder.symbols.view();
         const table = &program.expressions;
         const storage = &builder.expressions;
-        const expressions = zx.columns.view(std.meta.Child(@FieldType(Request, "expressions")), table.*);
+        const expressions = zx.columns.view(zx.facade.DerefOne(ExprsField), table.*);
+
+        const plan_val: zx.facade.DerefOne(PlanField) = .{
+            .base = storage.count(),
+            .function_count = program.functions.count(),
+            .store_count = program.stores.count(),
+        };
+
+        const control_val: Control = .{
+            .root = if (program.body.root) |root| @backingInt(root) else null,
+            .control = zx.columns.pointer(@FieldType(Control, "control"), program.body.control),
+        };
+
+        const scope_val: zx.facade.DerefOne(ScopeField) = .{ .active = @ptrCast(builder.bindings.items), .target_names = target.names, .target_types = target.types };
+        const names_val: zx.facade.DerefOne(NamesField) = .{ .values = program.symbols.names, .borrowed = borrow_text };
+
+        const source_val: SourcePayload = .{
+            .names = rx.ptrOrVal(NamesField, &names_val),
+            .types = program.symbols.types,
+            .span_start = program.symbols.span_start,
+            .span_end = program.symbols.span_end,
+            .copy_tag = @backingInt(ir.SymbolTable.Ownership.Copy),
+        };
 
         const input: Request = .{
-            .plan = &.{
-                .base = storage.count(),
-                .function_count = program.functions.count(),
-                .store_count = program.stores.count(),
-            },
-            .control = &.{
-                .root = if (program.body.root) |root| @backingInt(root) else null,
-                .control = zx.columns.pointer(@FieldType(Control, "control"), program.body.control),
-            },
-            .scope = &.{ .active = @ptrCast(builder.bindings.items), .target_names = target.names, .target_types = target.types },
-            .source = &.{
-                .names = &.{ .values = program.symbols.names, .borrowed = borrow_text },
-                .types = program.symbols.types,
-                .span_start = program.symbols.span_start,
-                .span_end = program.symbols.span_end,
-                .copy_tag = @backingInt(ir.SymbolTable.Ownership.Copy),
-            },
-            .expressions = &expressions,
+            .plan = rx.ptrOrVal(PlanField, &plan_val),
+            .control = rx.ptrOrVal(ControlField, &control_val),
+            .scope = rx.ptrOrVal(ScopeField, &scope_val),
+            .source = rx.ptrOrVal(SourceField, &source_val),
+            .expressions = rx.ptrOrVal(ExprsField, &expressions),
             .base_extra = storage.extra.items.len,
             .base_strings = storage.strings.items.len,
         };
 
-        const planned = entry.executeIn(allocator, &input) catch |err| switch (@as(anyerror, err)) {
+        const planned = entry.executeCanonical(allocator, input) catch |err| switch (@as(anyerror, err)) {
             error.Overflow, error.IntegerOverflow => return error.InvalidModule,
             else => return executionError(err),
         };

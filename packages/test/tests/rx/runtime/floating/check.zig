@@ -1,6 +1,6 @@
 const std = @import("std");
 const program = @import("program");
-const Input = std.meta.Child(program.Input);
+const Input = program.Input;
 const Scalar = @FieldType(Input, "safe");
 const Bits = @Int(.unsigned, @bitSizeOf(Scalar));
 
@@ -24,10 +24,10 @@ pub fn check(choose: bool, values: []const Bits, safe: Bits, expected: union(enu
     defer arena.deinit();
 
     const original_items = input.items;
-    const actual = program.execute(&arena, &input);
+    const actual = program.execute(&arena, input);
     const next_bits = safe ^ (@as(Bits, 1) << (@bitSizeOf(Bits) - 1));
     const next: Input = .{ .choose = true, .items = &.{}, .safe = @bitCast(next_bits) };
-    const later = try program.execute(&arena, &next);
+    const later = try program.execute(&arena, next);
 
     if (std.math.isNan(next.safe)) {
         try std.testing.expect(std.math.isNan(later));

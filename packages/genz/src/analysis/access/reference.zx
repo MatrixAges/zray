@@ -88,13 +88,6 @@ export default function (in: Input): Output {
         }
     }
 
-    const stack = get({
-        index: in.stack,
-        key: in.symbol
-    }) != null
-
-    const count: u32 = stack ? 2 : 1
-
     const result = match {
         !in.active => Result.Direct,
         get({
@@ -105,30 +98,10 @@ export default function (in: Input): Output {
         _ => Result.Value
     }
 
-    if (!stack || base > max_u32 - count) {
-        return {
-            nodes,
-            root: base,
-            result,
-            valid: base <= max_u32 - count
-        }
-    }
-
     return {
-        nodes: {
-            ...nodes,
-            tags: [
-                ExpressionsKind.Identifier,
-                ExpressionsKind.AddressOf
-            ],
-            offsets: [
-                0,
-                0
-            ],
-            address_of: [base]
-        },
-        root: base + 1,
+        nodes,
+        root: base,
         result,
-        valid: true
+        valid: base < max_u32
     }
 }

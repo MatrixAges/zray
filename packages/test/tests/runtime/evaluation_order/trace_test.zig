@@ -11,7 +11,7 @@ test "multiplication calls operands in source order and stops on first failure" 
                 defer arena.deinit();
 
                 probe.count = 0;
-                const result = program.execute(&arena, &.{ .reverse = reverse, .fail_left = fail_left, .fail_right = fail_right });
+                const result = program.execute(&arena, .{ .reverse = reverse, .fail_left = fail_left, .fail_right = fail_right });
                 const first_fails = if (reverse) fail_right else fail_left;
                 const second_fails = if (reverse) fail_left else fail_right;
                 const expected_trace: []const u8 = if (reverse) (if (first_fails) "R" else "RL") else (if (first_fails) "L" else "LR");

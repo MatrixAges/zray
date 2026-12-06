@@ -24,7 +24,6 @@ fn checkParse(allocator: std.mem.Allocator, invalid: bool) !void {
         for (output) |entry| {
             freeIfOwned(allocator, entry.key, raw);
             freeIfOwned(allocator, entry.value, raw);
-            allocator.destroy(entry);
         }
 
         allocator.free(output);
@@ -42,7 +41,7 @@ fn checkParse(allocator: std.mem.Allocator, invalid: bool) !void {
 }
 
 fn checkStringify(allocator: std.mem.Allocator) !void {
-    const output = try params.stringify(allocator, &.{ &.{ .key = "a b", .value = "中+~" }, &.{ .key = "a b", .value = "" } });
+    const output = try params.stringify(allocator, &.{ .{ .key = "a b", .value = "中+~" }, .{ .key = "a b", .value = "" } });
 
     defer allocator.free(output);
 
@@ -51,7 +50,7 @@ fn checkStringify(allocator: std.mem.Allocator) !void {
 
 fn checkInvalid(allocator: std.mem.Allocator, invalid: Invalid) !void {
     const Entries = @typeInfo(@TypeOf(params.stringify)).@"fn".param_types[1].?;
-    const input: Entries = &.{ &.{ .key = "first", .value = "valid" }, &.{ .key = if (invalid == .value) " +" else "\xff", .value = if (invalid == .value) "\xff" else "ok" } };
+    const input: Entries = &.{ .{ .key = "first", .value = "valid" }, .{ .key = if (invalid == .value) " +" else "\xff", .value = if (invalid == .value) "\xff" else "ok" } };
 
     if (invalid == .sort_key) {
         const output = params.sort(allocator, input) catch |err| {

@@ -12,14 +12,14 @@ pub fn get(self: *Context, id: ir.TypeId) Lower.Error!node.ExpressionId {
 
     const lowering = self.lowering;
     const preparation = zx.facade.Operation(@import("generated_execution_genz_facade"), "IterationTypesEmit", "iteration_types_emit");
-    const Prepare = std.meta.Child(preparation.Input);
-    const PlanInput = std.meta.Child(@FieldType(Prepare, "source"));
-    const types = ir.TypeTable.borrow(std.meta.Child(@FieldType(PlanInput, "types")), lowering.program.types);
-    const cached = self.types.view(std.meta.Child(@FieldType(PlanInput, "cached")));
+    const Prepare = zx.facade.DerefOne(preparation.Input);
+    const PlanInput = zx.facade.DerefField(Prepare, "source");
+    const types = ir.TypeTable.borrow(zx.facade.DerefField(PlanInput, "types"), lowering.program.types);
+    const cached = self.types.view(zx.facade.DerefField(PlanInput, "cached"));
 
     const request: PlanInput = .{
-        .types = &types,
-        .cached = &cached,
+        .types = zx.facade.ref(@FieldType(PlanInput, "types"), &types),
+        .cached = zx.facade.ref(@FieldType(PlanInput, "cached"), &cached),
         .root = @backingInt(id),
         .inline_lists = self.inline_lists,
     };
@@ -35,11 +35,11 @@ pub fn get(self: *Context, id: ir.TypeId) Lower.Error!node.ExpressionId {
 
     const call: Prepare = .{
         .frame = @ptrCast(lowering),
-        .writer = @ptrCast(&writer),
-        .source = &request,
+        .writer = zx.columns.pointer(@FieldType(Prepare, "writer"), &writer),
+        .source = zx.facade.ref(@FieldType(Prepare, "source"), &request),
     };
 
-    const published = preparation.executeIn(buffered.allocator(), &call) catch |err| return publication.failure(err);
+    const published = preparation.executeCanonical(buffered.allocator(), call) catch |err| return publication.failure(err);
 
     if (published.types.len != 0) {
         try self.types.reserveKeys(lowering.allocator, published.types);

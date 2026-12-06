@@ -2,6 +2,19 @@ const std = @import("std");
 const rules = @import("pkgs_source");
 const memory = @import("memory");
 
+fn colVal(comptime Target: type, source: anytype) Target {
+    if (comptime @typeInfo(Target) == .pointer) return @ptrCast(source);
+
+    const src = if (comptime @typeInfo(@TypeOf(source)) == .pointer) source.* else source;
+    var result: Target = undefined;
+
+    inline for (@typeInfo(Target).@"struct".field_names) |name| {
+        @field(result, name) = @field(src, name);
+    }
+
+    return result;
+}
+
 pub const Index = struct {
     pub const Release = struct { version: []const u8, archive: []const u8, sha256: []const u8 };
     pub const Package = struct { name: []const u8, versions: []const Release };
@@ -18,8 +31,8 @@ pub const Index = struct {
     }
 
     const rule = rules.index_native;
-    const Input = std.meta.Child(rule.Input);
-    const Columns = std.meta.Child(@FieldType(Input, "columns"));
+    const Input = rule.Input;
+    const Columns = @FieldType(Input, "columns");
 
     pub fn validate(self: Index) !void {
         var arena = std.heap.ArenaAllocator.init(std.heap.page_allocator);
@@ -43,7 +56,7 @@ pub const Index = struct {
 
         var buffer: [512]u8 = undefined;
         var scratch = std.heap.BufferFirstAllocator.init(&buffer, arena.allocator());
-        const chosen = try self.run(scratch.allocator(), &.{ .name = package_name, .range = requirement });
+        const chosen = try self.run(scratch.allocator(), .{ .name = package_name, .range = requirement });
 
         switch (chosen.status) {
             .Valid => return if (chosen.value) |value| .{ .version = value.version, .archive = value.archive, .sha256 = value.sha256 } else null,
@@ -58,16 +71,16 @@ pub const Index = struct {
         const names = memory.borrowTextColumn("name", self.packages);
         const releases = memory.borrowListFields(&.{"versions"}, .{ .versions = "version", .archives = "archive", .digests = "sha256" }, self.packages);
 
-        return rule.executeValue(allocator, &.{
+        return rule.executeValue(allocator, .{
             .format = self.format_version,
             .limit = std.math.maxInt(usize),
             .query = query,
-            .columns = &Columns{
+            .columns = Columns{
                 .count = self.packages.len,
-                .names = @ptrCast(&names),
-                .versions = @ptrCast(releases.column("versions")),
-                .archives = @ptrCast(releases.column("archives")),
-                .digests = @ptrCast(releases.column("digests")),
+                .names = colVal(@FieldType(Columns, "names"), &names),
+                .versions = colVal(@FieldType(Columns, "versions"), releases.column("versions")),
+                .archives = colVal(@FieldType(Columns, "archives"), releases.column("archives")),
+                .digests = colVal(@FieldType(Columns, "digests"), releases.column("digests")),
             },
         });
     }
@@ -83,8 +96,8 @@ pub const Lock = struct {
     format_version: u32,
     packages: []const Package,
     const rule = rules.lock_validate;
-    const Input = std.meta.Child(rule.Input);
-    const Edges = std.meta.Child(std.meta.Child(@FieldType(Input, "edges")));
+    const Input = rule.Input;
+    const Edges = @typeInfo(@FieldType(Input, "edges")).optional.child;
 
     pub fn parse(allocator: std.mem.Allocator, source: []const u8) !std.json.Parsed(Lock) {
         const parsed = try std.json.parseFromSlice(Lock, allocator, source, .{ .allocate = .alloc_always });
@@ -99,7 +112,7 @@ pub const Lock = struct {
         _ = try self.run(allocator, null);
     }
     pub fn workspaceTarget(self: Lock, allocator: std.mem.Allocator, owner: usize, name: []const u8, requirement: []const u8) !usize {
-        return self.run(allocator, &.{ .owner = owner, .name = name, .requirement = requirement });
+        return self.run(allocator, .{ .owner = owner, .name = name, .requirement = requirement });
     }
     fn run(self: Lock, allocator: std.mem.Allocator, workspace: @FieldType(Input, "workspace")) !usize {
         var arena = std.heap.ArenaAllocator.init(allocator);
@@ -127,22 +140,22 @@ pub const Lock = struct {
         const edges = edge_columns.bind(Edges);
         const root = if (packages.len != 0 and packages[0].source == .workspace) packages[0].source.workspace else null;
 
-        const result = rule.executeIn(scratch_allocator, &.{
+        const result = rule.executeIn(scratch_allocator, .{
             .format = self.format_version,
             .root = root,
             .maximum_packages = Lock.maximum_packages,
             .maximum_edges = Lock.maximum_dependencies,
-            .packages = &.{
-                .names = @ptrCast(&names),
-                .versions = @ptrCast(&versions),
-                .paths = @ptrCast(&paths),
-                .archives = @ptrCast(&archives),
-                .digests = @ptrCast(&digests),
+            .packages = .{
+                .names = colVal(@FieldType(@FieldType(Input, "packages"), "names"), &names),
+                .versions = colVal(@FieldType(@FieldType(Input, "packages"), "versions"), &versions),
+                .paths = colVal(@FieldType(@FieldType(Input, "packages"), "paths"), &paths),
+                .archives = colVal(@FieldType(@FieldType(Input, "packages"), "archives"), &archives),
+                .digests = colVal(@FieldType(@FieldType(Input, "packages"), "digests"), &digests),
                 .flags = marks,
                 .count = packages.len,
                 .limit = std.math.maxInt(usize),
             },
-            .edges = if (workspace == null) &edges else null,
+            .edges = if (workspace == null) edges else null,
             .workspace = workspace,
         }) catch |err| switch (err) {
             error.OutOfMemory => return error.OutOfMemory,

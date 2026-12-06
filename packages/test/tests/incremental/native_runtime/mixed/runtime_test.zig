@@ -21,7 +21,7 @@ fn execute(allocator: std.mem.Allocator, case: Case) !void {
 
     host.reset(0);
 
-    const output = program.execute(&arena, &input) catch |err| {
+    const output = program.execute(&arena, input) catch |err| {
         try input_fixture.checkInput(input);
         try std.testing.expect(host.calls <= 2);
         try fixture.checkCalls(case.mode, host.calls);
@@ -59,7 +59,7 @@ test "mixed helper finite error stops entry call without mutating input" {
 
     host.reset(1);
 
-    try std.testing.expectError(error.NativeFailure, program.execute(&arena, &input));
+    try std.testing.expectError(error.NativeFailure, program.execute(&arena, input));
     try fixture.checkCalls(.First, 1);
     try input_fixture.checkInput(input);
 }
@@ -77,7 +77,7 @@ test "mixed entry finite error preserves helper completion and input" {
 
     host.reset(2);
 
-    try std.testing.expectError(error.ZetaFailure, program.execute(&arena, &input));
+    try std.testing.expectError(error.ZetaFailure, program.execute(&arena, input));
     try fixture.checkCalls(.Second, 2);
     try input_fixture.checkInput(input);
 }
@@ -100,21 +100,22 @@ test "mixed consecutive calls keep both results alive in one arena" {
 
     host.reset(0);
 
-    const first = try program.execute(&arena, &first_input);
+    const first = try program.execute(&arena, first_input);
 
     try fixture.checkCalls(.First, 2);
     try first_fixture.checkOutput(first);
 
     host.reset(0);
 
-    const second = try program.execute(&arena, &second_input);
+    const second = try program.execute(&arena, second_input);
 
     try fixture.checkCalls(.Second, 2);
     try second_fixture.checkOutput(second);
     try first_fixture.checkOutput(first);
     try first_fixture.checkInput(first_input);
     try second_fixture.checkInput(second_input);
-    try std.testing.expect(first.record != second.record);
+    try std.testing.expect(!std.meta.eql(first.record, second.record));
+    try std.testing.expect(first.values.ptr != second.values.ptr);
 }
 
 test "mixed result allocation failures preserve input and native trace prefix" {

@@ -5,7 +5,7 @@ const seed_input = @import("baseline.zig");
 const model = @import("model.zig");
 const allocation_testing = @import("allocation_testing");
 const Case = struct { count: u64, columns: usize, slot: u64, fail: bool = false, later_fail: bool = true, frames: usize = 17 };
-const Selection = std.meta.Child(@FieldType(seed_input.Input, "selection"));
+const Selection = @FieldType(seed_input.Input, "selection");
 
 fn checkTrace(args: Case, maximum: usize) !void {
     try std.testing.expect(choose.calls <= maximum);
@@ -38,7 +38,7 @@ fn run(memory: std.mem.Allocator, args: Case) !void {
     choose.reset();
 
     const selection: Selection = .{ .slot = args.slot, .fail = args.fail };
-    const input: seed_input.Input = .{ .frames = seed.frames[0..args.frames], .columns = seed.columns[0..args.columns], .count = args.count, .selection = &selection };
+    const input: seed_input.Input = .{ .frames = seed.frames[0..args.frames], .columns = seed.columns[0..args.columns], .count = args.count, .selection = selection };
 
     var tracked = std.testing.FailingAllocator.init(memory, .{ .resize_fail_index = 0 });
 
@@ -47,7 +47,7 @@ fn run(memory: std.mem.Allocator, args: Case) !void {
 
         defer arena.deinit();
 
-        const result = program.execute(&arena, &input);
+        const result = program.execute(&arena, input);
 
         try seed.unchanged();
         try std.testing.expectEqual(args.count, input.count);
@@ -80,7 +80,7 @@ fn run(memory: std.mem.Allocator, args: Case) !void {
             const later_selection: Selection = .{ .slot = args.columns + args.count, .fail = args.later_fail };
             var later_input = input;
             later_input.selection = &later_selection;
-            const later = program.execute(&arena, &later_input);
+            const later = program.execute(&arena, later_input);
 
             try seed.unchanged();
             try std.testing.expectEqual(args.columns + args.count, later_selection.slot);

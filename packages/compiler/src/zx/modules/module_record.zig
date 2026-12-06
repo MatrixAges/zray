@@ -65,24 +65,31 @@ type_imports: []const zx.ir.Export,
 function_imports: []const @import("function_import.zig"),
 body: union(enum) { types, entry, function: zx.ir.FunctionId },
 own_function: ?zx.ir.FunctionId = null,
+fn ptrOrVal(comptime T: type, value: anytype) T {
+    return if (comptime @typeInfo(T) == .pointer and @typeInfo(T).pointer.size == .one) value else value.*;
+}
+
 /// Source targets borrow the normalized unit path held by the project arena.
 pub fn copyImport(allocator: std.mem.Allocator, item: anytype, target: Target.Wire, identity: ?[]const u8) std.mem.Allocator.Error!Import {
     const rule = zx.facade.Operation(@import("generated_frontend_modules_facade"), "ModuleRecordImport", "module_record_import");
-    const Input = std.meta.Child(rule.Input);
+    const Input = rule.ValueInput;
     const destination = Target.from(target);
-    var names: ImportNames(std.meta.Child(@FieldType(Input, "names"))) = undefined;
+
+    var names: ImportNames(zx.facade.DerefOne(@FieldType(Input, "names"))) = undefined;
 
     names.bind(item);
 
+    const target_view: zx.facade.DerefOne(@FieldType(Input, "target")) = .{ .path = destination.path, .instance = destination.instance, .member = destination.member };
+
     const input: Input = .{
-        .names = &names.view,
+        .names = ptrOrVal(@FieldType(Input, "names"), &names.view),
         .specifier = item.path,
         .identity = identity,
-        .target = &.{ .path = destination.path, .instance = destination.instance, .member = destination.member },
+        .target = ptrOrVal(@FieldType(Input, "target"), &target_view),
         .compiled = destination.kind == .compiled,
     };
 
-    const owned = zx.columns.invoke(rule.executeIn, allocator, &input) catch |err| switch (@as(anyerror, err)) {
+    const owned = zx.columns.invoke(rule.executeCanonical, allocator, &input) catch |err| switch (@as(anyerror, err)) {
         error.OutOfMemory => return error.OutOfMemory,
         else => unreachable,
     };
@@ -116,9 +123,9 @@ pub const Columns = struct {
 
     pub fn view(self: *const Columns, comptime Header: type) Header {
         return .{
-            .specifier = @ptrCast(&self.specifier),
-            .identity = @ptrCast(&self.identity),
-            .target_kind = @ptrCast(&self.target_kind),
+            .specifier = zx.columns.pointer(@FieldType(Header, "specifier"), &self.specifier),
+            .identity = zx.columns.pointer(@FieldType(Header, "identity"), &self.identity),
+            .target_kind = zx.columns.pointer(@FieldType(Header, "target_kind"), &self.target_kind),
             .count = self.specifier.count,
             .source_kind = @backingInt(Target.Kind.source),
             .native_kind = @backingInt(Target.Kind.native),
@@ -128,7 +135,7 @@ pub const Columns = struct {
 };
 
 pub fn ArtifactRows(comptime Shape: type) type {
-    const Header = std.meta.Child(@FieldType(Shape, "header"));
+    const Header = zx.facade.DerefOne(@FieldType(Shape, "header"));
     const paths = .{ .names = &.{"names"}, .source_names = &.{"source_names"}, .kind = &.{"kind"}, .exported = &.{"exported"}, .wildcard = &.{"wildcard"}, .start = &.{ "span", "start" }, .end = &.{ "span", "end" }, .path = &.{ "target", "path" }, .instance = &.{ "target", "instance" }, .member = &.{ "target", "member" } };
     const fields = @typeInfo(@TypeOf(paths)).@"struct".field_names;
 
@@ -140,7 +147,7 @@ pub fn ArtifactRows(comptime Shape: type) type {
         pub fn bind(self: *@This(), imports: []const Import) void {
             self.header = Columns.borrow(imports);
             self.header_view = self.header.view(Header);
-            self.input.header = &self.header_view;
+            self.input.header = ptrOrVal(@FieldType(Shape, "header"), &self.header_view);
 
             inline for (fields, &self.columns) |name, *column| {
                 if (!@hasField(Shape, name)) continue;
@@ -150,7 +157,7 @@ pub fn ArtifactRows(comptime Shape: type) type {
 
                 column.* = zx.memory.borrowNestedColumn(Field, path, imports);
 
-                @field(self.input, name) = @ptrCast(column);
+                @field(self.input, name) = zx.columns.pointer(@FieldType(Shape, name), @as(*const zx.memory.ReadColumn, column));
             }
         }
     };
@@ -177,7 +184,7 @@ pub fn materializedImports(allocator: std.mem.Allocator, rows: anytype) std.mem.
 }
 
 pub fn ImportNames(comptime View: type) type {
-    const Native = std.meta.Child(@typeInfo(@FieldType(View, "native")).optional.child);
+    const Native = zx.facade.DerefOne(@typeInfo(@FieldType(View, "native")).optional.child);
     const memory = zx.memory;
 
     return struct {

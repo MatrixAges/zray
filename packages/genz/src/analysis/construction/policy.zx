@@ -5,13 +5,10 @@ import type { Policy as Input } from "./model"
 export type Output = Mode
 
 export default function (in: Input): Output {
-    // A non-escaping record can use a local slot with either layout.
-    if (in.borrowed) {
-        return Mode.Reference
-    }
+    const borrowed = in.active && in.selected && in.borrowed
 
-    if (!in.active || !in.selected) {
-        return Mode.Heap
+    if (borrowed) {
+        return Mode.Reference
     }
 
     return Mode.Value

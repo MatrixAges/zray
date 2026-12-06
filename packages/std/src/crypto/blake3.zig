@@ -1,5 +1,6 @@
 const std = @import("std");
 const api = @import("zxc_abi").native.@"std:crypto/blake3";
+const abi_helper = @import("../abi.zig");
 const Allocator = std.mem.Allocator;
 const Blake3 = std.crypto.hash.Blake3;
 const Cv = [8]u32;
@@ -100,13 +101,10 @@ fn checkLength(hash: *const Blake3, added: u64) error{InputTooLong}!void {
 }
 
 fn snapshot(allocator: Allocator, hash: *const Blake3) error{OutOfMemory}!api.Blake3State {
-    const state = try allocator.create(@typeInfo(api.Blake3State).pointer.child);
-
-    errdefer allocator.destroy(state);
-
     const total_len = stack_offset + @as(usize, hash.cv_stack_len) * cv_bytes;
     const bytes = try allocator.alloc(u8, total_len);
 
+    errdefer allocator.free(bytes);
     writeCv(bytes[0..cv_bytes], hash.chunk.cv);
     std.mem.writeInt(u64, bytes[counter_offset..][0..8], hash.chunk.chunk_counter, .little);
     @memcpy(bytes[block_offset..][0..hash.chunk.buf_len], hash.chunk.buf[0..hash.chunk.buf_len]);
@@ -120,9 +118,7 @@ fn snapshot(allocator: Allocator, hash: *const Blake3) error{OutOfMemory}!api.Bl
         writeCv(bytes[stack_offset + index * cv_bytes ..][0..cv_bytes], hash.cv_stack[index]);
     }
 
-    state.* = .{ .bytes = bytes };
-
-    return state;
+    return abi_helper.box(api.Blake3State, allocator, .{ .bytes = bytes });
 }
 
 fn restore(state: api.Blake3State) error{InvalidState}!Blake3 {

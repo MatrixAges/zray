@@ -13,9 +13,9 @@ pub fn main(init: std.process.Init) !void {
 
     if (args.len != 4) return error.InvalidArguments;
 
-    const Scalar = @FieldType(@typeInfo(program.Input).pointer.child, "left");
+    const Scalar = @FieldType(program.Input, "left");
 
-    const input: program.Input = &.{
+    const input: program.Input = .{
         .operation = try std.fmt.parseInt(u8, args[1], 10),
         .left = try std.fmt.parseInt(Scalar, args[2], 10),
         .right = try std.fmt.parseInt(Scalar, args[3], 10),

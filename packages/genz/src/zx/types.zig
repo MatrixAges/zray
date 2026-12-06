@@ -28,9 +28,9 @@ pub fn get(self: *Lower, table: []const node.ExpressionId, id: ir.TypeId) Lower.
 const SharedTypes = struct {
     const borrow = @import("../node/view.zig").slice;
     const entry = zx.facade.OperationWith(@import("generated_execution_genz_facade"), "SharedState", "shared_state", .{ .wrap_out = true });
-    const Input = std.meta.Child(entry.Input);
-    const Abi = std.meta.Child(@FieldType(Input, "abi"));
-    const Request = std.meta.Child(@FieldType(Input, "request"));
+    const Input = zx.facade.DerefOne(entry.Input);
+    const Abi = zx.facade.DerefField(Input, "abi");
+    const Request = zx.facade.DerefField(Input, "request");
     const publication = @import("construction/publication.zig");
 
     fn fill(self: *Lower, id: ir.TypeId, mode: @FieldType(Request, "mode")) Lower.Error!void {
@@ -40,17 +40,21 @@ const SharedTypes = struct {
 
         defer arena.deinit();
 
-        const types = ir.TypeTable.borrow(std.meta.Child(@FieldType(Abi, "types")), self.program.types);
+        const types = ir.TypeTable.borrow(zx.facade.DerefField(Abi, "types"), self.program.types);
         const expressions = &self.builder.nodes.expressions;
 
-        const update = (entry.executeIn(temporary.allocator(), &.{
-            .abi = &.{
-                .types = &types,
-                .names = self.type_names,
-                .cached = borrow(@FieldType(Abi, "cached"), self.abi_types),
-                .root = @backingInt(id),
-                .base = @intCast(expressions.tags.items.len),
-            },
+        const abi_val: Abi = .{
+            .types = zx.facade.ref(@FieldType(Abi, "types"), &types),
+            .names = self.type_names,
+            .cached = borrow(@FieldType(Abi, "cached"), self.abi_types),
+            .root = @backingInt(id),
+            .base = @intCast(expressions.tags.items.len),
+        };
+
+        const req_val: Request = .{ .id = @backingInt(id), .mode = mode };
+
+        const update = (entry.executeCanonical(temporary.allocator(), .{
+            .abi = zx.facade.ref(@FieldType(Input, "abi"), &abi_val),
             .selected = self.state_plan.selected,
             .borrowed = self.state_plan.borrowed,
             .keys = std.mem.sliceAsBytes(self.state_plan.keys),
@@ -58,11 +62,13 @@ const SharedTypes = struct {
             .state_layouts = borrow(@FieldType(Input, "state_layouts"), self.state_layouts),
             .views = borrow(@FieldType(Input, "views"), self.view_types),
             .abi_layouts = borrow(@FieldType(Input, "abi_layouts"), self.abi_layouts),
-            .request = &.{ .id = @backingInt(id), .mode = mode },
+            .request = zx.facade.ref(@FieldType(Input, "request"), &req_val),
             .track_touched = if (self.type_scratch) |scratch| scratch.columns.touched.len != 0 else false,
         }) catch |err| return publication.failure(err)) orelse return error.OutOfMemory;
 
-        try publication.appendRows(self, expressions, update.expressions, if (update.borrow_text) .BorrowingText else .Owned);
+        const exprs_ptr = if (@typeInfo(@TypeOf(update.expressions)) == .pointer) update.expressions else &update.expressions;
+
+        try publication.appendRows(self, expressions, exprs_ptr, if (update.borrow_text) .BorrowingText else .Owned);
 
         const Mode = @FieldType(Request, "mode");
         const values = std.enums.EnumArray(Mode, []node.ExpressionId).init(.{ .Abi = self.abi_types, .State = self.state_types, .View = self.view_types });
@@ -88,18 +94,19 @@ const TypeDefinitions = struct {
     const generated = zx.facade.OperationWith(@import("generated_genz_analysis_facade"), "AbiDefinitions", "abi_definitions", .{ .wrap_out = true });
 
     pub fn build(self: *Lower, declarations: ?*@import("../node/blocks.zig").DeclarationSequence.Batch, exported: bool) Lower.Error!void {
-        const Input = std.meta.Child(generated.Input);
-        const types = ir.TypeTable.borrow(std.meta.Child(@FieldType(Input, "types")), self.program.types);
+        const Input = zx.facade.DerefOne(generated.Input);
+        const types = ir.TypeTable.borrow(zx.facade.DerefField(Input, "types"), self.program.types);
+        const origin = @import("construction/publication.zig").snapshot(zx.facade.DerefField(Input, "origin"), self);
 
         const input: Input = .{
-            .types = &types,
+            .types = zx.facade.ref(@FieldType(Input, "types"), &types),
             .selected = self.state_plan.selected,
             .element_storage = self.state_plan.element_storage,
             .borrowed = self.state_plan.borrowed,
             .unboxed = self.state_plan.unboxed,
             .keys = std.mem.sliceAsBytes(self.state_plan.keys),
             .names = self.type_names,
-            .origin = &@import("construction/publication.zig").snapshot(std.meta.Child(@FieldType(Input, "origin")), self),
+            .origin = zx.facade.ref(@FieldType(Input, "origin"), &origin),
             .exported = exported,
             .declaration_base = @intCast(self.builder.nodes.declaration_rows.tags.items.len),
             .shared_types = self.shared_types,
@@ -135,7 +142,7 @@ pub const ExportNames = struct {
 
     pub fn build(owned: std.mem.Allocator, _: std.mem.Allocator, program: ir.Program, base_names: []const []const u8, state_plan: Analysis) std.mem.Allocator.Error![]const []const u8 {
         const generated = zx.facade.Operation(@import("generated_genz_analysis_facade"), "AbiTypeNames", "abi_type_names");
-        const Input = std.meta.Child(generated.Input);
+        const Input = zx.facade.DerefOne(generated.Input);
 
         const input: Input = .{
             .kinds = program.types.kinds,
@@ -144,7 +151,7 @@ pub const ExportNames = struct {
             .keys = std.mem.sliceAsBytes(state_plan.keys),
         };
 
-        return generated.executeIn(owned, &input) catch |err| switch (err) {
+        return generated.executeCanonical(owned, input) catch |err| switch (err) {
             error.OutOfMemory, error.IntegerOverflow, error.Overflow => return error.OutOfMemory,
             else => unreachable,
         };
@@ -153,10 +160,13 @@ pub const ExportNames = struct {
 
 pub const Scalar = struct {
     pub fn check(types: ir.TypeTable, type_id: ir.TypeId) bool {
+        const scalar_fn = @import("generated_genz_exports").scalar_type;
+        const ScalarParam = @typeInfo(@TypeOf(scalar_fn)).@"fn".param_types[1].?;
+        const req: zx.facade.DerefOne(ScalarParam) = .{ .kinds = types.kinds, .first = types.first, .type_id = @backingInt(type_id) };
         var storage: [1024]u8 = undefined;
         var memory = std.heap.FixedBufferAllocator.init(&storage);
 
-        return @import("generated_genz_exports").scalar_type(memory.allocator(), &.{ .kinds = types.kinds, .first = types.first, .type_id = @backingInt(type_id) }) catch |err| std.debug.panic("scalar type query failed: {s}", .{@errorName(err)});
+        return scalar_fn(memory.allocator(), zx.facade.ref(ScalarParam, &req)) catch |err| std.debug.panic("scalar type query failed: {s}", .{@errorName(err)});
     }
 };
 
@@ -186,11 +196,15 @@ pub const TypeScratch = struct {
 
         var storage: [1024]u8 = undefined;
         var scratch = std.heap.FixedBufferAllocator.init(&storage);
+        const plan_fn = @import("generated_genz_exports").type_scratch_plan;
+        const PlanParam = @typeInfo(@TypeOf(plan_fn)).@"fn".param_types[1].?;
 
-        const plan = (@import("generated_genz_exports").type_scratch_plan(scratch.allocator(), &.{
+        const plan_req: zx.facade.DerefOne(PlanParam) = .{
             .length = self.items.len,
             .count = count,
-        }) catch |err| return @import("construction/publication.zig").failure(err)) orelse return error.OutOfMemory;
+        };
+
+        const plan = (plan_fn(scratch.allocator(), zx.facade.ref(PlanParam, &plan_req)) catch |err| return @import("construction/publication.zig").failure(err)) orelse return error.OutOfMemory;
 
         if (plan.cells != 0) {
             const cells = std.math.cast(usize, plan.cells) orelse return error.OutOfMemory;
@@ -223,12 +237,15 @@ pub const TypeScratch = struct {
 
         var storage: [1024]u8 = undefined;
         var scratch = std.heap.FixedBufferAllocator.init(&storage);
+        const reset_fn = @import("generated_genz_exports").type_scratch_reset;
+        const ResetParam = @typeInfo(@TypeOf(reset_fn)).@"fn".param_types[1].?;
 
-        const result = @import("generated_genz_exports").type_scratch_reset(scratch.allocator(), &.{
+        const reset_req: zx.facade.DerefOne(ResetParam) = .{
             .touched = self.columns.touched,
             .dirty = self.dirty,
-        }) catch unreachable;
+        };
 
+        const result = reset_fn(scratch.allocator(), zx.facade.ref(ResetParam, &reset_req)) catch unreachable;
         const fill: Id = @fromBackingInt(result.sentinel);
 
         for (self.columns.touched[0..@intCast(result.count)]) |row| {

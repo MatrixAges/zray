@@ -2,6 +2,7 @@ const std = @import("std");
 const builtin = @import("builtin");
 const darwin = @import("darwin_directory.zig");
 const api = @import("zxc_abi").native.@"std:fs";
+const abi_helper = @import("../abi.zig");
 const fast = @import("bytes_backend");
 const path = @import("path.zig");
 const metadata = @import("metadata.zig");
@@ -105,14 +106,14 @@ fn listMetadata(allocator: Allocator, io: std.Io, input: []const u8, comptime bu
 
     errdefer {
         for (entries.items) |entry| {
-            if (entry.mtime_ns) |modified| allocator.destroy(modified);
+            if (entry.mtime_ns) |modified| abi_helper.free(api.TimestampNs, allocator, modified);
 
-            if (comptime @hasField(@TypeOf(entry.*), "ctime_ns")) {
-                if (entry.ctime_ns) |changed| allocator.destroy(changed);
+            if (comptime @hasField(abi_helper.Value(api.DirectoryEntry), "ctime_ns")) {
+                if (entry.ctime_ns) |changed| abi_helper.free(api.TimestampNs, allocator, changed);
             }
 
             allocator.free(entry.name);
-            allocator.destroy(entry);
+            abi_helper.free(api.DirectoryEntry, allocator, entry);
         }
 
         entries.deinit(allocator);
@@ -173,41 +174,45 @@ fn entryStat(io: std.Io, directory: std.Io.Dir, name: []const u8, inode: u64) !E
 fn appendMetadata(allocator: Allocator, entries: *std.ArrayList(api.DirectoryEntry), name: []const u8, kind: std.Io.File.Kind, info: EntryStat) !void {
     try entries.ensureUnusedCapacity(allocator, 1);
 
-    const value = try allocator.create(@typeInfo(api.DirectoryEntry).pointer.child);
-
-    errdefer allocator.destroy(value);
-
     const owned_name = try allocator.dupe(u8, name);
 
     errdefer allocator.free(owned_name);
 
     const modified = if (info.mtime) |ns| try timestamp(allocator, ns) else null;
 
-    errdefer if (modified) |time| allocator.destroy(time);
+    errdefer if (modified) |time| abi_helper.free(api.TimestampNs, allocator, time);
 
-    value.name = owned_name;
-    value.kind = metadata.kind(kind);
-    value.inode = info.inode;
-    value.size = info.size;
-    value.mtime_ns = modified;
+    var item: abi_helper.Value(api.DirectoryEntry) = undefined;
+    item.name = owned_name;
+    item.kind = metadata.kind(kind);
+    item.inode = info.inode;
+    item.size = info.size;
+    item.mtime_ns = modified;
 
     // A previously built generator may still emit the ABI without change time.
-    if (comptime @hasField(@TypeOf(value.*), "ctime_ns")) {
-        value.ctime_ns = if (info.ctime) |ns| try timestamp(allocator, ns) else null;
+    const changed = if (comptime @hasField(abi_helper.Value(api.DirectoryEntry), "ctime_ns"))
+        if (info.ctime) |ns| try timestamp(allocator, ns) else null
+    else
+        null;
+
+    errdefer if (comptime @hasField(abi_helper.Value(api.DirectoryEntry), "ctime_ns")) {
+        if (changed) |time| abi_helper.free(api.TimestampNs, allocator, time);
+    };
+
+    if (comptime @hasField(abi_helper.Value(api.DirectoryEntry), "ctime_ns")) {
+        item.ctime_ns = changed;
     }
+
+    const value = try abi_helper.box(api.DirectoryEntry, allocator, item);
 
     entries.appendAssumeCapacity(value);
 }
 
 fn timestamp(allocator: Allocator, nanoseconds: i96) !api.TimestampNs {
-    const value = try allocator.create(@typeInfo(api.TimestampNs).pointer.child);
-
-    value.* = .{
+    return abi_helper.box(api.TimestampNs, allocator, .{
         .high = @intCast(nanoseconds >> 64),
         .low = @truncate(@as(u96, @bitCast(nanoseconds))),
-    };
-
-    return value;
+    });
 }
 
 pub fn rmdir(io: std.Io, input: []const u8) !void {

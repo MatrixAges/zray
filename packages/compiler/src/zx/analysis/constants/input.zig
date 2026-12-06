@@ -25,15 +25,19 @@ pub const Rows = struct {
     }
 };
 
+fn ptrOrVal(comptime T: type, value: anytype) T {
+    return if (comptime @typeInfo(T) == .pointer and @typeInfo(T).pointer.size == .one) value else value.*;
+}
+
 pub fn Pair(comptime Input: type) type {
-    const Tables = std.meta.Child(@FieldType(Input, "types"));
-    const View = std.meta.Child(@FieldType(Input, "exports"));
+    const Tables = zx.facade.DerefOne(@FieldType(Input, "types"));
+    const View = zx.facade.DerefOne(@FieldType(Input, "exports"));
 
     return struct {
         const Self = @This();
 
-        base: std.meta.Child(@FieldType(Tables, "base")),
-        delta: std.meta.Child(@FieldType(Tables, "delta")),
+        base: zx.facade.DerefOne(@FieldType(Tables, "base")),
+        delta: zx.facade.DerefOne(@FieldType(Tables, "delta")),
         tables: Tables,
         export_rows: Rows,
         import_rows: Rows,
@@ -43,12 +47,22 @@ pub fn Pair(comptime Input: type) type {
         pub fn init(self: *Self, types: ir.TypeTable, exports: []const ir.Constant, imports: []const ir.Constant) void {
             self.base = ir.TypeTable.borrow(@TypeOf(self.base), types);
             self.delta = ir.TypeTable.borrow(@TypeOf(self.delta), .{});
-            self.tables = .{ .base = &self.base, .delta = &self.delta };
+
+            self.tables = .{
+                .base = ptrOrVal(@FieldType(Tables, "base"), &self.base),
+                .delta = ptrOrVal(@FieldType(Tables, "delta"), &self.delta),
+            };
+
             self.export_rows = Rows.borrow(exports);
             self.import_rows = Rows.borrow(imports);
             self.exports = self.export_rows.view(View);
             self.imports = self.import_rows.view(View);
-            self.input = .{ .types = &self.tables, .exports = &self.exports, .imports = &self.imports };
+
+            self.input = .{
+                .types = ptrOrVal(@FieldType(Input, "types"), &self.tables),
+                .exports = ptrOrVal(@FieldType(Input, "exports"), &self.exports),
+                .imports = ptrOrVal(@FieldType(Input, "imports"), &self.imports),
+            };
         }
     };
 }

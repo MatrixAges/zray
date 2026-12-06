@@ -28,7 +28,7 @@ pub const Result = struct {
     arena: std.heap.ArenaAllocator,
     data: Data,
     gateway_analysis: ?gateway.Result = null,
-    gateway_routes: ?*const GatewayRoutes = null,
+    gateway_routes: ?GatewayRoutes = null,
     pub fn deinit(self: *Result) void {
         if (self.gateway_analysis) |*analysis| analysis.deinit();
 
@@ -38,8 +38,14 @@ pub const Result = struct {
     }
 };
 
-fn gatewayRoutes(allocator: std.mem.Allocator, definition: *const gateway.Definition) !*const GatewayRoutes {
-    return @import("cli_source").gateway_route_services.executeIn(allocator, &.{ .services = @ptrCast(&@import("zx").memory.borrowTextColumn("service", definition.routes)), .service_routes = definition.service_routes });
+fn gatewayRoutes(allocator: std.mem.Allocator, definition: *const gateway.Definition) !GatewayRoutes {
+    const zx = @import("zx");
+    const route_services = @import("cli_source").gateway_route_services;
+
+    return route_services.executeIn(allocator, .{
+        .services = zx.columns.columns(@FieldType(route_services.Input, "services"), zx.memory.borrowTextColumn("service", definition.routes)),
+        .service_routes = definition.service_routes,
+    });
 }
 
 pub fn load(allocator: std.mem.Allocator, options: Options) !?Result {
@@ -69,7 +75,7 @@ pub const State = struct {
     project: compiler.project.Options,
     cache: *compiler.project.ParseCache,
     temporary: std.heap.ArenaAllocator,
-    reference_rows: std.ArrayList(*const collection_layouts.ReferenceEvent) = .empty,
+    reference_rows: std.ArrayList(collection_layouts.ReferenceEvent) = .empty,
     import_scope: compiler.project.ImportScope = undefined,
     documents: std.ArrayList(Document) = .empty,
     checked: ?rx.Result = null,
@@ -103,7 +109,7 @@ pub const State = struct {
     fn recordReference(self: *State, kind: Kind, path: []const u8, at: Location, role: Role, member: ?[]const u8, known: ?compiler.project.PackageMatch) Error!void {
         const allocator = self.temporary.allocator();
 
-        const row = Event.executeIn(allocator, &.{
+        const row = Event.executeIn(allocator, .{
             .kind = kind, .path = path, .member = member, .line = at.line, .column = at.column, .offset = at.offset,
             .role = @fromBackingInt(@intCast(@backingInt(role))), .selected = known != null,
             .first = if (known) |match| match.first else null, .duplicate = if (known) |match| match.duplicate else false,
@@ -148,33 +154,23 @@ pub const State = struct {
 
         try stores.initialize();
 
-        var input = (try @import("cli_source").initial_rx_collection.executeIn(allocator, &.{
+        var input = try @import("cli_source").initial_rx_collection.executeIn(allocator, .{
             .entry = options.entry,
             .root = root,
             .physical_root = physical_root,
             .gateway_execution = options.gateway_execution,
-        })).*;
-
-        var physical: PhysicalResolution = undefined;
-        var file: FileRead = undefined;
-        var target: collection_layouts.ReferenceTarget = undefined;
+        });
 
         while (true) {
-            const step = try rule.execute(&store_arena, &input, &stores);
+            const step = try rule.execute(&store_arena, input, &stores);
 
-            input = step.*;
+            input = step;
             input.waiting = false;
 
             switch (input.phase) {
                 .ChoosePath => input.chosen = try selectCollectionPath(&state, input.index, input.candidate.?, input.select_zx),
-                .ResolvePhysical => {
-                    physical = try resolveCollectionPhysicalPath(&state, input.selected.?.absolute, input.reference.?.owner != null);
-                    input.physical = &physical;
-                },
-                .Read => {
-                    file = try readCollectionFile(&state, input.selected.?.absolute, input.retained);
-                    input.file = &file;
-                },
+                .ResolvePhysical => input.physical = try resolveCollectionPhysicalPath(&state, input.selected.?.absolute, input.reference.?.owner != null),
+                .Read => input.file = try readCollectionFile(&state, input.selected.?.absolute, input.retained),
                 .ZxReferences => input.events = try collectReferenceEvents(&state, input.document.?, true),
                 .ParseXml => input.parsed = try parseCollectionXml(&state, input.document.?),
                 .ValidateXml => input.validation = try validateCollectionXml(&state, input.index),
@@ -185,10 +181,7 @@ pub const State = struct {
 
                     input.selected_reference = try @import("../sources.zig").modulePath(options.io, state.temporary.allocator(), input.selected_reference.?, false, event.member, options.inputs);
                 },
-                .ResolveReference => {
-                    target = try resolveReference(&state, input.selected.?.absolute, input.events[@intCast(input.event_index)], input.reference_owner != null, input.file_import.?);
-                    input.reference_target = &target;
-                },
+                .ResolveReference => input.reference_target = try resolveReference(&state, input.selected.?.absolute, input.events[@intCast(input.event_index)], input.reference_owner != null, input.file_import.?),
                 .Done => {
                     if (input.diagnostic) |message| try options.writer.writeAll(message);
                     if (input.reference_failed) return error.InvalidSourceGraph;
@@ -314,7 +307,7 @@ const collection_layouts = abi.layouts.@"zig:rx_collection_host";
 const CollectionDocument = collection_layouts.CollectionDocument;
 const XmlValidation = abi.native.@"zig:rx_collection_host".XmlValidation;
 
-fn collectReferenceEvents(self: *State, file: *const CollectionDocument, is_zx: bool) ![]const *const collection_layouts.ReferenceEvent {
+fn collectReferenceEvents(self: *State, file: CollectionDocument, is_zx: bool) ![]const collection_layouts.ReferenceEvent {
     self.import_scope = compiler.project.ImportScope.init(self.project.package_scopes, file.absolute);
     self.reference_rows = .empty;
     const scanner = rx_analysis.project.source_graph.references;
@@ -341,7 +334,7 @@ fn collectReferenceEvents(self: *State, file: *const CollectionDocument, is_zx: 
     return self.reference_rows.items;
 }
 
-fn resolveReference(self: *State, owner: []const u8, event: *const collection_layouts.ReferenceEvent, module: bool, file: bool) !collection_layouts.ReferenceTarget {
+fn resolveReference(self: *State, owner: []const u8, event: collection_layouts.ReferenceEvent, module: bool, file: bool) !collection_layouts.ReferenceTarget {
     const zx = @import("zx");
     var reporter: zx.Reporter = .{};
     const offset: usize = @intCast(event.offset);
@@ -373,7 +366,7 @@ fn resolveReference(self: *State, owner: []const u8, event: *const collection_la
     }
 }
 
-fn parseCollectionXml(self: *State, file: *const CollectionDocument) !bool {
+fn parseCollectionXml(self: *State, file: CollectionDocument) !bool {
     const document = if (!file.fresh and file.cache_row != null)
         try self.options.texts.?.parse(@intCast(file.cache_row.?), file.source)
 
@@ -411,7 +404,7 @@ fn validateCollectionXml(self: *State, row: u64) !XmlValidation {
     return if (data != .gateway) .Valid else if ((data.gateway.attributes.protocol orelse .http) == .http) .HttpGateway else .OtherGateway;
 }
 
-fn prepareCollectionGateway(self: *State, row: u64) !?*const GatewayRoutes {
+fn prepareCollectionGateway(self: *State, row: u64) !?GatewayRoutes {
     const module = &self.documents.items[@intCast(row)].xml.module;
     const attrs = self.checked.?.value.data.gateway.attributes;
 
@@ -439,9 +432,9 @@ fn prepareCollectionGateway(self: *State, row: u64) !?*const GatewayRoutes {
 }
 
 fn writeDiagnostic(self: *State, path: []const u8, line: usize, column: usize, code: []const u8, message: []const u8) !bool {
-    try self.options.writer.writeAll(try @import("cli_source").cli_diagnostic.executeIn(self.temporary.allocator(), &.{
+    try self.options.writer.writeAll(try @import("cli_source").cli_diagnostic.executeIn(self.temporary.allocator(), .{
         .path = path, .code = code, .message = message, .source = null,
-        .position = &.{ .line = line, .column = column },
+        .position = .{ .line = line, .column = column },
     }));
 
     return false;

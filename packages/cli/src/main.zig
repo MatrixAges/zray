@@ -61,13 +61,13 @@ fn packageCommand(init: std.process.Init, request: anytype, args: []const []cons
 
     if (installing) init.io.random(&nonce);
 
-    const command = try rules.initial_package_command.executeIn(allocator, &.{
+    const command = try rules.initial_package_command.executeIn(allocator, .{
         .request = request,
         .source = @import("bundle").index,
         .args = if (installing) args[1..] else args,
         .nonce = if (installing) &nonce else &.{},
         .limit = std.math.maxInt(usize),
-        .cache_environment = &.{
+        .cache_environment = .{
             .configured = environment.get(constants.cache_override),
             .xdg = environment.get(constants.xdg_cache),
             .home = environment.get(constants.user_home),
@@ -94,16 +94,16 @@ fn packageCommand(init: std.process.Init, request: anytype, args: []const []cons
     const report = entry.executeIn(allocator, command, &stores, init.io) catch |err| {
         if (err == error.OutOfMemory) return err;
 
-        const Failure = std.meta.Child(rules.package_command_failure.Input);
+        const Failure = rules.package_command_failure.Input;
         var phase: @FieldType(Failure, "workspace_phase") = .Idle;
 
         inline for (@typeInfo(entry.zx_pending).@"struct".field_names) |field| {
             const store = @field(stores, field).*;
 
-            if (comptime @hasField(std.meta.Child(@TypeOf(store)), "workspace_operation")) phase = store.workspace_operation;
+            if (comptime @hasField(@import("zx").facade.DerefOne(@TypeOf(store)), "workspace_operation")) phase = store.workspace_operation;
         }
 
-        const message = try rules.package_command_failure.executeIn(allocator, &.{ .command = command, .error_name = @errorName(err), .workspace_phase = phase });
+        const message = try rules.package_command_failure.executeIn(allocator, .{ .command = command, .error_name = @errorName(err), .workspace_phase = phase });
 
         try stderr.writeAll(message orelse return err);
 
@@ -120,7 +120,7 @@ fn packageCommand(init: std.process.Init, request: anytype, args: []const []cons
         defer rows.deinit();
 
         for (0..@as(usize, @intCast(graph.row_count))) |index| {
-            try stdout.writeAll(try rules.graph_presentation_row.executeIn(rows.allocator(), &.{ .members = graph.members.?, .graph = graph.loaded, .index = index, .count = graph.row_count }));
+            try stdout.writeAll(try rules.graph_presentation_row.executeIn(rows.allocator(), .{ .members = graph.members.?, .graph = graph.loaded, .index = index, .count = graph.row_count }));
 
             _ = rows.reset(.retain_capacity);
         }
@@ -130,16 +130,16 @@ fn packageCommand(init: std.process.Init, request: anytype, args: []const []cons
 }
 
 fn compile(init: std.process.Init, args: []const []const u8, stdout: *std.Io.Writer, stderr: *std.Io.Writer) !bool {
-    const parsed = try rules.arguments.executeIn(init.arena.allocator(), &.{
+    const parsed = try rules.arguments.executeIn(init.arena.allocator(), .{
         .args = args,
         .maximum = std.math.maxInt(usize),
     });
 
-    const options = (parsed orelse {
+    const options = parsed orelse {
         try usage(stderr);
 
         return false;
-    }).*;
+    };
 
     const backing = std.heap.smp_allocator;
 

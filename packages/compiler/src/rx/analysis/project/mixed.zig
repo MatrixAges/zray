@@ -71,10 +71,20 @@ const Transaction = struct {
     output: *Module.Contract,
     fn execute(self: *Transaction) Error!void {
         const entry = zx.facade.Operation(@import("generated_execution_rx_facade"), "RxExecuteMixed", "rx_execute_mixed");
-        const Request = std.meta.Child(entry.Input);
-        const Cursor = std.meta.Child(@typeInfo(@FieldType(Request, "batch")).optional.child);
-        const Publish = std.meta.Child(@typeInfo(@FieldType(Request, "publish")).optional.child);
-        const Observations = std.meta.Child(@typeInfo(@FieldType(Publish, "observations")).optional.child);
+        const Request = entry.ValueInput;
+        const OpenOptChild = @typeInfo(@FieldType(Request, "open")).optional.child;
+        const OpenInput = zx.facade.DerefOne(OpenOptChild);
+        const RowsField = @FieldType(OpenInput, "rows");
+        const RowsInput = zx.facade.DerefOne(RowsField);
+        const SourcesField = @FieldType(RowsInput, "sources");
+        const BatchOptChild = @typeInfo(@FieldType(Request, "batch")).optional.child;
+        const PrefetchOptChild = @typeInfo(@FieldType(Request, "prefetch")).optional.child;
+        const DispatchOptChild = @typeInfo(@FieldType(Request, "dispatch")).optional.child;
+        const PublishOptChild = @typeInfo(@FieldType(Request, "publish")).optional.child;
+        const Publish = zx.facade.DerefOne(PublishOptChild);
+        const EntryField = @FieldType(Publish, "entry");
+        const ObservationsOptChild = @typeInfo(@FieldType(Publish, "observations")).optional.child;
+        const Observations = zx.facade.DerefOne(ObservationsOptChild);
         const memory = @import("zx").memory;
         const state = self.state;
         const graph = &self.derived.dependencies;
@@ -85,11 +95,15 @@ const Transaction = struct {
         defer scratch.deinit();
 
         const temp = scratch.allocator();
+        const sources_val: zx.facade.DerefOne(SourcesField) = .{ .zx_count = graph.sources.zx_count, .rx_end = graph.sources.rx_end };
+        const rows_val: RowsInput = .{ .order = zx.columns.pointer(@FieldType(RowsInput, "order"), &order), .sources = rx.ptrOrVal(SourcesField, &sources_val), .signatures = state.signature_indices };
 
-        var cursor: *const Cursor = (try stepMixed(entry, temp, "open", &.{
-            .batch_ends = @ptrCast(&batch_ends), .length = graph.order.len, .retain = self.keep_skipped,
-            .rows = &.{ .order = @ptrCast(&order), .sources = &.{ .zx_count = graph.sources.zx_count, .rx_end = graph.sources.rx_end }, .signatures = state.signature_indices },
-        })).cursor.?;
+        const open_val: OpenInput = .{
+            .batch_ends = zx.columns.pointer(@FieldType(OpenInput, "batch_ends"), &batch_ends), .length = graph.order.len, .retain = self.keep_skipped,
+            .rows = rx.ptrOrVal(RowsField, &rows_val),
+        };
+
+        var cursor: BatchOptChild = (try stepMixed(entry, temp, "open", rx.ptrOrVal(OpenOptChild, &open_val))).cursor.?;
 
         while (cursor.position < graph.order.len) {
             if (cursor.position == cursor.limit) {
@@ -99,11 +113,14 @@ const Transaction = struct {
 
                 std.debug.assert(count != 0 and count <= window.end - window.first);
 
-                cursor = (try stepMixed(entry, temp, "prefetch", &.{ .cursor = cursor, .count = count, .positions = self.ahead.items.items(.position) })).cursor.?;
+                const prefetch_val: zx.facade.DerefOne(PrefetchOptChild) = .{ .cursor = cursor, .count = count, .positions = self.ahead.items.items(.position) };
+
+                cursor = (try stepMixed(entry, temp, "prefetch", rx.ptrOrVal(PrefetchOptChild, &prefetch_val))).cursor.?;
             }
 
             const reused = try self.reuse.reuse(state, @intCast(cursor.position), @intCast(cursor.limit));
-            const step = try stepMixed(entry, temp, "dispatch", &.{ .cursor = cursor, .reused = reused });
+            const dispatch_val: zx.facade.DerefOne(DispatchOptChild) = .{ .cursor = cursor, .reused = reused };
+            const step = try stepMixed(entry, temp, "dispatch", rx.ptrOrVal(DispatchOptChild, &dispatch_val));
 
             if (step.selection) |selection| {
                 const index: usize = @intCast(selection.index);
@@ -135,21 +152,24 @@ const Transaction = struct {
 
         if (self.entry) |observed| {
             observation_functions = Metadata.functionRows(observed.calls);
-            observations_input = .{ .functions = @ptrCast(&observation_functions), .count = observed.calls.len };
+            observations_input = .{ .functions = zx.columns.pointer(@FieldType(Observations, "functions"), @as(*const memory.ListColumn, &observation_functions)), .count = observed.calls.len };
         }
 
-        const published = try stepMixed(entry, temp, "publish", &.{
-            .entry = &.{
-                .present = publication.loaded != null,
-                .function = if (id) |function| @backingInt(function) else null,
-                .natives = publication.table.externals,
-                .rx = state.graph.sources.at(state.owner) == .rx,
-                .has_exports = self.exports.len != 0,
-                .has_members = if (publication.loaded) |loaded| loaded.members.len != 0 else false,
-            },
-            .observations = if (self.entry != null) &observations_input else null,
-        });
+        const entry_val: zx.facade.DerefOne(EntryField) = .{
+            .present = publication.loaded != null,
+            .function = if (id) |function| @backingInt(function) else null,
+            .natives = publication.table.externals,
+            .rx = state.graph.sources.at(state.owner) == .rx,
+            .has_exports = self.exports.len != 0,
+            .has_members = if (publication.loaded) |loaded| loaded.members.len != 0 else false,
+        };
 
+        const publish_val: Publish = .{
+            .entry = rx.ptrOrVal(EntryField, &entry_val),
+            .observations = if (self.entry != null) rx.ptrOrVal(ObservationsOptChild, &observations_input) else null,
+        };
+
+        const published = try stepMixed(entry, temp, "publish", rx.ptrOrVal(PublishOptChild, &publish_val));
         const entry_outcome = published.entry.?;
 
         if (entry_outcome.message) |message| {
@@ -173,12 +193,12 @@ const Transaction = struct {
         if (self.exports.len != 0) self.output.exports = try collectExports(state, self.exports, self.derived.export_roots);
         if (self.keep_skipped) self.reuse.finish(state, self.selected, self.sources);
     }
-    fn stepMixed(comptime entry: type, allocator: std.mem.Allocator, comptime field: []const u8, value: @FieldType(std.meta.Child(entry.Input), field)) Error!@typeInfo(@TypeOf(entry.executeIn(allocator, undefined))).error_union.payload {
-        var req: std.meta.Child(entry.Input) = .{ .open = null, .batch = null, .prefetch = null, .dispatch = null, .publish = null };
+    fn stepMixed(comptime entry: type, allocator: std.mem.Allocator, comptime field: []const u8, value: @FieldType(entry.ValueInput, field)) Error!entry.ValueOutput {
+        var req: entry.ValueInput = .{ .open = null, .batch = null, .prefetch = null, .dispatch = null, .publish = null };
 
         @field(req, field) = value;
 
-        return entry.executeIn(allocator, &req) catch |err| switch (@as(anyerror, err)) {
+        return entry.executeCanonical(allocator, req) catch |err| switch (@as(anyerror, err)) {
             error.OutOfMemory, error.IntegerOverflow, error.Overflow => error.OutOfMemory,
             else => unreachable,
         };
@@ -229,7 +249,7 @@ fn collectExports(state: *State, requested: []const Export, roots: []const usize
     const names = zx.memory.borrowTextColumn("name", requested);
     const rows = zx.memory.borrowReadColumn(usize, "value", std.mem.bytesAsSlice(History.Word, std.mem.sliceAsBytes(roots)));
 
-    const plan = rule.executeIn(state.scratch.allocator(), &.{ .roots = @ptrCast(&rows), .compiled = state.finished.present, .names = @ptrCast(&names) }) catch |err| switch (@as(anyerror, err)) {
+    const plan = rule.executeCanonical(state.scratch.allocator(), .{ .roots = zx.columns.pointer(@FieldType(rule.ValueInput, "roots"), &rows), .compiled = state.finished.present, .names = zx.columns.pointer(@FieldType(rule.ValueInput, "names"), &names) }) catch |err| switch (@as(anyerror, err)) {
         error.OutOfMemory, error.IntegerOverflow, error.Overflow => return error.OutOfMemory,
         else => unreachable,
     };
@@ -261,14 +281,14 @@ pub const Body = struct {
         var buffer: [2048]u8 = undefined;
         var scratch = std.heap.FixedBufferAllocator.init(&buffer);
 
-        const input: std.meta.Child(rule.Input) = .{
+        const input: rule.ValueInput = .{
             .native_modules = state.native_modules.count(), .original_native_modules = original_native_modules,
             .initializers = state.initializers.items.len, .original_initializers = original_initializers,
             .functions = if (lowered_functions != null) state.functions.count() else original_functions,
             .original_functions = original_functions, .lowered_functions = lowered_functions,
         };
 
-        return zx.columns.invoke(rule.executeIn, scratch.allocator(), &input) catch unreachable;
+        return zx.columns.invoke(rule.executeCanonical, scratch.allocator(), &input) catch unreachable;
     }
     pub fn publishFlow(state: *State, index: usize, options: *const Compilation.Options, body: Compilation.Body) State.Error!?*Metadata {
         const lowered = &body.lowered;
@@ -284,20 +304,29 @@ pub const Body = struct {
     }
     pub fn link(state: *State, body: *const SourceLink.Input, prepared: Boundary, flow_location: ?rx.ast.Location, destination: Finished.Destination) State.Error!void {
         const rule = zx.facade.Operation(@import("generated_execution_rx_facade"), "RxMixedBodyLink", "rx_mixed_body_link");
+        const BoundaryField = @FieldType(rule.ValueInput, "boundary");
+        const BoundaryPayload = zx.facade.DerefOne(BoundaryField);
+        const PreparedField = @FieldType(BoundaryPayload, "prepared");
+        const CurrentField = @FieldType(BoundaryPayload, "current");
+        const prepared_val: zx.facade.DerefOne(PreparedField) = .{ .functions = prepared.functions, .types = prepared.types };
+        const current_val: zx.facade.DerefOne(CurrentField) = .{ .functions = state.functions.count(), .types = state.types.items.count() };
+
+        const boundary_val: BoundaryPayload = .{
+            .prepared = rx.ptrOrVal(PreparedField, &prepared_val),
+            .current = rx.ptrOrVal(CurrentField, &current_val),
+            .body_functions = body.program.functions.count(),
+        };
+
         var buffer: [2048]u8 = undefined;
         var scratch = std.heap.FixedBufferAllocator.init(&buffer);
 
-        const plan = (rule.executeIn(scratch.allocator(), &.{
+        const plan = rule.executeCanonical(scratch.allocator(), .{
             .source = flow_location == null,
-            .boundary = &.{
-                .prepared = &.{ .functions = prepared.functions, .types = prepared.types },
-                .current = &.{ .functions = state.functions.count(), .types = state.types.items.count() },
-                .body_functions = body.program.functions.count(),
-            },
+            .boundary = rx.ptrOrVal(BoundaryField, &boundary_val),
         }) catch |err| switch (err) {
             error.OutOfMemory => return error.OutOfMemory,
             else => unreachable,
-        }).*;
+        };
 
         const publication: SourceLink.Body = .{ .input = body, .destination = state.destination(), .output = destination.value, .prefix = prepared.functions, .verified = state.verified, .shared_initializers = state.initializers.items };
         const initializers = if (plan.share_initializers) publication.shared_initializers else body.store_initializers;

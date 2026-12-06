@@ -60,13 +60,12 @@ fn checkSuccess(allocator: std.mem.Allocator, operation: Operation) !void {
         const output = if (operation == .parse)
             try query.parse(allocator, raw)
         else
-            try query.parseWith(allocator, &.{ .query = raw, .separator = ";", .assignment = ":", .max_keys = 0 });
+            try query.parseWith(allocator, .{ .query = raw, .separator = ";", .assignment = ":", .max_keys = 0 });
 
         defer {
             for (output) |entry| {
                 freeIfOwned(allocator, entry.key, raw);
                 freeIfOwned(allocator, entry.value, raw);
-                allocator.destroy(entry);
             }
 
             allocator.free(output);
@@ -85,8 +84,8 @@ fn checkSuccess(allocator: std.mem.Allocator, operation: Operation) !void {
     const output = switch (operation) {
         .escape => try query.escape(allocator, "a +中"),
         .unescape => try query.unescape(allocator, "%E4%B8%AD%FF+"),
-        .stringify => try query.stringify(allocator, &.{ &.{ .key = "a", .value = "中" }, &.{ .key = "a", .value = " +" } }),
-        .stringify_with => try query.stringifyWith(allocator, &.{ .entries = &.{ &.{ .key = "a", .value = "中" }, &.{ .key = "a", .value = " +" } }, .separator = ";", .assignment = ":" }),
+        .stringify => try query.stringify(allocator, &.{ .{ .key = "a", .value = "中" }, .{ .key = "a", .value = " +" } }),
+        .stringify_with => try query.stringifyWith(allocator, .{ .entries = &.{ .{ .key = "a", .value = "中" }, .{ .key = "a", .value = " +" } }, .separator = ";", .assignment = ":" }),
         else => unreachable,
     };
 
@@ -107,7 +106,7 @@ fn checkInvalid(allocator: std.mem.Allocator, invalid: Invalid) !void {
     const result = if (invalid == .escape)
         query.escape(allocator, "\xff")
     else
-        query.stringify(allocator, &.{ &.{ .key = "first", .value = "valid" }, &.{ .key = if (invalid == .key) "\xff" else " +", .value = if (invalid == .value) "\xff" else "ok" } });
+        query.stringify(allocator, &.{ .{ .key = "first", .value = "valid" }, .{ .key = if (invalid == .key) "\xff" else " +", .value = if (invalid == .value) "\xff" else "ok" } });
 
     const output = result catch |err| {
         if (err == error.OutOfMemory) return err;
@@ -136,7 +135,6 @@ test "querystring unescape and parse use zero-copy fast path when no percent or 
         for (entries) |entry| {
             freeIfOwned(std.testing.allocator, entry.key, raw);
             freeIfOwned(std.testing.allocator, entry.value, raw);
-            std.testing.allocator.destroy(entry);
         }
 
         std.testing.allocator.free(entries);

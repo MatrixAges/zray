@@ -25,7 +25,7 @@ fn check(after_commit: bool, bytes: ?[]const u8, limit: u64, expected: anyerror)
 
     input.max_bytes = limit;
 
-    try std.testing.expectError(expected, execute.run(&state, &input, f.io));
+    try std.testing.expectError(expected, execute.run(&state, input, f.io));
     try std.testing.expectEqualStrings(if (after_commit) "new" else "initial", state.value_0.text);
     try std.testing.expectEqual(@as(u64, if (after_commit) 1 else 0), state.value_0.count);
     try std.testing.expectEqualStrings("initial", original.text);
@@ -33,7 +33,7 @@ fn check(after_commit: bool, bytes: ?[]const u8, limit: u64, expected: anyerror)
 
     input = try execute.input(&fixture, "good", "good");
 
-    const output = try execute.run(&state, &input, f.io);
+    const output = try execute.run(&state, input, f.io);
 
     try std.testing.expectEqualStrings("new", output.text);
     try std.testing.expectEqual(@as(u64, if (after_commit) 2 else 1), output.count);
@@ -89,7 +89,7 @@ test "Store Request execute forwards its explicit host IO and preserves state on
     vtable.dirOpenFile = denyOpen;
     const io = std.Io{ .userdata = f.io.userdata, .vtable = &vtable };
 
-    try std.testing.expectError(error.AccessDenied, execute.run(&state, &input, io));
+    try std.testing.expectError(error.AccessDenied, execute.run(&state, input, io));
     try std.testing.expectEqual(original, state.value_0);
     try std.testing.expectEqualStrings("initial", original.text);
 }

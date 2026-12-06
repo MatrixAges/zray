@@ -13,17 +13,19 @@ pub const Binding = struct {
     type_id: zx.ir.TypeId,
 };
 
-pub const ReferenceScope = std.meta.Child(zx.facade.Operation(
+pub const ReferenceScope = zx.facade.Operation(
     @import("generated_execution_rx_facade"), "RxStoreReferenceColumns", "rx_store_reference_columns",
-).Output);
+).ValueOutput;
 
 pub const GetterScope = struct {
     const scope_rule = zx.facade.Operation(@import("generated_rx_analysis_facade"), "RxStoreScopeBindings", "rx_store_scope_bindings");
-    const Input = std.meta.Child(scope_rule.Input);
-    pub const Known = std.meta.Child(@typeInfo(@FieldType(Input, "known")).optional.child);
+    const Input = scope_rule.ValueInput;
+    const GettersField = @FieldType(Input, "getters");
+    const KnownOptChild = @typeInfo(@FieldType(Input, "known")).optional.child;
+    pub const Known = zx.facade.DerefOne(KnownOptChild);
 
-    pub fn plan(allocator: std.mem.Allocator, getters: []const Binding, known: ?*const Known) std.mem.Allocator.Error!scope_rule.Output {
-        const Columns = std.meta.Child(@FieldType(Input, "getters"));
+    pub fn plan(allocator: std.mem.Allocator, getters: []const Binding, known: ?*const Known) std.mem.Allocator.Error!scope_rule.ValueOutput {
+        const Columns = zx.facade.DerefOne(GettersField);
         const names = zx.memory.borrowTextColumn("name", getters);
         const types = zx.memory.borrowReadColumn(zx.ir.TypeId, "type_id", getters);
 
@@ -33,7 +35,7 @@ pub const GetterScope = struct {
             .count = getters.len,
         };
 
-        return scope_rule.executeIn(allocator, &.{ .getters = &columns, .known = known }) catch |err| switch (@as(anyerror, err)) {
+        return scope_rule.executeCanonical(allocator, .{ .getters = rx.ptrOrVal(GettersField, &columns), .known = if (known) |k| rx.ptrOrVal(KnownOptChild, k) else null }) catch |err| switch (@as(anyerror, err)) {
             error.OutOfMemory, error.IntegerOverflow, error.Overflow => error.OutOfMemory,
             else => unreachable,
         };
@@ -122,28 +124,33 @@ pub fn collectInitializers(allocator: std.mem.Allocator, definitions: []const De
 }
 
 fn selectInitializers(allocator: std.mem.Allocator, scratch: std.mem.Allocator, definitions: []const Definition, program: *const zx.ir.Program, exports: []const frontend.project.FunctionImport, facades: []const frontend.project.compiled.Export) SelectionError![]Initializer {
-    const Input = std.meta.Child(rule.Input);
-    const Members = std.meta.Child(@FieldType(Input, "members"));
-    const Bindings = std.meta.Child(@FieldType(Members, "bindings"));
+    const Input = rule.ValueInput;
+    const MembersField = @FieldType(Input, "members");
+    const Members = zx.facade.DerefOne(MembersField);
+    const BindingsField = @FieldType(Members, "bindings");
+    const Bindings = zx.facade.DerefOne(BindingsField);
     const bindings = frontend.project.FunctionImport.Readable.borrowRows(exports);
+    const bindings_val = bindings.view(Bindings);
     const memory = zx.memory;
     const identities = memory.borrowListPath([]const u8, &.{"objects"}, &.{"identity"}, definitions);
     const entries = memory.borrowOptionalU32Column("function", facades);
     const members = memory.borrowListPath(?u32, &.{"members"}, &.{"id"}, facades);
 
+    const members_val: Members = .{
+        .bindings = rx.ptrOrVal(BindingsField, &bindings_val),
+        .stores = if (comptime @typeInfo(std.meta.Elem(@FieldType(Members, "stores"))) == .pointer) zx.columns.slice(@FieldType(Members, "stores"), program.functions.stores) else try zx.columns.pointers(@FieldType(Members, "stores"), scratch, program.functions.stores),
+        .entries = zx.columns.pointer(@FieldType(Members, "entries"), &entries),
+        .named = zx.columns.pointer(@FieldType(Members, "named"), &members),
+    };
+
     const input: Input = .{
         .entry = program.stores.paths,
-        .members = &.{
-            .bindings = &bindings.view(Bindings),
-            .stores = zx.columns.slice(@FieldType(Members, "stores"), program.functions.stores),
-            .entries = @ptrCast(&entries),
-            .named = @ptrCast(&members),
-        },
-        .identities = @ptrCast(&identities),
+        .members = rx.ptrOrVal(MembersField, &members_val),
+        .identities = zx.columns.pointer(@FieldType(Input, "identities"), &identities),
         .count = definitions.len,
     };
 
-    const result = rule.executeIn(scratch, &input) catch |err| switch (@as(anyerror, err)) {
+    const result = rule.executeCanonical(scratch, input) catch |err| switch (@as(anyerror, err)) {
         error.OutOfMemory, error.IntegerOverflow, error.Overflow => return error.OutOfMemory,
         else => unreachable,
     };
@@ -166,27 +173,37 @@ fn prepareDefinition(allocator: std.mem.Allocator, temporary: std.mem.Allocator,
     const fragments = options.node.children[groups.first..];
     const offsets = groups.offsets orelse &[_]u64{ 0, fragments[0].children.len };
     const definition_rule = zx.facade.Operation(@import("generated_execution_rx_facade"), "RxPrepareStoreDefinition", "rx_prepare_store_definition");
-    const Input = std.meta.Child(definition_rule.Input);
-    const Shared = std.meta.Child(@FieldType(Input, "shared"));
-    const Table = std.meta.Child(@FieldType(Input, "table"));
-    const NodeLayout = std.meta.Child(@FieldType(Table, "layout"));
-    const table = zx.ir.TypeTable.borrow(std.meta.Child(@FieldType(Shared, "table")), options.types);
-    const origins = @TypeOf(options.nominal_types).borrow(std.meta.Child(@FieldType(Shared, "origins")), options.nominal_types);
+    const Input = definition_rule.ValueInput;
+    const SharedField = @FieldType(Input, "shared");
+    const Shared = zx.facade.DerefOne(SharedField);
+    const AliasesField = @FieldType(Input, "aliases");
+    const TableField = @FieldType(Input, "table");
+    const Table = zx.facade.DerefOne(TableField);
+    const NodeLayoutField = @FieldType(Table, "layout");
+    const NodeLayout = zx.facade.DerefOne(NodeLayoutField);
+    const table = zx.ir.TypeTable.borrow(zx.facade.DerefOne(@FieldType(Shared, "table")), options.types);
+    const origins = @TypeOf(options.nominal_types).borrow(zx.facade.DerefOne(@FieldType(Shared, "origins")), options.nominal_types);
     const aliases = zx.memory.borrowNamedRows("type_id", options.aliases);
     var arena = std.heap.ArenaAllocator.init(backing);
 
     defer arena.deinit();
 
-    const object_table: Table = .{ .fragments = std.mem.sliceAsBytes(fragments), .starts = groups.starts, .offsets = offsets, .next = groups.next, .layout = &comptime rx.astLayout(NodeLayout) };
+    const layout_val = comptime rx.astLayout(NodeLayout);
+    const object_table: Table = .{ .fragments = std.mem.sliceAsBytes(fragments), .starts = groups.starts, .offsets = offsets, .next = groups.next, .layout = rx.ptrOrVal(NodeLayoutField, &layout_val) };
 
-    const plan = definition_rule.executeIn(arena.allocator(), &.{
-        .shared = &.{
-            .table = &table, .modules = zx.columns.pointer(@FieldType(Shared, "modules"), &options.native_modules),
-            .origins = &origins, .names = options.nominal_types.names,
-            .scalar_count = std.enums.values(zx.ir.Scalar).len, .maximum_count = std.math.maxInt(u32),
-        },
-        .aliases = &.{ .aliases = @ptrCast(&aliases), .length = aliases.count, .type_count = options.types.count() },
-        .table = &object_table, .owner = path,
+    const shared_val: Shared = .{
+        .table = rx.ptrOrVal(@FieldType(Shared, "table"), &table), .modules = zx.columns.pointer(@FieldType(Shared, "modules"), &options.native_modules),
+        .origins = rx.ptrOrVal(@FieldType(Shared, "origins"), &origins), .names = options.nominal_types.names,
+        .scalar_count = std.enums.values(zx.ir.Scalar).len, .maximum_count = std.math.maxInt(u32),
+    };
+
+    const Aliases = zx.facade.DerefOne(AliasesField);
+    const aliases_val: Aliases = .{ .aliases = zx.columns.pointer(@FieldType(Aliases, "aliases"), &aliases), .length = aliases.count, .type_count = options.types.count() };
+
+    const plan = definition_rule.executeCanonical(arena.allocator(), .{
+        .shared = rx.ptrOrVal(SharedField, &shared_val),
+        .aliases = rx.ptrOrVal(AliasesField, &aliases_val),
+        .table = rx.ptrOrVal(TableField, &object_table), .owner = path,
     }) catch |err| switch (@as(anyerror, err)) {
         error.OutOfMemory, error.Overflow, error.IntegerOverflow => return error.OutOfMemory,
         else => unreachable,

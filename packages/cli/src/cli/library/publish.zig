@@ -5,10 +5,10 @@ const project = @import("../project.zig");
 const native_sources = @import("native_resource_host");
 const zx = @import("zx");
 const memory = zx.memory;
-const Turn = std.meta.Child(rule.Input);
-const Input = std.meta.Child(@FieldType(Turn, "stage"));
-const LayoutInput = std.meta.Child(@FieldType(Input, "layout"));
-const Modules = std.meta.Child(@FieldType(LayoutInput, "generated"));
+const Turn = rule.Input;
+const Input = @FieldType(Turn, "stage");
+const LayoutInput = @FieldType(Input, "layout");
+const Modules = @FieldType(LayoutInput, "generated");
 
 pub const Request = struct {
     io: std.Io,
@@ -34,9 +34,9 @@ const ModuleColumns = struct {
     }
     fn input(self: *const ModuleColumns) Modules {
         return .{
-            .names = @ptrCast(&self.names),
-            .basenames = @ptrCast(&self.basenames),
-            .dependencies = @ptrCast(&self.dependencies),
+            .names = zx.columns.columns(@FieldType(Modules, "names"), self.names),
+            .basenames = zx.columns.columns(@FieldType(Modules, "basenames"), self.basenames),
+            .dependencies = zx.columns.columns(@FieldType(Modules, "dependencies"), self.dependencies),
             .count = self.names.count,
         };
     }
@@ -62,30 +62,30 @@ pub fn write(request: Request) ![]const []const u8 {
     const generated_sources = memory.borrowTextColumn("source", bundle.modules);
     const public_sources = memory.borrowNestedColumn([]const u8, &.{ "file", "source" }, bundle.public_modules);
 
-    const initial = try @import("cli_source").initial_library_stage.executeIn(request.allocator, &.{
-        .config = &request.loaded.config,
+    const initial = try @import("cli_source").initial_library_stage.executeIn(request.allocator, .{
+        .config = request.loaded.config,
         .root = request.loaded.project.root_dir,
         .settings = request.loaded.native_settings,
         .scope = request.loaded.abi_scope,
         .directory = request.directory,
-        .exports = @ptrCast(&exported),
-        .generated = &generated.input(),
-        .public = &public.input(),
+        .exports = zx.columns.columns(@FieldType(@import("cli_source").initial_library_stage.Input, "exports"), exported),
+        .generated = generated.input(),
+        .public = public.input(),
         .abi_names = bundle.type_names,
         .abi_source = bundle.types,
-        .bindings = &.{ .specifiers = bundle.native_modules.specifiers, .identities = bundle.native_modules.identities },
-        .files = &.{
-            .generated = @ptrCast(&generated_sources),
-            .public = @ptrCast(&public_sources),
+        .bindings = .{ .specifiers = bundle.native_modules.specifiers, .identities = bundle.native_modules.identities },
+        .files = .{
+            .generated = zx.columns.columns(@FieldType(@FieldType(@import("cli_source").initial_library_stage.Input, "files"), "generated"), generated_sources),
+            .public = zx.columns.columns(@FieldType(@FieldType(@import("cli_source").initial_library_stage.Input, "files"), "public"), public_sources),
         },
         .ir_version = zx.ir_version,
-        .initializers = try zx.columns.bridge(@FieldType(Input, "initializers"), request.allocator, bundle.store_initializers),
+        .initializers = try zx.columns.bridge(@FieldType(@import("cli_source").initial_library_stage.Input, "initializers"), request.allocator, bundle.store_initializers),
     });
 
     var turn: Turn = .{ .stage = initial, .bundle = null };
 
     while (true) {
-        const input = try rule.executeIn(request.allocator, &turn, &inventory, request.io);
+        const input = try rule.executeIn(request.allocator, turn, &inventory, request.io);
 
         turn = .{ .stage = input, .bundle = null };
 
@@ -93,7 +93,7 @@ pub fn write(request: Request) ![]const []const u8 {
             .Bundle => {
                 const bundle_request = input.cursor.pending.?;
 
-                turn.bundle = try native_sources.write(request.io, request.allocator, request.directory, bundle_request.root, bundle_request.options.*, request.inputs);
+                turn.bundle = try native_sources.write(request.io, request.allocator, request.directory, bundle_request.root, bundle_request.options, request.inputs);
             },
             .Artifact => try writeStageArtifact(directory, request, input.files.library_path),
             .Done => return switch (input.failure orelse return input.managed_paths.?) {

@@ -13,16 +13,17 @@ pub const Reachability = struct { needed: []const bool, count: usize };
 
 pub fn plan(allocator: std.mem.Allocator, workspace: std.mem.Allocator, functions: ir.FunctionTable, roots: []const *const ir.Program, members: []const ir.FunctionId) std.mem.Allocator.Error!Reachability {
     const generated = zx.facade.Operation(@import("generated_genz_analysis_facade"), "ReferenceGraph", "reference_graph");
-    const Input = std.meta.Child(generated.Input);
-    const Functions = std.meta.Child(@FieldType(Input, "functions"));
-    const Roots = std.meta.Child(@FieldType(Input, "roots"));
+    const Input = zx.facade.DerefOne(generated.Input);
+    const Functions = zx.facade.DerefField(Input, "functions");
+    const Roots = zx.facade.DerefField(Input, "roots");
+    const Layout = zx.facade.DerefField(Roots, "layout");
     var scratch = std.heap.ArenaAllocator.init(workspace);
 
     defer scratch.deinit();
 
-    const programs = zx.columns.view(std.meta.Child(@FieldType(Roots, "programs")), zx.memory.borrowReferenceRows(roots));
+    const programs = zx.columns.view(zx.facade.DerefField(Roots, "programs"), zx.memory.borrowReferenceRows(roots));
 
-    const root_rows: Roots = .{ .programs = &programs, .layout = &.{
+    const layout_val: Layout = .{
         .expressions = @offsetOf(ir.Program, "expressions"),
         .contracts = @offsetOf(ir.Program, "contracts") + @offsetOf(ir.ContractTable, "expressions"),
         .kinds = @offsetOf(ir.ExpressionTable, "kinds"),
@@ -31,27 +32,38 @@ pub fn plan(allocator: std.mem.Allocator, workspace: std.mem.Allocator, function
         .call_kind = @backingInt(ExpressionKind.Call),
         .expression_width = @sizeOf(ir.ExpressionTable),
         .pointer_width = @sizeOf(*const ir.ExpressionTable),
-    } };
+    };
+
+    const root_rows: Roots = .{
+        .programs = zx.facade.ref(@FieldType(Roots, "programs"), &programs),
+        .layout = zx.facade.ref(@FieldType(Roots, "layout"), &layout_val),
+    };
 
     const table = Functions{
-        .expressions = zx.columns.slice(@FieldType(Functions, "expressions"), functions.expressions),
-        .contracts = zx.columns.slice(@FieldType(Functions, "contracts"), functions.contracts),
+        .expressions = if (comptime @typeInfo(std.meta.Elem(@FieldType(Functions, "expressions"))) == .pointer)
+            zx.columns.slice(@FieldType(Functions, "expressions"), functions.expressions)
+        else
+            try zx.columns.pointers(@FieldType(Functions, "expressions"), scratch.allocator(), functions.expressions),
+        .contracts = if (comptime @typeInfo(std.meta.Elem(@FieldType(Functions, "contracts"))) == .pointer)
+            zx.columns.slice(@FieldType(Functions, "contracts"), functions.contracts)
+        else
+            try zx.columns.pointers(@FieldType(Functions, "contracts"), scratch.allocator(), functions.contracts),
     };
 
     const input = Input{
-        .functions = &table,
-        .roots = &root_rows,
+        .functions = zx.facade.ref(@FieldType(Input, "functions"), &table),
+        .roots = zx.facade.ref(@FieldType(Input, "roots"), &root_rows),
         .members = @as([]const u32, @ptrCast(members)),
     };
 
-    const result = generated.executeIn(scratch.allocator(), &input) catch |err| return failure(err);
+    const result = generated.executeCanonical(scratch.allocator(), input) catch |err| return failure(err);
 
     return .{ .needed = try allocator.dupe(bool, result.needed), .count = @intCast(result.count) };
 }
 
 pub fn imports(allocator: std.mem.Allocator, workspace: std.mem.Allocator, expressions: ir.ExpressionTable, contracts: ir.ContractTable, names: []const []const u8, members: []const ir.FunctionId) std.mem.Allocator.Error![]const []const u8 {
     const generated = zx.facade.Operation(@import("generated_genz_analysis_facade"), "ReferenceImports", "reference_imports");
-    const Input = std.meta.Child(generated.Input);
+    const Input = zx.facade.DerefOne(generated.Input);
     var scratch = std.heap.ArenaAllocator.init(workspace);
 
     defer scratch.deinit();
@@ -60,13 +72,13 @@ pub fn imports(allocator: std.mem.Allocator, workspace: std.mem.Allocator, expre
 
     const input = Input{
         .expressions = zx.columns.pointer(@FieldType(Input, "expressions"), &expressions),
-        .contracts = zx.columns.pointer(@FieldType(Input, "contracts"), &contracts),
+        .contracts = try zx.columns.borrowAlloc(@FieldType(Input, "contracts"), temporary, &contracts),
         .names = names,
         .members = @as([]const u32, @ptrCast(members)),
         .native = null,
     };
 
-    const output = generated.executeIn(temporary, &input) catch |err| return failure(err);
+    const output = generated.executeCanonical(temporary, input) catch |err| return failure(err);
 
     return allocator.dupe([]const u8, output);
 }

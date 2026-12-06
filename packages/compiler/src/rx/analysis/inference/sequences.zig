@@ -1,4 +1,5 @@
 const std = @import("std");
+const rx = @import("rx");
 const zx = @import("zx");
 const syntax = zx.syntax.borrow;
 const Graph = @import("types.zig");
@@ -99,13 +100,14 @@ fn literalIndex(self: *Expression, source: anytype) zx.Error!?u64 {
 }
 
 const rule = zx.facade.Operation(@import("generated_execution_rx_facade"), "RxResolveIndex", "rx_resolve_index");
-const Input = std.meta.Child(rule.Input);
+const Input = rule.ValueInput;
 
 fn register(graph: *Graph, pending: Index) zx.Error!void {
-    const view = Target.borrow(std.meta.Child(@FieldType(Input, "graph")), graph);
+    const GraphField = @FieldType(Input, "graph");
+    const view = Target.borrow(zx.facade.DerefOne(GraphField), graph);
 
     const input: Input = .{
-        .graph = &view,
+        .graph = rx.ptrOrVal(GraphField, &view),
         .root = @backingInt(pending.target),
         .value = @backingInt(pending.value),
         .position = pending.position,
@@ -113,7 +115,7 @@ fn register(graph: *Graph, pending: Index) zx.Error!void {
 
     var buffer: [512]u8 = undefined;
     var scratch = std.heap.BufferFirstAllocator.init(&buffer, graph.scratch);
-    const outcome = rule.executeIn(scratch.allocator(), &input) catch |err| return @import("frontend").project.executionError(err);
+    const outcome = rule.executeCanonical(scratch.allocator(), input) catch |err| return @import("frontend").project.executionError(err);
 
     if (outcome.append) {
         try graph.pending.indexes.append(graph.pending.allocator, pending);
@@ -219,19 +221,19 @@ pub const Projection = struct {
 
     const Nodes = @import("nodes.zig");
     const Solve = @import("../project/constraints.zig").Solver.Solve;
-    const Sequences = std.meta.Child(@FieldType(Solve, "sequences"));
-    const Lengths = std.meta.Child(@FieldType(Solve, "lengths"));
-    const IndexInput = std.meta.Child(@FieldType(Solve, "indexes"));
-    const KnownLengths = std.meta.Child(@FieldType(Lengths, "known"));
+    const Sequences = zx.facade.DerefOne(@FieldType(Solve, "sequences"));
+    const Lengths = zx.facade.DerefOne(@FieldType(Solve, "lengths"));
+    const IndexInput = zx.facade.DerefOne(@FieldType(Solve, "indexes"));
+    const KnownLengths = zx.facade.DerefOne(@FieldType(Lengths, "known"));
 
     pub const ProjectionFrame = struct {
         sequences: Sequences,
-        sequence_assignments: std.meta.Child(@FieldType(Sequences, "assignments")),
+        sequence_assignments: zx.facade.DerefOne(@FieldType(Sequences, "assignments")),
         lengths: Lengths,
         indexes: IndexInput,
         known: KnownLengths,
-        length_types: std.meta.Child(@FieldType(Lengths, "types")),
-        sequence_view: std.meta.Child(@FieldType(IndexInput, "graph")),
+        length_types: zx.facade.DerefOne(@FieldType(Lengths, "types")),
+        sequence_view: zx.facade.DerefOne(@FieldType(IndexInput, "graph")),
         pub fn bindSequences(self: *ProjectionFrame, graph: *Graph) void {
             const rows = graph.pending.sequences.slice();
 
@@ -244,10 +246,10 @@ pub const Projection = struct {
             };
 
             self.sequences = .{
-                .known = &self.known,
-                .assignments = &self.sequence_assignments,
+                .known = rx.ptrOrVal(@FieldType(Sequences, "known"), &self.known),
+                .assignments = rx.ptrOrVal(@FieldType(Sequences, "assignments"), &self.sequence_assignments),
                 .spans = .Sequence,
-                .graph = &self.sequence_view,
+                .graph = rx.ptrOrVal(@FieldType(Sequences, "graph"), &self.sequence_view),
                 .values = @ptrCast(rows.items(.value)),
                 .elements = @ptrCast(rows.items(.elements)),
             };
@@ -272,9 +274,9 @@ pub const Projection = struct {
                 .kinds = zx.columns.slice(@FieldType(Lengths, "kinds"), kinds),
                 .arguments = nodes.items(.argument),
                 .allowed = nodes.items(.allowed),
-                .types = &self.length_types,
+                .types = rx.ptrOrVal(@FieldType(Lengths, "types"), &self.length_types),
                 .parents = graph.parents(),
-                .known = &self.known,
+                .known = rx.ptrOrVal(@FieldType(Lengths, "known"), &self.known),
                 .targets = @ptrCast(rows.items(.target)),
                 .values = @ptrCast(rows.items(.value)),
                 .spans = .Length,
@@ -287,9 +289,9 @@ pub const Projection = struct {
             self.sequence_view = Target.borrow(@TypeOf(self.sequence_view), graph);
 
             self.indexes = .{
-                .graph = &self.sequence_view,
+                .graph = rx.ptrOrVal(@FieldType(IndexInput, "graph"), &self.sequence_view),
                 .parents = graph.parents(),
-                .known = &self.known,
+                .known = rx.ptrOrVal(@FieldType(IndexInput, "known"), &self.known),
                 .targets = @ptrCast(rows.items(.target)),
                 .values = @ptrCast(rows.items(.value)),
                 .spans = .Index,

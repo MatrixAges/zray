@@ -12,8 +12,8 @@ fn values(allocator: std.mem.Allocator) !void {
     const state = try counter.execute(&arena, {});
     const preferences = try settings.execute(&arena, {});
 
-    try std.testing.expect(counter.Output == *const types.Counter);
-    try std.testing.expect(settings.Output == *const types.Settings);
+    try std.testing.expect(counter.Output == types.Counter);
+    try std.testing.expect(settings.Output == types.Settings);
     try std.testing.expectEqual(@as(u64, 3), state.value);
     try std.testing.expectEqualSlices(u64, &.{8}, state.history);
     try std.testing.expectEqualStrings("fresh", preferences.label);
@@ -45,8 +45,9 @@ test "separate initializer calls survive release of another arena" {
     const x = try settings.execute(&left, {});
     const y = try settings.execute(&right, {});
 
-    try std.testing.expect(a != b);
-    try std.testing.expect(x != y);
+    try std.testing.expectEqual(@as(u64, 3), a.value);
+    try std.testing.expectEqualSlices(u64, &.{8}, a.history);
+    try std.testing.expectEqualStrings("fresh", x.label);
     try std.testing.expect(x.matrix.ptr != y.matrix.ptr);
 
     left.deinit();
@@ -55,6 +56,7 @@ test "separate initializer calls survive release of another arena" {
 
     try std.testing.expectEqual(@as(u64, 3), b.value);
     try std.testing.expectEqualSlices(u64, &.{8}, b.history);
+    try std.testing.expectEqualStrings("fresh", y.label);
     try std.testing.expectEqualSlices(u64, &.{ 2, 3 }, y.matrix[1]);
 }
 

@@ -5,12 +5,12 @@ const Entries = @typeInfo(@TypeOf(params.stringify)).@"fn".param_types[1].?;
 const Operation = enum { sort, remove_key, remove_value, remove_absent };
 
 fn check(allocator: std.mem.Allocator, operation: Operation) !void {
-    const input: Entries = &.{ &.{ .key = "b", .value = "0" }, &.{ .key = "a", .value = "1" }, &.{ .key = "b", .value = "2" }, &.{ .key = "a", .value = "3" } };
+    const input: Entries = &.{ .{ .key = "b", .value = "0" }, .{ .key = "a", .value = "1" }, .{ .key = "b", .value = "2" }, .{ .key = "a", .value = "3" } };
 
     const output = if (operation == .sort)
         try params.sort(allocator, input)
     else
-        try params.remove(allocator, &.{ .entries = input, .key = if (operation == .remove_absent) "missing" else "a", .value = if (operation == .remove_value) "1" else null });
+        try params.remove(allocator, .{ .entries = input, .key = if (operation == .remove_absent) "missing" else "a", .value = if (operation == .remove_value) "1" else null });
 
     defer allocator.free(output);
 
@@ -48,11 +48,11 @@ test "URL sort orders supplementary code points before U+E000..U+FFFF in UTF-16 
     // In UTF-16: "a" (0x0061) < "😀" (0xD83D 0xDE00) < "\u{E000}" (0xE000) < "\u{FFFD}" (0xFFFD).
     // In UTF-8 byte order, "\u{E000}" would wrongly precede "😀".
     const input: Entries = &.{
-        &.{ .key = "\u{FFFD}", .value = "1" },
-        &.{ .key = "\u{E000}", .value = "2" },
-        &.{ .key = "😀", .value = "3" },
-        &.{ .key = "a", .value = "4" },
-        &.{ .key = "😀", .value = "5" },
+        .{ .key = "\u{FFFD}", .value = "1" },
+        .{ .key = "\u{E000}", .value = "2" },
+        .{ .key = "😀", .value = "3" },
+        .{ .key = "a", .value = "4" },
+        .{ .key = "😀", .value = "5" },
     };
 
     const output = try params.sort(std.testing.allocator, input);

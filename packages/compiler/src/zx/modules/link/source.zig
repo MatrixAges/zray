@@ -105,31 +105,41 @@ fn appendBody(body: *const Body, replace_prefix: bool, type_prefix: ?usize, valu
     try publishSurface(body, &nodes, &tail, extension.types, values);
 }
 
+fn ptrOrVal(comptime T: type, value: anytype) T {
+    return if (comptime @typeInfo(T) == .pointer and @typeInfo(T).pointer.size == .one) value else value.*;
+}
+
 fn publishSurface(body: *const Body, nodes: *Nodes, tail: *const ir.FunctionTable, type_prefix: usize, values: []const Initializer) program_link.Error!void {
     const rule = zx.facade.OperationWith(@import("generated_execution_frontend_facade"), "SourceSurface", "source_surface", .{ .wrap_out = true });
-    const InputShape = std.meta.Child(rule.Input);
-    const Declarations = std.meta.Child(@FieldType(InputShape, "declarations"));
-    const InitializerInput = std.meta.Child(@FieldType(InputShape, "initializers"));
+    const InputShape = rule.ValueInput;
+    const Declarations = zx.facade.DerefOne(@FieldType(InputShape, "declarations"));
+    const InitializerInput = zx.facade.DerefOne(@FieldType(InputShape, "initializers"));
+    const Entry = zx.facade.DerefOne(@FieldType(InputShape, "entry"));
+    const Members = zx.facade.DerefOne(@FieldType(InputShape, "members"));
+    const Ports = zx.facade.DerefOne(@FieldType(InputShape, "ports"));
+    const Declared = zx.facade.DerefOne(@FieldType(Ports, "declared"));
     const program = &body.input.program;
     const storage = body.destination.functions;
     const allocator = nodes.allocator;
     const Surfaces = @import("../artifact/surface.zig");
-    const MemberSource = std.meta.Child(@FieldType(std.meta.Child(@FieldType(InputShape, "members")), "source"));
-    var surface: Surfaces.Publication(std.meta.Child(@FieldType(Declarations, "rows"))) = undefined;
-    var entry_view: Surfaces.RetainedEntry(std.meta.Child(@FieldType(InputShape, "entry"))) = undefined;
+    const MemberSource = zx.facade.DerefOne(@FieldType(Members, "source"));
+    var surface: Surfaces.Publication(zx.facade.DerefOne(@FieldType(Declarations, "rows"))) = undefined;
+    var entry_view: Surfaces.RetainedEntry(Entry) = undefined;
     const Registry = @import("../compiled.zig").InitializerRegistry;
     const incoming_initializers = Registry.readRows(values);
     const existing_initializers = Registry.readRows(body.shared_initializers);
     const declarations = surface.declarations(Declarations, program.exports, program.constant_exports, nodes.types, if (body.input.owned_declarations) type_prefix else 0);
-    const functions = Nodes.idMapping(std.meta.Child(@FieldType(InitializerInput, "functions")), nodes.functions);
-    const entry = entry_view.bind(program, tail, body.prefix, storage.count(), &functions);
+    const functions = Nodes.idMapping(zx.facade.DerefOne(@FieldType(InitializerInput, "functions")), nodes.functions);
+    const entry = entry_view.bind(program, tail, body.prefix, storage.count(), ptrOrVal(@FieldType(Entry, "functions"), &functions));
     const range_prefix = if (nodes.functions == .range) nodes.functions.range.prefix else null;
-    const Columns = std.meta.Child(@FieldType(InitializerInput, "source"));
+    const Columns = zx.facade.DerefOne(@FieldType(InitializerInput, "source"));
+    const incoming_view = incoming_initializers.bind(Columns);
+    const existing_view = existing_initializers.bind(Columns);
 
     const initializers_input: InitializerInput = .{
-        .source = &incoming_initializers.bind(Columns),
-        .previous = &existing_initializers.bind(Columns),
-        .functions = &functions,
+        .source = ptrOrVal(@FieldType(InitializerInput, "source"), &incoming_view),
+        .previous = ptrOrVal(@FieldType(InitializerInput, "previous"), &existing_view),
+        .functions = ptrOrVal(@FieldType(InitializerInput, "functions"), &functions),
         .end = values.len,
         .retained = body.shared_initializers.len,
         .same_storage = values.ptr == body.shared_initializers.ptr,
@@ -137,16 +147,34 @@ fn publishSurface(body: *const Body, nodes: *Nodes, tail: *const ir.FunctionTabl
     };
 
     const bindings = zx.memory.borrowReadFields(.{ .names = "name", .intrinsics = "intrinsic", .ids = "id", .inputs = "input_type", .outputs = "output_type" }, body.input.members);
+    const member_source = bindings.bind(MemberSource);
 
-    const input: InputShape = .{
-        .entry = &entry,
-        .declarations = &declarations,
-        .initializers = &initializers_input,
-        .members = &.{ .anonymous = .Entry, .selection = null, .source = &bindings.bind(MemberSource), .type_ids = if (body.input.members.len != 0) @ptrCast(nodes.types.mapped) else &.{}, .functions = &functions },
-        .ports = &.{ .declared = &.{ .input_type = @backingInt(program.input_type), .output_type = @backingInt(program.output_type) }, .inputs = storage.input_types.items, .outputs = storage.output_types.items, .types = &surface.mapping },
+    const members_view: Members = .{
+        .anonymous = .Entry,
+        .selection = null,
+        .source = ptrOrVal(@FieldType(Members, "source"), &member_source),
+        .type_ids = if (body.input.members.len != 0) @ptrCast(nodes.types.mapped) else &.{},
+        .functions = ptrOrVal(@FieldType(Members, "functions"), &functions),
     };
 
-    const published = (rule.executeIn(allocator, &input) catch |err| return @import("../artifact.zig").publicationError(err)) orelse return error.InvalidModule;
+    const declared_ports: Declared = .{ .input_type = @backingInt(program.input_type), .output_type = @backingInt(program.output_type) };
+
+    const ports_view: Ports = .{
+        .declared = ptrOrVal(@FieldType(Ports, "declared"), &declared_ports),
+        .inputs = storage.input_types.items,
+        .outputs = storage.output_types.items,
+        .types = ptrOrVal(@FieldType(Ports, "types"), &surface.mapping),
+    };
+
+    const input: InputShape = .{
+        .entry = ptrOrVal(@FieldType(InputShape, "entry"), &entry),
+        .declarations = ptrOrVal(@FieldType(InputShape, "declarations"), &declarations),
+        .initializers = ptrOrVal(@FieldType(InputShape, "initializers"), &initializers_input),
+        .members = ptrOrVal(@FieldType(InputShape, "members"), &members_view),
+        .ports = ptrOrVal(@FieldType(InputShape, "ports"), &ports_view),
+    };
+
+    const published = (rule.executeCanonical(allocator, input) catch |err| return @import("../artifact.zig").publicationError(err)) orelse return error.InvalidModule;
 
     if (published.append) try nodes.appendProgram(storage, program, body.destination.temporary);
 
@@ -188,12 +216,12 @@ pub const Initializers = struct {
     const projection = @import("../../ir/compare/function.zig").Projection;
     const merge = @import("../../analysis/semantic/merging/commit.zig");
     const plan = zx.facade.Operation(@import("generated_frontend_modules_facade"), "SourceInitializerPrepare", "source_initializer_prepare");
-    const Comparison = std.meta.Child(@FieldType(std.meta.Child(plan.Input), "comparison"));
-    const Request = std.meta.Child(plan.Input);
-    const Program = std.meta.Child(@FieldType(Request, "program"));
+    const Request = plan.ValueInput;
+    const Comparison = zx.facade.DerefOne(@FieldType(Request, "comparison"));
+    const Program = zx.facade.DerefOne(@FieldType(Request, "program"));
     const Validation = @import("../../ir/canonical/validation/input.zig").Storage(Program);
-    const TypeRegistration = std.meta.Child(@FieldType(Request, "types"));
-    const Lookup = std.meta.Child(@FieldType(Request, "registry"));
+    const TypeRegistration = zx.facade.DerefOne(@FieldType(Request, "types"));
+    const Lookup = zx.facade.DerefOne(@FieldType(Request, "registry"));
     const Error = Types.Error || @import("../artifact.zig").Error || error{ InvalidInitializer, ConflictingInitializer };
 
     pub fn publish(types: *Types, scratch: std.mem.Allocator, functions: *ir.FunctionStorage, registry: *Registry, initial: SourceInitializer.Borrowed, origins: Origins.Table) Error!void {
@@ -206,7 +234,7 @@ pub const Initializers = struct {
         const program = initial.program;
         var validation: Validation = undefined;
 
-        validation.init(program, .{});
+        try validation.init(temporary, program, .{});
 
         const request: merge.Request = .{
             .allocator = types.allocator,
@@ -225,47 +253,55 @@ pub const Initializers = struct {
         try view.init(&request);
 
         const rows = Registry.readRows(registry.rows.items);
-        const keys = rows.bind(std.meta.Child(@FieldType(Lookup, "source")));
-        const Headers = std.meta.Child(@FieldType(Comparison, "headers"));
-        const ExternalHeaders = if (@typeInfo(@FieldType(Headers, "external")) == .pointer) std.meta.Child(@FieldType(Headers, "external")) else @FieldType(Headers, "external");
+        const keys = rows.bind(zx.facade.DerefOne(@FieldType(Lookup, "source")));
+        const Headers = zx.facade.DerefOne(@FieldType(Comparison, "headers"));
+        const ExternalHeaders = zx.facade.DerefOne(@FieldType(Headers, "external"));
         const linked = functions.view();
         var headers: Headers = undefined;
         var external: ExternalHeaders = undefined;
 
         ir.FunctionTable.bind(Headers, &headers, &external, &linked);
 
-        const fields = std.meta.Child(@FieldType(Comparison, "body"));
+        const BodyFields = zx.facade.DerefOne(@FieldType(Comparison, "body"));
         const empty_control: ir.ControlTable = .{};
 
-        const input: Request = .{
-            .comparison = &.{
-                .headers = &headers,
-                .identity = initial.identity,
-                .row = 0,
-                .ownership = @fromBackingInt(@backingInt(program.output_ownership)),
-                .input_type = @backingInt(program.input_type),
-                .output_type = @backingInt(program.output_type),
-                .root = if (program.body.root) |root| @backingInt(root) else null,
-                .body = &.{
-                    .groups = projection.groups(@FieldType(fields, "groups"), .initializer),
-                    .table = std.mem.asBytes(&linked),
-                    .mapping = &.{},
-                    .pointer_size = @sizeOf(*const ir.SymbolTable),
-                    .right = &.{ std.mem.asBytes(&ir.FunctionStorage.empty_stores), std.mem.asBytes(&program.symbols), std.mem.asBytes(&program.expressions), std.mem.asBytes(if (program.body.root == null) &empty_control else program.body.control), std.mem.asBytes(&ir.FunctionStorage.empty_contracts) },
-                },
-            },
-            .program = &validation.input,
-            .types = &view.bind(TypeRegistration),
-            .registry = &.{
-                .source = &keys,
-                .buckets = registry.buckets,
-                .identity = initial.identity,
-                .version = initial.schema_version,
-                .functions = functions.count(),
-            },
+        const body_view: BodyFields = .{
+            .groups = projection.groups(@FieldType(BodyFields, "groups"), .initializer),
+            .table = std.mem.asBytes(&linked),
+            .mapping = &.{},
+            .pointer_size = @sizeOf(*const ir.SymbolTable),
+            .right = &.{ std.mem.asBytes(&ir.FunctionStorage.empty_stores), std.mem.asBytes(&program.symbols), std.mem.asBytes(&program.expressions), std.mem.asBytes(if (program.body.root == null) &empty_control else program.body.control), std.mem.asBytes(&ir.FunctionStorage.empty_contracts) },
         };
 
-        const result = plan.executeIn(temporary, &input) catch |err| switch (@as(anyerror, err)) {
+        const comp_view: Comparison = .{
+            .headers = ptrOrVal(@FieldType(Comparison, "headers"), &headers),
+            .identity = initial.identity,
+            .row = 0,
+            .ownership = @fromBackingInt(@backingInt(program.output_ownership)),
+            .input_type = @backingInt(program.input_type),
+            .output_type = @backingInt(program.output_type),
+            .root = if (program.body.root) |root| @backingInt(root) else null,
+            .body = ptrOrVal(@FieldType(Comparison, "body"), &body_view),
+        };
+
+        const types_view = view.bind(TypeRegistration);
+
+        const reg_view: Lookup = .{
+            .source = ptrOrVal(@FieldType(Lookup, "source"), &keys),
+            .buckets = registry.buckets,
+            .identity = initial.identity,
+            .version = initial.schema_version,
+            .functions = functions.count(),
+        };
+
+        const input: Request = .{
+            .comparison = ptrOrVal(@FieldType(Request, "comparison"), &comp_view),
+            .program = ptrOrVal(@FieldType(Request, "program"), &validation.input),
+            .types = ptrOrVal(@FieldType(Request, "types"), &types_view),
+            .registry = ptrOrVal(@FieldType(Request, "registry"), &reg_view),
+        };
+
+        const result = plan.executeCanonical(temporary, input) catch |err| switch (@as(anyerror, err)) {
             error.OutOfMemory, error.Overflow, error.IntegerOverflow => return error.OutOfMemory,
             else => return error.InvalidModule,
         };

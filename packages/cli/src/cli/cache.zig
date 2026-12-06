@@ -19,7 +19,7 @@ pub fn init(io: std.Io, allocator: std.mem.Allocator, backing: std.mem.Allocator
     defer scratch.deinit();
 
     const entry = @import("cli_source").semantic_cache_directory;
-    const path = try entry.executeIn(scratch.allocator(), &.{ .root = root, .identity = &std.fmt.bytesToHex(identity(), .lower) });
+    const path = try entry.executeIn(scratch.allocator(), .{ .root = root, .identity = &std.fmt.bytesToHex(identity(), .lower) });
     const directory = try allocator.dupe(u8, path);
 
     return .{ .io = io, .allocator = allocator, .directory = directory, .buffer = .init(backing) };
@@ -32,7 +32,7 @@ pub fn deinit(self: *Self) void {
     self.* = undefined;
 }
 
-pub fn loadDiskSemanticSource(allocator: Allocator, self: *Compilation, index: u64) Allocator.Error!*const layouts.SemanticCacheRead {
+pub fn loadDiskSemanticSource(allocator: Allocator, self: *Compilation, index: u64) Allocator.Error!layouts.SemanticCacheRead {
     const disk = &self.storage.?;
     const cache = self.semanticCache();
     const project = self.loaded.project;
@@ -41,9 +41,7 @@ pub fn loadDiskSemanticSource(allocator: Allocator, self: *Compilation, index: u
 
     defer disk.allocator.free(path);
 
-    const result = try allocator.create(layouts.SemanticCacheRead);
-
-    result.* = .{ .native_keys = &.{}, .access = null, .error_name = null };
+    var result: layouts.SemanticCacheRead = .{ .native_keys = &.{}, .access = null, .error_name = null };
 
     if (cache.entries.get(path) == null) {
         result.access = disk.loadEntry(cache.allocator, &cache.entries, path, .source) catch |err| {

@@ -1,13 +1,13 @@
 const std = @import("std");
 const program = @import("program");
 const allocation_testing = @import("allocation_testing");
-const Input = std.meta.Child(program.Input);
-const State = std.meta.Child(@FieldType(Input, "seed"));
+const Input = program.Input;
+const State = @FieldType(Input, "seed");
 const initial: State = .{ .count = 3, .total = 10, .last = 2, .flag = true, .optional = null };
 const rows = [_][]const u64{ &.{2}, &.{3}, &.{5} };
 
 fn check(gpa: std.mem.Allocator, failed_index: ?usize) !void {
-    var seed = initial;
+    const seed = initial;
     var steps = rows;
 
     if (failed_index) |index| steps[index] = &.{};
@@ -16,7 +16,7 @@ fn check(gpa: std.mem.Allocator, failed_index: ?usize) !void {
 
     defer arena.deinit();
 
-    const executed = program.execute(&arena, &.{ .seed = &seed, .steps = &steps });
+    const executed = program.execute(&arena, .{ .seed = seed, .steps = &steps });
 
     try std.testing.expectEqualDeep(initial, seed);
 
@@ -37,12 +37,12 @@ fn check(gpa: std.mem.Allocator, failed_index: ?usize) !void {
 
     try std.testing.expectEqual(failed_index != null, result == null);
 
-    const recovered = try program.execute(&arena, &.{ .seed = &seed, .steps = &rows });
+    const recovered = try program.execute(&arena, .{ .seed = seed, .steps = &rows });
     const expected: State = .{ .count = 6, .total = 32, .last = 5, .flag = false, .optional = 3 };
 
-    try std.testing.expectEqualDeep(expected, recovered.*);
+    try std.testing.expectEqualDeep(expected, recovered);
     try std.testing.expectEqualDeep(initial, seed);
-    if (result) |value| try std.testing.expectEqualDeep(expected, value.*);
+    if (result) |value| try std.testing.expectEqualDeep(expected, value);
 }
 
 test "flat value call propagates first middle and last index failure and recovers" {
@@ -54,15 +54,15 @@ test "flat value call valid rows preserve arithmetic and repeated execution" {
 }
 
 test "flat value call empty reduction does not invoke a fallible helper" {
-    var seed = initial;
+    const seed = initial;
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
 
     defer arena.deinit();
 
-    const result = try program.execute(&arena, &.{ .seed = &seed, .steps = &.{} });
+    const result = try program.execute(&arena, .{ .seed = seed, .steps = &.{} });
 
-    try std.testing.expect(result == &seed);
-    try std.testing.expectEqualDeep(initial, result.*);
+    try std.testing.expectEqualDeep(seed, result);
+    try std.testing.expectEqualDeep(initial, result);
 }
 
 test "flat value call failed execution and recovery release every allocation" {

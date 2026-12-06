@@ -13,7 +13,7 @@ fn check() !void {
 
     defer arena.deinit();
 
-    const output = try program.execute(&arena, &input);
+    const output = try program.execute(&arena, input);
 
     try std.testing.expectEqualSlices(u64, &input, output.left);
     try std.testing.expectEqualSlices(u64, &input, output.right);

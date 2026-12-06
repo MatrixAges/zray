@@ -9,8 +9,8 @@ const publication = @import("../construction/publication.zig");
 const identity = @import("identity.zig");
 const Error = std.mem.Allocator.Error;
 const retaining = @import("generated_genz_exports").uniqueness_retain_flow;
-const Retention = std.meta.Child(@typeInfo(@TypeOf(retaining)).@"fn".param_types[1].?);
-pub const Effects = @typeInfo(@typeInfo(@TypeOf(@import("generated_genz_exports").uniqueness_effects)).@"fn".return_type.?).error_union.payload;
+const Retention = zx.facade.DerefOne(@typeInfo(@TypeOf(retaining)).@"fn".param_types[1].?);
+pub const Effects = zx.facade.DerefOne(@typeInfo(@typeInfo(@TypeOf(@import("generated_genz_exports").uniqueness_effects)).@"fn".return_type.?).error_union.payload);
 pub const Flow = struct { held: []const []const bool, text_held: []const []const bool, written: []const []const bool };
 
 /// What every body analysis of a program reads and none writes: the list slots of each type, and which input slots
@@ -34,14 +34,14 @@ pub fn create(allocator: std.mem.Allocator, workspace: std.mem.Allocator, progra
 
     const scratch = arena.allocator();
     const entry = zx.facade.Operation(@import("generated_execution_genz_facade"), "BasisWorkflow", "basis_workflow");
-    const Input = std.meta.Child(entry.Input);
-    const Functions = std.meta.Child(@FieldType(Input, "functions"));
+    const Input = zx.facade.DerefOne(entry.Input);
+    const Functions = zx.facade.DerefField(Input, "functions");
     const FunctionsExtField = @FieldType(Functions, "external");
-    const MemoView = std.meta.Child(std.meta.Child(@FieldType(Input, "memo")));
+    const MemoView = zx.facade.DerefOptionalField(Input, "memo");
     var functions: Functions = undefined;
-    var functions_ext: if (@typeInfo(FunctionsExtField) == .pointer) std.meta.Child(FunctionsExtField) else FunctionsExtField = undefined;
+    var functions_ext: zx.facade.DerefOne(FunctionsExtField) = undefined;
 
-    ir.FunctionTable.bind(Functions, &functions, &functions_ext, &program.functions);
+    try ir.FunctionTable.bindAlloc(Functions, scratch, &functions, &functions_ext, &program.functions);
 
     var memo_view: MemoView = undefined;
 
@@ -50,16 +50,28 @@ pub fn create(allocator: std.mem.Allocator, workspace: std.mem.Allocator, progra
         memo_view = .{ .keys = std.mem.sliceAsBytes(table.keys.items), .buckets = table.buckets, .limit = table.limit, .rows = try zx.columns.pointers(@FieldType(MemoView, "rows"), scratch, table.values.items), .types = &digest, .contents = std.mem.sliceAsBytes(contents), .little_endian = @import("builtin").cpu.arch.endian() == .little };
     }
 
-    const types = zx.columns.borrow(std.meta.Child(@FieldType(Input, "types")), &program.types);
-    const symbols = zx.columns.slice(@FieldType(Input, "symbols"), program.functions.symbols);
-    const out = entry.executeIn(scratch, &.{ .types = &types, .functions = &functions, .symbols = symbols, .memo = if (kept != null) &memo_view else null }) catch |err| return publication.failure(err);
+    const types = zx.columns.borrow(zx.facade.DerefField(Input, "types"), &program.types);
+
+    const symbols = if (comptime @typeInfo(std.meta.Elem(@FieldType(Input, "symbols"))) == .pointer)
+        zx.columns.slice(@FieldType(Input, "symbols"), program.functions.symbols)
+
+    else
+        try zx.columns.pointers(@FieldType(Input, "symbols"), scratch, program.functions.symbols);
+
+    const out = entry.executeCanonical(scratch, .{
+        .types = zx.facade.ref(@FieldType(Input, "types"), &types),
+        .functions = zx.facade.ref(@FieldType(Input, "functions"), &functions),
+        .symbols = symbols,
+        .memo = if (kept != null) zx.facade.ref(@FieldType(Input, "memo"), &memo_view) else null,
+    }) catch |err| return publication.failure(err);
 
     if (kept) |cache| {
         const table = &cache.flowed;
 
         if (out.flow.publication) |batch| {
-            const Publication = std.meta.Child(@typeInfo(@FieldType(Retention, "publication")).optional.child);
-            const pub_ret = try Retain.retain(retaining, cache.arena.allocator(), Retention{ .tables = null, .slots = null, .effects = null, .publication = &zx.columns.view(Publication, &.{ .records = out.flow.publish, .placements = batch.placements }) });
+            const Publication = zx.facade.DerefOptionalField(Retention, "publication");
+            const pub_val = zx.columns.view(Publication, &.{ .records = out.flow.publish, .placements = batch.placements });
+            const pub_ret = try Retain.retain(retaining, cache.arena.allocator(), Retention{ .tables = null, .slots = null, .effects = null, .publication = zx.facade.ref(@FieldType(Retention, "publication"), &pub_val) });
 
             if (batch.reserved) |reserve| try table.installCapacity(cache.arena.child_allocator, reserve.limit, reserve.buckets);
             for (pub_ret.writes) |record| table.install(record.key[0..@sizeOf(Memo.Digest)].*, zx.columns.view(Memo.Flowed, record.rows), record.slot);
@@ -70,14 +82,21 @@ pub fn create(allocator: std.mem.Allocator, workspace: std.mem.Allocator, progra
         for (out.flow.keep) |row| table.values.items[row].used = true;
     }
 
-    const Tables = std.meta.Child(std.meta.Child(@FieldType(Retention, "tables")));
-    const tables = zx.columns.view(Tables, out.flow.*);
-    const retained = try Retain.retain(retaining, allocator, Retention{ .tables = &tables, .slots = zx.columns.pointer(@typeInfo(@FieldType(Retention, "slots")).optional.child, out.slots), .effects = zx.columns.pointer(@typeInfo(@FieldType(Retention, "effects")).optional.child, out.effects), .publication = null });
+    const Tables = zx.facade.DerefOptionalField(Retention, "tables");
+    const tables = zx.columns.view(Tables, zx.facade.val(out.flow));
+
+    const retained = try Retain.retain(retaining, allocator, Retention{
+        .tables = zx.facade.ref(@FieldType(Retention, "tables"), &tables),
+        .slots = zx.columns.pointer(@typeInfo(@FieldType(Retention, "slots")).optional.child, out.slots),
+        .effects = zx.columns.pointer(@typeInfo(@FieldType(Retention, "effects")).optional.child, out.effects),
+        .publication = null,
+    });
+
     const flow_ret = retained.tables.?;
     const eff_ret = retained.effects.?;
 
     return .{
-        .slots = Slots.bindGenerated(program.types, retained.slots.?.*),
+        .slots = Slots.bindGenerated(program.types, zx.facade.val(retained.slots.?)),
         .flow = .{ .held = flow_ret.held, .text_held = flow_ret.text_held, .written = flow_ret.written },
         .return_only = eff_ret.return_only,
         .effects = zx.columns.view(Effects, eff_ret),

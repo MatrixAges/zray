@@ -14,7 +14,7 @@ fn execute(arena: *std.heap.ArenaAllocator, source: *storage.Storage) !program.O
     const before = source.*;
     const input = source.input();
     const original = input;
-    const result = program.execute(arena, &input);
+    const result = program.execute(arena, input);
 
     try source.check(&before, input, original);
 

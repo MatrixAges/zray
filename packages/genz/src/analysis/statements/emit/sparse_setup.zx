@@ -2,7 +2,6 @@ import bytes from "std:bytes"
 import integers from "std:integer"
 
 import binary from "../../../ast/context/binary"
-import builtin from "../../../ast/context/builtin"
 import identifier from "../../../ast/context/identifier"
 import initialize from "../../../ast/context/initialize"
 import integer from "../../../ast/context/integer"
@@ -10,10 +9,7 @@ import invoke from "../../../ast/context/method"
 import origin from "../../../ast/rows/origin"
 import statements from "../../../ast/statements/builder/initialize"
 import open from "../../../ast/statements/builder/open"
-import {
-    ExpressionsBinaryOperator as Op,
-    ExpressionsBuiltinName as Builtin
-} from "../../../printer/model/expressions"
+import { ExpressionsBinaryOperator as Op } from "../../../printer/model/expressions"
 import { claim_method, prepared_method, resolve_method } from "../../store/claim/const"
 import { context_name } from "../../store/const"
 import hasMethod from "../../store/has_method"
@@ -120,19 +116,13 @@ export default function (in: Input): Output {
         value: integers.widen(edit.slot)
     })
 
-    const version = builtin({
-        state: local_slot.state,
-        name: Builtin.IntFromPtr,
-        arguments: [source]
-    })
-
     const resolved = invoke({
-        state: version.state,
+        state: local_slot.state,
         target: receiver.id,
         path: [resolve_method],
         arguments: [
             local_slot.id,
-            version.id
+            source
         ]
     })
 

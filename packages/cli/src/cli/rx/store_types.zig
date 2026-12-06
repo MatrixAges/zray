@@ -7,7 +7,7 @@ const Collection = @import("collection.zig").Data;
 const Libraries = @import("../library/inputs.zig");
 const rules = @import("cli_source");
 const rule = rules.check_store_types;
-const Column = @FieldType(std.meta.Child(rules.initial_store_type_check.Input), "paths");
+const Column = @FieldType(rules.initial_store_type_check.Input, "paths");
 
 const State = struct {
     allocator: std.mem.Allocator,
@@ -60,14 +60,14 @@ pub fn validate(io: std.Io, allocator: std.mem.Allocator, collection: Collection
     const paths = zx.memory.borrowTextColumn("path", collection.functions);
     const sources = zx.memory.borrowTextColumn("source", collection.functions);
 
-    var input = (try rules.initial_store_type_check.executeIn(temporary, &.{
+    var input = try rules.initial_store_type_check.executeIn(temporary, .{
         .root = project.root_dir,
         .paths = zx.columns.pointer(Column, &paths),
         .sources = zx.columns.pointer(Column, &sources),
-    })).*;
+    });
 
     while (true) {
-        input = (try rule.executeIn(temporary, &input)).*;
+        input = try rule.executeIn(temporary, input);
 
         switch (input.phase) {
             .ReadRoot => {

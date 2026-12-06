@@ -2,7 +2,7 @@ const std = @import("std");
 const allocation_testing = @import("allocation_testing");
 const application = @import("application");
 const State = @import("zxc_state");
-const Input = std.meta.Child(application.Input);
+const Input = application.Input;
 const defaults: Input = .{ .loop = false, .count = 0, .publish_first = false, .snapshot = false, .repeat = false, .index = 0 };
 
 test "prepared Store edits execute in source order and replace only row descriptors" {
@@ -24,13 +24,13 @@ test "prepared Store edits execute in source order and replace only row descript
 
     input.snapshot = true;
 
-    const before = (try reader.execute(&input)).table.?;
+    const before = (try reader.execute(input)).table.?;
     const original = state.value_0;
     var writer = state.request();
 
     defer writer.deinit();
 
-    try std.testing.expectEqual(@as(u64, 11), (try writer.execute(&defaults)).result);
+    try std.testing.expectEqual(@as(u64, 11), (try writer.execute(defaults)).result);
 
     const after = state.value_0;
 
@@ -65,7 +65,7 @@ test "a failed second column edit preserves a successful preceding publication" 
     input.publish_first = true;
     input.index = 1;
 
-    try std.testing.expectError(error.IndexOutOfBounds, request.execute(&input));
+    try std.testing.expectError(error.IndexOutOfBounds, request.execute(input));
     try std.testing.expectEqualSlices(u64, &.{ 11, 7 }, state.value_0.first);
     try std.testing.expectEqualSlices(u64, &.{22}, state.value_0.second);
     try std.testing.expectEqualSlices(bool, &.{false}, state.value_0.rows[0]);
@@ -73,10 +73,10 @@ test "a failed second column edit preserves a successful preceding publication" 
     const previous = state.value_0;
     input.publish_first = false;
 
-    try std.testing.expectError(error.IndexOutOfBounds, request.execute(&input));
+    try std.testing.expectError(error.IndexOutOfBounds, request.execute(input));
     try std.testing.expectEqual(previous, state.value_0);
 
-    _ = try request.execute(&defaults);
+    _ = try request.execute(defaults);
 
     try std.testing.expectEqualSlices(u64, &.{ 44, 7, 66 }, state.value_0.first);
 }
@@ -100,7 +100,7 @@ test "sequential prepared commits reuse every claimed column in one execution" {
 
     input.repeat = true;
 
-    try std.testing.expectEqual(@as(u64, 44), (try request.execute(&input)).result);
+    try std.testing.expectEqual(@as(u64, 44), (try request.execute(input)).result);
     try std.testing.expectEqualSlices(u64, &.{ 44, 66, 66 }, state.value_0.first);
     try std.testing.expectEqualSlices(u64, &.{77}, state.value_0.second);
     try std.testing.expectEqualSlices(bool, &.{true}, state.value_0.rows[0]);
@@ -125,7 +125,7 @@ test "a buffered Store loop keeps a live snapshot and handles zero iterations an
 
     input.snapshot = true;
 
-    const before = (try reader.execute(&input)).table.?;
+    const before = (try reader.execute(input)).table.?;
     var writer = state.request();
 
     defer writer.deinit();
@@ -134,13 +134,13 @@ test "a buffered Store loop keeps a live snapshot and handles zero iterations an
     input.loop = true;
     const initial = state.value_0;
 
-    try std.testing.expectEqual(@as(u64, 0), (try writer.execute(&input)).result);
+    try std.testing.expectEqual(@as(u64, 0), (try writer.execute(input)).result);
     try std.testing.expectEqual(initial.buffer.ptr, state.value_0.buffer.ptr);
     try std.testing.expectEqual(initial.buffer.len, state.value_0.buffer.len);
 
     input.count = 128;
 
-    try std.testing.expectEqual(@as(u64, 257), (try writer.execute(&input)).result);
+    try std.testing.expectEqual(@as(u64, 257), (try writer.execute(input)).result);
     try std.testing.expectEqual(@as(usize, 129), state.value_0.buffer.len);
 
     for (state.value_0.buffer, 0..) |entry, index| {
@@ -167,9 +167,9 @@ fn allocationFailure(allocator: std.mem.Allocator) !void {
 
     defer request.deinit();
 
-    const outcome = request.execute(&defaults);
+    const outcome = request.execute(defaults);
 
-    if (state.value_0 == before) {
+    if (std.meta.eql(state.value_0, before)) {
         try std.testing.expectEqualSlices(u64, &.{11}, before.first);
         try std.testing.expectEqualSlices(u64, &.{22}, before.second);
         try std.testing.expectEqualSlices(bool, &.{false}, before.rows[0]);

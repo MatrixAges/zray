@@ -3,7 +3,7 @@ const allocation_testing = @import("allocation_testing");
 const program = @import("program");
 const f = @import("fixture");
 
-fn request(fixture: *f, text: []const u8, length: u64) !std.meta.Child(program.Input) {
+fn request(fixture: *f, text: []const u8, length: u64) !program.Input {
     return .{
         .source = try fixture.path("source"),
         .copy = try fixture.path("copy"),
@@ -25,7 +25,7 @@ fn success(allocator: std.mem.Allocator, text: []const u8, expected: []const u8)
     defer arena.deinit();
 
     const input = try request(&fixture, text, expected.len);
-    const output = try program.execute(&arena, &input, f.io);
+    const output = try program.execute(&arena, input, f.io);
 
     try std.testing.expectEqualStrings(text, output.before);
     try std.testing.expectEqualStrings(expected, output.after);
@@ -60,12 +60,12 @@ test "generated RX IO earlier returned buffers survive later calls" {
     defer arena.deinit();
 
     var input = try request(&fixture, "abcdef", 3);
-    const first = try program.execute(&arena, &input, f.io);
+    const first = try program.execute(&arena, input, f.io);
 
     input.text = "123456";
     input.length = 2;
 
-    const second = try program.execute(&arena, &input, f.io);
+    const second = try program.execute(&arena, input, f.io);
 
     try std.testing.expectEqualStrings("abcdef", first.before);
     try std.testing.expectEqualStrings("abc", first.after);
@@ -88,7 +88,7 @@ test "generated RX IO first void call failure prevents every later side effect" 
 
     input.source = try fixture.path("source\x00suffix");
 
-    try std.testing.expectError(error.InvalidPath, program.execute(&arena, &input, f.io));
+    try std.testing.expectError(error.InvalidPath, program.execute(&arena, input, f.io));
     try fixture.expectContent("source", "keep");
     try fixture.expectMissing("copy");
     try fixture.expectMissing("destination");
@@ -107,7 +107,7 @@ test "generated RX IO read failure preserves completed write and prevents copy" 
 
     input.max_bytes = 3;
 
-    try std.testing.expectError(error.StreamTooLong, program.execute(&arena, &input, f.io));
+    try std.testing.expectError(error.StreamTooLong, program.execute(&arena, input, f.io));
     try fixture.expectContent("source", "abcdef");
     try fixture.expectMissing("copy");
     try fixture.expectMissing("destination");
@@ -127,7 +127,7 @@ test "generated RX IO middle void call failure prevents rename and truncation" {
 
     const input = try request(&fixture, "new-source", 1);
 
-    try std.testing.expectError(error.PathAlreadyExists, program.execute(&arena, &input, f.io));
+    try std.testing.expectError(error.PathAlreadyExists, program.execute(&arena, input, f.io));
     try fixture.expectContent("source", "new-source");
     try fixture.expectContent("copy", "existing-copy");
     try fixture.expectContent("destination", "existing-destination");
@@ -146,7 +146,7 @@ test "generated RX IO final read limit failure retains completed file operations
 
     input.max_bytes = 3;
 
-    try std.testing.expectError(error.StreamTooLong, program.execute(&arena, &input, f.io));
+    try std.testing.expectError(error.StreamTooLong, program.execute(&arena, input, f.io));
     try fixture.expectContent("source", "abc");
     try fixture.expectMissing("copy");
     try fixture.expectContent("destination", "abc\x00\x00");
@@ -163,7 +163,7 @@ test "generated RX IO final UTF8 failure occurs after byte truncation" {
 
     const input = try request(&fixture, "你", 1);
 
-    try std.testing.expectError(error.InvalidUtf8, program.execute(&arena, &input, f.io));
+    try std.testing.expectError(error.InvalidUtf8, program.execute(&arena, input, f.io));
     try fixture.expectContent("source", "你");
     try fixture.expectMissing("copy");
     try fixture.expectContent("destination", "\xe4");
@@ -191,7 +191,7 @@ test "generated RX IO forwards the provided host to native file reads" {
     const io = std.Io{ .userdata = f.io.userdata, .vtable = &vtable };
     const input = try request(&fixture, "payload", 3);
 
-    try std.testing.expectError(error.AccessDenied, program.execute(&arena, &input, io));
+    try std.testing.expectError(error.AccessDenied, program.execute(&arena, input, io));
     try fixture.expectContent("source", "payload");
     try fixture.expectMissing("copy");
     try fixture.expectMissing("destination");
@@ -215,7 +215,7 @@ test "generated RX IO forwards the provided host through discarded void calls" {
     const io = std.Io{ .userdata = f.io.userdata, .vtable = &vtable };
     const input = try request(&fixture, "payload", 3);
 
-    try std.testing.expectError(error.ReadOnlyFileSystem, program.execute(&arena, &input, io));
+    try std.testing.expectError(error.ReadOnlyFileSystem, program.execute(&arena, input, io));
     try fixture.expectContent("source", "payload");
     try fixture.expectContent("copy", "payload");
     try fixture.expectMissing("destination");

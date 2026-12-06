@@ -33,7 +33,7 @@ pub fn string(allocator: std.mem.Allocator, value: []const u8, file_name: []cons
     const temporary = arena.allocator();
     const node = try temporary.create(zx.ast.Expression);
 
-    const quoted = zx.facade.Operation(@import("generated_parser"), "ExpressionQuote", "expression_quote").executeIn(temporary, value) catch |err| switch (@as(anyerror, err)) {
+    const quoted = zx.facade.Operation(@import("generated_parser"), "ExpressionQuote", "expression_quote").executeCanonical(temporary, value) catch |err| switch (@as(anyerror, err)) {
         error.OutOfMemory, error.IntegerOverflow, error.Overflow => return error.OutOfMemory,
         else => unreachable,
     };
@@ -123,7 +123,7 @@ fn parseWithMode(comptime indexed: bool, copy_input: bool, allocator: std.mem.Al
 
     defer scratch.deinit();
 
-    const output = generated.executeIn(scratch.allocator(), &.{
+    const output = generated.executeValue(scratch.allocator(), .{
         .source = owned_source,
         .indexed = indexed,
     }) catch |err| {
@@ -172,5 +172,5 @@ pub fn parseInteger(_: std.mem.Allocator, source: []const u8) std.mem.Allocator.
     var buffer: [2048]u8 = undefined;
     var scratch = std.heap.FixedBufferAllocator.init(&buffer);
 
-    return rule.executeIn(scratch.allocator(), source) catch unreachable;
+    return rule.executeCanonical(scratch.allocator(), source) catch unreachable;
 }

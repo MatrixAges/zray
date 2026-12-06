@@ -1,5 +1,6 @@
 const std = @import("std");
 const frontend = @import("frontend");
+const rx = @import("rx");
 const zx = @import("zx");
 const ir = zx.ir;
 const program = @import("../program.zig");
@@ -14,18 +15,24 @@ flow: *const Flow,
 calls: []const Module.Call,
 retain_metadata: bool,
 const rule = zx.facade.Operation(@import("generated_execution_rx_facade"), "RxExecuteStatements", "rx_execute_statements");
-const Input = std.meta.Child(rule.Input);
+const Input = rule.ValueInput;
 const Reply = OptChild(Input, "reply");
 const CallPrepared = OptChild(Reply, "call_prepared");
 
 fn OptChild(comptime T: type, comptime field: []const u8) type {
-    return std.meta.Child(@typeInfo(@FieldType(T, field)).optional.child);
+    return zx.facade.DerefOne(@typeInfo(@FieldType(T, field)).optional.child);
 }
 
 pub fn lower(self: *const Self, allocator: std.mem.Allocator, layout: anytype, root: u32) Error!ir.ControlBody {
-    const Steps = std.meta.Child(@FieldType(std.meta.Child(@FieldType(Input, "shape")), "steps"));
+    const ShapeField = @FieldType(Input, "shape");
+    const Shape = zx.facade.DerefOne(ShapeField);
+    const StepsField = @FieldType(Shape, "steps");
+    const Steps = zx.facade.DerefOne(StepsField);
+    const UnitsField = @FieldType(Shape, "units");
+    const CaptureOptChild = @typeInfo(@FieldType(Input, "capture")).optional.child;
     const CaptureCols = OptChild(Input, "capture");
-    const BaseFns = std.meta.Child(@FieldType(Input, "base_functions"));
+    const BaseFnsField = @FieldType(Input, "base_functions");
+    const BaseFns = zx.facade.DerefOne(BaseFnsField);
     const steps, const cases, const units, const actual = .{ self.flow.steps.slice(), self.flow.cases.slice(), self.flow.units.slice(), &self.builder.base_functions };
 
     const base_fns: BaseFns = .{
@@ -34,7 +41,7 @@ pub fn lower(self: *const Self, allocator: std.mem.Allocator, layout: anytype, r
         .output_types = actual.output_types,
         .ownership = std.mem.sliceAsBytes(actual.ownership),
         .store_modes = std.mem.sliceAsBytes(actual.store_modes),
-        .stores = zx.columns.slice(@FieldType(BaseFns, "stores"), actual.stores),
+        .stores = if (comptime @typeInfo(std.meta.Elem(@FieldType(BaseFns, "stores"))) == .pointer) zx.columns.slice(@FieldType(BaseFns, "stores"), actual.stores) else try zx.columns.pointers(@FieldType(BaseFns, "stores"), allocator, actual.stores),
     };
 
     const capture_cols: ?CaptureCols = if (layout.capture) |cap| .{
@@ -63,36 +70,42 @@ pub fn lower(self: *const Self, allocator: std.mem.Allocator, layout: anytype, r
     } = .{};
 
     while (true) {
+        const steps_val: Steps = .{
+            .kinds = zx.columns.slice(@FieldType(Steps, "kinds"), @as([]const Flow.Kind, steps.items(.kind))),
+            .outputs = zx.columns.slice(@FieldType(Steps, "outputs"), @as([]const Flow.Publish, steps.items(.output))),
+            .firsts = steps.items(.first),
+            .counts = steps.items(.count),
+            .exhaustive = steps.items(.exhaustive),
+        };
+
+        const units_val: zx.facade.DerefOne(UnitsField) = .{ .firsts = units.items(.first), .counts = units.items(.count), .blocks = units.items(.block) };
+
+        const shape_val: Shape = .{
+            .steps = rx.ptrOrVal(StepsField, &steps_val),
+            .units = rx.ptrOrVal(UnitsField, &units_val),
+            .cases = cases.items(.body),
+        };
+
         const input: Input = .{
             .capacity = zx.columns.pointer(@FieldType(Input, "capacity"), layout.capacity),
             .block_firsts = layout.block_firsts,
             .block_counts = layout.block_counts,
-            .capture = if (capture_cols) |*cols| cols else null,
+            .capture = if (capture_cols) |*cols| rx.ptrOrVal(CaptureOptChild, cols) else null,
             .capture_statement = if (layout.capture) |cap| cap.statement else 0,
             .capture_constant = if (layout.capture) |cap| cap.constant else 0,
             .active = self.builder.bindings.items.len,
             .root = root,
             .expected = layout.expected,
             .implicit_return = layout.implicit_return,
-            .base_functions = &base_fns,
+            .base_functions = rx.ptrOrVal(BaseFnsField, &base_fns),
             .layout = layout.layout,
             .borrow_root = self.retain_metadata,
             .scan = scan,
             .reply = reply_ptr,
-            .shape = &.{
-                .steps = &.{
-                    .kinds = zx.columns.slice(@FieldType(Steps, "kinds"), @as([]const Flow.Kind, steps.items(.kind))),
-                    .outputs = zx.columns.slice(@FieldType(Steps, "outputs"), @as([]const Flow.Publish, steps.items(.output))),
-                    .firsts = steps.items(.first),
-                    .counts = steps.items(.count),
-                    .exhaustive = steps.items(.exhaustive),
-                },
-                .units = &.{ .firsts = units.items(.first), .counts = units.items(.count), .blocks = units.items(.block) },
-                .cases = cases.items(.body),
-            },
+            .shape = rx.ptrOrVal(ShapeField, &shape_val),
         };
 
-        const out = rule.executeIn(allocator, &input) catch |err| return switch (@as(anyerror, err)) {
+        const out = rule.executeCanonical(allocator, input) catch |err| return switch (@as(anyerror, err)) {
             error.OutOfMemory, error.IntegerOverflow, error.Overflow => error.OutOfMemory,
             error.UnreachableFlow => error.UnreachableFlow,
             error.IncompleteFlow => error.IncompleteFlow,
@@ -142,7 +155,7 @@ fn finishTable(allocator: std.mem.Allocator, table: anytype, block_firsts: []con
 
     errdefer cols.deinit(allocator);
 
-    inline for (@typeInfo(@TypeOf(table.*)).@"struct".field_names) |name| {
+    inline for (@typeInfo(zx.facade.DerefOne(@TypeOf(table))).@"struct".field_names) |name| {
         const col = &@field(cols, name);
 
         try col.appendSlice(allocator, zx.columns.slice([]const std.meta.Elem(@TypeOf(col.items)), @field(table, name)));
@@ -154,7 +167,7 @@ fn finishTable(allocator: std.mem.Allocator, table: anytype, block_firsts: []con
     return cols.finish(allocator, root);
 }
 
-fn fulfill(self: *const Self, allocator: std.mem.Allocator, active_call: **const Module.Call, out: rule.Output, bufs: anytype) Error!?*const Reply {
+fn fulfill(self: *const Self, allocator: std.mem.Allocator, active_call: **const Module.Call, out: rule.ValueOutput, bufs: anytype) Error!@FieldType(Input, "reply") {
     inline for (@typeInfo(Reply).@"struct".field_names) |name| @field(bufs.reply, name) = null;
 
     const b = self.builder;
@@ -163,10 +176,10 @@ fn fulfill(self: *const Self, allocator: std.mem.Allocator, active_call: **const
         const val = try program.inlineValue(b, self.flow.steps.items(.value)[ev.row].?.*, ev.borrowed);
 
         bufs.value = .{ .id = @backingInt(val), .symbol = if (ev.define_task) @backingInt(try b.symbol(self.flow.steps.items(.name)[ev.row].?, b.expressionType(val), b.expressionSpan(val))) else null };
-        bufs.reply.value = &bufs.value;
+        bufs.reply.value = rx.ptrOrVal(@typeInfo(@FieldType(Reply, "value")).optional.child, &bufs.value);
     } else if (out.open_case) |row| {
         bufs.label = .{ .id = if (self.flow.cases.items(.value)[row]) |p| @backingInt(try program.inlineValue(b, p.*, false)) else null };
-        bufs.reply.label = &bufs.label;
+        bufs.reply.label = rx.ptrOrVal(@typeInfo(@FieldType(Reply, "label")).optional.child, &bufs.label);
     } else if (out.prepare_call) |item| {
         const call = &self.calls[item];
 
@@ -192,13 +205,13 @@ fn fulfill(self: *const Self, allocator: std.mem.Allocator, active_call: **const
             };
         }
 
-        bufs.prepared = .{ .explicit_input = !call.input_omitted, .loop_call = call.loop != null, .argument_start = span.start, .argument_end = span.end, .shared = if (call.function_id != null) &bufs.shared_call else null };
-        bufs.reply.call_prepared = &bufs.prepared;
+        bufs.prepared = .{ .explicit_input = !call.input_omitted, .loop_call = call.loop != null, .argument_start = span.start, .argument_end = span.end, .shared = if (call.function_id != null) rx.ptrOrVal(@typeInfo(@FieldType(CallPrepared, "shared")).optional.child, &bufs.shared_call) else null };
+        bufs.reply.call_prepared = rx.ptrOrVal(@typeInfo(@FieldType(Reply, "call_prepared")).optional.child, &bufs.prepared);
     } else if (out.link_call) |link| {
         try linkCall(self, allocator, active_call.*, link, out.constant_count.?, bufs);
     } else return null;
 
-    return &bufs.reply;
+    return rx.ptrOrVal(@typeInfo(@FieldType(Input, "reply")).optional.child, &bufs.reply);
 }
 
 fn linkCall(self: *const Self, allocator: std.mem.Allocator, call: *const Module.Call, link: anytype, constant_count: u32, bufs: anytype) Error!void {
@@ -209,7 +222,7 @@ fn linkCall(self: *const Self, allocator: std.mem.Allocator, call: *const Module
     if (call.getters.len != 0) {
         const c = try program.StoreBindings.publishGetters(b, allocator, constant_count, call.getters, call.argument.symbols.at(0).span);
         bufs.getter_constants = .{ .statement_kinds = zx.columns.slice(@FieldType(@TypeOf(bufs.getter_constants), "statement_kinds"), c.statement_kinds), .statement_payloads = c.statement_payloads, .constant_symbols = c.constant_symbols, .constant_values = c.constant_values };
-        bufs.reply.getter_constants = &bufs.getter_constants;
+        bufs.reply.getter_constants = rx.ptrOrVal(@typeInfo(@FieldType(Reply, "getter_constants")).optional.child, &bufs.getter_constants);
     }
 
     const arg: ir.ExprId = if (link.unit) |u| blk: {
@@ -282,5 +295,5 @@ fn linkCall(self: *const Self, allocator: std.mem.Allocator, call: *const Module
         .loop_condition = loop_cond,
     };
 
-    bufs.reply.call_request = &bufs.call_request;
+    bufs.reply.call_request = rx.ptrOrVal(@typeInfo(@FieldType(Reply, "call_request")).optional.child, &bufs.call_request);
 }

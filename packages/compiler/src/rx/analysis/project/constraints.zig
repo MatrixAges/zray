@@ -299,14 +299,16 @@ const Collection = struct {
     }
     pub const Execution = struct {
         const Input = Solver.CollectionInput;
-        const Columns = std.meta.Child(@FieldType(Input, "default_columns"));
-
+        const ColumnsField = @FieldType(Input, "default_columns");
+        const Columns = zx.facade.DerefOne(ColumnsField);
+        const EdgesField = @FieldType(Columns, "edges");
+        const KnownField = @FieldType(Input, "default_known");
         pub const Frame = struct {
             state: *Self = undefined,
             input: Input = undefined,
             shortcuts: zx.memory.ReadColumn = undefined,
-            edges: std.meta.Child(@FieldType(Columns, "edges")) = undefined,
-            known: std.meta.Child(@FieldType(Input, "default_known")) = undefined,
+            edges: zx.facade.DerefOne(EdgesField) = undefined,
+            known: zx.facade.DerefOne(KnownField) = undefined,
             columns: Columns = undefined,
             pub fn bind(self: *Frame, state: *Self) void {
                 self.state = state;
@@ -314,10 +316,10 @@ const Collection = struct {
 
                 self.input = .{
                     .modules = state.modules.len,
-                    .shortcuts = @ptrCast(&self.shortcuts),
+                    .shortcuts = zx.columns.pointer(@FieldType(Input, "shortcuts"), @as(*const zx.memory.ReadColumn, &self.shortcuts)),
                     .fixed = state.states.items(.input_fixed),
-                    .default_columns = &self.columns,
-                    .default_known = &self.known,
+                    .default_columns = rx.ptrOrVal(ColumnsField, &self.columns),
+                    .default_known = rx.ptrOrVal(KnownField, &self.known),
                 };
             }
             pub fn openDefaults(frame: *Frame) []const u32 {
@@ -335,8 +337,11 @@ const Collection = struct {
                 frame.columns = .{
                     .inputs = @ptrCast(state.states.items(.input)),
                     .fixed = state.states.items(.input_fixed),
-                    .edges = &frame.edges,
+                    .edges = rx.ptrOrVal(EdgesField, &frame.edges),
                 };
+
+                frame.input.default_columns = rx.ptrOrVal(ColumnsField, &frame.columns);
+                frame.input.default_known = rx.ptrOrVal(KnownField, &frame.known);
 
                 return graph.parents();
             }
@@ -349,7 +354,7 @@ pub const Solver = struct {
     const Bindings = @import("../inference/bindings.zig");
 
     const NonNullFrame = struct {
-        const View = std.meta.Child(@FieldType(Solve, "non_null"));
+        const View = zx.facade.DerefOne(@FieldType(Solve, "non_null"));
 
         graph: *Graph,
         view: View,
@@ -364,9 +369,9 @@ pub const Solver = struct {
             self.topology.bind(graph);
 
             self.view = .{
-                .graph = &self.topology.graph,
+                .graph = rx.ptrOrVal(@FieldType(View, "graph"), &self.topology.graph),
                 .parents = graph.parents(),
-                .known = &self.topology.known,
+                .known = rx.ptrOrVal(@FieldType(View, "known"), &self.topology.known),
                 .sources = @ptrCast(projections.items(.source)),
                 .values = @ptrCast(projections.items(.value)),
             };
@@ -379,11 +384,11 @@ pub const Solver = struct {
     const Signatures = @import("signatures.zig");
     const Error = zx.Error;
     pub const rule = zx.facade.Operation(@import("generated_execution_rx_facade"), "RxExecuteInference", "rx_execute_inference");
-    pub const RuleInput = std.meta.Child(rule.Input);
-    pub const PortsInput = std.meta.Child(@typeInfo(@FieldType(RuleInput, "ports")).optional.child);
-    pub const CollectionInput = std.meta.Child(@FieldType(std.meta.Child(@typeInfo(@FieldType(RuleInput, "collection")).optional.child), "request"));
-    pub const Solve = std.meta.Child(@FieldType(std.meta.Child(@typeInfo(@FieldType(RuleInput, "solve")).optional.child), "request"));
-    pub const SignaturesInput = std.meta.Child(@FieldType(std.meta.Child(@typeInfo(@FieldType(RuleInput, "signatures")).optional.child), "request"));
+    pub const RuleInput = rule.ValueInput;
+    pub const PortsInput = zx.facade.DerefOne(@typeInfo(@FieldType(RuleInput, "ports")).optional.child);
+    pub const CollectionInput = zx.facade.DerefOne(@FieldType(zx.facade.DerefOne(@typeInfo(@FieldType(RuleInput, "collection")).optional.child), "request"));
+    pub const Solve = zx.facade.DerefOne(@FieldType(zx.facade.DerefOne(@typeInfo(@FieldType(RuleInput, "solve")).optional.child), "request"));
+    pub const SignaturesInput = zx.facade.DerefOne(@FieldType(zx.facade.DerefOne(@typeInfo(@FieldType(RuleInput, "signatures")).optional.child), "request"));
 
     pub fn empty(comptime T: type) T {
         var out: T = undefined;
@@ -395,8 +400,8 @@ pub const Solver = struct {
         return out;
     }
 
-    pub fn callBorrowed(allocator: std.mem.Allocator, request: *const RuleInput) Error!rule.Output {
-        return rule.executeIn(allocator, request) catch |err| switch (@as(anyerror, err)) {
+    pub fn callBorrowed(allocator: std.mem.Allocator, request: *const RuleInput) Error!rule.ValueOutput {
+        return rule.executeCanonical(allocator, request.*) catch |err| switch (@as(anyerror, err)) {
             error.Overflow, error.IntegerOverflow => error.OutOfMemory,
             else => frontend.project.executionError(err),
         };
@@ -422,7 +427,7 @@ pub const Solver = struct {
 
         var ports_req = empty(RuleInput);
 
-        ports_req.ports = &stages.ports;
+        ports_req.ports = rx.ptrOrVal(@typeInfo(@FieldType(RuleInput, "ports")).optional.child, &stages.ports);
 
         const ports_out = try callBorrowed(stages.scope.allocator(), &ports_req);
 
@@ -456,12 +461,15 @@ pub const Solver = struct {
         try runSignatures(state, stages);
     }
 
-    const CollReq = std.meta.Child(@typeInfo(@FieldType(RuleInput, "collection")).optional.child);
-    const CollOut = @typeInfo(@FieldType(std.meta.Child(rule.Output), "collection")).optional.child;
+    const CollOptChild = @typeInfo(@FieldType(RuleInput, "collection")).optional.child;
+    const CollReq = zx.facade.DerefOne(CollOptChild);
+    const CollOut = @typeInfo(@FieldType(rule.ValueOutput, "collection")).optional.child;
 
-    fn callColl(allocator: std.mem.Allocator, req: *const RuleInput, coll: *CollReq, comptime field: []const u8, value: @FieldType(CollReq, field)) Error!CollOut {
+    fn callColl(allocator: std.mem.Allocator, req: *RuleInput, coll: *CollReq, comptime field: []const u8, value: @FieldType(CollReq, field)) Error!CollOut {
         @field(coll.*, field) = value;
         defer @field(coll.*, field) = null;
+
+        req.collection = rx.ptrOrVal(CollOptChild, coll);
 
         return (try callBorrowed(allocator, req)).collection.?;
     }
@@ -472,27 +480,33 @@ pub const Solver = struct {
         var req = empty(RuleInput);
         var coll = empty(CollReq);
         var unused: u64 = 0;
-        coll.request = &stages.collection.input;
-        req.collection = &coll;
+
+        coll.request = rx.ptrOrVal(@FieldType(CollReq, "request"), &stages.collection.input);
 
         var shortcut = if (modules == 0) false else (try callColl(alloc, &req, &coll, "row", 0)).shortcut;
+        const PublishOptChild = @typeInfo(@FieldType(CollReq, "publish")).optional.child;
+        const PublishPayload = zx.facade.DerefOne(PublishOptChild);
+        const BodyField = @FieldType(PublishPayload, "body");
 
         for (0..modules) |row| {
             body.open(row);
 
             if (shortcut) try body.walker.forwardShortcut() else try Flow.infer(&body.walker);
 
-            const step = try callColl(alloc, &req, &coll, "publish", &.{
+            const body_val: zx.facade.DerefOne(BodyField) = .{
+                .returned = body.walker.returned,
+                .used = body.expression.input_used,
+                .binding_end = body.requests.bindings.len,
+                .task_end = body.requests.tasks.items.len,
+            };
+
+            const pub_val: PublishPayload = .{
                 .row = row,
                 .shortcut = shortcut,
-                .body = &.{
-                    .returned = body.walker.returned,
-                    .used = body.expression.input_used,
-                    .binding_end = body.requests.bindings.len,
-                    .task_end = body.requests.tasks.items.len,
-                },
-            });
+                .body = rx.ptrOrVal(BodyField, &body_val),
+            };
 
+            const step = try callColl(alloc, &req, &coll, "publish", rx.ptrOrVal(PublishOptChild, &pub_val));
             const port = step.port.?;
 
             if (port.default_type) |type_id| try body.defaultType(body.walker.output, @fromBackingInt(type_id));
@@ -509,12 +523,21 @@ pub const Solver = struct {
 
         if (unused == 0) return;
 
-        var defaults = (try callColl(alloc, &req, &coll, "defaults_open", &.{ .unused = unused, .parents = stages.collection.openDefaults() })).defaults.?.*;
+        const DefaultsOpenOptChild = @typeInfo(@FieldType(CollReq, "defaults_open")).optional.child;
+        const DefaultsNextOptChild = @typeInfo(@FieldType(CollReq, "defaults_next")).optional.child;
+        const defaults_parents = stages.collection.openDefaults();
+
+        coll.request = rx.ptrOrVal(@FieldType(CollReq, "request"), &stages.collection.input);
+
+        const open_val: zx.facade.DerefOne(DefaultsOpenOptChild) = .{ .unused = unused, .parents = defaults_parents };
+        const opened_defaults = (try callColl(alloc, &req, &coll, "defaults_open", rx.ptrOrVal(DefaultsOpenOptChild, &open_val))).defaults.?;
+        var defaults = if (comptime @typeInfo(@TypeOf(opened_defaults)) == .pointer) opened_defaults.* else opened_defaults;
 
         while (defaults.next < defaults.columns.inputs.len) {
-            const step = try callColl(alloc, &req, &coll, "defaults_next", &defaults);
+            const step = try callColl(alloc, &req, &coll, "defaults_next", rx.ptrOrVal(DefaultsNextOptChild, &defaults));
+            const next_defaults = step.defaults.?;
 
-            defaults = step.defaults.?.*;
+            defaults = if (comptime @typeInfo(@TypeOf(next_defaults)) == .pointer) next_defaults.* else next_defaults;
 
             if (step.default_input) |input_id| {
                 try body.defaultType(@fromBackingInt(input_id), @fromBackingInt(step.default_type.?));
@@ -525,24 +548,34 @@ pub const Solver = struct {
     }
     fn runSolver(state: *State, stages: *Stages) Error!void {
         const frame = &stages.inference;
-        const SolveReq = std.meta.Child(@typeInfo(@FieldType(RuleInput, "solve")).optional.child);
-        const Cursor = std.meta.Child(@typeInfo(@FieldType(SolveReq, "cursor")).optional.child);
-        const Reply = std.meta.Child(@typeInfo(@FieldType(SolveReq, "reply")).optional.child);
-        const ObjReply = std.meta.Child(@typeInfo(@FieldType(Reply, "objects")).optional.child);
+        const SolveOptChild = @typeInfo(@FieldType(RuleInput, "solve")).optional.child;
+        const SolveReq = zx.facade.DerefOne(SolveOptChild);
+        const CursorOptChild = @typeInfo(@FieldType(SolveReq, "cursor")).optional.child;
+        const Cursor = zx.facade.DerefOne(CursorOptChild);
+        const ReplyOptChild = @typeInfo(@FieldType(SolveReq, "reply")).optional.child;
+        const Reply = zx.facade.DerefOne(ReplyOptChild);
+        const ObjReplyOptChild = @typeInfo(@FieldType(Reply, "objects")).optional.child;
+        const ObjReply = zx.facade.DerefOne(ObjReplyOptChild);
+        const RegReplyOptChild = @typeInfo(@FieldType(Reply, "registered")).optional.child;
         var cursor_buf: Cursor = undefined;
+        var has_cursor = false;
         var reply = empty(Reply);
         var objects_reply: ObjReply = undefined;
-        var registered_reply: std.meta.Child(@typeInfo(@FieldType(Reply, "registered")).optional.child) = undefined;
-        var solve_req: SolveReq = .{ .request = &frame.input, .cursor = null, .reply = &reply };
+        var registered_reply: zx.facade.DerefOne(RegReplyOptChild) = undefined;
+        var solve_req: SolveReq = .{ .request = rx.ptrOrVal(@FieldType(SolveReq, "request"), &frame.input), .cursor = null, .reply = null };
         var req = empty(RuleInput);
 
-        req.solve = &solve_req;
-
         while (true) {
-            const out = (try callBorrowed(frame.steps.arena.allocator(), &req)).solve.?;
+            solve_req.request = rx.ptrOrVal(@FieldType(SolveReq, "request"), &frame.input);
+            solve_req.cursor = if (has_cursor) rx.ptrOrVal(CursorOptChild, &cursor_buf) else null;
+            solve_req.reply = rx.ptrOrVal(ReplyOptChild, &reply);
+            req.solve = rx.ptrOrVal(SolveOptChild, &solve_req);
 
-            cursor_buf = out.cursor.*;
-            solve_req.cursor = &cursor_buf;
+            const solve_res = try callBorrowed(frame.steps.arena.allocator(), &req);
+            const out = solve_res.solve.?;
+
+            cursor_buf = if (comptime @typeInfo(@TypeOf(out.cursor)) == .pointer) out.cursor.* else out.cursor;
+            has_cursor = true;
             reply = empty(Reply);
 
             if (out.watch_update) |upd| try frame.applyWatch(upd);
@@ -576,7 +609,7 @@ pub const Solver = struct {
                     objects_reply = empty(ObjReply);
                     objects_reply.ready = obj.ready;
                     objects_reply.id = obj.id;
-                    reply.objects = &objects_reply;
+                    reply.objects = rx.ptrOrVal(ObjReplyOptChild, &objects_reply);
                 },
                 .ApplyLength => try SequenceProjection.applyLength(&state.graph, out.length.?),
                 .Index => {
@@ -592,7 +625,7 @@ pub const Solver = struct {
                     const reg = out.register.?;
                     const res = try state.graph.registerKnown(&.{reg.right}, reg.budget, state.graph.nodes.items(.span)[reg.left]);
                     registered_reply = .{ .id = res.value, .remaining = res.remaining orelse 0 };
-                    reply.registered = &registered_reply;
+                    reply.registered = rx.ptrOrVal(RegReplyOptChild, &registered_reply);
                 },
                 .MergeClass => {
                     const index: u32 = @intCast(out.merge_class.?.row);
@@ -613,7 +646,10 @@ pub const Solver = struct {
 
                     try Graph.Resolution.apply(&frame.resolution, resolution);
 
-                    if (resolution.publication != null) frame.assignments.topology.bindTypes(&state.graph);
+                    if (resolution.publication != null) {
+                        frame.assignments.bindValidation(&state.graph, rx.ptrOrVal(@FieldType(Assignments.Validation, "resolver"), &frame.resolution.view));
+                        frame.syncInputs();
+                    }
 
                     refresh_views = false;
                 },
@@ -634,16 +670,21 @@ pub const Solver = struct {
         }
     }
     fn runSignatures(state: *State, stages: *Stages) Error!void {
-        const SigReq = std.meta.Child(@typeInfo(@FieldType(RuleInput, "signatures")).optional.child);
-        const SigState = std.meta.Child(@typeInfo(@FieldType(SigReq, "state")).optional.child);
+        const SigOptChild = @typeInfo(@FieldType(RuleInput, "signatures")).optional.child;
+        const SigReq = zx.facade.DerefOne(SigOptChild);
+        const SigStateOptChild = @typeInfo(@FieldType(SigReq, "state")).optional.child;
+        const SigState = zx.facade.DerefOne(SigStateOptChild);
         var sig_buf: SigState = undefined;
+        var has_state = false;
         const frame = &stages.inference;
-        var sig_req: SigReq = .{ .request = &stages.signatures.input, .state = null };
+        var sig_req: SigReq = .{ .request = rx.ptrOrVal(@FieldType(SigReq, "request"), &stages.signatures.input), .state = null };
         var req = empty(RuleInput);
 
-        req.signatures = &sig_req;
-
         while (true) {
+            stages.signatures.input.resolver = rx.ptrOrVal(@FieldType(SignaturesInput, "resolver"), &frame.resolution.view);
+            sig_req.request = rx.ptrOrVal(@FieldType(SigReq, "request"), &stages.signatures.input);
+            sig_req.state = if (has_state) rx.ptrOrVal(SigStateOptChild, &sig_buf) else null;
+            req.signatures = rx.ptrOrVal(SigOptChild, &sig_req);
             const out = (try callBorrowed(frame.steps.arena.allocator(), &req)).signatures.?;
 
             if (out.done) {
@@ -652,8 +693,8 @@ pub const Solver = struct {
                 return;
             }
 
-            sig_buf = out.state.*;
-            sig_req.state = &sig_buf;
+            sig_buf = if (comptime @typeInfo(@TypeOf(out.state)) == .pointer) out.state.* else out.state;
+            has_state = true;
 
             try Graph.Resolution.apply(&frame.resolution, out.resolve.?);
             try frame.steps.preserve(&sig_buf);
@@ -687,7 +728,7 @@ pub const Solver = struct {
         scope: zx.memory.ArenaScope,
         declarations: zx.Arena,
         ports: PortsInput = undefined,
-        port_origins: std.meta.Child(@FieldType(PortsInput, "origins")) = undefined,
+        port_origins: zx.facade.DerefOne(@FieldType(PortsInput, "origins")) = undefined,
         port_locations: zx.memory.ReadColumn = undefined,
         body: Collection,
         collection: Collection.Execution.Frame = .{},
@@ -792,13 +833,13 @@ pub const Solver = struct {
 
         stages.scope.active = stages.declarations.allocator();
         stages.port_locations = zx.memory.borrowNestedColumn(usize, &.{ "source", "node", "location", "offset" }, modules);
-        stages.port_origins = .{ .ends = state.source_map.ends, .locations = @ptrCast(&stages.port_locations) };
+        stages.port_origins = .{ .ends = state.source_map.ends, .locations = zx.columns.pointer(@FieldType(@TypeOf(stages.port_origins), "locations"), @as(*const @TypeOf(stages.port_locations), &stages.port_locations)) };
 
         stages.ports = .{
             .owners = declared.owners,
             .types = @ptrCast(declared.types),
             .modules = modules.len,
-            .origins = &stages.port_origins,
+            .origins = rx.ptrOrVal(@FieldType(PortsInput, "origins"), &stages.port_origins),
         };
     }
     fn bindFlowSignatures(state: *State) void {
@@ -809,7 +850,7 @@ pub const Solver = struct {
         stages.scope.active = stages.inference.workspace.allocator();
 
         resolution.bind(&state.graph, &stages.scope);
-        stages.signatures.bind(&state.graph, table, &resolution.view);
+        stages.signatures.bind(&state.graph, table, rx.ptrOrVal(@FieldType(SignaturesInput, "resolver"), &resolution.view));
     }
     fn publishFlowSignatures(state: *State, signatures: anytype) void {
         const stages = state.stages;
@@ -833,7 +874,7 @@ pub const Solver = struct {
         state.publish(table);
     }
     pub const InferenceState = struct {
-        const WatchView = std.meta.Child(@FieldType(Solve, "watch"));
+        const WatchView = zx.facade.DerefOne(@FieldType(Solve, "watch"));
         const WatchItem = std.meta.Elem(@FieldType(WatchView, "items"));
 
         graph: *Graph = undefined,
@@ -862,15 +903,15 @@ pub const Solver = struct {
                 .revision = graph.revision,
                 .void_revision = graph.void_revision,
                 .has_objects = graph.pending.constructions.len != 0 or graph.pending.selections.len != 0,
-                .watch = &self.watch_view,
-                .bindings = &self.bindings.view,
-                .non_null = &self.non_null.view,
-                .lengths = &self.projections.lengths,
-                .indexes = &self.projections.indexes,
-                .assignments = &self.assignments.view,
-                .objects = &self.objects.view,
-                .sequences = &self.projections.sequences,
-                .validation = &self.assignments.validation,
+                .watch = undefined,
+                .bindings = undefined,
+                .non_null = undefined,
+                .lengths = undefined,
+                .indexes = undefined,
+                .assignments = undefined,
+                .objects = undefined,
+                .sequences = undefined,
+                .validation = undefined,
             };
 
             try self.objects.bind(graph, &self.closure, scope.active);
@@ -878,6 +919,18 @@ pub const Solver = struct {
             self.view_sizes = null;
 
             self.refresh(graph);
+        }
+
+        pub fn syncInputs(self: *InferenceState) void {
+            self.input.watch = rx.ptrOrVal(@FieldType(Solve, "watch"), &self.watch_view);
+            self.input.bindings = rx.ptrOrVal(@FieldType(Solve, "bindings"), &self.bindings.view);
+            self.input.non_null = rx.ptrOrVal(@FieldType(Solve, "non_null"), &self.non_null.view);
+            self.input.lengths = rx.ptrOrVal(@FieldType(Solve, "lengths"), &self.projections.lengths);
+            self.input.indexes = rx.ptrOrVal(@FieldType(Solve, "indexes"), &self.projections.indexes);
+            self.input.assignments = rx.ptrOrVal(@FieldType(Solve, "assignments"), &self.assignments.view);
+            self.input.objects = rx.ptrOrVal(@FieldType(Solve, "objects"), &self.objects.view);
+            self.input.sequences = rx.ptrOrVal(@FieldType(Solve, "sequences"), &self.projections.sequences);
+            self.input.validation = rx.ptrOrVal(@FieldType(Solve, "validation"), &self.assignments.validation);
         }
 
         fn cloneWatchItem(alloc: std.mem.Allocator, item: WatchItem) std.mem.Allocator.Error!WatchItem {
@@ -923,6 +976,7 @@ pub const Solver = struct {
             }
 
             self.watch_view = .{ .items = self.watch_items.items, .head = self.watch_head.items, .link = self.watch_link.items, .events = self.graph.watch_events.items };
+            self.input.watch = rx.ptrOrVal(@FieldType(Solve, "watch"), &self.watch_view);
         }
 
         pub fn refresh(self: *InferenceState, graph: *Graph) void {
@@ -934,7 +988,11 @@ pub const Solver = struct {
 
             const sizes = [4]usize{ graph.nodes.len, graph.pending.assignments.len, graph.pending.lengths.len, graph.types.items.count() };
 
-            if (self.view_sizes) |previous| if (std.mem.eql(usize, &sizes, &previous)) return;
+            if (self.view_sizes) |previous| if (std.mem.eql(usize, &sizes, &previous)) {
+                self.syncInputs();
+
+                return;
+            };
 
             self.view_sizes = sizes;
 
@@ -946,7 +1004,8 @@ pub const Solver = struct {
             self.objects.refresh();
             self.assignments.bind(graph);
             self.resolution.bind(graph, self.scope);
-            self.assignments.bindValidation(graph, &self.resolution.view);
+            self.assignments.bindValidation(graph, rx.ptrOrVal(@FieldType(Assignments.Validation, "resolver"), &self.resolution.view));
+            self.syncInputs();
         }
 
         pub fn release(self: *InferenceState) void {
@@ -1000,9 +1059,9 @@ pub const Solver = struct {
                 self.sequences.members = rows.items(.members);
 
                 self.merge_view = .{
-                    .graph = &self.topology.graph,
+                    .graph = rx.ptrOrVal(@FieldType(View, "graph"), &self.topology.graph),
                     .parents = graph.parents(),
-                    .known = &self.topology.known,
+                    .known = rx.ptrOrVal(@FieldType(View, "known"), &self.topology.known),
                     .allowed = self.nodes.allowed,
                 };
 
@@ -1013,12 +1072,12 @@ pub const Solver = struct {
                     .right = @ptrCast(edges.items(.expected)),
                 };
 
-                self.rows = .{ .edges = &self.edges, .spans = .Assignment };
+                self.rows = .{ .edges = rx.ptrOrVal(@FieldType(Rows, "edges"), &self.edges), .spans = .Assignment };
 
                 const sequences = graph.pending.sequences.slice();
 
                 self.sequence_rows = .{ .values = @ptrCast(sequences.items(.value)), .elements = @ptrCast(sequences.items(.elements)) };
-                self.sequences.sequence = &self.sequence_rows;
+                self.sequences.sequence = rx.ptrOrVal(@FieldType(Sequences, "sequence"), &self.sequence_rows);
                 self.sequences.spans = .Sequence;
 
                 const indexes = graph.pending.indexes.slice();
@@ -1026,11 +1085,11 @@ pub const Solver = struct {
                 self.indexes = .{ .values = @ptrCast(indexes.items(.value)), .resolved = indexes.items(.resolved) };
 
                 self.view = .{
-                    .view = &self.merge_view,
-                    .nodes = &self.nodes,
-                    .rows = &self.rows,
-                    .sequences = &self.sequences,
-                    .indexes = &self.indexes,
+                    .view = rx.ptrOrVal(@FieldType(Request, "view"), &self.merge_view),
+                    .nodes = rx.ptrOrVal(@FieldType(Request, "nodes"), &self.nodes),
+                    .rows = rx.ptrOrVal(@FieldType(Request, "rows"), &self.rows),
+                    .sequences = rx.ptrOrVal(@FieldType(Request, "sequences"), &self.sequences),
+                    .indexes = rx.ptrOrVal(@FieldType(Request, "indexes"), &self.indexes),
                     .node_spans = .Node,
                 };
             }
@@ -1040,7 +1099,7 @@ pub const Solver = struct {
                 self.topology.bind(graph);
 
                 self.validation_columns = .{
-                    .graph = &self.topology.graph,
+                    .graph = rx.ptrOrVal(@FieldType(@TypeOf(self.validation_columns), "graph"), &self.topology.graph),
                     .left = @ptrCast(edges.items(.value)),
                     .right = @ptrCast(edges.items(.expected)),
                     .parents = graph.parents(),
@@ -1049,13 +1108,13 @@ pub const Solver = struct {
                 self.validation = .{
                     .resolver = resolver,
                     .spans = .Assignment,
-                    .columns = &self.validation_columns,
+                    .columns = rx.ptrOrVal(@FieldType(Validation, "columns"), &self.validation_columns),
                 };
             }
         };
 
         fn child(comptime T: type, comptime field: []const u8) type {
-            return std.meta.Child(@FieldType(T, field));
+            return zx.facade.DerefOne(@FieldType(T, field));
         }
     };
 };

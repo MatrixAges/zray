@@ -15,36 +15,26 @@ export default function (in: Input): Output {
         tuple => [
             ExpressionsKind.Tuple,
             ExpressionsKind.Builtin,
-            ExpressionsKind.Identifier,
-            ExpressionsKind.AddressOf
+            ExpressionsKind.Identifier
         ],
         object != null => [
             ExpressionsKind.Object,
-            ExpressionsKind.Identifier,
-            ExpressionsKind.AddressOf
+            ExpressionsKind.Identifier
         ],
-        _ => [
-            ExpressionsKind.Identifier,
-            ExpressionsKind.AddressOf
-        ]
+        _ => [ExpressionsKind.Identifier]
     }
 
     const offsets: u32[] = match {
         tuple => [
             0,
             0,
-            0,
             0
         ],
         object != null => [
             0,
-            0,
             0
         ],
-        _ => [
-            0,
-            0
-        ]
+        _ => [0]
     }
 
     const operands = match tuple {
@@ -78,9 +68,9 @@ export default function (in: Input): Output {
             offsets,
             ...operands,
             identifier: identifiers,
-            address_of: [bound.root],
+            address_of: [],
             ...fields
         }),
-        root: bound.root + 1
+        root: bound.root
     }
 }

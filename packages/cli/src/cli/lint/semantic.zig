@@ -5,10 +5,10 @@ const project_loader = @import("../project.zig");
 const library = @import("../library/analyze.zig");
 const lint_source = @import("source.zig");
 const rule = @import("cli_source").lint_semantics;
-const Input = std.meta.Child(rule.Input);
-const SemanticProject = std.meta.Child(std.meta.Child(@FieldType(Input, "project")));
-const LintItem = std.meta.Child(std.meta.Elem(std.meta.Child(@FieldType(Input, "items"))));
-const SourceInput = std.meta.Child(std.meta.Child(@FieldType(Input, "source_result")));
+const Input = rule.Input;
+const SemanticProject = std.meta.Child(@FieldType(Input, "project"));
+const LintItem = std.meta.Elem(std.meta.Child(@FieldType(Input, "items")));
+const SourceInput = std.meta.Child(@FieldType(Input, "source_result"));
 
 const Resources = struct {
     syntax: lint_source.Syntax = .{},
@@ -52,28 +52,21 @@ fn execute(context: Compile.Context, arena: *std.heap.ArenaAllocator) !Compile.S
 
     try stores.initialize();
 
-    var project: SemanticProject = undefined;
     var pending: SourceInput = undefined;
 
-    var input = (try @import("cli_source").initial_lint_semantics.executeIn(arena.allocator(), &.{
-        .options = &context.options,
+    var input = try @import("cli_source").initial_lint_semantics.executeIn(arena.allocator(), .{
+        .options = context.options,
         .formatting_notice = @import("lint").source.formatting_required,
-    })).*;
+    });
 
     while (true) {
-        const step = try rule.execute(arena, &input, &stores, context.io);
+        const step = try rule.execute(arena, input, &stores, context.io);
 
-        input = step.next.*;
+        input = step.next;
 
         switch (step.stage) {
             .Start => unreachable,
-            .Load => {
-                input.project = if (try loadProject(&resources, context, input.manifest)) |view| loaded: {
-                    project = view;
-
-                    break :loaded &project;
-                } else null;
-            },
+            .Load => input.project = try loadProject(&resources, context, input.manifest),
             .AnalyzeLibrary, .AnalyzeGateway => {
                 input.items = try analyzeLibrary(&resources, context, step.exports);
                 input.valid = input.items != null;
@@ -101,11 +94,11 @@ fn execute(context: Compile.Context, arena: *std.heap.ArenaAllocator) !Compile.S
             .CheckSource, .CheckSpecial => {
                 const syntax = step.syntax.?;
 
-                pending = syntax.source.*;
+                pending = syntax.source;
 
                 try resources.syntax.apply(context.allocator, &pending, syntax.effect);
 
-                input.source_result = &pending;
+                input.source_result = pending;
             },
             .Link => {
                 if (resources.analyzed) |*analyzed| {
@@ -148,7 +141,7 @@ fn loadProject(resources: *Resources, context: Compile.Context, is_manifest: boo
 
 const ExportRows = @FieldType(project_loader.Config, "exports");
 
-fn analyzeLibrary(resources: *Resources, context: Compile.Context, exports: ?ExportRows) !?[]const *const LintItem {
+fn analyzeLibrary(resources: *Resources, context: Compile.Context, exports: ?ExportRows) !?[]const LintItem {
     var loaded = resources.loaded;
 
     loaded.config.exports = exports orelse loaded.config.exports;
@@ -165,18 +158,19 @@ fn analyzeLibrary(resources: *Resources, context: Compile.Context, exports: ?Exp
     return try collectItems(context.allocator, analyzed.modules, resources.loaded.project.root_dir);
 }
 
-fn collectItems(allocator: std.mem.Allocator, modules: []const library.Module, root: []const u8) ![]const *const LintItem {
-    const memory = @import("zx").memory;
-    const paths = memory.borrowListColumn([]const u8, "sources", "path", modules);
-    const contents = memory.borrowListColumn([]const u8, "sources", "source", modules);
-    const stores = memory.borrowListColumn([]const u8, "store_definitions", "source_path", modules);
+fn collectItems(allocator: std.mem.Allocator, modules: []const library.Module, root: []const u8) ![]const LintItem {
+    const zx = @import("zx");
+    const items_rule = @import("cli_source").lint_reachable_items;
+    const paths = zx.memory.borrowListColumn([]const u8, "sources", "path", modules);
+    const contents = zx.memory.borrowListColumn([]const u8, "sources", "source", modules);
+    const stores = zx.memory.borrowListColumn([]const u8, "store_definitions", "source_path", modules);
 
-    return @import("cli_source").lint_reachable_items.executeIn(allocator, &.{
+    return items_rule.executeIn(allocator, .{
         .root = root,
         .modules = modules.len,
-        .paths = @ptrCast(&paths),
-        .contents = @ptrCast(&contents),
-        .stores = @ptrCast(&stores),
+        .paths = zx.columns.columns(@FieldType(items_rule.Input, "paths"), paths),
+        .contents = zx.columns.columns(@FieldType(items_rule.Input, "contents"), contents),
+        .stores = zx.columns.columns(@FieldType(items_rule.Input, "stores"), stores),
     });
 }
 
@@ -216,7 +210,7 @@ fn executeWorkspace(context: Compile.Context) !Compile.Status {
     const initial = @import("../../package/project.zig").initialWorkspaceStore;
     var host = try Inputs.StoreHost(resolve, initial).init(allocator, null);
 
-    const prepared = resolve.executeIn(allocator, &.{ .path = context.options.input, .limit = std.math.maxInt(usize) }, &host, context.io) catch |err| {
+    const prepared = resolve.executeIn(allocator, .{ .path = context.options.input, .limit = std.math.maxInt(usize) }, &host, context.io) catch |err| {
         if (err == error.OutOfMemory) return err;
 
         try context.writeOperationFailure(context.options.input, null, err);
@@ -227,15 +221,15 @@ fn executeWorkspace(context: Compile.Context) !Compile.Status {
     if (prepared.manifest_required) return error.WorkspaceManifestRequired;
     if (prepared.diagnostic) |message| try context.stderr.print("{s}\n", .{message});
 
-    var input = (try rules.initial_lint_workspace.executeIn(allocator, &.{ .options = &context.options, .plan = prepared.plan orelse return .failed })).*;
+    var input = try rules.initial_lint_workspace.executeIn(allocator, .{ .options = context.options, .plan = prepared.plan orelse return .failed });
 
     while (true) {
-        const step = try rules.lint_workspace.executeIn(allocator, &input, context.io);
+        const step = try rules.lint_workspace.executeIn(allocator, input, context.io);
 
         const status = switch (step.stage) {
             .CheckMember => member: {
                 var context_member = context;
-                context_member.options = step.member_options.?.*;
+                context_member.options = step.member_options.?;
 
                 break :member try run(context_member);
             },

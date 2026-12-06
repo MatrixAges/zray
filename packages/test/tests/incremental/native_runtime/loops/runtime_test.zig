@@ -2,7 +2,7 @@ const std = @import("std");
 const program = @import("program");
 const host = @import("host");
 const allocation_testing = @import("allocation_testing");
-const Input = std.meta.Child(program.Input);
+const Input = program.Input;
 const normal: Input = .{ .count = 3, .nested = false, .post = false, .enabled = true };
 const one: Input = .{ .count = 1, .nested = false, .post = false, .enabled = true };
 const normal_trace = [_]u64{ 1003, 2003, 3003, 2002, 3002, 2001, 3001, 2000, 4000, 6003, 6002, 6001, 7000 };
@@ -15,9 +15,9 @@ fn check(input: Input, expected: []const u64, failure: usize) !void {
     host.reset(failure);
 
     if (failure == 0) {
-        try std.testing.expectEqual(input.count, try program.execute(&arena, &input));
+        try std.testing.expectEqual(input.count, try program.execute(&arena, input));
     } else {
-        try std.testing.expectError(error.Stop, program.execute(&arena, &input));
+        try std.testing.expectError(error.Stop, program.execute(&arena, input));
     }
 
     try std.testing.expectEqualSlices(u64, expected, host.trace[0..host.calls]);
@@ -89,7 +89,7 @@ fn execute(allocator: std.mem.Allocator) !void {
 
     host.reset(0);
 
-    const output = program.execute(&arena, &input) catch |err| {
+    const output = program.execute(&arena, input) catch |err| {
         try std.testing.expect(host.calls <= expected.len);
         try std.testing.expectEqualSlices(u64, expected[0..host.calls], host.trace[0..host.calls]);
 

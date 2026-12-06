@@ -5,7 +5,7 @@ const Transport = @import("transport.zig");
 fn reject(options: f.Input, expected: anyerror) !void {
     var transport: Transport = .{};
 
-    try std.testing.expectError(expected, f.api.request(f.allocator, transport.io(), &options));
+    try std.testing.expectError(expected, f.api.request(f.allocator, transport.io(), options));
     try std.testing.expectEqual(@as(usize, 0), transport.lookups + transport.connections + transport.request_len);
 }
 
@@ -124,7 +124,7 @@ test "http reserves managed Host header case insensitively" {
     for ([_][]const u8{ "Host", "host", "HOST" }) |name| {
         var options = f.input();
 
-        options.headers = &.{&.{ .name = name, .value = "value" }};
+        options.headers = &.{.{ .name = name, .value = "value" }};
 
         try reject(options, error.ManagedHttpHeader);
     }
@@ -134,7 +134,7 @@ test "http reserves managed Content-Length header case insensitively" {
     for ([_][]const u8{ "Content-Length", "content-length", "CONTENT-LENGTH" }) |name| {
         var options = f.input();
 
-        options.headers = &.{&.{ .name = name, .value = "value" }};
+        options.headers = &.{.{ .name = name, .value = "value" }};
 
         try reject(options, error.ManagedHttpHeader);
     }
@@ -144,7 +144,7 @@ test "http reserves managed Transfer-Encoding header case insensitively" {
     for ([_][]const u8{ "Transfer-Encoding", "transfer-encoding", "TRANSFER-ENCODING" }) |name| {
         var options = f.input();
 
-        options.headers = &.{&.{ .name = name, .value = "value" }};
+        options.headers = &.{.{ .name = name, .value = "value" }};
 
         try reject(options, error.ManagedHttpHeader);
     }
@@ -154,7 +154,7 @@ test "http reserves managed Connection header case insensitively" {
     for ([_][]const u8{ "Connection", "connection", "CONNECTION" }) |name| {
         var options = f.input();
 
-        options.headers = &.{&.{ .name = name, .value = "value" }};
+        options.headers = &.{.{ .name = name, .value = "value" }};
 
         try reject(options, error.ManagedHttpHeader);
     }
@@ -164,7 +164,7 @@ test "http reserves managed Expect header case insensitively" {
     for ([_][]const u8{ "Expect", "expect", "EXPECT" }) |name| {
         var options = f.input();
 
-        options.headers = &.{&.{ .name = name, .value = "value" }};
+        options.headers = &.{.{ .name = name, .value = "value" }};
 
         try reject(options, error.ManagedHttpHeader);
     }
@@ -174,7 +174,7 @@ test "http reserves managed Upgrade header case insensitively" {
     for ([_][]const u8{ "Upgrade", "upgrade", "UPGRADE" }) |name| {
         var options = f.input();
 
-        options.headers = &.{&.{ .name = name, .value = "value" }};
+        options.headers = &.{.{ .name = name, .value = "value" }};
 
         try reject(options, error.ManagedHttpHeader);
     }
@@ -183,7 +183,7 @@ test "http reserves managed Upgrade header case insensitively" {
 test "http rejects empty request header name" {
     var options = f.input();
 
-    options.headers = &.{&.{ .name = "", .value = "value" }};
+    options.headers = &.{.{ .name = "", .value = "value" }};
 
     try reject(options, error.InvalidHttpHeader);
 }
@@ -192,7 +192,7 @@ test "http rejects separators controls and nonASCII header names" {
     for ([_][]const u8{ "x name", "x:name", "x\tname", "x\r\nInjected", "x\x00", "x\xff" }) |name| {
         var options = f.input();
 
-        options.headers = &.{&.{ .name = name, .value = "value" }};
+        options.headers = &.{.{ .name = name, .value = "value" }};
 
         try reject(options, error.InvalidHttpHeader);
     }
@@ -207,7 +207,7 @@ test "http rejects every forbidden request header control byte" {
         var value = [_]u8{ 'a', byte, 'b' };
         var options = f.input();
 
-        options.headers = &.{&.{ .name = "X-Value", .value = &value }};
+        options.headers = &.{.{ .name = "X-Value", .value = &value }};
 
         try reject(options, error.InvalidHttpHeader);
     }
@@ -216,7 +216,7 @@ test "http rejects every forbidden request header control byte" {
 test "http validates later headers before network" {
     var options = f.input();
 
-    options.headers = &.{ &.{ .name = "X-First", .value = "ok" }, &.{ .name = "X-Second", .value = "bad\r\nInjected: yes" } };
+    options.headers = &.{ .{ .name = "X-First", .value = "ok" }, .{ .name = "X-Second", .value = "bad\r\nInjected: yes" } };
 
     try reject(options, error.InvalidHttpHeader);
 }

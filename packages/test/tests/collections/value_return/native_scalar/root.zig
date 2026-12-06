@@ -2,8 +2,8 @@ const std = @import("std");
 const program = @import("program");
 const host = @import("native_scalar");
 const allocation_testing = @import("allocation_testing");
-const Input = std.meta.Child(program.Input);
-const State = std.meta.Child(@FieldType(Input, "first"));
+const Input = program.Input;
+const State = @FieldType(Input, "first");
 const Case = struct { count: usize, failure: usize = 0, repeat: bool = false };
 
 fn expected(initial: State) State {
@@ -18,8 +18,8 @@ fn expected(initial: State) State {
     return state;
 }
 
-fn expectState(initial: State, result: *const State) !void {
-    try std.testing.expectEqualDeep(expected(initial), result.*);
+fn expectState(initial: State, result: State) !void {
+    try std.testing.expectEqualDeep(expected(initial), result);
     try std.testing.expectEqual(initial.steps.ptr, result.steps.ptr);
 }
 
@@ -70,14 +70,14 @@ fn run(gpa: std.mem.Allocator, case: Case) !void {
         }
     }
 
-    var first: State = .{ .index = 0, .total = 7, .last = 9, .steps = first_steps };
-    var second: State = .{ .index = 0, .total = 1007, .last = 1009, .steps = second_steps };
+    const first: State = .{ .index = 0, .total = 7, .last = 9, .steps = first_steps };
+    const second: State = .{ .index = 0, .total = 1007, .last = 1009, .steps = second_steps };
     var arena = std.heap.ArenaAllocator.init(gpa);
 
     defer arena.deinit();
     host.reset(case.failure);
 
-    const executed = program.execute(&arena, &.{ .first = &first, .second = &second });
+    const executed = program.execute(&arena, .{ .first = first, .second = second });
 
     try preserved(first, second, .{ first_steps, second_steps });
     try trace(expected_events);
@@ -89,11 +89,11 @@ fn run(gpa: std.mem.Allocator, case: Case) !void {
     try std.testing.expectEqual(expected_events.len, host.calls);
     try expectState(first, result.first);
     try expectState(second, result.second);
-    try std.testing.expect(result.first != result.second);
+    try std.testing.expect(!std.meta.eql(result.first, result.second));
 
     if (case.count == 0) {
-        try std.testing.expect(result.first == &first);
-        try std.testing.expect(result.second == &second);
+        try std.testing.expectEqualDeep(first, result.first);
+        try std.testing.expectEqualDeep(second, result.second);
     }
 
     if (case.repeat) {
@@ -104,7 +104,7 @@ fn run(gpa: std.mem.Allocator, case: Case) !void {
 
         host.reset(0);
 
-        const later_executed = program.execute(&arena, &.{ .first = &later_first, .second = &later_second });
+        const later_executed = program.execute(&arena, .{ .first = later_first, .second = later_second });
 
         try preserved(first, second, .{ first_steps, second_steps });
         try std.testing.expectEqual(first_steps.ptr, later_first.steps.ptr);
@@ -120,8 +120,8 @@ fn run(gpa: std.mem.Allocator, case: Case) !void {
         try expectState(later_second, later.second);
         try expectState(first, result.first);
         try expectState(second, result.second);
-        try std.testing.expect(result.first != later.first);
-        try std.testing.expect(result.second != later.second);
+        try std.testing.expect(!std.meta.eql(result.first, later.first));
+        try std.testing.expect(!std.meta.eql(result.second, later.second));
         try preserved(first, second, .{ first_steps, second_steps });
     }
 }

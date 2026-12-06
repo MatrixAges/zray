@@ -142,10 +142,15 @@ fn enumMember(self: *Self, owner: anytype, name: zx.ast.Name, span: zx.Span) zx.
 
     const types = &self.graph.types.items;
     const generated = zx.facade.Operation(@import("generated_rx_analysis_facade"), "RxEnumMember", "rx_enum_member");
+    const Input = generated.ValueInput;
+    const AliasesField = @FieldType(Input, "aliases");
+    const TypesField = @FieldType(Input, "types");
+    const aliases_val: zx.facade.DerefOne(AliasesField) = .{ .names = self.aliases.names, .ids = @ptrCast(self.aliases.types) };
+    const types_val: zx.facade.DerefOne(TypesField) = .{ .kinds = types.kinds.items, .first = types.first.items, .second = types.second.items, .names = types.names.items };
 
-    const input: std.meta.Child(generated.Input) = .{
-        .aliases = &.{ .names = self.aliases.names, .ids = @ptrCast(self.aliases.types) },
-        .types = &.{ .kinds = types.kinds.items, .first = types.first.items, .second = types.second.items, .names = types.names.items },
+    const input: Input = .{
+        .aliases = rx.ptrOrVal(AliasesField, &aliases_val),
+        .types = rx.ptrOrVal(TypesField, &types_val),
         .bindings = self.bindings.items(.name),
         .prefix = prefix.identifier.text,
         .qualifier = value.field.name.text,
@@ -154,7 +159,7 @@ fn enumMember(self: *Self, owner: anytype, name: zx.ast.Name, span: zx.Span) zx.
 
     var buffer: [512]u8 = undefined;
     var scratch = std.heap.FixedBufferAllocator.init(&buffer);
-    const result = zx.columns.invoke(generated.executeIn, scratch.allocator(), &input) catch unreachable;
+    const result = zx.columns.invoke(generated.executeCanonical, scratch.allocator(), &input) catch unreachable;
     const type_id: zx.ir.TypeId = @fromBackingInt(result.type_id orelse return null);
 
     if (!result.member) return self.graph.reporter.fail(.name, self.sourceSpan(name.span), "unknown enum member");
@@ -169,7 +174,7 @@ fn visit(comptime kind: Composition, self: *Self, items: anytype, hints: if (kin
     if (items.len == 0) return;
 
     const rule = zx.facade.Operation(@import("generated_rx_analysis_facade"), "RxInferenceOperands", "rx_inference_operands");
-    const Input = std.meta.Child(rule.Input);
+    const Input = rule.ValueInput;
     const context = items.context;
     var arena = std.heap.ArenaAllocator.init(self.graph.allocator);
 
@@ -187,7 +192,7 @@ fn visit(comptime kind: Composition, self: *Self, items: anytype, hints: if (kin
         .result = if (kind == .Match) @backingInt(hints.result) else null,
     };
 
-    const values = zx.columns.invoke(rule.executeIn, scratch.allocator(), &input) catch |err| switch (@as(anyerror, err)) {
+    const values = zx.columns.invoke(rule.executeCanonical, scratch.allocator(), &input) catch |err| switch (@as(anyerror, err)) {
         error.OutOfMemory => return error.OutOfMemory,
         else => unreachable,
     };

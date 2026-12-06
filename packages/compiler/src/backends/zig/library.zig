@@ -178,11 +178,16 @@ pub const PublicationPlan = struct {
     manifest_digest: [32]u8,
 };
 
+fn ptrOrVal(comptime T: type, value: anytype) T {
+    return if (comptime @typeInfo(T) == .pointer and @typeInfo(T).pointer.size == .one) value else value.*;
+}
+
 fn planPublication(workspace: std.mem.Allocator, library: *const model.Result, function_count: usize, type_only: bool) std.mem.Allocator.Error!PublicationPlan {
     const exports = library.exports;
     const rule = zx.facade.Operation(@import("generated_compiler_facade"), "LibraryPublication", "library_publication");
-    const Input = std.meta.Child(rule.Input);
-    const Source = std.meta.Child(@FieldType(Input, "source"));
+    const Input = rule.ValueInput;
+    const Source = zx.facade.DerefOne(@FieldType(Input, "source"));
+    const Manifest = zx.facade.DerefOne(@FieldType(Input, "manifest"));
     const ids = memory.borrowListColumn(?u32, "members", "id", exports);
     const defaults = memory.borrowOptionalU32Column("function", exports);
     const names = memory.borrowListColumn([]const u8, "members", "name", exports);
@@ -191,24 +196,28 @@ fn planPublication(workspace: std.mem.Allocator, library: *const model.Result, f
     const export_names = memory.borrowTextColumn("name", exports);
     const export_paths = memory.borrowTextColumn("path", exports);
 
-    const collected = rule.executeIn(workspace, &.{
+    const source_val: Source = .{
+        .count = exports.len,
+        .defaults = zx.columns.pointer(@FieldType(Source, "defaults"), &defaults),
+        .member_ids = zx.columns.pointer(@FieldType(Source, "member_ids"), &ids),
+        .member_names = zx.columns.pointer(@FieldType(Source, "member_names"), &names),
+    };
+
+    const manifest_val: Manifest = .{
+        .file_name = library.program.file_name,
+        .export_count = exports.len,
+        .export_names = zx.columns.pointer(@FieldType(Manifest, "export_names"), &export_names),
+        .export_paths = zx.columns.pointer(@FieldType(Manifest, "export_paths"), &export_paths),
+        .function_files = library.program.functions.files,
+    };
+
+    const collected = rule.executeCanonical(workspace, .{
         .function_count = function_count,
         .types = zx.columns.pointer(@FieldType(Input, "types"), &types),
         .constants = zx.columns.pointer(@FieldType(Input, "constants"), &constants),
         .type_only = type_only,
-        .source = &.{
-            .count = exports.len,
-            .defaults = zx.columns.pointer(@FieldType(Source, "defaults"), &defaults),
-            .member_ids = zx.columns.pointer(@FieldType(Source, "member_ids"), &ids),
-            .member_names = zx.columns.pointer(@FieldType(Source, "member_names"), &names),
-        },
-        .manifest = &.{
-            .file_name = library.program.file_name,
-            .export_count = exports.len,
-            .export_names = @ptrCast(&export_names),
-            .export_paths = @ptrCast(&export_paths),
-            .function_files = library.program.functions.files,
-        },
+        .source = ptrOrVal(@FieldType(Input, "source"), &source_val),
+        .manifest = ptrOrVal(@FieldType(Input, "manifest"), &manifest_val),
     }) catch |err| switch (@as(anyerror, err)) {
         error.OutOfMemory, error.IntegerOverflow, error.Overflow => return error.OutOfMemory,
         else => unreachable,
@@ -248,17 +257,17 @@ fn publishEntries(owned: std.mem.Allocator, workspace: std.mem.Allocator, librar
     };
 
     const rule = zx.facade.Operation(@import("generated_execution_compiler_facade"), "LibraryPublishEntries", "library_publish_entries");
-    const Input = std.meta.Child(rule.Input);
+    const Input = rule.ValueInput;
     const names = memory.borrowTextColumn("name", library.exports);
     const defaults = memory.borrowOptionalU32Column("function", library.exports);
-    const functions = zx.columns.borrow(std.meta.Child(@FieldType(Input, "functions")), &library.program.functions);
+    const functions = try zx.columns.borrowAlloc(zx.facade.DerefOne(@FieldType(Input, "functions")), workspace, &library.program.functions);
 
-    const entries = rule.executeIn(workspace, &.{
+    const entries = rule.executeCanonical(workspace, .{
         .ends = plan.ends,
         .constant_only = plan.constant_only,
-        .names = @ptrCast(&names),
-        .defaults = @ptrCast(&defaults),
-        .functions = &functions,
+        .names = zx.columns.pointer(@FieldType(Input, "names"), &names),
+        .defaults = zx.columns.pointer(@FieldType(Input, "defaults"), &defaults),
+        .functions = ptrOrVal(@FieldType(Input, "functions"), &functions),
         .file_imports = file_imports,
     }) catch |err| switch (@as(anyerror, err)) {
         error.OutOfMemory, error.IntegerOverflow, error.Overflow => return error.OutOfMemory,
@@ -269,7 +278,7 @@ fn publishEntries(owned: std.mem.Allocator, workspace: std.mem.Allocator, librar
         var view = try library.moduleMetadata(index);
         const body_changed = entry.selected != null or entry.forwarded != null;
 
-        if (entry.selected) |body| frontend.applyFunctionBody(&view, body);
+        if (entry.selected) |body| try frontend.applyFunctionBody(owned, &view, body);
         if (entry.forwarded) |body| try frontend.applyForwardedBody(workspace, &view, body);
 
         const identity = try InitializerPublication.Identity.pack(owned, entry.name, entry.prefix, entry.digest);
@@ -333,17 +342,16 @@ pub const InitializerPublication = struct {
     }
     pub const Identity = struct {
         const entry = zx.facade.Operation(@import("generated_compiler_facade"), "PublicationName", "publication_name");
-        const Kind = @FieldType(std.meta.Child(entry.Input), "kind");
-
+        const Kind = @FieldType(entry.ValueInput, "kind");
         identity: []const u8,
         module: []const u8,
         pub fn create(allocator: std.mem.Allocator, comptime kind: Kind, name: []const u8) std.mem.Allocator.Error!@This() {
             const width = zx.Sha256.digest_length;
-            var bytes: [width + width * 2 + facade_scratch.compiler + facade_scratch.bytes(std.meta.Child(entry.Output))]u8 = undefined;
+            var bytes: [width + width * 2 + facade_scratch.compiler + facade_scratch.bytes(entry.ValueOutput)]u8 = undefined;
             var scratch = std.heap.FixedBufferAllocator.init(&bytes);
-            const input: std.meta.Child(entry.Input) = .{ .kind = kind, .identity = name };
+            const input: entry.ValueInput = .{ .kind = kind, .identity = name };
 
-            const parts = zx.columns.invoke(entry.executeIn, scratch.allocator(), &input) catch |err| switch (@as(anyerror, err)) {
+            const parts = zx.columns.invoke(entry.executeCanonical, scratch.allocator(), &input) catch |err| switch (@as(anyerror, err)) {
                 error.OutOfMemory => return error.OutOfMemory,
                 else => unreachable,
             };
@@ -364,7 +372,7 @@ pub const InitializerPublication = struct {
         const files = try allocator.alloc(modules.File, count);
         const entries = try allocator.alloc(modules.StoreInitializer, count);
         const rule = zx.facade.Operation(@import("generated_execution_compiler_facade"), "LibraryInitializerWorkflow", "library_initializer_workflow");
-        const Input = std.meta.Child(rule.Input);
+        const Input = rule.ValueInput;
         const identities = zx.memory.borrowTextColumn("identity", initializers);
         const functions = zx.memory.borrowReadColumn(zx.ir.FunctionId, "function", initializers);
         const versions = zx.memory.borrowReadColumn(u32, "schema_version", initializers);
@@ -372,14 +380,14 @@ pub const InitializerPublication = struct {
 
         defer arena.deinit();
 
-        const bodies = zx.columns.borrow(std.meta.Child(@FieldType(Input, "bodies")), &batch.program.functions);
+        const bodies = try zx.columns.borrowAlloc(zx.facade.DerefOne(@FieldType(Input, "bodies")), arena.allocator(), &batch.program.functions);
 
-        const planned = rule.executeIn(arena.allocator(), &.{
+        const planned = rule.executeCanonical(arena.allocator(), .{
             .count = count,
-            .identities = @ptrCast(&identities),
-            .functions = @ptrCast(&functions),
-            .versions = @ptrCast(&versions),
-            .bodies = &bodies,
+            .identities = zx.columns.pointer(@FieldType(Input, "identities"), &identities),
+            .functions = zx.columns.pointer(@FieldType(Input, "functions"), &functions),
+            .versions = zx.columns.pointer(@FieldType(Input, "versions"), &versions),
+            .bodies = ptrOrVal(@FieldType(Input, "bodies"), &bodies),
             .store_mode = @fromBackingInt(@backingInt(batch.program.store_mode)),
         }) catch |err| switch (@as(anyerror, err)) {
             error.OutOfMemory, error.IntegerOverflow, error.Overflow => return error.OutOfMemory,
@@ -396,7 +404,7 @@ pub const InitializerPublication = struct {
 
             local.program.exports = &.{};
 
-            if (row.body) |view| frontend.applyFunctionBody(&local.program, view);
+            if (row.body) |view| try frontend.applyFunctionBody(scratch.allocator(), &local.program, view);
 
             local.program.file_name = identity.module;
 
@@ -441,17 +449,21 @@ pub const Gateway = struct {
         const methods = memory.borrowOptionalU8Column("method", rows);
         const route_names = memory.borrowTextColumn("service", rows);
         const export_names = memory.borrowTextColumn("name", exports);
-        const Input = std.meta.Child(route_rule.Input);
-        var data: std.meta.Child(@FieldType(Input, "routes")) = undefined;
+        const Input = route_rule.ValueInput;
+        const Services = zx.facade.DerefOne(@FieldType(Input, "services"));
+
+        var data: zx.facade.DerefOne(@FieldType(Input, "routes")) = undefined;
 
         columns.fill(&data);
 
-        data.methods = @ptrCast(&methods);
+        data.methods = zx.columns.pointer(@FieldType(@TypeOf(data), "methods"), &methods);
         data.method_names = &names;
 
-        const published = (route_rule.executeIn(scratch.allocator(), &.{
-            .services = &.{ .routes = @ptrCast(&route_names), .first_routes = definition.service_routes, .exports = @ptrCast(&export_names), .export_count = exports.len },
-            .routes = &data,
+        const services_val: Services = .{ .routes = zx.columns.pointer(@FieldType(Services, "routes"), &route_names), .first_routes = definition.service_routes, .exports = zx.columns.pointer(@FieldType(Services, "exports"), &export_names), .export_count = exports.len };
+
+        const published = (route_rule.executeCanonical(scratch.allocator(), .{
+            .services = ptrOrVal(@FieldType(Input, "services"), &services_val),
+            .routes = ptrOrVal(@FieldType(Input, "routes"), &data),
         }) catch |err| switch (@as(anyerror, err)) {
             error.OutOfMemory, error.Overflow => return error.OutOfMemory,
             else => unreachable,
@@ -475,8 +487,9 @@ pub const Gateway = struct {
     }
 
     const rule = zx.facade.Operation(@import("generated_execution_compiler_facade"), "GatewayBundle", "gateway_bundle");
-    const Request = std.meta.Child(rule.Input);
-    const Bindings = std.meta.Child(@typeInfo(@FieldType(Request, "library")).optional.child);
+    const Request = rule.ValueInput;
+    const LibraryField = @typeInfo(@FieldType(Request, "library")).optional.child;
+    const Bindings = zx.facade.DerefOne(LibraryField);
     const BindingError = name_generator.Error || error{ UnsupportedHostReference, InvalidModule, ConflictingStore, MissingInitializer, InvalidInitializer };
     fn assemble(arena: *std.heap.ArenaAllocator, bundle: ?*const Bundle, library: ?*const Library, options: Gateway.Options) BindingError!modules.Bundle {
         var scratch = std.heap.ArenaAllocator.init(default_backing);
@@ -486,7 +499,9 @@ pub const Gateway = struct {
         const owned = arena.allocator();
         const existing = if (bundle) |value| value.modules else &.{};
         const facades = if (bundle) |value| value.public_modules else &.{};
-        const Columns = std.meta.Child(@typeInfo(@FieldType(Request, "existing")).optional.child);
+        const ExistingField = @typeInfo(@FieldType(Request, "existing")).optional.child;
+        const FacadesField = @typeInfo(@FieldType(Request, "facades")).optional.child;
+        const Columns = zx.facade.DerefOne(ExistingField);
         const existing_cols = memory.borrowReadFields(.{ .names = "name", .sources = "source", .imports = "imports" }, existing).bind(Columns);
         const public_names = memory.borrowNestedColumn([]const u8, &.{ "file", "name" }, facades);
         const public_sources = memory.borrowNestedColumn([]const u8, &.{ "file", "source" }, facades);
@@ -499,15 +514,17 @@ pub const Gateway = struct {
             .imports = zx.columns.pointer(@FieldType(Columns, "imports"), &public_imports),
         };
 
+        const RoutesField = @FieldType(Request, "routes");
+
         var input: Request = .{
             .library = null,
             .facade_count = facades.len,
-            .routes = try zx.columns.pointers(@FieldType(Request, "routes"), scratch.allocator(), options.routes),
+            .routes = if (comptime @typeInfo(std.meta.Elem(RoutesField)) == .pointer) try zx.columns.pointers(RoutesField, scratch.allocator(), options.routes) else try zx.columns.bridge(RoutesField, scratch.allocator(), options.routes),
             .listen = options.listen,
             .max_header_bytes = options.max_header_bytes,
             .max_body_bytes = options.max_body_bytes,
-            .existing = &existing_cols,
-            .facades = &facade_cols,
+            .existing = ptrOrVal(ExistingField, &existing_cols),
+            .facades = ptrOrVal(FacadesField, &facade_cols),
         };
 
         const emitted = if (library) |value| try bindAndRender(owned, arena.child_allocator, bundle.?, value, &input) else try render(owned, &input);
@@ -534,15 +551,19 @@ pub const Gateway = struct {
             .store_initializers = if (bundle) |value| value.store_initializers else &.{},
         };
     }
-    fn bindAndRender(owned: std.mem.Allocator, backing: std.mem.Allocator, bundle: *const Bundle, library: *const Library, input: *Request) BindingError!rule.Output {
+    fn bindAndRender(owned: std.mem.Allocator, backing: std.mem.Allocator, bundle: *const Bundle, library: *const Library, input: *Request) BindingError!rule.ValueOutput {
         if (library.exports.len != bundle.public_modules.len) return error.InvalidModule;
 
         const independent = true;
         const identities = try name_generator.create(owned, backing, library.program, library.nominal_types);
-        const Members = std.meta.Child(@FieldType(Bindings, "members"));
+        const Members = zx.facade.DerefOne(@FieldType(Bindings, "members"));
         const initializers = modules.borrowInitializers(bundle.store_initializers);
-        const types = zx.ir.TypeTable.borrow(std.meta.Child(@FieldType(Bindings, "types")), library.program.types);
-        const functions = zx.columns.borrow(std.meta.Child(@FieldType(Bindings, "functions")), &library.program.functions);
+        const types = zx.ir.TypeTable.borrow(zx.facade.DerefOne(@FieldType(Bindings, "types")), library.program.types);
+        var scratch = std.heap.ArenaAllocator.init(backing);
+
+        defer scratch.deinit();
+
+        const functions = try zx.columns.borrowAlloc(zx.facade.DerefOne(@FieldType(Bindings, "functions")), scratch.allocator(), &library.program.functions);
         const export_names = memory.borrowTextColumn("name", library.exports);
         const facade_names = memory.borrowTextColumn("name", bundle.public_modules);
         const facade_file_names = memory.borrowNestedColumn([]const u8, &.{ "file", "name" }, bundle.public_modules);
@@ -551,31 +572,32 @@ pub const Gateway = struct {
         const facade_process = memory.borrowReadColumn(bool, "requires_process", bundle.public_modules);
 
         const members: Members = .{
-            .export_names = @ptrCast(&export_names),
-            .names = @ptrCast(&facade_names),
+            .export_names = zx.columns.pointer(@FieldType(Members, "export_names"), &export_names),
+            .names = zx.columns.pointer(@FieldType(Members, "names"), &facade_names),
             .file_names = zx.columns.pointer(@FieldType(Members, "file_names"), &facade_file_names),
-            .functions = @ptrCast(&facade_functions),
-            .io_requirement = @ptrCast(&facade_io),
-            .requires_process = @ptrCast(&facade_process),
+            .functions = zx.columns.pointer(@FieldType(Members, "functions"), &facade_functions),
+            .io_requirement = zx.columns.pointer(@FieldType(Members, "io_requirement"), &facade_io),
+            .requires_process = zx.columns.pointer(@FieldType(Members, "requires_process"), &facade_process),
             .count = library.exports.len,
         };
 
+        const init_bound = initializers.bind(zx.facade.DerefOne(@FieldType(Bindings, "initializers")));
+
         const binding: Bindings = .{
-            .types = &types,
+            .types = ptrOrVal(@FieldType(Bindings, "types"), &types),
             .type_names = identities.types,
-            .functions = &functions,
-            .members = &members,
-            .initializers = &initializers.bind(std.meta.Child(@FieldType(Bindings, "initializers"))),
+            .functions = ptrOrVal(@FieldType(Bindings, "functions"), &functions),
+            .members = ptrOrVal(@FieldType(Bindings, "members"), &members),
+            .initializers = ptrOrVal(@FieldType(Bindings, "initializers"), &init_bound),
             .independent = independent,
         };
 
-        input.library = &binding;
+        input.library = ptrOrVal(LibraryField, &binding);
 
         return render(owned, input);
     }
-
-    fn render(owned: std.mem.Allocator, input: *const Request) std.mem.Allocator.Error!rule.Output {
-        return rule.executeIn(owned, input) catch |err| switch (@as(anyerror, err)) {
+    fn render(owned: std.mem.Allocator, input: *const Request) std.mem.Allocator.Error!rule.ValueOutput {
+        return rule.executeCanonical(owned, input.*) catch |err| switch (@as(anyerror, err)) {
             error.OutOfMemory, error.IntegerOverflow, error.Overflow => return error.OutOfMemory,
             else => @panic("invalid Gateway entry AST"),
         };
@@ -586,10 +608,10 @@ pub const store_initializers = struct {
     const names = @import("genz").zx.names;
     const selector = zx.facade.Operation(@import("generated_compiler_facade"), "StoreInitializerSelection", "store_initializer_selection");
     const workflow = zx.facade.Operation(@import("generated_execution_compiler_facade"), "ApplicationInitializerWorkflow", "application_initializer_workflow");
-    const Selection = std.meta.Child(selector.Input);
-    const StepInput = std.meta.Child(workflow.Input);
-    const Candidate = std.meta.Child(std.meta.Child(@FieldType(StepInput, "candidates")));
-    const ValidationStorage = frontend.ir_validation_input.Storage(std.meta.Child(@FieldType(Candidate, "validation")));
+    const Selection = selector.ValueInput;
+    const StepInput = workflow.ValueInput;
+    const Candidate = zx.facade.DerefOne(std.meta.Elem(@FieldType(StepInput, "candidates")));
+    const ValidationStorage = frontend.ir_validation_input.Storage(zx.facade.DerefOne(@FieldType(Candidate, "validation")));
     pub const Initializer = frontend.project.SourceStoreInitializer;
     pub const Options = struct {
         analysis: *const frontend.AnalysisResult,
@@ -617,12 +639,16 @@ pub const store_initializers = struct {
         const linked_inits = options.analysis.store_initializers;
         const init_keys = memory.borrowTextColumn("identity", linked_inits);
         const init_fns = memory.borrowReadColumn(zx.ir.FunctionId, "function", linked_inits);
+        const SourcesVal = zx.facade.DerefOne(@FieldType(Selection, "sources"));
+        const CandidatesVal = zx.facade.DerefOne(@FieldType(Selection, "candidates"));
+        const sources_val: SourcesVal = .{ .owned = options.initializers.len, .borrowed = options.borrowed_initializers.len, .files = bundle.modules.len, .maximum = std.math.maxInt(usize) };
+        const candidates_val: CandidatesVal = .{ .keys = zx.columns.pointer(@FieldType(CandidatesVal, "keys"), &init_keys), .count = linked_inits.len, .functions = zx.columns.pointer(@FieldType(CandidatesVal, "functions"), &init_fns), .function_count = application.functions.count(), .externals = application.functions.externals };
 
-        const selected = selector.executeIn(scratch, &.{
-            .sources = &.{ .owned = options.initializers.len, .borrowed = options.borrowed_initializers.len, .files = bundle.modules.len, .maximum = std.math.maxInt(usize) },
+        const selected = selector.executeCanonical(scratch, .{
+            .sources = ptrOrVal(@FieldType(Selection, "sources"), &sources_val),
             .paths = paths,
             .path_keys = zx.columns.pointer(@FieldType(Selection, "path_keys"), &path_keys),
-            .candidates = &.{ .keys = @ptrCast(&init_keys), .count = linked_inits.len, .functions = @ptrCast(&init_fns), .function_count = application.functions.count(), .externals = application.functions.externals },
+            .candidates = ptrOrVal(@FieldType(Selection, "candidates"), &candidates_val),
         }) catch |err| return failure(err);
 
         switch (selected.status) {
@@ -646,23 +672,25 @@ pub const store_initializers = struct {
 
             prog.* = model.program(application.types, application.functions, .{});
 
-            model.applyEntry(prog, initial.function, false);
+            try model.applyEntry(scratch, prog, initial.function, false);
 
             prog.functions = .{};
             dst.* = .{ .identity = initial.identity, .schema_version = initial.schema_version, .program = prog };
         }
 
         for (sources, validations, candidates) |src, *val, *cand| {
-            val.init(src.program, .{});
+            try val.init(scratch, src.program, .{});
 
-            cand.* = .{ .identity = src.identity, .type_id = @backingInt(src.program.output_type), .names = try names.typeNamesIn(scratch, src.program, options.analysis.nominal_types), .validation = &val.input };
+            cand.* = .{ .identity = src.identity, .type_id = @backingInt(src.program.output_type), .names = try names.typeNamesIn(scratch, src.program, options.analysis.nominal_types), .validation = ptrOrVal(@FieldType(Candidate, "validation"), &val.input) };
         }
 
-        const status = workflow.executeIn(scratch, &.{
+        const CandidatesField = @FieldType(StepInput, "candidates");
+
+        const status = workflow.executeCanonical(scratch, .{
             .expected = expected,
             .paths = paths,
             .types = application.stores.types,
-            .candidates = try zx.columns.pointers(@FieldType(StepInput, "candidates"), scratch, candidates),
+            .candidates = if (comptime @typeInfo(std.meta.Elem(CandidatesField)) == .pointer) try zx.columns.pointers(CandidatesField, scratch, candidates) else candidates,
         }) catch |err| return failure(err);
 
         switch (status) {

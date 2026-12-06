@@ -51,11 +51,11 @@ pub const Updates = struct {
 pub const Storage = struct {
     const creating = zx.facade.Operation(@import("generated_genz_analysis_facade"), "UniquenessPrepareProgram", "uniqueness_prepare_program");
     const Calls = @import("root.zig").Calls;
-    const Prepared = std.meta.Child(creating.Output);
+    const Prepared = zx.facade.DerefOne(creating.Output);
     const Cells = @FieldType(Prepared, "cells");
 
     pub const Model = struct {
-        layout: @FieldType(std.meta.Child(Cells), "layout"),
+        layout: @FieldType(zx.facade.DerefOne(Cells), "layout"),
         guarantees: []u8,
         demands: []u8,
     };
@@ -75,36 +75,43 @@ pub const Storage = struct {
             std.debug.assert(@alignOf(Level) == @alignOf(u8));
         }
 
-        const Input = std.meta.Child(creating.Input);
-        const Bodies = std.meta.Child(@FieldType(Input, "bodies"));
-        const Identity = std.meta.Child(std.meta.Child(@FieldType(Input, "identity")));
+        const Input = zx.facade.DerefOne(creating.Input);
+        const Bodies = zx.facade.DerefField(Input, "bodies");
+        const Shape = zx.facade.DerefField(Input, "shape");
+        const Identity = zx.facade.DerefOptionalField(Input, "identity");
+
+        const bodies_val: Bodies = .{
+            .expressions = if (comptime @typeInfo(std.meta.Elem(@FieldType(Bodies, "expressions"))) == .pointer) zx.columns.slice(@FieldType(Bodies, "expressions"), program.functions.expressions) else try zx.columns.pointers(@FieldType(Bodies, "expressions"), temporary, program.functions.expressions),
+            .externals = program.functions.externals,
+            .entry = zx.columns.pointer(@FieldType(Bodies, "entry"), &program.expressions),
+            .type_only = program.type_only,
+        };
+
+        const shape_val: Shape = .{
+            .counts = basis.slots.counts,
+            .input_types = program.functions.input_types,
+            .output_types = program.functions.output_types,
+        };
+
+        const identity_val: Identity = if (request.persistent) .{
+            .types = &basis.types,
+            .input_types = program.functions.input_types,
+            .output_types = program.functions.output_types,
+            .externals = program.functions.externals,
+            .held = @ptrCast(basis.flow.held),
+            .written = @ptrCast(basis.flow.written),
+            .return_only = std.mem.sliceAsBytes(basis.return_only),
+            .return_allocations = std.mem.sliceAsBytes(request.return_allocations),
+        } else undefined;
 
         const input: Input = .{
-            .bodies = &.{
-                .expressions = zx.columns.slice(@FieldType(Bodies, "expressions"), program.functions.expressions),
-                .externals = program.functions.externals,
-                .entry = zx.columns.pointer(@FieldType(Bodies, "entry"), &program.expressions),
-                .type_only = program.type_only,
-            },
-            .shape = &.{
-                .counts = basis.slots.counts,
-                .input_types = program.functions.input_types,
-                .output_types = program.functions.output_types,
-            },
-            .identity = if (request.persistent) &Identity{
-                .types = &basis.types,
-                .input_types = program.functions.input_types,
-                .output_types = program.functions.output_types,
-                .externals = program.functions.externals,
-                .held = @ptrCast(basis.flow.held),
-                .written = @ptrCast(basis.flow.written),
-                .return_only = std.mem.sliceAsBytes(basis.return_only),
-                .return_allocations = std.mem.sliceAsBytes(request.return_allocations),
-            } else null,
+            .bodies = zx.facade.ref(@FieldType(Input, "bodies"), &bodies_val),
+            .shape = zx.facade.ref(@FieldType(Input, "shape"), &shape_val),
+            .identity = if (request.persistent) zx.facade.ref(@FieldType(Input, "identity"), &identity_val) else null,
             .trace_exports = if (request.trace_exports) |ids| std.mem.sliceAsBytes(ids) else null,
         };
 
-        const prepared = creating.executeIn(temporary, &input) catch |err| switch (err) {
+        const prepared = creating.executeCanonical(temporary, input) catch |err| switch (err) {
             error.OutOfMemory => return error.OutOfMemory,
             else => std.debug.panic("ownership preparation failed: {s}", .{@errorName(err)}),
         };

@@ -4,7 +4,7 @@ const rx = @import("rx");
 const Flow = @import("../program.zig").Flow;
 const frontend = @import("frontend");
 const traversal = zx.facade.Operation(@import("generated_execution_rx_facade"), "RxTraverseFlow", "rx_traverse_flow");
-pub const Kind = std.meta.Elem(@FieldType(std.meta.Child(traversal.Input), "kinds"));
+pub const Kind = std.meta.Elem(@FieldType(traversal.ValueInput, "kinds"));
 pub const Unit = rx.IndexedFlow.Unit;
 
 pub const Case = struct {
@@ -53,20 +53,28 @@ pub const Plan = struct {
 };
 
 pub const Region = @FieldType(TraversalRuntime.View, "region");
-pub const Opened = std.meta.Child(@FieldType(TraversalRuntime.Input, "opened"));
+pub const Opened = zx.facade.DerefOne(@FieldType(TraversalRuntime.Input, "opened"));
+const LabelsField = @FieldType(Opened, "labels");
 
 pub fn begin(unit: Unit, target_first: u32) Opened {
-    return .{ .first = unit.first, .count = unit.count, .target_first = target_first, .labels = &empty_labels, .parent = null };
+    return .{ .first = unit.first, .count = unit.count, .target_first = target_first, .labels = rx.ptrOrVal(LabelsField, &empty_labels), .parent = null };
 }
 
-const empty_labels: std.meta.Child(@FieldType(Opened, "labels")) = .{ .bytes = &.{}, .count = 0, .offset = 0, .stride = 0 };
+const empty_labels: zx.facade.DerefOne(LabelsField) = .{ .bytes = &.{}, .count = 0, .offset = 0, .stride = 0 };
 
-pub fn declareLabels(allocator: std.mem.Allocator, cases: []const Case) std.mem.Allocator.Error!@FieldType(Opened, "labels") {
-    const column = try allocator.create(std.meta.Child(@FieldType(Opened, "labels")));
+pub fn declareLabels(allocator: std.mem.Allocator, cases: []const Case) std.mem.Allocator.Error!LabelsField {
     const labels = zx.memory.borrowNestedColumn(Case.Label.Kind, &.{ "label", "kind" }, cases);
-    column.* = zx.columns.view(@TypeOf(column.*), labels);
+    const value = zx.columns.view(zx.facade.DerefOne(LabelsField), labels);
 
-    return column;
+    if (comptime @typeInfo(LabelsField) == .pointer) {
+        const column = try allocator.create(zx.facade.DerefOne(LabelsField));
+
+        column.* = value;
+
+        return column;
+    }
+
+    return value;
 }
 
 pub const infer = TraversalRuntime.infer;
@@ -136,9 +144,11 @@ pub const Shorthand = struct {
     }
     pub fn lower(allocator: std.mem.Allocator, node: rx.ast.Node, input_type: zx.ir.TypeId, output_type: zx.ir.TypeId) std.mem.Allocator.Error!struct { node: rx.ast.Node, input: ?*const rx.ast.Attribute, flow: Plan } {
         const attribute = &node.attributes[0];
+        const PortsField = @FieldType(rule.ValueInput, "ports");
+        const ports_val: zx.facade.DerefOne(PortsField) = .{ .input_type = @backingInt(input_type), .output_type = @backingInt(output_type) };
 
-        const route = rule.executeIn(allocator, &.{
-            .ports = &.{ .input_type = @backingInt(input_type), .output_type = @backingInt(output_type) },
+        const route = rule.executeCanonical(allocator, .{
+            .ports = rx.ptrOrVal(PortsField, &ports_val),
             .function_name = @import("../call.zig").result_name.resolve(node).name,
         }) catch |err| return switch (@as(anyerror, err)) {
             error.OutOfMemory, error.Overflow, error.IntegerOverflow => error.OutOfMemory,
@@ -181,21 +191,34 @@ const TraversalRuntime = struct {
     const LowerCall = @import("../flow_compile.zig").Call;
     const Compiler = @import("../flow_compile.zig");
     const entry = traversal;
-    const Input = std.meta.Child(entry.Input);
-    const Reply = std.meta.Child(@typeInfo(@FieldType(Input, "reply")).optional.child);
-    const CallPrepared = std.meta.Child(@typeInfo(@FieldType(Reply, "call_prepared")).optional.child);
-    const LoopPredicate = std.meta.Child(@typeInfo(@FieldType(CallPrepared, "loop_predicate")).optional.child);
-    const LoopTypes = std.meta.Child(@FieldType(LoopPredicate, "types"));
-    const SelectionReply = std.meta.Child(@typeInfo(@FieldType(Reply, "selection")).optional.child);
-    const Subject = std.meta.Child(@FieldType(SelectionReply, "subject"));
-    const CaseView = std.meta.Child(@typeInfo(std.meta.Elem(@FieldType(SelectionReply, "labels"))).optional.child);
+    const Input = entry.ValueInput;
+    const OpenedField = @FieldType(Input, "opened");
+    const LengthsField = @FieldType(Input, "lengths");
+    const WalkField = @FieldType(Input, "walk");
+    const ReturnsOptChild = @typeInfo(@FieldType(Input, "returns")).optional.child;
+    const ResultsOptChild = @typeInfo(@FieldType(Input, "results")).optional.child;
+    const ReplyOptChild = @typeInfo(@FieldType(Input, "reply")).optional.child;
+    const Reply = zx.facade.DerefOne(ReplyOptChild);
+    const CallPreparedOptChild = @typeInfo(@FieldType(Reply, "call_prepared")).optional.child;
+    const CallPrepared = zx.facade.DerefOne(CallPreparedOptChild);
+    const LoopPredOptChild = @typeInfo(@FieldType(CallPrepared, "loop_predicate")).optional.child;
+    const LoopPredicate = zx.facade.DerefOne(LoopPredOptChild);
+    const LoopTypesField = @FieldType(LoopPredicate, "types");
+    const LoopTypes = zx.facade.DerefOne(LoopTypesField);
+    const SelectionReplyOptChild = @typeInfo(@FieldType(Reply, "selection")).optional.child;
+    const SelectionReply = zx.facade.DerefOne(SelectionReplyOptChild);
+    const SubjectField = @FieldType(SelectionReply, "subject");
+    const Subject = zx.facade.DerefOne(SubjectField);
+    const LabelElem = std.meta.Elem(@FieldType(SelectionReply, "labels"));
+    const LabelOptChild = @typeInfo(LabelElem).optional.child;
+    const CaseView = zx.facade.DerefOne(LabelOptChild);
     const Error = error{ OutOfMemory, InvalidSource, InvalidFlow };
-    const Step = std.meta.Child(entry.Output);
-    const Effects = std.meta.Child(@FieldType(Step, "effects"));
-    pub const View = std.meta.Child(@FieldType(Step, "active"));
-    const Lengths = std.meta.Child(@FieldType(Input, "lengths"));
-    const Saved = std.meta.Child(@typeInfo(@FieldType(Input, "returns")).optional.child);
-    const ResultRows = std.meta.Child(@typeInfo(@FieldType(Input, "results")).optional.child);
+    const Step = entry.ValueOutput;
+    const Effects = zx.facade.DerefOne(@FieldType(Step, "effects"));
+    pub const View = zx.facade.DerefOne(@FieldType(Step, "active"));
+    const Lengths = zx.facade.DerefOne(LengthsField);
+    const Saved = zx.facade.DerefOne(ReturnsOptChild);
+    const ResultRows = zx.facade.DerefOne(ResultsOptChild);
 
     const State = struct {
         target: Host,
@@ -206,7 +229,7 @@ const TraversalRuntime = struct {
         case_label: ?*const zx.ir.Program = null,
         loop_predicate: LoopPredicate = undefined,
         loop_types: LoopTypes = undefined,
-        active: *const TraversalRuntime.View = undefined,
+        active: TraversalRuntime.View = undefined,
         returned: Saved = .{ .output = 0, .returned = false, .child_returned = false },
         slots: [2]*usize,
         lengths: [2]Lengths = undefined,
@@ -278,14 +301,14 @@ const TraversalRuntime = struct {
         var fallback = std.heap.BufferFirstAllocator.init(&scratch_buf, arena.allocator());
         const alloc = fallback.allocator();
         const initial_lengths = state.refreshLengths();
-        var empty_walk: std.meta.Child(@FieldType(Input, "walk")) = .{ .frames = &.{} };
+        var empty_walk: zx.facade.DerefOne(WalkField) = .{ .frames = &.{} };
 
         var reply_buf: struct {
             val: Reply = undefined,
             call_prepared: CallPrepared = undefined,
-            id: std.meta.Child(@typeInfo(@FieldType(Reply, "call_committed")).optional.child) = undefined,
-            truth: std.meta.Child(@typeInfo(@FieldType(Reply, "label")).optional.child) = undefined,
-            task_fin: std.meta.Child(@typeInfo(@FieldType(Reply, "task_finished")).optional.child) = undefined,
+            id: zx.facade.DerefOne(@typeInfo(@FieldType(Reply, "call_committed")).optional.child) = undefined,
+            truth: zx.facade.DerefOne(@typeInfo(@FieldType(Reply, "label")).optional.child) = undefined,
+            task_fin: zx.facade.DerefOne(@typeInfo(@FieldType(Reply, "task_finished")).optional.child) = undefined,
         } = .{};
 
         const task_has_output = try alloc.alloc(bool, plan.tasks.len);
@@ -295,27 +318,27 @@ const TraversalRuntime = struct {
         var opened = root;
 
         var input: Input = .{
-            .opened = &opened,
-            .lengths = initial_lengths,
+            .opened = rx.ptrOrVal(OpenedField, &opened),
+            .lengths = rx.ptrOrVal(LengthsField, initial_lengths),
             .fallback = @backingInt(Case.Label.Kind.Default),
             .task_has_output = task_has_output,
-            .returns = if (inference) &state.returned else null,
-            .results = if (state.results) |*results| results else null,
+            .returns = if (inference) rx.ptrOrVal(ReturnsOptChild, &state.returned) else null,
+            .results = if (state.results) |*results| rx.ptrOrVal(ResultsOptChild, results) else null,
             .kinds = plan.kinds,
             .items = plan.items,
-            .walk = &empty_walk,
+            .walk = rx.ptrOrVal(WalkField, &empty_walk),
             .pending = null,
             .reply = null,
         };
 
         while (true) {
-            const dispatched = entry.executeIn(alloc, &input) catch |err| switch (@as(anyerror, err)) {
+            const dispatched = entry.executeCanonical(alloc, input) catch |err| switch (@as(anyerror, err)) {
                 error.Overflow, error.IntegerOverflow => return error.OutOfMemory,
                 error.OutOfMemory, error.InvalidSource, error.InvalidFlow => return @errorCast(err),
                 else => unreachable,
             };
 
-            state.active = dispatched.active;
+            state.active = if (comptime @typeInfo(@TypeOf(dispatched.active)) == .pointer) dispatched.active.* else dispatched.active;
 
             const out = dispatched.effects;
 
@@ -365,35 +388,41 @@ const TraversalRuntime = struct {
 
             if (!out.running) return;
 
+            input.opened = rx.ptrOrVal(OpenedField, &opened);
             input.reply = try buildReply(&state, out, &reply_buf, alloc);
-            input.lengths = state.refreshLengths();
+            input.lengths = rx.ptrOrVal(LengthsField, state.refreshLengths());
 
-            if (inference) state.returned.child_returned = target.inference.work.returned;
+            if (inference) {
+                state.returned.child_returned = target.inference.work.returned;
+                input.returns = rx.ptrOrVal(ReturnsOptChild, &state.returned);
+            }
+
+            if (state.results) |*results| input.results = rx.ptrOrVal(ResultsOptChild, results);
 
             input.walk = out.walk;
             input.pending = out.pending;
         }
     }
-    fn buildReply(work: *State, out: *const Effects, buf: anytype, alloc: std.mem.Allocator) Error!?*const Reply {
+    fn buildReply(work: *State, out: anytype, buf: anytype, alloc: std.mem.Allocator) Error!@FieldType(Input, "reply") {
         inline for (@typeInfo(Reply).@"struct".field_names) |name| @field(buf.val, name) = null;
 
         if (out.prepare_call) |item| {
             try prepareFlowCall(work, &buf.call_prepared, item);
 
-            buf.val.call_prepared = &buf.call_prepared;
+            buf.val.call_prepared = rx.ptrOrVal(CallPreparedOptChild, &buf.call_prepared);
         } else if (out.commit_call) |cc| {
             buf.id = .{ .id = try commitFlowCall(work, cc) };
-            buf.val.call_committed = &buf.id;
+            buf.val.call_committed = rx.ptrOrVal(@typeInfo(@FieldType(Reply, "call_committed")).optional.child, &buf.id);
         } else if (out.evaluate_label orelse out.read_label) |row| {
             buf.truth = .{ .truth = if (out.evaluate_label != null)
                 try evaluateFlowCaseLabel(work, row)
             else
                 try work.target.inference.selections.items[work.target.inference.selections.items.len - 1].labels.lookAhead(work.plan.selections[work.active.item].cases[@intCast(row)].label.attribute().?) };
 
-            buf.val.label = &buf.truth;
+            buf.val.label = rx.ptrOrVal(@typeInfo(@FieldType(Reply, "label")).optional.child, &buf.truth);
         } else if (out.infer_task_output) |req| {
             buf.id = .{ .id = try inferFlowTaskOutput(work, req.parallel, req.default_type) };
-            buf.val.task_output = &buf.id;
+            buf.val.task_output = rx.ptrOrVal(@typeInfo(@FieldType(Reply, "task_output")).optional.child, &buf.id);
         } else if (out.finish_task) |ft| {
             const compiler = work.target.lowering.work;
             const frame = work.active;
@@ -409,7 +438,7 @@ const TraversalRuntime = struct {
             work.shrink(0, ft.bindings);
 
             buf.task_fin = .{ .truth = try work.task.publish(compiler), .body = work.task.body };
-            buf.val.task_finished = &buf.task_fin;
+            buf.val.task_finished = rx.ptrOrVal(@typeInfo(@FieldType(Reply, "task_finished")).optional.child, &buf.task_fin);
         } else if (out.check_selection) {
             const target = work.target.lowering;
             const frame = work.active;
@@ -417,7 +446,7 @@ const TraversalRuntime = struct {
             const kind = target.work.types.get(id);
             const raw_labels = target.work.compiled.cases.items(.value)[frame.target_first..][0..frame.target_count];
             const views = try alloc.alloc(CaseView, raw_labels.len);
-            const labels = try alloc.alloc(?*const CaseView, raw_labels.len);
+            const labels = try alloc.alloc(LabelElem, raw_labels.len);
 
             for (raw_labels, views, labels) |maybe_label, *view_slot, *ptr_slot| {
                 if (maybe_label) |label| {
@@ -427,7 +456,7 @@ const TraversalRuntime = struct {
                         .root = if (label.body.root) |root| @backingInt(root) else null,
                     };
 
-                    ptr_slot.* = view_slot;
+                    ptr_slot.* = rx.ptrOrVal(LabelOptChild, view_slot);
                 } else {
                     ptr_slot.* = null;
                 }
@@ -439,11 +468,11 @@ const TraversalRuntime = struct {
                 .case_count = frame.target_count,
             };
 
-            work.selection_reply = .{ .subject = &work.subject, .labels = labels };
-            buf.val.selection = &work.selection_reply;
+            work.selection_reply = .{ .subject = rx.ptrOrVal(SubjectField, &work.subject), .labels = labels };
+            buf.val.selection = rx.ptrOrVal(SelectionReplyOptChild, &work.selection_reply);
         } else return null;
 
-        return &buf.val;
+        return rx.ptrOrVal(ReplyOptChild, &buf.val);
     }
     fn commitFlowCall(work: *State, cc: anytype) Error!?u32 {
         if (cc.has_loop) try work.call.lowering.lowerLoop(work.target.lowering.work, cc.loop_field);
@@ -461,7 +490,7 @@ const TraversalRuntime = struct {
     }
     fn prepareFlowCall(state: *State, reply: *CallPrepared, item: u32) Error!void {
         var flag = false;
-        var predicate_ptr: ?*const LoopPredicate = null;
+        var predicate_ptr: @FieldType(CallPrepared, "loop_predicate") = null;
 
         switch (state.target) {
             .inference => |target| {
@@ -487,10 +516,10 @@ const TraversalRuntime = struct {
                         .input_type = @backingInt(callee.input_type),
                         .output_type = @backingInt(callee.output_type),
                         .keywords = std.zig.Token.keywords.keys(),
-                        .types = &state.loop_types,
+                        .types = rx.ptrOrVal(LoopTypesField, &state.loop_types),
                     };
 
-                    predicate_ptr = &state.loop_predicate;
+                    predicate_ptr = rx.ptrOrVal(LoopPredOptChild, &state.loop_predicate);
                 }
             },
         }
@@ -579,9 +608,16 @@ const TraversalRuntime = struct {
                 const walker = target.work;
 
                 if (parallel_task) {
-                    const saved = try allocator.create(Saved);
-                    saved.* = .{ .output = @backingInt(walker.output), .returned = walker.returned, .child_returned = false };
-                    result.parent = saved;
+                    const ParentOptChild = @typeInfo(@FieldType(Opened, "parent")).optional.child;
+                    const saved_val: Saved = .{ .output = @backingInt(walker.output), .returned = walker.returned, .child_returned = false };
+
+                    if (comptime @typeInfo(ParentOptChild) == .pointer) {
+                        const saved = try allocator.create(Saved);
+                        saved.* = saved_val;
+                        result.parent = saved;
+                    } else {
+                        result.parent = saved_val;
+                    }
 
                     try walker.enterParallelTask(task);
                 }

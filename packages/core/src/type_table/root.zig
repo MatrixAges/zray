@@ -138,13 +138,20 @@ fn range(first: usize, len: usize, total: usize) bool {
 }
 
 const generated = @import("generated_core_facade");
-const RetainedInput = std.meta.Child(@typeInfo(@TypeOf(generated.type_retained_payload)).@"fn".param_types[1].?);
-const FirstInput = std.meta.Child(@typeInfo(@TypeOf(generated.type_delta_first)).@"fn".param_types[1].?);
-const Offsets = std.meta.Child(@typeInfo(@FieldType(FirstInput, "offsets")).optional.child);
+const view = @import("../facade_view.zig");
+const RetainedParam = @typeInfo(@TypeOf(generated.type_retained_payload)).@"fn".param_types[1].?;
+const RetainedInput = view.DerefOne(RetainedParam);
+const FirstParam = @typeInfo(@TypeOf(generated.type_delta_first)).@"fn".param_types[1].?;
+const FirstInput = view.DerefOne(FirstParam);
+const OffsetsField = @typeInfo(@FieldType(FirstInput, "offsets")).optional.child;
+const Offsets = view.DerefOne(OffsetsField);
 
 fn layout(table: *const Self, length: usize, validate: bool) Ends {
+    const TableField = @FieldType(RetainedInput, "table");
+    const borrowed = borrow(view.DerefOne(TableField), table.*);
+
     const request: RetainedInput = .{
-        .table = &borrow(std.meta.Child(@FieldType(RetainedInput, "table")), table.*),
+        .table = if (@typeInfo(TableField) == .pointer) &borrowed else borrowed,
         .count = length,
         .validate = validate,
     };
@@ -162,11 +169,13 @@ pub fn writeFirst(allocator: std.mem.Allocator, delta: *const Self, destination:
 
     defer arena.deinit();
 
-    const rebased = generated.type_delta_first(arena.allocator(), &FirstInput{
+    const first_request: FirstInput = .{
         .kinds = delta.kinds,
         .first = delta.first,
-        .offsets = &offsets,
-    }) catch |err| switch (err) {
+        .offsets = if (@typeInfo(OffsetsField) == .pointer) &offsets else offsets,
+    };
+
+    const rebased = generated.type_delta_first(arena.allocator(), if (@typeInfo(FirstParam) == .pointer) &first_request else first_request) catch |err| switch (err) {
         error.OutOfMemory => return error.OutOfMemory,
         else => unreachable,
     };

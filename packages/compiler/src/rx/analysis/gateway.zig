@@ -59,15 +59,19 @@ fn analyzeIn(allocator: std.mem.Allocator, backing: std.mem.Allocator, options: 
     defer scratch.deinit();
 
     const entry = zx.facade.Operation(@import("generated_rx_analysis_facade"), "RxGatewayRoutes", "rx_gateway_routes");
-    const Layout = std.meta.Child(@FieldType(std.meta.Child(entry.Input), "layout"));
+    const Input = entry.ValueInput;
+    const LimitsField = @FieldType(Input, "limits");
+    const LayoutField = @FieldType(Input, "layout");
+    const limits_val: zx.facade.DerefOne(LimitsField) = .{ .header_bytes = attributes.max_header_bytes, .listen = attributes.listen };
+    const layout_val = comptime rx.astLayout(zx.facade.DerefOne(LayoutField));
 
-    const plan = entry.executeIn(scratch.allocator(), &.{
+    const plan = entry.executeCanonical(scratch.allocator(), .{
         .owner = options.owner,
         .root = std.mem.asBytes(&options.node),
         .protocol = if (attributes.protocol) |protocol| @tagName(protocol) else null,
-        .limits = &.{ .header_bytes = attributes.max_header_bytes, .listen = attributes.listen },
+        .limits = rx.ptrOrVal(LimitsField, &limits_val),
         .methods = std.meta.fieldNames(rx.gateway.Method),
-        .layout = &comptime rx.astLayout(Layout),
+        .layout = rx.ptrOrVal(LayoutField, &layout_val),
     }) catch |err| return generatedError(err);
 
     if (plan.failure) |issue| {

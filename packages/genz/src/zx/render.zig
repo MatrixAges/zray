@@ -18,16 +18,18 @@ pub fn prepareWithWorkspace(allocator: std.mem.Allocator, workspace: std.mem.All
     const ir = zx.ir;
     const plan = zx.facade.Operation(@import("generated_genz_analysis_facade"), "InlinePrepare", "inline_prepare");
     const publish = zx.facade.Operation(@import("generated_genz_analysis_facade"), "InlinePublish", "inline_publish");
-    const BatchOutput = std.meta.Child(publish.Output);
+    const PlanInput = zx.facade.DerefOne(plan.Input);
+    const Window = zx.facade.DerefOptionalField(PlanInput, "window");
+    const BatchOutput = zx.facade.DerefOne(publish.Output);
     const Rebuilt = std.meta.Elem(@FieldType(BatchOutput, "functions"));
     var plan_scratch = zx.Arena.init(workspace);
 
     defer plan_scratch.deinit();
 
     var program_view: @import("function_analysis/generated.zig").ProgramView = .{};
-    const source = program_view.bind(&program);
+    const source = try program_view.bind(plan_scratch.allocator(), &program);
     const failure = @import("construction/publication.zig").failure;
-    const planned = plan.executeIn(plan_scratch.allocator(), &.{ .program = &source, .plan = null, .window = null }) catch |err| return failure(err);
+    const planned = plan.executeCanonical(plan_scratch.allocator(), .{ .program = zx.facade.ref(@FieldType(PlanInput, "program"), &source), .plan = null, .window = null }) catch |err| return failure(err);
     const inline_plan = planned.plan orelse return program;
     var unit_scratch = zx.Arena.init(workspace);
 
@@ -39,10 +41,11 @@ pub fn prepareWithWorkspace(allocator: std.mem.Allocator, workspace: std.mem.All
     var first: u64 = 0;
 
     while (first <= count) : (first += 16) {
-        const step = plan.executeIn(unit_scratch.allocator(), &.{ .program = &source, .plan = inline_plan, .window = &.{ .first = first, .end = @min(first + 16, count + 1) } }) catch |err| return failure(err);
+        const win: Window = .{ .first = first, .end = @min(first + 16, count + 1) };
+        const step = plan.executeCanonical(unit_scratch.allocator(), .{ .program = zx.facade.ref(@FieldType(PlanInput, "program"), &source), .plan = inline_plan, .window = zx.facade.ref(@FieldType(PlanInput, "window"), &win) }) catch |err| return failure(err);
 
         if (step.rebuilt) |batch| if (batch.functions.len != 0 or batch.entry != null) {
-            const kept = publish.executeIn(allocator, batch) catch |err| return failure(err);
+            const kept = publish.executeCanonical(allocator, zx.facade.val(batch)) catch |err| return failure(err);
 
             try retained.appendSlice(plan_scratch.allocator(), kept.functions);
             if (kept.entry) |entry| entry_rebuilt = entry;
@@ -59,7 +62,18 @@ pub fn prepareWithWorkspace(allocator: std.mem.Allocator, workspace: std.mem.All
         if (entry.symbols) |symbols| result.symbols = zx.columns.view(ir.SymbolTable, symbols);
 
         result.expressions = zx.columns.view(ir.ExpressionTable, entry.expressions);
-        result.body = .{ .control = zx.columns.pointer(*const ir.ControlTable, entry.control), .root = @fromBackingInt(entry.root) };
+
+        const entry_control: *const ir.ControlTable = if (comptime @typeInfo(@TypeOf(entry.control)) == .pointer)
+            zx.columns.pointer(*const ir.ControlTable, entry.control)
+
+        else blk: {
+            const ctrl = try allocator.create(ir.ControlTable);
+            ctrl.* = zx.columns.view(ir.ControlTable, entry.control);
+
+            break :blk ctrl;
+        };
+
+        result.body = .{ .control = entry_control, .root = @fromBackingInt(entry.root) };
     }
 
     if (retained.items.len != 0) {
@@ -81,7 +95,18 @@ pub fn prepareWithWorkspace(allocator: std.mem.Allocator, workspace: std.mem.All
 
             expr.* = zx.columns.view(ir.ExpressionTable, item.expressions);
             expressions[idx] = expr;
-            control[idx] = zx.columns.pointer(*const ir.ControlTable, item.control);
+
+            control[idx] = if (comptime @typeInfo(@TypeOf(item.control)) == .pointer)
+                zx.columns.pointer(*const ir.ControlTable, item.control)
+
+            else blk: {
+                const ctrl = try allocator.create(ir.ControlTable);
+
+                ctrl.* = zx.columns.view(ir.ControlTable, item.control);
+
+                break :blk ctrl;
+            };
+
             roots[idx] = item.root;
         }
 

@@ -12,9 +12,9 @@ const abi = @import("cli_abi");
 pub const SnapshotSlot = abi.native.@"zig:watch_host".SnapshotSlot;
 const compiler_command = @import("../../compilation/state.zig");
 const source = @import("cli_source");
-const RuleInput = std.meta.Child(source.run.Input);
-const Response = std.meta.Child(@FieldType(RuleInput, "response"));
-const CompilationTurn = std.meta.Child(std.meta.Child(@FieldType(Response, "compilation")));
+const RuleInput = source.run.Input;
+const Response = @FieldType(RuleInput, "response");
+const CompilationTurn = std.meta.Child(@FieldType(Response, "compilation"));
 const ObservedEntry = std.meta.Elem(std.meta.Child(@FieldType(Response, "observed")));
 
 const Application = struct {
@@ -177,9 +177,7 @@ fn begin(self: *State, cache: bool, previous: ?SnapshotSlot, backend_paths: []co
     turn.diagnostics = .init(temporary);
 }
 
-pub fn compileTurn(allocator: std.mem.Allocator, self: *State, cache: bool, previous: ?SnapshotSlot, backend_paths: []const []const u8) !*const CompilationTurn {
-    const compilation = try allocator.create(CompilationTurn);
-
+pub fn compileTurn(_: std.mem.Allocator, self: *State, cache: bool, previous: ?SnapshotSlot, backend_paths: []const []const u8) !CompilationTurn {
     try begin(self, cache, previous, backend_paths);
 
     const turn = &self.turn.?;
@@ -207,15 +205,13 @@ pub fn compileTurn(allocator: std.mem.Allocator, self: *State, cache: bool, prev
         parsed.retainPaths(&turn.inputs);
     }
 
-    compilation.* = .{
+    return .{
         .status = status,
         .diagnostic = turn.diagnostics.written(),
         .failure = failure,
         .backend_paths = adoptBackend(self, turn),
         .has_published_snapshot = turn.inputs.published != null,
     };
-
-    return compilation;
 }
 
 fn adoptBackend(self: *State, turn: *Turn) ?[]const []const u8 {

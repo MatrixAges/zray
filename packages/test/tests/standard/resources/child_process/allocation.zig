@@ -5,7 +5,7 @@ const f = @import("fixture.zig");
 fn run(allocator: std.mem.Allocator, environment: bool) !void {
     var input = f.options(&.{"bytes"});
 
-    if (environment) input.env = &.{ &.{ .name = "A", .value = "one" }, &.{ .name = "A", .value = "two" }, &.{ .name = "B", .value = "three" } };
+    if (environment) input.env = &.{ .{ .name = "A", .value = "one" }, .{ .name = "A", .value = "two" }, .{ .name = "B", .value = "three" } };
 
     const result = try f.child.spawnSync(allocator, f.io, &input);
 
@@ -25,7 +25,7 @@ test "child process releases every failed allocation with duplicate environment 
 
 fn invalid(allocator: std.mem.Allocator) !void {
     var input = f.options(&.{"bytes"});
-    input.env = &.{ &.{ .name = "VALID", .value = "allocated" }, &.{ .name = "INVALID=KEY", .value = "rejected" } };
+    input.env = &.{ .{ .name = "VALID", .value = "allocated" }, .{ .name = "INVALID=KEY", .value = "rejected" } };
 
     const result = f.child.spawnSync(allocator, f.io, &input) catch |err| {
         if (err == error.OutOfMemory) return err;

@@ -61,15 +61,19 @@ pub const Owned = struct {
             .type_imports = imported_rows.types,
             .function_imports = try Binding.takePublished(allocator, published.surface.function_imports),
             .members = try Binding.takePublished(allocator, published.surface.members),
-            .function = if (published.function) |value| description.function(value) else null,
+            .function = if (published.function) |value| try description.function(allocator, value) else null,
             .stores = if (published.stores) |value| zx.columns.view(ir.StoreTable, value) else .{},
         };
     }
 };
 
+fn ptrOrVal(comptime T: type, value: anytype) T {
+    return if (comptime @typeInfo(T) == .pointer and @typeInfo(T).pointer.size == .one) value else value.*;
+}
+
 pub fn Publication(comptime Input: type) type {
-    const Exports = std.meta.Child(@FieldType(Input, "exports"));
-    const Constants = std.meta.Child(@FieldType(Input, "constants"));
+    const Exports = zx.facade.DerefOne(@FieldType(Input, "exports"));
+    const Constants = zx.facade.DerefOne(@FieldType(Input, "constants"));
 
     return struct {
         const Self = @This();
@@ -77,7 +81,7 @@ pub fn Publication(comptime Input: type) type {
         export_source: Exports,
         constant_rows: ConstantRows,
         constant_source: Constants,
-        mapping: std.meta.Child(@FieldType(Input, "types")),
+        mapping: zx.facade.DerefOne(@FieldType(Input, "types")),
         declaration_ids: memory.ReadColumn = undefined,
         input: Input,
         pub fn init(self: *Self, export_rows: []const ir.Export, constant_rows: []const ir.Constant, types: Nodes.TypeMap) void {
@@ -88,10 +92,10 @@ pub fn Publication(comptime Input: type) type {
             self.mapping = Nodes.typeMapping(@TypeOf(self.mapping), types);
 
             self.input = .{
-                .types = &self.mapping,
-                .exports = &self.export_source,
+                .types = ptrOrVal(@FieldType(Input, "types"), &self.mapping),
+                .exports = ptrOrVal(@FieldType(Input, "exports"), &self.export_source),
                 .export_type_ids = null,
-                .constants = &self.constant_source,
+                .constants = ptrOrVal(@FieldType(Input, "constants"), &self.constant_source),
                 .constant_type_ids = null,
             };
         }
@@ -102,8 +106,8 @@ pub fn Publication(comptime Input: type) type {
             self.declaration_ids = memory.borrowReadColumn(ir.TypeId, "type_id", exported);
 
             return .{
-                .rows = &self.input,
-                .export_types = @ptrCast(&self.declaration_ids),
+                .rows = ptrOrVal(@FieldType(Shape, "rows"), &self.input),
+                .export_types = zx.columns.pointer(@FieldType(Shape, "export_types"), @as(*const memory.ReadColumn, &self.declaration_ids)),
                 .prefix = prefix,
             };
         }
@@ -111,15 +115,15 @@ pub fn Publication(comptime Input: type) type {
 }
 
 pub fn RetainedEntry(comptime Entry: type) type {
-    const Candidate = std.meta.Child(std.meta.Child(@FieldType(Entry, "candidate")));
-    const Body = std.meta.Child(@FieldType(Candidate, "source"));
+    const Candidate = zx.facade.DerefOne(@typeInfo(@FieldType(Entry, "candidate")).optional.child);
+    const Body = zx.facade.DerefOne(@FieldType(Candidate, "source"));
     const identity = @import("../artifact.zig").FunctionPublication.Descriptors.identity;
 
     return struct {
         current: Body,
         last: Body,
         candidate: Candidate,
-        calls: std.meta.Child(@FieldType(Candidate, "call_rows")),
+        calls: zx.facade.DerefOne(@FieldType(Candidate, "call_rows")),
         pub fn bind(self: *@This(), program: *const ir.Program, tail: *const ir.FunctionTable, prefix: usize, next: usize, mapping: @FieldType(Entry, "functions")) Entry {
             const count = tail.count();
 
@@ -128,10 +132,22 @@ pub fn RetainedEntry(comptime Entry: type) type {
                 self.current = identity(Body, ir.FunctionView.borrow(program));
                 self.last = identity(Body, ir.FunctionView.at(tail, row));
                 self.calls = zx.columns.view(@TypeOf(self.calls), program.expressions);
-                self.candidate = .{ .source = &self.current, .last = &self.last, .call_rows = &self.calls, .function = @intCast(prefix + row), .native = tail.externals[row] != null };
+
+                self.candidate = .{
+                    .source = ptrOrVal(@FieldType(Candidate, "source"), &self.current),
+                    .last = ptrOrVal(@FieldType(Candidate, "last"), &self.last),
+                    .call_rows = ptrOrVal(@FieldType(Candidate, "call_rows"), &self.calls),
+                    .function = @intCast(prefix + row),
+                    .native = tail.externals[row] != null,
+                };
             }
 
-            return .{ .candidate = if (count != 0) &self.candidate else null, .type_only = program.type_only, .next = next, .functions = mapping };
+            return .{
+                .candidate = if (count != 0) ptrOrVal(@typeInfo(@FieldType(Entry, "candidate")).optional.child, &self.candidate) else null,
+                .type_only = program.type_only,
+                .next = next,
+                .functions = mapping,
+            };
         }
     };
 }

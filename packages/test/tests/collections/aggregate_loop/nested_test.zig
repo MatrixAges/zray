@@ -1,25 +1,23 @@
 const std = @import("std");
 const program = @import("program");
 const allocation_testing = @import("allocation_testing");
-const Input = @typeInfo(@typeInfo(@TypeOf(program.execute)).@"fn".param_types[1].?).pointer.child;
-const Frame = @typeInfo(@typeInfo(@FieldType(Input, "frames")).pointer.child).pointer.child;
-const Meta = @typeInfo(@FieldType(Frame, "meta")).pointer.child;
-const Pair = @typeInfo(@FieldType(Frame, "pair")).pointer.child;
+const Input = @typeInfo(@TypeOf(program.execute)).@"fn".param_types[1].?;
+const Frame = @typeInfo(@FieldType(Input, "frames")).pointer.child;
+const Meta = @FieldType(Frame, "meta");
+const Pair = @FieldType(Frame, "pair");
 const Case = struct { count: u64, length: usize, present: bool = false, enabled: bool = true };
 
 fn run(memory: std.mem.Allocator, args: Case) !usize {
     var metas: [3]Meta = undefined;
     var previous: [3]Meta = undefined;
     var pairs: [3]Pair = undefined;
-    var values: [3]Frame = undefined;
-    var frames: [3]*const Frame = undefined;
+    var frames: [3]Frame = undefined;
 
-    for (&metas, &previous, &pairs, &values, &frames, 0..) |*meta, *old, *pair, *value, *frame, index| {
+    for (&metas, &previous, &pairs, &frames, 0..) |*meta, *old, *pair, *frame, index| {
         meta.* = .{ .value = @intCast(10 + index) };
         old.* = .{ .value = @intCast(30 + index) };
         pair.* = .{ .@"0" = @intCast(20 + index), .@"1" = if (index == 0) args.enabled else index % 2 == 0 };
-        value.* = .{ .meta = meta, .pair = pair, .previous = if ((index == 0 and args.present) or index == 1) old else null };
-        frame.* = value;
+        frame.* = .{ .meta = meta.*, .pair = pair.*, .previous = if ((index == 0 and args.present) or index == 1) old.* else null };
     }
 
     const input: Input = .{ .frames = frames[0..args.length], .count = args.count };
@@ -31,19 +29,16 @@ fn run(memory: std.mem.Allocator, args: Case) !usize {
 
         defer arena.deinit();
 
-        const result = program.execute(&arena, &input);
+        const result = program.execute(&arena, input);
 
-        for (&values, &frames, 0..) |*value, frame, index| {
-            try std.testing.expectEqual(value, frame);
-            try std.testing.expectEqual(&metas[index], value.meta);
-            try std.testing.expectEqual(&pairs[index], value.pair);
+        for (&frames, 0..) |*value, index| {
             try std.testing.expectEqual(@as(u64, @intCast(10 + index)), value.meta.value);
             try std.testing.expectEqual(@as(u64, @intCast(20 + index)), value.pair.@"0");
             try std.testing.expectEqual(if (index == 0) args.enabled else index % 2 == 0, value.pair.@"1");
             try std.testing.expectEqual(@as(u64, @intCast(30 + index)), previous[index].value);
 
             if ((index == 0 and args.present) or index == 1) {
-                try std.testing.expectEqual(&previous[index], value.previous.?);
+                try std.testing.expectEqualDeep(previous[index], value.previous.?);
             } else try std.testing.expect(value.previous == null);
         }
 

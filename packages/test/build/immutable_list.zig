@@ -49,8 +49,11 @@ pub fn add(b: *std.Build, compiler: *std.Build.Dependency, target: std.Build.Res
             const abi = b.createModule(.{ .root_source_file = types, .target = target, .optimize = optimize });
             const program = b.createModule(.{ .root_source_file = source, .target = target, .optimize = optimize, .imports = &.{.{ .name = "zxc_abi", .module = abi }} });
             const copy_files = b.addWriteFiles();
-            const support_src = copy_files.addCopyFile(b.path("tests/collections/immutable_list/check.zig"), "check.zig");
-            const cases_src = copy_files.addCopyFile(cases, "cases.zig");
+            const prefix = b.fmt("{s}_{s}", .{ operation, route });
+            _ = copy_files.addCopyFile(b.path("tests/collections/immutable_list/storage.zig"), b.fmt("{s}/storage.zig", .{prefix}));
+
+            const support_src = copy_files.addCopyFile(b.path("tests/collections/immutable_list/check.zig"), b.fmt("{s}/check.zig", .{prefix}));
+            const cases_src = copy_files.addCopyFile(cases, b.fmt("{s}/cases.zig", .{prefix}));
 
             const support = b.createModule(.{
                 .root_source_file = support_src,

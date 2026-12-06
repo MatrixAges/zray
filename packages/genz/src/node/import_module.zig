@@ -25,8 +25,8 @@ pub fn appendBorrowed(allocator: std.mem.Allocator, target: *Storage, comptime S
 fn appendColumns(allocator: std.mem.Allocator, target: *Storage, source: anytype) Error!void {
     const entry = zx.facade.Operation(@import("generated_genz_emit_facade"), "NodeModuleCommit", "node_module_commit");
     const Input = @typeInfo(@TypeOf(entry.executeValue)).@"fn".param_types[1].?;
-    const Rows = std.meta.Child(@FieldType(Input, "expressions"));
-    const Field = std.meta.Child(@typeInfo(@FieldType(Input, "fields")).optional.child);
+    const Rows = zx.facade.DerefField(Input, "expressions");
+    const Field = zx.facade.DerefOptionalField(Input, "fields");
     const expressions = source.expressions;
     const statements = source.statements;
     const declarations = source.declarations;
@@ -55,10 +55,10 @@ fn appendColumns(allocator: std.mem.Allocator, target: *Storage, source: anytype
     else {};
 
     const input: Input = .{
-        .expressions = &expression_view,
-        .statements = if (@TypeOf(statements) != void) &statement_view else null,
-        .fields = if (has_fields) &field_view else null,
-        .declarations = if (@TypeOf(declarations) != void) &declaration_view else null,
+        .expressions = zx.facade.ref(@FieldType(Input, "expressions"), &expression_view),
+        .statements = if (@TypeOf(statements) != void) zx.facade.ref(@FieldType(Input, "statements"), &statement_view) else null,
+        .fields = if (has_fields) zx.facade.ref(@FieldType(Input, "fields"), &field_view) else null,
+        .declarations = if (@TypeOf(declarations) != void) zx.facade.ref(@FieldType(Input, "declarations"), &declaration_view) else null,
     };
 
     var scratch_buf: [2048]u8 = undefined;

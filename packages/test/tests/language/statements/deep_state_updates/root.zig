@@ -14,13 +14,13 @@ fn runOnce(memory: std.mem.Allocator) !void {
     const mat1 = [_]u64{ 300, 400 };
     const matrix = [_][]const u64{ &mat0, &mat1 };
 
-    const raw = try program.execute(&arena, &.{
+    const raw = try program.execute(&arena, .{
         .limit = 3,
         .delta = 4,
         .rows = &input_rows,
-        .nested = &.{ .rows = &.{
-            &.{ .tag = 7, .cells = &row0_cells },
-            &.{ .tag = 8, .cells = &row1_cells },
+        .nested = .{ .rows = &.{
+            .{ .tag = 7, .cells = &row0_cells },
+            .{ .tag = 8, .cells = &row1_cells },
         } },
         .matrix = &matrix,
     });

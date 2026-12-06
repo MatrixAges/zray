@@ -10,9 +10,9 @@ const layouts = @import("cli_abi").layouts.@"zig:compilation_host";
 const Dependencies = layouts.CompilationDependencies;
 const rules = @import("cli_source");
 const Entry = rules.compile_command;
-pub const Options = std.meta.Child(std.meta.Child(rules.arguments.Output));
+pub const Options = std.meta.Child(rules.arguments.Output);
 const SemanticWalk = rules.walk_semantic_cache;
-pub const Status = std.meta.Child(@FieldType(std.meta.Child(Entry.Output), "completed"));
+pub const Status = std.meta.Child(@FieldType(Entry.Output, "completed"));
 
 pub const Context = struct {
     io: std.Io,
@@ -26,7 +26,7 @@ pub const Context = struct {
     stderr: *std.Io.Writer,
     watch: ?*@import("../watch/driver/storage.zig").Attempt = null,
     pub fn writeOperationFailure(self: Context, path: []const u8, operation: ?[]const u8, err: anyerror) !void {
-        const failure = try rules.compilation_operation_failure.executeIn(self.allocator, &.{
+        const failure = try rules.compilation_operation_failure.executeIn(self.allocator, .{
             .path = path, .operation = operation, .reason = @errorName(err),
         });
 
@@ -139,16 +139,14 @@ pub fn run(context: Context) !Status {
     defer state.deinit();
 
     const allocator = arena.allocator();
-    const Request = std.meta.Child(Entry.Input);
-    var formatted: std.meta.Child(std.meta.Child(@FieldType(Request, "formatted"))) = undefined;
 
-    var request = (try rules.initial_compile_command.executeIn(allocator, &.{
-        .options = &context.options,
+    var request = try rules.initial_compile_command.executeIn(allocator, .{
+        .options = context.options,
         .cache_digest = &cache_digest,
         .watching = context.watch != null,
         .formatting_notice = @import("lint").source.formatting_required,
         .zig_version = @import("bundle").zig_version,
-    })).*;
+    });
 
     const settings = request.settings;
     var cache_state: rules.@"walk_semantic_cache.State" = .{ .arena = &arena };
@@ -158,7 +156,7 @@ pub fn run(context: Context) !Status {
     try cache_state.initialize();
 
     const result = while (true) {
-        const step = Entry.executeIn(allocator, &request, context.io) catch |err| {
+        const step = Entry.executeIn(allocator, request, context.io) catch |err| {
             if (request.stage != .Configuration) return err;
 
             return reportOperationFailure(context, "configuration", err, false);
@@ -197,8 +195,7 @@ pub fn run(context: Context) !Status {
             .Fpga => request.accepted = try emit.generateCompilationFpga(&state),
             .FormatSource => {
                 request.source = step.source;
-                formatted = try @import("../lint/source.zig").formatSource(allocator, step.source.?, request.input);
-                request.formatted = &formatted;
+                request.formatted = try @import("../lint/source.zig").formatSource(allocator, step.source.?, request.input);
             },
             .EmitText => request.text = try emit.emitCompilationText(allocator, &state, request.source.?),
             .EmitModules => request.module_issue = try emit.emitCompilationModules(allocator, &state, request.source.?, step.generation_path),
@@ -313,7 +310,7 @@ fn executeLibraryBuild(self: *State, manifest: bool) !Status {
 
     const cache_digest = @import("cache_identity").digest();
 
-    var input = (try rules.initial_library_build.executeIn(arena.allocator(), &.{
+    var input = try rules.initial_library_build.executeIn(arena.allocator(), .{
         .has_exports = self.loaded.config.exports.len != 0,
         .fallback_entry = if (manifest) self.loaded.config.entry else self.loaded.project.entry,
         .watching = context.watch != null,
@@ -321,13 +318,13 @@ fn executeLibraryBuild(self: *State, manifest: bool) !Status {
         .cache_digest = &cache_digest,
         .cwd = self.inputs().?.cwd,
         .output = context.options.output.?,
-    })).*;
+    });
 
     const emit = @import("emit.zig");
     var random: [16]u8 = undefined;
 
     while (true) {
-        const step = try rule.executeIn(arena.allocator(), &input, &stores, context.io);
+        const step = try rule.executeIn(arena.allocator(), input, &stores, context.io);
 
         if (step.notice) |notice| try context.stderr.writeAll(notice);
         if (step.statistics) |statistics| try context.stderr.writeAll(statistics);
@@ -405,7 +402,7 @@ const LibraryProof = struct {
     library: *const compiler.library.Result,
     sources: []const compiler.project.Source,
     store_0: *Store,
-    reply: std.meta.Child(Store) = undefined,
+    reply: @import("zx").facade.DerefOne(Store) = undefined,
     pub fn commit(self: *LibraryProof, pending: rule.zx_pending) !void {
         const work = (pending.store_0 orelse return).work.?;
         const context = self.context;
@@ -423,7 +420,7 @@ const LibraryProof = struct {
             context.stderr,
         ) };
 
-        self.store_0.* = &self.reply;
+        self.store_0.* = if (comptime @typeInfo(Store) == .pointer) &self.reply else self.reply;
     }
 };
 
@@ -456,7 +453,8 @@ fn executeLibraryProof(self: *State) !Status {
     const memory = @import("zx").memory;
     const names = memory.borrowTextColumn("name", library.exports);
     const functions = memory.borrowOptionalU32Column("function", library.exports);
-    var effect: LibraryProof.Store = &.{ .work = null, .accepted = true };
+    const initial_effect: @import("zx").facade.DerefOne(LibraryProof.Store) = .{ .work = null, .accepted = true };
+    var effect: LibraryProof.Store = if (comptime @typeInfo(LibraryProof.Store) == .pointer) &initial_effect else initial_effect;
 
     var host: LibraryProof = .{
         .context = context,
@@ -465,15 +463,21 @@ fn executeLibraryProof(self: *State) !Status {
         .store_0 = &effect,
     };
 
-    const valid = try LibraryProof.rule.executeIn(arena.allocator(), &.{
-        .exports = &.{ .names = @ptrCast(&names), .functions = @ptrCast(&functions), .count = library.exports.len },
+    const Exports = @FieldType(LibraryProof.rule.Input, "exports");
+
+    const valid = try LibraryProof.rule.executeIn(arena.allocator(), .{
+        .exports = .{
+            .names = @import("zx").columns.columns(@FieldType(Exports, "names"), names),
+            .functions = @import("zx").columns.columns(@FieldType(Exports, "functions"), functions),
+            .count = library.exports.len,
+        },
         .output_base = context.options.output,
     }, &host);
 
     return if (valid) .success else .failed;
 }
 
-fn readDependencies(allocator: std.mem.Allocator, self: *State, source: []const u8, cache: bool) !*const Dependencies {
+fn readDependencies(_: std.mem.Allocator, self: *State, source: []const u8, cache: bool) !Dependencies {
     const context = &self.context;
 
     if (context.watch) |attempt| {
@@ -490,7 +494,6 @@ fn readDependencies(allocator: std.mem.Allocator, self: *State, source: []const 
 
     if (cache) self.storage = try Disk.init(context.io, context.allocator, context.backing, self.loaded.project.root_dir);
 
-    const result = try allocator.create(Dependencies);
     const active_parse_cache = if (self.borrowed_semantic) |sc| &sc.parse_cache else (self.watchingParses() orelse &self.semantic.?.parse_cache);
     const detected = try sources.readDetectingRx(context.io, context.allocator, source, self.loaded.project, active_parse_cache, self.inputs(), &self.libraries.?);
 
@@ -508,53 +511,47 @@ fn readDependencies(allocator: std.mem.Allocator, self: *State, source: []const 
         self.loaded.project.compiled_libraries = self.libraries.?.libraries.items;
     }
 
-    result.* = .{
+    return .{
         .has_rx = detected.has_rx,
         .has_compiled_libraries = !detected.has_rx and self.loaded.project.compiled_libraries.len != 0,
         .source_count = self.sources.len,
         .project_root = self.loaded.project.root_dir,
     };
-
-    return result;
 }
 
 fn walkCache(arena: *std.heap.ArenaAllocator, state: *State, host: *rules.@"walk_semantic_cache.State", read_count: ?u64) !SemanticWalk.Output {
     const allocator = arena.allocator();
     const cache = state.semanticCache();
     const Initial = rules.initial_semantic_cache_walk;
-    const Column = @FieldType(std.meta.Child(Initial.Input), "source_dirty");
+    const Column = @FieldType(Initial.Input, "source_dirty");
     const source_dirty = Disk.borrowDirtyFlags(cache.entries.values.items, read_count == null);
     const native_dirty = Disk.borrowDirtyFlags(cache.native.items.values.items, read_count == null);
 
-    var input = (try Initial.executeIn(allocator, &.{
+    var input = try Initial.executeIn(allocator, .{
         .read_count = read_count,
         .source_dirty = @import("zx").columns.pointer(Column, &source_dirty),
         .native_dirty = @import("zx").columns.pointer(Column, &native_dirty),
         .show_stats = state.context.options.cache_stats,
-        .analysis = &.{
+        .analysis = .{
             .analyzed = cache.analyzed,
             .reused = cache.reused,
             .uncacheable = cache.uncacheable,
             .native_analyzed = cache.native.analyzed,
             .native_reused = cache.native.reused,
         },
-    })).*;
-
-    var response: layouts.SemanticCacheRead = undefined;
+    });
 
     while (true) {
-        const step = try SemanticWalk.execute(arena, &input, host);
+        const step = try SemanticWalk.execute(arena, input, host);
         const effect = step.effect;
 
-        input = step.next.*;
+        input = step.next;
 
-        response = switch (effect.operation) {
-            .Source => (try Disk.loadDiskSemanticSource(allocator, state, effect.index.?)).*,
+        input.response = switch (effect.operation) {
+            .Source => try Disk.loadDiskSemanticSource(allocator, state, effect.index.?),
             .Native => try Disk.loadDiskSemanticNative(state, effect.key.?),
             .Save => try Disk.saveDiskSemanticEntry(state, effect.is_native.?, effect.index.?),
             .Done => return step,
         };
-
-        input.response = &response;
     }
 }

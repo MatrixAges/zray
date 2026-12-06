@@ -9,7 +9,7 @@ fn check(gpa: std.mem.Allocator) !void {
 
     defer arena.deinit();
 
-    const result = h.program.execute(&arena, &.{ .seed = &initial, .steps = &.{1} }) catch |err| blk: {
+    const result = h.program.execute(&arena, .{ .seed = initial, .steps = &.{1} }) catch |err| blk: {
         if (err == error.OutOfMemory) return err;
 
         try std.testing.expectEqual(error.IndexOutOfBounds, err);
@@ -23,7 +23,7 @@ fn check(gpa: std.mem.Allocator) !void {
 
     initial.labels = &h.labels;
 
-    const recovered = try h.program.execute(&arena, &.{ .seed = &initial, .steps = &.{1} });
+    const recovered = try h.program.execute(&arena, .{ .seed = initial, .steps = &.{1} });
 
     try std.testing.expectEqual(@as(u64, 4), recovered.count);
     try std.testing.expectEqual(@as(u64, 19), recovered.total);

@@ -1,9 +1,9 @@
 const std = @import("std");
 const allocation_testing = @import("allocation_testing");
 const api = @import("implementation").url_api;
-const Url = @typeInfo(@typeInfo(@TypeOf(api.stringify)).@"fn".param_types[1].?).pointer.child;
+const Url = @typeInfo(@TypeOf(api.stringify)).@"fn".param_types[1].?;
 
-fn totalTextBytes(value: *const Url) usize {
+fn totalTextBytes(value: Url) usize {
     var total: usize = value.scheme.len + value.username.len + value.password.len;
 
     if (value.host) |text| total += text.len;
@@ -15,13 +15,11 @@ fn totalTextBytes(value: *const Url) usize {
     return total;
 }
 
-fn freeRecord(allocator: std.mem.Allocator, value: *const Url) void {
+fn freeRecord(allocator: std.mem.Allocator, value: Url) void {
     const total = totalTextBytes(value);
 
     if (total != 0) allocator.free(value.scheme.ptr[0..total]);
     if (value.path.len != 0) allocator.free(value.path);
-
-    allocator.destroy(value);
 }
 
 fn checkParse(allocator: std.mem.Allocator, is_opaque: bool) !void {
@@ -38,7 +36,7 @@ fn checkParse(allocator: std.mem.Allocator, is_opaque: bool) !void {
 }
 
 fn checkResolve(allocator: std.mem.Allocator) !void {
-    const value = try api.resolve(allocator, &.{ .input = "../a?x#f", .base = "https://example.org/one/two" });
+    const value = try api.resolve(allocator, .{ .input = "../a?x#f", .base = "https://example.org/one/two" });
 
     defer freeRecord(allocator, value);
 
@@ -51,12 +49,12 @@ fn checkResolve(allocator: std.mem.Allocator) !void {
 
 fn checkTry(allocator: std.mem.Allocator, valid: bool) !void {
     const input = if (valid) "https://example.org/a?b#c" else "http://[bad";
-    const value = try api.tryParse(allocator, &.{ .input = input, .base = null });
+    const value = try api.tryParse(allocator, .{ .input = input, .base = null });
 
     defer if (value) |record| freeRecord(allocator, record);
 
     try std.testing.expectEqual(valid, value != null);
-    try std.testing.expectEqual(valid, try api.canParse(allocator, &.{ .input = input, .base = null }));
+    try std.testing.expectEqual(valid, try api.canParse(allocator, .{ .input = input, .base = null }));
 }
 
 fn checkDomain(allocator: std.mem.Allocator, valid: bool) !void {
@@ -140,13 +138,13 @@ test "public record packs all URL fields into a single contiguous buffer" {
 test "public canParse validates ASCII IPv4 IPv6 and relative URLs with zero heap allocations" {
     const failing = std.testing.failing_allocator;
 
-    try std.testing.expect(try api.canParse(failing, &.{ .input = "https://user:pass@example.org:8443/a/b?x=1#f", .base = null }));
-    try std.testing.expect(try api.canParse(failing, &.{ .input = "http://127.0.0.1:8080/path", .base = null }));
-    try std.testing.expect(try api.canParse(failing, &.{ .input = "https://[::1]:443/path", .base = null }));
-    try std.testing.expect(try api.canParse(failing, &.{ .input = "../a?x#f", .base = "https://example.org/one/two" }));
-    try std.testing.expect(try api.canParse(failing, &.{ .input = "#frag", .base = "data:text/plain,hello" }));
-    try std.testing.expect(!try api.canParse(failing, &.{ .input = "foo", .base = "data:text/plain,hello" }));
-    try std.testing.expect(!try api.canParse(failing, &.{ .input = "http://[bad", .base = null }));
-    try std.testing.expect(!try api.canParse(failing, &.{ .input = "https://example.org:99999/", .base = null }));
-    try std.testing.expect(!try api.canParse(failing, &.{ .input = "relative/without/base", .base = null }));
+    try std.testing.expect(try api.canParse(failing, .{ .input = "https://user:pass@example.org:8443/a/b?x=1#f", .base = null }));
+    try std.testing.expect(try api.canParse(failing, .{ .input = "http://127.0.0.1:8080/path", .base = null }));
+    try std.testing.expect(try api.canParse(failing, .{ .input = "https://[::1]:443/path", .base = null }));
+    try std.testing.expect(try api.canParse(failing, .{ .input = "../a?x#f", .base = "https://example.org/one/two" }));
+    try std.testing.expect(try api.canParse(failing, .{ .input = "#frag", .base = "data:text/plain,hello" }));
+    try std.testing.expect(!try api.canParse(failing, .{ .input = "foo", .base = "data:text/plain,hello" }));
+    try std.testing.expect(!try api.canParse(failing, .{ .input = "http://[bad", .base = null }));
+    try std.testing.expect(!try api.canParse(failing, .{ .input = "https://example.org:99999/", .base = null }));
+    try std.testing.expect(!try api.canParse(failing, .{ .input = "relative/without/base", .base = null }));
 }

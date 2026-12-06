@@ -56,3 +56,45 @@ pub fn toView(comptime Target: type, source: anytype) Target {
 pub fn Deref(comptime T: type) type {
     return if (@typeInfo(T) == .pointer) std.meta.Child(T) else T;
 }
+
+pub fn DerefOne(comptime T: type) type {
+    return if (@typeInfo(T) == .pointer and @typeInfo(T).pointer.size == .one) std.meta.Child(T) else T;
+}
+
+pub fn DerefOptional(comptime T: type) type {
+    return DerefOne(@typeInfo(T).optional.child);
+}
+
+pub fn DerefField(comptime S: type, comptime field: []const u8) type {
+    return DerefOne(@FieldType(DerefOne(S), field));
+}
+
+pub fn DerefOptionalField(comptime S: type, comptime field: []const u8) type {
+    return DerefOptional(@FieldType(DerefOne(S), field));
+}
+
+pub inline fn ref(comptime Target: type, ptr: anytype) Target {
+    const t = @typeInfo(Target);
+
+    if (t == .optional) return ref(t.optional.child, ptr);
+
+    if (t == .pointer) {
+        if (t.pointer.size == .one) return ptr;
+
+        if (t.pointer.size == .slice) {
+            const p = @typeInfo(@TypeOf(ptr));
+
+            if (p == .pointer and p.pointer.size == .one and @typeInfo(p.pointer.child) != .array) return ptr.*;
+
+            return ptr;
+        }
+    }
+
+    return ptr.*;
+}
+
+pub inline fn val(value: anytype) DerefOne(@TypeOf(value)) {
+    const info = @typeInfo(@TypeOf(value));
+
+    return if (info == .pointer and info.pointer.size == .one) value.* else value;
+}

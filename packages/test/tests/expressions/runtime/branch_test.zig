@@ -6,9 +6,9 @@ fn check(divisor: u64, choose: bool, value: u64, expected: u64) !void {
 
     defer arena.deinit();
 
-    const input: std.meta.Child(program.Input) = .{ divisor, choose, value };
+    const input: program.Input = .{ divisor, choose, value };
 
-    try std.testing.expectEqual(expected, try program.execute(&arena, &input));
+    try std.testing.expectEqual(expected, try program.execute(&arena, input));
 }
 
 test "bound condition skips division by zero in unselected branch" {

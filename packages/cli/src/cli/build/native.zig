@@ -11,15 +11,15 @@ const Paths = @import("toolchain_cache").Paths;
 const memory = @import("zx").memory;
 const layouts = @import("cli_abi").layouts.@"zig:native_build_host";
 const Inputs = @import("watch_inputs").Inputs;
-const Invocation = std.meta.Child(application_entry.Input);
-const Workspace = std.meta.Child(std.meta.Child(@FieldType(Invocation, "workspace")));
-const NodeSources = std.meta.Child(std.meta.Child(@FieldType(Invocation, "node_sources")));
-const Signature = std.meta.Child(std.meta.Child(@FieldType(Invocation, "signature")));
-const TypeEdges = std.meta.Child(@FieldType(Signature, "types"));
+const Invocation = application_entry.Input;
+const Workspace = std.meta.Child(@FieldType(Invocation, "workspace"));
+const NodeSources = std.meta.Child(@FieldType(Invocation, "node_sources"));
+const Signature = std.meta.Child(@FieldType(Invocation, "signature"));
+const TypeEdges = @FieldType(Signature, "types");
 const BundleSignature = std.meta.Child(@FieldType(compiler.zig.ModuleBundle, "signature"));
-const DiagnosticParts = std.meta.Child(@FieldType(std.meta.Child(application_entry.Output), "diagnostic"));
-const ArtifactTarget = std.meta.Child(std.meta.Child(@FieldType(Invocation, "artifact_target")));
-const PublicationInput = std.meta.Child(std.meta.Child(@FieldType(Invocation, "publication_input")));
+const DiagnosticParts = std.meta.Child(@FieldType(application_entry.Output, "diagnostic"));
+const ArtifactTarget = std.meta.Child(@FieldType(Invocation, "artifact_target"));
+const PublicationInput = std.meta.Child(@FieldType(Invocation, "publication_input"));
 
 comptime {
     const Prefix = std.zig.Server.Message.PathPrefix;
@@ -34,7 +34,7 @@ comptime {
 
 const application_entry = source.build_native_application;
 
-fn emptyHistory(comptime State: type) std.meta.Child(State) {
+fn emptyHistory(comptime State: type) State {
     return .{ .responses = &.{}, .pending = null };
 }
 
@@ -57,7 +57,7 @@ pub fn run(context: *const Compile.Context, bundle: *const compiler.zig.ModuleBu
     else
         std.Target.Query{};
 
-    const configured_target = if (options.target == null and try source.native_build_host_target.executeValue(scratch, &.{ .host = @tagName(builtin.cpu.arch) ++ "-" ++ @tagName(builtin.os.tag), .bundled = @import("bundle").zig_host })) try builtin.target.zigTriple(scratch) else null;
+    const configured_target = if (options.target == null and try source.native_build_host_target.executeValue(scratch, .{ .host = @tagName(builtin.cpu.arch) ++ "-" ++ @tagName(builtin.os.tag), .bundled = @import("bundle").zig_host })) try builtin.target.zigTriple(scratch) else null;
     const configured_global = context.environment.get("ZIG_GLOBAL_CACHE_DIR");
     const toolchain_root = if (configured_global == null) try @import("toolchain_cache").root(scratch, context.environment) else null;
     const observation_context = if (tracking) |inputs| inputs.context() else undefined;
@@ -70,8 +70,8 @@ pub fn run(context: *const Compile.Context, bundle: *const compiler.zig.ModuleBu
     var node_sources: NodeSources = undefined;
     var artifact: ArtifactTarget = undefined;
     var publication: PublicationInput = undefined;
-    var publication_paths: std.meta.Child(@FieldType(PublicationInput, "paths")) = undefined;
-    var publication_snapshot: std.meta.Child(@FieldType(PublicationInput, "snapshot")) = undefined;
+    var publication_paths: @FieldType(PublicationInput, "paths") = undefined;
+    var publication_snapshot: @FieldType(PublicationInput, "snapshot") = undefined;
     var snapshot: ?Inputs.Snapshot = null;
 
     defer if (snapshot) |*captured| captured.deinit();
@@ -85,28 +85,34 @@ pub fn run(context: *const Compile.Context, bundle: *const compiler.zig.ModuleBu
         signature_edges = .{
             .input = @backingInt(value.input),
             .output = @backingInt(value.output),
-            .types = &type_edges,
+            .types = type_edges,
         };
     }
 
-    var invocation = (try source.initial_native_application.executeIn(scratch, &.{
+    const AbiInputField = @FieldType(Invocation, "abi_input");
+    const AbiInput = if (@typeInfo(AbiInputField) == .optional) @typeInfo(AbiInputField).optional.child else AbiInputField;
+    const GeneratedField = @FieldType(Invocation, "generated");
+    const Generated = if (@typeInfo(GeneratedField) == .optional) @typeInfo(GeneratedField).optional.child else GeneratedField;
+    const zx_columns = @import("zx").columns;
+
+    var invocation = try source.initial_native_application.executeIn(scratch, .{
         .abi = null,
-        .registration = if (tracking != null) &observation_context else null,
+        .registration = if (tracking != null) observation_context else null,
         .output = options.output.?,
         .random = &random,
-        .cli_options = &options,
+        .cli_options = options,
         .entry_source = bundle.entry.source,
-        .abi_input = &.{
+        .abi_input = .{
             .names = bundle.type_names,
             .source = bundle.types,
-            .modules = &.{ .specifiers = bundle.native_modules.specifiers, .identities = bundle.native_modules.identities },
+            .modules = .{ .specifiers = bundle.native_modules.specifiers, .identities = bundle.native_modules.identities },
             .scope = project.abi_scope,
             .natives = project.config.native_modules,
             .settings = project.native_settings,
-            .files = @ptrCast(&generated_names),
+            .files = zx_columns.columns(@FieldType(AbiInput, "files"), generated_names),
             .root = project.project.root_dir,
         },
-        .environment = &.{
+        .environment = .{
             .names = context.environment.keys(),
             .values = context.environment.values(),
         },
@@ -114,9 +120,9 @@ pub fn run(context: *const Compile.Context, bundle: *const compiler.zig.ModuleBu
         .configured_global = configured_global,
         .toolchain_root = toolchain_root,
         .bundled_runner = bundle.runner,
-        .signature = if (bundle.signature != null) &signature_edges else null,
-        .target = if (target_query) |query| &.{ .arch = if (query.cpu_arch) |arch| @tagName(arch) else null, .os = if (query.os_tag) |os| @tagName(os) else null, .host_arch = @tagName(builtin.cpu.arch), .host_os = @tagName(builtin.os.tag) } else |_| null,
-        .command = &.{
+        .signature = if (bundle.signature != null) signature_edges else null,
+        .target = if (target_query) |query| .{ .arch = if (query.cpu_arch) |arch| @tagName(arch) else null, .os = if (query.os_tag) |os| @tagName(os) else null, .host_arch = @tagName(builtin.cpu.arch), .host_os = @tagName(builtin.os.tag) } else |_| null,
+        .command = .{
             .tool = toolchain.executable,
             .library = toolchain.library,
             .target = configured_target,
@@ -126,17 +132,17 @@ pub fn run(context: *const Compile.Context, bundle: *const compiler.zig.ModuleBu
         },
         .previous_backend = previous_backend,
         .observed_paths = observed_paths,
-        .generated = &.{
+        .generated = .{
             .count = bundle.modules.len,
-            .names = @ptrCast(&generated_names),
-            .sources = @ptrCast(&module_sources),
-            .imports = @ptrCast(&generated_imports),
+            .names = zx_columns.columns(@FieldType(Generated, "names"), generated_names),
+            .sources = zx_columns.columns(@FieldType(Generated, "sources"), module_sources),
+            .imports = zx_columns.columns(@FieldType(Generated, "imports"), generated_imports),
         },
-        .native = &.{
+        .native = .{
             .includes = project.config.include_paths,
             .libraries = project.config.library_paths,
         },
-    })).*;
+    });
 
     defer if (invocation.files) |files| {
         std.Io.Dir.cwd().deleteTree(context.io, files.directory) catch {};
@@ -146,7 +152,7 @@ pub fn run(context: *const Compile.Context, bundle: *const compiler.zig.ModuleBu
     var store_host = try Inputs.StoreHost(application_entry, emptyHistory).init(execution, tracking);
 
     const result = while (true) {
-        const step = application_entry.executeIn(execution, &invocation, &store_host, context.io) catch |err| {
+        const step = application_entry.executeIn(execution, invocation, &store_host, context.io) catch |err| {
             if (invocation.phase == .Prepare) switch (@as(anyerror, err)) {
                 error.Overflow, error.IntegerOverflow => return error.OutOfMemory,
                 else => {},
@@ -155,7 +161,7 @@ pub fn run(context: *const Compile.Context, bundle: *const compiler.zig.ModuleBu
             return err;
         };
 
-        invocation = step.next.*;
+        invocation = step.next;
 
         switch (step.phase) {
             .Done => break step,
@@ -170,13 +176,13 @@ pub fn run(context: *const Compile.Context, bundle: *const compiler.zig.ModuleBu
                 node_sources = renderNodeSources(scratch, bundle.signature.?, step.stateful.?) catch |err|
                     return reportNodeRenderFailure(context, err);
 
-                invocation.node_sources = &node_sources;
+                invocation.node_sources = node_sources;
             },
             .RenderWorkspace => {
                 const resources = step.resources;
 
                 workspace = .{
-                    .options = try fingerprintJson(scratch, step.cache_options.?.*),
+                    .options = try fingerprintJson(scratch, step.cache_options.?),
                     .project = try fingerprintJson(scratch, project.project),
                     .config = try fingerprintJson(scratch, project.config),
                     .native_settings = try fingerprintJson(scratch, project.native_settings),
@@ -191,7 +197,7 @@ pub fn run(context: *const Compile.Context, bundle: *const compiler.zig.ModuleBu
                     .result = try compiler.zig.host.result(scratch, step.result_json.?),
                 };
 
-                invocation.workspace = &workspace;
+                invocation.workspace = workspace;
             },
             .ResolveArtifact => {
                 const target = if (options.target == null) builtin.target else
@@ -206,7 +212,7 @@ pub fn run(context: *const Compile.Context, bundle: *const compiler.zig.ModuleBu
                     .abi = @tagName(target.abi),
                 };
 
-                invocation.artifact_target = &artifact;
+                invocation.artifact_target = artifact;
             },
             .ReportTranslation => {
                 try reportTranslationFailure(context.io, step.diagnostic.?);
@@ -229,12 +235,12 @@ pub fn run(context: *const Compile.Context, bundle: *const compiler.zig.ModuleBu
                 publication_snapshot = .{ .rows = snapshot.?.entries, .consistent = snapshot.?.consistent };
 
                 publication = .{
-                    .snapshot = &publication_snapshot,
-                    .paths = &publication_paths,
+                    .snapshot = publication_snapshot,
+                    .paths = publication_paths,
                     .versioned = inputs.retain_versions,
                 };
 
-                invocation.publication_input = &publication;
+                invocation.publication_input = publication;
             },
             .CompletePublication => {
                 const completed = step.publication.?;
@@ -273,7 +279,7 @@ fn retainBackendPaths(allocator: std.mem.Allocator, paths: []const []const u8) !
     return retained;
 }
 
-pub fn spawnBackend(allocator: std.mem.Allocator, io: std.Io, request: *const layouts.ProcessRequest) !*const layouts.ProcessResult {
+pub fn spawnBackend(allocator: std.mem.Allocator, io: std.Io, request: layouts.ProcessRequest) !layouts.ProcessResult {
     var environment: std.process.Environ.Map = .init(allocator);
 
     defer environment.array_hash_map.deinit(allocator);
@@ -288,11 +294,7 @@ pub fn spawnBackend(allocator: std.mem.Allocator, io: std.Io, request: *const la
         lru.recordAndPrune(io, allocator, ".zxc/build", digest, lru.default_max_entries);
     }
 
-    const result = try allocator.create(layouts.ProcessResult);
-
-    result.* = .{ .stdout = captured.stdout, .stderr = captured.stderr, .exited = captured.exited };
-
-    return result;
+    return .{ .stdout = captured.stdout, .stderr = captured.stderr, .exited = captured.exited };
 }
 
 fn reportTranslationFailure(io: std.Io, diagnostic: DiagnosticParts) !void {

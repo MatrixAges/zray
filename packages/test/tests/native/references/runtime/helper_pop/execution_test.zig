@@ -17,14 +17,14 @@ fn run(allocator: std.mem.Allocator, count: usize, length: usize, bounded: bool)
 
     for (values, 0..) |*value, index| value.* = host.fromNode(&nodes[index % 2]);
 
-    const input: @typeInfo(program.Input).pointer.child = .{ .values = values, .node = host.fromNode(&nodes[2]), .count = @intCast(count) };
+    const input: program.Input = .{ .values = values, .node = host.fromNode(&nodes[2]), .count = @intCast(count) };
     var tracked = std.testing.FailingAllocator.init(allocator, .{ .resize_fail_index = 0 });
     var arena = std.heap.ArenaAllocator.init(tracked.allocator());
 
     defer arena.deinit();
     host.reset(0);
 
-    const executed = program.execute(&arena, &input);
+    const executed = program.execute(&arena, input);
 
     for (values, 0..) |value, index| try support.expectNode(&nodes[index % 2], value);
     try support.expectOwner(.{ .value = 7, .payload = "left" }, nodes[0]);

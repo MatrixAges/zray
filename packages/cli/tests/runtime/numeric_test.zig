@@ -5,8 +5,8 @@ fn check(comptime program: type) !void {
 
     defer arena.deinit();
 
-    const T = @FieldType(@typeInfo(program.Input).pointer.child, "left");
-    const result = try program.execute(&arena, &.{ .left = 9, .right = 2 });
+    const T = @FieldType(program.Input, "left");
+    const result = try program.execute(&arena, .{ .left = 9, .right = 2 });
 
     try std.testing.expectEqual(@as(T, 11), result.sum);
     try std.testing.expectEqual(@as(T, 7), result.difference);
@@ -14,7 +14,7 @@ fn check(comptime program: type) !void {
     try std.testing.expectEqual(@as(T, if (@typeInfo(T) == .float) 4.5 else 4), result.quotient);
     try std.testing.expectEqual(@as(T, 1), result.remainder);
 
-    const equal = try program.execute(&arena, &.{ .left = 1, .right = 1 });
+    const equal = try program.execute(&arena, .{ .left = 1, .right = 1 });
 
     try std.testing.expectEqual(@as(T, 0), equal.difference);
     try std.testing.expectEqual(@as(T, 1), equal.product);

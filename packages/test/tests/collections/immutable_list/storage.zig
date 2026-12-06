@@ -1,5 +1,5 @@
 const std = @import("std");
-pub const Input = std.meta.Child(@import("program").Input);
+pub const Input = @import("program").Input;
 
 pub const Storage = struct {
     items: [1026]i64,

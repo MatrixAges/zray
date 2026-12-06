@@ -6,9 +6,9 @@ fn check(number: u64, maybe: ?u64) !void {
 
     defer arena.deinit();
 
-    const input: std.meta.Child(program.Input) = .{ .number = number, .maybe = maybe };
+    const input: program.Input = .{ .number = number, .maybe = maybe };
     const before = input;
-    const actual = try program.execute(&arena, &input);
+    const actual = try program.execute(&arena, input);
 
     try std.testing.expectEqual(@as(?u64, number), actual.left);
     try std.testing.expectEqual(maybe, actual.right);

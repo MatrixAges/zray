@@ -22,7 +22,7 @@ fn run(allocator: std.mem.Allocator, count: usize, length: usize, enabled: bool)
 
     defer arena.deinit();
 
-    const actual = try program.execute(&arena, &.{ .values = values, .count = @intCast(count), .enabled = enabled });
+    const actual = try program.execute(&arena, .{ .values = values, .count = @intCast(count), .enabled = enabled });
     var increments: i64 = @intCast(count);
     var observed: i64 = 0;
 

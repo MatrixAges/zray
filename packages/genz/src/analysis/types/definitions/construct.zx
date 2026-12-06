@@ -43,7 +43,7 @@ export default function (in: Input): Output {
             const second = current.source.types.second[index]
             const string = target == Kind.Scalar && first == scalar_string
             const count = match {
-                named && target != Kind.Enumeration => pointer_nodes,
+                named && target == Kind.NativeReference => pointer_nodes,
                 named || string => wrapped_nodes,
                 target == Kind.Task => task_nodes,
                 _ => leaf_nodes
@@ -60,7 +60,7 @@ export default function (in: Input): Output {
                         integers.widen(current.source.base) + current.tags.length
                     )
                 const value = match {
-                    named && target != Kind.Enumeration => start + 2,
+                    named && target == Kind.NativeReference => start + 2,
                     named || string => start + 1,
                     target == Kind.Task => start + 4,
                     _ => start
@@ -130,7 +130,7 @@ export default function (in: Input): Output {
                             )[0],
                             pointer: current.pointer.push(start + 1)[0]
                         }
-                    } else if (target != Kind.Enumeration) {
+                    } else if (target == Kind.NativeReference) {
                         current = {
                             ...current,
                             tags: current.tags.push(ExpressionsKind.ConstPointer)[0],

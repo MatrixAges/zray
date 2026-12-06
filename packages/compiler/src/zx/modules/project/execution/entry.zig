@@ -7,8 +7,12 @@ const cache_publication = @import("../../semantic_cache.zig").Publication;
 const cache_entries = @import("../../semantic_cache/entries.zig");
 const Artifact = @import("../../artifact.zig");
 const Rule = zx.facade.Operation(@import("generated_execution_frontend_facade"), "ProjectExecuteEntry", "project_execute_entry");
-const Input = std.meta.Child(Rule.Input);
+const Input = Rule.ValueInput;
 const CacheRule = zx.facade.Operation(@import("generated_execution_frontend_facade"), "ProjectPublishEntryCache", "project_publish_entry_cache");
+
+fn ptrOrVal(comptime T: type, value: anytype) T {
+    return if (comptime @typeInfo(T) == .pointer and @typeInfo(T).pointer.size == .one) value else value.*;
+}
 
 pub fn run(project: *Project, root: usize) std.mem.Allocator.Error!Analysis.Result {
     const unit = &project.units[root];
@@ -28,25 +32,33 @@ pub fn run(project: *Project, root: usize) std.mem.Allocator.Error!Analysis.Resu
     };
 
     const prog = &result.value.ir;
-    const Publication = std.meta.Child(@FieldType(Input, "publication"));
-    const Original = std.meta.Child(@FieldType(Publication, "original"));
-    const functions = zx.columns.view(std.meta.Child(@FieldType(Publication, "functions")), &prog.functions);
-    const calls = zx.columns.view(std.meta.Child(@FieldType(Original, "call_rows")), prog.expressions);
+    const Publication = zx.facade.DerefOne(@FieldType(Input, "publication"));
+    const Original = zx.facade.DerefOne(@FieldType(Publication, "original"));
+    var scratch = std.heap.ArenaAllocator.init(project.scratch());
 
-    const published = Rule.executeIn(project.allocator, &.{
-        .publication = &.{
-            .functions = &functions,
-            .linked_count = prog.functions.count(),
-            .original = &.{
-                .file = prog.file_name,
-                .type_only = prog.type_only,
-                .own = if (unit.function) |id| @backingInt(id) else null,
-                .input_type = @backingInt(prog.input_type),
-                .output_type = @backingInt(prog.output_type),
-                .symbols = zx.columns.pointer(@FieldType(Original, "symbols"), @as(*const zx.ir.SymbolTable, &prog.symbols)),
-                .call_rows = &calls,
-            },
-        },
+    defer scratch.deinit();
+
+    const functions = try zx.columns.viewAlloc(zx.facade.DerefOne(@FieldType(Publication, "functions")), scratch.allocator(), &prog.functions, true);
+    const calls = zx.columns.view(zx.facade.DerefOne(@FieldType(Original, "call_rows")), prog.expressions);
+
+    const original_view: Original = .{
+        .file = prog.file_name,
+        .type_only = prog.type_only,
+        .own = if (unit.function) |id| @backingInt(id) else null,
+        .input_type = @backingInt(prog.input_type),
+        .output_type = @backingInt(prog.output_type),
+        .symbols = zx.columns.pointer(@FieldType(Original, "symbols"), @as(*const zx.ir.SymbolTable, &prog.symbols)),
+        .call_rows = ptrOrVal(@FieldType(Original, "call_rows"), &calls),
+    };
+
+    const pub_view: Publication = .{
+        .functions = ptrOrVal(@FieldType(Publication, "functions"), &functions),
+        .linked_count = prog.functions.count(),
+        .original = ptrOrVal(@FieldType(Publication, "original"), &original_view),
+    };
+
+    const published = Rule.executeCanonical(project.allocator, .{
+        .publication = ptrOrVal(@FieldType(Input, "publication"), &pub_view),
         .verified = project.verified.functions,
     }) catch |err| return switch (@as(anyerror, err)) {
         error.OutOfMemory, error.IntegerOverflow, error.Overflow => error.OutOfMemory,
@@ -111,9 +123,9 @@ fn publishCache(project: *Project, result: *Analysis.Result) std.mem.Allocator.E
             if (pending.value) |*value| value.result.deinit();
         }
 
-        const slot_input = pending.installView(std.meta.Child(CacheRule.Input), artifact.value.path);
+        const slot_input = pending.installView(CacheRule.ValueInput, artifact.value.path);
 
-        const plan = CacheRule.executeIn(temporary.allocator(), &slot_input) catch |err| return switch (@as(anyerror, err)) {
+        const plan = CacheRule.executeCanonical(temporary.allocator(), slot_input) catch |err| return switch (@as(anyerror, err)) {
             error.OutOfMemory, error.IntegerOverflow, error.Overflow => error.OutOfMemory,
             else => unreachable,
         };

@@ -44,7 +44,7 @@ fn check(gpa: std.mem.Allocator, count: usize, pattern: Pattern) !void {
 
     defer arena.deinit();
 
-    const executed = program.execute(&arena, &.{ .a = a, .b = b, .steps = steps });
+    const executed = program.execute(&arena, .{ .a = a, .b = b, .steps = steps });
 
     try std.testing.expectEqualSlices(u64, &.{ 71, 83 }, a);
     try std.testing.expectEqualSlices(u64, &.{ 97, 101, 103 }, b);

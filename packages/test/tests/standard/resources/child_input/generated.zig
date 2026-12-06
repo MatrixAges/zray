@@ -13,7 +13,7 @@ fn run(allocator: std.mem.Allocator, count: usize) !void {
     defer arena.deinit();
 
     const options = f.options(&.{"mirror"});
-    const result = try program.execute(&arena, &.{ .options = &options, .input = bytes }, f.io);
+    const result = try program.execute(&arena, .{ .options = options, .input = bytes }, f.io);
 
     try std.testing.expectEqualSlices(u8, bytes, result.stdout);
     try std.testing.expectEqualSlices(u8, bytes, result.stderr);
@@ -57,7 +57,7 @@ test "generated input process respects explicit host IO" {
 
     const options = f.options(&.{"echo"});
 
-    try std.testing.expectError(error.AccessDenied, program.execute(&arena, &.{ .options = &options, .input = "data" }, io));
+    try std.testing.expectError(error.AccessDenied, program.execute(&arena, .{ .options = options, .input = "data" }, io));
 }
 
 test "generated input process propagates output failure then recovers" {
@@ -69,10 +69,10 @@ test "generated input process propagates output failure then recovers" {
 
     options.max_stderr_bytes = 2;
 
-    try std.testing.expectError(error.StreamTooLong, program.execute(&arena, &.{ .options = &options, .input = "123" }, f.io));
+    try std.testing.expectError(error.StreamTooLong, program.execute(&arena, .{ .options = options, .input = "123" }, f.io));
 
     options.max_stderr_bytes = 3;
-    const result = try program.execute(&arena, &.{ .options = &options, .input = "123" }, f.io);
+    const result = try program.execute(&arena, .{ .options = options, .input = "123" }, f.io);
 
     try std.testing.expectEqualSlices(u8, "123", result.stdout);
     try std.testing.expectEqualSlices(u8, "123", result.stderr);
@@ -84,7 +84,7 @@ test "generated input process reports nonzero exit after complete input" {
     defer arena.deinit();
 
     const options = f.options(&.{"exit"});
-    const result = try program.execute(&arena, &.{ .options = &options, .input = "complete" }, f.io);
+    const result = try program.execute(&arena, .{ .options = options, .input = "complete" }, f.io);
 
     try std.testing.expectEqual(f.child.TerminationKind.Exited, result.kind);
     try std.testing.expectEqual(@as(u32, 73), result.code);
@@ -96,8 +96,8 @@ test "generated input process preserves prior captured result" {
     defer arena.deinit();
 
     const options = f.options(&.{"echo"});
-    const first = try program.execute(&arena, &.{ .options = &options, .input = "first" }, f.io);
-    const second = try program.execute(&arena, &.{ .options = &options, .input = "second" }, f.io);
+    const first = try program.execute(&arena, .{ .options = options, .input = "first" }, f.io);
+    const second = try program.execute(&arena, .{ .options = options, .input = "second" }, f.io);
 
     try std.testing.expectEqualSlices(u8, "first", first.stdout);
     try std.testing.expectEqualSlices(u8, "second", second.stdout);
@@ -111,7 +111,7 @@ test "generated input process preserves signal after full input" {
     defer arena.deinit();
 
     const options = f.options(&.{"signal"});
-    const result = try program.execute(&arena, &.{ .options = &options, .input = "complete" }, f.io);
+    const result = try program.execute(&arena, .{ .options = options, .input = "complete" }, f.io);
 
     try std.testing.expectEqual(f.child.TerminationKind.Signal, result.kind);
     try std.testing.expectEqual(@as(u32, @intFromEnum(std.posix.SIG.TERM)), result.code);

@@ -15,13 +15,13 @@ fn check(gpa: std.mem.Allocator, count: usize, empty_seed: bool) !void {
 
     for (steps, 0..) |*item, index| item.* = @intCast(index % 7);
 
-    var input: std.meta.Child(program.Input) = .{ .seed = seed, .steps = steps };
+    const input: program.Input = .{ .seed = seed, .steps = steps };
     var tracked = std.testing.FailingAllocator.init(gpa, .{ .resize_fail_index = 0 });
     var arena = std.heap.ArenaAllocator.init(tracked.allocator());
 
     defer arena.deinit();
 
-    const executed = program.execute(&arena, &input);
+    const executed = program.execute(&arena, input);
 
     for (seed, 0..) |item, index| try std.testing.expectEqual(71 + @as(u64, @intCast(index)) * 12, item);
     for (steps, 0..) |item, index| try std.testing.expectEqual(@as(u64, @intCast(index % 7)), item);

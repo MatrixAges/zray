@@ -48,13 +48,13 @@ pub fn orderedRows(allocator: std.mem.Allocator, graph: *const Graph, kind: enum
         break :blk tmp;
     };
 
-    const input: std.meta.Child(rule.Input) = .{
+    const input: rule.ValueInput = .{
         .order = order,
         .first = first,
         .end = end,
     };
 
-    const rows = zx.columns.invoke(rule.executeIn, scratch.allocator(), &input) catch |err| switch (@as(anyerror, err)) {
+    const rows = zx.columns.invoke(rule.executeCanonical, scratch.allocator(), &input) catch |err| switch (@as(anyerror, err)) {
         error.OutOfMemory => return error.OutOfMemory,
         else => unreachable,
     };
@@ -145,8 +145,9 @@ const Construction = struct {
 
     const Build = struct {
         const rule = zx.facade.Operation(@import("generated_execution_rx_facade"), "RxConstructSourceGraph", "rx_construct_source_graph");
-        const Request = std.meta.Child(rule.Input);
-        const Setup = std.meta.Child(@typeInfo(@FieldType(Request, "setup")).optional.child);
+        const Request = rule.ValueInput;
+        const SetupOptChild = @typeInfo(@FieldType(Request, "setup")).optional.child;
+        const Setup = zx.facade.DerefOne(SetupOptChild);
         allocator: Allocator,
         scratch: Allocator,
         opts: *const model.Options,
@@ -173,22 +174,33 @@ const Construction = struct {
             @memset(self.modules.items(.dependencies), &.{});
             @memset(self.modules.items(.compiled_dependency), false);
 
+            const PathsField = @FieldType(Request, "paths");
+            const Paths = zx.facade.DerefOne(PathsField);
+            const RangesField = @FieldType(Request, "ranges");
+            const SelectionOptChild = @typeInfo(@FieldType(Request, "selection")).optional.child;
+            const Selection = zx.facade.DerefOne(SelectionOptChild);
+            const paths_val: Paths = .{ .zx = zx.columns.pointer(@FieldType(Paths, "zx"), &zx_paths), .rx = zx.columns.pointer(@FieldType(Paths, "rx"), &rx_paths), .stores = zx.columns.pointer(@FieldType(Paths, "stores"), &stores) };
+
+            const ranges_val: zx.facade.DerefOne(RangesField) = .{
+                .zx_count = self.sources.zx_count,
+                .rx_end = self.sources.rx_end,
+                .end = self.modules.len,
+            };
+
+            const selection_val: Selection = if (opts.selection != null) .{ .records = zx.columns.pointer(@FieldType(Selection, "records"), &records), .width = @sizeOf(rx.ModuleSource) } else undefined;
+
             var input: Request = .{
                 .root = opts.project.root_dir,
                 .capacity = self.paths.buckets.len,
-                .paths = &.{ .zx = @ptrCast(&zx_paths), .rx = @ptrCast(&rx_paths), .stores = @ptrCast(&stores) },
-                .ranges = &.{
-                    .zx_count = self.sources.zx_count,
-                    .rx_end = self.sources.rx_end,
-                    .end = self.modules.len,
-                },
-                .explicit = @ptrCast(&roots),
+                .paths = rx.ptrOrVal(PathsField, &paths_val),
+                .ranges = rx.ptrOrVal(RangesField, &ranges_val),
+                .explicit = zx.columns.pointer(@FieldType(Request, "explicit"), &roots),
                 .explicit_count = entries.len,
                 .entry = opts.entry,
                 .include_rx = opts.include_rx_modules,
                 .setup = null,
                 .dependencies = null,
-                .selection = if (opts.selection != null) &.{ .records = @ptrCast(&records), .width = @sizeOf(rx.ModuleSource) } else null,
+                .selection = if (opts.selection != null) rx.ptrOrVal(SelectionOptChild, &selection_val) else null,
                 .retain_parses = opts.prefetched != null,
                 .retain_dependencies = opts.retain_source_dependencies,
             };
@@ -241,11 +253,12 @@ const Construction = struct {
             }
 
             const targets = self.scanner.collector.targets.items;
+            const DepsOptChild = @typeInfo(@FieldType(Request, "dependencies")).optional.child;
+            const deps_val: zx.facade.DerefOne(DepsOptChild) = .{ .starts = starts, .ends = ends, .targets = targets };
+            input.setup = rx.ptrOrVal(SetupOptChild, &setup);
+            input.dependencies = rx.ptrOrVal(DepsOptChild, &deps_val);
 
-            input.setup = &setup;
-            input.dependencies = &.{ .starts = starts, .ends = ends, .targets = targets };
-
-            const output = rule.executeIn(self.scratch, &input) catch |err| return ruleError(err);
+            const output = rule.executeCanonical(self.scratch, input) catch |err| return ruleError(err);
 
             if (output.cycle) |cycle| return self.rejectCycle(@intCast(cycle.owner), @intCast(cycle.edge));
 
@@ -285,7 +298,7 @@ const Construction = struct {
 
             defer arena.deinit();
 
-            const registered = rule.executeIn(arena.allocator(), input) catch |err| return ruleError(err);
+            const registered = rule.executeCanonical(arena.allocator(), input.*) catch |err| return ruleError(err);
 
             if (registered.path_issue) |issue| return self.rejectRegistration(@intCast(issue.row), issue.normalized, issue.message);
             if (registered.root_issue) |issue| return self.reject(issue.path, root_location, issue.message);
@@ -345,7 +358,7 @@ const Construction = struct {
             for (module.dependencies, flags) |dependency, *flag| flag.* = dependency.target == .source;
 
             const cycle_rule = zx.facade.Operation(@import("generated_rx_analysis_facade"), "RxSourceGraphCycleEdge", "rx_source_graph_cycle_edge");
-            const index = cycle_rule.executeIn(self.scratch, &.{ .source_flags = flags, .edge = edge }) catch |err| return ruleError(err);
+            const index = cycle_rule.executeCanonical(self.scratch, .{ .source_flags = flags, .edge = edge }) catch |err| return ruleError(err);
 
             self.diagnostic = model.cycle(module, self.sources.at(row), module.dependencies[@intCast(index)], self.opts.sources).diagnostic;
 

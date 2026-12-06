@@ -22,6 +22,7 @@ pub const Result = struct {
     arena: std.heap.ArenaAllocator,
     program: ir.Program,
     exports: []const Export,
+    entries: []const ir.Program = &.{},
     nominal_types: @FieldType(frontend.AnalysisResult, "nominal_types"),
     store_initializers: []const frontend.project.compiled.StoreInitializer = &.{},
     pub fn deinit(self: *Result) void {
@@ -54,6 +55,7 @@ pub const Result = struct {
 
         self.program.functions = functions.view();
         self.store_initializers = registry.rows.items;
+        self.entries = try buildEntries(owned, self.program, self.exports);
     }
 
     pub fn graph(self: *const Result) frontend.project.compiled.Graph {
@@ -61,13 +63,28 @@ pub const Result = struct {
     }
 
     pub fn module(self: *const Result, index: usize) error{InvalidModule}!ir.Program {
-        var result = try self.moduleMetadata(index);
+        if (index >= self.exports.len) return error.InvalidModule;
 
-        applyEntry(&result, self.exports[index].function, false);
+        var entry = self.entries[index];
 
-        return result;
+        entry.functions = self.program.functions;
+
+        return entry;
     }
+    fn buildEntries(allocator: std.mem.Allocator, base: ir.Program, exports: []const Export) std.mem.Allocator.Error![]const ir.Program {
+        const entries = try allocator.alloc(ir.Program, exports.len);
 
+        for (exports, entries) |exported, *slot| {
+            slot.* = base;
+            slot.file_name = exported.path;
+            slot.exports = exported.types;
+            slot.constant_exports = exported.constants;
+
+            try applyEntry(allocator, slot, exported.function, false);
+        }
+
+        return entries;
+    }
     pub fn moduleMetadata(self: *const Result, index: usize) error{InvalidModule}!ir.Program {
         if (index >= self.exports.len) return error.InvalidModule;
 
@@ -98,17 +115,21 @@ pub fn load(allocator: std.mem.Allocator, input: compiled.Library, selected: []c
         .selected = selected,
     });
 
-    const result: Result = .{
+    const base = program(imported.types, functions.view(), native_modules.view());
+    const graph: compiled.Graph = .{ .program = base, .exports = imported.exports, .nominal_types = imported.nominal_types, .store_initializers = imported.store_initializers };
+
+    try compiled.validate(allocator, graph);
+
+    const entries = try Result.buildEntries(arena.allocator(), base, imported.exports);
+
+    return .{
         .arena = arena,
-        .program = program(imported.types, functions.view(), native_modules.view()),
+        .program = base,
         .exports = imported.exports,
+        .entries = entries,
         .nominal_types = imported.nominal_types,
         .store_initializers = imported.store_initializers,
     };
-
-    try compiled.validate(allocator, result.graph());
-
-    return result;
 }
 
 pub fn program(types: ir.TypeTable, functions: ir.FunctionTable, native_modules: ir.NativeModuleTable) ir.Program {
@@ -117,18 +138,24 @@ pub fn program(types: ir.TypeTable, functions: ir.FunctionTable, native_modules:
     return .{ .file_name = "library", .types = types, .input_type = unit, .output_type = unit, .symbols = .{}, .expressions = .{}, .body = .{}, .functions = functions, .native_modules = native_modules, .type_only = true };
 }
 
-pub fn applyEntry(target: *ir.Program, function: ?ir.FunctionId, initializer: bool) void {
-    const entry = zx.facade.OperationWith(@import("generated_compiler_facade"), "LibraryEntryView", "library_entry_view", .{ .wrap_out = true });
-    const EntryInput = std.meta.Child(entry.Input);
-    const source = zx.columns.borrow(std.meta.Child(@FieldType(EntryInput, "functions")), @as(*const ir.FunctionTable, &target.functions));
-    const init: std.meta.Child(@typeInfo(@FieldType(EntryInput, "initializer")).optional.child) = .{ .file = target.file_name, .store_mode = @fromBackingInt(@backingInt(target.store_mode)) };
-    const input: EntryInput = .{ .functions = &source, .function_id = if (function) |id| @backingInt(id) else null, .initializer = if (initializer) &init else null };
-    const Workspace = struct { body: std.meta.Child(@typeInfo(entry.Output).optional.child), empty_stores: ir.StoreTable };
-    var buffer: [@sizeOf(Workspace) + facade_scratch.compiler + facade_scratch.bytes(entry.Output)]u8 align(@alignOf(Workspace)) = undefined;
-    var fixed = std.heap.FixedBufferAllocator.init(&buffer);
-    const body = (zx.columns.invoke(entry.executeIn, fixed.allocator(), &input) catch unreachable) orelse return;
+fn ptrOrVal(comptime T: type, value: anytype) T {
+    return if (comptime @typeInfo(T) == .pointer and @typeInfo(T).pointer.size == .one) value else value.*;
+}
 
-    frontend.applyFunctionBody(target, body);
+pub fn applyEntry(allocator: std.mem.Allocator, target: *ir.Program, function: ?ir.FunctionId, initializer: bool) std.mem.Allocator.Error!void {
+    const entry = zx.facade.OperationWith(@import("generated_compiler_facade"), "LibraryEntryView", "library_entry_view", .{ .wrap_out = true });
+    const EntryInput = entry.ValueInput;
+    const source = try zx.columns.borrowAlloc(zx.facade.DerefOne(@FieldType(EntryInput, "functions")), allocator, @as(*const ir.FunctionTable, &target.functions));
+    const InitField = @typeInfo(@FieldType(EntryInput, "initializer")).optional.child;
+    const init: zx.facade.DerefOne(InitField) = .{ .file = target.file_name, .store_mode = @fromBackingInt(@backingInt(target.store_mode)) };
+    const input: EntryInput = .{ .functions = ptrOrVal(@FieldType(EntryInput, "functions"), &source), .function_id = if (function) |id| @backingInt(id) else null, .initializer = if (initializer) ptrOrVal(InitField, &init) else null };
+
+    const body = (zx.columns.invoke(entry.executeCanonical, allocator, &input) catch |err| switch (@as(anyerror, err)) {
+        error.OutOfMemory, error.IntegerOverflow, error.Overflow => return error.OutOfMemory,
+        else => unreachable,
+    }) orelse return;
+
+    try frontend.applyFunctionBody(allocator, target, body);
 }
 
 pub const Error = Types.Error || artifact.Error || error{ ConflictingInterface, InvalidAnalysis, InvalidIr, DuplicateExport, ConflictingStore, InvalidLibrary, InvalidInitializer, ConflictingInitializer };
@@ -151,8 +178,11 @@ pub fn link(allocator: std.mem.Allocator, inputs: []const Input) Error!Result {
     for (analyzed, inputs) |*valid, input| valid.* = input.analysis.value == .ir;
 
     const names = zx.memory.borrowTextColumn("name", inputs);
+    const InputField = @typeInfo(@FieldType(Link.StepInput, "input")).optional.child;
+    const InputVal = zx.facade.DerefOne(InputField);
+    const link_input: InputVal = .{ .names = zx.columns.pointer(@FieldType(InputVal, "names"), &names), .analyzed = analyzed };
 
-    try Link.checkStatus((try Link.step(scratch, &.{ .input = &.{ .names = @ptrCast(&names), .analyzed = analyzed }, .entry = null, .publish = null })).status);
+    try Link.checkStatus((try Link.step(scratch, .{ .input = ptrOrVal(InputField, &link_input), .entry = null, .publish = null })).status);
 
     var types = try Types.init(owned);
     var functions: ir.FunctionStorage = .{};
@@ -175,27 +205,34 @@ pub fn link(allocator: std.mem.Allocator, inputs: []const Input) Error!Result {
         slot.* = try Link.publish(owned, scratch, &functions, &nodes, input);
     }
 
-    const result: Result = .{
+    const base = program(types.items.view(), functions.view(), native_modules.view());
+    const graph: compiled.Graph = .{ .program = base, .exports = exports, .nominal_types = types.origins.items.view(), .store_initializers = initializers.rows.items };
+
+    try compiled.validateLinked(allocator, graph);
+
+    const entries = try Result.buildEntries(owned, base, exports);
+
+    return .{
         .arena = arena,
-        .program = program(types.items.view(), functions.view(), native_modules.view()),
+        .program = base,
         .exports = exports,
+        .entries = entries,
         .nominal_types = types.origins.items.view(),
         .store_initializers = initializers.rows.items,
     };
-
-    try compiled.validateLinked(allocator, result.graph());
-
-    return result;
 }
 
 const Link = struct {
     const rule = zx.facade.Operation(@import("generated_compiler_facade"), "LibraryExportAdmission", "library_export_admission");
-    const StepInput = std.meta.Child(rule.Input);
-    const Publish = std.meta.Child(@typeInfo(@FieldType(StepInput, "publish")).optional.child);
+    const StepInput = rule.ValueInput;
+    const EntryField = @typeInfo(@FieldType(StepInput, "entry")).optional.child;
+    const PublishField = @typeInfo(@FieldType(StepInput, "publish")).optional.child;
+    const Entry = zx.facade.DerefOne(EntryField);
+    const Publish = zx.facade.DerefOne(PublishField);
     const member_fields = .{ .names = "name", .intrinsics = "intrinsic", .ids = "id", .inputs = "input_type", .outputs = "output_type" };
 
-    fn step(allocator: std.mem.Allocator, input: rule.Input) Error!rule.Output {
-        return rule.executeIn(allocator, input) catch |err| switch (@as(anyerror, err)) {
+    fn step(allocator: std.mem.Allocator, input: rule.ValueInput) Error!rule.ValueOutput {
+        return rule.executeCanonical(allocator, input) catch |err| switch (@as(anyerror, err)) {
             error.IntegerOverflow, error.Overflow => return error.OutOfMemory,
             else => return @errorCast(err),
         };
@@ -219,29 +256,39 @@ const Link = struct {
         const paths = zx.memory.borrowTextColumn("path", source.analysis.modules);
         const range = nodes.functions.range;
 
-        const plan = try step(allocator, &.{
+        const entry_val: Entry = .{
+            .requested = if (source.analysis.entry_function) |id| @backingInt(id) else null,
+            .first = range.first,
+            .count = range.count,
+            .next = functions.count(),
+            .type_only = program_ir.type_only,
+        };
+
+        const constants_val = values.view(zx.facade.DerefOne(@FieldType(Publish, "constants")));
+        const direct_val = direct.bind(zx.facade.DerefOne(@FieldType(Publish, "direct")));
+        const reexports_val = reexports.bind(zx.facade.DerefOne(@FieldType(Publish, "reexports")));
+        const functions_val: zx.facade.DerefOne(@FieldType(Publish, "functions")) = .{ .first = range.first, .prefix = range.prefix, .count = range.count };
+        const row_val: zx.facade.DerefOne(@FieldType(Publish, "row")) = .{ .name = source.name, .path = program_ir.file_name };
+
+        const publish_val: Publish = .{
+            .rows = zx.columns.pointer(@FieldType(Publish, "rows"), &type_rows),
+            .mapping = @ptrCast(nodes.types.mapped),
+            .input_type = @backingInt(program_ir.input_type),
+            .output_type = @backingInt(program_ir.output_type),
+            .type_only = program_ir.type_only,
+            .constants = ptrOrVal(@FieldType(Publish, "constants"), &constants_val),
+            .direct = ptrOrVal(@FieldType(Publish, "direct"), &direct_val),
+            .reexports = ptrOrVal(@FieldType(Publish, "reexports"), &reexports_val),
+            .module_paths = zx.columns.pointer(@FieldType(Publish, "module_paths"), &paths),
+            .module_count = source.analysis.modules.len,
+            .functions = ptrOrVal(@FieldType(Publish, "functions"), &functions_val),
+            .row = ptrOrVal(@FieldType(Publish, "row"), &row_val),
+        };
+
+        const plan = try step(allocator, .{
             .input = null,
-            .entry = &.{
-                .requested = if (source.analysis.entry_function) |id| @backingInt(id) else null,
-                .first = range.first,
-                .count = range.count,
-                .next = functions.count(),
-                .type_only = program_ir.type_only,
-            },
-            .publish = &.{
-                .rows = zx.columns.pointer(@FieldType(Publish, "rows"), &type_rows),
-                .mapping = @ptrCast(nodes.types.mapped),
-                .input_type = @backingInt(program_ir.input_type),
-                .output_type = @backingInt(program_ir.output_type),
-                .type_only = program_ir.type_only,
-                .constants = &values.view(std.meta.Child(@FieldType(Publish, "constants"))),
-                .direct = &direct.bind(std.meta.Child(@FieldType(Publish, "direct"))),
-                .reexports = &reexports.bind(std.meta.Child(@FieldType(Publish, "reexports"))),
-                .module_paths = zx.columns.pointer(@FieldType(Publish, "module_paths"), &paths),
-                .module_count = source.analysis.modules.len,
-                .functions = &.{ .first = range.first, .prefix = range.prefix, .count = range.count },
-                .row = &.{ .name = source.name, .path = program_ir.file_name },
-            },
+            .entry = ptrOrVal(EntryField, &entry_val),
+            .publish = ptrOrVal(PublishField, &publish_val),
         });
 
         try checkStatus(plan.status);
@@ -334,10 +381,11 @@ pub const codec = struct {
         return .{ .library = try decodePayload(allocator, bytes, &names), .names = names };
     }
     fn decodePayload(allocator: std.mem.Allocator, bytes: []const u8, names: ?*ExportIndex) CodecError!Result {
-        var open_buf: [256 + facade_scratch.compiler + facade_scratch.bytes(opening.Output)]u8 = undefined;
+        var open_buf: [256 + facade_scratch.compiler + facade_scratch.bytes(opening.ValueOutput)]u8 = undefined;
         var open_scratch = std.heap.FixedBufferAllocator.init(&open_buf);
-        const open_in: std.meta.Child(opening.Input) = .{ .source = bytes, .ir_version = zx.ir_version };
-        const frame = (opening.executeIn(open_scratch.allocator(), &open_in) catch |err| std.debug.panic("library header could not be checked: {s}", .{@errorName(err)}) orelse return error.InvalidLibrary).*;
+        const open_in: opening.ValueInput = .{ .source = bytes, .ir_version = zx.ir_version };
+        const raw_frame = (opening.executeCanonical(open_scratch.allocator(), open_in) catch |err| std.debug.panic("library header could not be checked: {s}", .{@errorName(err)})) orelse return error.InvalidLibrary;
+        const frame = if (comptime @typeInfo(@TypeOf(raw_frame)) == .pointer) raw_frame.* else raw_frame;
         var arena = std.heap.ArenaAllocator.init(allocator);
 
         errdefer arena.deinit();
@@ -348,23 +396,25 @@ pub const codec = struct {
             const versions = frontend.artifact_json.parse(Versions, memory, frame.bytes, @intCast(frame.maximum_depth), .{ .ignore_unknown_fields = true }) catch |err| return if (err == error.OutOfMemory) error.OutOfMemory else error.InvalidLibrary;
             var ver_buf: [facade_scratch.compiler]u8 = undefined;
             var ver_scratch = std.heap.FixedBufferAllocator.init(&ver_buf);
-            const ver_in: std.meta.Child(versions_rule.Input) = .{ .outer = versions.ir_version, .program = versions.program.version, .expected = zx.ir_version };
+            const ver_in: versions_rule.ValueInput = .{ .outer = versions.ir_version, .program = versions.program.version, .expected = zx.ir_version };
 
-            if (!(versions_rule.executeIn(ver_scratch.allocator(), &ver_in) catch unreachable)) return error.IncompatibleLibraryVersion;
+            if (!(versions_rule.executeCanonical(ver_scratch.allocator(), ver_in) catch unreachable)) return error.IncompatibleLibraryVersion;
         }
 
         const parsed = frontend.artifact_json.parse(Payload, memory, frame.bytes, @intCast(frame.maximum_depth), .{ .allocate = .alloc_always }) catch |err| return if (err == error.OutOfMemory) error.OutOfMemory else error.InvalidLibrary;
 
         if (frame.legacy and parsed.store_initializers.len != 0) return error.InvalidLibrary;
 
-        const result = Result{ .arena = arena, .program = parsed.program, .exports = parsed.exports, .nominal_types = parsed.nominal_types, .store_initializers = parsed.store_initializers };
+        const graph: compiled.Graph = .{ .program = parsed.program, .exports = parsed.exports, .nominal_types = parsed.nominal_types, .store_initializers = parsed.store_initializers };
 
         if (names) |index| {
             index.* = try ExportIndex.init(memory, parsed.exports.len);
 
-            try compiled.validateIndexed(allocator, result.graph(), index);
-        } else try compiled.validate(allocator, result.graph());
+            try compiled.validateIndexed(allocator, graph, index);
+        } else try compiled.validate(allocator, graph);
 
-        return result;
+        const entries = try Result.buildEntries(memory, parsed.program, parsed.exports);
+
+        return .{ .arena = arena, .program = parsed.program, .exports = parsed.exports, .entries = entries, .nominal_types = parsed.nominal_types, .store_initializers = parsed.store_initializers };
     }
 };

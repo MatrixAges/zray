@@ -2,18 +2,18 @@ const std = @import("std");
 const program = @import("program");
 const inspection = @import("inspection.zig");
 pub const Case = inspection.Case;
-const Marker = @typeInfo(@FieldType(inspection.Input, "marker")).pointer.child;
-const Record = @typeInfo(@typeInfo(@FieldType(inspection.Input, "records")).pointer.child).pointer.child;
-const Pair = @typeInfo(@typeInfo(@FieldType(inspection.Input, "pairs")).pointer.child).pointer.child;
+const Marker = @FieldType(inspection.Input, "marker");
+const Record = @typeInfo(@FieldType(inspection.Input, "records")).pointer.child;
+const Pair = @typeInfo(@FieldType(inspection.Input, "pairs")).pointer.child;
 
 pub fn run(memory: std.mem.Allocator, args: Case) !void {
     const prefix: [3]u64 = .{ 7, 29, 103 };
     const marker: Marker = .{ .value = 913 };
-    const record: Record = .{ .values = prefix[0..args.length], .marker = &marker };
-    const pair: Pair = .{ .@"0" = prefix[0..args.length], .@"1" = &marker };
-    const records: [1]*const Record = .{&record};
-    const pairs: [1]*const Pair = .{&pair};
-    const input: inspection.Input = .{ .prefix = prefix[0..args.length], .count = args.count, .marker = &marker, .enabled = args.enabled, .label = "entry", .records = &records, .pairs = &pairs };
+    const record: Record = .{ .values = prefix[0..args.length], .marker = marker };
+    const pair: Pair = .{ .@"0" = prefix[0..args.length], .@"1" = marker };
+    const records: [1]Record = .{record};
+    const pairs: [1]Pair = .{pair};
+    const input: inspection.Input = .{ .prefix = prefix[0..args.length], .count = args.count, .marker = marker, .enabled = args.enabled, .label = "entry", .records = &records, .pairs = &pairs };
 
     var tracked = std.testing.FailingAllocator.init(memory, .{ .resize_fail_index = 0 });
 
@@ -22,7 +22,7 @@ pub fn run(memory: std.mem.Allocator, args: Case) !void {
 
         defer arena.deinit();
 
-        const first = program.execute(&arena, &input);
+        const first = program.execute(&arena, input);
 
         try std.testing.expectEqualSlices(u64, &.{ 7, 29, 103 }, &prefix);
         try std.testing.expectEqual(@as(u64, 913), marker.value);
@@ -35,7 +35,7 @@ pub fn run(memory: std.mem.Allocator, args: Case) !void {
         var next = input;
         next.count += 1;
         next.label = "later";
-        const later = program.execute(&arena, &next);
+        const later = program.execute(&arena, next);
 
         try inspection.check(result, &input);
         try inspection.check(try later, &next);

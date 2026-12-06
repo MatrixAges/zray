@@ -1,4 +1,5 @@
 const std = @import("std");
+const rx = @import("rx");
 const zx = @import("zx");
 const Module = @import("../module.zig");
 const Graph = @import("../inference/types.zig");
@@ -52,15 +53,18 @@ pub fn borrow(ports: Ports, requests: Requests) Table {
 
 const Kind = @import("../inference/nodes.zig").Kind;
 const Input = @import("constraints.zig").Solver.SignaturesInput;
-const Columns = std.meta.Child(@FieldType(Input, "columns"));
-const Nodes = std.meta.Child(@FieldType(Columns, "nodes"));
+const ColumnsField = @FieldType(Input, "columns");
+const Columns = zx.facade.DerefOne(ColumnsField);
+const NodesField = @FieldType(Columns, "nodes");
+const Nodes = zx.facade.DerefOne(NodesField);
+const PortsField = @FieldType(Columns, "ports");
 
 pub const Frame = struct {
     table: Table = .{},
     input: Input = undefined,
     columns: Columns = undefined,
     nodes: Nodes = undefined,
-    ports: std.meta.Child(@FieldType(Columns, "ports")) = undefined,
+    ports: zx.facade.DerefOne(PortsField) = undefined,
     pub fn bind(self: *Frame, graph: *const Graph, table: Table, resolver: @FieldType(Input, "resolver")) void {
         const rows = graph.nodes.slice();
         const kinds: []const Kind = rows.items(.kind);
@@ -81,8 +85,8 @@ pub const Frame = struct {
             .task_offsets = table.task_types,
         };
 
-        self.columns = .{ .nodes = &self.nodes, .ports = &self.ports };
-        self.input = .{ .resolver = resolver, .columns = &self.columns };
+        self.columns = .{ .nodes = rx.ptrOrVal(NodesField, &self.nodes), .ports = rx.ptrOrVal(PortsField, &self.ports) };
+        self.input = .{ .resolver = resolver, .columns = rx.ptrOrVal(ColumnsField, &self.columns) };
     }
 };
 
@@ -134,9 +138,13 @@ pub const SignatureIndex = struct {
 
     const publish_rule = zx.facade.Operation(@import("generated_rx_analysis_facade"), "RxPublishSignatureIndex", "rx_publish_signature_index");
 
-    fn publishIndex(allocator: std.mem.Allocator, modules: []const SignatureModule, paths: *const Index, sources: Sources) std.mem.Allocator.Error!@typeInfo(@TypeOf(publish_rule.executeIn(undefined, undefined))).error_union.payload {
+    fn publishIndex(allocator: std.mem.Allocator, modules: []const SignatureModule, paths: *const Index, sources: Sources) std.mem.Allocator.Error!publish_rule.ValueOutput {
         const memory = @import("zx").memory;
-        const Request = std.meta.Child(publish_rule.Input);
+        const Request = publish_rule.ValueInput;
+        const ModulesField = @FieldType(Request, "modules");
+        const ForwardingField = @FieldType(Request, "forwarding");
+        const Forwarding = zx.facade.DerefOne(ForwardingField);
+        const SourcesField = @FieldType(Forwarding, "sources");
         const SignatureRow = @FieldType(SignatureModule, "signature");
         const base = @offsetOf(SignatureModule, "signature");
         const word = @sizeOf(u64);
@@ -164,28 +172,36 @@ pub const SignatureIndex = struct {
             .offset = path_offset,
         };
 
-        const input_rows: std.meta.Child(@FieldType(Request, "modules")) = .{
+        const Modules = zx.facade.DerefOne(ModulesField);
+
+        const input_rows: Modules = .{
             .count = modules.len,
             .sources = words[source..],
             .word_stride = @divExact(@sizeOf(SignatureModule), word),
             .byte_stride = @sizeOf(SignatureModule),
             .store = bytes[store..],
             .deferred = bytes[deferred..],
-            .paths = @ptrCast(&deferred_paths),
+            .paths = zx.columns.pointer(@FieldType(Modules, "paths"), &deferred_paths),
+        };
+
+        const sources_val: zx.facade.DerefOne(SourcesField) = .{ .zx_count = sources.zx_count, .rx_end = sources.rx_end };
+        const BucketsField = @FieldType(Forwarding, "buckets");
+        const buckets_val: zx.facade.DerefOne(BucketsField) = .{ .values = paths.buckets };
+
+        const forwarding_val: Forwarding = .{
+            .keys = paths.keys,
+            .buckets = rx.ptrOrVal(BucketsField, &buckets_val),
+            .capacity = paths.buckets.len,
+            .sources = rx.ptrOrVal(SourcesField, &sources_val),
         };
 
         const input: Request = .{
-            .modules = &input_rows,
+            .modules = rx.ptrOrVal(ModulesField, &input_rows),
             .source_count = sources.zx_count,
-            .forwarding = &.{
-                .keys = paths.keys,
-                .buckets = @ptrCast(&paths.buckets),
-                .capacity = paths.buckets.len,
-                .sources = &.{ .zx_count = sources.zx_count, .rx_end = sources.rx_end },
-            },
+            .forwarding = rx.ptrOrVal(ForwardingField, &forwarding_val),
         };
 
-        return publish_rule.executeIn(allocator, &input) catch |err| switch (@as(anyerror, err)) {
+        return publish_rule.executeCanonical(allocator, input) catch |err| switch (@as(anyerror, err)) {
             error.OutOfMemory, error.Overflow, error.IntegerOverflow => error.OutOfMemory,
             else => unreachable,
         };

@@ -173,21 +173,27 @@ pub fn scratchFor(self: *Self, id: ?ir.ExprId) ?bool {
 pub fn construct(self: *Self, id: ir.TypeId, value: node.ExpressionId) Error!node.ExpressionId {
     const entry = zx.facade.Operation(@import("generated_execution_genz_facade"), "Construction", "construction");
     const publication = @import("construction/publication.zig");
-    const Input = std.meta.Child(entry.Input);
-    const Preparation = std.meta.Child(@FieldType(Input, "preparation"));
+    const Input = zx.facade.DerefOne(entry.Input);
+    const Preparation = zx.facade.DerefField(Input, "preparation");
     const index = @backingInt(id);
-    const Borrow = std.meta.Child(@FieldType(Preparation, "borrow"));
-    const Functions = std.meta.Child(@FieldType(Borrow, "functions"));
+    const Borrow = zx.facade.DerefField(Preparation, "borrow");
+    const Functions = zx.facade.DerefField(Borrow, "functions");
+    var scratch = std.heap.ArenaAllocator.init(self.workspace);
+    var buffer: [std.heap.page_size_min]u8 = undefined;
+    var buffered = std.heap.BufferFirstAllocator.init(&buffer, scratch.allocator());
+
+    defer scratch.deinit();
+
     const program: *const ir.Program = &self.program;
-    const types = ir.TypeTable.borrow(std.meta.Child(@FieldType(Borrow, "types")), program.types);
-    const functions = zx.columns.borrow(Functions, &program.functions);
+    const types = ir.TypeTable.borrow(zx.facade.DerefField(Borrow, "types"), program.types);
+    const functions = try zx.columns.borrowAlloc(Functions, buffered.allocator(), &program.functions);
 
     const borrow: Borrow = .{
-        .types = &types,
-        .functions = &functions,
+        .types = zx.facade.ref(@FieldType(Borrow, "types"), &types),
+        .functions = zx.facade.ref(@FieldType(Borrow, "functions"), &functions),
         .expressions = zx.columns.pointer(@FieldType(Borrow, "expressions"), &program.expressions),
         .stores = zx.columns.pointer(@FieldType(Borrow, "stores"), &program.stores),
-        .contracts = zx.columns.pointer(@FieldType(Borrow, "contracts"), &program.contracts),
+        .contracts = try zx.columns.viewAlloc(@FieldType(Borrow, "contracts"), buffered.allocator(), &program.contracts, true),
         .output_type = @backingInt(program.output_type),
         .function_limit = if (self.self_function) |function_id| @backingInt(function_id) else program.functions.count(),
         .iteration = self.iteration_value != null or self.loop_fields != null,
@@ -196,29 +202,26 @@ pub fn construct(self: *Self, id: ir.TypeId, value: node.ExpressionId) Error!nod
 
     const ast_writer = publication.Writer.init(self);
     const writer = ast_writer.bind();
+    const ast_cols = publication.borrowExpressionColumns(zx.facade.DerefField(Input, "ast"), self);
+
+    const prep: Preparation = .{
+        .frame = @ptrCast(self),
+        .id = index,
+        .active = self.state_active,
+        .selected = self.state_plan.selected,
+        .element_storage = self.state_plan.element_storage,
+        .borrow = zx.facade.ref(@FieldType(Preparation, "borrow"), &borrow),
+        .target = null,
+    };
 
     const input: Input = .{
-        .writer = @ptrCast(&writer),
-        .ast = &publication.borrowExpressionColumns(std.meta.Child(@FieldType(Input, "ast")), self),
-        .preparation = &.{
-            .frame = @ptrCast(self),
-            .id = index,
-            .active = self.state_active,
-            .selected = self.state_plan.selected,
-            .element_storage = self.state_plan.element_storage,
-            .borrow = &borrow,
-            .target = null,
-        },
+        .writer = zx.columns.pointer(@FieldType(Input, "writer"), &writer),
+        .ast = zx.facade.ref(@FieldType(Input, "ast"), &ast_cols),
+        .preparation = zx.facade.ref(@FieldType(Input, "preparation"), &prep),
         .value = @backingInt(value),
     };
 
-    var scratch = std.heap.ArenaAllocator.init(self.workspace);
-    var buffer: [std.heap.page_size_min]u8 = undefined;
-    var buffered = std.heap.BufferFirstAllocator.init(&buffer, scratch.allocator());
-
-    defer scratch.deinit();
-
-    const root = entry.executeIn(buffered.allocator(), &input) catch |err| return publication.failure(err);
+    const root = entry.executeCanonical(buffered.allocator(), input) catch |err| return publication.failure(err);
 
     return @fromBackingInt(root);
 }
@@ -245,11 +248,11 @@ pub const References = struct {
 
         const entry = zx.facade.Operation(@import("generated_genz_emit_facade"), "AppendReferences", "append_references");
         const Input = @typeInfo(@TypeOf(entry.executeValue)).@"fn".param_types[1].?;
-        const Payload = std.meta.Child(@FieldType(Input, "payload"));
+        const Payload = zx.facade.DerefField(Input, "payload");
         const target = &self.builder.nodes.statements;
-        var binding: payloads.Binding(@TypeOf(target), std.meta.Child(@TypeOf(source)), .selected) = .{};
+        var binding: payloads.Binding(@TypeOf(target), zx.facade.DerefOne(@TypeOf(source)), .selected) = .{};
         const payload = binding.bind(Payload, &self.allocator, target, source, true, false);
-        const input: Input = .{ .payload = &payload };
+        const input: Input = .{ .payload = zx.facade.ref(@FieldType(Input, "payload"), &payload) };
         var scratch_buf: [2048]u8 = undefined;
         var arena = std.heap.ArenaAllocator.init(self.allocator);
 

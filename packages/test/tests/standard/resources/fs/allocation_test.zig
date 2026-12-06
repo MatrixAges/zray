@@ -6,7 +6,7 @@ const Operation = enum { binary, text, directory, stat, lstat, realpath, readlin
 fn check(allocator: std.mem.Allocator, operation: Operation, path: []const u8) !void {
     switch (operation) {
         .binary, .text => {
-            const bytes = if (operation == .binary) try f.fs.readFile(allocator, f.io, &.{ .path = path, .max_bytes = 4096 }) else try f.fs.readText(allocator, f.io, &.{ .path = path, .max_bytes = 4096 });
+            const bytes = if (operation == .binary) try f.fs.readFile(allocator, f.io, .{ .path = path, .max_bytes = 4096 }) else try f.fs.readText(allocator, f.io, .{ .path = path, .max_bytes = 4096 });
 
             defer allocator.free(bytes);
 
@@ -21,8 +21,6 @@ fn check(allocator: std.mem.Allocator, operation: Operation, path: []const u8) !
         },
         .stat, .lstat => {
             const result = if (operation == .stat) try f.fs.stat(allocator, f.io, path) else try f.fs.lstat(allocator, f.io, path);
-
-            defer allocator.destroy(result);
 
             try std.testing.expectEqual(if (operation == .stat) f.fs.Kind.File else f.fs.Kind.SymbolicLink, result.kind);
         },
@@ -85,7 +83,7 @@ test "fs readlink releases every failed allocation" {
 }
 
 fn invalidText(allocator: std.mem.Allocator, path: []const u8) !void {
-    const actual = f.fs.readText(allocator, f.io, &.{ .path = path, .max_bytes = 4096 }) catch |err| {
+    const actual = f.fs.readText(allocator, f.io, .{ .path = path, .max_bytes = 4096 }) catch |err| {
         if (err == error.OutOfMemory) return err;
 
         try std.testing.expectEqual(error.InvalidUtf8, err);
@@ -119,7 +117,7 @@ test "fs readRange mkdtemp and readdirMetadataBytes release every failed allocat
 
     try allocation_testing.checkAllAllocationFailures(f.allocator, struct {
         fn run(allocator: std.mem.Allocator, file_path: []const u8, dir_prefix: []const u8, root_path: []const u8) !void {
-            const slice = try f.fs.readRange(allocator, f.io, &.{ .path = file_path, .offset = 2, .length = 5 });
+            const slice = try f.fs.readRange(allocator, f.io, .{ .path = file_path, .offset = 2, .length = 5 });
 
             defer allocator.free(slice);
 
@@ -136,14 +134,7 @@ test "fs readRange mkdtemp and readdirMetadataBytes release every failed allocat
 
             defer {
                 for (entries) |entry| {
-                    if (entry.mtime_ns) |modified| allocator.destroy(modified);
-
-                    if (comptime @hasField(@TypeOf(entry.*), "ctime_ns")) {
-                        if (entry.ctime_ns) |changed| allocator.destroy(changed);
-                    }
-
                     allocator.free(entry.name);
-                    allocator.destroy(entry);
                 }
 
                 allocator.free(entries);

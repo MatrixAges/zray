@@ -8,11 +8,15 @@ const Binding = @import("../../../binding.zig");
 const ModuleRecord = @import("../../../module_record.zig");
 const Signature = @import("../../../source_signature.zig").Member;
 const entry = zx.facade.Operation(@import("generated_execution_frontend_facade"), "ProjectImportDelivery", "project_import_delivery");
-const DeliveryInput = std.meta.Child(entry.Input);
-const RouteView = Loading.RouteView(std.meta.Child(std.meta.Child(@FieldType(DeliveryInput, "route"))));
-const SelectedPackage = std.meta.Child(@typeInfo(@FieldType(DeliveryInput, "selected_package")).optional.child);
-const PackageLibrary = std.meta.Child(@typeInfo(@FieldType(SelectedPackage, "compiled")).optional.child);
+const DeliveryInput = entry.ValueInput;
+const RouteView = Loading.RouteView(zx.facade.DerefOne(@typeInfo(@FieldType(DeliveryInput, "route")).optional.child));
+const SelectedPackage = zx.facade.DerefOne(@typeInfo(@FieldType(DeliveryInput, "selected_package")).optional.child);
+const PackageLibrary = zx.facade.DerefOne(@typeInfo(@FieldType(SelectedPackage, "compiled")).optional.child);
 const Self = @This();
+
+fn ptrOrVal(comptime T: type, value: anytype) T {
+    return if (comptime @typeInfo(T) == .pointer and @typeInfo(T).pointer.size == .one) value else value.*;
+}
 
 const Item = union(enum) {
     native: @TypeOf(owner.import_view.get(@as(zx.syntax.header.Native, undefined), 0)),
@@ -51,7 +55,7 @@ fn reject(self: *Self, issue: anytype) error{InvalidSource}!void {
 }
 
 pub fn run(walk: *Loading.Walk, row: usize, completed: ?u64) zx.Error!?u64 {
-    const Legacy = std.meta.Child(@typeInfo(@FieldType(DeliveryInput, "legacy")).optional.child);
+    const Legacy = zx.facade.DerefOne(@typeInfo(@FieldType(DeliveryInput, "legacy")).optional.child);
     var route: RouteView = undefined;
 
     var frame: Self = .{
@@ -69,7 +73,7 @@ pub fn run(walk: *Loading.Walk, row: usize, completed: ?u64) zx.Error!?u64 {
     var exports: zx.memory.ReadColumn = undefined;
     var legacy: Legacy = undefined;
     const index = project.options.source_index.?;
-    var file: Target.FileView(std.meta.Child(std.meta.Child(@FieldType(DeliveryInput, "file")))) = undefined;
+    var file: Target.FileView(zx.facade.DerefOne(@typeInfo(@FieldType(DeliveryInput, "file")).optional.child)) = undefined;
 
     if (completed == null) {
         const options = &project.options;
@@ -97,12 +101,22 @@ pub fn run(walk: *Loading.Walk, row: usize, completed: ?u64) zx.Error!?u64 {
         exports = zx.memory.borrowReadColumn(?[]const u8, "export_name", frame.externals);
 
         legacy = switch (frame.item) {
-            inline else => |item| .{ .specifiers = &route.legacy_rows, .exports = @ptrCast(&exports), .specifier = item.path, .local = item.nameAt(0).text },
+            inline else => |item| .{ .specifiers = ptrOrVal(@FieldType(Legacy, "specifiers"), &route.legacy_rows), .exports = zx.columns.pointer(@FieldType(Legacy, "exports"), @as(*const zx.memory.ReadColumn, &exports)), .specifier = item.path, .local = item.nameAt(0).text },
         };
     }
 
     const package_names = zx.memory.borrowTextColumn("specifier", frame.packages);
-    const PackageRows = std.meta.Child(@FieldType(DeliveryInput, "packages"));
+    const PackageRows = zx.facade.DerefOne(@FieldType(DeliveryInput, "packages"));
+    const Sources = zx.facade.DerefOne(@FieldType(DeliveryInput, "sources"));
+    const Buckets = zx.facade.DerefOne(@FieldType(Sources, "buckets"));
+    const packages_view: PackageRows = .{ .items = zx.columns.pointer(@FieldType(PackageRows, "items"), &package_names), .length = package_names.count };
+    const buckets_view: Buckets = .{ .values = index.buckets };
+
+    const sources_view: Sources = .{
+        .keys = index.keys,
+        .buckets = ptrOrVal(@FieldType(Sources, "buckets"), &buckets_view),
+        .states = zx.columns.storage.view([]const u8, @as([]const Loading.State, project.load_states)),
+    };
 
     var request: DeliveryInput = .{
         .signature = walk.phase == .signature,
@@ -110,23 +124,23 @@ pub fn run(walk: *Loading.Walk, row: usize, completed: ?u64) zx.Error!?u64 {
             inline else => |item| item.exported,
         },
         .completed = completed,
-        .route = if (completed == null) &route.input else null,
+        .route = if (completed == null) ptrOrVal(@typeInfo(@FieldType(DeliveryInput, "route")).optional.child, &route.input) else null,
         .cached = project.semantic_cache != null,
-        .legacy = if (has_legacy) &legacy else null,
-        .file = if (completed == null) &file.input else null,
-        .packages = &.{ .items = zx.columns.pointer(@FieldType(PackageRows, "items"), &package_names), .length = package_names.count },
+        .legacy = if (has_legacy) ptrOrVal(@typeInfo(@FieldType(DeliveryInput, "legacy")).optional.child, &legacy) else null,
+        .file = if (completed == null) ptrOrVal(@typeInfo(@FieldType(DeliveryInput, "file")).optional.child, &file.input) else null,
+        .packages = ptrOrVal(@FieldType(DeliveryInput, "packages"), &packages_view),
         .package_root = project.options.root_dir,
         .selected_package = null,
         .depth = walk.cursor.depth,
         .function_import = switch (frame.item) {
             inline else => |item| item.kind == .function,
         },
-        .sources = &.{ .keys = index.keys, .buckets = &.{ .values = index.buckets }, .states = zx.columns.storage.view([]const u8, @as([]const Loading.State, project.load_states)) },
+        .sources = ptrOrVal(@FieldType(DeliveryInput, "sources"), &sources_view),
     };
 
     var buffer: [768]u8 = undefined;
     var scratch = std.heap.BufferFirstAllocator.init(&buffer, walk.paths.allocator());
-    var outcome = entry.executeIn(scratch.allocator(), &request) catch |err| return if (err == error.IntegerOverflow or err == error.Overflow) error.OutOfMemory else owner.executionError(err);
+    var outcome = entry.executeCanonical(scratch.allocator(), request) catch |err| return if (err == error.IntegerOverflow or err == error.Overflow) error.OutOfMemory else owner.executionError(err);
 
     if (outcome.route) |published| {
         frame.route.publish(published.slots);
@@ -152,11 +166,10 @@ pub fn run(walk: *Loading.Walk, row: usize, completed: ?u64) zx.Error!?u64 {
 
         if (package.compiled) |library| frame.package_library = zx.columns.view(PackageLibrary, library);
 
-        const selected: SelectedPackage = .{ .entry = package.entry, .compiled = if (package.compiled != null) &frame.package_library else null };
-
+        const selected: SelectedPackage = .{ .entry = package.entry, .compiled = if (package.compiled != null) ptrOrVal(@typeInfo(@FieldType(SelectedPackage, "compiled")).optional.child, &frame.package_library) else null };
         request.route = null;
-        request.selected_package = &selected;
-        outcome = entry.executeIn(scratch.allocator(), &request) catch |err| return if (err == error.IntegerOverflow or err == error.Overflow) error.OutOfMemory else owner.executionError(err);
+        request.selected_package = ptrOrVal(@typeInfo(@FieldType(DeliveryInput, "selected_package")).optional.child, &selected);
+        outcome = entry.executeCanonical(scratch.allocator(), request) catch |err| return if (err == error.IntegerOverflow or err == error.Overflow) error.OutOfMemory else owner.executionError(err);
     }
 
     if (outcome.reject) |issue| {
@@ -192,7 +205,7 @@ pub fn run(walk: *Loading.Walk, row: usize, completed: ?u64) zx.Error!?u64 {
         }
     }
 
-    if (outcome.load_library) |library| frame.imported = try project.loadCompiled(project.units[frame.active.index].path, zx.columns.view(owner.compiled.Target, library.*), frame.itemSpan());
+    if (outcome.load_library) |library| frame.imported = try project.loadCompiled(project.units[frame.active.index].path, zx.columns.view(owner.compiled.Target, library), frame.itemSpan());
 
     if (outcome.binding) |binding_out| {
         var deferred: [1]Signature = undefined;
@@ -224,7 +237,7 @@ pub fn run(walk: *Loading.Walk, row: usize, completed: ?u64) zx.Error!?u64 {
     if (outcome.record) |target| {
         const dependency: ModuleRecord.Target.Wire = switch (target.kind) {
             .Source => .{ .source = project.units[@intCast(target.row.?)].path },
-            .Compiled => .{ .compiled = zx.columns.view(owner.compiled.Target, target.compiled.?.*) },
+            .Compiled => .{ .compiled = zx.columns.view(owner.compiled.Target, target.compiled.?) },
             .Native => .native,
             .External => .external,
             .Intrinsic => .intrinsic,
@@ -243,11 +256,13 @@ pub fn run(walk: *Loading.Walk, row: usize, completed: ?u64) zx.Error!?u64 {
 
 fn registerNative(project: *owner.Project, source: []const u8, identity: ?[]const u8, name: []const u8, span: zx.Span) zx.Error!zx.ir.NativeModuleId {
     const rule = zx.facade.Operation(@import("generated_execution_frontend_facade"), "ProjectRegisterNative", "project_register_native");
-    const Input = std.meta.Child(rule.Input);
+    const Input = rule.ValueInput;
+    const modules_view = zx.columns.columns(zx.facade.DerefOne(@FieldType(Input, "modules")), project.native_modules.view());
+    const names_view: zx.facade.DerefOne(@FieldType(Input, "names")) = .{ .specifier = source, .identity = identity, .import_name = name };
 
-    const selected = rule.executeIn(project.allocator, &.{
-        .modules = &zx.columns.columns(std.meta.Child(@FieldType(Input, "modules")), project.native_modules.view()),
-        .names = &.{ .specifier = source, .identity = identity, .import_name = name },
+    const selected = rule.executeCanonical(project.allocator, .{
+        .modules = ptrOrVal(@FieldType(Input, "modules"), &modules_view),
+        .names = ptrOrVal(@FieldType(Input, "names"), &names_view),
     }) catch |err| return owner.executionError(err);
 
     if (!selected.valid) return project.reporter.fail(.module, span, "native import names must be nonempty UTF-8 strings");
@@ -271,8 +286,8 @@ fn bindLegacy(frame: *Self, row: u64, name: []const u8, namespace: ?[]const u8) 
     const id = try registerNative(project, entry_row.specifier, entry_row.identity, entry_row.implementation.module, span);
     const rule = zx.facade.Operation(@import("generated_frontend_modules_facade"), "ExternalInterfaceDelivery", "external_interface_delivery");
     const TypeTail = @import("../../../../analysis/semantic/merging/publication/view.zig");
-    const Input = std.meta.Child(rule.Input);
-    const Analysis = std.meta.Child(@FieldType(Input, "analysis"));
+    const Input = rule.ValueInput;
+    const Analysis = zx.facade.DerefOne(@FieldType(Input, "analysis"));
     const SignatureRow = @import("../../../artifact.zig").FunctionPublication.Descriptors;
     const implementation = entry_row.implementation;
     const allocator = project.allocator;
@@ -282,30 +297,47 @@ fn bindLegacy(frame: *Self, row: u64, name: []const u8, namespace: ?[]const u8) 
 
     types.init(.{ .allocator = allocator, .payload = allocator, .types = &project.types, .origins = &project.nominal_origins.items, .offsets = &offsets });
 
-    const result = rule.executeIn(allocator, &.{
-        .analysis = &.{
-            .bytes = entry_row.signature,
-            .type_base = &zx.ir.TypeTable.borrow(std.meta.Child(@FieldType(Analysis, "type_base")), project.types.view()),
-            .nominal_base = &@import("../../../nominal_origins.zig").Table.borrow(std.meta.Child(@FieldType(Analysis, "nominal_base")), project.nominal_origins.items.view()),
-            .span = &.{ .start = span.start, .end = span.end },
-        },
+    const type_base = zx.ir.TypeTable.borrow(zx.facade.DerefOne(@FieldType(Analysis, "type_base")), project.types.view());
+    const nominal_base = @import("../../../nominal_origins.zig").Table.borrow(zx.facade.DerefOne(@FieldType(Analysis, "nominal_base")), project.nominal_origins.items.view());
+    const span_view: zx.facade.DerefOne(@FieldType(Analysis, "span")) = .{ .start = span.start, .end = span.end };
+
+    const analysis_view: Analysis = .{
+        .bytes = entry_row.signature,
+        .type_base = ptrOrVal(@FieldType(Analysis, "type_base"), &type_base),
+        .nominal_base = ptrOrVal(@FieldType(Analysis, "nominal_base"), &nominal_base),
+        .span = ptrOrVal(@FieldType(Analysis, "span"), &span_view),
+    };
+
+    const empty_view = SignatureRow.emptyBody(zx.facade.DerefOne(@FieldType(Input, "empty")));
+
+    const impl_view: zx.facade.DerefOne(@FieldType(Input, "implementation")) = .{
+        .specifier = entry_row.specifier,
+        .module = @backingInt(id),
+        .member = implementation.member,
+        .export_name = entry_row.export_name,
+        .allocator_argument = implementation.allocator_argument,
+        .io_argument = implementation.io_argument,
+        .process_argument = implementation.process_argument,
+        .expand_tuple = implementation.expand_tuple,
+        .fallible = implementation.fallible,
+        .errors = implementation.errors,
+        .concurrent = implementation.concurrent,
+    };
+
+    const binding_view: zx.facade.DerefOne(@FieldType(Input, "binding")) = .{
+        .name = name,
+        .namespace = namespace,
+        .known_namespace = frame.legacy_namespace,
+        .function = project.functions.count(),
+    };
+
+    const result = rule.executeCanonical(allocator, .{
+        .analysis = ptrOrVal(@FieldType(Input, "analysis"), &analysis_view),
         .identity = entry_row.identity,
         .types = zx.columns.pointer(@FieldType(Input, "types"), @as(*const TypeTail.Target, &types.target)),
-        .empty = &SignatureRow.emptyBody(std.meta.Child(@FieldType(Input, "empty"))),
-        .implementation = &.{
-            .specifier = entry_row.specifier,
-            .module = @backingInt(id),
-            .member = implementation.member,
-            .export_name = entry_row.export_name,
-            .allocator_argument = implementation.allocator_argument,
-            .io_argument = implementation.io_argument,
-            .process_argument = implementation.process_argument,
-            .expand_tuple = implementation.expand_tuple,
-            .fallible = implementation.fallible,
-            .errors = implementation.errors,
-            .concurrent = implementation.concurrent,
-        },
-        .binding = &.{ .name = name, .namespace = namespace, .known_namespace = frame.legacy_namespace, .function = project.functions.count() },
+        .empty = ptrOrVal(@FieldType(Input, "empty"), &empty_view),
+        .implementation = ptrOrVal(@FieldType(Input, "implementation"), &impl_view),
+        .binding = ptrOrVal(@FieldType(Input, "binding"), &binding_view),
     }) catch |err| switch (@as(anyerror, err)) {
         error.OutOfMemory, error.Overflow, error.IntegerOverflow => return error.OutOfMemory,
         else => return project.reporter.fail(.contract, span, try std.fmt.allocPrint(allocator, "internal compiler error: generated external delivery failed with {s}", .{@errorName(err)})),

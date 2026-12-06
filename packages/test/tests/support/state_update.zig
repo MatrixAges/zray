@@ -5,15 +5,15 @@ pub fn check(comptime program: type, left: u64, right: u64, expected: ?u64) !voi
 
     defer arena.deinit();
 
-    const Scalar = @FieldType(@typeInfo(program.Input).pointer.child, "left");
+    const Scalar = @FieldType(program.Input, "left");
     const Bits = @Int(.unsigned, @bitSizeOf(Scalar));
 
-    const input: @typeInfo(program.Input).pointer.child = .{
+    const input: program.Input = .{
         .left = @bitCast(@as(Bits, @intCast(left))),
         .right = @bitCast(@as(Bits, @intCast(right))),
     };
 
-    const actual = try program.execute(&arena, &input);
+    const actual = try program.execute(&arena, input);
 
     try std.testing.expectEqual(@as(Bits, @intCast(left)), @as(Bits, @bitCast(input.left)));
     try std.testing.expectEqual(@as(Bits, @intCast(right)), @as(Bits, @bitCast(input.right)));

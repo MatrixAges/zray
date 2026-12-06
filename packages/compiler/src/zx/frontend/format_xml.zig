@@ -39,8 +39,8 @@ fn parseDocument(allocator: std.mem.Allocator, source: []const u8, comptime with
 
     const document = try adapter.convert(
         .{
-            .decode = zx.facade.Operation(@import("generated_frontend_modules_facade"), "XmlDecode", "xml_decode").executeIn,
-            .publish = zx.facade.Operation(@import("generated_frontend_modules_facade"), "XmlPublishTree", "xml_publish_tree").executeIn,
+            .decode = zx.facade.Operation(@import("generated_frontend_modules_facade"), "XmlDecode", "xml_decode").executeCanonical,
+            .publish = zx.facade.Operation(@import("generated_frontend_modules_facade"), "XmlPublishTree", "xml_publish_tree").executeCanonical,
         },
         arena.allocator(),
         parsed.arena.allocator(),
@@ -61,12 +61,12 @@ pub fn formatText(allocator: std.mem.Allocator, source: []const u8) std.mem.Allo
 fn formatIndexedText(allocator: std.mem.Allocator, source: []const u8, document: ?*const IndexedSyntax.Document) std.mem.Allocator.Error!Result {
     const Diagnostics = @import("parse.zig").Diagnostics;
     const rule = zx.facade.Operation(@import("generated_parser"), "XmlFormatText", "xml_format_text");
-    const Input = std.meta.Child(rule.Input);
+    const Input = rule.ValueInput;
     var scratch = std.heap.ArenaAllocator.init(allocator);
 
     defer scratch.deinit();
 
-    const output = rule.executeIn(scratch.allocator(), &.{
+    const output = rule.executeCanonical(scratch.allocator(), .{
         .source = source,
         .prepared = zx.columns.view(@FieldType(Input, "prepared"), document),
     }) catch |err| switch (@as(anyerror, err)) {
@@ -115,10 +115,10 @@ pub fn release(parsed: *?Parsed) void {
 pub const IndexedSyntax = struct {
     const ast = dsl.ast;
     const generated = zx.facade.Operation(@import("generated_parser"), "XmlDocument", "xml_document");
-    const Output = std.meta.Child(generated.Output);
-    const Document = std.meta.Child(std.meta.Child(@FieldType(Output, "document")));
-    const Tree = std.meta.Child(@FieldType(std.meta.Child(@FieldType(Document, "syntax")), "tree"));
-    const Row = std.meta.Child(@FieldType(Tree, "nodes"));
+    const Output = generated.ValueOutput;
+    const Document = zx.facade.DerefOne(@typeInfo(@FieldType(Output, "document")).optional.child);
+    const Tree = zx.facade.DerefOne(@FieldType(zx.facade.DerefOne(@FieldType(Document, "syntax")), "tree"));
+    const Row = std.meta.Elem(@FieldType(Tree, "nodes"));
 
     pub const Result = struct {
         arena: std.heap.ArenaAllocator,
@@ -165,10 +165,10 @@ pub const IndexedSyntax = struct {
             var buffer: [2048]u8 = undefined;
             var scratch = std.heap.FixedBufferAllocator.init(&buffer);
 
-            const item = rule.executeIn(scratch.allocator(), &.{
+            const item = rule.executeCanonical(scratch.allocator(), .{
                 .source = document.source,
                 .decoded = document.decoded,
-                .row = zx.columns.pointer(@FieldType(std.meta.Child(rule.Input), "row"), attribute),
+                .row = zx.columns.pointer(@FieldType(rule.ValueInput, "row"), if (comptime @typeInfo(@TypeOf(attribute)) == .pointer) attribute else &attribute),
             }) catch unreachable;
 
             return .{
@@ -223,7 +223,7 @@ pub const IndexedSyntax = struct {
             var buffer: [2048]u8 = undefined;
             var scratch = std.heap.FixedBufferAllocator.init(&buffer);
 
-            const input: std.meta.Child(rule.Input) = .{
+            const input: rule.ValueInput = .{
                 .source = document.source,
                 .decoded = document.decoded,
                 .text = document.syntax.tree.text,
@@ -231,7 +231,7 @@ pub const IndexedSyntax = struct {
                 .any = false,
             };
 
-            const row_index = @import("zx").columns.invoke(rule.executeIn, scratch.allocator(), &input) catch unreachable orelse return null;
+            const row_index = @import("zx").columns.invoke(rule.executeCanonical, scratch.allocator(), &input) catch unreachable orelse return null;
 
             return adapter.location(document.syntax.tree.text[@intCast(row_index)].location);
         }
@@ -259,7 +259,7 @@ pub const IndexedSyntax = struct {
 
         errdefer arena.deinit();
 
-        const output = generated.executeIn(arena.allocator(), &.{ .source = source, .schema = schema, .format = null, .prepared = null }) catch |err| switch (@as(anyerror, err)) {
+        const output = generated.executeCanonical(arena.allocator(), .{ .source = source, .schema = schema, .format = null, .prepared = null }) catch |err| switch (@as(anyerror, err)) {
             error.OutOfMemory, error.Overflow, error.IntegerOverflow => return error.OutOfMemory,
             else => {
                 const message = try failureMessage(arena.allocator(), err);
@@ -280,6 +280,15 @@ pub const IndexedSyntax = struct {
             .message = issue.message,
         } } };
 
-        return .{ .arena = arena, .value = .{ .document = output.document.? }, .formatted = output.formatted };
+        const doc_val = output.document.?;
+
+        const doc_ptr: *const Document = if (comptime @typeInfo(@TypeOf(doc_val)) == .pointer) doc_val else blk: {
+            const ptr = try arena.allocator().create(Document);
+            ptr.* = doc_val;
+
+            break :blk ptr;
+        };
+
+        return .{ .arena = arena, .value = .{ .document = doc_ptr }, .formatted = output.formatted };
     }
 };

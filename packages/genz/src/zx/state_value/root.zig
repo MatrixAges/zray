@@ -105,8 +105,8 @@ pub const Represent = struct {
     }
     fn represent(self: *Lower) Lower.Error!Cache {
         const entry = zx.facade.Operation(@import("generated_execution_genz_facade"), "StateEntryEmit", "state_entry_emit");
-        const Input = std.meta.Child(entry.Input);
-        const Facts = std.meta.Child(@FieldType(Input, "facts"));
+        const Input = zx.facade.DerefOne(entry.Input);
+        const Facts = zx.facade.DerefField(Input, "facts");
         var arena = std.heap.ArenaAllocator.init(self.workspace);
         var storage: [1024]u8 = undefined;
         var memory = std.heap.BufferFirstAllocator.init(&storage, arena.allocator());
@@ -129,7 +129,11 @@ pub const Represent = struct {
             .queries = source.queries,
         };
 
-        const result = entry.executeIn(memory.allocator(), &.{ .source = &source, .facts = &facts }) catch |err| return @import("../construction/publication.zig").failure(err);
+        const result = entry.executeCanonical(memory.allocator(), .{
+            .source = zx.facade.ref(@FieldType(Input, "source"), &source),
+            .facts = zx.facade.ref(@FieldType(Input, "facts"), &facts),
+        }) catch |err| return @import("../construction/publication.zig").failure(err);
+
         var converted: Cache = .empty;
 
         for (result.slots, result.values) |slot, value| {

@@ -1,7 +1,6 @@
 import bytes from "std:bytes"
 
 import binary from "../../../../../ast/context/binary"
-import dereference from "../../../../../ast/context/dereference"
 import path from "../../../../../ast/context/path"
 import text from "../../../../../ast/context/text"
 import branch from "../../../../../ast/statements/builder/branch"
@@ -31,13 +30,8 @@ export default function (in: Input): Output {
         path: [value_name]
     })
 
-    const deref = dereference({
-        state: value.state,
-        value: value.id
-    })
-
     const tag_literal = text({
-        state: deref.state,
+        state: value.state,
         kind: K.EnumLiteral,
         value: bytes.fromText(in.variant_name)
     })
@@ -45,7 +39,7 @@ export default function (in: Input): Output {
     const matched = binary({
         state: tag_literal.state,
         operator: B.Equal,
-        left: deref.id,
+        left: value.id,
         right: tag_literal.id
     })
 

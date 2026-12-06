@@ -49,7 +49,7 @@ pub fn run(memory: std.mem.Allocator, args: model.Case) !void {
 
         defer arena.deinit();
 
-        const actual = program.execute(&arena, &input);
+        const actual = program.execute(&arena, input);
 
         try std.testing.expectEqualDeep(original, input);
 
@@ -60,7 +60,7 @@ pub fn run(memory: std.mem.Allocator, args: model.Case) !void {
             next_args.count += 1;
             const next_original = next_input;
             const offset = probe.calls;
-            const later = program.execute(&arena, &next_input);
+            const later = program.execute(&arena, next_input);
 
             try seed.unchanged();
             try std.testing.expectEqualDeep(original, input);

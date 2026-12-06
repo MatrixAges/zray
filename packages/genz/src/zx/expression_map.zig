@@ -146,11 +146,12 @@ pub fn Map(comptime Key: type) type {
     };
 }
 
-pub fn lowerOperands(comptime entry: type, lowering: *@import("lower.zig"), allocator: std.mem.Allocator, input: std.meta.Child(entry.Input)) @import("lower.zig").Error!entry.Output {
-    const Progress = std.meta.Child(@typeInfo(@FieldType(std.meta.Child(entry.Input), "operands")).optional.child);
+pub fn lowerOperands(comptime entry: type, lowering: *@import("lower.zig"), allocator: std.mem.Allocator, input: zx.facade.DerefOne(entry.Input)) @import("lower.zig").Error!entry.ValueOutput {
+    const Req = zx.facade.DerefOne(entry.Input);
+    const Progress = zx.facade.DerefOptionalField(Req, "operands");
     const publication = @import("construction/publication.zig");
     var request = input;
-    var outcome = entry.executeIn(allocator, &request) catch |err| return publication.failure(err);
+    var outcome = entry.executeCanonical(allocator, request) catch |err| return publication.failure(err);
 
     while (outcome.operands) |step| {
         const cursor = step.cursor.?;
@@ -174,8 +175,8 @@ pub fn lowerOperands(comptime entry: type, lowering: *@import("lower.zig"), allo
             } else try lowering.cache.observe(lowering.allocator, key, reference, lowering.cache_reads);
         }
 
-        request.operands = &progress;
-        outcome = entry.executeIn(allocator, &request) catch |err| return publication.failure(err);
+        request.operands = zx.facade.ref(@FieldType(Req, "operands"), &progress);
+        outcome = entry.executeCanonical(allocator, request) catch |err| return publication.failure(err);
     }
 
     return outcome;

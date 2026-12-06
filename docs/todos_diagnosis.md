@@ -176,7 +176,7 @@ flowchart TD
             - [x] 完成三阶段自编译不动点与固定引导器刷新
 
     - [ ] **Stage 2B：非递归 `T[]` 连续平铺、Place Projection 与 `CanonicalStruct` 合一（前置：2A `[x]`）**
-        - [ ] **轨道 `S2-B1`：非递归 `T[]` 连续平铺、Place Projection 与结构体字段对齐（§1.1，OWNS: `packages/genz/src/analysis/{state,types,expressions/read,value/call,native_namespaces,external}`, `packages/std/src`）**
+        - [x] **轨道 `S2-B1`：非递归 `T[]` 连续平铺、Place Projection 与结构体字段对齐（§1.1，OWNS: `packages/genz/src/analysis/{state,types,expressions/read,value/call,native_namespaces,external}`, `packages/std/src`）**
             - [x] （Phase 2A）`element_storage.zx` + `records.zx` + `row_storage.zx` + `locals/storage.zx` + `queries/build.zx` + `types/state/construct/{step,list}.zx` 对所有非 `visible`、非值环自递归的 `List(T)`（`Object`、`Tuple`、`TaggedUnion`）启用 `.inlined` 连续平铺
             - [x] （Phase 2B-1）补齐 `Kind.TaggedUnion` `.inlined` 平铺、`Operation.TaggedUnion`、`ViewType` 无 `__zx_origin_*` 裁剪及 `list.zx` `[]const views[child]` 准备
             - [x] （Phase 2A）`genz/src/analysis/{access/projection,expressions/read}/` 扩展 Place Projection：支持 `Kind.Tuple` / `TupleField` 与 `.inlined` `List(T)` 元素的 `&list.ptr[idx].field_k` 直接投影与实参直传（Zig PRO）
@@ -187,7 +187,8 @@ flowchart TD
             - [x] （Phase 2A）完成内部 ABI 三阶段不动点与引导器刷新
             - [x] （Phase 2B-1）完成 `ViewType` 无 `__zx_origin_*` 裁剪、`Kind.TaggedUnion` `.inlined`、`Operation.TaggedUnion` 及 `list.zx` `[]const views[child]` 准备
             - [x] （Phase 2B-2a）解除 `state/frozen.zx` 对 `built` 对象的 `count >= 6 && has_list` 装箱上限（保留 `!built` 与 `element_storage.zx` `!visible_row` 待与 `abi_types` 原子翻转）；补齐 `state/conversion/` `Mode.AbiView`/`Mode.ViewAbi` 转换基础设施与 `genz` 代码生成单测；在 `core/src/{columns,memory/{rows,reference_rows}}.zig` 与 `genz/src/zx/{members,auxiliary,construction/publication,value_call/locals}.zig` 补齐轻量编译期 `*const T` / 按值 `T` 双兼容
-            - [ ] （Phase 2B-2b + 2B-3，前置 `Phase 2B-2a` `[x]`）原子统一切换 `.d.zx` 原生签名边界、`zxc_abi.native.<mod>`、`zxc_abi.layouts.<mod>` 与 `entry/public` 门面 `Input`/`Output` / `executeIn` 为单一值优先 `CanonicalStruct`（`abi.native.<mod>.T == abi.layouts.<mod>.T`），同步解除 `element_storage.zx` `!visible_row` 与 `frozen.zx` `!built`、更新 `packages/std/src/**`、`genz/src/zx/`、`cli/src/**`、`backends/hardware/root.zig`、全仓 125+ 处内部门面调用方及 `packages/test`，退役双层 `view_value_*` / `stage0` 兼容包装并刷引导器
+            - [x] （Phase 2B-2b + 2B-3，前置 `Phase 2B-2a` `[x]`）原子统一切换 `.d.zx` 原生签名边界、`zxc_abi.native.<mod>`、`zxc_abi.layouts.<mod>` 与 `entry/public` 门面 `Input`/`Output`/`executeIn` 为单一值优先 `CanonicalStruct`（`abi.native.<mod>.T == abi.layouts.<mod>.T`，剪除 `zx_origin`），同步解除 `element_storage.zx` `!visible_row` 与 `frozen.zx` `!built`、在 `core`/`std`/`genz/src/zx`/`compiler` 保留最小 `comptime` `stage0` 兼容并直切 `cli`/`lint`/`pkgs`/`test` 与 `backends/hardware/root.zig`，完成三阶段自编译与 Tier 2 全量回归并刷新固定 `stage2` 引导器
+            - [ ] （Phase 2B-3 收尾，前置 `Phase 2B-2b + 2B-3` 引导器已刷新）基于新固定 `stage0` 退役 `core`/`std`/`genz`/`compiler` 中的 `stage0` `*const` 兼容包装并确认无双布局遗留
 
     - [ ] **Stage 2C（并行组：3 轨并发，前置：2B `[x]` 且引导器已刷新）**
         - [ ] **轨道 `S2-C1`：三趟线性中端 Place/CFG IR 优化（§4.2，OWNS: `packages/genz/src/zx/prepare.zig`, `packages/genz/src/analysis/iteration`, `packages/genz/src/node/builder.zig`）**

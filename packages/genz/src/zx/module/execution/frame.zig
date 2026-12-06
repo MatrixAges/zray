@@ -38,16 +38,16 @@ pub fn deinit(self: *Self) void {
     self.output.deinit();
 }
 
-pub fn execute(self: *Self, comptime entry: type, input: entry.Input) Lower.Error!Stored {
+pub fn execute(self: *Self, comptime entry: type, input: entry.ValueInput) Lower.Error!Stored {
     _ = try self.run(entry, input);
 
     return self.output.spans.finish(self.lowering.allocator);
 }
 
-pub fn run(self: *Self, comptime entry: type, input: entry.Input) Lower.Error!bool {
-    const Input = std.meta.Child(entry.Input);
-    const Resume = std.meta.Child(@typeInfo(@FieldType(Input, "resume")).optional.child);
-    const Operation = std.meta.Child(@FieldType(Resume, "reply"));
+pub fn run(self: *Self, comptime entry: type, input: entry.ValueInput) Lower.Error!bool {
+    const Input = zx.facade.DerefOne(entry.Input);
+    const Resume = zx.facade.DerefOptionalField(Input, "resume");
+    const Operation = zx.facade.DerefField(Resume, "reply");
     const previous_output = self.lowering.module_output;
     var scratch = std.heap.ArenaAllocator.init(self.lowering.workspace);
     var buffer: [512]u8 = undefined;
@@ -64,16 +64,17 @@ pub fn run(self: *Self, comptime entry: type, input: entry.Input) Lower.Error!bo
     defer if (host.view_scope) |scope| scope.restore();
 
     const allocator = memory.allocator();
-    var request = input.*;
+    var request = input;
     var reply: Operation = undefined;
     var progress: Resume = undefined;
-    var outcome = entry.executeIn(allocator, &request) catch |err| return rows.failure(err);
+    var outcome = entry.executeCanonical(allocator, request) catch |err| return rows.failure(err);
 
     while (outcome.next) |next| {
         reply = try host.perform(next.operation);
-        progress = .{ .state = next.state, .reply = &reply };
-        request.@"resume" = &progress;
-        outcome = entry.executeIn(allocator, &request) catch |err| return rows.failure(err);
+        progress = .{ .state = next.state, .reply = zx.facade.ref(@FieldType(Resume, "reply"), &reply) };
+
+        request.@"resume" = zx.facade.ref(@FieldType(Input, "resume"), &progress);
+        outcome = entry.executeCanonical(allocator, request) catch |err| return rows.failure(err);
     }
 
     return outcome.valid;
@@ -98,12 +99,12 @@ fn Delivery(comptime Record: type) type {
         frame: *Self,
         body_scratch: std.heap.ArenaAllocator,
         view_scope: ?state_value.Scope.Frame(.Represented) = null,
-        view: std.meta.Child(std.meta.Child(@FieldType(Record, "view"))) = undefined,
-        adapter_flags: std.meta.Child(@typeInfo(@FieldType(Record, "adapter_flags")).optional.child) = undefined,
-        fn perform(host: *@This(), operation: *const Record) Lower.Error!Record {
+        view: zx.facade.DerefOptionalField(Record, "view") = undefined,
+        adapter_flags: zx.facade.DerefOptionalField(Record, "adapter_flags") = undefined,
+        fn perform(host: *@This(), operation: anytype) Lower.Error!Record {
             const frame = host.frame;
             const self = frame.lowering;
-            var receipt = operation.*;
+            var receipt: Record = zx.facade.val(operation);
 
             switch (operation.step.?) {
                 .Types => try @import("../../types.zig").lower(self, &frame.output, false),
@@ -145,7 +146,7 @@ fn Delivery(comptime Record: type) type {
 
                     const errors = self.builder.nodes.get(@fromBackingInt(operation.view_return_type.?)).error_union;
                     host.view = .{ .errors = errors.errors, .inferred = errors.inferred };
-                    receipt.view = &host.view;
+                    receipt.view = zx.facade.ref(@FieldType(Record, "view"), &host.view);
                 },
                 .ViewReferences => {
                     receipt.references = self.reference_storage.items;
@@ -174,7 +175,7 @@ fn Delivery(comptime Record: type) type {
 
                     if (self.local_regular_function) {
                         host.adapter_flags = .{ .tasks = self.entry_flags.tasks, .io = self.entry_flags.io, .process = self.entry_flags.process };
-                        receipt.adapter_flags = &host.adapter_flags;
+                        receipt.adapter_flags = zx.facade.ref(@FieldType(Record, "adapter_flags"), &host.adapter_flags);
                     }
                 },
                 .OpenNative => {
@@ -223,53 +224,71 @@ pub fn lower(self: *Lower) Lower.Error!Stored {
     frame.install();
 
     const entry = zx.facade.Operation(@import("generated_execution_genz_facade"), "LowerEntryDeclarations", "lower_entry_declarations");
-    const Input = std.meta.Child(entry.Input);
+    const Input = zx.facade.DerefOne(entry.Input);
+    const Public = zx.facade.DerefField(Input, "public");
+    const Shape = zx.facade.DerefField(Input, "shape");
     const constants = zx.memory.borrowReadFields(.{ .names = "name", .types = "type_id", .values = "value" }, self.program.constant_exports);
     const exports = zx.memory.borrowReadFields(.{ .names = "name", .types = "type_id" }, self.program.exports);
-    const table = ir.TypeTable.borrow(std.meta.Child(@FieldType(std.meta.Child(@FieldType(Input, "shape")), "types")), self.program.types);
+    const table = ir.TypeTable.borrow(zx.facade.DerefField(Shape, "types"), self.program.types);
     const ast_writer = rows.Writer.init(self);
     const writer = ast_writer.bind();
-    const Forward = std.meta.Child(@FieldType(Input, "forward"));
+    const Forward = zx.facade.DerefField(Input, "forward");
+    const Ownership = zx.facade.DerefField(Forward, "ownership");
+    const Environment = zx.facade.DerefField(Forward, "environment");
 
     comptime std.debug.assert(@bitSizeOf(std.meta.Elem(@TypeOf(self.plan.flags))) == @bitSizeOf(u8));
 
-    const NativeSignatures = std.meta.Child(@FieldType(Input, "native_signatures"));
+    const NativeSignatures = zx.facade.DerefField(Input, "native_signatures");
     const NativeSigExtField = @FieldType(NativeSignatures, "external");
     var native_signatures: NativeSignatures = undefined;
-    var native_signatures_ext: if (@typeInfo(NativeSigExtField) == .pointer) std.meta.Child(NativeSigExtField) else NativeSigExtField = undefined;
+    var native_signatures_ext: zx.facade.DerefOne(NativeSigExtField) = undefined;
 
     ir.SignatureTable.bind(NativeSignatures, &native_signatures, &native_signatures_ext, &self.program.functions);
+
+    const const_view = constants.bind(zx.facade.DerefField(Input, "constants"));
+    const exp_view = exports.bind(zx.facade.DerefField(Input, "exports"));
+    const pub_val: Public = .{ .tasks = self.entry_flags.tasks, .enabled = self.entry_flags.value, .queries = zx.columns.slice(@FieldType(Public, "queries"), self.state_plan.queries) };
+    const fwd_exprs = zx.columns.borrow(zx.facade.DerefField(Forward, "expressions"), @as(*const ir.ExpressionTable, &self.program.expressions));
+    const fwd_own: Ownership = .{ .selected = self.state_plan.selected, .counts = self.slot_counts, .first = self.plan.slot_first, .transfers = self.plan.transfers };
+    const fwd_env: Environment = .{ .modules = self.function_modules, .self_function = if (self.self_function) |id| @backingInt(id) else null, .local_regular = self.local_regular_function };
+
+    const fwd_val: Forward = .{
+        .control = zx.columns.pointer(@FieldType(Forward, "control"), self.program.body.control),
+        .root = if (self.program.body.root) |root| @backingInt(root) else null,
+        .expressions = zx.facade.ref(@FieldType(Forward, "expressions"), &fwd_exprs),
+        .contracts = self.program.contracts.count(),
+        .values = self.value_functions,
+        .flags = std.mem.sliceAsBytes(self.plan.flags),
+        .ownership = zx.facade.ref(@FieldType(Forward, "ownership"), &fwd_own),
+        .environment = zx.facade.ref(@FieldType(Forward, "environment"), &fwd_env),
+    };
+
+    const shape_val: Shape = .{ .types = zx.facade.ref(@FieldType(Shape, "types"), &table), .input = @backingInt(self.program.input_type), .output = @backingInt(self.program.output_type) };
 
     const input: Input = .{
         .@"resume" = null,
         .type_only = type_only,
         .local = local,
         .native_modules = self.program.native_modules.import_names,
-        .native_signatures = &native_signatures,
-        .function_stores = zx.columns.slice(@FieldType(Input, "function_stores"), self.program.functions.stores),
+        .native_signatures = zx.facade.ref(@FieldType(Input, "native_signatures"), &native_signatures),
+        .function_stores = if (comptime @typeInfo(std.meta.Elem(@FieldType(Input, "function_stores"))) == .pointer)
+            zx.columns.slice(@FieldType(Input, "function_stores"), self.program.functions.stores)
+        else
+            try zx.columns.pointers(@FieldType(Input, "function_stores"), self.allocator, self.program.functions.stores),
         .store_types = self.program.stores.types,
         .pending_name = self.pending_name,
-        .writer = @ptrCast(&writer),
+        .writer = zx.columns.pointer(@FieldType(Input, "writer"), &writer),
         .frame = @ptrCast(self),
-        .constants = &constants.bind(std.meta.Child(@FieldType(Input, "constants"))),
-        .exports = &exports.bind(std.meta.Child(@FieldType(Input, "exports"))),
+        .constants = zx.facade.ref(@FieldType(Input, "constants"), &const_view),
+        .exports = zx.facade.ref(@FieldType(Input, "exports"), &exp_view),
         .io = self.entry_flags.io,
         .process = self.entry_flags.process,
-        .public = &.{ .tasks = self.entry_flags.tasks, .enabled = self.entry_flags.value, .queries = zx.columns.slice(@FieldType(std.meta.Child(@FieldType(Input, "public")), "queries"), self.state_plan.queries) },
-        .forward = &.{
-            .control = zx.columns.pointer(@FieldType(Forward, "control"), self.program.body.control),
-            .root = if (self.program.body.root) |root| @backingInt(root) else null,
-            .expressions = &zx.columns.borrow(std.meta.Child(@FieldType(Forward, "expressions")), @as(*const ir.ExpressionTable, &self.program.expressions)),
-            .contracts = self.program.contracts.count(),
-            .values = self.value_functions,
-            .flags = std.mem.sliceAsBytes(self.plan.flags),
-            .ownership = &.{ .selected = self.state_plan.selected, .counts = self.slot_counts, .first = self.plan.slot_first, .transfers = self.plan.transfers },
-            .environment = &.{ .modules = self.function_modules, .self_function = if (self.self_function) |id| @backingInt(id) else null, .local_regular = self.local_regular_function },
-        },
-        .shape = &.{ .types = &table, .input = @backingInt(self.program.input_type), .output = @backingInt(self.program.output_type) },
+        .public = zx.facade.ref(@FieldType(Input, "public"), &pub_val),
+        .forward = zx.facade.ref(@FieldType(Input, "forward"), &fwd_val),
+        .shape = zx.facade.ref(@FieldType(Input, "shape"), &shape_val),
     };
 
-    return frame.execute(entry, &input);
+    return frame.execute(entry, input);
 }
 
 pub fn lowerFunction(self: *Lower, id: ir.FunctionId, regular: bool) Lower.Error!Stored {
@@ -283,37 +302,41 @@ pub fn lowerFunction(self: *Lower, id: ir.FunctionId, regular: bool) Lower.Error
 
     const index = @backingInt(id);
     const entry = zx.facade.Operation(@import("generated_execution_genz_facade"), "LowerFunctionDeclarations", "lower_function_declarations");
-    const Input = std.meta.Child(entry.Input);
-    const AdapterArg = std.meta.Child(@FieldType(Input, "adapter_argument"));
+    const Input = zx.facade.DerefOne(entry.Input);
+    const AdapterArg = zx.facade.DerefField(Input, "adapter_argument");
     const ast_writer = rows.Writer.init(self);
     const writer = ast_writer.bind();
     const expr_table = self.program.functions.expressions[index];
-    const NativeSignatures = std.meta.Child(@FieldType(Input, "native_signatures"));
+    const NativeSignatures = zx.facade.DerefField(Input, "native_signatures");
     const NativeSigExtField = @FieldType(NativeSignatures, "external");
     var native_signatures: NativeSignatures = undefined;
-    var native_signatures_ext: if (@typeInfo(NativeSigExtField) == .pointer) std.meta.Child(NativeSigExtField) else NativeSigExtField = undefined;
+    var native_signatures_ext: zx.facade.DerefOne(NativeSigExtField) = undefined;
 
     ir.SignatureTable.bind(NativeSignatures, &native_signatures, &native_signatures_ext, &self.program.functions);
 
-    return frame.execute(entry, &.{
+    const native_types = ir.TypeTable.borrow(zx.facade.DerefField(Input, "native_types"), self.program.types);
+
+    const adapter_arg: AdapterArg = .{
+        .kinds = @import("../../../node/view.zig").slice(@FieldType(AdapterArg, "kinds"), expr_table.kinds),
+        .lhs = expr_table.lhs,
+        .errors = (if (self.function_errors) |known| known[index] else null) orelse &.{},
+    };
+
+    return frame.execute(entry, .{
         .@"resume" = null,
         .value_function = self.value_functions[index],
         .pointer_variant = regular,
-        .writer = @ptrCast(&writer),
+        .writer = zx.columns.pointer(@FieldType(Input, "writer"), &writer),
         .frame = @ptrCast(self),
         .native_modules = self.program.native_modules.import_names,
         .native_module = if (self.program.functions.externals[index]) |ext| self.program.functions.external.modules[ext] else null,
-        .native_signatures = &native_signatures,
-        .native_types = &ir.TypeTable.borrow(std.meta.Child(@FieldType(Input, "native_types")), self.program.types),
+        .native_signatures = zx.facade.ref(@FieldType(Input, "native_signatures"), &native_signatures),
+        .native_types = zx.facade.ref(@FieldType(Input, "native_types"), &native_types),
         .store_types = self.program.functions.stores[index].types,
         .pending_name = self.pending_name,
         .id = index,
         .contracts = self.program.functions.contracts[index].count() != 0,
         .queries = zx.columns.slice(@FieldType(Input, "queries"), self.state_plan.queries),
-        .adapter_argument = &.{
-            .kinds = @import("../../../node/view.zig").slice(@FieldType(AdapterArg, "kinds"), expr_table.kinds),
-            .lhs = expr_table.lhs,
-            .errors = (if (self.function_errors) |known| known[index] else null) orelse &.{},
-        },
+        .adapter_argument = zx.facade.ref(@FieldType(Input, "adapter_argument"), &adapter_arg),
     });
 }

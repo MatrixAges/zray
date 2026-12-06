@@ -12,7 +12,7 @@ test "fs readFile retains every byte including NUL and invalid UTF8" {
 
     try fixture.write("binary", &bytes);
 
-    const actual = try f.fs.readFile(f.allocator, f.io, &.{ .path = try fixture.path("binary"), .max_bytes = bytes.len });
+    const actual = try f.fs.readFile(f.allocator, f.io, .{ .path = try fixture.path("binary"), .max_bytes = bytes.len });
 
     defer f.allocator.free(actual);
 
@@ -26,7 +26,7 @@ test "fs zero read limit accepts an empty file" {
 
     try fixture.write("empty", "");
 
-    const actual = try f.fs.readFile(f.allocator, f.io, &.{ .path = try fixture.path("empty"), .max_bytes = 0 });
+    const actual = try f.fs.readFile(f.allocator, f.io, .{ .path = try fixture.path("empty"), .max_bytes = 0 });
 
     defer f.allocator.free(actual);
 
@@ -39,7 +39,7 @@ test "fs zero read limit rejects a nonempty file" {
     defer fixture.deinit();
 
     try fixture.write("one", "x");
-    try std.testing.expectError(error.StreamTooLong, f.fs.readFile(f.allocator, f.io, &.{ .path = try fixture.path("one"), .max_bytes = 0 }));
+    try std.testing.expectError(error.StreamTooLong, f.fs.readFile(f.allocator, f.io, .{ .path = try fixture.path("one"), .max_bytes = 0 }));
 }
 
 test "fs read limit is inclusive and never returns a partial prefix" {
@@ -51,9 +51,9 @@ test "fs read limit is inclusive and never returns a partial prefix" {
 
     const path = try fixture.path("data");
 
-    try std.testing.expectError(error.StreamTooLong, f.fs.readFile(f.allocator, f.io, &.{ .path = path, .max_bytes = 3 }));
+    try std.testing.expectError(error.StreamTooLong, f.fs.readFile(f.allocator, f.io, .{ .path = path, .max_bytes = 3 }));
 
-    const actual = try f.fs.readFile(f.allocator, f.io, &.{ .path = path, .max_bytes = 4 });
+    const actual = try f.fs.readFile(f.allocator, f.io, .{ .path = path, .max_bytes = 4 });
 
     defer f.allocator.free(actual);
 
@@ -67,7 +67,7 @@ test "fs maximal u64 read limit does not overflow on a small file" {
 
     try fixture.write("data", "abcd");
 
-    const actual = try f.fs.readFile(f.allocator, f.io, &.{ .path = try fixture.path("data"), .max_bytes = std.math.maxInt(u64) });
+    const actual = try f.fs.readFile(f.allocator, f.io, .{ .path = try fixture.path("data"), .max_bytes = std.math.maxInt(u64) });
 
     defer f.allocator.free(actual);
 
@@ -84,12 +84,12 @@ test "fs readText preserves UTF8 BOM embedded NUL and newlines" {
     try fixture.write("text", text);
 
     const path = try fixture.path("text");
-    const actual = try f.fs.readText(f.allocator, f.io, &.{ .path = path, .max_bytes = text.len });
+    const actual = try f.fs.readText(f.allocator, f.io, .{ .path = path, .max_bytes = text.len });
 
     defer f.allocator.free(actual);
 
     try std.testing.expectEqualStrings(text, actual);
-    try std.testing.expectError(error.StreamTooLong, f.fs.readText(f.allocator, f.io, &.{ .path = path, .max_bytes = text.len - 1 }));
+    try std.testing.expectError(error.StreamTooLong, f.fs.readText(f.allocator, f.io, .{ .path = path, .max_bytes = text.len - 1 }));
 }
 
 test "fs readText rejects malformed UTF8 without replacement characters" {
@@ -99,7 +99,7 @@ test "fs readText rejects malformed UTF8 without replacement characters" {
 
     for ([_][]const u8{ "\x80", "\xc0\xaf", "\xc2", "\xed\xa0\x80", "\xf4\x90\x80\x80" }) |bytes| {
         try fixture.write("invalid", bytes);
-        try std.testing.expectError(error.InvalidUtf8, f.fs.readText(f.allocator, f.io, &.{ .path = try fixture.path("invalid"), .max_bytes = bytes.len }));
+        try std.testing.expectError(error.InvalidUtf8, f.fs.readText(f.allocator, f.io, .{ .path = try fixture.path("invalid"), .max_bytes = bytes.len }));
     }
 }
 
@@ -110,8 +110,8 @@ test "fs missing file read errors do not create a file" {
 
     const path = try fixture.path("missing");
 
-    try std.testing.expectError(error.FileNotFound, f.fs.readFile(f.allocator, f.io, &.{ .path = path, .max_bytes = 10 }));
-    try std.testing.expectError(error.FileNotFound, f.fs.readText(f.allocator, f.io, &.{ .path = path, .max_bytes = 10 }));
+    try std.testing.expectError(error.FileNotFound, f.fs.readFile(f.allocator, f.io, .{ .path = path, .max_bytes = 10 }));
+    try std.testing.expectError(error.FileNotFound, f.fs.readText(f.allocator, f.io, .{ .path = path, .max_bytes = 10 }));
     try fixture.expectMissing("missing");
 }
 
@@ -122,7 +122,7 @@ test "fs readText accepts empty UTF8 at a zero byte limit" {
 
     try fixture.write("empty", "");
 
-    const actual = try f.fs.readText(f.allocator, f.io, &.{ .path = try fixture.path("empty"), .max_bytes = 0 });
+    const actual = try f.fs.readText(f.allocator, f.io, .{ .path = try fixture.path("empty"), .max_bytes = 0 });
 
     defer f.allocator.free(actual);
 
@@ -137,28 +137,28 @@ test "fs readRange reads positional slices and handles EOF and zero length" {
     try fixture.write("range", "0123456789abcdef");
 
     const path = try fixture.path("range");
-    const middle = try f.fs.readRange(f.allocator, f.io, &.{ .path = path, .offset = 4, .length = 6 });
+    const middle = try f.fs.readRange(f.allocator, f.io, .{ .path = path, .offset = 4, .length = 6 });
 
     defer f.allocator.free(middle);
 
     try std.testing.expectEqualStrings("456789", middle);
 
-    const tail = try f.fs.readRange(f.allocator, f.io, &.{ .path = path, .offset = 12, .length = 100 });
+    const tail = try f.fs.readRange(f.allocator, f.io, .{ .path = path, .offset = 12, .length = 100 });
 
     defer f.allocator.free(tail);
 
     try std.testing.expectEqualStrings("cdef", tail);
 
-    const past_eof = try f.fs.readRange(f.allocator, f.io, &.{ .path = path, .offset = 64, .length = 8 });
+    const past_eof = try f.fs.readRange(f.allocator, f.io, .{ .path = path, .offset = 64, .length = 8 });
 
     defer f.allocator.free(past_eof);
 
     try std.testing.expectEqual(@as(usize, 0), past_eof.len);
 
-    const empty = try f.fs.readRange(f.allocator, f.io, &.{ .path = path, .offset = 2, .length = 0 });
+    const empty = try f.fs.readRange(f.allocator, f.io, .{ .path = path, .offset = 2, .length = 0 });
 
     defer f.allocator.free(empty);
 
     try std.testing.expectEqual(@as(usize, 0), empty.len);
-    try std.testing.expectError(error.FileNotFound, f.fs.readRange(f.allocator, f.io, &.{ .path = try fixture.path("missing"), .offset = 0, .length = 4 }));
+    try std.testing.expectError(error.FileNotFound, f.fs.readRange(f.allocator, f.io, .{ .path = try fixture.path("missing"), .offset = 0, .length = 4 }));
 }

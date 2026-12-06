@@ -25,7 +25,7 @@ pub fn run(gpa: std.mem.Allocator, case: Case) !Stats {
 
         defer arena.deinit();
 
-        const executed = program.execute(&arena, &.{ .values = values, .count = @intCast(case.count), .enabled = case.enabled });
+        const executed = program.execute(&arena, .{ .values = values, .count = @intCast(case.count), .enabled = case.enabled });
 
         for (values, 0..) |value, index| try std.testing.expectEqual(@as(u64, @intCast(index + 1)), value);
 

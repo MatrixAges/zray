@@ -13,6 +13,10 @@ const surface = @import("../../artifact/surface.zig");
 const ConstantRows = @import("../../../analysis/constants/input.zig").Rows;
 const entry = zx.facade.Operation(@import("generated_execution_frontend_facade"), "ProjectExecuteBody", "project_execute_body");
 
+fn ptrOrVal(comptime T: type, value: anytype) T {
+    return if (comptime @typeInfo(T) == .pointer and @typeInfo(T).pointer.size == .one) value else value.*;
+}
+
 pub fn run(project: *Project, frame: *LoadFrame, input: anytype) zx.Error!void {
     const unit = &project.units[frame.index];
     const is_entry = std.mem.eql(u8, unit.path, project.options.entry);
@@ -27,15 +31,16 @@ pub fn run(project: *Project, frame: *LoadFrame, input: anytype) zx.Error!void {
     var buffer: [512]u8 = undefined;
     var scratch = std.heap.BufferFirstAllocator.init(&buffer, arena.allocator());
     const cache = project.semantic_cache;
-    const Input = std.meta.Child(entry.Input);
-    const Cache = std.meta.Child(std.meta.Child(@FieldType(Input, "cache")));
-    const Entries = std.meta.Child(@FieldType(Cache, "entries"));
-    const Column = std.meta.Child(@FieldType(Entries, "contexts"));
-    const InstallInput = std.meta.Child(@typeInfo(@FieldType(Input, "installation")).optional.child);
-    const Rows = std.meta.Child(@FieldType(InstallInput, "records"));
+    const Input = entry.ValueInput;
+    const Cache = zx.facade.DerefOne(@typeInfo(@FieldType(Input, "cache")).optional.child);
+    const Entries = zx.facade.DerefOne(@FieldType(Cache, "entries"));
+    const Buckets = zx.facade.DerefOne(@FieldType(Entries, "buckets"));
+    const Column = zx.facade.DerefOne(@FieldType(Entries, "contexts"));
+    const InstallInput = zx.facade.DerefOne(@typeInfo(@FieldType(Input, "installation")).optional.child);
+    const Rows = zx.facade.DerefOne(@FieldType(InstallInput, "records"));
     const record_rows = capacity(Rows, project.modules);
     const cache_rows = capacity(Rows, project.cache_records);
-    var context: SemanticCache.ContextView(std.meta.Child(@FieldType(Cache, "context"))) = undefined;
+    var context: SemanticCache.ContextView(zx.facade.DerefOne(@FieldType(Cache, "context"))) = undefined;
 
     if (cache) |store| {
         const index = &store.entries;
@@ -47,15 +52,27 @@ pub fn run(project: *Project, frame: *LoadFrame, input: anytype) zx.Error!void {
 
         context.bind(if (is_entry) project.options.context else .{});
 
-        const probe = entry.executeIn(scratch.allocator(), &.{
-            .cache = &.{
-                .root = is_entry,
-                .context = &context.input,
-                .dependency = if (project.cache_context.dependency_ready) &project.cache_context.dependency else null,
-                .entries = &.{ .keys = index.keys.items, .buckets = &.{ .values = index.buckets }, .capacity = index.buckets.len, .contexts = &contexts, .sources = &sources },
-                .path = unit.path,
-                .source = &frame.parsed.digest,
-            },
+        const buckets_view: Buckets = .{ .values = index.buckets };
+
+        const entries_view: Entries = .{
+            .keys = index.keys.items,
+            .buckets = ptrOrVal(@FieldType(Entries, "buckets"), &buckets_view),
+            .capacity = index.buckets.len,
+            .contexts = ptrOrVal(@FieldType(Entries, "contexts"), &contexts),
+            .sources = ptrOrVal(@FieldType(Entries, "sources"), &sources),
+        };
+
+        const cache_view: Cache = .{
+            .root = is_entry,
+            .context = ptrOrVal(@FieldType(Cache, "context"), &context.input),
+            .dependency = if (project.cache_context.dependency_ready) &project.cache_context.dependency else null,
+            .entries = ptrOrVal(@FieldType(Cache, "entries"), &entries_view),
+            .path = unit.path,
+            .source = &frame.parsed.digest,
+        };
+
+        const probe = entry.executeCanonical(scratch.allocator(), .{
+            .cache = ptrOrVal(@typeInfo(@FieldType(Input, "cache")).optional.child, &cache_view),
             .facts = null,
             .options = null,
             .exports = null,
@@ -83,30 +100,68 @@ pub fn run(project: *Project, frame: *LoadFrame, input: anytype) zx.Error!void {
     } else program = try analyzeParsed(project, frame, unit.path, is_entry);
 
     const restored_function = if (restored) |value| value.recursive else null;
-    const Facts = std.meta.Child(@typeInfo(@FieldType(Input, "facts")).optional.child);
-    const Merge = std.meta.Child(@typeInfo(@FieldType(Input, "merge")).optional.child);
-    const MergeExports = std.meta.Child(@FieldType(std.meta.Child(@FieldType(Merge, "types")), "own"));
-    const MergeConstants = std.meta.Child(@FieldType(std.meta.Child(@FieldType(Merge, "constants")), "own"));
-    const calls = zx.columns.view(std.meta.Child(@FieldType(Facts, "call_rows")), program.expressions);
+    const Facts = zx.facade.DerefOne(@typeInfo(@FieldType(Input, "facts")).optional.child);
+    const OptionsInput = zx.facade.DerefOne(@typeInfo(@FieldType(Input, "options")).optional.child);
+    const Merge = zx.facade.DerefOne(@typeInfo(@FieldType(Input, "merge")).optional.child);
+    const MergeTypes = zx.facade.DerefOne(@FieldType(Merge, "types"));
+    const MergeConsts = zx.facade.DerefOne(@FieldType(Merge, "constants"));
+    const MergeExports = zx.facade.DerefOne(@FieldType(MergeTypes, "own"));
+    const MergeConstants = zx.facade.DerefOne(@FieldType(MergeConsts, "own"));
+    const calls = zx.columns.view(zx.facade.DerefOne(@FieldType(Facts, "call_rows")), program.expressions);
     const own_exports = ir.Export.borrowNames(program.exports);
     const fwd_exports = ir.Export.borrowNames(frame.export_aliases.items);
     const own_constants = ConstantRows.borrow(program.constant_exports);
     const fwd_constants = ConstantRows.borrow(frame.export_constants.items);
     const fwd_members = project_api.FunctionImport.borrowColumns(frame.export_functions.items);
 
-    const outcome = entry.executeIn(project.allocator, &.{
+    const facts_view: Facts = .{
+        .type_only = program.type_only,
+        .restored = restored != null,
+        .restored_function = if (restored_function) |id| @backingInt(id) else null,
+        .linked_count = project.functions.count(),
+        .call_rows = ptrOrVal(@FieldType(Facts, "call_rows"), &calls),
+    };
+
+    const options_view: OptionsInput = .{ .entry = is_entry, .declared = declared, .cache = cache != null };
+
+    const install_view: InstallInput = .{
+        .records = ptrOrVal(@FieldType(InstallInput, "records"), &record_rows),
+        .cache = ptrOrVal(@FieldType(InstallInput, "cache"), &cache_rows),
+    };
+
+    const own_exp_view = ir.Export.viewNames(MergeExports, &own_exports);
+    const fwd_exp_view = ir.Export.viewNames(MergeExports, &fwd_exports);
+
+    const types_view: MergeTypes = .{
+        .own = ptrOrVal(@FieldType(MergeTypes, "own"), &own_exp_view),
+        .forwarded = ptrOrVal(@FieldType(MergeTypes, "forwarded"), &fwd_exp_view),
+    };
+
+    const own_const_view = own_constants.view(MergeConstants);
+    const fwd_const_view = fwd_constants.view(MergeConstants);
+
+    const consts_view: MergeConsts = .{
+        .own = ptrOrVal(@FieldType(MergeConsts, "own"), &own_const_view),
+        .forwarded = ptrOrVal(@FieldType(MergeConsts, "forwarded"), &fwd_const_view),
+    };
+
+    const fwd_members_view = fwd_members.bind(zx.facade.DerefOne(@FieldType(Merge, "forwarded_members")));
+
+    const merge_view: Merge = .{
+        .types = ptrOrVal(@FieldType(Merge, "types"), &types_view),
+        .constants = ptrOrVal(@FieldType(Merge, "constants"), &consts_view),
+        .forwarded_members = ptrOrVal(@FieldType(Merge, "forwarded_members"), &fwd_members_view),
+        .input_type = @backingInt(program.input_type),
+        .output_type = @backingInt(program.output_type),
+    };
+
+    const outcome = entry.executeCanonical(project.allocator, .{
         .cache = null,
-        .facts = &.{ .type_only = program.type_only, .restored = restored != null, .restored_function = if (restored_function) |id| @backingInt(id) else null, .linked_count = project.functions.count(), .call_rows = &calls },
-        .options = &.{ .entry = is_entry, .declared = declared, .cache = cache != null },
+        .facts = ptrOrVal(@typeInfo(@FieldType(Input, "facts")).optional.child, &facts_view),
+        .options = ptrOrVal(@typeInfo(@FieldType(Input, "options")).optional.child, &options_view),
         .exports = null,
-        .installation = &.{ .records = &record_rows, .cache = &cache_rows },
-        .merge = &.{
-            .types = &.{ .own = &ir.Export.viewNames(MergeExports, &own_exports), .forwarded = &ir.Export.viewNames(MergeExports, &fwd_exports) },
-            .constants = &.{ .own = &own_constants.view(MergeConstants), .forwarded = &fwd_constants.view(MergeConstants) },
-            .forwarded_members = &fwd_members.bind(std.meta.Child(@FieldType(Merge, "forwarded_members"))),
-            .input_type = @backingInt(program.input_type),
-            .output_type = @backingInt(program.output_type),
-        },
+        .installation = ptrOrVal(@typeInfo(@FieldType(Input, "installation")).optional.child, &install_view),
+        .merge = ptrOrVal(@typeInfo(@FieldType(Input, "merge")).optional.child, &merge_view),
     }) catch |err| return if (err == error.IntegerOverflow or err == error.Overflow) error.OutOfMemory else errorSet(err);
 
     if (outcome.append) try project.functions.append(project.allocator, @import("../../function_body.zig").value(program));

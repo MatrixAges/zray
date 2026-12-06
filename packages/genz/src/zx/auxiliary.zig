@@ -60,7 +60,7 @@ fn apply(self: *Self, allocator: std.mem.Allocator, comptime tag: []const u8, co
     const Argument = Child(@typeInfo(@FieldType(Request, field)).optional.child);
     const column = if (@hasField(Argument, "source")) "source" else "value";
     const Field = @FieldType(Argument, column);
-    const descriptor = borrow(Child(Field), @field(factors, column).*);
+    const descriptor = borrow(Child(Field), zx.facade.val(@field(factors, column)));
     var argument: Argument = undefined;
 
     @field(argument, column) = if (@typeInfo(Field) == .pointer) &descriptor else descriptor;

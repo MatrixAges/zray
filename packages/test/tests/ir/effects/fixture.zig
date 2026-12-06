@@ -1,7 +1,7 @@
 const std = @import("std");
 const zx = @import("zx");
 const analyze = @import("function_effects").analyze_effects;
-const AnalyzeInput = std.meta.Child(analyze.Input);
+const AnalyzeInput = analyze.Input;
 pub const ir = zx.ir;
 pub const programPure = @import("frontend").isParallelSafe;
 const scalar: ir.TypeId = @fromBackingInt(@backingInt(ir.Scalar.u64));
@@ -11,10 +11,10 @@ fn effects(allocator: std.mem.Allocator, table: ir.FunctionTable, concurrent: bo
 
     defer arena.deinit();
 
-    const columns = zx.columns.view(std.meta.Child(@FieldType(AnalyzeInput, "functions")), table);
+    const columns = zx.columns.view(@FieldType(AnalyzeInput, "functions"), table);
 
-    const result = try analyze.executeIn(arena.allocator(), &.{
-        .functions = &columns,
+    const result = try analyze.executeIn(arena.allocator(), .{
+        .functions = columns,
         .concurrent = concurrent,
         .prefix = null,
     });

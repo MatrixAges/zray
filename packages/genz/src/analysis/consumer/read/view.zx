@@ -52,15 +52,23 @@ export default function (in: Input): Output {
 
     const target = kind(source.types.kinds[integers.widen(type_id)])
 
-    if (target == Kind.List && !stored({
-        ...source.pick([
-            "types",
-            "selected",
-            "element_storage"
-        ]),
-        list: type_id
-    })) {
-        return Representation.BorrowList
+    if (target == Kind.List) {
+        const child = integers.widen(source.types.first[integers.widen(type_id)])
+
+        if (kind(source.types.kinds[child]) != Kind.List) {
+            return Representation.BorrowList
+        }
+
+        if (!stored({
+            ...source.pick([
+                "types",
+                "selected",
+                "element_storage"
+            ]),
+            list: type_id
+        })) {
+            return Representation.BorrowList
+        }
     }
 
     return Representation.Convert

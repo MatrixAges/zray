@@ -86,8 +86,8 @@ pub fn appendBodyAssumeCapacity(self: *Self, signature: ir.Signature, store_mode
     self.stores.appendAssumeCapacity(owned.stores orelse &empty_stores);
 }
 
-pub fn publishBody(self: *Self, body: anytype) void {
-    self.publishColumnsImpl(null, body, null) catch unreachable;
+pub fn publishBody(self: *Self, allocator: std.mem.Allocator, body: anytype) std.mem.Allocator.Error!void {
+    return self.publishColumnsImpl(allocator, body, null);
 }
 
 /// Transfers typed column values into an already reserved row, allocating external storage when needed.
@@ -100,7 +100,7 @@ pub fn appendRows(self: *Self, allocator: std.mem.Allocator, rows: anytype) std.
 }
 
 fn publishColumnsImpl(self: *Self, allocator: ?std.mem.Allocator, row: anytype, index: ?usize) std.mem.Allocator.Error!void {
-    const Row = std.meta.Child(@TypeOf(row));
+    const Row = @import("../facade_view.zig").DerefOne(@TypeOf(row));
 
     const ext_idx: ?u32 = if (comptime @hasField(Row, "external"))
         if (row.external) |ext| try self.external.publishRow(allocator.?, ext) else null
@@ -113,7 +113,28 @@ fn publishColumnsImpl(self: *Self, allocator: ?std.mem.Allocator, row: anytype, 
 
         const column = &@field(self, name);
         const Value = std.meta.Elem(@TypeOf(column.items));
-        const value = columns.view(Value, @field(row, name));
+        const field_val = @field(row, name);
+
+        const value: Value = if (comptime @typeInfo(Value) == .pointer and @typeInfo(Value).pointer.size == .one and @typeInfo(@TypeOf(field_val)) != .pointer) blk: {
+            const Inner = @typeInfo(Value).pointer.child;
+            const viewed = try columns.viewAlloc(Inner, allocator.?, field_val, false);
+
+            break :blk if (Inner == ir.SymbolTable)
+                try descriptor(allocator.?, viewed, &empty_symbols)
+            else if (Inner == ir.ExpressionTable)
+                try descriptor(allocator.?, viewed, &empty_expressions)
+            else if (Inner == ir.StoreTable)
+                try descriptor(allocator.?, viewed, &empty_stores)
+            else if (Inner == ir.ContractTable)
+                try descriptor(allocator.?, viewed, &empty_contracts)
+            else inner_blk: {
+                const copy = try allocator.?.create(Inner);
+
+                copy.* = viewed;
+
+                break :inner_blk copy;
+            };
+        } else columns.view(Value, field_val);
 
         if (index) |offset| {
             column.allocatedSlice()[column.items.len + offset] = value;

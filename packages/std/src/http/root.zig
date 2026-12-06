@@ -1,5 +1,6 @@
 const std = @import("std");
 const api = @import("zxc_abi").native.@"std:http";
+const abi_helper = @import("../abi.zig");
 const options = @import("options.zig");
 const headers = @import("headers.zig");
 pub const transport = @import("transport.zig");
@@ -89,7 +90,7 @@ fn sleepTimeout(io: std.Io, timeout_ms: u64) std.Io.Cancelable!void {
 fn releaseResponse(allocator: std.mem.Allocator, resp: Response) void {
     headers.deinit(allocator, resp.headers);
     allocator.free(resp.body);
-    allocator.destroy(resp);
+    abi_helper.free(Response, allocator, resp);
 }
 
 fn execute(
@@ -423,13 +424,11 @@ fn performHop(
 
         completed_cleanly = true;
 
-        const result = try allocator.create(api.request.OutputValue);
-
-        result.* = .{
+        const result = try abi_helper.box(Response, allocator, .{
             .status = @backingInt(head.status),
             .headers = copied_headers,
             .body = body,
-        };
+        });
 
         return .{ .response = result };
     }

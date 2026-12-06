@@ -3,10 +3,10 @@ const zx = @import("zx");
 const ir = zx.ir;
 pub const Uniqueness = @import("uniqueness/root.zig");
 const Self = @This();
-pub const LayoutType = std.meta.Elem(@FieldType(std.meta.Child(zx.facade.Operation(@import("generated_genz_analysis_facade"), "ExecuteLoopLayout", "execute_loop_layout").Input), "layouts"));
+pub const LayoutType = std.meta.Elem(@FieldType(zx.facade.DerefOne(zx.facade.Operation(@import("generated_genz_analysis_facade"), "ExecuteLoopLayout", "execute_loop_layout").Input), "layouts"));
 
 pub const Entry = struct {
-    pub const Flags = std.meta.Child(zx.facade.Operation(@import("generated_genz_emit_facade"), "EntryFlags", "entry_flags").Output);
+    pub const Flags = zx.facade.DerefOne(zx.facade.Operation(@import("generated_genz_emit_facade"), "EntryFlags", "entry_flags").Output);
 
     pub const Functions = struct {
         self_function: ?ir.FunctionId = null,
@@ -19,18 +19,18 @@ pub const Entry = struct {
     };
     pub fn analyze(workspace: std.mem.Allocator, program: ir.Program, functions: Functions) std.mem.Allocator.Error!Flags {
         const generated = zx.facade.Operation(@import("generated_execution_genz_facade"), "AnalysisReentry", "analysis_reentry");
-        const Input = std.meta.Child(generated.Input);
+        const Input = zx.facade.DerefOne(generated.Input);
         var scratch = std.heap.ArenaAllocator.init(workspace);
 
         defer scratch.deinit();
 
-        const types = ir.TypeTable.borrow(std.meta.Child(@FieldType(Input, "types")), program.types);
+        const types = ir.TypeTable.borrow(zx.facade.DerefField(Input, "types"), program.types);
 
         const input: Input = .{
-            .types = &types,
+            .types = zx.facade.ref(@FieldType(Input, "types"), &types),
             .stores = zx.columns.pointer(@FieldType(Input, "stores"), &program.stores),
             .expressions = zx.columns.pointer(@FieldType(Input, "expressions"), &program.expressions),
-            .contracts = zx.columns.pointer(@FieldType(Input, "contracts"), &program.contracts),
+            .contracts = try zx.columns.borrowAlloc(@FieldType(Input, "contracts"), scratch.allocator(), &program.contracts),
             .control = zx.columns.pointer(@FieldType(Input, "control"), program.body.control),
             .root = if (program.body.root) |root| @backingInt(root) else null,
             .input_type = @backingInt(program.input_type),
@@ -155,14 +155,14 @@ fn analyzeFrom(allocator: std.mem.Allocator, workspace: std.mem.Allocator, progr
 }
 
 const schedule_entry = zx.facade.Operation(@import("generated_execution_genz_facade"), "AnalysisWorkflow", "analysis_workflow");
-const Schedule = std.meta.Child(schedule_entry.Output);
+const Schedule = zx.facade.DerefOne(schedule_entry.Output);
 
 fn schedule(source: Source, concurrent: bool) Schedule {
     var storage: [1024]u8 = undefined;
     var fixed = std.heap.FixedBufferAllocator.init(&storage);
-    const input: std.meta.Child(schedule_entry.Input) = .{ .build = source == .build, .concurrent = concurrent };
+    const input: zx.facade.DerefOne(schedule_entry.Input) = .{ .build = source == .build, .concurrent = concurrent };
 
-    return (zx.columns.invoke(schedule_entry.executeValue, fixed.allocator(), &input) catch unreachable).*;
+    return zx.facade.val(zx.columns.invoke(schedule_entry.executeValue, fixed.allocator(), &input) catch unreachable);
 }
 
 pub const BasisBuild = struct {

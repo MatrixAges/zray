@@ -1,9 +1,9 @@
 const std = @import("std");
 pub const program = @import("program");
 const mode = @import("options").mode;
-const Input = std.meta.Child(program.Input);
-pub const State = std.meta.Child(@FieldType(Input, "seed"));
-pub const Child = std.meta.Child(@FieldType(State, "child"));
+const Input = program.Input;
+pub const State = @FieldType(Input, "seed");
+pub const Child = @FieldType(State, "child");
 pub const labels = [_][]const u8{ "first", "中文" };
 pub const Case = struct { count: usize, zeros: bool = false, bound: bool = false, forbid_resize: bool = false };
 
@@ -50,7 +50,7 @@ pub fn run(gpa: std.mem.Allocator, case: Case) !void {
 
     defer arena.deinit();
 
-    const executed = program.execute(&arena, &.{ .seed = &initial, .steps = steps });
+    const executed = program.execute(&arena, .{ .seed = initial, .steps = steps });
 
     try std.testing.expectEqual(@as(u64, 3), initial.count);
     try std.testing.expectEqual(@as(u64, 10), initial.total);

@@ -1,20 +1,30 @@
 const std = @import("std");
+const rx = @import("rx");
 const zx = @import("zx");
 const Graph = @import("../types.zig");
 const Fields = Graph.FieldAccess;
 const Solve = @import("../../project/constraints.zig").Solver.Solve;
 const Self = @This();
-const View = std.meta.Child(@FieldType(Solve, "objects"));
-const GraphView = std.meta.Child(@FieldType(View, "graph"));
-const Columns = std.meta.Child(@FieldType(GraphView, "columns"));
-const Constructions = std.meta.Child(@FieldType(View, "constructions"));
-const ConstructionRows = std.meta.Child(@FieldType(View, "construction"));
-const SelectionRows = std.meta.Child(@FieldType(View, "selection"));
-const Selections = std.meta.Child(@FieldType(View, "selections"));
-const Context = std.meta.Child(@FieldType(View, "readiness"));
-const Cache = std.meta.Child(@FieldType(Context, "cache"));
+const View = zx.facade.DerefOne(@FieldType(Solve, "objects"));
+const GraphViewField = @FieldType(View, "graph");
+const GraphView = zx.facade.DerefOne(GraphViewField);
+const ColumnsField = @FieldType(GraphView, "columns");
+const Columns = zx.facade.DerefOne(ColumnsField);
+const ConstructionsField = @FieldType(View, "constructions");
+const Constructions = zx.facade.DerefOne(ConstructionsField);
+const ConstructionRowsField = @FieldType(View, "construction");
+const ConstructionRows = zx.facade.DerefOne(ConstructionRowsField);
+const SelectionRowsField = @FieldType(View, "selection");
+const SelectionRows = zx.facade.DerefOne(SelectionRowsField);
+const SelectionsField = @FieldType(View, "selections");
+const Selections = zx.facade.DerefOne(SelectionsField);
+const ContextField = @FieldType(View, "readiness");
+const Context = zx.facade.DerefOne(ContextField);
+const CacheField = @FieldType(Context, "cache");
+const Cache = zx.facade.DerefOne(CacheField);
 const SequenceProjection = @import("../sequences.zig").Projection;
-pub const Storage = std.meta.Child(std.meta.Child(std.meta.Elem(@FieldType(Columns, "fields"))));
+pub const StorageSlot = std.meta.Elem(@FieldType(Columns, "fields"));
+pub const Storage = zx.facade.DerefOne(@typeInfo(StorageSlot).optional.child);
 
 const empty_cache: Cache = .{
     .revision = 0,
@@ -29,9 +39,9 @@ graph: *Graph = undefined,
 view: View = undefined,
 graph_view: GraphView = undefined,
 columns: Columns = undefined,
-type_rows: std.meta.Child(@FieldType(Columns, "types")) = undefined,
-known: std.meta.Child(@FieldType(GraphView, "known")) = undefined,
-assignments: std.meta.Child(@FieldType(GraphView, "assignments")) = undefined,
+type_rows: zx.facade.DerefOne(@FieldType(Columns, "types")) = undefined,
+known: zx.facade.DerefOne(@FieldType(GraphView, "known")) = undefined,
+assignments: zx.facade.DerefOne(@FieldType(GraphView, "assignments")) = undefined,
 constructions: Constructions = undefined,
 construction_rows: ConstructionRows = undefined,
 selections: Selections = undefined,
@@ -71,7 +81,7 @@ pub fn bind(self: *Self, graph: *Graph, closure: *zx.Arena, workspace: std.mem.A
     self.construction_rows = .{ .names = names, .values = values };
 
     self.constructions = .{
-        .columns = &self.columns,
+        .columns = rx.ptrOrVal(@FieldType(Constructions, "columns"), &self.columns),
         .parents = undefined,
         .results = @ptrCast(objects.items(.result)),
         .parts = objects.items(.count),
@@ -93,13 +103,17 @@ pub fn bind(self: *Self, graph: *Graph, closure: *zx.Arena, workspace: std.mem.A
         .omit = selections.items(.omit),
     };
 
+    self.syncView();
+}
+
+fn syncView(self: *Self) void {
     self.view = .{
-        .graph = &self.graph_view,
-        .constructions = &self.constructions,
-        .construction = &self.construction_rows,
-        .selections = &self.selections,
-        .selection = &self.selection_rows,
-        .readiness = &self.context,
+        .graph = rx.ptrOrVal(GraphViewField, &self.graph_view),
+        .constructions = rx.ptrOrVal(ConstructionsField, &self.constructions),
+        .construction = rx.ptrOrVal(ConstructionRowsField, &self.construction_rows),
+        .selections = rx.ptrOrVal(SelectionsField, &self.selections),
+        .selection = rx.ptrOrVal(SelectionRowsField, &self.selection_rows),
+        .readiness = rx.ptrOrVal(ContextField, &self.context),
     };
 }
 
@@ -114,7 +128,7 @@ pub fn refresh(self: *Self) void {
         .kinds = zx.columns.slice(@FieldType(Columns, "kinds"), kinds),
         .arguments = rows.items(.argument),
         .members = rows.items(.members),
-        .types = &self.type_rows,
+        .types = rx.ptrOrVal(@FieldType(Columns, "types"), &self.type_rows),
         .fields = rows.items(.field_storage),
         .allowed = rows.items(.allowed),
     };
@@ -125,7 +139,14 @@ pub fn refresh(self: *Self) void {
         .buckets = self.graph.pending.assignment_keys,
     };
 
-    self.graph_view = .{ .columns = &self.columns, .parents = self.assignments.parents, .known = &self.known, .assignments = &self.assignments };
+    self.graph_view = .{
+        .columns = rx.ptrOrVal(ColumnsField, &self.columns),
+        .parents = self.assignments.parents,
+        .known = rx.ptrOrVal(@FieldType(GraphView, "known"), &self.known),
+        .assignments = rx.ptrOrVal(@FieldType(GraphView, "assignments"), &self.assignments),
+    };
+
+    self.constructions.columns = rx.ptrOrVal(@FieldType(Constructions, "columns"), &self.columns);
     self.constructions.parents = self.graph_view.parents;
     self.selections.parents = self.graph_view.parents;
     self.selections.kinds = self.columns.kinds;
@@ -136,7 +157,7 @@ pub fn refresh(self: *Self) void {
         .revision = undefined,
         .readiness_keys = self.selections.readiness_keys,
         .topology = undefined,
-        .cache = &self.cache,
+        .cache = rx.ptrOrVal(CacheField, &self.cache),
     };
 
     self.syncRevision();
@@ -147,6 +168,9 @@ pub fn syncRevision(self: *Self) void {
     self.context.revision = self.graph.object_revision;
     self.selections.topology = self.graph.object_topology;
     self.context.topology = self.graph.object_topology;
+    self.context.cache = rx.ptrOrVal(CacheField, &self.cache);
+
+    self.syncView();
 }
 
 pub const OutcomeReply = struct { ready: ?bool = null, id: ?u32 = null };
@@ -225,8 +249,10 @@ fn nodeExtent(graph: *const Graph, id: Graph.Id) struct { kind: @import("../node
 
 fn updateReadiness(self: *Self, request: anytype) std.mem.Allocator.Error!bool {
     const update = zx.facade.Operation(@import("generated_execution_rx_facade"), "RxUpdateObjectReadiness", "rx_update_object_readiness");
-    const Update = std.meta.Child(update.Input);
-    const Layout = std.meta.Child(@FieldType(Update, "layout"));
+    const Update = update.ValueInput;
+    const LayoutField = @FieldType(Update, "layout");
+    const Layout = zx.facade.DerefOne(LayoutField);
+    const UpdateColsField = @FieldType(Layout, "columns");
     const graph = self.graph;
     const rebuild = self.cache.topology != graph.object_topology;
 
@@ -248,22 +274,26 @@ fn updateReadiness(self: *Self, request: anytype) std.mem.Allocator.Error!bool {
 
     defer if (!rebuild) self.closure.rewindRetainingCapacity(scratch);
 
+    const cols_val: zx.facade.DerefOne(UpdateColsField) = .{
+        .construction_results = @ptrCast(constructions.items(.result)),
+        .part_first = constructions.items(.first),
+        .part_count = constructions.items(.count),
+        .part_names = parts.items(.name),
+        .part_values = @ptrCast(parts.items(.value)),
+        .selection_results = @ptrCast(selections.items(.result)),
+        .selection_sources = @ptrCast(selections.items(.source)),
+    };
+
+    const layout_val: Layout = .{
+        .kinds = zx.columns.slice(@FieldType(Layout, "kinds"), kinds),
+        .columns = rx.ptrOrVal(UpdateColsField, &cols_val),
+        .parents = graph.parents(),
+        .readiness_keys = graph.nodes.items(.readiness_key),
+    };
+
     const input: Update = .{
-        .cache = &self.cache,
-        .layout = &.{
-            .kinds = zx.columns.slice(@FieldType(Layout, "kinds"), kinds),
-            .columns = &.{
-                .construction_results = @ptrCast(constructions.items(.result)),
-                .part_first = constructions.items(.first),
-                .part_count = constructions.items(.count),
-                .part_names = parts.items(.name),
-                .part_values = @ptrCast(parts.items(.value)),
-                .selection_results = @ptrCast(selections.items(.result)),
-                .selection_sources = @ptrCast(selections.items(.source)),
-            },
-            .parents = graph.parents(),
-            .readiness_keys = graph.nodes.items(.readiness_key),
-        },
+        .cache = rx.ptrOrVal(@FieldType(Update, "cache"), &self.cache),
+        .layout = rx.ptrOrVal(LayoutField, &layout_val),
         .revision = graph.object_revision,
         .topology = graph.object_topology,
         .rebuild = rebuild,
@@ -273,7 +303,7 @@ fn updateReadiness(self: *Self, request: anytype) std.mem.Allocator.Error!bool {
 
     const temporary = if (rebuild) &rebuilding else self.closure;
 
-    const outcome = update.executeIn(temporary.allocator(), &input) catch |err| switch (@as(anyerror, err)) {
+    const outcome = update.executeCanonical(temporary.allocator(), input) catch |err| switch (@as(anyerror, err)) {
         error.OutOfMemory, error.Overflow, error.IntegerOverflow => return error.OutOfMemory,
         else => unreachable,
     };
@@ -301,6 +331,9 @@ fn updateReadiness(self: *Self, request: anytype) std.mem.Allocator.Error!bool {
 
     self.cache.marks = &self.marks;
     self.cache.revision = cache.revision;
+    self.context.cache = rx.ptrOrVal(CacheField, &self.cache);
+
+    self.syncView();
 
     return outcome.ready;
 }

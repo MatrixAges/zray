@@ -30,13 +30,19 @@ pub const AstBundle = struct {
     text: []const u8,
     pub fn Borrowed(comptime Target: type) type {
         return struct {
-            expressions: std.meta.Child(@FieldType(Target, "expressions")),
-            statements: std.meta.Child(@FieldType(Target, "statements")),
-            declarations: std.meta.Child(@FieldType(Target, "declarations")),
-            fields: std.meta.Child(@FieldType(Target, "fields")),
-            arms: std.meta.Child(@FieldType(Target, "arms")),
+            expressions: zx.facade.DerefField(Target, "expressions"),
+            statements: zx.facade.DerefField(Target, "statements"),
+            declarations: zx.facade.DerefField(Target, "declarations"),
+            fields: zx.facade.DerefField(Target, "fields"),
+            arms: zx.facade.DerefField(Target, "arms"),
             pub fn bind(self: *const @This()) Target {
-                return .{ .expressions = &self.expressions, .statements = &self.statements, .declarations = &self.declarations, .fields = &self.fields, .arms = &self.arms };
+                return .{
+                    .expressions = zx.facade.ref(@FieldType(Target, "expressions"), &self.expressions),
+                    .statements = zx.facade.ref(@FieldType(Target, "statements"), &self.statements),
+                    .declarations = zx.facade.ref(@FieldType(Target, "declarations"), &self.declarations),
+                    .fields = zx.facade.ref(@FieldType(Target, "fields"), &self.fields),
+                    .arms = zx.facade.ref(@FieldType(Target, "arms"), &self.arms),
+                };
             }
         };
     }
@@ -57,23 +63,23 @@ pub const AstBundle = struct {
 pub fn functionSignatureDeclarations(allocator: std.mem.Allocator, backing: std.mem.Allocator, program: ir.Program, names: Names, facts: Analysis, units: []const FunctionUnit) Error!AstBundle {
     var lower = try initialize(allocator, backing, program, names, facts, null, false);
     const entry_op = zx.facade.Operation(@import("generated_execution_genz_facade"), "LowerModuleSignatures", "lower_module_signatures");
-    const Input = std.meta.Child(entry_op.Input);
-    const Program = std.meta.Child(@FieldType(Input, "program"));
+    const Input = zx.facade.DerefOne(entry_op.Input);
+    const Program = zx.facade.DerefField(Input, "program");
     const columns = zx.memory.borrowReadFields(.{ .ids = "id", .regular = "regular" }, units);
     const storage = @import("construction/publication.zig").Writer.init(&lower);
     const writer = storage.bind();
-    const types_view = ir.TypeTable.borrow(std.meta.Child(@FieldType(Program, "types")), lower.program.types);
-    const FunctionsView = std.meta.Child(@FieldType(Program, "functions"));
+    const types_view = ir.TypeTable.borrow(zx.facade.DerefField(Program, "types"), lower.program.types);
+    const FunctionsView = zx.facade.DerefField(Program, "functions");
     const FunctionsExtField = @FieldType(FunctionsView, "external");
     var functions_view: FunctionsView = undefined;
-    var functions_ext: if (@typeInfo(FunctionsExtField) == .pointer) std.meta.Child(FunctionsExtField) else FunctionsExtField = undefined;
+    var functions_ext: zx.facade.DerefOne(FunctionsExtField) = undefined;
 
-    ir.FunctionTable.bind(FunctionsView, &functions_view, &functions_ext, &lower.program.functions);
+    try ir.FunctionTable.bindAlloc(FunctionsView, lower.workspace, &functions_view, &functions_ext, &lower.program.functions);
 
-    const NativeSignatures = std.meta.Child(@FieldType(Input, "native_signatures"));
+    const NativeSignatures = zx.facade.DerefField(Input, "native_signatures");
     const NativeSigExtField = @FieldType(NativeSignatures, "external");
     var native_signatures: NativeSignatures = undefined;
-    var native_signatures_ext: if (@typeInfo(NativeSigExtField) == .pointer) std.meta.Child(NativeSigExtField) else NativeSigExtField = undefined;
+    var native_signatures_ext: zx.facade.DerefOne(NativeSigExtField) = undefined;
 
     ir.SignatureTable.bind(NativeSignatures, &native_signatures, &native_signatures_ext, &lower.program.functions);
 
@@ -82,16 +88,30 @@ pub fn functionSignatureDeclarations(allocator: std.mem.Allocator, backing: std.
     defer frame.deinit();
     frame.install();
 
-    if (!try frame.run(entry_op, &.{
+    const units_view = columns.bind(zx.facade.DerefField(Input, "units"));
+
+    const program_val: Program = .{
+        .types = zx.facade.ref(@FieldType(Program, "types"), &types_view),
+        .functions = zx.facade.ref(@FieldType(Program, "functions"), &functions_view),
+        .local = lower.local_functions,
+        .pure = lower.pure_functions,
+        .io = lower.io_functions,
+        .process = lower.process_functions,
+        .tasks = lower.task_functions,
+        .state_queries = zx.columns.slice(@FieldType(Program, "state_queries"), lower.state_plan.queries),
+        .known_errors = lower.function_errors,
+    };
+
+    if (!try frame.run(entry_op, .{
         .@"resume" = null,
-        .writer = @ptrCast(&writer),
+        .writer = zx.columns.pointer(@FieldType(Input, "writer"), &writer),
         .frame = @ptrCast(&lower),
-        .units = &columns.bind(std.meta.Child(@FieldType(Input, "units"))),
+        .units = zx.facade.ref(@FieldType(Input, "units"), &units_view),
         .names = names.functions,
         .externals = lower.program.functions.externals,
-        .native_signatures = &native_signatures,
+        .native_signatures = zx.facade.ref(@FieldType(Input, "native_signatures"), &native_signatures),
         .value_functions = lower.value_functions,
-        .program = &.{ .types = &types_view, .functions = &functions_view, .local = lower.local_functions, .pure = lower.pure_functions, .io = lower.io_functions, .process = lower.process_functions, .tasks = lower.task_functions, .state_queries = zx.columns.slice(@FieldType(Program, "state_queries"), lower.state_plan.queries), .known_errors = lower.function_errors },
+        .program = zx.facade.ref(@FieldType(Input, "program"), &program_val),
     })) return error.InvalidFunction;
 
     const decls = try frame.output.spans.finish(lower.allocator);
@@ -126,7 +146,7 @@ pub fn publicEntry(allocator: std.mem.Allocator, backing: std.mem.Allocator, pro
 fn appendPublicExports(lower: *Lower, names: Names, members: []const PublicMember) Error!@import("../node/stored.zig").Declarations {
     const ast = @import("construction/publication.zig");
     const entry_module = zx.facade.Operation(@import("generated_execution_genz_facade"), "PublicExports", "public_exports");
-    const Input = std.meta.Child(entry_module.Input);
+    const Input = zx.facade.DerefOne(entry_module.Input);
     const member_names = zx.memory.borrowTextColumn("name", members);
     const functions = zx.memory.borrowReadColumn(ir.FunctionId, "function", members);
     const constant_names = zx.memory.borrowTextColumn("name", lower.program.constant_exports);
@@ -145,10 +165,10 @@ fn appendPublicExports(lower: *Lower, names: Names, members: []const PublicMembe
         .constant_count = lower.program.constant_exports.len,
         .types = zx.columns.pointer(@FieldType(Input, "types"), &type_names),
         .type_count = lower.program.exports.len,
-        .writer = @ptrCast(&writer),
+        .writer = zx.columns.pointer(@FieldType(Input, "writer"), &writer),
     };
 
-    const span = ast.unpackSpan(entry_module.executeIn(lower.allocator, &input) catch |err| return ast.failure(err));
+    const span = ast.unpackSpan(entry_module.executeCanonical(lower.allocator, input) catch |err| return ast.failure(err));
 
     return .{ .start = span.start, .len = span.len };
 }
@@ -252,8 +272,8 @@ fn initialize(allocator: std.mem.Allocator, backing: std.mem.Allocator, program:
 const AbiView = struct {
     const printer = @import("../render.zig").Generated;
     const abi_generator = zx.facade.Operation(@import("generated_genz_analysis_facade"), "AbiView", "abi_view");
-    const AbiInput = std.meta.Child(abi_generator.Input);
-    pub const Alias = std.meta.Child(std.meta.Child(@FieldType(AbiInput, "aliases")));
+    const AbiInput = zx.facade.DerefOne(abi_generator.Input);
+    pub const Alias = zx.facade.DerefOne(std.meta.Elem(@FieldType(AbiInput, "aliases")));
 
     pub fn render(allocator: std.mem.Allocator, type_names: []const []const u8, aliases: []const Alias, imported: bool) std.mem.Allocator.Error![]u8 {
         return renderGenerated(allocator, type_names, aliases, imported);
@@ -268,14 +288,14 @@ const AbiView = struct {
         const aliases = try zx.columns.pointers(Rows, temporary, source);
         const input: AbiInput = .{ .names = type_names, .aliases = aliases, .imported = imported };
 
-        const output = abi_generator.executeIn(temporary, &input) catch |err| switch (err) {
+        const output = abi_generator.executeCanonical(temporary, input) catch |err| switch (err) {
             error.OutOfMemory, error.IntegerOverflow, error.Overflow => return error.OutOfMemory,
             else => unreachable,
         };
 
         if (!output.valid) return error.OutOfMemory;
 
-        return printer.render(allocator, temporary, std.meta.Child(abi_generator.Output), output);
+        return printer.render(allocator, temporary, zx.facade.DerefOne(abi_generator.Output), output);
     }
 };
 
@@ -308,12 +328,12 @@ pub const TypeBundle = struct {
     fn appendNamespaces(self: *Lower) Lower.Error!Range {
         const ast = @import("construction/publication.zig");
         const entry_module = zx.facade.Operation(@import("generated_execution_genz_facade"), "NativeDeclarations", "native_declarations");
-        const Input = std.meta.Child(entry_module.Input);
-        const modules = zx.columns.borrow(std.meta.Child(@FieldType(Input, "modules")), @as(*const ir.NativeModuleTable, &self.program.native_modules));
-        const FunctionsView = std.meta.Child(@FieldType(Input, "functions"));
+        const Input = zx.facade.DerefOne(entry_module.Input);
+        const modules = zx.columns.borrow(zx.facade.DerefField(Input, "modules"), @as(*const ir.NativeModuleTable, &self.program.native_modules));
+        const FunctionsView = zx.facade.DerefField(Input, "functions");
         const FunctionsExtField = @FieldType(FunctionsView, "external");
         var functions: FunctionsView = undefined;
-        var functions_ext: if (@typeInfo(FunctionsExtField) == .pointer) std.meta.Child(FunctionsExtField) else FunctionsExtField = undefined;
+        var functions_ext: zx.facade.DerefOne(FunctionsExtField) = undefined;
 
         ir.FunctionTable.bind(FunctionsView, &functions, &functions_ext, &self.program.functions);
 
@@ -323,10 +343,10 @@ pub const TypeBundle = struct {
 
         defer scratch.deinit();
 
-        const span = entry_module.executeIn(scratch.allocator(), &.{
-            .writer = @ptrCast(&writer),
-            .modules = &modules,
-            .functions = &functions,
+        const span = entry_module.executeCanonical(scratch.allocator(), .{
+            .writer = zx.columns.pointer(@FieldType(Input, "writer"), &writer),
+            .modules = zx.facade.ref(@FieldType(Input, "modules"), &modules),
+            .functions = zx.facade.ref(@FieldType(Input, "functions"), &functions),
             .types = @ptrCast(self.types),
             .layouts = @ptrCast(self.layouts),
         }) catch |err| return ast.failure(err);

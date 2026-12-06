@@ -5,16 +5,20 @@ pub const Error = artifact.Error || error{ConflictingInterface};
 const memory = zx.memory;
 const native = @import("../../../native.zig").Publication;
 const function_destination = @import("../../../artifact.zig").FunctionPublication.Descriptors;
-const Input = std.meta.Child(@FieldType(Binding, "signatures"));
-const SignatureBody = std.meta.Child(@FieldType(Binding, "empty"));
+const Input = zx.facade.DerefOne(@FieldType(Binding, "signatures"));
+const SignatureBody = zx.facade.DerefOne(@FieldType(Binding, "empty"));
 const signature_body = function_destination.emptyBody(SignatureBody);
-const Providers = std.meta.Child(@FieldType(Input, "providers"));
-const Linked = std.meta.Child(@FieldType(Input, "linked"));
-const Source = std.meta.Child(@typeInfo(@FieldType(Binding, "source")).optional.child);
+const Providers = zx.facade.DerefOne(@FieldType(Input, "providers"));
+const Linked = zx.facade.DerefOne(@FieldType(Input, "linked"));
+const Source = zx.facade.DerefOne(@typeInfo(@FieldType(Binding, "source")).optional.child);
 const binding_entry = zx.facade.Operation(@import("generated_frontend_modules_facade"), "ArtifactBinding", "artifact_binding");
-pub const Binding = std.meta.Child(binding_entry.Input);
-pub const Retained = @typeInfo(@FieldType(std.meta.Child(binding_entry.Output), "entry")).optional.child;
-const NativeBase = std.meta.Child(@FieldType(Binding, "native_base"));
+pub const Binding = binding_entry.ValueInput;
+pub const Retained = @typeInfo(@FieldType(binding_entry.ValueOutput, "entry")).optional.child;
+const NativeBase = zx.facade.DerefOne(@FieldType(Binding, "native_base"));
+
+fn ptrOrVal(comptime T: type, value: anytype) T {
+    return if (comptime @typeInfo(T) == .pointer and @typeInfo(T).pointer.size == .one) value else value.*;
+}
 
 pub const Window = struct {
     providers: DependencyTables,
@@ -33,11 +37,10 @@ pub const Window = struct {
         self.native_modules = .{};
         self.entry = null;
     }
-
     pub fn bind(self: *Window, module: *const Module, index: usize, entry: bool, targets: []const u64, graph: anytype, mappings: []const []const u32, functions: []const ?u32) Error!?u32 {
-        self.view.borrow(self, module, index, entry, targets, graph, mappings, functions);
+        try self.view.borrow(self, module, index, entry, targets, graph, mappings, functions);
 
-        const bound = binding_entry.executeIn(self.owned.allocator(), &self.view.input) catch |err| return if (err == error.OutOfMemory or err == error.Overflow or err == error.IntegerOverflow) error.OutOfMemory else error.InvalidModule;
+        const bound = binding_entry.executeCanonical(self.owned.allocator(), self.view.input) catch |err| return if (err == error.OutOfMemory or err == error.Overflow or err == error.IntegerOverflow) error.OutOfMemory else error.InvalidModule;
 
         switch (bound.status) {
             .Ready => {},
@@ -59,8 +62,7 @@ pub const Window = struct {
 
         if (bound.body) |body| {
             try self.functions.reserve(self.owned.allocator(), self.functions.count() + 1);
-
-            self.functions.publishBody(body);
+            try self.functions.publishBody(self.owned.allocator(), body);
         }
 
         if (bound.entry) |retained| self.entry = retained;
@@ -70,19 +72,19 @@ pub const Window = struct {
     }
 };
 
-const Natives = std.meta.Child(@FieldType(Layout, "native_modules"));
-const Signatures = std.meta.Child(@FieldType(Layout, "signatures"));
-const TypeRows = std.meta.Child(@FieldType(Surface, "exports"));
+const Natives = zx.facade.DerefOne(@FieldType(Layout, "native_modules"));
+const Signatures = zx.facade.DerefOne(@FieldType(Layout, "signatures"));
+const TypeRows = zx.facade.DerefOne(@FieldType(Surface, "exports"));
 const Names = @TypeOf(Export.borrowNames(@as([]const ir.Export, &.{})));
 const artifact = @import("../../../artifact.zig");
 const Module = artifact.Module;
 const Export = ir.Export;
-const AdmissionInput = std.meta.Child(@FieldType(Binding, "admission"));
-const Layout = std.meta.Child(@FieldType(AdmissionInput, "layout"));
-const Surface = std.meta.Child(@FieldType(AdmissionInput, "surface"));
-const Constants = std.meta.Child(@FieldType(AdmissionInput, "constants"));
-const SignaturesExternal = if (@typeInfo(@FieldType(Signatures, "external")) == .pointer) std.meta.Child(@FieldType(Signatures, "external")) else @FieldType(Signatures, "external");
-const LinkedExternal = if (@typeInfo(@FieldType(Linked, "external")) == .pointer) std.meta.Child(@FieldType(Linked, "external")) else @FieldType(Linked, "external");
+const AdmissionInput = zx.facade.DerefOne(@FieldType(Binding, "admission"));
+const Layout = zx.facade.DerefOne(@FieldType(AdmissionInput, "layout"));
+const Surface = zx.facade.DerefOne(@FieldType(AdmissionInput, "surface"));
+const Constants = zx.facade.DerefOne(@FieldType(AdmissionInput, "constants"));
+const SignaturesExternal = zx.facade.DerefOne(@FieldType(Signatures, "external"));
+const LinkedExternal = zx.facade.DerefOne(@FieldType(Linked, "external"));
 
 const Admission = struct {
     input: AdmissionInput,
@@ -101,16 +103,20 @@ const Admission = struct {
 
         ir.SignatureTable.bind(Signatures, &self.signatures, &self.signatures_external, &module.functions);
 
-        self.layout = .{ .native_modules = &self.natives, .signatures = &self.signatures };
+        self.layout = .{ .native_modules = ptrOrVal(@FieldType(Layout, "native_modules"), &self.natives), .signatures = ptrOrVal(@FieldType(Layout, "signatures"), &self.signatures) };
         self.export_rows = Export.borrowNames(module.exports);
         self.import_rows = Export.borrowNames(module.type_imports);
         self.exports = Export.viewNames(TypeRows, &self.export_rows);
         self.imports = Export.viewNames(TypeRows, &self.import_rows);
-        self.surface = .{ .exports = &self.exports, .imports = &self.imports, .type_count = type_count };
+        self.surface = .{ .exports = ptrOrVal(@FieldType(Surface, "exports"), &self.exports), .imports = ptrOrVal(@FieldType(Surface, "imports"), &self.imports), .type_count = type_count };
 
         self.constants.init(module.types, module.constant_exports, module.constant_imports);
 
-        self.input = .{ .layout = &self.layout, .surface = &self.surface, .constants = &self.constants.input };
+        self.input = .{
+            .layout = ptrOrVal(@FieldType(AdmissionInput, "layout"), &self.layout),
+            .surface = ptrOrVal(@FieldType(AdmissionInput, "surface"), &self.surface),
+            .constants = ptrOrVal(@FieldType(AdmissionInput, "constants"), &self.constants.input),
+        };
     }
 };
 
@@ -123,9 +129,9 @@ const View = struct {
     providers: Providers,
     linked: Linked,
     linked_external: LinkedExternal,
-    registry: std.meta.Child(@FieldType(Input, "registry")),
+    registry: zx.facade.DerefOne(@FieldType(Input, "registry")),
     source: Source,
-    fn borrow(self: *View, window: *const Window, module: *const Module, index: usize, entry: bool, targets: []const u64, graph: anytype, mappings: []const []const u32, functions: []const ?u32) void {
+    fn borrow(self: *View, window: *const Window, module: *const Module, index: usize, entry: bool, targets: []const u64, graph: anytype, mappings: []const []const u32, functions: []const ?u32) std.mem.Allocator.Error!void {
         const types = mappings[index];
 
         self.admission_view.init(module, types.len);
@@ -143,31 +149,36 @@ const View = struct {
             .stores = zx.columns.pointer(@FieldType(Source, "stores"), &value.stores),
             .symbols = zx.columns.pointer(@FieldType(Source, "symbols"), &value.symbols),
             .expressions = zx.columns.pointer(@FieldType(Source, "expressions"), &value.expressions),
-            .contracts = zx.columns.pointer(@FieldType(Source, "contracts"), &value.contracts),
+            .contracts = try zx.columns.viewAlloc(@FieldType(Source, "contracts"), window.scratch.allocator(), &value.contracts, true),
             .control = zx.columns.pointer(@FieldType(Source, "control"), value.body.control),
         };
 
         self.providers = window.providers.signature(graph.paths);
 
-        ir.FunctionTable.bind(Linked, &self.linked, &self.linked_external, &window.functions);
+        try ir.FunctionTable.bindAlloc(Linked, window.scratch.allocator(), &self.linked, &self.linked_external, &window.functions);
 
         self.registry = .{ .keys = graph.paths, .buckets = graph.buckets, .values = &.{} };
-        self.signatures = .{ .providers = &self.providers, .linked = &self.linked, .registry = &self.registry };
+
+        self.signatures = .{
+            .providers = ptrOrVal(@FieldType(Input, "providers"), &self.providers),
+            .linked = ptrOrVal(@FieldType(Input, "linked"), &self.linked),
+            .registry = ptrOrVal(@FieldType(Input, "registry"), &self.registry),
+        };
 
         self.dependency_view.init(module, targets, &window.functions, window.providers.tables, mappings, functions);
 
         self.input = .{
-            .admission = &self.admission_view.input,
-            .empty = &signature_body,
-            .native_base = &self.native_base,
+            .admission = ptrOrVal(@FieldType(Binding, "admission"), &self.admission_view.input),
+            .empty = ptrOrVal(@FieldType(Binding, "empty"), &signature_body),
+            .native_base = ptrOrVal(@FieldType(Binding, "native_base"), &self.native_base),
             .types = types,
             .path = module.path,
             .entry = entry,
             .stores = module.stores.count(),
             .max_offset = std.math.maxInt(usize),
-            .signatures = &self.signatures,
-            .dependencies = &self.dependency_view.input,
-            .source = if (module.function != null) &self.source else null,
+            .signatures = ptrOrVal(@FieldType(Binding, "signatures"), &self.signatures),
+            .dependencies = ptrOrVal(@FieldType(Binding, "dependencies"), &self.dependency_view.input),
+            .source = if (module.function != null) ptrOrVal(@typeInfo(@FieldType(Binding, "source")).optional.child, &self.source) else null,
         };
     }
 };
@@ -175,21 +186,24 @@ const View = struct {
 const ConstantRows = @import("../../../../analysis/constants/input.zig").Rows;
 const member_fields = @import("../../../function_import.zig").member_fields;
 const BindingColumns = memory.ReadFields(member_fields);
-const DependencyInput = std.meta.Child(@FieldType(Binding, "dependencies"));
-const Walk = std.meta.Child(@FieldType(DependencyInput, "walk"));
-const Checks = std.meta.Child(@FieldType(Walk, "checks"));
-const Imports = std.meta.Child(@FieldType(Walk, "imports"));
-const Tables = std.meta.Child(@FieldType(Walk, "providers"));
-const Bindings = std.meta.Child(@FieldType(Checks, "imports"));
-const Aliases = std.meta.Child(@FieldType(Walk, "aliases"));
-const ConstantView = std.meta.Child(@FieldType(Walk, "constants"));
-const DependencySignatures = std.meta.Child(@FieldType(Checks, "linked"));
+const DependencyInput = zx.facade.DerefOne(@FieldType(Binding, "dependencies"));
+const Walk = zx.facade.DerefOne(@FieldType(DependencyInput, "walk"));
+const Checks = zx.facade.DerefOne(@FieldType(Walk, "checks"));
+const Imports = zx.facade.DerefOne(@FieldType(Walk, "imports"));
+const Tables = zx.facade.DerefOne(@FieldType(Walk, "providers"));
+const Bindings = zx.facade.DerefOne(@FieldType(Checks, "imports"));
+const Aliases = zx.facade.DerefOne(@FieldType(Walk, "aliases"));
+const ConstantView = zx.facade.DerefOne(@FieldType(Walk, "constants"));
+const DependencySignatures = zx.facade.DerefOne(@FieldType(Checks, "linked"));
 const Ownership = ir.SymbolTable.Ownership;
 const alias_fields = .{ .names = "name", .ids = "type_id" };
 const import_fields = .{ .specifiers = "specifier", .names = "names", .source_names = "source_names", .exported = "exported", .wildcard = "wildcard" };
 const constant_fields = .{ .names = "name", .types = "type_id", .values = "value" };
 
 const DependencyView = struct {
+    const EdgeTable = zx.facade.DerefOne(@FieldType(Imports, "edges"));
+    const EdgeCodes = zx.facade.DerefOne(@FieldType(EdgeTable, "codes"));
+    const edge_codes: EdgeCodes = .{ .source = @backingInt(Target.source), .intrinsic = @backingInt(Target.intrinsic), .type_only = @backingInt(Import.type_only), .function = @backingInt(Import.function), .enumeration = @backingInt(Import.enumeration) };
     input: DependencyInput,
     checks: Checks,
     walk: Walk,
@@ -204,7 +218,7 @@ const DependencyView = struct {
     aliases: Aliases,
     linked: DependencySignatures,
     edge_columns: Edges,
-    edges: std.meta.Child(@FieldType(Imports, "edges")),
+    edges: EdgeTable,
     dependency_columns: memory.ReadFields(import_fields),
     providers: Tables,
     pub fn init(self: *DependencyView, module: *const Module, targets: []const u64, functions: *const ir.FunctionStorage, sources: Tables, types: []const []const u32, bound: []const ?u32) void {
@@ -225,23 +239,37 @@ const DependencyView = struct {
 
         self.edges = .{
             .targets = self.edge_columns.targets,
-            .target_kinds = @ptrCast(&self.edge_columns.target_kinds),
-            .kinds = @ptrCast(&self.edge_columns.kinds),
+            .target_kinds = zx.columns.pointer(@FieldType(EdgeTable, "target_kinds"), @as(*const memory.ReadColumn, &self.edge_columns.target_kinds)),
+            .kinds = zx.columns.pointer(@FieldType(EdgeTable, "kinds"), @as(*const memory.ReadColumn, &self.edge_columns.kinds)),
             .count = self.edge_columns.kinds.count,
-            .codes = &.{ .source = @backingInt(Target.source), .intrinsic = @backingInt(Target.intrinsic), .type_only = @backingInt(Import.type_only), .function = @backingInt(Import.function), .enumeration = @backingInt(Import.enumeration) },
+            .codes = ptrOrVal(@FieldType(EdgeTable, "codes"), &edge_codes),
         };
 
         self.dependency_columns = memory.borrowReadFields(import_fields, dependencies);
 
         self.dependency_columns.fill(&self.imports);
 
-        self.imports.edges = &self.edges;
-        self.checks = .{ .imports = &self.imported, .members = &self.members, .linked = &self.linked };
+        self.imports.edges = ptrOrVal(@FieldType(Imports, "edges"), &self.edges);
+
+        self.checks = .{
+            .imports = ptrOrVal(@FieldType(Checks, "imports"), &self.imported),
+            .members = ptrOrVal(@FieldType(Checks, "members"), &self.members),
+            .linked = ptrOrVal(@FieldType(Checks, "linked"), &self.linked),
+        };
+
         self.providers = sources;
         self.providers.types = types;
         self.providers.functions = bound;
-        self.walk = .{ .checks = &self.checks, .aliases = &self.aliases, .constants = &self.constants, .imports = &self.imports, .providers = &self.providers };
-        self.input = .{ .walk = &self.walk };
+
+        self.walk = .{
+            .checks = ptrOrVal(@FieldType(Walk, "checks"), &self.checks),
+            .aliases = ptrOrVal(@FieldType(Walk, "aliases"), &self.aliases),
+            .constants = ptrOrVal(@FieldType(Walk, "constants"), &self.constants),
+            .imports = ptrOrVal(@FieldType(Walk, "imports"), &self.imports),
+            .providers = ptrOrVal(@FieldType(Walk, "providers"), &self.providers),
+        };
+
+        self.input = .{ .walk = ptrOrVal(@FieldType(DependencyInput, "walk"), &self.walk) };
     }
 };
 
@@ -256,12 +284,12 @@ const DependencyTables = struct {
     ownership: memory.ListColumn,
     kinds: memory.ListColumn,
     tables: Tables,
-    members: std.meta.Child(@FieldType(Tables, "members")),
-    signatures: std.meta.Child(@FieldType(Tables, "signatures")),
-    aliases: std.meta.Child(@FieldType(Tables, "aliases")),
-    constants: std.meta.Child(@FieldType(Tables, "constants")),
+    members: zx.facade.DerefOne(@FieldType(Tables, "members")),
+    signatures: zx.facade.DerefOne(@FieldType(Tables, "signatures")),
+    aliases: zx.facade.DerefOne(@FieldType(Tables, "aliases")),
+    constants: zx.facade.DerefOne(@FieldType(Tables, "constants")),
     fn signature(self: *const DependencyTables, paths: []const []const u8) Providers {
-        return .{ .paths = paths, .files = @ptrCast(&self.signature_files), .ids = @ptrCast(self.member_columns.column("ids")), .inputs = @ptrCast(self.member_columns.column("inputs")), .outputs = @ptrCast(self.member_columns.column("outputs")), .intrinsics = @ptrCast(self.member_columns.column("intrinsics")) };
+        return .{ .paths = paths, .files = zx.columns.pointer(@FieldType(Providers, "files"), &self.signature_files), .ids = zx.columns.pointer(@FieldType(Providers, "ids"), self.member_columns.column("ids")), .inputs = zx.columns.pointer(@FieldType(Providers, "inputs"), self.member_columns.column("inputs")), .outputs = zx.columns.pointer(@FieldType(Providers, "outputs"), self.member_columns.column("outputs")), .intrinsics = zx.columns.pointer(@FieldType(Providers, "intrinsics"), self.member_columns.column("intrinsics")) };
     }
     fn init(self: *DependencyTables, modules: []const Module) void {
         self.signature_files = memory.borrowNestedColumn([]const []const u8, &.{ "functions", "files" }, modules);
@@ -273,11 +301,23 @@ const DependencyTables = struct {
         self.outputs = memory.borrowSliceColumn(&.{ "functions", "output_types" }, modules);
         self.ownership = memory.borrowSliceColumn(&.{ "functions", "ownership" }, modules);
         self.kinds = memory.borrowSliceColumn(&.{ "types", "kinds" }, modules);
-        self.signatures = .{ .files = @ptrCast(&self.files), .input_types = @ptrCast(&self.inputs), .output_types = @ptrCast(&self.outputs), .ownership = @ptrCast(&self.ownership) };
+
+        const SignatureView = @TypeOf(self.signatures);
+
+        self.signatures = .{ .files = zx.columns.pointer(@FieldType(SignatureView, "files"), @as(*const memory.ListColumn, &self.files)), .input_types = zx.columns.pointer(@FieldType(SignatureView, "input_types"), @as(*const memory.ListColumn, &self.inputs)), .output_types = zx.columns.pointer(@FieldType(SignatureView, "output_types"), @as(*const memory.ListColumn, &self.outputs)), .ownership = zx.columns.pointer(@FieldType(SignatureView, "ownership"), @as(*const memory.ListColumn, &self.ownership)) };
         self.members = self.member_columns.bind(@TypeOf(self.members));
         self.aliases = self.alias_columns.bind(@TypeOf(self.aliases));
         self.constants = self.constant_columns.bind(@TypeOf(self.constants));
-        self.tables = .{ .members = &self.members, .signatures = &self.signatures, .aliases = &self.aliases, .constants = &self.constants, .kinds = @ptrCast(&self.kinds), .types = &.{}, .functions = &.{} };
+
+        self.tables = .{
+            .members = ptrOrVal(@FieldType(Tables, "members"), &self.members),
+            .signatures = ptrOrVal(@FieldType(Tables, "signatures"), &self.signatures),
+            .aliases = ptrOrVal(@FieldType(Tables, "aliases"), &self.aliases),
+            .constants = ptrOrVal(@FieldType(Tables, "constants"), &self.constants),
+            .kinds = zx.columns.pointer(@FieldType(Tables, "kinds"), @as(*const memory.ListColumn, &self.kinds)),
+            .types = &.{},
+            .functions = &.{},
+        };
     }
 };
 

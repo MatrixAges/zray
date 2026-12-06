@@ -15,14 +15,14 @@ fn run(allocator: std.mem.Allocator, count: usize, length: usize) !usize {
     @memset(values, host.fromNode(&original));
 
     const owner = host.HostNode{ .value = 11, .payload = "owner", .references = values };
-    const input: @typeInfo(program.Input).pointer.child = .{ .values = values, .left = host.fromNode(&left), .right = host.fromNode(&right), .count = @intCast(count) };
+    const input: program.Input = .{ .values = values, .left = host.fromNode(&left), .right = host.fromNode(&right), .count = @intCast(count) };
     var tracked = std.testing.FailingAllocator.init(allocator, .{});
     var arena = std.heap.ArenaAllocator.init(tracked.allocator());
 
     defer arena.deinit();
     host.reset(0);
 
-    const result = program.execute(&arena, &input) catch |err| {
+    const result = program.execute(&arena, input) catch |err| {
         try preserved(values, &original, owner, left, right);
 
         return err;

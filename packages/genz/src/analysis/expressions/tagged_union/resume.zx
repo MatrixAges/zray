@@ -6,7 +6,6 @@ import emptyForms from "../../../ast/expressions/forms/empty"
 import { astExpressionCount } from "../../../ast/rows/counts"
 import publishAstRows from "../../../ast/rows/publish"
 import { ExpressionsKind } from "../../../printer/model/expressions"
-import emitDereference from "../read/emit_dereference"
 import emitDiscard from "./emit_discard"
 import emitSelection from "./emit_selection"
 import emitValue from "./emit_value"
@@ -46,10 +45,7 @@ export default function (in: Input): Output {
     }
 
     if (active.subject == null) {
-        const subject = emitDereference({
-            writer: active.writer,
-            value
-        })
+        const subject = value
 
         const next_cursor: MatchCursor = {
             ...active,

@@ -41,7 +41,7 @@ pub fn run(gpa: std.mem.Allocator, case: Case) !void {
 
     defer arena.deinit();
 
-    const executed = program.execute(&arena, &.{ .first = first, .second = second, .steps = steps });
+    const executed = program.execute(&arena, .{ .first = first, .second = second, .steps = steps });
 
     if (!case.empty_seed) {
         try std.testing.expectEqualSlices(u64, &.{ 71, 83 }, first);

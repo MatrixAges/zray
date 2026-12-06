@@ -18,11 +18,11 @@ test "named-only multi-symbol barrel exposes types, constants, and functions wit
     try std.testing.expectEqual(@as(u32, 10), math.default_bias);
     try std.testing.expectEqual(@as(u32, 10), math.@"zx.constants".default_bias);
 
-    const pair: std.meta.Child(barrel.Pair) = .{ .left = 4, .right = 9 };
+    const pair: barrel.Pair = .{ .left = 4, .right = 9 };
 
-    try std.testing.expectEqual(@as(u32, 13), try barrel.add(allocator, &pair));
-    try std.testing.expectEqual(@as(u32, 13), try math.add(allocator, &pair));
-    try std.testing.expectEqual(@as(u32, 42), try barrel.scale(allocator, &.{ .@"0" = 6, .@"1" = 7 }));
+    try std.testing.expectEqual(@as(u32, 13), try barrel.add(allocator, pair));
+    try std.testing.expectEqual(@as(u32, 13), try math.add(allocator, pair));
+    try std.testing.expectEqual(@as(u32, 42), try barrel.scale(allocator, .{ .@"0" = 6, .@"1" = 7 }));
     try std.testing.expectEqual(@as(u32, 42), try barrel.increment(allocator, 41));
     try std.testing.expectEqual(false, try barrel.negate(allocator, true));
     try std.testing.expectEqual(true, try barrel.negate(allocator, false));
@@ -39,8 +39,8 @@ test "named-only barrel exposes value-ABI entry when generated" {
     try std.testing.expect(@hasDecl(barrel, "appendBiasValue"));
     try std.testing.expect(@hasDecl(math, "appendBiasValue"));
 
-    const batch: std.meta.Child(barrel.Batch) = .{ .items = &.{ 1, 2 }, .bias = 7 };
-    const appended = try barrel.appendBias(allocator, &batch);
+    const batch: barrel.Batch = .{ .items = &.{ 1, 2 }, .bias = 7 };
+    const appended = try barrel.appendBias(allocator, batch);
 
     try std.testing.expectEqualSlices(u32, &.{ 1, 2, 7 }, appended.items);
     try std.testing.expectEqual(@as(u32, 7), appended.bias);
@@ -54,7 +54,6 @@ test "named-only barrel exposes value-ABI entry when generated" {
     const value_out = try barrel.appendBiasValue(allocator, .{
         .items = items,
         .bias = 9,
-        .zx_origin = null,
     });
 
     try std.testing.expectEqualSlices(u32, &.{ 3, 4, 9 }, value_out.items.view());

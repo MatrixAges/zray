@@ -123,12 +123,59 @@ pub fn bind(comptime Target: type, target: *Target, ext_target: *@import("../fac
 
             const values = if (@typeInfo(@TypeOf(column)) == .pointer)
                 column
+
             else
                 @as([]const std.meta.Elem(@TypeOf(column.items)), column.items);
 
-            @field(target, name) = columns.slice(@FieldType(Target, name), values);
+            const Field = @FieldType(Target, name);
+
+            if (comptime needsPointerSliceAlloc(Field, @TypeOf(values))) {
+                @compileError("ir.FunctionTable.bind requires bindAlloc for pointer-to-struct table slice field '" ++ name ++ "'");
+            }
+
+            @field(target, name) = columns.slice(Field, values);
         }
     }
+}
+
+pub fn bindAlloc(comptime Target: type, allocator: std.mem.Allocator, target: *Target, ext_target: *@import("../facade_view.zig").Deref(@FieldType(Target, "external")), source: anytype) std.mem.Allocator.Error!void {
+    const deref = @import("../facade_view.zig");
+
+    ext_target.* = ir.ExternalTable.borrow(deref.Deref(@FieldType(Target, "external")), &source.external);
+
+    inline for (@typeInfo(Target).@"struct".field_names) |name| {
+        if (comptime std.mem.eql(u8, name, "external")) {
+            @field(target, name) = if (@typeInfo(@FieldType(Target, "external")) == .pointer) ext_target else ext_target.*;
+        } else if (comptime std.mem.eql(u8, name, "zx_origin")) {
+            @field(target, name) = null;
+        } else {
+            const column = @field(source, name);
+
+            const values = if (@typeInfo(@TypeOf(column)) == .pointer)
+                column
+
+            else
+                @as([]const std.meta.Elem(@TypeOf(column.items)), column.items);
+
+            const Field = @FieldType(Target, name);
+
+            @field(target, name) = if (comptime needsPointerSliceAlloc(Field, @TypeOf(values)))
+                try columns.pointers(Field, allocator, values)
+            else
+                columns.slice(Field, values);
+        }
+    }
+}
+
+fn needsPointerSliceAlloc(comptime Field: type, comptime Source: type) bool {
+    const field_info = @typeInfo(Field);
+    const value_info = @typeInfo(Source);
+
+    return field_info == .pointer and field_info.pointer.size == .slice and
+        value_info == .pointer and value_info.pointer.size == .slice and
+
+        @typeInfo(field_info.pointer.child) == .@"struct" and
+        @typeInfo(value_info.pointer.child) == .pointer;
 }
 
 pub fn snapshot(self: Self, allocator: std.mem.Allocator) std.mem.Allocator.Error!Self {

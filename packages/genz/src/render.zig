@@ -12,7 +12,7 @@ pub fn renderStoredScoped(allocator: std.mem.Allocator, workspace: std.mem.Alloc
 }
 
 /// The rendered chunks are borrowed until copied to the destination allocator.
-pub fn generatedChunks(allocator: std.mem.Allocator, workspace: std.mem.Allocator, comptime entry: type, input: entry.Input, comptime rejected: anytype) SourceError(rejected)![]u8 {
+pub fn generatedChunks(allocator: std.mem.Allocator, workspace: std.mem.Allocator, comptime entry: type, input: entry.ValueInput, comptime rejected: anytype) SourceError(rejected)![]u8 {
     var arena = std.heap.ArenaAllocator.init(workspace);
 
     defer arena.deinit();
@@ -20,11 +20,13 @@ pub fn generatedChunks(allocator: std.mem.Allocator, workspace: std.mem.Allocato
     return copyGeneratedChunks(allocator, arena.allocator(), entry, input, rejected);
 }
 
-pub fn copyGeneratedChunks(allocator: std.mem.Allocator, scratch: std.mem.Allocator, comptime entry: type, input: entry.Input, comptime rejected: anytype) SourceError(rejected)![]u8 {
-    const rendered = (if (comptime @typeInfo(entry.Input).pointer.size == .slice)
+pub fn copyGeneratedChunks(allocator: std.mem.Allocator, scratch: std.mem.Allocator, comptime entry: type, input: entry.ValueInput, comptime rejected: anytype) SourceError(rejected)![]u8 {
+    const info = @typeInfo(entry.ValueInput);
+
+    const rendered = (if (comptime info == .pointer and info.pointer.size == .slice)
         entry.executeValue(scratch, input)
     else
-        zx.columns.invoke(entry.executeValue, scratch, input)) catch |err| switch (err) {
+        zx.columns.invoke(entry.executeValue, scratch, &input)) catch |err| switch (err) {
         error.OutOfMemory, error.IntegerOverflow, error.Overflow => return error.OutOfMemory,
         else => unreachable,
     };
@@ -68,8 +70,9 @@ pub fn measuredBytes(allocator: std.mem.Allocator, chunks: []const []const u8, s
 
 pub const Generated = struct {
     const selection = zx.facade.OperationWith(@import("generated_host_facade"), "PrinterSelection", "printer_selection", .{ .wrap_out = true });
-    const Selection = std.meta.Child(selection.Input);
-    const Ast = std.meta.Child(std.meta.Elem(@FieldType(Selection, "ast")));
+    const Selection = zx.facade.DerefOne(selection.Input);
+    const AstElem = std.meta.Elem(@FieldType(Selection, "ast"));
+    const Ast = zx.facade.DerefOne(AstElem);
     const Batch = @typeInfo(@typeInfo(@TypeOf(selection.executeValue)).@"fn".return_type.?).error_union.payload;
     const schema = @import("node/columns.zig").Schema;
     const view = @import("node/view.zig");
@@ -87,29 +90,29 @@ pub const Generated = struct {
     /// Source AST payloads stay borrowed until the unified printer has finished.
     pub fn write(output: *zx.memory.ByteWriter, workspace: std.mem.Allocator, comptime Module: type, module: anytype) std.mem.Allocator.Error!void {
         const expression_views = if (@hasField(Module, "context")) legacy: {
-            const Context = std.meta.Child(@FieldType(Module, "context"));
+            const Context = zx.facade.DerefField(Module, "context");
 
             break :legacy .{
-                zx.columns.view(std.meta.Child(@FieldType(Context, "expressions")), module.context.expressions),
-                zx.columns.view(std.meta.Child(@FieldType(Context, "forms")), module.context.forms),
+                zx.columns.view(zx.facade.DerefField(Context, "expressions"), module.context.expressions),
+                zx.columns.view(zx.facade.DerefField(Context, "forms"), module.context.forms),
             } ++
-                (if (@hasField(Module, "extra")) .{zx.columns.view(std.meta.Child(@FieldType(Module, "extra")), module.extra)} else .{}) ++
-                (if (@hasField(Module, "expression_forms")) .{zx.columns.view(std.meta.Child(@FieldType(Module, "expression_forms")), module.expression_forms)} else .{});
-        } else .{zx.columns.view(std.meta.Child(@FieldType(Module, "expressions")), module.expressions)};
+                (if (@hasField(Module, "extra")) .{zx.columns.view(zx.facade.DerefField(Module, "extra"), module.extra)} else .{}) ++
+                (if (@hasField(Module, "expression_forms")) .{zx.columns.view(zx.facade.DerefField(Module, "expression_forms"), module.expression_forms)} else .{});
+        } else .{zx.columns.view(zx.facade.DerefField(Module, "expressions"), module.expressions)};
 
-        const declarations = zx.columns.view(std.meta.Child(@FieldType(Module, "declarations")), module.declarations);
-        const expression_columns = project(std.meta.Child(@FieldType(Ast, "expressions")), expression_views);
-        const statement_columns = project(std.meta.Child(@FieldType(Ast, "statements")), if (@hasField(Module, "statements")) .{zx.columns.view(std.meta.Child(@FieldType(Module, "statements")), module.statements)} else .{});
-        const declaration_columns = project(std.meta.Child(@FieldType(Ast, "declarations")), .{declarations});
-        const field_columns = project(std.meta.Child(@FieldType(Ast, "fields")), if (@hasField(Module, "fields")) .{zx.columns.view(std.meta.Child(@FieldType(Module, "fields")), module.fields)} else .{});
-        const arm_columns = project(std.meta.Child(@FieldType(Ast, "arms")), if (@hasField(Module, "arms")) .{zx.columns.view(std.meta.Child(@FieldType(Module, "arms")), module.arms)} else .{});
+        const declarations = zx.columns.view(zx.facade.DerefField(Module, "declarations"), module.declarations);
+        const expression_columns = project(zx.facade.DerefField(Ast, "expressions"), expression_views);
+        const statement_columns = project(zx.facade.DerefField(Ast, "statements"), if (@hasField(Module, "statements")) .{zx.columns.view(zx.facade.DerefField(Module, "statements"), module.statements)} else .{});
+        const declaration_columns = project(zx.facade.DerefField(Ast, "declarations"), .{declarations});
+        const field_columns = project(zx.facade.DerefField(Ast, "fields"), if (@hasField(Module, "fields")) .{zx.columns.view(zx.facade.DerefField(Module, "fields"), module.fields)} else .{});
+        const arm_columns = project(zx.facade.DerefField(Ast, "arms"), if (@hasField(Module, "arms")) .{zx.columns.view(zx.facade.DerefField(Module, "arms"), module.arms)} else .{});
 
         const ast: Ast = .{
-            .expressions = &expression_columns,
-            .statements = &statement_columns,
-            .declarations = &declaration_columns,
-            .fields = &field_columns,
-            .arms = &arm_columns,
+            .expressions = zx.facade.ref(@FieldType(Ast, "expressions"), &expression_columns),
+            .statements = zx.facade.ref(@FieldType(Ast, "statements"), &statement_columns),
+            .declarations = zx.facade.ref(@FieldType(Ast, "declarations"), &declaration_columns),
+            .fields = zx.facade.ref(@FieldType(Ast, "fields"), &field_columns),
+            .arms = zx.facade.ref(@FieldType(Ast, "arms"), &arm_columns),
         };
 
         const first = if (@hasField(Module, "first")) module.first else 0;
@@ -154,11 +157,11 @@ pub const Generated = struct {
         const arms = view.members(schema.Arms, &nodes.arm_columns);
 
         const ast = schema.Ast{
-            .expressions = &expressions,
-            .statements = &statements,
-            .declarations = &declaration_rows,
-            .fields = &fields,
-            .arms = &arms,
+            .expressions = zx.facade.ref(@FieldType(schema.Ast, "expressions"), &expressions),
+            .statements = zx.facade.ref(@FieldType(schema.Ast, "statements"), &statements),
+            .declarations = zx.facade.ref(@FieldType(schema.Ast, "declarations"), &declaration_rows),
+            .fields = zx.facade.ref(@FieldType(schema.Ast, "fields"), &fields),
+            .arms = zx.facade.ref(@FieldType(schema.Ast, "arms"), &arms),
         };
 
         var arena = zx.Arena.init(workspace);
@@ -179,9 +182,12 @@ pub const Generated = struct {
             return output.toOwnedSlice(allocator);
         }
 
+        const ast_item = zx.facade.ref(AstElem, &ast);
+        const span_value: zx.facade.DerefOptionalField(Selection, "span") = .{ .first = rows.start, .count = rows.len };
+
         const input: Selection = .{
-            .ast = &.{&ast},
-            .span = &.{ .first = rows.start, .count = rows.len },
+            .ast = &.{ast_item},
+            .span = zx.facade.ref(@FieldType(Selection, "span"), &span_value),
             .ranges = null,
             .indices = null,
         };
@@ -196,7 +202,9 @@ pub const Generated = struct {
 
         while (offset < range.len) {
             const step: u32 = @min(256, range.len - offset);
-            const input: Selection = .{ .ast = &.{ast}, .span = &.{ .first = range.start + offset, .count = step }, .ranges = null, .indices = null };
+            const ast_item = zx.facade.ref(AstElem, ast);
+            const span_value: zx.facade.DerefOptionalField(Selection, "span") = .{ .first = range.start + offset, .count = step };
+            const input: Selection = .{ .ast = &.{ast_item}, .span = zx.facade.ref(@FieldType(Selection, "span"), &span_value), .ranges = null, .indices = null };
             const batch = (try selectedChunks(arena.allocator(), &input)) orelse unreachable;
             const size = std.math.cast(usize, batch.size) orelse return error.OutOfMemory;
 

@@ -1,123 +1,13 @@
-import integers from "std:integer"
-
-import assignment from "../../../../ast/body/assignment"
-import address from "../../../../ast/context/address"
-import binary from "../../../../ast/context/binary"
-import field from "../../../../ast/context/field"
-import identifier from "../../../../ast/context/identifier"
-import undefinedValue from "../../../../ast/context/undefined"
-import variable from "../../../../ast/context/variable"
-import fresh from "../../../../ast/fresh"
-import { ExpressionsBinaryOperator } from "../../../../printer/model/expressions"
-import { borrow_prefix } from "../const"
-import finish from "./finish"
-
 import type { Step as Input, State as Output } from "./model"
 
 export default function (in: Input): Output {
-    const frame = in.state.nodes[in.node]
-
-    const name = fresh({
-        serial: in.state.context.serial,
-        prefix: borrow_prefix
-    })
-
-    const slot = identifier({
-        state: {
-            ...in.state.context,
-            serial: name.serial
-        },
-        name: name.name
-    })
-
-    const initial = undefinedValue(slot.state)
-
-    const declared = variable({
-        state: {
-            ...initial.state,
-            source: {
-                ...initial.state.source,
-                statement_base: 0
-            },
-            statements: {
-                ...initial.state.statements,
-                ...in.state.borrow_storage
-            }
-        },
-        name: name.name,
-        type_expr: in.source.layouts[in.node],
-        value: initial.id
-    })
-
-    const assigned = assignment({
-        state: {
-            context: {
-                ...declared,
-                source: initial.state.source,
-                statements: {
-                    ...declared.statements,
-                    tags: initial.state.statements.tags,
-                    offsets: initial.state.statements.offsets
-                }
-            },
-            body: in.state.body
-        },
-        target: slot.id,
-        value: frame.result
-    })
-
-    const unboxed = in.source
-        .unboxed[integers.widen(in.source.plan.types[in.node])]
-
-    const pointer = address({
-        state: assigned.context,
-        value: slot.id
-    })
-
-    const fallback = finish({
-        state: pointer.state,
-        body: assigned.body,
-        value: pointer.id
-    })
-
-    const has_origin = in.source.origins[in.node].length != 0
-
-    const reuse_origin = (
-        - !unboxed
-        - and !frame.absent_origin
-        - and has_origin
-    )
-
-    const origin = match {
-        reuse_origin => field({
-            state: fallback.state,
-            target: frame.input,
-            name: in.source.origins[in.node]
-        }),
-        _ => fallback
-    }
-
-    const result = match {
-        reuse_origin => binary({
-            state: origin.state,
-            operator: ExpressionsBinaryOperator.Coalesce,
-            left: origin.id,
-            right: fallback.id
-        }),
-        _ => fallback
-    }
+    const outer = in.state.nodes[in.node].outer
 
     return {
         ...in.state,
-        context: result.state,
-        body: frame.outer,
-        borrow_storage: declared.statements.pick([
-            "tags",
-            "offsets"
-        ]),
-        nodes: in.state.nodes.with(in.node, {
-            ...frame,
-            result: result.id
-        })
+        body: {
+            tags: outer.tags.concat(in.state.body.tags)[0],
+            offsets: outer.offsets.concat(in.state.body.offsets)[0]
+        }
     }
 }

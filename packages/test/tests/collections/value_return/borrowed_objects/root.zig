@@ -1,19 +1,19 @@
 const std = @import("std");
 const program = @import("program");
 const allocation_testing = @import("allocation_testing");
-const Job = std.meta.Child(std.meta.Child(program.Input));
-const Result = std.meta.Child(std.meta.Child(program.Output));
-const Cell = std.meta.Child(std.meta.Child(@FieldType(Job, "values")));
-const State = std.meta.Child(@FieldType(Result, "empty"));
+const Job = std.meta.Child(program.Input);
+const Result = std.meta.Child(program.Output);
+const Cell = std.meta.Child(@FieldType(Job, "values"));
+const State = @FieldType(Result, "empty");
 const Case = struct { count: usize, repeat: bool = false, bounded: bool = false };
 
-fn expectState(state: *const State, expected: State) !void {
-    try std.testing.expectEqualDeep(expected, state.*);
+fn expectState(state: State, expected: State) !void {
+    try std.testing.expectEqualDeep(expected, state);
     try std.testing.expectEqual(expected.values.ptr, state.values.ptr);
-    for (state.values, expected.values) |actual, owner| try std.testing.expect(actual == owner);
+    for (state.values, expected.values) |actual, owner| try std.testing.expectEqualDeep(owner, actual);
 }
 
-fn expectResults(results: program.Output, values: []const *const Cell, seed: u64, sum: u64) !void {
+fn expectResults(results: program.Output, values: []const Cell, seed: u64, sum: u64) !void {
     try std.testing.expectEqual(@max(values.len, 1), results.len);
 
     for (results, 0..) |result, index| {
@@ -23,21 +23,19 @@ fn expectResults(results: program.Output, values: []const *const Cell, seed: u64
         try expectState(result.empty, .{ .index = values.len, .total = seed, .values = values, .saved = null });
         try expectState(result.first, .{ .index = values.len, .total = initial + sum, .values = values, .saved = saved });
         try expectState(result.second, .{ .index = values.len, .total = initial + sum + 1, .values = values, .saved = saved });
-        try std.testing.expect(result.first != result.second);
-
-        for (results[0..index]) |prior| {
-            try std.testing.expect(prior.first != result.first);
-            try std.testing.expect(prior.first != result.second);
-            try std.testing.expect(prior.second != result.first);
-            try std.testing.expect(prior.second != result.second);
-        }
     }
 }
 
-fn preserved(values: []const *const Cell, owners: [3]*const Cell, labels: [2][]const u8) !void {
-    const pattern = [_]*const Cell{ owners[0], owners[1], owners[0], owners[2] };
+fn preserved(values: []const Cell, owners: [3]*const Cell, labels: [2][]const u8) !void {
+    const pattern = [_]Cell{ owners[0].*, owners[1].*, owners[0].*, owners[2].* };
 
-    for (values, 0..) |value, index| try std.testing.expect(value == pattern[index % pattern.len]);
+    for (values, 0..) |value, index| {
+        const expected = pattern[index % pattern.len];
+
+        try std.testing.expectEqualDeep(expected, value);
+        try std.testing.expectEqual(expected.label.ptr, value.label.ptr);
+    }
+
     try std.testing.expectEqual(@as(u64, 7), owners[0].value);
     try std.testing.expectEqual(@as(u64, 7), owners[1].value);
     try std.testing.expectEqual(@as(u64, 0), owners[2].value);
@@ -50,16 +48,13 @@ fn preserved(values: []const *const Cell, owners: [3]*const Cell, labels: [2][]c
     try std.testing.expect(labels[0].ptr != labels[1].ptr);
 }
 
-fn expectJobs(jobs: []const Job, input: program.Input, values: []const *const Cell, seed: u64) !void {
-    try std.testing.expectEqual(jobs.len, input.len);
-
+fn expectJobs(jobs: []const Job, values: []const Cell, seed: u64) !void {
     for (jobs, 0..) |job, index| {
-        try std.testing.expect(input[index] == &jobs[index]);
         try std.testing.expectEqual(values.ptr, job.values.ptr);
         try std.testing.expectEqual(values.len, job.values.len);
         try std.testing.expectEqual(@as(u64, @intCast(index)), job.ordinal);
         try std.testing.expectEqual(seed, job.seed);
-        try std.testing.expectEqual(if (values.len == 0) null else values[index], job.saved);
+        try std.testing.expectEqualDeep(if (values.len == 0) null else values[index], job.saved);
     }
 }
 
@@ -70,8 +65,8 @@ fn run(gpa: std.mem.Allocator, case: Case) !void {
     var right: Cell = .{ .value = 7, .label = &right_label };
     var zero: Cell = .{ .value = 0, .label = "" };
     const owners = [_]*const Cell{ &left, &right, &zero };
-    const pattern = [_]*const Cell{ &left, &right, &left, &zero };
-    const values = try std.testing.allocator.alloc(*const Cell, case.count);
+    const pattern = [_]Cell{ left, right, left, zero };
+    const values = try std.testing.allocator.alloc(Cell, case.count);
 
     defer std.testing.allocator.free(values);
 
@@ -88,28 +83,23 @@ fn run(gpa: std.mem.Allocator, case: Case) !void {
 
     defer std.testing.allocator.free(jobs);
 
-    const input = try std.testing.allocator.alloc(*const Job, count);
-
-    defer std.testing.allocator.free(input);
-
     for (jobs, 0..) |*job, index| {
         job.* = .{ .values = values, .ordinal = @intCast(index), .seed = seed, .saved = if (values.len == 0) null else values[index] };
-        input[index] = job;
     }
 
     var tracked = std.testing.FailingAllocator.init(gpa, .{ .resize_fail_index = 0 });
 
-    var retained: []const *const Cell = undefined;
+    var retained: []const Cell = undefined;
 
     {
         var arena = std.heap.ArenaAllocator.init(tracked.allocator());
 
         defer arena.deinit();
 
-        const executed = program.execute(&arena, input);
+        const executed = program.execute(&arena, jobs);
 
         try preserved(values, owners, .{ &left_label, &right_label });
-        try expectJobs(jobs, input, values, seed);
+        try expectJobs(jobs, values, seed);
 
         const result = try executed;
 
@@ -120,30 +110,20 @@ fn run(gpa: std.mem.Allocator, case: Case) !void {
 
             defer std.testing.allocator.free(later_jobs);
 
-            const later_input = try std.testing.allocator.alloc(*const Job, count);
-
-            defer std.testing.allocator.free(later_input);
-
-            for (later_jobs, 0..) |*job, index| {
+            for (later_jobs) |*job| {
                 job.seed += 4096;
-                later_input[index] = job;
             }
 
-            const later_executed = program.execute(&arena, later_input);
+            const later_executed = program.execute(&arena, later_jobs);
 
             try preserved(values, owners, .{ &left_label, &right_label });
-            try expectJobs(jobs, input, values, seed);
-            try expectJobs(later_jobs, later_input, values, seed + 4096);
+            try expectJobs(jobs, values, seed);
+            try expectJobs(later_jobs, values, seed + 4096);
 
             const later = try later_executed;
 
             try expectResults(later, values, seed + 4096, sum);
             try expectResults(result, values, seed, sum);
-
-            for (result, later) |first, second| {
-                try std.testing.expect(first.first != second.first);
-                try std.testing.expect(first.second != second.second);
-            }
         }
 
         if (case.bounded) {

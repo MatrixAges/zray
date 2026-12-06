@@ -1,8 +1,4 @@
 import integers from "std:integer"
-import { ExpressionsKind } from "ast_rows"
-import { ExpressionKind } from "core/expression_table/kinds"
-
-import localUses from "./local_uses"
 
 import type { Borrow } from "./model"
 
@@ -13,82 +9,11 @@ export type Output = bool
 export default function (in: Input): Output {
     const [view, type_id, selected] = in
 
+    if (!selected) {
+        return false
+    }
+
     const index = integers.widen(type_id)
 
-    if (index < view.borrowed.length && view.borrowed[index]) {
-        return true
-    }
-
-    const local =
-        !selected && view.value_kind == ExpressionsKind.Object && !view.iteration
-
-    if (!local) {
-        return false
-    }
-
-    const expressions = view.expressions
-
-    if (view.contracts.kinds.length != 0) {
-        return false
-    }
-
-    const loops = expressions.kinds.some(
-        kind =>
-            kind == ExpressionKind.Iteration || kind == ExpressionKind.Transform
-    )
-
-    if (loops) {
-        return false
-    }
-
-    const linked = expressions.kinds.some(
-        (kind, row) => {
-            const operand: u32? = match kind {
-                ExpressionKind.Field => expressions.lhs[row],
-                ExpressionKind.TupleField => expressions.lhs[row],
-                ExpressionKind.Call =>
-                    expressions.extra[integers.widen(expressions.lhs[row]) + 1],
-                _ => null
-            }
-
-            return operand != null &&
-                expressions.types[integers.widen(operand)] == type_id
-        }
-    )
-
-    if (!linked) {
-        return false
-    }
-
-    const sites = loop({
-        row: 0,
-        count: 0
-    }, {
-        while: state => state.row < expressions.kinds.length && state.count < 2,
-        next: state => {
-            const kind = expressions.kinds[state.row]
-
-            if (
-                kind == ExpressionKind.Object &&
-                    expressions.types[state.row] == type_id
-            ) {
-                state.count += 1
-            }
-
-            state.row += 1
-        },
-        return: state => state.count
-    })
-
-    return sites == 1 && localUses({
-        ...view.pick([
-            "types",
-            "functions",
-            "expressions",
-            "stores",
-            "output_type",
-            "function_limit"
-        ]),
-        target: type_id
-    })
+    return index < view.borrowed.length && view.borrowed[index]
 }

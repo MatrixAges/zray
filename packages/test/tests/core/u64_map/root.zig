@@ -7,7 +7,7 @@ fn runOnce(memory: std.mem.Allocator) !void {
 
     defer arena.deinit();
 
-    const raw = try program.execute(&arena, &.{
+    const raw = try program.execute(&arena, .{
         .insert_count = 240,
         .churn_count = 160,
     });

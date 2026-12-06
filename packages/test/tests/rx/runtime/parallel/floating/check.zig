@@ -18,7 +18,7 @@ fn verify(allocator: std.mem.Allocator, data: Case, observe_workers: bool) !void
 
     defer arena.deinit();
 
-    const first = program.execute(&arena, &input) catch |err| {
+    const first = program.execute(&arena, input) catch |err| {
         try storage.expect(&before, &input, original);
 
         return err;
@@ -42,7 +42,7 @@ fn verify(allocator: std.mem.Allocator, data: Case, observe_workers: bool) !void
     const original_next = next;
     const next_expected: pattern.Values = .{ .left = data.expected.right, .right = data.expected.left, .marker = marker };
 
-    const second = program.execute(&arena, &next) catch |err| {
+    const second = program.execute(&arena, next) catch |err| {
         try output.expect(first, data.expected, &input, data.owned_capture);
         try storage.expect(&before, &input, original);
         try storage.expect(&before, &next, original_next);

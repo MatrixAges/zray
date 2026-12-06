@@ -13,7 +13,7 @@ fn check(allocator: std.mem.Allocator) !void {
 
     defer arena.deinit();
 
-    const output = try program.execute(&arena, &.{
+    const output = try program.execute(&arena, .{
         .source = try fixture.path("source"),
         .copy = try fixture.path("copy"),
         .destination = try fixture.path("destination"),
@@ -48,7 +48,7 @@ test "generated RX void flow error stops caller completion and later operations"
 
     try fixture.write("copy", "keep");
 
-    try std.testing.expectError(error.PathAlreadyExists, program.execute(&arena, &.{
+    try std.testing.expectError(error.PathAlreadyExists, program.execute(&arena, .{
         .source = try fixture.path("source"),
         .copy = try fixture.path("copy"),
         .destination = try fixture.path("destination"),

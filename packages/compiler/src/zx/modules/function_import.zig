@@ -69,8 +69,10 @@ pub const Readable = struct {
         inline for (@typeInfo(Target).@"struct".field_names) |name| {
             if (comptime std.mem.eql(u8, name, "count")) {
                 @field(result, name) = self.id.count;
+            } else if (comptime std.mem.eql(u8, name, "zx_origin")) {
+                @field(result, name) = null;
             } else {
-                @field(result, name) = @ptrCast(&@field(self, name));
+                @field(result, name) = zx.columns.pointer(@FieldType(Target, name), &@field(self, name));
             }
         }
 

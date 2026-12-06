@@ -62,7 +62,19 @@ fn Fields(comptime Column: type, comptime Mapping: type) type {
             const Shape = std.meta.Child(@TypeOf(target));
 
             inline for (fields, 0..) |field, index| {
-                @field(target, field) = @ptrCast(&self.columns[index]);
+                const Field = @FieldType(Shape, field);
+
+                if (@typeInfo(Field) == .pointer) {
+                    @field(target, field) = @ptrCast(&self.columns[index]);
+                } else {
+                    var value: Field = undefined;
+
+                    inline for (@typeInfo(Field).@"struct".field_names) |name| {
+                        @field(value, name) = @field(self.columns[index], name);
+                    }
+
+                    @field(target, field) = value;
+                }
             }
 
             if (@hasField(Shape, "count") and !maps_count) target.count = self.count;

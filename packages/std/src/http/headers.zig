@@ -1,5 +1,6 @@
 const std = @import("std");
 const api = @import("zxc_abi").native.@"std:http";
+const abi_helper = @import("../abi.zig");
 
 pub fn prepare(allocator: std.mem.Allocator, input: []const api.Header) ![]std.http.Header {
     const output = try allocator.alloc(std.http.Header, input.len);
@@ -60,10 +61,6 @@ pub fn copy(allocator: std.mem.Allocator, head: std.http.Client.Response.Head) !
     while (iterator.next()) |header| {
         try validate(header.name, header.value);
 
-        const entry = try allocator.create(@typeInfo(api.Header).pointer.child);
-
-        errdefer allocator.destroy(entry);
-
         const name = try allocator.dupe(u8, header.name);
 
         errdefer allocator.free(name);
@@ -72,7 +69,9 @@ pub fn copy(allocator: std.mem.Allocator, head: std.http.Client.Response.Head) !
 
         errdefer allocator.free(value);
 
-        entry.* = .{ .name = name, .value = value };
+        const entry = try abi_helper.box(api.Header, allocator, .{ .name = name, .value = value });
+
+        errdefer abi_helper.free(api.Header, allocator, entry);
 
         try output.append(allocator, entry);
     }
@@ -89,7 +88,7 @@ pub fn deinit(allocator: std.mem.Allocator, values: []const api.Header) void {
 fn release(allocator: std.mem.Allocator, entry: api.Header) void {
     allocator.free(entry.name);
     allocator.free(entry.value);
-    allocator.destroy(entry);
+    abi_helper.free(api.Header, allocator, entry);
 }
 
 fn validate(name: []const u8, value: []const u8) !void {

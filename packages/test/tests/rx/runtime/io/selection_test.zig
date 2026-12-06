@@ -12,7 +12,7 @@ fn check(allocator: std.mem.Allocator, enabled: bool) !void {
 
     defer arena.deinit();
 
-    const output = try program.execute(&arena, &.{
+    const output = try program.execute(&arena, .{
         .enabled = enabled,
         .fallback = "unchanged",
         .request = &.{

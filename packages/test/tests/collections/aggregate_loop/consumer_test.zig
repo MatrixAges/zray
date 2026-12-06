@@ -4,7 +4,7 @@ const choose = @import("choose");
 const flat = @import("flat_input.zig");
 const allocation_testing = @import("allocation_testing");
 const Case = struct { count: u64, length: usize, slot: u64, fail: bool = false };
-const Selection = @typeInfo(@FieldType(flat.Input, "selection")).pointer.child;
+const Selection = @FieldType(flat.Input, "selection");
 
 fn run(memory: std.mem.Allocator, args: Case) !usize {
     var seed: flat.Seed = .{};
@@ -13,7 +13,7 @@ fn run(memory: std.mem.Allocator, args: Case) !usize {
     choose.reset();
 
     const selection: Selection = .{ .slot = args.slot, .fail = args.fail };
-    const input: flat.Input = .{ .frames = seed.frames[0..args.length], .count = args.count, .selection = &selection };
+    const input: flat.Input = .{ .frames = seed.frames[0..args.length], .count = args.count, .selection = selection };
 
     var tracked = std.testing.FailingAllocator.init(memory, .{ .resize_fail_index = 0 });
 
@@ -22,7 +22,7 @@ fn run(memory: std.mem.Allocator, args: Case) !usize {
 
         defer arena.deinit();
 
-        const result = program.execute(&arena, &input);
+        const result = program.execute(&arena, input);
 
         try seed.unchanged();
         try std.testing.expectEqual(args.count, input.count);

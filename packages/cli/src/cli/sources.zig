@@ -26,7 +26,7 @@ pub fn readLibrary(io: std.Io, allocator: std.mem.Allocator, project: compiler.p
 }
 
 const cached_source = rules.read_cached_source;
-const Read = std.meta.Child(cached_source.Output);
+const Read = cached_source.Output;
 
 pub const RetainedTexts = struct {
     store: rules.@"read_cached_source.State",
@@ -56,13 +56,13 @@ pub fn readText(io: std.Io, allocator: std.mem.Allocator, path: []const u8, cach
     if (cache) |texts| {
         const owned = texts.store.arena.allocator();
 
-        const result = cached_source.executeIn(owned, &.{ .path = path, .bytes = null }, &texts.store, io) catch |err| fallback: {
+        const result = cached_source.executeIn(owned, .{ .path = path, .bytes = null }, &texts.store, io) catch |err| fallback: {
             if (err != error.InvalidUtf8) return err;
 
-            break :fallback try cached_source.executeIn(owned, &.{ .path = path, .bytes = (try readText(io, owned, path, null)).source }, &texts.store, io);
+            break :fallback try cached_source.executeIn(owned, .{ .path = path, .bytes = (try readText(io, owned, path, null)).source }, &texts.store, io);
         };
 
-        return result.*;
+        return result;
     }
 
     const limit = rules.source_read_limits.@"zx.constants".maximum_source_bytes;
@@ -107,9 +107,9 @@ pub const Traversal = struct {
         const windows = @import("builtin").os.tag == .windows;
         var observed = try Inputs.StoreHost(admission, null).init(execution, traversal.inputs);
 
-        switch (try admission.executeIn(execution, &.{
-            .path = path, .source = source, .recorded = recorded, .scope_roots = @ptrCast(&roots), .windows = windows,
-            .registration = if (traversal.inputs != null) &registration else null,
+        switch (try admission.executeIn(execution, .{
+            .path = path, .source = source, .recorded = recorded, .scope_roots = zx.columns.columns(@FieldType(admission.Input, "scope_roots"), roots), .windows = windows,
+            .registration = if (traversal.inputs != null) registration else null,
         }, &observed, traversal.io)) {
             .Valid => {},
             .Missing => unreachable,
@@ -122,20 +122,20 @@ pub const Traversal = struct {
 
         var host = try Inputs.StoreHost(rule, emptyDiscovery).init(arena.allocator(), null);
 
-        var exchange = (try rules.initial_source_discovery.executeIn(arena.allocator(), &.{
+        var exchange = try rules.initial_source_discovery.executeIn(arena.allocator(), .{
             .root = project.root_dir,
             .root_path = path,
-            .scope_roots = @ptrCast(&roots),
+            .scope_roots = zx.columns.columns(@FieldType(rules.initial_source_discovery.Input, "scope_roots"), roots),
             .windows = windows,
             .row = row,
             .known = known,
             .prior_paths = traversal.seen_paths,
-        })).*;
+        });
 
         while (true) {
-            const step = try rule.execute(arena, &exchange, &host);
+            const step = try rule.execute(arena, exchange, &host);
 
-            exchange = step.*;
+            exchange = step;
             exchange.waiting = false;
 
             switch (exchange.phase) {
@@ -167,12 +167,12 @@ fn readInternal(traversal: *Traversal, source: []const u8, recorded: bool) !Dete
 }
 
 const rule = @import("cli_source").discover_sources;
-const Exchange = std.meta.Child(rule.Input);
+const Exchange = rule.Input;
 pub const KnownSources = std.meta.Child(@FieldType(Exchange, "known"));
-const ResolvedImport = std.meta.Child(std.meta.Child(@FieldType(Exchange, "resolved")));
-const CompiledImport = std.meta.Child(std.meta.Child(@FieldType(ResolvedImport, "compiled")));
+const ResolvedImport = std.meta.Child(@FieldType(Exchange, "resolved"));
+const CompiledImport = std.meta.Child(@FieldType(ResolvedImport, "compiled"));
 
-fn emptyDiscovery(comptime State: type) std.meta.Child(State) {
+fn emptyDiscovery(comptime State: type) State {
     return .{ .paths = &.{}, .has_rx = false };
 }
 
@@ -180,8 +180,6 @@ const Discovery = struct {
     traversal: *Traversal,
     project: compiler.project.Options,
     header: *const compiler.project.ParseCache.ModuleResult = undefined,
-    resolved_view: ResolvedImport = undefined,
-    compiled_view: CompiledImport = undefined,
 };
 
 fn prepareSource(self: *Discovery, row: u64) ![]const u8 {
@@ -208,7 +206,7 @@ fn openHeader(self: *Discovery, row: u64, owner: []const u8) !u64 {
     };
 }
 
-fn resolveImport(self: *Discovery, row: u64, owner: []const u8) !*const ResolvedImport {
+fn resolveImport(self: *Discovery, row: u64, owner: []const u8) !ResolvedImport {
     const index: usize = @intCast(row);
 
     const imported = switch (self.header.*) {
@@ -221,24 +219,16 @@ fn resolveImport(self: *Discovery, row: u64, owner: []const u8) !*const Resolved
     const reference = compiler.project.resolveModuleReference(self.traversal.allocator, owner, imported.path, self.project, &reporter, imported.span) catch |err| {
         if (err == error.OutOfMemory) return err;
 
-        self.resolved_view = .{ .target = .Deferred, .path = "", .file = false, .compiled = null };
-
-        return &self.resolved_view;
+        return .{ .target = .Deferred, .path = "", .file = false, .compiled = null };
     };
 
-    self.resolved_view = switch (reference.target) {
-        .compiled => |target| compiled: {
-            self.compiled_view = .{ .name = target.name, .instance = target.instance, .artifact = target.artifact };
-
-            break :compiled .{ .target = .Compiled, .path = "", .file = false, .compiled = &self.compiled_view };
-        },
+    return switch (reference.target) {
+        .compiled => |target| .{ .target = .Compiled, .path = "", .file = false, .compiled = .{ .name = target.name, .instance = target.instance, .artifact = target.artifact } },
         .source => |path| .{ .target = .Source, .path = path, .file = reference.file, .compiled = null },
     };
-
-    return &self.resolved_view;
 }
 
-fn admitCompiledImport(self: *Discovery, target: *const CompiledImport) !void {
+fn admitCompiledImport(self: *Discovery, target: CompiledImport) !void {
     const traversal = self.traversal;
     const libraries = traversal.libraries orelse return error.CompiledLibraryLoaderRequired;
 
@@ -276,7 +266,7 @@ fn loadImportText(self: *Discovery, path: []const u8, known: ?[]const u8) !bool 
 const resources = compiler.project.resources;
 const template_rule = @import("cli_source").prepare_source_template;
 
-fn emptyTemplate(comptime State: type) std.meta.Child(State) {
+fn emptyTemplate(comptime State: type) State {
     return .{ .paths = &.{}, .files = &.{} };
 }
 
@@ -299,22 +289,24 @@ fn prepareTemplate(io: std.Io, allocator: std.mem.Allocator, source: compiler.pr
     const observation = if (inputs) |tracking| tracking.context() else undefined;
     const execution = Inputs.executionAllocator(inputs, allocator);
     var host = try Inputs.StoreHost(template_rule, emptyTemplate).init(execution, inputs);
+    const Request = @FieldType(template_rule.Input, "request");
+    const References = @FieldType(Request, "references");
 
-    const outcome = try template_rule.executeIn(execution, &.{
-        .request = &.{
+    const outcome = try template_rule.executeIn(execution, .{
+        .request = .{
             .source = source.source,
             .root = project.root_dir,
             .path = source.path,
-            .roots = &.{ .items = @ptrCast(&roots), .length = roots.count },
-            .references = &.{
-                .paths = @ptrCast(&paths),
-                .starts = @ptrCast(&starts),
-                .ends = @ptrCast(&ends),
+            .roots = .{ .items = zx.columns.columns(@FieldType(@FieldType(Request, "roots"), "items"), roots), .length = roots.count },
+            .references = .{
+                .paths = zx.columns.columns(@FieldType(References, "paths"), paths),
+                .starts = zx.columns.columns(@FieldType(References, "starts"), starts),
+                .ends = zx.columns.columns(@FieldType(References, "ends"), ends),
                 .count = references.len,
                 .wide_spans = @sizeOf(usize) == @sizeOf(u64),
             },
         },
-        .registration = if (inputs != null) &observation else null,
+        .registration = if (inputs != null) observation else null,
     }, &host, io);
 
     if (outcome.failure) |failure| return switch (failure) {
@@ -348,10 +340,10 @@ pub fn modulePath(io: std.Io, allocator: std.mem.Allocator, path: []const u8, en
     const execution = Inputs.executionAllocator(inputs, allocator);
     var host = try Inputs.StoreHost(selection, null).init(execution, inputs);
 
-    return selection.executeIn(execution, &.{
+    return selection.executeIn(execution, .{
         .path = path,
         .entry = entry,
         .member = member,
-        .registration = if (inputs != null) &context else null,
+        .registration = if (inputs != null) context else null,
     }, &host, io);
 }

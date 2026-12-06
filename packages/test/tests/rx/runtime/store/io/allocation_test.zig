@@ -21,7 +21,7 @@ fn failureRecovery(allocator: std.mem.Allocator, after_commit: bool) !void {
     try fixture.write("good", "new");
 
     var input = try execute.input(&fixture, if (after_commit) "good" else "missing", "missing");
-    const failed = execute.run(&state, &input, f.io);
+    const failed = execute.run(&state, input, f.io);
 
     if (failed) |_| {} else |err| {
         if (err == error.OutOfMemory) return err;
@@ -32,7 +32,7 @@ fn failureRecovery(allocator: std.mem.Allocator, after_commit: bool) !void {
 
     input = try execute.input(&fixture, "good", "good");
 
-    const output = try execute.run(&state, &input, f.io);
+    const output = try execute.run(&state, input, f.io);
 
     try std.testing.expectEqualStrings("new", output.text);
     try std.testing.expectEqual(@as(u64, if (after_commit) 2 else 1), output.count);
@@ -71,7 +71,7 @@ fn memory(after_commit: bool) !void {
         const original = state.value_0;
         const input = try execute.input(&fixture, if (after_commit) "good" else "missing", "missing");
 
-        try std.testing.expectError(error.FileNotFound, execute.run(&state, &input, f.io));
+        try std.testing.expectError(error.FileNotFound, execute.run(&state, input, f.io));
 
         if (after_commit) {
             try std.testing.expect(debug.total_requested_bytes > baseline);

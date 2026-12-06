@@ -1,6 +1,4 @@
 import { ExpressionKind } from "core/expression_table/kinds"
-import kind from "core/type_table/kind"
-import { Kind } from "core/type_table/model"
 
 import read from "../../expressions/cache/read_value"
 import { Property } from "../../state/queries/model"
@@ -28,12 +26,7 @@ export default function (in: Input): Output {
         }
     }
 
-    const target = kind(in.type_kind)
-
-    const product =
-        target == Kind.Object || target == Kind.Tuple || target == Kind.TaggedUnion
-
-    const fallback = product ? Expression.Dereference : Expression.Value
+    const fallback = Expression.Value
 
     if (in.renew) {
         return {

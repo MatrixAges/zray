@@ -61,7 +61,7 @@ fn execute(memory: std.mem.Allocator, input: *const oracle.Input, retain: bool) 
 
     defer arena.deinit();
 
-    const first = program.execute(&arena, input);
+    const first = program.execute(&arena, input.*);
 
     if (oracle.invalid(input)) {
         try std.testing.expectError(error.IndexOutOfBounds, first);
@@ -79,7 +79,7 @@ fn execute(memory: std.mem.Allocator, input: *const oracle.Input, retain: bool) 
         next.count += 1;
         next.delta -= 1;
         next.marker += 1;
-        const later = try program.execute(&arena, &next);
+        const later = try program.execute(&arena, next);
 
         try oracle.check(result, input);
         try oracle.check(later, &next);

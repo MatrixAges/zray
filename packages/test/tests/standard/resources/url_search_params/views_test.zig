@@ -5,12 +5,12 @@ const Entries = @typeInfo(@TypeOf(params.stringify)).@"fn".param_types[1].?;
 const Operation = enum { keys, values, get_all };
 
 fn check(allocator: std.mem.Allocator, operation: Operation) !void {
-    const input: Entries = &.{ &.{ .key = "a", .value = "one" }, &.{ .key = "b", .value = "two" }, &.{ .key = "a", .value = "three" } };
+    const input: Entries = &.{ .{ .key = "a", .value = "one" }, .{ .key = "b", .value = "two" }, .{ .key = "a", .value = "three" } };
 
     const output = switch (operation) {
         .keys => try params.keys(allocator, input),
         .values => try params.values(allocator, input),
-        .get_all => try params.getAll(allocator, &.{ .entries = input, .key = "a" }),
+        .get_all => try params.getAll(allocator, .{ .entries = input, .key = "a" }),
     };
 
     defer allocator.free(output);
@@ -40,7 +40,7 @@ fn checkEmpty(allocator: std.mem.Allocator) !void {
 
     defer allocator.free(text);
 
-    const matches = try params.getAll(allocator, &.{ .entries = parsed, .key = "missing" });
+    const matches = try params.getAll(allocator, .{ .entries = parsed, .key = "missing" });
 
     defer allocator.free(matches);
 

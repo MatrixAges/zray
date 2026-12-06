@@ -132,8 +132,8 @@ test "generated Request rejected multi Object commit releases candidate storage"
 
         defer request.deinit();
 
-        const candidate = try request.arena.allocator().create(@TypeOf(left.*));
-        candidate.* = left.*;
+        var candidate = left;
+        candidate.history = try request.arena.allocator().dupe(u64, left.history);
 
         try std.testing.expectError(error.MultipleStoreObjects, request.commit(.{ .store_0 = candidate, .store_1 = right }));
     }

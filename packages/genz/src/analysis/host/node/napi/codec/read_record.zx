@@ -3,11 +3,10 @@ import integers from "std:integer"
 import { Kind } from "core/type_table/model"
 
 import path from "../../../../../ast/context/path"
+import undefinedValue from "../../../../../ast/context/undefined"
 import binding from "../../../../../ast/statements/builder/binding"
-import invoke from "../../../tree/invoke"
 import { env_name } from "../../context/const"
-import { value_name, result_name, allocator_name } from "../../task/const"
-import { create_name } from "./const"
+import { value_name, result_name } from "../../task/const"
 import layout from "./layout"
 import recordGuard from "./record_guard"
 
@@ -56,29 +55,14 @@ export default function (in: Input): Output {
         }
     })
 
-    const allocated = invoke({
-        state: {
-            ...in.tree,
-            ast: {
-                ...in.tree.ast,
-                context: layout_type.context,
-                statements: guarded.ast.statements
-            },
-            extra: guarded.extra
-        },
-        path: [
-            allocator_name,
-            create_name
-        ],
-        arguments: [layout_type.id],
-        fallible: true
-    })
+    const initial = undefinedValue(layout_type.context)
 
     const declared = binding({
         state: guarded.ast.statements,
         name: bytes.fromText(result_name),
-        value: allocated.id,
-        mutable: false
+        type_expr: layout_type.id,
+        value: initial.id,
+        mutable: count != 0
     })
 
     return {
@@ -87,7 +71,7 @@ export default function (in: Input): Output {
             ...in.tree,
             ast: {
                 ...in.tree.ast,
-                context: allocated.state.ast.context,
+                context: initial.state,
                 statements: declared
             },
             extra: guarded.extra

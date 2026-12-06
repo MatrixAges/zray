@@ -8,7 +8,7 @@ fn check(choose: bool, left: []const u64, right: []const u64, expected: ?u64) !v
 
     defer arena.deinit();
 
-    const input: std.meta.Child(alpha.Input) = .{ .choose = choose, .left = left, .right = right };
+    const input: alpha.Input = .{ .choose = choose, .left = left, .right = right };
     const before_left = try std.testing.allocator.dupe(u64, left);
 
     defer std.testing.allocator.free(before_left);
@@ -18,11 +18,11 @@ fn check(choose: bool, left: []const u64, right: []const u64, expected: ?u64) !v
     defer std.testing.allocator.free(before_right);
 
     if (expected) |value| {
-        try std.testing.expectEqual(value, try alpha.execute(&arena, &input));
-        try std.testing.expectEqual(value, try repeat.execute(&arena, &input));
+        try std.testing.expectEqual(value, try alpha.execute(&arena, input));
+        try std.testing.expectEqual(value, try repeat.execute(&arena, input));
     } else {
-        try std.testing.expectError(error.IndexOutOfBounds, alpha.execute(&arena, &input));
-        try std.testing.expectError(error.IndexOutOfBounds, repeat.execute(&arena, &input));
+        try std.testing.expectError(error.IndexOutOfBounds, alpha.execute(&arena, input));
+        try std.testing.expectError(error.IndexOutOfBounds, repeat.execute(&arena, input));
     }
 
     try std.testing.expectEqualSlices(u64, before_left, left);
@@ -63,13 +63,13 @@ test "mixed failed RX call does not corrupt subsequent calls in same arena" {
 
     defer arena.deinit();
 
-    var input: std.meta.Child(alpha.Input) = .{ .choose = true, .left = &.{}, .right = &.{17} };
+    var input: alpha.Input = .{ .choose = true, .left = &.{}, .right = &.{17} };
 
-    try std.testing.expectError(error.IndexOutOfBounds, alpha.execute(&arena, &input));
+    try std.testing.expectError(error.IndexOutOfBounds, alpha.execute(&arena, input));
     try std.testing.expectEqual(@as(u64, 19), try beta.execute(&arena, 17));
 
     input.choose = false;
 
-    try std.testing.expectEqual(@as(u64, 19), try repeat.execute(&arena, &input));
-    try std.testing.expectEqual(@as(u64, 19), try alpha.execute(&arena, &input));
+    try std.testing.expectEqual(@as(u64, 19), try repeat.execute(&arena, input));
+    try std.testing.expectEqual(@as(u64, 19), try alpha.execute(&arena, input));
 }

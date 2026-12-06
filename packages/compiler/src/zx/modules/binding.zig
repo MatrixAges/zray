@@ -6,31 +6,47 @@ const FunctionImport = @import("function_import.zig");
 const Signature = @import("source_signature.zig");
 const owner = @import("project.zig");
 const Delivery = zx.facade.Operation(@import("generated_frontend_modules_facade"), "ProjectBindingDelivery", "project_binding_delivery");
-
 pub const Target = enum { source, compiled, native };
+
+fn ptrOrVal(comptime T: type, value: anytype) T {
+    return if (comptime @typeInfo(T) == .pointer and @typeInfo(T).pointer.size == .one) value else value.*;
+}
 
 pub fn deliver(project: *owner.Project, active: *owner.LoadFrame, item: anytype, imported: owner.Imported, target: Target, signature: bool, exported: bool) zx.Error!void {
     const allocator = project.allocator;
     const temporary = project.bindingAllocator();
-    const Input = std.meta.Child(Delivery.Input);
-    const Reexports = std.meta.Child(@typeInfo(@FieldType(Input, "reexports")).optional.child);
-    const Facts = std.meta.Child(@FieldType(Reexports, "facts"));
-    const Members = std.meta.Child(@typeInfo(@FieldType(Input, "members")).optional.child);
-    const Named = std.meta.Child(@FieldType(Members, "named"));
-    const Fallback = std.meta.Child(@typeInfo(@FieldType(Members, "fallback")).optional.child);
-    var names: @import("module_record.zig").ImportNames(std.meta.Child(@FieldType(Input, "names"))) = undefined;
+    const Input = Delivery.ValueInput;
+    const Reexports = zx.facade.DerefOne(@typeInfo(@FieldType(Input, "reexports")).optional.child);
+    const Facts = zx.facade.DerefOne(@FieldType(Reexports, "facts"));
+    const Members = zx.facade.DerefOne(@typeInfo(@FieldType(Input, "members")).optional.child);
+    const Named = zx.facade.DerefOne(@FieldType(Members, "named"));
+    const Fallback = zx.facade.DerefOne(@typeInfo(@FieldType(Members, "fallback")).optional.child);
+    var names: @import("module_record.zig").ImportNames(zx.facade.DerefOne(@FieldType(Input, "names"))) = undefined;
 
     names.bind(item);
 
     const ports = FunctionImport.Readable.borrowRows(imported.members);
     const named = ports.view(Named);
     const fallback: Fallback = if (imported.default_member) |*value| value.borrow(Fallback) else undefined;
-    const member_view: Members = .{ .named = &named, .fallback = if (imported.default_member != null) &fallback else null };
+
+    const member_view: Members = .{
+        .named = ptrOrVal(@FieldType(Members, "named"), &named),
+        .fallback = if (imported.default_member != null) ptrOrVal(@typeInfo(@FieldType(Members, "fallback")).optional.child, &fallback) else null,
+    };
+
     const exports = ir.Export.borrowNames(imported.exports);
     const constants = memory.borrowTextColumn("name", imported.constant_exports);
     const member_names = memory.borrowTextColumn("name", imported.members);
     const signatures = if (signature) imported.signatures else &.{};
     const signature_names = memory.borrowTextColumn("name", signatures);
+    const facts = try Signature.bindingFacts(Facts, temporary, &member_view, project.functions.stores.items);
+    const kinds = Signature.kinds(zx.facade.DerefOne(@FieldType(Reexports, "kinds")));
+
+    const reexports: ?Reexports = if (signature and exported) .{
+        .signatures = signatures.len,
+        .facts = ptrOrVal(@FieldType(Reexports, "facts"), &facts),
+        .kinds = ptrOrVal(@FieldType(Reexports, "kinds"), &kinds),
+    } else null;
 
     const input: Input = .{
         .target = switch (target) {
@@ -47,22 +63,18 @@ pub fn deliver(project: *owner.Project, active: *owner.LoadFrame, item: anytype,
         .wildcard = item.wildcard,
         .start = item.span.start,
         .end = item.span.end,
-        .names = &names.view,
+        .names = ptrOrVal(@FieldType(Input, "names"), &names.view),
         .type_kinds = project.types.view().kinds,
         .exports = zx.columns.pointer(@FieldType(Input, "exports"), &exports),
         .constants = zx.columns.pointer(@FieldType(Input, "constants"), &constants),
         .member_names = zx.columns.pointer(@FieldType(Input, "member_names"), &member_names),
         .default_name = if (imported.default_member) |*member| member.name else null,
         .signature_names = if (signatures.len == 0) null else zx.columns.pointer(@typeInfo(@FieldType(Input, "signature_names")).optional.child, &signature_names),
-        .members = if (signature) null else &member_view,
-        .reexports = if (signature and exported) &.{
-            .signatures = signatures.len,
-            .facts = &Signature.bindingFacts(Facts, &member_view, project.functions.stores.items),
-            .kinds = &Signature.kinds(std.meta.Child(@FieldType(Reexports, "kinds"))),
-        } else null,
+        .members = if (signature) null else ptrOrVal(@typeInfo(@FieldType(Input, "members")).optional.child, &member_view),
+        .reexports = if (reexports) |*value| ptrOrVal(@typeInfo(@FieldType(Input, "reexports")).optional.child, value) else null,
     };
 
-    const result = Delivery.executeIn(temporary, &input) catch |err| {
+    const result = Delivery.executeCanonical(temporary, input) catch |err| {
         if (err == error.OutOfMemory or err == error.Overflow) return error.OutOfMemory;
 
         const message = std.fmt.allocPrint(allocator, "internal compiler error: generated import binding failed with {s}", .{@errorName(err)}) catch return error.OutOfMemory;

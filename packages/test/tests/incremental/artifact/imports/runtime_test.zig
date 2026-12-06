@@ -1,15 +1,15 @@
 const std = @import("std");
 const program = @import("program");
 const allocation_testing = @import("allocation_testing");
-const Input = @typeInfo(program.Input).pointer.child;
+const Input = program.Input;
 
 fn execute(allocator: std.mem.Allocator, value: u64) !void {
     var arena = std.heap.ArenaAllocator.init(allocator);
 
     defer arena.deinit();
 
-    var input = struct { before: u64 = 87654321, value: Input, after: u64 = 12345678 }{ .value = .{ .value = value } };
-    const output = try program.execute(&arena, &input.value);
+    const input = struct { before: u64 = 87654321, value: Input, after: u64 = 12345678 }{ .value = .{ .value = value } };
+    const output = try program.execute(&arena, input.value);
 
     try std.testing.expectEqual(value + 2, output.value);
     try std.testing.expectEqual(value, input.value.value);
@@ -26,8 +26,8 @@ test "relinked alias calls preserve earlier outputs during repeated executions" 
 
     defer arena.deinit();
 
-    const first = try program.execute(&arena, &.{ .value = 0 });
-    const second = try program.execute(&arena, &.{ .value = 999 });
+    const first = try program.execute(&arena, .{ .value = 0 });
+    const second = try program.execute(&arena, .{ .value = 999 });
 
     try std.testing.expectEqual(@as(u64, 2), first.value);
     try std.testing.expectEqual(@as(u64, 1001), second.value);

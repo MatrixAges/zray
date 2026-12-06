@@ -11,8 +11,8 @@ pub fn check(source: []const u8, start: u64, depth: u64) !void {
     defer arena.deinit();
 
     var reporter = zx.Reporter{};
-    const actual = try plain.execute(&arena, &.{ .source = source, .start = start, .depth = depth });
-    const other = try template.execute(&arena, &.{ .source = source, .start = start, .depth = depth });
+    const actual = try plain.execute(&arena, .{ .source = source, .start = start, .depth = depth });
+    const other = try template.execute(&arena, .{ .source = source, .start = start, .depth = depth });
 
     try sameOutput(actual, other);
 

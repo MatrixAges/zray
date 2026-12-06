@@ -6,11 +6,11 @@ fn check(enabled: bool, values: []const u64, expected: ?u64) !void {
 
     defer arena.deinit();
 
-    const input: std.meta.Child(program.Input) = .{ .enabled = enabled, .values = values };
+    const input: program.Input = .{ .enabled = enabled, .values = values };
 
     if (expected) |value| {
-        try std.testing.expectEqual(value, try program.execute(&arena, &input));
-    } else try std.testing.expectError(error.IndexOutOfBounds, program.execute(&arena, &input));
+        try std.testing.expectEqual(value, try program.execute(&arena, input));
+    } else try std.testing.expectError(error.IndexOutOfBounds, program.execute(&arena, input));
 }
 
 test "RX unselected Case skips empty service argument" {

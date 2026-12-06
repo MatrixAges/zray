@@ -1,41 +1,32 @@
-# 自举执行交接单（HANDOFF）
+# Goal Session Handover (`HANDOFF.md`)
 
-> 单文件覆写，不追加流水账。历史波次详情见 [waves/wave-160.md](waves/wave-160.md) 与 [README.md](README.md)。
+## 1. 当前定位与最新基线
 
-## 1. 当前最新基线（Wave 160 已验收 · Stage 0 / 1 / 2A / 3 全部 100% `[x]`）
+- **最新提交**：即将推至 `master`（Wave 161：Carbon 诊断期 `Stage 2B Phase 2B-2b + 2B-3` `CanonicalStruct` 单一值优先 ABI 原子统一切换与 Tier 2 全量验收）。
+- **固定可用引导器（`.zig-cache/.cleanup-keep` 已登记）**：
+    - **最新 Stage 2 引导器**：`.zig-cache/verification-tmp/wave161-stage2/bin/zxc-bootstrap`（SHA-256: `07a41c52385724077fbb1513ab30eb3c6cbce52b87f1ceb7f6389f6043c52a7f`，已验证 `stage2 == stage3` 与 5 清单 12,342 文件逐字节一致）
+    - **性能对比固定基线**：`.zig-cache/verification-tmp/wave146-stage2/bin/zxc-bootstrap`（`main.json` 中位冷构建 `8.19s / 900MB RSS`；相对 `wave161-stage2` `22.11s / 5.51GB RSS`）
+- **阶段判定**：当前仍处于 **Carbon 诊断整改期（[todos_diagnosis.md](../todos_diagnosis.md) 尚余项，未全部 `[x]` 前严禁提前启动 [todos_self_hosted.md](../todos_self_hosted.md) 自举删 Zig 任务）**，收口门禁继续使用 `python3 skills/codex-executor/scripts/audit_wave.py --base HEAD --diagnosis-gate --check-serve`。
 
-- **阶段铁律（已写入 `AGENTS.md` 与 `docs/user_request.log`）**：
-    - **必须先 100% 完成 [todos_diagnosis.md](../todos_diagnosis.md)，全部 `[x]` 前严禁提前启动或夹带 [todos_self_hosted.md](../todos_self_hosted.md) 中的自举删 Zig 任务**。
-    - Carbon 诊断整改期门禁使用 `python3 skills/codex-executor/scripts/audit_wave.py --base HEAD --diagnosis-gate --check-serve`（返回 `AUDIT=PASS`）；待 `todos_diagnosis.md` 全部 `[x]` 后再切换 `--wave-gate`。
-    - 所有 Swarm worker 必须使用 `workspace="inherit"`（严禁 worktree）且严禁在 worker 内运行 `zig build`；全部构建与测试由主控经 `scripts/run_bounded.py` 串行执行。
-- **已验收波次**：Wave 160（纯 Carbon 诊断波，完成 `S1-A3` 第 2 项共享 `core/src/external_table/` 与 `FunctionTable`/`SignatureTable` 11 个冷原生列侧表拆分及全仓 `core`/`compiler`/`genz`/`cli`/`test` 迁移，修复自递归 `self_call` 守卫与 `Initializers.publish` `ir.FunctionTable.bind`，并完成 `S1-B1` 第 1 项 `StringInterner` 零拷贝评估定案与 `external_table_test.zig`/`string_interner_test.zig` 接入 `compiler-core-tests`；**Stage 1 全量 `[x]` 完结**）。
-- **固定 `stage0` 引导器**（登记于 `.zig-cache/.cleanup-keep`）：
-    - `.zig-cache/verification-tmp/wave156-stage2/bin/zxc-bootstrap`（SHA-256 `6d250b2e443c5ca302f67b3344f0a36f986e7082f46f487223bc60ccd4ff4c77`）
-    - 注意：下游 `pkgs`/`cli`/`test` 目标因 `--standard-abi` 与 `ExternalTable` 变更，验证须以新编 `packages/compiler/zig-out/bin/zxc-bootstrap`（`stage1`）为 `-Dstage0`；下个 **Tier 2** 里程碑波完成三阶段自编译不动点后刷新固定 `stage2` 引导器并统一指针。
-- **Wave 160 门禁与回归**：
-    - `audit_wave.py --base HEAD --diagnosis-gate --check-serve`：`AUDIT=PASS`（`PROD_ZIG NET=+215`, `MAX_SINGLE=+42`, `SEED_NET=+0`, `EFF_RX_ZX=+100`, `unref=0`, `ptrCast=+0`, `bad_mem=0`）
-    - `check_repo_rules.py --files --base HEAD --check-serve`：`REPO_RULES=PASS`；158 `.zx`/`.rx` `fmt --check` + `lint` & 53 `.zig` `ast-check`：`FMT_LINT_AST=PASS`
-    - `smoke_stage1.py --timeout 30`（`STAGE1_SMOKE=PASS`, `9.7s`, `5014 modules analyzed, 3738 generated`）、`compiler` `zig build test`、`pkgs` `zig build`、`cli` `zig build` & `zig build test test-native-runtime`、`test-arena`（`ReleaseSafe` 含 `core-external-table` / `core-string-interner`）、`test-{type-merge,library-link,native-link,module-artifacts,link-boundaries,cache-codec,semantic-cache,persistent-cache,verification(74/74)}`、`test-{tagged-union,rx-runtime,rx-task-output(32/32),reduce-floating,filter-traces,map-traces,rx-store-runtime,rx-store-io}` 以及 CLI Node 测试 `store_paths_test.ts`（16/16）与 `watch_test.ts`（1/1）全部通过。
+## 2. [todos_diagnosis.md](../todos_diagnosis.md) 剩余未完成项与下波首选切轨方案
 
-## 2. [todos_diagnosis.md](../todos_diagnosis.md) 剩余未勾选项与下一波优先计划（Wave 161）
+- `Stage 2B` 仅余 1 项收尾（前置 `Phase 2B-2b + 2B-3` 与 `wave161-stage2` 刷新已完成）：
+    - **首优先项（`Phase 2B-3 收尾` + 性能回吐定位）**：
+        1. 基于已固定的 `wave161-stage2` 引导器，彻底退役 `core` / `std` / `genz` / `compiler` 中的 `stage0` `*const` 兼容包装（含 `packages/std/src/abi.zig` 中临时 `ptrOrVal` / 双兼容桥接），验证 `abi.native.<mod>.T == abi.layouts.<mod>.T` 且无双布局遗留，勾选 `Stage 2B`（L178/184/191 `[x]`）。
+        2. **同步排查 `wave161-stage2` 冷构建性能回吐（`emit 4.8s -> 13.7s`、`infer 4.0s -> 7.0s`、`RSS 3.9GB -> 5.5GB`）**：重点审查值优先 `CanonicalStruct` 在生成 Zig 代码、IR 节点值传递及 `zxc-bootstrap` 内部热点（如 `core/columns.zig`、`genz` 按值复制 vs `*const` 借用传参边界）是否引入大规模大结构体按值复制。
+    - 其余待办顺序：
+        - `Stage 2C`（前端/分析层零拷贝：按需与 `S4-B1`/`Stage 2B` 性能归因协同，降低前端大对象拷贝与峰值 RSS）
+        - `Stage 4A` (`S4-A1` 生成器单向无副作用化、`S4-A2` 删除旧 `d.zx`/`entries.zig` 兼容桥)
+        - `Stage 4B` (`S4-B1` IR Arena + SoA + `StringInterner` + 按需加载 — 前置 Stage 1/2/3 `[x]`)
+        - `Stage 4C/4D` (`S4-C3` 剩余 `std:json` 高性能定长优化 + `S4-D4` 高杠杆原语收官刷引导器)
 
-当前剩余未完项目仅剩 6 组：`Stage 2B`（仅余 `Phase 2B-2b + 2B-3` `CanonicalStruct` 原子切换，解锁 `2C` 与 `4A`）、`Stage 2C`、`Stage 4A`、`Stage 4B`（余 `S4-B1` 内建 `Map<K,V>`/`Set<K>`）、`Stage 4C`（余 `S4-C3` `std:json`，前置 `S4-A1`）、`Stage 4D`（仅余终局 `S4-D4`）。
+## 3. Swarm 协作与构建测试注意事项（务必遵守）
 
-### 推荐方案 A（集中攻坚 `Stage 2B / Phase 2B-2b + 2B-3` 原子 `CanonicalStruct` 切换 — Tier 2 里程碑波）
-
-1. `Stage 0` / `Stage 1` / `Stage 2A` / `Stage 3` 均已 100% `[x]`，现在是零干扰集中打通 **`Stage 2B` 唯一剩余项（`Phase 2B-2b + 2B-3` 原子 `CanonicalStruct` 切换）** 并执行 **Tier 2 里程碑验收** 的最佳窗口，直接解锁 `Stage 2C` 与 `Stage 4A`（及后续 `std:json`）：
-    - 按包严格互斥 `--owns` 切分 3 名 Swarm worker（`workspace="inherit"`，worker 内禁止 `zig build`）：
-        - Worker 1：`packages/genz`（解除 `element_storage.zx` `!visible_row` 与 `frozen.zx` `!built`，统一 `abi.native.<mod>.T == abi.layouts.<mod>.T` 与 `entry/public` 值优先 `CanonicalStruct`，退役双层 `view_value_*`）
-        - Worker 2：`packages/std` & `packages/cli`（适配统一 `CanonicalStruct` 布局的原生标准库与 CLI 门面调用方）
-        - Worker 3：`packages/compiler` & `packages/test`（`backends/hardware/root.zig`、全仓内部门面调用方与测试适配）
-    - 完成后执行 **Tier 2** 验收：清缓存三阶段自编译（`stage1 == stage2 == stage3`）、8 清单 + `standard_abi` 逐字节对照、3 轮冷 `main` 基准及核心回归，并刷新 `.zig-cache/verification-tmp/` 固定 `stage2` 引导器。
-
-### 备选路线 B（Tier 1 独立轨道：`Stage 4B / S4-B1` 内建不可变 `Map<K,V>` / `Set<K>`）
-
-- 若本波优先保持轻量 Tier 1 节奏，可单开 `S4-B1`（内建不可变 `Map<K, V>` / `Set<K>` 前端类型 + `ZxMap` 唯一性分析与 COW），与 `Stage 2B` 完全独立，完成后即可将 `Stage 4B` 全量 `[x]`。
-
-## 3. 测试与执行避坑清单（下波直接沿用）
-
-- 运行 `packages/test` 时**始终显式传 `-Dstage0=../compiler/zig-out/bin/zxc-bootstrap` 与 `-Dgenerated-partitions=4`**（漏传 `-Dstage0` 会误触发旧冷种子生成器；0 分区 `test-verification` 会超 180s）。
-- `packages/test` 批量命令使用 **`-j6`**，重型 Store 套件（`test-rx-store-runtime` / `test-rx-store-io`）拆单步配 **`-j4`**，可稳定控制在 `run_bounded.py` 12 GB RSS 上限以内且避免 `-j2` 过慢超时。
-- 勿调用历史失效目标 `test-native-module-checks`（其依赖的 `zx/ir/native_modules.zig` 自 `b29312c3` 已删除）；核心 IR 单元测试统一接入 `packages/test/build.zig` 的 `compiler-core-tests`（经 `test-arena -Doptimize=ReleaseSafe -Dstage0=...` 实跑）。
+1. **Swarm 配置**：`CODEX_DELEGATION=off`，按新版 [AGENTS.md](../../AGENTS.md) 与 [swarm-orchestrator/SKILL.md](../../skills/swarm-orchestrator/SKILL.md) 使用 Antigravity 原生 `swarm`（并发 **3–6 个**正交 worker，`workspace="inherit"` 严禁 worktree，派单前钉死共享 `.zx` 契约与互斥 `--owns`）。
+2. **构建隔离**：worker **严禁运行 `zig build`**（仅 `zig ast-check`、`zxc fmt --write`、`zxc lint`、`git diff --check`）；所有 `zig build` 与测试由主控串行经 `python3 scripts/run_bounded.py` 执行，且必须设置 `export ZXC_RESIDENT_GENERATOR=0` 防止 `--serve` 残留。
+3. **Zig 0.17.1 macOS 坑位与 `-Dstage0=`**：
+    - `packages/compiler` 与链接 `compiler` 的 `packages/test` 目标使用 `-Doptimize=ReleaseSafe` 或 `-Doptimize=ReleaseSmall -Dgenerated-partitions=4`（避开 `-Doptimize=Debug` 链接 SEGV）。
+    - `bootstrap-stage` 构建 `stage1` 请显式传 `-Dstage0=/Users/xwd/Documents/MatrixAges/zxc/.zig-cache/verification-tmp/wave161-stage2/bin/zxc-bootstrap`（勿回退原始陈旧 seed）。
+4. **基线既有失败清单（请勿在无关波次误诊为回归）**：
+    - `test-store-reclamation`：`owned.zig` (4/13, 12/13, 13/13), `borrowed.zig` (2/4), `failure.zig` (3/4, 4/4)（`tryEvacuate` 既有 `SwallowedOutOfMemoryError`）
+    - `test-compiled-packages`（`$store.zig` FileNotFound）、`test-native-value-boundary`（`native_value.zig` 缺失）、`test-function-analysis`、`test-list-range`（`every/*/cases.zx` 样式）、`test-modular-loop`、`test-loop-call-origins`（Stage 2A `1.5x` 增长策略差异）。

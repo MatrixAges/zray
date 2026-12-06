@@ -55,8 +55,10 @@ pub const verilog = struct {
         try view.init(allocator, module);
 
         const render = zx.facade.OperationWith(@import("generated_execution_compiler_facade"), "RenderVerilog", "render_verilog", .{ .wrap_out = true });
+        const scan = view.scan();
+        const CircuitField = @FieldType(render.ValueInput, "circuit");
 
-        const text = render.executeIn(allocator, &.{ .circuit = &view.scan(), .clocked = clocked, .module_name = null, .skid_buffer = null, .multi_cycle_div = null }) catch |err| switch (err) {
+        const text = render.executeCanonical(allocator, .{ .circuit = if (comptime @typeInfo(CircuitField) == .pointer and @typeInfo(CircuitField).pointer.size == .one) &scan else scan, .clocked = clocked, .module_name = null, .skid_buffer = null, .multi_cycle_div = null }) catch |err| switch (err) {
             error.OutOfMemory => return error.OutOfMemory,
             else => unreachable,
         };

@@ -1,10 +1,8 @@
 import { convertStateValue } from "ast_rows"
-import { CallArgument } from "lowering_host"
 
 import projectStateOwnership from "../../../ast/rows/project_ownership"
 import emitCast from "../../collections/workflow/emit_cast"
 import requireRow from "../../expressions/require_row"
-import bindAddress from "./bind_address"
 
 import type { StateConversion } from "ast_rows"
 import type { BorrowedOperand } from "../../value/call/argument/borrow/model"
@@ -14,7 +12,7 @@ export type Input = [Invocation, BorrowedOperand?, u32?]
 
 export default function (in: Input): Output {
     const [request, borrowed, lowered] = in
-    const { frame, writer, operand } = request
+    const { writer, operand } = request
 
     const tuple = request.tuple
 
@@ -24,22 +22,15 @@ export default function (in: Input): Output {
             "parts",
             "last"
         ]),
-        tuple != null =>
-            bindAddress({
-                frame,
+        tuple != null => {
+            root: emitCast({
                 writer,
-                value: emitCast({
-                    writer,
-                    layout: tuple,
-                    value: requireRow(lowered)
-                })
-            }),
-        request.argument == CallArgument.Stack =>
-            bindAddress({
-                frame,
-                writer,
+                layout: tuple,
                 value: requireRow(lowered)
             }),
+            parts: [],
+            last: 0
+        },
         _ => {
             root: requireRow(lowered),
             parts: [],

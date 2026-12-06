@@ -7,7 +7,7 @@ test "fs exclusive copy creates a new independent destination" {
     defer fixture.deinit();
 
     try fixture.write("source", "copy\x00\xff");
-    try f.fs.copyFile(f.io, &.{ .from = try fixture.path("source"), .to = try fixture.path("target"), .exclusive = true });
+    try f.fs.copyFile(f.io, .{ .from = try fixture.path("source"), .to = try fixture.path("target"), .exclusive = true });
     try fixture.expectContent("target", "copy\x00\xff");
     try fixture.write("source", "changed");
     try fixture.expectContent("target", "copy\x00\xff");
@@ -20,7 +20,7 @@ test "fs exclusive copy refuses existing destination without changing either fil
 
     try fixture.write("source", "source");
     try fixture.write("target", "target");
-    try std.testing.expectError(error.PathAlreadyExists, f.fs.copyFile(f.io, &.{ .from = try fixture.path("source"), .to = try fixture.path("target"), .exclusive = true }));
+    try std.testing.expectError(error.PathAlreadyExists, f.fs.copyFile(f.io, .{ .from = try fixture.path("source"), .to = try fixture.path("target"), .exclusive = true }));
     try fixture.expectContent("source", "source");
     try fixture.expectContent("target", "target");
 }
@@ -32,7 +32,7 @@ test "fs replacing copy removes old destination suffix" {
 
     try fixture.write("source", "new");
     try fixture.write("target", "previous-long");
-    try f.fs.copyFile(f.io, &.{ .from = try fixture.path("source"), .to = try fixture.path("target"), .exclusive = false });
+    try f.fs.copyFile(f.io, .{ .from = try fixture.path("source"), .to = try fixture.path("target"), .exclusive = false });
     try fixture.expectContent("source", "new");
     try fixture.expectContent("target", "new");
 }
@@ -43,7 +43,7 @@ test "fs rename moves contents and removes the old directory entry" {
     defer fixture.deinit();
 
     try fixture.write("source", "payload");
-    try f.fs.rename(f.io, &.{ .from = try fixture.path("source"), .to = try fixture.path("target") });
+    try f.fs.rename(f.io, .{ .from = try fixture.path("source"), .to = try fixture.path("target") });
     try fixture.expectMissing("source");
     try fixture.expectContent("target", "payload");
 }
@@ -58,9 +58,9 @@ test "fs missing copy and rename sources leave an existing target untouched" {
     const from = try fixture.path("missing");
     const to = try fixture.path("target");
 
-    try std.testing.expectError(error.FileNotFound, f.fs.copyFile(f.io, &.{ .from = from, .to = to, .exclusive = false }));
+    try std.testing.expectError(error.FileNotFound, f.fs.copyFile(f.io, .{ .from = from, .to = to, .exclusive = false }));
     try fixture.expectContent("target", "keep");
-    try std.testing.expectError(error.FileNotFound, f.fs.rename(f.io, &.{ .from = from, .to = to }));
+    try std.testing.expectError(error.FileNotFound, f.fs.rename(f.io, .{ .from = from, .to = to }));
     try fixture.expectContent("target", "keep");
 }
 

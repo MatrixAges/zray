@@ -73,8 +73,8 @@ pub fn installFunction(program: *ir.Program, index: usize, comptime form: enum {
 
 pub inline fn publish(parent: *Lower, child: *const Lower, comptime form: Form) void {
     const flags = comptime rule(form).publish;
-    const Input = std.meta.Child(@typeInfo(@TypeOf(exports.function_scope_effects)).@"fn".param_types[1].?);
-    const Effects = std.meta.Child(@FieldType(Input, "parent"));
+    const Input = zx.facade.DerefOne(@typeInfo(@TypeOf(exports.function_scope_effects)).@"fn".param_types[1].?);
+    const Effects = zx.facade.DerefField(Input, "parent");
     var before: Effects = undefined;
     var after: Effects = undefined;
     var enabled: Effects = undefined;
@@ -87,7 +87,13 @@ pub inline fn publish(parent: *Lower, child: *const Lower, comptime form: Form) 
 
     var storage: [1024]u8 = undefined;
     var fixed = std.heap.FixedBufferAllocator.init(&storage);
-    const request: Input = .{ .parent = &before, .child = &after, .publish = &enabled };
+
+    const request: Input = .{
+        .parent = zx.facade.ref(@FieldType(Input, "parent"), &before),
+        .child = zx.facade.ref(@FieldType(Input, "child"), &after),
+        .publish = zx.facade.ref(@FieldType(Input, "publish"), &enabled),
+    };
+
     const result = zx.columns.invoke(exports.function_scope_effects, fixed.allocator(), &request) catch unreachable;
 
     inline for (@typeInfo(Effects).@"struct".field_names) |field| {

@@ -6,14 +6,14 @@ fn check(value: ?u64, fallback: []const u64, expected: ?u64) !void {
 
     defer arena.deinit();
 
-    const input: std.meta.Child(program.Input) = .{ .value = value, .fallback = fallback };
+    const input: program.Input = .{ .value = value, .fallback = fallback };
     const before = try std.testing.allocator.dupe(u64, fallback);
 
     defer std.testing.allocator.free(before);
 
     if (expected) |result| {
-        try std.testing.expectEqual(result, try program.execute(&arena, &input));
-    } else try std.testing.expectError(error.IndexOutOfBounds, program.execute(&arena, &input));
+        try std.testing.expectEqual(result, try program.execute(&arena, input));
+    } else try std.testing.expectError(error.IndexOutOfBounds, program.execute(&arena, input));
 
     try std.testing.expectEqualSlices(u64, before, fallback);
 }

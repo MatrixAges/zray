@@ -1,6 +1,6 @@
 const std = @import("std");
 const abi = @import("zxc_abi").native.@"std:url/search_params";
-const layouts = @import("zxc_abi").layouts.@"std:url/search_params";
+const abi_helper = @import("../../abi.zig");
 const percent = @import("../../querystring/percent.zig");
 
 pub fn parse(allocator: std.mem.Allocator, input: []const u8) ![]const abi.Entry {
@@ -11,7 +11,7 @@ pub fn parse(allocator: std.mem.Allocator, input: []const u8) ![]const abi.Entry
         for (output.items) |entry| {
             freeIfOwned(allocator, entry.key, source);
             freeIfOwned(allocator, entry.value, source);
-            allocator.destroy(entry);
+            abi_helper.free(abi.Entry, allocator, entry);
         }
 
         output.deinit(allocator);
@@ -31,11 +31,9 @@ pub fn parse(allocator: std.mem.Allocator, input: []const u8) ![]const abi.Entry
 
         errdefer freeIfOwned(allocator, value, source);
 
-        const entry = try allocator.create(layouts.Entry);
+        const entry = try abi_helper.box(abi.Entry, allocator, .{ .key = key, .value = value });
 
-        errdefer allocator.destroy(entry);
-
-        entry.* = .{ .key = key, .value = value };
+        errdefer abi_helper.free(abi.Entry, allocator, entry);
 
         try output.append(allocator, entry);
     }

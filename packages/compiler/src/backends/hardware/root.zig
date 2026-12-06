@@ -13,6 +13,10 @@ pub const EmitOptions = struct {
     multi_cycle_div: bool = true,
 };
 
+fn ptrOrVal(comptime T: type, value: anytype) T {
+    return if (comptime @typeInfo(T) == .pointer and @typeInfo(T).pointer.size == .one) value else value.*;
+}
+
 pub fn emitNamed(owner: std.mem.Allocator, module: ir.Module, options: EmitOptions) ![]u8 {
     var scratch: std.heap.ArenaAllocator = .init(owner);
 
@@ -24,9 +28,10 @@ pub fn emitNamed(owner: std.mem.Allocator, module: ir.Module, options: EmitOptio
     try view.init(allocator, module);
 
     const render = zx.facade.OperationWith(@import("generated_execution_compiler_facade"), "RenderVerilog", "render_verilog", .{ .wrap_out = true });
+    const scan = view.scan();
 
-    const text = render.executeIn(allocator, &.{
-        .circuit = &view.scan(),
+    const text = render.executeCanonical(allocator, .{
+        .circuit = ptrOrVal(@FieldType(render.ValueInput, "circuit"), &scan),
         .clocked = options.clocked,
         .module_name = options.module_name,
         .skid_buffer = options.skid_buffer,
@@ -74,16 +79,16 @@ fn generateGraph(comptime Graph: type, allocator: std.mem.Allocator, program: zx
     var memory = std.heap.BufferFirstAllocator.init(&buffer, symbolic.allocator());
     const scratch = memory.allocator();
     const build_op = zx.facade.Operation(@import("generated_execution_compiler_facade"), "BuildHardwareGraph", "build_hardware_graph");
-    const Input = std.meta.Child(build_op.Input);
-    const types = zx.columns.borrow(std.meta.Child(@FieldType(Input, "types")), &program.types);
-    const expressions = zx.columns.borrow(std.meta.Child(@FieldType(Input, "expressions")), &program.expressions);
-    const control = zx.columns.borrow(std.meta.Child(@FieldType(Input, "control")), program.body.control);
+    const Input = build_op.ValueInput;
+    const types = zx.columns.borrow(zx.facade.DerefOne(@FieldType(Input, "types")), &program.types);
+    const expressions = zx.columns.borrow(zx.facade.DerefOne(@FieldType(Input, "expressions")), &program.expressions);
+    const control = zx.columns.borrow(zx.facade.DerefOne(@FieldType(Input, "control")), program.body.control);
     const root_block: ?u32 = if (program.body.root) |id| @backingInt(id) else null;
 
-    const outcome = build_op.executeIn(scratch, &.{
-        .types = &types,
-        .expressions = &expressions,
-        .control = &control,
+    const outcome = build_op.executeCanonical(scratch, .{
+        .types = ptrOrVal(@FieldType(Input, "types"), &types),
+        .expressions = ptrOrVal(@FieldType(Input, "expressions"), &expressions),
+        .control = ptrOrVal(@FieldType(Input, "control"), &control),
         .root_block = root_block,
         .symbol_count = @intCast(program.symbols.count()),
         .input_type = @backingInt(program.input_type),
@@ -114,7 +119,7 @@ fn diagnostic(message: []const u8) zx.Diagnostic {
 fn publish(comptime Graph: type, allocator: std.mem.Allocator, graph: anytype) std.mem.Allocator.Error!Graph {
     const publication = zx.facade.Operation(@import("generated_execution_compiler_facade"), "PublishHardwareGraph", "publish_hardware_graph");
 
-    const published = publication.executeIn(allocator, graph) catch |err| switch (@as(anyerror, err)) {
+    const published = publication.executeCanonical(allocator, if (comptime @typeInfo(@TypeOf(graph)) == .pointer) graph.* else graph) catch |err| switch (@as(anyerror, err)) {
         error.OutOfMemory, error.IntegerOverflow, error.Overflow => return error.OutOfMemory,
         else => unreachable,
     };
@@ -177,9 +182,9 @@ pub const ir = struct {
 pub const GraphView = struct {
     const memory = @import("zx").memory;
     const validate_graph = zx.facade.Operation(@import("generated_execution_compiler_facade"), "ValidateHardwareGraph", "validate_hardware_graph");
-    pub const Scan = std.meta.Child(validate_graph.Input);
-    const Ports = std.meta.Child(@FieldType(Scan, "inputs"));
-    const NodeColumns = std.meta.Child(@FieldType(Scan, "nodes"));
+    pub const Scan = validate_graph.ValueInput;
+    const Ports = zx.facade.DerefOne(@FieldType(Scan, "inputs"));
+    const NodeColumns = zx.facade.DerefOne(@FieldType(Scan, "nodes"));
     const node_fields = @typeInfo(NodeColumns).@"struct".field_names;
     const Self = @This();
     input_columns: PortColumns,
@@ -208,11 +213,11 @@ pub const GraphView = struct {
         fn view(self: *const PortColumns) Ports {
             return .{
                 .count = self.names.count,
-                .names = @ptrCast(&self.names),
-                .widths = @ptrCast(&self.widths),
-                .booleans = @ptrCast(&self.booleans),
-                .nodes = @ptrCast(&self.nodes),
-                .signed = @ptrCast(&self.signed),
+                .names = zx.columns.pointer(@FieldType(Ports, "names"), &self.names),
+                .widths = zx.columns.pointer(@FieldType(Ports, "widths"), &self.widths),
+                .booleans = zx.columns.pointer(@FieldType(Ports, "booleans"), &self.booleans),
+                .nodes = zx.columns.pointer(@FieldType(Ports, "nodes"), &self.nodes),
+                .signed = zx.columns.pointer(@FieldType(Ports, "signed"), &self.signed),
             };
         }
     };
@@ -247,14 +252,14 @@ pub const GraphView = struct {
             else
                 memory.borrowReadColumn(Member, name, rows);
 
-            @field(self.nodes, name) = @ptrCast(&self.node_columns[index]);
+            @field(self.nodes, name) = zx.columns.pointer(@FieldType(NodeColumns, name), @as(*const memory.ReadColumn, &self.node_columns[index]));
         }
     }
     pub fn scan(self: *const Self) Scan {
         return .{
-            .inputs = &self.inputs,
-            .outputs = &self.outputs,
-            .nodes = &self.nodes,
+            .inputs = ptrOrVal(@FieldType(Scan, "inputs"), &self.inputs),
+            .outputs = ptrOrVal(@FieldType(Scan, "outputs"), &self.outputs),
+            .nodes = ptrOrVal(@FieldType(Scan, "nodes"), &self.nodes),
             .count = self.count,
             .safe = @backingInt(self.safe),
         };
@@ -270,7 +275,7 @@ pub const GraphView = struct {
 
         view.init(allocator, module) catch return false;
 
-        return validate_graph.executeIn(allocator, &view.scan()) catch |err| switch (@as(anyerror, err)) {
+        return validate_graph.executeCanonical(allocator, view.scan()) catch |err| switch (@as(anyerror, err)) {
             error.OutOfMemory => false,
             else => unreachable,
         };

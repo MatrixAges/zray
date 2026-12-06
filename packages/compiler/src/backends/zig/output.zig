@@ -2,6 +2,10 @@ const std = @import("std");
 const default_backing = if (@import("builtin").single_threaded) std.heap.page_allocator else std.heap.smp_allocator;
 const zx = @import("zx");
 
+fn ptrOrVal(comptime T: type, value: anytype) T {
+    return if (comptime @typeInfo(T) == .pointer and @typeInfo(T).pointer.size == .one) value else value.*;
+}
+
 pub const tree = struct {
     const Bundle = @import("library.zig").Bundle;
     const facade = @import("generated_execution_compiler_facade");
@@ -18,8 +22,8 @@ pub const tree = struct {
 
     fn generated(scratch: std.mem.Allocator, bundle: *const Bundle, partitions: u32) !Mirror.Sections {
         const entry = zx.facade.OperationWith(facade, "BootstrapTree", "bootstrap_tree", .{ .wrap_out = true });
-        const TreeInput = std.meta.Child(entry.Input);
-        const AssemblyInput = std.meta.Child(@FieldType(TreeInput, "assembly"));
+        const TreeInput = entry.ValueInput;
+        const AssemblyInput = zx.facade.DerefOne(@FieldType(TreeInput, "assembly"));
         const modules = zx.memory.borrowReadFields(.{ .names = "name", .bodies = "source", .imports = "imports", .variants = "variants", .inline_names = "inline_names" }, bundle.modules);
         const paths = zx.memory.borrowNestedColumn([]const u8, &.{ "file", "name" }, bundle.public_modules);
         const bodies = zx.memory.borrowNestedColumn([]const u8, &.{ "file", "source" }, bundle.public_modules);
@@ -35,28 +39,35 @@ pub const tree = struct {
             .constant_only = "constant_only",
         }, bundle.public_modules);
 
-        const Raw = std.meta.Child(@typeInfo(@FieldType(TreeInput, "type_declarations")).optional.child);
+        const TypeDeclsField = @typeInfo(@FieldType(TreeInput, "type_declarations")).optional.child;
+        const SigDeclsField = @typeInfo(@FieldType(TreeInput, "signature_declarations")).optional.child;
+        const Raw = zx.facade.DerefOne(TypeDeclsField);
         const type_decls: ?Raw = if (bundle.type_declarations) |td| .{ .names = td.names, .sources = td.sources, .exported = td.exported, .dep_targets = td.dep_targets, .dep_starts = td.dep_starts, .dep_counts = td.dep_counts } else null;
         const sig_decls: ?Raw = if (bundle.signature_declarations) |sd| .{ .names = sd.names, .sources = sd.sources, .exported = sd.exported, .dep_targets = sd.dep_targets, .dep_starts = sd.dep_starts, .dep_counts = sd.dep_counts } else null;
+        const inventory_val = modules.bind(zx.facade.DerefOne(@FieldType(AssemblyInput, "inventory")));
+
+        const assembly_val: AssemblyInput = .{
+            .inventory = ptrOrVal(@FieldType(AssemblyInput, "inventory"), &inventory_val),
+            .types = bundle.types,
+            .separator = std.fs.path.sep_str,
+        };
+
+        const public_val = public.bind(zx.facade.DerefOne(@FieldType(TreeInput, "public")));
 
         const input: TreeInput = .{
             .partitions = partitions,
-            .assembly = &.{
-                .inventory = &modules.bind(std.meta.Child(@FieldType(AssemblyInput, "inventory"))),
-                .types = bundle.types,
-                .separator = std.fs.path.sep_str,
-            },
+            .assembly = ptrOrVal(@FieldType(TreeInput, "assembly"), &assembly_val),
             .paths = zx.columns.pointer(@FieldType(TreeInput, "paths"), &paths),
             .bodies = zx.columns.pointer(@FieldType(TreeInput, "bodies"), &bodies),
             .companions = zx.columns.pointer(@FieldType(TreeInput, "companions"), &companions),
             .public_imports = zx.columns.pointer(@FieldType(TreeInput, "public_imports"), &public_imports),
             .signatures = bundle.signatures,
-            .public = &public.bind(std.meta.Child(@FieldType(TreeInput, "public"))),
-            .type_declarations = if (type_decls) |*value| value else null,
-            .signature_declarations = if (sig_decls) |*value| value else null,
+            .public = ptrOrVal(@FieldType(TreeInput, "public"), &public_val),
+            .type_declarations = if (type_decls) |*value| ptrOrVal(TypeDeclsField, value) else null,
+            .signature_declarations = if (sig_decls) |*value| ptrOrVal(SigDeclsField, value) else null,
         };
 
-        const published = (entry.executeIn(scratch, &input) catch |err| return Mirror.generationFailure(err)) orelse return error.OutOfMemory;
+        const published = (entry.executeCanonical(scratch, input) catch |err| return Mirror.generationFailure(err)) orelse return error.OutOfMemory;
 
         try Partition.Scanning.valid(published.status);
 
@@ -76,15 +87,16 @@ pub const tree = struct {
 
     pub fn extractRawSource(owned: std.mem.Allocator, ast_bundle: *const @import("genz").zx.modules.AstBundle) std.mem.Allocator.Error!RawSource {
         const prepare = zx.facade.OperationWith(facade, "TypeShardsPrepare", "type_shards_prepare", .{ .wrap_out = true });
-        const AstSource = std.meta.Child(@typeInfo(@FieldType(std.meta.Child(prepare.Input), "ast")).optional.child);
-        const borrowed = ast_bundle.borrow(std.meta.Child(@FieldType(AstSource, "ast")));
+        const AstField = @typeInfo(@FieldType(prepare.ValueInput, "ast")).optional.child;
+        const AstSource = zx.facade.DerefOne(AstField);
+        const borrowed = ast_bundle.borrow(zx.facade.DerefOne(@FieldType(AstSource, "ast")));
         const ast = borrowed.bind();
-        const source: AstSource = .{ .ast = &ast, .range_starts = ast_bundle.range_starts, .range_lens = ast_bundle.range_lens };
+        const source: AstSource = .{ .ast = ptrOrVal(@FieldType(AstSource, "ast"), &ast), .range_starts = ast_bundle.range_starts, .range_lens = ast_bundle.range_lens };
         var arena = std.heap.ArenaAllocator.init(default_backing);
 
         defer arena.deinit();
 
-        const res = (prepare.execute(&arena, &.{ .types = null, .ast = &source }) catch return error.OutOfMemory) orelse return error.OutOfMemory;
+        const res = (prepare.executeCanonical(arena.allocator(), .{ .types = null, .ast = ptrOrVal(AstField, &source) }) catch return error.OutOfMemory) orelse return error.OutOfMemory;
         const names = try owned.alloc([]const u8, res.types.names.len);
         const sources = try owned.alloc([]const u8, res.types.sources.len);
 
@@ -97,7 +109,7 @@ pub const tree = struct {
 
 const Mirror = struct {
     const manifest_name = ".zxc-files";
-    const Sections = std.meta.Child(@FieldType(std.meta.Child(zx.facade.Operation(@import("generated_execution_compiler_facade"), "BootstrapMirror", "bootstrap_mirror").Input), "sections"));
+    const Sections = zx.facade.DerefOne(@FieldType(zx.facade.Operation(@import("generated_execution_compiler_facade"), "BootstrapMirror", "bootstrap_mirror").ValueInput, "sections"));
     const FileRows = @FieldType(Sections, "head");
 
     /// Publishes a generated tree while preserving unchanged files and their timestamps.
@@ -135,8 +147,8 @@ const Mirror = struct {
 
             const allocator = scratch.allocator();
             const entry = zx.facade.Operation(@import("generated_execution_compiler_facade"), "BootstrapMirror", "bootstrap_mirror");
-            var input: std.meta.Child(entry.Input) = .{ .sections = &self.files, .previous = previous, .manifest_path = manifest_name, .scanned_files = null };
-            const plan = entry.executeIn(allocator, &input) catch |err| return generationFailure(err);
+            var input: entry.ValueInput = .{ .sections = ptrOrVal(@FieldType(entry.ValueInput, "sections"), &self.files), .previous = previous, .manifest_path = manifest_name, .scanned_files = null };
+            const plan = entry.executeCanonical(allocator, input) catch |err| return generationFailure(err);
 
             try remove(self.io, self.directory, manifest_name);
 
@@ -166,7 +178,7 @@ const Mirror = struct {
             const remove_paths = if (plan.needs_scan and !self.initially_empty) blk: {
                 input.scanned_files = try self.listFiles(allocator);
 
-                break :blk (entry.executeIn(allocator, &input) catch |err| return generationFailure(err)).remove_paths;
+                break :blk (entry.executeCanonical(allocator, input) catch |err| return generationFailure(err)).remove_paths;
             } else plan.remove_paths;
 
             for (remove_paths) |path| try remove(self.io, self.directory, path);

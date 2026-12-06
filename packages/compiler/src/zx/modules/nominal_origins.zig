@@ -43,7 +43,7 @@ pub fn copy(allocator: std.mem.Allocator, values: Table) std.mem.Allocator.Error
 
 pub const Materialize = struct {
     const materialization = zx.facade.Operation(@import("generated_frontend_modules_facade"), "OriginMaterialization", "origin_materialization");
-    const Input = std.meta.Child(materialization.Input);
+    const Input = materialization.ValueInput;
     const Error = std.mem.Allocator.Error;
 
     /// A null labels slice preserves and owns the original names for library admission.
@@ -58,7 +58,7 @@ pub const Materialize = struct {
 
         defer scratch.deinit();
 
-        const plan = zx.columns.invoke(materialization.executeIn, scratch.allocator(), &input) catch |err| switch (@as(anyerror, err)) {
+        const plan = zx.columns.invoke(materialization.executeCanonical, scratch.allocator(), &input) catch |err| switch (@as(anyerror, err)) {
             error.OutOfMemory => return error.OutOfMemory,
             else => unreachable,
         };

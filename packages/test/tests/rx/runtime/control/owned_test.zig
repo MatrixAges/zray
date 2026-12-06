@@ -18,9 +18,9 @@ fn check(allocator: std.mem.Allocator, case: Case) !void {
 
     defer arena.deinit();
 
-    const input: std.meta.Child(program.Input) = .{ .enabled = case.enabled, .values = values };
+    const input: program.Input = .{ .enabled = case.enabled, .values = values };
 
-    const output = program.execute(&arena, &input) catch |err| {
+    const output = program.execute(&arena, input) catch |err| {
         try std.testing.expectEqualSlices(u64, case.values, values);
 
         return err;

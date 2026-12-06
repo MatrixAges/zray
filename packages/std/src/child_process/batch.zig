@@ -1,5 +1,6 @@
 const std = @import("std");
 const api = @import("zxc_abi").native.@"std:child_process";
+const abi_helper = @import("../abi.zig");
 const Allocator = std.mem.Allocator;
 const Io = std.Io;
 const scratch = std.heap.smp_allocator;
@@ -48,7 +49,7 @@ pub fn spawnBatchSync(allocator: Allocator, io: Io, commands: []const []const []
                 if (failure.termination) |termination| allocator.free(termination);
 
                 allocator.free(failure.stderr);
-                allocator.destroy(failure);
+                abi_helper.free(api.BatchFailure, allocator, failure);
             }
         }
 
@@ -134,28 +135,31 @@ fn capture(io: Io, argv: []const []const u8) !?Failure {
 }
 
 fn materialize(allocator: Allocator, failure: Failure) !api.BatchFailure {
-    const result = try allocator.create(@typeInfo(api.BatchFailure).pointer.child);
-
-    errdefer allocator.destroy(result);
-
-    switch (failure) {
-        .spawn_error => |name| result.* = .{
+    const item: abi_helper.Value(api.BatchFailure) = switch (failure) {
+        .spawn_error => |name| .{
             .spawn_error = try allocator.dupe(u8, name),
             .termination = null,
             .stderr = &.{},
         },
-        .terminated => |terminated| {
+        .terminated => |terminated| blk: {
             const stderr = try allocator.dupe(u8, terminated.stderr);
 
             errdefer allocator.free(stderr);
 
-            result.* = .{
+            break :blk .{
                 .spawn_error = null,
                 .termination = try std.fmt.allocPrint(allocator, "{any}", .{terminated.term}),
                 .stderr = stderr,
             };
         },
+    };
+
+    errdefer {
+        if (item.spawn_error) |name| allocator.free(name);
+        if (item.termination) |termination| allocator.free(termination);
+
+        allocator.free(item.stderr);
     }
 
-    return result;
+    return abi_helper.box(api.BatchFailure, allocator, item);
 }

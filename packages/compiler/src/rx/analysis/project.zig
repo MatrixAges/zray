@@ -128,7 +128,7 @@ const InferencePhase = struct {
 
             return self.runInference(&derivation, previous, bodies_only, stores);
         }
-        fn querySolver(allocator: std.mem.Allocator, comptime field: []const u8, value: @FieldType(@import("project/constraints.zig").Solver.RuleInput, field)) Error!@import("project/constraints.zig").Solver.rule.Output {
+        fn querySolver(allocator: std.mem.Allocator, comptime field: []const u8, value: @FieldType(@import("project/constraints.zig").Solver.RuleInput, field)) Error!@import("project/constraints.zig").Solver.rule.ValueOutput {
             const Solver = @import("project/constraints.zig").Solver;
             var req = Solver.empty(Solver.RuleInput);
 
@@ -138,12 +138,15 @@ const InferencePhase = struct {
         }
         fn runInference(self: *State, derivation: *Derivation, previous: bool, bodies_only: bool, stores: usize) Error!void {
             const Solver = @import("project/constraints.zig").Solver;
+            const HistoryOptChild = @typeInfo(@FieldType(Solver.RuleInput, "history")).optional.child;
+            const LookupOptChild = @typeInfo(@FieldType(Solver.RuleInput, "lookup")).optional.child;
             var arena = std.heap.ArenaAllocator.init(self.backing);
 
             defer arena.deinit();
 
             const alloc = arena.allocator();
-            const reuse = (try querySolver(alloc, "history", &.{ .previous = previous, .bodies_only = bodies_only, .stores = stores })).reuse;
+            const history_val: zx.facade.DerefOne(HistoryOptChild) = .{ .previous = previous, .bodies_only = bodies_only, .stores = stores };
+            const reuse = (try querySolver(alloc, "history", rx.ptrOrVal(HistoryOptChild, &history_val))).reuse;
 
             try self.normalize();
 
@@ -157,7 +160,8 @@ const InferencePhase = struct {
                 try derivation.normalizeEntry(is_zx);
 
                 if (!is_zx) {
-                    const lookup = (try querySolver(alloc, "lookup", &.{ .path = derivation.entry, .modules = paths })).entry_row;
+                    const lookup_val: zx.facade.DerefOne(LookupOptChild) = .{ .path = derivation.entry, .modules = paths };
+                    const lookup = (try querySolver(alloc, "lookup", rx.ptrOrVal(LookupOptChild, &lookup_val))).entry_row;
                     derivation.entry_index = if (lookup) |row| @intCast(row) else return derivation.fail(.{ .path = derivation.entry, .location = Derivation.root_location, .code = "module", .message = "RX entry is not registered in the module collection" });
                 }
 

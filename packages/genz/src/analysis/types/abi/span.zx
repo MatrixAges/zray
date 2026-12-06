@@ -12,7 +12,7 @@ export type Output = u64
 
 export default function (in: Input): Output {
     return match {
-        in.named && in.target != Kind.Enumeration => pointer_nodes,
+        in.named && in.target == Kind.NativeReference => pointer_nodes,
         in.named || in.string => wrapped_nodes,
         in.target == Kind.Task => task_nodes,
         _ => leaf_nodes

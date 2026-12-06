@@ -5,11 +5,11 @@ const Lower = @import("../lower.zig");
 const publication = @import("../construction/publication.zig");
 const Error = Lower.Error;
 const entry = zx.facade.Operation(@import("generated_execution_genz_facade"), "LowerFunctionBody", "lower_function_body");
-const Execution = std.meta.Child(entry.Input);
-const BodyInput = std.meta.Child(@FieldType(Execution, "source"));
-const Outcome = std.meta.Child(entry.Output);
-const Reply = std.meta.Child(@FieldType(Execution, "reply"));
-const PreludeState = std.meta.Child(@typeInfo(@FieldType(Reply, "prelude")).optional.child);
+const Execution = zx.facade.DerefOne(entry.Input);
+const BodyInput = zx.facade.DerefField(Execution, "source");
+const Outcome = zx.facade.DerefOne(entry.Output);
+const Reply = zx.facade.DerefField(Execution, "reply");
+const PreludeState = zx.facade.DerefOptionalField(Reply, "prelude");
 pub const Result = @typeInfo(@FieldType(Outcome, "result")).optional.child;
 
 pub const Request = struct {
@@ -24,29 +24,62 @@ pub const Request = struct {
 pub fn run(self: *Lower, temporary: std.mem.Allocator, request: Request) Error!Result {
     const program = &self.program;
     const queries = self.state_plan.queries;
-    const value_mode: @FieldType(BodyInput, "value_mode") = if (request.aggregate) &.{ .input = @fromBackingInt(@backingInt(queries[@backingInt(program.input_type)])), .output = @fromBackingInt(@backingInt(queries[@backingInt(program.output_type)])), .kinds = program.types.kinds, .first = program.types.first, .output_type = @backingInt(program.output_type), .state_active = self.state_active, .public_value = self.public_value_output } else null;
+    const ValueMode = zx.facade.DerefOptionalField(BodyInput, "value_mode");
+    const value_mode_val: ValueMode = if (request.aggregate) .{ .input = @fromBackingInt(@backingInt(queries[@backingInt(program.input_type)])), .output = @fromBackingInt(@backingInt(queries[@backingInt(program.output_type)])), .kinds = program.types.kinds, .first = program.types.first, .output_type = @backingInt(program.output_type), .state_active = self.state_active, .public_value = self.public_value_output } else undefined;
+    const value_mode: @FieldType(BodyInput, "value_mode") = if (request.aggregate) zx.facade.ref(@FieldType(BodyInput, "value_mode"), &value_mode_val) else null;
 
     if (!request.aggregate and !request.prototype_only) @import("context.zig").reset(self, .Body);
 
-    const Contracts = std.meta.Child(@FieldType(BodyInput, "contracts"));
-    const Transaction = std.meta.Child(@FieldType(BodyInput, "transaction"));
-    const Placement = std.meta.Child(@FieldType(BodyInput, "placement"));
-    const ErrorSource = std.meta.Child(@FieldType(BodyInput, "error_source"));
+    const Contracts = zx.facade.DerefField(BodyInput, "contracts");
+    const Transaction = zx.facade.DerefField(BodyInput, "transaction");
+    const Placement = zx.facade.DerefField(BodyInput, "placement");
+    const ErrorSource = zx.facade.DerefField(BodyInput, "error_source");
     const block = program.body.block();
     const ast_writer = publication.Writer.init(self);
     const writer = ast_writer.bind();
-    const types = zx.ir.TypeTable.borrow(std.meta.Child(@FieldType(Placement, "types")), program.types);
-    const functions = zx.columns.borrow(std.meta.Child(@FieldType(Placement, "functions")), @as(*const zx.ir.FunctionTable, &program.functions));
-    const ErrorFunctions = std.meta.Child(@FieldType(ErrorSource, "functions"));
+    const types = zx.ir.TypeTable.borrow(zx.facade.DerefField(Placement, "types"), program.types);
+    const functions = try zx.columns.borrowAlloc(zx.facade.DerefField(Placement, "functions"), temporary, @as(*const zx.ir.FunctionTable, &program.functions));
+    const ErrorFunctions = zx.facade.DerefField(ErrorSource, "functions");
     const ErrorExtField = @FieldType(ErrorFunctions, "external");
     var error_functions: ErrorFunctions = undefined;
-    var error_functions_ext: if (@typeInfo(ErrorExtField) == .pointer) std.meta.Child(ErrorExtField) else ErrorExtField = undefined;
+    var error_functions_ext: zx.facade.DerefOne(ErrorExtField) = undefined;
 
-    zx.ir.FunctionTable.bind(ErrorFunctions, &error_functions, &error_functions_ext, &program.functions);
+    try zx.ir.FunctionTable.bindAlloc(ErrorFunctions, temporary, &error_functions, &error_functions_ext, &program.functions);
+
+    const placement_val: Placement = .{
+        .expressions = zx.columns.pointer(@FieldType(Placement, "expressions"), @as(*const zx.ir.ExpressionTable, &program.expressions)),
+        .symbols = program.symbols.count(),
+        .types = zx.facade.ref(@FieldType(Placement, "types"), &types),
+        .externals = program.functions.externals,
+        .pure = self.pure_functions,
+        .tasks = self.entry_flags.tasks,
+        .functions = zx.facade.ref(@FieldType(Placement, "functions"), &functions),
+    };
+
+    const contracts_val: Contracts = .{
+        .writer = zx.columns.pointer(@FieldType(Contracts, "writer"), &writer),
+        .kinds = zx.columns.slice(@FieldType(Contracts, "kinds"), program.contracts.kinds),
+        .predicates = program.contracts.predicates,
+    };
+
+    const transaction_val: Transaction = .{
+        .mode = @fromBackingInt(@backingInt(program.store_mode)),
+        .name = self.pending_name,
+        .control = zx.columns.pointer(@FieldType(Transaction, "control"), block.control),
+        .first = block.first,
+        .count = block.len,
+        .block = if (program.body.root) |root| @backingInt(root) else null,
+    };
+
+    const error_source_val: ErrorSource = .{
+        .functions = zx.facade.ref(@FieldType(ErrorSource, "functions"), &error_functions),
+        .contracts = try zx.columns.borrowAlloc(@FieldType(ErrorSource, "contracts"), temporary, @as(*const zx.ir.ContractTable, &program.contracts)),
+        .known = self.function_errors,
+    };
 
     const input: BodyInput = .{
         .frame = @ptrCast(self),
-        .writer = @ptrCast(&writer),
+        .writer = zx.columns.pointer(@FieldType(BodyInput, "writer"), &writer),
         .name = request.name,
         .input_id = @backingInt(program.input_type),
         .output_id = @backingInt(program.output_type),
@@ -59,10 +92,10 @@ pub fn run(self: *Lower, temporary: std.mem.Allocator, request: Request) Error!R
         .value_mode = value_mode,
         .public_value = self.public_value_output,
         .thread = self.thread_state,
-        .placement = &.{ .expressions = zx.columns.pointer(@FieldType(Placement, "expressions"), @as(*const zx.ir.ExpressionTable, &program.expressions)), .symbols = program.symbols.count(), .types = &types, .externals = program.functions.externals, .pure = self.pure_functions, .tasks = self.entry_flags.tasks, .functions = &functions },
-        .contracts = &.{ .writer = @ptrCast(&writer), .kinds = zx.columns.slice(@FieldType(Contracts, "kinds"), program.contracts.kinds), .predicates = program.contracts.predicates },
-        .transaction = &.{ .mode = @fromBackingInt(@backingInt(program.store_mode)), .name = self.pending_name, .control = zx.columns.pointer(@FieldType(Transaction, "control"), block.control), .first = block.first, .count = block.len, .block = if (program.body.root) |root| @backingInt(root) else null },
-        .error_source = &.{ .functions = &error_functions, .contracts = zx.columns.pointer(@FieldType(ErrorSource, "contracts"), @as(*const zx.ir.ContractTable, &program.contracts)), .known = self.function_errors },
+        .placement = zx.facade.ref(@FieldType(BodyInput, "placement"), &placement_val),
+        .contracts = zx.facade.ref(@FieldType(BodyInput, "contracts"), &contracts_val),
+        .transaction = zx.facade.ref(@FieldType(BodyInput, "transaction"), &transaction_val),
+        .error_source = zx.facade.ref(@FieldType(BodyInput, "error_source"), &error_source_val),
         .selected_function = if (self.self_function) |id| @backingInt(id) else null,
         .prototype_only = request.prototype_only,
         .prototype_errors = request.errors,
@@ -82,11 +115,11 @@ pub fn run(self: *Lower, temporary: std.mem.Allocator, request: Request) Error!R
 
     const empty: Reply = .{ .statements = 0, .predicate = null, .prelude = null, .references = &.{} };
     var reply = empty;
-    var req: Execution = .{ .source = &input, .state = null, .reply = &reply };
+    var req: Execution = .{ .source = zx.facade.ref(@FieldType(Execution, "source"), &input), .state = null, .reply = zx.facade.ref(@FieldType(Execution, "reply"), &reply) };
     var prelude_state: PreludeState = undefined;
 
     while (true) {
-        const outcome = entry.executeIn(temporary, &req) catch |err| return publication.failure(err);
+        const outcome = entry.executeCanonical(temporary, req) catch |err| return publication.failure(err);
 
         if (outcome.result) |result| return result;
 
@@ -119,13 +152,14 @@ pub fn run(self: *Lower, temporary: std.mem.Allocator, request: Request) Error!R
             scope.publish(self, &pred, .Predicate);
         } else if (outcome.read_prelude != null) {
             prelude_state = .{ .uses_allocator = self.uses_allocator, .uses_scratch = self.placement.used, .loop_scratch = self.placement.scratch_loops.len != 0, .uses_io = self.uses_io, .uses_process = self.uses_process, .uses_context = self.uses_context, .used_input = self.used[0], .auxiliary_base = @intCast(self.task_declarations.count()) };
-            reply.prelude = &prelude_state;
+            reply.prelude = zx.facade.ref(@FieldType(Reply, "prelude"), &prelude_state);
         } else if (outcome.publish) |prelude| {
             _ = try self.task_declarations.appendConstants(self.allocator, prelude.declarations, true);
             self.uses_io = prelude.uses_io;
             reply.references = self.reference_storage.items;
         }
 
+        req.reply = zx.facade.ref(@FieldType(Execution, "reply"), &reply);
         req.state = outcome.state;
     }
 }

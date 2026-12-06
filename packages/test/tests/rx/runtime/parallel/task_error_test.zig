@@ -9,15 +9,15 @@ fn check(allocator: std.mem.Allocator, missing: []const u64, expected: ?anyerror
 
     for (&input_values, 0..) |*value, index| value.* = index;
 
-    const input: std.meta.Child(program.Input) = .{ .values = &input_values, .missing = missing };
+    const input: program.Input = .{ .values = &input_values, .missing = missing };
     var arena = std.heap.ArenaAllocator.init(allocator);
 
     defer arena.deinit();
 
     if (expected) |err| {
-        try std.testing.expectError(err, program.execute(&arena, &input));
+        try std.testing.expectError(err, program.execute(&arena, input));
     } else {
-        const output = try program.execute(&arena, &input);
+        const output = try program.execute(&arena, input);
 
         try std.testing.expectEqual(input_values.len, output.len);
         for (output, 0..) |value, index| try std.testing.expectEqual(index + 1, value);

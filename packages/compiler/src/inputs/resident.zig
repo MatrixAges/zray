@@ -40,17 +40,21 @@ pub const Identity = struct {
 
 pub const Envelope = struct { caller: Identity, cwd: []const u8, request: Request };
 
-fn invokeFixed(comptime rule: type, input: rule.Input) rule.Output {
+fn ptrOrVal(comptime T: type, value: anytype) T {
+    return if (comptime @typeInfo(T) == .pointer and @typeInfo(T).pointer.size == .one) value else value.*;
+}
+
+fn invokeFixed(comptime rule: type, input: rule.ValueInput) rule.ValueOutput {
     var buffer: [facade_scratch.compiler]u8 = undefined;
     var scratch = std.heap.FixedBufferAllocator.init(&buffer);
 
-    return zx.columns.invoke(rule.executeIn, scratch.allocator(), input) catch unreachable;
+    return zx.columns.invoke(rule.executeCanonical, scratch.allocator(), &input) catch unreachable;
 }
 
 pub fn command(arguments: []const [:0]const u8) Command {
     const rule = zx.facade.Operation(@import("generated_compiler_facade"), "ResidentCommand", "resident_command");
 
-    const selected = invokeFixed(rule, &.{
+    const selected = invokeFixed(rule, .{
         .count = arguments.len,
         .command = if (arguments.len > 1) arguments[1] else "",
         .option = if (arguments.len > 5) arguments[5] else "",
@@ -85,24 +89,35 @@ pub fn receive(allocator: std.mem.Allocator, reader: *std.Io.Reader) !Envelope {
 
     defer arena.deinit();
 
-    return zx.columns.view(Envelope, try rule.executeIn(arena.allocator(), &.{ .identity = &identity, .fields = &fields, .options = &options }));
+    return zx.columns.view(Envelope, try rule.executeCanonical(arena.allocator(), .{ .identity = &identity, .fields = &fields, .options = &options }));
 }
 
 pub fn send(allocator: std.mem.Allocator, writer: *std.Io.Writer, identity: Identity, cwd: []const u8, request: Request) !void {
     const rule = zx.facade.Operation(@import("generated_compiler_facade"), "ResidentSend", "resident_send");
-    const Input = std.meta.Child(rule.Input);
-    const caller = zx.columns.view(std.meta.Child(@FieldType(Input, "caller")), &identity);
-    const arguments = zx.columns.view(std.meta.Child(@FieldType(Input, "request")), &request);
+    const Input = rule.ValueInput;
+    const caller = zx.columns.view(zx.facade.DerefOne(@FieldType(Input, "caller")), &identity);
+    const arguments = zx.columns.view(zx.facade.DerefOne(@FieldType(Input, "request")), &request);
 
-    try writeFrame(rule, constants.resident_request_write_chunks, 2048, allocator, writer, &.{ .caller = &caller, .cwd = cwd, .request = &arguments });
+    try writeFrame(rule, constants.resident_request_write_chunks, 2048, allocator, writer, .{
+        .caller = ptrOrVal(@FieldType(Input, "caller"), &caller),
+        .cwd = cwd,
+        .request = ptrOrVal(@FieldType(Input, "request"), &arguments),
+    });
 }
 
 pub fn admit(own: *const Identity, message: *const Envelope, here: []const u8) Status {
     const rule = zx.facade.Operation(@import("generated_compiler_facade"), "ResidentAdmit", "resident_admit");
-    const Peer = std.meta.Child(@FieldType(std.meta.Child(rule.Input), "own"));
+    const Input = rule.ValueInput;
+    const Peer = zx.facade.DerefOne(@FieldType(Input, "own"));
     const expected = zx.columns.view(Peer, own);
     const caller = zx.columns.view(Peer, &message.caller);
-    const status = invokeFixed(rule, &.{ .own = &expected, .caller = &caller, .cwd = message.cwd, .here = here });
+
+    const status = invokeFixed(rule, .{
+        .own = ptrOrVal(@FieldType(Input, "own"), &expected),
+        .caller = ptrOrVal(@FieldType(Input, "caller"), &caller),
+        .cwd = message.cwd,
+        .here = here,
+    });
 
     return @fromBackingInt(@intCast(@backingInt(status)));
 }
@@ -110,17 +125,17 @@ pub fn admit(own: *const Identity, message: *const Envelope, here: []const u8) S
 pub fn reply(allocator: std.mem.Allocator, writer: *std.Io.Writer, status: Status, summary: []const u8) !void {
     const rule = zx.facade.Operation(@import("generated_compiler_facade"), "ResidentReply", "resident_reply");
 
-    try writeFrame(rule, constants.resident_reply_write_chunks, 512, allocator, writer, &.{ .status = @fromBackingInt(@intCast(@backingInt(status))), .summary = summary });
+    try writeFrame(rule, constants.resident_reply_write_chunks, 512, allocator, writer, .{ .status = @fromBackingInt(@intCast(@backingInt(status))), .summary = summary });
 }
 
-fn writeFrame(comptime rule: type, comptime chunk_count: usize, comptime capacity: usize, allocator: std.mem.Allocator, writer: *std.Io.Writer, input: rule.Input) !void {
+fn writeFrame(comptime rule: type, comptime chunk_count: usize, comptime capacity: usize, allocator: std.mem.Allocator, writer: *std.Io.Writer, input: rule.ValueInput) !void {
     var buffer: [capacity]u8 = undefined;
     var backing = std.heap.BufferFirstAllocator.init(&buffer, allocator);
     var arena = std.heap.ArenaAllocator.init(backing.allocator());
 
     defer arena.deinit();
 
-    const payload = try rule.executeIn(arena.allocator(), input);
+    const payload = try rule.executeCanonical(arena.allocator(), input);
     var chunks: [chunk_count][]const u8 = undefined;
 
     @memcpy(&chunks, payload);
@@ -149,5 +164,5 @@ fn readText(allocator: std.mem.Allocator, reader: *std.Io.Reader) ![]const u8 {
 pub fn expired(last: u64, now: u64) bool {
     const rule = zx.facade.Operation(@import("generated_compiler_facade"), "ResidentExpired", "resident_expired");
 
-    return invokeFixed(rule, &.{ .last = last, .now = now });
+    return invokeFixed(rule, .{ .last = last, .now = now });
 }

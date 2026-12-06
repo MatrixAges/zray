@@ -2,10 +2,8 @@ const std = @import("std");
 const Options = @import("compilation/state.zig").Options;
 pub const driver = @import("watch/driver/storage.zig");
 const rule = @import("cli_source").run;
-const Exchange = std.meta.Child(rule.Input);
-const Poll = std.meta.Child(std.meta.Child(@FieldType(Exchange, "poll")));
-const Response = std.meta.Child(@FieldType(Exchange, "response"));
-const Captured = std.meta.Child(std.meta.Child(@FieldType(Response, "snapshot")));
+const Exchange = rule.Input;
+const Response = @FieldType(Exchange, "response");
 
 pub fn run(io: std.Io, allocator: std.mem.Allocator, options: Options, environment: *const std.process.Environ.Map, stdout: *std.Io.Writer, stderr: *std.Io.Writer) !void {
     var state = driver.State.init(io, allocator, options, environment, stdout, stderr);
@@ -24,24 +22,22 @@ pub fn run(io: std.Io, allocator: std.mem.Allocator, options: Options, environme
 
     try stores.initialize();
 
-    const initial = try @import("cli_source").initial_watch.executeIn(settings_memory.allocator(), &.{
-        .options = &options,
+    const initial = try @import("cli_source").initial_watch.executeIn(settings_memory.allocator(), .{
+        .options = options,
         .output_basename = std.fs.path.basename(options.output.?),
         .output_directory = std.fs.path.dirname(options.output.?) orelse ".",
     });
 
-    var input = initial.*;
+    var input = initial;
     var response: Response = undefined;
-    var first = stores.value_0.*;
-    var second = stores.value_1.*;
-    var saved_poll: Poll = undefined;
-    var captured: Captured = undefined;
+    var first = if (comptime @typeInfo(@TypeOf(stores.value_0)) == .pointer) stores.value_0.* else {};
+    var second = if (comptime @typeInfo(@TypeOf(stores.value_1)) == .pointer) stores.value_1.* else {};
     var nonce: [16]u8 = undefined;
 
     while (true) {
-        const step = try rule.execute(&arena, &input, &stores, io);
+        const step = try rule.execute(&arena, input, &stores, io);
 
-        input = step.*;
+        input = step;
 
         const request = input.request orelse {
             if (input.canceled) return error.Canceled;
@@ -51,8 +47,7 @@ pub fn run(io: std.Io, allocator: std.mem.Allocator, options: Options, environme
 
         input.settings = initial.settings;
         input.request = null;
-        response = initial.response.*;
-        input.response = &response;
+        response = initial.response;
 
         switch (request.operation) {
             .Write => response.message = try driver.writeWatchMessage(&state, request.message.?, request.flush orelse false, request.key),
@@ -62,8 +57,7 @@ pub fn run(io: std.Io, allocator: std.mem.Allocator, options: Options, environme
             .ReadSnapshot => {
                 const snapshot = &state.snapshotSlot(request.snapshot.?).*.?;
 
-                captured = .{ .rows = snapshot.entries, .consistent = snapshot.consistent };
-                response.snapshot = &captured;
+                response.snapshot = .{ .rows = snapshot.entries, .consistent = snapshot.consistent };
             },
             .ApplyScan => {
                 const snapshot = &state.snapshotSlot(input.poll.?.snapshot).*.?;
@@ -98,16 +92,19 @@ pub fn run(io: std.Io, allocator: std.mem.Allocator, options: Options, environme
             .Release => driver.releaseTurn(&state),
         }
 
+        input.response = response;
+
         if (request.operation == .Delay or request.operation == .Release) {
-            if (input.poll) |poll| {
-                saved_poll = poll.*;
-                input.poll = &saved_poll;
+            if (comptime @typeInfo(@TypeOf(stores.value_0)) == .pointer) {
+                first = stores.value_0.*;
+                stores.value_0 = &first;
             }
 
-            first = stores.value_0.*;
-            second = stores.value_1.*;
-            stores.value_0 = &first;
-            stores.value_1 = &second;
+            if (comptime @typeInfo(@TypeOf(stores.value_1)) == .pointer) {
+                second = stores.value_1.*;
+                stores.value_1 = &second;
+            }
+
             _ = arena.reset(.retain_capacity);
         }
     }

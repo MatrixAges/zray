@@ -2,7 +2,7 @@ const std = @import("std");
 const program = @import("program");
 const kind = @import("options").kind;
 pub const Case = struct { length: usize, count: u64 = 0, choice: bool = false };
-const Input = @typeInfo(program.Input).pointer.child;
+const Input = program.Input;
 
 fn inspect(output: program.Output, input: *const Input) !void {
     if (kind == .feedback) {
@@ -55,11 +55,11 @@ pub fn run(memory: std.mem.Allocator, args: Case) !usize {
 
         defer arena.deinit();
 
-        const first = try program.execute(&arena, &input);
+        const first = try program.execute(&arena, input);
 
         try inspect(first, &input);
 
-        const second = try program.execute(&arena, &second_input);
+        const second = try program.execute(&arena, second_input);
 
         try inspect(second, &second_input);
         try inspect(first, &input);

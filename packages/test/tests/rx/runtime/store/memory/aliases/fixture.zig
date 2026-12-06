@@ -33,18 +33,11 @@ pub fn deinit(self: *Self) void {
 }
 
 pub fn left(request: *State.Request, value: u64, history: []const u64) !void {
-    const candidate = try request.arena.allocator().create(std.meta.Child(@TypeOf(request.parent.value_0)));
-
-    candidate.* = .{ .value = value, .history = history };
-
-    try request.commit(.{ .store_0 = candidate, .store_1 = null });
+    try request.commit(.{ .store_0 = .{ .value = value, .history = history }, .store_1 = null });
 }
 
 pub fn right(request: *State.Request, value: u64, history: []const u64) !void {
-    const candidate = try request.arena.allocator().create(std.meta.Child(@TypeOf(request.parent.value_1)));
-    candidate.* = .{ .value = value, .history = history };
-
-    try request.commit(.{ .store_0 = null, .store_1 = candidate });
+    try request.commit(.{ .store_0 = null, .store_1 = .{ .value = value, .history = history } });
 }
 
 pub fn values(request: *State.Request, count: usize, base: u64) ![]const u64 {

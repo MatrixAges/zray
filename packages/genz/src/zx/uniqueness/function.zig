@@ -38,10 +38,11 @@ pub const Plan = struct {
     pub fn copy(self: Plan, allocator: std.mem.Allocator) std.mem.Allocator.Error!Plan {
         const entry = zx.facade.Operation(@import("generated_genz_analysis_facade"), "UniquenessVisitAdoptPlan", "uniqueness_visit_adopt_plan");
         const rows = @import("row_output.zig");
-        const Input = std.meta.Child(entry.Input);
+        const Input = zx.facade.DerefOne(entry.Input);
+        const src = self.columns(rows.Target(Input, "source"));
 
         const copied = try rows.Retain.retain(entry, allocator, Input{
-            .source = &self.columns(rows.Target(Input, "source")),
+            .source = zx.facade.ref(@FieldType(Input, "source"), &src),
             .memo = null,
         });
 

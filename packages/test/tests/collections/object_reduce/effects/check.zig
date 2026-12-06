@@ -2,8 +2,8 @@ const std = @import("std");
 const program = @import("program");
 const host = @import("host");
 const expected = @import("expected.zig");
-const Input = std.meta.Child(program.Input);
-const State = std.meta.Child(@FieldType(Input, "seed"));
+const Input = program.Input;
+const State = @FieldType(Input, "seed");
 pub const Case = struct { count: usize, zeros: bool = false, failure: host.Failure = .{}, bound: bool = false, forbid_resize: bool = false };
 
 fn execute(arena: *std.heap.ArenaAllocator, seed: *const State, steps: []const u64, failure: host.Failure) !void {
@@ -12,7 +12,7 @@ fn execute(arena: *std.heap.ArenaAllocator, seed: *const State, steps: []const u
     defer model.deinit();
     host.reset(failure);
 
-    const result = program.execute(arena, &.{ .seed = seed, .steps = steps }) catch |err| block: {
+    const result = program.execute(arena, .{ .seed = seed, .steps = steps }) catch |err| block: {
         if (err == error.OutOfMemory) return err;
 
         try std.testing.expect(model.failure != null);

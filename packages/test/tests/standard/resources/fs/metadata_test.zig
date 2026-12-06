@@ -11,13 +11,9 @@ test "fs stat reports file kind and byte size with independent allocated snapsho
     const path = try fixture.path("data");
     const first = try f.fs.stat(f.allocator, f.io, path);
 
-    defer f.allocator.destroy(first);
-
     try fixture.write("data", "a");
 
     const second = try f.fs.stat(f.allocator, f.io, path);
-
-    defer f.allocator.destroy(second);
 
     try std.testing.expectEqual(.File, first.kind);
     try std.testing.expectEqual(@as(u64, 6), first.size);
@@ -33,8 +29,6 @@ test "fs stat and lstat identify directories" {
     inline for (.{ f.fs.stat, f.fs.lstat }) |operation| {
         const result = try operation(f.allocator, f.io, fixture.root);
 
-        defer f.allocator.destroy(result);
-
         try std.testing.expectEqual(.Directory, result.kind);
     }
 }
@@ -49,12 +43,7 @@ test "fs stat follows symlinks while lstat describes the link itself" {
 
     const path = try fixture.path("link");
     const followed = try f.fs.stat(f.allocator, f.io, path);
-
-    defer f.allocator.destroy(followed);
-
     const link = try f.fs.lstat(f.allocator, f.io, path);
-
-    defer f.allocator.destroy(link);
 
     try std.testing.expectEqual(.File, followed.kind);
     try std.testing.expectEqual(@as(u64, 7), followed.size);
@@ -70,8 +59,6 @@ test "fs dangling link has lstat metadata but no followed stat" {
 
     const path = try fixture.path("link");
     const link = try f.fs.lstat(f.allocator, f.io, path);
-
-    defer f.allocator.destroy(link);
 
     try std.testing.expectEqual(.SymbolicLink, link.kind);
     try std.testing.expectError(error.FileNotFound, f.fs.stat(f.allocator, f.io, path));
@@ -106,8 +93,6 @@ test "fs metadata converts controlled filesystem timestamps to milliseconds" {
 
     const raw = try fixture.temporary.dir.statFile(f.io, "data", .{});
     const result = try f.fs.stat(f.allocator, f.io, try fixture.path("data"));
-
-    defer f.allocator.destroy(result);
 
     try std.testing.expectEqual(@as(i64, 1_710_000_000_000), result.mtime_ms);
     try std.testing.expectEqual(if (raw.atime == null) @as(?i64, null) else @as(?i64, 1_700_000_000_000), result.atime_ms);

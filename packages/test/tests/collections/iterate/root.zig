@@ -21,8 +21,8 @@ fn run(allocator: std.mem.Allocator, count: usize) !usize {
         try std.testing.expectEqual(@as(usize, 0), arena.queryCapacity());
         try std.testing.expect(!tracked.has_induced_failure);
     } else if (comptime isMode("snapshot")) {
-        const input: std.meta.Child(program.Input) = .{ .count = @intCast(count), .start = 7 };
-        const actual = try program.execute(&arena, &input);
+        const input: program.Input = .{ .count = @intCast(count), .start = 7 };
+        const actual = try program.execute(&arena, input);
         var total: u64 = 7;
         var previous: u64 = 7;
 
@@ -52,7 +52,7 @@ fn run(allocator: std.mem.Allocator, count: usize) !usize {
 
         for (values, 0..) |*value, index| value.* = @as(i64, @intCast(index % 9)) - 4;
 
-        const actual = try program.execute(&arena, &.{ .values = values, .delta = -3, .count = @intCast(count) });
+        const actual = try program.execute(&arena, .{ .values = values, .delta = -3, .count = @intCast(count) });
         var total: i64 = 0;
 
         try std.testing.expectEqualSlices(i64, values, actual.original);

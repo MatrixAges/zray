@@ -9,7 +9,7 @@ const Pending = Entry.zx_pending;
 
 pub const Result = struct {
     scopes: []compiler.project.PackageScope = &.{},
-    manifests: []const *const Manifest = &.{},
+    manifests: []const Manifest = &.{},
     entry: ?[]const u8 = null,
     owner: ?usize = null,
     diagnostic: ?[]const u8 = null,
@@ -19,19 +19,17 @@ fn errorPath(host: *const Inputs.StoreHost(Entry, initial)) ?[]const u8 {
     inline for (@typeInfo(Pending).@"struct".field_names) |field| {
         const current = @field(host, field).*;
 
-        if (comptime @hasField(std.meta.Child(@TypeOf(current)), "workspace_path")) return current.workspace_path;
+        if (comptime @hasField(@import("zx").facade.DerefOne(@TypeOf(current)), "workspace_path")) return current.workspace_path;
     }
 
     @compileError("Project discovery Store is missing");
 }
 
-fn initial(comptime Pointer: type) std.meta.Child(Pointer) {
-    const T = std.meta.Child(Pointer);
-
+fn initial(comptime T: type) T {
     if (comptime @hasField(T, "workspace_path")) return .{ .nearest = null, .workspace_path = null };
     if (comptime @hasField(T, "items")) return .{ .items = &.{}, .roots = &.{} };
 
-    return initialWorkspaceStore(Pointer);
+    return initialWorkspaceStore(T);
 }
 
 pub fn loadWithInputs(io: std.Io, allocator: std.mem.Allocator, scratch: std.mem.Allocator, entry: []const u8, config_path: ?[]const u8, inputs: ?*Inputs) !Result {
@@ -39,8 +37,8 @@ pub fn loadWithInputs(io: std.Io, allocator: std.mem.Allocator, scratch: std.mem
     const execution = Inputs.executionAllocator(inputs, scratch);
     var stores = try Inputs.StoreHost(Entry, initial).init(execution, inputs);
 
-    const outcome = Entry.executeIn(execution, &.{
-        .registration = if (inputs != null) &observation else null,
+    const outcome = Entry.executeIn(execution, .{
+        .registration = if (inputs != null) observation else null,
         .config_path = config_path,
         .entry = entry,
         .limit = std.math.maxInt(usize),
@@ -72,10 +70,10 @@ pub fn validateWithInputs(io: std.Io, allocator: std.mem.Allocator, path: []cons
     const execution = Inputs.executionAllocator(inputs, allocator);
     var host = try Inputs.StoreHost(scoped, null).init(execution, inputs);
 
-    const status = try scoped.executeIn(execution, &.{
-        .registration = if (inputs != null) &observation else null,
+    const status = try scoped.executeIn(execution, .{
+        .registration = if (inputs != null) observation else null,
         .path = path,
-        .roots = @ptrCast(&roots),
+        .roots = @import("zx").columns.columns(@FieldType(scoped.Input, "roots"), roots),
         .windows = @import("builtin").os.tag == .windows,
     }, &host, io);
 
@@ -86,9 +84,7 @@ pub fn validateWithInputs(io: std.Io, allocator: std.mem.Allocator, path: []cons
     };
 }
 
-pub fn initialWorkspaceStore(comptime Pointer: type) std.meta.Child(Pointer) {
-    const T = std.meta.Child(Pointer);
-
+pub fn initialWorkspaceStore(comptime T: type) T {
     if (comptime @hasField(T, "manifests")) {
         return .{ .paths = &.{}, .manifests = &.{} };
     }

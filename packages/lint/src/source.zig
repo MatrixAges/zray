@@ -31,8 +31,8 @@ pub fn checkView(allocator: std.mem.Allocator, source: []const u8, _: anytype, v
     };
 }
 
-fn execute(temporary: std.mem.Allocator, request: BorrowedRequest) std.mem.Allocator.Error!generated.Output {
-    return generated.executeValue(temporary, request) catch |err| switch (err) {
+fn execute(temporary: std.mem.Allocator, request: BorrowedRequest) std.mem.Allocator.Error!generated.ValueOutput {
+    return generated.executeCanonical(temporary, request) catch |err| switch (err) {
         error.OutOfMemory => return error.OutOfMemory,
         else => unreachable,
     };

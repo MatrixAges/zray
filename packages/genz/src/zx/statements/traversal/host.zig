@@ -7,9 +7,9 @@ const rows = @import("../../construction/publication.zig");
 const execute = zx.facade.Operation(@import("generated_execution_genz_facade"), "ExecuteStatementTraversal", "execute_statement_traversal");
 const Registered = @import("../../value_call/locals.zig").Registered;
 const Binding = @FieldType(Lower, "cache").Binding;
-const Request = std.meta.Child(execute.Input);
-const Execution = std.meta.Child(@FieldType(Request, "source"));
-const Stack = std.meta.Child(@typeInfo(@FieldType(Request, "stack")).optional.child);
+const Request = zx.facade.DerefOne(execute.Input);
+const Execution = zx.facade.DerefField(Request, "source");
+const Stack = zx.facade.DerefOptionalField(Request, "stack");
 
 const ScopeBindings = struct {
     lowering: *Lower,
@@ -80,30 +80,33 @@ pub fn lower(self: *Lower, values: ir.Block) Lower.Error!node.Block {
 
     errdefer while (host.selections.items.len != 0) host.popSelection();
 
-    const Context = std.meta.Child(@FieldType(Execution, "context"));
-    const Control = std.meta.Child(@FieldType(Context, "control"));
-    const Types = std.meta.Child(@FieldType(Context, "types"));
+    const Context = zx.facade.DerefField(Execution, "context");
+    const Control = zx.facade.DerefField(Context, "control");
+    const Types = zx.facade.DerefField(Context, "types");
+    const References = zx.facade.DerefField(Context, "references");
     const control = zx.columns.borrow(Control, control_source);
     const types = ir.TypeTable.borrow(Types, self.program.types);
     const ast_writer = rows.Writer.init(self);
     const writer = ast_writer.bind();
 
+    const refs_val: References = .{
+        .modules = self.function_modules,
+        .self_function = if (self.self_function) |function| @backingInt(function) else null,
+        .local_regular = self.local_regular_function,
+    };
+
     const context: Context = .{
         .frame = @ptrCast(self),
-        .writer = @ptrCast(&writer),
-        .control = &control,
+        .writer = zx.columns.pointer(@FieldType(Context, "writer"), &writer),
+        .control = zx.facade.ref(@FieldType(Context, "control"), &control),
         .expressions = zx.columns.pointer(@FieldType(Context, "expressions"), @as(*const ir.ExpressionTable, &self.program.expressions)),
-        .types = &types,
+        .types = zx.facade.ref(@FieldType(Context, "types"), &types),
         .function_modes = zx.columns.slice(@FieldType(Context, "function_modes"), self.program.functions.store_modes),
         .function_inputs = self.program.functions.input_types,
         .function_outputs = self.program.functions.output_types,
         .io_functions = self.io_functions,
         .pending_name = self.pending_name,
-        .references = &.{
-            .modules = self.function_modules,
-            .self_function = if (self.self_function) |function| @backingInt(function) else null,
-            .local_regular = self.local_regular_function,
-        },
+        .references = zx.facade.ref(@FieldType(Context, "references"), &refs_val),
         .output_type = @backingInt(self.program.output_type),
         .store_mode = @fromBackingInt(@backingInt(self.program.store_mode)),
         .store_count = self.program.stores.count(),
@@ -117,18 +120,18 @@ pub fn lower(self: *Lower, values: ir.Block) Lower.Error!node.Block {
     };
 
     const source: Execution = .{
-        .context = &context,
+        .context = zx.facade.ref(@FieldType(Execution, "context"), &context),
         .first = @intCast(values.first),
         .count = @intCast(values.len),
     };
 
-    var request: Request = .{ .source = &source, .flat = null, .rows = null, .walk = null, .receipt = null, .stack = null };
-    const Receipt = std.meta.Child(@typeInfo(@FieldType(Request, "receipt")).optional.child);
+    var request: Request = .{ .source = zx.facade.ref(@FieldType(Request, "source"), &source), .flat = null, .rows = null, .walk = null, .receipt = null, .stack = null };
+    const Receipt = zx.facade.DerefOptionalField(Request, "receipt");
     var receipt: Receipt = undefined;
     var stack: Stack = undefined;
 
     while (true) {
-        const outcome = execute.executeIn(scratch, &request) catch |err| return rows.failure(err);
+        const outcome = execute.executeCanonical(scratch, request) catch |err| return rows.failure(err);
 
         if (outcome.close) |checkpoint| {
             (Registered{ .state = checkpoint.state_base, .stack = checkpoint.stack_base }).release(self);
@@ -148,13 +151,13 @@ pub fn lower(self: *Lower, values: ir.Block) Lower.Error!node.Block {
         request.receipt = if (outcome.work) |work| reply: {
             receipt = try @import("../../expressions/requests.zig").resolve(self, scratch, work, Receipt);
 
-            break :reply &receipt;
+            break :reply zx.facade.ref(@FieldType(Request, "receipt"), &receipt);
         } else null;
 
         request.stack = if (outcome.open) |range| reply: {
             stack = try host.openScope(range);
 
-            break :reply &stack;
+            break :reply zx.facade.ref(@FieldType(Request, "stack"), &stack);
         } else if (outcome.rows != null) request.stack else null;
 
         request.flat = outcome.flat;

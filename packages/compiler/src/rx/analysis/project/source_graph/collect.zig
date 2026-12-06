@@ -185,16 +185,27 @@ pub const references = struct {
     const Reference = @import("model.zig").Reference;
     const Edge = @import("model.zig").Edge;
     const rule = zx.facade.Operation(@import("generated_execution_rx_facade"), "RxScanSourceGraph", "rx_scan_source_graph");
-    const Input = std.meta.Child(rule.Input);
-    const Imports = std.meta.Child(std.meta.Child(@FieldType(Input, "imports")));
-    const Layout = std.meta.Child(@FieldType(std.meta.Child(std.meta.Child(@FieldType(Input, "xml"))), "layout"));
-    const ScanInput = std.meta.Child(@FieldType(Input, "scan"));
-    const Registry = std.meta.Child(@typeInfo(@FieldType(ScanInput, "internal")).optional.child);
-    const Registration = std.meta.Child(@typeInfo(@FieldType(ScanInput, "registration")).optional.child);
-    const Table = std.meta.Child(@FieldType(Registration, "index"));
-    const Scope = std.meta.Child(@FieldType(Registration, "scope"));
+    const Input = rule.ValueInput;
+    const ImportsOptChild = @typeInfo(@FieldType(Input, "imports")).optional.child;
+    const Imports = zx.facade.DerefOne(ImportsOptChild);
+    const XmlOptChild = @typeInfo(@FieldType(Input, "xml")).optional.child;
+    const XmlInput = zx.facade.DerefOne(XmlOptChild);
+    const LayoutField = @FieldType(XmlInput, "layout");
+    const Layout = zx.facade.DerefOne(LayoutField);
+    const IndexedOptChild = @typeInfo(@FieldType(Input, "indexed")).optional.child;
+    const ScanField = @FieldType(Input, "scan");
+    const ScanInput = zx.facade.DerefOne(ScanField);
+    const InternalOptChild = @typeInfo(@FieldType(ScanInput, "internal")).optional.child;
+    const Registry = zx.facade.DerefOne(InternalOptChild);
+    const RegistrationOptChild = @typeInfo(@FieldType(ScanInput, "registration")).optional.child;
+    const Registration = zx.facade.DerefOne(RegistrationOptChild);
+    const TableField = @FieldType(Registration, "index");
+    const Table = zx.facade.DerefOne(TableField);
+    const ScopeField = @FieldType(Registration, "scope");
+    const Scope = zx.facade.DerefOne(ScopeField);
+    const RootsField = @FieldType(Scope, "roots");
     const internal_fields = .{ .names = "module", .specifiers = "specifier", .identities = "identity" };
-    const Delivery = std.meta.Elem(rule.Output);
+    const Delivery = std.meta.Elem(rule.ValueOutput);
     const Entry = rx.dependency_reference.Entry;
     const missing_attribute: @FieldType(Entry, "attribute") = null;
     const Target = @FieldType(Entry, "target");
@@ -214,38 +225,47 @@ pub const references = struct {
 
         if (indexed != null and indexed.?.len == 0) return;
 
+        const layout_val = comptime rx.astLayout(Layout);
+
+        const xml_val: XmlInput = .{
+            .owner = module.path,
+            .directory = std.fs.path.dirname(module.path) orelse ".",
+            .layout = rx.ptrOrVal(LayoutField, &layout_val),
+        };
+
+        const indexed_val: zx.facade.DerefOne(IndexedOptChild) = if (indexed) |entries| .{
+            .bytes = std.mem.sliceAsBytes(entries),
+            .width = @sizeOf(Entry),
+            .node = @offsetOf(Entry, "node"),
+            .attribute = @offsetOf(Entry, "attribute"),
+            .target = @offsetOf(Entry, "target"),
+            .role = @offsetOf(Entry, "role"),
+            .package_allowed = @offsetOf(Entry, "package_allowed"),
+            .node_pointer_width = @sizeOf(@FieldType(Entry, "node")),
+            .missing_attribute = std.mem.asBytes(&missing_attribute),
+            .node_width = @sizeOf(rx.ast.Node),
+            .attribute_width = @sizeOf(rx.ast.Attribute),
+            .count = entries.len,
+        } else undefined;
+
         try execute(collector, .{
             .scan = undefined,
-            .xml = &.{
-                .owner = module.path,
-                .directory = std.fs.path.dirname(module.path) orelse ".",
-                .layout = &comptime rx.astLayout(Layout),
-            },
-            .indexed = if (indexed) |entries| &.{
-                .bytes = std.mem.sliceAsBytes(entries),
-                .width = @sizeOf(Entry),
-                .node = @offsetOf(Entry, "node"),
-                .attribute = @offsetOf(Entry, "attribute"),
-                .target = @offsetOf(Entry, "target"),
-                .role = @offsetOf(Entry, "role"),
-                .package_allowed = @offsetOf(Entry, "package_allowed"),
-                .node_pointer_width = @sizeOf(@FieldType(Entry, "node")),
-                .missing_attribute = std.mem.asBytes(&missing_attribute),
-                .node_width = @sizeOf(rx.ast.Node),
-                .attribute_width = @sizeOf(rx.ast.Attribute),
-                .count = entries.len,
-            } else null,
+            .xml = rx.ptrOrVal(XmlOptChild, &xml_val),
+            .indexed = if (indexed != null) rx.ptrOrVal(IndexedOptChild, &indexed_val) else null,
             .root = if (indexed == null) std.mem.asBytes(&module.node) else null,
             .imports = null,
         }, if (indexed == null) project.intrinsic_import else null);
     }
-
     const RegistrationView = struct {
+        const BucketsField = @FieldType(Table, "buckets");
+        const Buckets = zx.facade.DerefOne(BucketsField);
         collector: *Self,
         scope: project.ImportScope,
         roots: zx.memory.TextColumn,
-        index: Table,
-        alternate: ?Table,
+        paths: *const project.source_index.Map,
+        selected: ?*const project.source_index.Map,
+        index_buckets: Buckets,
+        alternate_buckets: Buckets,
         fn init(collector: *Self) RegistrationView {
             const boundary_scope = collector.scope();
             const paths = collector.paths;
@@ -255,65 +275,88 @@ pub const references = struct {
                 .collector = collector,
                 .scope = boundary_scope,
                 .roots = zx.memory.borrowTextColumn("root", boundary_scope.scopes),
-                .index = table(paths),
-                .alternate = if (selected != paths) table(selected) else null,
+                .paths = paths,
+                .selected = if (selected != paths) selected else null,
+                .index_buckets = .{ .values = paths.buckets },
+                .alternate_buckets = if (selected != paths) .{ .values = selected.buckets } else undefined,
             };
         }
-        fn view(self: *const RegistrationView, boundary: *Scope, roots: *std.meta.Child(@FieldType(Scope, "roots"))) Registration {
-            roots.* = .{ .items = @ptrCast(&self.roots), .length = self.roots.count };
-            boundary.* = .{ .roots = roots, .owner = self.scope.owner, .windows = @import("builtin").os.tag == .windows };
+        fn view(self: *const RegistrationView, boundary: *Scope, roots: *zx.facade.DerefOne(RootsField), index_table: *Table, alternate_table: *Table) Registration {
+            const Roots = zx.facade.DerefOne(RootsField);
+
+            roots.* = .{ .items = zx.columns.pointer(@FieldType(Roots, "items"), &self.roots), .length = self.roots.count };
+            boundary.* = .{ .roots = rx.ptrOrVal(RootsField, roots), .owner = self.scope.owner, .windows = @import("builtin").os.tag == .windows };
+            index_table.* = table(self.paths, &self.index_buckets);
+
+            if (self.selected) |selected| alternate_table.* = table(selected, &self.alternate_buckets);
+
+            const SelectionIndexOptChild = @typeInfo(@FieldType(Registration, "selection_index")).optional.child;
 
             return .{
-                .index = &self.index,
-                .selection_index = if (self.alternate) |*alternate| alternate else null,
-                .scope = boundary,
+                .index = rx.ptrOrVal(TableField, index_table),
+                .selection_index = if (self.selected != null) rx.ptrOrVal(SelectionIndexOptChild, alternate_table) else null,
+                .scope = rx.ptrOrVal(ScopeField, boundary),
                 .root = self.collector.options.root_dir,
                 .store_start = self.collector.sources.rx_end,
             };
         }
-
-        fn table(index: *const project.source_index.Map) Table {
-            return .{ .keys = index.keys, .buckets = @ptrCast(&index.buckets), .capacity = index.buckets.len };
+        fn table(index: *const project.source_index.Map, buckets: *const Buckets) Table {
+            return .{ .keys = index.keys, .buckets = rx.ptrOrVal(BucketsField, buckets), .capacity = index.buckets.len };
         }
     };
 
     fn scanZx(collector: anytype, text: []const u8, imports: anytype) @TypeOf(collector.*).Error!void {
         if (imports.len == 0) return;
 
+        const imports_val: Imports = .{ .source = text, .rows = zx.columns.slice(@FieldType(Imports, "rows"), imports) };
+
         return execute(collector, .{
             .scan = undefined,
             .xml = null,
             .indexed = null,
             .root = null,
-            .imports = &.{ .source = text, .rows = zx.columns.slice(@FieldType(Imports, "rows"), imports) },
+            .imports = rx.ptrOrVal(ImportsOptChild, &imports_val),
         }, project.intrinsic_import);
     }
-
     fn execute(collector: anytype, input: Input, intrinsic: ?[]const u8) @TypeOf(collector.*).Error!void {
         const discovering = @TypeOf(collector) != *Self;
         const internal = internalColumns(if (discovering) &.{} else collector.options.internal_modules);
         const packages = zx.memory.borrowTextColumn("specifier", collector.dependencies());
         const registration = if (discovering) {} else RegistrationView.init(collector);
         var boundary: Scope = undefined;
-        var roots: std.meta.Child(@FieldType(Scope, "roots")) = undefined;
-        var request = input;
+        var roots: zx.facade.DerefOne(RootsField) = undefined;
+        var index_table: Table = undefined;
+        var alternate_table: Table = undefined;
+        const internal_val = if (discovering) undefined else internalView(&internal);
+        const reg_val = if (discovering) undefined else registration.view(&boundary, &roots, &index_table, &alternate_table);
+        const OwnerOptChild = @typeInfo(@FieldType(ScanInput, "owner")).optional.child;
 
-        request.scan = &.{
-            .internal = if (discovering) null else &internalView(&internal),
-            .registration = if (discovering) null else &registration.view(&boundary, &roots),
-            .owner = if (discovering or input.imports == null) null else &.{
-                .path = collector.ownerPath(),
-                .root = registration.scope.root(collector.options.root_dir),
-            },
-            .packages = &.{ .items = @ptrCast(&packages), .length = packages.count },
+        const owner_val: zx.facade.DerefOne(OwnerOptChild) = if (discovering or input.imports == null) undefined else .{
+            .path = collector.ownerPath(),
+            .root = registration.scope.root(collector.options.root_dir),
+        };
+
+        const PackagesField = @FieldType(ScanInput, "packages");
+        const Packages = zx.facade.DerefOne(PackagesField);
+        const packages_val: Packages = .{ .items = zx.columns.pointer(@FieldType(Packages, "items"), &packages), .length = packages.count };
+
+        const scan_val: ScanInput = .{
+            .internal = if (discovering) null else rx.ptrOrVal(InternalOptChild, &internal_val),
+            .registration = if (discovering) null else rx.ptrOrVal(RegistrationOptChild, &reg_val),
+            .owner = if (discovering or input.imports == null) null else rx.ptrOrVal(OwnerOptChild, &owner_val),
+            .packages = rx.ptrOrVal(PackagesField, &packages_val),
             .intrinsic = intrinsic,
             .discover = discovering,
         };
 
+        var request = input;
+
+        request.scan = rx.ptrOrVal(ScanField, &scan_val);
+
         var buffer: [512]u8 = undefined;
         var scratch = std.heap.BufferFirstAllocator.init(&buffer, collector.temporary.allocator());
 
-        const deliveries = rule.executeIn(scratch.allocator(), &request) catch |err| switch (@as(anyerror, err)) {
+        const deliveries = rule.executeCanonical(scratch.allocator(), request) catch |err| switch (@as(anyerror, err)) {
             error.OutOfMemory, error.Overflow => return error.OutOfMemory,
             else => unreachable,
         };

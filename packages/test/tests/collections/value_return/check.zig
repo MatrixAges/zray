@@ -1,8 +1,8 @@
 const std = @import("std");
 const program = @import("program");
 const mode = @import("options").mode;
-const Input = std.meta.Child(program.Input);
-const State = std.meta.Child(@FieldType(Input, "seed"));
+const Input = program.Input;
+const State = @FieldType(Input, "seed");
 
 pub const Case = struct { count: usize, zeros: bool = false, optional: ?u64 = null, bounded: bool = false, forbid_resize: bool = false };
 
@@ -14,7 +14,7 @@ pub fn run(gpa: std.mem.Allocator, case: Case) !void {
     for (steps, 0..) |*item, index| item.* = if (case.zeros) 0 else @intCast(index % 7);
 
     const initial: State = .{ .count = 3, .total = 10, .last = 2, .flag = true, .optional = case.optional };
-    var seed = initial;
+    const seed = initial;
     var expected = initial;
 
     for (steps) |item| {
@@ -37,16 +37,16 @@ pub fn run(gpa: std.mem.Allocator, case: Case) !void {
 
     defer arena.deinit();
 
-    const executed = program.execute(&arena, &.{ .seed = &seed, .steps = steps });
+    const executed = program.execute(&arena, .{ .seed = seed, .steps = steps });
 
     try std.testing.expectEqualDeep(initial, seed);
     for (steps, 0..) |item, index| try std.testing.expectEqual(if (case.zeros) @as(u64, 0) else @as(u64, @intCast(index % 7)), item);
 
     const result = try executed;
 
-    try std.testing.expectEqualDeep(expected, result.*);
+    try std.testing.expectEqualDeep(expected, result);
 
-    if (case.count == 0) try std.testing.expect(result == &seed);
+    if (case.count == 0) try std.testing.expectEqualDeep(seed, result);
 
     if (case.bounded) {
         errdefer std.debug.print("{s} count={d} capacity={d} bytes={d} allocations={d}\n", .{ mode, case.count, arena.queryCapacity(), tracked.allocated_bytes, tracked.allocations });

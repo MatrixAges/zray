@@ -14,7 +14,7 @@ fn reject(input: f.Options, expected: anyerror) !void {
     const io = std.Io{ .userdata = f.io.userdata, .vtable = &vtable };
     spawn_calls = 0;
 
-    try std.testing.expectError(expected, f.child.spawnSyncWithInput(f.allocator, io, &.{ .options = &input, .input = &.{ 0, 255 } }));
+    try std.testing.expectError(expected, f.child.spawnSyncWithInput(f.allocator, io, .{ .options = input, .input = &.{ 0, 255 } }));
     try std.testing.expectEqual(@as(usize, 0), spawn_calls);
 }
 
@@ -63,11 +63,11 @@ test "child input validates cwd before spawning" {
 test "child input validates environment names before spawning" {
     var input = f.options(&.{});
 
-    input.env = &.{&.{ .name = "", .value = "x" }};
+    input.env = &.{.{ .name = "", .value = "x" }};
 
     try reject(input, error.InvalidEnvironmentName);
 
-    input.env = &.{&.{ .name = "A=B", .value = "x" }};
+    input.env = &.{.{ .name = "A=B", .value = "x" }};
 
     try reject(input, error.InvalidEnvironmentName);
 }
@@ -75,11 +75,11 @@ test "child input validates environment names before spawning" {
 test "child input validates environment name bytes before spawning" {
     var input = f.options(&.{});
 
-    input.env = &.{&.{ .name = "A\x00B", .value = "x" }};
+    input.env = &.{.{ .name = "A\x00B", .value = "x" }};
 
     try reject(input, error.InvalidProcessArgument);
 
-    input.env = &.{&.{ .name = "\xff", .value = "x" }};
+    input.env = &.{.{ .name = "\xff", .value = "x" }};
 
     try reject(input, error.InvalidUtf8);
 }
@@ -87,11 +87,11 @@ test "child input validates environment name bytes before spawning" {
 test "child input validates environment value bytes before spawning" {
     var input = f.options(&.{});
 
-    input.env = &.{&.{ .name = "A", .value = "x\x00y" }};
+    input.env = &.{.{ .name = "A", .value = "x\x00y" }};
 
     try reject(input, error.InvalidProcessArgument);
 
-    input.env = &.{&.{ .name = "A", .value = "\xf4\x90\x80\x80" }};
+    input.env = &.{.{ .name = "A", .value = "\xf4\x90\x80\x80" }};
 
     try reject(input, error.InvalidUtf8);
 }
@@ -103,7 +103,7 @@ test "child input forwards explicit IO spawn rejection" {
     const input = f.options(&.{ "exit", "0" });
     spawn_calls = 0;
 
-    try std.testing.expectError(error.AccessDenied, f.child.spawnSyncWithInput(f.allocator, io, &.{ .options = &input, .input = &.{ 0, 255 } }));
+    try std.testing.expectError(error.AccessDenied, f.child.spawnSyncWithInput(f.allocator, io, .{ .options = input, .input = &.{ 0, 255 } }));
     try std.testing.expectEqual(@as(usize, 1), spawn_calls);
 }
 
@@ -114,7 +114,7 @@ test "child input reports missing executable" {
 
     defer f.allocator.free(input.command);
 
-    try std.testing.expectError(error.FileNotFound, f.child.spawnSyncWithInput(f.allocator, f.io, &.{ .options = &input, .input = &.{ 0, 255 } }));
+    try std.testing.expectError(error.FileNotFound, f.child.spawnSyncWithInput(f.allocator, f.io, .{ .options = input, .input = &.{ 0, 255 } }));
 }
 
 test "child input empty cwd is not inherited cwd" {
@@ -122,7 +122,7 @@ test "child input empty cwd is not inherited cwd" {
 
     input.cwd = "";
 
-    try std.testing.expectError(error.FileNotFound, f.child.spawnSyncWithInput(f.allocator, f.io, &.{ .options = &input, .input = &.{ 0, 255 } }));
+    try std.testing.expectError(error.FileNotFound, f.child.spawnSyncWithInput(f.allocator, f.io, .{ .options = input, .input = &.{ 0, 255 } }));
 }
 
 test "child input nonexistent cwd reports a spawn failure" {
@@ -131,5 +131,5 @@ test "child input nonexistent cwd reports a spawn failure" {
 
     defer f.allocator.free(input.cwd.?);
 
-    try std.testing.expectError(error.FileNotFound, f.child.spawnSyncWithInput(f.allocator, f.io, &.{ .options = &input, .input = &.{ 0, 255 } }));
+    try std.testing.expectError(error.FileNotFound, f.child.spawnSyncWithInput(f.allocator, f.io, .{ .options = input, .input = &.{ 0, 255 } }));
 }

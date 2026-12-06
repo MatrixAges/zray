@@ -22,7 +22,7 @@ pub fn execute(args: Case) !void {
 
     defer arena.deinit();
 
-    const value = @typeInfo(program.Input).pointer.child{ .items = storage[1..][0..args.values.len], .tag = args.tag };
+    const value = program.Input{ .items = storage[1..][0..args.values.len], .tag = args.tag };
     const input: program.Input = &value;
     const actual = program.execute(&arena, input);
 

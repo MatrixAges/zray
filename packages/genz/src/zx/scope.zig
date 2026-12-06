@@ -35,12 +35,13 @@ pub const GeneratedScope = struct {
     const recursive_scratch_bytes = 1024;
 
     fn run(lowering: *Lower, temporary: std.mem.Allocator, scope: ir.ScopeRow, layout: bool, context: ?*Iteration) Error!node.ExpressionId {
-        const Input = std.meta.Child(entry.Input);
-        const Selection = std.meta.Child(@FieldType(Input, "selection"));
-        const IterationLocals = std.meta.Child(std.meta.Child(@FieldType(Input, "iteration_locals")));
+        const Input = zx.facade.DerefOne(entry.Input);
+        const Selection = zx.facade.DerefField(Input, "selection");
+        const IterationLocals = zx.facade.DerefOptionalField(Input, "iteration_locals");
+        const LoopFields = zx.facade.DerefOptionalField(Input, "loop_fields");
         const expressions: *const ir.ExpressionTable = &lowering.program.expressions;
         const stack = lowering.stack_symbols.current();
-        const types = ir.TypeTable.borrow(std.meta.Child(@FieldType(Input, "types")), lowering.program.types);
+        const types = ir.TypeTable.borrow(zx.facade.DerefField(Input, "types"), lowering.program.types);
         var matching: reuse.Matching = undefined;
 
         const selection: Selection = .{
@@ -54,29 +55,34 @@ pub const GeneratedScope = struct {
         const ast_writer = AstWriterStorage.init(lowering);
         const writer = ast_writer.bind();
         const environment = if (context == null) matching.view(lowering) else undefined;
-        const Bindings = std.meta.Child(@typeInfo(@FieldType(Input, "bindings")).optional.child);
+        const Bindings = zx.facade.DerefOptionalField(Input, "bindings");
         var bindings: Bindings = undefined;
+        const iter_index = if (context) |active| active.symbols.view(zx.facade.DerefField(IterationLocals, "index")) else undefined;
+
+        const iter_locals: IterationLocals = if (context) |active| .{
+            .layouts = zx.columns.slice(@FieldType(IterationLocals, "layouts"), lowering.layout_types),
+            .inline_lists = active.inline_lists,
+            .index = zx.facade.ref(@FieldType(IterationLocals, "index"), &iter_index),
+        } else undefined;
+
+        const loop_fields_val: LoopFields = if (lowering.loop_fields) |fields| .{
+            .symbols = fields.symbols,
+            .layout = fields.layout,
+        } else undefined;
 
         var input: Input = .{
             .expressions = zx.columns.pointer(@FieldType(Input, "expressions"), expressions),
             .frame = @ptrCast(lowering),
-            .writer = @ptrCast(&writer),
+            .writer = zx.columns.pointer(@FieldType(Input, "writer"), &writer),
             .result = @backingInt(scope.result),
             .layout = layout,
-            .selection = &selection,
-            .matching = if (context == null) zx.columns.pointer(std.meta.Child(@FieldType(Input, "matching")), &environment) else null,
-            .iteration_locals = if (context) |active| &.{
-                .layouts = zx.columns.slice(@FieldType(IterationLocals, "layouts"), lowering.layout_types),
-                .inline_lists = active.inline_lists,
-                .index = &active.symbols.view(std.meta.Child(@FieldType(IterationLocals, "index"))),
-            } else null,
-            .types = &types,
+            .selection = zx.facade.ref(@FieldType(Input, "selection"), &selection),
+            .matching = if (context == null) zx.columns.pointer(@typeInfo(@FieldType(Input, "matching")).optional.child, &environment) else null,
+            .iteration_locals = if (context != null) zx.facade.ref(@FieldType(Input, "iteration_locals"), &iter_locals) else null,
+            .types = zx.facade.ref(@FieldType(Input, "types"), &types),
             .names = lowering.names,
             .symbol_types = lowering.program.symbols.types,
-            .loop_fields = if (lowering.loop_fields) |fields| &.{
-                .symbols = fields.symbols,
-                .layout = fields.layout,
-            } else null,
+            .loop_fields = if (lowering.loop_fields != null) zx.facade.ref(@FieldType(Input, "loop_fields"), &loop_fields_val) else null,
             .bindings = null,
             .cursor = null,
             .iteration = null,
@@ -84,7 +90,7 @@ pub const GeneratedScope = struct {
         };
 
         const publication = @import("construction/publication.zig");
-        var outcome = entry.executeIn(temporary, &input) catch |err| return publication.failure(err);
+        var outcome = entry.executeCanonical(temporary, input) catch |err| return publication.failure(err);
         const setup = outcome.prepared;
 
         defer if (setup) |prepared| {
@@ -96,11 +102,11 @@ pub const GeneratedScope = struct {
             if (prepared.names) |names| reuse.applyNames(lowering, names.updates);
 
             bindings = .{ .source = prepared.bindings, .selection = null, .receipt = null };
-            input.bindings = &bindings;
-            outcome = entry.executeIn(temporary, &input) catch |err| return publication.failure(err);
+            input.bindings = zx.facade.ref(@FieldType(Input, "bindings"), &bindings);
+            outcome = entry.executeCanonical(temporary, input) catch |err| return publication.failure(err);
         }
 
-        const Receipt = std.meta.Child(@typeInfo(@FieldType(Input, "receipt")).optional.child);
+        const Receipt = zx.facade.DerefOptionalField(Input, "receipt");
         var receipt: Receipt = undefined;
 
         while (true) {
@@ -109,9 +115,15 @@ pub const GeneratedScope = struct {
             if (outcome.work) |work| {
                 receipt = try @import("expressions/requests.zig").resolve(lowering, temporary, work, Receipt);
 
-                if (context == null) _ = matching.view(lowering);
+                if (context == null) {
+                    const refreshed = matching.view(lowering);
 
-                input.receipt = &receipt;
+                    if (@typeInfo(@typeInfo(@FieldType(Input, "matching")).optional.child) != .pointer) {
+                        input.matching = zx.columns.pointer(@typeInfo(@FieldType(Input, "matching")).optional.child, &refreshed);
+                    }
+                }
+
+                input.receipt = zx.facade.ref(@FieldType(Input, "receipt"), &receipt);
                 input.bindings = outcome.bindings;
                 input.cursor = outcome.cursor;
                 input.iteration = outcome.iteration;
@@ -123,7 +135,7 @@ pub const GeneratedScope = struct {
                 input.receipt = null;
             }
 
-            outcome = entry.executeIn(temporary, &input) catch |err| return publication.failure(err);
+            outcome = entry.executeCanonical(temporary, input) catch |err| return publication.failure(err);
         }
     }
     pub fn regular(lowering: *Lower, temporary: std.mem.Allocator, scope: ir.ScopeRow, layout: bool) Error!node.ExpressionId {

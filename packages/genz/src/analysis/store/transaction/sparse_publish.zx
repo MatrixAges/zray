@@ -1,8 +1,6 @@
 import bytes from "std:bytes"
 
-import builtin from "../../../ast/context/builtin"
 import checked from "../../../ast/context/checked"
-import dereference from "../../../ast/context/dereference"
 import field from "../../../ast/context/field"
 import identifier from "../../../ast/context/identifier"
 import invoke from "../../../ast/context/method"
@@ -11,8 +9,6 @@ import empty from "../../../ast/fields/empty"
 import assign from "../../../ast/statements/builder/assignment"
 import evaluate from "../../../ast/statements/builder/evaluate"
 import result from "../../../ast/statements/builder/result"
-import { ExpressionsBuiltinName } from "../../../printer/model/expressions"
-import { allocator_name, create_member } from "../../construction/const"
 import { prepared_method } from "../claim/const"
 import { pending_name } from "../const"
 import bind from "./sparse_bind"
@@ -32,52 +28,19 @@ export type Output = Emit & {
 }
 
 export default function (in: Input): Output {
-    const allocator = identifier({
-        state: in.context,
-        name: bytes.fromText(allocator_name)
-    })
-
-    const old = dereference({
-        state: allocator.state,
-        value: in.old
-    })
-
-    const shape = builtin({
-        state: old.state,
-        name: ExpressionsBuiltinName.TypeOf,
-        arguments: [old.id]
-    })
-
-    const created = checked(invoke({
-        state: shape.state,
-        target: allocator.id,
-        path: [create_member],
-        arguments: [shape.id]
-    }))
-
     const box = bind({
         writer: in.writer,
-        context: created.state,
+        context: in.context,
         statements: in.statements,
         name: "zx_sparse_object",
-        value: created.id
-    })
-
-    const shell = dereference({
-        state: box.context,
-        value: box.id
-    })
-
-    const copied = assign({
-        state: box.statements,
-        target: shell.id,
-        value: old.id
+        value: in.old,
+        mutable: true
     })
 
     const initial: State = {
         ...in.omit(["columns"]),
-        context: shell.state,
-        statements: copied,
+        context: box.context,
+        statements: box.statements,
         box: box.id,
         fields: empty({}),
         edits: []

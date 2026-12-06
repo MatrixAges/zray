@@ -6,14 +6,14 @@ const support = @import("reference_support");
 fn execute(failure: usize) !void {
     const left = host.HostNode{ .value = 7, .payload = "left" };
     const right = host.HostNode{ .value = 7, .payload = "right" };
-    const input: @typeInfo(program.Input).pointer.child = .{ .left = host.fromNode(&left), .right = host.fromNode(&right) };
+    const input: program.Input = .{ .left = host.fromNode(&left), .right = host.fromNode(&right) };
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
 
     defer arena.deinit();
     host.reset(failure);
 
     if (failure == 0) {
-        const result = try program.execute(&arena, &input);
+        const result = try program.execute(&arena, input);
 
         try support.expectNode(&left, result[0]);
         try support.expectNode(&right, result[1]);
@@ -22,7 +22,7 @@ fn execute(failure: usize) !void {
         try support.expectNode(&left, host.events[2].node);
         try std.testing.expectEqual(@as(u64, 2), host.events[2].marker);
     } else {
-        try std.testing.expectError(error.NativeFailure, program.execute(&arena, &input));
+        try std.testing.expectError(error.NativeFailure, program.execute(&arena, input));
         try std.testing.expectEqual(failure, host.calls);
     }
 

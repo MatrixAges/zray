@@ -17,11 +17,11 @@ pub fn resolve(io: std.Io, allocator: std.mem.Allocator, environment: *const std
     defer scratch.deinit();
 
     const Entry = source.resolve;
-    const Config = std.meta.Child(@FieldType(std.meta.Child(Entry.Input), "cache_config"));
+    const Config = @FieldType(Entry.Input, "cache_config");
     const config = cacheInput(Config, environment);
 
-    const request: std.meta.Child(Entry.Input) = .{
-        .cache_config = &config,
+    const request: Entry.Input = .{
+        .cache_config = config,
         .override = zig,
         .bundle_digest = bundle.digest,
         .zip = bundle.zig_format == .zip,
@@ -35,10 +35,10 @@ pub fn resolve(io: std.Io, allocator: std.mem.Allocator, environment: *const std
     };
 
     const temporary = scratch.allocator();
-    const pending = try Entry.executeIn(temporary, &request, io);
+    const pending = try Entry.executeIn(temporary, request, io);
     const cache = pending.cache orelse return statusError(pending.status);
 
-    const installed = try source.installed_toolchain.executeIn(temporary, &.{
+    const installed = try source.installed_toolchain.executeIn(temporary, .{
         .status = try withLockedCache(temporary, io, cache),
         .root = cache.paths.root,
         .executable = pending.executable,
@@ -75,7 +75,9 @@ fn withLockedCache(allocator: std.mem.Allocator, io: std.Io, input: abi.CacheInp
 
     try lock.lock(io, .exclusive);
 
-    var lease: Lease = &.{ .path = "" };
+    const empty_lease_value: @import("zx").facade.DerefOne(Lease) = .{ .path = "" };
+    const empty_lease: Lease = if (comptime @typeInfo(Lease) == .pointer) &empty_lease_value else empty_lease_value;
+    var lease: Lease = empty_lease;
     var host: StoreHost = .{ .store_0 = &lease };
 
     defer if (lease.path.len != 0) {
@@ -87,7 +89,7 @@ fn withLockedCache(allocator: std.mem.Allocator, io: std.Io, input: abi.CacheInp
     const first = try locked.executeIn(allocator, request, &host, io);
     const status = try source.finish_locked_toolchain.executeIn(allocator, first, io);
 
-    if (status == .Ready) lease = &.{ .path = "" };
+    if (status == .Ready) lease = empty_lease;
 
     return status;
 }
@@ -107,8 +109,8 @@ fn cacheInput(comptime Input: type, environment: *const std.process.Environ.Map)
 
 pub fn root(allocator: std.mem.Allocator, environment: *const std.process.Environ.Map) ![]const u8 {
     const rule = source.cache_root;
-    const input = cacheInput(std.meta.Child(rule.Input), environment);
-    const outcome = try rule.executeIn(allocator, &input);
+    const input = cacheInput(rule.Input, environment);
+    const outcome = try rule.executeIn(allocator, input);
 
     return outcome.path orelse return statusError(outcome.status);
 }
@@ -120,7 +122,7 @@ fn statusError(status: abi.Status) anyerror {
     };
 }
 
-pub fn extractArchive(allocator: std.mem.Allocator, io: std.Io, request: ?*const layouts.ArchiveRequest) anyerror!void {
+pub fn extractArchive(allocator: std.mem.Allocator, io: std.Io, request: ?layouts.ArchiveRequest) anyerror!void {
     const item = request.?;
     const directory = try std.Io.Dir.cwd().openDir(io, item.directory, .{});
 

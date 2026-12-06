@@ -38,11 +38,15 @@ pub fn put(self: *Self, result: Artifact.Result, context_digest: [32]u8) std.mem
     return entry_store.put(self.allocator, &self.entries, result, context_digest);
 }
 
+fn ptrOrVal(comptime T: type, value: anytype) T {
+    return if (comptime @typeInfo(T) == .pointer and @typeInfo(T).pointer.size == .one) value else value.*;
+}
+
 pub fn filePath(allocator: std.mem.Allocator, directory: []const u8, key: []const u8, native: bool) std.mem.Allocator.Error![]u8 {
     const entry = zx.facade.Operation(@import("generated_frontend_modules_facade"), "SemanticFileKey", "semantic_file_key");
-    const input: std.meta.Child(entry.Input) = .{ .directory = directory, .native = native, .key = key };
+    const input: entry.ValueInput = .{ .directory = directory, .native = native, .key = key };
 
-    const path = zx.columns.invoke(entry.executeIn, allocator, &input) catch |err| switch (@as(anyerror, err)) {
+    const path = zx.columns.invoke(entry.executeCanonical, allocator, &input) catch |err| switch (@as(anyerror, err)) {
         error.OutOfMemory, error.IntegerOverflow, error.Overflow => return error.OutOfMemory,
         else => unreachable,
     };
@@ -52,14 +56,14 @@ pub fn filePath(allocator: std.mem.Allocator, directory: []const u8, key: []cons
 
 pub fn ContextView(comptime Input: type) type {
     return struct {
-        const OriginRows = std.meta.Child(@FieldType(Input, "origins"));
-        const StoreRows = std.meta.Child(@FieldType(Input, "stores"));
+        const OriginRows = zx.facade.DerefOne(@FieldType(Input, "origins"));
+        const StoreRows = zx.facade.DerefOne(@FieldType(Input, "stores"));
         const fields = .{ .handle = "handle", .path = "path", .type_name = "type_name", .type_id = "type_id", .readable = "readable", .writable = "writable" };
 
         input: Input,
-        types: std.meta.Child(@FieldType(Input, "types")),
-        modules: std.meta.Child(@FieldType(Input, "native_modules")),
-        bindings: std.meta.Child(@FieldType(OriginRows, "bindings")),
+        types: zx.facade.DerefOne(@FieldType(Input, "types")),
+        modules: zx.facade.DerefOne(@FieldType(Input, "native_modules")),
+        bindings: zx.facade.DerefOne(@FieldType(OriginRows, "bindings")),
         origins: OriginRows,
         store_fields: zx.memory.ReadFields(fields),
         stores: StoreRows,
@@ -67,10 +71,16 @@ pub fn ContextView(comptime Input: type) type {
             self.types = zx.ir.TypeTable.borrow(@TypeOf(self.types), context.types);
             self.modules = zx.columns.columns(@TypeOf(self.modules), context.native_modules);
             self.bindings = @TypeOf(context.nominal_types).borrow(@TypeOf(self.bindings), context.nominal_types);
-            self.origins = .{ .bindings = &self.bindings, .names = context.nominal_types.names };
+            self.origins = .{ .bindings = ptrOrVal(@FieldType(OriginRows, "bindings"), &self.bindings), .names = context.nominal_types.names };
             self.store_fields = zx.memory.borrowReadFields(fields, context.stores);
             self.stores = self.store_fields.bind(StoreRows);
-            self.input = .{ .types = &self.types, .origins = &self.origins, .native_modules = &self.modules, .stores = &self.stores };
+
+            self.input = .{
+                .types = ptrOrVal(@FieldType(Input, "types"), &self.types),
+                .origins = ptrOrVal(@FieldType(Input, "origins"), &self.origins),
+                .native_modules = ptrOrVal(@FieldType(Input, "native_modules"), &self.modules),
+                .stores = ptrOrVal(@FieldType(Input, "stores"), &self.stores),
+            };
         }
     };
 }
@@ -81,11 +91,11 @@ pub fn contextDigest(allocator: std.mem.Allocator, context: Context) std.mem.All
     defer arena.deinit();
 
     const entry = zx.facade.Operation(@import("generated_frontend_modules_facade"), "SemanticContextEncode", "semantic_context_encode");
-    var view: ContextView(std.meta.Child(entry.Input)) = undefined;
+    var view: ContextView(entry.ValueInput) = undefined;
 
     view.bind(context);
 
-    const encoded = entry.executeIn(arena.allocator(), &view.input) catch |err| switch (err) {
+    const encoded = entry.executeCanonical(arena.allocator(), view.input) catch |err| switch (err) {
         error.OutOfMemory => return error.OutOfMemory,
         else => unreachable,
     };
@@ -122,11 +132,11 @@ pub fn prefetch(header: anytype, path: []const u8, project: *const Options, call
     defer scratch.deinit();
 
     const rule = zx.facade.Operation(@import("generated_frontend_modules_facade"), "SemanticCacheDiscovery", "semantic_cache_discovery");
-    const Input = std.meta.Child(rule.Input);
-    const Paths = std.meta.Child(@FieldType(Input, "paths"));
-    const Registry = std.meta.Child(@FieldType(Input, "standard"));
-    const Scope = std.meta.Child(@FieldType(Input, "scope"));
-    const Indexed = std.meta.Child(@typeInfo(@FieldType(Paths, "indexed")).optional.child);
+    const Input = rule.ValueInput;
+    const Paths = zx.facade.DerefOne(@FieldType(Input, "paths"));
+    const Registry = zx.facade.DerefOne(@FieldType(Input, "standard"));
+    const Scope = zx.facade.DerefOne(@FieldType(Input, "scope"));
+    const Indexed = zx.facade.DerefOne(@typeInfo(@FieldType(Paths, "indexed")).optional.child);
 
     const native = if (comptime indexed_header) undefined else if (comptime native_header) zx.memory.borrowTextColumn("path", header.program.imports) else blk: {
         const spellings = try scratch.allocator().alloc([]const u8, total);
@@ -143,17 +153,35 @@ pub fn prefetch(header: anytype, path: []const u8, project: *const Options, call
     const roots = zx.memory.borrowReadFields(.{ .items = "root" }, project.package_scopes);
     const interfaces = zx.memory.borrowListFields(&.{"native_interfaces"}, .{ .specifiers = "specifier", .identities = "identity" }, project.package_scopes);
 
-    var package_roots: std.meta.Child(@FieldType(Scope, "roots")) = .{ .items = undefined, .length = roots.count };
+    var package_roots: zx.facade.DerefOne(@FieldType(Scope, "roots")) = .{ .items = undefined, .length = roots.count };
 
     roots.fill(&package_roots);
 
-    const keys = try rule.executeIn(scratch.allocator(), &.{
-        .paths = &.{ .indexed = if (indexed_header) &indexed else null, .native = if (indexed_header) null else @ptrCast(&native) },
+    const paths_view: Paths = .{
+        .indexed = if (indexed_header) ptrOrVal(@typeInfo(@FieldType(Paths, "indexed")).optional.child, &indexed) else null,
+        .native = if (indexed_header) null else zx.columns.pointer(@typeInfo(@FieldType(Paths, "native")).optional.child, &native),
+    };
+
+    const standard_view = discoveryRegistry(Registry, &standard);
+    const interfaces_view = interfaces.bind(zx.facade.DerefOne(@FieldType(Scope, "interfaces")));
+
+    const scope_view: Scope = .{
+        .roots = ptrOrVal(@FieldType(Scope, "roots"), &package_roots),
+        .path = path,
+        .windows = @import("builtin").os.tag == .windows,
+        .interfaces = ptrOrVal(@FieldType(Scope, "interfaces"), &interfaces_view),
+    };
+
+    const fallback_view = discoveryRegistry(Registry, &fallback);
+    const internal_view = discoveryRegistry(Registry, &internal);
+
+    const keys = try rule.executeCanonical(scratch.allocator(), .{
+        .paths = ptrOrVal(@FieldType(Input, "paths"), &paths_view),
         .count = total,
-        .standard = &discoveryRegistry(Registry, &standard),
-        .scope = &.{ .roots = &package_roots, .path = path, .windows = @import("builtin").os.tag == .windows, .interfaces = &interfaces.bind(std.meta.Child(@FieldType(Scope, "interfaces"))) },
-        .fallback = &discoveryRegistry(Registry, &fallback),
-        .internal = &discoveryRegistry(Registry, &internal),
+        .standard = ptrOrVal(@FieldType(Input, "standard"), &standard_view),
+        .scope = ptrOrVal(@FieldType(Input, "scope"), &scope_view),
+        .fallback = ptrOrVal(@FieldType(Input, "fallback"), &fallback_view),
+        .internal = ptrOrVal(@FieldType(Input, "internal"), &internal_view),
     });
 
     for (keys) |key| try callback.loadNative(key);

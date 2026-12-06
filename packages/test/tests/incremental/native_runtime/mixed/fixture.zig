@@ -1,9 +1,9 @@
 const std = @import("std");
 const program = @import("program");
 const host = @import("host");
-const Input = std.meta.Child(program.Input);
-const Record = std.meta.Child(@FieldType(Input, "record"));
-const Pair = std.meta.Child(@FieldType(Input, "pair"));
+const Input = program.Input;
+const Record = @FieldType(Input, "record");
+const Pair = @FieldType(Input, "pair");
 
 pub const Case = struct {
     values: []const host.Mode,
@@ -38,13 +38,14 @@ pub const Fixture = struct {
     }
 
     pub fn input(self: *const Fixture) Input {
-        return .{ .values = self.values, .saved = self.case.saved, .record = &self.record, .pair = &self.pair, .mode = self.case.mode, .index = self.case.index };
+        return .{ .values = self.values, .saved = self.case.saved, .record = self.record, .pair = self.pair, .mode = self.case.mode, .index = self.case.index };
     }
     pub fn checkInput(self: *const Fixture, value: Input) !void {
         try std.testing.expectEqualSlices(host.Mode, self.case.values, value.values);
         try std.testing.expectEqual(self.values.len, value.values.len);
         try std.testing.expect(value.values.ptr == self.values.ptr);
-        try std.testing.expect(value.record == &self.record and value.pair == &self.pair);
+        try std.testing.expectEqualDeep(self.record, value.record);
+        try std.testing.expectEqualDeep(self.pair, value.pair);
         try std.testing.expectEqual(self.case.saved, value.saved);
         try std.testing.expectEqual(self.case.mode, value.mode);
         try std.testing.expectEqual(self.case.index, value.index);

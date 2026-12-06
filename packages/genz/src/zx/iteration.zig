@@ -8,17 +8,17 @@ pub const Consumer = struct { symbol: ir.SymbolId, result: ir.ExprId, layout: bo
 const Frame = @import("iteration/execution/frame.zig");
 const prepare = @import("iteration/execution/frame.zig").Preparation;
 const entry = zx.facade.Operation(@import("generated_execution_genz_facade"), "LowerLoop", "lower_loop");
-const Input = std.meta.Child(entry.Input);
-const RenewalSource = std.meta.Child(std.meta.Child(@FieldType(Input, "renewal_source")));
-const Receipt = std.meta.Child(@typeInfo(@FieldType(Input, "reply")).optional.child);
-const Request = std.meta.Child(@typeInfo(@FieldType(std.meta.Child(entry.Output), "next")).optional.child);
-const Cache = std.meta.Child(@FieldType(Receipt, "cache"));
-pub const Initial = std.meta.Child(@typeInfo(@FieldType(Request, "begin")).optional.child);
-pub const Projection = std.meta.Child(@typeInfo(@FieldType(Request, "fields")).optional.child);
+const Input = zx.facade.DerefOne(entry.Input);
+const RenewalSource = zx.facade.DerefOptionalField(Input, "renewal_source");
+const Receipt = zx.facade.DerefOptionalField(Input, "reply");
+const Request = zx.facade.DerefOptionalField(entry.Output, "next");
+const Cache = zx.facade.DerefField(Receipt, "cache");
+pub const Initial = zx.facade.DerefOptionalField(Request, "begin");
+pub const Projection = zx.facade.DerefOptionalField(Request, "fields");
 
 const Execution = struct {
     const Resources = @import("iteration_value/root.zig").Resources;
-    const Snapshot = std.meta.Child(@typeInfo(@FieldType(Receipt, "spans")).optional.child);
+    const Snapshot = zx.facade.DerefOptionalField(Receipt, "spans");
 
     frame: *Frame,
     drained: std.ArrayList(u64) = .empty,
@@ -26,12 +26,12 @@ const Execution = struct {
     cache: Cache = undefined,
     resources: Resources = undefined,
     resources_open: bool = false,
-    fn resolve(self: *@This(), request: *const Request) Lower.Error!Receipt {
+    fn resolve(self: *@This(), request: anytype) Lower.Error!Receipt {
         const frame = self.frame;
         const lowering = frame.lowering;
 
         if (request.begin) |plan| {
-            frame.initial = plan.*;
+            frame.initial = zx.facade.val(plan);
             frame.context = .{ .lowering = lowering, .declarations = &frame.body, .inline_lists = plan.buffered, .symbols = .{ .allocator = lowering.allocator }, .cache = .{ .allocator = lowering.allocator } };
 
             self.resources.push(&frame.context);
@@ -49,7 +49,7 @@ const Execution = struct {
             frame.initial_scope = @import("state_value/root.zig").Scope.activate(lowering, .Iteration, .{ .iteration_value = null });
         }
 
-        if (request.fields) |fields| frame.fields = fields;
+        if (request.fields) |fields| frame.fields = zx.facade.val(fields);
         if (request.parameters) |binding| try self.bind(binding);
         if (request.rename) |name| self.rename(name);
 
@@ -61,7 +61,7 @@ const Execution = struct {
             }
         }
 
-        var receipt: Receipt = .{ .cache = &self.cache, .expression = null, .spans = null };
+        var receipt: Receipt = .{ .cache = undefined, .expression = null, .spans = null };
 
         if (request.child) |child| {
             receipt.expression = @backingInt(try @import("expressions/operand.zig").lower(lowering, child));
@@ -83,10 +83,11 @@ const Execution = struct {
 
             frame.body.clearRetainingCapacity();
 
-            receipt.spans = &self.spans;
+            receipt.spans = zx.facade.ref(@FieldType(Receipt, "spans"), &self.spans);
         }
 
         self.cache = lowering.cache.view(Cache);
+        receipt.cache = zx.facade.ref(@FieldType(Receipt, "cache"), &self.cache);
 
         return receipt;
     }
@@ -157,8 +158,8 @@ fn run(frame: *Frame) Lower.Error!?node.ExpressionId {
 }
 
 fn execute(frame: *Frame, temporary: std.mem.Allocator, renewal_source: ?*const RenewalSource) Lower.Error!?node.ExpressionId {
-    const Views = std.meta.Child(@FieldType(Input, "parameters"));
-    const Index = std.meta.Child(@FieldType(Views, "state"));
+    const Views = zx.facade.DerefField(Input, "parameters");
+    const Index = zx.facade.DerefField(Views, "state");
     const self = frame.lowering;
     const state_view = self.state_symbols.view(Index);
     const stack_view = self.stack_symbols.view(Index);
@@ -167,8 +168,8 @@ fn execute(frame: *Frame, temporary: std.mem.Allocator, renewal_source: ?*const 
         .condition = @backingInt(frame.iteration.condition_parameter),
         .step = @backingInt(frame.iteration.parameter),
         .names = self.names,
-        .state = &state_view,
-        .stack = &stack_view,
+        .state = zx.facade.ref(@FieldType(Views, "state"), &state_view),
+        .stack = zx.facade.ref(@FieldType(Views, "stack"), &stack_view),
     };
 
     const previous_spans = self.iteration_spans;
@@ -194,11 +195,11 @@ fn execute(frame: *Frame, temporary: std.mem.Allocator, renewal_source: ?*const 
         self.scoped_bindings = previous_bindings;
     }
 
-    const Ownership = std.meta.Child(@FieldType(Input, "ownership_facts"));
-    const types = ir.TypeTable.borrow(std.meta.Child(@FieldType(Ownership, "types")), self.program.types);
+    const Ownership = zx.facade.DerefField(Input, "ownership_facts");
+    const types = ir.TypeTable.borrow(zx.facade.DerefField(Ownership, "types"), self.program.types);
 
     const ownership: Ownership = .{
-        .types = &types,
+        .types = zx.facade.ref(@FieldType(Ownership, "types"), &types),
         .selected = self.state_plan.selected,
         .counts = self.slot_counts,
         .first = self.plan.slot_first,
@@ -208,28 +209,61 @@ fn execute(frame: *Frame, temporary: std.mem.Allocator, renewal_source: ?*const 
     const ast_writer = AstWriterStorage.init(self);
     const writer = ast_writer.bind();
     const conversion = @import("state_value/conversion.zig").Emission;
-    const Conversion = std.meta.Child(@FieldType(Input, "conversion"));
+    const Conversion = zx.facade.DerefField(Input, "conversion");
+    const ConsumerIn = zx.facade.DerefOptionalField(Input, "consumer");
+    const GrowthFacts = zx.facade.DerefField(Input, "growth_facts");
+    const Environment = zx.facade.DerefField(Input, "environment");
+    const LayoutSource = zx.facade.DerefField(Input, "layout_source");
     var conversion_types: conversion.Types = undefined;
     var conversion_tables: conversion.Tables = undefined;
     const conversion_source = conversion.borrowSource(self, &writer, &conversion_types, &conversion_tables);
+
+    const conversion_val: Conversion = .{
+        .state = zx.columns.pointer(@FieldType(Conversion, "state"), &conversion_source),
+        .layouts = zx.columns.slice(@FieldType(Conversion, "layouts"), self.layout_types),
+    };
+
+    const consumer_val: ConsumerIn = if (frame.consumer) |consumer| .{
+        .symbol = @backingInt(consumer.symbol),
+        .result = @backingInt(consumer.result),
+        .result_type = self.program.expressions.types[@backingInt(consumer.result)],
+        .layout = consumer.layout,
+    } else undefined;
+
+    const growth_facts_val: GrowthFacts = .{
+        .shared = self.shared_types,
+        .may_grow = self.may_grow,
+        .inline_lists = if (self.iteration_value) |context| context.inline_lists else false,
+    };
+
+    const env_val: Environment = .{
+        .modules = self.function_modules,
+        .self_function = if (self.self_function) |id| @backingInt(id) else null,
+        .local_regular = self.local_regular_function,
+    };
+
+    const layout_source_val: LayoutSource = .{
+        .state_queries = zx.columns.slice(@FieldType(LayoutSource, "state_queries"), self.state_plan.queries),
+        .function_inputs = self.program.functions.input_types,
+        .function_outputs = self.program.functions.output_types,
+        .pure_functions = self.pure_functions,
+        .local_functions = self.local_functions,
+        .value_functions = self.value_functions,
+        .identity_free_functions = self.identity_free_functions,
+        .symbol_count = self.program.symbols.count(),
+        .mode = @fromBackingInt(@intCast(@backingInt(frame.mode))),
+        .fields_allowed = self.loop_fields == null and self.iteration_value == null and self.capture == null,
+    };
 
     var input: Input = .{
         .dereferenced = null,
         .continuation = null,
         .reply = null,
         .frame = @ptrCast(self),
-        .writer = @ptrCast(&writer),
-        .conversion = &.{
-            .state = zx.columns.pointer(@FieldType(Conversion, "state"), &conversion_source),
-            .layouts = zx.columns.slice(@FieldType(Conversion, "layouts"), self.layout_types),
-        },
-        .consumer = if (frame.consumer) |consumer| &.{
-            .symbol = @backingInt(consumer.symbol),
-            .result = @backingInt(consumer.result),
-            .result_type = self.program.expressions.types[@backingInt(consumer.result)],
-            .layout = consumer.layout,
-        } else null,
-        .ownership_facts = &ownership,
+        .writer = zx.columns.pointer(@FieldType(Input, "writer"), &writer),
+        .conversion = zx.facade.ref(@FieldType(Input, "conversion"), &conversion_val),
+        .consumer = if (frame.consumer != null) zx.facade.ref(@FieldType(Input, "consumer"), &consumer_val) else null,
+        .ownership_facts = zx.facade.ref(@FieldType(Input, "ownership_facts"), &ownership),
         .result_queries = zx.columns.slice(@FieldType(Input, "result_queries"), self.state_plan.queries),
         .result_element_storage = self.state_plan.element_storage,
         .state_active = self.state_active,
@@ -237,53 +271,34 @@ fn execute(frame: *Frame, temporary: std.mem.Allocator, renewal_source: ?*const 
         .id = @backingInt(frame.id),
         .type_id = self.program.expressions.types[@backingInt(frame.id)],
         .initial = @backingInt(frame.iteration.initial),
-        .parameters = &parameters,
+        .parameters = zx.facade.ref(@FieldType(Input, "parameters"), &parameters),
         .condition = @backingInt(frame.iteration.condition),
         .body = @backingInt(frame.iteration.body),
         .postcondition = frame.iteration.postcondition,
         .discard = frame.mode == .discard,
-        .renewal_source = renewal_source,
-        .growth_facts = &.{
-            .shared = self.shared_types,
-            .may_grow = self.may_grow,
-            .inline_lists = if (self.iteration_value) |context| context.inline_lists else false,
-        },
+        .renewal_source = if (renewal_source) |rs| zx.facade.ref(@FieldType(Input, "renewal_source"), rs) else null,
+        .growth_facts = zx.facade.ref(@FieldType(Input, "growth_facts"), &growth_facts_val),
         .expressions = zx.columns.pointer(@FieldType(Input, "expressions"), @as(*const ir.ExpressionTable, &self.program.expressions)),
         .symbol_types = self.program.symbols.types,
         .flags = std.mem.sliceAsBytes(self.plan.flags),
-        .environment = &.{
-            .modules = self.function_modules,
-            .self_function = if (self.self_function) |id| @backingInt(id) else null,
-            .local_regular = self.local_regular_function,
-        },
-        .layout_source = &.{
-            .state_queries = zx.columns.slice(@FieldType(std.meta.Child(@FieldType(Input, "layout_source")), "state_queries"), self.state_plan.queries),
-            .function_inputs = self.program.functions.input_types,
-            .function_outputs = self.program.functions.output_types,
-            .pure_functions = self.pure_functions,
-            .local_functions = self.local_functions,
-            .value_functions = self.value_functions,
-            .identity_free_functions = self.identity_free_functions,
-            .symbol_count = self.program.symbols.count(),
-            .mode = @fromBackingInt(@intCast(@backingInt(frame.mode))),
-            .fields_allowed = self.loop_fields == null and self.iteration_value == null and self.capture == null,
-        },
+        .environment = zx.facade.ref(@FieldType(Input, "environment"), &env_val),
+        .layout_source = zx.facade.ref(@FieldType(Input, "layout_source"), &layout_source_val),
     };
 
     const failure = @import("construction/publication.zig").failure;
     var receipt: Receipt = undefined;
-    var output = entry.executeIn(temporary, &input) catch |err| return failure(err);
+    var output = entry.executeCanonical(temporary, input) catch |err| return failure(err);
 
     if (output.dereference orelse false) {
         input.dereferenced = @backingInt(try lower(self, frame.id, frame.iteration));
-        output = entry.executeIn(temporary, &input) catch |err| return failure(err);
+        output = entry.executeCanonical(temporary, input) catch |err| return failure(err);
     }
 
     while (output.next) |next| {
         receipt = try execution.resolve(next);
         input.continuation = next.continuation;
-        input.reply = &receipt;
-        output = entry.executeIn(temporary, &input) catch |err| return failure(err);
+        input.reply = zx.facade.ref(@FieldType(Input, "reply"), &receipt);
+        output = entry.executeCanonical(temporary, input) catch |err| return failure(err);
     }
 
     return if (output.expression) |expression| @fromBackingInt(expression) else null;

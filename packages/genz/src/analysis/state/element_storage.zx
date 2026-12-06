@@ -76,15 +76,12 @@ export default function (in: Input): Output {
                 const child = integers.widen(readonly_types.first[state.index])
                 const child_kind = kind(readonly_types.kinds[child])
 
-                const visible_row =
-                    in.visible[state.index] || in.visible[child]
-
                 const inline_aggregate =
                     child_kind == Kind.Object ||
                     child_kind == Kind.Tuple ||
                     child_kind == Kind.TaggedUnion
 
-                const inline_rows = inline_aggregate && !visible_row
+                const inline_rows = inline_aggregate
 
                 const nested_list =
                     child_kind == Kind.List && state.values[child]

@@ -3,35 +3,35 @@ const zx = @import("zx");
 const ir = zx.ir;
 const columns = zx.columns;
 const generated = zx.facade.Operation(@import("generated_genz_analysis_facade"), "FunctionFacts", "function_facts");
-const Input = std.meta.Child(generated.Input);
-const Collected = std.meta.Child(generated.Output);
+const Input = zx.facade.DerefOne(generated.Input);
+const Collected = zx.facade.DerefOne(generated.Output);
 const retain = @import("generated_genz_exports").function_facts_retain;
 const failure = @import("../construction/publication.zig").failure;
-const Program = std.meta.Child(@FieldType(Input, "program"));
-const Boundaries = std.meta.Child(@FieldType(Input, "boundaries"));
+const Program = zx.facade.DerefField(Input, "program");
+const Boundaries = zx.facade.DerefField(Input, "boundaries");
 const Analysis = @import("../function_analysis.zig");
 const Summary = @FieldType(Analysis, "value");
 const State = @FieldType(Summary, "state");
 
 pub const ProgramView = struct {
-    const Functions = std.meta.Child(@FieldType(Program, "functions"));
+    const Functions = zx.facade.DerefField(Program, "functions");
     const FunctionsExtField = @FieldType(Functions, "external");
 
-    types: std.meta.Child(@FieldType(Program, "types")) = undefined,
+    types: zx.facade.DerefField(Program, "types") = undefined,
     functions: Functions = undefined,
-    functions_external: if (@typeInfo(FunctionsExtField) == .pointer) std.meta.Child(FunctionsExtField) else FunctionsExtField = undefined,
-    pub fn bind(self: *ProgramView, program: *const ir.Program) Program {
+    functions_external: zx.facade.DerefOne(FunctionsExtField) = undefined,
+    pub fn bind(self: *ProgramView, allocator: std.mem.Allocator, program: *const ir.Program) std.mem.Allocator.Error!Program {
         self.types = ir.TypeTable.borrow(@TypeOf(self.types), program.types);
 
-        ir.FunctionTable.bind(Functions, &self.functions, &self.functions_external, &program.functions);
+        try ir.FunctionTable.bindAlloc(Functions, allocator, &self.functions, &self.functions_external, &program.functions);
 
         return .{
-            .types = &self.types,
-            .functions = &self.functions,
+            .types = zx.facade.ref(@FieldType(Program, "types"), &self.types),
+            .functions = zx.facade.ref(@FieldType(Program, "functions"), &self.functions),
             .symbols = columns.pointer(@FieldType(Program, "symbols"), &program.symbols),
             .stores = columns.pointer(@FieldType(Program, "stores"), &program.stores),
             .expressions = columns.pointer(@FieldType(Program, "expressions"), &program.expressions),
-            .contracts = columns.pointer(@FieldType(Program, "contracts"), &program.contracts),
+            .contracts = try columns.borrowAlloc(@FieldType(Program, "contracts"), allocator, &program.contracts),
             .control = columns.pointer(@FieldType(Program, "control"), program.body.control),
             .root = if (program.body.root) |root| @backingInt(root) else null,
             .output_type = @backingInt(program.output_type),
@@ -48,7 +48,7 @@ pub fn analyze(allocator: std.mem.Allocator, workspace: std.mem.Allocator, progr
     const collected = try collect(scratch.allocator(), &program, exported);
     const retained = retain(allocator, collected) catch |err| return failure(err);
     const join = @import("../../node/view.zig").join;
-    const state = join(retained.value.state.*, .{ .keys = std.mem.bytesAsSlice([32]u8, retained.keys) });
+    const state = join(zx.facade.val(retained.value.state), .{ .keys = std.mem.bytesAsSlice([32]u8, retained.keys) });
 
     return .{
         .value = .{ .pure = retained.value.pure, .local = retained.value.local, .values = retained.value.values, .state = columns.view(State, state) },
@@ -75,20 +75,21 @@ pub fn summarize(allocator: std.mem.Allocator, program: ir.Program) std.mem.Allo
 
     const facts = try collect(scratch.allocator(), &program, &.{});
     const retained = @import("generated_genz_exports").function_facts_summarize(allocator, facts) catch |err| return failure(err);
-    const state = @import("../../node/view.zig").join(retained.value.state.*, .{ .keys = std.mem.bytesAsSlice([32]u8, retained.keys) });
+    const state = @import("../../node/view.zig").join(zx.facade.val(retained.value.state), .{ .keys = std.mem.bytesAsSlice([32]u8, retained.keys) });
 
     return .{ .pure = retained.value.pure, .local = retained.value.local, .values = retained.value.values, .state = columns.view(State, state) };
 }
 
-fn collect(temporary: std.mem.Allocator, program: *const ir.Program, exported: []const ir.FunctionId) std.mem.Allocator.Error!*const Collected {
+fn collect(temporary: std.mem.Allocator, program: *const ir.Program, exported: []const ir.FunctionId) std.mem.Allocator.Error!generated.Output {
     var program_view: ProgramView = .{};
-    const view = program_view.bind(program);
-    const ErrorFunctions = std.meta.Child(@FieldType(Input, "error_functions"));
+    const view = try program_view.bind(temporary, program);
+    const ErrorFunctions = zx.facade.DerefField(Input, "error_functions");
     const ErrorExtField = @FieldType(ErrorFunctions, "external");
     var error_functions: ErrorFunctions = undefined;
-    var error_functions_ext: if (@typeInfo(ErrorExtField) == .pointer) std.meta.Child(ErrorExtField) else ErrorExtField = undefined;
+    var error_functions_ext: zx.facade.DerefOne(ErrorExtField) = undefined;
 
-    ir.FunctionTable.bind(ErrorFunctions, &error_functions, &error_functions_ext, &program.functions);
+    try ir.FunctionTable.bindAlloc(ErrorFunctions, temporary, &error_functions, &error_functions_ext, &program.functions);
+
     comptime std.debug.assert(@typeInfo(ir.FunctionId).@"enum".tag_type == u32);
 
     const boundaries: Boundaries = .{
@@ -98,10 +99,10 @@ fn collect(temporary: std.mem.Allocator, program: *const ir.Program, exported: [
     };
 
     const input: Input = .{
-        .program = &view,
-        .error_functions = &error_functions,
-        .boundaries = &boundaries,
+        .program = zx.facade.ref(@FieldType(Input, "program"), &view),
+        .error_functions = zx.facade.ref(@FieldType(Input, "error_functions"), &error_functions),
+        .boundaries = zx.facade.ref(@FieldType(Input, "boundaries"), &boundaries),
     };
 
-    return generated.executeIn(temporary, &input) catch |err| return failure(err);
+    return generated.executeValue(temporary, input) catch |err| return failure(err);
 }

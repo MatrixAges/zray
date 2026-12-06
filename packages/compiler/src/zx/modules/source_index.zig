@@ -49,13 +49,13 @@ pub const Fixed = struct {
 
         defer arena.deinit();
 
-        const input: std.meta.Child(unique.Input) = .{
+        const input: unique.ValueInput = .{
             .count = self.keys.len,
             .capacity = self.buckets.len,
-            .source = @ptrCast(paths),
+            .source = zx.columns.pointer(@FieldType(unique.ValueInput, "source"), paths),
         };
 
-        const indexed = unique.executeIn(arena.allocator(), &input) catch |err| switch (@as(anyerror, err)) {
+        const indexed = unique.executeCanonical(arena.allocator(), input) catch |err| switch (@as(anyerror, err)) {
             error.OutOfMemory, error.Overflow, error.IntegerOverflow => return error.OutOfMemory,
             else => unreachable,
         };
@@ -115,7 +115,7 @@ pub fn Growing(comptime Value: type) type {
 
             const rule = zx.facade.OperationWith(facade, "SourceIndexPrepare", "source_index_prepare", .{ .wrap_out = true });
 
-            const input: std.meta.Child(rule.Input) = .{
+            const input: rule.ValueInput = .{
                 .keys = self.keys.items,
                 .key = key,
                 .capacity = self.buckets.len,
@@ -130,7 +130,7 @@ pub fn Growing(comptime Value: type) type {
             var buffer: [512]u8 = undefined;
             var scratch = std.heap.BufferFirstAllocator.init(&buffer, arena.allocator());
 
-            const prepared = (rule.executeIn(scratch.allocator(), &input) catch |err| switch (@as(anyerror, err)) {
+            const prepared = (rule.executeCanonical(scratch.allocator(), input) catch |err| switch (@as(anyerror, err)) {
                 error.OutOfMemory, error.IntegerOverflow => return error.OutOfMemory,
                 else => unreachable,
             }) orelse return error.OutOfMemory;
@@ -180,24 +180,25 @@ pub fn Growing(comptime Value: type) type {
 
 const SlotPlan = zx.facade.Operation(facade, "SourceIndexTruncate", "source_index_truncate");
 
-fn plan(keys: []const []const u8, buckets: []const u64, row: ?usize, key: ?[]const u8) FixedResult(SlotPlan) {
+fn ptrOrVal(comptime T: type, value: anytype) T {
+    return if (comptime @typeInfo(T) == .pointer and @typeInfo(T).pointer.size == .one) value else value.*;
+}
+
+fn plan(keys: []const []const u8, buckets: []const u64, row: ?usize, key: ?[]const u8) SlotPlan.ValueOutput {
+    const buckets_view: zx.facade.DerefOne(@FieldType(SlotPlan.ValueInput, "buckets")) = .{ .values = buckets };
+
     return fixed(SlotPlan, .{
         .keys = keys,
-        .buckets = &.{ .values = buckets },
+        .buckets = ptrOrVal(@FieldType(SlotPlan.ValueInput, "buckets"), &buckets_view),
         .capacity = buckets.len,
         .row = row,
         .key = key,
     });
 }
 
-fn FixedResult(comptime Rule: type) type {
-    return if (@typeInfo(Rule.Output) == .pointer) std.meta.Child(Rule.Output) else Rule.Output;
-}
-
-fn fixed(comptime Rule: type, input: Rule.ValueInput) FixedResult(Rule) {
+fn fixed(comptime Rule: type, input: Rule.ValueInput) Rule.ValueOutput {
     var buffer: [2048]u8 = undefined;
     var scratch = std.heap.FixedBufferAllocator.init(&buffer);
-    const result = Rule.executeValue(scratch.allocator(), input) catch unreachable;
 
-    return if (@typeInfo(Rule.Output) == .pointer) result.* else result;
+    return Rule.executeCanonical(scratch.allocator(), input) catch unreachable;
 }

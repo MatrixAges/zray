@@ -5,11 +5,11 @@ const f = @import("fixture.zig");
 fn run(allocator: std.mem.Allocator, overflow: bool) !void {
     var options = f.options(&.{"mirror"});
 
-    options.env = &.{ &.{ .name = "A", .value = "first" }, &.{ .name = "A", .value = "last" } };
+    options.env = &.{ .{ .name = "A", .value = "first" }, .{ .name = "A", .value = "last" } };
 
     if (overflow) options.max_stderr_bytes = 2;
 
-    const result = f.child.spawnSyncWithInput(allocator, f.io, &.{ .options = &options, .input = &.{ 0, 1, 2, 255, 128 } }) catch |err| {
+    const result = f.child.spawnSyncWithInput(allocator, f.io, .{ .options = options, .input = &.{ 0, 1, 2, 255, 128 } }) catch |err| {
         if (err == error.OutOfMemory) return err;
         if (!overflow) return err;
         try std.testing.expectEqual(error.StreamTooLong, err);

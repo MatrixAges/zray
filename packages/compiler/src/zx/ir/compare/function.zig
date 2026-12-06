@@ -2,35 +2,43 @@ const std = @import("std");
 const zx = @import("zx");
 const ir = zx.ir;
 
+fn ptrOrVal(comptime T: type, value: anytype) T {
+    return if (comptime @typeInfo(T) == .pointer and @typeInfo(T).pointer.size == .one) value else value.*;
+}
+
 pub fn range(comptime Target: type, earlier: *const ir.FunctionTable, current: *const ir.FunctionStorage, first: usize, end: usize) Target {
     return .{
         .earlier = std.mem.asBytes(earlier),
         .current = std.mem.asBytes(current),
         .first = first,
         .end = end,
-        .layout = Projection.layout(std.meta.Child(@FieldType(Target, "layout"))),
+        .layout = Projection.layout(@FieldType(Target, "layout")),
     };
 }
 
 pub const Projection = struct {
     const Mode = enum { initializer, body, header };
 
-    fn layout(comptime Target: type) *const Target {
-        return comptime &Target{
-            .headers = describe(@FieldType(Target, "headers"), ir.FunctionTable, .header),
-            .bodies = groups(@FieldType(Target, "bodies"), .body),
-            .contract = contractLayout(std.meta.Child(@FieldType(Target, "contract"))),
-        };
-    }
+    fn layout(comptime Target: type) Target {
+        const Inner = zx.facade.DerefOne(Target);
 
+        const value = comptime Inner{
+            .headers = describe(@FieldType(Inner, "headers"), ir.FunctionTable, .header),
+            .bodies = groups(@FieldType(Inner, "bodies"), .body),
+            .contract = contractLayout(@FieldType(Inner, "contract")),
+        };
+
+        return comptime ptrOrVal(Target, &value);
+    }
     pub fn groups(comptime Target: type, comptime mode: Mode) Target {
-        const Group = std.meta.Child(std.meta.Elem(Target));
+        const Elem = std.meta.Elem(Target);
+        const Group = zx.facade.DerefOne(Elem);
 
         return comptime values: {
-            var output: [body_groups.len]std.meta.Elem(Target) = undefined;
+            var output: [body_groups.len]Elem = undefined;
 
             for (body_groups, 0..) |group, index| {
-                output[index] = &Group{
+                const item: Group = .{
                     .earlier = @offsetOf(ir.FunctionTable, group[1]),
                     .current = storageOffset(group[1]),
                     .width = @sizeOf(group[0]),
@@ -40,6 +48,8 @@ pub const Projection = struct {
                     else
                         null,
                 };
+
+                output[index] = ptrOrVal(Elem, &item);
             }
 
             const groups_view = output;
@@ -53,8 +63,9 @@ pub const Projection = struct {
 
         return comptime values: {
             const fields = @typeInfo(Table).@"struct".field_names;
-            var columns: [fields.len]std.meta.Elem(Target) = undefined;
-            const Column = std.meta.Child(std.meta.Elem(Target));
+            const Elem = std.meta.Elem(Target);
+            var columns: [fields.len]Elem = undefined;
+            const Column = zx.facade.DerefOne(Elem);
             const Storage = @FieldType(Column, "storage");
             var count: usize = 0;
 
@@ -64,7 +75,7 @@ pub const Projection = struct {
                 const Element = std.meta.Elem(@FieldType(Table, name));
                 const storage = classify(Storage, Element);
 
-                columns[count] = &Column{
+                const item: Column = .{
                     .offset = @offsetOf(Table, name),
                     .current = if (mode == .header) storageOffset(name) else 0,
                     .width = @sizeOf(Element),
@@ -72,6 +83,7 @@ pub const Projection = struct {
                     .storage = storage,
                 };
 
+                columns[count] = ptrOrVal(Elem, &item);
                 count += 1;
             }
 
@@ -129,10 +141,12 @@ pub const Projection = struct {
         .{ ir.ControlTable, "control" },
         .{ ir.ContractTable, "contracts" },
     };
-    pub fn contractLayout(comptime ContractLayout: type) *const ContractLayout {
+
+    pub fn contractLayout(comptime Target: type) Target {
+        const ContractLayout = zx.facade.DerefOne(Target);
         const ColumnLayout = @FieldType(ContractLayout, "symbol_columns");
 
-        return comptime &ContractLayout{
+        const value = comptime ContractLayout{
             .symbols = @offsetOf(ir.ContractTable, "symbols"),
             .expressions = @offsetOf(ir.ContractTable, "expressions"),
             .pointer_size = @sizeOf(*const ir.SymbolTable),
@@ -141,13 +155,15 @@ pub const Projection = struct {
             .symbol_columns = describe(ColumnLayout, ir.SymbolTable, .body),
             .expression_columns = describe(ColumnLayout, ir.ExpressionTable, .body),
         };
+
+        return comptime ptrOrVal(Target, &value);
     }
 };
 
 pub fn LinkedView(comptime Functions: type) type {
-    const Part = std.meta.Child(@FieldType(Functions, "prefix"));
-    const Headers = std.meta.Child(@FieldType(Part, "headers"));
-    const ExternalHeaders = if (@typeInfo(@FieldType(Headers, "external")) == .pointer) std.meta.Child(@FieldType(Headers, "external")) else @FieldType(Headers, "external");
+    const Part = zx.facade.DerefOne(@FieldType(Functions, "prefix"));
+    const Headers = zx.facade.DerefOne(@FieldType(Part, "headers"));
+    const ExternalHeaders = zx.facade.DerefOne(@FieldType(Headers, "external"));
 
     return struct {
         prefix_headers: Headers,
@@ -161,14 +177,14 @@ pub fn LinkedView(comptime Functions: type) type {
             ir.FunctionTable.bind(Headers, &self.prefix_headers, &self.prefix_external, prefix);
             ir.FunctionTable.bind(Headers, &self.local_headers, &self.local_external, local);
 
-            self.prefix = .{ .headers = &self.prefix_headers, .table = std.mem.asBytes(prefix), .stored = false };
-            self.local = .{ .headers = &self.local_headers, .table = std.mem.asBytes(local), .stored = true };
+            self.prefix = .{ .headers = ptrOrVal(@FieldType(Part, "headers"), &self.prefix_headers), .table = std.mem.asBytes(prefix), .stored = false };
+            self.local = .{ .headers = ptrOrVal(@FieldType(Part, "headers"), &self.local_headers), .table = std.mem.asBytes(local), .stored = true };
 
             self.input = .{
-                .prefix = &self.prefix,
-                .local = &self.local,
+                .prefix = ptrOrVal(@FieldType(Functions, "prefix"), &self.prefix),
+                .local = ptrOrVal(@FieldType(Functions, "local"), &self.local),
                 .groups = Projection.groups(@FieldType(Functions, "groups"), .body),
-                .contract_layout = Projection.contractLayout(std.meta.Child(@FieldType(Functions, "contract_layout"))),
+                .contract_layout = Projection.contractLayout(@FieldType(Functions, "contract_layout")),
             };
         }
     };

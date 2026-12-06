@@ -1,8 +1,8 @@
 const std = @import("std");
 const shards = @import("type_shards").type_shards;
-const Input = std.meta.Child(shards.Input);
+const Input = shards.Input;
 const Files = @FieldType(Input, "head");
-const File = std.meta.Child(std.meta.Elem(Files));
+const File = std.meta.Elem(Files);
 const Tree = struct { head: Files, functions: Files };
 pub const count = 64;
 const original_types = @embedFile("fixtures/types.zig");
@@ -24,27 +24,20 @@ pub fn create(allocator: std.mem.Allocator, edit: Edit, partitions: usize) !Tree
         ),
     };
 
-    const roots_storage = try allocator.alloc(File, partitions);
-    const functions = try allocator.alloc(*const File, partitions);
+    const functions = try allocator.alloc(File, partitions);
 
-    for (roots_storage, functions, 0..) |*file, *pointer, index| {
+    for (functions, 0..) |*file, index| {
         file.* = .{
             .path = try std.fmt.allocPrint(allocator, "part_{d}/root.zig", .{index}),
             .source = if (index < roots.len) roots[index] else @embedFile("fixtures/stable.zig"),
         };
-
-        pointer.* = file;
     }
 
-    const header = try allocator.create(File);
+    const head: Files = &.{ .{ .path = "types.zig", .source = types }, .{ .path = "signatures.zig", .source = original_signatures } };
 
-    header.* = .{ .path = "types.zig", .source = types };
+    if (edit == .legacy) return .{ .head = try allocator.dupe(File, head), .functions = functions };
 
-    const head: Files = &.{ header, &.{ .path = "signatures.zig", .source = original_signatures } };
-
-    if (edit == .legacy) return .{ .head = try allocator.dupe(*const File, head), .functions = functions };
-
-    const RawSource = std.meta.Child(@FieldType(Input, "types"));
+    const RawSource = @FieldType(Input, "types");
     const unrelated_src: []const u8 = if (edit == .unrelated) "pub const Unrelated = u32;" else "pub const Unrelated = u64;";
     const weight_src: []const u8 = if (edit == .transitive) "pub const Weight = u16;" else "pub const Weight = u32;";
 
@@ -79,9 +72,9 @@ pub fn create(allocator: std.mem.Allocator, edit: Edit, partitions: usize) !Tree
         .dep_counts = &.{ 0, 1, 1 },
     };
 
-    const published = try shards.executeIn(allocator, &.{
-        .types = &structured_types,
-        .signatures = &structured_signatures,
+    const published = try shards.executeIn(allocator, .{
+        .types = structured_types,
+        .signatures = structured_signatures,
         .head = head,
         .functions = functions,
         .partitions = @intCast(partitions),

@@ -4,13 +4,13 @@ const compiler = @import("compiler");
 const zx = @import("zx");
 const rules = @import("cli_source");
 const scope_loader = rules.native_scope_load;
-const Scope = std.meta.Child(scope_loader.Input);
-const Compiled = std.meta.Child(std.meta.Child(@FieldType(Scope, "library")));
-const scope_result = std.meta.Child(std.meta.Child(@FieldType(std.meta.Child(scope_loader.Output), "publication")));
-pub const Config = std.meta.Child(@FieldType(scope_result, "config"));
-const StageTurn = std.meta.Child(@import("cli_source").advance_library_stage.Input);
-const StageInput = std.meta.Child(@FieldType(StageTurn, "stage"));
-pub const AbiInput = std.meta.Child(@FieldType(StageInput, "abi"));
+const Scope = scope_loader.Input;
+const Compiled = std.meta.Child(@FieldType(Scope, "library"));
+const scope_result = std.meta.Child(@FieldType(scope_loader.Output, "publication"));
+pub const Config = @FieldType(scope_result, "config");
+const StageTurn = @import("cli_source").advance_library_stage.Input;
+const StageInput = @FieldType(StageTurn, "stage");
+pub const AbiInput = @FieldType(StageInput, "abi");
 pub const NativeSettings = @FieldType(scope_result, "settings");
 
 pub const Loaded = struct {
@@ -57,35 +57,33 @@ pub fn loadWithInputs(io: std.Io, allocator: std.mem.Allocator, entry: []const u
     var scopes = try Inputs.StoreHost(scope_loader, initialScopeRegistry).init(execution, inputs);
     const roots = zx.memory.borrowTextColumn("root", packages.scopes);
 
-    var request = (try rules.initial_native_scope.executeIn(allocator, &.{
-        .roots = @ptrCast(&roots),
+    var request = try rules.initial_native_scope.executeIn(allocator, .{
+        .roots = zx.columns.columns(@FieldType(rules.initial_native_scope.Input, "roots"), roots),
         .manifests = packages.manifests,
         .owner = owner,
         .entry_root = root_dir,
-        .registration = if (inputs != null) &registration else null,
-    })).*;
+        .registration = if (inputs != null) registration else null,
+    });
 
     var artifact: ?compiler.library.Result = null;
-    var modules: std.meta.Child(@FieldType(Compiled, "modules")) = undefined;
-    var compiled: Compiled = undefined;
+    var modules: @FieldType(Compiled, "modules") = undefined;
 
     defer if (artifact) |*library| library.deinit();
 
     const resolution = while (true) {
-        const step = scope_loader.executeIn(execution, &request, &scopes, io) catch |err| switch (err) {
+        const step = scope_loader.executeIn(execution, request, &scopes, io) catch |err| switch (err) {
             error.Overflow, error.IntegerOverflow => return error.OutOfMemory,
             else => return err,
         };
 
-        request = (step.artifact orelse break step).*;
+        request = step.artifact orelse break step;
 
         if (artifact) |*library| library.deinit();
 
         artifact = null;
         artifact = try @import("library/inputs.zig").openArtifact(std.heap.smp_allocator, .{ .io = io, .path = request.path.?, .scopes = packages.scopes, .inputs = inputs });
         modules = zx.columns.columns(@TypeOf(modules), artifact.?.program.native_modules);
-        compiled = .{ .modules = &modules, .instance = request.window.?.scope.owner };
-        request.library = &compiled;
+        request.library = .{ .modules = modules, .instance = request.window.?.scope.owner };
         request.waiting = false;
     };
 
@@ -109,14 +107,14 @@ pub fn loadWithInputs(io: std.Io, allocator: std.mem.Allocator, entry: []const u
             .externals = try zx.columns.bridge([]const compiler.project.External, allocator, resolved.config.externals),
             .native_interfaces = try zx.columns.bridge([]const compiler.project.NativeInterface, allocator, resolved.interfaces),
         },
-        .config = resolved.config.*,
+        .config = resolved.config,
         .native_settings = resolved.settings,
         .abi_scope = resolved.abi_scope,
     };
 }
 
-fn initialScopeRegistry(comptime Pointer: type) std.meta.Child(Pointer) {
-    return .{ .index = &.{ .keys = &.{}, .values = &.{}, .buckets = &.{} } };
+fn initialScopeRegistry(comptime T: type) T {
+    return .{ .index = .{ .keys = &.{}, .values = &.{}, .buckets = &.{} } };
 }
 
 pub fn includeStandard(allocator: std.mem.Allocator, loaded: Loaded, required: []const []const u8, standard_root: []const u8, generated: []const compiler.zig.ModuleFile) !Loaded {
@@ -126,20 +124,22 @@ pub fn includeStandard(allocator: std.mem.Allocator, loaded: Loaded, required: [
     const catalog_names = zx.memory.borrowTextColumn("module", standard);
     const catalog_paths = zx.memory.borrowTextColumn("implementation_path", standard);
     const generated_names = zx.memory.borrowTextColumn("name", generated);
+    const Catalog = @FieldType(linkage.Input, "catalog");
+    const Generated = @FieldType(linkage.Input, "generated");
 
-    const input: std.meta.Child(linkage.Input) = .{
-        .catalog = &.{
-            .names = @ptrCast(&catalog_names),
-            .paths = @ptrCast(&catalog_paths),
+    const input: linkage.Input = .{
+        .catalog = .{
+            .names = zx.columns.columns(@FieldType(Catalog, "names"), catalog_names),
+            .paths = zx.columns.columns(@FieldType(Catalog, "paths"), catalog_paths),
             .count = standard.len,
         },
         .configured = configured,
-        .generated = &.{ .names = @ptrCast(&generated_names), .count = generated.len },
+        .generated = .{ .names = zx.columns.columns(@FieldType(Generated, "names"), generated_names), .count = generated.len },
         .required = required,
         .standard_root = standard_root,
     };
 
-    const plan = try linkage.executeIn(allocator, &input);
+    const plan = try linkage.executeIn(allocator, input);
 
     switch (plan.status) {
         .Selected => {},

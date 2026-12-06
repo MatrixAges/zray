@@ -139,13 +139,13 @@ const Decode = struct {
 
         defer scratch.allocator().free(buckets);
 
-        const input: std.meta.Child(rule.Input) = .{
-            .source = @ptrCast(&source_paths),
+        const input: rule.ValueInput = .{
+            .source = zx.columns.pointer(@FieldType(rule.ValueInput, "source"), &source_paths),
             .count = self.sources.len,
             .buckets = buckets,
         };
 
-        const registered = rule.executeIn(self.allocator, &input) catch |err| switch (@as(anyerror, err)) {
+        const registered = rule.executeCanonical(self.allocator, input) catch |err| switch (@as(anyerror, err)) {
             error.OutOfMemory, error.Overflow, error.IntegerOverflow => return error.OutOfMemory,
             error.InvalidDsl => return error.InvalidDsl,
             else => unreachable,
@@ -191,11 +191,17 @@ const DependencyGraph = struct {
 
         const temporary = arena.allocator();
         const sources = decode.sources;
+        const ptrOrVal = @import("schema.zig").ptrOrVal;
         const rule = zx.facade.Operation(@import("generated_rx_facade"), "GraphSelection", "graph_selection");
-        const Request = std.meta.Child(rule.Input);
-        const Input = std.meta.Child(@FieldType(Request, "sources"));
+        const Request = rule.ValueInput;
+        const SourcesField = @FieldType(Request, "sources");
+        const Input = zx.facade.DerefOne(SourcesField);
+        const RefLayoutField = @FieldType(Input, "reference_layout");
+        const RegistryField = @FieldType(Input, "registry");
+        const RegistryInput = zx.facade.DerefOne(RegistryField);
+        const BucketsField = @FieldType(RegistryInput, "buckets");
         const memory = zx.memory;
-        const layout = comptime @import("root.zig").astLayout(std.meta.Child(@FieldType(Input, "layout")));
+        const layout = comptime @import("root.zig").astLayout(zx.facade.DerefOne(@FieldType(Input, "layout")));
         const nodes = memory.borrowReadColumn(dsl.ast.Node, "node", sources);
         const packages = memory.borrowListPath([]const u8, &.{"packages"}, &.{"specifier"}, sources);
         const indices = try temporary.alloc(?[]const u8, sources.len);
@@ -210,22 +216,29 @@ const DependencyGraph = struct {
 
         const Reference = References.Entry;
 
-        const result = rule.executeIn(temporary, &.{
-            .sources = &.{
-                .nodes = @ptrCast(&nodes),
-                .packages = @ptrCast(&packages),
-                .indices = indices,
-                .reference_layout = &.{
-                    .width = @sizeOf(Reference),
-                    .node = @offsetOf(Reference, "node"),
-                    .attribute = @offsetOf(Reference, "attribute"),
-                    .value_width = @sizeOf([]const u8),
-                    .graph = @offsetOf(Reference, "graph"),
-                    .packages = @offsetOf(Reference, "package_allowed"),
-                },
-                .registry = &.{ .keys = registry.keys, .buckets = &.{ .values = registry.buckets }, .capacity = registry.buckets.len },
-                .layout = &layout,
-            },
+        const ref_layout: zx.facade.DerefOne(RefLayoutField) = .{
+            .width = @sizeOf(Reference),
+            .node = @offsetOf(Reference, "node"),
+            .attribute = @offsetOf(Reference, "attribute"),
+            .value_width = @sizeOf([]const u8),
+            .graph = @offsetOf(Reference, "graph"),
+            .packages = @offsetOf(Reference, "package_allowed"),
+        };
+
+        const buckets_val: zx.facade.DerefOne(BucketsField) = .{ .values = registry.buckets };
+        const registry_val: RegistryInput = .{ .keys = registry.keys, .buckets = ptrOrVal(BucketsField, &buckets_val), .capacity = registry.buckets.len };
+
+        const sources_val: Input = .{
+            .nodes = zx.columns.pointer(@FieldType(Input, "nodes"), &nodes),
+            .packages = zx.columns.pointer(@FieldType(Input, "packages"), &packages),
+            .indices = indices,
+            .reference_layout = ptrOrVal(RefLayoutField, &ref_layout),
+            .registry = ptrOrVal(RegistryField, &registry_val),
+            .layout = ptrOrVal(@FieldType(Input, "layout"), &layout),
+        };
+
+        const result = rule.executeCanonical(temporary, .{
+            .sources = ptrOrVal(SourcesField, &sources_val),
             .selection = null,
         }) catch |err| switch (@as(anyerror, err)) {
             error.OutOfMemory, error.Overflow, error.IntegerOverflow => return error.OutOfMemory,

@@ -19,7 +19,7 @@ pub fn run(gpa: std.mem.Allocator, case: Case) !void {
 
     defer arena.deinit();
 
-    const executed = program.execute(&arena, &.{ .first = first, .second = second, .choice = case.choice });
+    const executed = program.execute(&arena, .{ .first = first, .second = second, .choice = case.choice });
 
     for (first, 0..) |item, index| try std.testing.expectEqual(if (case.zeros) 0 else @as(u64, @intCast(index % 11)) + 100, item);
     for (second, 0..) |item, index| try std.testing.expectEqual(if (case.zeros) 0 else @as(u64, @intCast(index % 13)) + 200, item);

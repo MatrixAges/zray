@@ -85,18 +85,22 @@ pub fn reportConstruction(types: *Self, span: zx.Span, code: []const u8, message
 
 const Construction = struct {
     const rule = zx.facade.Operation(@import("generated_frontend_modules_facade"), "TypeConstruction", "type_construction");
-    const Input = std.meta.Child(rule.Input);
+    const Input = rule.ValueInput;
     const Kind = @FieldType(Input, "kind");
-    const Table = std.meta.Child(@FieldType(Input, "base"));
-    const Index = std.meta.Child(@typeInfo(@FieldType(Input, "base_index")).optional.child);
+    const Table = zx.facade.DerefOne(@FieldType(Input, "base"));
+    const Index = zx.facade.DerefOne(@typeInfo(@FieldType(Input, "base_index")).optional.child);
 
+    fn ptrOrVal(comptime T: type, value: anytype) T {
+        return if (comptime @typeInfo(T) == .pointer and @typeInfo(T).pointer.size == .one) value else value.*;
+    }
     fn create(types: *Self, kind: Kind, ids: []const u32, names: []const []const u8) zx.Error!ir.TypeId {
         const base = types.items.view();
+        const table = ir.TypeTable.borrow(Table, base);
         const index = types.construction_index.view(Index);
 
         const input: Input = .{
-            .base = &ir.TypeTable.borrow(Table, base),
-            .base_index = &index,
+            .base = ptrOrVal(@FieldType(Input, "base"), &table),
+            .base_index = ptrOrVal(@typeInfo(@FieldType(Input, "base_index")).optional.child, &index),
             .kind = kind,
             .types = ids,
             .names = names,
@@ -106,7 +110,7 @@ const Construction = struct {
 
         defer arena.deinit();
 
-        const result = zx.columns.invoke(rule.executeIn, arena.allocator(), &input) catch |err| switch (err) {
+        const result = zx.columns.invoke(rule.executeCanonical, arena.allocator(), &input) catch |err| switch (err) {
             error.OutOfMemory, error.IntegerOverflow, error.Overflow => return error.OutOfMemory,
             else => unreachable,
         };

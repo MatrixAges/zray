@@ -3,7 +3,7 @@ const allocation_testing = @import("allocation_testing");
 const standard = @import("standard");
 
 fn checkPosixResolve(allocator: std.mem.Allocator) !void {
-    const resolved = try standard.path_posix.resolve(allocator, &.{
+    const resolved = try standard.path_posix.resolve(allocator, .{
         .cwd = "/workspace/project/sub",
         .paths = &.{ "../a/./b", "c/../d/" },
     });
@@ -12,7 +12,7 @@ fn checkPosixResolve(allocator: std.mem.Allocator) !void {
 
     try std.testing.expectEqualStrings("/workspace/project/a/b/d", resolved);
 
-    const root_only = try standard.path_posix.resolve(allocator, &.{
+    const root_only = try standard.path_posix.resolve(allocator, .{
         .cwd = "/a/b",
         .paths = &.{"../../../.."},
     });
@@ -23,7 +23,7 @@ fn checkPosixResolve(allocator: std.mem.Allocator) !void {
 }
 
 fn checkWin32Resolve(allocator: std.mem.Allocator) !void {
-    const resolved = try standard.path_win32.resolve(allocator, &.{
+    const resolved = try standard.path_win32.resolve(allocator, .{
         .cwd = "C:\\work\\sub",
         .paths = &.{ "..\\a\\.\\b", "c\\..\\d\\" },
     });
@@ -32,7 +32,7 @@ fn checkWin32Resolve(allocator: std.mem.Allocator) !void {
 
     try std.testing.expectEqualStrings("C:\\work\\a\\b\\d", resolved);
 
-    const unc = try standard.path_win32.resolve(allocator, &.{
+    const unc = try standard.path_win32.resolve(allocator, .{
         .cwd = "C:\\work",
         .paths = &.{ "//server//share/a/b", ".." },
     });
@@ -48,7 +48,7 @@ fn checkDeepSegmentsOverflow(allocator: std.mem.Allocator) !void {
 
     for (&parts) |*slot| slot.* = "d";
 
-    const resolved = try standard.path_posix.resolve(allocator, &.{
+    const resolved = try standard.path_posix.resolve(allocator, .{
         .cwd = "/root",
         .paths = &parts,
     });

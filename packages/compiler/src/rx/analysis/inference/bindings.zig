@@ -5,12 +5,16 @@ pub const Use = struct { value: Graph.Id, span: zx.Span };
 pub const Collision = struct { left: Graph.Id, right: Graph.Id, span: zx.Span, message: []const u8 };
 pub const Lookup = struct { candidates: []const Graph.Id, value: Graph.Id, span: zx.Span };
 const std = @import("std");
+const rx = @import("rx");
 const Kind = @import("nodes.zig").Kind;
 const Solve = @import("../project/constraints.zig").Solver.Solve;
-const Replay = std.meta.Child(@FieldType(Solve, "bindings"));
-const Topology = std.meta.Child(@FieldType(Replay, "topology"));
-const View = std.meta.Child(@FieldType(Topology, "graph"));
-const Collisions = std.meta.Child(@FieldType(Replay, "collisions"));
+const Replay = zx.facade.DerefOne(@FieldType(Solve, "bindings"));
+const TopologyField = @FieldType(Replay, "topology");
+const Topology = zx.facade.DerefOne(TopologyField);
+const GraphField = @FieldType(Topology, "graph");
+const View = zx.facade.DerefOne(GraphField);
+const CollisionsField = @FieldType(Replay, "collisions");
+const Collisions = zx.facade.DerefOne(CollisionsField);
 
 pub const Frame = struct {
     graph: *Graph,
@@ -29,7 +33,7 @@ pub const Frame = struct {
 
         self.graph = graph;
         self.nodes = view(Topology, graph);
-        self.topology = .{ .graph = &self.nodes, .parents = graph.parents() };
+        self.topology = .{ .graph = rx.ptrOrVal(GraphField, &self.nodes), .parents = graph.parents() };
         self.collision_spans = collisions.items(.span);
         self.lookup_spans = lookups.items(.span);
         self.use_spans = uses.items(.span);
@@ -41,8 +45,8 @@ pub const Frame = struct {
         };
 
         self.view = .{
-            .topology = &self.topology,
-            .collisions = &self.collisions,
+            .topology = rx.ptrOrVal(TopologyField, &self.topology),
+            .collisions = rx.ptrOrVal(CollisionsField, &self.collisions),
             .candidates = @ptrCast(lookups.items(.candidates)),
             .values = @ptrCast(lookups.items(.value)),
             .uses = @ptrCast(uses.items(.value)),
@@ -62,8 +66,8 @@ pub const Frame = struct {
     }
 };
 
-pub fn view(comptime Target: type, graph: *const Graph) std.meta.Child(@FieldType(Target, "graph")) {
-    const Columns = std.meta.Child(@FieldType(Target, "graph"));
+pub fn view(comptime Target: type, graph: *const Graph) zx.facade.DerefOne(@FieldType(Target, "graph")) {
+    const Columns = zx.facade.DerefOne(@FieldType(Target, "graph"));
     const rows = graph.nodes.slice();
     const kinds: []const Kind = rows.items(.kind);
 

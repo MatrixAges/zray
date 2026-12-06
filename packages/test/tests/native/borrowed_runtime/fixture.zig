@@ -1,7 +1,7 @@
 const std = @import("std");
 const program = @import("program");
 const mode = @import("options").mode;
-const Input = std.meta.Child(program.Input);
+const Input = program.Input;
 pub const Payload = @FieldType(Input, "payload");
 pub const count: usize = if (mode == .optional) 6 else 5;
 

@@ -61,9 +61,9 @@ fn execute(allocator: std.mem.Allocator, operation: Operation, level: i32) ![]co
         .gzip => zlib.gzip(allocator, &input),
         .deflate => zlib.deflate(allocator, &input),
         .raw => zlib.deflateRaw(allocator, &input),
-        .gzip_with => zlib.gzipWith(allocator, &.{ .data = &input, .level = level }),
-        .deflate_with => zlib.deflateWith(allocator, &.{ .data = &input, .level = level }),
-        .raw_with => zlib.deflateRawWith(allocator, &.{ .data = &input, .level = level }),
+        .gzip_with => zlib.gzipWith(allocator, .{ .data = &input, .level = level }),
+        .deflate_with => zlib.deflateWith(allocator, .{ .data = &input, .level = level }),
+        .raw_with => zlib.deflateRawWith(allocator, .{ .data = &input, .level = level }),
     };
 }
 

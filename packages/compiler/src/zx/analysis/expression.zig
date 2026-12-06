@@ -74,12 +74,19 @@ const Generated = struct {
     const generated = zx.facade.Operation(@import("generated_frontend_modules_facade"), "ExpressionAnalysis", "expression_analysis");
     const borrow = @import("zx").columns;
     const diagnostic = @import("../frontend/parse.zig").Diagnostics;
-    const Input = std.meta.Child(generated.Input);
+    const Input = generated.ValueInput;
     const Mode = @FieldType(Input, "mode");
-    const Output = std.meta.Child(generated.Output);
+    const Output = generated.ValueOutput;
     const body_publication = @import("analyzer/host/root.zig").Published;
     const type_table = @import("semantic/merging/commit.zig");
 
+    fn ptrOrVal(comptime T: type, value: anytype) T {
+        return if (comptime @typeInfo(T) == .pointer and @typeInfo(T).pointer.size == .one) value else value.*;
+    }
+
+    fn deref(value: anytype) zx.facade.DerefOne(@TypeOf(value)) {
+        return if (comptime @typeInfo(@TypeOf(value)) == .pointer and @typeInfo(@TypeOf(value)).pointer.size == .one) value.* else value;
+    }
     pub fn compile(allocator: std.mem.Allocator, parsed: anytype, options: Options, comptime linking: bool) std.mem.Allocator.Error!ProgramResult {
         return run(if (linking) .Linking else .Program, allocator, parsed, options);
     }
@@ -112,37 +119,37 @@ const Generated = struct {
         }
 
         const rule = zx.facade.Operation(@import("generated_frontend_modules_facade"), "AnalysisPublishBody", "analysis_publish_body");
-        const PublishInput = std.meta.Child(rule.Input);
-        const native_modules = borrow.columns(std.meta.Child(@FieldType(PublishInput, "native_modules")), options.native_modules);
+        const PublishInput = rule.ValueInput;
+        const native_modules = borrow.columns(zx.facade.DerefOne(@FieldType(PublishInput, "native_modules")), options.native_modules);
 
         const input: PublishInput = .{
-            .analysis = borrow.pointer(@FieldType(PublishInput, "analysis"), output),
+            .analysis = borrow.pointer(@FieldType(PublishInput, "analysis"), &output),
             .mode = @fromBackingInt(@backingInt(mode)),
             .file_name = parsed.file_name,
-            .native_modules = &native_modules,
+            .native_modules = ptrOrVal(@FieldType(PublishInput, "native_modules"), &native_modules),
             .borrow_native_modules = options.borrow_native_modules,
         };
 
-        const published = borrow.invoke(rule.executeIn, arena.allocator(), &input) catch |err| switch (@as(anyerror, err)) {
+        const published = borrow.invoke(rule.executeCanonical, arena.allocator(), &input) catch |err| switch (@as(anyerror, err)) {
             error.OutOfMemory, error.Overflow, error.IntegerOverflow => return error.OutOfMemory,
             else => unreachable,
         };
 
-        const types = try extended(arena.allocator(), output, options);
+        const types = try extended(arena.allocator(), &output, options);
 
         if (mode == .Expression) {
             const value = published.expression.?;
 
             return .{ .arena = arena, .value = .{ .expression = .{
                 .types = types,
-                .symbols = borrow.columns(ir.SymbolTable, value.symbols.*),
-                .expressions = borrow.columns(ir.ExpressionTable, value.expressions.*),
+                .symbols = borrow.columns(ir.SymbolTable, deref(value.symbols)),
+                .expressions = borrow.columns(ir.ExpressionTable, deref(value.expressions)),
                 .value = @fromBackingInt(value.value),
             } } };
         }
 
         const program = published.program.?;
-        const body = body_publication.bodyView(program.body);
+        const body = try body_publication.bodyView(arena.allocator(), program.body);
 
         return .{ .arena = arena, .value = .{ .ir = .{
             .file_name = program.file_name,
@@ -158,10 +165,10 @@ const Generated = struct {
         } } };
     }
 
-    fn execute(comptime mode: Mode, scratch: *std.heap.ArenaAllocator, parsed: anytype, options: Options) @typeInfo(@TypeOf(generated.execute)).@"fn".return_type.? {
+    fn execute(comptime mode: Mode, scratch: *std.heap.ArenaAllocator, parsed: anytype, options: Options) @typeInfo(@TypeOf(generated.executeCanonical)).@"fn".return_type.? {
         const bindings = options.binding_columns orelse BindingColumns{};
         const binding_rows = zx.memory.borrowReadFields(.{ .names = "name", .types = "type_id" }, options.bindings);
-        const BindingRows = std.meta.Child(@typeInfo(@FieldType(Input, "binding_rows")).optional.child);
+        const BindingRows = zx.facade.DerefOne(@typeInfo(@FieldType(Input, "binding_rows")).optional.child);
         const row_view = binding_rows.bind(BindingRows);
         const aliases = options.alias_columns orelse BindingColumns{};
         const rows = zx.ir.Export.borrowNames(if (options.alias_columns == null) options.aliases else &.{});
@@ -174,16 +181,18 @@ const Generated = struct {
 
         const literal = if (comptime @TypeOf(parsed) == Parsed) parsed.analysis == .literal else false;
         const constants = @import("constants/input.zig").Rows.borrow(options.constants);
+        const type_base = ir.TypeTable.borrow(zx.facade.DerefOne(@FieldType(Input, "type_base")), options.types);
+        const constant_rows = constants.view(zx.facade.DerefOne(@FieldType(Input, "constant_rows")));
 
         const input = Input{
             .bytes = if (literal) parsed.analysis.literal else parsed.source,
             .syntax = syntax,
             .literal_end = if (literal) parsed.source.len else 0,
-            .type_base = &ir.TypeTable.borrow(std.meta.Child(@FieldType(Input, "type_base")), options.types),
-            .constant_rows = &constants.view(std.meta.Child(@FieldType(Input, "constant_rows"))),
+            .type_base = ptrOrVal(@FieldType(Input, "type_base"), &type_base),
+            .constant_rows = ptrOrVal(@FieldType(Input, "constant_rows"), &constant_rows),
             .binding_names = bindings.names,
             .binding_types = @ptrCast(bindings.types),
-            .binding_rows = if (options.binding_columns == null) &row_view else null,
+            .binding_rows = if (options.binding_columns == null) ptrOrVal(@typeInfo(@FieldType(Input, "binding_rows")).optional.child, &row_view) else null,
             .alias_rows = borrow.pointer(@FieldType(Input, "alias_rows"), &rows),
             .alias_names = aliases.names,
             .alias_ids = @ptrCast(aliases.types),
@@ -195,7 +204,7 @@ const Generated = struct {
             .borrow_types = options.borrow_types,
         };
 
-        return generated.execute(scratch, &input);
+        return generated.executeCanonical(scratch.allocator(), input);
     }
 
     /// The table of `options` with the types the expression added: in the storage the caller lends, or in a copy.

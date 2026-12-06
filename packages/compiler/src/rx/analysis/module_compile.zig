@@ -29,15 +29,14 @@ pub const Metadata = struct {
         {
             const rule = zx.facade.Operation(@import("generated_execution_rx_facade"), "RxCaptureMixedObservations", "rx_capture_mixed_observations");
             const lists = functionRows(calls);
-            var input: std.meta.Child(rule.Input) = .{ .functions = @ptrCast(&lists), .first = 0, .count = calls.len, .shared_functions = functions };
-            const descriptor: *const std.meta.Child(rule.Input) = &input;
+            var input: rule.ValueInput = .{ .functions = zx.columns.pointer(@FieldType(rule.ValueInput, "functions"), &lists), .first = 0, .count = calls.len, .shared_functions = functions };
             var buffer: [2048]u8 = undefined;
             var scratch = std.heap.FixedBufferAllocator.init(&buffer);
 
             while (input.first < input.count) {
                 scratch.reset();
 
-                const plan = rule.executeIn(scratch.allocator(), descriptor) catch unreachable;
+                const plan = rule.executeCanonical(scratch.allocator(), input) catch unreachable;
 
                 for (calls[@intCast(input.first)..@intCast(plan.end)]) |*call| detach(call, types, plan.shared);
 

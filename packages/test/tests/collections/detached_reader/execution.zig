@@ -41,7 +41,7 @@ pub fn run(memory: std.mem.Allocator, args: model.Case) !void {
 
         defer arena.deinit();
 
-        const actual = program.execute(&arena, &input);
+        const actual = program.execute(&arena, input);
 
         try seed.unchanged();
         try std.testing.expectEqualSlices(u8, &original_label, &label);
@@ -55,7 +55,7 @@ pub fn run(memory: std.mem.Allocator, args: model.Case) !void {
             later_input.steps = steps;
             later_input.label = "later\x00中文";
             const later_original = later_input;
-            const later = program.execute(&arena, &later_input);
+            const later = program.execute(&arena, later_input);
 
             try seed.unchanged();
             try std.testing.expectEqualSlices(u8, &original_label, &label);

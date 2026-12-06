@@ -5,7 +5,7 @@ const Transport = @import("transport.zig");
 test "http get sends origin form and closes its connection" {
     var transport: Transport = .{};
     const options = f.input();
-    const result = try f.api.request(f.allocator, transport.io(), &options);
+    const result = try f.api.request(f.allocator, transport.io(), options);
 
     defer f.release(f.allocator, result);
 
@@ -23,7 +23,7 @@ fn check(args: struct { wire: []const u8, body: []const u8, status: u16 = 200, m
     options.method = args.method;
     options.max_body_bytes = args.limit;
     options.max_header_bytes = args.header_limit;
-    const result = try f.api.request(f.allocator, transport.io(), &options);
+    const result = try f.api.request(f.allocator, transport.io(), options);
 
     defer f.release(f.allocator, result);
 
@@ -40,7 +40,7 @@ fn reject(args: struct { wire: []const u8, expected: anyerror, limit: u64 = 1024
     options.max_body_bytes = args.limit;
     options.max_header_bytes = args.header_limit;
 
-    if (f.api.request(f.allocator, transport.io(), &options)) |result| {
+    if (f.api.request(f.allocator, transport.io(), options)) |result| {
         defer f.release(f.allocator, result);
 
         return error.ExpectedRequestFailure;
@@ -97,7 +97,7 @@ test "http malformed chunk fails" {
 test "http response headers preserve duplicates and nonUTF8 values" {
     var transport: Transport = .{ .response = "HTTP/1.1 200 OK\r\nX-Repeat: first\r\nX-Repeat: second\r\nX-Raw: a\xffb\r\nContent-Length: 0\r\n\r\n" };
     const options = f.input();
-    const result = try f.api.request(f.allocator, transport.io(), &options);
+    const result = try f.api.request(f.allocator, transport.io(), options);
 
     defer f.release(f.allocator, result);
 
@@ -111,7 +111,7 @@ test "http response owns headers and body after transport is overwritten" {
     var wire = "HTTP/1.1 200 OK\r\nX-Value: original\r\nContent-Length: 4\r\n\r\nbody".*;
     var transport: Transport = .{ .response = &wire };
     const options = f.input();
-    const result = try f.api.request(f.allocator, transport.io(), &options);
+    const result = try f.api.request(f.allocator, transport.io(), options);
 
     defer f.release(f.allocator, result);
     @memset(&wire, 'z');
@@ -219,7 +219,7 @@ test "http response head grows on demand beyond 8 KiB stack buffer" {
     var options = f.input();
     options.max_header_bytes = 16384;
 
-    const result = try f.api.request(f.allocator, transport.io(), &options);
+    const result = try f.api.request(f.allocator, transport.io(), options);
 
     defer f.release(f.allocator, result);
 
@@ -243,12 +243,12 @@ test "http cross-origin redirect strips Authorization and Cookie headers" {
     options.max_redirects = 3;
 
     options.headers = &.{
-        &.{ .name = "Authorization", .value = "Bearer secret" },
-        &.{ .name = "Cookie", .value = "sid=123" },
-        &.{ .name = "X-Keep", .value = "yes" },
+        .{ .name = "Authorization", .value = "Bearer secret" },
+        .{ .name = "Cookie", .value = "sid=123" },
+        .{ .name = "X-Keep", .value = "yes" },
     };
 
-    const result = try f.api.request(f.allocator, transport.io(), &options);
+    const result = try f.api.request(f.allocator, transport.io(), options);
 
     defer f.release(f.allocator, result);
 
@@ -280,11 +280,11 @@ test "http same-origin redirect preserves Authorization and Cookie headers" {
     options.max_redirects = 2;
 
     options.headers = &.{
-        &.{ .name = "Authorization", .value = "Bearer secret" },
-        &.{ .name = "Cookie", .value = "sid=123" },
+        .{ .name = "Authorization", .value = "Bearer secret" },
+        .{ .name = "Cookie", .value = "sid=123" },
     };
 
-    const result = try f.api.request(f.allocator, transport.io(), &options);
+    const result = try f.api.request(f.allocator, transport.io(), options);
 
     defer f.release(f.allocator, result);
 
@@ -311,7 +311,7 @@ test "http redirect limit returns TooManyRedirects" {
 
     options.max_redirects = 1;
 
-    try std.testing.expectError(error.TooManyRedirects, f.api.request(f.allocator, transport.io(), &options));
+    try std.testing.expectError(error.TooManyRedirects, f.api.request(f.allocator, transport.io(), options));
     try std.testing.expectEqual(@as(usize, 2), transport.request_count);
 }
 
@@ -332,7 +332,7 @@ test "http connection pool reuses keep-alive connection and evicts after 60s idl
     defer f.api.transport.globalPool().clear(io);
 
     const options = f.input();
-    const first = try f.api.request(f.allocator, io, &options);
+    const first = try f.api.request(f.allocator, io, options);
 
     defer f.release(f.allocator, first);
 
@@ -344,7 +344,7 @@ test "http connection pool reuses keep-alive connection and evicts after 60s idl
     // Advance 10s (< 60s): should reuse the pooled connection.
     transport.clock_ns += 10 * std.time.ns_per_s;
 
-    const second = try f.api.request(f.allocator, io, &options);
+    const second = try f.api.request(f.allocator, io, options);
 
     defer f.release(f.allocator, second);
 
@@ -355,7 +355,7 @@ test "http connection pool reuses keep-alive connection and evicts after 60s idl
     // Advance 61s (> 60s): should evict idle connection and open a new one.
     transport.clock_ns += 61 * std.time.ns_per_s;
 
-    const third = try f.api.request(f.allocator, io, &options);
+    const third = try f.api.request(f.allocator, io, options);
 
     defer f.release(f.allocator, third);
 
@@ -391,5 +391,5 @@ test "http timeout_ms returns Timeout against unresponsive server" {
     options.url = url;
     options.timeout_ms = 50;
 
-    try std.testing.expectError(error.Timeout, f.api.request(f.allocator, std.testing.io, &options));
+    try std.testing.expectError(error.Timeout, f.api.request(f.allocator, std.testing.io, options));
 }

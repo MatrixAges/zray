@@ -37,7 +37,7 @@ fn run(memory: std.mem.Allocator, args: Case) !usize {
 
         defer arena.deinit();
 
-        const result = program.execute(&arena, &input);
+        const result = program.execute(&arena, input);
 
         try seed.unchanged();
         try std.testing.expectEqual(args.count, input.count);
@@ -60,7 +60,7 @@ fn run(memory: std.mem.Allocator, args: Case) !usize {
 
             var later_input = input;
             later_input.count += 1;
-            const later = program.execute(&arena, &later_input);
+            const later = program.execute(&arena, later_input);
 
             try seed.unchanged();
             try check(first, &seed, args);

@@ -13,7 +13,7 @@ test "a failing second edit preserves both Objects and Region roots" {
 
     try state.initialize();
 
-    _ = try execute(&state, &small(0, 1, null));
+    _ = try execute(&state, small(0, 1, null));
 
     const first = state.value_0;
     const second = state.value_1;
@@ -29,7 +29,7 @@ test "a failing second edit preserves both Objects and Region roots" {
 
         defer request.deinit();
 
-        try std.testing.expectError(error.IndexOutOfBounds, request.execute(&input));
+        try std.testing.expectError(error.IndexOutOfBounds, request.execute(input));
         try std.testing.expectEqual(first, state.value_0);
         try std.testing.expectEqual(second, state.value_1);
     }
@@ -41,7 +41,7 @@ test "a failing second edit preserves both Objects and Region roots" {
 
     input.second_index = input.index;
 
-    const recovered = try execute(&state, &input);
+    const recovered = try execute(&state, input);
 
     try std.testing.expectEqualSlices(u64, &.{ 10, 9 }, recovered.after);
 }
@@ -57,7 +57,7 @@ test "a host snapshot of a generated column survives append in a later execution
 
     try state.initialize();
 
-    _ = try execute(&state, &small(0, 1, null));
+    _ = try execute(&state, small(0, 1, null));
 
     const first = state.value_0;
     const second = state.value_1;
@@ -68,7 +68,7 @@ test "a host snapshot of a generated column survives append in a later execution
     var input = small(0, 1, null);
     input.append = true;
 
-    const report = try execute(&state, &input);
+    const report = try execute(&state, input);
     const after = if (left_first) state.value_0.items else state.value_1.items;
     const shared = if (left_first) state.value_0.untouched else state.value_1.untouched;
 
@@ -100,7 +100,7 @@ test "a helper's interior Store slice survives a later publication in the same e
     var input = small(0, 1, null);
     input.capture_at = 3;
 
-    const report = try execute(&state, &input);
+    const report = try execute(&state, input);
 
     try std.testing.expectEqualSlices(u64, &.{6}, report.before);
     try std.testing.expectEqualSlices(u64, &.{ 11, 9 }, report.after);
@@ -132,16 +132,16 @@ test "a failing nested Store loop preserves both Objects and the same State can 
 
         defer request.deinit();
 
-        const skipped = try request.execute(&small(3, 2, null));
+        const skipped = try request.execute(small(3, 2, null));
 
         try std.testing.expectEqual(@as(u64, 3), skipped.cursor);
         try std.testing.expectEqual(left.ptr, skipped.after.ptr);
     }
 
-    try std.testing.expectError(error.IndexOutOfBounds, execute(&state, &small(0, 2, null)));
+    try std.testing.expectError(error.IndexOutOfBounds, execute(&state, small(0, 2, null)));
     try std.testing.expectEqual(first, state.value_0);
     try std.testing.expectEqual(second, state.value_1);
-    try std.testing.expectError(error.IndexOutOfBounds, execute(&state, &small(0, 1, 3)));
+    try std.testing.expectError(error.IndexOutOfBounds, execute(&state, small(0, 1, 3)));
 
     const partial = if (left_first) state.value_0.items else state.value_1.items;
 
@@ -150,7 +150,7 @@ test "a failing nested Store loop preserves both Objects and the same State can 
     try std.testing.expectEqualSlices(u64, &.{ 11, 12 }, left);
     try std.testing.expectEqualSlices(u64, &.{ 2, 3 }, right);
 
-    const report = try execute(&state, &small(0, 1, null));
+    const report = try execute(&state, small(0, 1, null));
     const published = if (left_first) state.value_0.items else state.value_1.items;
     const untouched = if (left_first) state.value_1.items else state.value_0.items;
 
@@ -187,7 +187,7 @@ test "Store loop leaves both Objects and Region roots unchanged when the first r
 
         defer request.deinit();
 
-        try std.testing.expectError(error.OutOfMemory, request.execute(&small(0, 1, null)));
+        try std.testing.expectError(error.OutOfMemory, request.execute(small(0, 1, null)));
         try std.testing.expect(failing.has_induced_failure);
     }
 
@@ -196,7 +196,7 @@ test "Store loop leaves both Objects and Region roots unchanged when the first r
 
     failing.fail_index = std.math.maxInt(usize);
 
-    const recovered = try execute(&state, &small(0, 1, null));
+    const recovered = try execute(&state, small(0, 1, null));
 
     try std.testing.expectEqualSlices(u64, &.{ 11, 9 }, recovered.after);
 }
@@ -218,7 +218,7 @@ test "a Store slice from a helper survives later loop steps and request teardown
     input.publish_at = 2;
     input.keep_slice = true;
 
-    const report = try execute(&state, &input);
+    const report = try execute(&state, input);
 
     try std.testing.expectEqualSlices(u64, &.{ 6, 9, 12 }, report.after);
     try std.testing.expectEqualSlices(u64, &.{ 11, 12 }, report.before);
@@ -228,7 +228,7 @@ test "a Store slice from a helper survives later loop steps and request teardown
 
     defer request.deinit();
 
-    const skipped = try request.execute(&small(3, 1, null));
+    const skipped = try request.execute(small(3, 1, null));
 
     try std.testing.expectEqual(report.after.ptr, skipped.after.ptr);
     try std.testing.expectEqualSlices(u64, &.{ 6, 9, 12 }, skipped.after);
@@ -273,7 +273,7 @@ fn scan(probe: []const u64, cursor: u64, rounds: u64, publishes: bool) !struct {
     const report = report: {
         defer request.deinit();
 
-        const value = try request.execute(&.{
+        const value = try request.execute(.{
             .cursor = cursor,
             .limit = 64,
             .index = 1,
@@ -326,7 +326,7 @@ const Peak = struct {
     }
 };
 
-fn small(cursor: u64, index: u64, fail_at: ?u64) std.meta.Child(application.Input) {
+fn small(cursor: u64, index: u64, fail_at: ?u64) application.Input {
     return .{
         .cursor = cursor,
         .limit = 3,

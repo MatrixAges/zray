@@ -51,15 +51,15 @@ pub fn foreground(comptime kind: Memo.Kind, ctx: *Context, cache: *Memo, round: 
 
 const Reuse = struct {
     const entry = zx.facade.OperationWith(@import("generated_genz_analysis_facade"), "UniquenessVisitReuse", "uniqueness_visit_reuse", .{ .wrap_out = true });
-    const Input = std.meta.Child(entry.Input);
+    const Input = zx.facade.DerefOne(entry.Input);
     const Settled = rows.Target(Input, "settlement");
     const Demanded = rows.Target(Input, "demand");
     const Planned = rows.Target(Input, "plan");
     const Origin = @FieldType(Demanded, "origin");
     const MemoTarget = rows.Target(Planned, "memo");
 
-    fn run(allocator: std.mem.Allocator, input: Input) Error!@typeInfo(entry.Output).optional.child {
-        return (entry.executeIn(allocator, &input) catch |err| switch (@as(anyerror, err)) {
+    fn run(allocator: std.mem.Allocator, input: Input) Error!@typeInfo(entry.ValueOutput).optional.child {
+        return (entry.executeCanonical(allocator, input) catch |err| switch (@as(anyerror, err)) {
             error.OutOfMemory, error.IntegerOverflow, error.Overflow => return error.OutOfMemory,
             else => std.debug.panic("ownership visit reuse failed: {s}", .{@errorName(err)}),
         }).?;
@@ -69,41 +69,61 @@ const Reuse = struct {
         if (kind == .planned and origin == .Cached) return .{ .record = source.* };
 
         const target = Publication.view(kind, MemoTarget, memo);
-        const save = if (target) |*view| view else null;
         const summaries = ctx.summaries;
         const plan = if (kind == .planned) source.plan() else {};
+        const settled_contrib = if (kind == .settled) zx.columns.view(rows.Target(Settled, "contributions"), source.passed) else undefined;
+
+        const settled_val: Settled = if (kind == .settled) .{
+            .inputs = @ptrCast(&summaries.input),
+            .contributions = zx.facade.ref(@FieldType(Settled, "contributions"), &settled_contrib),
+            .save = if (target) |*v| zx.facade.ref(@FieldType(Settled, "save"), v) else null,
+        } else undefined;
+
+        const demand_marks = if (kind == .demanded) zx.columns.view(rows.Target(Demanded, "marks"), source.marks) else undefined;
+
+        const demand_val: Demanded = if (kind == .demanded) .{
+            .inputs = @ptrCast(&summaries.inputs),
+            .outputs = @ptrCast(&summaries.outputs),
+            .marks = zx.facade.ref(@FieldType(Demanded, "marks"), &demand_marks),
+            .origin = origin,
+            .grew = origin == .Ahead and source.grew,
+            .save = if (target) |*v| zx.facade.ref(@FieldType(Demanded, "save"), v) else null,
+        } else undefined;
+
+        const plan_src = if (kind == .planned) plan.columns(rows.Target(Planned, "source")) else undefined;
+
+        const plan_val: Planned = if (kind == .planned) .{
+            .source = zx.facade.ref(@FieldType(Planned, "source"), &plan_src),
+            .memo = if (target) |*v| zx.facade.ref(@FieldType(Planned, "memo"), v) else null,
+        } else undefined;
 
         const result = try run(if (kind == .planned) owner else scratch, .{
-            .settlement = if (kind == .settled) &.{
-                .inputs = @ptrCast(&summaries.input),
-                .contributions = &zx.columns.view(rows.Target(Settled, "contributions"), source.passed),
-                .save = save,
-            } else null,
-            .demand = if (kind == .demanded) &.{
-                .inputs = @ptrCast(&summaries.inputs),
-                .outputs = @ptrCast(&summaries.outputs),
-                .marks = &zx.columns.view(rows.Target(Demanded, "marks"), source.marks),
-                .origin = origin,
-                .grew = origin == .Ahead and source.grew,
-                .save = save,
-            } else null,
-            .plan = if (kind == .planned) &.{ .source = &plan.columns(rows.Target(Planned, "source")), .memo = save } else null,
+            .settlement = if (kind == .settled) zx.facade.ref(@FieldType(Input, "settlement"), &settled_val) else null,
+            .demand = if (kind == .demanded) zx.facade.ref(@FieldType(Input, "demand"), &demand_val) else null,
+            .plan = if (kind == .planned) zx.facade.ref(@FieldType(Input, "plan"), &plan_val) else null,
         });
 
         const snapshot: Growth.Rows = if (kind == .demanded) .{ .normalized = source.normalized, .renewed = source.renewed } else .{};
         const copy_norm = kind == .demanded and result.retain_growth and !snapshot.normalized.sameStorage(growth.normalized);
         const copy_ren = kind == .demanded and result.retain_growth and !snapshot.renewed.sameStorage(growth.renewed);
         const need_retain = (memo != null and kind != .planned) or copy_norm or copy_ren;
+        const ret_passed = if (memo != null and kind == .settled) zx.columns.view(rows.Target(Retained.Settlement, "passed"), source.passed) else undefined;
+
+        const ret_settlement: Retained.Settlement = if (memo != null and kind == .settled) .{
+            .passed = zx.facade.ref(@FieldType(Retained.Settlement, "passed"), &ret_passed),
+            .levels = std.mem.sliceAsBytes(source.output),
+        } else undefined;
+
+        const ret_marks = if (memo != null and kind == .demanded) zx.columns.view(Retained.Marks, source.marks) else undefined;
+        const ret_norm = if (copy_norm) zx.columns.view(rows.Target(Retained.Input, "normalized"), snapshot.normalized) else undefined;
+        const ret_ren = if (copy_ren) zx.columns.view(rows.Target(Retained.Input, "renewed"), snapshot.renewed) else undefined;
 
         const retained = if (need_retain) try rows.Retain.retain(Retained.entry, owner, Retained.Input{
-            .settlement = if (memo != null and kind == .settled) &.{
-                .passed = &zx.columns.view(rows.Target(Retained.Settlement, "passed"), source.passed),
-                .levels = std.mem.sliceAsBytes(source.output),
-            } else null,
-            .marks = if (memo != null and kind == .demanded) &zx.columns.view(Retained.Marks, source.marks) else null,
+            .settlement = if (memo != null and kind == .settled) zx.facade.ref(@FieldType(Retained.Input, "settlement"), &ret_settlement) else null,
+            .marks = if (memo != null and kind == .demanded) zx.facade.ref(@FieldType(Retained.Input, "marks"), &ret_marks) else null,
             .reads = null,
-            .normalized = if (copy_norm) &zx.columns.view(rows.Target(Retained.Input, "normalized"), snapshot.normalized) else null,
-            .renewed = if (copy_ren) &zx.columns.view(rows.Target(Retained.Input, "renewed"), snapshot.renewed) else null,
+            .normalized = if (copy_norm) zx.facade.ref(@FieldType(Retained.Input, "normalized"), &ret_norm) else null,
+            .renewed = if (copy_ren) zx.facade.ref(@FieldType(Retained.Input, "renewed"), &ret_ren) else null,
         }) else undefined;
 
         const record: Memo.Result(kind) = switch (kind) {
@@ -138,10 +158,10 @@ const Intake = struct {
     const BodyRows = @import("../memo.zig").BodyRows;
     const target = @import("../row_output.zig").Target;
     const entry = zx.facade.Operation(@import("generated_genz_analysis_facade"), "UniquenessVisitIntake", "uniqueness_visit_intake");
-    const Input = std.meta.Child(entry.Input);
+    const Input = zx.facade.DerefOne(entry.Input);
     const Probe = target(Input, "memo");
-    const Reads = std.meta.Child(@typeInfo(@FieldType(Input, "ahead_reads")).optional.child);
-    const IntakeOutput = std.meta.Child(entry.Output);
+    const Reads = zx.facade.DerefOptionalField(Input, "ahead_reads");
+    const IntakeOutput = zx.facade.DerefOne(entry.Output);
     const History = target(Input, "history");
     pub const Origin = @FieldType(IntakeOutput, "origin");
 
@@ -155,13 +175,16 @@ const Intake = struct {
         const history: ?@FieldType(Trace, @tagName(kind)) = if (previous) |trace| @field(trace, @tagName(kind)) else null;
         const states = if (history) |visits| zx.memory.borrowSliceColumn(&.{"state"}, visits.entries.items) else undefined;
         const Body = target(Probe, "rows");
+        const probe_rows = if (table != null) ahead.memo_rows.view(Body) else undefined;
+        const probe_sums = if (table != null) BodyRows.summaries(target(Probe, "summaries"), ctx.summaries) else undefined;
+        const probe_tbl = if (table) |memo_table| memo_table.probe(target(Probe, "table")) else undefined;
 
-        const probe: Probe = if (table) |memo_table| .{
-            .rows = &ahead.memo_rows.view(Body),
-            .summaries = &BodyRows.summaries(target(Probe, "summaries"), ctx.summaries),
+        const probe: Probe = if (table != null) .{
+            .rows = zx.facade.ref(@FieldType(Probe, "rows"), &probe_rows),
+            .summaries = zx.facade.ref(@FieldType(Probe, "summaries"), &probe_sums),
             .index = index,
             .kind = @fromBackingInt(@backingInt(kind)),
-            .table = &memo_table.probe(target(Probe, "table")),
+            .table = zx.facade.ref(@FieldType(Probe, "table"), &probe_tbl),
             .persistent = memo.?.persistent,
         } else undefined;
 
@@ -178,23 +201,27 @@ const Intake = struct {
 
             reads = zx.columns.view(@TypeOf(reads), found.?.reads);
 
-            break :bound .{ .reads = &reads, .tables = &tables };
+            break :bound .{ .reads = zx.facade.ref(@FieldType(Reads, "reads"), &reads), .tables = &tables };
         } else null;
 
         _ = scratch.reset(.{ .retain_with_limit = 1 << 20 });
 
+        const hist_sel = if (history != null) ctx.replay.selection(target(History, "selection"), kind, index, history.?, false) else undefined;
+
+        const hist_val: History = if (history != null) .{
+            .selection = zx.facade.ref(@FieldType(History, "selection"), &hist_sel),
+            .states = zx.columns.pointer(@FieldType(History, "states"), &states),
+        } else undefined;
+
         const input: Input = .{
-            .memo = if (memo != null) &probe else null,
-            .history = if (history != null) &.{
-                .selection = &ctx.replay.selection(target(History, "selection"), kind, index, history.?, false),
-                .states = zx.columns.pointer(@FieldType(History, "states"), &states),
-            } else null,
+            .memo = if (memo != null) zx.facade.ref(@FieldType(Input, "memo"), &probe) else null,
+            .history = if (history != null) zx.facade.ref(@FieldType(Input, "history"), &hist_val) else null,
             .recording = ctx.replay.recording != null,
             .ahead_ready = ahead_ready,
-            .ahead_reads = if (snapshot) |*value| value else null,
+            .ahead_reads = if (snapshot) |*value| zx.facade.ref(@FieldType(Input, "ahead_reads"), value) else null,
         };
 
-        const result = entry.executeIn(scratch.allocator(), &input) catch |err| switch (@as(anyerror, err)) {
+        const result = entry.executeCanonical(scratch.allocator(), input) catch |err| switch (@as(anyerror, err)) {
             error.OutOfMemory, error.IntegerOverflow, error.Overflow => return error.OutOfMemory,
             else => std.debug.panic("ownership visit intake failed: {s}", .{@errorName(err)}),
         };
@@ -228,9 +255,9 @@ pub const Analysis = struct {
     const Slots = @import("../slots.zig");
     const Summaries = @import("../summaries.zig");
     const generated = zx.facade.Operation(@import("generated_genz_analysis_facade"), "UniquenessFunctionVisit", "uniqueness_function_visit");
-    const Input = std.meta.Child(generated.Input);
+    const Input = zx.facade.DerefOne(generated.Input);
     const Body = rows.Target(Input, "body");
-    pub const Passed = rows.Target(std.meta.Child(generated.Output), "passed");
+    pub const Passed = rows.Target(zx.facade.DerefOne(generated.Output), "passed");
 
     const Frame = struct {
         body: Bodies.View,
@@ -289,17 +316,26 @@ pub const Analysis = struct {
     fn visit(comptime kind: Memo.Kind, comptime deferred: bool, comptime independent: bool, frame: Frame) Error!Output(kind, deferred) {
         const facts = try frame.unit.facts(frame.lasting, frame.prepare_scratch, frame.body, frame.slots, frame.summaries);
         const metadata = frame.summaries;
-        const types = zx.ir.TypeTable.borrow(std.meta.Child(@FieldType(Input, "types")), frame.slots.types);
+        const types = zx.ir.TypeTable.borrow(zx.facade.DerefField(Input, "types"), frame.slots.types);
         const growth = frame.growth;
         const Snapshot = rows.Target(Body, "growth");
+        const BodyLayout = rows.Target(Body, "layout");
         const index = if (frame.body.function) |function| @as(?u32, @intCast(function)) else null;
         const input_lengths = zx.memory.borrowSliceLengths(metadata.input);
         const output_lengths = zx.memory.borrowSliceLengths(metadata.output);
+        const body_layout: BodyLayout = .{ .offsets = frame.slots.offsets, .members = @ptrCast(frame.slots.members), .unwrapped = @ptrCast(frame.slots.unwrapped) };
+        const norm_view = zx.columns.view(rows.Target(Snapshot, "normalized"), growth.normalized);
+        const ren_view = zx.columns.view(rows.Target(Snapshot, "renewed"), growth.renewed);
+
+        const growth_snap: Snapshot = .{
+            .normalized = zx.facade.ref(@FieldType(Snapshot, "normalized"), &norm_view),
+            .renewed = zx.facade.ref(@FieldType(Snapshot, "renewed"), &ren_view),
+        };
 
         const body: Body = .{
             .facts = zx.columns.pointer(@FieldType(Body, "facts"), facts),
             .expressions = zx.columns.pointer(@FieldType(Body, "expressions"), frame.body.expressions),
-            .layout = &.{ .offsets = frame.slots.offsets, .members = @ptrCast(frame.slots.members), .unwrapped = @ptrCast(frame.slots.unwrapped) },
+            .layout = zx.facade.ref(@FieldType(Body, "layout"), &body_layout),
             .counts = frame.slots.counts,
             .symbols = frame.body.symbols.count(),
             .index = index,
@@ -310,39 +346,40 @@ pub const Analysis = struct {
             .held = metadata.held,
             .written = metadata.written,
             .record = deferred,
-            .growth = &.{
-                .normalized = &zx.columns.view(rows.Target(Snapshot, "normalized"), growth.normalized),
-                .renewed = &zx.columns.view(rows.Target(Snapshot, "renewed"), growth.renewed),
-            },
+            .growth = zx.facade.ref(@FieldType(Body, "growth"), &growth_snap),
         };
 
         const target = Publication.view(kind, rows.Target(Input, "memo"), frame.memo);
         const demand_input_lengths = zx.memory.borrowSliceLengths(metadata.inputs);
         const demand_output_lengths = zx.memory.borrowSliceLengths(metadata.outputs);
         const Demand = rows.Target(Input, "demand");
-        const Exchange = std.meta.Child(@FieldType(Demand, "exchange"));
+        const Exchange = zx.facade.DerefField(Demand, "exchange");
+
+        const exchange_val: Exchange = if (kind == .demanded) .{
+            .return_allocations = metadata.return_allocations,
+            .inputs = @ptrCast(&metadata.inputs),
+            .outputs = @ptrCast(&metadata.outputs),
+            .input_lengths = zx.columns.pointer(@FieldType(Exchange, "input_lengths"), &demand_input_lengths),
+            .output_lengths = zx.columns.pointer(@FieldType(Exchange, "output_lengths"), &demand_output_lengths),
+            .deferred = deferred,
+        } else undefined;
+
+        const demand_val: Demand = if (kind == .demanded) .{
+            .exchange = zx.facade.ref(@FieldType(Demand, "exchange"), &exchange_val),
+            .restored_growth = frame.restored_growth,
+        } else undefined;
 
         const input: Input = .{
-            .body = &body,
-            .types = &types,
+            .body = zx.facade.ref(@FieldType(Input, "body"), &body),
+            .types = zx.facade.ref(@FieldType(Input, "types"), &types),
             .deferred = deferred,
             .independent = independent,
-            .memo = if (target) |*view| view else null,
+            .memo = if (target) |*view| zx.facade.ref(@FieldType(Input, "memo"), view) else null,
             .settling = kind == .settled,
-            .demand = if (kind == .demanded) &.{
-                .exchange = &.{
-                    .return_allocations = metadata.return_allocations,
-                    .inputs = @ptrCast(&metadata.inputs),
-                    .outputs = @ptrCast(&metadata.outputs),
-                    .input_lengths = zx.columns.pointer(@FieldType(Exchange, "input_lengths"), &demand_input_lengths),
-                    .output_lengths = zx.columns.pointer(@FieldType(Exchange, "output_lengths"), &demand_output_lengths),
-                    .deferred = deferred,
-                },
-                .restored_growth = frame.restored_growth,
-            } else null,
+            .demand = if (kind == .demanded) zx.facade.ref(@FieldType(Input, "demand"), &demand_val) else null,
         };
 
-        const value = generated.executeIn(frame.scratch, &input) catch |err| switch (@as(anyerror, err)) {
+        const value = generated.executeCanonical(frame.scratch, input) catch |err| switch (@as(anyerror, err)) {
             error.OutOfMemory, error.IntegerOverflow, error.Overflow => return error.OutOfMemory,
             else => std.debug.panic("ownership visit failed: {s}", .{@errorName(err)}),
         };
@@ -362,13 +399,18 @@ pub const Analysis = struct {
         const prev_growth = if (frame.restored_growth) Growth.Rows{} else growth.*;
         const copy_norm = if (snap_growth) |s| !s.normalized.sameStorage(prev_growth.normalized) else false;
         const copy_ren = if (snap_growth) |s| !s.renewed.sameStorage(prev_growth.renewed) else false;
+        const ret_s = if (kind == .settled) zx.columns.view(Retained.Settlement, value) else undefined;
+        const ret_m = if (kind == .demanded) zx.columns.view(Retained.Marks, value.marks) else undefined;
+        const ret_r = if (deferred) zx.columns.view(Retained.Reads, value.reads) else undefined;
+        const ret_n = if (copy_norm) zx.columns.view(rows.Target(Retained.Input, "normalized"), snap_growth.?.normalized) else undefined;
+        const ret_rn = if (copy_ren) zx.columns.view(rows.Target(Retained.Input, "renewed"), snap_growth.?.renewed) else undefined;
 
         const retained = try rows.Retain.retain(Retained.entry, frame.owner, Retained.Input{
-            .settlement = if (kind == .settled) &zx.columns.view(Retained.Settlement, value) else null,
-            .marks = if (kind == .demanded) &zx.columns.view(Retained.Marks, value.marks) else null,
-            .reads = if (deferred) &zx.columns.view(Retained.Reads, value.reads) else null,
-            .normalized = if (copy_norm) &zx.columns.view(rows.Target(Retained.Input, "normalized"), snap_growth.?.normalized) else null,
-            .renewed = if (copy_ren) &zx.columns.view(rows.Target(Retained.Input, "renewed"), snap_growth.?.renewed) else null,
+            .settlement = if (kind == .settled) zx.facade.ref(@FieldType(Retained.Input, "settlement"), &ret_s) else null,
+            .marks = if (kind == .demanded) zx.facade.ref(@FieldType(Retained.Input, "marks"), &ret_m) else null,
+            .reads = if (deferred) zx.facade.ref(@FieldType(Retained.Input, "reads"), &ret_r) else null,
+            .normalized = if (copy_norm) zx.facade.ref(@FieldType(Retained.Input, "normalized"), &ret_n) else null,
+            .renewed = if (copy_ren) zx.facade.ref(@FieldType(Retained.Input, "renewed"), &ret_rn) else null,
         });
 
         var next_growth: ?Growth.Rows = null;

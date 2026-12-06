@@ -9,17 +9,9 @@ fn publish(request: *State.Request, left: bool, value: u64) !void {
     @memset(values, value);
 
     if (left) {
-        const candidate = try request.arena.allocator().create(std.meta.Child(@TypeOf(request.parent.value_0)));
-
-        candidate.* = .{ .value = value, .history = values };
-
-        try request.commit(.{ .store_0 = candidate, .store_1 = null });
+        try request.commit(.{ .store_0 = .{ .value = value, .history = values }, .store_1 = null });
     } else {
-        const candidate = try request.arena.allocator().create(std.meta.Child(@TypeOf(request.parent.value_1)));
-
-        candidate.* = .{ .value = value, .history = values };
-
-        try request.commit(.{ .store_0 = null, .store_1 = candidate });
+        try request.commit(.{ .store_0 = null, .store_1 = .{ .value = value, .history = values } });
     }
 }
 

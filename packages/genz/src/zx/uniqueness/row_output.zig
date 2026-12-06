@@ -4,14 +4,14 @@ const Level = @import("summaries.zig").Level;
 const Memo = @import("memo.zig");
 
 pub fn Target(comptime Input: type, comptime field: []const u8) type {
-    const Field = @FieldType(Input, field);
+    const Field = @FieldType(zx.facade.DerefOne(Input), field);
 
-    return std.meta.Child(if (@typeInfo(Field) == .optional) @typeInfo(Field).optional.child else Field);
+    return zx.facade.DerefOne(if (@typeInfo(Field) == .optional) @typeInfo(Field).optional.child else Field);
 }
 
 pub const Result = struct {
     pub const entry = @import("generated_genz_exports").uniqueness_result_retain;
-    pub const Input = std.meta.Child(@typeInfo(@TypeOf(entry)).@"fn".param_types[1].?);
+    pub const Input = zx.facade.DerefOne(@typeInfo(@TypeOf(entry)).@"fn".param_types[1].?);
     pub const Settlement = Target(Input, "settlement");
     pub const Marks = Target(Input, "marks");
     pub const Reads = Target(Input, "reads");

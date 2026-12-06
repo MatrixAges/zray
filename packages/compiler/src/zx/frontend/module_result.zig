@@ -5,7 +5,7 @@ const lint = @import("lint");
 const parser = @import("parse.zig");
 const Header = zx.syntax.header;
 const inspection = zx.facade.Operation(@import("generated_parser"), "ProgramInspection", "program_inspection");
-const InspectionInput = std.meta.Child(inspection.Input);
+const InspectionInput = inspection.ValueInput;
 
 const Inspection = struct {
     body_start: ?u64,
@@ -21,7 +21,7 @@ const Inspection = struct {
 fn inspect(source: []const u8, storage: anytype, query: @FieldType(InspectionInput, "query"), row: usize, binding: usize) Inspection {
     const input: InspectionInput = .{
         .source = source,
-        .program = zx.columns.pointer(@FieldType(InspectionInput, "program"), storage),
+        .program = zx.columns.pointer(@FieldType(InspectionInput, "program"), if (comptime @typeInfo(@TypeOf(storage)) == .pointer) storage else &storage),
         .query = query,
         .row = row,
         .binding = binding,
@@ -29,7 +29,7 @@ fn inspect(source: []const u8, storage: anytype, query: @FieldType(InspectionInp
 
     var buffer: [2048]u8 = undefined;
     var scratch = std.heap.FixedBufferAllocator.init(&buffer);
-    const result = inspection.executeIn(scratch.allocator(), &input) catch unreachable;
+    const result = inspection.executeCanonical(scratch.allocator(), input) catch unreachable;
 
     return .{
         .body_start = result.body_start,
@@ -199,12 +199,13 @@ pub const Result = union(enum) {
     fn syntax(self: *const Self) ProgramRule.Output {
         return if (self.* == .native) self.native.value.parsed.output else self.indexed.output;
     }
-    fn document(self: *const Self, allocator: std.mem.Allocator, check_source: bool) std.mem.Allocator.Error!document_rule.Output {
-        const Input = std.meta.Child(document_rule.Input);
+    fn document(self: *const Self, allocator: std.mem.Allocator, check_source: bool) std.mem.Allocator.Error!document_rule.ValueOutput {
+        const Input = document_rule.ValueInput;
+        const syn = self.syntax();
 
-        return document_rule.executeIn(allocator, &.{
+        return document_rule.executeCanonical(allocator, .{
             .source = self.text().?,
-            .program = zx.columns.pointer(@FieldType(Input, "program"), self.syntax()),
+            .program = zx.columns.pointer(@FieldType(Input, "program"), if (comptime @typeInfo(@TypeOf(syn)) == .pointer) syn else &syn),
             .check = check_source,
         }) catch |err| return IndexedSyntax.generationError(err);
     }
@@ -293,11 +294,11 @@ pub const IndexedSyntax = struct {
                 };
 
                 const selection_rule = zx.facade.Operation(@import("generated_parser"), "SyntaxSelection", "syntax_selection");
-                const Selection = @typeInfo(@typeInfo(@TypeOf(selection_rule.executeIn)).@"fn".return_type.?).error_union.payload;
+                const Selection = selection_rule.ValueOutput;
                 const SelectionQuery = struct { offset: usize = 0, decode: bool = false, recognize: bool = false };
 
                 fn selectionResult(self: Expression, allocator: std.mem.Allocator, query: SelectionQuery) std.mem.Allocator.Error!Selection {
-                    const Input = std.meta.Child(selection_rule.Input);
+                    const Input = selection_rule.ValueInput;
                     const expressions = self.context.storage.expressions;
 
                     const input: Input = .{
@@ -310,7 +311,7 @@ pub const IndexedSyntax = struct {
                         .extra_data = expressions.extra_data,
                     };
 
-                    return zx.columns.invoke(selection_rule.executeIn, allocator, &input) catch |err| generationError(err);
+                    return zx.columns.invoke(selection_rule.executeCanonical, allocator, &input) catch |err| generationError(err);
                 }
                 pub fn isObjectSelection(self: Expression) bool {
                     var buffer: [2048]u8 = undefined;
@@ -360,18 +361,18 @@ pub const IndexedSyntax = struct {
     }
 
     fn readProjection(comptime rule: type, comptime Value: type, context: anytype, node: anytype, first: u64) Value {
-        const Input = std.meta.Child(rule.Input);
-        const input: Input = .{ .source = context.source, .node = zx.columns.pointer(@FieldType(Input, "node"), node) };
+        const Input = rule.ValueInput;
+        const input: Input = .{ .source = context.source, .node = zx.columns.pointer(@FieldType(Input, "node"), if (comptime @typeInfo(@TypeOf(node)) == .pointer) node else &node) };
         var buffer: [2048]u8 = undefined;
         var scratch = std.heap.FixedBufferAllocator.init(&buffer);
-        const projection = rule.executeIn(scratch.allocator(), &input) catch unreachable;
+        const projection = rule.executeCanonical(scratch.allocator(), input) catch unreachable;
         const slot = .{ .first = first, .count = node.count, .name = node.name, .text = projection.text };
 
         return switch (projection.kind) {
             inline else => |kind| value: {
                 const name = @tagName(kind);
                 const Target = @FieldType(Value, name);
-                const payload = if (@hasField(std.meta.Child(@TypeOf(projection)), name)) @field(projection.*, name) else {};
+                const payload = if (@hasField(@TypeOf(projection), name)) @field(projection, name) else {};
                 const data = if (@typeInfo(@TypeOf(payload)) == .optional and @typeInfo(Target) != .optional) payload.? else payload;
 
                 break :value @unionInit(Value, name, attach(context, Target, data, slot));
@@ -449,7 +450,7 @@ pub fn formatNative(allocator: std.mem.Allocator, source: []const u8) std.mem.Al
 
     defer arena.deinit();
 
-    const parsed = zx.facade.Operation(@import("generated_frontend_modules_facade"), "NativeSyntax", "native_syntax").executeIn(arena.allocator(), source) catch |err| switch (@as(anyerror, err)) {
+    const parsed = zx.facade.Operation(@import("generated_frontend_modules_facade"), "NativeSyntax", "native_syntax").executeCanonical(arena.allocator(), source) catch |err| switch (@as(anyerror, err)) {
         error.OutOfMemory, error.IntegerOverflow, error.Overflow => return error.OutOfMemory,
         else => unreachable,
     };

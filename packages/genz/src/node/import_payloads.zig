@@ -12,7 +12,9 @@ const PayloadInput = @typeInfo(@TypeOf(payload_entry.executeValue)).@"fn".param_
 const GroupsView = @FieldType(PayloadInput, "groups");
 
 fn GroupDescription(comptime group_count: usize, comptime column_count: usize) type {
-    const Group = std.meta.Child(std.meta.Elem(GroupsView));
+    const GroupElem = std.meta.Elem(GroupsView);
+    const group_is_ptr = @typeInfo(GroupElem) == .pointer and @typeInfo(GroupElem).pointer.size == .one;
+    const Group = zx.facade.DerefOne(GroupElem);
 
     return struct {
         columns: transfer.Description([]const Group, group_count, column_count) = .{},
@@ -20,6 +22,7 @@ fn GroupDescription(comptime group_count: usize, comptime column_count: usize) t
         fn bind(self: *@This(), allocator: *const std.mem.Allocator, groups: transfer.Groups) GroupsView {
             const values = self.columns.bind(allocator, groups);
 
+            if (!group_is_ptr) return values;
             for (values, &self.views) |*value, *view| view.* = value;
 
             return &self.views;
@@ -252,8 +255,8 @@ fn sourceShape(comptime Column: type, comptime View: type, comptime prefix: []co
 }
 
 pub fn append(allocator: std.mem.Allocator, target: anytype, source: anytype, comptime layout: Layout, comptime copy_payloads: bool, comptime borrow_text: bool) Error!void {
-    var binding: Binding(@TypeOf(target), std.meta.Child(@TypeOf(source)), layout) = .{};
-    const input = binding.bind(PayloadInput, &allocator, target, source, copy_payloads, borrow_text);
+    var binding: Binding(@TypeOf(target), zx.facade.DerefOne(@TypeOf(source)), layout) = .{};
+    const input = binding.bind(PayloadInput, &allocator, target, if (@typeInfo(@TypeOf(source)) == .pointer) source else &source, copy_payloads, borrow_text);
     var scratch_buf: [2048]u8 = undefined;
     var arena = zx.Arena.init(scratch_backing);
 
@@ -348,7 +351,7 @@ fn widthOf(comptime Column: type, comptime View: type, comptime prefix: []const 
 
 fn attach(column: anytype, source: anytype, comptime prefix: []const u8, buffers: []transfer.Column, comptime copy_payloads: bool, comptime borrow_text: bool) void {
     const Column = std.meta.Child(@TypeOf(column));
-    const View = std.meta.Child(@TypeOf(source));
+    const View = zx.facade.DerefOne(@TypeOf(source));
 
     if (@hasField(Column, "fields")) {
         comptime var start: usize = 0;

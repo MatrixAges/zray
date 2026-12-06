@@ -5,8 +5,6 @@ import { Kind } from "core/type_table/model"
 
 import lookup from "../../expressions/cache/lookup"
 import { CallArgument } from "../../invocation/model"
-import descendant from "../../types/descendant"
-import shared from "../shares_aggregate"
 
 import type { Boundary, Facts } from "./model"
 
@@ -46,54 +44,8 @@ export default function (in: Input): Output {
         - and uncached
     )
 
-    if (inline_value && inline_source) {
-        return {
-            argument: CallArgument.Value,
-            inline_object: true
-        }
-    }
-
-    const can_stack = !descendant({
-        types: facts.types,
-        parent: facts.output,
-        root: facts.input
-    })
-
-    const eligible = (
-        - !facts.active
-        - and can_stack
-        - and object
-    )
-
-    if (!eligible || !uncached) {
-        return {
-            argument: CallArgument.Value,
-            inline_object: false
-        }
-    }
-
-    const shares = shared(facts.pick([
-        "types",
-        "input",
-        "output"
-    ]))
-
-    if (facts.pointer && shares) {
-        return {
-            argument: CallArgument.Value,
-            inline_object: false
-        }
-    }
-
-    if (facts.borrowed || !shares) {
-        return {
-            argument: CallArgument.Borrow,
-            inline_object: false
-        }
-    }
-
     return {
-        argument: CallArgument.Stack,
-        inline_object: false
+        argument: CallArgument.Value,
+        inline_object: inline_value && inline_source
     }
 }

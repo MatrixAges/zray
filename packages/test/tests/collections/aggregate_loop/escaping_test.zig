@@ -13,7 +13,7 @@ fn run(memory: std.mem.Allocator, count: u64, length: usize) !void {
     defer arena.deinit();
 
     const input: flat.Input = .{ .frames = seed.frames[0..length], .count = count };
-    const result = program.execute(&arena, &input);
+    const result = program.execute(&arena, input);
 
     try seed.unchanged();
     try std.testing.expectEqual(count, input.count);
@@ -31,7 +31,7 @@ fn run(memory: std.mem.Allocator, count: u64, length: usize) !void {
     }
 
     const first = try result;
-    const later = program.execute(&arena, &.{ .frames = seed.frames[0..length], .count = count + if (length == 0) @as(u64, 0) else 3 });
+    const later = program.execute(&arena, .{ .frames = seed.frames[0..length], .count = count + if (length == 0) @as(u64, 0) else 3 });
 
     try seed.unchanged();
 

@@ -135,20 +135,25 @@ fn kind(comptime Value: type, comptime copy_payloads: bool, comptime borrow_text
 }
 
 pub fn Description(comptime GroupsView: type, comptime group_count: usize, comptime column_count: usize) type {
-    const Group = std.meta.Elem(GroupsView);
-    const ColumnView = std.meta.Child(std.meta.Elem(@FieldType(Group, "columns")));
+    const GroupElem = std.meta.Elem(GroupsView);
+    const group_is_ptr = @typeInfo(GroupElem) == .pointer and @typeInfo(GroupElem).pointer.size == .one;
+    const Group = if (group_is_ptr) std.meta.Child(GroupElem) else GroupElem;
+    const ColumnElem = std.meta.Elem(@FieldType(Group, "columns"));
+    const col_is_ptr = @typeInfo(ColumnElem) == .pointer and @typeInfo(ColumnElem).pointer.size == .one;
+    const ColumnView = if (col_is_ptr) std.meta.Child(ColumnElem) else ColumnElem;
 
     return struct {
         const Self = @This();
 
         groups: [group_count]Group = undefined,
+        group_views: [group_count]*const Group = undefined,
         destinations: [column_count]Destination = undefined,
         columns: [column_count]ColumnView = undefined,
         column_views: [column_count]*const ColumnView = undefined,
         pub fn bind(self: *Self, allocator: *const std.mem.Allocator, groups: Groups) GroupsView {
             var first: usize = 0;
 
-            for (groups, &self.groups) |group, *view| {
+            for (groups, &self.groups, &self.group_views) |group, *view, *group_ptr| {
                 const end = first + group.len;
 
                 for (group, self.destinations[first..end], self.columns[first..end], self.column_views[first..end]) |*column, *destination, *value, *pointer| {
@@ -157,11 +162,12 @@ pub fn Description(comptime GroupsView: type, comptime group_count: usize, compt
                     pointer.* = value;
                 }
 
-                view.* = .{ .columns = self.column_views[first..end] };
+                view.* = .{ .columns = if (col_is_ptr) self.column_views[first..end] else self.columns[first..end] };
+                group_ptr.* = view;
                 first = end;
             }
 
-            return &self.groups;
+            return if (group_is_ptr) &self.group_views else &self.groups;
         }
     };
 }

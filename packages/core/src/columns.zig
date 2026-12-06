@@ -195,9 +195,11 @@ pub fn columns(comptime Target: type, value: anytype) Target {
         } else {
             const source = @field(value, name);
 
-            @field(result, name) = if (@typeInfo(Field) == .@"struct")
-                columns(Field, if (@typeInfo(@TypeOf(source)) == .pointer) source.* else source)
+            @field(result, name) = if (comptime isHeadlessSlice(Field))
+                borrowSlice(Field, source)
 
+            else if (@typeInfo(Field) == .@"struct")
+                columns(Field, if (@typeInfo(@TypeOf(source)) == .pointer and @typeInfo(@TypeOf(source)).pointer.size == .one) source.* else source)
             else
                 slice(Field, source);
         }
@@ -211,6 +213,7 @@ pub fn slice(comptime Target: type, source: anytype) Target {
 
     if (Target == @TypeOf(source)) return source;
     if (comptime isHeadlessSlice(Target)) return borrowSlice(Target, source);
+    if (comptime isHeadlessSlice(@TypeOf(source))) return listSlice(Target, source);
 
     comptime compatible(Target, @TypeOf(source));
 
@@ -233,16 +236,28 @@ pub fn pointers(comptime Target: type, allocator: std.mem.Allocator, source: any
     const target = @typeInfo(Target);
 
     if (target != .pointer or target.pointer.size != .slice or !target.pointer.attrs.@"const") @compileError("Borrowed row pointers require a read-only slice");
+    if (Target == @TypeOf(source)) return source;
 
     const Element = target.pointer.child;
     const element = @typeInfo(Element);
-
-    if (element != .pointer or element.pointer.size != .one or !element.pointer.attrs.@"const") @compileError("Borrowed rows require read-only pointers");
-
-    const rows: []const std.meta.Elem(@TypeOf(source)) = source;
+    const SourceElem = std.meta.Elem(@TypeOf(source));
+    const elem_is_ptr = comptime @typeInfo(SourceElem) == .pointer;
+    const rows: []const SourceElem = source;
     const result = try allocator.alloc(Element, source.len);
 
-    for (rows, result) |*row, *value| value.* = pointer(Element, row);
+    if (element == .pointer and element.pointer.size == .one and element.pointer.attrs.@"const") {
+        if (elem_is_ptr) {
+            for (rows, result) |row, *value| value.* = pointer(Element, row);
+        } else {
+            for (rows, result) |*row, *value| value.* = pointer(Element, row);
+        }
+    } else {
+        if (elem_is_ptr) {
+            for (rows, result) |row, *value| value.* = try viewAlloc(Element, allocator, row, true);
+        } else {
+            for (rows, result) |*row, *value| value.* = try viewAlloc(Element, allocator, row, true);
+        }
+    }
 
     return result;
 }
@@ -281,6 +296,94 @@ pub fn borrowSlice(comptime Target: type, value: anytype) Target {
 
 pub fn view(comptime Target: type, value: anytype) Target {
     return viewMode(Target, value, false);
+}
+
+pub fn viewAlloc(comptime Target: type, allocator: std.mem.Allocator, value: anytype, comptime borrowed: bool) std.mem.Allocator.Error!Target {
+    @setEvalBranchQuota(100_000);
+
+    if (Target == @TypeOf(value)) return value;
+
+    const target = @typeInfo(Target);
+
+    if (target == .optional and @typeInfo(@TypeOf(value)) == .optional) {
+        return if (value) |payload| try viewAlloc(target.optional.child, allocator, payload, borrowed) else null;
+    }
+
+    if (target == .pointer) {
+        if (target.pointer.size != .slice) {
+            if (comptime target.pointer.size == .one and @typeInfo(target.pointer.child) == .@"struct" and @typeInfo(@TypeOf(value)) != .pointer) {
+                const copy = try allocator.create(target.pointer.child);
+                copy.* = try viewAlloc(target.pointer.child, allocator, value, borrowed);
+
+                return copy;
+            }
+
+            return pointer(Target, value);
+        }
+
+        const source = @TypeOf(value);
+
+        if (comptime isHeadlessSlice(source)) return listSlice(Target, value);
+
+        const Child = target.pointer.child;
+        const SourceElem = std.meta.Elem(source);
+        const child_info = @typeInfo(Child);
+        const source_elem_info = @typeInfo(SourceElem);
+
+        if (comptime child_info == .@"struct" and source_elem_info == .pointer) {
+            if (value.len == 0) return &.{};
+
+            const result = try allocator.alloc(Child, value.len);
+
+            for (value, result) |item, *slot| slot.* = try viewAlloc(Child, allocator, item, borrowed);
+
+            return result;
+        }
+
+        if (comptime child_info == .pointer and child_info.pointer.size == .one and source_elem_info == .@"struct") {
+            if (value.len == 0) return &.{};
+
+            const Inner = child_info.pointer.child;
+            const result = try allocator.alloc(Child, value.len);
+
+            for (value, result) |item, *slot| {
+                const copy = try allocator.create(Inner);
+                copy.* = try viewAlloc(Inner, allocator, item, borrowed);
+                slot.* = copy;
+            }
+
+            return result;
+        }
+
+        return slice(Target, value);
+    }
+
+    const source_pointer = @typeInfo(@TypeOf(value));
+
+    if (comptime isHeadlessSlice(Target) and source_pointer == .pointer and source_pointer.pointer.size == .slice) {
+        return borrowSlice(Target, value);
+    }
+
+    if (target == .@"struct") {
+        const source = if (@typeInfo(@TypeOf(value)) == .pointer) value.* else value;
+        var result: Target = undefined;
+
+        inline for (target.@"struct".field_names) |name| {
+            @field(result, name) = if (comptime std.mem.eql(u8, name, "zx_origin")) origin: {
+                if (!borrowed or @typeInfo(@TypeOf(value)) != .pointer) break :origin null;
+
+                const Origin = @typeInfo(@FieldType(Target, name)).optional.child;
+
+                break :origin pointer(Origin, value);
+            } else try viewAlloc(@FieldType(Target, name), allocator, @field(source, name), borrowed);
+        }
+
+        return result;
+    }
+
+    comptime compatible(Target, @TypeOf(value));
+
+    return @fromBackingInt(@backingInt(value));
 }
 
 fn viewMode(comptime Target: type, value: anytype, comptime borrowed: bool) Target {
@@ -341,6 +444,14 @@ pub fn borrow(comptime Target: type, source: anytype) Target {
     return viewMode(Target, source, true);
 }
 
+pub fn borrowAlloc(comptime Target: type, allocator: std.mem.Allocator, source: anytype) std.mem.Allocator.Error!Target {
+    const info = @typeInfo(@TypeOf(source));
+
+    if (info != .pointer or info.pointer.size != .one or !info.pointer.attrs.@"const") @compileError("Borrowed columns require a const descriptor pointer");
+
+    return viewAlloc(Target, allocator, source, true);
+}
+
 /// Borrows an ABI descriptor for the synchronous value entry; the source outlives result references.
 pub inline fn invoke(comptime function: anytype, allocator: std.mem.Allocator, source: anytype) @typeInfo(@TypeOf(function)).@"fn".return_type.? {
     const Parameter = @typeInfo(@TypeOf(function)).@"fn".param_types[1].?;
@@ -370,7 +481,7 @@ fn compatible(comptime Target: type, comptime Source: type) void {
         return;
     }
 
-    if (@sizeOf(Target) != @sizeOf(Source) or @alignOf(Target) != @alignOf(Source)) @compileError("Incompatible column representation");
+    if (@sizeOf(Target) != @sizeOf(Source) or @alignOf(Target) != @alignOf(Source)) @compileError("Incompatible column representation: " ++ @typeName(Source) ++ " -> " ++ @typeName(Target));
 
     if (target == .optional and source == .optional) {
         return compatible(target.optional.child, source.optional.child);

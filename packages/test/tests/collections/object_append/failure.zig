@@ -7,7 +7,7 @@ fn run(gpa: std.mem.Allocator) !void {
 
     defer arena.deinit();
 
-    const failed = program.execute(&arena, &.{ .seed = &.{}, .steps = &.{4} });
+    const failed = program.execute(&arena, .{ .seed = &.{}, .steps = &.{4} });
 
     if (failed) |_| return error.ExpectedIndexFailure else |err| {
         if (err == error.OutOfMemory) return err;
@@ -15,7 +15,7 @@ fn run(gpa: std.mem.Allocator) !void {
         try std.testing.expectEqual(error.IndexOutOfBounds, err);
     }
 
-    const result = try program.execute(&arena, &.{ .seed = &.{71}, .steps = &.{ 4, 8 } });
+    const result = try program.execute(&arena, .{ .seed = &.{71}, .steps = &.{ 4, 8 } });
 
     try std.testing.expectEqual(@as(u64, 5), result.count);
     try std.testing.expectEqual(@as(u64, 71), result.previous);

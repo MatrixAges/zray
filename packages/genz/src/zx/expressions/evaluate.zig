@@ -8,7 +8,7 @@ const Lower = @import("../lower.zig");
 const Iteration = @import("../iteration_value/root.zig");
 const regular_entry = zx.facade.Operation(@import("generated_execution_genz_facade"), "LowerParallel", "lower_parallel");
 const buffered_entry = zx.facade.Operation(@import("generated_execution_genz_facade"), "LowerBuffered", "lower_buffered");
-const ValueMode = @typeInfo(@FieldType(std.meta.Child(regular_entry.Input), "value_mode")).optional.child;
+const ValueMode = zx.facade.DerefOptionalField(regular_entry.Input, "value_mode");
 const Probe = @import("../expression_map.zig").Probe;
 pub const Api = @import("execution_abi").layouts.@"zig:lowering_host";
 
@@ -48,34 +48,41 @@ pub fn lower(self: *Lower, id: ir.ExprId, active: ?*Iteration, probe: Probe) Low
 
 pub fn consumeConsumer(self: *Lower, allocator: std.mem.Allocator, source: anytype) Lower.Error!?u32 {
     const entry = zx.facade.Operation(@import("generated_execution_genz_facade"), "ExecuteSimd", "execute_simd");
-    const Request = std.meta.Child(entry.Input);
-    const Progress = std.meta.Child(@typeInfo(@FieldType(Request, "consumer")).optional.child);
-    const Resolved = std.meta.Child(@typeInfo(@FieldType(Progress, "resolved")).optional.child);
+    const Request = zx.facade.DerefOne(entry.Input);
+    const Progress = zx.facade.DerefOptionalField(Request, "consumer");
+    const Resolved = zx.facade.DerefOptionalField(Progress, "resolved");
+    const Host = zx.facade.DerefOptionalField(Request, "host");
+    const Facts = zx.facade.DerefField(Progress, "facts");
     const ast_writer = AstWriterStorage.init(self);
     const writer = ast_writer.bind();
-    var resolved: ?*const Resolved = null;
+    var has_resolved = false;
     var progress: Resolved = undefined;
 
     while (true) {
         const cache = &self.cache;
+        const host: Host = .{ .frame = @ptrCast(self), .writer = zx.columns.pointer(@FieldType(Host, "writer"), &writer) };
+
+        const facts: Facts = .{
+            .count = cache.count,
+            .current_gen = cache.current_gen,
+            .gens = cache.gens.items,
+            .values = cache.values.items,
+            .store_mode = @fromBackingInt(@backingInt(self.program.store_mode)),
+            .store_count = self.program.stores.count(),
+            .capture = self.capture != null,
+        };
+
+        const consumer: Progress = .{
+            .source = zx.columns.pointer(@FieldType(Progress, "source"), source),
+            .facts = zx.facade.ref(@FieldType(Progress, "facts"), &facts),
+            .resolved = if (has_resolved) zx.facade.ref(@FieldType(Progress, "resolved"), &progress) else null,
+        };
 
         var request: Request = .{
             .simd = null,
             .receipt = null,
-            .host = &.{ .frame = @ptrCast(self), .writer = @ptrCast(&writer) },
-            .consumer = &.{
-                .source = zx.columns.pointer(@FieldType(Progress, "source"), source),
-                .facts = &.{
-                    .count = cache.count,
-                    .current_gen = cache.current_gen,
-                    .gens = cache.gens.items,
-                    .values = cache.values.items,
-                    .store_mode = @fromBackingInt(@backingInt(self.program.store_mode)),
-                    .store_count = self.program.stores.count(),
-                    .capture = self.capture != null,
-                },
-                .resolved = resolved,
-            },
+            .host = zx.facade.ref(@FieldType(Request, "host"), &host),
+            .consumer = zx.facade.ref(@FieldType(Request, "consumer"), &consumer),
         };
 
         const response = try runExchange(entry, self, allocator, &request, null);
@@ -84,80 +91,121 @@ pub fn consumeConsumer(self: *Lower, allocator: std.mem.Allocator, source: anyty
         const attempt = pending.attempt;
         const result = try @import("../iteration.zig").consume(self, @fromBackingInt(attempt.value), .{ .symbol = @fromBackingInt(attempt.symbol), .result = @fromBackingInt(attempt.result), .layout = attempt.layout });
         progress = .{ .cursor = pending.cursor, .choice = pending.choice, .root = if (result) |v| @backingInt(v) else null };
-        resolved = &progress;
+        has_resolved = true;
     }
 }
 
-fn refreshViews(self: *Lower, state_view: anytype, stack_view: anytype, cache_view: anytype) void {
-    if (@TypeOf(state_view) != @TypeOf(null)) state_view.* = self.state_symbols.view(std.meta.Child(@TypeOf(state_view)));
-    if (@TypeOf(stack_view) != @TypeOf(null)) stack_view.* = self.stack_symbols.view(std.meta.Child(@TypeOf(stack_view)));
-    if (@TypeOf(cache_view) != @TypeOf(null)) cache_view.* = self.cache.view(std.meta.Child(@TypeOf(cache_view)));
+fn refreshViews(self: *Lower, input: anytype, state_view: anytype, stack_view: anytype, cache_view: anytype) void {
+    const Req = std.meta.Child(@TypeOf(input));
+
+    if (@TypeOf(state_view) != @TypeOf(null)) {
+        state_view.* = self.state_symbols.view(std.meta.Child(@TypeOf(state_view)));
+
+        if (@hasField(Req, "references") and @typeInfo(@FieldType(Req, "references")) != .pointer) input.references.state = state_view.*;
+    }
+
+    if (@TypeOf(stack_view) != @TypeOf(null)) {
+        stack_view.* = self.stack_symbols.view(std.meta.Child(@TypeOf(stack_view)));
+
+        if (@hasField(Req, "references") and @typeInfo(@FieldType(Req, "references")) != .pointer) input.references.stack = stack_view.*;
+    }
+
+    if (@TypeOf(cache_view) != @TypeOf(null)) {
+        cache_view.* = self.cache.view(std.meta.Child(@TypeOf(cache_view)));
+
+        if (@hasField(Req, "splice") and @typeInfo(@FieldType(Req, "splice")) != .pointer) input.splice.regular = cache_view.*;
+    }
 }
 
-fn runResume(comptime entry: type, self: *Lower, allocator: std.mem.Allocator, input: *std.meta.Child(entry.Input), state_view: anytype, stack_view: anytype, cache_view: anytype) Lower.Error!entry.Output {
-    const Resume = std.meta.Child(std.meta.Child(@FieldType(std.meta.Child(entry.Input), "resume")));
-    const Receipt = std.meta.Child(@FieldType(Resume, "receipt"));
+fn runResume(comptime entry: type, self: *Lower, allocator: std.mem.Allocator, input: *zx.facade.DerefOne(entry.Input), state_view: anytype, stack_view: anytype, cache_view: anytype) Lower.Error!entry.ValueOutput {
+    const Req = zx.facade.DerefOne(entry.Input);
+    const Resume = zx.facade.DerefOptionalField(Req, "resume");
+    const Receipt = zx.facade.DerefField(Resume, "receipt");
     var receipt: Receipt = undefined;
-    var outcome = entry.executeIn(allocator, input) catch |err| return publication.failure(err);
+    var outcome = entry.executeCanonical(allocator, input.*) catch |err| return publication.failure(err);
 
     while (outcome.work) |work| {
         receipt = try @import("requests.zig").resolve(self, allocator, work, Receipt);
 
-        refreshViews(self, state_view, stack_view, cache_view);
+        refreshViews(self, input, state_view, stack_view, cache_view);
 
-        input.@"resume" = &.{ .state = outcome, .receipt = &receipt };
+        const resumed: Resume = .{
+            .state = zx.facade.ref(@FieldType(Resume, "state"), &outcome),
+            .receipt = zx.facade.ref(@FieldType(Resume, "receipt"), &receipt),
+        };
 
-        outcome = entry.executeIn(allocator, input) catch |err| return publication.failure(err);
+        input.@"resume" = zx.facade.ref(@FieldType(Req, "resume"), &resumed);
+
+        outcome = entry.executeCanonical(allocator, input.*) catch |err| return publication.failure(err);
     }
 
     return outcome;
 }
 
-pub fn runExchange(comptime entry: type, self: *Lower, allocator: std.mem.Allocator, input: *std.meta.Child(entry.Input), initial: ?entry.Output) Lower.Error!entry.Output {
+pub fn runExchange(comptime entry: type, self: *Lower, allocator: std.mem.Allocator, input: *zx.facade.DerefOne(entry.Input), initial: ?entry.ValueOutput) Lower.Error!entry.ValueOutput {
     return runExchangeWithViews(entry, self, allocator, input, initial, null, null, null);
 }
 
-fn runExchangeWithViews(comptime entry: type, self: *Lower, allocator: std.mem.Allocator, input: *std.meta.Child(entry.Input), initial: ?entry.Output, state_view: anytype, stack_view: anytype, cache_view: anytype) Lower.Error!entry.Output {
-    var output = initial orelse entry.executeIn(allocator, input) catch |err| return publication.failure(err);
+fn runExchangeWithViews(comptime entry: type, self: *Lower, allocator: std.mem.Allocator, input: *zx.facade.DerefOne(entry.Input), initial: ?entry.ValueOutput, state_view: anytype, stack_view: anytype, cache_view: anytype) Lower.Error!entry.ValueOutput {
+    const Req = zx.facade.DerefOne(entry.Input);
+    const Receipt = zx.facade.DerefOptionalField(Req, "receipt");
+    var output = initial orelse entry.executeCanonical(allocator, input.*) catch |err| return publication.failure(err);
 
     while (output.work) |work| {
         const id: ir.ExprId = @fromBackingInt(work.child);
-        const layout = if (@hasField(std.meta.Child(@TypeOf(work)), "layout")) work.layout else false;
+        const layout = if (@hasField(zx.facade.DerefOne(@TypeOf(work)), "layout")) work.layout else false;
         const resolved = if (layout) try value(self, id) else try self.expr(id);
 
-        refreshViews(self, state_view, stack_view, cache_view);
+        refreshViews(self, input, state_view, stack_view, cache_view);
 
-        input.receipt = &.{ .work = work, .value = @backingInt(resolved) };
-        output = entry.executeIn(allocator, input) catch |err| return publication.failure(err);
+        const rec: Receipt = .{ .work = work, .value = @backingInt(resolved) };
+
+        input.receipt = zx.facade.ref(@FieldType(Req, "receipt"), &rec);
+        output = entry.executeCanonical(allocator, input.*) catch |err| return publication.failure(err);
     }
 
     return output;
 }
 
 fn evaluate(comptime entry: type, self: *Lower, id: ir.ExprId, active: ?*Iteration, probe: Probe, mode: Mode) Lower.Error!Outcome {
-    const Input = std.meta.Child(entry.Input);
-    const References = std.meta.Child(@FieldType(Input, "references"));
-    const Member = std.meta.Child(@FieldType(References, "stack"));
-    const Splice = std.meta.Child(@FieldType(Input, "splice"));
-    const ActiveCache = std.meta.Child(@typeInfo(@FieldType(Splice, "iteration")).optional.child);
+    const Input = zx.facade.DerefOne(entry.Input);
+    const References = zx.facade.DerefField(Input, "references");
+    const Member = zx.facade.DerefField(References, "stack");
+    const Splice = zx.facade.DerefField(Input, "splice");
+    const ActiveCache = zx.facade.DerefOptionalField(Splice, "iteration");
     const ast_writer = AstWriterStorage.init(self);
     const writer = ast_writer.bind();
-    const types = ir.TypeTable.borrow(std.meta.Child(@FieldType(Input, "types")), self.program.types);
-    var regular_cache = self.cache.view(std.meta.Child(@FieldType(Splice, "regular")));
+    const types = ir.TypeTable.borrow(zx.facade.DerefField(Input, "types"), self.program.types);
+    var regular_cache = self.cache.view(zx.facade.DerefField(Splice, "regular"));
     var iter_cache = if (self.iteration_value) |context| context.cache.view(ActiveCache) else undefined;
     var stack_view = self.stack_symbols.view(Member);
     var state_view = self.state_symbols.view(Member);
-    const references: References = .{ .names = self.names, .stack = &stack_view, .state = &state_view, .active = self.state_active, .public_value_output = self.public_value_output, .thread = self.thread_state };
-    const splice: Splice = .{ .regular = &regular_cache, .iteration = if (self.iteration_value != null) &iter_cache else null };
+
+    const references: References = .{
+        .names = self.names,
+        .stack = zx.facade.ref(@FieldType(References, "stack"), &stack_view),
+        .state = zx.facade.ref(@FieldType(References, "state"), &state_view),
+        .active = self.state_active,
+        .public_value_output = self.public_value_output,
+        .thread = self.thread_state,
+    };
+
+    const splice: Splice = .{
+        .regular = zx.facade.ref(@FieldType(Splice, "regular"), &regular_cache),
+        .iteration = if (self.iteration_value != null) zx.facade.ref(@FieldType(Splice, "iteration"), &iter_cache) else null,
+    };
+
+    const expressions = zx.columns.borrow(zx.facade.DerefField(Input, "expressions"), @as(*const ir.ExpressionTable, &self.program.expressions));
+
     var input: Input = undefined;
 
     input.frame = @ptrCast(self);
-    input.writer = &writer;
-    input.references = &references;
-    input.splice = &splice;
-    input.types = &types;
+    input.writer = zx.columns.pointer(@FieldType(Input, "writer"), &writer);
+    input.references = zx.facade.ref(@FieldType(Input, "references"), &references);
+    input.splice = zx.facade.ref(@FieldType(Input, "splice"), &splice);
+    input.types = zx.facade.ref(@FieldType(Input, "types"), &types);
     input.id = @backingInt(id);
-    input.expressions = &zx.columns.borrow(std.meta.Child(@FieldType(Input, "expressions")), @as(*const ir.ExpressionTable, &self.program.expressions));
+    input.expressions = zx.facade.ref(@FieldType(Input, "expressions"), &expressions);
 
     const mark = self.expr_scratch.checkpoint();
 
@@ -167,8 +215,21 @@ fn evaluate(comptime entry: type, self: *Lower, id: ir.ExprId, active: ?*Iterati
 
     if (comptime entry == buffered_entry) {
         const context = active.?;
-        const Buffered = std.meta.Child(@FieldType(Input, "buffered"));
-        input.buffered = &.{ .layouts = zx.columns.slice(@FieldType(Buffered, "layouts"), self.layout_types), .inline_lists = context.inline_lists, .symbols = &context.symbols.view(std.meta.Child(@FieldType(Buffered, "symbols"))), .probe = &probe.view(std.meta.Child(@FieldType(Buffered, "probe"))), .argument_id = if (context.argument) |a| @backingInt(a.id) else null, .argument_value = if (context.argument) |a| @backingInt(a.value) else null, .store_backed = self.placement.store_backed };
+        const Buffered = zx.facade.DerefField(Input, "buffered");
+        const buf_symbols = context.symbols.view(zx.facade.DerefField(Buffered, "symbols"));
+        const buf_probe = probe.view(zx.facade.DerefField(Buffered, "probe"));
+
+        const buffered: Buffered = .{
+            .layouts = zx.columns.slice(@FieldType(Buffered, "layouts"), self.layout_types),
+            .inline_lists = context.inline_lists,
+            .symbols = zx.facade.ref(@FieldType(Buffered, "symbols"), &buf_symbols),
+            .probe = zx.facade.ref(@FieldType(Buffered, "probe"), &buf_probe),
+            .argument_id = if (context.argument) |a| @backingInt(a.id) else null,
+            .argument_value = if (context.argument) |a| @backingInt(a.value) else null,
+            .store_backed = self.placement.store_backed,
+        };
+
+        input.buffered = zx.facade.ref(@FieldType(Input, "buffered"), &buffered);
         input.cache = splice.iteration.?;
         input.value_functions = self.value_functions;
         input.receipt = null;
@@ -183,17 +244,22 @@ fn evaluate(comptime entry: type, self: *Lower, id: ir.ExprId, active: ?*Iterati
             if (request.call) |value_call| return .{ .ready = try Terms.invocation.iteration(context, allocator, &writer, id, value_call) };
 
             if (request.branches) |b| {
-                input.condition = &.{ .condition = @backingInt(try self.expr(@fromBackingInt(b.@"test"))), .yes = @backingInt(try self.expr(@fromBackingInt(b.yes))), .no = @backingInt(try self.expr(@fromBackingInt(b.no))) };
+                const cond: zx.facade.DerefOptionalField(Input, "condition") = .{ .condition = @backingInt(try self.expr(@fromBackingInt(b.@"test"))), .yes = @backingInt(try self.expr(@fromBackingInt(b.yes))), .no = @backingInt(try self.expr(@fromBackingInt(b.no))) };
+
+                input.condition = zx.facade.ref(@FieldType(Input, "condition"), &cond);
             } else {
                 const prior = request.unpack.?;
 
                 input.unpacked = @backingInt(try self.regularWithCache(id, .{ .checked = prior.checked, .value = prior.value }));
             }
 
-            refreshViews(self, &state_view, &stack_view, &regular_cache);
+            refreshViews(self, &input, &state_view, &stack_view, &regular_cache);
 
             iter_cache = context.cache.view(ActiveCache);
-            output = entry.executeIn(allocator, &input) catch |err| return publication.failure(err);
+
+            if (@typeInfo(@FieldType(Input, "cache")) != .pointer) input.cache = iter_cache;
+
+            output = entry.executeCanonical(allocator, input) catch |err| return publication.failure(err);
         }
 
         const ready = output.ready.?;
@@ -234,34 +300,46 @@ fn evaluate(comptime entry: type, self: *Lower, id: ir.ExprId, active: ?*Iterati
 
         defer self.thread_return = allow_thread_return;
 
-        const Store = std.meta.Child(@FieldType(Input, "store"));
+        const Store = zx.facade.DerefField(Input, "store");
+        const Projection = zx.facade.DerefField(Input, "projection");
+        const Update = zx.facade.DerefField(Input, "update");
+        const ObjectOpt = zx.facade.DerefField(Input, "object");
         const Conversion = @import("../state_value/conversion.zig").Emission;
         var conversion_types: Conversion.Types = undefined;
         var conversion_tables: Conversion.Tables = undefined;
         const conversion = Conversion.borrowSource(self, &writer, &conversion_types, &conversion_tables);
-        const CollectionLoop = std.meta.Child(std.meta.Child(@FieldType(Input, "collection_loop")));
-        const collection_loop: CollectionLoop = if (self.loop_fields) |f| .{ .type_id = f.type_id, .seed = f.seed, .capacity = if (f.capacity) |limit| &.{ .operation = limit.operation, .source = limit.source } else null } else undefined;
+        const CollectionLoop = zx.facade.DerefOptionalField(Input, "collection_loop");
+        const CapVal: zx.facade.DerefOptionalField(CollectionLoop, "capacity") = if (self.loop_fields) |f| (if (f.capacity) |limit| .{ .operation = limit.operation, .source = limit.source } else undefined) else undefined;
+        const has_cap = if (self.loop_fields) |f| f.capacity != null else false;
+        const collection_loop: CollectionLoop = if (self.loop_fields) |f| .{ .type_id = f.type_id, .seed = f.seed, .capacity = if (has_cap) zx.facade.ref(@FieldType(CollectionLoop, "capacity"), &CapVal) else null } else undefined;
+        const store_val: Store = .{ .queries = zx.columns.slice(@FieldType(Store, "queries"), self.state_plan.queries), .active = self.state_active, .count = self.program.stores.count(), .mode = zx.columns.view(@FieldType(Store, "mode"), self.program.store_mode), .ephemeral_getters = self.placement.ephemeral_getters };
+        const loop_fields_val: zx.facade.DerefOptionalField(Projection, "loop_fields") = if (self.loop_fields) |f| .{ .states = f.states, .borrowed = f.borrowed } else undefined;
+        const projection_val: Projection = .{ .field_names = self.program.types.field_names, .selected = self.state_plan.selected, .unboxed = self.state_plan.unboxed, .element_storage = self.state_plan.element_storage, .value_functions = self.value_functions, .flags = std.mem.sliceAsBytes(self.plan.flags), .iteration = self.iteration_value != null, .loop_fields = if (self.loop_fields != null) zx.facade.ref(@FieldType(Projection, "loop_fields"), &loop_fields_val) else null };
 
         input.conversion = zx.columns.pointer(@FieldType(Input, "conversion"), &conversion);
-        input.store = &.{ .queries = zx.columns.slice(@FieldType(Store, "queries"), self.state_plan.queries), .active = self.state_active, .count = self.program.stores.count(), .mode = zx.columns.view(@FieldType(Store, "mode"), self.program.store_mode), .ephemeral_getters = self.placement.ephemeral_getters };
-        input.projection = &.{ .field_names = self.program.types.field_names, .selected = self.state_plan.selected, .unboxed = self.state_plan.unboxed, .element_storage = self.state_plan.element_storage, .value_functions = self.value_functions, .flags = std.mem.sliceAsBytes(self.plan.flags), .iteration = self.iteration_value != null, .loop_fields = if (self.loop_fields) |f| &.{ .states = f.states, .borrowed = f.borrowed } else null };
-        const FunctionsView = std.meta.Child(@FieldType(Input, "functions"));
+        input.store = zx.facade.ref(@FieldType(Input, "store"), &store_val);
+        input.projection = zx.facade.ref(@FieldType(Input, "projection"), &projection_val);
+
+        const FunctionsView = zx.facade.DerefField(Input, "functions");
         const FunctionsExtField = @FieldType(FunctionsView, "external");
         var functions_view: FunctionsView = undefined;
-        var functions_ext: if (@typeInfo(FunctionsExtField) == .pointer) std.meta.Child(FunctionsExtField) else FunctionsExtField = undefined;
+        var functions_ext: zx.facade.DerefOne(FunctionsExtField) = undefined;
 
         ir.FunctionTable.bind(FunctionsView, &functions_view, &functions_ext, &self.program.functions);
 
-        input.functions = &functions_view;
+        const update_val: Update = .{ .first = self.plan.slot_first, .transfers = self.plan.transfers, .store_backed = self.placement.store_backed, .deferred_lists = self.deferred_lists, .iteration = self.iteration_value != null or self.loop_fields != null, .may_grow = self.may_grow, .shared = self.shared_types };
+        const object_val: ObjectOpt = .{ .layout_only = mode.object_layout, .thread_return = allow_thread_return, .projection_layout = if (self.loop_fields) |f| f.layout else null, .symbol_types = self.program.symbols.types, .borrowed = self.state_plan.borrowed, .cache_reads = self.cache_reads };
+
+        input.functions = zx.facade.ref(@FieldType(Input, "functions"), &functions_view);
         input.native_names = self.program.native_modules.import_names;
-        input.update = &.{ .first = self.plan.slot_first, .transfers = self.plan.transfers, .store_backed = self.placement.store_backed, .deferred_lists = self.deferred_lists, .iteration = self.iteration_value != null or self.loop_fields != null, .may_grow = self.may_grow, .shared = self.shared_types };
-        input.collection_loop = if (self.loop_fields != null) &collection_loop else null;
+        input.update = zx.facade.ref(@FieldType(Input, "update"), &update_val);
+        input.collection_loop = if (self.loop_fields != null) zx.facade.ref(@FieldType(Input, "collection_loop"), &collection_loop) else null;
         input.collection_layout = if (mode.collection_layout) |target| @backingInt(target) else null;
         input.collection_removed = mode.collection_removed;
         input.union_layout = mode.union_layout;
         input.named = self.type_names != null;
         input.comparisons = @ptrCast(self.comparisons.items);
-        input.object = &.{ .layout_only = mode.object_layout, .thread_return = allow_thread_return, .projection_layout = if (self.loop_fields) |f| f.layout else null, .symbol_types = self.program.symbols.types, .borrowed = self.state_plan.borrowed, .cache_reads = self.cache_reads };
+        input.object = zx.facade.ref(@FieldType(Input, "object"), &object_val);
         input.value_mode = mode.value_mode;
         input.match_layout = mode.match_layout;
         input.@"resume" = null;

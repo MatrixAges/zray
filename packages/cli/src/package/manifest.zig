@@ -3,9 +3,9 @@ const c = @import("yaml");
 const abi = @import("cli_abi").layouts.@"zig:package_workspace_host";
 const rules = @import("cli_source");
 const rule = rules.manifest_decode;
-const Nodes = @FieldType(std.meta.Child(rule.Input), "document");
+const Nodes = @FieldType(rule.Input, "document");
 
-pub fn parsePackageManifest(allocator: std.mem.Allocator, source: []const u8) !*const abi.ParsedManifest {
+pub fn parsePackageManifest(allocator: std.mem.Allocator, source: []const u8) !abi.ParsedManifest {
     var parser: c.yaml_parser_t = undefined;
 
     if (c.yaml_parser_initialize(&parser) == 0) return error.OutOfMemory;
@@ -24,7 +24,7 @@ pub fn parsePackageManifest(allocator: std.mem.Allocator, source: []const u8) !*
 
         defer scratch.deinit();
 
-        break :decoded try rule.executeIn(allocator, &.{
+        break :decoded try rule.executeIn(allocator, .{
             .document = try borrowNodes(scratch.allocator(), &document),
             .version_limit = std.math.maxInt(usize),
         });
@@ -40,7 +40,7 @@ pub fn parsePackageManifest(allocator: std.mem.Allocator, source: []const u8) !*
 
     if (c.yaml_document_get_root_node(&next) == null) return decoded;
 
-    return rules.manifest_document_issue.executeIn(allocator, &.{
+    return rules.manifest_document_issue.executeIn(allocator, .{
         .line = next.start_mark.line,
         .column = next.start_mark.column,
         .trailing = true,
@@ -48,10 +48,10 @@ pub fn parsePackageManifest(allocator: std.mem.Allocator, source: []const u8) !*
     });
 }
 
-fn parserFailure(allocator: std.mem.Allocator, parser: *const c.yaml_parser_t) !*const abi.ParsedManifest {
+fn parserFailure(allocator: std.mem.Allocator, parser: *const c.yaml_parser_t) !abi.ParsedManifest {
     if (parser.@"error" == c.YAML_MEMORY_ERROR) return error.OutOfMemory;
 
-    return rules.manifest_document_issue.executeIn(allocator, &.{
+    return rules.manifest_document_issue.executeIn(allocator, .{
         .line = parser.problem_mark.line,
         .column = parser.problem_mark.column,
         .problem = if (parser.problem == null) null else std.mem.span(parser.problem),
@@ -60,13 +60,12 @@ fn parserFailure(allocator: std.mem.Allocator, parser: *const c.yaml_parser_t) !
 }
 
 fn borrowNodes(allocator: std.mem.Allocator, document: *const c.yaml_document_t) std.mem.Allocator.Error!Nodes {
-    const Node = std.meta.Child(std.meta.Elem(Nodes));
+    const Node = std.meta.Elem(Nodes);
     const nodes = document.nodes;
     const count = (@intFromPtr(nodes.top) - @intFromPtr(nodes.start)) / @sizeOf(c.yaml_node_t);
     const views = try allocator.alloc(Node, count);
-    const references = try allocator.alloc(*const Node, count);
 
-    for (nodes.start[0..count], views, references) |*input, *node_view, *reference| {
+    for (nodes.start[0..count], views) |*input, *node_view| {
         const scalar = input.type == c.YAML_SCALAR_NODE;
 
         node_view.* = .{
@@ -78,11 +77,9 @@ fn borrowNodes(allocator: std.mem.Allocator, document: *const c.yaml_document_t)
             .line = input.start_mark.line,
             .column = input.start_mark.column,
         };
-
-        reference.* = node_view;
     }
 
-    return references;
+    return views;
 }
 
 fn pairs(input: *const c.yaml_node_t) ?[]const u32 {
@@ -115,7 +112,7 @@ const LayoutToken = struct {
     style: i32,
 };
 
-pub fn scanManifestLayout(allocator: std.mem.Allocator, source: []const u8) !*const abi.LayoutColumns {
+pub fn scanManifestLayout(allocator: std.mem.Allocator, source: []const u8) !abi.LayoutColumns {
     var parser: c.yaml_parser_t = undefined;
 
     if (c.yaml_parser_initialize(&parser) == 0) return error.OutOfMemory;
@@ -147,14 +144,11 @@ pub fn scanManifestLayout(allocator: std.mem.Allocator, source: []const u8) !*co
     }
 
     const columns = tokens.slice();
-    const result = try allocator.create(abi.LayoutColumns);
 
-    result.* = .{
+    return .{
         .kinds = columns.items(.kind),
         .starts = columns.items(.start),
         .ends = columns.items(.end),
         .styles = columns.items(.style),
     };
-
-    return result;
 }

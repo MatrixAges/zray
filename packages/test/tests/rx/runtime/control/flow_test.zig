@@ -6,9 +6,9 @@ fn check(enabled: bool, value: u64, expected: u64) !void {
 
     defer arena.deinit();
 
-    const input: std.meta.Child(program.Input) = .{ .enabled = enabled, .value = value };
+    const input: program.Input = .{ .enabled = enabled, .value = value };
 
-    try std.testing.expectEqual(expected, try program.execute(&arena, &input));
+    try std.testing.expectEqual(expected, try program.execute(&arena, input));
 }
 
 test "RX nested Task Default preserves zero" {

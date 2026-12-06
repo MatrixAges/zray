@@ -55,9 +55,9 @@ fn input(format: Format) []const u8 {
 
 fn execute(allocator: std.mem.Allocator, format: Format, data: []const u8, limit: u32) ![]const u8 {
     return switch (format) {
-        .gzip => zlib.gunzip(allocator, &.{ .data = data, .max_output_length = limit }),
-        .zlib => zlib.inflate(allocator, &.{ .data = data, .max_output_length = limit }),
-        .raw => zlib.inflateRaw(allocator, &.{ .data = data, .max_output_length = limit }),
+        .gzip => zlib.gunzip(allocator, .{ .data = data, .max_output_length = limit }),
+        .zlib => zlib.inflate(allocator, .{ .data = data, .max_output_length = limit }),
+        .raw => zlib.inflateRaw(allocator, .{ .data = data, .max_output_length = limit }),
     };
 }
 
@@ -107,7 +107,7 @@ fn checkFailure(allocator: std.mem.Allocator, format: Format, failure: Failure) 
 test "zlib gunzip handles multi-member and large online-checksummed streams" {
     const allocator = std.testing.allocator;
     const combined = fixtures.gzip ++ fixtures.gzip;
-    const multi = try zlib.gunzip(allocator, &.{ .data = &combined, .max_output_length = 16 });
+    const multi = try zlib.gunzip(allocator, .{ .data = &combined, .max_output_length = 16 });
 
     defer allocator.free(multi);
 
@@ -123,7 +123,7 @@ test "zlib gunzip handles multi-member and large online-checksummed streams" {
 
     defer allocator.free(compressed);
 
-    const roundtrip = try zlib.gunzip(allocator, &.{ .data = compressed, .max_output_length = @intCast(large.len) });
+    const roundtrip = try zlib.gunzip(allocator, .{ .data = compressed, .max_output_length = @intCast(large.len) });
 
     defer allocator.free(roundtrip);
 
@@ -165,13 +165,13 @@ fn buildZstdRawFrame(payload: []const u8, out: []u8) []const u8 {
 fn checkZstdSmallFrame(allocator: std.mem.Allocator) !void {
     var frame_buf: [64]u8 = undefined;
     const frame = buildZstdRawFrame("abc", &frame_buf);
-    const decoded = try zlib.zstdDecompress(allocator, &.{ .data = frame, .max_output_length = 3, .max_window_length = 1024 });
+    const decoded = try zlib.zstdDecompress(allocator, .{ .data = frame, .max_output_length = 3, .max_window_length = 1024 });
 
     defer allocator.free(decoded);
 
     try std.testing.expectEqualStrings("abc", decoded);
 
-    if (zlib.zstdDecompress(allocator, &.{ .data = frame, .max_output_length = 2, .max_window_length = 1024 })) |unexpected| {
+    if (zlib.zstdDecompress(allocator, .{ .data = frame, .max_output_length = 2, .max_window_length = 1024 })) |unexpected| {
         allocator.free(unexpected);
 
         return error.TestExpectedError;
@@ -183,7 +183,7 @@ fn checkZstdSmallFrame(allocator: std.mem.Allocator) !void {
 
     frame_buf[frame.len - 1] ^= 1;
 
-    if (zlib.zstdDecompress(allocator, &.{ .data = frame, .max_output_length = 3, .max_window_length = 1024 })) |unexpected| {
+    if (zlib.zstdDecompress(allocator, .{ .data = frame, .max_output_length = 3, .max_window_length = 1024 })) |unexpected| {
         allocator.free(unexpected);
 
         return error.TestExpectedError;

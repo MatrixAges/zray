@@ -29,8 +29,8 @@ fn check(gpa: std.mem.Allocator, count: usize) !void {
         try std.testing.expectEqual(expected, input[index]);
 
         if (index > 0) {
-            try std.testing.expect(result[index - 1].direct != bundle.direct);
-            try std.testing.expect(result[index - 1].optional.? != bundle.optional.?);
+            try std.testing.expect(!std.meta.eql(result[index - 1].direct, bundle.direct));
+            try std.testing.expect(!std.meta.eql(result[index - 1].optional.?, bundle.optional.?));
         }
     }
 }

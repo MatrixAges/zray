@@ -37,7 +37,7 @@ pub fn observe(comptime interface: Interface, count: usize, pattern: usize, deny
     const indirect = @typeInfo(Parameter) == .pointer;
     const Input = if (indirect) std.meta.Child(Parameter) else Parameter;
     const input: Input = .{ .items = values, .threshold = 7 };
-    const actual = if (interface == .pointer) program.execute(&arena, &input) else program.executeValue(meter.allocator(), if (indirect) &input else input);
+    const actual = if (interface == .pointer) program.execute(&arena, input) else program.executeValue(meter.allocator(), if (indirect) &input else input);
 
     const succeeded = if (actual) |value| block: {
         try std.testing.expectEqual(expected(values, threshold), value);

@@ -1,7 +1,7 @@
 const std = @import("std");
 const program = @import("program");
 const allocation_testing = @import("allocation_testing");
-const State = std.meta.Child(@FieldType(std.meta.Child(program.Input), "seed"));
+const State = @FieldType(program.Input, "seed");
 const Phase = @FieldType(State, "phase");
 
 fn check(gpa: std.mem.Allocator, initial: State, count: usize) !void {
@@ -11,7 +11,7 @@ fn check(gpa: std.mem.Allocator, initial: State, count: usize) !void {
 
     for (steps, 0..) |*item, index| item.* = index % 3 != 0;
 
-    var seed = initial;
+    const seed = initial;
     var expected = initial;
 
     for (steps) |item| {
@@ -26,7 +26,7 @@ fn check(gpa: std.mem.Allocator, initial: State, count: usize) !void {
 
     defer arena.deinit();
 
-    const executed = program.execute(&arena, &.{ .seed = &seed, .steps = steps });
+    const executed = program.execute(&arena, .{ .seed = seed, .steps = steps });
 
     try std.testing.expectEqualDeep(initial, seed);
 
@@ -34,8 +34,8 @@ fn check(gpa: std.mem.Allocator, initial: State, count: usize) !void {
 
     const result = try executed;
 
-    try std.testing.expectEqualDeep(expected, result.*);
-    if (count == 0) try std.testing.expect(result == &seed);
+    try std.testing.expectEqualDeep(expected, result);
+    if (count == 0) try std.testing.expectEqualDeep(seed, result);
     try std.testing.expect(arena.queryCapacity() <= 4096);
     try std.testing.expect(tracked.allocated_bytes <= 4096);
     try std.testing.expect(tracked.allocations <= 4);

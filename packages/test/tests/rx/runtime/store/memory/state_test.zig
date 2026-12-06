@@ -56,12 +56,13 @@ fn check(allocator: std.mem.Allocator, scenario: Scenario) !void {
             try std.testing.expectEqual(@as(u64, 101), other.value_1.value);
         },
         .multiple => {
-            var candidate_left = state.value_0.*;
-            var candidate_right = state.value_1.*;
+            var candidate_left = state.value_0;
+            var candidate_right = state.value_1;
+
             candidate_left.value = 77;
             candidate_right.value = 88;
 
-            try std.testing.expectError(error.MultipleStoreObjects, state.commit(.{ .store_0 = &candidate_left, .store_1 = &candidate_right }));
+            try std.testing.expectError(error.MultipleStoreObjects, state.commit(.{ .store_0 = candidate_left, .store_1 = candidate_right }));
             try std.testing.expectEqual(original_left, state.value_0);
             try std.testing.expectEqual(original_right, state.value_1);
 

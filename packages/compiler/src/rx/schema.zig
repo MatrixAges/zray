@@ -3,6 +3,10 @@ const zx = @import("zx");
 const dsl = @import("dsl");
 pub const builders = dsl.schemaWith(Structure);
 
+pub fn ptrOrVal(comptime T: type, value: anytype) T {
+    return if (comptime @typeInfo(T) == .pointer and @typeInfo(T).pointer.size == .one) value else value.*;
+}
+
 pub fn label(comptime name: []const u8, comptime Attributes: type, comptime Children: type) type {
     return attributeSchema(builders.element(name, Attributes, Children), false);
 }
@@ -22,10 +26,10 @@ pub fn validateAttributes(input: anytype, comptime store_field: bool, reporter: 
 
     const rule = zx.facade.OperationWith(@import("generated_rx_facade"), "RxAttributeSchema", "rx_attribute_schema", .{ .wrap_out = true });
     const borrowed = AttributeRows.bind(node);
-    const view = borrowed.wire(std.meta.Child(@FieldType(std.meta.Child(rule.Input), "rows")), node);
+    const view = borrowed.wire(zx.facade.DerefOne(@FieldType(rule.ValueInput, "rows")), node);
     var bytes: [512]u8 = undefined;
     var scratch = std.heap.FixedBufferAllocator.init(&bytes);
-    const finding = (rule.executeIn(scratch.allocator(), &.{ .element = node.name(), .rows = &view, .store_field = store_field, .has_children = node.childCount() != 0 }) catch unreachable) orelse return;
+    const finding = (rule.executeCanonical(scratch.allocator(), .{ .element = node.name(), .rows = ptrOrVal(@FieldType(rule.ValueInput, "rows"), &view), .store_field = store_field, .has_children = node.childCount() != 0 }) catch unreachable) orelse return;
 
     return reportFinding(node, finding, reporter);
 }
@@ -45,11 +49,11 @@ pub fn reportFinding(target: anytype, finding: anytype, reporter: *dsl.Reporter)
 fn findAttributeIndex(node: anytype, key: []const u8) ?u64 {
     const rule = zx.facade.OperationWith(@import("generated_rx_facade"), "RxFindAttribute", "rx_find_attribute", .{ .wrap_out = true });
     const borrowed = AttributeRows.bind(node);
-    const rows = borrowed.wire(std.meta.Child(@FieldType(std.meta.Child(rule.Input), "rows")), node);
+    const rows = borrowed.wire(zx.facade.DerefOne(@FieldType(rule.ValueInput, "rows")), node);
     var bytes: [512]u8 = undefined;
     var scratch = std.heap.FixedBufferAllocator.init(&bytes);
 
-    return rule.executeIn(scratch.allocator(), &.{ .rows = &rows, .key = key }) catch unreachable;
+    return rule.executeCanonical(scratch.allocator(), .{ .rows = ptrOrVal(@FieldType(rule.ValueInput, "rows"), &rows), .key = key }) catch unreachable;
 }
 
 pub fn findAttribute(node: ast.Node, key: []const u8) ?*const ast.Attribute {
@@ -98,9 +102,9 @@ pub const AttributeRows = struct {
 
     pub inline fn wire(self: *const Self, comptime Rows: type, node: anytype) Rows {
         if (comptime @TypeOf(node) == ast.View) return .{
-            .names = @ptrCast(&self.names),
-            .values = @ptrCast(&self.values),
-            .kinds = @ptrCast(&self.kinds),
+            .names = zx.columns.pointer(@typeInfo(@FieldType(Rows, "names")).optional.child, &self.names),
+            .values = zx.columns.pointer(@typeInfo(@FieldType(Rows, "values")).optional.child, &self.values),
+            .kinds = zx.columns.pointer(@typeInfo(@FieldType(Rows, "kinds")).optional.child, &self.kinds),
             .source = "",
             .decoded = "",
             .indexed = &.{},
@@ -123,14 +127,14 @@ pub const AttributeRows = struct {
 
 const Structure = struct {
     const binding = zx.facade.Operation(@import("generated_rx_facade"), "RxBindAttributes", "rx_bind_attributes");
-    const BindOutput = std.meta.Child(binding.Output);
+    const BindOutput = binding.ValueOutput;
     pub const supports = AttributeRows.supports;
 
     pub fn bind(node: anytype, fields: []const []const u8, required: []const u64, slots_arg: []u64) struct { issue: @FieldType(BindOutput, "issue"), row: usize } {
         if (node.attributeCount() == 0 and required.len == 0) return .{ .issue = .None, .row = 0 };
 
-        const Input = std.meta.Child(binding.Input);
-        const Columns = std.meta.Child(@FieldType(Input, "rows"));
+        const Input = binding.ValueInput;
+        const Columns = zx.facade.DerefOne(@FieldType(Input, "rows"));
         const borrowed = AttributeRows.bind(node);
         const view = borrowed.wire(Columns, node);
         var arena = std.heap.ArenaAllocator.init(if (@import("builtin").single_threaded) std.heap.page_allocator else std.heap.smp_allocator);
@@ -139,7 +143,7 @@ const Structure = struct {
 
         var buffer: [512]u8 = undefined;
         var scratch = std.heap.BufferFirstAllocator.init(&buffer, arena.allocator());
-        const finding = binding.executeIn(scratch.allocator(), &.{ .rows = &view, .fields = fields, .required = required }) catch unreachable;
+        const finding = binding.executeCanonical(scratch.allocator(), .{ .rows = ptrOrVal(@FieldType(Input, "rows"), &view), .fields = fields, .required = required }) catch unreachable;
 
         @memcpy(slots_arg, finding.slots);
 
@@ -166,30 +170,31 @@ const Structure = struct {
         const rule = zx.facade.OperationWith(@import("generated_rx_facade"), "RxSchemaNativeText", "rx_schema_native_text", .{ .wrap_out = true });
         var buffer: [512]u8 = undefined;
         var scratch = std.heap.FixedBufferAllocator.init(&buffer);
-        const row = (rule.executeIn(scratch.allocator(), &.{ .text = @ptrCast(&values), .count = text.len }) catch unreachable) orelse return null;
+        const row = (rule.executeCanonical(scratch.allocator(), .{ .text = zx.columns.pointer(@FieldType(rule.ValueInput, "text"), &values), .count = text.len }) catch unreachable) orelse return null;
 
         return text[@intCast(row)].location;
     }
-
-    fn execute(comptime Rule: type, input: *const std.meta.Child(Rule.Input)) @typeInfo(@TypeOf(Rule.executeIn(undefined, undefined))).error_union.payload {
+    fn execute(comptime Rule: type, input: *const Rule.ValueInput) Rule.ValueOutput {
         var buffer: [512]u8 = undefined;
         var scratch = std.heap.FixedBufferAllocator.init(&buffer);
 
-        return zx.columns.invoke(Rule.executeIn, scratch.allocator(), input) catch unreachable;
+        return zx.columns.invoke(Rule.executeCanonical, scratch.allocator(), input) catch unreachable;
     }
 };
 
 pub const Tree = struct {
     const layout = @import("root.zig").astLayout;
 
-    pub fn invoke(comptime Rule: type, allocator: std.mem.Allocator, node: anytype, input: *std.meta.Child(Rule.Input)) std.mem.Allocator.Error!TreeResult(Rule) {
-        const Input = std.meta.Child(Rule.Input);
-        const TreeInput = std.meta.Child(@FieldType(Input, "tree"));
+    pub fn invoke(comptime Rule: type, allocator: std.mem.Allocator, node: anytype, input: *Rule.ValueInput) std.mem.Allocator.Error!TreeResult(Rule) {
+        const Input = Rule.ValueInput;
+        const TreeInput = zx.facade.DerefOne(@FieldType(Input, "tree"));
+        const LayoutOptChild = @typeInfo(@FieldType(TreeInput, "layout")).optional.child;
         const raw = @TypeOf(node) == ast.View;
         const view = if (comptime raw) {} else node.schemaChildren();
+        const raw_layout = if (comptime raw) comptime layout(zx.facade.DerefOne(LayoutOptChild)) else {};
 
         const tree: TreeInput = if (comptime raw) .{
-            .layout = &comptime layout(std.meta.Child(@typeInfo(@FieldType(TreeInput, "layout")).optional.child)),
+            .layout = ptrOrVal(LayoutOptChild, &raw_layout),
             .source = "",
             .decoded = "",
             .nodes = &.{},
@@ -206,24 +211,27 @@ pub const Tree = struct {
             .next = view.next,
         };
 
-        input.tree = &tree;
+        input.tree = ptrOrVal(@FieldType(Input, "tree"), &tree);
 
-        input.first = &.{
+        const FirstInput = zx.facade.DerefOne(@FieldType(Input, "first"));
+
+        const first: FirstInput = .{
             .rows = if (comptime raw) std.mem.sliceAsBytes(node.node.children) else &.{},
             .head = if (comptime raw) 0 else view.head,
         };
 
+        input.first = ptrOrVal(@FieldType(Input, "first"), &first);
         input.count = node.childCount();
 
         const request: *const Input = input;
 
-        return zx.columns.invoke(Rule.executeIn, allocator, request) catch |err| switch (@as(anyerror, err)) {
+        return zx.columns.invoke(Rule.executeCanonical, allocator, request) catch |err| switch (@as(anyerror, err)) {
             error.OutOfMemory, error.Overflow, error.IntegerOverflow => return error.OutOfMemory,
             else => unreachable,
         };
     }
     pub fn run(comptime Rule: type, allocator: std.mem.Allocator, node: anytype) std.mem.Allocator.Error!?Finding(Rule) {
-        const Input = std.meta.Child(Rule.Input);
+        const Input = Rule.ValueInput;
         var buffer: [1024]u8 align(@alignOf(u64)) = undefined;
         var scratch = std.heap.BufferFirstAllocator.init(&buffer, allocator);
         var arena = std.heap.ArenaAllocator.init(scratch.allocator());
@@ -239,10 +247,10 @@ pub const Tree = struct {
     fn Finding(comptime Rule: type) type {
         const Present = @typeInfo(TreeResult(Rule)).optional.child;
 
-        return if (@typeInfo(Present) == .pointer) std.meta.Child(Present) else Present;
+        return zx.facade.DerefOne(Present);
     }
     fn TreeResult(comptime Rule: type) type {
-        return @typeInfo(@TypeOf(Rule.executeIn(undefined, undefined))).error_union.payload;
+        return Rule.ValueOutput;
     }
 
     pub fn at(node: anytype, found: anytype) @TypeOf(node) {

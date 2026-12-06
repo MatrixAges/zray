@@ -44,14 +44,14 @@ fn run(allocator: std.mem.Allocator, count: usize, pattern: Pattern, empty: bool
         }
     }
 
-    const input: @typeInfo(program.Input).pointer.child = .{ .a = a, .b = b, .left = host.fromNode(&nodes[0]), .right = host.fromNode(&nodes[1]), .steps = steps };
+    const input: program.Input = .{ .a = a, .b = b, .left = host.fromNode(&nodes[0]), .right = host.fromNode(&nodes[1]), .steps = steps };
     var tracked = std.testing.FailingAllocator.init(allocator, .{ .resize_fail_index = 0 });
     var arena = std.heap.ArenaAllocator.init(tracked.allocator());
 
     defer arena.deinit();
     host.reset(0);
 
-    const executed = program.execute(&arena, &input);
+    const executed = program.execute(&arena, input);
 
     try std.testing.expectEqualSlices(host.Node, if (empty) &.{} else seed[0..2], a);
     try std.testing.expectEqualSlices(host.Node, if (empty) &.{} else &seed, b);

@@ -16,6 +16,7 @@ pub const attributeEndLocation = AttributePosition.locateEnd;
 pub const attributeByteOffset = AttributePosition.byteOffset;
 pub const rawAttributeLocation = AttributePosition.rawLocation;
 pub const findAttribute = rx_schema.findAttribute;
+pub const ptrOrVal = rx_schema.ptrOrVal;
 pub const TextSource = @import("modules.zig").Text.TextSource;
 pub const TextResult = @import("modules.zig").Text.TextResult;
 pub const parseModules = @import("modules.zig").Text.parseModules;
@@ -86,7 +87,7 @@ fn fileAdmission(basename: []const u8, element: []const u8) FileAdmission {
     const rule = zx.facade.Operation(@import("generated_rx_facade"), "FileKind", "file_kind");
     var buffer: [512]u8 = undefined;
     var scratch = std.heap.FixedBufferAllocator.init(&buffer);
-    const result = rule.executeIn(scratch.allocator(), &.{ .basename = basename, .element = element }) catch unreachable;
+    const result = rule.executeCanonical(scratch.allocator(), .{ .basename = basename, .element = element }) catch unreachable;
 
     return .{ .expected = result.expected, .message = result.message };
 }
@@ -148,7 +149,7 @@ const AttributePosition = struct {
         var buffer: [512]u8 = undefined;
         var scratch = std.heap.FixedBufferAllocator.init(&buffer);
 
-        const result = zx.facade.Operation(@import("generated_rx_facade"), "RxAttributeOffset", "rx_attribute_offset").executeIn(scratch.allocator(), &.{
+        const result = zx.facade.Operation(@import("generated_rx_facade"), "RxAttributeOffset", "rx_attribute_offset").executeCanonical(scratch.allocator(), .{
             .raw = raw,
             .decoded = attribute.value,
             .offset = offset,
@@ -172,7 +173,7 @@ const AttributePosition = struct {
         var buffer: [512]u8 = undefined;
         var scratch = std.heap.FixedBufferAllocator.init(&buffer);
 
-        const coords = zx.facade.Operation(@import("generated_rx_facade"), "RxAttributeCoordinates", "rx_attribute_coordinates").executeIn(scratch.allocator(), &.{
+        const coords = zx.facade.Operation(@import("generated_rx_facade"), "RxAttributeCoordinates", "rx_attribute_coordinates").executeCanonical(scratch.allocator(), .{
             .raw = raw,
             .start = start.offset,
             .offset = offset,
@@ -278,7 +279,7 @@ pub const StoreSchema = struct {
 
         const temporary = arena.allocator();
         const rule = zx.facade.Operation(@import("generated_rx_facade"), "RxStoreSchema", "rx_store_schema");
-        var input: std.meta.Child(rule.Input) = undefined;
+        var input: rule.ValueInput = undefined;
         const result = try tree.invoke(rule, temporary, node, &input);
 
         if (result.diagnostic) |issue| {
@@ -340,15 +341,14 @@ pub const Paths = struct {
     }
 
     const path_rule = zx.facade.Operation(@import("generated_rx_facade"), "Paths", "paths");
-    const PathRequest = std.meta.Child(path_rule.Input);
+    const PathRequest = path_rule.ValueInput;
     const Kind = @FieldType(PathRequest, "kind");
-    const PathResult = @typeInfo(@TypeOf(path_rule.executeIn(undefined, undefined))).error_union.payload;
-
+    const PathResult = path_rule.ValueOutput;
     fn validateKind(path: []const u8, kind: Kind, suffix: []const u8) Error!void {
         var buffer: [512]u8 = undefined;
         var scratch = std.heap.FixedBufferAllocator.init(&buffer);
 
-        _ = try run(scratch.allocator(), &.{ .directory = &.{}, .owner = null, .path = path, .kind = kind, .suffix = suffix, .collect = false, .spelling = null });
+        _ = try run(scratch.allocator(), .{ .directory = &.{}, .owner = null, .path = path, .kind = kind, .suffix = suffix, .collect = false, .spelling = null });
     }
     fn resolvePath(allocator: std.mem.Allocator, path: []const u8, kind: Kind, suffix: []const u8) Error![]const u8 {
         var arena = std.heap.ArenaAllocator.init(allocator);
@@ -357,12 +357,12 @@ pub const Paths = struct {
 
         var buffer: [512]u8 = undefined;
         var scratch = std.heap.BufferFirstAllocator.init(&buffer, arena.allocator());
-        const result = try run(scratch.allocator(), &.{ .directory = &.{}, .owner = null, .path = path, .kind = kind, .suffix = suffix, .collect = true, .spelling = null });
+        const result = try run(scratch.allocator(), .{ .directory = &.{}, .owner = null, .path = path, .kind = kind, .suffix = suffix, .collect = true, .spelling = null });
 
         return allocator.dupe(u8, result.text);
     }
-    fn run(allocator: std.mem.Allocator, input: *const PathRequest) Error!PathResult {
-        const result = path_rule.executeIn(allocator, input) catch |err| switch (@as(anyerror, err)) {
+    fn run(allocator: std.mem.Allocator, input: PathRequest) Error!PathResult {
+        const result = path_rule.executeCanonical(allocator, input) catch |err| switch (@as(anyerror, err)) {
             error.Overflow, error.OutOfMemory => return error.OutOfMemory,
             else => unreachable,
         };

@@ -81,13 +81,13 @@ fn expectTrace(case: Case, expected: ?anyerror) !void {
 pub fn run(memory: std.mem.Allocator, case: Case) !void {
     var storage = [_]i64{ -1234567, -5, 3, 9, 7654321 };
     const values = storage[1..][0..if (case.empty) 0 else 3];
-    const input: std.meta.Child(program.Input) = .{ .values = values, .outer = @intCast(case.outer), .inner = @intCast(case.inner), .selected = @intCast(case.selected), .delta = case.delta, .enabled = !case.bad_parent };
+    const input: program.Input = .{ .values = values, .outer = @intCast(case.outer), .inner = @intCast(case.inner), .selected = @intCast(case.selected), .delta = case.delta, .enabled = !case.bad_parent };
     var arena = std.heap.ArenaAllocator.init(memory);
 
     defer arena.deinit();
     probe.reset(case.failure, case.selected);
 
-    const result = program.execute(&arena, &input);
+    const result = program.execute(&arena, input);
 
     try std.testing.expectEqualSlices(i64, &.{ -1234567, -5, 3, 9, 7654321 }, &storage);
 

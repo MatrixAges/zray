@@ -33,7 +33,7 @@ test "child input stdout stderr and stdin exceed pipe capacity together" {
     var options = f.options(&.{"duplex"});
     options.max_stdout_bytes = 262144 + bytes.len;
     options.max_stderr_bytes = 262144;
-    const result = try f.child.spawnSyncWithInput(f.allocator, f.io, &.{ .options = &options, .input = bytes });
+    const result = try f.child.spawnSyncWithInput(f.allocator, f.io, .{ .options = options, .input = bytes });
 
     defer f.free(f.allocator, result);
 
@@ -56,7 +56,7 @@ test "child input arguments remain literal" {
 
 test "child input explicit environment is preserved" {
     var options = f.options(&.{"env"});
-    options.env = &.{&.{ .name = "ZXC_CHILD_INPUT_VALUE", .value = "provided 🌿" }};
+    options.env = &.{.{ .name = "ZXC_CHILD_INPUT_VALUE", .value = "provided 🌿" }};
 
     try f.expect(options, "drain", "provided 🌿", "", 0);
 }
@@ -98,7 +98,7 @@ test "child input signal termination after full input is preserved" {
     if (@import("builtin").os.tag == .windows) return error.SkipZigTest;
 
     const options = f.options(&.{"signal"});
-    const result = try f.child.spawnSyncWithInput(f.allocator, f.io, &.{ .options = &options, .input = "complete" });
+    const result = try f.child.spawnSyncWithInput(f.allocator, f.io, .{ .options = options, .input = "complete" });
 
     defer f.free(f.allocator, result);
 

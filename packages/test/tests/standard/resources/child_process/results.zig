@@ -35,7 +35,7 @@ test "child process empty environment does not inherit controlled variable" {
 
 test "child process explicit environment replaces inherited value" {
     var input = f.options(&.{"env"});
-    input.env = &.{&.{ .name = "ZXC_CHILD_TEST_VALUE", .value = "value 🌿 with spaces" }};
+    input.env = &.{.{ .name = "ZXC_CHILD_TEST_VALUE", .value = "value 🌿 with spaces" }};
 
     try f.expect(input, "value 🌿 with spaces", "", 0);
 }
@@ -43,7 +43,7 @@ test "child process explicit environment replaces inherited value" {
 test "child process duplicate environment key uses final entry" {
     var input = f.options(&.{"env"});
 
-    input.env = &.{ &.{ .name = "ZXC_CHILD_TEST_VALUE", .value = "first" }, &.{ .name = "ZXC_CHILD_TEST_VALUE", .value = "last" } };
+    input.env = &.{ .{ .name = "ZXC_CHILD_TEST_VALUE", .value = "first" }, .{ .name = "ZXC_CHILD_TEST_VALUE", .value = "last" } };
 
     try f.expect(input, "last", "", 0);
 }
@@ -51,7 +51,7 @@ test "child process duplicate environment key uses final entry" {
 test "child process empty environment value is not missing" {
     var input = f.options(&.{"env"});
 
-    input.env = &.{&.{ .name = "ZXC_CHILD_TEST_VALUE", .value = "" }};
+    input.env = &.{.{ .name = "ZXC_CHILD_TEST_VALUE", .value = "" }};
 
     try f.expect(input, "", "", 0);
 }
@@ -99,7 +99,7 @@ test "child process stdout overflow rejects full result" {
 
     input.max_stdout_bytes = 4;
 
-    try std.testing.expectError(error.StreamTooLong, f.child.spawnSync(f.allocator, f.io, &input));
+    try std.testing.expectError(error.StreamTooLong, f.child.spawnSync(f.allocator, f.io, input));
 }
 
 test "child process stderr overflow rejects full result" {
@@ -107,7 +107,7 @@ test "child process stderr overflow rejects full result" {
 
     input.max_stderr_bytes = 2;
 
-    try std.testing.expectError(error.StreamTooLong, f.child.spawnSync(f.allocator, f.io, &input));
+    try std.testing.expectError(error.StreamTooLong, f.child.spawnSync(f.allocator, f.io, input));
 }
 
 test "child process captures both streams beyond pipe capacity" {
@@ -116,7 +116,7 @@ test "child process captures both streams beyond pipe capacity" {
     input.max_stdout_bytes = 262144;
     input.max_stderr_bytes = 262144;
 
-    const result = try f.child.spawnSync(f.allocator, f.io, &input);
+    const result = try f.child.spawnSync(f.allocator, f.io, input);
 
     defer f.free(f.allocator, result);
 
@@ -130,7 +130,7 @@ test "child process captures both streams beyond pipe capacity" {
 
 test "child process output survives a later invocation" {
     const input = f.options(&.{ "args", "first" });
-    const first = try f.child.spawnSync(f.allocator, f.io, &input);
+    const first = try f.child.spawnSync(f.allocator, f.io, input);
 
     defer f.free(f.allocator, first);
 
@@ -142,7 +142,7 @@ test "child process reports POSIX signal termination" {
     if (@import("builtin").os.tag == .windows) return error.SkipZigTest;
 
     const input = f.options(&.{"signal"});
-    const result = try f.child.spawnSync(f.allocator, f.io, &input);
+    const result = try f.child.spawnSync(f.allocator, f.io, input);
 
     defer f.free(f.allocator, result);
 
@@ -163,7 +163,7 @@ test "child process repeated stream failures allow later successful execution" {
 
     input.max_stdout_bytes = 0;
 
-    for (0..16) |_| try std.testing.expectError(error.StreamTooLong, f.child.spawnSync(f.allocator, f.io, &input));
+    for (0..16) |_| try std.testing.expectError(error.StreamTooLong, f.child.spawnSync(f.allocator, f.io, input));
 
     try f.expect(f.options(&.{ "exit", "0" }), "", "", 0);
 }
@@ -181,7 +181,7 @@ test "child process timeout_ms terminates sleeping child with Timeout" {
     input.timeout_ms = 50;
     const started = std.Io.Timestamp.now(f.io, .awake);
 
-    try std.testing.expectError(error.Timeout, f.child.spawnSync(f.allocator, f.io, &input));
+    try std.testing.expectError(error.Timeout, f.child.spawnSync(f.allocator, f.io, input));
 
     const elapsed_ms = started.durationTo(std.Io.Timestamp.now(f.io, .awake)).toMilliseconds();
 
@@ -196,7 +196,7 @@ test "child process timeout_ms escalates SIGTERM to SIGKILL after 200ms grace" {
     input.timeout_ms = 50;
     const started = std.Io.Timestamp.now(f.io, .awake);
 
-    try std.testing.expectError(error.Timeout, f.child.spawnSync(f.allocator, f.io, &input));
+    try std.testing.expectError(error.Timeout, f.child.spawnSync(f.allocator, f.io, input));
 
     const elapsed_ms = started.durationTo(std.Io.Timestamp.now(f.io, .awake)).toMilliseconds();
 
@@ -220,7 +220,6 @@ test "child process spawnBatchSync ignores large stdout and has zero leaks" {
                 if (failure.termination) |term| f.allocator.free(term);
 
                 f.allocator.free(failure.stderr);
-                f.allocator.destroy(failure);
             }
         }
 

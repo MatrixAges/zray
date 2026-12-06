@@ -55,7 +55,7 @@ test "failed commit retains generated state and later commit succeeds" {
     var host = Host{ .store_0 = &state, .reject = true };
 
     try std.testing.expectError(error.Conflict, advance.execute(&arena, 9, &host));
-    try std.testing.expect(state == original);
+    try std.testing.expectEqualDeep(original, state);
 
     host.reject = false;
 

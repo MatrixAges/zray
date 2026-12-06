@@ -6,7 +6,7 @@ fn runCase(input: struct { base: u32, items: []const u32, use_add: bool, present
 
     defer arena.deinit();
 
-    const raw = try program.execute(&arena, &.{
+    const raw = try program.execute(&arena, .{
         .base = input.base,
         .items = input.items,
         .use_add = input.use_add,

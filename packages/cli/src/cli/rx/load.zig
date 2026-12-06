@@ -11,10 +11,10 @@ const collection = @import("collection.zig");
 const checking_native = @import("cli_abi").native.@"zig:rx_checking_host";
 const SelectedCall = checking_native.SelectedCall;
 const rule = @import("cli_source").check_rx_project;
-const Input = std.meta.Child(rule.Input);
-const SignatureCheck = std.meta.Child(std.meta.Child(@FieldType(Input, "signatures")));
-const ModuleCalls = std.meta.Child(std.meta.Child(@FieldType(Input, "calls")));
-const DocumentRows = std.meta.Child(std.meta.Child(@FieldType(Input, "documents")));
+const Input = rule.Input;
+const SignatureCheck = std.meta.Child(@FieldType(Input, "signatures"));
+const ModuleCalls = std.meta.Child(@FieldType(Input, "calls"));
+const DocumentRows = std.meta.Child(@FieldType(Input, "documents"));
 const call_edge_fields = .{ .kinds = "reference", .named = "named" };
 
 pub const State = struct {
@@ -36,8 +36,8 @@ pub const State = struct {
     graph_result: ?graph.Result = null,
     call_edges: zx.memory.ReadFields(call_edge_fields) = undefined,
     call_sources: []u64 = &.{},
-    call_view: std.meta.Child(@FieldType(ModuleCalls, "edges")) = undefined,
-    call_references: std.meta.Child(@FieldType(ModuleCalls, "references")) = undefined,
+    call_view: @FieldType(ModuleCalls, "edges") = undefined,
+    call_references: @FieldType(ModuleCalls, "references") = undefined,
     module_calls: ModuleCalls = undefined,
     snapshot: ?WorkspaceSnapshot = null,
     function: ?Function = null,
@@ -85,12 +85,12 @@ pub fn check(io: std.Io, allocator: std.mem.Allocator, result_allocator: std.mem
 }
 
 fn execute(state: *State) !bool {
-    var input = (try @import("cli_source").initial_rx_check.executeIn(state.allocator, {})).*;
+    var input = try @import("cli_source").initial_rx_check.executeIn(state.allocator, {});
 
     while (true) {
-        const step = try rule.executeIn(state.allocator, &input);
+        const step = try rule.executeIn(state.allocator, input);
 
-        input = step.next.*;
+        input = step.next;
 
         switch (step.phase) {
             .Load => {
@@ -136,7 +136,7 @@ fn execute(state: *State) !bool {
     }
 }
 
-fn collectCheckDocuments(self: *State) !?*const DocumentRows {
+fn collectCheckDocuments(self: *State) !?DocumentRows {
     var libraries: Libraries = .{ .allocator = self.allocator };
 
     defer libraries.deinit();
@@ -153,9 +153,9 @@ fn collectCheckDocuments(self: *State) !?*const DocumentRows {
     const loaded = if (self.loaded) |*result| &result.data else return null;
 
     self.module_paths = zx.memory.borrowTextColumn("path", loaded.modules);
-    self.documents = .{ .source_count = loaded.functions.len, .gateway = loaded.gateway != null, .owner = self.owner, .paths = @ptrCast(&self.module_paths) };
+    self.documents = .{ .source_count = loaded.functions.len, .gateway = loaded.gateway != null, .owner = self.owner, .paths = zx.columns.columns(@FieldType(DocumentRows, "paths"), self.module_paths) };
 
-    return &self.documents;
+    return self.documents;
 }
 
 fn buildCheckGraph(self: *State, entry_path: []const u8, roots: []const []const u8) !bool {
@@ -176,9 +176,9 @@ fn buildCheckGraph(self: *State, entry_path: []const u8, roots: []const []const 
     if (result.* == .diagnostic) {
         const issue = result.diagnostic;
 
-        const text = try @import("cli_source").cli_diagnostic.executeIn(self.allocator, &.{
+        const text = try @import("cli_source").cli_diagnostic.executeIn(self.allocator, .{
             .path = issue.path, .code = issue.code, .message = issue.message, .source = null,
-            .position = &.{ .line = issue.location.line, .column = issue.location.column },
+            .position = .{ .line = issue.location.line, .column = issue.location.column },
         });
 
         try self.writer.writeAll(text);
@@ -189,7 +189,7 @@ fn buildCheckGraph(self: *State, entry_path: []const u8, roots: []const []const 
     return true;
 }
 
-fn readCheckCallModule(self: *State, index: u64) !*const ModuleCalls {
+fn readCheckCallModule(self: *State, index: u64) !ModuleCalls {
     const row: usize = @intCast(index);
     const graph_value = &self.graph_result.?.value.graph;
     const raw_edges = graph_value.modules.items(.dependencies)[graph_value.sources.zx_count + row];
@@ -227,13 +227,13 @@ fn readCheckCallModule(self: *State, index: u64) !*const ModuleCalls {
     };
 
     self.module_calls = .{
-        .edges = &self.call_view,
+        .edges = self.call_view,
         .sources = call_sources,
         .call_kind = @backingInt(@as(graph.Reference, .call)),
-        .references = &self.call_references,
+        .references = self.call_references,
     };
 
-    return &self.module_calls;
+    return self.module_calls;
 }
 
 fn checkStoreTypes(self: *State) !bool {
@@ -261,10 +261,7 @@ fn prepareCheckFunction(self: *State, index: u64, calls: []const SelectedCall) !
     const allocator = scratch.allocator();
     const function = self.loaded.?.data.functions[@intCast(index)];
     const path = try std.fs.path.resolve(allocator, &.{ self.root, function.path });
-    const selections = try allocator.alloc(Selection, calls.len);
-
-    for (calls, selections) |call, *selection| selection.* = call.*;
-
+    const selections = try allocator.dupe(Selection, calls);
     self.function = Function.init(allocator, path, function.source, selections);
 
     return path;
@@ -400,7 +397,7 @@ fn loadFunctionSources(state: *State, input: *Input) !void {
     input.has_rx = self.detected.has_rx;
 }
 
-fn analyzeFunctionSignatures(state: *State) !?*const SignatureCheck {
+fn analyzeFunctionSignatures(state: *State) !?SignatureCheck {
     const self = &state.function.?;
     const snapshot = &state.snapshot.?;
     const inputs = self.detected.sources;
@@ -421,12 +418,12 @@ fn analyzeFunctionSignatures(state: *State) !?*const SignatureCheck {
     const flags = zx.memory.borrowNestedColumn(bool, &.{ "signature", "has_deferred_source" }, modules);
     const paths = zx.memory.borrowNestedColumn([]const u8, &.{ "signature", "deferred_source" }, modules);
     const delegate = @import("cli_source").rx_signature_delegate;
-    const View = std.meta.Child(@FieldType(std.meta.Child(delegate.Input), "deferred"));
+    const View = @FieldType(delegate.Input, "deferred");
 
-    return delegate.executeIn(self.allocator, &.{
+    return try delegate.executeIn(self.allocator, .{
         .default_call = checked.default_call,
         .rejected = checked.rejected,
-        .deferred = &.{
+        .deferred = .{
             .flags = zx.columns.pointer(@FieldType(View, "flags"), &flags),
             .paths = zx.columns.pointer(@FieldType(View, "paths"), &paths),
         },
@@ -444,7 +441,7 @@ fn analyzeCheckedFunction(state: *State) !bool {
     if (analyzed.value == .diagnostic) return report(self.allocator, state.writer, inputs, analyzed.value.diagnostic);
 
     const checked = named.inspect(self.calls, analyzed.modules, self.path);
-    const diagnostic = try @import("cli_source").rx_function_analysis_diagnostic.executeIn(self.allocator, &.{ .path = self.path, .default_call = checked.default_call, .rejected = if (checked.rejected) |index| &self.calls[@intCast(index)] else null, .type_only = analyzed.value.ir.type_only });
+    const diagnostic = try @import("cli_source").rx_function_analysis_diagnostic.executeIn(self.allocator, .{ .path = self.path, .default_call = checked.default_call, .rejected = if (checked.rejected) |index| self.calls[@intCast(index)] else null, .type_only = analyzed.value.ir.type_only });
 
     if (diagnostic) |message| try state.writer.writeAll(message);
 
@@ -454,9 +451,9 @@ fn analyzeCheckedFunction(state: *State) !bool {
 fn report(allocator: std.mem.Allocator, writer: *std.Io.Writer, inputs: []const compiler.project.Source, issue: anytype) !bool {
     const input = inputs[issue.source_index orelse 0];
 
-    const text = try @import("cli_source").cli_diagnostic.executeIn(allocator, &.{
+    const text = try @import("cli_source").cli_diagnostic.executeIn(allocator, .{
         .path = input.path, .code = @tagName(issue.code), .message = issue.message, .position = null,
-        .source = &.{ .bytes = input.original orelse input.source, .offset = issue.span.start },
+        .source = .{ .bytes = input.original orelse input.source, .offset = issue.span.start },
     });
 
     try writer.writeAll(text);
@@ -512,9 +509,9 @@ fn validate(allocator: std.mem.Allocator, documents: []const rx.TextSource, writ
 }
 
 fn reportRx(allocator: std.mem.Allocator, writer: *std.Io.Writer, path: []const u8, issue: rx.Diagnostic) !bool {
-    const message = try @import("cli_source").cli_diagnostic.executeIn(allocator, &.{
+    const message = try @import("cli_source").cli_diagnostic.executeIn(allocator, .{
         .path = path, .code = @tagName(issue.code), .message = issue.message,
-        .source = null, .position = &.{ .line = issue.location.line, .column = issue.location.column },
+        .source = null, .position = .{ .line = issue.location.line, .column = issue.location.column },
     });
 
     defer allocator.free(message);

@@ -4,8 +4,8 @@ const lint = @import("lint");
 const rx = @import("rx");
 const zx = @import("zx");
 const Compile = @import("../compilation/state.zig");
-const Issue = std.meta.Child(std.meta.Child(@FieldType(std.meta.Child(@import("cli_source").lint_source.Input), "issue")));
-const Formatted = std.meta.Child(std.meta.Child(@FieldType(std.meta.Child(@import("cli_source").compile_command.Input), "formatted")));
+const Issue = std.meta.Child(@FieldType(@import("cli_source").lint_source.Input, "issue"));
+const Formatted = std.meta.Child(@FieldType(@import("cli_source").compile_command.Input, "formatted"));
 const Error = std.mem.Allocator.Error;
 
 pub fn run(context: Compile.Context) !Compile.Status {
@@ -15,7 +15,7 @@ pub fn run(context: Compile.Context) !Compile.Status {
 
     const rule = @import("cli_source").lint_source;
     const allocator = arena.allocator();
-    var input = (try @import("cli_source").initial_lint_source.executeIn(allocator, &.{ .options = &context.options, .formatting_notice = lint.source.formatting_required }, context.io)).*;
+    var input = try @import("cli_source").initial_lint_source.executeIn(allocator, .{ .options = context.options, .formatting_notice = lint.source.formatting_required }, context.io);
 
     if (input.fatal_read) |failure| return switch (failure) { .OutOfMemory => error.OutOfMemory, .Canceled => error.Canceled };
 
@@ -24,7 +24,7 @@ pub fn run(context: Compile.Context) !Compile.Status {
     defer syntax.deinit();
 
     while (true) {
-        const step = try rule.executeIn(allocator, &input);
+        const step = try rule.executeIn(allocator, input);
 
         if (step.result) |outcome| {
             if (outcome.diagnostic) |message| try context.stderr.writeAll(message);
@@ -36,8 +36,8 @@ pub fn run(context: Compile.Context) !Compile.Status {
     }
 }
 
-fn issueRow(allocator: std.mem.Allocator, line: usize, column: usize, code: []const u8, message: []const u8) Error!*const Issue {
-    return @import("cli_source").lint_owned_issue.executeIn(allocator, &.{
+fn issueRow(allocator: std.mem.Allocator, line: usize, column: usize, code: []const u8, message: []const u8) Error!Issue {
+    return @import("cli_source").lint_owned_issue.executeIn(allocator, .{
         .line = line, .column = column, .code = code, .message = message,
     });
 }
@@ -118,7 +118,7 @@ pub const Syntax = struct {
     }
 };
 
-fn sourceIssue(allocator: std.mem.Allocator, source: []const u8, issue: anytype) Error!*const Issue {
+fn sourceIssue(allocator: std.mem.Allocator, source: []const u8, issue: anytype) Error!Issue {
     const location = zx.source.locate(source, issue.span.start);
 
     return issueRow(allocator, location.line, location.column, @tagName(issue.code), issue.message);

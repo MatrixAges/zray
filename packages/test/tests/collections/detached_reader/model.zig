@@ -50,10 +50,10 @@ pub fn check(result: program.Output, seed: *const seed_input.Seed, args: Case, l
 
     try std.testing.expectEqual(values.items.len, result.values.len);
     try std.testing.expectEqual(result.values.len, result.mirror.len);
-    for (result.values, result.mirror) |value, mirror| try std.testing.expectEqualDeep(value.*, mirror.*);
+    for (result.values, result.mirror) |value, mirror| try std.testing.expectEqualDeep(value, mirror);
     try std.testing.expectEqual(args.seed, result.original.len);
-    for (result.values, values.items) |actual, expected| try std.testing.expectEqualDeep(expected, actual.*);
-    for (result.original, seed.pointers[0..args.seed]) |actual, expected| try std.testing.expectEqualDeep(expected.*, actual.*);
+    for (result.values, values.items) |actual, expected| try std.testing.expectEqualDeep(expected, actual);
+    for (result.original, seed.pointers[0..args.seed]) |actual, expected| try std.testing.expectEqualDeep(expected, actual);
     try std.testing.expectEqual(seen, result.seen);
     try std.testing.expectEqualStrings(current_label, result.label);
     try std.testing.expectEqual(@as(u64, @intCast(args.count)), result.count);

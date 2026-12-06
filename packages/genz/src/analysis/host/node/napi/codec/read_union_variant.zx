@@ -1,11 +1,11 @@
 import bytes from "std:bytes"
 import integers from "std:integer"
 
-import dereference from "../../../../../ast/context/dereference"
 import object from "../../../../../ast/context/object"
 import path from "../../../../../ast/context/path"
 import primitive from "../../../../../ast/context/primitive"
 import text from "../../../../../ast/context/text"
+import undefinedValue from "../../../../../ast/context/undefined"
 import field from "../../../../../ast/fields/append"
 import assignment from "../../../../../ast/statements/builder/assignment"
 import binding from "../../../../../ast/statements/builder/binding"
@@ -18,8 +18,8 @@ import {
 } from "../../../../../printer/model/expressions"
 import invoke from "../../../tree/invoke"
 import { std_name } from "../../context/const"
-import { allocator_name, name_name, result_name } from "../../task/const"
-import { mem_name, equal_name, create_name } from "./const"
+import { name_name, result_name } from "../../task/const"
+import { mem_name, equal_name } from "./const"
 import layout from "./layout"
 import readPayload from "./read_union_payload"
 
@@ -83,28 +83,14 @@ export default function (in: Input): Output {
         }
     })
 
-    const allocated = invoke({
-        state: {
-            ...in.state.tree,
-            ast: {
-                ...in.state.tree.ast,
-                context: layout_type.context,
-                statements: scope.state
-            }
-        },
-        path: [
-            allocator_name,
-            create_name
-        ],
-        arguments: [layout_type.id],
-        fallible: true
-    })
+    const initial = undefinedValue(layout_type.context)
 
     const declared = binding({
         state: scope.state,
         name: bytes.fromText(result_name),
-        value: allocated.id,
-        mutable: false
+        type_expr: layout_type.id,
+        value: initial.id,
+        mutable: true
     })
 
     const payload = readPayload({
@@ -113,7 +99,7 @@ export default function (in: Input): Output {
             ...in.state.tree,
             ast: {
                 ...in.state.tree.ast,
-                context: allocated.state.ast.context,
+                context: initial.state,
                 statements: declared
             }
         },
@@ -125,11 +111,6 @@ export default function (in: Input): Output {
         path: [result_name]
     })
 
-    const target = dereference({
-        state: result_var.state,
-        value: result_var.id
-    })
-
     const union_field = field({
         table: payload.tree.ast.fields,
         name: bytes.fromText(in.variant_name),
@@ -138,7 +119,7 @@ export default function (in: Input): Output {
     })
 
     const literal = object({
-        state: target.state,
+        state: result_var.state,
         type_expr: null,
         first:
             payload.tree.ast.context.source.field_base +
@@ -148,7 +129,7 @@ export default function (in: Input): Output {
 
     const assigned = assignment({
         state: payload.tree.ast.statements,
-        target: target.id,
+        target: result_var.id,
         value: literal.id
     })
 

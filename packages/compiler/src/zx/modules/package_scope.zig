@@ -18,22 +18,28 @@ pub fn owner(scopes: []const Scope, path: []const u8) ?usize {
     return generatedOwner(scopes, path);
 }
 
+fn ptrOrVal(comptime T: type, value: anytype) T {
+    return if (comptime @typeInfo(T) == .pointer and @typeInfo(T).pointer.size == .one) value else value.*;
+}
+
 fn generatedOwner(scopes: []const Scope, path: []const u8) ?usize {
     if (scopes.len == 0) return null;
 
     const generated = zx.facade.Operation(@import("generated_frontend_modules_facade"), "ProjectPackageOwner", "project_package_owner");
-    const Input = std.meta.Child(generated.Input);
+    const Input = generated.ValueInput;
     const roots = @import("zx").memory.borrowTextColumn("root", scopes);
     var buffer: [1024]u8 = undefined;
     var scratch = std.heap.FixedBufferAllocator.init(&buffer);
+    const RootsView = zx.facade.DerefOne(@FieldType(Input, "roots"));
+    const roots_view: RootsView = .{ .items = zx.columns.pointer(@FieldType(RootsView, "items"), &roots), .length = roots.count };
 
     const input: Input = .{
-        .roots = &.{ .items = @ptrCast(&roots), .length = roots.count },
+        .roots = ptrOrVal(@FieldType(Input, "roots"), &roots_view),
         .path = path,
         .windows = builtin.os.tag == .windows,
     };
 
-    const result = generated.executeIn(scratch.allocator(), &input) catch unreachable;
+    const result = generated.executeCanonical(scratch.allocator(), input) catch unreachable;
 
     return if (result.index) |id| @intCast(id) else null;
 }
@@ -41,7 +47,7 @@ fn generatedOwner(scopes: []const Scope, path: []const u8) ?usize {
 pub const ImportScope = struct {
     const registry = @import("package_scope.zig");
     const boundary = zx.facade.Operation(@import("generated_frontend_modules_facade"), "ProjectPackageBoundary", "project_package_boundary");
-    pub const Boundary = boundary.Output;
+    pub const Boundary = boundary.ValueOutput;
     const Self = @This();
     scopes: []const registry.Scope,
     owner: ?usize,

@@ -1,7 +1,6 @@
 const std = @import("std");
 pub const resolveNative = @import("zx").native_lookup.Resolver(&.{@This()}).resolve;
 const abi = @import("publication_abi");
-const ResourceEntry = abi.layouts.@"zig:publication_host".ResourceEntry;
 const Kind = abi.native.@"zig:publication_host".ResourceKind;
 const Resource = abi.native.@"zig:publication_host".ResourceEntry;
 const DirectorySource = abi.layouts.@"zig:publication_host".DirectorySource;
@@ -28,12 +27,12 @@ pub fn copyPublishedFile(io: std.Io, source: []const u8, destination: []const u8
     return root.copyFile(source, .cwd(), destination, io, .{ .make_path = true });
 }
 
-pub fn inspectDirectory(allocator: std.mem.Allocator, io: std.Io, source: *const DirectorySource) !*const abi.layouts.@"zig:publication_host".DirectoryListing {
+pub fn inspectDirectory(allocator: std.mem.Allocator, io: std.Io, source: DirectorySource) !abi.layouts.@"zig:publication_host".DirectoryListing {
     const probe = source.probe;
 
     const directory = if (source.handle) |handle| fromHandle(handle) else openDirectory(io, source) catch |err| {
         if (probe != null and (probe.?.file != null or err == error.FileNotFound)) {
-            return &.{ .entries = &.{}, .opened = false, .inode = null, .file_size = null };
+            return .{ .entries = &.{}, .opened = false, .inode = null, .file_size = null };
         }
 
         return err;
@@ -42,16 +41,14 @@ pub fn inspectDirectory(allocator: std.mem.Allocator, io: std.Io, source: *const
     defer if (source.handle == null) directory.close(io);
 
     if (probe) |query| {
-        const path = query.file orelse return &.{ .entries = &.{}, .opened = true, .inode = null, .file_size = null };
-        const file = directory.openFile(io, path, .{}) catch return &.{ .entries = &.{}, .opened = true, .inode = null, .file_size = null };
+        const path = query.file orelse return .{ .entries = &.{}, .opened = true, .inode = null, .file_size = null };
+        const file = directory.openFile(io, path, .{}) catch return .{ .entries = &.{}, .opened = true, .inode = null, .file_size = null };
 
         defer file.close(io);
 
         const info = try file.stat(io);
-        const result = try allocator.create(abi.layouts.@"zig:publication_host".DirectoryListing);
-        result.* = .{ .entries = &.{}, .opened = true, .inode = null, .file_size = if (info.kind == .file) info.size else null };
 
-        return result;
+        return .{ .entries = &.{}, .opened = true, .inode = null, .file_size = if (info.kind == .file) info.size else null };
     }
 
     const inode: ?u64 = if (source.identify == true) @intCast((try directory.stat(io)).inode) else null;
@@ -65,20 +62,14 @@ pub fn inspectDirectory(allocator: std.mem.Allocator, io: std.Io, source: *const
 
     while (rows.items.len < maximum) {
         const item = (try nextWalkEntry(&walker, io)) orelse break;
-        const row = try allocator.create(ResourceEntry);
 
-        row.* = .{ .kind = resourceKind(item.kind), .path = try allocator.dupe(u8, item.path) };
-
-        try rows.append(allocator, row);
+        try rows.append(allocator, .{ .kind = resourceKind(item.kind), .path = try allocator.dupe(u8, item.path) });
     }
 
-    const listing = try allocator.create(abi.layouts.@"zig:publication_host".DirectoryListing);
-    listing.* = .{ .entries = try rows.toOwnedSlice(allocator), .inode = inode, .opened = true, .file_size = null };
-
-    return listing;
+    return .{ .entries = try rows.toOwnedSlice(allocator), .inode = inode, .opened = true, .file_size = null };
 }
 
-fn openDirectory(io: std.Io, source: *const DirectorySource) !std.Io.Dir {
+fn openDirectory(io: std.Io, source: DirectorySource) !std.Io.Dir {
     const options: std.Io.Dir.OpenOptions = .{ .iterate = source.probe == null, .follow_symlinks = source.follow_symlinks };
     const cwd: std.Io.Dir = .cwd();
     const parent_path = source.parent orelse return cwd.openDir(io, source.path.?, options);

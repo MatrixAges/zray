@@ -22,14 +22,14 @@ test "child input stdout one byte beyond limit rejects result" {
 
     options.max_stdout_bytes = 4;
 
-    try std.testing.expectError(error.StreamTooLong, f.child.spawnSyncWithInput(f.allocator, f.io, &.{ .options = &options, .input = "12345" }));
+    try std.testing.expectError(error.StreamTooLong, f.child.spawnSyncWithInput(f.allocator, f.io, .{ .options = options, .input = "12345" }));
 }
 
 test "child input stderr one byte beyond limit rejects result" {
     var options = f.options(&.{"mirror"});
     options.max_stderr_bytes = 4;
 
-    try std.testing.expectError(error.StreamTooLong, f.child.spawnSyncWithInput(f.allocator, f.io, &.{ .options = &options, .input = "12345" }));
+    try std.testing.expectError(error.StreamTooLong, f.child.spawnSyncWithInput(f.allocator, f.io, .{ .options = options, .input = "12345" }));
 }
 
 test "child input stdout limit cancels blocked writer" {
@@ -41,7 +41,7 @@ test "child input stdout limit cancels blocked writer" {
     options.max_stdout_bytes = 1;
     const started = std.Io.Timestamp.now(f.io, .awake);
 
-    try std.testing.expectError(error.StreamTooLong, f.child.spawnSyncWithInput(f.allocator, f.io, &.{ .options = &options, .input = bytes }));
+    try std.testing.expectError(error.StreamTooLong, f.child.spawnSyncWithInput(f.allocator, f.io, .{ .options = options, .input = bytes }));
     try std.testing.expect(started.durationTo(std.Io.Timestamp.now(f.io, .awake)).nanoseconds < 5 * std.time.ns_per_s);
 }
 
@@ -54,7 +54,7 @@ test "child input stderr limit cancels blocked writer" {
     options.max_stderr_bytes = 1;
     const started = std.Io.Timestamp.now(f.io, .awake);
 
-    try std.testing.expectError(error.StreamTooLong, f.child.spawnSyncWithInput(f.allocator, f.io, &.{ .options = &options, .input = bytes }));
+    try std.testing.expectError(error.StreamTooLong, f.child.spawnSyncWithInput(f.allocator, f.io, .{ .options = options, .input = bytes }));
     try std.testing.expect(started.durationTo(std.Io.Timestamp.now(f.io, .awake)).nanoseconds < 5 * std.time.ns_per_s);
 }
 
@@ -66,7 +66,7 @@ test "child input early close reports failure while child keeps stdout open" {
     const options = f.options(&.{"close"});
     const started = std.Io.Timestamp.now(f.io, .awake);
 
-    try std.testing.expectError(error.BrokenPipe, f.child.spawnSyncWithInput(f.allocator, f.io, &.{ .options = &options, .input = bytes }));
+    try std.testing.expectError(error.BrokenPipe, f.child.spawnSyncWithInput(f.allocator, f.io, .{ .options = options, .input = bytes }));
 
     const elapsed = started.durationTo(std.Io.Timestamp.now(f.io, .awake));
 
@@ -77,7 +77,7 @@ test "child input repeated failed limits allow a later invocation" {
     var options = f.options(&.{"mirror"});
     options.max_stderr_bytes = 0;
 
-    for (0..8) |_| try std.testing.expectError(error.StreamTooLong, f.child.spawnSyncWithInput(f.allocator, f.io, &.{ .options = &options, .input = "x" }));
+    for (0..8) |_| try std.testing.expectError(error.StreamTooLong, f.child.spawnSyncWithInput(f.allocator, f.io, .{ .options = options, .input = "x" }));
 
     try f.expect(f.options(&.{"echo"}), "recovered", "recovered", "", 0);
 }

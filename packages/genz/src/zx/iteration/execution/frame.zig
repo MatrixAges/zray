@@ -28,7 +28,7 @@ context: Context = undefined,
 initial_scope: ?state_scope.Frame(.Iteration) = null,
 guard_name: ?[]const u8 = null,
 representation: @typeInfo(Represented).error_union.payload = null,
-fields: ?*const @import("../../iteration.zig").Projection = null,
+fields: ?@import("../../iteration.zig").Projection = null,
 parameters: Parameters = .{},
 step_scope: union(UpdateScope) {
     None,
@@ -54,7 +54,7 @@ pub fn openUpdate(frame: *Self, update: UpdateScope, delayed: bool) void {
     const self = frame.lowering;
 
     frame.step_scope = switch (update) {
-        .Projected => .{ .Projected = state_scope.activate(self, .Projected, .{ .loop_fields = frame.fields.? }) },
+        .Projected => .{ .Projected = state_scope.activate(self, .Projected, .{ .loop_fields = &frame.fields.? }) },
         .Ordinary => .{ .Ordinary = state_scope.activate(self, .Deferred, .{ .deferred_lists = delayed }) },
         .None => unreachable,
     };

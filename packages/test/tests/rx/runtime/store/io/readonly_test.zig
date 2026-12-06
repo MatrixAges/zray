@@ -24,7 +24,7 @@ fn check(allocator: std.mem.Allocator) !void {
 
     defer request.deinit();
 
-    const output = try request.execute(&.{ .path = try fixture.path("data"), .max_bytes = 1024 }, f.io);
+    const output = try request.execute(.{ .path = try fixture.path("data"), .max_bytes = 1024 }, f.io);
 
     try std.testing.expectEqualStrings("readonly 🌿", output.read);
     try std.testing.expectEqualStrings("initial", output.stored.text);
@@ -70,7 +70,7 @@ test "readonly Store IO repeated requests release all file buffers after each re
 
             defer request.deinit();
 
-            const output = try request.execute(&.{ .path = path, .max_bytes = 1024 }, f.io);
+            const output = try request.execute(.{ .path = path, .max_bytes = 1024 }, f.io);
 
             try std.testing.expectEqualStrings("readonly", output.read);
             try std.testing.expect(debug.total_requested_bytes > baseline);
@@ -108,7 +108,7 @@ test "readonly Store IO failed request releases temporary memory without state c
 
         defer request.deinit();
 
-        try std.testing.expectError(error.FileNotFound, request.execute(&.{ .path = try fixture.path("missing"), .max_bytes = 1024 }, f.io));
+        try std.testing.expectError(error.FileNotFound, request.execute(.{ .path = try fixture.path("missing"), .max_bytes = 1024 }, f.io));
     }
 
     try std.testing.expectEqual(baseline, debug.total_requested_bytes);
@@ -145,7 +145,7 @@ test "readonly Store Request forwards the supplied host IO without granting publ
 
     const io = std.Io{ .userdata = f.io.userdata, .vtable = &vtable };
 
-    try std.testing.expectError(error.AccessDenied, request.execute(&.{ .path = try fixture.path("data"), .max_bytes = 1024 }, io));
+    try std.testing.expectError(error.AccessDenied, request.execute(.{ .path = try fixture.path("data"), .max_bytes = 1024 }, io));
     try std.testing.expectError(error.StoreNotWritable, request.commit(.{ .store_0 = original }));
     try std.testing.expectEqual(original, state.value_0);
 }

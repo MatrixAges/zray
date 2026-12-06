@@ -2,7 +2,7 @@ const std = @import("std");
 const compiler = @import("compiler");
 const report = @import("report.zig");
 const generated = @import("loan_report");
-const Input = std.meta.Child(generated.loan_report.Input);
+const Input = generated.loan_report.Input;
 const Output = generated.loan_report.Output;
 
 pub fn run(allocator: std.mem.Allocator, program: compiler.ir.Program) !Output {
@@ -19,20 +19,20 @@ fn measured(counter: *std.testing.FailingAllocator, comptime name: []const u8, c
     return output;
 }
 
-fn execute(allocator: std.mem.Allocator, input: *const Input) !Output {
+fn execute(allocator: std.mem.Allocator, input: Input) !Output {
     var counter = std.testing.FailingAllocator.init(allocator, .{});
     const linear = try measured(&counter, "collect", generated.loan_collect, input);
 
     try std.testing.expect(linear.supported);
 
-    const last = try measured(&counter, "reads", generated.loan_reads, &.{
+    const last = try measured(&counter, "reads", generated.loan_reads, .{
         .expressions = input.expressions,
         .bindings = linear.bindings,
         .result = linear.result,
     });
 
-    const prepared: std.meta.Child(generated.loan_access.Input) = .{ .source = input, .linear = linear };
-    const access = try measured(&counter, "access", generated.loan_access, &prepared);
+    const prepared: generated.loan_access.Input = .{ .source = input, .linear = linear };
+    const access = try measured(&counter, "access", generated.loan_access, prepared);
 
-    return measured(&counter, "plan", generated.loan_plan, &.{ .source = &prepared, .last = last, .access = access });
+    return measured(&counter, "plan", generated.loan_plan, .{ .source = prepared, .last = last, .access = access });
 }

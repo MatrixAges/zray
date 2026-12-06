@@ -9,7 +9,7 @@ fn runCase(
 
     defer arena.deinit();
 
-    const raw = try program.execute(&arena, &.{
+    const raw = try program.execute(&arena, .{
         .mode = input.mode,
         .scalar = input.scalar,
         .left = input.left,

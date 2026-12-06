@@ -87,9 +87,6 @@ test "generated readonly Request rejects publication and releases candidates" {
 
     defer request.deinit();
 
-    const candidate = try request.arena.allocator().create(@TypeOf(left.*));
-    candidate.* = left.*;
-
-    try std.testing.expectError(error.StoreNotWritable, request.commit(.{ .store_0 = candidate, .store_1 = null }));
+    try std.testing.expectError(error.StoreNotWritable, request.commit(.{ .store_0 = left, .store_1 = null }));
     try std.testing.expectEqual(left, state.value_0);
 }

@@ -11,10 +11,10 @@ fn execute(gpa: std.mem.Allocator, wire: []const u8, expected_body: []const u8) 
 
     options.method = .Post;
     options.body = "request\x00\xff";
-    options.headers = &.{ &.{ .name = "X-First", .value = "a" }, &.{ .name = "X-Second", .value = "b\xff" } };
+    options.headers = &.{ .{ .name = "X-First", .value = "a" }, .{ .name = "X-Second", .value = "b\xff" } };
     options.max_body_bytes = 20000;
 
-    const result = try f.api.request(gpa, transport.io(), &options);
+    const result = try f.api.request(gpa, transport.io(), options);
 
     defer f.release(gpa, result);
 
@@ -29,7 +29,7 @@ fn failure(gpa: std.mem.Allocator, wire: []const u8, expected: anyerror) !void {
 
     options.max_body_bytes = 3;
 
-    const result = f.api.request(gpa, transport.io(), &options) catch |err| {
+    const result = f.api.request(gpa, transport.io(), options) catch |err| {
         if (err == expected) return;
 
         return err;
@@ -46,9 +46,9 @@ fn invalidHeaders(gpa: std.mem.Allocator) !void {
 
     defer std.debug.assert(transport.connections == 0);
 
-    options.headers = &.{ &.{ .name = "X-Valid", .value = "a" }, &.{ .name = "Invalid Name", .value = "b" } };
+    options.headers = &.{ .{ .name = "X-Valid", .value = "a" }, .{ .name = "Invalid Name", .value = "b" } };
 
-    const result = f.api.request(gpa, transport.io(), &options) catch |err| {
+    const result = f.api.request(gpa, transport.io(), options) catch |err| {
         if (err == error.InvalidHttpHeader) return;
 
         return err;
@@ -93,7 +93,7 @@ test "http connection refusal does not create a connection to close" {
     var transport: Transport = .{ .refuse = true };
     const options = f.input();
 
-    try std.testing.expectError(error.ConnectionRefused, f.api.request(f.allocator, transport.io(), &options));
+    try std.testing.expectError(error.ConnectionRefused, f.api.request(f.allocator, transport.io(), options));
     try std.testing.expectEqual(@as(usize, 0), transport.connections + transport.closed);
 }
 
@@ -101,7 +101,7 @@ test "http send failure closes the connection" {
     var transport: Transport = .{ .write_failure = true };
     const options = f.input();
 
-    try std.testing.expectError(error.WriteFailed, f.api.request(f.allocator, transport.io(), &options));
+    try std.testing.expectError(error.WriteFailed, f.api.request(f.allocator, transport.io(), options));
     try std.testing.expectEqual(@as(usize, 1), transport.closed);
 }
 
@@ -109,7 +109,7 @@ test "http head read failure closes the connection" {
     var transport: Transport = .{ .read_failure = true };
     const options = f.input();
 
-    try std.testing.expectError(error.ReadFailed, f.api.request(f.allocator, transport.io(), &options));
+    try std.testing.expectError(error.ReadFailed, f.api.request(f.allocator, transport.io(), options));
     try std.testing.expectEqual(@as(usize, 1), transport.closed);
 }
 
@@ -118,7 +118,7 @@ test "http body read failure releases copied headers and closes connection" {
     var transport: Transport = .{ .response = head ++ "body", .chunk = 1, .read_fail_after = head.len + 1 };
     const options = f.input();
 
-    try std.testing.expectError(error.ReadFailed, f.api.request(f.allocator, transport.io(), &options));
+    try std.testing.expectError(error.ReadFailed, f.api.request(f.allocator, transport.io(), options));
     try std.testing.expectEqual(@as(usize, 1), transport.closed);
 }
 

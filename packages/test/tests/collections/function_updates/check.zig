@@ -30,7 +30,7 @@ pub fn run(memory: std.mem.Allocator, case: Case) !usize {
 
     defer std.testing.allocator.free(snapshot);
 
-    const input: std.meta.Child(program.Input) = .{
+    const input: program.Input = .{
         .values = storage[1..][0..case.length],
         .outer = @intCast(case.outer),
         .inner = @intCast(case.inner),
@@ -44,7 +44,7 @@ pub fn run(memory: std.mem.Allocator, case: Case) !usize {
 
     defer arena.deinit();
 
-    const result = program.execute(&arena, &input);
+    const result = program.execute(&arena, input);
 
     try std.testing.expectEqualSlices(i64, snapshot, storage);
     try std.testing.expectEqual(@as(u64, @intCast(case.outer)), input.outer);

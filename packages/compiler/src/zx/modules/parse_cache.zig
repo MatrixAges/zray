@@ -21,11 +21,15 @@ const Entry = struct {
 
 pub const Clock = struct { current: u64 = 1, published: u64 = 0 };
 
+fn ptrOrVal(comptime T: type, value: anytype) T {
+    return if (comptime @typeInfo(T) == .pointer and @typeInfo(T).pointer.size == .one) value else value.*;
+}
+
 pub fn publishClock(current: u64) Clock {
     const rule = zx.facade.Operation(facade, "CacheRetentionPublish", "cache_retention_publish");
     var buffer: [2048]u8 = undefined;
     var scratch = std.heap.FixedBufferAllocator.init(&buffer);
-    const result = rule.executeIn(scratch.allocator(), current) catch unreachable;
+    const result = rule.executeCanonical(scratch.allocator(), current) catch unreachable;
 
     return .{ .current = result.current, .published = result.published };
 }
@@ -129,14 +133,14 @@ fn retire(self: *Self, comptime published: bool) void {
     if (versions.len == 0) return;
 
     const rule = zx.facade.Operation(facade, "ParseCacheRetire", "parse_cache_retire");
-    const Input = std.meta.Child(rule.Input);
+    const Input = rule.ValueInput;
     const marks = zx.memory.borrowReadColumn(bool, if (published) "keep_on_publish" else "keep_on_abort", versions);
     const capacities = zx.memory.borrowReadColumn(usize, "capacity", versions);
     var arena = std.heap.ArenaAllocator.init(self.allocator);
 
     defer arena.deinit();
 
-    const batch = rule.executeIn(arena.allocator(), &Input{
+    const batch = rule.executeCanonical(arena.allocator(), .{
         .marks = zx.columns.pointer(@FieldType(Input, "marks"), &marks),
         .capacities = zx.columns.pointer(@FieldType(Input, "capacities"), &capacities),
         .first = 0,
@@ -226,24 +230,32 @@ fn prefetchInto(self: *Self, sources: []const Source, paths: []const []const u8,
     const paths_column = zx.memory.borrowTextSlice(paths);
     const texts = zx.memory.borrowTextColumn("source", sources);
     const entries = self.entries.values.items;
-    const Column = std.meta.Child(@FieldType(std.meta.Child(@FieldType(Work.Input, "cache")), "texts"));
+    const Cache = zx.facade.DerefOne(@FieldType(Work.Input, "cache"));
+    const Buckets = zx.facade.DerefOne(@FieldType(Cache, "buckets"));
+    const Column = zx.facade.DerefOne(@FieldType(Cache, "texts"));
     const cached_text = zx.memory.borrowReferenceColumnAs(Column, "text", entries);
     const cached_digest = zx.memory.borrowReferenceColumnAs(Column, "digest", entries);
+    const buckets_view: Buckets = .{ .values = self.entries.buckets };
+
+    const cache_view: Cache = .{
+        .keys = self.entries.keys.items,
+        .buckets = ptrOrVal(@FieldType(Cache, "buckets"), &buckets_view),
+        .capacity = self.entries.buckets.len,
+        .texts = ptrOrVal(@FieldType(Cache, "texts"), &cached_text),
+        .digests = ptrOrVal(@FieldType(Cache, "digests"), &cached_digest),
+    };
+
+    const sources_view = zx.columns.view(zx.facade.DerefOne(@FieldType(Work.Input, "sources")), .{ .paths = &paths_column, .texts = &texts });
+    const range_view: zx.facade.DerefOne(@FieldType(Work.Input, "range")) = .{ .batch = 0, .participants = workers, .limit = jobs.len };
 
     var work: Work = .{
         .output = output,
         .entries = entries,
         .jobs = jobs,
         .input = .{
-            .cache = &.{
-                .keys = self.entries.keys.items,
-                .buckets = &.{ .values = self.entries.buckets },
-                .capacity = self.entries.buckets.len,
-                .texts = &cached_text,
-                .digests = &cached_digest,
-            },
-            .sources = &zx.columns.view(std.meta.Child(@FieldType(Work.Input, "sources")), .{ .paths = &paths_column, .texts = &texts }),
-            .range = &.{ .batch = 0, .participants = workers, .limit = jobs.len },
+            .cache = ptrOrVal(@FieldType(Work.Input, "cache"), &cache_view),
+            .sources = ptrOrVal(@FieldType(Work.Input, "sources"), &sources_view),
+            .range = ptrOrVal(@FieldType(Work.Input, "range"), &range_view),
         },
     };
 
@@ -273,8 +285,7 @@ fn prefetchInto(self: *Self, sources: []const Source, paths: []const []const u8,
 
 const Work = struct {
     const rule = zx.facade.Operation(facade, "ParseCacheWorker", "parse_cache_worker");
-    const Input = std.meta.Child(rule.Input);
-
+    const Input = rule.ValueInput;
     input: Input,
     output: []*const Entry,
     entries: []const *Entry,
@@ -288,20 +299,19 @@ const Work = struct {
         var scratch = zx.Arena.init(default_backing);
         var arena = std.heap.ArenaAllocator.init(default_backing);
         var input = self.input;
-        var range = input.range.*;
+        var range = if (comptime @typeInfo(@TypeOf(input.range)) == .pointer) input.range.* else input.range;
 
         defer scratch.deinit();
         defer arena.deinit();
 
-        input.range = &range;
-
         while (!self.failed.load(.monotonic)) {
             range.batch = self.next.fetchAdd(1, .monotonic);
+            input.range = ptrOrVal(@FieldType(Input, "range"), &range);
             var buffer: [4096]u8 = undefined;
             var temporary = std.heap.BufferFirstAllocator.init(&buffer, arena.allocator());
             defer _ = arena.reset(.retain_capacity);
 
-            const plan = rule.executeIn(temporary.allocator(), &input) catch |err| switch (@as(anyerror, err)) {
+            const plan = rule.executeCanonical(temporary.allocator(), input) catch |err| switch (@as(anyerror, err)) {
                 error.OutOfMemory, error.Overflow, error.IntegerOverflow => return error.OutOfMemory,
                 else => unreachable,
             };
@@ -330,7 +340,7 @@ fn adopt(self: *Self, path: []const u8, found: Index.Slot, value: *const Entry) 
         var buffer: [2048]u8 = undefined;
         var scratch = std.heap.FixedBufferAllocator.init(&buffer);
 
-        const decision = rule.executeValue(scratch.allocator(), .{
+        const decision = rule.executeCanonical(scratch.allocator(), .{
             .keeps_replaced = self.keeps_replaced,
             .transactional = self.transactional,
             .mark = previous.mark,
@@ -383,13 +393,18 @@ fn adopt(self: *Self, path: []const u8, found: Index.Slot, value: *const Entry) 
 
 fn getEntry(self: *Self, comptime native: bool, source: []const u8, path: []const u8) std.mem.Allocator.Error!*Entry {
     const Probe = zx.facade.Operation(facade, "ParseCacheProbe", "parse_cache_probe");
-    const Input = std.meta.Child(Probe.Input);
-    const Cached = std.meta.Child(@typeInfo(@FieldType(Input, "cached")).optional.child);
+    const Input = Probe.ValueInput;
+    const Cached = zx.facade.DerefOne(@typeInfo(@FieldType(Input, "cached")).optional.child);
     const found = self.entries.probe(path);
     const cached: Cached = if (found.existing) |value| .{ .text = value.text, .digest = &value.digest, .indexed = value.result == .indexed } else undefined;
     var buffer: [2048]u8 = undefined;
     var scratch = std.heap.FixedBufferAllocator.init(&buffer);
-    const probe = Probe.executeValue(scratch.allocator(), .{ .source = source, .native = native, .cached = if (found.existing != null) &cached else null }) catch unreachable;
+
+    const probe = Probe.executeCanonical(scratch.allocator(), .{
+        .source = source,
+        .native = native,
+        .cached = if (found.existing != null) ptrOrVal(@typeInfo(@FieldType(Input, "cached")).optional.child, &cached) else null,
+    }) catch unreachable;
 
     if (probe.action == .Reuse) {
         self.reused += 1;

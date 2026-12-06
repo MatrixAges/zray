@@ -5,13 +5,21 @@ const ir = zx.ir;
 /// The types every list slot derives from.
 pub fn types(value: ir.TypeTable) [32]u8 {
     const entry = zx.facade.Operation(@import("generated_genz_analysis_facade"), "UniquenessTypesIdentity", "uniqueness_types_identity");
-    const Types = std.meta.Child(@FieldType(std.meta.Child(entry.Input), "types"));
+    const Input = zx.facade.DerefOne(entry.Input);
+    const Types = zx.facade.DerefField(Input, "types");
+    const borrowed = ir.TypeTable.borrow(Types, value);
 
-    return generatedDigest(entry, &.{ .types = &ir.TypeTable.borrow(Types, value) });
+    return generatedDigest(entry, .{ .types = zx.facade.ref(@FieldType(Input, "types"), &borrowed) });
 }
 
 const Hashing = struct {
+    const entry = zx.facade.Operation(@import("generated_genz_analysis_facade"), "UniquenessContentIdentity", "uniqueness_content_identity");
+    const Input = zx.facade.DerefOne(entry.Input);
+    const Program = zx.facade.DerefField(Input, "program");
+    const Functions = zx.facade.DerefField(Program, "functions");
+
     program: *const ir.Program,
+    borrowed_functions: Functions,
     mode: Mode,
     result: [][32]u8,
     next: std.atomic.Value(usize) = .init(0),
@@ -26,37 +34,45 @@ const Hashing = struct {
         known: []const [32]u8,
     };
     fn collect(allocator: std.mem.Allocator, program_view: *const ir.Program, mode: Mode, count: usize) std.mem.Allocator.Error![]const [32]u8 {
-        var work: Hashing = .{ .program = program_view, .mode = mode, .result = try allocator.alloc([32]u8, count) };
+        var temp = std.heap.ArenaAllocator.init(allocator);
+
+        defer temp.deinit();
+
+        const borrowed_functions = try zx.columns.borrowAlloc(Functions, temp.allocator(), &program_view.functions);
+        var work: Hashing = .{ .program = program_view, .borrowed_functions = borrowed_functions, .mode = mode, .result = try allocator.alloc([32]u8, count) };
 
         @import("zx").parallel.spread(Hashing, &work, run, count);
 
         return work.result;
     }
     fn run(self: *Hashing, _: usize) void {
-        const entry = zx.facade.Operation(@import("generated_genz_analysis_facade"), "UniquenessContentIdentity", "uniqueness_content_identity");
-        const Input = std.meta.Child(entry.Input);
-        const Program = std.meta.Child(@FieldType(Input, "program"));
-        const Entry = std.meta.Child(@FieldType(Program, "entry"));
+        const Entry = zx.facade.DerefField(Program, "entry");
         const value = self.program;
 
+        const entry_val: Entry = .{
+            .expressions = zx.columns.pointer(@FieldType(Entry, "expressions"), &value.expressions),
+            .symbols = zx.columns.pointer(@FieldType(Entry, "symbols"), &value.symbols),
+            .control = zx.columns.pointer(@FieldType(Entry, "control"), value.body.control),
+            .input_type = @backingInt(value.input_type),
+            .output_type = @backingInt(value.output_type),
+            .root = if (value.body.root) |root| @backingInt(root) else null,
+        };
+
         const program_view: Program = .{
-            .functions = &zx.columns.borrow(std.meta.Child(@FieldType(Program, "functions")), &value.functions),
-            .entry = &.{
-                .expressions = zx.columns.pointer(@FieldType(Entry, "expressions"), &value.expressions),
-                .symbols = zx.columns.pointer(@FieldType(Entry, "symbols"), &value.symbols),
-                .control = zx.columns.pointer(@FieldType(Entry, "control"), value.body.control),
-                .input_type = @backingInt(value.input_type),
-                .output_type = @backingInt(value.output_type),
-                .root = if (value.body.root) |root| @backingInt(root) else null,
-            },
+            .functions = zx.facade.ref(@FieldType(Program, "functions"), &self.borrowed_functions),
+            .entry = zx.facade.ref(@FieldType(Program, "entry"), &entry_val),
         };
 
         const memo = if (self.mode == .memo) &self.mode.memo else null;
-        const Retained = std.meta.Child(std.meta.Child(@FieldType(Input, "memo")));
+        const Retained = zx.facade.DerefOptionalField(Input, "memo");
         const retained: Retained = if (memo) |rows| .{ .active = rows.active, .shared = rows.shared, .known = std.mem.sliceAsBytes(rows.known) } else undefined;
 
         while (self.claim()) |row| {
-            self.result[row] = generatedDigest(entry, &.{ .program = &program_view, .index = row, .memo = if (memo != null) &retained else null });
+            self.result[row] = generatedDigest(entry, .{
+                .program = zx.facade.ref(@FieldType(Input, "program"), &program_view),
+                .index = row,
+                .memo = if (memo != null) zx.facade.ref(@FieldType(Input, "memo"), &retained) else null,
+            });
         }
     }
 
@@ -76,14 +92,14 @@ pub fn bodies(allocator: std.mem.Allocator, program_view: *const ir.Program, act
     return Hashing.collect(allocator, program_view, .{ .memo = .{ .active = active, .shared = shared, .known = known } }, active.len);
 }
 
-fn generatedDigest(comptime entry: type, input: entry.Input) [32]u8 {
+fn generatedDigest(comptime entry: type, input: entry.ValueInput) [32]u8 {
     var pending: [4096]u8 = undefined;
     var backing = std.heap.ArenaAllocator.init(if (@import("builtin").link_libc) std.heap.c_allocator else std.heap.smp_allocator);
 
     defer backing.deinit();
 
     var scratch = std.heap.BufferFirstAllocator.init(&pending, backing.allocator());
-    const digest = entry.executeIn(scratch.allocator(), input) catch |err| std.debug.panic("ownership identity failed: {s}", .{@errorName(err)});
+    const digest = entry.executeCanonical(scratch.allocator(), input) catch |err| std.debug.panic("ownership identity failed: {s}", .{@errorName(err)});
 
     std.debug.assert(digest.len == 32);
 

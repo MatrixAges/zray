@@ -7,7 +7,7 @@ fn run(length: usize, count: u64) !void {
 
     for (values[1..][0..length], 0..) |*value, index| value.* = @intCast(index % 97);
 
-    const input = @typeInfo(program.Input).pointer.child{ .values = values[1..][0..length], .count = count, .choice = false };
+    const input = program.Input{ .values = values[1..][0..length], .count = count, .choice = false };
     const iterations = if (postcondition) @max(1, count) else count;
     var empty: [0]u8 = .{};
     var fixed = std.heap.FixedBufferAllocator.init(&empty);
@@ -15,7 +15,7 @@ fn run(length: usize, count: u64) !void {
 
     defer arena.deinit();
 
-    const actual = program.execute(&arena, &input);
+    const actual = program.execute(&arena, input);
 
     if (iterations > length) {
         try std.testing.expectError(error.IndexOutOfBounds, actual);

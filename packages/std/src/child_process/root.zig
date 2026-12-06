@@ -1,5 +1,6 @@
 const std = @import("std");
 const api = @import("zxc_abi").native.@"std:child_process";
+const abi_helper = @import("../abi.zig");
 const Arguments = @import("options.zig");
 pub const TerminationKind = api.TerminationKind;
 pub const EnvironmentEntry = api.EnvironmentEntry;
@@ -53,10 +54,6 @@ fn optionalTimeoutMs(input: anytype) ?u64 {
 }
 
 fn capture(allocator: std.mem.Allocator, io: std.Io, options: std.process.RunOptions, bytes: ?[]const u8, timeout_ms: ?u64) !Result {
-    const result = try allocator.create(api.spawnSync.OutputValue);
-
-    errdefer allocator.destroy(result);
-
     const captured = if (timeout_ms) |limit_ms|
         try @import("run.zig").runWithTimeout(allocator, io, options, bytes, limit_ms)
     else if (bytes) |data|
@@ -75,7 +72,7 @@ fn capture(allocator: std.mem.Allocator, io: std.Io, options: std.process.RunOpt
         if (captured.stderr.len > limit) return error.StreamTooLong;
     }
 
-    result.* = .{
+    return abi_helper.box(Result, allocator, .{
         .stdout = captured.stdout,
         .stderr = captured.stderr,
         .kind = switch (captured.term) {
@@ -89,7 +86,5 @@ fn capture(allocator: std.mem.Allocator, io: std.Io, options: std.process.RunOpt
             .signal, .stopped => |signal| @backingInt(signal),
             .unknown => |code| code,
         },
-    };
-
-    return result;
+    });
 }

@@ -9,9 +9,14 @@ const surface_view = @import("../../artifact/surface.zig");
 const validation = @import("../../../ir/validate.zig");
 const generated = zx.facade.OperationWith(@import("generated_frontend_modules_facade"), "SemanticRestore", "semantic_restore", .{ .wrap_out = true });
 const scalar_rows = @import("../../../analysis/semantic/merging/commit.zig").scalar_rows;
-const Input = std.meta.Child(generated.Input);
-const Cached = std.meta.Child(@FieldType(Input, "cached"));
-const Target = std.meta.Child(@FieldType(Input, "target"));
+const Input = generated.ValueInput;
+const Cached = zx.facade.DerefOne(@FieldType(Input, "cached"));
+const Destination = zx.facade.DerefOne(@FieldType(Input, "destination"));
+const Target = zx.facade.DerefOne(@FieldType(Input, "target"));
+
+fn ptrOrVal(comptime T: type, value: anytype) T {
+    return if (comptime @typeInfo(T) == .pointer and @typeInfo(T).pointer.size == .one) value else value.*;
+}
 
 pub const Result = struct { program: zx.ir.Program, recursive: ?zx.ir.FunctionId };
 
@@ -35,8 +40,8 @@ pub fn run(entry: *const Entry, project: *Project, load: *const LoadFrame) std.m
     previous.bind(.{ .types = module.types, .origins = module.nominal_types, .natives = module.native_modules, .aliases = module.type_imports, .constants = module.constant_imports, .imports = module.function_imports, .members = module.members, .dependencies = module.dependencies });
     current.bind(.{ .types = project.types.view(), .origins = project.nominal_origins.items.view(), .natives = project.native_modules.view(), .aliases = load.aliases.items, .constants = load.constant_imports.items, .imports = load.imports.items, .members = load.export_functions.items, .dependencies = load.dependencies.items });
 
-    const Signatures = std.meta.Child(@FieldType(ModuleView.Shape, "signatures"));
-    const SignaturesExternal = if (@typeInfo(@FieldType(Signatures, "external")) == .pointer) std.meta.Child(@FieldType(Signatures, "external")) else @FieldType(Signatures, "external");
+    const Signatures = zx.facade.DerefOne(@FieldType(ModuleView.Shape, "signatures"));
+    const SignaturesExternal = zx.facade.DerefOne(@FieldType(Signatures, "external"));
     var prev_signatures: Signatures = undefined;
     var prev_external: SignaturesExternal = undefined;
 
@@ -49,8 +54,8 @@ pub fn run(entry: *const Entry, project: *Project, load: *const LoadFrame) std.m
 
     const exported = ModuleView.ConstantRows.borrow(module.constant_exports);
 
-    previous.input.signatures = &prev_signatures;
-    current.input.signatures = &curr_signatures;
+    previous.input.signatures = ptrOrVal(@FieldType(ModuleView.Shape, "signatures"), &prev_signatures);
+    current.input.signatures = ptrOrVal(@FieldType(ModuleView.Shape, "signatures"), &curr_signatures);
     const payloads = project.restored_payloads.?;
     const payload = payloads.allocator();
     const payload_position = payloads.checkpoint();
@@ -64,21 +69,42 @@ pub fn run(entry: *const Entry, project: *Project, load: *const LoadFrame) std.m
 
     var publication: PublicationView = undefined;
 
-    publication.bind(module, project, load, payload);
+    try publication.bind(module, project, load, payload);
 
-    const published = generated.executeIn(payload, &.{
-        .cached = &.{ .module = &previous.input, .origin_names = module.nominal_types.names, .exports = &exported.view(ModuleView.Constants), .decoded = entry.decoded },
-        .destination = &.{ .module = &current.input, .verified_native = project.verified.native },
-        .target = &.{ .scalars = &zx.ir.TypeTable.borrow(std.meta.Child(@FieldType(Target, "scalars")), scalar_rows), .maximum_count = std.math.maxInt(u32), .max_offset = std.math.maxInt(usize) },
-        .publication = &publication.input,
+    const exported_view = exported.view(ModuleView.Constants);
+
+    const cached_view: Cached = .{
+        .module = ptrOrVal(@FieldType(Cached, "module"), &previous.input),
+        .origin_names = module.nominal_types.names,
+        .exports = ptrOrVal(@FieldType(Cached, "exports"), &exported_view),
+        .decoded = entry.decoded,
+    };
+
+    const dest_view: Destination = .{
+        .module = ptrOrVal(@FieldType(Destination, "module"), &current.input),
+        .verified_native = project.verified.native,
+    };
+
+    const scalars_view = zx.ir.TypeTable.borrow(zx.facade.DerefOne(@FieldType(Target, "scalars")), scalar_rows);
+
+    const target_view: Target = .{
+        .scalars = ptrOrVal(@FieldType(Target, "scalars"), &scalars_view),
+        .maximum_count = std.math.maxInt(u32),
+        .max_offset = std.math.maxInt(usize),
+    };
+
+    const published = generated.executeCanonical(payload, .{
+        .cached = ptrOrVal(@FieldType(Input, "cached"), &cached_view),
+        .destination = ptrOrVal(@FieldType(Input, "destination"), &dest_view),
+        .target = ptrOrVal(@FieldType(Input, "target"), &target_view),
+        .publication = ptrOrVal(@FieldType(Input, "publication"), &publication.input),
     }) catch |err| return if (Artifact.publicationError(err) == error.OutOfMemory) error.OutOfMemory else null;
 
     const plan = published orelse return null;
 
     if (plan.function_body) |body| {
         try project.functions.reserve(project.allocator, project.functions.count() + 1);
-
-        project.functions.publishBody(body);
+        try project.functions.publishBody(payload, body);
     }
 
     var types_pending = try publication.types.stage(plan.publication);
@@ -88,7 +114,7 @@ pub fn run(entry: *const Entry, project: *Project, load: *const LoadFrame) std.m
     const declarations = try surface_view.Owned.materialize(payload, plan.surface);
 
     const result: Result = .{
-        .program = Artifact.LinkedProgram.fromPublication(publication.input.path, plan, .{ .types = types_pending.types.view(), .functions = project.functions.view(), .native_modules = project.native_modules.view() }, declarations.types, declarations.constants),
+        .program = try Artifact.LinkedProgram.fromPublication(payload, publication.input.path, plan, .{ .types = types_pending.types.view(), .functions = project.functions.view(), .native_modules = project.native_modules.view() }, declarations.types, declarations.constants),
         .recursive = if (plan.recursive) |id| @fromBackingInt(id) else null,
     };
 
@@ -105,21 +131,21 @@ pub fn run(entry: *const Entry, project: *Project, load: *const LoadFrame) std.m
 const PublicationView = struct {
     const destination = @import("../../artifact.zig").FunctionPublication.Descriptors;
     const TypeTail = @import("../../../analysis/semantic/merging/publication/view.zig");
-    const PublicationInput = std.meta.Child(@FieldType(Input, "publication"));
-    const Body = std.meta.Child(@typeInfo(@FieldType(PublicationInput, "body")).optional.child);
-    const Stores = std.meta.Child(@FieldType(PublicationInput, "stores"));
-    const Table = std.meta.Child(@typeInfo(@FieldType(PublicationInput, "scalars")).optional.child);
-    const Empty = std.meta.Child(@FieldType(PublicationInput, "empty"));
+    const PublicationInput = zx.facade.DerefOne(@FieldType(Input, "publication"));
+    const Body = zx.facade.DerefOne(@typeInfo(@FieldType(PublicationInput, "body")).optional.child);
+    const Stores = zx.facade.DerefOne(@FieldType(PublicationInput, "stores"));
+    const Table = zx.facade.DerefOne(@typeInfo(@FieldType(PublicationInput, "scalars")).optional.child);
+    const Empty = zx.facade.DerefOne(@FieldType(PublicationInput, "empty"));
 
     offsets: TypeTail.Offsets,
     types: TypeTail,
     scalars: Table,
     body: Body,
     stores: Stores,
-    surface: surface_view.Publication(std.meta.Child(@FieldType(PublicationInput, "surface"))),
+    surface: surface_view.Publication(zx.facade.DerefOne(@FieldType(PublicationInput, "surface"))),
     empty: Empty,
     input: PublicationInput,
-    fn bind(self: *@This(), module: *const Artifact.Module, target: *Project, load: *const LoadFrame, payload: std.mem.Allocator) void {
+    fn bind(self: *@This(), module: *const Artifact.Module, target: *Project, load: *const LoadFrame, payload: std.mem.Allocator) std.mem.Allocator.Error!void {
         const source = if (module.function) |*value| value else null;
 
         self.surface.init(module.exports, module.constant_exports, .{ .mapped = &.{} });
@@ -134,7 +160,7 @@ const PublicationView = struct {
             .stores = zx.columns.pointer(@FieldType(Body, "stores"), &value.stores),
             .symbols = zx.columns.pointer(@FieldType(Body, "symbols"), &value.symbols),
             .expressions = zx.columns.pointer(@FieldType(Body, "expressions"), &value.expressions),
-            .contracts = zx.columns.pointer(@FieldType(Body, "contracts"), &value.contracts),
+            .contracts = try zx.columns.viewAlloc(@FieldType(Body, "contracts"), payload, &value.contracts, true),
             .control = zx.columns.pointer(@FieldType(Body, "control"), value.body.control),
         };
 
@@ -150,13 +176,13 @@ const PublicationView = struct {
         self.empty = destination.emptyBody(Empty);
 
         self.input = .{
-            .body = if (source != null) &self.body else null,
-            .stores = &self.stores,
+            .body = if (source != null) ptrOrVal(@typeInfo(@FieldType(PublicationInput, "body")).optional.child, &self.body) else null,
+            .stores = ptrOrVal(@FieldType(PublicationInput, "stores"), &self.stores),
             .types = zx.columns.pointer(@FieldType(PublicationInput, "types"), @as(*const TypeTail.Target, &self.types.target)),
-            .scalars = if (empty_types) &self.scalars else null,
+            .scalars = if (empty_types) ptrOrVal(@typeInfo(@FieldType(PublicationInput, "scalars")).optional.child, &self.scalars) else null,
             .reuse_store_types = if (source) |value| module.stores.types.len == value.stores.types.len and (module.stores.types.len == 0 or module.stores.types.ptr == value.stores.types.ptr) else false,
-            .surface = &self.surface.input,
-            .empty = &self.empty,
+            .surface = ptrOrVal(@FieldType(PublicationInput, "surface"), &self.surface.input),
+            .empty = ptrOrVal(@FieldType(PublicationInput, "empty"), &self.empty),
             .path = target.units[load.index].path,
         };
     }
@@ -167,22 +193,22 @@ const ModuleView = struct {
     const Origins = @import("../../nominal_origins.zig");
     const FunctionImport = @import("../../function_import.zig");
     const Record = @import("../../module_record.zig");
-    const Shape = std.meta.Child(@FieldType(Cached, "module"));
+    const Shape = zx.facade.DerefOne(@FieldType(Cached, "module"));
     const ConstantRows = @import("../../../analysis/constants/input.zig").Rows;
-    const Constants = std.meta.Child(@FieldType(Shape, "constants"));
-    const Aliases = std.meta.Child(@FieldType(Shape, "aliases"));
-    const Bindings = std.meta.Child(@FieldType(Shape, "bindings"));
+    const Constants = zx.facade.DerefOne(@FieldType(Shape, "constants"));
+    const Aliases = zx.facade.DerefOne(@FieldType(Shape, "aliases"));
+    const Bindings = zx.facade.DerefOne(@FieldType(Shape, "bindings"));
     const Source = struct { types: ir.TypeTable, origins: Origins.Table, natives: ir.NativeModuleTable, constants: []const ir.Constant, dependencies: []const Record.Import, aliases: []const ir.Export, imports: []const FunctionImport, members: []const FunctionImport };
 
-    dependencies: Record.ArtifactRows(std.meta.Child(@FieldType(Shape, "dependencies"))),
+    dependencies: Record.ArtifactRows(zx.facade.DerefOne(@FieldType(Shape, "dependencies"))),
     names: ir.Export.NameRows,
     constants: ConstantRows,
     imports: FunctionImport.Columns,
     members: FunctionImport.Columns,
     aliases: Aliases,
-    types: std.meta.Child(@FieldType(Shape, "types")),
-    origins: std.meta.Child(@FieldType(Shape, "origins")),
-    natives: std.meta.Child(@FieldType(Shape, "modules")),
+    types: zx.facade.DerefOne(@FieldType(Shape, "types")),
+    origins: zx.facade.DerefOne(@FieldType(Shape, "origins")),
+    natives: zx.facade.DerefOne(@FieldType(Shape, "modules")),
     constant_values: Constants,
     import_bindings: Bindings,
     member_bindings: Bindings,
@@ -201,6 +227,17 @@ const ModuleView = struct {
         self.constant_values = self.constants.view(Constants);
         self.import_bindings = self.imports.bind(Bindings);
         self.member_bindings = self.members.bind(Bindings);
-        self.input = .{ .types = &self.types, .origins = &self.origins, .modules = &self.natives, .aliases = &self.aliases, .constants = &self.constant_values, .bindings = &self.import_bindings, .members = &self.member_bindings, .dependencies = &self.dependencies.input, .signatures = undefined };
+
+        self.input = .{
+            .types = ptrOrVal(@FieldType(Shape, "types"), &self.types),
+            .origins = ptrOrVal(@FieldType(Shape, "origins"), &self.origins),
+            .modules = ptrOrVal(@FieldType(Shape, "modules"), &self.natives),
+            .aliases = ptrOrVal(@FieldType(Shape, "aliases"), &self.aliases),
+            .constants = ptrOrVal(@FieldType(Shape, "constants"), &self.constant_values),
+            .bindings = ptrOrVal(@FieldType(Shape, "bindings"), &self.import_bindings),
+            .members = ptrOrVal(@FieldType(Shape, "members"), &self.member_bindings),
+            .dependencies = ptrOrVal(@FieldType(Shape, "dependencies"), &self.dependencies.input),
+            .signatures = undefined,
+        };
     }
 };

@@ -1,7 +1,8 @@
 const std = @import("std");
 const program = @import("program");
 const mode = @import("options").mode;
-pub const Input = std.meta.Child(program.Input);
+
+pub const Input = program.Input;
 
 pub fn isMode(comptime name: []const u8) bool {
     return comptime std.mem.eql(u8, mode, name);

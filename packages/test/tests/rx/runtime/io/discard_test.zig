@@ -12,7 +12,7 @@ fn check(allocator: std.mem.Allocator) !void {
 
     defer arena.deinit();
 
-    const output = try program.execute(&arena, &.{
+    const output = try program.execute(&arena, .{
         .source = try fixture.path("source"),
         .marker = try fixture.path("marker"),
         .text = "payload",
@@ -43,7 +43,7 @@ test "generated RX discarded nonvoid IO failure prevents the marker write" {
 
     try fixture.write("marker", "keep");
 
-    try std.testing.expectError(error.StreamTooLong, program.execute(&arena, &.{
+    try std.testing.expectError(error.StreamTooLong, program.execute(&arena, .{
         .source = try fixture.path("source"),
         .marker = try fixture.path("marker"),
         .text = "payload",

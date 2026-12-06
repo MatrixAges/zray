@@ -9,7 +9,7 @@ pub const Location = struct { path: []const u8, source: []const u8, offset: usiz
 pub fn references(allocator: std.mem.Allocator, source: []const u8, reporter: *zx.Reporter) zx.Error![]const Reference {
     const diagnostics = @import("../parse.zig").Diagnostics;
 
-    const output = zx.facade.Operation(@import("generated_parser"), "ResourceReferences", "resource_references").executeIn(allocator, source) catch |err| {
+    const output = zx.facade.Operation(@import("generated_parser"), "ResourceReferences", "resource_references").executeCanonical(allocator, source) catch |err| {
         const issue = try diagnostics.generatedFailure(allocator, "resource scanner", err);
 
         return reporter.fail(issue.code, issue.span, issue.message);
@@ -29,11 +29,18 @@ pub fn resolve(allocator: std.mem.Allocator, owner: []const u8, reference: Refer
 }
 
 const Indexed = struct {
+    fn ptrOrVal(comptime T: type, value: anytype) T {
+        return if (comptime @typeInfo(T) == .pointer and @typeInfo(T).pointer.size == .one) value else value.*;
+    }
     fn resolve(allocator: std.mem.Allocator, owner: []const u8, reference: Reference, options: project.Options, reporter: *zx.Reporter) zx.Error![]const u8 {
         const roots = zx.memory.borrowTextColumn("root", options.package_scopes);
+        const rule = zx.facade.Operation(@import("generated_parser"), "ResourceResolve", "resource_resolve");
+        const ResolveInput = rule.ValueInput;
+        const RootsView = zx.facade.DerefOne(@FieldType(ResolveInput, "roots"));
+        const roots_view: RootsView = .{ .items = zx.columns.pointer(@FieldType(RootsView, "items"), &roots), .length = roots.count };
 
-        const target = zx.facade.Operation(@import("generated_parser"), "ResourceResolve", "resource_resolve").executeIn(allocator, &.{
-            .roots = &.{ .items = @ptrCast(&roots), .length = roots.count },
+        const target = rule.executeCanonical(allocator, .{
+            .roots = ptrOrVal(@FieldType(ResolveInput, "roots"), &roots_view),
             .root = options.root_dir,
             .owner = owner,
             .reference = reference.path,
@@ -65,10 +72,10 @@ const Indexed = struct {
     }
 
     const preparation = zx.facade.Operation(@import("generated_parser"), "ResourcePrepare", "resource_prepare");
-    const Batch = @typeInfo(@typeInfo(@TypeOf(preparation.executeIn)).@"fn".return_type.?).error_union.payload;
+    const Batch = preparation.ValueOutput;
 
     fn batch(allocator: std.mem.Allocator, inputs: []const project.Source, options: project.Options, refs: ?[]const Reference) std.mem.Allocator.Error!Batch {
-        const Input = std.meta.Child(preparation.Input);
+        const Input = preparation.ValueInput;
         const roots = zx.memory.borrowTextColumn("root", options.package_scopes);
         const sources = zx.memory.borrowReadFields(.{ .paths = "path", .contents = "source" }, inputs);
         const templates = zx.memory.borrowListFields(&.{"templates"}, .{ .paths = "path", .contents = "source" }, inputs);
@@ -76,22 +83,29 @@ const Indexed = struct {
         const starts = zx.memory.borrowNestedColumn(usize, &.{ "span", "start" }, references_rows);
         const ends = zx.memory.borrowNestedColumn(usize, &.{ "span", "end" }, references_rows);
         const paths = zx.memory.borrowTextColumn("path", references_rows);
+        const RootsView = zx.facade.DerefOne(@FieldType(Input, "roots"));
+        const roots_view: RootsView = .{ .items = zx.columns.pointer(@FieldType(RootsView, "items"), &roots), .length = roots.count };
+        const sources_view = sources.bind(zx.facade.DerefOne(@FieldType(Input, "sources")));
+        const templates_view = templates.bind(zx.facade.DerefOne(@FieldType(Input, "templates")));
+        const References = zx.facade.DerefOne(@typeInfo(@FieldType(Input, "references")).optional.child);
+
+        const refs_view: ?References = if (refs != null) .{
+            .starts = zx.columns.pointer(@FieldType(References, "starts"), &starts),
+            .ends = zx.columns.pointer(@FieldType(References, "ends"), &ends),
+            .paths = zx.columns.pointer(@FieldType(References, "paths"), &paths),
+            .count = references_rows.len,
+        } else null;
 
         const input: Input = .{
-            .roots = &.{ .items = @ptrCast(&roots), .length = roots.count },
+            .roots = ptrOrVal(@FieldType(Input, "roots"), &roots_view),
             .root = options.root_dir,
             .windows = @import("builtin").os.tag == .windows,
-            .sources = &sources.bind(std.meta.Child(@FieldType(Input, "sources"))),
-            .templates = &templates.bind(std.meta.Child(@FieldType(Input, "templates"))),
-            .references = if (refs != null) &.{
-                .starts = @ptrCast(&starts),
-                .ends = @ptrCast(&ends),
-                .paths = @ptrCast(&paths),
-                .count = references_rows.len,
-            } else null,
+            .sources = ptrOrVal(@FieldType(Input, "sources"), &sources_view),
+            .templates = ptrOrVal(@FieldType(Input, "templates"), &templates_view),
+            .references = if (refs_view) |*view| ptrOrVal(@typeInfo(@FieldType(Input, "references")).optional.child, view) else null,
         };
 
-        return zx.columns.invoke(preparation.executeIn, allocator, &input) catch |err| expansionError(err);
+        return zx.columns.invoke(preparation.executeCanonical, allocator, &input) catch |err| expansionError(err);
     }
     fn prepare(allocator: std.mem.Allocator, inputs: []const project.Source, options: project.Options) std.mem.Allocator.Error!Preparation {
         const output = try batch(allocator, inputs, options, null);
@@ -122,10 +136,10 @@ const Indexed = struct {
     }
 
     const locator = zx.facade.Operation(@import("generated_parser"), "ResourceLocate", "resource_locate");
-    const Remapped = @typeInfo(@typeInfo(@TypeOf(locator.executeIn)).@"fn".return_type.?).error_union.payload;
+    const Remapped = locator.ValueOutput;
 
     fn remap(allocator: std.mem.Allocator, source: project.Source, offset: usize, issue: ?zx.Diagnostic) std.mem.Allocator.Error!Remapped {
-        const Input = std.meta.Child(locator.Input);
+        const Input = locator.ValueInput;
         const rows = source.template_origins;
         const starts = zx.memory.borrowNestedColumn(usize, &.{ "expanded", "start" }, rows);
         const ends = zx.memory.borrowNestedColumn(usize, &.{ "expanded", "end" }, rows);
@@ -133,6 +147,12 @@ const Indexed = struct {
         const references_starts = zx.memory.borrowNestedColumn(usize, &.{ "reference", "start" }, rows);
         const paths = zx.memory.borrowTextColumn("path", rows);
         const contents = zx.memory.borrowTextColumn("source", rows);
+        const Report = zx.facade.DerefOne(@typeInfo(@FieldType(Input, "report")).optional.child);
+
+        const report: ?Report = if (issue) |finding| .{
+            .end = finding.span.end,
+            .message = finding.message,
+        } else null;
 
         const input: Input = .{
             .count = rows.len,
@@ -146,13 +166,10 @@ const Indexed = struct {
             .starts = zx.columns.pointer(@FieldType(Input, "starts"), &starts),
             .ends = zx.columns.pointer(@FieldType(Input, "ends"), &ends),
             .reference_ends = zx.columns.pointer(@FieldType(Input, "reference_ends"), &references_ends),
-            .report = if (issue) |finding| &.{
-                .end = finding.span.end,
-                .message = finding.message,
-            } else null,
+            .report = if (report) |*value| ptrOrVal(@typeInfo(@FieldType(Input, "report")).optional.child, value) else null,
         };
 
-        return zx.columns.invoke(locator.executeIn, allocator, &input) catch |err| expansionError(err);
+        return zx.columns.invoke(locator.executeCanonical, allocator, &input) catch |err| expansionError(err);
     }
 };
 

@@ -169,9 +169,12 @@ pub const Preparation = struct {
 
 fn executeWindow(frame: *Preparation, reuse: *const Reuse, window: Window) std.mem.Allocator.Error!usize {
     const collect_plan = zx.facade.Operation(@import("generated_execution_rx_facade"), "RxMixedCollect", "rx_mixed_collect");
-    const Input = std.meta.Child(collect_plan.Input);
-    const Selection = std.meta.Child(@FieldType(Input, "selection"));
-    const Continuation = std.meta.Child(@typeInfo(@FieldType(Input, "continuation")).optional.child);
+    const Input = collect_plan.ValueInput;
+    const SelectionField = @FieldType(Input, "selection");
+    const Selection = zx.facade.DerefOne(SelectionField);
+    const HistoryOptChild = @typeInfo(@FieldType(Selection, "history")).optional.child;
+    const ContinuationOptChild = @typeInfo(@FieldType(Input, "continuation")).optional.child;
+    const Continuation = zx.facade.DerefOne(ContinuationOptChild);
     const state = frame.state;
     const ahead = frame.ahead;
 
@@ -198,20 +201,20 @@ fn executeWindow(frame: *Preparation, reuse: *const Reuse, window: Window) std.m
     const previous = if (reuse.aligned) reuse.prefix else null;
 
     const selection: Selection = .{
-        .order = @ptrCast(&order), .start = window.first, .end = window.end, .entry = graph.entry,
+        .order = zx.columns.pointer(@FieldType(Selection, "order"), &order), .start = window.first, .end = window.end, .entry = graph.entry,
         .signatures = state.signature_indices, .local_calls = frame.derived.loaded.local_calls,
         .compiled_dependencies = graph.modules.items(.compiled_dependency),
-        .history = if (previous) |prefix| &prefix.history else null,
+        .history = if (previous) |prefix| rx.ptrOrVal(HistoryOptChild, &prefix.history) else null,
     };
 
     defer _ = ahead.collect_scratch.reset(.{ .retain_with_limit = 256 << 10 });
     var buffer: [2048]u8 = undefined;
     var temporary = std.heap.BufferFirstAllocator.init(&buffer, ahead.collect_scratch.allocator());
     var continuation: Continuation = undefined;
-    var input: Input = .{ .selection = &selection, .workers = workers, .continuation = null };
+    var input: Input = .{ .selection = rx.ptrOrVal(SelectionField, &selection), .workers = workers, .continuation = null };
 
     while (true) {
-        const step = collect_plan.executeIn(temporary.allocator(), &input) catch |err| switch (@as(anyerror, err)) {
+        const step = collect_plan.executeCanonical(temporary.allocator(), input) catch |err| switch (@as(anyerror, err)) {
             error.OutOfMemory, error.IntegerOverflow, error.Overflow => return error.OutOfMemory,
             else => unreachable,
         };
@@ -227,7 +230,7 @@ fn executeWindow(frame: *Preparation, reuse: *const Reuse, window: Window) std.m
 
         if (ahead.items.len - recorded != step.candidates.len) {
             continuation = .{ .next = selection.start + step.consumed, .recorded = ahead.items.len };
-            input.continuation = &continuation;
+            input.continuation = rx.ptrOrVal(ContinuationOptChild, &continuation);
 
             continue;
         }

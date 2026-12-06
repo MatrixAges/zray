@@ -34,13 +34,13 @@ test "runtime: optional fallback template interpolation and string equality" {
 
     defer arena.deinit();
 
-    const absent = try optional.execute(&arena, &.{ .value = null, .name = "zx" });
+    const absent = try optional.execute(&arena, .{ .value = null, .name = "zx" });
 
     try std.testing.expectEqual(@as(u64, 12), absent.amount);
     try std.testing.expectEqualStrings("hello zx: 12", absent.label);
     try std.testing.expect(absent.matched);
 
-    const present = try optional.execute(&arena, &.{ .value = 0, .name = "zig" });
+    const present = try optional.execute(&arena, .{ .value = 0, .name = "zig" });
 
     try std.testing.expectEqual(@as(u64, 0), present.amount);
     try std.testing.expectEqualStrings("hello zig: 0", present.label);
@@ -52,8 +52,8 @@ test "runtime: exhaustive enum switch returns from either branch" {
 
     defer arena.deinit();
 
-    try std.testing.expectEqual(@as(i64, -2), try enums.execute(&arena, &.{ .mode = .Add, .value = -3 }));
-    try std.testing.expectEqual(@as(i64, -4), try enums.execute(&arena, &.{ .mode = .Subtract, .value = -3 }));
+    try std.testing.expectEqual(@as(i64, -2), try enums.execute(&arena, .{ .mode = .Add, .value = -3 }));
+    try std.testing.expectEqual(@as(i64, -4), try enums.execute(&arena, .{ .mode = .Subtract, .value = -3 }));
 }
 
 test "runtime: later explicit field replaces spread field" {
@@ -61,7 +61,7 @@ test "runtime: later explicit field replaces spread field" {
 
     defer arena.deinit();
 
-    const input: spread.Input = &.{ .left = 5, .right = 8 };
+    const input: spread.Input = .{ .left = 5, .right = 8 };
     const result = try spread.execute(&arena, input);
 
     try std.testing.expectEqual(@as(u64, 8), result.left);
@@ -76,9 +76,9 @@ test "runtime: dotted nested object spread preserves siblings and coerces option
 
     const spread_nested = @import("spread_nested");
 
-    const input: spread_nested.Input = &.{
-        .inner = &.{ .x = 5, .y = 17, .opt = null },
-        .a = &.{ .b = &.{ .c = 1, .d = true } },
+    const input: spread_nested.Input = .{
+        .inner = .{ .x = 5, .y = 17, .opt = null },
+        .a = .{ .b = .{ .c = 1, .d = true } },
         .tag = 77,
     };
 
@@ -97,9 +97,9 @@ test "runtime: list bounds fail consistently" {
 
     defer arena.deinit();
 
-    try std.testing.expectEqual(@as(u64, 9), try indexed.execute(&arena, &.{ .items = &.{9}, .index = 0 }));
-    try std.testing.expectError(error.IndexOutOfBounds, indexed.execute(&arena, &.{ .items = &.{9}, .index = 1 }));
-    try std.testing.expectError(error.IndexOutOfBounds, indexed.execute(&arena, &.{ .items = &.{}, .index = std.math.maxInt(u64) }));
+    try std.testing.expectEqual(@as(u64, 9), try indexed.execute(&arena, .{ .items = &.{9}, .index = 0 }));
+    try std.testing.expectError(error.IndexOutOfBounds, indexed.execute(&arena, .{ .items = &.{9}, .index = 1 }));
+    try std.testing.expectError(error.IndexOutOfBounds, indexed.execute(&arena, .{ .items = &.{}, .index = std.math.maxInt(u64) }));
 }
 
 test "runtime: multi-file imports and pure callbacks execute together" {
@@ -140,7 +140,7 @@ fn executeAllocationFailures(allocator: std.mem.Allocator) !void {
 
     defer arena.deinit();
 
-    const result = try optional.execute(&arena, &.{ .value = 2, .name = "memory" });
+    const result = try optional.execute(&arena, .{ .value = 2, .name = "memory" });
 
     try std.testing.expectEqualStrings("hello memory: 2", result.label);
 
@@ -158,7 +158,7 @@ test "runtime: signed division truncates toward zero and remainder follows divid
 
     defer arena.deinit();
 
-    const result = try @import("arithmetic").execute(&arena, &.{ .left = -7, .right = 3 });
+    const result = try @import("arithmetic").execute(&arena, .{ .left = -7, .right = 3 });
 
     try std.testing.expectEqual(@as(i64, -4), result.sum);
     try std.testing.expectEqual(@as(i64, -10), result.difference);
@@ -173,14 +173,14 @@ test "runtime: boolean conditional and optional operators preserve short circuit
 
     defer arena.deinit();
 
-    const skipped = try @import("short_circuit").execute(&arena, &.{ .flag = false, .value = 6, .divisor = 0, .optional = 7, .items = &.{} });
+    const skipped = try @import("short_circuit").execute(&arena, .{ .flag = false, .value = 6, .divisor = 0, .optional = 7, .items = &.{} });
 
     try std.testing.expect(!skipped.and_value);
     try std.testing.expect(skipped.or_value);
     try std.testing.expectEqual(@as(u64, 0), skipped.selected);
     try std.testing.expectEqual(@as(u64, 7), skipped.fallback);
 
-    const evaluated = try @import("short_circuit").execute(&arena, &.{ .flag = true, .value = 6, .divisor = 2, .optional = null, .items = &.{9} });
+    const evaluated = try @import("short_circuit").execute(&arena, .{ .flag = true, .value = 6, .divisor = 2, .optional = null, .items = &.{9} });
 
     try std.testing.expect(evaluated.and_value);
     try std.testing.expect(evaluated.or_value);

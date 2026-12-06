@@ -44,11 +44,6 @@ export default function (in: Input): Output {
 
     const aggregate = object || tuple
 
-    const pointer_mode = mode == Mode.Pointer || view_abi
-    const aggregate_pointer = !input && pointer_mode && aggregate
-
-    const pointer = aggregate_pointer || (tagged_union && input)
-
     const optional = operation == Operation.Optional
 
     const origin = (
@@ -73,7 +68,7 @@ export default function (in: Input): Output {
 
     return {
         layout,
-        target: optional || pointer ? type_table : Resource.None,
+        target: optional ? type_table : Resource.None,
         element,
         origin
     }

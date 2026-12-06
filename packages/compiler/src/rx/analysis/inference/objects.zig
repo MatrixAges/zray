@@ -72,7 +72,7 @@ pub fn infer(self: *Expression, fields: anytype, expected: ?Graph.Id, span: zx.S
 fn markHints(allocator: std.mem.Allocator, fields: anytype) std.mem.Allocator.Error![]const bool {
     const context = fields.context;
 
-    return zx.facade.Operation(@import("generated_rx_analysis_facade"), "ObjectConstructionHints", "object_construction_hints").executeIn(allocator, &.{
+    return zx.facade.Operation(@import("generated_rx_analysis_facade"), "ObjectConstructionHints", "object_construction_hints").executeCanonical(allocator, .{
         .source = context.source,
         .fields = context.storage.expressions.fields,
         .order = context.storage.expressions.extra_data[fields.first..][0..fields.len],

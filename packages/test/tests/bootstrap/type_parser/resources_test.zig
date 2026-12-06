@@ -7,7 +7,7 @@ fn check(source: []const u8, depth: u64, message: []const u8) !void {
 
     defer arena.deinit();
 
-    const expected = try program.execute(&arena, &.{ .source = source, .start = 0, .depth = depth });
+    const expected = try program.execute(&arena, .{ .source = source, .start = 0, .depth = depth });
 
     try std.testing.expectEqualStrings(message, expected.control.diagnostic.message);
     try std.testing.expectEqual(.Done, expected.control.phase);
@@ -26,8 +26,8 @@ fn run(allocator: std.mem.Allocator, source: []const u8, depth: u64, expected: p
 
     defer arena.deinit();
 
-    const original = try program.execute(&arena, &.{ .source = source, .start = 0, .depth = depth });
-    const repeated = try program.execute(&arena, &.{ .source = "bool ; tail", .start = 0, .depth = 0 });
+    const original = try program.execute(&arena, .{ .source = source, .start = 0, .depth = depth });
+    const repeated = try program.execute(&arena, .{ .source = "bool ; tail", .start = 0, .depth = 0 });
 
     try std.testing.expectEqualStrings("", repeated.control.diagnostic.message);
     try std.testing.expectEqual(.Done, repeated.control.phase);

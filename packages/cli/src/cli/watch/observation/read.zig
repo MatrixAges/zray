@@ -7,8 +7,8 @@ pub fn failure(tag: u32) anyerror {
     return @errorFromInt(@as(ErrorNumber, @intCast(tag)));
 }
 
-fn classify(allocator: std.mem.Allocator, io: std.Io, path: []const u8, started: ?*const layouts.Timestamp, follow_symlinks: bool) !*const layouts.ObservationResult {
-    const info = try newObservation(allocator);
+fn classify(io: std.Io, path: []const u8, started: ?layouts.Timestamp, follow_symlinks: bool) layouts.ObservationResult {
+    var info = empty_result;
 
     const stat = std.Io.Dir.cwd().statFile(io, path, .{ .follow_symlinks = follow_symlinks }) catch |err| {
         info.failure = @intFromError(err);
@@ -23,21 +23,16 @@ fn classify(allocator: std.mem.Allocator, io: std.Io, path: []const u8, started:
 
     if (stat.kind == .file) {
         if (started) |time| {
-            const sample = try allocator.create(VersionFields);
+            var sample: VersionFields = undefined;
 
             sample.init(stat, time);
 
-            info.after = &sample.view;
+            info.after = sample.view;
         }
     }
 
     return info;
 }
-
-const ReadResult = struct {
-    result: layouts.ObservationResult,
-    digest: [32]u8 = undefined,
-};
 
 const empty_result: layouts.ObservationResult = .{
     .kind = .Missing,
@@ -56,32 +51,19 @@ const empty_result: layouts.ObservationResult = .{
     .text = null,
 };
 
-fn newObservation(allocator: std.mem.Allocator) std.mem.Allocator.Error!*layouts.ObservationResult {
-    const result = try allocator.create(layouts.ObservationResult);
-    result.* = empty_result;
-
-    return result;
-}
-
-pub fn observe(allocator: std.mem.Allocator, io: std.Io, request: *const layouts.ObservationRequest) anyerror!*const layouts.ObservationResult {
+pub fn observe(allocator: std.mem.Allocator, io: std.Io, request: layouts.ObservationRequest) anyerror!layouts.ObservationResult {
     switch (request.operation) {
-        .Classify => return classify(allocator, io, request.path.?, request.started, request.follow_symlinks orelse true),
+        .Classify => return classify(io, request.path.?, request.started, request.follow_symlinks orelse true),
         .Clock => {
-            const Clock = struct {
-                result: layouts.ObservationResult,
-                time: layouts.Timestamp,
-            };
+            var result = empty_result;
 
-            const clock = try allocator.create(Clock);
-            clock.time = timestamp(std.Io.Timestamp.now(io, .real).nanoseconds);
-            clock.result = empty_result;
-            clock.result.started = &clock.time;
+            result.started = timestamp(std.Io.Timestamp.now(io, .real).nanoseconds);
 
-            return &clock.result;
+            return result;
         },
         .Read => return readObservationContent(allocator, io, request),
         .Resolve => {
-            const result = try newObservation(allocator);
+            var result = empty_result;
 
             result.physical_path = physicalPath(io, allocator, request.path.?) catch |err| missing: {
                 result.failure = @intFromError(err);
@@ -94,7 +76,7 @@ pub fn observe(allocator: std.mem.Allocator, io: std.Io, request: *const layouts
             return result;
         },
         .List => {
-            const result = try newObservation(allocator);
+            var result = empty_result;
 
             result.entries = listDirectory(allocator, io, request.path.?) catch |err| failed: {
                 result.failure = @intFromError(err);
@@ -114,7 +96,7 @@ pub fn observe(allocator: std.mem.Allocator, io: std.Io, request: *const layouts
         .BoundedDigest, .BoundedText => return scopedRead(allocator, io, request),
         .Access => {
             std.Io.Dir.cwd().access(io, request.path.?, .{}) catch |err| {
-                const result = try newObservation(allocator);
+                var result = empty_result;
 
                 result.failure = @intFromError(err);
                 result.missing_target = err == error.FileNotFound;
@@ -122,31 +104,29 @@ pub fn observe(allocator: std.mem.Allocator, io: std.Io, request: *const layouts
                 return result;
             };
 
-            return &empty_result;
+            return empty_result;
         },
         .ReportFailure => {
             const err = failure(request.failure.?);
 
-            if (request.preload == true and err != error.OutOfMemory) return &empty_result;
+            if (request.preload == true and err != error.OutOfMemory) return empty_result;
 
             return err;
         },
     }
 }
 
-fn readObservationContent(allocator: std.mem.Allocator, io: std.Io, request: *const layouts.ObservationRequest) std.mem.Allocator.Error!*const layouts.ObservationResult {
-    const result = try allocator.create(ReadResult);
+fn readObservationContent(allocator: std.mem.Allocator, io: std.Io, request: layouts.ObservationRequest) std.mem.Allocator.Error!layouts.ObservationResult {
+    var result = empty_result;
 
-    result.result = empty_result;
-
-    readContent(io, allocator, request, result) catch |err| {
-        result.result.failure = @intFromError(err);
+    readContent(io, allocator, request, &result) catch |err| {
+        result.failure = @intFromError(err);
     };
 
-    return &result.result;
+    return result;
 }
 
-fn readContent(io: std.Io, allocator: std.mem.Allocator, request: *const layouts.ObservationRequest, result: *ReadResult) !void {
+fn readContent(io: std.Io, allocator: std.mem.Allocator, request: layouts.ObservationRequest, result: *layouts.ObservationResult) !void {
     const path = request.path.?;
 
     const file = std.Io.Dir.cwd().openFile(io, path, .{}) catch |err| switch (err) {
@@ -157,8 +137,8 @@ fn readContent(io: std.Io, allocator: std.mem.Allocator, request: *const layouts
     defer file.close(io);
 
     const before = if (request.started != null) try file.stat(io) else undefined;
-
-    result.digest = ((digestStream(io, file, std.math.maxInt(u64)) catch return error.ReadFailed).?).bytes;
+    const digest = try allocator.create([32]u8);
+    digest.* = ((digestStream(io, file, std.math.maxInt(u64)) catch return error.ReadFailed).?).bytes;
 
     const physical = try physicalPath(io, allocator, path);
 
@@ -166,22 +146,23 @@ fn readContent(io: std.Io, allocator: std.mem.Allocator, request: *const layouts
         const after = try file.stat(io);
 
         if (before.kind == .file and after.kind == .file) {
-            const samples = try allocator.create([2]VersionFields);
+            var sample_before: VersionFields = undefined;
+            var sample_after: VersionFields = undefined;
 
-            samples[0].init(before, time);
-            samples[1].init(after, time);
+            sample_before.init(before, time);
+            sample_after.init(after, time);
 
-            result.result.before = &samples[0].view;
-            result.result.after = &samples[1].view;
+            result.before = sample_before.view;
+            result.after = sample_after.view;
         }
     }
 
-    result.result.kind = .File;
-    result.result.digest = &result.digest;
-    result.result.physical_path = physical;
+    result.kind = .File;
+    result.digest = digest;
+    result.physical_path = physical;
 }
 
-fn listDirectory(allocator: std.mem.Allocator, io: std.Io, path: []const u8) !*const layouts.DirectoryRows {
+fn listDirectory(allocator: std.mem.Allocator, io: std.Io, path: []const u8) !layouts.DirectoryRows {
     const directory = try std.Io.Dir.cwd().openDir(io, path, .{ .iterate = true });
 
     defer directory.close(io);
@@ -196,43 +177,26 @@ fn listDirectory(allocator: std.mem.Allocator, io: std.Io, path: []const u8) !*c
         });
     }
 
-    const view = try allocator.create(layouts.DirectoryRows);
-
-    view.* = .{
+    return .{
         .names = rows.items(.name),
         .tags = rows.items(.tag),
         .directory_tag = @backingInt(std.Io.File.Kind.directory),
     };
-
-    return view;
 }
 
 pub const VersionFields = struct {
-    modified: layouts.Timestamp,
-    changed: layouts.Timestamp,
-    read_at: layouts.Timestamp,
     view: layouts.FileVersion,
-    fn init(self: *VersionFields, stat: std.Io.File.Stat, read_at: *const layouts.Timestamp) void {
-        self.set(&.{
+    fn init(self: *VersionFields, stat: std.Io.File.Stat, read_at: layouts.Timestamp) void {
+        self.set(.{
             .inode = stat.inode,
             .size = stat.size,
-            .modified = &timestamp(stat.mtime.nanoseconds),
-            .changed = &timestamp(stat.ctime.nanoseconds),
+            .modified = timestamp(stat.mtime.nanoseconds),
+            .changed = timestamp(stat.ctime.nanoseconds),
             .read_at = read_at,
         });
     }
-    pub fn set(self: *VersionFields, value: *const layouts.FileVersion) void {
-        self.modified = value.modified.*;
-        self.changed = value.changed.*;
-        self.read_at = value.read_at.*;
-
-        self.view = .{
-            .inode = value.inode,
-            .size = value.size,
-            .modified = &self.modified,
-            .changed = &self.changed,
-            .read_at = &self.read_at,
-        };
+    pub fn set(self: *VersionFields, value: layouts.FileVersion) void {
+        self.view = value;
     }
 };
 
@@ -250,12 +214,12 @@ pub fn physicalPath(io: std.Io, allocator: std.mem.Allocator, path: []const u8) 
     return if (std.mem.eql(u8, resolved, path)) path else allocator.dupe(u8, resolved);
 }
 
-fn scopedRead(allocator: std.mem.Allocator, io: std.Io, request: *const layouts.ObservationRequest) !*const layouts.ObservationResult {
+fn scopedRead(allocator: std.mem.Allocator, io: std.Io, request: layouts.ObservationRequest) !layouts.ObservationResult {
     const scope = request.file_scope.?;
     const path = request.path.?;
 
     const root = std.Io.Dir.cwd().openDir(io, scope.root, .{ .follow_symlinks = false }) catch |err| {
-        if (scope.allow_missing == true and err == error.FileNotFound) return &empty_result;
+        if (scope.allow_missing == true and err == error.FileNotFound) return empty_result;
 
         return err;
     };
@@ -268,7 +232,7 @@ fn scopedRead(allocator: std.mem.Allocator, io: std.Io, request: *const layouts.
 
     if (scope.inode) |inode| {
         if ((try directory.stat(io)).inode != inode) return error.CorruptPackageStore;
-    } else if ((try directory.statFile(io, path, .{ .follow_symlinks = false })).kind != .file) return &non_file;
+    } else if ((try directory.statFile(io, path, .{ .follow_symlinks = false })).kind != .file) return non_file;
 
     const file = try directory.openFile(io, path, .{ .follow_symlinks = false });
 
@@ -277,8 +241,7 @@ fn scopedRead(allocator: std.mem.Allocator, io: std.Io, request: *const layouts.
     if (request.operation == .BoundedText) {
         var buffer: [4096]u8 = undefined;
         var reader = file.reader(io, &buffer);
-        const result = try newObservation(allocator);
-
+        var result = empty_result;
         result.text = try reader.interface.allocRemaining(allocator, .limited64(scope.remaining));
         result.kind = .File;
 
@@ -288,7 +251,7 @@ fn scopedRead(allocator: std.mem.Allocator, io: std.Io, request: *const layouts.
     const stat = try file.stat(io);
     const mode = if (comptime std.Io.File.Permissions.has_executable_bit) stat.permissions.toMode() & 0o100 != 0 else scope.executable.?;
 
-    if (stat.kind != .file or mode != scope.executable.?) return &empty_result;
+    if (stat.kind != .file or mode != scope.executable.?) return empty_result;
 
     return digestObservation(allocator, io, file, scope.remaining);
 }
@@ -300,15 +263,16 @@ const non_file = invalid: {
     break :invalid result;
 };
 
-fn digestObservation(allocator: std.mem.Allocator, io: std.Io, file: std.Io.File, maximum: u64) !*const layouts.ObservationResult {
-    const digest = (try digestStream(io, file, maximum)) orelse return &empty_result;
-    const value = try allocator.create(ReadResult);
+fn digestObservation(allocator: std.mem.Allocator, io: std.Io, file: std.Io.File, maximum: u64) !layouts.ObservationResult {
+    const digest = (try digestStream(io, file, maximum)) orelse return empty_result;
+    const bytes = try allocator.create([32]u8);
+    bytes.* = digest.bytes;
 
-    value.* = .{ .result = empty_result, .digest = digest.bytes };
-    value.result.digest = &value.digest;
-    value.result.length = digest.length;
+    var result = empty_result;
+    result.digest = bytes;
+    result.length = digest.length;
 
-    return &value.result;
+    return result;
 }
 
 fn digestStream(io: std.Io, file: std.Io.File, maximum: u64) std.Io.File.Reader.Error!?struct { bytes: [32]u8, length: u64 } {

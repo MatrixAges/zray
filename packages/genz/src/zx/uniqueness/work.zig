@@ -10,10 +10,10 @@ pub const Dispatch = struct {
     const BodyRows = Memo.BodyRows;
     const Schedule = Ahead.Schedule;
     const probe_entry = zx.facade.Operation(@import("generated_genz_analysis_facade"), "UniquenessMemoProbe", "uniqueness_memo_probe");
-    const ProbeInput = std.meta.Child(probe_entry.Input);
-    const RowsType = std.meta.Child(@FieldType(ProbeInput, "rows"));
-    const SummariesType = std.meta.Child(@FieldType(ProbeInput, "summaries"));
-    const TableType = std.meta.Child(@FieldType(ProbeInput, "table"));
+    const ProbeInput = zx.facade.DerefOne(probe_entry.Input);
+    const RowsType = zx.facade.DerefField(ProbeInput, "rows");
+    const SummariesType = zx.facade.DerefField(ProbeInput, "summaries");
+    const TableType = zx.facade.DerefField(ProbeInput, "table");
 
     pub fn publish(comptime kind: Memo.Kind, chosen: anytype, frame: *const Round.Frame, queue: Buffers, ahead: *Ahead, memo: *Memo) Error!void {
         updates.commit(&.{}, frame.outputs, chosen.updates, frame.revisions);
@@ -68,15 +68,15 @@ pub const Dispatch = struct {
                 _ = probe_arena.reset(.retain_capacity);
 
                 const input: ProbeInput = .{
-                    .rows = &body_rows,
-                    .summaries = &summary,
+                    .rows = zx.facade.ref(@FieldType(ProbeInput, "rows"), &body_rows),
+                    .summaries = zx.facade.ref(@FieldType(ProbeInput, "summaries"), &summary),
                     .index = index,
-                    .table = &table_probe,
+                    .table = zx.facade.ref(@FieldType(ProbeInput, "table"), &table_probe),
                     .persistent = memo.persistent,
                     .kind = @fromBackingInt(@backingInt(kind)),
                 };
 
-                const found = probe_entry.executeIn(probe_mem.allocator(), &input) catch |err| switch (@as(anyerror, err)) {
+                const found = probe_entry.executeCanonical(probe_mem.allocator(), input) catch |err| switch (@as(anyerror, err)) {
                     error.OutOfMemory => return error.OutOfMemory,
                     else => std.debug.panic("ownership work probe failed: {s}", .{@errorName(err)}),
                 };
@@ -135,8 +135,10 @@ pub const Round = struct {
         pub fn unchanged(self: *Revisions, comptime kind: Memo.Kind, callees: []const u32, body: usize) bool {
             var storage: [256]u8 = undefined;
             var fixed = std.heap.FixedBufferAllocator.init(&storage);
+            const unchanged_fn = @import("generated_genz_exports").uniqueness_revisions_unchanged;
+            const UnchangedInput = @typeInfo(@TypeOf(unchanged_fn)).@"fn".param_types[1].?;
 
-            const ok = @import("generated_genz_exports").uniqueness_revisions_unchanged(fixed.allocator(), &.{
+            const unchanged_input: zx.facade.DerefOne(UnchangedInput) = .{
                 .demanded = kind == .demanded,
                 .inputs = self.inputs,
                 .outputs = self.outputs,
@@ -144,7 +146,9 @@ pub const Round = struct {
                 .epoch = self.epoch,
                 .callees = callees,
                 .body = body,
-            }) catch unreachable;
+            };
+
+            const ok = unchanged_fn(fixed.allocator(), zx.facade.ref(UnchangedInput, &unchanged_input)) catch unreachable;
 
             if (ok) self.visited[body] = self.epoch;
 

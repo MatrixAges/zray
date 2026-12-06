@@ -1,6 +1,6 @@
 const std = @import("std");
 const program = @import("program");
-const Input = std.meta.Child(program.Input);
+const Input = program.Input;
 const Scalar = @FieldType(Input, "left");
 var storage: [5]Scalar = undefined;
 var request: Input = undefined;
@@ -40,7 +40,7 @@ pub fn main(init: std.process.Init) !void {
 
     defer arena.deinit();
 
-    const output = program.execute(&arena, &request) catch |err| {
+    const output = program.execute(&arena, request) catch |err| {
         std.debug.print("ZX_ERROR={t}\n", .{err});
         report();
 

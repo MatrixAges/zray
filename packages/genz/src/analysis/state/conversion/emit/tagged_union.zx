@@ -1,25 +1,11 @@
-import dereference from "../../../../ast/context/dereference"
-import isInput from "../is_input"
-import allocate from "./allocate"
-
 import type { Step as Input, State as Output } from "./model"
 
 export default function (in: Input): Output {
-    if (isInput(in.source.plan.modes[in.node])) {
-        return allocate(in)
-    }
-
-    const value = dereference({
-        state: in.state.context,
-        value: in.state.nodes[in.node].input
-    })
-
     return {
         ...in.state,
-        context: value.state,
         nodes: in.state.nodes.with(in.node, {
             ...in.state.nodes[in.node],
-            result: value.id
+            result: in.state.nodes[in.node].input
         })
     }
 }

@@ -66,7 +66,7 @@ fn check(index: usize) !void {
     const options = f.options(&.{"duplex"});
     const started = std.Io.Timestamp.now(f.io, .awake);
 
-    try std.testing.expectError(error.ConcurrencyUnavailable, f.child.spawnSyncWithInput(f.allocator, io, &.{ .options = &options, .input = bytes }));
+    try std.testing.expectError(error.ConcurrencyUnavailable, f.child.spawnSyncWithInput(f.allocator, io, .{ .options = options, .input = bytes }));
     try std.testing.expectEqual(index + 1, calls);
     if (index == 1) try std.testing.expectEqual(@as(usize, 1), stdin_closes.load(.monotonic));
     try std.testing.expectEqual(@as(usize, 1), kills);
@@ -96,7 +96,7 @@ test "child input canceled final wait kills and reaps child" {
     const io = std.Io{ .userdata = f.io.userdata, .vtable = &vtable };
     const options = f.options(&.{"echo"});
 
-    try std.testing.expectError(error.Canceled, f.child.spawnSyncWithInput(f.allocator, io, &.{ .options = &options, .input = "all bytes" }));
+    try std.testing.expectError(error.Canceled, f.child.spawnSyncWithInput(f.allocator, io, .{ .options = options, .input = "all bytes" }));
     try std.testing.expectEqual(@as(usize, 1), kills);
     try std.testing.expect(reaped);
 }

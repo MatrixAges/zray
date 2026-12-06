@@ -7,6 +7,7 @@
 //! When every changed ZX source differs only inside its function body, the source graph, signatures and RX
 //! constraints cannot differ either, so the later analysis also takes the `Frame` the earlier one derived.
 const std = @import("std");
+const rx = @import("rx");
 const zx = @import("zx");
 const ir = zx.ir;
 const frontend = @import("frontend");
@@ -41,8 +42,10 @@ pub const Checkpoint = extern struct {
     words: [stride]usize,
     pub fn Tables(comptime ABI: type) type {
         return struct {
-            const TypeColumns = std.meta.Child(@FieldType(ABI, "types"));
-            const OriginColumns = std.meta.Child(@FieldType(ABI, "origins"));
+            const TypeField = @FieldType(ABI, "types");
+            const OriginField = @FieldType(ABI, "origins");
+            const TypeColumns = zx.facade.DerefOne(TypeField);
+            const OriginColumns = zx.facade.DerefOne(OriginField);
             types: TypeColumns,
             origins: OriginColumns,
             pub fn init(types: ir.TypeTable, origins: OriginTable) @This() {
@@ -52,7 +55,7 @@ pub const Checkpoint = extern struct {
                 };
             }
             pub fn view(self: *const @This()) ABI {
-                return .{ .types = &self.types, .origins = &self.origins };
+                return .{ .types = rx.ptrOrVal(TypeField, &self.types), .origins = rx.ptrOrVal(OriginField, &self.origins) };
             }
         };
     }
@@ -69,13 +72,20 @@ pub const Checkpoint = extern struct {
     }
     pub fn start(target: *Checkpoint, state: *const @import("mixed/state.zig"), previous: ?*const Retained, shape: *const [32]u8) std.mem.Allocator.Error!bool {
         const rule = zx.facade.Operation(@import("generated_execution_rx_facade"), "RxMixedHistoryStart", "rx_mixed_history_start");
-        const Input = std.meta.Child(rule.Input);
-        const Capture = std.meta.Child(@FieldType(Input, "capture"));
-        const Earlier = std.meta.Child(std.meta.Child(@FieldType(Input, "earlier")));
-        const Columns = Tables(std.meta.Child(@FieldType(Capture, "tables")));
+        const Input = rule.ValueInput;
+        const CaptureField = @FieldType(Input, "capture");
+        const Capture = zx.facade.DerefOne(CaptureField);
+        const EarlierOptChild = @typeInfo(@FieldType(Input, "earlier")).optional.child;
+        const Earlier = zx.facade.DerefOne(EarlierOptChild);
+        const CaptureTablesField = @FieldType(Capture, "tables");
+        const CaptureExtentField = @FieldType(Capture, "extent");
+        const Columns = Tables(zx.facade.DerefOne(CaptureTablesField));
         const live = Columns.init(state.types.items.view(), state.types.origins.items.view());
+        const live_view = live.view();
+        const extent_val = extent(zx.facade.DerefOne(CaptureExtentField), state);
         const retained = if (previous) |saved| Columns.init(saved.types, saved.origins) else undefined;
-        const capture: Capture = .{ .tables = &live.view(), .extent = &extent(std.meta.Child(@FieldType(Capture, "extent")), state) };
+        const retained_view = if (previous != null) retained.view() else undefined;
+        const capture: Capture = .{ .tables = rx.ptrOrVal(CaptureTablesField, &live_view), .extent = rx.ptrOrVal(CaptureExtentField, &extent_val) };
         const graph = &state.graph;
         const earlier = if (previous) |saved| &saved.derived.dependencies else null;
         const words = if (previous) |saved| zx.memory.borrowReadColumn(usize, "value", std.mem.bytesAsSlice(Word, std.mem.sliceAsBytes(saved.boundaries))) else undefined;
@@ -87,15 +97,26 @@ pub const Checkpoint = extern struct {
 
         var buffer: [1024]u8 = undefined;
         var scratch = std.heap.BufferFirstAllocator.init(&buffer, arena.allocator());
+        const InputsField = @FieldType(Earlier, "inputs");
+        const CheckpointsField = @FieldType(Earlier, "checkpoints");
+        const CheckpointsPayload = zx.facade.DerefOne(CheckpointsField);
+        const GraphField = @FieldType(Earlier, "graph");
+        const FunctionsField = @FieldType(Earlier, "functions");
+        const earlier_inputs: zx.facade.DerefOne(InputsField) = if (previous) |saved| .{ .earlier = &saved.shape, .current = shape, .earlier_count = before.len, .current_count = after.len } else undefined;
+        const earlier_checkpoints: CheckpointsPayload = if (previous != null) .{ .tables = rx.ptrOrVal(@FieldType(CheckpointsPayload, "tables"), &retained_view), .words = zx.columns.pointer(@FieldType(CheckpointsPayload, "words"), &words), .stride = stride } else undefined;
+        const earlier_graph: zx.facade.DerefOne(GraphField) = if (previous != null) .{ .earlier_order = std.mem.sliceAsBytes(earlier.?.order), .current_order = std.mem.sliceAsBytes(graph.order), .earlier_paths = before, .current_paths = after, .shared_paths = before.ptr == after.ptr } else undefined;
+        const earlier_functions = if (previous) |saved| frontend.compare_ir.range(zx.facade.DerefOne(FunctionsField), &saved.functions, &state.functions, 0, 0) else undefined;
 
-        const result = rule.executeIn(scratch.allocator(), &.{
-            .capture = &capture,
-            .earlier = if (previous) |saved| &Earlier{
-                .inputs = &.{ .earlier = &saved.shape, .current = shape, .earlier_count = before.len, .current_count = after.len },
-                .checkpoints = &.{ .tables = &retained.view(), .words = @ptrCast(&words), .stride = stride },
-                .graph = &.{ .earlier_order = std.mem.sliceAsBytes(earlier.?.order), .current_order = std.mem.sliceAsBytes(graph.order), .earlier_paths = before, .current_paths = after, .shared_paths = before.ptr == after.ptr },
-                .functions = &frontend.compare_ir.range(std.meta.Child(@FieldType(Earlier, "functions")), &saved.functions, &state.functions, 0, 0),
-            } else null,
+        const earlier_val: Earlier = if (previous != null) .{
+            .inputs = rx.ptrOrVal(InputsField, &earlier_inputs),
+            .checkpoints = rx.ptrOrVal(CheckpointsField, &earlier_checkpoints),
+            .graph = rx.ptrOrVal(GraphField, &earlier_graph),
+            .functions = rx.ptrOrVal(FunctionsField, &earlier_functions),
+        } else undefined;
+
+        const result = rule.executeCanonical(scratch.allocator(), .{
+            .capture = rx.ptrOrVal(CaptureField, &capture),
+            .earlier = if (previous != null) rx.ptrOrVal(EarlierOptChild, &earlier_val) else null,
         }) catch |err| switch (@as(anyerror, err)) {
             error.OutOfMemory, error.Overflow => return error.OutOfMemory,
             else => unreachable,
@@ -178,13 +199,13 @@ pub const History = struct {
         var buffer: [2048]u8 = undefined;
         var scratch = std.heap.FixedBufferAllocator.init(&buffer);
 
-        return zx.facade.Operation(@import("generated_rx_analysis_facade"), "RxHistoryBudget", "rx_history_budget").executeIn(scratch.allocator(), capacities) catch unreachable;
+        return zx.facade.Operation(@import("generated_rx_analysis_facade"), "RxHistoryBudget", "rx_history_budget").executeCanonical(scratch.allocator(), capacities) catch unreachable;
     }
     pub fn borrowsPrevious(self: *const History) bool {
         var buffer: [2048]u8 = undefined;
         var scratch = std.heap.FixedBufferAllocator.init(&buffer);
 
-        return zx.facade.Operation(@import("generated_rx_analysis_facade"), "RxHistoryBorrows", "rx_history_borrows").executeIn(scratch.allocator(), &.{
+        return zx.facade.Operation(@import("generated_rx_analysis_facade"), "RxHistoryBorrows", "rx_history_borrows").executeCanonical(scratch.allocator(), .{
             .modules = self.reused,
             .frame = self.bodies_only,
             .signatures = self.signatures_reused,
@@ -211,11 +232,19 @@ pub const History = struct {
 
 fn checkBodyEdits(history: *const History, earlier: *const Retained, current: []const frontend.project.Source, cache: *frontend.project.ParseCache) std.mem.Allocator.Error!bool {
     const rule = zx.facade.Operation(@import("generated_execution_rx_facade"), "RxHistoryBodyEdits", "rx_history_body_edits");
-    const Input = std.meta.Child(rule.Input);
-    const Pair = std.meta.Child(@FieldType(Input, "sources"));
-    const View = std.meta.Child(@FieldType(Pair, "earlier"));
+    const Input = rule.ValueInput;
+    const IdentityField = @FieldType(Input, "identity");
+    const SourcesField = @FieldType(Input, "sources");
+    const Pair = zx.facade.DerefOne(SourcesField);
+    const EarlierViewField = @FieldType(Pair, "earlier");
+    const CurrentViewField = @FieldType(Pair, "current");
+    const View = zx.facade.DerefOne(EarlierViewField);
     const before = zx.memory.borrowReadFields(source_fields, earlier.sources);
     const after = zx.memory.borrowReadFields(source_fields, current);
+    const before_view = before.bind(View);
+    const after_view = after.bind(View);
+    const identity_val: zx.facade.DerefOne(IdentityField) = .{ .earlier = &earlier.frame, .current = &history.frame };
+    const sources_val: Pair = .{ .earlier = rx.ptrOrVal(EarlierViewField, &before_view), .current = rx.ptrOrVal(CurrentViewField, &after_view) };
     const paths = earlier.derived.dependencies.modules.items(.path)[0..earlier.sources.len];
     var arena = std.heap.ArenaAllocator.init(cache.allocator);
 
@@ -228,19 +257,13 @@ fn checkBodyEdits(history: *const History, earlier: *const Retained, current: []
 
     while (true) {
         const input: Input = .{
-            .identity = &.{
-                .earlier = &earlier.frame,
-                .current = &history.frame,
-            },
-            .sources = &.{
-                .earlier = &before.bind(View),
-                .current = &after.bind(View),
-            },
+            .identity = rx.ptrOrVal(IdentityField, &identity_val),
+            .sources = rx.ptrOrVal(SourcesField, &sources_val),
             .row = row,
             .opening = opening,
         };
 
-        const outcome = rule.executeIn(scratch.allocator(), &input) catch |err| switch (@as(anyerror, err)) {
+        const outcome = rule.executeCanonical(scratch.allocator(), input) catch |err| switch (@as(anyerror, err)) {
             error.OutOfMemory, error.Overflow, error.IntegerOverflow => return error.OutOfMemory,
             else => unreachable,
         };
@@ -259,30 +282,41 @@ fn sameSignatures(history: *const History, earlier: *const Retained, sources: []
     const earlier_paths = before.modules.items(.path)[0..before.sources.zx_count];
     const current_paths = after.modules.items(.path)[0..after.sources.zx_count];
     const rule = zx.facade.Operation(@import("generated_rx_analysis_facade"), "RxHistorySignatures", "rx_history_signatures");
-    const Input = std.meta.Child(rule.Input);
-    const Pair = std.meta.Child(@FieldType(Input, "sources"));
-    const View = std.meta.Child(@FieldType(Pair, "earlier"));
+    const Input = rule.ValueInput;
+    const InputsField = @FieldType(Input, "inputs");
+    const EntriesField = @FieldType(Input, "entries");
+    const SourcesField = @FieldType(Input, "sources");
+    const Pair = zx.facade.DerefOne(SourcesField);
+    const EarlierViewField = @FieldType(Pair, "earlier");
+    const CurrentViewField = @FieldType(Pair, "current");
+    const View = zx.facade.DerefOne(EarlierViewField);
     const order = zx.memory.borrowReadColumn(usize, "value", std.mem.bytesAsSlice(Word, std.mem.sliceAsBytes(before.order)));
     const old_sources = zx.memory.borrowReadFields(source_fields, earlier.sources);
     const new_sources = zx.memory.borrowReadFields(source_fields, sources);
+    const old_view = old_sources.bind(View);
+    const new_view = new_sources.bind(View);
+    const inputs_val: zx.facade.DerefOne(InputsField) = .{ .earlier = &earlier.shape, .current = &history.shape };
+    const Entries = zx.facade.DerefOne(EntriesField);
+
+    const entries_val: Entries = .{
+        .earlier_order = zx.columns.pointer(@FieldType(Entries, "earlier_order"), &order),
+        .earlier_paths = earlier_paths,
+        .current_paths = current_paths,
+        .current_rows = rows,
+    };
+
+    const sources_val: Pair = .{
+        .earlier = rx.ptrOrVal(EarlierViewField, &old_view),
+        .current = rx.ptrOrVal(CurrentViewField, &new_view),
+    };
+
     var buffer: [2048]u8 = undefined;
     var scratch = std.heap.FixedBufferAllocator.init(&buffer);
 
-    return rule.executeIn(scratch.allocator(), &.{
-        .inputs = &.{
-            .earlier = &earlier.shape,
-            .current = &history.shape,
-        },
-        .entries = &.{
-            .earlier_order = @ptrCast(&order),
-            .earlier_paths = earlier_paths,
-            .current_paths = current_paths,
-            .current_rows = rows,
-        },
-        .sources = &.{
-            .earlier = &old_sources.bind(View),
-            .current = &new_sources.bind(View),
-        },
+    return rule.executeCanonical(scratch.allocator(), .{
+        .inputs = rx.ptrOrVal(InputsField, &inputs_val),
+        .entries = rx.ptrOrVal(EntriesField, &entries_val),
+        .sources = rx.ptrOrVal(SourcesField, &sources_val),
     }) catch unreachable;
 }
 
@@ -292,8 +326,11 @@ pub const DigestPublication = struct {
 
     pub fn collect(allocator: std.mem.Allocator, cache: *const project.ParseCache, graph: *const Graph, sources: []const project.Source, rx_digests: []const Digest, retained: ?*const Retained) std.mem.Allocator.Error!SourceDigests {
         const rule = zx.facade.Operation(@import("generated_rx_analysis_facade"), "RxHistoryDigestSource", "rx_history_digest_source");
-        const Input = std.meta.Child(rule.Input);
-        const Borrowed = std.meta.Child(@typeInfo(@FieldType(Input, "retained")).optional.child);
+        const Input = rule.ValueInput;
+        const CacheField = @FieldType(Input, "cache");
+        const RxDigestsField = @FieldType(Input, "rx_digests");
+        const RetainedOptChild = @typeInfo(@FieldType(Input, "retained")).optional.child;
+        const Borrowed = zx.facade.DerefOne(RetainedOptChild);
         const entries = &cache.entries;
         const digests = memory.borrowReferenceColumn("digest", entries.values.items);
         const names = memory.borrowTextColumn("path", rx_digests);
@@ -301,33 +338,43 @@ pub const DigestPublication = struct {
         const earlier = if (retained) |previous| memory.borrowTextColumn("source", previous.sources) else undefined;
 
         const borrowed: Borrowed = if (retained) |previous| .{
-            .earlier = @ptrCast(&earlier),
-            .current = @ptrCast(&current),
+            .earlier = zx.columns.pointer(@FieldType(Borrowed, "earlier"), &earlier),
+            .current = zx.columns.pointer(@FieldType(Borrowed, "current"), &current),
             .data = previous.digests.data,
             .present = previous.digests.present,
         } else undefined;
 
+        const Cache = zx.facade.DerefOne(CacheField);
+        const BucketsField = @FieldType(Cache, "buckets");
+        const buckets_val: zx.facade.DerefOne(BucketsField) = .{ .values = entries.buckets };
+
+        const cache_val: Cache = .{
+            .keys = entries.keys.items,
+            .buckets = rx.ptrOrVal(BucketsField, &buckets_val),
+            .capacity = entries.buckets.len,
+            .digests = zx.columns.pointer(@FieldType(Cache, "digests"), &digests),
+        };
+
+        const RxDigests = zx.facade.DerefOne(RxDigestsField);
+
+        const rx_digests_val: RxDigests = .{
+            .paths = zx.columns.pointer(@FieldType(RxDigests, "paths"), &names),
+            .count = rx_digests.len,
+            .bytes = std.mem.sliceAsBytes(rx_digests),
+            .first = @offsetOf(Digest, "digest"),
+            .stride = @sizeOf(Digest),
+        };
+
         const input: Input = .{
-            .cache = &.{
-                .keys = entries.keys.items,
-                .buckets = @ptrCast(&entries.buckets),
-                .capacity = entries.buckets.len,
-                .digests = @ptrCast(&digests),
-            },
+            .cache = rx.ptrOrVal(CacheField, &cache_val),
             .paths = graph.modules.items(.path),
             .zx_count = graph.sources.zx_count,
             .rx_end = graph.sources.rx_end,
-            .rx_digests = &.{
-                .paths = @ptrCast(&names),
-                .count = rx_digests.len,
-                .bytes = std.mem.sliceAsBytes(rx_digests),
-                .first = @offsetOf(Digest, "digest"),
-                .stride = @sizeOf(Digest),
-            },
-            .retained = if (retained != null) &borrowed else null,
+            .rx_digests = rx.ptrOrVal(RxDigestsField, &rx_digests_val),
+            .retained = if (retained != null) rx.ptrOrVal(RetainedOptChild, &borrowed) else null,
         };
 
-        const result = rule.executeIn(allocator, &input) catch |err| switch (@as(anyerror, err)) {
+        const result = rule.executeCanonical(allocator, input) catch |err| switch (@as(anyerror, err)) {
             error.OutOfMemory, error.Overflow, error.IntegerOverflow => return error.OutOfMemory,
             else => unreachable,
         };
@@ -341,7 +388,7 @@ pub const Resident = struct {
     const Source = frontend.project.Source;
     const Error = std.mem.Allocator.Error;
     const rule = zx.facade.Operation(@import("generated_rx_analysis_facade"), "RxHistoryParent", "rx_history_parent");
-    const Input = std.meta.Child(rule.Input);
+    const Input = rule.ValueInput;
     pub const Selection = struct { parent_count: usize = 0, rx_only: bool = false, same_input: bool = false };
 
     pub const Publication = struct {
@@ -354,37 +401,52 @@ pub const Resident = struct {
     pub fn select(epochs: anytype, frame: *const [32]u8, shape: *const [32]u8, digests: []const Digest, sources: []const Source) Selection {
         if (epochs.len == 0) return .{};
 
-        const Request = std.meta.Child(std.meta.Child(@FieldType(Input, "select")));
-        const Pair = std.meta.Child(@FieldType(Request, "sources"));
-        const View = std.meta.Child(@FieldType(Pair, "earlier"));
+        const SelectOptChild = @typeInfo(@FieldType(Input, "select")).optional.child;
+        const Request = zx.facade.DerefOne(SelectOptChild);
+        const ShapeField = @FieldType(Request, "shape");
+        const PathsField = @FieldType(Request, "paths");
+        const SourcesField = @FieldType(Request, "sources");
+        const Pair = zx.facade.DerefOne(SourcesField);
+        const EarlierViewField = @FieldType(Pair, "earlier");
+        const CurrentViewField = @FieldType(Pair, "current");
+        const View = zx.facade.DerefOne(EarlierViewField);
+        const EpochsField = @FieldType(Request, "epochs");
+        const DigestsField = @FieldType(Request, "digests");
         const latest = &epochs[epochs.len - 1];
         const earlier = latest.snapshot.sources;
         const before = memory.borrowReadFields(source_fields, earlier);
         const after = memory.borrowReadFields(source_fields, sources);
+        const before_view = before.bind(View);
+        const after_view = after.bind(View);
         const old_rx_paths = memory.borrowTextColumn("path", latest.rx_digests);
         const new_rx_paths = memory.borrowTextColumn("path", digests);
         const earlier_digests = memory.borrowReadColumn(@FieldType(Digest, "digest"), "digest", latest.rx_digests);
         const current_digests = memory.borrowReadColumn(@FieldType(Digest, "digest"), "digest", digests);
         const frames = memory.borrowNestedColumn([32]u8, &.{ "snapshot", "frame" }, epochs);
         const edits = memory.borrowOptionalListColumn("edited_rx", null, epochs);
+        const shape_val: zx.facade.DerefOne(ShapeField) = .{ .earlier = &latest.snapshot.shape, .current = shape };
+        const Paths = zx.facade.DerefOne(PathsField);
+        const Epochs = zx.facade.DerefOne(EpochsField);
+        const Digests = zx.facade.DerefOne(DigestsField);
+        const paths_val: Paths = .{ .earlier = zx.columns.pointer(@FieldType(Paths, "earlier"), &old_rx_paths), .current = zx.columns.pointer(@FieldType(Paths, "current"), &new_rx_paths) };
+        const sources_val: Pair = .{ .earlier = rx.ptrOrVal(EarlierViewField, &before_view), .current = rx.ptrOrVal(CurrentViewField, &after_view) };
+        const epochs_val: Epochs = .{ .frames = zx.columns.pointer(@FieldType(Epochs, "frames"), &frames), .edits = zx.columns.pointer(@FieldType(Epochs, "edits"), &edits), .count = epochs.len };
+        const digests_val: Digests = .{ .earlier = zx.columns.pointer(@FieldType(Digests, "earlier"), &earlier_digests), .current = zx.columns.pointer(@FieldType(Digests, "current"), &current_digests), .width = @sizeOf(@FieldType(Digest, "digest")) };
 
         const input: Request = .{
-            .shape = &.{ .earlier = &latest.snapshot.shape, .current = shape },
-            .paths = &.{ .earlier = @ptrCast(&old_rx_paths), .current = @ptrCast(&new_rx_paths) },
-            .sources = &.{
-                .earlier = &before.bind(View),
-                .current = &after.bind(View),
-            },
-            .epochs = &.{ .frames = @ptrCast(&frames), .edits = @ptrCast(&edits), .count = epochs.len },
-            .digests = &.{ .earlier = @ptrCast(&earlier_digests), .current = @ptrCast(&current_digests), .width = @sizeOf(@FieldType(Digest, "digest")) },
+            .shape = rx.ptrOrVal(ShapeField, &shape_val),
+            .paths = rx.ptrOrVal(PathsField, &paths_val),
+            .sources = rx.ptrOrVal(SourcesField, &sources_val),
+            .epochs = rx.ptrOrVal(EpochsField, &epochs_val),
+            .digests = rx.ptrOrVal(DigestsField, &digests_val),
             .frame = frame,
         };
 
         var buffer: [2048]u8 = undefined;
         var scratch = std.heap.FixedBufferAllocator.init(&buffer);
 
-        const result = rule.executeIn(scratch.allocator(), &.{
-            .select = &input,
+        const result = rule.executeCanonical(scratch.allocator(), .{
+            .select = rx.ptrOrVal(SelectOptChild, &input),
             .fingerprints = null,
             .commit = null,
             .capacity = null,
@@ -395,16 +457,23 @@ pub const Resident = struct {
         return .{ .parent_count = @intCast(found.parent_count), .rx_only = found.rx_only, .same_input = found.same_input };
     }
     pub fn publication(allocator: std.mem.Allocator, selected: Selection, borrowed: bool, previous: []const Digest, current: []const Digest) Error!Publication {
+        const CommitOptChild = @typeInfo(@FieldType(Input, "commit")).optional.child;
+        const CommitRequest = zx.facade.DerefOne(CommitOptChild);
+        const SelectionField = @FieldType(CommitRequest, "selection");
+        const DigestsField = @FieldType(CommitRequest, "digests");
         const earlier = memory.borrowReadColumn(@FieldType(Digest, "digest"), "digest", previous);
         const after = memory.borrowReadColumn(@FieldType(Digest, "digest"), "digest", current);
+        const selection_val: zx.facade.DerefOne(SelectionField) = .{ .parent_count = selected.parent_count, .rx_only = selected.rx_only, .same_input = selected.same_input, .borrows_previous = borrowed };
+        const Digests = zx.facade.DerefOne(DigestsField);
+        const digests_val: Digests = .{ .earlier = zx.columns.pointer(@FieldType(Digests, "earlier"), &earlier), .current = zx.columns.pointer(@FieldType(Digests, "current"), &after), .width = @sizeOf(@FieldType(Digest, "digest")) };
 
-        const request: std.meta.Child(std.meta.Child(@FieldType(Input, "commit"))) = .{
-            .selection = &.{ .parent_count = selected.parent_count, .rx_only = selected.rx_only, .same_input = selected.same_input, .borrows_previous = borrowed },
-            .digests = &.{ .earlier = @ptrCast(&earlier), .current = @ptrCast(&after), .width = @sizeOf(@FieldType(Digest, "digest")) },
+        const request: CommitRequest = .{
+            .selection = rx.ptrOrVal(SelectionField, &selection_val),
+            .digests = rx.ptrOrVal(DigestsField, &digests_val),
         };
 
-        const result = rule.executeIn(allocator, &.{
-            .commit = &request,
+        const result = rule.executeCanonical(allocator, .{
+            .commit = rx.ptrOrVal(CommitOptChild, &request),
             .select = null,
             .fingerprints = null,
             .capacity = null,
@@ -424,11 +493,13 @@ pub const Resident = struct {
         };
     }
     pub fn capacity(parent: u64, analysis: usize, inputs: usize) u64 {
+        const CapacityOptChild = @typeInfo(@FieldType(Input, "capacity")).optional.child;
+        const cap_val: zx.facade.DerefOne(CapacityOptChild) = .{ .parent = parent, .analysis = analysis, .inputs = inputs };
         var scratch: [512]u8 = undefined;
         var local = std.heap.FixedBufferAllocator.init(&scratch);
 
-        const result = rule.executeIn(local.allocator(), &.{
-            .capacity = &.{ .parent = parent, .analysis = analysis, .inputs = inputs },
+        const result = rule.executeCanonical(local.allocator(), .{
+            .capacity = rx.ptrOrVal(CapacityOptChild, &cap_val),
             .select = null,
             .fingerprints = null,
             .commit = null,

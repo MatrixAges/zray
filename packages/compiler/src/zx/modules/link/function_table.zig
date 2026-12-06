@@ -51,53 +51,59 @@ pub const Shared = struct {
 
 pub const Extension = struct { tail: ir.FunctionTable, total: u64, types: usize };
 
+fn ptrOrVal(comptime T: type, value: anytype) T {
+    return if (comptime @typeInfo(T) == .pointer and @typeInfo(T).pointer.size == .one) value else value.*;
+}
+
 pub fn extend(backing: std.mem.Allocator, table: ir.FunctionTable, prefix: ir.FunctionTable, separate: ?*const ir.FunctionTable, shared: ?Shared) error{ InvalidModule, OutOfMemory }!Extension {
     const rule = zx.facade.OperationWith(@import("generated_frontend_modules_facade"), "SourceLinkTail", "source_link_tail", .{ .wrap_out = true });
-    const Input = std.meta.Child(rule.Input);
-    const Functions = std.meta.Child(@FieldType(Input, "functions"));
-    const FunctionsExternal = if (@typeInfo(@FieldType(Functions, "external")) == .pointer) std.meta.Child(@FieldType(Functions, "external")) else @FieldType(Functions, "external");
-    var functions: Functions = undefined;
-    var functions_ext: FunctionsExternal = undefined;
-
-    ir.FunctionTable.bind(Functions, &functions, &functions_ext, &table);
-
-    var base: Functions = undefined;
-    var base_ext: FunctionsExternal = undefined;
-
-    ir.FunctionTable.bind(Functions, &base, &base_ext, &prefix);
-
-    var suffix: Functions = undefined;
-    var suffix_ext: FunctionsExternal = undefined;
-
-    if (separate) |part| ir.FunctionTable.bind(Functions, &suffix, &suffix_ext, part);
-
-    var prefix_storage: @import("../../ir/validate.zig").Coverage = .{};
-    const borrowed = if (prefix.count() != 0) prefix_storage.bind(&table, &prefix, prefix.count(), true) else null;
-
-    const input: Input = .{
-        .functions = &functions,
-        .base = &base,
-        .suffix = if (separate != null) &suffix else null,
-        .maximum_count = std.math.maxInt(u32),
-        .coverage = if (borrowed) |*comparison| zx.columns.pointer(std.meta.Child(@FieldType(Input, "coverage")), comparison) else null,
-        .shared = if (shared) |storage| &.{
-            .same_functions = storage.base_types != null or sameView(prefix, storage.functions.view()),
-            .same_natives = sameView(storage.source_natives, storage.natives.view()),
-            .functions = storage.functions.count(),
-            .types = storage.type_count,
-            .base_types = storage.base_types,
-            .size_limit = std.math.maxInt(usize),
-        } else null,
-    };
-
+    const Input = rule.ValueInput;
+    const Functions = zx.facade.DerefOne(@FieldType(Input, "functions"));
+    const FunctionsExternal = zx.facade.DerefOne(@FieldType(Functions, "external"));
     var arena = std.heap.ArenaAllocator.init(backing);
 
     defer arena.deinit();
 
     var buffer: [4096]u8 = undefined;
     var scratch = std.heap.BufferFirstAllocator.init(&buffer, arena.allocator());
+    var functions: Functions = undefined;
+    var functions_ext: FunctionsExternal = undefined;
 
-    const selected = rule.executeIn(scratch.allocator(), &input) catch |err| switch (err) {
+    try ir.FunctionTable.bindAlloc(Functions, scratch.allocator(), &functions, &functions_ext, &table);
+
+    var base: Functions = undefined;
+    var base_ext: FunctionsExternal = undefined;
+
+    try ir.FunctionTable.bindAlloc(Functions, scratch.allocator(), &base, &base_ext, &prefix);
+
+    var suffix: Functions = undefined;
+    var suffix_ext: FunctionsExternal = undefined;
+
+    if (separate) |part| try ir.FunctionTable.bindAlloc(Functions, scratch.allocator(), &suffix, &suffix_ext, part);
+
+    var prefix_storage: @import("../../ir/validate.zig").Coverage = .{};
+    const borrowed = if (prefix.count() != 0) prefix_storage.bind(&table, &prefix, prefix.count(), true) else null;
+    const SharedView = zx.facade.DerefOne(@typeInfo(@FieldType(Input, "shared")).optional.child);
+
+    const shared_view: ?SharedView = if (shared) |storage| .{
+        .same_functions = storage.base_types != null or sameView(prefix, storage.functions.view()),
+        .same_natives = sameView(storage.source_natives, storage.natives.view()),
+        .functions = storage.functions.count(),
+        .types = storage.type_count,
+        .base_types = storage.base_types,
+        .size_limit = std.math.maxInt(usize),
+    } else null;
+
+    const input: Input = .{
+        .functions = ptrOrVal(@FieldType(Input, "functions"), &functions),
+        .base = ptrOrVal(@FieldType(Input, "base"), &base),
+        .suffix = if (separate != null) ptrOrVal(@typeInfo(@FieldType(Input, "suffix")).optional.child, &suffix) else null,
+        .maximum_count = std.math.maxInt(u32),
+        .coverage = if (borrowed) |*comparison| zx.columns.pointer(@typeInfo(@FieldType(Input, "coverage")).optional.child, comparison) else null,
+        .shared = if (shared_view) |*view| ptrOrVal(@typeInfo(@FieldType(Input, "shared")).optional.child, view) else null,
+    };
+
+    const selected = rule.executeCanonical(scratch.allocator(), input) catch |err| switch (err) {
         error.OutOfMemory => return error.OutOfMemory,
         else => return error.InvalidModule,
     };
@@ -142,7 +148,7 @@ pub const Range = struct {
 pub fn range(first: usize, count: usize, prefix: usize, types: usize, native_modules: usize) std.mem.Allocator.Error!Range {
     const rule = zx.facade.OperationWith(@import("generated_frontend_modules_facade"), "FunctionLinkRange", "function_link_range", .{ .wrap_out = true });
 
-    const input: std.meta.Child(rule.Input) = .{
+    const input: rule.ValueInput = .{
         .first = first,
         .count = count,
         .prefix = prefix,
@@ -153,7 +159,7 @@ pub fn range(first: usize, count: usize, prefix: usize, types: usize, native_mod
     var buffer: [2048]u8 = undefined;
     var scratch = std.heap.FixedBufferAllocator.init(&buffer);
 
-    const result = zx.columns.invoke(rule.executeIn, scratch.allocator(), &input) catch |err| switch (@as(anyerror, err)) {
+    const result = zx.columns.invoke(rule.executeCanonical, scratch.allocator(), &input) catch |err| switch (@as(anyerror, err)) {
         error.OutOfMemory, error.Overflow, error.IntegerOverflow => return error.OutOfMemory,
         else => unreachable,
     };

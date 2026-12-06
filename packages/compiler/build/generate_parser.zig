@@ -49,45 +49,51 @@ pub fn generate(io: std.Io, allocator: std.mem.Allocator, resident: *Resident, r
     const owned = resident.inputAllocator(allocator);
     const stamp_path = if (request.write) try std.fs.path.join(allocator, &.{ request.output, publication.stamp_name }) else "";
     const workflow = @import("generated_generation_request");
-    const StepInput = std.meta.Child(workflow.Input);
-    const Input = std.meta.Child(@FieldType(StepInput, "input"));
+    const StepInput = zx.facade.DerefOne(workflow.Input);
+    const Input = zx.facade.DerefOne(@FieldType(StepInput, "input"));
     const memory = zx.memory;
     const pkg_cols = memory.borrowReadFields(.{ .specifiers = "specifier", .entries = "entry" }, project.packages);
     const root_cols = memory.borrowReadFields(.{ .paths = "path", .prefixes = "prefix" }, project.roots);
     const iface_cols = memory.borrowReadFields(.{ .specifiers = "specifier", .paths = "path", .modules = "module", .resolve_members = "resolve_members" }, project.interfaces);
     const epoch_cols = memory.borrowReadFields(.{ .fingerprints = "fingerprint" }, resident.epochs.items);
-    const packages = pkg_cols.bind(std.meta.Child(@FieldType(Input, "packages")));
-    const roots = root_cols.bind(std.meta.Child(@FieldType(Input, "roots")));
-    const interfaces = iface_cols.bind(std.meta.Child(@FieldType(Input, "interfaces")));
-    const history = epoch_cols.bind(std.meta.Child(@FieldType(Input, "history")));
+    const packages = pkg_cols.bind(zx.facade.DerefOne(@FieldType(Input, "packages")));
+    const roots = root_cols.bind(zx.facade.DerefOne(@FieldType(Input, "roots")));
+    const interfaces = iface_cols.bind(zx.facade.DerefOne(@FieldType(Input, "interfaces")));
+    const history = epoch_cols.bind(zx.facade.DerefOne(@FieldType(Input, "history")));
     var arena = std.heap.ArenaAllocator.init(if (@import("builtin").single_threaded) std.heap.page_allocator else std.heap.smp_allocator);
 
     defer arena.deinit();
 
     const scratch = arena.allocator();
     const now = compiler.input_snapshot.timestamp(std.Io.Timestamp.now(io, .real).nanoseconds);
+    const now_val: zx.facade.DerefOne(@FieldType(Input, "now")) = .{ .high = now.high, .low = now.low };
 
     const input: Input = .{
-        .packages = &packages,
-        .history = &history,
+        .packages = ptrOrVal(@FieldType(Input, "packages"), &packages),
+        .history = ptrOrVal(@FieldType(Input, "history"), &history),
         .write = request.write,
         .stamp_path = stamp_path,
-        .roots = &roots,
-        .interfaces = &interfaces,
+        .roots = ptrOrVal(@FieldType(Input, "roots"), &roots),
+        .interfaces = ptrOrVal(@FieldType(Input, "interfaces"), &interfaces),
         .generator = &resident.digest,
         .manifest = manifest_source,
         .partitions = request.partitions,
         .cache = request.cache,
         .cwd = if (request.write) try std.process.currentPathAlloc(io, scratch) else "",
-        .now = &.{ .high = now.high, .low = now.low },
+        .now = ptrOrVal(@FieldType(Input, "now"), &now_val),
     };
 
-    const CatalogStage = std.meta.Child(@typeInfo(@FieldType(StepInput, "catalog")).optional.child);
-    const PlanStage = std.meta.Child(@typeInfo(@FieldType(StepInput, "plan")).optional.child);
+    const CatalogField = @typeInfo(@FieldType(StepInput, "catalog")).optional.child;
+    const PlanField = @typeInfo(@FieldType(StepInput, "plan")).optional.child;
+    const FinalizeField = @typeInfo(@FieldType(StepInput, "finalize")).optional.child;
+    const CatalogStage = zx.facade.DerefOne(CatalogField);
+    const PlanStage = zx.facade.DerefOne(PlanField);
+    const FinalizeStage = zx.facade.DerefOne(FinalizeField);
     const ExternalReadField = @FieldType(PlanStage, "external_read");
-    const ReadResult = if (comptime @typeInfo(ExternalReadField) == .pointer) std.meta.Child(ExternalReadField) else ExternalReadField;
+    const ReadResult = zx.facade.DerefOne(ExternalReadField);
     const Batch = std.meta.Elem(@FieldType(CatalogStage, "batches"));
-    const stage1 = try workflow.executeIn(scratch, &.{ .input = &input, .catalog = null, .plan = null, .finalize = null }, io);
+    const step1: StepInput = .{ .input = ptrOrVal(@FieldType(StepInput, "input"), &input), .catalog = null, .plan = null, .finalize = null };
+    const stage1 = try workflow.executeIn(scratch, ptrOrVal(workflow.Input, &step1), io);
 
     if (stage1.phase == .Done) return try allocator.dupe(u8, stage1.text.?);
 
@@ -99,21 +105,27 @@ pub fn generate(io: std.Io, allocator: std.mem.Allocator, resident: *Resident, r
         batch.* = (try readRequestFiles(ReadResult, resident, request.write, scratch, io, read_req)).documents;
     }
 
-    const stage2 = try workflow.executeIn(scratch, &.{ .input = &input, .catalog = &.{ .observed = observed, .batches = batches }, .plan = null, .finalize = null }, io);
+    const catalog_val: CatalogStage = .{ .observed = observed, .batches = batches };
+    const step2: StepInput = .{ .input = ptrOrVal(@FieldType(StepInput, "input"), &input), .catalog = ptrOrVal(CatalogField, &catalog_val), .plan = null, .finalize = null };
+    const stage2 = try workflow.executeIn(scratch, ptrOrVal(workflow.Input, &step2), io);
     const ext_read = try readRequestFiles(ReadResult, resident, request.write, scratch, io, stage2.interface_read.?);
 
-    const stage3 = try workflow.executeIn(scratch, &.{
-        .input = &input,
+    const plan_val: PlanStage = .{
+        .observed = observed,
+        .batches = batches,
+        .catalog = stage2.catalog.?,
+        .rows = stage2.interface_rows.?,
+        .external_read = ptrOrVal(ExternalReadField, &ext_read),
+    };
+
+    const step3: StepInput = .{
+        .input = ptrOrVal(@FieldType(StepInput, "input"), &input),
         .catalog = null,
-        .plan = &.{
-            .observed = observed,
-            .batches = batches,
-            .catalog = stage2.catalog.?,
-            .rows = stage2.interface_rows.?,
-            .external_read = if (comptime @typeInfo(ExternalReadField) == .pointer) &ext_read else ext_read,
-        },
+        .plan = ptrOrVal(PlanField, &plan_val),
         .finalize = null,
-    }, io);
+    };
+
+    const stage3 = try workflow.executeIn(scratch, ptrOrVal(workflow.Input, &step3), io);
 
     const target: generation.Target = .{
         .io = io,
@@ -160,15 +172,23 @@ pub fn generate(io: std.Io, allocator: std.mem.Allocator, resident: *Resident, r
     };
 
     if (observed.enabled or observed.snapshot != null) {
-        _ = try workflow.executeIn(scratch, &.{
-            .input = &input,
+        const finalize_val: FinalizeStage = .{ .observed = observed, .batches = batches, .external = stage3.external.?, .digest = stage3.digest.? };
+
+        const step4: StepInput = .{
+            .input = ptrOrVal(@FieldType(StepInput, "input"), &input),
             .catalog = null,
             .plan = null,
-            .finalize = &.{ .observed = observed, .batches = batches, .external = stage3.external.?, .digest = stage3.digest.? },
-        }, io);
+            .finalize = ptrOrVal(FinalizeField, &finalize_val),
+        };
+
+        _ = try workflow.executeIn(scratch, ptrOrVal(workflow.Input, &step4), io);
     }
 
     return summary;
+}
+
+fn ptrOrVal(comptime T: type, value: anytype) T {
+    return if (comptime @typeInfo(T) == .pointer and @typeInfo(T).pointer.size == .one) value else value.*;
 }
 
 const PreparedInputs = struct {
@@ -183,15 +203,19 @@ fn readRequestFiles(comptime ReadResult: type, resident: *Resident, write: bool,
     defer if (input.root != null) directory.close(io);
 
     const Document = std.meta.Elem(@FieldType(ReadResult, "documents"));
-    const Version = std.meta.Child(@typeInfo(@FieldType(std.meta.Child(Document), "version")).optional.child);
-    const fields = try allocator.alloc(std.meta.Child(Document), input.files.len);
+    const DocVal = zx.facade.DerefOne(Document);
+    const doc_is_ptr = @typeInfo(Document) == .pointer and @typeInfo(Document).pointer.size == .one;
+    const VersionField = @typeInfo(@FieldType(DocVal, "version")).optional.child;
+    const Version = zx.facade.DerefOne(VersionField);
+    const version_is_ptr = @typeInfo(VersionField) == .pointer and @typeInfo(VersionField).pointer.size == .one;
+    const fields = if (comptime doc_is_ptr) try allocator.alloc(DocVal, input.files.len) else &.{};
     const documents = try allocator.alloc(Document, input.files.len);
     const digests = try allocator.alloc(fingerprint.Digest, if (input.root != null) input.files.len else 0);
-    const versions = try allocator.alloc(Version, if (write) input.files.len else 0);
+    const versions = if (comptime version_is_ptr) try allocator.alloc(Version, if (write) input.files.len else 0) else &.{};
     const files = &resident.files;
     var failure: ?u16 = null;
 
-    for (input.files, fields, documents, 0..) |item, *field, *document, row| {
+    for (input.files, documents, 0..) |item, *document, row| {
         const key = if (input.root != null) item.path else try std.fs.path.resolve(allocator, &.{item.path});
 
         const meta: ?Files.Metadata = if (item.inode != null and item.size != null and item.mtime_ns != null and item.ctime_ns != null)
@@ -216,18 +240,29 @@ fn readRequestFiles(comptime ReadResult: type, resident: *Resident, write: bool,
             break :blk &digests[row];
         } else &.{};
 
-        const version: ?*const Version = if (write and read != null) blk: {
+        const version: @FieldType(DocVal, "version") = if (write and read != null) blk: {
             const v = read.?.version;
             const ts = compiler.input_snapshot.timestamp;
             const m, const c, const r = .{ ts(v.metadata.mtime), ts(v.metadata.ctime), ts(v.read) };
+            const ver: Version = .{ .inode = v.metadata.inode, .size = v.metadata.size, .mtime_low = m.low, .ctime_low = c.low, .read_low = r.low, .mtime_high = m.high, .ctime_high = c.high, .read_high = r.high };
 
-            versions[row] = .{ .inode = v.metadata.inode, .size = v.metadata.size, .mtime_low = m.low, .ctime_low = c.low, .read_low = r.low, .mtime_high = m.high, .ctime_high = c.high, .read_high = r.high };
+            if (comptime version_is_ptr) {
+                versions[row] = ver;
 
-            break :blk &versions[row];
+                break :blk &versions[row];
+            }
+
+            break :blk ver;
         } else null;
 
-        field.* = .{ .path = path, .source = source, .digest = digest, .version = version };
-        document.* = field;
+        const doc_val: DocVal = .{ .path = path, .source = source, .digest = digest, .version = version };
+
+        if (comptime doc_is_ptr) {
+            fields[row] = doc_val;
+            document.* = &fields[row];
+        } else {
+            document.* = doc_val;
+        }
     }
 
     return .{ .documents = documents, .failure = failure };

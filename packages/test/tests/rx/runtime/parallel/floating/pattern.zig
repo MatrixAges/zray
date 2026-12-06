@@ -1,6 +1,6 @@
 const std = @import("std");
 const program = @import("program");
-pub const Input = std.meta.Child(program.Input);
+pub const Input = program.Input;
 pub const Scalar = @FieldType(Input, "marker");
 pub const Bits = @Int(.unsigned, @bitSizeOf(Scalar));
 pub const Pattern = struct { values: []const Bits, length: usize };

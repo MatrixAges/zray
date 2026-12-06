@@ -55,7 +55,7 @@ pub fn check(result: program.Output, seed: *const seed_input.Seed, args: Case) !
                 continue;
             }
 
-            const popped = seed.values[args.frames - 1 - @as(usize, @intCast(index))].count;
+            const popped = seed.frames[args.frames - 1 - @as(usize, @intCast(index))].count;
             const delta: u64 = if (comptime isMode("branch")) if (index % 3 == 0) 5 else if (args.choice == 0) 7 else 11 else if (args.choice == 0) 3 else if (args.choice == 1) if (index % 2 == 0) 5 else 7 else 11;
 
             total += popped + index + delta;
@@ -64,7 +64,7 @@ pub fn check(result: program.Output, seed: *const seed_input.Seed, args: Case) !
         } else {
             total = total * 2 + index + @as(u64, if (comptime isMode("changed")) 4 else 3);
 
-            if (comptime isMode("bounds") or isMode("effects")) total += seed.values[@intCast(args.selected)].count;
+            if (comptime isMode("bounds") or isMode("effects")) total += seed.frames[@intCast(args.selected)].count;
             if (comptime isMode("effects")) total += 2 * (index * 2 + 6);
         }
 
@@ -89,6 +89,6 @@ pub fn check(result: program.Output, seed: *const seed_input.Seed, args: Case) !
 
     if (comptime isMode("escaping")) {
         try std.testing.expectEqual(args.frames, result.frames.len);
-        for (result.frames, seed.frames[0..args.frames]) |frame, expected| try std.testing.expectEqualDeep(expected.*, frame.*);
+        for (result.frames, seed.frames[0..args.frames]) |frame, expected| try std.testing.expectEqualDeep(expected, frame);
     }
 }

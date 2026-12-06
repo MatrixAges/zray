@@ -24,12 +24,12 @@ fn continuity(allocator: std.mem.Allocator) !void {
     const original = state.value_0;
     const input = try execute.input(&fixture, "data", "after");
     const texts = [_][]const u8{ "first", "", "你好 🌿\x00" };
-    var outputs: [texts.len]std.meta.Child(application.Output) = undefined;
+    var outputs: [texts.len]application.Output = undefined;
 
     for (texts, &outputs) |text, *output| {
         try fixture.write("data", text);
 
-        output.* = try execute.run(&state, &input, f.io);
+        output.* = try execute.run(&state, input, f.io);
     }
 
     for (texts, outputs, 0..) |text, output, index| {
@@ -96,14 +96,14 @@ test "Store IO Request finite write sequence retains the first published file" {
     try fixture.write("data", "first");
 
     const input = try execute.input(&fixture, "data", "data");
-    const first = try execute.run(&state, &input, f.io);
+    const first = try execute.run(&state, input, f.io);
 
     for (0..32) |index| {
         const text = try std.fmt.allocPrint(fixture.arena.allocator(), "value-{d}", .{index});
 
         try fixture.write("data", text);
 
-        const output = try execute.run(&state, &input, f.io);
+        const output = try execute.run(&state, input, f.io);
 
         try std.testing.expectEqualStrings(text, output.text);
         try std.testing.expectEqual(@as(u64, index + 2), output.count);
@@ -138,7 +138,7 @@ test "Store IO Request does not publish into another live State" {
 
     const input = try execute.input(&fixture, "data", "data");
 
-    _ = try execute.run(&state, &input, f.io);
+    _ = try execute.run(&state, input, f.io);
 
     try std.testing.expectEqualStrings("changed", state.value_0.text);
     try std.testing.expectEqualStrings("initial", other.value_0.text);

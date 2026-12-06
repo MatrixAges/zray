@@ -13,7 +13,7 @@ test "runtime boundaries: all small splice ranges preserve results and inputs" {
 
                     defer arena.deinit();
 
-                    const result = try splice.execute(&arena, &.{
+                    const result = try splice.execute(&arena, .{
                         .items = original[0..length],
                         .start = start,
                         .count = count,
@@ -60,7 +60,7 @@ test "runtime boundaries: splice invalid ranges fail before unsigned overflow" {
 
         defer arena.deinit();
 
-        try std.testing.expectError(error.IndexOutOfBounds, splice.execute(&arena, &.{
+        try std.testing.expectError(error.IndexOutOfBounds, splice.execute(&arena, .{
             .items = &.{ 1, 2, 3 },
             .start = case.start,
             .count = case.count,
@@ -75,8 +75,8 @@ test "runtime evaluation: overwritten object expressions are still evaluated" {
     defer arena.deinit();
 
     const program = @import("overwritten_evaluation");
-    const result = try program.execute(&arena, &.{ .items = &.{4}, .index = 0 });
+    const result = try program.execute(&arena, .{ .items = &.{4}, .index = 0 });
 
     try std.testing.expectEqual(@as(u64, 9), result.value);
-    try std.testing.expectError(error.IndexOutOfBounds, program.execute(&arena, &.{ .items = &.{4}, .index = 1 }));
+    try std.testing.expectError(error.IndexOutOfBounds, program.execute(&arena, .{ .items = &.{4}, .index = 1 }));
 }

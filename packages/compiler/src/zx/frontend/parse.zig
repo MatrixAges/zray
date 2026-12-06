@@ -59,7 +59,7 @@ fn parseWithMode(comptime mode: Mode, allocator: std.mem.Allocator, reused: ?*zx
 
     defer if (reused != null) scratch.reset(scratch_limit) else temporary.deinit();
 
-    const output = generated.executeIn(scratch.allocator(), &.{
+    const output = generated.executeValue(scratch.allocator(), .{
         .source = owned_source,
         .omit_tokens = mode == .analysis,
         .omit_comments = false,
@@ -136,11 +136,11 @@ pub const NativeTree = struct {
     pub fn convert(allocator: std.mem.Allocator, scratch: std.mem.Allocator, source: []const u8, output: anytype) !zx.ast.Program {
         const context = try convertTables(allocator, scratch, source, output);
         const entry = zx.facade.Operation(@import("generated_parser"), "NativeProgramHeader", "native_program_header");
-        const Input = std.meta.Child(entry.Input);
+        const Input = entry.ValueInput;
 
-        const header = entry.executeIn(scratch, &.{
+        const header = entry.executeCanonical(scratch, .{
             .source = source,
-            .program = zx.columns.pointer(@FieldType(Input, "program"), output),
+            .program = zx.columns.pointer(@FieldType(Input, "program"), if (comptime @typeInfo(@TypeOf(output)) == .pointer) output else &output),
         }) catch |err| return Retention.retentionError(err);
 
         const declarations = try allocator.alloc(zx.ast.Declaration, header.declarations.len);
@@ -199,13 +199,13 @@ pub const NativeTree = struct {
     fn convertTables(allocator: std.mem.Allocator, scratch: std.mem.Allocator, source: []const u8, tables: anytype) !Context {
         const IndexedSyntax = @import("module_result.zig").IndexedSyntax;
         const entry = zx.facade.Operation(@import("generated_parser"), "NativeSyntaxTables", "native_syntax_tables");
-        const Input = std.meta.Child(entry.Input);
+        const Input = entry.ValueInput;
 
-        const publication = entry.executeIn(scratch, &.{
+        const publication = entry.executeCanonical(scratch, .{
             .source = source,
-            .types = zx.columns.pointer(@FieldType(Input, "types"), tables.types),
-            .expressions = zx.columns.pointer(@FieldType(Input, "expressions"), tables.expressions),
-            .blocks = zx.columns.pointer(@FieldType(Input, "blocks"), tables.blocks),
+            .types = zx.columns.pointer(@FieldType(Input, "types"), if (comptime @typeInfo(@TypeOf(tables.types)) == .pointer) tables.types else &tables.types),
+            .expressions = zx.columns.pointer(@FieldType(Input, "expressions"), if (comptime @typeInfo(@TypeOf(tables.expressions)) == .pointer) tables.expressions else &tables.expressions),
+            .blocks = zx.columns.pointer(@FieldType(Input, "blocks"), if (comptime @typeInfo(@TypeOf(tables.blocks)) == .pointer) tables.blocks else &tables.blocks),
         }) catch |err| return Retention.retentionError(err);
 
         const view = IndexedSyntax.View(@TypeOf(tables)).init(source, tables);
@@ -309,15 +309,19 @@ pub const NativeTree = struct {
 };
 
 pub const Retention = struct {
+    fn ptrOrVal(comptime T: type, value: anytype) T {
+        return if (comptime @typeInfo(T) == .pointer and @typeInfo(T).pointer.size == .one) value else value.*;
+    }
     pub fn retain(comptime rule: type, allocator: std.mem.Allocator, syntax: anytype) std.mem.Allocator.Error!struct { arena: zx.Arena, output: @TypeOf(syntax) } {
-        const Input = std.meta.Child(rule.Input);
-        const Layout = std.meta.Child(@typeInfo(@FieldType(Input, "layout")).optional.child);
-        const shape = comptime RetentionLayout.of(Layout, std.meta.Child(@TypeOf(syntax)));
-        const source = zx.columns.pointer(@FieldType(Input, "syntax"), syntax);
+        const Input = rule.ValueInput;
+        const Layout = zx.facade.DerefOne(@typeInfo(@FieldType(Input, "layout")).optional.child);
+        const Syntax = zx.facade.DerefOne(@TypeOf(syntax));
+        const shape = comptime RetentionLayout.of(Layout, Syntax);
+        const source = zx.columns.pointer(@FieldType(Input, "syntax"), if (comptime @typeInfo(@TypeOf(syntax)) == .pointer) syntax else &syntax);
         var buffer: [2048]u8 = undefined;
         var scratch = std.heap.FixedBufferAllocator.init(&buffer);
-        const sizing: Input = .{ .syntax = source, .layout = &shape, .keep_lexical = true };
-        const measure = zx.columns.invoke(rule.executeIn, scratch.allocator(), &sizing) catch |err| return retentionError(err);
+        const sizing: Input = .{ .syntax = source, .layout = ptrOrVal(@typeInfo(@FieldType(Input, "layout")).optional.child, &shape), .keep_lexical = true };
+        const measure = zx.columns.invoke(rule.executeCanonical, scratch.allocator(), &sizing) catch |err| return retentionError(err);
         var arena = try zx.Arena.initCapacity(allocator, @intCast(measure.capacity));
 
         errdefer arena.deinit();
@@ -327,20 +331,26 @@ pub const Retention = struct {
         return .{ .arena = arena, .output = output };
     }
     pub fn copyInto(comptime rule: type, allocator: std.mem.Allocator, syntax: anytype, keep_lexical: bool) std.mem.Allocator.Error!@TypeOf(syntax) {
-        const Input = std.meta.Child(rule.Input);
+        const Input = rule.ValueInput;
 
         const input: Input = .{
-            .syntax = zx.columns.pointer(@FieldType(Input, "syntax"), syntax),
+            .syntax = zx.columns.pointer(@FieldType(Input, "syntax"), if (comptime @typeInfo(@TypeOf(syntax)) == .pointer) syntax else &syntax),
             .layout = null,
             .keep_lexical = keep_lexical,
         };
 
-        const result = zx.columns.invoke(rule.executeIn, allocator, &input) catch |err| return retentionError(err);
-        const Syntax = std.meta.Child(@TypeOf(syntax));
-        const output = try allocator.create(Syntax);
-        output.* = zx.columns.view(Syntax, result.retained.?);
+        const result = zx.columns.invoke(rule.executeCanonical, allocator, &input) catch |err| return retentionError(err);
+        const Syntax = zx.facade.DerefOne(@TypeOf(syntax));
+        const view = zx.columns.view(Syntax, result.retained.?);
 
-        return output;
+        if (comptime @typeInfo(@TypeOf(syntax)) == .pointer) {
+            const output = try allocator.create(Syntax);
+            output.* = view;
+
+            return output;
+        }
+
+        return view;
     }
 
     /// Scratch backing for generated parser runs. Releasing the arena returns its memory to the heap.
@@ -362,16 +372,20 @@ pub const Retention = struct {
             inline for (@typeInfo(Layout).@"struct".field_names) |name| {
                 const Field = @FieldType(Layout, name);
 
-                @field(result, name) = if (comptime std.mem.eql(u8, name, "base"))
-                    allocation(Syntax) + if (@hasField(Syntax, "function_name"))
-                        2 * allocation(std.meta.Child(@typeInfo(@FieldType(Syntax, "function_name")).optional.child))
+                if (comptime std.mem.eql(u8, name, "base")) {
+                    @field(result, name) = allocation(Syntax) + if (@hasField(Syntax, "function_name"))
+                        2 * allocation(zx.facade.DerefOne(@typeInfo(@FieldType(Syntax, "function_name")).optional.child))
                     else
-                        0
+                        0;
+                } else if (comptime std.mem.eql(u8, name, "tables")) {
+                    const value = tables(zx.facade.DerefOne(Field), Syntax);
 
-                else if (comptime std.mem.eql(u8, name, "tables"))
-                    &tables(std.meta.Child(Field), Syntax)
-                else
-                    &index(std.meta.Child(Field), @FieldType(Syntax, name), std.mem.eql(u8, name, "constants"));
+                    @field(result, name) = ptrOrVal(Field, &value);
+                } else {
+                    const value = index(zx.facade.DerefOne(Field), @FieldType(Syntax, name), std.mem.eql(u8, name, "constants"));
+
+                    @field(result, name) = ptrOrVal(Field, &value);
+                }
             }
 
             return result;
@@ -385,16 +399,19 @@ pub const Retention = struct {
             };
 
             inline for (.{ "types", "expressions", "blocks" }) |name| {
-                const Table = std.meta.Child(@FieldType(Syntax, name));
-                var columns: std.meta.Child(@FieldType(Layout, name)) = undefined;
+                const Table = zx.facade.DerefOne(@FieldType(Syntax, name));
+                var columns: zx.facade.DerefOne(@FieldType(Layout, name)) = undefined;
 
                 inline for (@typeInfo(@TypeOf(columns)).@"struct".field_names) |field| {
-                    @field(columns, field) = &index(std.meta.Child(@FieldType(@TypeOf(columns), field)), @FieldType(Table, field), false);
+                    const Field = @FieldType(@TypeOf(columns), field);
+                    const col = index(zx.facade.DerefOne(Field), @FieldType(Table, field), false);
+
+                    @field(columns, field) = ptrOrVal(Field, &col);
                 }
 
                 const layout = columns;
 
-                @field(result, name) = &layout;
+                @field(result, name) = ptrOrVal(@FieldType(Layout, name), &layout);
 
                 result.base += allocation(Table);
             }

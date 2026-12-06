@@ -27,7 +27,7 @@ test "published separate boolean module keeps its own public signature" {
 }
 
 test "published type-only module exposes interface without execution entry" {
-    const payload: std.meta.Child(types.Payload) = .{ .value = 255, .enabled = true };
+    const payload: types.Payload = .{ .value = 255, .enabled = true };
 
     try std.testing.expectEqual(@as(u8, 255), payload.value);
     try std.testing.expect(payload.enabled);

@@ -47,12 +47,12 @@ fn check(gpa: std.mem.Allocator, count: usize) !void {
 
         try std.testing.expectEqual(expected, argument.value);
         try std.testing.expectEqual(expected + 1, local.value);
-        try std.testing.expect(argument != local);
+        try std.testing.expect(!std.meta.eql(argument, local));
         try std.testing.expectEqual(expected, input[index]);
 
         if (index > 0) {
-            try std.testing.expect(try cell(result[index - 1].argument) != argument);
-            try std.testing.expect(try cell(result[index - 1].local) != local);
+            try std.testing.expect(!std.meta.eql(try cell(result[index - 1].argument), argument));
+            try std.testing.expect(!std.meta.eql(try cell(result[index - 1].local), local));
         }
     }
 }

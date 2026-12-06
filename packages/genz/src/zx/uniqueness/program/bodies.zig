@@ -72,13 +72,14 @@ pub const View = struct {
 
 pub const Prepared = struct {
     const generated = zx.facade.Operation(@import("generated_genz_analysis_facade"), "UniquenessFunctionPrepare", "uniqueness_function_prepare");
-    const Input = std.meta.Child(generated.Input);
-    pub const Facts = std.meta.Child(generated.Output);
+    const Input = zx.facade.DerefOne(generated.Input);
+    pub const Facts = zx.facade.DerefOne(generated.Output);
 
     pub fn build(owner: std.mem.Allocator, scratch: std.mem.Allocator, body: View, slots: Slots, summaries: *const Summaries) Error!*const Facts {
         var buf: [8192]u8 = undefined;
         var mem = std.heap.BufferFirstAllocator.init(&buf, scratch);
-        const Source = std.meta.Child(@FieldType(Input, "source"));
+        const Source = zx.facade.DerefField(Input, "source");
+        const Layout = zx.facade.DerefField(Input, "layout");
         const block = body.control.block();
 
         const source: Source = .{
@@ -89,23 +90,31 @@ pub const Prepared = struct {
             .count = @intCast(block.len),
         };
 
+        const layout_val: Layout = .{ .offsets = slots.offsets, .members = @ptrCast(slots.members), .unwrapped = @ptrCast(slots.unwrapped) };
+
         var request: Input = .{
-            .source = &source,
+            .source = zx.facade.ref(@FieldType(Input, "source"), &source),
             .symbols = body.symbols.types,
             .counts = slots.counts,
-            .layout = &.{ .offsets = slots.offsets, .members = @ptrCast(slots.members), .unwrapped = @ptrCast(slots.unwrapped) },
+            .layout = zx.facade.ref(@FieldType(Input, "layout"), &layout_val),
             .held = summaries.held,
             .written = summaries.written,
-            .effects = summaries.effects,
+            .effects = zx.facade.ref(@FieldType(Input, "effects"), &summaries.effects),
             .retained = null,
         };
 
-        request.retained = try execute(mem.allocator(), &request);
+        const first = try execute(mem.allocator(), request);
 
-        return execute(owner, &request);
+        request.retained = zx.facade.ref(@FieldType(Input, "retained"), &first);
+
+        const final = try execute(owner, request);
+        const ptr = try owner.create(Facts);
+        ptr.* = final;
+
+        return ptr;
     }
-    fn execute(allocator: std.mem.Allocator, request: generated.Input) Error!*const Facts {
-        return generated.executeIn(allocator, request) catch |err| switch (err) {
+    fn execute(allocator: std.mem.Allocator, request: Input) Error!Facts {
+        return generated.executeCanonical(allocator, request) catch |err| switch (err) {
             error.OutOfMemory, error.Overflow => return error.OutOfMemory,
             else => unreachable,
         };

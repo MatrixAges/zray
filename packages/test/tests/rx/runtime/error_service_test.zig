@@ -6,7 +6,7 @@ fn check(choose: bool, left: []const u64, right: []const u64, expected: ?u64) !v
 
     defer arena.deinit();
 
-    const input: std.meta.Child(program.Input) = .{ .choose = choose, .left = left, .right = right };
+    const input: program.Input = .{ .choose = choose, .left = left, .right = right };
     const left_before = try std.testing.allocator.dupe(u64, left);
 
     defer std.testing.allocator.free(left_before);
@@ -16,8 +16,8 @@ fn check(choose: bool, left: []const u64, right: []const u64, expected: ?u64) !v
     defer std.testing.allocator.free(right_before);
 
     if (expected) |value| {
-        try std.testing.expectEqual(value, try program.execute(&arena, &input));
-    } else try std.testing.expectError(error.IndexOutOfBounds, program.execute(&arena, &input));
+        try std.testing.expectEqual(value, try program.execute(&arena, input));
+    } else try std.testing.expectError(error.IndexOutOfBounds, program.execute(&arena, input));
 
     try std.testing.expectEqualSlices(u64, left_before, left);
     try std.testing.expectEqualSlices(u64, right_before, right);

@@ -4,7 +4,6 @@ import kind from "core/type_table/kind"
 import { Kind } from "core/type_table/model"
 
 import integer from "../../../printer/text/integer"
-import origin from "../../construction/origin/describe"
 import scalarWrapper from "../../types/scalar_wrapper"
 import fields from "./fields"
 import list from "./list"
@@ -91,15 +90,5 @@ export default function collect(in: Input): Output {
         return: current => current.state
     })
 
-    const name = origin({
-        types,
-        id: in.type_id
-    })
-
-    return save(fields({
-        state: collected,
-        target: in.target,
-        value: in.value,
-        name
-    }))
+    return collected
 }

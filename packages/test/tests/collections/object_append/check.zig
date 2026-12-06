@@ -43,7 +43,7 @@ pub fn run(gpa: std.mem.Allocator, case: Case) !void {
 
     defer arena.deinit();
 
-    const executed = program.execute(&arena, &.{ .seed = seed, .steps = steps });
+    const executed = program.execute(&arena, .{ .seed = seed, .steps = steps });
 
     if (!case.empty_seed) try std.testing.expectEqualSlices(u64, &.{ 71, 83, 97 }, seed);
     for (steps, 0..) |item, index| try std.testing.expectEqual(if (case.zeros) @as(u64, 0) else @as(u64, @intCast(index % 7)), item);

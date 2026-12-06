@@ -11,7 +11,8 @@ export type Output = {
     state: Input,
     slot: u32,
     version: u32,
-    word: u32
+    word: u32,
+    any: u32
 }
 
 export default function (in: Input): Output {
@@ -30,10 +31,16 @@ export default function (in: Input): Output {
         value: ExpressionsPrimitive.Usize
     })
 
-    return {
+    const any = primitive({
         state: word.state,
+        value: ExpressionsPrimitive.Anytype
+    })
+
+    return {
+        state: any.state,
         slot: slot.id,
         version: version.id,
-        word: word.id
+        word: word.id,
+        any: any.id
     }
 }

@@ -27,7 +27,7 @@ fn run(allocator: std.mem.Allocator, input: []const i64) !void {
     try model.check(first, input);
 
     const later_input = [_]i64{ 8, -2, 5, 5 };
-    const later = program.execute(&arena, &later_input);
+    const later = program.execute(&arena, later_input);
 
     try std.testing.expectEqualSlices(i64, original, storage);
     try model.check(first, input);
@@ -61,7 +61,7 @@ test "reverse preserves exact representable mapped and unmapped integer boundari
     const boundary = if (comptime model.mapped()) std.math.maxInt(i64) - 1 else std.math.maxInt(i64);
     var input = [_]i64{ 2, boundary, -3 };
     const original = input;
-    const result = program.execute(&arena, &input);
+    const result = program.execute(&arena, input);
 
     try std.testing.expectEqualSlices(i64, &original, &input);
     try model.check(try result, &input);

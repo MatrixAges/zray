@@ -7,9 +7,9 @@ fn checkSuccess(allocator: std.mem.Allocator) !void {
 
     defer arena.deinit();
 
-    const input: library.Input = &.{
-        .items = &.{ &.{ .value = -12 }, &.{ .value = 7 } },
-        .baseline = &.{&.{ .value = 91 }},
+    const input: library.Input = .{
+        .items = &.{ .{ .value = -12 }, .{ .value = 7 } },
+        .baseline = &.{.{ .value = 91 }},
         .offset = 3,
         .mode = .Add,
     };
@@ -30,9 +30,9 @@ fn checkFailure(allocator: std.mem.Allocator) !void {
 
     defer arena.deinit();
 
-    const output = library.execute(&arena, &.{
-        .items = &.{&.{ .value = 1 }},
-        .baseline = &.{&.{ .value = 2 }},
+    const output = library.execute(&arena, .{
+        .items = &.{.{ .value = 1 }},
+        .baseline = &.{.{ .value = 2 }},
         .offset = -1,
         .mode = .Add,
     }) catch |err| {

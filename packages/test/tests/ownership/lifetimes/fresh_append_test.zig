@@ -18,7 +18,7 @@ fn run(allocator: std.mem.Allocator, count: usize, remove: bool, concatenate: bo
 
     const prefix = std.math.maxInt(u64);
     const appended = prefix - 1;
-    const output = try program.execute(&arena, &.{ .values = input, .remove = remove, .concatenate = concatenate, .prefix = prefix, .appended = appended });
+    const output = try program.execute(&arena, .{ .values = input, .remove = remove, .concatenate = concatenate, .prefix = prefix, .appended = appended });
     const expected = try std.testing.allocator.alloc(u64, count + @as(usize, if (remove) 1 else 2));
 
     defer std.testing.allocator.free(expected);

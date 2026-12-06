@@ -25,15 +25,15 @@ pub fn add(memory: std.mem.Allocator, storage: *ir.TypeStorage, value: ir.TypeVa
 }
 
 pub fn run(memory: std.mem.Allocator, types: ir.TypeTable, id: ir.TypeId, mode: Mode) !bool {
-    const Input = @typeInfo(query.Input).pointer.child;
-    const Table = @typeInfo(@FieldType(Input, "table")).pointer.child;
+    const Input = query.Input;
+    const Table = @FieldType(Input, "table");
     const borrowed = ir.TypeTable.borrow(Table, types);
-    const input: Input = .{ .table = &borrowed, .id = @backingInt(id), .native_references = mode == .native_reference };
+    const input: Input = .{ .table = borrowed, .id = @backingInt(id), .native_references = mode == .native_reference };
     var arena = std.heap.ArenaAllocator.init(memory);
 
     defer arena.deinit();
 
-    return query.execute(&arena, &input);
+    return query.execute(&arena, input);
 }
 
 pub fn copyColumns(memory: std.mem.Allocator, value: ir.TypeTable) !ir.TypeTable {

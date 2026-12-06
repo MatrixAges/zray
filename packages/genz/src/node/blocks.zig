@@ -31,7 +31,7 @@ fn Spans(comptime Span: type, comptime field: []const u8) type {
         fn merge(self: *Self, parts: []const u64, last: u64) std.mem.Allocator.Error!void {
             const merge_fn = @import("generated_genz_exports").node_span_merge;
 
-            const input: std.meta.Child(@typeInfo(@TypeOf(merge_fn)).@"fn".param_types[1].?) = .{
+            const input: zx.facade.DerefOne(@typeInfo(@TypeOf(merge_fn)).@"fn".param_types[1].?) = .{
                 .last = self.last,
                 .parts = parts,
                 .tail = last,
@@ -78,15 +78,17 @@ fn build(comptime Span: type, allocator: std.mem.Allocator, rows: anytype, start
 
     var scratch_buf: [1024]u8 = undefined;
     var fallback = std.heap.BufferFirstAllocator.init(&scratch_buf, arena.allocator());
+    const Input = zx.facade.DerefOne(entry.Input);
+    const sources: zx.facade.DerefField(Input, "sources") = .{ .tags = std.mem.sliceAsBytes(rows.tags.items), .offsets = rows.offsets.items };
 
-    const input: std.meta.Child(entry.Input) = .{
+    const input: Input = .{
         .starts = starts,
         .counts = counts,
         .parts = parts,
         .last = last,
         .at_tail = at_tail,
         .append_count = append_count,
-        .sources = &.{ .tags = std.mem.sliceAsBytes(rows.tags.items), .offsets = rows.offsets.items },
+        .sources = zx.facade.ref(@FieldType(Input, "sources"), &sources),
     };
 
     const result = zx.columns.invoke(entry.executeValue, fallback.allocator(), &input) catch |err| switch (err) {

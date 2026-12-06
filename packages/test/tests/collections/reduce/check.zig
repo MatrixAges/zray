@@ -1,8 +1,8 @@
 const std = @import("std");
 const program = @import("program");
 const mode = @import("options").mode;
-const Input = std.meta.Child(program.Input);
-const Step = std.meta.Child(std.meta.Elem(@FieldType(Input, "steps")));
+const Input = program.Input;
+const Step = std.meta.Elem(@FieldType(Input, "steps"));
 const row = [_]u64{ 7, 0, std.math.maxInt(u64) };
 const seed_values = [_]u64{ std.math.maxInt(u64), 0, 9, 17 };
 
@@ -24,10 +24,6 @@ pub fn run(allocator: std.mem.Allocator, case: Case) !void {
 
     defer std.testing.allocator.free(steps);
 
-    const references = try std.testing.allocator.alloc(*const Step, case.count);
-
-    defer std.testing.allocator.free(references);
-
     var seed = seed_values;
     var expected: std.ArrayList(u64) = .empty;
 
@@ -35,14 +31,12 @@ pub fn run(allocator: std.mem.Allocator, case: Case) !void {
 
     if (case.seed) try expected.appendSlice(std.testing.allocator, &seed);
 
-    for (steps, references, 0..) |*step, *reference, index| {
+    for (steps, 0..) |*step, index| {
         step.* = .{
             .enabled = !case.disabled and index % 3 != 0,
             .value = @intCast(index % 101),
             .values = row[0..if (case.empty_rows) 0 else index % 4],
         };
-
-        reference.* = step;
 
         try advance(&expected, step);
     }
@@ -52,7 +46,7 @@ pub fn run(allocator: std.mem.Allocator, case: Case) !void {
 
     defer arena.deinit();
 
-    const actual = program.execute(&arena, &.{ .seed = if (case.seed) &seed else &.{}, .steps = references });
+    const actual = program.execute(&arena, .{ .seed = if (case.seed) &seed else &.{}, .steps = steps });
 
     try std.testing.expectEqualSlices(u64, &seed_values, &seed);
 

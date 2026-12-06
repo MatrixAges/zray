@@ -1,12 +1,33 @@
 const std = @import("std");
 const facade_scratch = @import("../facade/scratch.zig");
 const lookup = zx.facade.Operation(@import("generated_compiler_facade"), "GenerationCacheLookup", "generation_cache_lookup");
-const Route = lookup.Output;
+const Route = lookup.ValueOutput;
 const writer_rule = zx.facade.Operation(@import("generated_execution_compiler_facade"), "RunGenerationCacheWriter", "run_generation_cache_writer");
-const WriterMode = @FieldType(std.meta.Child(writer_rule.Input), "mode");
-const WriterAction = @FieldType(std.meta.Child(writer_rule.Output), "finish");
+const WriterMode = @FieldType(writer_rule.ValueInput, "mode");
+const WriterAction = @FieldType(writer_rule.ValueOutput, "finish");
 const resident = zx.facade.Operation(@import("generated_compiler_facade"), "GenerationCacheResident", "generation_cache_resident");
-const Resident = std.meta.Child(resident.Output);
+const Resident = resident.ValueOutput;
+
+fn ptrOrVal(comptime T: type, value: anytype) T {
+    const t = @typeInfo(T);
+
+    if (t == .optional) return ptrOrVal(t.optional.child, value);
+
+    if (t == .pointer) {
+        if (t.pointer.size == .one) return value;
+
+        if (t.pointer.size == .slice) {
+            const p = @typeInfo(@TypeOf(value));
+
+            if (p == .pointer and p.pointer.size == .one and @typeInfo(p.pointer.child) != .array) return value.*;
+
+            return value;
+        }
+    }
+
+    return value.*;
+}
+
 const zx = @import("zx");
 const memory = zx.memory;
 const Self = @This();
@@ -187,7 +208,7 @@ fn runWriter(self: *Self, mode: WriterMode) void {
 
     var buffer: [2048 + facade_scratch.execution]u8 = undefined;
     var scratch = std.heap.FixedBufferAllocator.init(&buffer);
-    const plan = (writer_rule.executeIn(scratch.allocator(), &.{ .mode = mode, .active = active, .threaded = self.writer != null, .waiting = waiting }) catch unreachable).*;
+    const plan = writer_rule.executeCanonical(scratch.allocator(), .{ .mode = mode, .active = active, .threaded = self.writer != null, .waiting = waiting }) catch unreachable;
 
     self.completeWrites(plan.finish);
 
@@ -232,7 +253,7 @@ fn completeWrites(self: *Self, action: WriterAction) void {
 
         defer arena.deinit();
 
-        const batch = rule.executeIn(arena.allocator(), &.{ .flags = @ptrCast(&flags), .count = records.len }) catch unreachable;
+        const batch = rule.executeCanonical(arena.allocator(), .{ .flags = zx.columns.pointer(@FieldType(rule.ValueInput, "flags"), &flags), .count = records.len }) catch unreachable;
 
         for (batch.retired) |row| {
             const item = records[@intCast(row)];
@@ -298,10 +319,10 @@ fn writeAllInto(storage: Storage, writing: *Writing) void {
 
     const last_error: ?u32 = totals: {
         const summary = zx.facade.Operation(@import("generated_compiler_facade"), "GenerationCacheWriteResults", "generation_cache_write_results");
-        const input: std.meta.Child(summary.Input) = .{ .written = written, .failures = failures, .last_error = code };
-        var buffer: [facade_scratch.compiler + facade_scratch.bytes(std.meta.Child(summary.Output))]u8 = undefined;
+        const input: summary.ValueInput = .{ .written = written, .failures = failures, .last_error = code };
+        var buffer: [facade_scratch.compiler + facade_scratch.bytes(summary.ValueOutput)]u8 = undefined;
         var fixed = std.heap.FixedBufferAllocator.init(&buffer);
-        const result = zx.columns.invoke(summary.executeIn, fixed.allocator(), &input) catch unreachable;
+        const result = zx.columns.invoke(summary.executeCanonical, fixed.allocator(), &input) catch unreachable;
         writing.written += @intCast(result.written);
         writing.io_errors += @intCast(result.failures);
 
@@ -347,24 +368,25 @@ pub fn flushMemo(self: *Self) std.mem.Allocator.Error!void {
 fn storeAt(self: *Self, found: Index.Position, name: []const u8, value: Entry, enqueue: bool) std.mem.Allocator.Error!void {
     const previous = if (found.row) |row| self.entries.values.items[row] else null;
     const rule = zx.facade.Operation(@import("generated_execution_compiler_facade"), "StoreGenerationCacheRecord", "store_generation_cache_record");
-    const Input = std.meta.Child(rule.Input);
-    const prior: std.meta.Child(@typeInfo(@FieldType(Input, "previous")).optional.child) = if (previous) |entry| .{ .pending = entry.pending, .source = entry.source } else undefined;
+    const Input = rule.ValueInput;
+    const PriorField = @typeInfo(@FieldType(Input, "previous")).optional.child;
+    const prior: zx.facade.DerefOne(PriorField) = if (previous) |entry| .{ .pending = entry.pending, .source = entry.source } else undefined;
     const sources = memory.borrowReadColumn([]u8, "source", self.unwritten.records.items);
     var buffer: [2048 + facade_scratch.execution]u8 = undefined;
     var scratch = std.heap.FixedBufferAllocator.init(&buffer);
 
-    const plan = (rule.executeIn(scratch.allocator(), &.{
+    const plan = rule.executeCanonical(scratch.allocator(), .{
         .active = self.writing.queue.records.items.len != 0,
         .threaded = self.writer != null,
-        .previous = if (previous != null) &prior else null,
-        .queue = @ptrCast(&sources),
+        .previous = if (previous != null) ptrOrVal(PriorField, &prior) else null,
+        .queue = zx.columns.pointer(@FieldType(Input, "queue"), &sources),
         .count = self.unwritten.records.items.len,
         .persistent = self.storage != null,
         .needs_write = enqueue,
     }) catch |err| switch (@as(anyerror, err)) {
         error.OutOfMemory, error.IntegerOverflow, error.Overflow => return error.OutOfMemory,
         else => unreachable,
-    }).*;
+    };
 
     if (plan.append != null) try self.unwritten.records.ensureUnusedCapacity(self.allocator, 1);
 
@@ -392,19 +414,19 @@ fn storeAt(self: *Self, found: Index.Position, name: []const u8, value: Entry, e
 }
 
 pub fn residentPlan(existing: ?[]const u8, path: []const u8, keep_trace: bool) Resident {
-    const input: std.meta.Child(resident.Input) = .{ .existing = existing, .path = path, .resident = keep_trace };
+    const input: resident.ValueInput = .{ .existing = existing, .path = path, .resident = keep_trace };
     var buffer: [128 + facade_scratch.compiler]u8 = undefined;
     var scratch = std.heap.FixedBufferAllocator.init(&buffer);
 
-    return (resident.executeIn(scratch.allocator(), &input) catch unreachable).*;
+    return resident.executeCanonical(scratch.allocator(), input) catch unreachable;
 }
 
 fn fetchRoute(cached: *const [32]u8, key: *const [32]u8, storage: bool) Route {
-    const input: std.meta.Child(lookup.Input) = .{ .resident = cached, .key = key, .storage = storage };
+    const input: lookup.ValueInput = .{ .resident = cached, .key = key, .storage = storage };
     var buffer: [facade_scratch.compiler]u8 = undefined;
     var fixed = std.heap.FixedBufferAllocator.init(&buffer);
 
-    return zx.columns.invoke(lookup.executeIn, fixed.allocator(), &input) catch unreachable;
+    return zx.columns.invoke(lookup.executeCanonical, fixed.allocator(), &input) catch unreachable;
 }
 
 /// The uniqueness body analyses of the last build, kept as one record in the generation cache's storage. The compiler
@@ -474,9 +496,9 @@ const Storage = struct {
 
         defer if (temporary == null) arena.deinit();
 
-        const location = try zx.facade.Operation(@import("generated_compiler_facade"), "GenerationCachePath", "generation_cache_path").executeIn(
+        const location = try zx.facade.Operation(@import("generated_compiler_facade"), "GenerationCachePath", "generation_cache_path").executeCanonical(
             scratch.allocator(),
-            &.{ .directory = self.directory, .key = &key },
+            .{ .directory = self.directory, .key = &key },
         );
 
         const path = location.path;
@@ -494,10 +516,10 @@ const Storage = struct {
 
         const size: usize = checked: {
             const inspect = zx.facade.OperationWith(@import("generated_compiler_facade"), "GenerationCacheInspect", "generation_cache_inspect", .{ .wrap_out = true });
-            var buffer: [facade_scratch.compiler + facade_scratch.bytes(inspect.Output)]u8 = undefined;
+            var buffer: [facade_scratch.compiler + facade_scratch.bytes(inspect.ValueOutput)]u8 = undefined;
             var scratch_header = std.heap.FixedBufferAllocator.init(&buffer);
 
-            const payload = (inspect.executeIn(scratch_header.allocator(), &.{
+            const payload = (inspect.executeCanonical(scratch_header.allocator(), .{
                 .header = recorded[0..length],
                 .compiler = &self.compiler_hex,
                 .key = location.key,
@@ -526,7 +548,7 @@ const Storage = struct {
         const frame: Frame = generated: {
             const encode = zx.facade.OperationWith(@import("generated_compiler_facade"), "GenerationCacheEnvelope", "generation_cache_envelope", .{ .wrap_out = true });
 
-            const encoded = (encode.executeIn(scratch.allocator(), &.{
+            const encoded = (encode.executeCanonical(scratch.allocator(), .{
                 .directory = self.directory,
                 .compiler = &self.compiler_hex,
                 .key = &key,
@@ -600,29 +622,60 @@ pub const Fingerprint = struct {
             const scratch = local.allocator();
             const rule = zx.facade.Operation(@import("generated_compiler_facade"), "GenerationFingerprint", "generation_fingerprint");
             const function_rule = zx.facade.Operation(@import("generated_compiler_facade"), "GenerationKeyFunction", "generation_key_function");
-            const Input = std.meta.Child(rule.Input);
-            const EntryData = std.meta.Child(@typeInfo(@FieldType(Input, "entry")).optional.child);
-            const Members = std.meta.Child(@FieldType(EntryData, "members"));
+            const Input = rule.ValueInput;
+            const EntryField = @typeInfo(@FieldType(Input, "entry")).optional.child;
+            const EntryData = zx.facade.DerefOne(EntryField);
+            const Prefix = zx.facade.DerefOne(@FieldType(Input, "prefix"));
+            const Members = zx.facade.DerefOne(@FieldType(EntryData, "members"));
             const keys = facts.value.state.keys;
             const exports = zx.memory.borrowNamedRows("type_id", program.exports);
             const members = zx.memory.borrowNamedRows("function", public_members);
             const constants = @import("frontend").ConstantRows.borrow(program.constant_exports);
             const flags = if (unit == .entry) flagView(facts.entry_flags) else undefined;
-            const Functions = std.meta.Child(@FieldType(Input, "functions"));
-            const ExternalFunctions = if (@typeInfo(@FieldType(Functions, "external")) == .pointer) std.meta.Child(@FieldType(Functions, "external")) else @FieldType(Functions, "external");
+            const Functions = zx.facade.DerefOne(@FieldType(Input, "functions"));
+            const ExternalFunctions = zx.facade.DerefOne(@FieldType(Functions, "external"));
             var functions: Functions = undefined;
             var external_functions: ExternalFunctions = undefined;
 
-            ir.FunctionTable.bind(Functions, &functions, &external_functions, &program.functions);
+            try ir.FunctionTable.bindAlloc(Functions, scratch, &functions, &external_functions, &program.functions);
 
-            const table = ir.TypeTable.borrow(std.meta.Child(@FieldType(Input, "table")), program.types);
-            const Plan = std.meta.Child(@FieldType(Input, "plan"));
+            const table = ir.TypeTable.borrow(zx.facade.DerefOne(@FieldType(Input, "table")), program.types);
+            const Plan = zx.facade.DerefOne(@FieldType(Input, "plan"));
 
             const selected_plan = switch (unit) {
                 .entry => plan(Plan, facts.uniqueness.entry),
                 .function, .regular => |id| plan(Plan, facts.uniqueness.functions[@backingInt(id)]),
                 .types => Plan{ .flags = &.{}, .transfers = &.{}, .slot_first = &.{}, .keys = &.{}, .paths = &.{}, .rows = null },
             };
+
+            const prefix_val: Prefix = .{ .key_count = keys.len, .keys = std.mem.sliceAsBytes(keys), .names = names.types };
+            const effects_val = zx.columns.view(zx.facade.DerefOne(@FieldType(Input, "effects")), facts);
+            const value_val = zx.columns.view(zx.facade.DerefOne(@FieldType(Input, "value")), facts.value);
+            const constants_val = if (unit == .entry) constants.view(zx.facade.DerefOne(@FieldType(EntryData, "constants"))) else undefined;
+
+            const members_val: Members = if (unit == .entry) .{
+                .count = members.count,
+                .members = zx.columns.pointer(@FieldType(Members, "members"), &members),
+                .word_width = @sizeOf(usize),
+                .little_endian = @import("builtin").cpu.arch.endian() == .little,
+            } else undefined;
+
+            const entry_val: EntryData = if (unit == .entry) .{
+                .input_type = @backingInt(program.input_type),
+                .output_type = @backingInt(program.output_type),
+                .symbols = zx.columns.pointer(@FieldType(EntryData, "symbols"), &program.symbols),
+                .expressions = zx.columns.pointer(@FieldType(EntryData, "expressions"), &program.expressions),
+                .control = zx.columns.pointer(@FieldType(EntryData, "control"), program.body.control),
+                .root = if (program.body.root) |id| @backingInt(id) else null,
+                .exports = zx.columns.pointer(@FieldType(EntryData, "exports"), &exports),
+                .constants = ptrOrVal(@FieldType(EntryData, "constants"), &constants_val),
+                .contracts = try zx.columns.viewAlloc(@FieldType(EntryData, "contracts"), scratch, &program.contracts, true),
+                .stores = zx.columns.pointer(@FieldType(EntryData, "stores"), &program.stores),
+                .mode = @fromBackingInt(@backingInt(program.store_mode)),
+                .type_only = program.type_only,
+                .entry_flags = ptrOrVal(@FieldType(EntryData, "entry_flags"), &flags),
+                .members = ptrOrVal(@FieldType(EntryData, "members"), &members_val),
+            } else undefined;
 
             const input: Input = .{
                 .unit = @fromBackingInt(@backingInt(std.meta.activeTag(unit))),
@@ -632,40 +685,20 @@ pub const Fingerprint = struct {
                     .function, .regular => |id| @backingInt(id),
                     else => 0,
                 },
-                .prefix = &.{ .key_count = keys.len, .keys = std.mem.sliceAsBytes(keys), .names = names.types },
+                .prefix = ptrOrVal(@FieldType(Input, "prefix"), &prefix_val),
                 .modules = zx.columns.pointer(@FieldType(Input, "modules"), &program.native_modules),
-                .functions = &functions,
-                .table = &table,
+                .functions = ptrOrVal(@FieldType(Input, "functions"), &functions),
+                .table = ptrOrVal(@FieldType(Input, "table"), &table),
                 .names = names.functions,
-                .effects = &zx.columns.view(std.meta.Child(@FieldType(Input, "effects")), facts),
-                .value = &zx.columns.view(std.meta.Child(@FieldType(Input, "value")), facts.value),
-                .plan = &selected_plan,
-                .entry = if (unit == .entry) &.{
-                    .input_type = @backingInt(program.input_type),
-                    .output_type = @backingInt(program.output_type),
-                    .symbols = zx.columns.pointer(@FieldType(EntryData, "symbols"), &program.symbols),
-                    .expressions = zx.columns.pointer(@FieldType(EntryData, "expressions"), &program.expressions),
-                    .control = zx.columns.pointer(@FieldType(EntryData, "control"), program.body.control),
-                    .root = if (program.body.root) |id| @backingInt(id) else null,
-                    .exports = zx.columns.pointer(@FieldType(EntryData, "exports"), &exports),
-                    .constants = &constants.view(std.meta.Child(@FieldType(EntryData, "constants"))),
-                    .contracts = zx.columns.pointer(@FieldType(EntryData, "contracts"), &program.contracts),
-                    .stores = zx.columns.pointer(@FieldType(EntryData, "stores"), &program.stores),
-                    .mode = @fromBackingInt(@backingInt(program.store_mode)),
-                    .type_only = program.type_only,
-                    .entry_flags = &flags,
-                    .members = &.{
-                        .count = members.count,
-                        .members = zx.columns.pointer(@FieldType(Members, "members"), &members),
-                        .word_width = @sizeOf(usize),
-                        .little_endian = @import("builtin").cpu.arch.endian() == .little,
-                    },
-                } else null,
+                .effects = ptrOrVal(@FieldType(Input, "effects"), &effects_val),
+                .value = ptrOrVal(@FieldType(Input, "value"), &value_val),
+                .plan = ptrOrVal(@FieldType(Input, "plan"), &selected_plan),
+                .entry = if (unit == .entry) ptrOrVal(EntryField, &entry_val) else null,
             };
 
             const identity = (switch (unit) {
-                .entry, .types => zx.columns.invoke(rule.executeIn, scratch, &input),
-                .function, .regular => zx.columns.invoke(function_rule.executeIn, scratch, &input),
+                .entry, .types => zx.columns.invoke(rule.executeCanonical, scratch, &input),
+                .function, .regular => zx.columns.invoke(function_rule.executeCanonical, scratch, &input),
             }) catch |err| return switch (@as(anyerror, err)) {
                 error.OutOfMemory => error.OutOfMemory,
                 else => std.debug.panic("generation fingerprint failed: {s}", .{@errorName(err)}),

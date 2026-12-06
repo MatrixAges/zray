@@ -1,6 +1,6 @@
 const std = @import("std");
 const program = @import("program");
-const Input = std.meta.Child(program.Input);
+const Input = program.Input;
 const Scalar = @typeInfo(@FieldType(Input, "items")).pointer.child;
 const Bits = @Int(.unsigned, @bitSizeOf(Scalar));
 
@@ -23,7 +23,7 @@ pub fn check(values: []const Bits, seed: Bits, expected: union(enum) { value: ?B
     defer arena.deinit();
 
     const original_items = input.items;
-    const actual = program.execute(&arena, &input);
+    const actual = program.execute(&arena, input);
 
     try std.testing.expectEqualSlices(Bits, &snapshot, &storage);
     try std.testing.expectEqual(seed, @as(Bits, @bitCast(input.seed)));

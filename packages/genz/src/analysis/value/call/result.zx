@@ -8,22 +8,12 @@ export default function (in: Input): Output {
     }
 
     if (in.borrowed) {
-        return in.boundary.state_result ? Result.Borrow : Result.Address
+        return in.boundary.state_result ? Result.Borrow : Result.Value
     }
 
     if (in.boundary.state_result && !in.active) {
         return Result.Convert
     }
 
-    const plain = !in.boundary.state_result
-    const pointer = in.pointer
-    const product = in.boundary.product
-
-    const construct = (
-        - plain
-        - and pointer
-        - and product
-    )
-
-    return construct ? Result.Construct : Result.Value
+    return Result.Value
 }

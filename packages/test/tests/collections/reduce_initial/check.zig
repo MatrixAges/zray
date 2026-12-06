@@ -27,8 +27,8 @@ pub fn execute(args: Case) !void {
 
     defer arena.deinit();
 
-    const input = @typeInfo(program.Input).pointer.child{ .items = storage[1..][0..args.values.len], .seed = args.seed };
-    const actual = program.execute(&arena, &input);
+    const input = program.Input{ .items = storage[1..][0..args.values.len], .seed = args.seed };
+    const actual = program.execute(&arena, input);
 
     try std.testing.expectEqual(@as(usize, 1), host.source_calls);
     try std.testing.expectEqual(initial_count, host.seed_calls);

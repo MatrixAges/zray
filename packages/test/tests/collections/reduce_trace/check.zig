@@ -22,7 +22,7 @@ fn check(args: struct {
         @memcpy(storage[1..][0..args.input.items.len], args.input.items);
 
         const original = storage;
-        const input = @typeInfo(program.Input).pointer.child{ .items = storage[1..][0..args.input.items.len], .seed = args.input.seed };
+        const input = program.Input{ .items = storage[1..][0..args.input.items.len], .seed = args.input.seed };
 
         host.reset(args.failure, args.fail_at);
 
@@ -30,7 +30,7 @@ fn check(args: struct {
 
         defer arena.deinit();
 
-        const actual = program.execute(&arena, &input);
+        const actual = program.execute(&arena, input);
 
         try std.testing.expectEqualSlices(i64, &original, &storage);
         try std.testing.expectEqual(args.input.seed, input.seed);

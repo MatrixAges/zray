@@ -90,10 +90,12 @@ pub fn compile(allocator: std.mem.Allocator, backing: std.mem.Allocator, options
 fn finish(builder: *Builder, table: *frontend.types, reporter: *zx.Reporter, options: *const Options, fields: frontend.types.Fields, evaluation: []const u32, invalid_link: bool, temp: std.mem.Allocator) zx.Error!zx.ir.Program {
     const output = try table.object(fields);
     const storage = &builder.expressions;
+    const TargetField = @FieldType(entry.ValueInput, "target");
+    const target_val: zx.facade.DerefOne(TargetField) = .{ .expression = storage.count(), .extra = storage.extra.items.len, .type_id = @backingInt(output) };
 
-    const out = entry.executeIn(temp, &.{
+    const out = entry.executeCanonical(temp, .{
         .source = fields.names, .canonical = table.get(output).object.names,
-        .target = &.{ .expression = storage.count(), .extra = storage.extra.items.len, .type_id = @backingInt(output) },
+        .target = rx.ptrOrVal(TargetField, &target_val),
         .evaluation = evaluation, .invalid_link = invalid_link,
     }) catch |err| switch (@as(anyerror, err)) {
         error.OutOfMemory, error.IntegerOverflow, error.Overflow => return error.OutOfMemory,
@@ -125,7 +127,7 @@ fn finish(builder: *Builder, table: *frontend.types, reporter: *zx.Reporter, opt
 }
 
 const prepare = zx.facade.Operation(@import("generated_execution_rx_facade"), "RxPrepareStoreDefinition", "rx_prepare_store_definition");
-const Layout = @FieldType(std.meta.Child(prepare.Output), "layout");
+const Layout = @FieldType(prepare.ValueOutput, "layout");
 
 pub const FieldTypes = struct {
     pub const Resolved = union(enum) { resolved: struct { types: zx.ir.TypeStorage, fields: []const zx.ir.TypeId }, diagnostic: expression.Diagnostic };
@@ -156,10 +158,10 @@ pub const FieldTypes = struct {
     }
     pub fn mapped(allocator: std.mem.Allocator, layout: Layout, issue: zx.Diagnostic) std.mem.Allocator.Error!expression.Diagnostic {
         const rule = zx.facade.Operation(@import("generated_rx_analysis_facade"), "RxStoreTypeDiagnostic", "rx_store_type_diagnostic");
-        const input: std.meta.Child(rule.Input) = .{ .ends = layout.ends, .expressions = layout.expressions, .offset = issue.span.start };
+        const input: rule.ValueInput = .{ .ends = layout.ends, .expressions = layout.expressions, .offset = issue.span.start };
         var buffer: [512]u8 = undefined;
         var scratch = std.heap.FixedBufferAllocator.init(&buffer);
-        const position = zx.columns.invoke(rule.executeIn, scratch.allocator(), &input) catch unreachable;
+        const position = zx.columns.invoke(rule.executeCanonical, scratch.allocator(), &input) catch unreachable;
         const attribute = Declarations.attribute(layout.attributes[@intCast(position.field)]).*;
         const location = rx.attributeLocation(attribute, @intCast(position.relative)) orelse attribute.value_location;
 

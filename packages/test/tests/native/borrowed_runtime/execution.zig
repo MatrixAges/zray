@@ -2,7 +2,7 @@ const std = @import("std");
 const program = @import("program");
 const host = @import("host").Impl;
 const fixture = @import("fixture.zig");
-const Input = std.meta.Child(program.Input);
+const Input = program.Input;
 pub const Case = struct { count: usize, variant: usize = 1, seed_count: usize = 0, failure: usize = 0, repeat: bool = false };
 
 fn trace(first: fixture.Data, second: fixture.Data, first_count: usize, second_count: usize) !void {
@@ -63,8 +63,8 @@ pub fn run(allocator: std.mem.Allocator, case: Case) !void {
     for (seed, 0..) |*value, index| value.* = @intCast(index * 7 + 3);
     for (steps, 0..) |*value, index| value.* = @intCast(index % 17);
 
-    var input: Input = .{ .payload = payload, .seed = seed, .steps = steps[0..case.count] };
-    var second: Input = .{ .payload = second_payload, .seed = seed, .steps = steps };
+    const input: Input = .{ .payload = payload, .seed = seed, .steps = steps[0..case.count] };
+    const second: Input = .{ .payload = second_payload, .seed = seed, .steps = steps };
     const original = input;
     const second_original = second;
     var arena = std.heap.ArenaAllocator.init(allocator);
@@ -72,7 +72,7 @@ pub fn run(allocator: std.mem.Allocator, case: Case) !void {
     defer arena.deinit();
     host.reset(case.failure);
 
-    const executed = program.execute(&arena, &input);
+    const executed = program.execute(&arena, input);
 
     try preserved(input, original, &first_data, first_snapshot, seed, steps);
     try trace(first_data, second_data, case.count, 0);
@@ -82,7 +82,7 @@ pub fn run(allocator: std.mem.Allocator, case: Case) !void {
     try result(input, first_data, first);
 
     if (case.repeat) {
-        const later_executed = program.execute(&arena, &second);
+        const later_executed = program.execute(&arena, second);
 
         try preserved(input, original, &first_data, first_snapshot, seed, steps);
         try preserved(second, second_original, &second_data, second_snapshot, seed, steps);

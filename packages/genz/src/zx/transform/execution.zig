@@ -5,16 +5,16 @@ const ir = zx.ir;
 const node = @import("../../node.zig");
 const Lower = @import("../lower.zig");
 const entry = zx.facade.Operation(@import("generated_execution_genz_facade"), "ExecuteTransform", "execute_transform");
-const Request = std.meta.Child(entry.Input);
-const Input = std.meta.Child(@FieldType(Request, "source"));
-const Ast = std.meta.Child(@FieldType(Input, "ast"));
-const Elements = std.meta.Child(@FieldType(Ast, "elements"));
+const Request = zx.facade.DerefOne(entry.Input);
+const Input = zx.facade.DerefField(Request, "source");
+const Ast = zx.facade.DerefField(Input, "ast");
+const Elements = zx.facade.DerefField(Ast, "elements");
 const Conversion = @import("../state_value/conversion.zig").Emission;
-const Sort = std.meta.Child(std.meta.Child(@FieldType(Input, "sort")));
-const SortErrors = std.meta.Child(@FieldType(Sort, "error_source"));
-const Facts = std.meta.Child(@FieldType(Input, "facts"));
-const Index = std.meta.Child(@FieldType(Input, "index"));
-const RenewalSource = std.meta.Child(std.meta.Child(@FieldType(Input, "renewal_source")));
+const Sort = zx.facade.DerefOptionalField(Input, "sort");
+const SortErrors = zx.facade.DerefField(Sort, "error_source");
+const Facts = zx.facade.DerefField(Input, "facts");
+const Index = zx.facade.DerefField(Input, "index");
+const RenewalSource = zx.facade.DerefOptionalField(Input, "renewal_source");
 const RenewalWorkspace = @import("../growth.zig").RenewalWorkspace;
 const Error = Lower.Error;
 
@@ -52,8 +52,8 @@ fn execute(context: *Context, temporary: std.mem.Allocator, renewal_source: ?*co
 
     comptime @import("../../node/view.zig").compatible(@FieldType(ir.Transform, "kind"), @FieldType(Input, "kind"));
 
-    const types = ir.TypeTable.borrow(std.meta.Child(@FieldType(Elements, "types")), self.program.types);
-    const elements: Elements = .{ .types = &types, .active = self.state_active, .selected = self.state_plan.selected, .element_storage = self.state_plan.element_storage };
+    const types = ir.TypeTable.borrow(zx.facade.DerefField(Elements, "types"), self.program.types);
+    const elements: Elements = .{ .types = zx.facade.ref(@FieldType(Elements, "types"), &types), .active = self.state_active, .selected = self.state_plan.selected, .element_storage = self.state_plan.element_storage };
     const ast_writer = publication.Writer.init(self);
     const writer = ast_writer.bind();
     var conversion_types: Conversion.Types = undefined;
@@ -78,46 +78,56 @@ fn execute(context: *Context, temporary: std.mem.Allocator, renewal_source: ?*co
     var worker_types: Conversion.Types = undefined;
     var worker_tables: Conversion.Tables = undefined;
     const worker_conversion = if (is_sort) Conversion.borrowSource(&worker, &worker_ast, &worker_types, &worker_tables) else undefined;
-    const SortErrorFunctions = std.meta.Child(@FieldType(SortErrors, "functions"));
+    const SortErrorFunctions = zx.facade.DerefField(SortErrors, "functions");
     const SortErrorExtField = @FieldType(SortErrorFunctions, "external");
     var sort_error_functions: SortErrorFunctions = undefined;
-    var sort_error_functions_ext: if (@typeInfo(SortErrorExtField) == .pointer) std.meta.Child(SortErrorExtField) else SortErrorExtField = undefined;
+    var sort_error_functions_ext: zx.facade.DerefOne(SortErrorExtField) = undefined;
 
-    if (is_sort) ir.FunctionTable.bind(SortErrorFunctions, &sort_error_functions, &sort_error_functions_ext, &program.functions);
+    if (is_sort) try ir.FunctionTable.bindAlloc(SortErrorFunctions, temporary, &sort_error_functions, &sort_error_functions_ext, &program.functions);
+
+    const ast_val: Ast = .{
+        .writer = zx.columns.pointer(@FieldType(Ast, "writer"), &writer),
+        .lower = @ptrCast(self),
+        .elements = zx.facade.ref(@FieldType(Ast, "elements"), &elements),
+        .conversion = zx.columns.pointer(@FieldType(Ast, "conversion"), &conversion),
+        .names = self.names,
+        .used = self.used,
+    };
+
+    const sort_errors_val: SortErrors = if (is_sort) .{
+        .functions = zx.facade.ref(@FieldType(SortErrors, "functions"), &sort_error_functions),
+        .contracts = try zx.columns.borrowAlloc(@FieldType(SortErrors, "contracts"), temporary, &program.contracts),
+        .known = self.function_errors,
+    } else undefined;
+
+    const sort_val: Sort = if (is_sort) .{
+        .auxiliary_base = self.task_declarations.count(),
+        .environment = @backingInt(transform.initial.?),
+        .reusable = self.plan.get(context.id).in_place,
+        .error_source = zx.facade.ref(@FieldType(Sort, "error_source"), &sort_errors_val),
+        .control = zx.columns.pointer(@FieldType(Sort, "control"), program.body.control),
+        .root = if (program.body.root) |root| @backingInt(root) else null,
+        .stores = program.stores.count() != 0,
+        .worker_writer = zx.columns.pointer(@FieldType(Sort, "worker_writer"), &worker_ast),
+        .worker_conversion = zx.columns.pointer(@FieldType(Sort, "worker_conversion"), &worker_conversion),
+        .worker_names = worker.names,
+        .worker_used = worker.used,
+        .worker_state_active = worker.state_active,
+    } else undefined;
+
+    const facts_val: Facts = .{
+        .symbol_types = program.symbols.types,
+        .queries = zx.columns.slice(@FieldType(Facts, "queries"), self.state_plan.queries),
+    };
+
+    const index_val = zx.columns.view(Index, previous);
 
     const input: Input = .{
-        .ast = &.{
-            .writer = @ptrCast(&writer),
-            .lower = @ptrCast(self),
-            .elements = &elements,
-            .conversion = zx.columns.pointer(@FieldType(Ast, "conversion"), &conversion),
-            .names = self.names,
-            .used = self.used,
-        },
-        .sort = if (is_sort) &@as(Sort, .{
-            .auxiliary_base = self.task_declarations.count(),
-            .environment = @backingInt(transform.initial.?),
-            .reusable = self.plan.get(context.id).in_place,
-            .error_source = &.{
-                .functions = &sort_error_functions,
-                .contracts = zx.columns.pointer(@FieldType(SortErrors, "contracts"), &program.contracts),
-                .known = self.function_errors,
-            },
-            .control = zx.columns.pointer(@FieldType(Sort, "control"), program.body.control),
-            .root = if (program.body.root) |root| @backingInt(root) else null,
-            .stores = program.stores.count() != 0,
-            .worker_writer = @ptrCast(&worker_ast),
-            .worker_conversion = zx.columns.pointer(@FieldType(Sort, "worker_conversion"), &worker_conversion),
-            .worker_names = worker.names,
-            .worker_used = worker.used,
-            .worker_state_active = worker.state_active,
-        }) else null,
+        .ast = zx.facade.ref(@FieldType(Input, "ast"), &ast_val),
+        .sort = if (is_sort) zx.facade.ref(@FieldType(Input, "sort"), &sort_val) else null,
         .expressions = zx.columns.pointer(@FieldType(Input, "expressions"), &program.expressions),
-        .facts = &.{
-            .symbol_types = program.symbols.types,
-            .queries = zx.columns.slice(@FieldType(Facts, "queries"), self.state_plan.queries),
-        },
-        .index = &zx.columns.view(Index, previous),
+        .facts = zx.facade.ref(@FieldType(Input, "facts"), &facts_val),
+        .index = zx.facade.ref(@FieldType(Input, "index"), &index_val),
         .parameters = @import("../../node/view.zig").slice([]const u32, transform.parameters),
         .kind = @fromBackingInt(@backingInt(transform.kind)),
         .id = @backingInt(context.id),
@@ -128,13 +138,16 @@ fn execute(context: *Context, temporary: std.mem.Allocator, renewal_source: ?*co
         .inline_lists = if (self.iteration_value) |iteration| iteration.inline_lists else false,
         .may_grow = self.may_grow,
         .shared = self.shared_types,
-        .renewal_source = renewal_source,
+        .renewal_source = if (renewal_source) |rs| zx.facade.ref(@FieldType(Input, "renewal_source"), rs) else null,
     };
 
-    var request: Request = .{ .source = &input, .scope = null, .collection = null, .sort_value = null, .sort_body = null, .receipt = null };
+    var request: Request = .{ .source = zx.facade.ref(@FieldType(Request, "source"), &input), .scope = null, .collection = null, .sort_value = null, .sort_body = null, .receipt = null };
     var value = try step(temporary, &request);
 
     if (value.sort_worker) |prepared| {
+        const SortValue = zx.facade.DerefOptionalField(Request, "sort_value");
+        const SortBody = zx.facade.DerefOptionalField(Request, "sort_body");
+        const SortBodyState = zx.facade.DerefField(SortBody, "state");
         const bindings = prepared.worker.bindings;
 
         defer @import("../scope/reuse.zig").applyNames(self, bindings.restore);
@@ -144,26 +157,30 @@ fn execute(context: *Context, temporary: std.mem.Allocator, renewal_source: ?*co
         for (bindings.symbols, bindings.names) |symbol, name| self.names[symbol] = name;
 
         const body_val = @backingInt(try worker.expr(@fromBackingInt(prepared.worker.source.body_expr)));
-        request.sort_value = &.{ .prepared = prepared.prepared, .worker = prepared.worker, .value = body_val };
+        const sort_val_req: SortValue = .{ .prepared = prepared.prepared, .worker = prepared.worker, .value = body_val };
+
+        request.sort_value = zx.facade.ref(@FieldType(Request, "sort_value"), &sort_val_req);
 
         const lowered = (try step(temporary, &request)).sort_lowered.?;
-
         request.sort_value = null;
 
-        request.sort_body = &.{
+        const body_state: SortBodyState = .{
+            .uses_allocator = worker.uses_allocator,
+            .uses_io = worker.uses_io,
+            .uses_process = worker.uses_process,
+            .used = worker.used,
+            .names = worker.names,
+            .references = worker.reference_storage.items,
+        };
+
+        const sort_body_req: SortBody = .{
             .prepared = prepared.prepared,
             .worker = prepared.worker,
             .lowered = lowered,
-            .state = &.{
-                .uses_allocator = worker.uses_allocator,
-                .uses_io = worker.uses_io,
-                .uses_process = worker.uses_process,
-                .used = worker.used,
-                .names = worker.names,
-                .references = worker.reference_storage.items,
-            },
+            .state = zx.facade.ref(@FieldType(SortBody, "state"), &body_state),
         };
 
+        request.sort_body = zx.facade.ref(@FieldType(Request, "sort_body"), &sort_body_req);
         value = try step(temporary, &request);
         request.sort_body = null;
     } else if (value.members) |members| {
@@ -184,6 +201,6 @@ fn execute(context: *Context, temporary: std.mem.Allocator, renewal_source: ?*co
     return @fromBackingInt(value.root.?);
 }
 
-fn step(temporary: std.mem.Allocator, request: *const Request) Error!entry.Output {
-    return entry.executeIn(temporary, request) catch |err| return publication.failure(err);
+fn step(temporary: std.mem.Allocator, request: *const Request) Error!entry.ValueOutput {
+    return entry.executeCanonical(temporary, request.*) catch |err| return publication.failure(err);
 }

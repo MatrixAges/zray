@@ -11,7 +11,7 @@ fn runOnce(memory: std.mem.Allocator) !void {
     const seed_keys = [_][]const u8{ "", "alpha", "a", "ab", "abc", "utf8_\xc3\xa9" };
     const binary_key = [_]u8{ 0xFF, 0x00, 0x80, 0xFE };
 
-    const raw = try program.execute(&arena, &.{
+    const raw = try program.execute(&arena, .{
         .seed_keys = &seed_keys,
         .lookup_missing = "never_inserted",
         .binary_key = &binary_key,

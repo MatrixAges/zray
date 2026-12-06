@@ -11,16 +11,19 @@ pub const observation = struct {
 
 pub const resolveNative = @import("zx").native_lookup.Resolver(&.{observation_read}).resolve;
 const Registry = std.meta.Child(@FieldType(source.add.zx_pending, "store_0"));
+const RegistryValue = @import("zx").facade.DerefOne(Registry);
 
-const empty_registry: std.meta.Child(Registry) = .{
-    .observation_index = &.{ .keys = &.{}, .values = &.{}, .buckets = &.{} },
+const empty_registry_value: RegistryValue = .{
+    .observation_index = .{ .keys = &.{}, .values = &.{}, .buckets = &.{} },
     .entries = &.{},
     .consistent = true,
 };
 
+const empty_registry: Registry = if (@typeInfo(Registry) == .pointer) &empty_registry_value else empty_registry_value;
+
 arena: std.heap.ArenaAllocator,
 cwd: []const u8,
-registry: Registry = &empty_registry,
+registry: Registry = empty_registry,
 retain_versions: bool = false,
 previous: ?*const Snapshot = null,
 published: ?Snapshot = null,
@@ -66,8 +69,8 @@ fn register(self: *Self, io: std.Io, path: []const u8, directory: bool) !void {
     const allocator = self.arena.allocator();
     var host = try StoreHost(source.add, null).init(allocator, self);
 
-    _ = try source.add.executeIn(allocator, &.{
-        .registration = &self.context(),
+    _ = try source.add.executeIn(allocator, .{
+        .registration = self.context(),
         .path = path,
         .directory_entries = directory,
         .backend_input = false,
@@ -80,15 +83,15 @@ pub fn record(self: *Self, io: std.Io, path: []const u8, bytes: []const u8) !voi
     const allocator = self.arena.allocator();
     var host = try StoreHost(entry, null).init(allocator, self);
 
-    try entry.executeIn(allocator, &.{
-        .registration = &self.context(),
+    try entry.executeIn(allocator, .{
+        .registration = self.context(),
         .path = path,
         .bytes = bytes,
     }, &host, io);
 }
 
 pub fn contains(self: *const Self, path: []const u8) bool {
-    return source.registered_observation_contains.executeIn(.failing, &.{
+    return source.registered_observation_contains.executeIn(.failing, .{
         .observation_index = self.registry.observation_index,
         .entries = self.registry.entries,
         .path = path,
@@ -129,7 +132,11 @@ pub fn StoreHost(comptime Entry: type, comptime initial: anytype) type {
                 @field(host, name) = state orelse local: {
                     const slot = try allocator.create(State);
 
-                    slot.* = if (comptime State == Registry) &empty_registry else &(comptime initial(State));
+                    slot.* = if (comptime State == Registry) empty_registry else blk: {
+                        const value = comptime initial(@import("zx").facade.DerefOne(State));
+
+                        break :blk if (comptime @typeInfo(State) == .pointer) &value else value;
+                    };
 
                     break :local slot;
                 };
@@ -156,19 +163,12 @@ pub fn observed(self: *const Self, allocator: std.mem.Allocator) !Snapshot {
 
     const owned = arena.allocator();
     const ordered = try source.observation_capture.executeValue(scratch.allocator(), self.registry.entries);
-    const rows = try source.retain_observation_capture.executeIn(owned, &.{ .entries = ordered.entries, .order = ordered.order });
+    const rows = try source.retain_observation_capture.executeIn(owned, .{ .entries = ordered.entries, .order = ordered.order });
     const count = rows.len;
-    const values = try owned.alloc(Snapshot.Row, count);
-    const views = try owned.alloc(*const Snapshot.Row, count);
-
-    for (rows, values, views) |row, *value, *view| {
-        value.* = row.*;
-        view.* = value;
-    }
-
+    const values = try owned.dupe(Snapshot.Row, rows);
     const versions = if (self.retain_versions) try owned.alloc(observation_read.VersionFields, count) else null;
 
-    return .{ .arena = arena, .entries = views, .values = values, .versions = versions, .consistent = self.registry.consistent };
+    return .{ .arena = arena, .entries = values, .values = values, .versions = versions, .consistent = self.registry.consistent };
 }
 
 pub fn retainPublished(self: *Self, snapshot: *Snapshot, updates: anytype) void {
@@ -184,17 +184,17 @@ pub fn takePublished(self: *Self) ?Snapshot {
     return self.published;
 }
 
-pub fn collectPaths(allocator: std.mem.Allocator, inputs: *const Self) !std.meta.Child(source.observation_output_paths.Output) {
-    return (try source.observation_output_paths.executeIn(allocator, inputs.registry.entries)).*;
+pub fn collectPaths(allocator: std.mem.Allocator, inputs: *const Self) !source.observation_output_paths.Output {
+    return source.observation_output_paths.executeIn(allocator, inputs.registry.entries);
 }
 
 pub const Snapshot = struct {
     const rule = @import("cli_source").scan;
-    const Request = std.meta.Child(rule.Input);
-    pub const Row = std.meta.Child(std.meta.Elem(@FieldType(Request, "rows")));
+    const Request = rule.Input;
+    pub const Row = std.meta.Elem(@FieldType(Request, "rows"));
 
     arena: std.heap.ArenaAllocator,
-    entries: []const *const Row,
+    entries: []const Row,
     values: []Row,
     versions: ?[]observation_read.VersionFields = null,
     consistent: bool,
@@ -203,8 +203,8 @@ pub const Snapshot = struct {
 
         self.* = undefined;
     }
-    pub fn find(self: Snapshot, allocator: std.mem.Allocator, path: []const u8) !?*const Row {
-        return @import("cli_source").snapshot_index.executeIn(allocator, &.{
+    pub fn find(self: Snapshot, allocator: std.mem.Allocator, path: []const u8) !?Row {
+        return @import("cli_source").snapshot_index.executeIn(allocator, .{
             .rows = self.entries,
             .path = path,
         });
@@ -226,7 +226,7 @@ pub const Snapshot = struct {
             row.verified = if (update.verified) |version| verified: {
                 versions[index].set(version);
 
-                break :verified &versions[index].view;
+                break :verified versions[index].view;
             } else null;
         }
     }

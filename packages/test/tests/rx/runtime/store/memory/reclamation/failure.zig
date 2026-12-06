@@ -19,7 +19,7 @@ fn run(allocator: std.mem.Allocator, fail_first: bool) !void {
 
             defer request.deinit();
 
-            const result = request.execute(&.{ .increment = 1, .left_index = if (fail_first) 1 else 0, .right_index = if (fail_first) 0 else 1 });
+            const result = request.execute(.{ .increment = 1, .left_index = if (fail_first) 1 else 0, .right_index = if (fail_first) 0 else 1 });
 
             if (result) |_| return error.ExpectedFailure else |err| {
                 if (err == error.OutOfMemory) return err;
@@ -40,7 +40,7 @@ fn run(allocator: std.mem.Allocator, fail_first: bool) !void {
 
         defer request.deinit();
 
-        _ = try request.execute(&.{ .increment = 2, .left_index = 0, .right_index = 0 });
+        _ = try request.execute(.{ .increment = 2, .left_index = 0, .right_index = 0 });
     }
 
     state.releaseRetired();

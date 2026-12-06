@@ -20,7 +20,6 @@ pub const State = struct {
     cache: ?compiler.zig.GenerationCache = null,
     type_output: std.Io.Writer.Allocating,
     text: ?[]u8 = null,
-    text_view: Text = undefined,
     bundle: ?compiler.zig.ModuleBundle = null,
     paths: toolchain.Paths = undefined,
     native_project: project.Loaded = undefined,
@@ -44,7 +43,7 @@ pub const State = struct {
         if (self.parsing) |*parsing| parsing.deinit();
     }
     fn writeDiagnostic(self: *State, code: ?[]const u8, message: []const u8) !void {
-        try self.context.stderr.writeAll(try @import("cli_source").cli_diagnostic.executeIn(self.context.allocator, &.{
+        try self.context.stderr.writeAll(try @import("cli_source").cli_diagnostic.executeIn(self.context.allocator, .{
             .path = self.context.options.input, .code = code, .message = message, .position = null, .source = null,
         }));
     }
@@ -111,29 +110,25 @@ pub fn run(context: Compile.Context) !Compile.Status {
 }
 
 const entry = @import("cli_source").run_rx_application;
-const Outcome = std.meta.Child(@FieldType(std.meta.Child(entry.Output), "outcome"));
+const Outcome = std.meta.Child(@FieldType(entry.Output, "outcome"));
 
 fn execute(self: *State, allocator: std.mem.Allocator) !Outcome {
     const context = self.context;
     const cache_digest = @import("cache_identity").digest();
-    var loaded: ApplicationLoad = undefined;
 
-    var input = (try @import("cli_source").initial_rx_application.executeIn(allocator, &.{
+    var input = try @import("cli_source").initial_rx_application.executeIn(allocator, .{
         .input_path = context.options.input,
         .cache_digest = &cache_digest,
-        .options = &context.options,
-    })).*;
+        .options = context.options,
+    });
 
     while (true) {
-        const step = try entry.executeIn(allocator, &input, context.io);
+        const step = try entry.executeIn(allocator, input, context.io);
 
         input.phase = step.phase;
 
         switch (step.phase) {
-            .Load => {
-                loaded = try loadRxApplication(self);
-                input.loaded = &loaded;
-            },
+            .Load => input.loaded = try loadRxApplication(self),
             .Analyze => input.stores = try analyzeRxApplication(self),
             .Verify => input.valid = try verifyRxApplication(self),
             .Fpga => input.valid = try generateRxFpga(self),
@@ -237,7 +232,7 @@ fn generateRxFpga(self: *State) !bool {
     return @import("../compilation/emit.zig").runFpga(self.context.*, &prepared.analysis.value.ir, prepared.sources, self.loaded.project.entry) catch |err| return self.reportFailure(err);
 }
 
-fn emitRxApplicationText(self: *State) !?*const Text {
+fn emitRxApplicationText(self: *State) !?Text {
     const result = try compiler.emitProgramVerified(self.context.allocator, self.configuration(), &self.prepared.?.analysis);
 
     if (result == .diagnostic) {
@@ -247,9 +242,8 @@ fn emitRxApplicationText(self: *State) !?*const Text {
     }
 
     self.text = result.source;
-    self.text_view = .{ .source = result.source, .abi = self.type_output.written() };
 
-    return &self.text_view;
+    return .{ .source = result.source, .abi = self.type_output.written() };
 }
 
 fn emitRxApplicationModules(self: *State) !bool {
@@ -296,7 +290,7 @@ const GatewayBuild = struct {
     }
 };
 
-fn collectGateway(self: *State, paths: anytype) !?*const @import("cli_abi").layouts.@"zig:rx_collection_host".GatewayRoutes {
+fn collectGateway(self: *State, paths: anytype) !?@import("cli_abi").layouts.@"zig:rx_collection_host".GatewayRoutes {
     const context = self.context;
     const build = &self.gateway.?;
 

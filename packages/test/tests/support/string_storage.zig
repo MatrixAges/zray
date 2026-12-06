@@ -19,7 +19,7 @@ pub fn check(comptime program: type, input: program.Input, expected: union(enum)
 
     try std.testing.expect(left_storage.ptr != right_storage.ptr);
 
-    const actual_input: program.Input = &.{
+    const actual_input: program.Input = .{
         .left = if (input.left != null) left_storage[0..left.len] else null,
         .right = if (input.right != null) right_storage[0..right.len] else null,
     };

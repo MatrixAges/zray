@@ -1,9 +1,9 @@
 const std = @import("std");
 const program = @import("program");
 const options = @import("options");
-pub const Input = std.meta.Child(program.Input);
+pub const Input = program.Input;
 pub const Context = @FieldType(Input, "context");
-const Stored = if (options.kind == .list) void else std.meta.Child(Context);
+const Stored = if (options.kind == .list) void else Context;
 
 pub const Data = struct {
     first: [19]i64 = @splat(-87654321),
@@ -36,6 +36,6 @@ pub const Data = struct {
             self.score = ([_]i64{ 0, 2, 0, 0, 3 })[variant];
         }
 
-        return &self.context;
+        return self.context;
     }
 };

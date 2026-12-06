@@ -16,7 +16,7 @@ fn check(gpa: std.mem.Allocator, count: usize) !void {
 
     defer arena.deinit();
 
-    const executed = program.execute(&arena, &.{ .a = &a, .b = &b, .steps = steps });
+    const executed = program.execute(&arena, .{ .a = &a, .b = &b, .steps = steps });
 
     try std.testing.expectEqualSlices(u64, &.{ 71, 83 }, &a);
     try std.testing.expectEqualSlices(u64, &.{ 97, 101 }, &b);
@@ -46,7 +46,7 @@ fn recover(gpa: std.mem.Allocator) !void {
 
     var b = [_]u64{ 97, 101 };
     var steps = [_]u64{ 2, 3 };
-    const failed = program.execute(&arena, &.{ .a = &.{}, .b = &b, .steps = &steps });
+    const failed = program.execute(&arena, .{ .a = &.{}, .b = &b, .steps = &steps });
 
     if (failed) |_| return error.ExpectedIndexFailure else |err| {
         if (err == error.OutOfMemory) return err;
@@ -58,7 +58,7 @@ fn recover(gpa: std.mem.Allocator) !void {
     try std.testing.expectEqualSlices(u64, &.{ 2, 3 }, &steps);
 
     var a = [_]u64{71};
-    const result = try program.execute(&arena, &.{ .a = &a, .b = &b, .steps = &steps });
+    const result = try program.execute(&arena, .{ .a = &a, .b = &b, .steps = &steps });
 
     try std.testing.expectEqualSlices(u64, &.{ 97, 101, 2, 3 }, result.b);
     try std.testing.expectEqual(@as(u64, 71), result.seen);

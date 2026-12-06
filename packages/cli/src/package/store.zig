@@ -5,11 +5,11 @@ const abi = @import("cli_abi").layouts;
 pub const constants = @import("cli_source").store_constants.@"zx.constants";
 pub const resolveNative = @import("zx").native_lookup.Resolver(&.{@This()}).resolve;
 const prepare_cache = @import("cli_source").materialize_package_archive;
-const Staged = *const abi.@"zig:package_cache_host".Staged;
+const Staged = abi.@"zig:package_cache_host".Staged;
 const RenameStatus = abi.@"zig:package_extract_host".RenameStatus;
 const ExtractRule = @import("cli_source").extract_staged_archive;
-const ArchiveInput = std.meta.Child(@FieldType(std.meta.Child(ExtractRule.Input), "archive"));
-const Unpacked = std.meta.Child(@FieldType(ArchiveInput, "payload"));
+const ArchiveInput = @FieldType(ExtractRule.Input, "archive");
+const Unpacked = @FieldType(ArchiveInput, "payload");
 const ArchiveTransfer = abi.@"zig:package_download_host".ArchiveTransfer;
 
 pub fn prepare(io: std.Io, allocator: std.mem.Allocator, release: pkgs.Index.Release, source_base: []const u8, cache_root: []const u8, offline: bool) ![]u8 {
@@ -32,7 +32,7 @@ pub fn prepare(io: std.Io, allocator: std.mem.Allocator, release: pkgs.Index.Rel
 
     io.random(&nonce);
 
-    const result = try prepare_cache.executeIn(temporary, &.{
+    const result = try prepare_cache.executeIn(temporary, .{
         .offline = offline,
         .cache = cache_root,
         .expected = release.sha256,
@@ -47,7 +47,7 @@ pub fn prepare(io: std.Io, allocator: std.mem.Allocator, release: pkgs.Index.Rel
     };
 }
 
-pub fn fetchArchive(allocator: std.mem.Allocator, io: std.Io, source: []const u8) !*const ArchiveTransfer {
+pub fn fetchArchive(allocator: std.mem.Allocator, io: std.Io, source: []const u8) !ArchiveTransfer {
     const uri = try std.Uri.parse(source);
     var client: std.http.Client = .{ .io = io, .allocator = allocator };
 
@@ -73,15 +73,13 @@ pub fn fetchArchive(allocator: std.mem.Allocator, io: std.Io, source: []const u8
     var redirect_buffer: [8192]u8 = undefined;
     var response = try request.receiveHead(&redirect_buffer);
 
-    const decision = try @import("cli_source").package_archive_body_limit.executeIn(allocator, &.{
+    const decision = try @import("cli_source").package_archive_body_limit.executeIn(allocator, .{
         .ok = response.head.status == .ok,
         .identity = response.head.content_encoding == .identity,
         .length = response.head.content_length,
     });
 
-    const transfer = try allocator.create(ArchiveTransfer);
-
-    transfer.* = .{ .unsupported_encoding = decision.unsupported_encoding, .archive_too_large = decision.archive_too_large, .body = null };
+    var transfer: ArchiveTransfer = .{ .unsupported_encoding = decision.unsupported_encoding, .archive_too_large = decision.archive_too_large, .body = null };
 
     if (decision.read) {
         var buffer: [65536]u8 = undefined;
@@ -162,8 +160,8 @@ pub fn extractToStage(io: std.Io, staged: Staged) !void {
 
     try stores.initialize();
 
-    const archive_input = archiveInput(&unpacked, package);
-    const result = try ExtractRule.execute(&temporary, &.{ .archive = &archive_input, .staged = staged }, &stores, io);
+    const archive_input = archiveInput(unpacked, package);
+    const result = try ExtractRule.execute(&temporary, .{ .archive = archive_input, .staged = staged }, &stores, io);
 
     switch (result.status) {
         .Valid => {},
@@ -193,7 +191,7 @@ fn decompress(allocator: std.mem.Allocator, bytes: []const u8) !Unpacked {
     };
 }
 
-fn archiveInput(unpacked: *const Unpacked, directory: std.Io.Dir) ArchiveInput {
+fn archiveInput(unpacked: Unpacked, directory: std.Io.Dir) ArchiveInput {
     return .{
         .directory = switch (@typeInfo(std.Io.Dir.Handle)) {
             .pointer => @intFromPtr(directory.handle),
@@ -247,10 +245,10 @@ pub const archive = struct {
 
         try stores.initialize();
 
-        const archive_input = archiveInput(&unpacked, directory);
+        const archive_input = archiveInput(unpacked, directory);
         const digest_hex = std.fmt.bytesToHex(expected, .lower);
 
-        const result = try UnpackReceipt.execute(&store_arena, &.{
+        const result = try UnpackReceipt.execute(&store_arena, .{
             .directory = archive_input.directory,
             .maximum_name = archive_input.maximum_name,
             .payload = archive_input.payload,

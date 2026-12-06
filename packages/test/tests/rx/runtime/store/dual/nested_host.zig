@@ -25,10 +25,8 @@ pub fn begin(self: *Self, comptime slots: anytype) !void {
 
     inline for (slots) |slot| {
         const target = if (slot == 0) self.store_0 else self.store_1;
-        const next = try self.arena.allocator().create(std.meta.Child(@TypeOf(target.*)));
-        next.* = target.*.*;
-        next.value += 100;
-        target.* = next;
+
+        target.value += 100;
     }
 }
 

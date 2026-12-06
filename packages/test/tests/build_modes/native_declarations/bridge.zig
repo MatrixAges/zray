@@ -1,6 +1,5 @@
 const std = @import("std");
 const abi = @import("zxc_abi").native.@"zig:bridge";
-const layouts = @import("zxc_abi").layouts.@"zig:bridge";
 pub const Mode = abi.Mode;
 pub const Item = abi.Item;
 pub const Snapshot = abi.Snapshot;
@@ -13,14 +12,8 @@ pub fn process(allocator: std.mem.Allocator, input: Request) !Response {
     if (input.offset < 0) return error.NegativeOffset;
 
     for (input.items, items) |item, *result| {
-        const snapshot = try allocator.create(layouts.Snapshot);
-        snapshot.* = .{ .value = if (input.mode == .Add) item.value + input.offset else item.value };
-        result.* = snapshot;
+        result.* = .{ .value = if (input.mode == .Add) item.value + input.offset else item.value };
     }
 
-    const output = try allocator.create(layouts.Response);
-
-    output.* = .{ .items = items, .baseline = input.baseline, .mode = input.mode };
-
-    return output;
+    return .{ .items = items, .baseline = input.baseline, .mode = input.mode };
 }

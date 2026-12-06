@@ -12,7 +12,7 @@ test "generated RX discarded void IO call evaluates its list argument first" {
     defer arena.deinit();
 
     const source = try fixture.path("source");
-    const output = try program.execute(&arena, &.{ .paths = &.{source}, .text = "data", .marker = try fixture.path("marker") }, f.io);
+    const output = try program.execute(&arena, .{ .paths = &.{source}, .text = "data", .marker = try fixture.path("marker") }, f.io);
 
     try std.testing.expect(output);
     try fixture.expectContent("source", "data");
@@ -29,7 +29,7 @@ test "generated RX IO argument error prevents both native calls" {
     defer arena.deinit();
 
     try fixture.write("marker", "keep");
-    try std.testing.expectError(error.IndexOutOfBounds, program.execute(&arena, &.{ .paths = &.{}, .text = "replace", .marker = try fixture.path("marker") }, f.io));
+    try std.testing.expectError(error.IndexOutOfBounds, program.execute(&arena, .{ .paths = &.{}, .text = "replace", .marker = try fixture.path("marker") }, f.io));
     try fixture.expectContent("marker", "keep");
     try fixture.expectMissing("source");
 }

@@ -16,13 +16,13 @@ const selection_rule = facade.Operation(rules.host_facade, "PartitionCacheSelect
 pub fn main(init: std.process.Init) !void {
     const allocator = init.arena.allocator();
     const args = try init.minimal.args.toSlice(allocator);
-    const request = try request_rule.executeValue(allocator, args) orelse return error.MissingArguments;
+    const request = try request_rule.executeCanonical(allocator, args) orelse return error.MissingArguments;
     const count = try std.fmt.parseInt(u32, request.count, 10);
     const cwd = std.Io.Dir.cwd();
     const manifest_path = try std.fs.path.join(allocator, &.{ request.generated, ".zxc-files" });
     const text = try cwd.readFileAlloc(init.io, manifest_path, allocator, .unlimited);
 
-    const selected = try selection_rule.executeIn(allocator, &.{
+    const selected = try selection_rule.executeCanonical(allocator, .{
         .text = text,
         .count = count,
     });
@@ -35,7 +35,7 @@ pub fn main(init: std.process.Init) !void {
         if (std.mem.eql(u8, path, "part_0/abi.hash")) break true;
     } else false;
 
-    const input: std.meta.Child(Driver.Input) = .{
+    const input: facade.DerefOne(Driver.Input) = .{
         .arguments = try compileArguments(allocator, request.arguments, sharded),
         .external = request.inputs,
         .generated = request.generated,
@@ -51,7 +51,7 @@ pub fn main(init: std.process.Init) !void {
         .zig = request.zig,
     };
 
-    if (try Driver.execute(allocator, init.io, &input)) return error.PartitionCompileFailed;
+    if (try Driver.execute(allocator, init.io, if (comptime @typeInfo(Driver.Input) == .pointer) &input else input)) return error.PartitionCompileFailed;
 }
 
 fn compileArguments(allocator: std.mem.Allocator, arguments: []const []const u8, sharded: bool) ![]const []const u8 {

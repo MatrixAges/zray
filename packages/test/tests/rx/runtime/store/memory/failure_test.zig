@@ -14,7 +14,7 @@ fn check(allocator: std.mem.Allocator, fail_first: bool) !void {
 
     const original_left = state.value_0;
     const original_right = state.value_1;
-    const actual = application.execute(&arena, &.{ .increment = 7, .left_index = if (fail_first) 1 else 0, .right_index = if (fail_first) 0 else 1 }, &state);
+    const actual = application.execute(&arena, .{ .increment = 7, .left_index = if (fail_first) 1 else 0, .right_index = if (fail_first) 0 else 1 }, &state);
 
     if (actual) |_| {} else |err| {
         if (err == error.OutOfMemory) return err;
@@ -25,7 +25,7 @@ fn check(allocator: std.mem.Allocator, fail_first: bool) !void {
     try std.testing.expectEqual(original_right, state.value_1);
 
     const after_failure = state.value_0;
-    const result = try application.execute(&arena, &.{ .increment = 2, .left_index = 0, .right_index = 0 }, &state);
+    const result = try application.execute(&arena, .{ .increment = 2, .left_index = 0, .right_index = 0 }, &state);
 
     try std.testing.expectEqual(@as(u64, if (fail_first) 9 else 10), result.first);
     try std.testing.expectEqual(@as(u64, 51), result.second);

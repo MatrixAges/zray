@@ -29,13 +29,12 @@ fn CipherCheck(comptime cipher: Cipher) type {
             const key_bytes = key[0..if (cipher == .aes128) 16 else 32];
             const data = "resource boundary plaintext";
             const aad = "authenticated metadata";
-            const encrypted = try encrypt(allocator, &.{ .key = key_bytes, .nonce = &nonce, .data = data, .aad = aad });
+            const encrypted = try encrypt(allocator, .{ .key = key_bytes, .nonce = &nonce, .data = data, .aad = aad });
 
-            defer allocator.destroy(encrypted);
             defer allocator.free(encrypted.ciphertext);
             defer allocator.free(encrypted.tag);
 
-            const plain = try decrypt(allocator, &.{ .key = key_bytes, .nonce = &nonce, .ciphertext = encrypted.ciphertext, .tag = encrypted.tag, .aad = aad });
+            const plain = try decrypt(allocator, .{ .key = key_bytes, .nonce = &nonce, .ciphertext = encrypted.ciphertext, .tag = encrypted.tag, .aad = aad });
 
             defer allocator.free(plain);
 
@@ -47,7 +46,7 @@ fn CipherCheck(comptime cipher: Cipher) type {
 
             tag[0] ^= 1;
 
-            const unexpected = decrypt(allocator, &.{ .key = key_bytes, .nonce = &nonce, .ciphertext = encrypted.ciphertext, .tag = &tag, .aad = aad }) catch |err| {
+            const unexpected = decrypt(allocator, .{ .key = key_bytes, .nonce = &nonce, .ciphertext = encrypted.ciphertext, .tag = &tag, .aad = aad }) catch |err| {
                 if (err == error.OutOfMemory) return err;
 
                 try std.testing.expectEqual(error.AuthenticationFailed, err);
@@ -74,15 +73,15 @@ fn DerivationCheck(comptime bits: usize) type {
             const hmac = if (bits == 256) crypto.hmacSha256 else crypto.hmacSha512;
             const hkdf = if (bits == 256) crypto.hkdfSha256 else crypto.hkdfSha512;
             const pbkdf2 = if (bits == 256) crypto.pbkdf2Sha256 else crypto.pbkdf2Sha512;
-            const tag = try hmac(allocator, &.{ .key = "key", .data = "message" });
+            const tag = try hmac(allocator, .{ .key = "key", .data = "message" });
 
             defer allocator.free(tag);
 
-            const expanded = try hkdf(allocator, &.{ .key = "key", .salt = "salt", .info = "info", .length = 65 });
+            const expanded = try hkdf(allocator, .{ .key = "key", .salt = "salt", .info = "info", .length = 65 });
 
             defer allocator.free(expanded);
 
-            const derived = try pbkdf2(allocator, &.{ .password = "password", .salt = "salt", .iterations = 2, .length = 65 });
+            const derived = try pbkdf2(allocator, .{ .password = "password", .salt = "salt", .iterations = 2, .length = 65 });
 
             defer allocator.free(derived);
 
@@ -119,21 +118,15 @@ fn checkBlake3CompactState(allocator: std.mem.Allocator) !void {
     // Short input (< 1 KiB) has stack_depth == 0 so state snapshot must be compact (107 bytes, not 1835 bytes).
     const short_state = try crypto.blake3.blake3Init(allocator, "short input");
 
-    defer {
-        allocator.free(short_state.bytes);
-        allocator.destroy(short_state);
-    }
+    defer allocator.free(short_state.bytes);
 
     try std.testing.expectEqual(@as(usize, 107), short_state.bytes.len);
 
     // Multi-chunk update grows snapshot dynamically by stack_depth * 32 and matches stdlib Blake3.
     const chunk: [2048]u8 = @splat('x');
-    const updated = try crypto.blake3.blake3Update(allocator, &.{ .state = short_state, .data = &chunk });
+    const updated = try crypto.blake3.blake3Update(allocator, .{ .state = short_state, .data = &chunk });
 
-    defer {
-        allocator.free(updated.bytes);
-        allocator.destroy(updated);
-    }
+    defer allocator.free(updated.bytes);
 
     try std.testing.expect(updated.bytes.len > short_state.bytes.len);
     try std.testing.expect(updated.bytes.len < 1835);

@@ -1,5 +1,6 @@
 const std = @import("std");
 const frontend = @import("frontend");
+const rx = @import("rx");
 const zx = @import("zx");
 const Graph = @import("../inference/types.zig");
 const Prepared = @import("prepare.zig");
@@ -51,16 +52,15 @@ fn resolveIndexed(graph: *Graph, modules: []const Prepared.Module, source: *cons
         .grouping = .{ .owners = owners, .imports = &imports },
     };
 
-    if (try frontend.type_batch.resolve(&scratch, request, text, output)) |issue| {
-        return graph.reporter.fail(issue.code, source.span(source_map, issue.span.start), try graph.allocator.dupe(u8, issue.message));
-    }
+    if (try frontend.type_batch.resolve(&scratch, request, text, output)) |issue| return graph.reporter.fail(issue.code, source.span(source_map, issue.span.start), try graph.allocator.dupe(u8, issue.message));
 
     return .{ .owners = owners, .types = types };
 }
 
 const validation = zx.facade.Operation(@import("generated_rx_analysis_facade"), "RxArgsValidate", "rx_args_validate");
-const ValidationInput = std.meta.Child(validation.Input);
-const Names = std.meta.Child(@FieldType(ValidationInput, "names"));
+const ValidationInput = validation.ValueInput;
+const NamesField = @FieldType(ValidationInput, "names");
+const Names = zx.facade.DerefOne(NamesField);
 
 pub const Admission = struct { valid: bool, mismatch: ?usize };
 
@@ -78,22 +78,21 @@ pub fn validateIndexed(text: []const u8, output: anytype, expected: []const []co
         .has_contracts = output.contracts.len != 0,
         .has_body = output.body != null,
         .has_store = output.has_store,
-        .names = &names,
+        .names = rx.ptrOrVal(NamesField, &names),
     };
 
     var buffer: [2048]u8 = undefined;
     var scratch = std.heap.FixedBufferAllocator.init(&buffer);
-    const result = zx.columns.invoke(validation.executeIn, scratch.allocator(), &input) catch unreachable;
+    const result = zx.columns.invoke(validation.executeCanonical, scratch.allocator(), &input) catch unreachable;
 
     return .{ .valid = result.valid, .mismatch = if (result.mismatch) |row| @intCast(row) else null };
 }
 
 const PortSource = struct {
-    const rx = @import("rx");
     const Flow = @import("flow.zig");
     const Self = @This();
     const assemble = zx.facade.Operation(@import("generated_rx_analysis_facade"), "RxArgsSource", "rx_args_source");
-    const Output = std.meta.Child(assemble.Output);
+    const Output = assemble.ValueOutput;
 
     allocator: std.mem.Allocator,
     text: []const u8 = &.{},
@@ -103,16 +102,18 @@ const PortSource = struct {
     names: []const []const u8 = &.{},
     ends: []const u64 = &.{},
     pub fn collect(self: *Self, modules: []const Prepared.Module) std.mem.Allocator.Error!void {
-        const Input = std.meta.Child(assemble.Input);
-        const Layout = std.meta.Child(@FieldType(Input, "layout"));
+        const Input = assemble.ValueInput;
+        const LayoutField = @FieldType(Input, "layout");
+        const Layout = zx.facade.DerefOne(LayoutField);
+        const layout_val = comptime rx.astLayout(Layout);
         const children = zx.memory.borrowSliceColumn(&.{ "source", "node", "children" }, modules);
 
         const input: Input = .{
-            .children = @ptrCast(&children),
-            .layout = &comptime rx.astLayout(Layout),
+            .children = zx.columns.pointer(@FieldType(Input, "children"), &children),
+            .layout = rx.ptrOrVal(LayoutField, &layout_val),
         };
 
-        const result = zx.columns.invoke(assemble.executeIn, self.allocator, &input) catch |err| switch (@as(anyerror, err)) {
+        const result = zx.columns.invoke(assemble.executeCanonical, self.allocator, &input) catch |err| switch (@as(anyerror, err)) {
             error.OutOfMemory, error.Overflow, error.IntegerOverflow => return error.OutOfMemory,
             else => unreachable,
         };
@@ -128,7 +129,7 @@ const PortSource = struct {
         var buffer: [2048]u8 = undefined;
         var scratch = std.heap.FixedBufferAllocator.init(&buffer);
 
-        const selected = zx.facade.Operation(@import("generated_rx_analysis_facade"), "RxArgsLocation", "rx_args_location").executeIn(scratch.allocator(), &.{
+        const selected = zx.facade.Operation(@import("generated_rx_analysis_facade"), "RxArgsLocation", "rx_args_location").executeCanonical(scratch.allocator(), .{
             .expressions = self.expressions,
             .ends = self.ends,
             .offset = offset,

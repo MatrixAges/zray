@@ -19,24 +19,28 @@ pub fn checkValues(allocator: std.mem.Allocator, input: anytype, owner: []const 
     const node = rx.ast.view(input);
     const raw = @TypeOf(node) == rx.ast.View;
     const rule = zx.facade.Operation(@import("generated_execution_rx_facade"), "RxCheckValueAttributes", "rx_check_value_attributes");
-    const Input = std.meta.Child(rule.Input);
-    const Tree = std.meta.Child(@FieldType(Input, "tree"));
+    const Input = rule.ValueInput;
+    const TreeField = @FieldType(Input, "tree");
+    const Tree = zx.facade.DerefOne(TreeField);
+    const LayoutOptChild = @typeInfo(@FieldType(Tree, "layout")).optional.child;
+    const RootField = @FieldType(Input, "root");
     const view = if (raw) {} else node.schemaChildren();
-    const layout = if (raw) comptime rx.astLayout(std.meta.Child(@typeInfo(@FieldType(Tree, "layout")).optional.child)) else {};
+    const layout = if (raw) comptime rx.astLayout(zx.facade.DerefOne(LayoutOptChild)) else {};
 
     const tree: Tree = if (raw)
-        .{ .layout = &layout, .source = "", .decoded = "", .nodes = &.{}, .attributes = &.{}, .first = &.{}, .next = &.{} }
+        .{ .layout = rx.ptrOrVal(LayoutOptChild, &layout), .source = "", .decoded = "", .nodes = &.{}, .attributes = &.{}, .first = &.{}, .next = &.{} }
 
     else
         .{ .layout = null, .source = view.source, .decoded = view.decoded, .nodes = zx.columns.slice(@FieldType(Tree, "nodes"), view.nodes), .attributes = zx.columns.slice(@FieldType(Tree, "attributes"), view.attributes), .first = view.first, .next = view.next };
 
+    const root_val: zx.facade.DerefOne(RootField) = if (raw) .{ .rows = std.mem.asBytes(&node.node), .head = 0 } else .{ .rows = &.{}, .head = node.index + 1 };
     var scratch = std.heap.ArenaAllocator.init(allocator);
 
     defer scratch.deinit();
 
-    const items = rule.executeIn(scratch.allocator(), &.{
-        .tree = &tree,
-        .root = if (raw) &.{ .rows = std.mem.asBytes(&node.node), .head = 0 } else &.{ .rows = &.{}, .head = node.index + 1 },
+    const items = rule.executeCanonical(scratch.allocator(), .{
+        .tree = rx.ptrOrVal(TreeField, &tree),
+        .root = rx.ptrOrVal(RootField, &root_val),
     }) catch |err| switch (@as(anyerror, err)) {
         error.OutOfMemory, error.Overflow, error.IntegerOverflow => return error.OutOfMemory,
         else => unreachable,
@@ -64,7 +68,7 @@ fn tryFastPath(allocator: std.mem.Allocator, source: []const u8, owner: []const 
     const owned_source = if (borrowed) source else try alloc.dupe(u8, source);
     const owned_name = if (borrowed) owner else try alloc.dupe(u8, owner);
 
-    const out = rule.executeIn(alloc, owned_source) catch |err| switch (@as(anyerror, err)) {
+    const out = rule.executeCanonical(alloc, owned_source) catch |err| switch (@as(anyerror, err)) {
         error.OutOfMemory, error.Overflow, error.IntegerOverflow => return error.OutOfMemory,
         else => unreachable,
     };
@@ -143,14 +147,16 @@ pub fn compileParsed(allocator: std.mem.Allocator, parsed: *const frontend.Expre
 
 fn relocate(arena: std.mem.Allocator, attribute: rx.ast.Attribute, program: *zx.ir.Program) std.mem.Allocator.Error!void {
     const rule = zx.facade.Operation(@import("generated_rx_analysis_facade"), "RxRelocateExpressionSpans", "rx_relocate_expression_spans");
+    const SymbolsField = @FieldType(rule.ValueInput, "symbols");
+    const symbols_val: zx.facade.DerefOne(SymbolsField) = .{ .starts = program.symbols.span_start, .ends = program.symbols.span_end };
 
-    const result = rule.executeIn(arena, &.{
+    const result = rule.executeCanonical(arena, .{
         .raw = attribute.raw_value orelse &.{},
         .decoded = if (attribute.raw_value != null) attribute.value else "",
         .expression = attribute.kind == .expression,
         .start = attribute.value_location.offset,
         .expressions = program.expressions.spans,
-        .symbols = &.{ .starts = program.symbols.span_start, .ends = program.symbols.span_end },
+        .symbols = rx.ptrOrVal(SymbolsField, &symbols_val),
     }) catch |err| switch (@as(anyerror, err)) {
         error.OutOfMemory, error.Overflow, error.IntegerOverflow => return error.OutOfMemory,
         else => unreachable,
@@ -204,15 +210,15 @@ pub const Scope = struct {
     fn indexed(allocator: std.mem.Allocator, source: []const u8, nodes: frontend.binding_path.IndexedNodes, bindings: Bindings, facts: []const []const u8) std.mem.Allocator.Error!Selection {
         const rule = zx.facade.Operation(@import("generated_rx_analysis_facade"), "RxExpressionScope", "rx_expression_scope");
 
-        const request: std.meta.Child(rule.Input) = .{
+        const request: rule.ValueInput = .{
             .source = source,
-            .nodes = zx.columns.slice(@FieldType(std.meta.Child(rule.Input), "nodes"), nodes),
+            .nodes = zx.columns.slice(@FieldType(rule.ValueInput, "nodes"), nodes),
             .names = bindings.names,
             .types = @ptrCast(bindings.types),
             .facts = facts,
         };
 
-        const selected = zx.columns.invoke(rule.executeIn, allocator, &request) catch |err| switch (@as(anyerror, err)) {
+        const selected = zx.columns.invoke(rule.executeCanonical, allocator, &request) catch |err| switch (@as(anyerror, err)) {
             error.OutOfMemory, error.IntegerOverflow, error.Overflow => return error.OutOfMemory,
             else => unreachable,
         };
@@ -295,7 +301,7 @@ pub const Attribute = struct {
 
         pub fn indexed(allocator: std.mem.Allocator, view: *const frontend.ExpressionInput.View, root: u64) std.mem.Allocator.Error!?zx.Diagnostic {
             const rule = zx.facade.Operation(@import("generated_rx_analysis_facade"), "RxValuePolicy", "rx_value_policy");
-            const Input = std.meta.Child(rule.Input);
+            const Input = rule.ValueInput;
             const tree = view.storage.expressions;
             var arena = std.heap.ArenaAllocator.init(allocator);
 
@@ -310,7 +316,7 @@ pub const Attribute = struct {
                 .root = root,
             };
 
-            const result = zx.columns.invoke(rule.executeIn, scratch.allocator(), &input) catch |err| switch (@as(anyerror, err)) {
+            const result = zx.columns.invoke(rule.executeCanonical, scratch.allocator(), &input) catch |err| switch (@as(anyerror, err)) {
                 error.OutOfMemory, error.IntegerOverflow, error.Overflow => return error.OutOfMemory,
                 else => unreachable,
             };
@@ -370,11 +376,11 @@ pub const Condition = struct {
                 if (root.kind == .Identifier or root.kind == .Field or root.kind == .Null or root.kind == .List or root.kind == .Number or root.kind == .String or root.kind == .Object) break :block null;
 
                 const rule = zx.facade.Operation(@import("generated_execution_rx_facade"), "RxConditionWalk", "rx_condition_walk");
-                const Input = std.meta.Child(rule.Input);
+                const Input = rule.ValueInput;
                 var buffer: [2048]u8 = undefined;
                 var scratch = std.heap.FixedBufferAllocator.init(&buffer);
 
-                const value = rule.executeIn(scratch.allocator(), &.{
+                const value = rule.executeCanonical(scratch.allocator(), .{
                     .source = result.source,
                     .nodes = zx.columns.slice(@FieldType(Input, "nodes"), result.output.expressions.nodes),
                     .names = &.{},
@@ -413,9 +419,9 @@ pub const Condition = struct {
         var scratch = std.heap.BufferFirstAllocator.init(&buffer, arena.allocator());
         const rule = zx.facade.Operation(@import("generated_execution_rx_facade"), "RxConditionWalk", "rx_condition_walk");
 
-        const outcome = rule.executeIn(scratch.allocator(), &.{
+        const outcome = rule.executeCanonical(scratch.allocator(), .{
             .source = source,
-            .nodes = zx.columns.slice(@FieldType(std.meta.Child(rule.Input), "nodes"), nodes),
+            .nodes = zx.columns.slice(@FieldType(rule.ValueInput, "nodes"), nodes),
             .names = scope.bindings,
             .implicit_input = scope.implicit_input,
             .condition = index,

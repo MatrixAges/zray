@@ -30,7 +30,7 @@ pub fn main(init: std.process.Init) !void {
     const stage = if (std.mem.eql(u8, args[6], "none")) null else std.meta.stringToEnum(probe.Stage, args[6]) orelse return error.InvalidStage;
     const values = storage[1..][0..if (std.mem.eql(u8, args[9], "true")) 0 else 3];
 
-    const input: std.meta.Child(program.Input) = .{
+    const input: program.Input = .{
         .values = values,
         .delta = try std.fmt.parseInt(i64, args[2], 10),
         .outer = try std.fmt.parseInt(u64, args[3], 10),
@@ -44,7 +44,7 @@ pub fn main(init: std.process.Init) !void {
     defer arena.deinit();
     probe.reset(.{ .stage = stage, .occurrence = try std.fmt.parseInt(usize, args[7], 10) }, selected);
 
-    const output = program.execute(&arena, &input) catch |err| {
+    const output = program.execute(&arena, input) catch |err| {
         std.debug.print("ZX_ERROR={t}\n", .{err});
         report();
 

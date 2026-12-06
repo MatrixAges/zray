@@ -8,7 +8,6 @@ import nullValue from "../../../../ast/context/null_value"
 import unwrap from "../../../../ast/context/optional_unwrap"
 import { ExpressionsBinaryOperator } from "../../../../printer/model/expressions"
 import { Mode } from "../model"
-import allocate from "./allocate"
 import finish from "./finish"
 
 import type { Step as Input, State as Output } from "./model"
@@ -20,11 +19,7 @@ export default function (in: Input): Output {
     const unboxed = in.source
         .unboxed[integers.widen(in.source.plan.types[in.node])]
 
-    const state = match mode {
-        Mode.Pointer => allocate(in),
-        Mode.ViewAbi => allocate(in),
-        _ => in.state
-    }
+    const state = in.state
 
     const missing_origin =
         state.nodes[in.node].absent_origin ||

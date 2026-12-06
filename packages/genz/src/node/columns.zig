@@ -84,7 +84,7 @@ fn Scalar(comptime Value: type, comptime Element: type) type {
 
 pub const Schema = struct {
     const printer = zx.facade.OperationWith(@import("generated_host_facade"), "PrinterSelection", "printer_selection", .{ .wrap_out = true });
-    pub const Ast = std.meta.Child(std.meta.Elem(@FieldType(std.meta.Child(printer.Input), "ast")));
+    pub const Ast = zx.facade.DerefOne(std.meta.Elem(@FieldType(zx.facade.DerefOne(printer.Input), "ast")));
     pub const Expressions = table("expressions");
     pub const Statements = table("statements");
     pub const Declarations = table("declarations");
@@ -92,7 +92,7 @@ pub const Schema = struct {
     pub const Arms = table("arms");
 
     fn table(comptime name: []const u8) type {
-        return std.meta.Child(@FieldType(Ast, name));
+        return zx.facade.DerefField(Ast, name);
     }
     pub fn element(comptime Layout: type, comptime name: []const u8) type {
         return std.meta.Elem(@FieldType(Layout, name));

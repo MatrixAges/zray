@@ -19,7 +19,7 @@ test "scalar predicate capture capacity does not grow with visits" {
         host.reset(context, .none, 0);
 
         const value = fixture.Input{ .items = values[0..count], .context = context };
-        const actual = try program.execute(&arena, &value);
+        const actual = try program.execute(&arena, value);
         const capacity = arena.queryCapacity();
 
         try std.testing.expectEqual(universal, actual);

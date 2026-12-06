@@ -46,15 +46,18 @@ pub fn init(allocator: std.mem.Allocator, backing: std.mem.Allocator, graph: Sou
     {
         const rule = zx.facade.OperationWith(@import("generated_execution_rx_facade"), "RxOpenMixedState", "rx_open_mixed_state", .{ .wrap_out = true });
         const Origins = @TypeOf(self.types.origins);
-        const Input = std.meta.Child(rule.Input);
-        const table = ir.TypeTable.borrow(std.meta.Child(@FieldType(Input, "table")), types);
-        const natives = zx.columns.columns(std.meta.Child(@FieldType(Input, "modules")), options.context.native_modules);
-        const origins = Origins.Table.borrow(std.meta.Child(@FieldType(Input, "origins")), options.context.nominal_types);
+        const Input = rule.ValueInput;
+        const TableField = @FieldType(Input, "table");
+        const ModulesField = @FieldType(Input, "modules");
+        const OriginsField = @FieldType(Input, "origins");
+        const table = ir.TypeTable.borrow(zx.facade.DerefOne(TableField), types);
+        const natives = zx.columns.columns(zx.facade.DerefOne(ModulesField), options.context.native_modules);
+        const origins = Origins.Table.borrow(zx.facade.DerefOne(OriginsField), options.context.nominal_types);
 
-        const snapshot = (rule.executeIn(allocator, &.{
-            .table = &table,
-            .modules = &natives,
-            .origins = &origins,
+        const snapshot = (rule.executeCanonical(allocator, .{
+            .table = rx.ptrOrVal(TableField, &table),
+            .modules = rx.ptrOrVal(ModulesField, &natives),
+            .origins = rx.ptrOrVal(OriginsField, &origins),
             .names = options.context.nominal_types.names,
         }) catch |err| return switch (@as(anyerror, err)) {
             error.OutOfMemory, error.IntegerOverflow, error.Overflow => error.OutOfMemory,
@@ -175,33 +178,47 @@ pub const Entry = struct {
     }
 };
 
-pub fn surfaceLayout(comptime Layout: type) *const Layout {
+pub fn surfaceLayout(comptime LayoutField: type) LayoutField {
+    const Layout = zx.facade.DerefOne(LayoutField);
     const S = Source.Surface;
     const E, const C, const I, const M = .{ std.meta.Elem(@FieldType(S, "exports")), std.meta.Elem(@FieldType(S, "constant_exports")), std.meta.Elem(@FieldType(S, "store_initializers")), std.meta.Elem(@FieldType(S, "members")) };
+    const ExportsField = @FieldType(Layout, "exports");
+    const ConstantsField = @FieldType(Layout, "constants");
+    const InitializersField = @FieldType(Layout, "initializers");
+    const MembersField = @FieldType(Layout, "members");
+    const exports_val = comptime zx.facade.DerefOne(ExportsField){ .offset = @offsetOf(S, "exports"), .width = @sizeOf(E), .id = @offsetOf(E, "type_id"), .name = @offsetOf(E, "name") };
+    const constants_val = comptime zx.facade.DerefOne(ConstantsField){ .offset = @offsetOf(S, "constant_exports"), .width = @sizeOf(C), .type_id = @offsetOf(C, "type_id"), .name = @offsetOf(C, "name"), .value = @offsetOf(C, "value") };
+    const initializers_val = comptime zx.facade.DerefOne(InitializersField){ .offset = @offsetOf(S, "store_initializers"), .width = @sizeOf(I) };
+    const members_val = comptime zx.facade.DerefOne(MembersField){ .offset = @offsetOf(S, "members"), .width = @sizeOf(M), .namespace = @offsetOf(M, "namespace"), .name = @offsetOf(M, "name"), .id = @offsetOf(M, "id"), .input_type = @offsetOf(M, "input_type"), .output_type = @offsetOf(M, "output_type"), .intrinsic = @offsetOf(M, "intrinsic") };
 
-    return comptime &Layout{
+    const value = comptime Layout{
         .input_type = @offsetOf(S, "input_type"),
         .output_type = @offsetOf(S, "output_type"),
-        .exports = &.{ .offset = @offsetOf(S, "exports"), .width = @sizeOf(E), .id = @offsetOf(E, "type_id"), .name = @offsetOf(E, "name") },
-        .constants = &.{ .offset = @offsetOf(S, "constant_exports"), .width = @sizeOf(C), .type_id = @offsetOf(C, "type_id"), .name = @offsetOf(C, "name"), .value = @offsetOf(C, "value") },
-        .initializers = &.{ .offset = @offsetOf(S, "store_initializers"), .width = @sizeOf(I) },
-        .members = &.{ .offset = @offsetOf(S, "members"), .width = @sizeOf(M), .namespace = @offsetOf(M, "namespace"), .name = @offsetOf(M, "name"), .id = @offsetOf(M, "id"), .input_type = @offsetOf(M, "input_type"), .output_type = @offsetOf(M, "output_type"), .intrinsic = @offsetOf(M, "intrinsic") },
+        .exports = rx.ptrOrVal(ExportsField, &exports_val),
+        .constants = rx.ptrOrVal(ConstantsField, &constants_val),
+        .initializers = rx.ptrOrVal(InitializersField, &initializers_val),
+        .members = rx.ptrOrVal(MembersField, &members_val),
     };
+
+    return rx.ptrOrVal(LayoutField, &value);
 }
 
-pub fn initializerLayout(comptime Initializers: type) *const Initializers {
+pub fn initializerLayout(comptime InitializersField: type) InitializersField {
+    const Initializers = zx.facade.DerefOne(InitializersField);
     const I = std.meta.Elem(@FieldType(Source.Surface, "store_initializers"));
 
-    return comptime &Initializers{
+    const value = comptime Initializers{
         .stride = @sizeOf(I),
         .identity_offset = @offsetOf(I, "identity"),
         .function_id = @offsetOf(I, "function"),
         .schema_version = @offsetOf(I, "schema_version"),
         .little_endian = @import("builtin").target.cpu.arch.endian() == .little,
     };
+
+    return rx.ptrOrVal(InitializersField, &value);
 }
 
-pub fn historySurfaces(comptime Target: type, current: *const Finished, previous: *const Finished, row: usize, sides: *[2]std.meta.Child(@FieldType(Target, "left"))) ?Target {
+pub fn historySurfaces(comptime Target: type, current: *const Finished, previous: *const Finished, row: usize, sides: *[2]zx.facade.DerefOne(@FieldType(Target, "left"))) ?Target {
     const left = current.get(row) orelse return null;
     const right = previous.get(row) orelse return null;
 
@@ -211,10 +228,10 @@ pub fn historySurfaces(comptime Target: type, current: *const Finished, previous
     };
 
     return .{
-        .left = &sides[0],
-        .right = &sides[1],
-        .layout = surfaceLayout(std.meta.Child(@FieldType(Target, "layout"))),
-        .initializers = initializerLayout(std.meta.Child(@FieldType(Target, "initializers"))),
+        .left = rx.ptrOrVal(@FieldType(Target, "left"), &sides[0]),
+        .right = rx.ptrOrVal(@FieldType(Target, "right"), &sides[1]),
+        .layout = surfaceLayout(@FieldType(Target, "layout")),
+        .initializers = initializerLayout(@FieldType(Target, "initializers")),
     };
 }
 

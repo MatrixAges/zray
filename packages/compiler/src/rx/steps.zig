@@ -54,15 +54,15 @@ fn decodeStep(tag: Tag, allocator: std.mem.Allocator, input: anytype, reporter: 
 }
 
 const rule = zx.facade.Operation(@import("generated_rx_facade"), "RxExecutionTag", "rx_execution_tag");
-pub const Tag = rule.Output;
-const Input = std.meta.Child(rule.Input);
+pub const Tag = rule.ValueOutput;
+const Input = rule.ValueInput;
 pub const Scope = enum { Any, Body, Task, Parallel };
 
-fn classify(name: []const u8, scope: @FieldType(Input, "scope")) rule.Output {
+fn classify(name: []const u8, scope: @FieldType(Input, "scope")) Tag {
     var buffer: [512]u8 = undefined;
     var scratch = std.heap.FixedBufferAllocator.init(&buffer);
 
-    return rule.executeIn(scratch.allocator(), &.{ .name = name, .scope = scope }) catch unreachable;
+    return rule.executeCanonical(scratch.allocator(), .{ .name = name, .scope = scope }) catch unreachable;
 }
 
 pub fn admit(name: []const u8, scope: Scope) Tag {

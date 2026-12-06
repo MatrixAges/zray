@@ -77,7 +77,8 @@ pub const SourceMap = struct {
     ends: []const u64,
     pub fn init(allocator: std.mem.Allocator, sources: []const rx.ModuleSource) error{ OutOfMemory, SourceTooLarge }!Self {
         const rule = zx.facade.Operation(@import("generated_rx_analysis_facade"), "RxSourceMapExtent", "rx_source_map_extent");
-        const Layout = std.meta.Child(@FieldType(std.meta.Child(rule.Input), "layout"));
+        const LayoutField = @FieldType(rule.ValueInput, "layout");
+        const layout_val = comptime rx.astLayout(zx.facade.DerefOne(LayoutField));
         var scratch = std.heap.ArenaAllocator.init(allocator);
 
         defer scratch.deinit();
@@ -91,8 +92,8 @@ pub const SourceMap = struct {
             ext.* = if (source.indexedExtent()) |v| @intCast(v) else null;
         }
 
-        const out = rule.executeIn(temp, &.{
-            .roots = roots, .known_extents = known, .layout = &comptime rx.astLayout(Layout),
+        const out = rule.executeCanonical(temp, .{
+            .roots = roots, .known_extents = known, .layout = rx.ptrOrVal(LayoutField, &layout_val),
             .little_endian = @import("builtin").target.cpu.arch.endian() == .little, .max_offset = std.math.maxInt(usize),
         }) catch |err| switch (@as(anyerror, err)) {
             error.OutOfMemory, error.Overflow, error.IntegerOverflow => return error.OutOfMemory,
@@ -124,7 +125,7 @@ pub const SourceMap = struct {
         var buffer: [2048]u8 = undefined;
         var scratch = std.heap.FixedBufferAllocator.init(&buffer);
 
-        return @intCast(zx.facade.Operation(@import("generated_rx_analysis_facade"), "RxSourceModule", "rx_source_module").executeIn(scratch.allocator(), &.{
+        return @intCast(zx.facade.Operation(@import("generated_rx_analysis_facade"), "RxSourceModule", "rx_source_module").executeCanonical(scratch.allocator(), .{
             .ends = self.ends, .offset = offset,
         }) catch unreachable);
     }
@@ -145,7 +146,8 @@ pub const SourceMap = struct {
 
     fn locateIn(node: rx.ast.Node, offset: usize, tag_only: bool) ?rx.ast.Location {
         const rule = zx.facade.Operation(@import("generated_rx_analysis_facade"), "RxSourceMapLocate", "rx_source_map_locate");
-        const Layout = std.meta.Child(@FieldType(std.meta.Child(rule.Input), "layout"));
+        const LayoutField = @FieldType(rule.ValueInput, "layout");
+        const layout_val = comptime rx.astLayout(zx.facade.DerefOne(LayoutField));
         var buffer: [4096]u8 = undefined;
         const backing_allocator = if (@import("builtin").single_threaded) std.heap.page_allocator else std.heap.smp_allocator;
         var backing = std.heap.BufferFirstAllocator.init(&buffer, backing_allocator);
@@ -153,8 +155,8 @@ pub const SourceMap = struct {
 
         defer arena.deinit();
 
-        const hit = rule.executeIn(arena.allocator(), &.{
-            .root = std.mem.asBytes(&node), .offset = offset, .layout = &comptime rx.astLayout(Layout),
+        const hit = rule.executeCanonical(arena.allocator(), .{
+            .root = std.mem.asBytes(&node), .offset = offset, .layout = rx.ptrOrVal(LayoutField, &layout_val),
             .little_endian = @import("builtin").target.cpu.arch.endian() == .little, .tag_only = tag_only,
         }) catch unreachable;
 

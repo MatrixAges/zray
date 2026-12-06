@@ -20,7 +20,7 @@ fn method(method_value: f.api.Method, name: []const u8, body: ?[]const u8) !void
 
     options.method = method_value;
     options.body = body;
-    const result = try f.api.request(f.allocator, transport.io(), &options);
+    const result = try f.api.request(f.allocator, transport.io(), options);
 
     defer f.release(f.allocator, result);
 
@@ -83,9 +83,9 @@ test "http Patch accepts null and empty body" {
 test "http preserves explicit authorization duplicates and nonUTF8 header values" {
     var transport: Transport = .{};
     var options = f.input();
-    options.headers = &.{ &.{ .name = "Authorization", .value = "Bearer explicit-test-token" }, &.{ .name = "X-Repeat", .value = "one" }, &.{ .name = "X-Repeat", .value = "two" }, &.{ .name = "X-Raw", .value = "a\xffb" }, &.{ .name = "!#$%&'*+-.^_`|~", .value = "a\tb" } };
+    options.headers = &.{ .{ .name = "Authorization", .value = "Bearer explicit-test-token" }, .{ .name = "X-Repeat", .value = "one" }, .{ .name = "X-Repeat", .value = "two" }, .{ .name = "X-Raw", .value = "a\xffb" }, .{ .name = "!#$%&'*+-.^_`|~", .value = "a\tb" } };
 
-    const result = try f.api.request(f.allocator, transport.io(), &options);
+    const result = try f.api.request(f.allocator, transport.io(), options);
 
     defer f.release(f.allocator, result);
 
@@ -102,7 +102,7 @@ test "http request excludes URL fragment and preserves escaped query" {
     var options = f.input();
     options.url = "http://127.0.0.1:18000/a%20b?q=%2F&x=1#client-only";
 
-    const result = try f.api.request(f.allocator, transport.io(), &options);
+    const result = try f.api.request(f.allocator, transport.io(), options);
 
     defer f.release(f.allocator, result);
 
@@ -116,7 +116,7 @@ test "http normalizes mixed case scheme" {
     var transport: Transport = .{};
     var options = f.input();
     options.url = "HtTp://127.0.0.1:18000/";
-    const result = try f.api.request(f.allocator, transport.io(), &options);
+    const result = try f.api.request(f.allocator, transport.io(), options);
 
     defer f.release(f.allocator, result);
 
@@ -127,11 +127,11 @@ test "http repeated calls do not reuse hidden connection or response state" {
     var first: Transport = .{ .response = "HTTP/1.1 201 Created\r\nContent-Length: 3\r\n\r\none" };
     var second: Transport = .{ .response = "HTTP/1.1 202 Accepted\r\nContent-Length: 3\r\n\r\ntwo" };
     const options = f.input();
-    const a = try f.api.request(f.allocator, first.io(), &options);
+    const a = try f.api.request(f.allocator, first.io(), options);
 
     defer f.release(f.allocator, a);
 
-    const b = try f.api.request(f.allocator, second.io(), &options);
+    const b = try f.api.request(f.allocator, second.io(), options);
 
     defer f.release(f.allocator, b);
 

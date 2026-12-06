@@ -69,12 +69,10 @@ fn run(allocator: std.mem.Allocator, value: Case) !void {
 
     defer std.testing.allocator.free(items_b);
 
-    var snapshot_a = value.initial_a.*;
-    var snapshot_b = value.initial_b.*;
-    snapshot_a.items = items_a;
-    snapshot_b.items = items_b;
-    const initial_a: program.State = &snapshot_a;
-    const initial_b: program.State = &snapshot_b;
+    var initial_a = value.initial_a;
+    var initial_b = value.initial_b;
+    initial_a.items = items_a;
+    initial_b.items = items_b;
 
     var host = Host{
         .store_0 = &initial_a,

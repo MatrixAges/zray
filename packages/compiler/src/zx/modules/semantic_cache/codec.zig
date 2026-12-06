@@ -29,6 +29,10 @@ pub fn encode(allocator: std.mem.Allocator, module: Artifact.Module, context_dig
     return out.toOwnedSlice();
 }
 
+fn ptrOrVal(comptime T: type, value: anytype) T {
+    return if (comptime @typeInfo(T) == .pointer and @typeInfo(T).pointer.size == .one) value else value.*;
+}
+
 pub fn encodeInto(out: *std.Io.Writer.Allocating, module: Artifact.Module, context_digest: [32]u8, compiler_digest: [32]u8) std.mem.Allocator.Error!void {
     var arena = std.heap.ArenaAllocator.init(out.allocator);
 
@@ -36,31 +40,31 @@ pub fn encodeInto(out: *std.Io.Writer.Allocating, module: Artifact.Module, conte
 
     const scratch = arena.allocator();
     const rule = zx.facade.Operation(@import("generated_frontend_modules_facade"), "SemanticCacheBinaryEncode", "semantic_cache_binary_encode");
-    const Input = std.meta.Child(rule.Input);
-    const Exports = std.meta.Child(@FieldType(Input, "exports"));
-    const Constants = std.meta.Child(@FieldType(Input, "constant_exports"));
-    const Members = std.meta.Child(@FieldType(Input, "function_imports"));
-    const FnOwned = std.meta.Child(@typeInfo(@FieldType(Input, "function")).optional.child);
-    const Ports = std.meta.Child(@FieldType(FnOwned, "ports"));
-    const External = std.meta.Child(@typeInfo(@FieldType(FnOwned, "external")).optional.child);
-    const table = ir.TypeTable.borrow(std.meta.Child(@FieldType(Input, "table")), module.types);
-    const origins = Origins.borrow(std.meta.Child(@FieldType(Input, "origins")), module.nominal_types);
-    const Signatures = std.meta.Child(@FieldType(Input, "signatures"));
-    const SignaturesExternal = if (@typeInfo(@FieldType(Signatures, "external")) == .pointer) std.meta.Child(@FieldType(Signatures, "external")) else @FieldType(Signatures, "external");
+    const Input = rule.ValueInput;
+    const Exports = zx.facade.DerefOne(@FieldType(Input, "exports"));
+    const Constants = zx.facade.DerefOne(@FieldType(Input, "constant_exports"));
+    const Members = zx.facade.DerefOne(@FieldType(Input, "function_imports"));
+    const FnOwned = zx.facade.DerefOne(@typeInfo(@FieldType(Input, "function")).optional.child);
+    const Ports = zx.facade.DerefOne(@FieldType(FnOwned, "ports"));
+    const External = zx.facade.DerefOne(@typeInfo(@FieldType(FnOwned, "external")).optional.child);
+    const table = ir.TypeTable.borrow(zx.facade.DerefOne(@FieldType(Input, "table")), module.types);
+    const origins = Origins.borrow(zx.facade.DerefOne(@FieldType(Input, "origins")), module.nominal_types);
+    const Signatures = zx.facade.DerefOne(@FieldType(Input, "signatures"));
+    const SignaturesExternal = zx.facade.DerefOne(@FieldType(Signatures, "external"));
     var signatures: Signatures = undefined;
     var signatures_external: SignaturesExternal = undefined;
 
     ir.SignatureTable.bind(Signatures, &signatures, &signatures_external, &module.functions);
 
-    const natives = zx.columns.columns(std.meta.Child(@FieldType(Input, "natives")), module.native_modules);
-    const stores = zx.columns.columns(std.meta.Child(@FieldType(Input, "stores")), module.stores);
+    const natives = zx.columns.columns(zx.facade.DerefOne(@FieldType(Input, "natives")), module.native_modules);
+    const stores = zx.columns.columns(zx.facade.DerefOne(@FieldType(Input, "stores")), module.stores);
     const exp_rows = ir.Export.borrowNames(module.exports);
     const imp_rows = ir.Export.borrowNames(module.type_imports);
     const const_exp = ConstantRows.borrow(module.constant_exports);
     const const_imp = ConstantRows.borrow(module.constant_imports);
     const fn_imports = Binding.borrowColumns(module.function_imports);
     const members = Binding.borrowColumns(module.members);
-    var dependencies: Record.ArtifactRows(std.meta.Child(@FieldType(Input, "dependencies"))) = undefined;
+    var dependencies: Record.ArtifactRows(zx.facade.DerefOne(@FieldType(Input, "dependencies"))) = undefined;
     var ports: Ports = undefined;
     var external: External = undefined;
     var function: FnOwned = undefined;
@@ -77,14 +81,14 @@ pub fn encodeInto(out: *std.Io.Writer.Allocating, module: Artifact.Module, conte
         };
 
         function = .{
-            .ports = &ports,
+            .ports = ptrOrVal(@FieldType(FnOwned, "ports"), &ports),
             .symbols = zx.columns.pointer(@FieldType(FnOwned, "symbols"), &unit.symbols),
             .expressions = zx.columns.pointer(@FieldType(FnOwned, "expressions"), &unit.expressions),
             .stores = &.{},
-            .contracts = zx.columns.pointer(@FieldType(FnOwned, "contracts"), &unit.contracts),
+            .contracts = try zx.columns.viewAlloc(@FieldType(FnOwned, "contracts"), scratch, &unit.contracts, true),
             .recursive = null,
             .file = unit.file_name,
-            .external = if (unit.external != null) &external else null,
+            .external = if (unit.external != null) ptrOrVal(@typeInfo(@FieldType(FnOwned, "external")).optional.child, &external) else null,
             .ownership = @fromBackingInt(@intCast(@backingInt(unit.output_ownership))),
             .allocator_argument = if (unit.external) |ext| ext.allocator_argument else false,
             .io_argument = if (unit.external) |ext| ext.io_argument else false,
@@ -99,7 +103,14 @@ pub fn encodeInto(out: *std.Io.Writer.Allocating, module: Artifact.Module, conte
         };
     }
 
-    const encoded = rule.executeIn(scratch, &.{
+    const exports_view = ir.Export.viewNames(Exports, &exp_rows);
+    const const_exp_view = const_exp.view(Constants);
+    const const_imp_view = const_imp.view(Constants);
+    const type_imp_view = ir.Export.viewNames(Exports, &imp_rows);
+    const fn_imp_view = fn_imports.bind(Members);
+    const members_view = members.bind(Members);
+
+    const encoded = rule.executeCanonical(scratch, .{
         .ir_version = zx.ir_version,
         .architecture = architecture,
         .compiler_digest = &compiler_digest,
@@ -107,20 +118,20 @@ pub fn encodeInto(out: *std.Io.Writer.Allocating, module: Artifact.Module, conte
         .path = module.path,
         .source_digest = &module.source_digest,
         .compiled_context_digest = if (module.compiled_context_digest) |*digest| digest else null,
-        .dependencies = &dependencies.input,
-        .table = &table,
-        .origins = &origins,
+        .dependencies = ptrOrVal(@FieldType(Input, "dependencies"), &dependencies.input),
+        .table = ptrOrVal(@FieldType(Input, "table"), &table),
+        .origins = ptrOrVal(@FieldType(Input, "origins"), &origins),
         .origin_names = module.nominal_types.names,
-        .exports = &ir.Export.viewNames(Exports, &exp_rows),
-        .constant_exports = &const_exp.view(Constants),
-        .constant_imports = &const_imp.view(Constants),
-        .type_imports = &ir.Export.viewNames(Exports, &imp_rows),
-        .function_imports = &fn_imports.bind(Members),
-        .members = &members.bind(Members),
-        .signatures = &signatures,
-        .natives = &natives,
-        .stores = &stores,
-        .function = if (module.function != null) &function else null,
+        .exports = ptrOrVal(@FieldType(Input, "exports"), &exports_view),
+        .constant_exports = ptrOrVal(@FieldType(Input, "constant_exports"), &const_exp_view),
+        .constant_imports = ptrOrVal(@FieldType(Input, "constant_imports"), &const_imp_view),
+        .type_imports = ptrOrVal(@FieldType(Input, "type_imports"), &type_imp_view),
+        .function_imports = ptrOrVal(@FieldType(Input, "function_imports"), &fn_imp_view),
+        .members = ptrOrVal(@FieldType(Input, "members"), &members_view),
+        .signatures = ptrOrVal(@FieldType(Input, "signatures"), &signatures),
+        .natives = ptrOrVal(@FieldType(Input, "natives"), &natives),
+        .stores = ptrOrVal(@FieldType(Input, "stores"), &stores),
+        .function = if (module.function != null) ptrOrVal(@typeInfo(@FieldType(Input, "function")).optional.child, &function) else null,
     }) catch |err| switch (@as(anyerror, err)) {
         error.OutOfMemory, error.Overflow, error.IntegerOverflow => return error.OutOfMemory,
         else => unreachable,
@@ -147,7 +158,7 @@ pub fn decodeForPath(allocator: std.mem.Allocator, bytes: []const u8, compiler_d
     const memory = arena.allocator();
     const rule = zx.facade.Operation(@import("generated_frontend_modules_facade"), "SemanticCacheBinaryDecode", "semantic_cache_binary_decode");
 
-    const output = rule.executeIn(memory, &.{
+    const output = rule.executeCanonical(memory, .{
         .bytes = bytes,
         .expected_ir_version = zx.ir_version,
         .expected_architecture = architecture,

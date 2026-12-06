@@ -6,18 +6,22 @@ const Verified = @import("../../validate.zig").Verified;
 const Rows = @import("../../../analysis/constants/input.zig").Rows;
 const names = ir.Export;
 
+fn ptrOrVal(comptime T: type, value: anytype) T {
+    return if (comptime @typeInfo(T) == .pointer and @typeInfo(T).pointer.size == .one) value else value.*;
+}
+
 pub fn Storage(comptime Input: type) type {
-    const Context = std.meta.Child(@FieldType(Input, "context"));
-    const Unit = std.meta.Child(@FieldType(Input, "unit"));
-    const Body = std.meta.Child(@FieldType(Unit, "body"));
-    const Prefix = std.meta.Child(@typeInfo(@FieldType(Context, "verified_types")).optional.child);
-    const Functions = std.meta.Child(@FieldType(Context, "functions"));
-    const ExternalFunctions = if (@typeInfo(@FieldType(Functions, "external")) == .pointer) std.meta.Child(@FieldType(Functions, "external")) else @FieldType(Functions, "external");
+    const Context = zx.facade.DerefOne(@FieldType(Input, "context"));
+    const Unit = zx.facade.DerefOne(@FieldType(Input, "unit"));
+    const Body = zx.facade.DerefOne(@FieldType(Unit, "body"));
+    const Prefix = zx.facade.DerefOne(@typeInfo(@FieldType(Context, "verified_types")).optional.child);
+    const Functions = zx.facade.DerefOne(@FieldType(Context, "functions"));
+    const ExternalFunctions = zx.facade.DerefOne(@FieldType(Functions, "external"));
 
     return struct {
         const Self = @This();
 
-        table: std.meta.Child(@FieldType(Context, "table")),
+        table: zx.facade.DerefOne(@FieldType(Context, "table")),
         functions: Functions,
         external_functions: ExternalFunctions,
         prefix: Prefix,
@@ -25,26 +29,25 @@ pub fn Storage(comptime Input: type) type {
         context: Context,
         unit: Unit,
         export_rows: names.NameRows,
-        exports: std.meta.Child(@FieldType(Input, "exports")),
+        exports: zx.facade.DerefOne(@FieldType(Input, "exports")),
         constant_rows: Rows,
-        constants: std.meta.Child(@typeInfo(@FieldType(Input, "constant_exports")).optional.child),
+        constants: zx.facade.DerefOne(@typeInfo(@FieldType(Input, "constant_exports")).optional.child),
         input: Input,
-        pub fn init(self: *Self, program: *const ir.Program, verified: Verified) void {
+        pub fn init(self: *Self, allocator: std.mem.Allocator, program: *const ir.Program, verified: Verified) std.mem.Allocator.Error!void {
             self.table = ir.TypeTable.borrow(@TypeOf(self.table), program.types);
 
-            ir.FunctionTable.bind(Functions, &self.functions, &self.external_functions, &program.functions);
-
+            try ir.FunctionTable.bindAlloc(Functions, allocator, &self.functions, &self.external_functions, &program.functions);
             if (verified.types) |value| self.prefix = zx.columns.view(Prefix, value);
 
             self.context = .{
-                .table = &self.table,
-                .functions = &self.functions,
+                .table = ptrOrVal(@FieldType(Context, "table"), &self.table),
+                .functions = ptrOrVal(@FieldType(Context, "functions"), &self.functions),
                 .modules = borrow.pointer(@FieldType(Context, "modules"), &program.native_modules),
                 .max_offset = std.math.maxInt(usize),
                 .scalar_count = std.enums.values(ir.Scalar).len,
                 .maximum_count = std.math.maxInt(u32),
                 .verified = verified.functions,
-                .verified_types = if (verified.types != null) &self.prefix else null,
+                .verified_types = if (verified.types != null) ptrOrVal(@typeInfo(@FieldType(Context, "verified_types")).optional.child, &self.prefix) else null,
                 .verified_native = verified.native,
             };
 
@@ -57,8 +60,8 @@ pub fn Storage(comptime Input: type) type {
             };
 
             self.unit = .{
-                .body = &self.body,
-                .contracts = borrow.pointer(@FieldType(Unit, "contracts"), &program.contracts),
+                .body = ptrOrVal(@FieldType(Unit, "body"), &self.body),
+                .contracts = try borrow.viewAlloc(@FieldType(Unit, "contracts"), allocator, &program.contracts, true),
                 .input_type = @backingInt(program.input_type),
                 .output_type = @backingInt(program.output_type),
                 .output_ownership = switch (program.output_ownership) {
@@ -81,10 +84,10 @@ pub fn Storage(comptime Input: type) type {
             self.input = .{
                 .version = program.version,
                 .expected_version = zx.ir_version,
-                .context = &self.context,
-                .unit = &self.unit,
-                .exports = &self.exports,
-                .constant_exports = if (program.constant_exports.len != 0) &self.constants else null,
+                .context = ptrOrVal(@FieldType(Input, "context"), &self.context),
+                .unit = ptrOrVal(@FieldType(Input, "unit"), &self.unit),
+                .exports = ptrOrVal(@FieldType(Input, "exports"), &self.exports),
+                .constant_exports = if (program.constant_exports.len != 0) ptrOrVal(@typeInfo(@FieldType(Input, "constant_exports")).optional.child, &self.constants) else null,
             };
         }
     };

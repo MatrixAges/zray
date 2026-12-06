@@ -38,21 +38,22 @@ argument: ?struct { id: ir.ExprId, value: node.ExpressionId } = null,
 argument_binding: ?@import("../expression_map.zig").Map(ir.ExprId).Binding = null,
 pub const Literals = struct {
     const entry = zx.facade.Operation(@import("generated_execution_genz_facade"), "IterationLiterals", "iteration_literals");
-    const Input = std.meta.Child(entry.Input);
+    const Input = zx.facade.DerefOne(entry.Input);
 
     pub fn lower(context: *Self, id: ir.ExprId, row: ir.ExpressionRow) Lower.Error!node.ExpressionId {
         const self = context.lowering;
-        const Source = std.meta.Child(@FieldType(Input, "source"));
-        const types = ir.TypeTable.borrow(std.meta.Child(@FieldType(Source, "types")), self.program.types);
+        const Source = zx.facade.DerefField(Input, "source");
+        const types = ir.TypeTable.borrow(zx.facade.DerefField(Source, "types"), self.program.types);
         const table: *const ir.ExpressionTable = &self.program.expressions;
+        const expressions = zx.columns.borrow(zx.facade.DerefField(Source, "expressions"), table);
         const ast_writer = AstWriterStorage.init(self);
         const writer = ast_writer.bind();
 
         const source: Source = .{
             .frame = @ptrCast(self),
-            .writer = @ptrCast(&writer),
-            .types = &types,
-            .expressions = &zx.columns.borrow(std.meta.Child(@FieldType(Source, "expressions")), table),
+            .writer = zx.columns.pointer(@FieldType(Source, "writer"), &writer),
+            .types = zx.facade.ref(@FieldType(Source, "types"), &types),
+            .expressions = zx.facade.ref(@FieldType(Source, "expressions"), &expressions),
             .id = @backingInt(id),
         };
 
@@ -69,8 +70,8 @@ pub const Literals = struct {
 
         const allocator = scratch.allocator();
         const publication = @import("../construction/publication.zig");
-        var request: Input = .{ .source = &source, .prepare = null, .operands = null, .receipt = null, .publication = null, .reads = null };
-        const opened = entry.executeIn(allocator, &request) catch |err| return publication.failure(err);
+        var request: Input = .{ .source = zx.facade.ref(@FieldType(Input, "source"), &source), .prepare = null, .operands = null, .receipt = null, .publication = null, .reads = null };
+        const opened = entry.executeCanonical(allocator, request) catch |err| return publication.failure(err);
         request.prepare = opened.prepare;
 
         const operands = try @import("../expression_map.zig").lowerOperands(entry, self, allocator, request);
@@ -79,7 +80,7 @@ pub const Literals = struct {
         request.publication = values.publication;
         request.reads = context.reads;
 
-        const result = entry.executeIn(allocator, &request) catch |err| return publication.failure(err);
+        const result = entry.executeCanonical(allocator, request) catch |err| return publication.failure(err);
 
         return @fromBackingInt(result.root.?);
     }

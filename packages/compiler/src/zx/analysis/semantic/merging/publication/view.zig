@@ -3,11 +3,15 @@ const zx = @import("zx");
 const ir = zx.ir;
 const Origins = @import("nominal_data");
 const Rule = zx.facade.Operation(@import("generated_frontend_modules_facade"), "TypeMergePublication", "type_merge_publication");
-pub const Input = std.meta.Child(Rule.Input);
-pub const Target = std.meta.Child(@FieldType(std.meta.Child(zx.facade.Operation(@import("generated_frontend_modules_facade"), "TypeMerge", "type_merge").Input), "publication"));
-pub const Offsets = std.meta.Child(@typeInfo(@FieldType(Target, "offsets")).optional.child);
+pub const Input = Rule.ValueInput;
+pub const Target = zx.facade.DerefOne(@FieldType(zx.facade.Operation(@import("generated_frontend_modules_facade"), "TypeMerge", "type_merge").ValueInput, "publication"));
+pub const Offsets = zx.facade.DerefOne(@typeInfo(@FieldType(Target, "offsets")).optional.child);
 const TextMode = @FieldType(Target, "text_mode");
 const text_columns = .{ "labels", "field_names", "names" };
+
+fn ptrOrVal(comptime T: type, value: anytype) T {
+    return if (comptime @typeInfo(T) == .pointer and @typeInfo(T).pointer.size == .one) value else value.*;
+}
 
 pub const Options = struct {
     allocator: std.mem.Allocator,
@@ -29,7 +33,7 @@ pub fn init(self: *Self, options: Options) void {
     self.* = .{
         .options = options,
         .target = .{
-            .offsets = options.offsets,
+            .offsets = if (options.offsets) |value| ptrOrVal(@typeInfo(@FieldType(Target, "offsets")).optional.child, value) else null,
             .base_labels = if (options.base_labels) |labels| labels.* else options.types.labels.items,
             .text_mode = options.text_mode,
             .native_owner = options.native_owner,
@@ -49,13 +53,13 @@ pub fn request(self: *const Self, comptime Layout: type, delta: @FieldType(Layou
 }
 
 pub fn prepare(self: *const Self, scratch: std.mem.Allocator, table: ir.TypeTable, bindings: anytype) std.mem.Allocator.Error!Pending {
-    const Table = std.meta.Child(@FieldType(Input, "delta"));
-    const Bindings = std.meta.Child(@FieldType(Input, "origins"));
+    const Table = zx.facade.DerefOne(@FieldType(Input, "delta"));
+    const Bindings = zx.facade.DerefOne(@FieldType(Input, "origins"));
     const types = ir.TypeTable.borrow(Table, table);
     const nominal = zx.columns.view(Bindings, bindings);
-    const input = self.request(Input, &types, &nominal);
+    const input = self.request(Input, ptrOrVal(@FieldType(Input, "delta"), &types), ptrOrVal(@FieldType(Input, "origins"), &nominal));
 
-    const plan = Rule.executeIn(scratch, &input) catch |err| switch (@as(anyerror, err)) {
+    const plan = Rule.executeCanonical(scratch, input) catch |err| switch (@as(anyerror, err)) {
         error.OutOfMemory, error.Overflow, error.IntegerOverflow => return error.OutOfMemory,
         else => unreachable,
     };

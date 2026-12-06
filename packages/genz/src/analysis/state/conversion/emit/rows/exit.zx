@@ -4,7 +4,6 @@ import integers from "std:integer"
 import assignment from "../../../../../ast/body/assignment"
 import binary from "../../../../../ast/context/binary"
 import conditional from "../../../../../ast/context/conditional"
-import dereference from "../../../../../ast/context/dereference"
 import field from "../../../../../ast/context/field"
 import identifier from "../../../../../ast/context/identifier"
 import integer from "../../../../../ast/context/integer"
@@ -25,25 +24,19 @@ export default function (in: Input): Output {
     const copied = in.source.plan.count[in.node] != 0
 
     const converted = match {
-        copied => {
-            state: in.state.context,
-            id: in.state
-                .nodes[integers.widen(
-                    in.source.plan
-                        .children[
-                            in.source.plan.first[in.node] +
-                                in.source.plan.count[in.node] - 1
-                        ]
-                )].result
-        },
-        _ => dereference({
-            state: in.state.context,
-            value: frame.child
-        })
+        copied => in.state
+            .nodes[integers.widen(
+                in.source.plan
+                    .children[
+                        in.source.plan.first[in.node] +
+                            in.source.plan.count[in.node] - 1
+                    ]
+            )].result,
+        _ => frame.child
     }
 
     const position = identifier({
-        state: converted.state,
+        state: in.state.context,
         name: frame.index
     })
 
@@ -59,7 +52,7 @@ export default function (in: Input): Output {
             body: in.state.body
         },
         target: element.id,
-        value: converted.id
+        value: converted
     })
 
     const first = assigned.context.statements.tags.length

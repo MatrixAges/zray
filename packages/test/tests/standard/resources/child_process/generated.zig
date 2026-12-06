@@ -9,7 +9,7 @@ fn run(allocator: std.mem.Allocator) !void {
     defer arena.deinit();
 
     const input = f.options(&.{"bytes"});
-    const result = try program.execute(&arena, &input, f.io);
+    const result = try program.execute(&arena, input, f.io);
 
     try std.testing.expectEqualSlices(u8, &.{ 0, 255, 128, 13, 10 }, result.stdout);
     try std.testing.expectEqualSlices(u8, &.{ 254, 0, 127 }, result.stderr);
@@ -44,7 +44,7 @@ test "generated child process entry uses caller provided IO" {
 
     const input = f.options(&.{ "exit", "0" });
 
-    try std.testing.expectError(error.AccessDenied, program.execute(&arena, &input, io));
+    try std.testing.expectError(error.AccessDenied, program.execute(&arena, input, io));
 }
 
 test "generated child process entry propagates limit failure and recovers" {
@@ -56,11 +56,11 @@ test "generated child process entry propagates limit failure and recovers" {
 
     input.max_stderr_bytes = 2;
 
-    try std.testing.expectError(error.StreamTooLong, program.execute(&arena, &input, f.io));
+    try std.testing.expectError(error.StreamTooLong, program.execute(&arena, input, f.io));
 
     input.max_stderr_bytes = 3;
 
-    const result = try program.execute(&arena, &input, f.io);
+    const result = try program.execute(&arena, input, f.io);
 
     try std.testing.expectEqualSlices(u8, &.{ 254, 0, 127 }, result.stderr);
 }
@@ -71,7 +71,7 @@ test "generated child process entry preserves nonzero exit without throwing" {
     defer arena.deinit();
 
     const input = f.options(&.{ "exit", "73" });
-    const result = try program.execute(&arena, &input, f.io);
+    const result = try program.execute(&arena, input, f.io);
 
     try std.testing.expectEqual(f.child.TerminationKind.Exited, result.kind);
     try std.testing.expectEqual(@as(u32, 73), result.code);

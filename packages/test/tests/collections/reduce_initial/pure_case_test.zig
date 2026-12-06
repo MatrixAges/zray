@@ -7,7 +7,7 @@ test "upstream singleton string is returned when reduce omits its initial" {
 
     defer arena.deinit();
 
-    const actual = try program.execute(&arena, &.{value});
+    const actual = try program.execute(&arena, .{value});
 
     try std.testing.expectEqualStrings(value, actual);
 }

@@ -1,4 +1,5 @@
 const std = @import("std");
+const abi_helper = @import("../abi.zig");
 const syntax = @import("syntax.zig");
 const Allocator = std.mem.Allocator;
 const path_stack_capacity = 512;
@@ -61,10 +62,8 @@ pub fn Module(comptime windows: bool, comptime api: type) type {
             const extension = syntax.extension(base);
             const base_start = if (base.len == 0) root.end else @intFromPtr(base.ptr) - @intFromPtr(path.ptr);
             const directory_end = @max(root.end, base_start -| 1);
-            const output = try allocator.create(api.parse.OutputValue);
-            output.* = .{ .root = path[0..root.end], .dir = path[0..directory_end], .base = base, .ext = extension, .name = base[0 .. base.len - extension.len] };
 
-            return output;
+            return abi_helper.box(Parts, allocator, .{ .root = path[0..root.end], .dir = path[0..directory_end], .base = base, .ext = extension, .name = base[0 .. base.len - extension.len] });
         }
         pub fn format(allocator: Allocator, parts: Parts) ![]const u8 {
             const directory = if (parts.dir.len != 0) parts.dir else parts.root;

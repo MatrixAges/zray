@@ -9,13 +9,13 @@ const Libraries = @import("../../library/inputs.zig");
 const rule = @import("cli_source").prepare_rx_project;
 const Inferred = analysis.module.Result;
 const zx = @import("zx");
-const Input = std.meta.Child(rule.Input);
-const SourceColumns = std.meta.Child(std.meta.Child(@FieldType(Input, "source_columns")));
-const LoadedRoot = std.meta.Child(std.meta.Child(@FieldType(Input, "discovered")));
+const Input = rule.Input;
+const SourceColumns = std.meta.Child(@FieldType(Input, "source_columns"));
+const LoadedRoot = std.meta.Child(@FieldType(Input, "discovered"));
 const Paths = @FieldType(SourceColumns, "paths");
 
-fn initialKnown(comptime Pointer: type) std.meta.Child(Pointer) {
-    return .{ .paths = &.{}, .index = &.{ .keys = &.{}, .values = &.{}, .buckets = &.{} } };
+fn initialKnown(comptime T: type) T {
+    return .{ .paths = &.{}, .index = .{ .keys = &.{}, .values = &.{}, .buckets = &.{} } };
 }
 
 pub const Result = struct { analysis: compiler.AnalysisResult, sources: []const compiler.project.Source, store_definitions: []const analysis.store.Definition };
@@ -108,17 +108,17 @@ pub fn run(allocator: std.mem.Allocator, options: Options) !?Result {
     var stores = try Inputs.StoreHost(rule, initialKnown).init(execution, options.inputs);
     const roots = zx.memory.borrowTextColumn("root", project.package_scopes);
 
-    var input = (try @import("cli_source").initial_rx_preparation.executeIn(allocator, &.{
+    var input = try @import("cli_source").initial_rx_preparation.executeIn(allocator, .{
         .root = project.root_dir,
         .entry = project.entry,
         .scope_roots = zx.columns.pointer(Paths, &roots),
-        .registration = if (options.inputs != null) &registration else null,
-    })).*;
+        .registration = if (options.inputs != null) registration else null,
+    });
 
     while (true) {
-        const step = try rule.executeIn(execution, &input, &stores, options.io);
+        const step = try rule.executeIn(execution, input, &stores, options.io);
 
-        input = step.*;
+        input = step;
         input.waiting = false;
 
         switch (input.phase) {
@@ -164,24 +164,24 @@ fn loadPreparationDocuments(self: *State, root: []const u8) !?Paths {
     return zx.columns.pointer(Paths, @as(*const zx.memory.TextColumn, &self.module_paths));
 }
 
-fn preparationTypes(self: *State) *const SourceColumns {
+fn preparationTypes(self: *State) SourceColumns {
     const functions = self.loaded.?.data.functions;
 
     self.function_paths = zx.memory.borrowTextColumn("path", functions);
     self.function_sources = zx.memory.borrowTextColumn("source", functions);
     self.functions = .{ .paths = zx.columns.pointer(Paths, @as(*const zx.memory.TextColumn, &self.function_paths)), .bytes = zx.columns.pointer(Paths, @as(*const zx.memory.TextColumn, &self.function_sources)) };
 
-    return &self.functions;
+    return self.functions;
 }
 
-fn loadPreparationRoot(self: *State, path: []const u8, source: []const u8, known: Sources.KnownSources) !*const LoadedRoot {
+fn loadPreparationRoot(self: *State, path: []const u8, source: []const u8, known: Sources.KnownSources) !LoadedRoot {
     const first = self.traversal.sources.items.len;
 
     _ = try self.traversal.readEntry(path, source, true, known);
     self.discovered_paths = zx.memory.borrowTextColumn("path", self.traversal.sources.items[first + 1 ..]);
     self.loaded_root = .{ .paths = zx.columns.pointer(Paths, @as(*const zx.memory.TextColumn, &self.discovered_paths)), .seen = self.traversal.seen_paths };
 
-    return &self.loaded_root;
+    return self.loaded_root;
 }
 
 fn inferPreparedProject(self: *State) !bool {
@@ -207,9 +207,9 @@ fn inferPreparedProject(self: *State) !bool {
 
     const issue = value.diagnostic;
 
-    try options.writer.writeAll(try @import("cli_source").cli_diagnostic.executeIn(self.allocator, &.{
+    try options.writer.writeAll(try @import("cli_source").cli_diagnostic.executeIn(self.allocator, .{
         .path = issue.path, .code = issue.code, .message = issue.message,
-        .position = &.{ .line = issue.location.line, .column = issue.location.column }, .source = null,
+        .position = .{ .line = issue.location.line, .column = issue.location.column }, .source = null,
     }));
 
     return false;

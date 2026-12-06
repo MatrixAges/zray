@@ -29,6 +29,10 @@ pub fn deinit(self: *Self) void {
     self.* = undefined;
 }
 
+fn ptrOrVal(comptime T: type, value: anytype) T {
+    return if (comptime @typeInfo(T) == .pointer and @typeInfo(T).pointer.size == .one) value else value.*;
+}
+
 pub fn load(self: *Self, allocator: std.mem.Allocator, entry: Native, current: Current, reporter: *zx.Reporter, span: zx.Span) zx.Error!Loaded.Result {
     var slot: entries.Pending = .{ .allocator = self.allocator, .entries = &self.items };
 
@@ -36,22 +40,25 @@ pub fn load(self: *Self, allocator: std.mem.Allocator, entry: Native, current: C
     errdefer slot.cancel();
 
     const generated = zx.facade.Operation(@import("generated_execution_frontend_facade"), "SemanticCacheLoadNative", "semantic_cache_load_native");
-    const Input = std.meta.Child(generated.Input);
-    const Candidate = std.meta.Child(@FieldType(std.meta.Child(@FieldType(Input, "lookup")), "candidate"));
+    const Input = generated.ValueInput;
+    const Lookup = zx.facade.DerefOne(@FieldType(Input, "lookup"));
+    const CandidateOpt = @typeInfo(@FieldType(Lookup, "candidate")).optional.child;
     const cached = self.items.get(entry.key());
-    const candidate = if (cached) |stored| stored.digestView(std.meta.Child(Candidate)) else null;
-    const slot_view = slot.installView(std.meta.Child(@FieldType(Input, "slot")), entry.key());
+    const candidate = if (cached) |stored| stored.digestView(zx.facade.DerefOne(CandidateOpt)) else null;
+    const slot_view = slot.installView(zx.facade.DerefOne(@FieldType(Input, "slot")), entry.key());
     var scratch_arena = std.heap.ArenaAllocator.init(current.backing);
 
     defer scratch_arena.deinit();
 
     var buffer: [256]u8 = undefined;
     var scratch = std.heap.BufferFirstAllocator.init(&buffer, scratch_arena.allocator());
+    const fingerprint_view: zx.facade.DerefOne(@FieldType(Input, "fingerprint")) = .{ .fields = &.{ entry.key(), entry.specifier, entry.path, entry.source, entry.module }, .namespace = entry.namespace };
+    const lookup_view: Lookup = .{ .candidate = if (candidate) |*value| ptrOrVal(CandidateOpt, value) else null, .context = &empty_context };
 
-    const plan = generated.executeIn(scratch.allocator(), &.{
-        .slot = &slot_view,
-        .fingerprint = &.{ .fields = &.{ entry.key(), entry.specifier, entry.path, entry.source, entry.module }, .namespace = entry.namespace },
-        .lookup = &.{ .candidate = if (candidate) |*value| value else null, .context = &empty_context },
+    const plan = generated.executeCanonical(scratch.allocator(), .{
+        .slot = ptrOrVal(@FieldType(Input, "slot"), &slot_view),
+        .fingerprint = ptrOrVal(@FieldType(Input, "fingerprint"), &fingerprint_view),
+        .lookup = ptrOrVal(@FieldType(Input, "lookup"), &lookup_view),
     }) catch |err| return @import("../project.zig").executionError(err);
 
     if (plan.matched) {
@@ -78,11 +85,13 @@ pub fn load(self: *Self, allocator: std.mem.Allocator, entry: Native, current: C
 
     tail.init(.{ .allocator = payload, .payload = payload, .types = &types, .origins = &nominal, .precise = true });
 
-    const outcome = rule.executeIn(payload, &.{
-        .declaration = &.{ .identity = entry.identity, .specifier = entry.specifier, .path = entry.path, .import_name = entry.module, .namespace = entry.namespace },
+    const decl_view: zx.facade.DerefOne(@FieldType(rule.ValueInput, "declaration")) = .{ .identity = entry.identity, .specifier = entry.specifier, .path = entry.path, .import_name = entry.module, .namespace = entry.namespace };
+
+    const outcome = rule.executeCanonical(payload, .{
+        .declaration = ptrOrVal(@FieldType(rule.ValueInput, "declaration"), &decl_view),
         .source = entry.source,
         .namespace_bytes = entry.namespace,
-        .target = zx.columns.pointer(@FieldType(std.meta.Child(rule.Input), "target"), @as(*const TypeTail.Target, &tail.target)),
+        .target = zx.columns.pointer(@FieldType(rule.ValueInput, "target"), @as(*const TypeTail.Target, &tail.target)),
     }) catch |err| switch (@as(anyerror, err)) {
         error.OutOfMemory, error.IntegerOverflow, error.Overflow => return error.OutOfMemory,
         else => unreachable,

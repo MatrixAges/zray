@@ -42,9 +42,12 @@ pub fn bindGenerated(types: ir.TypeTable, output: anytype) Self {
 }
 
 fn query(comptime function: anytype, allocator: std.mem.Allocator, slots: *const Self, type_id: ir.TypeId, slot: u32) @typeInfo(@TypeOf(function)).@"fn".return_type.? {
-    const Input = std.meta.Child(@typeInfo(@TypeOf(function)).@"fn".param_types[1].?);
-    const Layout = std.meta.Child(@FieldType(Input, "layout"));
+    const facade = @import("zx").facade;
+    const Param = @typeInfo(@TypeOf(function)).@"fn".param_types[1].?;
+    const Input = facade.DerefOne(Param);
+    const Layout = facade.DerefField(Input, "layout");
     const layout = Layout{ .offsets = slots.offsets, .members = @ptrCast(slots.members), .unwrapped = @ptrCast(slots.unwrapped) };
+    const req: Input = .{ .layout = facade.ref(@FieldType(Input, "layout"), &layout), .kinds = slots.types.kinds, .type_id = @backingInt(type_id), .slot = slot };
 
-    return function(allocator, &.{ .layout = &layout, .kinds = slots.types.kinds, .type_id = @backingInt(type_id), .slot = slot });
+    return function(allocator, facade.ref(Param, &req));
 }

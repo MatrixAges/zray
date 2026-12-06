@@ -2,7 +2,7 @@ const std = @import("std");
 const program = @import("program");
 const mode = @import("options").mode;
 pub const Case = struct { count: u64, length: usize, enabled: bool = true };
-pub const Input = @typeInfo(@typeInfo(@TypeOf(program.execute)).@"fn".param_types[1].?).pointer.child;
+pub const Input = @typeInfo(@TypeOf(program.execute)).@"fn".param_types[1].?;
 
 fn column(actual: []const u64, input: *const Input, offset: u64, prefix: []const u64) !void {
     const appended: usize = if (input.enabled) @intCast(input.count) else 0;

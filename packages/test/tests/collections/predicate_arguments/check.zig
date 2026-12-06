@@ -21,17 +21,17 @@ fn check(args: struct {
     @memcpy(storage[1..][0..args.input.items.len], args.input.items);
 
     const original = storage;
-    var input = args.input.*;
+    var input = args.input;
 
     input.items = storage[1..][0..args.input.items.len];
 
     host.reset(args.probe);
 
-    const result = program.execute(&arena, &input);
+    const result = program.execute(&arena, input);
 
     try std.testing.expectEqualSlices(i64, &original, &storage);
     try std.testing.expectEqual(args.expected.source_calls, host.source_calls);
-    try std.testing.expectEqualDeep(args.input.*, input);
+    try std.testing.expectEqualDeep(args.input, input);
     try std.testing.expectEqual(args.expected.calls, host.count);
     try std.testing.expectEqual(args.expected.visits.len, host.count);
 
