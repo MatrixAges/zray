@@ -2,67 +2,62 @@
 
 ## 1. 当前定位与最新基线
 
-- **最新基线**：`master`（已按 120 分钟停机止损红线移除全部 `[PROBE]` 探针，将**已实证可将 `max_rss` 压至 `1,012 MB`（`< 1,200 MB` 达标）的整套 RSS 优化改动**归档至 `.zig-cache/verification-tmp/p0-rss-verified-20261206.patch` 并通过 `git apply --check`，另将独立试点 `iteration/assignment/collect.zx` 归档至 `.zig-cache/verification-tmp/p0-collect-list-pilot-20261206.patch`，干净还原 `packages/`；保留 `AGENTS.md`、`docs/behavior_health_diagnosis.md`、`docs/user_request.log`、`skills/codex-executor/scripts/relay_goal_session.py`、`skills/swarm-orchestrator/SKILL.md` 及本交接文件）。
+- **最新基线**：`master`（已按 120 分钟停机止损红线移除全部探针、清理残余进程并干净还原 `packages/`，仅保留验证记录；最新增量工作区已无损归档至 `.zig-cache/verification-tmp/` 并通过 `git apply --check`）：
+    - `.zig-cache/verification-tmp/p0-rss-verified-20261206.patch`（96 KB）：纯 RSS 修复集（`compiler` 与 `genz` COW `.cap=0` 泄漏修复，实测 `max_rss = 1,012 MB`）。
+    - `.zig-cache/verification-tmp/p0-stage2b-facades-borrow-wip-20261206.patch`（581 KB）：包含上述 RSS 修复 + Pilot 5（`LowerLoop` `Continuation` 6 变体 `TaggedUnion`）+ 3 路 Facade 收缩（`compiler-exec-facade`、`genz-exec-facade`、`frontend-modules-facade`）+ 内部 `*const` 传参试点 Steps A–D（含 `body.zig` `req.source` 同步刷新与 `operand.zig`/`evaluate.zig` `allow_borrowed_pointer` 作用域清零修复，可零报错编出自编译 `stage2`）。
+    - 历史参考补丁仍保留：`.zig-cache/verification-tmp/p0-collect-list-pilot-20261206.patch`、`p0-stage2b-archive-20261206.patch`。
 - **固定可用引导器（`.zig-cache/.cleanup-keep` 已按顺序登记，切勿颠倒或误删）**：
-    - **Line 1 — 当前可用 `stage0` 引导器**：`.zig-cache/verification-tmp/wave163-stage2/bin/zxc-bootstrap`（当前唯一存留的 `HEAD` 可用引导器；实测 `main.json`: `wall=15.56s`, `max_rss=1540MB`, `bin=15.53MB`, `infer 5339ms / emit 9135ms / write 189ms`，**严禁在刷新出达标新 `stage2` 前删除**）
-    - **Line 2 — 不可变性能对比固定基线（仅用于基准对照，不可作 `stage0`）**：`.zig-cache/verification-tmp/wave146-stage2/bin/zxc-bootstrap`（实测 `main.json`: `wall=8.66s`, `max_rss=927MB`, `bin=9.27MB`, `infer 3849ms / emit 3840ms / write 180ms`）
-- **阶段判定**：当前仍处于 **Carbon 诊断整改期（[todos_diagnosis.md](../todos_diagnosis.md) Stage 0/1/2A/3 已 `[x]`，Stage 2B 仅余 P0 内部 `*const` ABI 性能/内存/体积恢复；未全部 `[x]` 前严禁提前启动 [todos_self_hosted.md](../todos_self_hosted.md) 自举删 Zig 任务）**，收口门禁继续使用 `python3 skills/codex-executor/scripts/audit_wave.py --base HEAD --diagnosis-gate --check-serve`。
+    - **Line 1 — 当前可用 `stage0` 引导器**：`.zig-cache/verification-tmp/wave163-stage2/bin/zxc-bootstrap`（`__TEXT=14,559,028 B (__text=12,759,448 B, __const=1,400,240 B), __LINKEDIT=1,556,480 B`；**严禁在刷新出达标新 `stage2` 前删除**）。
+    - **Line 2 — 不可变性能对比固定基线（仅作对照，不可作 `stage0`）**：`.zig-cache/verification-tmp/wave146-stage2/bin/zxc-bootstrap`（`9.27 MB`，`__TEXT=8,592,788 B (__text=7,913,940 B, __const=313,560 B), __LINKEDIT=999,424 B`）。
+- **阶段判定**：当前仍处于 **Carbon 诊断整改期（[todos_diagnosis.md](../todos_diagnosis.md) Stage 0/1/2A/3 已 `[x]`，Stage 2B 仅余 P0 性能/内存/体积恢复；未全部 `[x]` 前严禁提前启动 [todos_self_hosted.md](../todos_self_hosted.md) 自举删 Zig 任务）**，收口门禁继续使用 `python3 skills/codex-executor/scripts/audit_wave.py --base HEAD --diagnosis-gate --check-serve`。
 
-## 2. 本轮已实证根因、RSS 清零验证结果与失败模式排查
+## 2. 本轮已实证数据与精确定位（可直接复用，勿重复踩坑）
 
-### 2.1 `max_rss` 已实证压至 `1,012 MB < 1,200 MB`（`.zig-cache/verification-tmp/p0-rss-verified-20261206.patch`）
+### 2.1 三组已实测基线数据（`main.json`, `-Doptimize=ReleaseSmall -Dgenerated-partitions=4`）
 
-在未启用 Track 1 `slice3_track1_rest.patch` 时，实测 `p0-stage1` 在 `main.json` 上的分阶段 `maxrss` 已从基线 `>2,400 MB`（未修前 `1,540–2,400 MB`）降至 **`1,012 MB`**（`p0-stage2` `990–992 MB`），关键热点已逐一证伪/清零：
+1. **Pilot 5（仅 `Continuation` 6 变体 `TaggedUnion` + RSS 修复）**：
+    - `bin=15.56 MB`、`wall=16.42s`、`max_rss=1,013 MB`、`__TEXT=14,595,468 B`（`__const=1,433,584 B`）。
+2. **Facade 3 路收缩 `stage1`（在 Pilot 5 基础上拆小 `frontend_modules_facade` 28 组，并将 `compiler`/`genz` execution facade 改为 `is_direct` `TaggedUnion`）**：
+    - `wall=15.93s (infer 5296ms, emit 8395ms, write 190ms)`、`max_rss=1,036 MB`、`bin=15.53 MB`。
+    - `__TEXT=14,553,300 B`（`__text=12,891,584 B`、`__const=1,260,816 B`，`__const` 较 Pilot 5 净降 **-172.8 KB**）。
+3. **Steps A–D 自编译 `stage2`（由 `p0-pilot-stage1` 零报错自编出 `stage2`，5,163 modules / 3,777 generated）**：
+    - `wall=15.78s (infer 5198ms, emit 8354ms, write 198ms)`、**`max_rss=995 MB`**（稳过 `<= 1200 MB` 门禁，余量 205 MB）、`bin=15.77 MB`。
+    - `size -m`：`__TEXT=14,775,920 B`（`__text=13,140,288 B`、`__const=1,239,432 B`、`__cstring=102,371 B`、`__eh_frame=242,896 B`）、`__DATA=713,240 B`、`__LINKEDIT=1,605,632 B`。
 
-1. **`infer`（`lib.start`）：`620 -> 611 MB`**：`packages/compiler/src/rx/analysis/project/source_graph/zeroes.zx`（及 `backends/zig/partition/demand/group.zx`、`tasks/captures.zx`）。
-2. **`basis_workflow`（4,534 fns）：`611 -> 1,164 MB`（`+553 MB`）清零至 `611 -> 611 MB`（`+0 MB`）**：
-    - `packages/genz/src/analysis/uniqueness/order/sequence.zx:23-27` 与 `order/alternatives.zx:100,158`：循环状态 `source: in` 捕获了 `in.stack`，导致 `stack.nodes.cap = 0` 在 AST 顺序遍历中引发 $O(B \cdot E)$ 栈切片频繁重分配；改为 `source: in.omit(["stack"])` 后当场清零。
-    - `packages/genz/src/analysis/uniqueness/flow/body/visited.zx`：改 `[0]` + `concat` 二次倍增为定长计数 `push(zero)`。
-    - `packages/genz/src/analysis/uniqueness/flow/solve/{model.zx,open_batch.zx,layer_visits.rx,layer_step.rx,apply_layer.zx,fixpoint_step.rx,visit_input.zx,fixpoint_body.zx,fixpoint_detach.zx}`：消除 `weakens` 对 `rows.{held,text_held,written}.cap` 的清零。
-3. **`names/`（`fa.after_uniqueness -> lib.after_analysis`）：`1,482 -> 1,844 MB`（`+362 MB`）清零至 `+0 MB`**：
-    - `packages/genz/src/analysis/names/types.zx:47-54` 将 `digests: current.digests` 传入只读 `fields(...)` 后再 `current.digests.push(key)`，触发 `digests.cap = 0`（对 `10,980` 类型循环拷贝 `[]const []const u8`）；改由 `names/fields.zx` 原路返回 `{ fields, digests }` 后当场清零。
-4. **`abi_defs`（10,985 types）：`1,947 -> 2,279 MB`（`+332 MB`）压至 `835 -> 891 MB`（`+56 MB`）**：
-    - `packages/genz/src/analysis/types/state/plan.zx`：`branch.changed` 改由内层循环线性返还；
-    - `packages/genz/src/analysis/types/state/{tuple.zx,construct/aggregate.zx}`：`aggregate.zx:87` `values: in.view ? optional.views : optional.values` 同时别名 `values` 与 `views` 导致全部 `Tuple`/`Object` `type_arena` 重分配清零 `.cap = 0`，将 `{ values, views, view }` 线性穿线传入 `tuple.zx` 并拆分索引分支后消除；
-    - `packages/genz/src/ast/{context,expressions,statements}/**/*.zx`（36 文件）：修复 `!result.valid` 早退路径返回原 `in.table` 导致的 `.tags`/`.offsets` `.cap = 0` 弱化，以及 `text.zx`/`named.zx` 分支别名；
-    - `packages/compiler/src/backends/zig/{library.zig,modules.zig,output.zig}`（256-job 释放）与 `backends/zig/output/**`（15 文件空切片字面量与分支别名修复）。
-5. **剩余待压内存空间（如需进一步压低 `driver.zig` `611 -> 835 MB` `+224 MB`）**：
-    - `uniqueness/order/walk/nodes.zx` 已消除 shared `empty` 导致的 `4 * O(E^2)` `.dupe`；`uniqueness/function/plan/{flags,growth_flags}.zx` 已修复就地赋值；
-    - 实测分析确认 `uniqueness/program/bodies.zig`（4,534 个 `Prepared.Facts` 常驻 `worker.lasting`）中 `usage.plan.sites`（13 列 SoA = `53 B/site`）、`plan.first`、`regions` 与 `nodes.{finish,region}` 在 `sites/classify` 后均不再被 `levels/usage.zx`（`slot >= slot_count` 时 `sites/query` 恒为 `true`）或下游消费；另外 `function/levels/{settle,settle_simple}.zx` 的 `carried` 外层按 `E` 长度每更改 1 个槽位即整表 `.dupe`。下一轮仅需时可轻松再减 `100–250 MB`。
+### 2.2 精确 X 光剖析：`bin` (`15.77 -> <=13.00 MB`) 与 `wall` (`15.78 -> <=12.00s`) 剩余差距来源
 
-### 2.2 为什么 `wall`（`15.56s / 19.75s > 12.00s`）与 `bin`（`15.53–15.89 MB > 13.00 MB`）仍超限（已完成完整对照剖析！）
+1. **体积分布（对比 `wave146-stage2`: `__text=7.91 MB, __const=313 KB, total bin=9.27 MB`）**：
+    - **`zxc-bootstrap_zcu.o` 单体达 `9,454,392 B`（`__text=6,886,224 B`、`__const=919,200 B`）**：由 `execution`（生成 Zig 目录高达 **85 MB**，`types.zig` **3.7 MB**）+ `host`（**3.5 MB**）+ `collections`/`growth` + 编译器 Zig/Facade 共同构成。其中仅 `zcu` 的 `__const` 就达 **919 KB**（已超过 `wave146` 全包 `313 KB` 的近 3 倍）。
+    - **`main` 分区目标 `zxc_partition_0..3.o`（生成 Zig 目录 **185 MB**）：`__text=6,357,616 B`（`2,889,688 + 1,834,764 + 1,608,768 + 24,396`）、`__const=410,284 B`。
+2. **为什么 Steps A–D 使 `stage2` `__text` 反而增 `+248 KB`（`12.89 -> 13.14 MB`）**：
+    - `packages/genz/src/analysis/invocation/execution/adapt_argument.zx:84` + `bind_address.zx` 在非透传 `*const` 调用点于 `main` 中生成了 **`20,042` 处 `const operand_N = val; (&operand_N)` 包装块**（`(&operand_`: 20,042）。
+    - `packages/genz/src/analysis/value/call/boundary.zx:56` 设置 `clip: state_callee && active`，导致 `state_active` 调用方传入 `in`（`Reference(0)`）时，`borrow_plan.zx` 被迫判定 `already_pointer = false` 即使 `adapt_argument.zx` 未发生产出物字段转换（例如 `zxc_module_1d0d723c4dbff33b.zig:36` 生成 `const operand_90 = (in).*; callValue(..., (&operand_90))`），`main` 中仍残留 **`11,188` 次 `(in).*`** 与 `1,207` 次 `(&state_reference_N)`。
+    - 另：`packages/core/src/facade.zig:153-161` 与 `packages/compiler/src/zx/analysis/semantic/merging/commit.zig:8`（`value_out = true`）以及 `packages/compiler/src/zx/ir/validate.zig:97,115,153`（`executeDirect`）仍将 `executeValue` 与 `executeIn` **双份同时保留在二进制中**（`strings zxc-bootstrap` 实测两者均存活），并在 `main` 生成了 `8,234` 个 `pub fn call/callValue` 导出包装。
 
-1. **已证伪方向 — 切勿再复用 `.zig-cache/verification-tmp/slice3_track1_rest.patch`（已回退）**：
-    - 实测将 `slice3_track1_rest.patch` 编译进 `stage2` 后：`cmp-p0s1/out` 与 `cmp-p0s2/out` 生成的 `.zig` 源码 100% 逐字节完全一致，但 **`stage2` 自身在 `main.json` 上反而恶化 `emit 9.37s -> 12.25s`（`+2.88s`、`wall=19.79s`）且二进制膨胀 `+0.22 MB`（`15.67 -> 15.89 MB`）**。
-    - 根因：该补丁无视 `minimum_words`（对 2-field 小结构体全量改传 `*const T`），在调用端生成 `6,206` 次栈上取址溢出（`(&block_...)`），同时在被调端通过 `[Identifier, Dereference]` 触发 **`11,588` 次全量 `= (in).*` 2–4 KB 结构体拷贝**，形成调用端+被调端双份拷贝税；且禁用 `entry/public/forward.zx` 转发别名。
-2. **相对 `wave146-stage2`（`9.27 MB bin / 8.66s wall / 3.84s emit`），`wave163-stage2`（`15.53 MB bin / 15.56s wall / 9.14s emit`）多出的 `__TEXT +5.97 MB`（`__text +4.85 MB`、`__const +1.09 MB`）与 `+25.15 MB` 粗生成 Zig 的 4 大根因**：
-    - **主因 1（`+9.70 MB` Zig、`+1.09 MB __const` 零模板、`17,103` `var state_reference_N`）**：
-        - `state/borrowing/collect.zx:124-126` 将 `previous == 0 ? 1 : many_constructions` 改为 `if (state.counts[type_id] == 0) state.counts[type_id] = 1`（使得多处构造的结构体不再被排除出 `counts == 1`）；
-        - `state/borrowing/select.zx` 移除了 `&& nested`；
-        - `state/frozen.zx` 保留了 `pure_built` / `grown` 使 100 字段 ~2.4 KB 的 `Ast`/`Context` 大结构体保持未装箱状态。结果 `callValue` 96–97% 退化为 `*const value_*`，每次构造包装器都分配 `var state_reference_N = undefined`（`1,052 -> 17,103`）、`__const` 增加 `1.09 MB` 零初始化模板，且 `state/ownership/clear` 写入 **`35,510` 条 `.cap = 0` 清零**（`+2.60 MB` Zig）。
-    - **主因 2（`+6.76 MB` Zig、`126,102` `.fromSlice` + `134,665` `.view()`）**：
-        - `.rx`（`zx_type_*`）与 `.zx`（`value_*`）双结构体树并在每个 `.rx -> .zx` 边界来回字段级搬运（如 `part_1/zxc_module_506d3b68a73eb73d.zig` 单个文件仅 48 步就反复 `.view()` 2,888 次 + `.fromSlice` 2,887 次），同时 `stage2` 未启用 `p0-collect-list-pilot` 前 `iteration/assignment/collect.zx` 还生成了 `88,376` 行 `.ptr`/`.len`/`.cap` 拆解赋值（`+8.07 MB` Zig）。
-    - **主因 3（`+1.83 MB __TEXT`）**：`8e1558959` 将 4 个巨型 facade 改为分组 `TaggedUnion` 包装层后，`genz_emit_facade` 膨胀 `+861 KB`（`759 -> 1,621 KB`）、`compiler_facade` `+485 KB`（`1,101 -> 1,586 KB`）、`genz_analysis_facade` `+482 KB`（`800 -> 1,282 KB`），且全仓 `_OUTLINED_FUNCTION_*` 从 `12.2k` 增至 `19.8k+`。
-    - **另注**：单点试点 `p0-collect-list-pilot-20261206.patch`（去掉 `iteration/assignment/collect.zx` `Kind.List` 分支）可干净编译 `stage1 -> stage2`，但单独使用时 LLVM `-O Small` 与手动 `.ptr/.len/.cap` 指令接近，仅降 `bin` `~0.13 MB`、`wall` 仍超 `12s`；且需核查 `stage1 -> stage2`（`p0-stage2-test` 中 `emit` 从 `9.34s` 升至 `11.87s`）与 `wave163-stage2` 自编译产物差异来源（`cmp-p0s1` 相对 `wave163` 多出的 `100 KB` 与 `emit` 差异）。
+### 2.3 下轮务必继承的正确性经验（已在 WIP 补丁中修好）
 
-## 3. 下一步单点最小试点执行方案（严禁整包盲灌或再试旧 Track 1 补丁！）
+- **`body.zig` 按值结构体刷新**：`packages/genz/src/zx/functions/body.zig:135-141` 在 `value_scope.open` 后必须同步执行 `req.source = zx.facade.ref(@FieldType(Execution, "source"), &input);`，否则 `finish.rx` 会继续读入旧 `borrow_input=true`，与 `StateType` 的 `*const` 叠加产生 `*const *const T` 编译失败。
+- **`allow_borrowed_pointer` 严防泄漏**：`packages/genz/src/zx/expressions/operand.zig:24-30` 与 `packages/genz/src/zx/expressions/evaluate.zig:163-170` 及 `objectValue`/`valueMode`/`Terms.term` 必须显式按当前 `allow_pointer` 赋 `true`/`false` 并在 `defer` 恢复，避免外层属性投影的 `allow_borrowed_pointer=true` 泄漏到内嵌 `.Call` 实参求值。
+- **macOS Zig 0.17.1 构建红线**：始终传 `-Doptimize=ReleaseSmall -Dgenerated-partitions=4`（传 `-Doptimize=ReleaseFast` 会在链接阶段触发 LLVM/LLD SEGV）。
+
+## 3. 下一步单点最小试点方案（严禁一次性大改未测代码）
 
 > [!CAUTION]
-> **红线**：严禁使用 `--allow-perf-regression` 或调宽 `smoke_stage1.py`（`1200 MB / 12s / 13 MB`）；严禁重新套用 `slice3_track1_rest.patch`；每次改动只做 **1 个最小清晰假设** 并跑 `stage1 -> stage2`（或 `stage1`）实测 `wall / max_rss / bin`。
+> **红线**：严禁使用 `--allow-perf-regression` 或调宽 `scripts/smoke_stage1.py` 默认阈值（`<=1200MB RSS / <=12s wall / <=13MB bin`）；每动 1 个最小隔离切片必须立即编 `stage1 -> stage2` 实测 `__text` / `__const` / `wall` / `max_rss` / `bin`。
 
-1. **步骤 1（恢复 `max_rss <= 1200 MB` 基线，1 分钟验证）**：
-    - `git apply .zig-cache/verification-tmp/p0-rss-verified-20261206.patch`，用 `wave163-stage2` 编译 `stage1`，验证 `smoke_stage1.py` 上 `max_rss <= 1050 MB`（确认复现本轮 `1012 MB`）。
-2. **步骤 2（单点最小试点攻克 `__TEXT` 与 `emit` 体积/墙钟，按序一次试 1 项并测 `stage2`）**：
-    - **试点 2A（`state/frozen.zx` `pure_built` 装箱边界核查）**：对照 `cbe305089:packages/genz/src/analysis/state/frozen.zx`（`built || small`，不含 `pure_built`），测试把超大 `pure_built` 非 `small` / 非 `grown` 对象（如 100 字段 `Ast`/`Context`）恢复为指针装箱，直接实测 `stage2` 的 `max_rss`、`bin`（观察是否回落至 `< 13 MB`）、`emit`（观察是否消除 `17,103` `var state_reference_N`、`126k` `.fromSlice` 与 `88k` `.ptr/.len/.cap` 并把 `wall` 压到 `< 12s`）！
-    - **试点 2B（仅若 2A 不足时，单切片修 `state/borrowing/{collect,select}.zx`）**：先用 1 项单独测试恢复 `borrowing/collect.zx` 的 `many_constructions`（或同时恢复 `borrowing/select.zx` `nested` 并调优 `minimum_words`），对比 `stage2` `bin` 与 `max_rss` 净变化。
-    - **试点 2C（若 `.rx <-> .zx` 或 facade `__TEXT` 仍占 1–2 MB）**：减少 `facade/wrapped TaggedUnion` 重复单态化（或避免 `.rx` 中对大结构体反复 `.fromSlice`/`view()` 转换），每动 1 处测 `stage2`。
-    - **试点 2D（若需更多 RSS 安全余量）**：剪裁 `Prepared.Facts` 中 `classify` 后死字段（`usage.plan.{sites,first}`、`regions`、`nodes.{finish,region}`，`levels/usage.zx` `slot >= count` 直接返回 `true`）及修复 `levels/{settle,settle_simple}.zx` `carried` 按 `repetitions.length` 索引。
-3. **步骤 3（退出验收 — 全部达标才提交 `packages/`）**：
-    - `stage2` 无任何豁免通过 `python3 scripts/smoke_stage1.py --bin <stage2> --timeout 45`（`STAGE1_SMOKE=PASS`）。
-    - 通过 `python3 scripts/verify_tier1.py`（`TIER1_VERIFY=PASS`，零新增失败）、`audit_wave.py --base HEAD --diagnosis-gate --check-serve`（`AUDIT=PASS`）与 `check_repo_rules.py --files --base HEAD --check-serve`（`REPO_RULES=PASS`）。
-    - 执行 **1 次**清缓存 Tier 2 三阶段自编译（`stage1 == stage2 == stage3`、5 清单逐字节一致、3 轮冷 `main.json` 基准），刷新固定 `stage2` 引导器并登记 `.zig-cache/.cleanup-keep` 第 1 行，勾选 `docs/todos_diagnosis.md` Stage 2B 全部 `[x]`，清理临时补丁后提交推送并交棒。
+1. **基线二选一起步（1 分钟）**：
+    - 若主攻 `state/frozen.zx` 装箱 + `executeIn`/`executeValue` 去重：先仅打 `p0-rss-verified-20261206.patch`（`max_rss=1012 MB`）为清洁起点，再逐项叠加；若直接迭代透传借用：打 `p0-stage2b-facades-borrow-wip-20261206.patch`（`max_rss=995 MB`）。
+2. **试点 A（单点突破 `execution` 85MB / `zcu` 9.45MB / `emit` 8.35s）— `state/frozen.zx` `pure_built` 装箱恢复试点**：
+    - 检查 `packages/genz/src/analysis/state/frozen.zx`：对大体积非 `small`、非 `grown` 的 `pure_built` 多字段结构体（如 ~100 字段 `Ast`/`Context`）恢复指针装箱，单点实测 `stage2` 的 `execution` 目录大小、`zxc-bootstrap_zcu.o` 的 `__const`/`__text`、`emit` 耗时、`max_rss` 与 `bin`。
+3. **试点 B（单独消减 `__TEXT` 双份执行路径）— `facade.zig` `executeIn` / `executeValue` 合一**：
+    - 对照 `packages/core/src/facade.zig:153-161`、`packages/compiler/src/zx/analysis/semantic/merging/commit.zig:8`（`.{ .value_out = true }`）与 `packages/compiler/src/zx/ir/validate.zig`（`executeDirect`），先在本地最小改动使热路径统一走单一入口而不双份实例化 `executeValue` + `executeIn`，实测 `zxc-bootstrap_zcu.o` 与 `bin` 净降幅。
+4. **试点 C（仅若选择继续沿用 `p0-stage2b-facades-borrow-wip-20261206.patch` 的 `*const` 传参）**：
+    - 排查 `borrow_plan.zx` / `boundary.zx` 在无真实转换字段时的伪 `clip=true`（消除剩余 `11,188` 次 `(in).*` 拷贝）与 `bind_address.zx` 对已命名绑定直接取址而不生成 `const operand_N = x`。
+5. **退出验收（仅当 `stage2` 无豁免通过 `smoke_stage1.py` `<=1200MB / <=12s / <=13MB` 后执行）**：
+    - 依次通过 `python3 scripts/verify_tier1.py`（`TIER1_VERIFY=PASS`，零新增红灯；并核查 `PublicExports` 是否需适配 Wrapper）、`python3 skills/codex-executor/scripts/audit_wave.py --base HEAD --diagnosis-gate --check-serve`（`AUDIT=PASS`）与 `python3 scripts/check_repo_rules.py --files --base HEAD --check-serve`（`REPO_RULES=PASS`）。
+    - 执行 1 次清缓存 Tier 2 三阶段自编译（`stage1 == stage2 == stage3`、5 清单逐字节一致、3 轮冷 `main.json` 基准），刷新 `.zig-cache/.cleanup-keep` 第 1 行后再删 `wave163-stage2`，勾选 `docs/todos_diagnosis.md` Stage 2B `[x]`，清理临时补丁后全量提交推送并交棒。
 
-## 4. 协作与构建测试硬红线
+## 4. 协作与构建测试红线
 
-1. **Swarm 配置**：`CODEX_DELEGATION=off`，使用 **2–3 个** `hydrogen high` worker，`workspace="inherit"`（严禁 worktree）；worker **严禁运行 `zig build` / `zxc build` / `zxc-bootstrap`**；全部构建与测试由主控经 `python3 scripts/run_bounded.py` 串行执行并设 `export ZXC_RESIDENT_GENERATOR=0`；worker 完成即 `swarm(action="kill")`。
-2. **节奏与红线**：构建/测试一律带 `-Dgenerated-partitions=4`；目标 **45–60 分钟**，硬上限 **120 分钟 / 4 次压缩 / 1200 步**；触及上限仍未达标时立即清探针、归档补丁并还原未达标源码止损，严禁带病提交。
+1. **Swarm 配置**：`CODEX_DELEGATION=off`，使用 2–3 个 `hydrogen high` worker（`workspace="inherit"`，严格互斥 `--owns`）；worker 严禁运行 `zig build` / `zxc build` / `zxc-bootstrap`；主控统一经 `python3 scripts/run_bounded.py` 串行构建并设置 `export ZXC_RESIDENT_GENERATOR=0`；worker 完成即 `swarm(action="kill")`。
+2. **节奏上限**：目标 45–60 分钟，硬上限 120 分钟 / 4 次压缩 / 1200 步；触及上限未达标严禁超时空转或带病提交 `packages/`，须按本模板归档并止损。
