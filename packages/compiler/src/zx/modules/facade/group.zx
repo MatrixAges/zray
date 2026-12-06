@@ -1,6 +1,4 @@
-import { Operation } from "./model"
-
-import type { Response } from "./model"
+import type { FlatResponse } from "./operation"
 
 export enum Group {
     Source,
@@ -11,7 +9,7 @@ export enum Group {
     Analysis
 }
 
-export type SourceResponse = Response.Pick(
+export type SourceResponse = FlatResponse.Pick(
     "xml_publish_tree",
     "xml_schema_text",
     "xml_decode",
@@ -27,7 +25,7 @@ export type SourceResponse = Response.Pick(
     "source_index_fixed_capacity"
 )
 
-export type ArtifactResponse = Response.Pick(
+export type ArtifactResponse = FlatResponse.Pick(
     "external_interface_delivery",
     "source_initializer_prepare",
     "artifact_binding",
@@ -45,7 +43,7 @@ export type ArtifactResponse = Response.Pick(
     "type_builder_isolate"
 )
 
-export type ProjectResponse = Response.Pick(
+export type ProjectResponse = FlatResponse.Pick(
     "specifier",
     "module_path",
     "project_source_selection",
@@ -63,7 +61,7 @@ export type ProjectResponse = Response.Pick(
     "project_export_merge"
 )
 
-export type TypesResponse = Response.Pick(
+export type TypesResponse = FlatResponse.Pick(
     "origin_validation",
     "origin_materialization",
     "type_merge",
@@ -79,7 +77,7 @@ export type TypesResponse = Response.Pick(
     "ir_validation"
 )
 
-export type CacheResponse = Response.Pick(
+export type CacheResponse = FlatResponse.Pick(
     "parse_cache_worker",
     "parse_cache_retire",
     "parse_cache_replacement",
@@ -102,7 +100,7 @@ export type CacheResponse = Response.Pick(
     "semantic_compiled_context"
 )
 
-export type AnalysisResponse = Response.Pick(
+export type AnalysisResponse = FlatResponse.Pick(
     "integer",
     "native_modules",
     "native_context_copy",
@@ -117,94 +115,3 @@ export type AnalysisResponse = Response.Pick(
     "binding_path_overlaps",
     "binding_path_write"
 )
-
-export type Input = Operation
-
-export type Output = Group
-
-export default function group(in: Input): Output {
-    return match in {
-        Operation.XmlPublishTree => Group.Source,
-        Operation.XmlSchemaText => Group.Source,
-        Operation.XmlDecode => Group.Source,
-        Operation.ByteIndexSlot => Group.Source,
-        Operation.SourceIndexPrepare => Group.Source,
-        Operation.SourceIndexPublish => Group.Source,
-        Operation.SourceIndexTruncate => Group.Source,
-        Operation.ByteIndexUnique => Group.Source,
-        Operation.FunctionLinkRange => Group.Source,
-        Operation.SourceLinkTail => Group.Source,
-        Operation.SourceLinkPreparation => Group.Source,
-        Operation.SourceLinkPublication => Group.Source,
-        Operation.SourceIndexFixedCapacity => Group.Source,
-
-        Operation.ExternalInterfaceDelivery => Group.Artifact,
-        Operation.SourceInitializerPrepare => Group.Artifact,
-        Operation.ArtifactBinding => Group.Artifact,
-        Operation.ArtifactNodeMapping => Group.Artifact,
-        Operation.ArtifactProgramPublication => Group.Artifact,
-        Operation.InitializerRegistryMerge => Group.Artifact,
-        Operation.CompiledLibrary => Group.Artifact,
-        Operation.CompiledLibraryPublish => Group.Artifact,
-        Operation.CompiledValidation => Group.Artifact,
-        Operation.CompiledLinkedValidation => Group.Artifact,
-        Operation.CompiledHeader => Group.Artifact,
-        Operation.NativeInterfaceDelivery => Group.Artifact,
-        Operation.ArtifactJsonDepth => Group.Artifact,
-        Operation.TypeBuilderInit => Group.Artifact,
-        Operation.TypeBuilderIsolate => Group.Artifact,
-
-        Operation.Specifier => Group.Project,
-        Operation.ModulePath => Group.Project,
-        Operation.ProjectSourceSelection => Group.Project,
-        Operation.ProjectImportDirection => Group.Project,
-        Operation.ProjectFileResolution => Group.Project,
-        Operation.ProjectPackageAdmission => Group.Project,
-        Operation.ProjectPackageSelect => Group.Project,
-        Operation.ProjectPackageOwner => Group.Project,
-        Operation.ProjectPackageBoundary => Group.Project,
-        Operation.ModuleRecordImport => Group.Project,
-        Operation.CompiledImportResolution => Group.Project,
-        Operation.CompiledImportFind => Group.Project,
-        Operation.ProjectBindingDelivery => Group.Project,
-        Operation.ProjectPublicExports => Group.Project,
-        Operation.ProjectExportMerge => Group.Project,
-
-        Operation.OriginValidation => Group.Types,
-        Operation.OriginMaterialization => Group.Types,
-        Operation.TypeMerge => Group.Types,
-        Operation.TypeMergePublication => Group.Types,
-        Operation.TypeResolution => Group.Types,
-        Operation.ResolvedNameLookup => Group.Types,
-        Operation.TypeBatchResolution => Group.Types,
-        Operation.TypeConstruction => Group.Types,
-        Operation.TypeIndexRefresh => Group.Types,
-        Operation.TypeQuery => Group.Types,
-        Operation.Ownership => Group.Types,
-        Operation.OwnershipNative => Group.Types,
-        Operation.IrValidation => Group.Types,
-
-        Operation.ParseCacheWorker => Group.Cache,
-        Operation.ParseCacheRetire => Group.Cache,
-        Operation.ParseCacheReplacement => Group.Cache,
-        Operation.ParseCacheProbe => Group.Cache,
-        Operation.CacheRetentionPublish => Group.Cache,
-        Operation.NativeArtifactPublish => Group.Cache,
-        Operation.NativeRestore => Group.Cache,
-        Operation.SemanticRestore => Group.Cache,
-        Operation.SemanticCacheLayout => Group.Cache,
-        Operation.SemanticCacheDiscovery => Group.Cache,
-        Operation.SemanticContextEncode => Group.Cache,
-        Operation.SemanticFileKey => Group.Cache,
-        Operation.SemanticCacheAdmit => Group.Cache,
-        Operation.SemanticCacheOpen => Group.Cache,
-        Operation.SemanticCacheLookup => Group.Cache,
-        Operation.SemanticCacheSeal => Group.Cache,
-        Operation.SemanticCacheVersion => Group.Cache,
-        Operation.SemanticCacheBinaryEncode => Group.Cache,
-        Operation.SemanticCacheBinaryDecode => Group.Cache,
-        Operation.SemanticCompiledContext => Group.Cache,
-
-        _ => Group.Analysis
-    }
-}

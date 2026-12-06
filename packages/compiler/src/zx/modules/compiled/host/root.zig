@@ -45,10 +45,6 @@ pub fn loadCalls(allocator: std.mem.Allocator, library: model.Library, destinati
     _ = try load(allocator, library, destination, .{ .seed = seed, .call_scratch = scratch, .export_buckets = scratch.export_buckets });
 }
 
-fn ptrOrVal(comptime T: type, value: anytype) T {
-    return if (comptime @typeInfo(T) == .pointer and @typeInfo(T).pointer.size == .one) value else value.*;
-}
-
 pub fn load(allocator: std.mem.Allocator, library: model.Library, destination: Destination, options: Options) !model.Loaded {
     var arena = std.heap.ArenaAllocator.init(if (options.call_scratch) |scratch| scratch.temporary else allocator);
 
@@ -62,11 +58,11 @@ pub fn load(allocator: std.mem.Allocator, library: model.Library, destination: D
     const owner = if (options.call_scratch) |scratch| scratch.functions else allocator;
     const first = destination.functions.count();
 
-    try installation.init(allocator, arena.allocator(), &input, &library, destination, first, options.call_scratch == null, options.initializer_tail);
+    installation.init(allocator, &input, &library, destination, first, options.call_scratch == null, options.initializer_tail);
 
     const result = generated.executeCanonical(arena.allocator(), .{
-        .plan = ptrOrVal(@FieldType(generated.ValueInput, "plan"), &input.input),
-        .installation = ptrOrVal(@FieldType(generated.ValueInput, "installation"), &installation.input),
+        .plan = input.input,
+        .installation = installation.input,
     }) catch |err| return if (err == error.OutOfMemory or err == error.IntegerOverflow or err == error.Overflow) error.OutOfMemory else error.InvalidModule;
 
     const plan = result.plan;
@@ -96,8 +92,8 @@ pub fn load(allocator: std.mem.Allocator, library: model.Library, destination: D
     errdefer installation.public.release(owner, plan.selection);
 
     const published = generated_publish.executeCanonical(owner, .{
-        .installation = ptrOrVal(@FieldType(generated_publish.ValueInput, "installation"), &installation.input),
-        .plan = ptrOrVal(@FieldType(generated_publish.ValueInput, "plan"), if (comptime @typeInfo(@TypeOf(plan)) == .pointer) plan else &plan),
+        .installation = installation.input,
+        .plan = plan,
     }) catch |err| return if (err == error.OutOfMemory or err == error.IntegerOverflow or err == error.Overflow) error.OutOfMemory else error.InvalidModule;
 
     for (published.functions, 0..) |row, index| try destination.functions.publishColumns(owner, row, index);
@@ -114,14 +110,13 @@ pub fn load(allocator: std.mem.Allocator, library: model.Library, destination: D
     return .{ .types = destination.types.view(), .nominal_types = destination.origins.items.view(), .exports = installation.public.exports, .store_initializers = installation.public.initializers };
 }
 
-pub const Layout = zx.facade.DerefOne(@FieldType(generated.ValueInput, "installation"));
+pub const Layout = @FieldType(generated.ValueInput, "installation");
 
 const Installation = struct {
     const TypeView = @import("../../../analysis/semantic/merging/publication/view.zig");
-    const Functions = zx.facade.DerefOne(@FieldType(Layout, "functions"));
-    const Source = zx.facade.DerefOne(@FieldType(Functions, "source"));
-    const SourceExternal = zx.facade.DerefOne(@FieldType(Source, "external"));
-
+    const Functions = @FieldType(Layout, "functions");
+    const Source = @FieldType(Functions, "source");
+    const SourceExternal = @FieldType(Source, "external");
     source: Source,
     source_external: SourceExternal,
     functions: Functions,
@@ -129,10 +124,10 @@ const Installation = struct {
     types: TypeView,
     public: InterfacePublication,
     input: Layout,
-    fn init(self: *Installation, allocator: std.mem.Allocator, scratch: std.mem.Allocator, input: *const Input, library: *const model.Library, destination: Destination, first: usize, interface: bool, tail: ?[]model.StoreInitializer) std.mem.Allocator.Error!void {
-        try zx.ir.FunctionTable.bindAlloc(Source, scratch, &self.source, &self.source_external, &library.program.functions);
+    fn init(self: *Installation, allocator: std.mem.Allocator, input: *const Input, library: *const model.Library, destination: Destination, first: usize, interface: bool, tail: ?[]model.StoreInitializer) void {
+        zx.ir.FunctionTable.bind(Source, &self.source, &self.source_external, &library.program.functions);
 
-        self.functions = .{ .source = ptrOrVal(@FieldType(Functions, "source"), &self.source), .first = first, .instance = library.instance };
+        self.functions = .{ .source = self.source, .first = first, .instance = library.instance };
         self.offsets = TypeView.offsets(destination.types);
 
         self.types.init(.{ .allocator = allocator, .payload = allocator, .types = destination.types, .origins = &destination.origins.items, .offsets = &self.offsets });
@@ -148,15 +143,15 @@ const Installation = struct {
 
         self.input = .{
             .types = zx.columns.pointer(@FieldType(Layout, "types"), @as(*const TypeView.Target, &self.types.target)),
-            .functions = ptrOrVal(@FieldType(Layout, "functions"), &self.functions),
-            .interface = if (interface) ptrOrVal(@typeInfo(@FieldType(Layout, "interface")).optional.child, &self.public.request) else null,
+            .functions = self.functions,
+            .interface = if (interface) self.public.request else null,
         };
     }
 };
 
 const InterfacePublication = struct {
     const ir = zx.ir;
-    const Request = zx.facade.DerefOne(@typeInfo(@FieldType(Layout, "interface")).optional.child);
+    const Request = @typeInfo(@FieldType(Layout, "interface")).optional.child;
 
     exports: []model.Export,
     initializers: []model.StoreInitializer,

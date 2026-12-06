@@ -13,6 +13,10 @@ export type Input = {
 export default function (in: Input): Output {
     const { host, source, attempt } = in
 
+    const result_type = source.table.types[integers.widen(attempt.result)]
+    const row = integers.widen(result_type)
+    const active = host.state_active && !attempt.layout
+
     return {
         frame: host.frame,
         writer: host.writer,
@@ -25,11 +29,11 @@ export default function (in: Input): Output {
                 result: attempt.result
             }
         },
-        result_type: source.table.types[integers.widen(attempt.value)],
+        result_type,
         list_selection: {
-            active: false,
-            chosen: false,
-            kind: 0
+            active,
+            chosen: active && host.selected[row],
+            kind: active ? source.types.kinds[row] : 0
         },
         scratch: null
     }

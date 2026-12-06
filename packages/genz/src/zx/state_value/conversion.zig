@@ -13,21 +13,11 @@ pub fn convertStateValue(allocator: std.mem.Allocator, frame: AstNative.AstWrite
     const expression: node.ExpressionId = @fromBackingInt(value_id);
     const target: ir.TypeId = @fromBackingInt(type_id orelse self.program.expressions.types[ownership.?.origin.?]);
 
-    const value: Ast.StateConversion = if (mode == .Construct)
+    return if (mode == .Construct)
         .{ .root = @backingInt(try self.construct(target, expression)), .parts = &.{}, .last = 0 }
 
     else
         try Emission.lower(self, allocator, target, expression, mode, bind, ownership);
-
-    if (@typeInfo(AstNative.StateConversion) == .pointer) {
-        const result = try allocator.create(Ast.StateConversion);
-
-        result.* = value;
-
-        return result;
-    }
-
-    return value;
 }
 
 pub const Emission = struct {

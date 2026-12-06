@@ -31,7 +31,6 @@ pub fn plan(allocator: std.mem.Allocator, workspace: std.mem.Allocator, function
         .extra = @offsetOf(ir.ExpressionTable, "extra"),
         .call_kind = @backingInt(ExpressionKind.Call),
         .expression_width = @sizeOf(ir.ExpressionTable),
-        .pointer_width = @sizeOf(*const ir.ExpressionTable),
     };
 
     const root_rows: Roots = .{
@@ -40,14 +39,8 @@ pub fn plan(allocator: std.mem.Allocator, workspace: std.mem.Allocator, function
     };
 
     const table = Functions{
-        .expressions = if (comptime @typeInfo(std.meta.Elem(@FieldType(Functions, "expressions"))) == .pointer)
-            zx.columns.slice(@FieldType(Functions, "expressions"), functions.expressions)
-        else
-            try zx.columns.pointers(@FieldType(Functions, "expressions"), scratch.allocator(), functions.expressions),
-        .contracts = if (comptime @typeInfo(std.meta.Elem(@FieldType(Functions, "contracts"))) == .pointer)
-            zx.columns.slice(@FieldType(Functions, "contracts"), functions.contracts)
-        else
-            try zx.columns.pointers(@FieldType(Functions, "contracts"), scratch.allocator(), functions.contracts),
+        .expressions = zx.columns.slice(@FieldType(Functions, "expressions"), functions.expressions),
+        .contracts = zx.columns.slice(@FieldType(Functions, "contracts"), functions.contracts),
     };
 
     const input = Input{
@@ -72,7 +65,7 @@ pub fn imports(allocator: std.mem.Allocator, workspace: std.mem.Allocator, expre
 
     const input = Input{
         .expressions = zx.columns.pointer(@FieldType(Input, "expressions"), &expressions),
-        .contracts = try zx.columns.borrowAlloc(@FieldType(Input, "contracts"), temporary, &contracts),
+        .contracts = zx.columns.borrow(@FieldType(Input, "contracts"), &contracts),
         .names = names,
         .members = @as([]const u32, @ptrCast(members)),
         .native = null,

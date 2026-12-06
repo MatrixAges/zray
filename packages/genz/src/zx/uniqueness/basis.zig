@@ -41,7 +41,7 @@ pub fn create(allocator: std.mem.Allocator, workspace: std.mem.Allocator, progra
     var functions: Functions = undefined;
     var functions_ext: zx.facade.DerefOne(FunctionsExtField) = undefined;
 
-    try ir.FunctionTable.bindAlloc(Functions, scratch, &functions, &functions_ext, &program.functions);
+    ir.FunctionTable.bind(Functions, &functions, &functions_ext, &program.functions);
 
     var memo_view: MemoView = undefined;
 
@@ -51,12 +51,7 @@ pub fn create(allocator: std.mem.Allocator, workspace: std.mem.Allocator, progra
     }
 
     const types = zx.columns.borrow(zx.facade.DerefField(Input, "types"), &program.types);
-
-    const symbols = if (comptime @typeInfo(std.meta.Elem(@FieldType(Input, "symbols"))) == .pointer)
-        zx.columns.slice(@FieldType(Input, "symbols"), program.functions.symbols)
-
-    else
-        try zx.columns.pointers(@FieldType(Input, "symbols"), scratch, program.functions.symbols);
+    const symbols = zx.columns.slice(@FieldType(Input, "symbols"), program.functions.symbols);
 
     const out = entry.executeCanonical(scratch, .{
         .types = zx.facade.ref(@FieldType(Input, "types"), &types),

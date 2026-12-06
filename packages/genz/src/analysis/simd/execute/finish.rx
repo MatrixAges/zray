@@ -10,27 +10,28 @@
     <Call
         module="../../node_headers/publication/dense"
         in={{
-            ...$ctx.build.omit(["root"]),
+            ...$ctx.build.omit([
+                "root"
+            ]),
             writer: $in.input.writer
         }}
     />
 
-    <If on={$in.input.analysis.consumer == null}>
-        <Call fn="../../state/list/selected" in={$in.input.list_selection} />
+    <Call fn="../../state/list/selected" in={$in.input.list_selection} />
 
-        <If on={$ctx.selected}>
-            <Call
-                fn="../../state/list/emit_borrowed"
-                in={{
-                    lower: $in.input.frame,
-                    writer: $in.input.writer,
-                    type_id: $in.input.result_type,
-                    value: $ctx.build.root
-                }}
-            />
+    <If on={$ctx.selected}>
+        <Call
+            fn="../../state/list/emit_owned"
+            in={{
+                lower: $in.input.frame,
+                writer: $in.input.writer,
+                type_id: $in.input.result_type,
+                selected: true,
+                value: $ctx.build.root
+            }}
+        />
 
-            <Return value={$ctx.emit_borrowed} />
-        </If>
+        <Return value={$ctx.emit_owned} />
     </If>
 
     <Return value={$ctx.build.root} />

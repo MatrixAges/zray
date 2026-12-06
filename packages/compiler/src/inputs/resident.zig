@@ -40,10 +40,6 @@ pub const Identity = struct {
 
 pub const Envelope = struct { caller: Identity, cwd: []const u8, request: Request };
 
-fn ptrOrVal(comptime T: type, value: anytype) T {
-    return if (comptime @typeInfo(T) == .pointer and @typeInfo(T).pointer.size == .one) value else value.*;
-}
-
 fn invokeFixed(comptime rule: type, input: rule.ValueInput) rule.ValueOutput {
     var buffer: [facade_scratch.compiler]u8 = undefined;
     var scratch = std.heap.FixedBufferAllocator.init(&buffer);
@@ -95,26 +91,22 @@ pub fn receive(allocator: std.mem.Allocator, reader: *std.Io.Reader) !Envelope {
 pub fn send(allocator: std.mem.Allocator, writer: *std.Io.Writer, identity: Identity, cwd: []const u8, request: Request) !void {
     const rule = zx.facade.Operation(@import("generated_compiler_facade"), "ResidentSend", "resident_send");
     const Input = rule.ValueInput;
-    const caller = zx.columns.view(zx.facade.DerefOne(@FieldType(Input, "caller")), &identity);
-    const arguments = zx.columns.view(zx.facade.DerefOne(@FieldType(Input, "request")), &request);
 
     try writeFrame(rule, constants.resident_request_write_chunks, 2048, allocator, writer, .{
-        .caller = ptrOrVal(@FieldType(Input, "caller"), &caller),
+        .caller = zx.columns.view(@FieldType(Input, "caller"), &identity),
         .cwd = cwd,
-        .request = ptrOrVal(@FieldType(Input, "request"), &arguments),
+        .request = zx.columns.view(@FieldType(Input, "request"), &request),
     });
 }
 
 pub fn admit(own: *const Identity, message: *const Envelope, here: []const u8) Status {
     const rule = zx.facade.Operation(@import("generated_compiler_facade"), "ResidentAdmit", "resident_admit");
     const Input = rule.ValueInput;
-    const Peer = zx.facade.DerefOne(@FieldType(Input, "own"));
-    const expected = zx.columns.view(Peer, own);
-    const caller = zx.columns.view(Peer, &message.caller);
+    const Peer = @FieldType(Input, "own");
 
     const status = invokeFixed(rule, .{
-        .own = ptrOrVal(@FieldType(Input, "own"), &expected),
-        .caller = ptrOrVal(@FieldType(Input, "caller"), &caller),
+        .own = zx.columns.view(Peer, own),
+        .caller = zx.columns.view(Peer, &message.caller),
         .cwd = message.cwd,
         .here = here,
     });

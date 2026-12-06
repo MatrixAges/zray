@@ -10,7 +10,10 @@ import type { State, Output } from "./model"
 export type Input = State
 
 export default function (in: Input): Output {
-    const prefix = integers.widen(in.source.statement_base) + in.vector.tags.length +
+    const prefix = integers.widen(in.source.statement_base) +
+        in.vector.tags.length +
+        in.reduce_body.tags.length +
+        in.reduce_guard.tags.length +
         in.tail.tags.length
 
     requireAllocation(
@@ -33,11 +36,14 @@ export default function (in: Input): Output {
         expressions: result.expressions,
         statements: [
             in.vector,
+            in.reduce_body,
+            in.reduce_guard,
             in.tail,
             result.statements
         ],
         root: result.id,
         serial: result.serial,
-        uses_allocator: true
+        uses_allocator: in.source.reduce == null,
+        variables: in.source.reduce != null ? in.variables : null
     }
 }

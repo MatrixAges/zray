@@ -41,20 +41,23 @@ export default function (in: Input): Output {
                         kind(fields.types.kinds[child]) != Kind.Object
                     fields.index += 1
                 },
-                return: state => state.valid
+                return: state => state.pick([
+                    "values",
+                    "valid"
+                ])
             })
 
             const leaf = match target {
-                Kind.Optional => current.values[first] &&
+                Kind.Optional => fields.values[first] &&
                     kind(current.types.kinds[first]) != Kind.Object,
                 Kind.Enumeration => true,
                 Kind.ErrorSet => true,
                 Kind.List => true,
-                Kind.Object => fields,
+                Kind.Object => fields.valid,
                 _ => scalar
             }
 
-            current.values = current.values.push(leaf)[0]
+            current.values = fields.values.push(leaf)[0]
             current.index += 1
         },
         return: state => state.values

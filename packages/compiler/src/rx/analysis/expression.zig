@@ -28,7 +28,7 @@ pub fn checkValues(allocator: std.mem.Allocator, input: anytype, owner: []const 
     const layout = if (raw) comptime rx.astLayout(zx.facade.DerefOne(LayoutOptChild)) else {};
 
     const tree: Tree = if (raw)
-        .{ .layout = rx.ptrOrVal(LayoutOptChild, &layout), .source = "", .decoded = "", .nodes = &.{}, .attributes = &.{}, .first = &.{}, .next = &.{} }
+        .{ .layout = layout, .source = "", .decoded = "", .nodes = &.{}, .attributes = &.{}, .first = &.{}, .next = &.{} }
 
     else
         .{ .layout = null, .source = view.source, .decoded = view.decoded, .nodes = zx.columns.slice(@FieldType(Tree, "nodes"), view.nodes), .attributes = zx.columns.slice(@FieldType(Tree, "attributes"), view.attributes), .first = view.first, .next = view.next };
@@ -39,8 +39,8 @@ pub fn checkValues(allocator: std.mem.Allocator, input: anytype, owner: []const 
     defer scratch.deinit();
 
     const items = rule.executeCanonical(scratch.allocator(), .{
-        .tree = rx.ptrOrVal(TreeField, &tree),
-        .root = rx.ptrOrVal(RootField, &root_val),
+        .tree = tree,
+        .root = root_val,
     }) catch |err| switch (@as(anyerror, err)) {
         error.OutOfMemory, error.Overflow, error.IntegerOverflow => return error.OutOfMemory,
         else => unreachable,
@@ -156,7 +156,7 @@ fn relocate(arena: std.mem.Allocator, attribute: rx.ast.Attribute, program: *zx.
         .expression = attribute.kind == .expression,
         .start = attribute.value_location.offset,
         .expressions = program.expressions.spans,
-        .symbols = rx.ptrOrVal(SymbolsField, &symbols_val),
+        .symbols = symbols_val,
     }) catch |err| switch (@as(anyerror, err)) {
         error.OutOfMemory, error.Overflow, error.IntegerOverflow => return error.OutOfMemory,
         else => unreachable,

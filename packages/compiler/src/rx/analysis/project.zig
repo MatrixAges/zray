@@ -146,7 +146,7 @@ const InferencePhase = struct {
 
             const alloc = arena.allocator();
             const history_val: zx.facade.DerefOne(HistoryOptChild) = .{ .previous = previous, .bodies_only = bodies_only, .stores = stores };
-            const reuse = (try querySolver(alloc, "history", rx.ptrOrVal(HistoryOptChild, &history_val))).reuse;
+            const reuse = (try querySolver(alloc, "history", history_val)).reuse;
 
             try self.normalize();
 
@@ -161,7 +161,7 @@ const InferencePhase = struct {
 
                 if (!is_zx) {
                     const lookup_val: zx.facade.DerefOne(LookupOptChild) = .{ .path = derivation.entry, .modules = paths };
-                    const lookup = (try querySolver(alloc, "lookup", rx.ptrOrVal(LookupOptChild, &lookup_val))).entry_row;
+                    const lookup = (try querySolver(alloc, "lookup", lookup_val)).entry_row;
                     derivation.entry_index = if (lookup) |row| @intCast(row) else return derivation.fail(.{ .path = derivation.entry, .location = Derivation.root_location, .code = "module", .message = "RX entry is not registered in the module collection" });
                 }
 

@@ -78,7 +78,7 @@ pub fn validateIndexed(text: []const u8, output: anytype, expected: []const []co
         .has_contracts = output.contracts.len != 0,
         .has_body = output.body != null,
         .has_store = output.has_store,
-        .names = rx.ptrOrVal(NamesField, &names),
+        .names = names,
     };
 
     var buffer: [2048]u8 = undefined;
@@ -110,7 +110,7 @@ const PortSource = struct {
 
         const input: Input = .{
             .children = zx.columns.pointer(@FieldType(Input, "children"), &children),
-            .layout = rx.ptrOrVal(LayoutField, &layout_val),
+            .layout = layout_val,
         };
 
         const result = zx.columns.invoke(assemble.executeCanonical, self.allocator, &input) catch |err| switch (@as(anyerror, err)) {

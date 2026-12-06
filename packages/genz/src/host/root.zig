@@ -6,7 +6,7 @@ pub const Output = struct { types: zx.ir.TypeTable, input: zx.ir.TypeId, id: zx.
 
 pub fn gateway(allocator: std.mem.Allocator) std.mem.Allocator.Error![]u8 {
     const entry = zx.facade.OperationWith(@import("generated_genz_emit_facade"), "GatewayHost", "gateway_host", .{ .wrap_out = true });
-    const input: zx.facade.DerefOne(entry.Input) = .{};
+    const input: entry.Input = .{};
 
     return Printing.generatedChunks(allocator, allocator, entry, input, null);
 }
@@ -20,12 +20,11 @@ pub fn wasm(allocator: std.mem.Allocator, stateful: bool, output: Output) std.me
 }
 
 fn renderProgram(allocator: std.mem.Allocator, comptime entry: type, stateful: bool, output: Output) std.mem.Allocator.Error![]u8 {
-    const Input = zx.facade.DerefOne(entry.Input);
-    const types = zx.ir.TypeTable.borrow(zx.facade.DerefField(Input, "types"), output.types);
+    const Input = entry.Input;
 
     const input: Input = .{
         .stateful = stateful,
-        .types = zx.facade.ref(@FieldType(Input, "types"), &types),
+        .types = zx.ir.TypeTable.borrow(@FieldType(Input, "types"), output.types),
         .input_type = @backingInt(output.input),
         .output_type = @backingInt(output.id),
     };
@@ -34,8 +33,11 @@ fn renderProgram(allocator: std.mem.Allocator, comptime entry: type, stateful: b
 }
 
 pub fn reexports(allocator: std.mem.Allocator, module: []const u8, member: []const u8, names: []const []const u8) std.mem.Allocator.Error![]u8 {
-    const reexport: zx.facade.DerefOptionalField(Binding, "reexports") = .{ .module = module, .member = member, .names = names };
-    const input: Binding = .{ .reexports = zx.facade.ref(@FieldType(Binding, "reexports"), &reexport), .bootstrap = null, .emit = null };
+    const input: Binding = .{
+        .reexports = .{ .module = module, .member = member, .names = names },
+        .bootstrap = null,
+        .emit = null,
+    };
 
     return Printing.generatedChunks(allocator, allocator, bindings, input, null);
 }
@@ -47,13 +49,13 @@ pub fn result(allocator: std.mem.Allocator, emit: bool) std.mem.Allocator.Error!
 }
 
 const bindings = zx.facade.OperationWith(@import("generated_host_facade"), "HostBindingSource", "host_binding_source", .{ .wrap_out = true });
-const Binding = zx.facade.DerefOne(bindings.Input);
+const Binding = bindings.Input;
 
 pub const library = struct {
     const entry = zx.facade.Operation(@import("generated_genz_emit_facade"), "LibraryBuild", "library_build");
-    const Input = zx.facade.DerefOne(entry.Input);
-    pub const Module = zx.facade.DerefOne(std.meta.Elem(@FieldType(Input, "generated")));
-    pub const Native = zx.facade.DerefOne(std.meta.Elem(@FieldType(Input, "native")));
+    const Input = entry.Input;
+    pub const Module = std.meta.Elem(@FieldType(Input, "generated"));
+    pub const Native = std.meta.Elem(@FieldType(Input, "native"));
 
     pub const Options = struct {
         native: []const Native,
@@ -72,9 +74,9 @@ pub const library = struct {
         const workspace = arena.allocator();
 
         const input: Input = .{
-            .native = try zx.columns.pointers(@FieldType(Input, "native"), workspace, options.native),
-            .generated = try zx.columns.pointers(@FieldType(Input, "generated"), workspace, options.generated),
-            .public = try zx.columns.pointers(@FieldType(Input, "public"), workspace, options.public),
+            .native = options.native,
+            .generated = options.generated,
+            .public = options.public,
             .libraries = options.libraries,
             .library_paths = options.library_paths,
         };
@@ -99,7 +101,7 @@ pub const catalog = struct {
         defer arena.deinit();
 
         const entry = zx.facade.OperationWith(@import("generated_host_facade"), "HostCatalog", "host_catalog", .{ .wrap_out = true });
-        const input = try zx.columns.pointers(entry.Input, arena.allocator(), modules);
+        const input = zx.columns.slice(entry.Input, modules);
 
         return Printing.copyGeneratedChunks(allocator, arena.allocator(), entry, input, null);
     }
@@ -117,7 +119,7 @@ pub const resources = struct {
     };
     pub fn render(allocator: std.mem.Allocator, options: Options) std.mem.Allocator.Error![]u8 {
         const entry = zx.facade.OperationWith(@import("generated_host_facade"), "HostResources", "host_resources", .{ .wrap_out = true });
-        const input = zx.columns.view(zx.facade.DerefOne(entry.Input), options);
+        const input = zx.columns.view(entry.Input, options);
 
         return Printing.generatedChunks(allocator, allocator, entry, input, null);
     }
@@ -125,7 +127,7 @@ pub const resources = struct {
 
 pub const node = struct {
     const scripts = zx.facade.OperationWith(@import("generated_genz_emit_facade"), "NodeHost", "node_host", .{ .wrap_out = true });
-    const Script = zx.facade.DerefOne(scripts.Input);
+    const Script = scripts.Input;
     pub const context = source(.Context);
     pub const runner = source(.Runner);
     pub const enqueue = source(.Enqueue);
@@ -145,9 +147,13 @@ pub const node = struct {
 
         pub fn render(allocator: std.mem.Allocator, types: zx.ir.TypeTable, input_id: zx.ir.TypeId, output_id: zx.ir.TypeId) Error![]u8 {
             const entry = zx.facade.Operation(@import("generated_genz_emit_facade"), "NodeNapi", "node_napi");
-            const Input = zx.facade.DerefOne(entry.Input);
-            const table = zx.ir.TypeTable.borrow(zx.facade.DerefField(Input, "types"), types);
-            const input: Input = .{ .types = zx.facade.ref(@FieldType(Input, "types"), &table), .input = @backingInt(input_id), .output = @backingInt(output_id) };
+            const Input = entry.Input;
+
+            const input: Input = .{
+                .types = zx.ir.TypeTable.borrow(@FieldType(Input, "types"), types),
+                .input = @backingInt(input_id),
+                .output = @backingInt(output_id),
+            };
 
             return Printing.generatedChunks(allocator, allocator, entry, input, error.UnsupportedNodeType);
         }

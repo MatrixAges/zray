@@ -197,10 +197,10 @@ fn collectImports(state: *State, allocator: std.mem.Allocator, parsed: *const Pa
                 .function_id = if (function) |id| @backingInt(id) else null,
                 .exports = zx.columns.pointer(@FieldType(Entry, "exports"), @as(*const zx.memory.NamedRows, &slot.exports)),
                 .constants = zx.columns.pointer(@FieldType(Entry, "constants"), @as(*const zx.memory.TextColumn, &slot.constants)),
-                .members = rx.ptrOrVal(@FieldType(Entry, "members"), &slot.members),
+                .members = slot.members,
             };
 
-            try entries.append(temp, rx.ptrOrVal(EntryPtr, &slot.entry));
+            try entries.append(temp, slot.entry);
         }
     }
 
@@ -212,7 +212,7 @@ fn collectImports(state: *State, allocator: std.mem.Allocator, parsed: *const Pa
 
     const outcome = rule.executeCanonical(temp, .{
         .edge_count = edges.len, .entries = entries.items,
-        .declarations = rx.ptrOrVal(DeclarationsField, &decls_val),
+        .declarations = decls_val,
         .type_kinds = state.types.items.kinds.items,
         .inputs = state.functions.input_types.items, .outputs = state.functions.output_types.items,
     }) catch |err| switch (@as(anyerror, err)) {
@@ -272,13 +272,9 @@ pub const Callees = struct {
 
         defer arena.deinit();
 
-        var live_arena = std.heap.ArenaAllocator.init(state.scratch.child_allocator);
-
-        defer live_arena.deinit();
-
         var buffer: [2048]u8 = undefined;
         var scratch = std.heap.BufferFirstAllocator.init(&buffer, arena.allocator());
-        const published: Published = .{ .present = state.finished.present, .functions = state.finished.functions, .members = rx.ptrOrVal(MembersField, &members) };
+        const published: Published = .{ .present = state.finished.present, .functions = state.finished.functions, .members = members };
 
         const call_rows: CallRows = .{
             .kinds = calls.items(.target_kind),
@@ -289,8 +285,8 @@ pub const Callees = struct {
         var live: Functions = undefined;
 
         var request: Input = .{
-            .calls = rx.ptrOrVal(CallRowsField, &call_rows),
-            .published = rx.ptrOrVal(PublishedField, &published), .functions = undefined, .zx_count = state.graph.sources.zx_count, .rx_end = state.graph.sources.rx_end,
+            .calls = call_rows,
+            .published = published, .functions = undefined, .zx_count = state.graph.sources.zx_count, .rx_end = state.graph.sources.rx_end,
             .function_count = undefined, .cursor = null, .reply = null,
         };
 
@@ -298,11 +294,9 @@ pub const Callees = struct {
 
         while (true) {
             const table = state.functions.view();
-            _ = live_arena.reset(.retain_capacity);
-            const live_allocator = live_arena.allocator();
-            const stores = if (comptime @typeInfo(std.meta.Elem(@FieldType(Functions, "stores"))) == .pointer) zx.columns.slice(@FieldType(Functions, "stores"), table.stores) else try zx.columns.pointers(@FieldType(Functions, "stores"), live_allocator, table.stores);
+            const stores = zx.columns.slice(@FieldType(Functions, "stores"), table.stores);
             live = .{ .inputs = table.input_types, .outputs = table.output_types, .stores = stores, .modes = zx.columns.slice(@FieldType(Functions, "modes"), table.store_modes) };
-            request.functions = rx.ptrOrVal(FunctionsField, &live);
+            request.functions = live;
             request.function_count = table.count();
 
             const next = rule.executeCanonical(scratch.allocator(), request) catch |err| switch (@as(anyerror, err)) {
@@ -338,7 +332,7 @@ pub const Callees = struct {
             }
 
             request.cursor = next.cursor;
-            request.reply = rx.ptrOrVal(ReplyOptChild, &reply);
+            request.reply = reply;
         }
     }
 };

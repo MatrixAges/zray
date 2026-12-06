@@ -6,22 +6,18 @@ const Verified = @import("../../validate.zig").Verified;
 const Rows = @import("../../../analysis/constants/input.zig").Rows;
 const names = ir.Export;
 
-fn ptrOrVal(comptime T: type, value: anytype) T {
-    return if (comptime @typeInfo(T) == .pointer and @typeInfo(T).pointer.size == .one) value else value.*;
-}
-
 pub fn Storage(comptime Input: type) type {
-    const Context = zx.facade.DerefOne(@FieldType(Input, "context"));
-    const Unit = zx.facade.DerefOne(@FieldType(Input, "unit"));
-    const Body = zx.facade.DerefOne(@FieldType(Unit, "body"));
-    const Prefix = zx.facade.DerefOne(@typeInfo(@FieldType(Context, "verified_types")).optional.child);
-    const Functions = zx.facade.DerefOne(@FieldType(Context, "functions"));
-    const ExternalFunctions = zx.facade.DerefOne(@FieldType(Functions, "external"));
+    const Context = @FieldType(Input, "context");
+    const Unit = @FieldType(Input, "unit");
+    const Body = @FieldType(Unit, "body");
+    const Prefix = @typeInfo(@FieldType(Context, "verified_types")).optional.child;
+    const Functions = @FieldType(Context, "functions");
+    const ExternalFunctions = @FieldType(Functions, "external");
 
     return struct {
         const Self = @This();
 
-        table: zx.facade.DerefOne(@FieldType(Context, "table")),
+        table: @FieldType(Context, "table"),
         functions: Functions,
         external_functions: ExternalFunctions,
         prefix: Prefix,
@@ -29,25 +25,27 @@ pub fn Storage(comptime Input: type) type {
         context: Context,
         unit: Unit,
         export_rows: names.NameRows,
-        exports: zx.facade.DerefOne(@FieldType(Input, "exports")),
+        exports: @FieldType(Input, "exports"),
         constant_rows: Rows,
-        constants: zx.facade.DerefOne(@typeInfo(@FieldType(Input, "constant_exports")).optional.child),
+        constants: @typeInfo(@FieldType(Input, "constant_exports")).optional.child,
         input: Input,
         pub fn init(self: *Self, allocator: std.mem.Allocator, program: *const ir.Program, verified: Verified) std.mem.Allocator.Error!void {
+            _ = allocator;
             self.table = ir.TypeTable.borrow(@TypeOf(self.table), program.types);
 
-            try ir.FunctionTable.bindAlloc(Functions, allocator, &self.functions, &self.external_functions, &program.functions);
+            ir.FunctionTable.bind(Functions, &self.functions, &self.external_functions, &program.functions);
+
             if (verified.types) |value| self.prefix = zx.columns.view(Prefix, value);
 
             self.context = .{
-                .table = ptrOrVal(@FieldType(Context, "table"), &self.table),
-                .functions = ptrOrVal(@FieldType(Context, "functions"), &self.functions),
+                .table = self.table,
+                .functions = self.functions,
                 .modules = borrow.pointer(@FieldType(Context, "modules"), &program.native_modules),
                 .max_offset = std.math.maxInt(usize),
                 .scalar_count = std.enums.values(ir.Scalar).len,
                 .maximum_count = std.math.maxInt(u32),
                 .verified = verified.functions,
-                .verified_types = if (verified.types != null) ptrOrVal(@typeInfo(@FieldType(Context, "verified_types")).optional.child, &self.prefix) else null,
+                .verified_types = if (verified.types != null) self.prefix else null,
                 .verified_native = verified.native,
             };
 
@@ -60,8 +58,8 @@ pub fn Storage(comptime Input: type) type {
             };
 
             self.unit = .{
-                .body = ptrOrVal(@FieldType(Unit, "body"), &self.body),
-                .contracts = try borrow.viewAlloc(@FieldType(Unit, "contracts"), allocator, &program.contracts, true),
+                .body = self.body,
+                .contracts = borrow.borrow(@FieldType(Unit, "contracts"), &program.contracts),
                 .input_type = @backingInt(program.input_type),
                 .output_type = @backingInt(program.output_type),
                 .output_ownership = switch (program.output_ownership) {
@@ -84,10 +82,10 @@ pub fn Storage(comptime Input: type) type {
             self.input = .{
                 .version = program.version,
                 .expected_version = zx.ir_version,
-                .context = ptrOrVal(@FieldType(Input, "context"), &self.context),
-                .unit = ptrOrVal(@FieldType(Input, "unit"), &self.unit),
-                .exports = ptrOrVal(@FieldType(Input, "exports"), &self.exports),
-                .constant_exports = if (program.constant_exports.len != 0) ptrOrVal(@typeInfo(@FieldType(Input, "constant_exports")).optional.child, &self.constants) else null,
+                .context = self.context,
+                .unit = self.unit,
+                .exports = self.exports,
+                .constant_exports = if (program.constant_exports.len != 0) self.constants else null,
             };
         }
     };

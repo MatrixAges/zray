@@ -12,54 +12,40 @@ pub const Arena = memory.ScratchArena;
 
 pub fn errorEffects(allocator: std.mem.Allocator, value: ir.Program) std.mem.Allocator.Error!?[]const []const u8 {
     const generated = @import("generated_core_facade");
-    const view = @import("facade_view.zig");
-    const RequestParam = @typeInfo(@TypeOf(generated.error_effects)).@"fn".param_types[1].?;
-    const Request = view.DerefOne(RequestParam);
-    const ContextField = @FieldType(Request, "context");
-    const Context = view.DerefOne(ContextField);
-    const TypesField = @FieldType(Context, "types");
-    const Types = view.DerefOne(TypesField);
-    const BaseField = @FieldType(Types, "base");
-    const DeltaField = @FieldType(Types, "delta");
-    const TypeTable = view.DerefOne(BaseField);
-    const FunctionsField = @FieldType(Context, "functions");
-    const Functions = view.DerefOne(FunctionsField);
-    const ExternalFunctions = view.DerefOne(@FieldType(Functions, "external"));
+    const Request = @typeInfo(@TypeOf(generated.error_effects)).@"fn".param_types[1].?;
+    const Context = @FieldType(Request, "context");
+    const Types = @FieldType(Context, "types");
+    const TypeTable = @FieldType(Types, "base");
+    const Functions = @FieldType(Context, "functions");
+    const ExternalFunctions = @FieldType(Functions, "external");
     var arena = std.heap.ArenaAllocator.init(allocator);
 
     defer arena.deinit();
 
-    const base_types = ir.TypeTable.borrow(TypeTable, value.types);
-    const delta_types = ir.TypeTable.borrow(TypeTable, .{});
-
-    const types: Types = .{
-        .base = if (@typeInfo(BaseField) == .pointer) &base_types else base_types,
-        .delta = if (@typeInfo(DeltaField) == .pointer) &delta_types else delta_types,
-    };
-
     var external_functions: ExternalFunctions = undefined;
     var functions: Functions = undefined;
 
-    try ir.FunctionTable.bindAlloc(Functions, arena.allocator(), &functions, &external_functions, &value.functions);
-
-    const context: Context = .{
-        .types = if (@typeInfo(TypesField) == .pointer) &types else types,
-        .functions = if (@typeInfo(FunctionsField) == .pointer) &functions else functions,
-    };
+    ir.FunctionTable.bind(Functions, &functions, &external_functions, &value.functions);
 
     const request: Request = .{
-        .context = if (@typeInfo(ContextField) == .pointer) &context else context,
-        .expressions = columns.pointer(@FieldType(Request, "expressions"), &value.expressions),
-        .control = columns.pointer(@FieldType(Request, "control"), value.body.control),
+        .context = .{
+            .types = .{
+                .base = ir.TypeTable.borrow(TypeTable, value.types),
+                .delta = ir.TypeTable.borrow(TypeTable, .{}),
+            },
+            .functions = functions,
+        },
+        .expressions = columns.borrow(@FieldType(Request, "expressions"), &value.expressions),
+        .control = columns.borrow(@FieldType(Request, "control"), value.body.control),
         .root = if (value.body.root) |id| @backingInt(id) else null,
-        .contracts = try columns.viewAlloc(@FieldType(Request, "contracts"), arena.allocator(), &value.contracts, true),
+        .contracts = columns.borrow(@FieldType(Request, "contracts"), &value.contracts),
         .stores = value.stores.count() != 0,
         .expression = 0,
         .program = true,
         .known = null,
     };
 
-    const effects = (generated.error_effects(arena.allocator(), if (@typeInfo(RequestParam) == .pointer) &request else request) catch |err| switch (err) {
+    const effects = (generated.error_effects(arena.allocator(), request) catch |err| switch (err) {
         error.OutOfMemory => return error.OutOfMemory,
         else => unreachable,
     }) orelse return null;

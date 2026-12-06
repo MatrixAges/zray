@@ -10,10 +10,6 @@ const Rule = zx.facade.Operation(@import("generated_execution_frontend_facade"),
 const Input = Rule.ValueInput;
 const CacheRule = zx.facade.Operation(@import("generated_execution_frontend_facade"), "ProjectPublishEntryCache", "project_publish_entry_cache");
 
-fn ptrOrVal(comptime T: type, value: anytype) T {
-    return if (comptime @typeInfo(T) == .pointer and @typeInfo(T).pointer.size == .one) value else value.*;
-}
-
 pub fn run(project: *Project, root: usize) std.mem.Allocator.Error!Analysis.Result {
     const unit = &project.units[root];
     var program = project.entry_program.?;
@@ -32,14 +28,10 @@ pub fn run(project: *Project, root: usize) std.mem.Allocator.Error!Analysis.Resu
     };
 
     const prog = &result.value.ir;
-    const Publication = zx.facade.DerefOne(@FieldType(Input, "publication"));
-    const Original = zx.facade.DerefOne(@FieldType(Publication, "original"));
-    var scratch = std.heap.ArenaAllocator.init(project.scratch());
-
-    defer scratch.deinit();
-
-    const functions = try zx.columns.viewAlloc(zx.facade.DerefOne(@FieldType(Publication, "functions")), scratch.allocator(), &prog.functions, true);
-    const calls = zx.columns.view(zx.facade.DerefOne(@FieldType(Original, "call_rows")), prog.expressions);
+    const Publication = @FieldType(Input, "publication");
+    const Original = @FieldType(Publication, "original");
+    const functions = zx.columns.borrow(@FieldType(Publication, "functions"), @as(*const zx.ir.FunctionTable, &prog.functions));
+    const calls = zx.columns.view(@FieldType(Original, "call_rows"), prog.expressions);
 
     const original_view: Original = .{
         .file = prog.file_name,
@@ -48,17 +40,17 @@ pub fn run(project: *Project, root: usize) std.mem.Allocator.Error!Analysis.Resu
         .input_type = @backingInt(prog.input_type),
         .output_type = @backingInt(prog.output_type),
         .symbols = zx.columns.pointer(@FieldType(Original, "symbols"), @as(*const zx.ir.SymbolTable, &prog.symbols)),
-        .call_rows = ptrOrVal(@FieldType(Original, "call_rows"), &calls),
+        .call_rows = calls,
     };
 
     const pub_view: Publication = .{
-        .functions = ptrOrVal(@FieldType(Publication, "functions"), &functions),
+        .functions = functions,
         .linked_count = prog.functions.count(),
-        .original = ptrOrVal(@FieldType(Publication, "original"), &original_view),
+        .original = original_view,
     };
 
     const published = Rule.executeCanonical(project.allocator, .{
-        .publication = ptrOrVal(@FieldType(Input, "publication"), &pub_view),
+        .publication = pub_view,
         .verified = project.verified.functions,
     }) catch |err| return switch (@as(anyerror, err)) {
         error.OutOfMemory, error.IntegerOverflow, error.Overflow => error.OutOfMemory,

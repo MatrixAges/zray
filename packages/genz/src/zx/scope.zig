@@ -118,9 +118,7 @@ pub const GeneratedScope = struct {
                 if (context == null) {
                     const refreshed = matching.view(lowering);
 
-                    if (@typeInfo(@typeInfo(@FieldType(Input, "matching")).optional.child) != .pointer) {
-                        input.matching = zx.columns.pointer(@typeInfo(@FieldType(Input, "matching")).optional.child, &refreshed);
-                    }
+                    input.matching = zx.columns.pointer(@typeInfo(@FieldType(Input, "matching")).optional.child, &refreshed);
                 }
 
                 input.receipt = zx.facade.ref(@FieldType(Input, "receipt"), &receipt);

@@ -189,10 +189,8 @@ test "ir: isParallelSafe allows concurrent native external calls and rejects non
     const ext_modules = [_]u32{0};
     const concurrent_true = [_]bool{true};
     const concurrent_false = [_]bool{false};
-    const empty_store: zx.ir.StoreTable = .{};
-    const empty_expr: zx.ir.ExpressionTable = .{};
-    const empty_stores = [_]*const zx.ir.StoreTable{&empty_store};
-    const empty_exprs = [_]*const zx.ir.ExpressionTable{&empty_expr};
+    const empty_stores = [_]zx.ir.StoreTable{.{}};
+    const empty_exprs = [_]zx.ir.ExpressionTable{.{}};
     program.functions.externals = &externals;
     program.functions.external.modules = &ext_modules;
     program.functions.stores = &empty_stores;

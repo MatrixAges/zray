@@ -116,8 +116,8 @@ pub const IndexedSyntax = struct {
     const ast = dsl.ast;
     const generated = zx.facade.Operation(@import("generated_parser"), "XmlDocument", "xml_document");
     const Output = generated.ValueOutput;
-    const Document = zx.facade.DerefOne(@typeInfo(@FieldType(Output, "document")).optional.child);
-    const Tree = zx.facade.DerefOne(@FieldType(zx.facade.DerefOne(@FieldType(Document, "syntax")), "tree"));
+    const Document = @typeInfo(@FieldType(Output, "document")).optional.child;
+    const Tree = @FieldType(@FieldType(Document, "syntax"), "tree");
     const Row = std.meta.Elem(@FieldType(Tree, "nodes"));
 
     pub const Result = struct {
@@ -168,7 +168,7 @@ pub const IndexedSyntax = struct {
             const item = rule.executeCanonical(scratch.allocator(), .{
                 .source = document.source,
                 .decoded = document.decoded,
-                .row = zx.columns.pointer(@FieldType(rule.ValueInput, "row"), if (comptime @typeInfo(@TypeOf(attribute)) == .pointer) attribute else &attribute),
+                .row = zx.columns.pointer(@FieldType(rule.ValueInput, "row"), &attribute),
             }) catch unreachable;
 
             return .{
@@ -280,14 +280,9 @@ pub const IndexedSyntax = struct {
             .message = issue.message,
         } } };
 
-        const doc_val = output.document.?;
+        const doc_ptr = try arena.allocator().create(Document);
 
-        const doc_ptr: *const Document = if (comptime @typeInfo(@TypeOf(doc_val)) == .pointer) doc_val else blk: {
-            const ptr = try arena.allocator().create(Document);
-            ptr.* = doc_val;
-
-            break :blk ptr;
-        };
+        doc_ptr.* = output.document.?;
 
         return .{ .arena = arena, .value = .{ .document = doc_ptr }, .formatted = output.formatted };
     }

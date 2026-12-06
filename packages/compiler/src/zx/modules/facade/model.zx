@@ -1,129 +1,34 @@
 import type {
-    Request as CacheRequest,
-    Response as CacheResponse
-} from "./cache"
+    AnalysisResponse,
+    ArtifactResponse,
+    CacheResponse,
+    ProjectResponse,
+    SourceResponse,
+    TypesResponse
+} from "./group"
 import type {
-    Request as LibraryRequest,
-    Response as LibraryResponse
-} from "./library"
-import type {
-    Request as ProjectRequest,
-    Response as ProjectResponse
-} from "./project"
-import type {
-    Request as SemanticRequest,
-    Response as SemanticResponse
-} from "./semantic"
-import type {
-    Request as SourceRequest,
-    Response as SourceResponse
-} from "./source"
+    AnalysisRequest,
+    ArtifactRequest,
+    CacheRequest,
+    ProjectRequest,
+    SourceRequest,
+    TypesRequest
+} from "./group_requests"
 
-export enum Operation {
-    ExternalInterfaceDelivery,
-    XmlPublishTree,
-    XmlSchemaText,
-    XmlDecode,
-    ByteIndexSlot,
-    SourceIndexPrepare,
-    SourceIndexPublish,
-    SourceIndexTruncate,
-    ByteIndexUnique,
-    FunctionLinkRange,
-    SourceLinkTail,
-    SourceLinkPreparation,
-    SourceLinkPublication,
-    SourceInitializerPrepare,
-    ArtifactBinding,
-    ArtifactNodeMapping,
-    ArtifactProgramPublication,
-    InitializerRegistryMerge,
-    Specifier,
-    ModulePath,
-    ProjectSourceSelection,
-    ProjectImportDirection,
-    ProjectFileResolution,
-    ProjectPackageAdmission,
-    ProjectPackageSelect,
-    ProjectPackageOwner,
-    ProjectPackageBoundary,
-    ModuleRecordImport,
-    CompiledImportResolution,
-    CompiledImportFind,
-    ParseCacheWorker,
-    ParseCacheRetire,
-    ParseCacheReplacement,
-    ParseCacheProbe,
-    CacheRetentionPublish,
-    ProjectBindingDelivery,
-    ProjectPublicExports,
-    ProjectExportMerge,
-    Integer,
-    OriginValidation,
-    OriginMaterialization,
-    TypeMerge,
-    TypeMergePublication,
-    TypeResolution,
-    ResolvedNameLookup,
-    TypeBatchResolution,
-    TypeConstruction,
-    TypeIndexRefresh,
-    TypeQuery,
-    Ownership,
-    OwnershipNative,
-    NativeModules,
-    NativeContextCopy,
-    NativeSyntax,
-    RecursiveForwardEntry,
-    Analyzer,
-    AnalysisPublishBody,
-    SourceSignature,
-    ProjectFinishSignature,
-    ExpressionAnalysis,
-    BindingPathValid,
-    BindingPathOverlaps,
-    BindingPathWrite,
-    IrValidation,
-    CompiledLibrary,
-    CompiledLibraryPublish,
-    CompiledValidation,
-    CompiledLinkedValidation,
-    CompiledHeader,
-    NativeInterfaceDelivery,
-    NativeArtifactPublish,
-    NativeRestore,
-    SemanticRestore,
-    SemanticCacheLayout,
-    SemanticCacheDiscovery,
-    SemanticContextEncode,
-    SemanticFileKey,
-    SemanticCacheAdmit,
-    SemanticCacheOpen,
-    SemanticCacheLookup,
-    SemanticCacheSeal,
-    SemanticCacheVersion,
-    SemanticCacheBinaryEncode,
-    SemanticCacheBinaryDecode,
-    SemanticCompiledContext,
-    ArtifactJsonDepth,
-    SourceIndexFixedCapacity,
-    TypeBuilderInit,
-    TypeBuilderIsolate
+export enum Request {
+    Source(SourceRequest),
+    Artifact(ArtifactRequest),
+    Project(ProjectRequest),
+    Types(TypesRequest),
+    Cache(CacheRequest),
+    Analysis(AnalysisRequest)
 }
 
-export type Request =
-    SourceRequest &
-    ProjectRequest &
-    SemanticRequest &
-    LibraryRequest &
-    CacheRequest &
-    {
-        op: Operation
-    }
-
-export type Response =
-    SourceResponse &
-    ProjectResponse &
-    SemanticResponse &
-    LibraryResponse &
-    CacheResponse
+export enum Response {
+    Source(SourceResponse),
+    Artifact(ArtifactResponse),
+    Project(ProjectResponse),
+    Types(TypesResponse),
+    Cache(CacheResponse),
+    Analysis(AnalysisResponse)
+}

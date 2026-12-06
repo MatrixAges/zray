@@ -5,6 +5,8 @@ from __future__ import annotations
 
 import argparse
 import os
+import re
+import resource
 import shutil
 import subprocess
 import sys
@@ -57,7 +59,35 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
         default=30.0,
         help="Hard wall-clock timeout in seconds (default: 30).",
     )
+    parser.add_argument(
+        "--max-rss-mb",
+        type=float,
+        default=3400.0,
+        help="Hard peak RSS ceiling in MB for main.json smoke (default: 3400; 0 disables).",
+    )
+    parser.add_argument(
+        "--max-wall-s",
+        type=float,
+        default=25.0,
+        help="Hard wall-clock ceiling in seconds for main.json smoke (default: 25; 0 disables).",
+    )
+    parser.add_argument(
+        "--allow-perf-regression",
+        action="store_true",
+        help="Warn instead of failing when wall or peak RSS exceeds hard ceilings.",
+    )
     return parser.parse_args(argv)
+
+
+def _parse_time_l_rss_mb(stderr_text: str) -> float | None:
+    match = re.search(r"(\d+)\s+maximum resident set size", stderr_text)
+    if not match:
+        return None
+    raw = int(match.group(1))
+    # macOS `/usr/bin/time -l` reports bytes; Linux reports KiB.
+    if sys.platform == "darwin":
+        return raw / (1024.0 * 1024.0)
+    return raw / 1024.0
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -96,6 +126,17 @@ def main(argv: list[str] | None = None) -> int:
     env["ZXC_RESIDENT_GENERATOR"] = "0"
 
     compiler_dir = ROOT / "packages" / "compiler"
+    use_time_l = sys.platform == "darwin" and Path("/usr/bin/time").is_file()
+    inner_cmd = [
+        str(bin_path),
+        "--manifest",
+        str(manifest_path),
+        str(out_dir),
+        str(cache_dir),
+    ]
+    if use_time_l:
+        inner_cmd = ["/usr/bin/time", "-l", *inner_cmd]
+
     cmd = [
         sys.executable,
         str(ROOT / "scripts" / "run_bounded.py"),
@@ -104,29 +145,67 @@ def main(argv: list[str] | None = None) -> int:
         "--cwd",
         str(compiler_dir),
         "--",
-        str(bin_path),
-        "--manifest",
-        str(manifest_path),
-        str(out_dir),
-        str(cache_dir),
+        *inner_cmd,
     ]
 
-    print(f"[smoke_stage1] bin={bin_path}")
+    bin_mb = bin_path.stat().st_size / (1024.0 * 1024.0)
+    print(f"[smoke_stage1] bin={bin_path} ({bin_mb:.2f}MB)")
     print(f"[smoke_stage1] manifest={manifest_path}")
     start = time.monotonic()
     try:
-        res = subprocess.run(cmd, cwd=str(ROOT), env=env, check=False)
+        res = subprocess.run(
+            cmd,
+            cwd=str(ROOT),
+            env=env,
+            capture_output=use_time_l,
+            text=use_time_l,
+            check=False,
+        )
     finally:
         shutil.rmtree(tmp_root, ignore_errors=True)
 
     elapsed = time.monotonic() - start
+    if use_time_l:
+        if res.stdout:
+            sys.stdout.write(res.stdout)
+        stderr_text = res.stderr or ""
+        max_rss_mb = _parse_time_l_rss_mb(stderr_text)
+        for line in stderr_text.splitlines():
+            if line.strip().startswith("bootstrap:") or "error:" in line.lower():
+                sys.stderr.write(line + "\n")
+    else:
+        ru_max = resource.getrusage(resource.RUSAGE_CHILDREN).ru_maxrss
+        max_rss_mb = (
+            ru_max / (1024.0 * 1024.0)
+            if sys.platform == "darwin"
+            else ru_max / 1024.0
+        )
+
     if res.returncode != 0:
+        if use_time_l and res.stderr:
+            sys.stderr.write(res.stderr)
         sys.stderr.write(
             f"[smoke_stage1] FAILED (exit={res.returncode}, elapsed={elapsed:.1f}s)\n"
         )
         return res.returncode
 
-    print(f"[smoke_stage1] elapsed={elapsed:.1f}s")
+    rss_label = f"{max_rss_mb:.0f}MB" if max_rss_mb is not None else "unknown"
+    print(f"[smoke_stage1] wall={elapsed:.2f}s max_rss={rss_label} bin={bin_mb:.2f}MB")
+
+    breaches: list[str] = []
+    if args.max_rss_mb > 0 and max_rss_mb is not None and max_rss_mb > args.max_rss_mb:
+        breaches.append(f"max_rss={max_rss_mb:.0f}MB > {args.max_rss_mb:.0f}MB")
+    if args.max_wall_s > 0 and elapsed > args.max_wall_s:
+        breaches.append(f"wall={elapsed:.2f}s > {args.max_wall_s:.2f}s")
+    if breaches:
+        msg = f"[smoke_stage1] PERF/RSS GATE BREACH: {', '.join(breaches)}\n"
+        if args.allow_perf_regression:
+            sys.stderr.write(msg + "[smoke_stage1] bypassed via --allow-perf-regression\n")
+        else:
+            sys.stderr.write(msg)
+            print("STAGE1_SMOKE=FAIL")
+            return 1
+
     print("STAGE1_SMOKE=PASS")
     return 0
 

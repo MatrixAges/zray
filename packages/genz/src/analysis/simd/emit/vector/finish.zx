@@ -1,9 +1,12 @@
 import integers from "std:integer"
 
+import binary from "../../../../ast/expressions/binary"
 import integer from "../../../../ast/expressions/integer"
 import range from "../../../../ast/expressions/range"
 import assignment from "../../../../ast/statements/assignment"
 import forLoop from "../../../../ast/statements/for_loop"
+import { ExpressionsBinaryOperator } from "../../../../printer/model/expressions"
+import { ReduceOperation } from "../../model"
 import chunk from "../chunk"
 
 import type { State } from "../model"
@@ -13,23 +16,37 @@ export type Input = State
 export type Output = State
 
 export default function (in: Input): Output {
-    const target = chunk({
-        table: in.expressions,
-        base: in.source.expression_base,
-        target: in.values.result,
-        offset: in.values.offset,
-        width: in.values.width
-    })
+    const reduce = in.source.reduce
+
+    const updated = match {
+        reduce != null => binary({
+            table: in.expressions,
+            base: in.source.expression_base,
+            operator: match reduce.operation {
+                ReduceOperation.Add => ExpressionsBinaryOperator.Add,
+                _ => ExpressionsBinaryOperator.Multiply
+            },
+            left: in.values.vector_acc,
+            right: in.values.mapped
+        }),
+        _ => chunk({
+            table: in.expressions,
+            base: in.source.expression_base,
+            target: in.values.result,
+            offset: in.values.offset,
+            width: in.values.width
+        })
+    }
 
     const written = assignment({
         table: in.vector,
         base: in.source.statement_base,
-        target: target.id,
-        value: in.values.mapped
+        target: reduce != null ? in.values.vector_acc : updated.id,
+        value: reduce != null ? updated.id : in.values.mapped
     })
 
     const zero = integer({
-        table: target.table,
+        table: updated.table,
         base: in.source.expression_base,
         value: 0
     })
@@ -58,7 +75,7 @@ export default function (in: Input): Output {
         vector: written.table,
         valid: (
             - in.valid
-            - and target.valid
+            - and updated.valid
             - and written.valid
             - and zero.valid
             - and chunks.valid

@@ -347,21 +347,17 @@ const OpenState = union(enum) {
     diagnostic: zx.Diagnostic,
 };
 
-fn ptrOrVal(comptime T: type, value: anytype) T {
-    return if (comptime @typeInfo(T) == .pointer and @typeInfo(T).pointer.size == .one) value else value.*;
-}
-
 fn openShared(allocator: std.mem.Allocator, context: *const Analysis.Context) std.mem.Allocator.Error!OpenState {
     const generated = zx.facade.Operation(@import("generated_execution_frontend_facade"), "ProjectStateOpen", "project_state_open");
     const Input = generated.ValueInput;
-    const table = ir.TypeTable.borrow(zx.facade.DerefOne(@FieldType(Input, "table")), context.types);
+    const table = ir.TypeTable.borrow(@FieldType(Input, "table"), context.types);
     const modules = zx.columns.pointer(@FieldType(Input, "modules"), &context.native_modules);
-    const origins = NominalOrigins.Table.borrow(zx.facade.DerefOne(@FieldType(Input, "origins")), context.nominal_types);
+    const origins = NominalOrigins.Table.borrow(@FieldType(Input, "origins"), context.nominal_types);
 
     const input: Input = .{
-        .table = ptrOrVal(@FieldType(Input, "table"), &table),
+        .table = table,
         .modules = modules,
-        .origins = ptrOrVal(@FieldType(Input, "origins"), &origins),
+        .origins = origins,
         .names = context.nominal_types.names,
         .scalar_count = std.enums.values(ir.Scalar).len,
         .maximum_count = std.math.maxInt(u32),

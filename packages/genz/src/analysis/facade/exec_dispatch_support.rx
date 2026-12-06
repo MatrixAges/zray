@@ -1,0 +1,159 @@
+<Module>
+    <Type from="execution_model" as="Facade" />
+    <Type from="exec_group" as="Dispatch" />
+
+    <Args in={Dispatch.SupportRequest} out={Dispatch.SupportResponse} />
+
+    <Switch on={$in.op}>
+        <Case value={Facade.Op.SharedState}>
+            <If on={$in.shared_state != null}>
+                <Call module="../types/cache/prepare" in={$in.shared_state} />
+
+                <Return
+                    value={{
+                        shared_state: {
+                            value: $ctx.prepare
+                        }
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Op.NativeDeclarations}>
+            <If on={$in.native_declarations != null}>
+                <Call
+                    module="../native_namespaces/emit/build"
+                    in={$in.native_declarations}
+                />
+
+                <Return
+                    value={{
+                        native_declarations: $ctx.build
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Op.PublicExports}>
+            <If on={$in.public_exports != null}>
+                <Call module="../public_exports/build" in={$in.public_exports} />
+
+                <Return
+                    value={{
+                        public_exports: $ctx.build
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Op.GrowthDelivery}>
+            <If on={$in.growth_delivery != null}>
+                <Call
+                    module="../iteration_value/growth/finish"
+                    in={$in.growth_delivery}
+                />
+
+                <Return
+                    value={{
+                        growth_delivery: $ctx.finish
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Op.StateEntryEmit}>
+            <If on={$in.state_entry_emit != null}>
+                <Call module="../state/entry/emit/execute" in={$in.state_entry_emit} />
+
+                <Return
+                    value={{
+                        state_entry_emit: $ctx.execute
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Op.StateConversionEmit}>
+            <If on={$in.state_conversion_emit != null}>
+                <Call
+                    module="../state/conversion/emit/execute"
+                    in={$in.state_conversion_emit}
+                />
+
+                <Return
+                    value={{
+                        state_conversion_emit: $ctx.execute
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Op.DirectAstRange}>
+            <If on={$in.direct_ast_range != null}>
+                <Call fn="../node_headers/direct" in={$in.direct_ast_range} />
+
+                <Return
+                    value={{
+                        direct_ast_range: $ctx.direct
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Op.IterationTypesEmit}>
+            <If on={$in.iteration_types_emit != null}>
+                <Call
+                    module="../iteration/types/emit/execute"
+                    in={$in.iteration_types_emit}
+                />
+
+                <Return
+                    value={{
+                        iteration_types_emit: $ctx.execute
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Op.Construction}>
+            <If on={$in.construction != null}>
+                <Call module="../construction/execute" in={$in.construction} />
+
+                <Return
+                    value={{
+                        construction: $ctx.execute
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Op.LowerIterationCall}>
+            <If on={$in.lower_iteration_call != null}>
+                <Call
+                    module="../invocation/execution/iteration"
+                    in={$in.lower_iteration_call}
+                />
+
+                <Return
+                    value={{
+                        lower_iteration_call: $ctx.iteration
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Op.ExecuteTaskStart}>
+            <If on={$in.execute_task_start != null}>
+                <Call module="../tasks/start/execute/run" in={$in.execute_task_start} />
+
+                <Return
+                    value={{
+                        execute_task_start: $ctx.run
+                    }}
+                />
+            </If>
+        </Case>
+    </Switch>
+
+    <Return value={{}} />
+</Module>

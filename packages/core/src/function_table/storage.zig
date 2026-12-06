@@ -31,59 +31,21 @@ pub fn append(self: *Self, allocator: std.mem.Allocator, value: ir.Function) std
     try self.reserve(allocator, 1);
     if (value.external != null) try self.external.reserve(allocator, 1);
 
-    self.appendOwnedAssumeCapacity(value, try ownDescriptors(allocator, value));
-}
-
-pub fn ownDescriptors(allocator: std.mem.Allocator, value: ir.Function) std.mem.Allocator.Error!Descriptors {
-    const symbols = try descriptor(allocator, value.symbols, &empty_symbols);
-
-    errdefer if (symbols != &empty_symbols) allocator.destroy(symbols);
-
-    const expressions = try descriptor(allocator, value.expressions, &empty_expressions);
-
-    errdefer if (expressions != &empty_expressions) allocator.destroy(expressions);
-
-    const stores = try descriptor(allocator, value.stores, &empty_stores);
-
-    errdefer if (stores != &empty_stores) allocator.destroy(stores);
-
-    const contracts = try descriptor(allocator, value.contracts, &empty_contracts);
-
-    return .{
-        .symbols = symbols,
-        .expressions = expressions,
-        .stores = stores,
-        .contracts = contracts,
-    };
-}
-
-pub const Descriptors = struct {
-    symbols: *const ir.SymbolTable,
-    expressions: *const ir.ExpressionTable,
-    stores: ?*const ir.StoreTable,
-    contracts: *const ir.ContractTable,
-};
-
-/// Takes ownership of the function's table descriptors after capacity is reserved.
-pub fn appendOwnedAssumeCapacity(self: *Self, value: ir.Function, owned: Descriptors) void {
-    self.appendBodyAssumeCapacity(.{
+    self.appendPorts(.{
         .file_name = value.file_name,
         .input_type = value.input_type,
         .output_type = value.output_type,
         .output_ownership = value.output_ownership,
         .external = value.external,
-    }, value.store_mode, value.body, owned);
-}
+    });
 
-pub fn appendBodyAssumeCapacity(self: *Self, signature: ir.Signature, store_mode: ir.StoreMode, body: ir.ControlBody, owned: Descriptors) void {
-    self.appendPorts(signature);
-    self.store_modes.appendAssumeCapacity(store_mode);
-    self.contracts.appendAssumeCapacity(owned.contracts);
-    self.symbols.appendAssumeCapacity(owned.symbols);
-    self.expressions.appendAssumeCapacity(owned.expressions);
-    self.control.appendAssumeCapacity(body.control);
-    self.roots.appendAssumeCapacity(if (body.root) |id| @backingInt(id) else null);
-    self.stores.appendAssumeCapacity(owned.stores orelse &empty_stores);
+    self.store_modes.appendAssumeCapacity(value.store_mode);
+    self.contracts.appendAssumeCapacity(value.contracts);
+    self.symbols.appendAssumeCapacity(value.symbols);
+    self.expressions.appendAssumeCapacity(value.expressions);
+    self.control.appendAssumeCapacity(value.body.control.*);
+    self.roots.appendAssumeCapacity(if (value.body.root) |id| @backingInt(id) else null);
+    self.stores.appendAssumeCapacity(value.stores);
 }
 
 pub fn publishBody(self: *Self, allocator: std.mem.Allocator, body: anytype) std.mem.Allocator.Error!void {
@@ -113,28 +75,7 @@ fn publishColumnsImpl(self: *Self, allocator: ?std.mem.Allocator, row: anytype, 
 
         const column = &@field(self, name);
         const Value = std.meta.Elem(@TypeOf(column.items));
-        const field_val = @field(row, name);
-
-        const value: Value = if (comptime @typeInfo(Value) == .pointer and @typeInfo(Value).pointer.size == .one and @typeInfo(@TypeOf(field_val)) != .pointer) blk: {
-            const Inner = @typeInfo(Value).pointer.child;
-            const viewed = try columns.viewAlloc(Inner, allocator.?, field_val, false);
-
-            break :blk if (Inner == ir.SymbolTable)
-                try descriptor(allocator.?, viewed, &empty_symbols)
-            else if (Inner == ir.ExpressionTable)
-                try descriptor(allocator.?, viewed, &empty_expressions)
-            else if (Inner == ir.StoreTable)
-                try descriptor(allocator.?, viewed, &empty_stores)
-            else if (Inner == ir.ContractTable)
-                try descriptor(allocator.?, viewed, &empty_contracts)
-            else inner_blk: {
-                const copy = try allocator.?.create(Inner);
-
-                copy.* = viewed;
-
-                break :inner_blk copy;
-            };
-        } else columns.view(Value, field_val);
+        const value = columns.view(Value, @field(row, name));
 
         if (index) |offset| {
             column.allocatedSlice()[column.items.len + offset] = value;
@@ -161,8 +102,6 @@ pub fn reserve(self: *Self, allocator: std.mem.Allocator, additional: usize) std
 
 pub const empty_symbols: ir.SymbolTable = .{};
 pub const empty_expressions: ir.ExpressionTable = .{};
-
-const empty_body: ir.ControlBody = .{};
 pub const empty_stores: ir.StoreTable = .{};
 pub const empty_contracts: ir.ContractTable = .{};
 
@@ -204,11 +143,6 @@ pub fn finish(self: *Self, allocator: std.mem.Allocator) std.mem.Allocator.Error
     };
 
     if (!complete) {
-        for (result.symbols) |value| if (value != &empty_symbols) allocator.destroy(value);
-        for (result.expressions) |value| if (value != &empty_expressions) allocator.destroy(value);
-        for (result.stores) |value| if (value != &empty_stores) allocator.destroy(value);
-        for (result.contracts) |value| if (value != &empty_contracts) allocator.destroy(value);
-
         inline for (hot_fields) |name| allocator.free(@field(result, name));
         self.deinit(allocator);
 
@@ -219,11 +153,6 @@ pub fn finish(self: *Self, allocator: std.mem.Allocator) std.mem.Allocator.Error
 }
 
 pub fn deinit(self: *Self, allocator: std.mem.Allocator) void {
-    for (self.symbols.items) |value| if (value != &empty_symbols) allocator.destroy(value);
-    for (self.expressions.items) |value| if (value != &empty_expressions) allocator.destroy(value);
-    for (self.stores.items) |value| if (value != &empty_stores) allocator.destroy(value);
-    for (self.contracts.items) |value| if (value != &empty_contracts) allocator.destroy(value);
-
     inline for (hot_fields) |name| @field(self, name).deinit(allocator);
     self.external.deinit(allocator);
 
@@ -231,15 +160,13 @@ pub fn deinit(self: *Self, allocator: std.mem.Allocator) void {
 }
 
 pub fn pop(self: *Self, allocator: std.mem.Allocator) ?ir.Function {
+    _ = allocator;
+
     if (self.count() == 0) return null;
 
     const index = self.count() - 1;
     const value = self.at(index);
 
-    if (self.symbols.items[index] != &empty_symbols) allocator.destroy(self.symbols.items[index]);
-    if (self.expressions.items[index] != &empty_expressions) allocator.destroy(self.expressions.items[index]);
-    if (self.stores.items[index] != &empty_stores) allocator.destroy(self.stores.items[index]);
-    if (self.contracts.items[index] != &empty_contracts) allocator.destroy(self.contracts.items[index]);
     if (self.externals.items[index] != null) self.external.pop();
 
     inline for (hot_fields) |name| _ = @field(self, name).pop();
@@ -247,7 +174,7 @@ pub fn pop(self: *Self, allocator: std.mem.Allocator) ?ir.Function {
     return value;
 }
 
-/// Discards columns whose owned descriptors are released with their allocation domain.
+/// Discards columns whose backing slices are released with their allocation domain.
 pub fn retainPrefix(self: *Self, retained: usize) void {
     std.debug.assert(retained <= self.count());
 
@@ -268,22 +195,4 @@ pub fn retainPrefix(self: *Self, retained: usize) void {
     }
 
     self.external.shrinkRetainingCapacity(external_retained);
-}
-
-fn descriptor(allocator: std.mem.Allocator, value: anytype, comptime empty: *const @TypeOf(value)) std.mem.Allocator.Error!*const @TypeOf(value) {
-    const is_empty = check: {
-        inline for (@typeInfo(@TypeOf(value)).@"struct".field_names) |name| {
-            if (@field(value, name).len != 0) break :check false;
-        }
-
-        break :check true;
-    };
-
-    if (is_empty) return empty;
-
-    const copy = try allocator.create(@TypeOf(value));
-
-    copy.* = value;
-
-    return copy;
 }

@@ -65,10 +65,11 @@ export default function (in: Input): Output {
                     })
                     fields.index += 1
                 },
-                return: state => ({
-                    found: state.found,
-                    rows: state.rows
-                })
+                return: state => state.pick([
+                    "values",
+                    "found",
+                    "rows"
+                ])
             })
             const nested = optional ? child : members.found
             const first_kind = match target {
@@ -93,7 +94,7 @@ export default function (in: Input): Output {
                     inline_kind &&
                     inline_child,
                 Kind.Optional => read({
-                    value: current.values[first],
+                    value: members.values[first],
                     property: Property.InlineRows
                 }),
                 _ => product && current.source.selected[current.index] &&
@@ -113,7 +114,7 @@ export default function (in: Input): Output {
                 _ => Query.Plain
             }
 
-            current.values = current.values.push(value)[0]
+            current.values = members.values.push(value)[0]
             current.index += 1
         },
         return: state => state.values

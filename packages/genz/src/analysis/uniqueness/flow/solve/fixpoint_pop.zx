@@ -2,13 +2,19 @@ import integers from "std:integer"
 
 import bodySource from "./body_source"
 
-import type { Body, FixpointWork } from "./model"
+import type { Input as Source } from "../../order/model"
+import type { FixpointWork } from "./model"
 
 export type Input = FixpointWork
 
+export type Popped = {
+    index: u32,
+    source: Source
+}
+
 export type Output = {
     work: FixpointWork,
-    body?: Body
+    popped?: Popped
 }
 
 export default function (in: Input): Output {
@@ -85,14 +91,12 @@ export default function (in: Input): Output {
 
     return {
         work,
-        body: {
+        popped: {
             index,
             source: bodySource({
                 functions: in.input.functions,
                 index
-            }),
-            environment: in.input.environment,
-            rows: in.rows
+            })
         }
     }
 }

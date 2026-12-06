@@ -192,15 +192,15 @@ const Construction = struct {
             var input: Request = .{
                 .root = opts.project.root_dir,
                 .capacity = self.paths.buckets.len,
-                .paths = rx.ptrOrVal(PathsField, &paths_val),
-                .ranges = rx.ptrOrVal(RangesField, &ranges_val),
+                .paths = paths_val,
+                .ranges = ranges_val,
                 .explicit = zx.columns.pointer(@FieldType(Request, "explicit"), &roots),
                 .explicit_count = entries.len,
                 .entry = opts.entry,
                 .include_rx = opts.include_rx_modules,
                 .setup = null,
                 .dependencies = null,
-                .selection = if (opts.selection != null) rx.ptrOrVal(SelectionOptChild, &selection_val) else null,
+                .selection = if (opts.selection != null) selection_val else null,
                 .retain_parses = opts.prefetched != null,
                 .retain_dependencies = opts.retain_source_dependencies,
             };
@@ -255,8 +255,8 @@ const Construction = struct {
             const targets = self.scanner.collector.targets.items;
             const DepsOptChild = @typeInfo(@FieldType(Request, "dependencies")).optional.child;
             const deps_val: zx.facade.DerefOne(DepsOptChild) = .{ .starts = starts, .ends = ends, .targets = targets };
-            input.setup = rx.ptrOrVal(SetupOptChild, &setup);
-            input.dependencies = rx.ptrOrVal(DepsOptChild, &deps_val);
+            input.setup = setup;
+            input.dependencies = deps_val;
 
             const output = rule.executeCanonical(self.scratch, input) catch |err| return ruleError(err);
 

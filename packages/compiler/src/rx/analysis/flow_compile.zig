@@ -330,7 +330,7 @@ pub const Captures = struct {
             .cursor = 0,
         };
 
-        const result = ParallelTask.callTask(self.allocator, "mark", rx.ptrOrVal(MarkOptChild, &mark_val)) catch |err| return if (err == error.OutOfMemory) error.OutOfMemory else unreachable;
+        const result = ParallelTask.callTask(self.allocator, "mark", mark_val) catch |err| return if (err == error.OutOfMemory) error.OutOfMemory else unreachable;
 
         self.marked = result.marked;
         self.remaining = @intCast(result.remaining);
@@ -361,24 +361,22 @@ pub const ParallelTask = struct {
         prefix_external: ExternalFunctions = undefined,
         tail: Functions = undefined,
         tail_external: ExternalFunctions = undefined,
-        fn bind(self: *@This(), allocator: std.mem.Allocator, program: *const ir.Program, suffix: ?*const ir.FunctionTable) std.mem.Allocator.Error!*const Purity {
-            try ir.FunctionTable.bindAlloc(Functions, allocator, &self.prefix, &self.prefix_external, &program.functions);
-
-            const SuffixOptChild = @typeInfo(@FieldType(Purity, "suffix")).optional.child;
+        fn bind(self: *@This(), program: *const ir.Program, suffix: ?*const ir.FunctionTable) Purity {
+            ir.FunctionTable.bind(Functions, &self.prefix, &self.prefix_external, &program.functions);
 
             self.purity = .{
-                .functions = rx.ptrOrVal(FunctionsField, &self.prefix),
+                .functions = self.prefix,
                 .suffix = if (suffix) |table| tail: {
-                    try ir.FunctionTable.bindAlloc(Functions, allocator, &self.tail, &self.tail_external, table);
+                    ir.FunctionTable.bind(Functions, &self.tail, &self.tail_external, table);
 
-                    break :tail rx.ptrOrVal(SuffixOptChild, &self.tail);
+                    break :tail self.tail;
                 } else null,
                 .stores = zx.columns.pointer(@FieldType(Purity, "stores"), &program.stores),
                 .expressions = zx.columns.pointer(@FieldType(Purity, "expressions"), &program.expressions),
                 .concurrent = true,
             };
 
-            return &self.purity;
+            return self.purity;
         }
     };
     pub fn compile(parent: *Self, branch: *const Branch, outputs: *frontend.expressions.BindingStorage) Error!u32 {
@@ -396,17 +394,17 @@ pub const ParallelTask = struct {
         const delta = ir.TypeTable.borrow(Table, .{});
         const LabelField = @FieldType(Prepare, "label");
         const label_val: zx.facade.DerefOne(LabelField) = .{ .parent = parent.owner, .task = branch.id.? };
-        const tables_val: Tables = .{ .base = rx.ptrOrVal(@FieldType(Tables, "base"), &base), .delta = rx.ptrOrVal(@FieldType(Tables, "delta"), &delta) };
+        const tables_val: Tables = .{ .base = base, .delta = delta };
 
         const prepare_val: Prepare = .{
-            .label = rx.ptrOrVal(LabelField, &label_val),
-            .tables = rx.ptrOrVal(TablesField, &tables_val),
+            .label = label_val,
+            .tables = tables_val,
             .names = environment.names,
             .children = @ptrCast(environment.types),
             .facts = parent.nonnull.items,
         };
 
-        const prepared = try callTask(temp, "prepare", rx.ptrOrVal(PrepareOptChild, &prepare_val));
+        const prepared = try callTask(temp, "prepare", prepare_val);
 
         if (!prepared.admitted) return fail(parent, branch, .{ .code = .ownership, .span = .{ .start = 0, .end = 0 }, .message = "tasks cannot be placed in tuples" });
 
@@ -457,18 +455,17 @@ pub const ParallelTask = struct {
             const CallsOptChild = @typeInfo(@FieldType(Input, "calls")).optional.child;
             const CallsPayload = zx.facade.DerefOne(CallsOptChild);
             const PurityElem = std.meta.Elem(@FieldType(CallsPayload, "purities"));
-            const PurityElemInner = @typeInfo(PurityElem).optional.child;
             const binds = try temp.alloc(PurityBind, nested.calls.items.len);
             const purities = try temp.alloc(PurityElem, nested.calls.items.len);
 
             for (nested.calls.items, binds, purities) |*compiled, *bind_slot, *slot| {
                 compiled.callee.types, compiled.argument.types = .{ nested.types, nested.types };
-                slot.* = rx.ptrOrVal(PurityElemInner, try bind_slot.bind(temp, &compiled.callee, compiled.callee_suffix));
+                slot.* = bind_slot.bind(&compiled.callee, compiled.callee_suffix);
             }
 
             const calls_val: CallsPayload = .{ .purities = purities };
 
-            if (!(try callTask(temp, "calls", rx.ptrOrVal(CallsOptChild, &calls_val))).pure) return rejectEffects(parent, branch, span);
+            if (!(try callTask(temp, "calls", calls_val)).pure) return rejectEffects(parent, branch, span);
         }
 
         types.items = try nested.takeTypeStorage();
@@ -482,7 +479,7 @@ pub const ParallelTask = struct {
             .marked = captures.marked,
         };
 
-        const captured = try callTask(temp, "capture", rx.ptrOrVal(CaptureOptChild, &capture_val));
+        const captured = try callTask(temp, "capture", capture_val);
         const positions: []const u32 = if (captured.layout) |l| l.positions else &.{};
         const source_types: []const ir.TypeId = if (captured.layout) |l| @ptrCast(l.source_types) else &.{};
         const parameter_types: []const ir.TypeId = if (captured.layout) |l| @ptrCast(l.parameter_types) else &.{};
@@ -537,7 +534,7 @@ pub const ParallelTask = struct {
 
         const arg_val: ArgPayload = .{
             .source_types = zx.columns.storage.view([]const u32, source_types),
-            .span = rx.ptrOrVal(SpanField, &span_val),
+            .span = span_val,
             .environment_type = @backingInt(environment_type),
             .parameter_types = zx.columns.storage.view([]const u32, parameter_types),
             .result_type = @backingInt(input_type),
@@ -545,13 +542,13 @@ pub const ParallelTask = struct {
         };
 
         const prog_val: ProgramPayload = .{
-            .purity = rx.ptrOrVal(PurityField, try program_purity.bind(temp, &program, suffix_ptr)),
+            .purity = program_purity.bind(&program, suffix_ptr),
             .result_row = parent.next_binding,
             .result_types = @ptrCast(parent.results.types),
-            .argument = rx.ptrOrVal(ArgField, &arg_val),
+            .argument = arg_val,
         };
 
-        const checked = try callTask(parent.metadataAllocator(), "program", rx.ptrOrVal(ProgramOptChild, &prog_val));
+        const checked = try callTask(parent.metadataAllocator(), "program", prog_val);
 
         if (!checked.pure) return rejectEffects(parent, branch, span);
 
@@ -560,17 +557,8 @@ pub const ParallelTask = struct {
         if (frontend.checks_internal_ir) if (try frontend.validateIrExtending(parent.allocator, program, parent.verified_functions)) |issue| return fail(parent, branch, issue);
 
         const arg_res = checked.argument.?;
-
-        const control_ptr: *const ir.ControlTable = if (comptime @typeInfo(@TypeOf(arg_res.control)) == .pointer)
-            zx.columns.pointer(*const ir.ControlTable, arg_res.control)
-
-        else blk: {
-            const boxed = try parent.metadataAllocator().create(ir.ControlTable);
-
-            boxed.* = zx.columns.view(ir.ControlTable, arg_res.control);
-
-            break :blk boxed;
-        };
+        const control_ptr = try parent.metadataAllocator().create(ir.ControlTable);
+        control_ptr.* = zx.columns.view(ir.ControlTable, arg_res.control);
 
         const argument: ir.Program = .{
             .file_name = parent.owner,

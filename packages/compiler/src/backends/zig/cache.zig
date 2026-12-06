@@ -7,27 +7,6 @@ const WriterMode = @FieldType(writer_rule.ValueInput, "mode");
 const WriterAction = @FieldType(writer_rule.ValueOutput, "finish");
 const resident = zx.facade.Operation(@import("generated_compiler_facade"), "GenerationCacheResident", "generation_cache_resident");
 const Resident = resident.ValueOutput;
-
-fn ptrOrVal(comptime T: type, value: anytype) T {
-    const t = @typeInfo(T);
-
-    if (t == .optional) return ptrOrVal(t.optional.child, value);
-
-    if (t == .pointer) {
-        if (t.pointer.size == .one) return value;
-
-        if (t.pointer.size == .slice) {
-            const p = @typeInfo(@TypeOf(value));
-
-            if (p == .pointer and p.pointer.size == .one and @typeInfo(p.pointer.child) != .array) return value.*;
-
-            return value;
-        }
-    }
-
-    return value.*;
-}
-
 const zx = @import("zx");
 const memory = zx.memory;
 const Self = @This();
@@ -369,8 +348,6 @@ fn storeAt(self: *Self, found: Index.Position, name: []const u8, value: Entry, e
     const previous = if (found.row) |row| self.entries.values.items[row] else null;
     const rule = zx.facade.Operation(@import("generated_execution_compiler_facade"), "StoreGenerationCacheRecord", "store_generation_cache_record");
     const Input = rule.ValueInput;
-    const PriorField = @typeInfo(@FieldType(Input, "previous")).optional.child;
-    const prior: zx.facade.DerefOne(PriorField) = if (previous) |entry| .{ .pending = entry.pending, .source = entry.source } else undefined;
     const sources = memory.borrowReadColumn([]u8, "source", self.unwritten.records.items);
     var buffer: [2048 + facade_scratch.execution]u8 = undefined;
     var scratch = std.heap.FixedBufferAllocator.init(&buffer);
@@ -378,7 +355,7 @@ fn storeAt(self: *Self, found: Index.Position, name: []const u8, value: Entry, e
     const plan = rule.executeCanonical(scratch.allocator(), .{
         .active = self.writing.queue.records.items.len != 0,
         .threaded = self.writer != null,
-        .previous = if (previous != null) ptrOrVal(PriorField, &prior) else null,
+        .previous = if (previous) |entry| .{ .pending = entry.pending, .source = entry.source } else null,
         .queue = zx.columns.pointer(@FieldType(Input, "queue"), &sources),
         .count = self.unwritten.records.items.len,
         .persistent = self.storage != null,
@@ -623,24 +600,23 @@ pub const Fingerprint = struct {
             const rule = zx.facade.Operation(@import("generated_compiler_facade"), "GenerationFingerprint", "generation_fingerprint");
             const function_rule = zx.facade.Operation(@import("generated_compiler_facade"), "GenerationKeyFunction", "generation_key_function");
             const Input = rule.ValueInput;
-            const EntryField = @typeInfo(@FieldType(Input, "entry")).optional.child;
-            const EntryData = zx.facade.DerefOne(EntryField);
-            const Prefix = zx.facade.DerefOne(@FieldType(Input, "prefix"));
-            const Members = zx.facade.DerefOne(@FieldType(EntryData, "members"));
+            const EntryData = @typeInfo(@FieldType(Input, "entry")).optional.child;
+            const Prefix = @FieldType(Input, "prefix");
+            const Members = @FieldType(EntryData, "members");
             const keys = facts.value.state.keys;
             const exports = zx.memory.borrowNamedRows("type_id", program.exports);
             const members = zx.memory.borrowNamedRows("function", public_members);
             const constants = @import("frontend").ConstantRows.borrow(program.constant_exports);
             const flags = if (unit == .entry) flagView(facts.entry_flags) else undefined;
-            const Functions = zx.facade.DerefOne(@FieldType(Input, "functions"));
-            const ExternalFunctions = zx.facade.DerefOne(@FieldType(Functions, "external"));
+            const Functions = @FieldType(Input, "functions");
+            const ExternalFunctions = @FieldType(Functions, "external");
             var functions: Functions = undefined;
             var external_functions: ExternalFunctions = undefined;
 
-            try ir.FunctionTable.bindAlloc(Functions, scratch, &functions, &external_functions, &program.functions);
+            ir.FunctionTable.bind(Functions, &functions, &external_functions, &program.functions);
 
-            const table = ir.TypeTable.borrow(zx.facade.DerefOne(@FieldType(Input, "table")), program.types);
-            const Plan = zx.facade.DerefOne(@FieldType(Input, "plan"));
+            const table = ir.TypeTable.borrow(@FieldType(Input, "table"), program.types);
+            const Plan = @FieldType(Input, "plan");
 
             const selected_plan = switch (unit) {
                 .entry => plan(Plan, facts.uniqueness.entry),
@@ -649,9 +625,9 @@ pub const Fingerprint = struct {
             };
 
             const prefix_val: Prefix = .{ .key_count = keys.len, .keys = std.mem.sliceAsBytes(keys), .names = names.types };
-            const effects_val = zx.columns.view(zx.facade.DerefOne(@FieldType(Input, "effects")), facts);
-            const value_val = zx.columns.view(zx.facade.DerefOne(@FieldType(Input, "value")), facts.value);
-            const constants_val = if (unit == .entry) constants.view(zx.facade.DerefOne(@FieldType(EntryData, "constants"))) else undefined;
+            const effects_val = zx.columns.view(@FieldType(Input, "effects"), facts);
+            const value_val = zx.columns.view(@FieldType(Input, "value"), facts.value);
+            const constants_val = if (unit == .entry) constants.view(@FieldType(EntryData, "constants")) else undefined;
 
             const members_val: Members = if (unit == .entry) .{
                 .count = members.count,
@@ -668,13 +644,13 @@ pub const Fingerprint = struct {
                 .control = zx.columns.pointer(@FieldType(EntryData, "control"), program.body.control),
                 .root = if (program.body.root) |id| @backingInt(id) else null,
                 .exports = zx.columns.pointer(@FieldType(EntryData, "exports"), &exports),
-                .constants = ptrOrVal(@FieldType(EntryData, "constants"), &constants_val),
-                .contracts = try zx.columns.viewAlloc(@FieldType(EntryData, "contracts"), scratch, &program.contracts, true),
+                .constants = constants_val,
+                .contracts = zx.columns.borrow(@FieldType(EntryData, "contracts"), &program.contracts),
                 .stores = zx.columns.pointer(@FieldType(EntryData, "stores"), &program.stores),
                 .mode = @fromBackingInt(@backingInt(program.store_mode)),
                 .type_only = program.type_only,
-                .entry_flags = ptrOrVal(@FieldType(EntryData, "entry_flags"), &flags),
-                .members = ptrOrVal(@FieldType(EntryData, "members"), &members_val),
+                .entry_flags = &flags,
+                .members = members_val,
             } else undefined;
 
             const input: Input = .{
@@ -685,15 +661,15 @@ pub const Fingerprint = struct {
                     .function, .regular => |id| @backingInt(id),
                     else => 0,
                 },
-                .prefix = ptrOrVal(@FieldType(Input, "prefix"), &prefix_val),
+                .prefix = prefix_val,
                 .modules = zx.columns.pointer(@FieldType(Input, "modules"), &program.native_modules),
-                .functions = ptrOrVal(@FieldType(Input, "functions"), &functions),
-                .table = ptrOrVal(@FieldType(Input, "table"), &table),
+                .functions = functions,
+                .table = table,
                 .names = names.functions,
-                .effects = ptrOrVal(@FieldType(Input, "effects"), &effects_val),
-                .value = ptrOrVal(@FieldType(Input, "value"), &value_val),
-                .plan = ptrOrVal(@FieldType(Input, "plan"), &selected_plan),
-                .entry = if (unit == .entry) ptrOrVal(EntryField, &entry_val) else null,
+                .effects = effects_val,
+                .value = value_val,
+                .plan = selected_plan,
+                .entry = if (unit == .entry) entry_val else null,
             };
 
             const identity = (switch (unit) {

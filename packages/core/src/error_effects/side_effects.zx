@@ -1,6 +1,14 @@
 import integers from "std:integer"
 
 import { StatementKind } from "../control_table/model"
+import add from "./add"
+import {
+    locked_memory_limit_exceeded,
+    out_of_memory,
+    system_resources,
+    thread_quota_exceeded,
+    unexpected
+} from "./const"
 import { Operation } from "./model"
 
 import type { State, Frame } from "./model"
@@ -13,15 +21,7 @@ export type Input = {
 export type Output = State
 
 export default function (in: Input): Output {
-    const state = {
-        ...in.state,
-        unknown: true
-    }
-
-    if (!state.collect) {
-        return state
-    }
-
+    const state = in.state
     const control = state.sources[in.frame.source].control
     const payload = integers.widen(control.statement_payloads[in.frame.index])
 
@@ -37,6 +37,10 @@ export default function (in: Input): Output {
     if (control.statement_kinds[in.frame.index] == StatementKind.StoreSet) {
         return {
             ...state,
+            names: add({
+                names: state.names,
+                name: out_of_memory
+            }),
             frames: frames.push({
                 operation: Operation.Expression,
                 source: in.frame.source,
@@ -45,6 +49,23 @@ export default function (in: Input): Output {
             })[0]
         }
     }
+
+    const parallel_names = add({
+        names: add({
+            names: add({
+                names: add({
+                    names: add({
+                        names: state.names,
+                        name: locked_memory_limit_exceeded
+                    }),
+                    name: out_of_memory
+                }),
+                name: system_resources
+            }),
+            name: thread_quota_exceeded
+        }),
+        name: unexpected
+    })
 
     const first = integers.widen(control.parallel_first[payload])
     const count = integers.widen(control.parallel_count[payload])
@@ -70,6 +91,7 @@ export default function (in: Input): Output {
 
     return {
         ...state,
+        names: parallel_names,
         frames: pending
     }
 }

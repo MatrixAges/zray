@@ -1,7 +1,6 @@
-import readReferencedBytes from "core/column_view/referenced_bytes"
 import rowList from "core/column_view/row_list"
+import memory from "memory"
 
-import borrow from "../../../../../zx/ir/compare/referenced/borrow"
 import remapExtra from "./remap_extra"
 import remapTypeBytes from "./remap_type_bytes"
 
@@ -32,36 +31,37 @@ export default function (in: Input): Output {
         before_f
     } = in
 
-    const c_syms = borrow({
+    const c_syms = rowList({
         row: ctr_bytes,
         offset: layout.contract_symbols,
-        row_size: layout.symbol_size,
-        pointer_size: layout.pointer_size
+        width: layout.symbol_size
     })
 
-    const c_exprs = borrow({
+    const c_exprs = rowList({
         row: ctr_bytes,
         offset: layout.contract_expressions,
-        row_size: layout.expr_size,
-        pointer_size: layout.pointer_size
+        width: layout.expr_size
     })
 
+    const count = c_syms.length / layout.symbol_size
     const init: RemappedContract[] = []
 
     return loop({
         row: 0,
         out: init
     }, {
-        while: state => state.row < c_syms.count,
+        while: state => state.row < count,
         next: state => {
-            const s_bytes = readReferencedBytes({
-                column: c_syms,
-                index: state.row
-            })
-            const e_bytes = readReferencedBytes({
-                column: c_exprs,
-                index: state.row
-            })
+            const s_bytes = memory.borrowU8Range(
+                c_syms,
+                state.row * layout.symbol_size,
+                layout.symbol_size
+            )
+            const e_bytes = memory.borrowU8Range(
+                c_exprs,
+                state.row * layout.expr_size,
+                layout.expr_size
+            )
 
             state.out = state.out.push({
                 symbol_types: remapTypeBytes({

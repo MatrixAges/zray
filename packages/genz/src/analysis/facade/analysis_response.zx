@@ -26,6 +26,9 @@ import type {
     Found as UniquenessMemoProbeOutput
 } from "../uniqueness/memo/encoding/model"
 import type {
+    ResultStep as UniquenessProgramOutput
+} from "../uniqueness/program/driver/model"
+import type {
     Prepared as UniquenessPrepareProgramOutput
 } from "../uniqueness/program/model"
 import type {
@@ -49,11 +52,13 @@ import type {
     Output as UniquenessShortcutScanOutput
 } from "../uniqueness/replay/shortcut/scan/model"
 
-export type Response = {
-    function_facts?: FunctionFactsOutput,
+export type FunctionFactsResponse = FunctionFactsOutput
+
+export type UniquenessProgramResponse = UniquenessProgramOutput
+
+export type UniquenessReplayResponse = {
     uniqueness_types_identity?: u8[],
     uniqueness_content_identity?: u8[],
-    uniqueness_prepare_program?: UniquenessPrepareProgramOutput,
     uniqueness_replay_create?: UniquenessReplayCreateOutput,
     uniqueness_trace_append?: UniquenessTraceAppendOutput,
     uniqueness_trace_publication?: UniquenessTracePublicationOutput,
@@ -63,28 +68,47 @@ export type Response = {
         value?: UniquenessMemoDiskInspectOutput
     },
     uniqueness_memo_write?: u8[],
+    uniqueness_memo_probe?: UniquenessMemoProbeOutput
+}
+
+export type UniquenessVisitResponse = {
+    uniqueness_prepare_program?: UniquenessPrepareProgramOutput,
     uniqueness_visit_intake?: UniquenessVisitIntakeOutput,
     uniqueness_visit_reuse?: {
         value?: UniquenessVisitReuseOutput
     },
     uniqueness_visit_adopt_plan?: UniquenessVisitAdoptPlanOutput,
-    uniqueness_memo_probe?: UniquenessMemoProbeOutput,
     uniqueness_function_visit?: UniquenessFunctionVisitOutput,
-    uniqueness_function_prepare?: UniquenessFunctionPrepareOutput,
+    uniqueness_function_prepare?: UniquenessFunctionPrepareOutput
+}
+
+export type TypesResponse = {
     store_state?: {
         value?: StoreStateOutput
     },
-    inline_prepare?: InlinePrepareOutput,
-    inline_publish?: InlinePublishInput,
-    execute_loop_layout?: ExecuteLoopLayoutOutput,
     abi_definitions?: {
         value?: AbiDefinitionsOutput
     },
     abi_type_names?: string[],
     abi_view?: AbiViewOutput,
-    stable_type_names?: StableTypeNamesOutput,
+    stable_type_names?: StableTypeNamesOutput
+}
+
+export type LoweringResponse = {
+    inline_prepare?: InlinePrepareOutput,
+    inline_publish?: InlinePublishInput,
+    execute_loop_layout?: ExecuteLoopLayoutOutput,
     stable_names?: StableNamesOutput,
     reference_graph?: ReferenceGraphOutput,
     reference_imports?: string[],
     loop_fields?: LoopFieldsOutput
+}
+
+export enum Response {
+    UniquenessReplay(UniquenessReplayResponse),
+    UniquenessVisit(UniquenessVisitResponse),
+    UniquenessProgram(UniquenessProgramResponse),
+    FunctionFacts(FunctionFactsResponse),
+    Types(TypesResponse),
+    Lowering(LoweringResponse)
 }

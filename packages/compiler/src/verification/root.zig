@@ -3,18 +3,7 @@ const zx = @import("zx");
 const frontend = @import("frontend");
 const solver_session = @import("solver/session.zig");
 const verify_op = zx.facade.Operation(@import("generated_execution_compiler_facade"), "VerifySymbolicProgram", "verify_symbolic_program");
-pub const Query = zx.facade.DerefOne(@typeInfo(@FieldType(verify_op.ValueOutput, "query")).optional.child);
-
-fn ptrOrVal(comptime T: type, value: anytype) T {
-    return if (comptime @typeInfo(T) == .pointer and @typeInfo(T).pointer.size == .one) value else value.*;
-}
-
-fn pointerSlice(comptime Target: type, allocator: std.mem.Allocator, source: anytype) std.mem.Allocator.Error!Target {
-    return if (comptime @typeInfo(std.meta.Elem(Target)) == .pointer)
-        zx.columns.slice(Target, source)
-    else
-        try zx.columns.pointers(Target, allocator, source);
-}
+pub const Query = @typeInfo(@FieldType(verify_op.ValueOutput, "query")).optional.child;
 
 pub fn hasContracts(program: *const zx.ir.Program) bool {
     return requiresProof(program, false, false);
@@ -31,7 +20,7 @@ pub fn requiresProof(program: *const zx.ir.Program, skip: bool, force: bool) boo
         .skip = skip,
         .force = force,
         .root_count = program.contracts.count(),
-        .functions = pointerSlice(@FieldType(Input, "functions"), scratch.allocator(), program.functions.contracts) catch unreachable,
+        .functions = zx.columns.slice(@FieldType(Input, "functions"), program.functions.contracts),
     };
 
     return zx.columns.invoke(rule.executeCanonical, scratch.allocator(), &input) catch unreachable;
@@ -55,40 +44,40 @@ pub fn generate(allocator: std.mem.Allocator, program: zx.ir.Program) std.mem.Al
     if (try frontend.validateIr(allocator, program)) |issue| return .{ .arena = arena, .value = .{ .diagnostic = issue } };
 
     const Input = verify_op.ValueInput;
-    const Functions = zx.facade.DerefOne(@FieldType(Input, "functions"));
-    const types = zx.columns.borrow(zx.facade.DerefOne(@FieldType(Input, "types")), &program.types);
-    const symbols = zx.columns.borrow(zx.facade.DerefOne(@FieldType(Input, "symbols")), &program.symbols);
-    const expressions = zx.columns.borrow(zx.facade.DerefOne(@FieldType(Input, "expressions")), &program.expressions);
-    const control = zx.columns.borrow(zx.facade.DerefOne(@FieldType(Input, "control")), program.body.control);
-    const contracts = try zx.columns.borrowAlloc(zx.facade.DerefOne(@FieldType(Input, "contracts")), arena.allocator(), &program.contracts);
+    const Functions = @FieldType(Input, "functions");
+    const types = zx.columns.borrow(@FieldType(Input, "types"), &program.types);
+    const symbols = zx.columns.borrow(@FieldType(Input, "symbols"), &program.symbols);
+    const expressions = zx.columns.borrow(@FieldType(Input, "expressions"), &program.expressions);
+    const control = zx.columns.borrow(@FieldType(Input, "control"), program.body.control);
+    const contracts = zx.columns.borrow(@FieldType(Input, "contracts"), &program.contracts);
     const fns = &program.functions;
 
     const functions: Functions = .{
         .files = fns.files,
         .input_types = fns.input_types,
         .output_types = fns.output_types,
-        .contracts = try pointerSlice(@FieldType(Functions, "contracts"), arena.allocator(), fns.contracts),
+        .contracts = zx.columns.slice(@FieldType(Functions, "contracts"), fns.contracts),
         .externals = fns.externals,
-        .symbols = try pointerSlice(@FieldType(Functions, "symbols"), arena.allocator(), fns.symbols),
-        .expressions = try pointerSlice(@FieldType(Functions, "expressions"), arena.allocator(), fns.expressions),
-        .control = try pointerSlice(@FieldType(Functions, "control"), arena.allocator(), fns.control),
+        .symbols = zx.columns.slice(@FieldType(Functions, "symbols"), fns.symbols),
+        .expressions = zx.columns.slice(@FieldType(Functions, "expressions"), fns.expressions),
+        .control = zx.columns.slice(@FieldType(Functions, "control"), fns.control),
         .roots = fns.roots,
-        .stores = try pointerSlice(@FieldType(Functions, "stores"), arena.allocator(), fns.stores),
+        .stores = zx.columns.slice(@FieldType(Functions, "stores"), fns.stores),
     };
 
     const input: Input = .{
         .file_name = program.file_name,
-        .types = ptrOrVal(@FieldType(Input, "types"), &types),
-        .symbols = ptrOrVal(@FieldType(Input, "symbols"), &symbols),
-        .expressions = ptrOrVal(@FieldType(Input, "expressions"), &expressions),
-        .control = ptrOrVal(@FieldType(Input, "control"), &control),
+        .types = types,
+        .symbols = symbols,
+        .expressions = expressions,
+        .control = control,
         .root_block = if (program.body.root) |id| @backingInt(id) else null,
         .input_type = @backingInt(program.input_type),
         .output_type = @backingInt(program.output_type),
-        .contracts = ptrOrVal(@FieldType(Input, "contracts"), &contracts),
+        .contracts = contracts,
         .stores = program.stores.count(),
         .type_only = program.type_only,
-        .functions = ptrOrVal(@FieldType(Input, "functions"), &functions),
+        .functions = functions,
     };
 
     const outcome = verify_op.executeCanonical(arena.allocator(), input) catch |err| switch (@as(anyerror, err)) {
@@ -109,7 +98,7 @@ pub fn generate(allocator: std.mem.Allocator, program: zx.ir.Program) std.mem.Al
         };
     }
 
-    if (outcome.query) |q| return .{ .arena = arena, .value = .{ .query = if (comptime @typeInfo(@TypeOf(q)) == .pointer) q.* else q } };
+    if (outcome.query) |q| return .{ .arena = arena, .value = .{ .query = q } };
 
     return .{ .arena = arena, .value = .{ .diagnostic = .{ .code = .contract, .span = .{ .start = 0, .end = 0 }, .message = "invalid symbolic value shape" } } };
 }
@@ -130,11 +119,9 @@ pub fn check(io: std.Io, backing_allocator: std.mem.Allocator, program: zx.ir.Pr
     defer generated.deinit();
 
     const proof = @import("generated_publish_verification_proof");
-    const Request = zx.facade.DerefOne(proof.Input);
-    const EvidenceField = @typeInfo(@FieldType(Request, "evidence")).optional.child;
-    const SolvedField = @typeInfo(@FieldType(Request, "solved")).optional.child;
-    const Evidence = zx.facade.DerefOne(EvidenceField);
-    const Solved = zx.facade.DerefOne(SolvedField);
+    const Request = proof.Input;
+    const Evidence = @typeInfo(@FieldType(Request, "evidence")).optional.child;
+    const Solved = @typeInfo(@FieldType(Request, "solved")).optional.child;
 
     const solved_val: ?Solved = if (generated.value == .query) blk: {
         const q = generated.value.query;
@@ -154,12 +141,12 @@ pub fn check(io: std.Io, backing_allocator: std.mem.Allocator, program: zx.ir.Pr
         .diagnostic = if (generated.value == .diagnostic) generated.value.diagnostic.message else null,
         .output = options.output,
         .solver = options.solver,
-        .query = if (generated.value == .query) zx.columns.pointer(@typeInfo(@FieldType(Request, "query")).optional.child, @as(*const Query, &generated.value.query)) else null,
-        .evidence = if (evidence_val) |*e| ptrOrVal(EvidenceField, e) else null,
-        .solved = if (solved_val) |*s| ptrOrVal(SolvedField, s) else null,
+        .query = if (generated.value == .query) zx.columns.borrow(@typeInfo(@FieldType(Request, "query")).optional.child, @as(*const Query, &generated.value.query)) else null,
+        .evidence = evidence_val,
+        .solved = solved_val,
     };
 
-    const report = try proof.executeIn(allocator, ptrOrVal(proof.Input, &input), io);
+    const report = try proof.executeIn(allocator, input, io);
 
     try writer.writeVecAll(try allocator.dupe([]const u8, report.fragments));
 

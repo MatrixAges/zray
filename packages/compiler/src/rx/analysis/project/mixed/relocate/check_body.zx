@@ -1,9 +1,8 @@
 import bytes from "std:bytes"
 import integers from "std:integer"
-import readReferencedBytes from "core/column_view/referenced_bytes"
 import rowList from "core/column_view/row_list"
+import memory from "memory"
 
-import borrow from "../../../../../zx/ir/compare/referenced/borrow"
 import checkTypesRaw from "./check_types_raw"
 import okFn from "./ok_fn"
 
@@ -148,35 +147,37 @@ export default function okBody(in: Input): Output {
         return true
     }
 
-    const c_syms = borrow({
+    const c_syms = rowList({
         row: ctr_bytes,
         offset: layout.contract_symbols,
-        row_size: layout.symbol_size,
-        pointer_size: layout.pointer_size
+        width: layout.symbol_size
     })
 
-    const c_exprs = borrow({
+    const c_exprs = rowList({
         row: ctr_bytes,
         offset: layout.contract_expressions,
-        row_size: layout.expr_size,
-        pointer_size: layout.pointer_size
+        width: layout.expr_size
     })
+
+    const count = c_syms.length / layout.symbol_size
 
     return loop({
         row: 0,
         ok: true
     }, {
-        while: state => state.ok && state.row < c_syms.count,
+        while: state => state.ok && state.row < count,
         next: state => {
             state.ok = okBody({
-                sym_bytes: readReferencedBytes({
-                    column: c_syms,
-                    index: state.row
-                }),
-                expr_bytes: readReferencedBytes({
-                    column: c_exprs,
-                    index: state.row
-                }),
+                sym_bytes: memory.borrowU8Range(
+                    c_syms,
+                    state.row * layout.symbol_size,
+                    layout.symbol_size
+                ),
+                expr_bytes: memory.borrowU8Range(
+                    c_exprs,
+                    state.row * layout.expr_size,
+                    layout.expr_size
+                ),
                 layout,
                 type_map,
                 func_map,

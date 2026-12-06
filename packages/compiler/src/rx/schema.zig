@@ -3,10 +3,6 @@ const zx = @import("zx");
 const dsl = @import("dsl");
 pub const builders = dsl.schemaWith(Structure);
 
-pub fn ptrOrVal(comptime T: type, value: anytype) T {
-    return if (comptime @typeInfo(T) == .pointer and @typeInfo(T).pointer.size == .one) value else value.*;
-}
-
 pub fn label(comptime name: []const u8, comptime Attributes: type, comptime Children: type) type {
     return attributeSchema(builders.element(name, Attributes, Children), false);
 }
@@ -29,7 +25,7 @@ pub fn validateAttributes(input: anytype, comptime store_field: bool, reporter: 
     const view = borrowed.wire(zx.facade.DerefOne(@FieldType(rule.ValueInput, "rows")), node);
     var bytes: [512]u8 = undefined;
     var scratch = std.heap.FixedBufferAllocator.init(&bytes);
-    const finding = (rule.executeCanonical(scratch.allocator(), .{ .element = node.name(), .rows = ptrOrVal(@FieldType(rule.ValueInput, "rows"), &view), .store_field = store_field, .has_children = node.childCount() != 0 }) catch unreachable) orelse return;
+    const finding = (rule.executeCanonical(scratch.allocator(), .{ .element = node.name(), .rows = view, .store_field = store_field, .has_children = node.childCount() != 0 }) catch unreachable) orelse return;
 
     return reportFinding(node, finding, reporter);
 }
@@ -53,7 +49,7 @@ fn findAttributeIndex(node: anytype, key: []const u8) ?u64 {
     var bytes: [512]u8 = undefined;
     var scratch = std.heap.FixedBufferAllocator.init(&bytes);
 
-    return rule.executeCanonical(scratch.allocator(), .{ .rows = ptrOrVal(@FieldType(rule.ValueInput, "rows"), &rows), .key = key }) catch unreachable;
+    return rule.executeCanonical(scratch.allocator(), .{ .rows = rows, .key = key }) catch unreachable;
 }
 
 pub fn findAttribute(node: ast.Node, key: []const u8) ?*const ast.Attribute {
@@ -143,7 +139,7 @@ const Structure = struct {
 
         var buffer: [512]u8 = undefined;
         var scratch = std.heap.BufferFirstAllocator.init(&buffer, arena.allocator());
-        const finding = binding.executeCanonical(scratch.allocator(), .{ .rows = ptrOrVal(@FieldType(Input, "rows"), &view), .fields = fields, .required = required }) catch unreachable;
+        const finding = binding.executeCanonical(scratch.allocator(), .{ .rows = view, .fields = fields, .required = required }) catch unreachable;
 
         @memcpy(slots_arg, finding.slots);
 
@@ -194,7 +190,7 @@ pub const Tree = struct {
         const raw_layout = if (comptime raw) comptime layout(zx.facade.DerefOne(LayoutOptChild)) else {};
 
         const tree: TreeInput = if (comptime raw) .{
-            .layout = ptrOrVal(LayoutOptChild, &raw_layout),
+            .layout = raw_layout,
             .source = "",
             .decoded = "",
             .nodes = &.{},
@@ -211,7 +207,7 @@ pub const Tree = struct {
             .next = view.next,
         };
 
-        input.tree = ptrOrVal(@FieldType(Input, "tree"), &tree);
+        input.tree = tree;
 
         const FirstInput = zx.facade.DerefOne(@FieldType(Input, "first"));
 
@@ -220,7 +216,7 @@ pub const Tree = struct {
             .head = if (comptime raw) 0 else view.head,
         };
 
-        input.first = ptrOrVal(@FieldType(Input, "first"), &first);
+        input.first = first;
         input.count = node.childCount();
 
         const request: *const Input = input;
@@ -240,9 +236,8 @@ pub const Tree = struct {
 
         const temporary = arena.allocator();
         var input: Input = undefined;
-        const result = (try invoke(Rule, temporary, node, &input)) orelse return null;
 
-        return if (@typeInfo(@TypeOf(result)) == .pointer) result.* else result;
+        return (try invoke(Rule, temporary, node, &input)) orelse return null;
     }
     fn Finding(comptime Rule: type) type {
         const Present = @typeInfo(TreeResult(Rule)).optional.child;

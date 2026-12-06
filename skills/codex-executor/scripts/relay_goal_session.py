@@ -154,10 +154,9 @@ def build_relay_prompt(
         "/goal 继续自举，直到完成",
         "",
         (
-            f"按 `AGENTS.md`、`skills/swarm-orchestrator/SKILL.md`、`{handoff_doc}` 及当前阶段任务清单（Carbon 整改期见 `docs/todos_diagnosis.md`，全部 `[x]` 后转入 `docs/todos_self_hosted.md`，基线 `{branch}@{head_sha}`）执行高吞吐、零作弊单一波次："
-            "保持 `CODEX_DELEGATION=off`，按正交轨道动态并发 3–6 个 Swarm worker（`SWARM_MAX_CONCURRENT=6`，`workspace=inherit`，worker 禁 `zig build`）；"
-            "契约先行再并发，自举期整子系统垂直清零（目标单波净删 3,500–5,500 行生产 Zig，零过渡桥/零搬家凑数/零放水测试）；"
-            "串行构建等待期间预设计下一波契约（Lookahead），集成排错超 15 分钟即熔断派 worker，常规波走 Tier 1 快验、关键关口走 Tier 2 全验；"
+            f"按 `AGENTS.md`、`{handoff_doc}` 及当前阶段任务清单（Carbon 整改期见 `docs/todos_diagnosis.md`，全部 `[x]` 后转入 `docs/todos_self_hosted.md`，基线 `{branch}@{head_sha}`）执行单一聚焦波次："
+            "按前置条件选取 2–3 条正交轨道（性能/ABI 修复波不与新功能混做），保持 `CODEX_DELEGATION=off` 与 Swarm 最多 3 个 `neon medium` worker（`workspace=inherit`，worker 禁 `zig build`）；"
+            "遇不合理项先修订 Todo 再实行，验收通过后勾选 `[x]`；常规波走 Tier 1 快验、关键关口走 Tier 2 全验；"
             "目标 45–60 分钟，硬上限 180 分钟或 6 次压缩（触及上限且主干正确性通过即止步加码与微调）。"
             f"完成验收、更新 `{handoff_doc}` 并提交推送后，运行 `python3 skills/codex-executor/scripts/relay_goal_session.py` 交棒并立即停止。"
         ),

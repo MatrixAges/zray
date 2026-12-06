@@ -124,7 +124,7 @@ fn execute(self: *Lower, allocator: std.mem.Allocator, request: anytype, borrowe
     } else undefined;
 
     const store_val: StoreSource = .{
-        .functions = if (comptime @typeInfo(std.meta.Elem(@FieldType(StoreSource, "functions"))) == .pointer) zx.columns.slice(@FieldType(StoreSource, "functions"), functions.stores) else try zx.columns.pointers(@FieldType(StoreSource, "functions"), allocator, functions.stores),
+        .functions = zx.columns.slice(@FieldType(StoreSource, "functions"), functions.stores),
         .paths = self.program.stores.paths,
         .pending_name = self.pending_name,
     };

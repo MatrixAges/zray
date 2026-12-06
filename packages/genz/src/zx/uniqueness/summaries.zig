@@ -81,7 +81,7 @@ pub const Storage = struct {
         const Identity = zx.facade.DerefOptionalField(Input, "identity");
 
         const bodies_val: Bodies = .{
-            .expressions = if (comptime @typeInfo(std.meta.Elem(@FieldType(Bodies, "expressions"))) == .pointer) zx.columns.slice(@FieldType(Bodies, "expressions"), program.functions.expressions) else try zx.columns.pointers(@FieldType(Bodies, "expressions"), temporary, program.functions.expressions),
+            .expressions = zx.columns.slice(@FieldType(Bodies, "expressions"), program.functions.expressions),
             .externals = program.functions.externals,
             .entry = zx.columns.pointer(@FieldType(Bodies, "entry"), &program.expressions),
             .type_only = program.type_only,

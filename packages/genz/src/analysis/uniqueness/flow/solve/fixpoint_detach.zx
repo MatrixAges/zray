@@ -1,0 +1,40 @@
+import type { Visit } from "./model"
+
+export type Input = Visit
+
+export type Output = Visit
+
+export default function (in: Input): Output {
+    const empty_unchanged = (
+        - !in.rows.changed
+        - and !in.rows.hit
+        - and in.memo == null
+    )
+
+    if (empty_unchanged) {
+        return {
+            index: in.index,
+            rows: {
+                held: [],
+                text_held: [],
+                written: [],
+                changed: false,
+                hit: false
+            }
+        }
+    }
+
+    const empty: bool[] = []
+
+    return {
+        index: in.index,
+        rows: {
+            held: empty.concat(in.rows.held)[0],
+            text_held: empty.concat(in.rows.text_held)[0],
+            written: empty.concat(in.rows.written)[0],
+            changed: in.rows.changed,
+            hit: in.rows.hit
+        },
+        memo: in.memo
+    }
+}

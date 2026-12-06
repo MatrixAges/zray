@@ -1,0 +1,36 @@
+import { Request } from "./execution_model"
+
+export type {
+    LowerBodyRequest,
+    LowerFlowRequest,
+    SupportRequest,
+    UniquenessRequest
+} from "./execution_model"
+export type {
+    LowerBodyResponse,
+    LowerFlowResponse,
+    SupportResponse,
+    UniquenessResponse
+} from "./execution_response"
+
+export enum Group {
+    Uniqueness,
+    LowerLoop,
+    LowerFlow,
+    LowerBody,
+    Support
+}
+
+export type Input = Request
+
+export type Output = Group
+
+export default function group(in: Input): Output {
+    return match in {
+        Request.Uniqueness(_) => Group.Uniqueness,
+        Request.LowerLoop(_) => Group.LowerLoop,
+        Request.LowerFlow(_) => Group.LowerFlow,
+        Request.LowerBody(_) => Group.LowerBody,
+        Request.Support(_) => Group.Support
+    }
+}

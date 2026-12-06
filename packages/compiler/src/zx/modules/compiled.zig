@@ -6,10 +6,6 @@ pub const Target = struct { instance: []const u8, artifact: []const u8, name: []
 pub const Export = struct { name: []const u8, path: []const u8, function: ?ir.FunctionId, types: []const ir.Export, constants: []const ir.Constant = &.{}, members: []const @import("function_import.zig") = &.{} };
 pub const PublicReference = struct { name: []const u8, module: []const u8 };
 
-fn ptrOrVal(comptime T: type, value: anytype) T {
-    return if (comptime @typeInfo(T) == .pointer and @typeInfo(T).pointer.size == .one) value else value.*;
-}
-
 pub const InitializerRegistry = struct {
     const Self = @This();
     const fields = .{ .identity = "identity", .schema_version = "schema_version", .function = "function" };
@@ -32,12 +28,12 @@ pub const InitializerRegistry = struct {
 
         const rule = zx.facade.Operation(@import("generated_frontend_modules_facade"), "InitializerRegistryMerge", "initializer_registry_merge");
         const Input = rule.ValueInput;
-        const Columns = zx.facade.DerefOne(@FieldType(Input, "source"));
-        const Registry = zx.facade.DerefOne(@FieldType(Input, "registry"));
-        const RangeView = zx.facade.DerefOne(@FieldType(Input, "range"));
+        const Columns = @FieldType(Input, "source");
+        const Registry = @FieldType(Input, "registry");
+        const RangeView = @FieldType(Input, "range");
         const incoming = readRows(values);
         const published = readRows(self.rows.items);
-        var table: @import("../ir/compare/function.zig").LinkedView(zx.facade.DerefOne(@FieldType(Input, "functions"))) = undefined;
+        var table: @import("../ir/compare/function.zig").LinkedView(@FieldType(Input, "functions")) = undefined;
 
         table.init(functions.prefix, functions.local);
 
@@ -47,14 +43,14 @@ pub const InitializerRegistry = struct {
 
         const source_view = incoming.bind(Columns);
         const published_view = published.bind(Columns);
-        const registry_view: Registry = .{ .published = ptrOrVal(@FieldType(Registry, "published"), &published_view), .buckets = self.buckets, .capacity = self.buckets.len, .count = self.rows.items.len };
+        const registry_view: Registry = .{ .published = published_view, .buckets = self.buckets, .capacity = self.buckets.len, .count = self.rows.items.len };
         const range_view: RangeView = .{ .first = range.first, .count = range.count, .prefix = range.prefix, .available = functions.prefix.count() + functions.local.count() };
 
         const plan = rule.executeCanonical(arena.allocator(), .{
-            .source = ptrOrVal(@FieldType(Input, "source"), &source_view),
-            .registry = ptrOrVal(@FieldType(Input, "registry"), &registry_view),
-            .range = ptrOrVal(@FieldType(Input, "range"), &range_view),
-            .functions = ptrOrVal(@FieldType(Input, "functions"), &table.input),
+            .source = source_view,
+            .registry = registry_view,
+            .range = range_view,
+            .functions = table.input,
             .end = values.len,
         }) catch |err| return if (err == error.OutOfMemory or err == error.IntegerOverflow) error.OutOfMemory else error.InvalidModule;
 
@@ -111,11 +107,11 @@ pub const resolve = struct {
         const Input = rule.ValueInput;
         const instances = zx.memory.borrowTextColumn("instance", libraries);
         const artifacts = zx.memory.borrowTextColumn("artifact", libraries);
-        const InstancesView = zx.facade.DerefOne(@FieldType(Input, "instances"));
+        const InstancesView = @FieldType(Input, "instances");
         const instances_view: InstancesView = .{ .items = zx.columns.pointer(@FieldType(InstancesView, "items"), &instances), .length = instances.count };
 
         const input: Input = .{
-            .instances = ptrOrVal(@FieldType(Input, "instances"), &instances_view),
+            .instances = instances_view,
             .artifacts = zx.columns.pointer(@FieldType(Input, "artifacts"), &artifacts),
             .instance = target.instance,
             .root = root,

@@ -74,7 +74,7 @@ pub fn functionSignatureDeclarations(allocator: std.mem.Allocator, backing: std.
     var functions_view: FunctionsView = undefined;
     var functions_ext: zx.facade.DerefOne(FunctionsExtField) = undefined;
 
-    try ir.FunctionTable.bindAlloc(FunctionsView, lower.workspace, &functions_view, &functions_ext, &lower.program.functions);
+    ir.FunctionTable.bind(FunctionsView, &functions_view, &functions_ext, &lower.program.functions);
 
     const NativeSignatures = zx.facade.DerefField(Input, "native_signatures");
     const NativeSigExtField = @FieldType(NativeSignatures, "external");
@@ -284,9 +284,7 @@ const AbiView = struct {
         defer arena.deinit();
 
         const temporary = arena.allocator();
-        const Rows = @FieldType(AbiInput, "aliases");
-        const aliases = try zx.columns.pointers(Rows, temporary, source);
-        const input: AbiInput = .{ .names = type_names, .aliases = aliases, .imported = imported };
+        const input: AbiInput = .{ .names = type_names, .aliases = source, .imported = imported };
 
         const output = abi_generator.executeCanonical(temporary, input) catch |err| switch (err) {
             error.OutOfMemory, error.IntegerOverflow, error.Overflow => return error.OutOfMemory,

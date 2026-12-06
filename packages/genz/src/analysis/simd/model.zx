@@ -18,11 +18,23 @@ export type Context = {
     size: u64,
     count: u64,
     element?: u32,
+    accumulator?: u32,
     iteration?: {
         symbol: u32,
         source: u32,
         index: u32
     }
+}
+
+export enum ReduceOperation {
+    Add,
+    Multiply
+}
+
+export type Reduce = {
+    operation: ReduceOperation,
+    initial: u32,
+    floating: bool
 }
 
 export type Validation = {
@@ -38,8 +50,11 @@ export type Candidate = {
     source: u32,
     callback: u32,
     scalar: u32,
+    floating: bool,
+    signed: bool,
     context: Context,
-    iteration?: Validation
+    iteration?: Validation,
+    reduce?: Reduce
 }
 
 export enum Operation {
@@ -50,7 +65,9 @@ export enum Operation {
     Add,
     Subtract,
     Multiply,
-    Divide
+    Divide,
+    IntDivide,
+    Remainder
 }
 
 export type Node = {

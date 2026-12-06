@@ -23,15 +23,13 @@ pub fn scope(self: *Lower, value: ir.ScopeRow, layout: bool) Lower.Error!Registe
 
 fn registerLocals(self: *Lower, block: ?ir.Block, scoped: ?ir.ScopeRow, layout: bool) Lower.Error!Registered {
     const entry = @import("generated_value_block_register");
-    const Parameter = @typeInfo(@TypeOf(entry.executeState)).@"fn".param_types[1].?;
-    const Input = Child(Parameter);
-    const Facts = Child(@FieldType(Input, "source"));
-    const Scope = Child(std.meta.Child(@FieldType(Input, "scope")));
-    const Block = Child(@FieldType(Input, "block"));
-    const types = ir.TypeTable.borrow(Child(@FieldType(Facts, "types")), self.program.types);
-    const data = facts(self, Facts, &types);
+    const Input = @typeInfo(@TypeOf(entry.executeState)).@"fn".param_types[1].?;
+    const Facts = @FieldType(Input, "source");
+    const Scope = std.meta.Child(@FieldType(Input, "scope"));
+    const Block = @FieldType(Input, "block");
+    const types = ir.TypeTable.borrow(@FieldType(Facts, "types"), self.program.types);
+    const data = facts(self, Facts, types);
     const before: Registered = .{ .state = self.state_symbols.checkpoint(), .stack = self.stack_symbols.checkpoint() };
-    const ScopeField = @typeInfo(@FieldType(Input, "scope")).optional.child;
 
     const block_val: Block = .{
         .control = zx.columns.pointer(@FieldType(Block, "control"), if (block) |rows| rows.control else self.program.body.control),
@@ -49,13 +47,13 @@ fn registerLocals(self: *Lower, block: ?ir.Block, scoped: ?ir.ScopeRow, layout: 
     } else null;
 
     const input: Input = .{
-        .source = if (@typeInfo(@FieldType(Input, "source")) == .pointer) &data else data,
+        .source = data,
         .storage = storage(self, @FieldType(Input, "storage")),
-        .block = if (@typeInfo(@FieldType(Input, "block")) == .pointer) &block_val else block_val,
-        .scope = if (scope_val) |*s| (if (@typeInfo(ScopeField) == .pointer) s else s.*) else null,
+        .block = block_val,
+        .scope = scope_val,
     };
 
-    const value = entry.executeState(self.allocator, if (@typeInfo(Parameter) == .pointer) &input else input) catch |err| return @import("../construction/publication.zig").failure(err);
+    const value = entry.executeState(self.allocator, input) catch |err| return @import("../construction/publication.zig").failure(err);
 
     install(&self.state_symbols, value.state_count, value.state_keys, value.state_buckets);
     install(&self.stack_symbols, value.stack_count, value.stack_keys, value.stack_buckets);
@@ -96,7 +94,7 @@ fn storage(self: *Lower, comptime Storage: type) Storage {
 
 fn facts(self: *const Lower, comptime Facts: type, types: anytype) Facts {
     return .{
-        .types = if (@typeInfo(@FieldType(Facts, "types")) == .pointer) types else types.*,
+        .types = types,
         .expressions = zx.columns.pointer(@FieldType(Facts, "expressions"), &self.program.expressions),
         .symbol_types = read(@FieldType(Facts, "symbol_types"), self.program.symbols.types),
         .names = read(@FieldType(Facts, "names"), self.program.symbols.names),
@@ -112,8 +110,4 @@ fn facts(self: *const Lower, comptime Facts: type, types: anytype) Facts {
         .tasks = self.entry_flags.tasks,
         .output_type = @backingInt(self.program.output_type),
     };
-}
-
-fn Child(comptime Value: type) type {
-    return if (@typeInfo(Value) == .pointer) std.meta.Child(Value) else Value;
 }

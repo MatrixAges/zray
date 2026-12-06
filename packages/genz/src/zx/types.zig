@@ -66,9 +66,7 @@ const SharedTypes = struct {
             .track_touched = if (self.type_scratch) |scratch| scratch.columns.touched.len != 0 else false,
         }) catch |err| return publication.failure(err)) orelse return error.OutOfMemory;
 
-        const exprs_ptr = if (@typeInfo(@TypeOf(update.expressions)) == .pointer) update.expressions else &update.expressions;
-
-        try publication.appendRows(self, expressions, exprs_ptr, if (update.borrow_text) .BorrowingText else .Owned);
+        try publication.appendRows(self, expressions, &update.expressions, if (update.borrow_text) .BorrowingText else .Owned);
 
         const Mode = @FieldType(Request, "mode");
         const values = std.enums.EnumArray(Mode, []node.ExpressionId).init(.{ .Abi = self.abi_types, .State = self.state_types, .View = self.view_types });
@@ -290,7 +288,7 @@ fn appendTypeRows(self: *Lower, declarations: ?*@import("../node/blocks.zig").De
 
     module.appendBorrowed(self.allocator, nodes, @TypeOf(rows), rows) catch |err| return @import("construction/publication.zig").failure(err);
 
-    const Rows = if (@typeInfo(@TypeOf(rows)) == .pointer) std.meta.Child(@TypeOf(rows)) else @TypeOf(rows);
+    const Rows = @TypeOf(rows);
     const first = if (@hasField(Rows, "declaration_start")) rows.declaration_start else 0;
 
     if (declarations) |roots| try roots.spans.append(.{ .start = @intCast(start + first), .len = @intCast(rows.declarations.tags.len - first) });

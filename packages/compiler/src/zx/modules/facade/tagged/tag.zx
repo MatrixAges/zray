@@ -1,0 +1,19 @@
+import { Group } from "../group"
+import { Request } from "../model"
+
+import type { Request as FacadeRequest } from "../model"
+
+export type Input = FacadeRequest
+
+export type Output = Group
+
+export default function (in: Input): Output {
+    return match in {
+        Request.Source(_) => Group.Source,
+        Request.Artifact(_) => Group.Artifact,
+        Request.Project(_) => Group.Project,
+        Request.Types(_) => Group.Types,
+        Request.Cache(_) => Group.Cache,
+        Request.Analysis(_) => Group.Analysis
+    }
+}

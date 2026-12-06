@@ -230,7 +230,7 @@ pub const references = struct {
         const xml_val: XmlInput = .{
             .owner = module.path,
             .directory = std.fs.path.dirname(module.path) orelse ".",
-            .layout = rx.ptrOrVal(LayoutField, &layout_val),
+            .layout = layout_val,
         };
 
         const indexed_val: zx.facade.DerefOne(IndexedOptChild) = if (indexed) |entries| .{
@@ -250,8 +250,8 @@ pub const references = struct {
 
         try execute(collector, .{
             .scan = undefined,
-            .xml = rx.ptrOrVal(XmlOptChild, &xml_val),
-            .indexed = if (indexed != null) rx.ptrOrVal(IndexedOptChild, &indexed_val) else null,
+            .xml = xml_val,
+            .indexed = if (indexed != null) indexed_val else null,
             .root = if (indexed == null) std.mem.asBytes(&module.node) else null,
             .imports = null,
         }, if (indexed == null) project.intrinsic_import else null);
@@ -285,23 +285,21 @@ pub const references = struct {
             const Roots = zx.facade.DerefOne(RootsField);
 
             roots.* = .{ .items = zx.columns.pointer(@FieldType(Roots, "items"), &self.roots), .length = self.roots.count };
-            boundary.* = .{ .roots = rx.ptrOrVal(RootsField, roots), .owner = self.scope.owner, .windows = @import("builtin").os.tag == .windows };
+            boundary.* = .{ .roots = roots.*, .owner = self.scope.owner, .windows = @import("builtin").os.tag == .windows };
             index_table.* = table(self.paths, &self.index_buckets);
 
             if (self.selected) |selected| alternate_table.* = table(selected, &self.alternate_buckets);
 
-            const SelectionIndexOptChild = @typeInfo(@FieldType(Registration, "selection_index")).optional.child;
-
             return .{
-                .index = rx.ptrOrVal(TableField, index_table),
-                .selection_index = if (self.selected != null) rx.ptrOrVal(SelectionIndexOptChild, alternate_table) else null,
-                .scope = rx.ptrOrVal(ScopeField, boundary),
+                .index = index_table.*,
+                .selection_index = if (self.selected != null) alternate_table.* else null,
+                .scope = boundary.*,
                 .root = self.collector.options.root_dir,
                 .store_start = self.collector.sources.rx_end,
             };
         }
         fn table(index: *const project.source_index.Map, buckets: *const Buckets) Table {
-            return .{ .keys = index.keys, .buckets = rx.ptrOrVal(BucketsField, buckets), .capacity = index.buckets.len };
+            return .{ .keys = index.keys, .buckets = buckets.*, .capacity = index.buckets.len };
         }
     };
 
@@ -315,7 +313,7 @@ pub const references = struct {
             .xml = null,
             .indexed = null,
             .root = null,
-            .imports = rx.ptrOrVal(ImportsOptChild, &imports_val),
+            .imports = imports_val,
         }, project.intrinsic_import);
     }
     fn execute(collector: anytype, input: Input, intrinsic: ?[]const u8) @TypeOf(collector.*).Error!void {
@@ -341,18 +339,17 @@ pub const references = struct {
         const packages_val: Packages = .{ .items = zx.columns.pointer(@FieldType(Packages, "items"), &packages), .length = packages.count };
 
         const scan_val: ScanInput = .{
-            .internal = if (discovering) null else rx.ptrOrVal(InternalOptChild, &internal_val),
-            .registration = if (discovering) null else rx.ptrOrVal(RegistrationOptChild, &reg_val),
-            .owner = if (discovering or input.imports == null) null else rx.ptrOrVal(OwnerOptChild, &owner_val),
-            .packages = rx.ptrOrVal(PackagesField, &packages_val),
+            .internal = if (discovering) null else internal_val,
+            .registration = if (discovering) null else reg_val,
+            .owner = if (discovering or input.imports == null) null else owner_val,
+            .packages = packages_val,
             .intrinsic = intrinsic,
             .discover = discovering,
         };
 
         var request = input;
 
-        request.scan = rx.ptrOrVal(ScanField, &scan_val);
-
+        request.scan = scan_val;
         var buffer: [512]u8 = undefined;
         var scratch = std.heap.BufferFirstAllocator.init(&buffer, collector.temporary.allocator());
 

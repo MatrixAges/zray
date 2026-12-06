@@ -1,8 +1,33 @@
+import bytes from "std:bytes"
+
 export type Input = string[]
 
 export type Output = string[]
 
 export default function (in: Input): Output {
+    if (in.length < 2) {
+        return in
+    }
+
+    const ordered = loop({
+        index: 1,
+        sorted: true
+    }, {
+        while: current => current.sorted && current.index < in.length,
+        next: current => {
+            current.sorted = bytes.lessThan(
+                bytes.fromText(in[current.index - 1]),
+                bytes.fromText(in[current.index])
+            )
+            current.index += 1
+        },
+        return: state => state.sorted
+    })
+
+    if (ordered) {
+        return in
+    }
+
     const names = in.sort()[0]
     const values: string[] = []
 

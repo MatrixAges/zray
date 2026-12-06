@@ -41,27 +41,22 @@ pub fn convert(comptime rules: anytype, allocator: std.mem.Allocator, temporary:
     const nodes = try allocator.alloc(ast.Node, tree.nodes.len);
     const attributes = try allocator.alloc(ast.Attribute, tree.attributes.len);
     const text = try allocator.alloc(ast.Text, tree.text.len);
-    const Parameter = @typeInfo(@TypeOf(rules.publish)).@"fn".param_types[1].?;
-    const Input = if (@typeInfo(Parameter) == .pointer) std.meta.Child(Parameter) else Parameter;
-    const TreeField = @FieldType(Input, "tree");
-    const tree_is_ptr = @typeInfo(TreeField) == .pointer;
-
-    const tree_value: if (tree_is_ptr) std.meta.Child(TreeField) else TreeField = .{
-        .attributes = tree.attributes,
-        .nodes = tree.nodes,
-        .parts = tree.parts,
-        .text = tree.text,
-    };
+    const Input = @typeInfo(@TypeOf(rules.publish)).@"fn".param_types[1].?;
 
     const publication: Input = .{
         .source = source,
         .decoded = decoded,
-        .tree = if (tree_is_ptr) &tree_value else tree_value,
+        .tree = .{
+            .attributes = tree.attributes,
+            .nodes = tree.nodes,
+            .parts = tree.parts,
+            .text = tree.text,
+        },
         .root = input.control.result,
         .indexed = indexed,
     };
 
-    const published = rules.publish(temporary, if (@typeInfo(Parameter) == .pointer) &publication else publication) catch |err| switch (@as(anyerror, err)) {
+    const published = rules.publish(temporary, publication) catch |err| switch (@as(anyerror, err)) {
         error.OutOfMemory, error.IntegerOverflow, error.Overflow => return error.OutOfMemory,
         else => unreachable,
     };

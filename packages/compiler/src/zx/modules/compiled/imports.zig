@@ -7,11 +7,6 @@ const Destination = @import("../compiled.zig").Loading.Destination;
 const Project = @import("../project.zig").Options;
 const Rule = zx.facade.Operation(@import("generated_execution_frontend_facade"), "CompiledImportExecute", "compiled_import_execute");
 const Input = Rule.ValueInput;
-
-fn ptrOrVal(comptime T: type, value: anytype) T {
-    return if (comptime @typeInfo(T) == .pointer and @typeInfo(T).pointer.size == .one) value else value.*;
-}
-
 pub const Initializers = std.ArrayList(compiled.StoreInitializer);
 pub const Error = std.mem.Allocator.Error || error{ MissingLibrary, ConflictingArtifact, InvalidLibrary, MissingPublicModule };
 const ResolutionError = std.mem.Allocator.Error || error{ MissingLibrary, ConflictingArtifact };
@@ -40,13 +35,13 @@ pub fn load(allocator: std.mem.Allocator, project: *const Project, target: compi
     const library = &project.compiled_libraries[index];
     const added_names = if (added) |unit| memory.borrowTextColumn("name", unit.exports) else undefined;
     const inherited_names = if (inherited) |unit| memory.borrowTextColumn("name", unit.exports) else undefined;
-    const Member = zx.facade.DerefOne(@typeInfo(@FieldType(Input, "added")).optional.child);
+    const Member = @typeInfo(@FieldType(Input, "added")).optional.child;
     const added_member = if (added) |unit| unit.names.borrow(Member, &added_names, target.name) else null;
     const inherited_member = if (inherited) |unit| unit.names.borrow(Member, &inherited_names, target.name) else null;
     var buffer: [2048]u8 = undefined;
     var scratch = std.heap.FixedBufferAllocator.init(&buffer);
 
-    const init_view: zx.facade.DerefOptionalField(Input, "initializers") = .{
+    const init_view: @typeInfo(@FieldType(Input, "initializers")).optional.child = .{
         .current = initializers.capacity,
         .used = initializers.items.len,
         .additional = library.store_initializers.len,
@@ -55,9 +50,9 @@ pub fn load(allocator: std.mem.Allocator, project: *const Project, target: compi
     };
 
     const input: Input = .{
-        .added = if (added_member) |*member| ptrOrVal(@typeInfo(@FieldType(Input, "added")).optional.child, member) else null,
-        .inherited = if (inherited_member) |*member| ptrOrVal(@typeInfo(@FieldType(Input, "inherited")).optional.child, member) else null,
-        .initializers = zx.facade.ref(@FieldType(Input, "initializers"), &init_view),
+        .added = added_member,
+        .inherited = inherited_member,
+        .initializers = init_view,
     };
 
     const result = Rule.executeCanonical(scratch.allocator(), input) catch |err| return switch (@as(anyerror, err)) {
@@ -142,15 +137,9 @@ pub const ExportIndex = struct {
     pub fn buckets(self: Self) ?[]u64 {
         return self.storage;
     }
+
     pub fn borrow(self: *const Self, comptime Lookup: type, names: *const zx.memory.TextColumn, name: []const u8) Lookup {
-        const Buckets = @FieldType(Lookup, "buckets");
-
-        const buckets_value: Buckets = if (comptime @typeInfo(Buckets) == .pointer)
-            @ptrCast(&self.storage)
-        else
-            .{ .values = self.storage };
-
-        return .{ .names = zx.columns.pointer(@FieldType(Lookup, "names"), names), .buckets = buckets_value, .capacity = self.storage.len, .count = names.count, .name = name };
+        return .{ .names = zx.columns.pointer(@FieldType(Lookup, "names"), names), .buckets = .{ .values = self.storage }, .capacity = self.storage.len, .count = names.count, .name = name };
     }
     pub fn find(self: *const Self, exports: []const Export, name: []const u8) ?usize {
         const rule = zx.facade.OperationWith(@import("generated_frontend_modules_facade"), "CompiledImportFind", "compiled_import_find", .{ .wrap_out = true });

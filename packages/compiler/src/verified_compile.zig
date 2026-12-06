@@ -52,10 +52,6 @@ fn render(allocator: std.mem.Allocator, options: Options, program: compiler.ir.P
     return .{ .source = if (options.concurrent_analysis) try genz.zx.emitConcurrent(allocator, program) else try genz.zx.emit(allocator, program) };
 }
 
-fn ptrOrVal(comptime T: type, value: anytype) T {
-    return if (comptime @typeInfo(T) == .pointer and @typeInfo(T).pointer.size == .one) value else value.*;
-}
-
 fn writeSourceTypes(allocator: std.mem.Allocator, writer: *std.Io.Writer, types: []const u8, modules: compiler.ir.NativeModuleTable, options: compiler.project.Options) !void {
     const rule = zx.facade.OperationWith(@import("generated_compiler_facade"), "SourceAbi", "source_abi", .{ .wrap_out = true });
     const Input = rule.ValueInput;
@@ -92,22 +88,22 @@ fn writeSourceTypes(allocator: std.mem.Allocator, writer: *std.Io.Writer, types:
     const scopes_val: Scopes = .{
         .count = scopes.len,
         .roots = zx.columns.pointer(@FieldType(Scopes, "roots"), &roots),
-        .interfaces = ptrOrVal(@FieldType(Scopes, "interfaces"), &scope_interfaces),
-        .externals = ptrOrVal(@FieldType(Scopes, "externals"), &scope_externals),
+        .interfaces = scope_interfaces,
+        .externals = scope_externals,
     };
 
     const fallback_interfaces = default_interfaces.bind(Lists);
     const fallback_externals = default_externals.bind(Lists);
 
     const fallback_val: Sources = .{
-        .interfaces = ptrOrVal(@FieldType(Sources, "interfaces"), &fallback_interfaces),
-        .externals = ptrOrVal(@FieldType(Sources, "externals"), &fallback_externals),
+        .interfaces = fallback_interfaces,
+        .externals = fallback_externals,
     };
 
     const input: Input = .{
-        .modules = ptrOrVal(@FieldType(Input, "modules"), &modules_val),
-        .scopes = ptrOrVal(@FieldType(Input, "scopes"), &scopes_val),
-        .fallback = ptrOrVal(@FieldType(Input, "fallback"), &fallback_val),
+        .modules = modules_val,
+        .scopes = scopes_val,
+        .fallback = fallback_val,
         .root = options.root_dir,
     };
 

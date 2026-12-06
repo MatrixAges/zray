@@ -85,8 +85,8 @@ pub const Frame = struct {
             .task_offsets = table.task_types,
         };
 
-        self.columns = .{ .nodes = rx.ptrOrVal(NodesField, &self.nodes), .ports = rx.ptrOrVal(PortsField, &self.ports) };
-        self.input = .{ .resolver = resolver, .columns = rx.ptrOrVal(ColumnsField, &self.columns) };
+        self.columns = .{ .nodes = self.nodes, .ports = self.ports };
+        self.input = .{ .resolver = resolver, .columns = self.columns };
     }
 };
 
@@ -190,15 +190,15 @@ pub const SignatureIndex = struct {
 
         const forwarding_val: Forwarding = .{
             .keys = paths.keys,
-            .buckets = rx.ptrOrVal(BucketsField, &buckets_val),
+            .buckets = buckets_val,
             .capacity = paths.buckets.len,
-            .sources = rx.ptrOrVal(SourcesField, &sources_val),
+            .sources = sources_val,
         };
 
         const input: Request = .{
-            .modules = rx.ptrOrVal(ModulesField, &input_rows),
+            .modules = input_rows,
             .source_count = sources.zx_count,
-            .forwarding = rx.ptrOrVal(ForwardingField, &forwarding_val),
+            .forwarding = forwarding_val,
         };
 
         return publish_rule.executeCanonical(allocator, input) catch |err| switch (@as(anyerror, err)) {

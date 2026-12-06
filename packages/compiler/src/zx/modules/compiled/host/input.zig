@@ -8,21 +8,17 @@ const Origins = @import("../../nominal_origins.zig");
 const borrow = @import("zx").columns;
 const generated = zx.facade.Operation(@import("generated_frontend_modules_facade"), "CompiledLibrary", "compiled_library");
 const Request = generated.ValueInput;
-const Input = zx.facade.DerefOne(@FieldType(Request, "plan"));
-const Graph = zx.facade.DerefOne(@FieldType(Input, "graph"));
-const Destination = zx.facade.DerefOne(@FieldType(Input, "destination"));
-const Selection = zx.facade.DerefOne(@typeInfo(@FieldType(Input, "selection")).optional.child);
+const Input = @FieldType(Request, "plan");
+const Graph = @FieldType(Input, "graph");
+const Destination = @FieldType(Input, "destination");
+const Selection = @typeInfo(@FieldType(Input, "selection")).optional.child;
 const selection_fields = .{ .names = "name", .modules = "module" };
 const Self = @This();
 
-fn ptrOrVal(comptime T: type, value: anytype) T {
-    return if (comptime @typeInfo(T) == .pointer and @typeInfo(T).pointer.size == .one) value else value.*;
-}
-
 graph: GraphView.View(Graph),
-types: zx.facade.DerefOne(@FieldType(Destination, "types")),
-base_origins: zx.facade.DerefOne(@FieldType(Destination, "origins")),
-natives: zx.facade.DerefOne(@FieldType(Destination, "natives")),
+types: @FieldType(Destination, "types"),
+base_origins: @FieldType(Destination, "origins"),
+natives: @FieldType(Destination, "natives"),
 destination: Destination,
 selection: Selection,
 selection_rows: memory.ReadFields(selection_fields),
@@ -37,10 +33,10 @@ pub fn init(self: *Self, allocator: std.mem.Allocator, graph: anytype, instance:
     self.natives = borrow.columns(@TypeOf(self.natives), destination.native_modules.view());
 
     self.destination = .{
-        .types = ptrOrVal(@FieldType(Destination, "types"), &self.types),
-        .origins = ptrOrVal(@FieldType(Destination, "origins"), &self.base_origins),
+        .types = self.types,
+        .origins = self.base_origins,
         .origin_names = origins.names,
-        .natives = ptrOrVal(@FieldType(Destination, "natives"), &self.natives),
+        .natives = self.natives,
         .function_count = destination.functions.count(),
     };
 
@@ -50,13 +46,13 @@ pub fn init(self: *Self, allocator: std.mem.Allocator, graph: anytype, instance:
     }
 
     self.input = .{
-        .graph = ptrOrVal(@FieldType(Input, "graph"), &self.graph.input),
+        .graph = self.graph.input,
         .index_capacity = if (export_buckets) |buckets| buckets.len else 0,
         .instance = instance,
         .artifact = artifact,
         .seed = seed,
-        .destination = ptrOrVal(@FieldType(Input, "destination"), &self.destination),
-        .selection = if (selected != null) ptrOrVal(@typeInfo(@FieldType(Input, "selection")).optional.child, &self.selection) else null,
+        .destination = self.destination,
+        .selection = if (selected != null) self.selection else null,
     };
 }
 
@@ -65,11 +61,11 @@ pub const GraphView = struct {
 
     pub fn View(comptime GraphShape: type) type {
         return struct {
-            program: @import("../../../ir/canonical/validation/input.zig").Storage(zx.facade.DerefOne(@FieldType(GraphShape, "program"))),
-            origins: zx.facade.DerefOne(@FieldType(GraphShape, "origins")),
-            exports: ExportView(zx.facade.DerefOne(@FieldType(GraphShape, "exports"))),
+            program: @import("../../../ir/canonical/validation/input.zig").Storage(@FieldType(GraphShape, "program")),
+            origins: @FieldType(GraphShape, "origins"),
+            exports: ExportView(@FieldType(GraphShape, "exports")),
             initializer_rows: memory.ReadFields(initializer_fields),
-            initializers: zx.facade.DerefOne(@FieldType(GraphShape, "initializers")),
+            initializers: @FieldType(GraphShape, "initializers"),
             input: GraphShape,
             pub fn init(self: *@This(), allocator: std.mem.Allocator, graph: anytype) std.mem.Allocator.Error!void {
                 try self.program.init(allocator, &graph.program, .{});
@@ -82,11 +78,11 @@ pub const GraphView = struct {
                 self.initializers = self.initializer_rows.bind(@TypeOf(self.initializers));
 
                 self.input = .{
-                    .program = ptrOrVal(@FieldType(GraphShape, "program"), &self.program.input),
-                    .origins = ptrOrVal(@FieldType(GraphShape, "origins"), &self.origins),
+                    .program = self.program.input,
+                    .origins = self.origins,
                     .origin_names = graph.nominal_types.names,
-                    .exports = ptrOrVal(@FieldType(GraphShape, "exports"), &self.exports.input),
-                    .initializers = ptrOrVal(@FieldType(GraphShape, "initializers"), &self.initializers),
+                    .exports = self.exports.input,
+                    .initializers = self.initializers,
                 };
             }
         };
@@ -98,12 +94,12 @@ pub const GraphView = struct {
     const constant_fields = .{ .names = "name", .types = "type_id", .values = "value" };
 
     fn ExportView(comptime Target: type) type {
-        const Constants = zx.facade.DerefOne(@FieldType(Target, "constants"));
+        const Constants = @FieldType(Target, "constants");
 
         return struct {
             header: memory.ReadFields(header_fields),
             types: memory.ListFields(type_fields),
-            members: zx.facade.DerefOne(@FieldType(Target, "members")),
+            members: @FieldType(Target, "members"),
             member_lists: memory.ListFields(member_fields),
             constant_lists: memory.ListFields(constant_fields),
             constants: Constants,
@@ -124,8 +120,8 @@ pub const GraphView = struct {
                 self.header.fill(&self.input);
                 self.types.fill(&self.input);
 
-                self.input.members = ptrOrVal(@FieldType(Target, "members"), &self.members);
-                self.input.constants = ptrOrVal(@FieldType(Target, "constants"), &self.constants);
+                self.input.members = self.members;
+                self.input.constants = self.constants;
             }
         };
     }
@@ -147,12 +143,12 @@ pub const Validation = struct {
         const temporary = scratch.allocator();
         const rule = zx.facade.Operation(@import("generated_frontend_modules_facade"), "CompiledValidation", "compiled_validation");
         const ValidationInput = rule.ValueInput;
-        var graph: View(zx.facade.DerefOne(@FieldType(ValidationInput, "graph"))) = undefined;
+        var graph: View(@FieldType(ValidationInput, "graph")) = undefined;
 
         try graph.init(temporary, &library);
 
         const buckets: []u64 = if (names) |value| value.storage else &.{};
-        const input: ValidationInput = .{ .graph = ptrOrVal(@FieldType(ValidationInput, "graph"), &graph.input), .index_capacity = buckets.len };
+        const input: ValidationInput = .{ .graph = graph.input, .index_capacity = buckets.len };
 
         const accepted = rule.executeCanonical(temporary, input) catch |err| switch (@as(anyerror, err)) {
             error.OutOfMemory, error.IntegerOverflow, error.Overflow => return error.OutOfMemory,
@@ -170,11 +166,11 @@ pub const Validation = struct {
         const temporary = scratch.allocator();
         const rule = zx.facade.Operation(@import("generated_frontend_modules_facade"), "CompiledLinkedValidation", "compiled_linked_validation");
         const ValidationInput = rule.ValueInput;
-        var graph: View(zx.facade.DerefOne(@FieldType(ValidationInput, "graph"))) = undefined;
+        var graph: View(@FieldType(ValidationInput, "graph")) = undefined;
 
         try graph.init(temporary, &library);
 
-        const status = rule.executeCanonical(temporary, .{ .graph = ptrOrVal(@FieldType(ValidationInput, "graph"), &graph.input), .stage = .Ir }) catch |err| switch (@as(anyerror, err)) {
+        const status = rule.executeCanonical(temporary, .{ .graph = graph.input, .stage = .Ir }) catch |err| switch (@as(anyerror, err)) {
             error.OutOfMemory, error.IntegerOverflow, error.Overflow => return error.OutOfMemory,
             else => return error.InvalidIr,
         };
@@ -207,23 +203,20 @@ pub fn digest(allocator: std.mem.Allocator, libraries: []const model.Library) st
     const rule = zx.facade.Operation(@import("generated_frontend_modules_facade"), "SemanticCompiledContext", "semantic_compiled_context");
     const Fingerprint = rule.ValueInput;
     const Rows = @typeInfo(@FieldType(Fingerprint, "libraries")).optional.child;
-    const RowElem = std.meta.Elem(Rows);
-    const Library = zx.facade.DerefOne(RowElem);
-    const GraphStorage = GraphView.View(zx.facade.DerefOne(@FieldType(Library, "graph")));
+    const Library = std.meta.Elem(Rows);
+    const GraphStorage = GraphView.View(@FieldType(Library, "graph"));
     var arena = std.heap.ArenaAllocator.init(allocator);
 
     defer arena.deinit();
 
     const scratch = arena.allocator();
     const graphs = try scratch.alloc(GraphStorage, libraries.len);
-    const views = try scratch.alloc(Library, libraries.len);
-    const rows = try scratch.alloc(RowElem, libraries.len);
+    const rows = try scratch.alloc(Library, libraries.len);
 
-    for (libraries, graphs, views, rows) |*library, *graph, *view, *row| {
+    for (libraries, graphs, rows) |*library, *graph, *row| {
         try graph.init(scratch, library);
 
-        view.* = .{ .instance = library.instance, .artifact = library.artifact, .file = library.program.file_name, .stores = zx.columns.pointer(@FieldType(Library, "stores"), &library.program.stores), .graph = ptrOrVal(@FieldType(Library, "graph"), &graph.input) };
-        row.* = ptrOrVal(RowElem, view);
+        row.* = .{ .instance = library.instance, .artifact = library.artifact, .file = library.program.file_name, .stores = zx.columns.pointer(@FieldType(Library, "stores"), &library.program.stores), .graph = graph.input };
     }
 
     const result = rule.executeCanonical(scratch, .{ .libraries = rows, .base = null, .libraries_digest = null }) catch |err| return if (err == error.OutOfMemory or err == error.Overflow or err == error.IntegerOverflow) error.OutOfMemory else unreachable;

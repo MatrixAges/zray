@@ -1,6 +1,5 @@
 const std = @import("std");
 const api = @import("zxc_abi").native.@"std:child_process";
-const abi_helper = @import("../abi.zig");
 const Allocator = std.mem.Allocator;
 const Io = std.Io;
 const scratch = std.heap.smp_allocator;
@@ -49,7 +48,6 @@ pub fn spawnBatchSync(allocator: Allocator, io: Io, commands: []const []const []
                 if (failure.termination) |termination| allocator.free(termination);
 
                 allocator.free(failure.stderr);
-                abi_helper.free(api.BatchFailure, allocator, failure);
             }
         }
 
@@ -135,7 +133,7 @@ fn capture(io: Io, argv: []const []const u8) !?Failure {
 }
 
 fn materialize(allocator: Allocator, failure: Failure) !api.BatchFailure {
-    const item: abi_helper.Value(api.BatchFailure) = switch (failure) {
+    return switch (failure) {
         .spawn_error => |name| .{
             .spawn_error = try allocator.dupe(u8, name),
             .termination = null,
@@ -153,13 +151,4 @@ fn materialize(allocator: Allocator, failure: Failure) !api.BatchFailure {
             };
         },
     };
-
-    errdefer {
-        if (item.spawn_error) |name| allocator.free(name);
-        if (item.termination) |termination| allocator.free(termination);
-
-        allocator.free(item.stderr);
-    }
-
-    return abi_helper.box(api.BatchFailure, allocator, item);
 }

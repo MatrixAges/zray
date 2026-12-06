@@ -1,8 +1,10 @@
 import binary from "../../../../ast/expressions/binary"
+import builtin from "../../../../ast/expressions/builtin"
 import unary from "../../../../ast/expressions/unary"
 import {
     ExpressionsUnaryOperator,
-    ExpressionsBinaryOperator
+    ExpressionsBinaryOperator,
+    ExpressionsBuiltinName
 } from "../../../../printer/model/expressions"
 import { Operation } from "../../model"
 import literal from "./literal"
@@ -51,6 +53,24 @@ export default function (in: Input): Output {
                     base: current.source.base,
                     operator: ExpressionsUnaryOperator.Negate,
                     operand: current.results[item.left]
+                }),
+                Operation.IntDivide => builtin({
+                    table: current.table,
+                    base: current.source.base,
+                    name: ExpressionsBuiltinName.DivTrunc,
+                    arguments: [
+                        current.results[item.left],
+                        current.results[item.right]
+                    ]
+                }),
+                Operation.Remainder => builtin({
+                    table: current.table,
+                    base: current.source.base,
+                    name: ExpressionsBuiltinName.Rem,
+                    arguments: [
+                        current.results[item.left],
+                        current.results[item.right]
+                    ]
                 }),
                 _ => binary({
                     table: current.table,

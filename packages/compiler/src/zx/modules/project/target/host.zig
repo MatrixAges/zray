@@ -42,10 +42,6 @@ pub fn resolveIndexed(memory: Memory, from: []const u8, path: []const u8, route:
     };
 }
 
-fn ptrOrVal(comptime T: type, value: anytype) T {
-    return if (comptime @typeInfo(T) == .pointer and @typeInfo(T).pointer.size == .one) value else value.*;
-}
-
 pub fn checkImportDirection(allow_rx: bool, target: []const u8, reporter: *zx.Reporter, span: zx.Span) zx.Error!void {
     const rule = zx.facade.OperationWith(@import("generated_frontend_modules_facade"), "ProjectImportDirection", "project_import_direction", .{ .wrap_out = true });
     const input: rule.ValueInput = .{ .path = target, .allow_rx = allow_rx };
@@ -75,9 +71,9 @@ fn resolveFile(allocator: std.mem.Allocator, from: []const u8, path: []const u8,
 pub fn FileView(comptime Input: type) type {
     return struct {
         const Fields = struct { from: []const u8, path: []const u8, root: []const u8, table: *const source_index.Map, scope: Scope, allow_rx: bool, check_direction: bool };
-        const Roots = zx.facade.DerefOne(@FieldType(Input, "roots"));
-        const Index = zx.facade.DerefOne(@FieldType(Input, "index"));
-        const Buckets = zx.facade.DerefOne(@FieldType(Index, "buckets"));
+        const Roots = @FieldType(Input, "roots");
+        const Index = @FieldType(Input, "index");
+        const Buckets = @FieldType(Index, "buckets");
         input: Input,
         roots: Roots,
         paths: zx.memory.TextColumn,
@@ -87,7 +83,7 @@ pub fn FileView(comptime Input: type) type {
             view.paths = zx.memory.borrowTextColumn("root", fields.scope.scopes);
             view.roots = .{ .items = zx.columns.pointer(@FieldType(Roots, "items"), @as(*const zx.memory.TextColumn, &view.paths)), .length = view.paths.count };
             view.buckets = .{ .values = fields.table.buckets };
-            view.index = .{ .keys = fields.table.keys, .buckets = ptrOrVal(@FieldType(Index, "buckets"), &view.buckets), .capacity = fields.table.buckets.len };
+            view.index = .{ .keys = fields.table.keys, .buckets = view.buckets, .capacity = fields.table.buckets.len };
 
             view.input = .{
                 .path = fields.path,
@@ -96,10 +92,10 @@ pub fn FileView(comptime Input: type) type {
                 .windows_basename = if (builtin.os.tag == .windows) std.fs.path.basename(fields.path) else null,
                 .allow_rx = fields.allow_rx,
                 .check_direction = fields.check_direction,
-                .roots = ptrOrVal(@FieldType(Input, "roots"), &view.roots),
+                .roots = view.roots,
                 .owner = fields.scope.owner,
                 .windows = builtin.os.tag == .windows,
-                .index = ptrOrVal(@FieldType(Input, "index"), &view.index),
+                .index = view.index,
             };
         }
     };
@@ -111,10 +107,10 @@ fn resolvePackage(memory: Memory, root: []const u8, packages: []const scopes.Pac
 
     const selected: PackageMatch = matched orelse blk: {
         const names = zx.memory.borrowTextColumn("specifier", packages);
-        const Lookup = zx.facade.DerefOne(@typeInfo(@FieldType(Input, "lookup")).optional.child);
-        const Specifiers = zx.facade.DerefOne(@FieldType(Lookup, "specifiers"));
+        const Lookup = @typeInfo(@FieldType(Input, "lookup")).optional.child;
+        const Specifiers = @FieldType(Lookup, "specifiers");
         const specifiers: Specifiers = .{ .items = zx.columns.pointer(@FieldType(Specifiers, "items"), &names), .length = names.count };
-        const lookup: Lookup = .{ .specifiers = ptrOrVal(@FieldType(Lookup, "specifiers"), &specifiers), .name = name, .check_duplicates = true };
+        const lookup: Lookup = .{ .specifiers = specifiers, .name = name, .check_duplicates = true };
         var buffer: [1024]u8 = undefined;
         var scratch = std.heap.FixedBufferAllocator.init(&buffer);
 
@@ -126,7 +122,7 @@ fn resolvePackage(memory: Memory, root: []const u8, packages: []const scopes.Pac
             .duplicate = false,
             .allow_rx = allow_rx,
             .root = root,
-            .lookup = ptrOrVal(@typeInfo(@FieldType(Input, "lookup")).optional.child, &lookup),
+            .lookup = lookup,
         }) catch unreachable;
 
         if (found.issue) |issue| return reporter.fail(.module, span, issue);
@@ -137,14 +133,14 @@ fn resolvePackage(memory: Memory, root: []const u8, packages: []const scopes.Pac
     const package = if (selected.first) |index| &packages[index] else null;
     const compiled_target = if (package) |value| value.compiled else null;
     const allocator = if (compiled_target != null) memory.compiled else memory.source;
-    const Members = zx.facade.DerefOne(@typeInfo(@FieldType(Input, "members")).optional.child);
+    const Members = @typeInfo(@FieldType(Input, "members")).optional.child;
     const members_view: ?Members = if (compiled_target) |value| .{ .instance = value.instance, .artifact = value.artifact, .name = value.name } else null;
 
     const input: Input = .{
         .present = package != null,
         .missing_owner = false,
         .entry = if (package) |value| value.entry else "",
-        .members = if (members_view) |*view| ptrOrVal(@typeInfo(@FieldType(Input, "members")).optional.child, view) else null,
+        .members = members_view,
         .duplicate = selected.duplicate,
         .allow_rx = allow_rx,
         .root = root,

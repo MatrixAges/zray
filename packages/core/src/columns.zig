@@ -132,7 +132,7 @@ pub const storage = struct {
 };
 
 pub fn checkLayout(comptime Layout: type, comptime Table: type, comptime ordered: bool) void {
-    @setEvalBranchQuota(10_000);
+    @setEvalBranchQuota(50_000);
 
     const expected = @typeInfo(Layout).@"struct".field_names;
     const actual = @typeInfo(Table).@"struct".field_names;
@@ -152,10 +152,17 @@ pub fn checkLayout(comptime Layout: type, comptime Table: type, comptime ordered
             continue;
         }
 
-        // Descriptor columns retain pointers to the native table types.
+        // Descriptor columns retain pointers to the native table types or inline table structs.
         const Element = @typeInfo(std.meta.Elem(Native));
 
         if (Element == .pointer and Element.pointer.size == .one) continue;
+
+        if (Element == .@"struct") {
+            checkLayout(std.meta.Elem(@FieldType(Layout, name)), std.meta.Elem(Native), ordered);
+
+            continue;
+        }
+
         if (@FieldType(Layout, name) != Native) @compileError("Incompatible IR column representation: " ++ name);
     }
 }
@@ -253,9 +260,9 @@ pub fn pointers(comptime Target: type, allocator: std.mem.Allocator, source: any
         }
     } else {
         if (elem_is_ptr) {
-            for (rows, result) |row, *value| value.* = try viewAlloc(Element, allocator, row, true);
+            for (rows, result) |row, *value| value.* = viewMode(Element, row, true);
         } else {
-            for (rows, result) |*row, *value| value.* = try viewAlloc(Element, allocator, row, true);
+            for (rows, result) |*row, *value| value.* = viewMode(Element, row, true);
         }
     }
 
@@ -296,94 +303,6 @@ pub fn borrowSlice(comptime Target: type, value: anytype) Target {
 
 pub fn view(comptime Target: type, value: anytype) Target {
     return viewMode(Target, value, false);
-}
-
-pub fn viewAlloc(comptime Target: type, allocator: std.mem.Allocator, value: anytype, comptime borrowed: bool) std.mem.Allocator.Error!Target {
-    @setEvalBranchQuota(100_000);
-
-    if (Target == @TypeOf(value)) return value;
-
-    const target = @typeInfo(Target);
-
-    if (target == .optional and @typeInfo(@TypeOf(value)) == .optional) {
-        return if (value) |payload| try viewAlloc(target.optional.child, allocator, payload, borrowed) else null;
-    }
-
-    if (target == .pointer) {
-        if (target.pointer.size != .slice) {
-            if (comptime target.pointer.size == .one and @typeInfo(target.pointer.child) == .@"struct" and @typeInfo(@TypeOf(value)) != .pointer) {
-                const copy = try allocator.create(target.pointer.child);
-                copy.* = try viewAlloc(target.pointer.child, allocator, value, borrowed);
-
-                return copy;
-            }
-
-            return pointer(Target, value);
-        }
-
-        const source = @TypeOf(value);
-
-        if (comptime isHeadlessSlice(source)) return listSlice(Target, value);
-
-        const Child = target.pointer.child;
-        const SourceElem = std.meta.Elem(source);
-        const child_info = @typeInfo(Child);
-        const source_elem_info = @typeInfo(SourceElem);
-
-        if (comptime child_info == .@"struct" and source_elem_info == .pointer) {
-            if (value.len == 0) return &.{};
-
-            const result = try allocator.alloc(Child, value.len);
-
-            for (value, result) |item, *slot| slot.* = try viewAlloc(Child, allocator, item, borrowed);
-
-            return result;
-        }
-
-        if (comptime child_info == .pointer and child_info.pointer.size == .one and source_elem_info == .@"struct") {
-            if (value.len == 0) return &.{};
-
-            const Inner = child_info.pointer.child;
-            const result = try allocator.alloc(Child, value.len);
-
-            for (value, result) |item, *slot| {
-                const copy = try allocator.create(Inner);
-                copy.* = try viewAlloc(Inner, allocator, item, borrowed);
-                slot.* = copy;
-            }
-
-            return result;
-        }
-
-        return slice(Target, value);
-    }
-
-    const source_pointer = @typeInfo(@TypeOf(value));
-
-    if (comptime isHeadlessSlice(Target) and source_pointer == .pointer and source_pointer.pointer.size == .slice) {
-        return borrowSlice(Target, value);
-    }
-
-    if (target == .@"struct") {
-        const source = if (@typeInfo(@TypeOf(value)) == .pointer) value.* else value;
-        var result: Target = undefined;
-
-        inline for (target.@"struct".field_names) |name| {
-            @field(result, name) = if (comptime std.mem.eql(u8, name, "zx_origin")) origin: {
-                if (!borrowed or @typeInfo(@TypeOf(value)) != .pointer) break :origin null;
-
-                const Origin = @typeInfo(@FieldType(Target, name)).optional.child;
-
-                break :origin pointer(Origin, value);
-            } else try viewAlloc(@FieldType(Target, name), allocator, @field(source, name), borrowed);
-        }
-
-        return result;
-    }
-
-    comptime compatible(Target, @TypeOf(value));
-
-    return @fromBackingInt(@backingInt(value));
 }
 
 fn viewMode(comptime Target: type, value: anytype, comptime borrowed: bool) Target {
@@ -442,14 +361,6 @@ pub fn borrow(comptime Target: type, source: anytype) Target {
     if (info != .pointer or info.pointer.size != .one or !info.pointer.attrs.@"const") @compileError("Borrowed columns require a const descriptor pointer");
 
     return viewMode(Target, source, true);
-}
-
-pub fn borrowAlloc(comptime Target: type, allocator: std.mem.Allocator, source: anytype) std.mem.Allocator.Error!Target {
-    const info = @typeInfo(@TypeOf(source));
-
-    if (info != .pointer or info.pointer.size != .one or !info.pointer.attrs.@"const") @compileError("Borrowed columns require a const descriptor pointer");
-
-    return viewAlloc(Target, allocator, source, true);
 }
 
 /// Borrows an ABI descriptor for the synchronous value entry; the source outlives result references.

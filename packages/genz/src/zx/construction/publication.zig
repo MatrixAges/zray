@@ -69,13 +69,11 @@ pub fn publishAstRows(writer: AstNative.AstWriter, publication: AstNative.AstPub
         const facade = @import("generated_requests_facade");
         const Request = @typeInfo(@TypeOf(facade.executeState)).@"fn".param_types[1].?;
         const Push = @typeInfo(@FieldType(Request, "function_requests_push")).optional.child;
-        const PushValue = if (@typeInfo(Push) == .pointer) std.meta.Child(Push) else Push;
-        const push_val: PushValue = .{ .id = request.id, .variant = @fromBackingInt(@intCast(request.variant)) };
 
         const result = facade.executeState(self.allocator, zx.columns.zeroInit(Request, .{
             .op = .FunctionRequestsPush,
             .state = self.function_requests.*,
-            .function_requests_push = if (@typeInfo(Push) == .pointer) &push_val else push_val,
+            .function_requests_push = Push{ .id = request.id, .variant = @fromBackingInt(@intCast(request.variant)) },
         })) catch |err| return failure(err);
 
         self.function_requests.* = result.state;
@@ -94,10 +92,8 @@ pub fn publishAstRows(writer: AstNative.AstWriter, publication: AstNative.AstPub
     }
 
     if (publication.module_declarations) |batch| {
-        const rows_ptr = if (@typeInfo(@TypeOf(batch.rows)) == .pointer) batch.rows else &batch.rows;
-
         switch (batch.borrow_text) {
-            inline else => |borrow_text| self.module_output.?.appendColumns(self.allocator, rows_ptr, borrow_text) catch |err| return failure(err),
+            inline else => |borrow_text| self.module_output.?.appendColumns(self.allocator, &batch.rows, borrow_text) catch |err| return failure(err),
         }
     }
 
@@ -122,16 +118,14 @@ pub fn publishAstRows(writer: AstNative.AstWriter, publication: AstNative.AstPub
 
     if (publication.expression) |rows| {
         if (rows.arms) |arms| {
-            const arms_ptr = if (@typeInfo(@TypeOf(arms)) == .pointer) arms else &arms;
-
-            plain.appendArms(self.allocator, &self.builder.nodes.arm_columns, arms_ptr) catch |err| return failure(err);
+            plain.appendArms(self.allocator, &self.builder.nodes.arm_columns, &arms) catch |err| return failure(err);
         }
 
         if (rows.forms) |forms| {
-            const source = view.join(zx.facade.val(rows.source), zx.facade.val(forms));
+            const source = view.join(rows.source, forms);
 
             try appendExpression(self, &source, rows.details, rows.ownership);
-        } else try appendExpression(self, if (@typeInfo(@TypeOf(rows.source)) == .pointer) rows.source else &rows.source, rows.details, rows.ownership);
+        } else try appendExpression(self, &rows.source, rows.details, rows.ownership);
     }
 
     if (publication.statement) |rows| {
@@ -145,10 +139,8 @@ pub fn publishAstRows(writer: AstNative.AstWriter, publication: AstNative.AstPub
     }
 
     if (publication.field) |rows| {
-        const src_ptr = if (@typeInfo(@TypeOf(rows.source)) == .pointer) rows.source else &rows.source;
-
         switch (rows.borrow_text) {
-            inline else => |borrow_text| _ = plain.appendFields(self.allocator, &self.builder.nodes.field_columns, src_ptr, borrow_text) catch |err| return failure(err),
+            inline else => |borrow_text| _ = plain.appendFields(self.allocator, &self.builder.nodes.field_columns, &rows.source, borrow_text) catch |err| return failure(err),
         }
     }
 
@@ -191,38 +183,34 @@ fn appendExpression(self: *Lower, source: anytype, details: ?AstNative.Expressio
 
 fn publishAstDeclarations(self: *Lower, functions: ?AstNative.FunctionRows, constants: ?AstNative.ConstantRows, parameter_base: ?u32, replace_slot: ?u64) Lower.Error![]const u8 {
     if (functions) |source| {
-        const ptr = if (@typeInfo(@TypeOf(source)) == .pointer) source else &source;
-
         if (parameter_base) |base| {
-            try self.task_declarations.appendFunction(self.allocator, ptr, base);
+            try self.task_declarations.appendFunction(self.allocator, &source, base);
         } else {
-            try appendRows(self, &self.builder.nodes.declaration_rows, ptr, .BorrowingText);
+            try appendRows(self, &self.builder.nodes.declaration_rows, &source, .BorrowingText);
         }
 
         return &.{};
     }
 
     const source = constants.?;
-    const ptr = if (@typeInfo(@TypeOf(source)) == .pointer) source else &source;
 
     if (replace_slot) |index| {
-        return self.task_declarations.replaceConstant(self.allocator, @intCast(index), ptr);
+        return self.task_declarations.replaceConstant(self.allocator, @intCast(index), &source);
     }
 
-    const values = try self.task_declarations.appendConstants(self.allocator, ptr, false);
+    const values = try self.task_declarations.appendConstants(self.allocator, &source, false);
 
     return values[0];
 }
 
 fn appendStatementRows(self: *Lower, source: anytype, ownership: Ast.AstPayloadOwnership) Lower.Error!void {
     const target = &self.builder.nodes.statements;
-    const ptr = if (@typeInfo(@TypeOf(source)) == .pointer) source else &source;
 
     return switch (ownership) {
-        .Hoisted => if (@hasField(zx.facade.DerefOne(@TypeOf(source)), "variable_name")) self.hoistReferences(ptr) else unreachable,
-        .Selected => payloads.append(self.allocator, target, ptr, .selected, true, false) catch |err| failure(err),
-        .SelectedBorrowingText => payloads.append(self.allocator, target, ptr, .selected, true, true) catch |err| failure(err),
-        else => appendRows(self, target, ptr, ownership),
+        .Hoisted => if (@hasField(@TypeOf(source), "variable_name")) self.hoistReferences(&source) else unreachable,
+        .Selected => payloads.append(self.allocator, target, &source, .selected, true, false) catch |err| failure(err),
+        .SelectedBorrowingText => payloads.append(self.allocator, target, &source, .selected, true, true) catch |err| failure(err),
+        else => appendRows(self, target, &source, ownership),
     };
 }
 
@@ -274,6 +262,8 @@ pub fn borrowExpressionColumns(comptime Target: type, self: *const Lower) Target
 }
 
 pub fn readAstProjectionRows(allocator: std.mem.Allocator, writer: AstNative.AstWriter) Lower.Error!AstNative.AstProjectionRows {
+    _ = allocator;
+
     const nodes = borrow(writer.sink).builder.nodes;
     const rows = &nodes.expressions;
     const builtin = &rows.payloads.builtin.fields;
@@ -281,7 +271,7 @@ pub fn readAstProjectionRows(allocator: std.mem.Allocator, writer: AstNative.Ast
     const fields = &nodes.field_columns.fields;
     const Result = Ast.AstProjectionRows;
 
-    const value: Result = .{
+    return .{
         .tags = view.slice(@FieldType(Result, "tags"), rows.tags.items),
         .offsets = rows.offsets.items,
         .builtin_name = view.slice(@FieldType(Result, "builtin_name"), builtin.name.values.items),
@@ -292,14 +282,4 @@ pub fn readAstProjectionRows(allocator: std.mem.Allocator, writer: AstNative.Ast
         .member_names = view.slice(@FieldType(Result, "member_names"), fields.name.values.items),
         .member_values = view.slice(@FieldType(Result, "member_values"), fields.value.values.items),
     };
-
-    if (@typeInfo(AstNative.AstProjectionRows) == .pointer) {
-        const result = try allocator.create(Result);
-
-        result.* = value;
-
-        return result;
-    }
-
-    return value;
 }

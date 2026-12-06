@@ -1,5 +1,6 @@
 import expressions from "../../../ast/expressions/empty"
 import statements from "../../../ast/statements/empty"
+import emptyVariables from "../../../ast/statements/empty_variables"
 
 import type { Placement as Input, State } from "./model"
 
@@ -13,12 +14,16 @@ export default function (in: Input): Output {
         expressions: expressions({}),
         main: empty,
         vector: empty,
+        reduce_body: empty,
+        reduce_guard: empty,
         tail: empty,
+        variables: emptyVariables({}),
         serial: in.serial,
         valid: true,
         values: {
             source: 0,
             result: 0,
+            vector_acc: 0,
             length: 0,
             width: 0,
             vector_type: 0,

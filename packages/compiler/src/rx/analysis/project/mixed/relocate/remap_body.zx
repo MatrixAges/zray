@@ -1,7 +1,6 @@
-import readReferencedBytes from "core/column_view/referenced_bytes"
 import rowList from "core/column_view/row_list"
+import memory from "memory"
 
-import borrow from "../../../../../zx/ir/compare/referenced/borrow"
 import mapType from "./map_type"
 import remapContracts from "./remap_contracts"
 import remapExtra from "./remap_extra"
@@ -19,32 +18,28 @@ export default function (in: Input): Output {
     const before_f = in.extents.functions_count
     const layout = in.body_layout
 
-    const syms_col = borrow({
+    const syms_raw = rowList({
         row: in.prev_fn_bytes,
         offset: layout.fn_symbols,
-        row_size: layout.symbol_size,
-        pointer_size: layout.pointer_size
+        width: layout.symbol_size
     })
 
-    const exprs_col = borrow({
+    const exprs_raw = rowList({
         row: in.prev_fn_bytes,
         offset: layout.fn_expressions,
-        row_size: layout.expr_size,
-        pointer_size: layout.pointer_size
+        width: layout.expr_size
     })
 
-    const ctrs_col = borrow({
+    const ctrs_raw = rowList({
         row: in.prev_fn_bytes,
         offset: layout.fn_contracts,
-        row_size: layout.contract_size,
-        pointer_size: layout.pointer_size
+        width: layout.contract_size
     })
 
-    const stores_col = borrow({
+    const stores_raw = rowList({
         row: in.prev_fn_bytes,
         offset: layout.fn_stores,
-        row_size: layout.store_size,
-        pointer_size: layout.pointer_size
+        width: layout.store_size
     })
 
     const init: RemappedFunction[] = []
@@ -56,22 +51,26 @@ export default function (in: Input): Output {
         while: state => state.fid < f1,
         next: state => {
             const fid = state.fid
-            const s_bytes = readReferencedBytes({
-                column: syms_col,
-                index: fid
-            })
-            const e_bytes = readReferencedBytes({
-                column: exprs_col,
-                index: fid
-            })
-            const c_bytes = readReferencedBytes({
-                column: ctrs_col,
-                index: fid
-            })
-            const st_bytes = readReferencedBytes({
-                column: stores_col,
-                index: fid
-            })
+            const s_bytes = memory.borrowU8Range(
+                syms_raw,
+                fid * layout.symbol_size,
+                layout.symbol_size
+            )
+            const e_bytes = memory.borrowU8Range(
+                exprs_raw,
+                fid * layout.expr_size,
+                layout.expr_size
+            )
+            const c_bytes = memory.borrowU8Range(
+                ctrs_raw,
+                fid * layout.contract_size,
+                layout.contract_size
+            )
+            const st_bytes = memory.borrowU8Range(
+                stores_raw,
+                fid * layout.store_size,
+                layout.store_size
+            )
 
             state.out = state.out.push({
                 input_type: mapType({

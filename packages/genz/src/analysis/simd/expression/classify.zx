@@ -8,6 +8,7 @@ import {
 } from "core/expression_table/kinds"
 
 import { Operation } from "../model"
+import broadcast from "./broadcast"
 import element from "./element"
 import resolve from "./resolve"
 
@@ -18,7 +19,9 @@ export type Input = {
     expressions: Expressions,
     context: Context,
     subject: u32,
-    scalar: u32
+    scalar: u32,
+    floating: bool,
+    signed: bool
 }
 
 export type Output = {
@@ -71,17 +74,24 @@ export default function (in: Input): Output {
         }
     )
 
-    if (condition) {
+    if (
+        condition || broadcast({
+            expressions,
+            context: in.context,
+            subject: source
+        })
+    ) {
         return {
             ...initial,
             operation: Operation.Literal
         }
     }
 
-    if (
+    const negate = in.signed &&
         tag == ExpressionKind.Unary &&
-            decodeUnaryOperator(expressions.rhs[subject]) == UnaryOperator.Negate
-    ) {
+        decodeUnaryOperator(expressions.rhs[subject]) == UnaryOperator.Negate
+
+    if (negate) {
         return {
             ...initial,
             operation: Operation.Negate,
@@ -93,11 +103,15 @@ export default function (in: Input): Output {
         return initial
     }
 
-    const operation = match decodeBinaryOperator(expressions.rhs[subject]) {
+    const operator = decodeBinaryOperator(expressions.rhs[subject])
+
+    const operation = match operator {
         BinaryOperator.Add => Operation.Add,
         BinaryOperator.Subtract => Operation.Subtract,
         BinaryOperator.Multiply => Operation.Multiply,
-        BinaryOperator.Divide => Operation.Divide,
+        BinaryOperator.Divide => in.floating ? Operation.Divide : Operation.IntDivide,
+        BinaryOperator.Remainder =>
+            (in.floating || !in.signed) ? Operation.Remainder : Operation.Invalid,
         _ => Operation.Invalid
     }
 

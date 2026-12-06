@@ -1,0 +1,130 @@
+<Module>
+    <Type from="execution_model" as="Facade" />
+    <Type from="exec_group" as="Dispatch" />
+
+    <Args in={Dispatch.LowerBodyRequest} out={Dispatch.LowerBodyResponse} />
+
+    <Switch on={$in.op}>
+        <Case value={Facade.Op.LowerScopeBindings}>
+            <If on={$in.lower_scope_bindings != null}>
+                <Call module="../scope/bindings/run" in={$in.lower_scope_bindings} />
+
+                <Return
+                    value={{
+                        lower_scope_bindings: $ctx.run
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Op.LowerEntryDeclarations}>
+            <If on={$in.lower_entry_declarations != null}>
+                <Call
+                    module="../module/workflow/execute/entry"
+                    in={$in.lower_entry_declarations}
+                />
+
+                <Return
+                    value={{
+                        lower_entry_declarations: $ctx.entry
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Op.LowerInvocation}>
+            <If on={$in.lower_invocation != null}>
+                <Call module="../invocation/execution/run" in={$in.lower_invocation} />
+
+                <Return
+                    value={{
+                        lower_invocation: $ctx.run
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Op.ExecuteSimd}>
+            <If on={$in.execute_simd != null}>
+                <Call module="../simd/execute/run" in={$in.execute_simd} />
+
+                <Return
+                    value={{
+                        execute_simd: $ctx.run
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Op.LowerModuleSignatures}>
+            <If on={$in.lower_module_signatures != null}>
+                <Call
+                    module="../module/workflow/execute/signatures"
+                    in={$in.lower_module_signatures}
+                />
+
+                <Return
+                    value={{
+                        lower_module_signatures: $ctx.signatures
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Op.LowerBuffered}>
+            <If on={$in.lower_buffered != null}>
+                <Call module="../expressions/evaluate/buffered" in={$in.lower_buffered} />
+
+                <Return
+                    value={{
+                        lower_buffered: $ctx.buffered
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Op.LowerFunctionBody}>
+            <If on={$in.lower_function_body != null}>
+                <Call
+                    module="../functions/body/execute/run"
+                    in={$in.lower_function_body}
+                />
+
+                <Return
+                    value={{
+                        lower_function_body: $ctx.run
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Op.IterationLiterals}>
+            <If on={$in.iteration_literals != null}>
+                <Call module="../iteration/literals/build" in={$in.iteration_literals} />
+
+                <Return
+                    value={{
+                        iteration_literals: $ctx.build
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Op.LowerFunctionDeclarations}>
+            <If on={$in.lower_function_declarations != null}>
+                <Call
+                    module="../module/workflow/execute/function_declarations"
+                    in={$in.lower_function_declarations}
+                />
+
+                <Return
+                    value={{
+                        lower_function_declarations: $ctx.function_declarations
+                    }}
+                />
+            </If>
+        </Case>
+    </Switch>
+
+    <Return value={{}} />
+</Module>

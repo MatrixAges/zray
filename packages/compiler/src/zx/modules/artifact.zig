@@ -16,11 +16,8 @@ pub fn extract(allocator: std.mem.Allocator, analysis: *const Analysis.Result, m
 }
 
 const Record = @import("module_record.zig");
-pub const OriginIndex = struct { head: []const u32, next: []const u32 };
 
-fn ptrOrVal(comptime T: type, value: anytype) T {
-    return if (comptime @typeInfo(T) == .pointer and @typeInfo(T).pointer.size == .one) value else value.*;
-}
+pub const OriginIndex = struct { head: []const u32, next: []const u32 };
 
 pub fn buildOriginIndex(allocator: std.mem.Allocator, analysis: *const Analysis.Result) std.mem.Allocator.Error!OriginIndex {
     const rule = zx.facade.Operation(@import("generated_frontend_modules_facade"), "TypeBuilderInit", "type_builder_init");
@@ -38,21 +35,21 @@ pub fn extractWithOriginIndex(allocator: std.mem.Allocator, analysis: *const Ana
     const owned = arena.allocator();
     const rule = zx.facade.Operation(@import("generated_execution_frontend_facade"), "ArtifactExtract", "artifact_extract");
     const Input = rule.ValueInput;
-    const Prep = zx.facade.DerefOne(@FieldType(Input, "preparation"));
-    const Source = zx.facade.DerefOne(@FieldType(Prep, "source"));
-    const Entry = zx.facade.DerefOne(@FieldType(Source, "entry"));
-    const PrepBody = zx.facade.DerefOne(@FieldType(Prep, "body"));
-    const Views = zx.facade.DerefOne(@FieldType(Input, "materialization"));
-    const Surface = zx.facade.DerefOne(@FieldType(Views, "surface"));
+    const Prep = @FieldType(Input, "preparation");
+    const Source = @FieldType(Prep, "source");
+    const Entry = @FieldType(Source, "entry");
+    const PrepBody = @FieldType(Prep, "body");
+    const Views = @FieldType(Input, "materialization");
+    const Surface = @FieldType(Views, "surface");
     const surface = @import("artifact/surface.zig");
     const Origins = @import("nominal_origins.zig").Table;
     const Binding = @import("function_import.zig");
     const program = &analysis.value.ir;
-    const table = ir.TypeTable.borrow(zx.facade.DerefOne(@FieldType(Source, "table")), program.types);
-    const origins = Origins.borrow(zx.facade.DerefOne(@FieldType(Prep, "origins")), analysis.nominal_types);
-    var exported: surface.Publication(zx.facade.DerefOne(@FieldType(Surface, "exported"))) = undefined;
-    var imported: surface.Publication(zx.facade.DerefOne(@FieldType(Surface, "imported"))) = undefined;
-    var imports: Record.ArtifactRows(zx.facade.DerefOne(@FieldType(Views, "dependencies"))) = undefined;
+    const table = ir.TypeTable.borrow(@FieldType(Source, "table"), program.types);
+    const origins = Origins.borrow(@FieldType(Prep, "origins"), analysis.nominal_types);
+    var exported: surface.Publication(@FieldType(Surface, "exported")) = undefined;
+    var imported: surface.Publication(@FieldType(Surface, "imported")) = undefined;
+    var imports: Record.ArtifactRows(@FieldType(Views, "dependencies")) = undefined;
     const function_imports = Binding.borrowColumns(record.function_imports);
     const members = Binding.borrowColumns(record.reexports.functions);
 
@@ -68,26 +65,26 @@ pub fn extractWithOriginIndex(allocator: std.mem.Allocator, analysis: *const Ana
         .store_mode = @fromBackingInt(@intCast(@backingInt(program.store_mode))),
         .symbols = zx.columns.pointer(@FieldType(Entry, "symbols"), &program.symbols),
         .expressions = zx.columns.pointer(@FieldType(Entry, "expressions"), &program.expressions),
-        .contracts = try zx.columns.viewAlloc(@FieldType(Entry, "contracts"), owned, &program.contracts, true),
+        .contracts = zx.columns.borrow(@FieldType(Entry, "contracts"), &program.contracts),
         .stores = zx.columns.pointer(@FieldType(Entry, "stores"), &program.stores),
         .control = zx.columns.pointer(@FieldType(Entry, "control"), program.body.control),
     };
 
-    const cached_origins: zx.facade.DerefOne(@typeInfo(@FieldType(Prep, "origin_index")).optional.child) = if (origin_index) |idx| .{ .head = idx.head, .next = idx.next } else undefined;
-    const SourceFunctions = zx.facade.DerefOne(@FieldType(Source, "functions"));
-    const SourceExternal = zx.facade.DerefOne(@FieldType(SourceFunctions, "external"));
+    const cached_origins: ?@typeInfo(@FieldType(Prep, "origin_index")).optional.child = if (origin_index) |idx| .{ .head = idx.head, .next = idx.next } else null;
+    const SourceFunctions = @FieldType(Source, "functions");
+    const SourceExternal = @FieldType(SourceFunctions, "external");
     var source_functions: SourceFunctions = undefined;
     var source_external: SourceExternal = undefined;
 
-    try ir.FunctionTable.bindAlloc(SourceFunctions, owned, &source_functions, &source_external, &program.functions);
+    ir.FunctionTable.bind(SourceFunctions, &source_functions, &source_external, &program.functions);
 
     const source_view: Source = .{
         .file_name = program.file_name,
         .type_only = program.type_only,
-        .table = ptrOrVal(@FieldType(Source, "table"), &table),
-        .functions = ptrOrVal(@FieldType(Source, "functions"), &source_functions),
+        .table = table,
+        .functions = source_functions,
         .modules = zx.columns.pointer(@FieldType(Source, "modules"), &program.native_modules),
-        .entry = ptrOrVal(@FieldType(Source, "entry"), &body),
+        .entry = body,
     };
 
     const prep_body: PrepBody = .{
@@ -101,39 +98,39 @@ pub fn extractWithOriginIndex(allocator: std.mem.Allocator, analysis: *const Ana
     };
 
     const prep_view: Prep = .{
-        .source = ptrOrVal(@FieldType(Prep, "source"), &source_view),
-        .body = ptrOrVal(@FieldType(Prep, "body"), &prep_body),
+        .source = source_view,
+        .body = prep_body,
         .start = record.type_range.start,
         .end = record.type_range.end,
-        .origin_index = if (origin_index != null) ptrOrVal(@typeInfo(@FieldType(Prep, "origin_index")).optional.child, &cached_origins) else null,
-        .origins = ptrOrVal(@FieldType(Prep, "origins"), &origins),
+        .origin_index = cached_origins,
+        .origins = origins,
         .origin_names = analysis.nominal_types.names,
         .scalar_count = std.enums.values(ir.Scalar).len,
         .maximum_count = std.math.maxInt(u32),
     };
 
-    const function_imports_view = function_imports.bind(zx.facade.DerefOne(@FieldType(Surface, "function_imports")));
-    const members_view = members.bind(zx.facade.DerefOne(@FieldType(Surface, "members")));
+    const function_imports_view = function_imports.bind(@FieldType(Surface, "function_imports"));
+    const members_view = members.bind(@FieldType(Surface, "members"));
 
     const surface_view: Surface = .{
-        .exported = ptrOrVal(@FieldType(Surface, "exported"), &exported.input),
-        .imported = ptrOrVal(@FieldType(Surface, "imported"), &imported.input),
-        .function_imports = ptrOrVal(@FieldType(Surface, "function_imports"), &function_imports_view),
+        .exported = exported.input,
+        .imported = imported.input,
+        .function_imports = function_imports_view,
         .function_import_ports = null,
-        .members = ptrOrVal(@FieldType(Surface, "members"), &members_view),
+        .members = members_view,
         .member_ports = null,
     };
 
     const mat_view: Views = .{
-        .surface = ptrOrVal(@FieldType(Views, "surface"), &surface_view),
+        .surface = surface_view,
         .path = record.path,
-        .dependencies = ptrOrVal(@FieldType(Views, "dependencies"), &imports.input),
+        .dependencies = imports.input,
         .allow_compiled = compiled_context != null,
     };
 
     const request: Input = .{
-        .preparation = ptrOrVal(@FieldType(Input, "preparation"), &prep_view),
-        .materialization = ptrOrVal(@FieldType(Input, "materialization"), &mat_view),
+        .preparation = prep_view,
+        .materialization = mat_view,
         .max_offset = std.math.maxInt(usize),
     };
 
@@ -239,16 +236,14 @@ pub const FunctionPublication = struct {
     }
     pub const Descriptors = struct {
         pub fn function(allocator: std.mem.Allocator, value: anytype) std.mem.Allocator.Error!ir.Function {
-            const body: ir.ControlBody = if (value.control) |borrowed| .{
-                .control = if (comptime @typeInfo(@TypeOf(borrowed)) == .pointer)
-                    zx.columns.pointer(*const ir.ControlTable, borrowed)
-                else blk: {
-                    const ptr = try allocator.create(ir.ControlTable);
-                    ptr.* = zx.columns.columns(ir.ControlTable, borrowed);
+            const body: ir.ControlBody = if (value.control) |borrowed| blk: {
+                const ptr = try allocator.create(ir.ControlTable);
+                ptr.* = zx.columns.columns(ir.ControlTable, borrowed);
 
-                    break :blk ptr;
-                },
-                .root = if (value.root) |id| @fromBackingInt(id) else null,
+                break :blk .{
+                    .control = ptr,
+                    .root = if (value.root) |id| @fromBackingInt(id) else null,
+                };
             } else .{};
 
             return .{
@@ -259,7 +254,7 @@ pub const FunctionPublication = struct {
                 .store_mode = @fromBackingInt(@intCast(@backingInt(value.store_mode))),
                 .symbols = zx.columns.view(ir.SymbolTable, value.symbols),
                 .expressions = zx.columns.view(ir.ExpressionTable, value.expressions),
-                .contracts = try zx.columns.viewAlloc(ir.ContractTable, allocator, value.contracts, false),
+                .contracts = zx.columns.view(ir.ContractTable, value.contracts),
                 .body = body,
                 .stores = if (value.store_table) |table| zx.columns.view(ir.StoreTable, table) else .{},
                 .external = if (value.external) |native| .{
@@ -325,7 +320,7 @@ pub const FunctionPublication = struct {
             return .{
                 .symbols = zx.columns.pointer(@FieldType(Body, "symbols"), &ir.FunctionStorage.empty_symbols),
                 .expressions = zx.columns.pointer(@FieldType(Body, "expressions"), &ir.FunctionStorage.empty_expressions),
-                .contracts = if (comptime @typeInfo(@FieldType(Body, "contracts")) == .pointer) zx.columns.pointer(@FieldType(Body, "contracts"), &ir.FunctionStorage.empty_contracts) else zx.columns.zeroInit(@FieldType(Body, "contracts"), .{}),
+                .contracts = zx.columns.pointer(@FieldType(Body, "contracts"), &ir.FunctionStorage.empty_contracts),
                 .control = zx.columns.pointer(@FieldType(Body, "control"), (ir.ControlBody{}).control),
                 .stores = zx.columns.pointer(@FieldType(Body, "stores"), &ir.FunctionStorage.empty_stores),
             };
@@ -372,17 +367,9 @@ pub const LinkedProgram = struct {
     };
     pub fn fromPublication(allocator: std.mem.Allocator, path: []const u8, published: anytype, tables: Tables, exports: []const ir.Export, constants: []const ir.Constant) std.mem.Allocator.Error!ir.Program {
         const body = published.body;
+        const control = try allocator.create(ir.ControlTable);
 
-        const control: *const ir.ControlTable = if (comptime @typeInfo(@TypeOf(body.control)) == .pointer)
-            zx.columns.pointer(*const ir.ControlTable, body.control)
-
-        else blk: {
-            const ptr = try allocator.create(ir.ControlTable);
-
-            ptr.* = zx.columns.columns(ir.ControlTable, body.control);
-
-            break :blk ptr;
-        };
+        control.* = zx.columns.columns(ir.ControlTable, body.control);
 
         return .{
             .file_name = path,
@@ -396,7 +383,7 @@ pub const LinkedProgram = struct {
                 .control = control,
                 .root = if (body.root) |id| @fromBackingInt(id) else null,
             },
-            .contracts = try zx.columns.viewAlloc(ir.ContractTable, allocator, body.contracts, false),
+            .contracts = zx.columns.view(ir.ContractTable, body.contracts),
             .exports = exports,
             .constant_exports = constants,
             .functions = tables.functions,

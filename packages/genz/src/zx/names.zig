@@ -23,7 +23,7 @@ pub fn createWith(allocator: std.mem.Allocator, workspace: std.mem.Allocator, pr
     var functions: FunctionsView = undefined;
     var functions_ext: zx.facade.DerefOne(FunctionsExtField) = undefined;
 
-    try ir.FunctionTable.bindAlloc(FunctionsView, scratch.allocator(), &functions, &functions_ext, &program.functions);
+    ir.FunctionTable.bind(FunctionsView, &functions, &functions_ext, &program.functions);
 
     const capabilities = if (known) |value| zx.columns.view(zx.facade.DerefOptionalField(Input, "known"), value) else null;
 

@@ -55,9 +55,9 @@ pub fn init(allocator: std.mem.Allocator, backing: std.mem.Allocator, graph: Sou
         const origins = Origins.Table.borrow(zx.facade.DerefOne(OriginsField), options.context.nominal_types);
 
         const snapshot = (rule.executeCanonical(allocator, .{
-            .table = rx.ptrOrVal(TableField, &table),
-            .modules = rx.ptrOrVal(ModulesField, &natives),
-            .origins = rx.ptrOrVal(OriginsField, &origins),
+            .table = table,
+            .modules = natives,
+            .origins = origins,
             .names = options.context.nominal_types.names,
         }) catch |err| return switch (@as(anyerror, err)) {
             error.OutOfMemory, error.IntegerOverflow, error.Overflow => error.OutOfMemory,
@@ -194,13 +194,13 @@ pub fn surfaceLayout(comptime LayoutField: type) LayoutField {
     const value = comptime Layout{
         .input_type = @offsetOf(S, "input_type"),
         .output_type = @offsetOf(S, "output_type"),
-        .exports = rx.ptrOrVal(ExportsField, &exports_val),
-        .constants = rx.ptrOrVal(ConstantsField, &constants_val),
-        .initializers = rx.ptrOrVal(InitializersField, &initializers_val),
-        .members = rx.ptrOrVal(MembersField, &members_val),
+        .exports = exports_val,
+        .constants = constants_val,
+        .initializers = initializers_val,
+        .members = members_val,
     };
 
-    return rx.ptrOrVal(LayoutField, &value);
+    return value;
 }
 
 pub fn initializerLayout(comptime InitializersField: type) InitializersField {
@@ -215,7 +215,7 @@ pub fn initializerLayout(comptime InitializersField: type) InitializersField {
         .little_endian = @import("builtin").target.cpu.arch.endian() == .little,
     };
 
-    return rx.ptrOrVal(InitializersField, &value);
+    return value;
 }
 
 pub fn historySurfaces(comptime Target: type, current: *const Finished, previous: *const Finished, row: usize, sides: *[2]zx.facade.DerefOne(@FieldType(Target, "left"))) ?Target {
@@ -228,8 +228,8 @@ pub fn historySurfaces(comptime Target: type, current: *const Finished, previous
     };
 
     return .{
-        .left = rx.ptrOrVal(@FieldType(Target, "left"), &sides[0]),
-        .right = rx.ptrOrVal(@FieldType(Target, "right"), &sides[1]),
+        .left = sides[0],
+        .right = sides[1],
         .layout = surfaceLayout(@FieldType(Target, "layout")),
         .initializers = initializerLayout(@FieldType(Target, "initializers")),
     };

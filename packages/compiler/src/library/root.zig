@@ -138,17 +138,16 @@ pub fn program(types: ir.TypeTable, functions: ir.FunctionTable, native_modules:
     return .{ .file_name = "library", .types = types, .input_type = unit, .output_type = unit, .symbols = .{}, .expressions = .{}, .body = .{}, .functions = functions, .native_modules = native_modules, .type_only = true };
 }
 
-fn ptrOrVal(comptime T: type, value: anytype) T {
-    return if (comptime @typeInfo(T) == .pointer and @typeInfo(T).pointer.size == .one) value else value.*;
-}
-
 pub fn applyEntry(allocator: std.mem.Allocator, target: *ir.Program, function: ?ir.FunctionId, initializer: bool) std.mem.Allocator.Error!void {
     const entry = zx.facade.OperationWith(@import("generated_compiler_facade"), "LibraryEntryView", "library_entry_view", .{ .wrap_out = true });
     const EntryInput = entry.ValueInput;
-    const source = try zx.columns.borrowAlloc(zx.facade.DerefOne(@FieldType(EntryInput, "functions")), allocator, @as(*const ir.FunctionTable, &target.functions));
-    const InitField = @typeInfo(@FieldType(EntryInput, "initializer")).optional.child;
-    const init: zx.facade.DerefOne(InitField) = .{ .file = target.file_name, .store_mode = @fromBackingInt(@backingInt(target.store_mode)) };
-    const input: EntryInput = .{ .functions = ptrOrVal(@FieldType(EntryInput, "functions"), &source), .function_id = if (function) |id| @backingInt(id) else null, .initializer = if (initializer) ptrOrVal(InitField, &init) else null };
+    const source = zx.columns.borrow(@FieldType(EntryInput, "functions"), @as(*const ir.FunctionTable, &target.functions));
+
+    const input: EntryInput = .{
+        .functions = source,
+        .function_id = if (function) |id| @backingInt(id) else null,
+        .initializer = if (initializer) .{ .file = target.file_name, .store_mode = @fromBackingInt(@backingInt(target.store_mode)) } else null,
+    };
 
     const body = (zx.columns.invoke(entry.executeCanonical, allocator, &input) catch |err| switch (@as(anyerror, err)) {
         error.OutOfMemory, error.IntegerOverflow, error.Overflow => return error.OutOfMemory,
@@ -178,11 +177,9 @@ pub fn link(allocator: std.mem.Allocator, inputs: []const Input) Error!Result {
     for (analyzed, inputs) |*valid, input| valid.* = input.analysis.value == .ir;
 
     const names = zx.memory.borrowTextColumn("name", inputs);
-    const InputField = @typeInfo(@FieldType(Link.StepInput, "input")).optional.child;
-    const InputVal = zx.facade.DerefOne(InputField);
-    const link_input: InputVal = .{ .names = zx.columns.pointer(@FieldType(InputVal, "names"), &names), .analyzed = analyzed };
+    const InputVal = @typeInfo(@FieldType(Link.StepInput, "input")).optional.child;
 
-    try Link.checkStatus((try Link.step(scratch, .{ .input = ptrOrVal(InputField, &link_input), .entry = null, .publish = null })).status);
+    try Link.checkStatus((try Link.step(scratch, .{ .input = .{ .names = zx.columns.pointer(@FieldType(InputVal, "names"), &names), .analyzed = analyzed }, .entry = null, .publish = null })).status);
 
     var types = try Types.init(owned);
     var functions: ir.FunctionStorage = .{};
@@ -225,10 +222,7 @@ pub fn link(allocator: std.mem.Allocator, inputs: []const Input) Error!Result {
 const Link = struct {
     const rule = zx.facade.Operation(@import("generated_compiler_facade"), "LibraryExportAdmission", "library_export_admission");
     const StepInput = rule.ValueInput;
-    const EntryField = @typeInfo(@FieldType(StepInput, "entry")).optional.child;
-    const PublishField = @typeInfo(@FieldType(StepInput, "publish")).optional.child;
-    const Entry = zx.facade.DerefOne(EntryField);
-    const Publish = zx.facade.DerefOne(PublishField);
+    const Publish = @typeInfo(@FieldType(StepInput, "publish")).optional.child;
     const member_fields = .{ .names = "name", .intrinsics = "intrinsic", .ids = "id", .inputs = "input_type", .outputs = "output_type" };
 
     fn step(allocator: std.mem.Allocator, input: rule.ValueInput) Error!rule.ValueOutput {
@@ -256,39 +250,29 @@ const Link = struct {
         const paths = zx.memory.borrowTextColumn("path", source.analysis.modules);
         const range = nodes.functions.range;
 
-        const entry_val: Entry = .{
-            .requested = if (source.analysis.entry_function) |id| @backingInt(id) else null,
-            .first = range.first,
-            .count = range.count,
-            .next = functions.count(),
-            .type_only = program_ir.type_only,
-        };
-
-        const constants_val = values.view(zx.facade.DerefOne(@FieldType(Publish, "constants")));
-        const direct_val = direct.bind(zx.facade.DerefOne(@FieldType(Publish, "direct")));
-        const reexports_val = reexports.bind(zx.facade.DerefOne(@FieldType(Publish, "reexports")));
-        const functions_val: zx.facade.DerefOne(@FieldType(Publish, "functions")) = .{ .first = range.first, .prefix = range.prefix, .count = range.count };
-        const row_val: zx.facade.DerefOne(@FieldType(Publish, "row")) = .{ .name = source.name, .path = program_ir.file_name };
-
-        const publish_val: Publish = .{
-            .rows = zx.columns.pointer(@FieldType(Publish, "rows"), &type_rows),
-            .mapping = @ptrCast(nodes.types.mapped),
-            .input_type = @backingInt(program_ir.input_type),
-            .output_type = @backingInt(program_ir.output_type),
-            .type_only = program_ir.type_only,
-            .constants = ptrOrVal(@FieldType(Publish, "constants"), &constants_val),
-            .direct = ptrOrVal(@FieldType(Publish, "direct"), &direct_val),
-            .reexports = ptrOrVal(@FieldType(Publish, "reexports"), &reexports_val),
-            .module_paths = zx.columns.pointer(@FieldType(Publish, "module_paths"), &paths),
-            .module_count = source.analysis.modules.len,
-            .functions = ptrOrVal(@FieldType(Publish, "functions"), &functions_val),
-            .row = ptrOrVal(@FieldType(Publish, "row"), &row_val),
-        };
-
         const plan = try step(allocator, .{
             .input = null,
-            .entry = ptrOrVal(EntryField, &entry_val),
-            .publish = ptrOrVal(PublishField, &publish_val),
+            .entry = .{
+                .requested = if (source.analysis.entry_function) |id| @backingInt(id) else null,
+                .first = range.first,
+                .count = range.count,
+                .next = functions.count(),
+                .type_only = program_ir.type_only,
+            },
+            .publish = .{
+                .rows = zx.columns.pointer(@FieldType(Publish, "rows"), &type_rows),
+                .mapping = @ptrCast(nodes.types.mapped),
+                .input_type = @backingInt(program_ir.input_type),
+                .output_type = @backingInt(program_ir.output_type),
+                .type_only = program_ir.type_only,
+                .constants = values.view(@FieldType(Publish, "constants")),
+                .direct = direct.bind(@FieldType(Publish, "direct")),
+                .reexports = reexports.bind(@FieldType(Publish, "reexports")),
+                .module_paths = zx.columns.pointer(@FieldType(Publish, "module_paths"), &paths),
+                .module_count = source.analysis.modules.len,
+                .functions = .{ .first = range.first, .prefix = range.prefix, .count = range.count },
+                .row = .{ .name = source.name, .path = program_ir.file_name },
+            },
         });
 
         try checkStatus(plan.status);
@@ -384,8 +368,7 @@ pub const codec = struct {
         var open_buf: [256 + facade_scratch.compiler + facade_scratch.bytes(opening.ValueOutput)]u8 = undefined;
         var open_scratch = std.heap.FixedBufferAllocator.init(&open_buf);
         const open_in: opening.ValueInput = .{ .source = bytes, .ir_version = zx.ir_version };
-        const raw_frame = (opening.executeCanonical(open_scratch.allocator(), open_in) catch |err| std.debug.panic("library header could not be checked: {s}", .{@errorName(err)})) orelse return error.InvalidLibrary;
-        const frame = if (comptime @typeInfo(@TypeOf(raw_frame)) == .pointer) raw_frame.* else raw_frame;
+        const frame = (opening.executeCanonical(open_scratch.allocator(), open_in) catch |err| std.debug.panic("library header could not be checked: {s}", .{@errorName(err)})) orelse return error.InvalidLibrary;
         var arena = std.heap.ArenaAllocator.init(allocator);
 
         errdefer arena.deinit();

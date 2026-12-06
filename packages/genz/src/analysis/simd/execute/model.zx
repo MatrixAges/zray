@@ -32,7 +32,9 @@ export type Literals = {
 
 export type Host = {
     frame: Lowering,
-    writer: AstWriter
+    writer: AstWriter,
+    state_active: bool,
+    selected: bool[]
 }
 
 export type Request = {
@@ -51,6 +53,7 @@ export type Cursor = {
     analysis: Analyzed,
     source?: u32,
     element_type?: u32,
+    initial?: u32,
     literals?: Literals
 }
 
@@ -75,5 +78,6 @@ export type Emit = {
     analysis: Analyzed,
     source: u32,
     element_type: u32,
+    initial?: u32,
     literals: Literals
 }

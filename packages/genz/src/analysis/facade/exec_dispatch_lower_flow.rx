@@ -1,0 +1,49 @@
+<Module>
+    <Type from="execution_model" as="Facade" />
+    <Type from="exec_group" as="Dispatch" />
+
+    <Args in={Dispatch.LowerFlowRequest} out={Dispatch.LowerFlowResponse} />
+
+    <Switch on={$in.op}>
+        <Case value={Facade.Op.LowerParallel}>
+            <If on={$in.lower_parallel != null}>
+                <Call module="../tasks/parallel/execute/run" in={$in.lower_parallel} />
+
+                <Return
+                    value={{
+                        lower_parallel: $ctx.run
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Op.ExecuteTransform}>
+            <If on={$in.execute_transform != null}>
+                <Call module="../transform/execute/run" in={$in.execute_transform} />
+
+                <Return
+                    value={{
+                        execute_transform: $ctx.run
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Op.ExecuteStatementTraversal}>
+            <If on={$in.execute_statement_traversal != null}>
+                <Call
+                    module="../statements/traversal/execute/run"
+                    in={$in.execute_statement_traversal}
+                />
+
+                <Return
+                    value={{
+                        execute_statement_traversal: $ctx.run
+                    }}
+                />
+            </If>
+        </Case>
+    </Switch>
+
+    <Return value={{}} />
+</Module>

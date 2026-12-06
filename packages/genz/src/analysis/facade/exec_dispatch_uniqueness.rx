@@ -1,0 +1,46 @@
+<Module>
+    <Type from="execution_model" as="Facade" />
+    <Type from="exec_group" as="Dispatch" />
+
+    <Args in={Dispatch.UniquenessRequest} out={Dispatch.UniquenessResponse} />
+
+    <Switch on={$in.op}>
+        <Case value={Facade.Op.BasisWorkflow}>
+            <If on={$in.basis_workflow != null}>
+                <Call module="../facts/workflow/basis" in={$in.basis_workflow} />
+
+                <Return
+                    value={{
+                        basis_workflow: $ctx.basis
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Op.AnalysisWorkflow}>
+            <If on={$in.analysis_workflow != null}>
+                <Call module="../facts/workflow/analyze" in={$in.analysis_workflow} />
+
+                <Return
+                    value={{
+                        analysis_workflow: $ctx.analyze
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Op.AnalysisReentry}>
+            <If on={$in.analysis_reentry != null}>
+                <Call module="../facts/workflow/reentry" in={$in.analysis_reentry} />
+
+                <Return
+                    value={{
+                        analysis_reentry: $ctx.reentry
+                    }}
+                />
+            </If>
+        </Case>
+    </Switch>
+
+    <Return value={{}} />
+</Module>

@@ -46,25 +46,14 @@ pub fn applyBody(allocator: std.mem.Allocator, target: *anyopaque, body: anytype
     program.symbols = columns.view(ir.SymbolTable, body.symbols);
     program.expressions = columns.view(ir.ExpressionTable, body.expressions);
     program.stores = columns.view(ir.StoreTable, body.stores);
+    const control = try allocator.create(ir.ControlTable);
+    control.* = columns.view(ir.ControlTable, body.control);
+    program.contracts = columns.view(ir.ContractTable, body.contracts);
 
-    if (comptime @typeInfo(@TypeOf(body.control)) == .pointer) {
-        program.contracts = columns.view(ir.ContractTable, body.contracts);
-
-        program.body = .{
-            .control = columns.pointer(*const ir.ControlTable, body.control),
-            .root = if (body.roots) |id| @fromBackingInt(id) else null,
-        };
-    } else {
-        const control = try allocator.create(ir.ControlTable);
-
-        control.* = columns.view(ir.ControlTable, body.control);
-        program.contracts = try columns.viewAlloc(ir.ContractTable, allocator, body.contracts, false);
-
-        program.body = .{
-            .control = control,
-            .root = if (body.roots) |id| @fromBackingInt(id) else null,
-        };
-    }
+    program.body = .{
+        .control = control,
+        .root = if (body.roots) |id| @fromBackingInt(id) else null,
+    };
 }
 
 pub fn applyForward(allocator: std.mem.Allocator, target: *anyopaque, wrapper: anytype) std.mem.Allocator.Error!void {
@@ -73,7 +62,7 @@ pub fn applyForward(allocator: std.mem.Allocator, target: *anyopaque, wrapper: a
     control.* = columns.view(ir.ControlTable, wrapper.control);
     program.symbols = columns.view(ir.SymbolTable, wrapper.symbols);
     program.expressions = columns.view(ir.ExpressionTable, wrapper.expressions);
-    program.contracts = try columns.viewAlloc(ir.ContractTable, allocator, wrapper.contracts, false);
+    program.contracts = columns.view(ir.ContractTable, wrapper.contracts);
     program.body = .{ .control = control, .root = @fromBackingInt(wrapper.root) };
 }
 
@@ -84,14 +73,10 @@ pub const Call = struct {
     store_types: []const u32 = &.{},
 };
 
-fn ptrOrVal(comptime T: type, item: anytype) T {
-    return if (comptime @typeInfo(T) == .pointer and @typeInfo(T).pointer.size == .one) item else item.*;
-}
-
 pub fn writeForward(allocator: std.mem.Allocator, program: *ir.Program, call: Call) std.mem.Allocator.Error!void {
     const generated = zx.facade.Operation(@import("generated_frontend_modules_facade"), "RecursiveForwardEntry", "recursive_forward_entry");
     const Input = generated.ValueInput;
-    const Parameter = zx.facade.DerefOne(@FieldType(Input, "parameter"));
+    const Parameter = @FieldType(Input, "parameter");
     const Ownership = @FieldType(Parameter, "ownership");
     const source = call.parameter;
 
@@ -108,7 +93,7 @@ pub fn writeForward(allocator: std.mem.Allocator, program: *ir.Program, call: Ca
     };
 
     const input: Input = .{
-        .parameter = ptrOrVal(@FieldType(Input, "parameter"), &parameter),
+        .parameter = parameter,
         .input_type = @backingInt(program.input_type),
         .output_type = @backingInt(program.output_type),
         .function_id = @backingInt(call.id),

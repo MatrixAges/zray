@@ -4,6 +4,9 @@ import type { Placement as Output } from "../emit/model"
 import type { Emit as Input } from "./model"
 
 export default function (in: Input): Output {
+    const candidate_reduce = in.analysis.candidate.reduce
+    const initial = in.initial
+
     return {
         ...readAstOrigin(in.input.writer),
         nodes: in.analysis.expression.nodes,
@@ -12,6 +15,14 @@ export default function (in: Input): Output {
         element_type: in.element_type,
         vector_literals: in.literals.vector,
         tail_literals: in.literals.tail,
-        scratch: in.input.scratch
+        scratch: in.input.scratch,
+        reduce: match {
+            candidate_reduce != null && initial != null => {
+                operation: candidate_reduce.operation,
+                initial,
+                floating: candidate_reduce.floating
+            },
+            _ => null
+        }
     }
 }

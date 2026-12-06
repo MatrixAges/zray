@@ -1,7 +1,5 @@
-import { Operation } from "./model"
-
-import type { Response } from "./model"
-import type { Request } from "./request"
+import type { FlatResponse } from "./model"
+import type { FlatRequest } from "./request"
 
 export enum Group {
     Inputs,
@@ -10,7 +8,7 @@ export enum Group {
     Emission
 }
 
-export type InputsResponse = Response.Pick(
+export type InputsResponse = FlatResponse.Pick(
     "input_snapshot_digest",
     "input_file_update",
     "input_file_retire",
@@ -24,7 +22,7 @@ export type InputsResponse = Response.Pick(
     "input_snapshot_reuse"
 )
 
-export type CacheResponse = Response.Pick(
+export type CacheResponse = FlatResponse.Pick(
     "input_resident_reuse",
     "resident_command",
     "resident_admit",
@@ -40,7 +38,7 @@ export type CacheResponse = Response.Pick(
     "generation_cache_inspect"
 )
 
-export type LibraryResponse = Response.Pick(
+export type LibraryResponse = FlatResponse.Pick(
     "library_envelope_open",
     "library_envelope_seal",
     "library_envelope_header",
@@ -55,7 +53,7 @@ export type LibraryResponse = Response.Pick(
     "store_initializer_selection"
 )
 
-export type EmissionResponse = Response.Pick(
+export type EmissionResponse = FlatResponse.Pick(
     "hardware_binary_traits",
     "verification_requirements",
     "generation_cache_write_publication",
@@ -71,7 +69,7 @@ export type EmissionResponse = Response.Pick(
     "state_available"
 )
 
-export type InputsRequest = Request.Pick(
+export type InputsRequest = FlatRequest.Pick(
     "op",
     "input_snapshot_digest",
     "input_file_update",
@@ -86,7 +84,7 @@ export type InputsRequest = Request.Pick(
     "input_snapshot_reuse"
 )
 
-export type CacheRequest = Request.Pick(
+export type CacheRequest = FlatRequest.Pick(
     "op",
     "input_resident_reuse",
     "resident_command",
@@ -103,7 +101,7 @@ export type CacheRequest = Request.Pick(
     "generation_cache_inspect"
 )
 
-export type LibraryRequest = Request.Pick(
+export type LibraryRequest = FlatRequest.Pick(
     "op",
     "library_envelope_open",
     "library_envelope_seal",
@@ -119,7 +117,7 @@ export type LibraryRequest = Request.Pick(
     "store_initializer_selection"
 )
 
-export type EmissionRequest = Request.Pick(
+export type EmissionRequest = FlatRequest.Pick(
     "op",
     "hardware_binary_traits",
     "verification_requirements",
@@ -136,51 +134,16 @@ export type EmissionRequest = Request.Pick(
     "state_available"
 )
 
-export type Input = Operation
+export enum Request {
+    Inputs(InputsRequest),
+    Cache(CacheRequest),
+    Library(LibraryRequest),
+    Emission(EmissionRequest)
+}
 
-export type Output = Group
-
-export default function group(in: Input): Output {
-    return match in {
-        Operation.InputSnapshotDigest => Group.Inputs,
-        Operation.InputFileUpdate => Group.Inputs,
-        Operation.InputFileRetire => Group.Inputs,
-        Operation.InputFileDigest => Group.Inputs,
-        Operation.InputModuleVersions => Group.Inputs,
-        Operation.InputModuleTransition => Group.Inputs,
-        Operation.GenerationEntries => Group.Inputs,
-        Operation.GenerationReport => Group.Inputs,
-        Operation.GenerationFingerprint => Group.Inputs,
-        Operation.InputTimestampOrder => Group.Inputs,
-        Operation.InputSnapshotReuse => Group.Inputs,
-
-        Operation.InputResidentReuse => Group.Cache,
-        Operation.ResidentCommand => Group.Cache,
-        Operation.ResidentAdmit => Group.Cache,
-        Operation.ResidentExpired => Group.Cache,
-        Operation.ResidentSend => Group.Cache,
-        Operation.ResidentReceive => Group.Cache,
-        Operation.ResidentReply => Group.Cache,
-        Operation.ResidentSummary => Group.Cache,
-        Operation.GenerationCachePath => Group.Cache,
-        Operation.GenerationCacheLookup => Group.Cache,
-        Operation.GenerationCacheResident => Group.Cache,
-        Operation.GenerationCacheEnvelope => Group.Cache,
-        Operation.GenerationCacheInspect => Group.Cache,
-
-        Operation.LibraryEnvelopeOpen => Group.Library,
-        Operation.LibraryEnvelopeSeal => Group.Library,
-        Operation.LibraryEnvelopeHeader => Group.Library,
-        Operation.LibraryEnvelopeVersions => Group.Library,
-        Operation.LibrarySourceExports => Group.Library,
-        Operation.LibraryExportAdmission => Group.Library,
-        Operation.LibraryEntryView => Group.Library,
-        Operation.LibraryFunctionFileNames => Group.Library,
-        Operation.LibraryPublication => Group.Library,
-        Operation.StoreInitializerValidation => Group.Library,
-        Operation.PublicationName => Group.Library,
-        Operation.StoreInitializerSelection => Group.Library,
-
-        _ => Group.Emission
-    }
+export enum Response {
+    Inputs(InputsResponse),
+    Cache(CacheResponse),
+    Library(LibraryResponse),
+    Emission(EmissionResponse)
 }

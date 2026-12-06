@@ -1,0 +1,76 @@
+import integers from "std:integer"
+import decodeOptional from "core/expression_table/decode/optional"
+import { ExpressionKind } from "core/expression_table/kinds"
+
+import type { Expressions } from "core/expression_table/model"
+import type { Context } from "../model"
+
+export type Input = {
+    expressions: Expressions,
+    context: Context,
+    subject: u32
+}
+
+export type Output = bool
+
+export default function (in: Input): Output {
+    const expressions = in.expressions
+
+    const root = loop({
+        current: in.subject,
+        walking: true
+    }, {
+        while: state => state.walking,
+        next: state => {
+            const index = integers.widen(state.current)
+
+            if (expressions.kinds[index] == ExpressionKind.Field) {
+                state.current = expressions.lhs[index]
+            } else {
+                state.walking = false
+            }
+        },
+        return: state => state.current
+    })
+
+    const root_index = integers.widen(root)
+
+    if (expressions.kinds[root_index] != ExpressionKind.Reference) {
+        return false
+    }
+
+    const symbol = expressions.lhs[root_index]
+
+    if (in.context.element != null && symbol == in.context.element) {
+        return false
+    }
+
+    if (in.context.accumulator != null && symbol == in.context.accumulator) {
+        return false
+    }
+
+    if (in.context.iteration != null && symbol == in.context.iteration.symbol) {
+        return false
+    }
+
+    if (in.context.count == 0) {
+        return true
+    }
+
+    return loop({
+        index: 0,
+        outer: true
+    }, {
+        while: state => state.outer && state.index < in.context.count,
+        next: state => {
+            const position = in.context.first + state.index
+
+            if (decodeOptional(expressions.extra[position]) == symbol) {
+                state.outer = false
+            }
+
+            state.index += 1
+        },
+        return: state => state.outer
+    })
+}

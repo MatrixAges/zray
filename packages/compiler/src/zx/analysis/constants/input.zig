@@ -25,19 +25,15 @@ pub const Rows = struct {
     }
 };
 
-fn ptrOrVal(comptime T: type, value: anytype) T {
-    return if (comptime @typeInfo(T) == .pointer and @typeInfo(T).pointer.size == .one) value else value.*;
-}
-
 pub fn Pair(comptime Input: type) type {
-    const Tables = zx.facade.DerefOne(@FieldType(Input, "types"));
-    const View = zx.facade.DerefOne(@FieldType(Input, "exports"));
+    const Tables = @FieldType(Input, "types");
+    const View = @FieldType(Input, "exports");
 
     return struct {
         const Self = @This();
 
-        base: zx.facade.DerefOne(@FieldType(Tables, "base")),
-        delta: zx.facade.DerefOne(@FieldType(Tables, "delta")),
+        base: @FieldType(Tables, "base"),
+        delta: @FieldType(Tables, "delta"),
         tables: Tables,
         export_rows: Rows,
         import_rows: Rows,
@@ -49,8 +45,8 @@ pub fn Pair(comptime Input: type) type {
             self.delta = ir.TypeTable.borrow(@TypeOf(self.delta), .{});
 
             self.tables = .{
-                .base = ptrOrVal(@FieldType(Tables, "base"), &self.base),
-                .delta = ptrOrVal(@FieldType(Tables, "delta"), &self.delta),
+                .base = self.base,
+                .delta = self.delta,
             };
 
             self.export_rows = Rows.borrow(exports);
@@ -59,9 +55,9 @@ pub fn Pair(comptime Input: type) type {
             self.imports = self.import_rows.view(View);
 
             self.input = .{
-                .types = ptrOrVal(@FieldType(Input, "types"), &self.tables),
-                .exports = ptrOrVal(@FieldType(Input, "exports"), &self.exports),
-                .imports = ptrOrVal(@FieldType(Input, "imports"), &self.imports),
+                .types = self.tables,
+                .exports = self.exports,
+                .imports = self.imports,
             };
         }
     };

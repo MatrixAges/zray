@@ -20,10 +20,10 @@ pub const ProgramView = struct {
     types: zx.facade.DerefField(Program, "types") = undefined,
     functions: Functions = undefined,
     functions_external: zx.facade.DerefOne(FunctionsExtField) = undefined,
-    pub fn bind(self: *ProgramView, allocator: std.mem.Allocator, program: *const ir.Program) std.mem.Allocator.Error!Program {
+    pub fn bind(self: *ProgramView, program: *const ir.Program) Program {
         self.types = ir.TypeTable.borrow(@TypeOf(self.types), program.types);
 
-        try ir.FunctionTable.bindAlloc(Functions, allocator, &self.functions, &self.functions_external, &program.functions);
+        ir.FunctionTable.bind(Functions, &self.functions, &self.functions_external, &program.functions);
 
         return .{
             .types = zx.facade.ref(@FieldType(Program, "types"), &self.types),
@@ -31,7 +31,7 @@ pub const ProgramView = struct {
             .symbols = columns.pointer(@FieldType(Program, "symbols"), &program.symbols),
             .stores = columns.pointer(@FieldType(Program, "stores"), &program.stores),
             .expressions = columns.pointer(@FieldType(Program, "expressions"), &program.expressions),
-            .contracts = try columns.borrowAlloc(@FieldType(Program, "contracts"), allocator, &program.contracts),
+            .contracts = columns.pointer(@FieldType(Program, "contracts"), &program.contracts),
             .control = columns.pointer(@FieldType(Program, "control"), program.body.control),
             .root = if (program.body.root) |root| @backingInt(root) else null,
             .output_type = @backingInt(program.output_type),
@@ -82,14 +82,13 @@ pub fn summarize(allocator: std.mem.Allocator, program: ir.Program) std.mem.Allo
 
 fn collect(temporary: std.mem.Allocator, program: *const ir.Program, exported: []const ir.FunctionId) std.mem.Allocator.Error!generated.Output {
     var program_view: ProgramView = .{};
-    const view = try program_view.bind(temporary, program);
+    const view = program_view.bind(program);
     const ErrorFunctions = zx.facade.DerefField(Input, "error_functions");
     const ErrorExtField = @FieldType(ErrorFunctions, "external");
     var error_functions: ErrorFunctions = undefined;
     var error_functions_ext: zx.facade.DerefOne(ErrorExtField) = undefined;
 
-    try ir.FunctionTable.bindAlloc(ErrorFunctions, temporary, &error_functions, &error_functions_ext, &program.functions);
-
+    ir.FunctionTable.bind(ErrorFunctions, &error_functions, &error_functions_ext, &program.functions);
     comptime std.debug.assert(@typeInfo(ir.FunctionId).@"enum".tag_type == u32);
 
     const boundaries: Boundaries = .{

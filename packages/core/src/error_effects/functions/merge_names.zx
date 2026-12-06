@@ -1,3 +1,5 @@
+import add from "../add"
+
 export type Input = {
     names: string[],
     added: string[]
@@ -6,6 +8,10 @@ export type Input = {
 export type Output = string[]
 
 export default function (in: Input): Output {
+    if (in.added.length == 0) {
+        return in.names
+    }
+
     return loop({
         names: in.names,
         added: in.added,
@@ -13,12 +19,10 @@ export default function (in: Input): Output {
     }, {
         while: current => current.index < current.added.length,
         next: current => {
-            const name = current.added[current.index]
-
-            if (!current.names.some(existing => existing == name)) {
-                current.names = current.names.push(name)[0]
-            }
-
+            current.names = add({
+                names: current.names,
+                name: current.added[current.index]
+            })
             current.index += 1
         },
         return: state => state.names

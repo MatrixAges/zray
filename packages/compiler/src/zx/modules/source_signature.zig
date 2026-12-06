@@ -30,22 +30,14 @@ pub const Result = struct {
     deferred_source: []const u8 = &.{},
 };
 
-fn ptrOrVal(comptime T: type, value: anytype) T {
-    return if (comptime @typeInfo(T) == .pointer and @typeInfo(T).pointer.size == .one) value else value.*;
-}
-
-fn deref(value: anytype) zx.facade.DerefOne(@TypeOf(value)) {
-    return if (comptime @typeInfo(@TypeOf(value)) == .pointer and @typeInfo(@TypeOf(value)).pointer.size == .one) value.* else value;
-}
-
 pub fn kinds(comptime Kinds: type) Kinds {
     return .{ .callable = @backingInt(Member.Kind.callable), .intrinsic = @backingInt(Member.Kind.intrinsic) };
 }
 
-pub fn bindingFacts(comptime Facts: type, allocator: std.mem.Allocator, source: anytype, stores: []const *const ir.StoreTable) std.mem.Allocator.Error!Facts {
+pub fn bindingFacts(comptime Facts: type, source: @FieldType(Facts, "members"), stores: []const ir.StoreTable) Facts {
     return .{
-        .members = ptrOrVal(@FieldType(Facts, "members"), source),
-        .stores = if (comptime @typeInfo(std.meta.Elem(@FieldType(Facts, "stores"))) == .pointer) zx.columns.slice(@FieldType(Facts, "stores"), stores) else try zx.columns.pointers(@FieldType(Facts, "stores"), allocator, stores),
+        .members = source,
+        .stores = zx.columns.slice(@FieldType(Facts, "stores"), stores),
         .void_type = @backingInt(Types.scalarId(.void)),
     };
 }
@@ -57,36 +49,36 @@ pub fn resolveParsed(types: *Types, input: anytype, constants: []const ir.Consta
 pub fn publish(project: *@import("project.zig").Project, frame: *const @import("project.zig").LoadFrame, signature: *Result) zx.Error!void {
     const rule = zx.facade.Operation(@import("generated_frontend_modules_facade"), "ProjectFinishSignature", "project_finish_signature");
     const Input = rule.ValueInput;
-    const NativeBindings = zx.facade.DerefOne(@FieldType(Input, "native_bindings"));
-    const Facts = zx.facade.DerefOne(@FieldType(NativeBindings, "facts"));
-    const Source = zx.facade.DerefOne(@FieldType(Facts, "members"));
+    const NativeBindings = @FieldType(Input, "native_bindings");
+    const Facts = @FieldType(NativeBindings, "facts");
+    const Source = @FieldType(Facts, "members");
     const native = frame.export_functions.items;
     const forwarded = frame.signature_members.items;
     const readable = @import("function_import.zig").Readable.borrowRows(native);
-    const named_view = readable.view(zx.facade.DerefOne(@FieldType(Source, "named")));
-    const source: Source = .{ .named = ptrOrVal(@FieldType(Source, "named"), &named_view), .fallback = null };
-    const Exports = zx.facade.DerefOne(@FieldType(Input, "exports"));
-    const TypesPair = zx.facade.DerefOne(@FieldType(Exports, "types"));
-    const ConstantsPair = zx.facade.DerefOne(@FieldType(Exports, "constants"));
-    const TypeRows = zx.facade.DerefOne(@FieldType(TypesPair, "own"));
-    const Constants = zx.facade.DerefOne(@FieldType(ConstantsPair, "own"));
+    const named_view = readable.view(@FieldType(Source, "named"));
+    const source: Source = .{ .named = named_view, .fallback = null };
+    const Exports = @FieldType(Input, "exports");
+    const TypesPair = @FieldType(Exports, "types");
+    const ConstantsPair = @FieldType(Exports, "constants");
+    const TypeRows = @FieldType(TypesPair, "own");
+    const Constants = @FieldType(ConstantsPair, "own");
     const ConstantRows = @import("../analysis/constants/input.zig").Rows;
     const own_exports = ir.Export.borrowNames(signature.exports);
     const fwd_exports = ir.Export.borrowNames(frame.export_aliases.items);
     const own_constants = ConstantRows.borrow(signature.constant_exports);
     const fwd_constants = ConstantRows.borrow(frame.export_constants.items);
-    const decl_view: zx.facade.DerefOne(@FieldType(Input, "declaration")) = .{ .input_type = @backingInt(signature.ports.input_type), .output_type = @backingInt(signature.ports.output_type), .has_store = signature.has_store };
-    const kinds_view = kinds(zx.facade.DerefOne(@FieldType(Input, "kinds")));
+    const decl_view: @FieldType(Input, "declaration") = .{ .input_type = @backingInt(signature.ports.input_type), .output_type = @backingInt(signature.ports.output_type), .has_store = signature.has_store };
+    const kinds_view = kinds(@FieldType(Input, "kinds"));
     const own_exp_view = ir.Export.viewNames(TypeRows, &own_exports);
     const fwd_exp_view = ir.Export.viewNames(TypeRows, &fwd_exports);
-    const types_pair: TypesPair = .{ .own = ptrOrVal(@FieldType(TypesPair, "own"), &own_exp_view), .forwarded = ptrOrVal(@FieldType(TypesPair, "forwarded"), &fwd_exp_view) };
+    const types_pair: TypesPair = .{ .own = own_exp_view, .forwarded = fwd_exp_view };
     const own_const_view = own_constants.view(Constants);
     const fwd_const_view = fwd_constants.view(Constants);
-    const consts_pair: ConstantsPair = .{ .own = ptrOrVal(@FieldType(ConstantsPair, "own"), &own_const_view), .forwarded = ptrOrVal(@FieldType(ConstantsPair, "forwarded"), &fwd_const_view) };
+    const consts_pair: ConstantsPair = .{ .own = own_const_view, .forwarded = fwd_const_view };
 
     const exports_view: Exports = .{
-        .types = ptrOrVal(@FieldType(Exports, "types"), &types_pair),
-        .constants = ptrOrVal(@FieldType(Exports, "constants"), &consts_pair),
+        .types = types_pair,
+        .constants = consts_pair,
         .members = null,
     };
 
@@ -96,7 +88,7 @@ pub fn publish(project: *@import("project.zig").Project, frame: *const @import("
     const fwd_outputs = zx.memory.borrowNestedColumn(ir.TypeId, &.{ "ports", "output_type" }, forwarded);
     const fwd_stores = zx.memory.borrowReadColumn(bool, "has_store", forwarded);
     const fwd_sources = zx.memory.borrowTextColumn("source", forwarded);
-    const Forwarded = zx.facade.DerefOne(@FieldType(Input, "forwarded"));
+    const Forwarded = @FieldType(Input, "forwarded");
 
     const forwarded_view: Forwarded = .{
         .names = zx.columns.pointer(@FieldType(Forwarded, "names"), &fwd_names),
@@ -112,21 +104,21 @@ pub fn publish(project: *@import("project.zig").Project, frame: *const @import("
     };
 
     const native_names = zx.memory.borrowTextColumn("name", native);
-    const facts_view = try bindingFacts(Facts, project.bindingAllocator(), &source, project.functions.stores.items);
+    const facts_view = bindingFacts(Facts, source, project.functions.stores.items);
 
     const native_bindings_view: NativeBindings = .{
         .names = zx.columns.pointer(@FieldType(NativeBindings, "names"), &native_names),
-        .facts = ptrOrVal(@FieldType(NativeBindings, "facts"), &facts_view),
+        .facts = facts_view,
         .count = native.len,
     };
 
     const input: Input = .{
-        .declaration = ptrOrVal(@FieldType(Input, "declaration"), &decl_view),
+        .declaration = decl_view,
         .declared = !signature.type_only,
-        .kinds = ptrOrVal(@FieldType(Input, "kinds"), &kinds_view),
-        .exports = ptrOrVal(@FieldType(Input, "exports"), &exports_view),
-        .forwarded = ptrOrVal(@FieldType(Input, "forwarded"), &forwarded_view),
-        .native_bindings = ptrOrVal(@FieldType(Input, "native_bindings"), &native_bindings_view),
+        .kinds = kinds_view,
+        .exports = exports_view,
+        .forwarded = forwarded_view,
+        .native_bindings = native_bindings_view,
     };
 
     const allocator = project.allocator;
@@ -158,10 +150,10 @@ pub const Project = struct {
         var buffer: [512]u8 = undefined;
         var scratch = std.heap.BufferFirstAllocator.init(&buffer, arena.allocator());
         const index = state.options.source_index.?;
-        const IndexView = zx.facade.DerefOne(@FieldType(rule.ValueInput, "index"));
-        const Buckets = zx.facade.DerefOne(@FieldType(IndexView, "buckets"));
+        const IndexView = @FieldType(rule.ValueInput, "index");
+        const Buckets = @FieldType(IndexView, "buckets");
         const buckets_view: Buckets = .{ .values = index.buckets };
-        const index_view: IndexView = .{ .keys = index.keys, .buckets = ptrOrVal(@FieldType(IndexView, "buckets"), &buckets_view), .capacity = index.buckets.len };
+        const index_view: IndexView = .{ .keys = index.keys, .buckets = buckets_view, .capacity = index.buckets.len };
 
         const loaded = rule.executeCanonical(scratch.allocator(), .{
             .states = std.mem.sliceAsBytes(state.load_states),
@@ -169,7 +161,7 @@ pub const Project = struct {
             .rows = if (entries == .rows) entries.rows else null,
             .paths = if (entries == .paths) entries.paths else &.{},
             .root = if (entries == .paths and !registered) state.options.root_dir else null,
-            .index = ptrOrVal(@FieldType(rule.ValueInput, "index"), &index_view),
+            .index = index_view,
         }) catch |err| return if (err == error.OutOfMemory or err == error.Overflow or err == error.IntegerOverflow) error.OutOfMemory else unreachable;
 
         if (!loaded.complete) return missing_entry;
@@ -236,8 +228,8 @@ pub const Generated = struct {
     const borrow = @import("zx").columns;
     const interface = @import("../analysis/analyzer/host/root.zig").Published;
     const Input = generated.ValueInput;
-    const Request = zx.facade.DerefOne(@typeInfo(@FieldType(Input, "request")).optional.child);
-    const Declarations = zx.facade.DerefOne(@FieldType(Request, "declarations"));
+    const Request = @typeInfo(@FieldType(Input, "request")).optional.child;
+    const Declarations = @FieldType(Request, "declarations");
 
     pub fn analyze(types: *Types, source: []const u8, syntax: anytype, constants: []const zx.ir.Constant) zx.Error!Result {
         var arena = zx.Arena.init(types.scratch orelse types.allocator);
@@ -245,12 +237,12 @@ pub const Generated = struct {
         defer arena.deinit();
 
         const allocator = arena.allocator();
-        const type_base = zx.ir.TypeTable.borrow(zx.facade.DerefOne(@FieldType(Declarations, "type_base")), types.items.view());
-        const index = types.construction_index.view(zx.facade.DerefOne(@typeInfo(@FieldType(Declarations, "base_index")).optional.child));
-        const nominal_base = Origins.Table.borrow(zx.facade.DerefOne(@FieldType(Declarations, "nominal_base")), if (types.shared) |shared| shared.origins.items.view() else .{});
+        const type_base = zx.ir.TypeTable.borrow(@FieldType(Declarations, "type_base"), types.items.view());
+        const index = types.construction_index.view(@typeInfo(@FieldType(Declarations, "base_index")).optional.child);
+        const nominal_base = Origins.Table.borrow(@FieldType(Declarations, "nominal_base"), if (types.shared) |shared| shared.origins.items.view() else .{});
         const origin: Origins.Origin = if (types.shared) |shared| shared.origin else .{ .source = "" };
 
-        const nominal_origin: zx.facade.DerefOne(@FieldType(Declarations, "nominal_origin")) = .{
+        const nominal_origin: @FieldType(Declarations, "nominal_origin") = .{
             .kind = switch (origin) {
                 .source => 0,
                 .native => 1,
@@ -264,30 +256,30 @@ pub const Generated = struct {
         };
 
         const aliases = zx.ir.Export.borrowNames(types.aliases);
-        const alias_view = @import("../analysis/types/resolve.zig").Batch.viewAliasRows(zx.facade.DerefOne(@FieldType(Declarations, "aliases")), &aliases);
+        const alias_view = @import("../analysis/types/resolve.zig").Batch.viewAliasRows(@FieldType(Declarations, "aliases"), &aliases);
         const constant_rows = @import("../analysis/constants/input.zig").Rows.borrow(constants);
 
         const decl_view: Declarations = .{
             .bytes = source,
-            .syntax = borrow.pointer(@FieldType(Declarations, "syntax"), if (comptime @typeInfo(@TypeOf(syntax)) == .pointer) syntax else &syntax),
+            .syntax = borrow.pointer(@FieldType(Declarations, "syntax"), &syntax),
             .native = null,
-            .type_base = ptrOrVal(@FieldType(Declarations, "type_base"), &type_base),
-            .base_index = ptrOrVal(@typeInfo(@FieldType(Declarations, "base_index")).optional.child, &index),
-            .aliases = ptrOrVal(@FieldType(Declarations, "aliases"), &alias_view),
-            .nominal_base = ptrOrVal(@FieldType(Declarations, "nominal_base"), &nominal_base),
-            .nominal_origin = ptrOrVal(@FieldType(Declarations, "nominal_origin"), &nominal_origin),
+            .type_base = type_base,
+            .base_index = index,
+            .aliases = alias_view,
+            .nominal_base = nominal_base,
+            .nominal_origin = nominal_origin,
             .shared = types.shared != null,
         };
 
-        const const_view = constant_rows.view(zx.facade.DerefOne(@FieldType(Request, "constant_rows")));
+        const const_view = constant_rows.view(@FieldType(Request, "constant_rows"));
 
         const req_view: Request = .{
-            .declarations = ptrOrVal(@FieldType(Request, "declarations"), &decl_view),
-            .constant_rows = ptrOrVal(@FieldType(Request, "constant_rows"), &const_view),
+            .declarations = decl_view,
+            .constant_rows = const_view,
         };
 
         const analyzed = generated.executeCanonical(allocator, .{
-            .request = ptrOrVal(@typeInfo(@FieldType(Input, "request")).optional.child, &req_view),
+            .request = req_view,
             .surface = null,
         }) catch |err| switch (err) {
             error.OutOfMemory, error.IntegerOverflow, error.Overflow => return error.OutOfMemory,
@@ -301,7 +293,7 @@ pub const Generated = struct {
         var unshared: Origins.Storage = .{};
         const origins = if (types.shared) |shared| &shared.origins.items else &unshared;
 
-        try @import("../analysis/semantic/merging/commit.zig").append(types.allocator, &types.items, origins, deref(output.type_delta), deref(output.nominal_delta));
+        try @import("../analysis/semantic/merging/commit.zig").append(types.allocator, &types.items, origins, output.type_delta, output.nominal_delta);
         if (analyzed.index_update) |update| try types.construction_index.apply(types.index_allocator orelse types.allocator, update.refreshed, update.rows);
 
         const published = generated.executeCanonical(types.allocator, .{ .request = null, .surface = output.surface }) catch |err| return if (err == error.OutOfMemory or err == error.IntegerOverflow or err == error.Overflow) error.OutOfMemory else unreachable;

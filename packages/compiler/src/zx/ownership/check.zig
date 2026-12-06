@@ -6,31 +6,27 @@ pub fn analyze(allocator: std.mem.Allocator, program: ir.Program, reporter: *zx.
     return analyzeWithSuffix(allocator, program, .{}, reporter);
 }
 
-fn ptrOrVal(comptime T: type, value: anytype) T {
-    return if (comptime @typeInfo(T) == .pointer and @typeInfo(T).pointer.size == .one) value else value.*;
-}
-
 pub fn analyzeWithSuffix(allocator: std.mem.Allocator, program: ir.Program, suffix: ir.FunctionTable, reporter: *zx.Reporter) zx.Error!ir.Ownership {
     const generated = zx.facade.Operation(@import("generated_frontend_modules_facade"), "OwnershipNative", "ownership_native");
     const Input = generated.ValueInput;
-    const FunctionColumns = zx.facade.DerefOne(@FieldType(Input, "prefix"));
+    const FunctionColumns = @FieldType(Input, "prefix");
     const borrow = zx.columns;
     var arena = zx.Arena.init(allocator);
 
     defer arena.deinit();
 
-    const base = ir.TypeTable.borrow(zx.facade.DerefOne(@FieldType(Input, "base")), program.types);
-    const prefix = try borrow.viewAlloc(FunctionColumns, arena.allocator(), program.functions, true);
-    const suffix_view: ?FunctionColumns = if (suffix.count() == 0) null else try borrow.viewAlloc(FunctionColumns, arena.allocator(), suffix, true);
+    const base = ir.TypeTable.borrow(@FieldType(Input, "base"), program.types);
+    const prefix = borrow.borrow(FunctionColumns, &program.functions);
+    const suffix_view: ?FunctionColumns = if (suffix.count() == 0) null else borrow.borrow(FunctionColumns, &suffix);
 
     const input: Input = .{
-        .base = ptrOrVal(@FieldType(Input, "base"), &base),
+        .base = base,
         .symbols = borrow.pointer(@FieldType(Input, "symbols"), &program.symbols),
         .expressions = borrow.pointer(@FieldType(Input, "expressions"), &program.expressions),
         .control = borrow.pointer(@FieldType(Input, "control"), program.body.control),
         .body = if (program.body.root) |root| @backingInt(root) else null,
-        .prefix = ptrOrVal(@FieldType(Input, "prefix"), &prefix),
-        .suffix = if (suffix_view) |*view| ptrOrVal(@typeInfo(@FieldType(Input, "suffix")).optional.child, view) else null,
+        .prefix = prefix,
+        .suffix = suffix_view,
         .type_only = program.type_only,
     };
 

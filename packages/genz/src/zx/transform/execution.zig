@@ -83,7 +83,7 @@ fn execute(context: *Context, temporary: std.mem.Allocator, renewal_source: ?*co
     var sort_error_functions: SortErrorFunctions = undefined;
     var sort_error_functions_ext: zx.facade.DerefOne(SortErrorExtField) = undefined;
 
-    if (is_sort) try ir.FunctionTable.bindAlloc(SortErrorFunctions, temporary, &sort_error_functions, &sort_error_functions_ext, &program.functions);
+    if (is_sort) ir.FunctionTable.bind(SortErrorFunctions, &sort_error_functions, &sort_error_functions_ext, &program.functions);
 
     const ast_val: Ast = .{
         .writer = zx.columns.pointer(@FieldType(Ast, "writer"), &writer),
@@ -96,7 +96,7 @@ fn execute(context: *Context, temporary: std.mem.Allocator, renewal_source: ?*co
 
     const sort_errors_val: SortErrors = if (is_sort) .{
         .functions = zx.facade.ref(@FieldType(SortErrors, "functions"), &sort_error_functions),
-        .contracts = try zx.columns.borrowAlloc(@FieldType(SortErrors, "contracts"), temporary, &program.contracts),
+        .contracts = zx.columns.borrow(@FieldType(SortErrors, "contracts"), &program.contracts),
         .known = self.function_errors,
     } else undefined;
 

@@ -50,25 +50,25 @@ pub fn reserve(self: *Lower, allocator: std.mem.Allocator, comptime form: Form) 
 }
 
 pub fn installPredicate(program: *ir.Program, predicates: *const ir.ContractTable, index: usize) void {
-    program.symbols = predicates.symbols[index].*;
-    program.expressions = predicates.expressions[index].*;
+    program.symbols = predicates.symbols[index];
+    program.expressions = predicates.expressions[index];
 }
 
 pub fn installFunction(program: *ir.Program, index: usize, comptime form: enum { Function, Native }) void {
     const functions = &program.functions;
 
     if (form == .Function) {
-        program.symbols = functions.symbols[index].*;
-        program.expressions = functions.expressions[index].*;
+        program.symbols = functions.symbols[index];
+        program.expressions = functions.expressions[index];
         program.body = functions.controlAt(index);
     }
 
     program.input_type = @fromBackingInt(functions.input_types[index]);
     program.output_type = @fromBackingInt(functions.output_types[index]);
-    program.stores = functions.stores[index].*;
+    program.stores = functions.stores[index];
     program.store_mode = functions.store_modes[index];
 
-    if (form == .Function) program.contracts = functions.contracts[index].*;
+    if (form == .Function) program.contracts = functions.contracts[index];
 }
 
 pub inline fn publish(parent: *Lower, child: *const Lower, comptime form: Form) void {

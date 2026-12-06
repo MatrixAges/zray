@@ -1,6 +1,5 @@
 const std = @import("std");
 const abi = @import("zxc_abi").native.@"std:url/search_params";
-const abi_helper = @import("../../abi.zig");
 const percent = @import("../../querystring/percent.zig");
 
 pub fn parse(allocator: std.mem.Allocator, input: []const u8) ![]const abi.Entry {
@@ -11,7 +10,6 @@ pub fn parse(allocator: std.mem.Allocator, input: []const u8) ![]const abi.Entry
         for (output.items) |entry| {
             freeIfOwned(allocator, entry.key, source);
             freeIfOwned(allocator, entry.value, source);
-            abi_helper.free(abi.Entry, allocator, entry);
         }
 
         output.deinit(allocator);
@@ -31,11 +29,7 @@ pub fn parse(allocator: std.mem.Allocator, input: []const u8) ![]const abi.Entry
 
         errdefer freeIfOwned(allocator, value, source);
 
-        const entry = try abi_helper.box(abi.Entry, allocator, .{ .key = key, .value = value });
-
-        errdefer abi_helper.free(abi.Entry, allocator, entry);
-
-        try output.append(allocator, entry);
+        try output.append(allocator, .{ .key = key, .value = value });
     }
 
     return output.toOwnedSlice(allocator);

@@ -13,10 +13,6 @@ pub const EmitOptions = struct {
     multi_cycle_div: bool = true,
 };
 
-fn ptrOrVal(comptime T: type, value: anytype) T {
-    return if (comptime @typeInfo(T) == .pointer and @typeInfo(T).pointer.size == .one) value else value.*;
-}
-
 pub fn emitNamed(owner: std.mem.Allocator, module: ir.Module, options: EmitOptions) ![]u8 {
     var scratch: std.heap.ArenaAllocator = .init(owner);
 
@@ -31,7 +27,7 @@ pub fn emitNamed(owner: std.mem.Allocator, module: ir.Module, options: EmitOptio
     const scan = view.scan();
 
     const text = render.executeCanonical(allocator, .{
-        .circuit = ptrOrVal(@FieldType(render.ValueInput, "circuit"), &scan),
+        .circuit = scan,
         .clocked = options.clocked,
         .module_name = options.module_name,
         .skid_buffer = options.skid_buffer,
@@ -80,15 +76,15 @@ fn generateGraph(comptime Graph: type, allocator: std.mem.Allocator, program: zx
     const scratch = memory.allocator();
     const build_op = zx.facade.Operation(@import("generated_execution_compiler_facade"), "BuildHardwareGraph", "build_hardware_graph");
     const Input = build_op.ValueInput;
-    const types = zx.columns.borrow(zx.facade.DerefOne(@FieldType(Input, "types")), &program.types);
-    const expressions = zx.columns.borrow(zx.facade.DerefOne(@FieldType(Input, "expressions")), &program.expressions);
-    const control = zx.columns.borrow(zx.facade.DerefOne(@FieldType(Input, "control")), program.body.control);
+    const types = zx.columns.borrow(@FieldType(Input, "types"), &program.types);
+    const expressions = zx.columns.borrow(@FieldType(Input, "expressions"), &program.expressions);
+    const control = zx.columns.borrow(@FieldType(Input, "control"), program.body.control);
     const root_block: ?u32 = if (program.body.root) |id| @backingInt(id) else null;
 
     const outcome = build_op.executeCanonical(scratch, .{
-        .types = ptrOrVal(@FieldType(Input, "types"), &types),
-        .expressions = ptrOrVal(@FieldType(Input, "expressions"), &expressions),
-        .control = ptrOrVal(@FieldType(Input, "control"), &control),
+        .types = types,
+        .expressions = expressions,
+        .control = control,
         .root_block = root_block,
         .symbol_count = @intCast(program.symbols.count()),
         .input_type = @backingInt(program.input_type),
@@ -119,7 +115,7 @@ fn diagnostic(message: []const u8) zx.Diagnostic {
 fn publish(comptime Graph: type, allocator: std.mem.Allocator, graph: anytype) std.mem.Allocator.Error!Graph {
     const publication = zx.facade.Operation(@import("generated_execution_compiler_facade"), "PublishHardwareGraph", "publish_hardware_graph");
 
-    const published = publication.executeCanonical(allocator, if (comptime @typeInfo(@TypeOf(graph)) == .pointer) graph.* else graph) catch |err| switch (@as(anyerror, err)) {
+    const published = publication.executeCanonical(allocator, graph) catch |err| switch (@as(anyerror, err)) {
         error.OutOfMemory, error.IntegerOverflow, error.Overflow => return error.OutOfMemory,
         else => unreachable,
     };
@@ -183,8 +179,8 @@ pub const GraphView = struct {
     const memory = @import("zx").memory;
     const validate_graph = zx.facade.Operation(@import("generated_execution_compiler_facade"), "ValidateHardwareGraph", "validate_hardware_graph");
     pub const Scan = validate_graph.ValueInput;
-    const Ports = zx.facade.DerefOne(@FieldType(Scan, "inputs"));
-    const NodeColumns = zx.facade.DerefOne(@FieldType(Scan, "nodes"));
+    const Ports = @FieldType(Scan, "inputs");
+    const NodeColumns = @FieldType(Scan, "nodes");
     const node_fields = @typeInfo(NodeColumns).@"struct".field_names;
     const Self = @This();
     input_columns: PortColumns,
@@ -257,9 +253,9 @@ pub const GraphView = struct {
     }
     pub fn scan(self: *const Self) Scan {
         return .{
-            .inputs = ptrOrVal(@FieldType(Scan, "inputs"), &self.inputs),
-            .outputs = ptrOrVal(@FieldType(Scan, "outputs"), &self.outputs),
-            .nodes = ptrOrVal(@FieldType(Scan, "nodes"), &self.nodes),
+            .inputs = self.inputs,
+            .outputs = self.outputs,
+            .nodes = self.nodes,
             .count = self.count,
             .safe = @backingInt(self.safe),
         };

@@ -1,0 +1,136 @@
+import integers from "std:integer"
+
+import binary from "../../../ast/expressions/binary"
+import identifier from "../../../ast/expressions/identifier"
+import integer from "../../../ast/expressions/integer"
+import range from "../../../ast/expressions/range"
+import subscript from "../../../ast/expressions/subscript"
+import fresh from "../../../ast/fresh"
+import assignment from "../../../ast/statements/assignment"
+import branch from "../../../ast/statements/branch"
+import forLoop from "../../../ast/statements/for_loop"
+import { ExpressionsBinaryOperator } from "../../../printer/model/expressions"
+import { ReduceOperation } from "../model"
+import { index_prefix } from "./const"
+
+import type { State } from "./model"
+
+export type Input = State
+
+export type Output = State
+
+export default function (in: Input): Output {
+    const reduce = in.source.reduce
+
+    if (reduce == null) {
+        return in
+    }
+
+    const operator = match reduce.operation {
+        ReduceOperation.Add => ExpressionsBinaryOperator.Add,
+        _ => ExpressionsBinaryOperator.Multiply
+    }
+
+    const lane_name = fresh({
+        serial: in.serial,
+        prefix: index_prefix
+    })
+
+    const lane = identifier({
+        table: in.expressions,
+        base: in.source.expression_base,
+        name: lane_name.name
+    })
+
+    const lane_value = subscript({
+        table: lane.table,
+        base: in.source.expression_base,
+        target: in.values.vector_acc,
+        index: lane.id
+    })
+
+    const combined = binary({
+        table: lane_value.table,
+        base: in.source.expression_base,
+        operator,
+        left: in.values.result,
+        right: lane_value.id
+    })
+
+    const body = assignment({
+        table: in.reduce_body,
+        base: in.source.statement_base,
+        target: in.values.result,
+        value: combined.id
+    })
+
+    const zero = integer({
+        table: combined.table,
+        base: in.source.expression_base,
+        value: 0
+    })
+
+    const lanes = range({
+        table: zero.table,
+        base: in.source.expression_base,
+        start: zero.id,
+        end: in.values.width
+    })
+
+    const body_start = integers.narrow(
+        integers.widen(in.source.statement_base) + in.vector.tags.length
+    )
+
+    const guard = forLoop({
+        table: in.reduce_guard,
+        base: in.source.statement_base,
+        iterable: lanes.id,
+        capture: lane_name.name,
+        start: body_start,
+        count: integers.narrow(body.table.tags.length),
+        index: null
+    })
+
+    const has_chunks = binary({
+        table: lanes.table,
+        base: in.source.expression_base,
+        operator: ExpressionsBinaryOperator.NotEqual,
+        left: in.values.chunks,
+        right: zero.id
+    })
+
+    const guard_start = integers.narrow(
+        integers.widen(body_start) + body.table.tags.length
+    )
+
+    const main = branch({
+        table: in.main,
+        base: in.source.statement_base,
+        condition: has_chunks.id,
+        yes_start: guard_start,
+        yes_count: integers.narrow(guard.table.tags.length),
+        no_start: 0,
+        no_count: 0
+    })
+
+    return {
+        ...in,
+        expressions: has_chunks.table,
+        main: main.table,
+        reduce_body: body.table,
+        reduce_guard: guard.table,
+        serial: lane_name.serial,
+        valid: (
+            - in.valid
+            - and lane.valid
+            - and lane_value.valid
+            - and combined.valid
+            - and body.valid
+            - and zero.valid
+            - and lanes.valid
+            - and guard.valid
+            - and has_chunks.valid
+            - and main.valid
+        )
+    }
+}

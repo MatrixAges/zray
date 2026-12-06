@@ -191,7 +191,6 @@ const DependencyGraph = struct {
 
         const temporary = arena.allocator();
         const sources = decode.sources;
-        const ptrOrVal = @import("schema.zig").ptrOrVal;
         const rule = zx.facade.Operation(@import("generated_rx_facade"), "GraphSelection", "graph_selection");
         const Request = rule.ValueInput;
         const SourcesField = @FieldType(Request, "sources");
@@ -226,19 +225,19 @@ const DependencyGraph = struct {
         };
 
         const buckets_val: zx.facade.DerefOne(BucketsField) = .{ .values = registry.buckets };
-        const registry_val: RegistryInput = .{ .keys = registry.keys, .buckets = ptrOrVal(BucketsField, &buckets_val), .capacity = registry.buckets.len };
+        const registry_val: RegistryInput = .{ .keys = registry.keys, .buckets = buckets_val, .capacity = registry.buckets.len };
 
         const sources_val: Input = .{
             .nodes = zx.columns.pointer(@FieldType(Input, "nodes"), &nodes),
             .packages = zx.columns.pointer(@FieldType(Input, "packages"), &packages),
             .indices = indices,
-            .reference_layout = ptrOrVal(RefLayoutField, &ref_layout),
-            .registry = ptrOrVal(RegistryField, &registry_val),
-            .layout = ptrOrVal(@FieldType(Input, "layout"), &layout),
+            .reference_layout = ref_layout,
+            .registry = registry_val,
+            .layout = layout,
         };
 
         const result = rule.executeCanonical(temporary, .{
-            .sources = ptrOrVal(SourcesField, &sources_val),
+            .sources = sources_val,
             .selection = null,
         }) catch |err| switch (@as(anyerror, err)) {
             error.OutOfMemory, error.Overflow, error.IntegerOverflow => return error.OutOfMemory,

@@ -10,6 +10,7 @@
             {
                 statement: {
                     source: $in.statements[$in.row],
+                    variables: $in.row_variables,
                     ownership: Flow.AstPayloadOwnership.Owned
                 }
             }
@@ -18,11 +19,12 @@
 
     <Call
         fn="advance"
-        in={[
-            $in.writer,
-            $in.statements,
-            $in.row + 1
-        ]}
+        in={{
+            writer: $in.writer,
+            statements: $in.statements,
+            row: $in.row + 1,
+            variables: $in.variables
+        }}
     />
 
     <Return value={$ctx.advance} />

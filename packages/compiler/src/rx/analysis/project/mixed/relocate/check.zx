@@ -1,9 +1,9 @@
 import integers from "std:integer"
-import readReferencedBytes from "core/column_view/referenced_bytes"
+import rowList from "core/column_view/row_list"
 import kindOf from "core/type_table/kind"
 import { Kind } from "core/type_table/model"
+import memory from "memory"
 
-import borrow from "../../../../../zx/ir/compare/referenced/borrow"
 import okBody from "./check_body"
 import checkSurface from "./check_surface"
 import checkTypeRange from "./check_type_range"
@@ -112,32 +112,28 @@ export default function (in: Input): Output {
 
     const layout = in.body_layout
 
-    const syms_col = borrow({
+    const syms_raw = rowList({
         row: in.prev_fn_bytes,
         offset: layout.fn_symbols,
-        row_size: layout.symbol_size,
-        pointer_size: layout.pointer_size
+        width: layout.symbol_size
     })
 
-    const exprs_col = borrow({
+    const exprs_raw = rowList({
         row: in.prev_fn_bytes,
         offset: layout.fn_expressions,
-        row_size: layout.expr_size,
-        pointer_size: layout.pointer_size
+        width: layout.expr_size
     })
 
-    const ctrs_col = borrow({
+    const ctrs_raw = rowList({
         row: in.prev_fn_bytes,
         offset: layout.fn_contracts,
-        row_size: layout.contract_size,
-        pointer_size: layout.pointer_size
+        width: layout.contract_size
     })
 
-    const stores_col = borrow({
+    const stores_raw = rowList({
         row: in.prev_fn_bytes,
         offset: layout.fn_stores,
-        row_size: layout.store_size,
-        pointer_size: layout.pointer_size
+        width: layout.store_size
     })
 
     const ok_fns = loop({
@@ -175,22 +171,26 @@ export default function (in: Input): Output {
                 state.ok = false
             } else {
                 state.ok = okBody({
-                    sym_bytes: readReferencedBytes({
-                        column: syms_col,
-                        index: fid
-                    }),
-                    expr_bytes: readReferencedBytes({
-                        column: exprs_col,
-                        index: fid
-                    }),
-                    ctr_bytes: readReferencedBytes({
-                        column: ctrs_col,
-                        index: fid
-                    }),
-                    store_bytes: readReferencedBytes({
-                        column: stores_col,
-                        index: fid
-                    }),
+                    sym_bytes: memory.borrowU8Range(
+                        syms_raw,
+                        fid * layout.symbol_size,
+                        layout.symbol_size
+                    ),
+                    expr_bytes: memory.borrowU8Range(
+                        exprs_raw,
+                        fid * layout.expr_size,
+                        layout.expr_size
+                    ),
+                    ctr_bytes: memory.borrowU8Range(
+                        ctrs_raw,
+                        fid * layout.contract_size,
+                        layout.contract_size
+                    ),
+                    store_bytes: memory.borrowU8Range(
+                        stores_raw,
+                        fid * layout.store_size,
+                        layout.store_size
+                    ),
                     layout,
                     type_map: in.type_map,
                     func_map: in.func_map,

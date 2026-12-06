@@ -32,10 +32,6 @@ const Frame = struct {
 
 const Rule = zx.facade.Operation(@import("generated_execution_frontend_facade"), "ArtifactLinkExecute", "artifact_link_execute");
 
-fn ptrOrVal(comptime T: type, value: anytype) T {
-    return if (comptime @typeInfo(T) == .pointer and @typeInfo(T).pointer.size == .one) value else value.*;
-}
-
 pub fn link(allocator: std.mem.Allocator, modules: []const model.Module, entry: []const u8) Error!Result {
     var frame: Frame = .{
         .owned = .init(allocator),
@@ -60,8 +56,8 @@ fn execute(frame: *Frame) Error!ir.Program {
     const Input = Rule.ValueInput;
     const kinds = zx.memory.borrowNestedListColumn(Target.Kind, "dependencies", &.{ "target", "kind" }, frame.modules);
     const dependency_paths = zx.memory.borrowNestedListColumn([]const u8, "dependencies", &.{ "target", "path" }, frame.modules);
-    const PathColumns = zx.facade.DerefOne(@FieldType(Input, "path_columns"));
-    const Dependencies = zx.facade.DerefOne(@FieldType(Input, "dependencies"));
+    const PathColumns = @FieldType(Input, "path_columns");
+    const Dependencies = @FieldType(Input, "dependencies");
     const path_columns: PathColumns = .{ .source = zx.columns.pointer(@FieldType(PathColumns, "source"), &source_paths), .count = frame.modules.len };
 
     const dependencies: Dependencies = .{
@@ -72,8 +68,8 @@ fn execute(frame: *Frame) Error!ir.Program {
     };
 
     const input: Input = .{
-        .path_columns = ptrOrVal(@FieldType(Input, "path_columns"), &path_columns),
-        .dependencies = ptrOrVal(@FieldType(Input, "dependencies"), &dependencies),
+        .path_columns = path_columns,
+        .dependencies = dependencies,
         .entry = frame.entry,
     };
 
@@ -143,8 +139,8 @@ const EntryPublication = struct {
     const destination = model.FunctionPublication.Descriptors;
     const rule = zx.facade.OperationWith(@import("generated_frontend_modules_facade"), "ArtifactProgramPublication", "artifact_program_publication", .{ .wrap_out = true });
     const Input = rule.ValueInput;
-    const Store = zx.facade.DerefOne(@FieldType(Input, "store_source"));
-    const Empty = zx.facade.DerefOne(@FieldType(Input, "empty"));
+    const Store = @FieldType(Input, "store_source");
+    const Empty = @FieldType(Input, "empty");
     const Entry = @typeInfo(@FieldType(Input, "retained")).optional.child;
     const empty = destination.emptyBody(Empty);
 
@@ -155,7 +151,7 @@ const EntryPublication = struct {
     };
     pub fn finish(allocator: std.mem.Allocator, temporary: std.mem.Allocator, module: *const model.Module, function: ?Retained, state: Target, mapping: []const ir.TypeId) model.Error!ir.Program {
         const source_stores = zx.columns.columns(Store, module.stores);
-        var surface: surface_view.Publication(zx.facade.DerefOne(@FieldType(Input, "surface"))) = undefined;
+        var surface: surface_view.Publication(@FieldType(Input, "surface")) = undefined;
 
         surface.init(module.exports, module.constant_exports, .{ .mapped = mapping });
 
@@ -166,11 +162,11 @@ const EntryPublication = struct {
         const scratch = arena.allocator();
 
         const request: Input = .{
-            .store_source = ptrOrVal(@FieldType(Input, "store_source"), &source_stores),
-            .surface = ptrOrVal(@FieldType(Input, "surface"), &surface.input),
+            .store_source = source_stores,
+            .surface = surface.input,
             .path = module.path,
-            .empty = ptrOrVal(@FieldType(Input, "empty"), &empty),
-            .retained = if (function) |value| zx.columns.pointer(Entry, if (comptime @typeInfo(@TypeOf(value)) == .pointer) value else &value) else null,
+            .empty = empty,
+            .retained = if (function) |value| zx.columns.pointer(Entry, &value) else null,
         };
 
         const outcome = rule.executeCanonical(allocator, request) catch |err| return model.publicationError(err);

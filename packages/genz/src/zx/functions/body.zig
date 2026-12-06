@@ -38,13 +38,13 @@ pub fn run(self: *Lower, temporary: std.mem.Allocator, request: Request) Error!R
     const ast_writer = publication.Writer.init(self);
     const writer = ast_writer.bind();
     const types = zx.ir.TypeTable.borrow(zx.facade.DerefField(Placement, "types"), program.types);
-    const functions = try zx.columns.borrowAlloc(zx.facade.DerefField(Placement, "functions"), temporary, @as(*const zx.ir.FunctionTable, &program.functions));
+    const functions = zx.columns.borrow(zx.facade.DerefField(Placement, "functions"), @as(*const zx.ir.FunctionTable, &program.functions));
     const ErrorFunctions = zx.facade.DerefField(ErrorSource, "functions");
     const ErrorExtField = @FieldType(ErrorFunctions, "external");
     var error_functions: ErrorFunctions = undefined;
     var error_functions_ext: zx.facade.DerefOne(ErrorExtField) = undefined;
 
-    try zx.ir.FunctionTable.bindAlloc(ErrorFunctions, temporary, &error_functions, &error_functions_ext, &program.functions);
+    zx.ir.FunctionTable.bind(ErrorFunctions, &error_functions, &error_functions_ext, &program.functions);
 
     const placement_val: Placement = .{
         .expressions = zx.columns.pointer(@FieldType(Placement, "expressions"), @as(*const zx.ir.ExpressionTable, &program.expressions)),
@@ -73,7 +73,7 @@ pub fn run(self: *Lower, temporary: std.mem.Allocator, request: Request) Error!R
 
     const error_source_val: ErrorSource = .{
         .functions = zx.facade.ref(@FieldType(ErrorSource, "functions"), &error_functions),
-        .contracts = try zx.columns.borrowAlloc(@FieldType(ErrorSource, "contracts"), temporary, @as(*const zx.ir.ContractTable, &program.contracts)),
+        .contracts = zx.columns.borrow(@FieldType(ErrorSource, "contracts"), @as(*const zx.ir.ContractTable, &program.contracts)),
         .known = self.function_errors,
     };
 
@@ -88,6 +88,7 @@ pub fn run(self: *Lower, temporary: std.mem.Allocator, request: Request) Error!R
         .inlined = self.entry_flags.inlined,
         .io = self.entry_flags.io,
         .process = self.entry_flags.process,
+        .parallel = self.entry_flags.parallel,
         .value = self.value_output,
         .value_mode = value_mode,
         .public_value = self.public_value_output,

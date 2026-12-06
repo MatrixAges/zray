@@ -33,7 +33,7 @@ pub const Frame = struct {
 
         self.graph = graph;
         self.nodes = view(Topology, graph);
-        self.topology = .{ .graph = rx.ptrOrVal(GraphField, &self.nodes), .parents = graph.parents() };
+        self.topology = .{ .graph = self.nodes, .parents = graph.parents() };
         self.collision_spans = collisions.items(.span);
         self.lookup_spans = lookups.items(.span);
         self.use_spans = uses.items(.span);
@@ -45,8 +45,8 @@ pub const Frame = struct {
         };
 
         self.view = .{
-            .topology = rx.ptrOrVal(TopologyField, &self.topology),
-            .collisions = rx.ptrOrVal(CollisionsField, &self.collisions),
+            .topology = self.topology,
+            .collisions = self.collisions,
             .candidates = @ptrCast(lookups.items(.candidates)),
             .values = @ptrCast(lookups.items(.value)),
             .uses = @ptrCast(uses.items(.value)),

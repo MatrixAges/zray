@@ -87,20 +87,17 @@ const Construction = struct {
     const rule = zx.facade.Operation(@import("generated_frontend_modules_facade"), "TypeConstruction", "type_construction");
     const Input = rule.ValueInput;
     const Kind = @FieldType(Input, "kind");
-    const Table = zx.facade.DerefOne(@FieldType(Input, "base"));
-    const Index = zx.facade.DerefOne(@typeInfo(@FieldType(Input, "base_index")).optional.child);
+    const Table = @FieldType(Input, "base");
+    const Index = @typeInfo(@FieldType(Input, "base_index")).optional.child;
 
-    fn ptrOrVal(comptime T: type, value: anytype) T {
-        return if (comptime @typeInfo(T) == .pointer and @typeInfo(T).pointer.size == .one) value else value.*;
-    }
     fn create(types: *Self, kind: Kind, ids: []const u32, names: []const []const u8) zx.Error!ir.TypeId {
         const base = types.items.view();
         const table = ir.TypeTable.borrow(Table, base);
         const index = types.construction_index.view(Index);
 
         const input: Input = .{
-            .base = ptrOrVal(@FieldType(Input, "base"), &table),
-            .base_index = ptrOrVal(@typeInfo(@FieldType(Input, "base_index")).optional.child, &index),
+            .base = table,
+            .base_index = index,
             .kind = kind,
             .types = ids,
             .names = names,

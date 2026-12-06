@@ -60,8 +60,8 @@ pub const View = struct {
         const functions = &program.functions;
 
         return .{
-            .symbols = functions.symbols[index],
-            .expressions = functions.expressions[index],
+            .symbols = &functions.symbols[index],
+            .expressions = &functions.expressions[index],
             .control = functions.controlAt(index),
             .input_type = @fromBackingInt(functions.input_types[index]),
             .output_type = @fromBackingInt(functions.output_types[index]),

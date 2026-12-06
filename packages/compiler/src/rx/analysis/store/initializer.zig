@@ -95,7 +95,7 @@ fn finish(builder: *Builder, table: *frontend.types, reporter: *zx.Reporter, opt
 
     const out = entry.executeCanonical(temp, .{
         .source = fields.names, .canonical = table.get(output).object.names,
-        .target = rx.ptrOrVal(TargetField, &target_val),
+        .target = target_val,
         .evaluation = evaluation, .invalid_link = invalid_link,
     }) catch |err| switch (@as(anyerror, err)) {
         error.OutOfMemory, error.IntegerOverflow, error.Overflow => return error.OutOfMemory,

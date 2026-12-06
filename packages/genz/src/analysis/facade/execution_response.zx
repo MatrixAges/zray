@@ -45,11 +45,34 @@ import type { Dispatch as LowerParallelOutput } from "../tasks/parallel/execute/
 import type { Outcome as ExecuteTaskStartOutput } from "../tasks/start/execute/request"
 import type { Outcome as ExecuteTransformOutput } from "../transform/execute/run_model"
 import type { Output as SharedStateOutput } from "../types/cache/prepare_model"
-import type {
-    ResultStep as UniquenessProgramOutput
-} from "../uniqueness/program/driver/model"
 
-export type Response = {
+export type LowerLoopResponse = LowerLoopOutput
+
+export type UniquenessResponse = {
+    basis_workflow?: BasisWorkflowOutput,
+    analysis_workflow?: AnalysisWorkflowOutput,
+    analysis_reentry?: AnalysisReentryOutput
+}
+
+export type LowerFlowResponse = {
+    lower_parallel?: LowerParallelOutput,
+    execute_transform?: ExecuteTransformOutput,
+    execute_statement_traversal?: ExecuteStatementTraversalOutput
+}
+
+export type LowerBodyResponse = {
+    lower_scope_bindings?: LowerScopeBindingsOutput,
+    lower_entry_declarations?: LowerEntryDeclarationsOutput,
+    lower_invocation?: LowerInvocationOutput,
+    execute_simd?: ExecuteSimdOutput,
+    lower_module_signatures?: LowerModuleSignaturesOutput,
+    lower_buffered?: LowerBufferedOutput,
+    lower_function_body?: LowerFunctionBodyOutput,
+    iteration_literals?: IterationLiteralsOutput,
+    lower_function_declarations?: LowerFunctionDeclarationsOutput
+}
+
+export type SupportResponse = {
     shared_state?: {
         value: SharedStateOutput
     },
@@ -59,25 +82,16 @@ export type Response = {
     state_entry_emit?: StateEntryEmitOutput,
     state_conversion_emit?: StateConversionEmitOutput,
     direct_ast_range?: DirectAstRangeOutput,
-    analysis_workflow?: AnalysisWorkflowOutput,
-    analysis_reentry?: AnalysisReentryOutput,
-    basis_workflow?: BasisWorkflowOutput,
-    lower_module_signatures?: LowerModuleSignaturesOutput,
-    lower_function_body?: LowerFunctionBodyOutput,
-    execute_statement_traversal?: ExecuteStatementTraversalOutput,
-    lower_entry_declarations?: LowerEntryDeclarationsOutput,
-    lower_function_declarations?: LowerFunctionDeclarationsOutput,
-    lower_invocation?: LowerInvocationOutput,
     iteration_types_emit?: IterationTypesEmitOutput,
     construction?: u32,
     lower_iteration_call?: LowerIterationCallOutput,
-    execute_task_start?: ExecuteTaskStartOutput,
-    lower_parallel?: LowerParallelOutput,
-    lower_loop?: LowerLoopOutput,
-    lower_scope_bindings?: LowerScopeBindingsOutput,
-    iteration_literals?: IterationLiteralsOutput,
-    lower_buffered?: LowerBufferedOutput,
-    execute_transform?: ExecuteTransformOutput,
-    execute_simd?: ExecuteSimdOutput,
-    uniqueness_program?: UniquenessProgramOutput
+    execute_task_start?: ExecuteTaskStartOutput
+}
+
+export enum Response {
+    Uniqueness(UniquenessResponse),
+    LowerLoop(LowerLoopResponse),
+    LowerFlow(LowerFlowResponse),
+    LowerBody(LowerBodyResponse),
+    Support(SupportResponse)
 }

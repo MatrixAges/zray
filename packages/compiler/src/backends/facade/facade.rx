@@ -1,181 +1,49 @@
 <Module>
-    <Type from="model" as="Model" />
-    <Type from="request" as="Requests" />
     <Type from="group" as="Dispatch" />
 
-    <Args in={Requests.Request} out={Model.Response} />
+    <Args in={Dispatch.Request} out={Dispatch.Response} />
 
-    <Call fn="group" in={$in.op} />
+    <Call fn="tagged/tag" in={$in} />
 
-    <Switch on={$ctx.group}>
+    <Switch on={$ctx.tag}>
         <Case value={Dispatch.Group.Inputs}>
-            <Call
-                module="dispatch_inputs"
-                in={$in.pick([
-                    "op",
-                    "input_snapshot_digest",
-                    "input_file_update",
-                    "input_file_retire",
-                    "input_file_digest",
-                    "input_module_versions",
-                    "input_module_transition",
-                    "generation_entries",
-                    "generation_report",
-                    "generation_fingerprint",
-                    "input_timestamp_order",
-                    "input_snapshot_reuse"
-                ])}
-            />
+            <Call fn="tagged/unwrap_inputs" in={$in} />
 
-            <Return
-                value={{
-                    input_snapshot_digest: $ctx.dispatch_inputs.input_snapshot_digest,
-                    input_file_update: $ctx.dispatch_inputs.input_file_update,
-                    input_file_retire: $ctx.dispatch_inputs.input_file_retire,
-                    input_file_digest: $ctx.dispatch_inputs.input_file_digest,
-                    input_module_versions: $ctx.dispatch_inputs.input_module_versions,
-                    input_module_transition:
-                        $ctx.dispatch_inputs.input_module_transition,
-                    generation_entries: $ctx.dispatch_inputs.generation_entries,
-                    generation_report: $ctx.dispatch_inputs.generation_report,
-                    generation_fingerprint: $ctx.dispatch_inputs.generation_fingerprint,
-                    input_timestamp_order: $ctx.dispatch_inputs.input_timestamp_order,
-                    input_snapshot_reuse: $ctx.dispatch_inputs.input_snapshot_reuse
-                }}
-            />
+            <Call module="dispatch_inputs" />
+
+            <Call fn="tagged/wrap_inputs" />
+
+            <Return value={$ctx.wrap_inputs} />
         </Case>
 
         <Case value={Dispatch.Group.Cache}>
-            <Call
-                module="dispatch_cache"
-                in={$in.pick([
-                    "op",
-                    "input_resident_reuse",
-                    "resident_command",
-                    "resident_admit",
-                    "resident_expired",
-                    "resident_send",
-                    "resident_receive",
-                    "resident_reply",
-                    "resident_summary",
-                    "generation_cache_path",
-                    "generation_cache_lookup",
-                    "generation_cache_resident",
-                    "generation_cache_envelope",
-                    "generation_cache_inspect"
-                ])}
-            />
+            <Call fn="tagged/unwrap_cache" in={$in} />
 
-            <Return
-                value={{
-                    input_resident_reuse: $ctx.dispatch_cache.input_resident_reuse,
-                    resident_command: $ctx.dispatch_cache.resident_command,
-                    resident_admit: $ctx.dispatch_cache.resident_admit,
-                    resident_expired: $ctx.dispatch_cache.resident_expired,
-                    resident_send: $ctx.dispatch_cache.resident_send,
-                    resident_receive: $ctx.dispatch_cache.resident_receive,
-                    resident_reply: $ctx.dispatch_cache.resident_reply,
-                    resident_summary: $ctx.dispatch_cache.resident_summary,
-                    generation_cache_path: $ctx.dispatch_cache.generation_cache_path,
-                    generation_cache_lookup: $ctx.dispatch_cache.generation_cache_lookup,
-                    generation_cache_resident:
-                        $ctx.dispatch_cache.generation_cache_resident,
-                    generation_cache_envelope:
-                        $ctx.dispatch_cache.generation_cache_envelope,
-                    generation_cache_inspect:
-                        $ctx.dispatch_cache.generation_cache_inspect
-                }}
-            />
+            <Call module="dispatch_cache" />
+
+            <Call fn="tagged/wrap_cache" />
+
+            <Return value={$ctx.wrap_cache} />
         </Case>
 
         <Case value={Dispatch.Group.Library}>
-            <Call
-                module="dispatch_library"
-                in={$in.pick([
-                    "op",
-                    "library_envelope_open",
-                    "library_envelope_seal",
-                    "library_envelope_header",
-                    "library_envelope_versions",
-                    "library_source_exports",
-                    "library_export_admission",
-                    "library_entry_view",
-                    "library_function_file_names",
-                    "library_publication",
-                    "store_initializer_validation",
-                    "publication_name",
-                    "store_initializer_selection"
-                ])}
-            />
+            <Call fn="tagged/unwrap_library" in={$in} />
 
-            <Return
-                value={{
-                    library_envelope_open: $ctx.dispatch_library.library_envelope_open,
-                    library_envelope_seal: $ctx.dispatch_library.library_envelope_seal,
-                    library_envelope_header:
-                        $ctx.dispatch_library.library_envelope_header,
-                    library_envelope_versions:
-                        $ctx.dispatch_library.library_envelope_versions,
-                    library_source_exports: $ctx.dispatch_library.library_source_exports,
-                    library_export_admission:
-                        $ctx.dispatch_library.library_export_admission,
-                    library_entry_view: $ctx.dispatch_library.library_entry_view,
-                    library_function_file_names:
-                        $ctx.dispatch_library.library_function_file_names,
-                    library_publication: $ctx.dispatch_library.library_publication,
-                    store_initializer_validation:
-                        $ctx.dispatch_library.store_initializer_validation,
-                    publication_name: $ctx.dispatch_library.publication_name,
-                    store_initializer_selection:
-                        $ctx.dispatch_library.store_initializer_selection
-                }}
-            />
+            <Call module="dispatch_library" />
+
+            <Call fn="tagged/wrap_library" />
+
+            <Return value={$ctx.wrap_library} />
         </Case>
 
         <Case value={Dispatch.Group.Emission}>
-            <Call
-                module="dispatch_emission"
-                in={$in.pick([
-                    "op",
-                    "hardware_binary_traits",
-                    "verification_requirements",
-                    "generation_cache_write_publication",
-                    "generation_cache_write_results",
-                    "generation_key_function",
-                    "native_catalog_write",
-                    "source_abi",
-                    "gateway_route_publish",
-                    "regular_calls_index",
-                    "function_unit_plan",
-                    "function_files_register",
-                    "function_unit_meta",
-                    "state_available"
-                ])}
-            />
+            <Call fn="tagged/unwrap_emission" in={$in} />
 
-            <Return
-                value={{
-                    hardware_binary_traits:
-                        $ctx.dispatch_emission.hardware_binary_traits,
-                    verification_requirements:
-                        $ctx.dispatch_emission.verification_requirements,
-                    generation_cache_write_publication:
-                        $ctx.dispatch_emission.generation_cache_write_publication,
-                    generation_cache_write_results:
-                        $ctx.dispatch_emission.generation_cache_write_results,
-                    generation_key_function:
-                        $ctx.dispatch_emission.generation_key_function,
-                    native_catalog_write: $ctx.dispatch_emission.native_catalog_write,
-                    source_abi: $ctx.dispatch_emission.source_abi,
-                    gateway_route_publish: $ctx.dispatch_emission.gateway_route_publish,
-                    regular_calls_index: $ctx.dispatch_emission.regular_calls_index,
-                    function_unit_plan: $ctx.dispatch_emission.function_unit_plan,
-                    function_files_register:
-                        $ctx.dispatch_emission.function_files_register,
-                    function_unit_meta: $ctx.dispatch_emission.function_unit_meta,
-                    state_available: $ctx.dispatch_emission.state_available
-                }}
-            />
+            <Call module="dispatch_emission" />
+
+            <Call fn="tagged/wrap_emission" />
+
+            <Return value={$ctx.wrap_emission} />
         </Case>
     </Switch>
 </Module>

@@ -60,8 +60,13 @@ pub fn consumeConsumer(self: *Lower, allocator: std.mem.Allocator, source: anyty
 
     while (true) {
         const cache = &self.cache;
-        const host: Host = .{ .frame = @ptrCast(self), .writer = zx.columns.pointer(@FieldType(Host, "writer"), &writer) };
 
+        const host: Host = .{
+            .frame = @ptrCast(self),
+            .writer = zx.columns.pointer(@FieldType(Host, "writer"), &writer),
+            .state_active = self.state_active,
+            .selected = self.state_plan.selected,
+        };
         const facts: Facts = .{
             .count = cache.count,
             .current_gen = cache.current_gen,
@@ -101,19 +106,19 @@ fn refreshViews(self: *Lower, input: anytype, state_view: anytype, stack_view: a
     if (@TypeOf(state_view) != @TypeOf(null)) {
         state_view.* = self.state_symbols.view(std.meta.Child(@TypeOf(state_view)));
 
-        if (@hasField(Req, "references") and @typeInfo(@FieldType(Req, "references")) != .pointer) input.references.state = state_view.*;
+        if (@hasField(Req, "references")) input.references.state = state_view.*;
     }
 
     if (@TypeOf(stack_view) != @TypeOf(null)) {
         stack_view.* = self.stack_symbols.view(std.meta.Child(@TypeOf(stack_view)));
 
-        if (@hasField(Req, "references") and @typeInfo(@FieldType(Req, "references")) != .pointer) input.references.stack = stack_view.*;
+        if (@hasField(Req, "references")) input.references.stack = stack_view.*;
     }
 
     if (@TypeOf(cache_view) != @TypeOf(null)) {
         cache_view.* = self.cache.view(std.meta.Child(@TypeOf(cache_view)));
 
-        if (@hasField(Req, "splice") and @typeInfo(@FieldType(Req, "splice")) != .pointer) input.splice.regular = cache_view.*;
+        if (@hasField(Req, "splice")) input.splice.regular = cache_view.*;
     }
 }
 
@@ -256,9 +261,7 @@ fn evaluate(comptime entry: type, self: *Lower, id: ir.ExprId, active: ?*Iterati
             refreshViews(self, &input, &state_view, &stack_view, &regular_cache);
 
             iter_cache = context.cache.view(ActiveCache);
-
-            if (@typeInfo(@FieldType(Input, "cache")) != .pointer) input.cache = iter_cache;
-
+            input.cache = iter_cache;
             output = entry.executeCanonical(allocator, input) catch |err| return publication.failure(err);
         }
 

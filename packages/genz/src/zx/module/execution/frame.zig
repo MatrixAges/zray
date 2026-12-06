@@ -271,10 +271,7 @@ pub fn lower(self: *Lower) Lower.Error!Stored {
         .local = local,
         .native_modules = self.program.native_modules.import_names,
         .native_signatures = zx.facade.ref(@FieldType(Input, "native_signatures"), &native_signatures),
-        .function_stores = if (comptime @typeInfo(std.meta.Elem(@FieldType(Input, "function_stores"))) == .pointer)
-            zx.columns.slice(@FieldType(Input, "function_stores"), self.program.functions.stores)
-        else
-            try zx.columns.pointers(@FieldType(Input, "function_stores"), self.allocator, self.program.functions.stores),
+        .function_stores = zx.columns.slice(@FieldType(Input, "function_stores"), self.program.functions.stores),
         .store_types = self.program.stores.types,
         .pending_name = self.pending_name,
         .writer = zx.columns.pointer(@FieldType(Input, "writer"), &writer),

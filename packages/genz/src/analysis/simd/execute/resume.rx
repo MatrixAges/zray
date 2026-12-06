@@ -21,6 +21,31 @@
         <Return value={$ctx.literals} />
     </If>
 
+    <If
+        on={$in.work.cursor.source != null && $in.work.cursor.element_type != null}
+    >
+        <Call
+            module="literals"
+            in={{
+                cursor: {
+                    ...$in.work.cursor,
+                    initial: $in.value
+                },
+                source: $in.work.cursor.source,
+                element_type: $in.work.cursor.element_type,
+                literals: {
+                    nodes: $in.work.cursor.analysis.expression.nodes,
+                    index: 0,
+                    vector: [],
+                    tail: [],
+                    vector_complete: false
+                }
+            }}
+        />
+
+        <Return value={$ctx.literals} />
+    </If>
+
     <Call
         fn="source"
         in={{
@@ -42,6 +67,21 @@
             false
         ]}
     />
+
+    <If on={$in.work.cursor.analysis.candidate.reduce != null}>
+        <Return
+            value={{
+                work: {
+                    child: $in.work.cursor.analysis.candidate.reduce.initial,
+                    cursor: {
+                        ...$in.work.cursor,
+                        source: $ctx.source,
+                        element_type: $ctx.lowerType
+                    }
+                }
+            }}
+        />
+    </If>
 
     <Call
         module="literals"

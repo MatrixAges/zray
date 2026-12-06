@@ -62,7 +62,8 @@ test "generated readonly Request releases output storage after each request" {
 
             try std.testing.expectEqual(@as(u64, 3), output.first);
             try std.testing.expectEqual(@as(u64, 100), output.second);
-            try std.testing.expect(debug.total_requested_bytes > baseline);
+            // Value-first scalar CanonicalStruct readonly request performs zero heap allocations.
+            try std.testing.expectEqual(baseline, debug.total_requested_bytes);
         }
 
         try std.testing.expectEqual(baseline, debug.total_requested_bytes);

@@ -39,6 +39,9 @@ import type {
     Probe as UniquenessMemoProbeInput
 } from "../uniqueness/memo/encoding/body/model"
 import type {
+    Run as UniquenessProgramInput
+} from "../uniqueness/program/driver/model"
+import type {
     Prepare as UniquenessPrepareProgramInput
 } from "../uniqueness/program/model"
 import type {
@@ -80,6 +83,7 @@ export enum Op {
     UniquenessMemoProbe,
     UniquenessFunctionVisit,
     UniquenessFunctionPrepare,
+    UniquenessProgram,
     StoreState,
     InlinePrepare,
     InlinePublish,
@@ -94,12 +98,14 @@ export enum Op {
     LoopFields
 }
 
-export type Request = {
+export type FunctionFactsRequest = FunctionFactsInput
+
+export type UniquenessProgramRequest = UniquenessProgramInput
+
+export type UniquenessReplayRequest = {
     op: Op,
-    function_facts?: FunctionFactsInput,
     uniqueness_types_identity?: UniquenessTypesIdentityInput,
     uniqueness_content_identity?: UniquenessContentIdentityInput,
-    uniqueness_prepare_program?: UniquenessPrepareProgramInput,
     uniqueness_replay_create?: UniquenessReplayCreateInput,
     uniqueness_trace_append?: UniquenessTraceAppendInput,
     uniqueness_trace_publication?: UniquenessTracePublicationInput,
@@ -107,22 +113,44 @@ export type Request = {
     uniqueness_shortcut_publish?: UniquenessShortcutPublishInput,
     uniqueness_memo_disk_inspect?: UniquenessMemoDiskInspectInput,
     uniqueness_memo_write?: UniquenessMemoWriteInput,
+    uniqueness_memo_probe?: UniquenessMemoProbeInput
+}
+
+export type UniquenessVisitRequest = {
+    op: Op,
+    uniqueness_prepare_program?: UniquenessPrepareProgramInput,
     uniqueness_visit_intake?: UniquenessVisitIntakeInput,
     uniqueness_visit_reuse?: UniquenessVisitReuseInput,
     uniqueness_visit_adopt_plan?: UniquenessVisitAdoptPlanInput,
-    uniqueness_memo_probe?: UniquenessMemoProbeInput,
     uniqueness_function_visit?: UniquenessFunctionVisitInput,
-    uniqueness_function_prepare?: UniquenessFunctionPrepareInput,
+    uniqueness_function_prepare?: UniquenessFunctionPrepareInput
+}
+
+export type TypesRequest = {
+    op: Op,
     store_state?: StoreStateInput,
-    inline_prepare?: InlinePrepareInput,
-    inline_publish?: InlinePublishInput,
-    execute_loop_layout?: ExecuteLoopLayoutInput,
     abi_definitions?: AbiDefinitionsInput,
     abi_type_names?: AbiTypeNamesInput,
     abi_view?: AbiViewInput,
-    stable_type_names?: StableTypeNamesInput,
+    stable_type_names?: StableTypeNamesInput
+}
+
+export type LoweringRequest = {
+    op: Op,
+    inline_prepare?: InlinePrepareInput,
+    inline_publish?: InlinePublishInput,
+    execute_loop_layout?: ExecuteLoopLayoutInput,
     stable_names?: StableNamesInput,
     reference_graph?: ReferenceGraphInput,
     reference_imports?: ReferenceImportsInput,
     loop_fields?: LoopFieldsInput
+}
+
+export enum Request {
+    UniquenessReplay(UniquenessReplayRequest),
+    UniquenessVisit(UniquenessVisitRequest),
+    UniquenessProgram(UniquenessProgramRequest),
+    FunctionFacts(FunctionFactsRequest),
+    Types(TypesRequest),
+    Lowering(LoweringRequest)
 }

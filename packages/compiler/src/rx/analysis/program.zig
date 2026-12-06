@@ -114,10 +114,10 @@ fn planControl(allocator: std.mem.Allocator, contract: Options) Builder.Error!zx
     const calls_val: zx.facade.DerefOne(CallsField) = .{ .getters = shape.calls.items(.getters), .publishes = shape.calls.items(.publishes) };
 
     const shape_val: Shape = .{
-        .steps = rx.ptrOrVal(StepsField, &steps_val),
-        .units = rx.ptrOrVal(UnitsField, &units_val),
+        .steps = steps_val,
+        .units = units_val,
         .cases = shape.cases.items(.body),
-        .calls = rx.ptrOrVal(CallsField, &calls_val),
+        .calls = calls_val,
     };
 
     const capture_val: zx.facade.DerefOne(CaptureOptChild) = if (contract.captures) |captures| .{
@@ -128,8 +128,8 @@ fn planControl(allocator: std.mem.Allocator, contract: Options) Builder.Error!zx
     } else undefined;
 
     const planned = rule.executeCanonical(allocator, .{
-        .shape = rx.ptrOrVal(ShapeField, &shape_val),
-        .capture = if (contract.captures != null) rx.ptrOrVal(CaptureOptChild, &capture_val) else null,
+        .shape = shape_val,
+        .capture = if (contract.captures != null) capture_val else null,
         .void_output = @backingInt(contract.output_type) == @backingInt(ir.Scalar.void),
     }) catch |err| switch (@as(anyerror, err)) {
         error.IndexOutOfBounds => return error.InvalidModule,
@@ -158,7 +158,7 @@ fn publishCapture(builder: *Builder, plan: anytype) Builder.Error!void {
 
     try builder.symbols.appendFresh(allocator, zx.columns.view(ir.SymbolTable, plan.symbols), 0, false);
 
-    const plan_exprs = if (comptime @typeInfo(@TypeOf(plan.expressions)) == .pointer) plan.expressions.* else plan.expressions;
+    const plan_exprs = plan.expressions;
 
     inline for (@typeInfo(ir.ExpressionStorage).@"struct".field_names) |name| {
         if (comptime @hasField(@TypeOf(plan_exprs), name)) {
@@ -279,7 +279,6 @@ pub const StoreBindings = struct {
     const Binding = @import("store.zig").Binding;
     const rule = zx.facade.Operation(@import("generated_execution_rx_facade"), "RxProgramStoreBind", "rx_program_store_bind");
     const Input = rule.ValueInput;
-    const RegisteredField = @FieldType(Input, "registered");
     const SourceField = @FieldType(Input, "source");
     const Source = zx.facade.DerefOne(SourceField);
     const SlotsField = @FieldType(Source, "slots");
@@ -303,7 +302,7 @@ pub const StoreBindings = struct {
         defer scratch.deinit();
 
         const slots = zx.columns.view(Slots, source);
-        const source_val: Source = .{ .slots = rx.ptrOrVal(SlotsField, &slots), .getters = null };
+        const source_val: Source = .{ .slots = slots, .getters = null };
         _ = try bind(builder, scratch.allocator(), &source_val, target, null);
     }
 
@@ -313,10 +312,10 @@ pub const StoreBindings = struct {
         const registered = zx.columns.view(Slots, storage.view());
 
         const input: Input = .{
-            .registered = rx.ptrOrVal(RegisteredField, &registered),
-            .source = rx.ptrOrVal(SourceField, source),
+            .registered = registered,
+            .source = source.*,
             .count = if (target) |slots| slots.len else source.getters.?.count,
-            .getters = if (getters) |g| rx.ptrOrVal(GetterInputOptChild, g) else null,
+            .getters = if (getters) |g| g.* else null,
         };
 
         const result = rule.executeCanonical(scratch, input) catch |err| switch (@as(anyerror, err)) {
@@ -361,7 +360,7 @@ pub const StoreBindings = struct {
         const span_val: zx.facade.DerefOne(SpanField) = .{ .start = span.start, .end = span.end };
 
         const input: GetterInput = .{
-            .span = rx.ptrOrVal(SpanField, &span_val),
+            .span = span_val,
             .first_symbol = @intCast(symbols.count()),
             .first_expression = @intCast(expressions.count()),
             .first_constant = first_constant,
@@ -380,7 +379,7 @@ pub const StoreBindings = struct {
         };
 
         const empty = zx.columns.view(Slots, @as(ir.StoreTable, .{}));
-        const source_val: Source = .{ .slots = rx.ptrOrVal(SlotsField, &empty), .getters = rx.ptrOrVal(GettersOptChild, &incoming) };
+        const source_val: Source = .{ .slots = empty, .getters = incoming };
         const result = (try bind(builder, scratch, &source_val, null, &input)).?;
 
         try Linker.publishSymbols(builder, result.symbols);
@@ -434,7 +433,7 @@ const Linker = struct {
         const names_val: zx.facade.DerefOne(NamesField) = .{ .values = program.symbols.names, .borrowed = borrow_text };
 
         const source_val: SourcePayload = .{
-            .names = rx.ptrOrVal(NamesField, &names_val),
+            .names = names_val,
             .types = program.symbols.types,
             .span_start = program.symbols.span_start,
             .span_end = program.symbols.span_end,
@@ -442,11 +441,11 @@ const Linker = struct {
         };
 
         const input: Request = .{
-            .plan = rx.ptrOrVal(PlanField, &plan_val),
-            .control = rx.ptrOrVal(ControlField, &control_val),
-            .scope = rx.ptrOrVal(ScopeField, &scope_val),
-            .source = rx.ptrOrVal(SourceField, &source_val),
-            .expressions = rx.ptrOrVal(ExprsField, &expressions),
+            .plan = plan_val,
+            .control = control_val,
+            .scope = scope_val,
+            .source = source_val,
+            .expressions = expressions,
             .base_extra = storage.extra.items.len,
             .base_strings = storage.strings.items.len,
         };

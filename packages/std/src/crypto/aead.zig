@@ -1,7 +1,6 @@
 const std = @import("std");
 const Allocator = std.mem.Allocator;
 const abi = @import("zxc_abi").native.@"std:crypto";
-const abi_helper = @import("../abi.zig");
 pub const Encryption = abi.encryptAes128Gcm.Input;
 pub const Decryption = abi.decryptAes128Gcm.Input;
 pub const Encrypted = abi.encryptAes128Gcm.Output;
@@ -20,7 +19,7 @@ pub fn Module(comptime Cipher: type, comptime maximum: u64) type {
             errdefer allocator.destroy(tag);
             Cipher.encrypt(ciphertext, tag, input.data, input.aad, input.nonce[0..Cipher.nonce_length].*, input.key[0..Cipher.key_length].*);
 
-            return abi_helper.box(Encrypted, allocator, .{ .ciphertext = ciphertext, .tag = tag });
+            return .{ .ciphertext = ciphertext, .tag = tag };
         }
         pub fn decrypt(allocator: Allocator, input: Decryption) ![]const u8 {
             try validate(input.key, input.nonce, input.ciphertext.len, input.aad.len);

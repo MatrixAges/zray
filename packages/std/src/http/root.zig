@@ -1,6 +1,5 @@
 const std = @import("std");
 const api = @import("zxc_abi").native.@"std:http";
-const abi_helper = @import("../abi.zig");
 const options = @import("options.zig");
 const headers = @import("headers.zig");
 pub const transport = @import("transport.zig");
@@ -21,13 +20,7 @@ const HopOutcome = union(enum) {
 
 pub fn request(allocator: std.mem.Allocator, io: std.Io, input: Options) !Response {
     const initial_uri = try options.validate(input);
-
-    const Target = switch (@typeInfo(Options)) {
-        .pointer => |ptr| ptr.child,
-        else => Options,
-    };
-
-    const timeout_ms = (if (comptime @hasField(Target, "timeout_ms")) input.timeout_ms else null) orelse transport.default_timeout_ms;
+    const timeout_ms = input.timeout_ms orelse transport.default_timeout_ms;
 
     if (timeout_ms > 0 and transport.canTime(io)) {
         return executeWithTimeout(allocator, io, input, initial_uri, timeout_ms);
@@ -90,7 +83,6 @@ fn sleepTimeout(io: std.Io, timeout_ms: u64) std.Io.Cancelable!void {
 fn releaseResponse(allocator: std.mem.Allocator, resp: Response) void {
     headers.deinit(allocator, resp.headers);
     allocator.free(resp.body);
-    abi_helper.free(Response, allocator, resp);
 }
 
 fn execute(
@@ -108,13 +100,7 @@ fn execute(
     var current_uri = initial_uri;
     var current_method = options.method(input.method);
     var current_body: ?[]const u8 = input.body;
-
-    const Target = switch (@typeInfo(Options)) {
-        .pointer => |ptr| ptr.child,
-        else => Options,
-    };
-
-    const max_redirects: u32 = (if (comptime @hasField(Target, "max_redirects")) input.max_redirects else null) orelse 0;
+    const max_redirects: u32 = input.max_redirects orelse 0;
     var redirects_followed: u32 = 0;
 
     while (true) {
@@ -424,13 +410,11 @@ fn performHop(
 
         completed_cleanly = true;
 
-        const result = try abi_helper.box(Response, allocator, .{
+        return .{ .response = .{
             .status = @backingInt(head.status),
             .headers = copied_headers,
             .body = body,
-        });
-
-        return .{ .response = result };
+        } };
     }
 
     return error.HttpConnectionClosing;

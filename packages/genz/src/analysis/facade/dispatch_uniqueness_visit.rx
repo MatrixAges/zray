@@ -5,18 +5,6 @@
     <Args in={Dispatch.UniquenessVisitRequest} out={Dispatch.UniquenessVisitResponse} />
 
     <Switch on={$in.op}>
-        <Case value={Facade.Op.FunctionFacts}>
-            <If on={$in.function_facts != null}>
-                <Call module="../facts/analyze" in={$in.function_facts} />
-
-                <Return
-                    value={{
-                        function_facts: $ctx.analyze
-                    }}
-                />
-            </If>
-        </Case>
-
         <Case value={Facade.Op.UniquenessPrepareProgram}>
             <If on={$in.uniqueness_prepare_program != null}>
                 <Call

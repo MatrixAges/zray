@@ -12,90 +12,166 @@ pub fn Operation(comptime Generated: type, comptime op_tag: []const u8, comptime
     return OperationWith(Generated, op_tag, field, .{});
 }
 
+fn findUnionGroup(comptime U: type, comptime field: []const u8) []const u8 {
+    const info = @typeInfo(U).@"union";
+    var found: ?[]const u8 = null;
+
+    inline for (info.field_names) |name| {
+        const FieldT = @FieldType(U, name);
+
+        if (@typeInfo(FieldT) == .@"struct" and @hasField(FieldT, field)) {
+            if (found != null) @compileError("ambiguous grouped union field '" ++ field ++ "' in " ++ @typeName(U));
+
+            found = name;
+        }
+    }
+
+    return found orelse @compileError("grouped union field '" ++ field ++ "' not found in " ++ @typeName(U));
+}
+
+fn Envelope(comptime T: type, comptime op_tag: []const u8, comptime field: []const u8) type {
+    if (T == void) return struct {
+        pub const Payload = void;
+    };
+
+    const is_union = @typeInfo(T) == .@"union";
+    const is_direct = is_union and @hasField(T, op_tag);
+    const group_name: []const u8 = if (is_union and !is_direct) findUnionGroup(T, field) else "";
+    const Group = if (is_union and !is_direct) @FieldType(T, group_name) else T;
+    const Slot = if (is_direct) @FieldType(T, op_tag) else @FieldType(Group, field);
+    const slot_is_opt = !is_direct and @typeInfo(Slot) == .optional;
+
+    return struct {
+        pub const Payload = if (slot_is_opt) @typeInfo(Slot).optional.child else Slot;
+
+        pub inline fn init(dst: *T, payload: Payload) void {
+            if (comptime is_direct) {
+                dst.* = @unionInit(T, op_tag, payload);
+
+                return;
+            }
+
+            if (comptime is_union) {
+                dst.* = @unionInit(T, group_name, undefined);
+
+                const grp = &@field(dst.*, group_name);
+
+                grp.* = if (comptime @hasField(Group, "op"))
+                    std.mem.zeroInit(Group, .{ .op = @field(@FieldType(Group, "op"), op_tag) })
+
+                else
+                    std.mem.zeroInit(Group, .{});
+
+                @field(grp.*, field) = payload;
+
+                return;
+            }
+
+            dst.* = std.mem.zeroInit(T, .{ .op = @field(@FieldType(T, "op"), op_tag) });
+
+            @field(dst.*, field) = payload;
+        }
+
+        pub inline fn extract(value: T) Payload {
+            if (comptime is_direct) return @field(value, op_tag);
+
+            const container = if (comptime is_union) @field(value, group_name) else value;
+            const slot = @field(container, field);
+
+            return if (comptime slot_is_opt) slot.? else slot;
+        }
+    };
+}
+
 pub fn OperationWith(comptime Generated: type, comptime op_tag: []const u8, comptime field: []const u8, comptime options: Options) type {
     const Request = view.DerefOne(Generated.Input);
-    const Response = view.DerefOne(Generated.Output);
-    const RawIn = @typeInfo(@FieldType(Request, field)).optional.child;
-    const RawOut = @typeInfo(@FieldType(Response, field)).optional.child;
-    const borrow = !options.wrap_in and @typeInfo(RawIn) == .pointer and @typeInfo(RawIn).pointer.size == .one;
-    const InSrc = if (options.wrap_in) view.DerefOne(RawIn) else RawIn;
+    const Response = Generated.Output;
+    const ReqParam = @typeInfo(@TypeOf(Generated.executeIn)).@"fn".param_types[1].?;
+    const req_by_ptr = @typeInfo(ReqParam) == .pointer and @typeInfo(ReqParam).pointer.size == .one;
+    const ReqEnv = Envelope(Request, op_tag, field);
+    const ResEnv = Envelope(Response, op_tag, field);
+    const RawIn = ReqEnv.Payload;
+    const RawOut = ResEnv.Payload;
     const has_value_api = @hasDecl(Generated, "executeValue");
-    const VReqRaw = if (has_value_api) @typeInfo(@TypeOf(Generated.executeValue)).@"fn".param_types[1].? else void;
-    const VResRaw = if (has_value_api) @typeInfo(@typeInfo(@TypeOf(Generated.executeValue)).@"fn".return_type.?).error_union.payload else void;
-    const VIn = if (has_value_api) @typeInfo(@FieldType(view.DerefOne(VReqRaw), field)).optional.child else void;
-    const VOut = if (has_value_api) @typeInfo(@FieldType(view.DerefOne(VResRaw), field)).optional.child else void;
-    const can_value_in = has_value_api and (@typeInfo(VReqRaw) != .pointer) and (@typeInfo(VResRaw) != .pointer) and view.canView(VIn, InSrc);
+    const VReqParam = if (has_value_api) @typeInfo(@TypeOf(Generated.executeValue)).@"fn".param_types[1].? else void;
+    const vreq_by_ptr = has_value_api and @typeInfo(VReqParam) == .pointer and @typeInfo(VReqParam).pointer.size == .one;
+    const VReq = if (vreq_by_ptr) std.meta.Child(VReqParam) else VReqParam;
+    const VRes = if (has_value_api) @typeInfo(@typeInfo(@TypeOf(Generated.executeValue)).@"fn".return_type.?).error_union.payload else void;
+    const VReqEnv = Envelope(VReq, op_tag, field);
+    const VResEnv = Envelope(VRes, op_tag, field);
+    const VIn = VReqEnv.Payload;
+    const VOut = VResEnv.Payload;
+    const can_value_in = has_value_api and view.canView(VIn, RawIn);
     const use_value_out = options.value_out and !options.wrap_out and can_value_in;
 
     if (options.value_out and !use_value_out) @compileError("facade value_out requires executeValue with compatible view input");
 
     return struct {
-        pub const Input = if (options.wrap_in) @FieldType(view.DerefOne(RawIn), "value") else RawIn;
-        pub const ValueInput = if (borrow) view.DerefOne(RawIn) else Input;
-        pub const Output = if (options.wrap_out) @FieldType(view.DerefOne(RawOut), "value") else if (use_value_out) VOut else RawOut;
-        pub const ValueOutput = view.DerefOne(Output);
+        pub const Input = if (options.wrap_in) @FieldType(RawIn, "value") else RawIn;
+        pub const ValueInput = Input;
+        pub const Output = if (options.wrap_out) @FieldType(RawOut, "value") else if (use_value_out) VOut else RawOut;
+        pub const ValueOutput = Output;
         pub const DirectInput = VIn;
         pub const DirectOutput = VOut;
         pub const toView = view.toView;
 
+        const can_value_out = if (!has_value_api)
+            false
+
+        else if (options.wrap_out)
+            @typeInfo(VOut) == .@"struct" and @hasField(VOut, "value") and view.canView(Output, @FieldType(VOut, "value"))
+        else
+            view.canView(RawOut, VOut);
+
+        inline fn callExecuteValue(allocator: std.mem.Allocator, vreq: *const VReq) !VRes {
+            return Generated.executeValue(allocator, if (comptime vreq_by_ptr) vreq else vreq.*);
+        }
+
+        inline fn callExecuteIn(allocator: std.mem.Allocator, req: *const Request) !Response {
+            return Generated.executeIn(allocator, if (comptime req_by_ptr) req else req.*);
+        }
         pub fn executeDirect(allocator: std.mem.Allocator, in: DirectInput) !DirectOutput {
-            if (comptime !(has_value_api and (@typeInfo(VReqRaw) != .pointer) and (@typeInfo(VResRaw) != .pointer))) {
-                @compileError("facade executeDirect requires value-based executeValue");
-            }
+            if (comptime !has_value_api) @compileError("facade executeDirect requires executeValue");
 
-            var vreq = std.mem.zeroInit(view.DerefOne(VReqRaw), .{ .op = @field(@FieldType(view.DerefOne(VReqRaw), "op"), op_tag) });
+            var vreq: VReq = undefined;
 
-            @field(vreq, field) = in;
+            VReqEnv.init(&vreq, in);
 
-            return @field(try Generated.executeValue(allocator, vreq), field).?;
+            return VResEnv.extract(try callExecuteValue(allocator, &vreq));
         }
         pub fn executeIn(allocator: std.mem.Allocator, in: Input) !Output {
-            const wrapped = if (options.wrap_in) @as(view.DerefOne(RawIn), .{ .value = in }) else {};
+            const wrapped = if (options.wrap_in) @as(RawIn, .{ .value = in }) else {};
 
             if (comptime use_value_out) {
-                var vreq = std.mem.zeroInit(view.DerefOne(VReqRaw), .{ .op = @field(@FieldType(view.DerefOne(VReqRaw), "op"), op_tag) });
+                var vreq: VReq = undefined;
 
-                @field(vreq, field) = view.toView(VIn, if (options.wrap_in) wrapped else in);
+                VReqEnv.init(&vreq, view.toView(VIn, if (options.wrap_in) wrapped else in));
 
-                return @field(try Generated.executeValue(allocator, vreq), field).?;
-            } else {
-                if (comptime can_value_in) {
-                    const direct = if (options.wrap_out) @typeInfo(VOut) == .@"struct" and @hasField(VOut, "value") and @FieldType(VOut, "value") == Output else VOut == RawOut;
-                    const boxed = !options.wrap_out and @typeInfo(RawOut) == .pointer and @typeInfo(RawOut).pointer.size == .one and VOut == std.meta.Child(RawOut);
-
-                    if (comptime direct or boxed) {
-                        var vreq = std.mem.zeroInit(view.DerefOne(VReqRaw), .{ .op = @field(@FieldType(view.DerefOne(VReqRaw), "op"), op_tag) });
-
-                        @field(vreq, field) = view.toView(VIn, if (options.wrap_in) wrapped else in);
-
-                        const out_val = @field(try Generated.executeValue(allocator, vreq), field).?;
-
-                        if (comptime direct) return if (options.wrap_out) out_val.value else out_val;
-
-                        const ptr = try allocator.create(VOut);
-                        ptr.* = out_val;
-
-                        return ptr;
-                    }
-                }
-
-                var req = std.mem.zeroInit(Request, .{ .op = @field(@FieldType(Request, "op"), op_tag) });
-
-                @field(req, field) = if (options.wrap_in) (if (@typeInfo(RawIn) == .pointer and @typeInfo(RawIn).pointer.size == .one) &wrapped else wrapped) else in;
-
-                const value = @field(try Generated.executeIn(allocator, if (@typeInfo(Generated.Input) == .pointer and @typeInfo(Generated.Input).pointer.size == .one) &req else req), field).?;
-
-                return if (options.wrap_out) value.value else value;
+                return VResEnv.extract(try callExecuteValue(allocator, &vreq));
             }
-        }
-        pub fn executeValue(allocator: std.mem.Allocator, in: ValueInput) !Output {
-            return executeIn(allocator, if (borrow) &in else in);
-        }
-        pub fn executeCanonical(allocator: std.mem.Allocator, in: ValueInput) !ValueOutput {
-            const out = try executeValue(allocator, in);
 
-            return if (@typeInfo(Output) == .pointer and @typeInfo(Output).pointer.size == .one) out.* else out;
+            if (comptime can_value_in and can_value_out) {
+                var vreq: VReq = undefined;
+
+                VReqEnv.init(&vreq, view.toView(VIn, if (options.wrap_in) wrapped else in));
+
+                const out_val = VResEnv.extract(try callExecuteValue(allocator, &vreq));
+
+                return view.toView(Output, if (options.wrap_out) out_val.value else out_val);
+            }
+
+            var req: Request = undefined;
+
+            ReqEnv.init(&req, if (options.wrap_in) wrapped else in);
+
+            const value = ResEnv.extract(try callExecuteIn(allocator, &req));
+
+            return if (options.wrap_out) value.value else value;
         }
+
+        pub const executeValue = executeIn;
+        pub const executeCanonical = executeIn;
+
         pub fn execute(arena: *std.heap.ArenaAllocator, in: Input) !Output {
             return executeIn(arena.allocator(), in);
         }

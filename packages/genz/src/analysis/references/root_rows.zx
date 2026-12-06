@@ -31,33 +31,21 @@ export default function (in: Input): Output {
     const items = rowList({
         row: program,
         offset: layout.contracts,
-        width: layout.pointer_width
+        width: layout.expression_width
     })
 
-    const contracts = {
-        items,
-        count: items.length / layout.pointer_width,
-        offset: 0,
-        pointer_offset: 0,
-        size: layout.expression_width,
-        stride: layout.pointer_width
-    }
+    const count = items.length / layout.expression_width
 
     return loop({
         row: 0,
         needed: initial.needed,
         count: initial.count
     }, {
-        while: state => state.row < contracts.count,
+        while: state => state.row < count,
         next: state => {
-            const expression = readReferenced({
-                column: contracts,
-                index: state.row
-            })
-
             const next = markCalls({
-                bytes: expression,
-                offset: 0,
+                bytes: items,
+                offset: state.row * layout.expression_width,
                 layout,
                 needed: state.needed,
                 count: state.count

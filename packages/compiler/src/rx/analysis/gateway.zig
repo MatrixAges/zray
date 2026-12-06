@@ -69,9 +69,9 @@ fn analyzeIn(allocator: std.mem.Allocator, backing: std.mem.Allocator, options: 
         .owner = options.owner,
         .root = std.mem.asBytes(&options.node),
         .protocol = if (attributes.protocol) |protocol| @tagName(protocol) else null,
-        .limits = rx.ptrOrVal(LimitsField, &limits_val),
+        .limits = limits_val,
         .methods = std.meta.fieldNames(rx.gateway.Method),
-        .layout = rx.ptrOrVal(LayoutField, &layout_val),
+        .layout = layout_val,
     }) catch |err| return generatedError(err);
 
     if (plan.failure) |issue| {

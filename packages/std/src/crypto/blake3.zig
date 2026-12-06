@@ -1,6 +1,5 @@
 const std = @import("std");
 const api = @import("zxc_abi").native.@"std:crypto/blake3";
-const abi_helper = @import("../abi.zig");
 const Allocator = std.mem.Allocator;
 const Blake3 = std.crypto.hash.Blake3;
 const Cv = [8]u32;
@@ -118,7 +117,7 @@ fn snapshot(allocator: Allocator, hash: *const Blake3) error{OutOfMemory}!api.Bl
         writeCv(bytes[stack_offset + index * cv_bytes ..][0..cv_bytes], hash.cv_stack[index]);
     }
 
-    return abi_helper.box(api.Blake3State, allocator, .{ .bytes = bytes });
+    return .{ .bytes = bytes };
 }
 
 fn restore(state: api.Blake3State) error{InvalidState}!Blake3 {

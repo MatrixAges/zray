@@ -1,0 +1,129 @@
+import type {
+    Request as CacheRequest,
+    Response as CacheResponse
+} from "./cache"
+import type {
+    Request as LibraryRequest,
+    Response as LibraryResponse
+} from "./library"
+import type {
+    Request as ProjectRequest,
+    Response as ProjectResponse
+} from "./project"
+import type {
+    Request as SemanticRequest,
+    Response as SemanticResponse
+} from "./semantic"
+import type {
+    Request as SourceRequest,
+    Response as SourceResponse
+} from "./source"
+
+export enum Operation {
+    ExternalInterfaceDelivery,
+    XmlPublishTree,
+    XmlSchemaText,
+    XmlDecode,
+    ByteIndexSlot,
+    SourceIndexPrepare,
+    SourceIndexPublish,
+    SourceIndexTruncate,
+    ByteIndexUnique,
+    FunctionLinkRange,
+    SourceLinkTail,
+    SourceLinkPreparation,
+    SourceLinkPublication,
+    SourceInitializerPrepare,
+    ArtifactBinding,
+    ArtifactNodeMapping,
+    ArtifactProgramPublication,
+    InitializerRegistryMerge,
+    Specifier,
+    ModulePath,
+    ProjectSourceSelection,
+    ProjectImportDirection,
+    ProjectFileResolution,
+    ProjectPackageAdmission,
+    ProjectPackageSelect,
+    ProjectPackageOwner,
+    ProjectPackageBoundary,
+    ModuleRecordImport,
+    CompiledImportResolution,
+    CompiledImportFind,
+    ParseCacheWorker,
+    ParseCacheRetire,
+    ParseCacheReplacement,
+    ParseCacheProbe,
+    CacheRetentionPublish,
+    ProjectBindingDelivery,
+    ProjectPublicExports,
+    ProjectExportMerge,
+    Integer,
+    OriginValidation,
+    OriginMaterialization,
+    TypeMerge,
+    TypeMergePublication,
+    TypeResolution,
+    ResolvedNameLookup,
+    TypeBatchResolution,
+    TypeConstruction,
+    TypeIndexRefresh,
+    TypeQuery,
+    Ownership,
+    OwnershipNative,
+    NativeModules,
+    NativeContextCopy,
+    NativeSyntax,
+    RecursiveForwardEntry,
+    Analyzer,
+    AnalysisPublishBody,
+    SourceSignature,
+    ProjectFinishSignature,
+    ExpressionAnalysis,
+    BindingPathValid,
+    BindingPathOverlaps,
+    BindingPathWrite,
+    IrValidation,
+    CompiledLibrary,
+    CompiledLibraryPublish,
+    CompiledValidation,
+    CompiledLinkedValidation,
+    CompiledHeader,
+    NativeInterfaceDelivery,
+    NativeArtifactPublish,
+    NativeRestore,
+    SemanticRestore,
+    SemanticCacheLayout,
+    SemanticCacheDiscovery,
+    SemanticContextEncode,
+    SemanticFileKey,
+    SemanticCacheAdmit,
+    SemanticCacheOpen,
+    SemanticCacheLookup,
+    SemanticCacheSeal,
+    SemanticCacheVersion,
+    SemanticCacheBinaryEncode,
+    SemanticCacheBinaryDecode,
+    SemanticCompiledContext,
+    ArtifactJsonDepth,
+    SourceIndexFixedCapacity,
+    TypeBuilderInit,
+    TypeBuilderIsolate
+}
+
+export type FlatRequest =
+    SourceRequest &
+    ProjectRequest &
+    SemanticRequest &
+    LibraryRequest &
+    CacheRequest &
+    {
+        op: Operation
+    }
+
+export type FlatResponse =
+    SourceResponse &
+    ProjectResponse &
+    SemanticResponse &
+    LibraryResponse &
+    CacheResponse

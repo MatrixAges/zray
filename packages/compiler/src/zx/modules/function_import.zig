@@ -24,8 +24,7 @@ pub fn borrow(self: *const @This(), comptime Row: type) Row {
 }
 
 pub fn takePublished(allocator: std.mem.Allocator, rows: anytype) std.mem.Allocator.Error![]const Self {
-    const Item = std.meta.Elem(@TypeOf(rows));
-    const Row = if (@typeInfo(Item) == .pointer) std.meta.Child(Item) else Item;
+    const Row = std.meta.Elem(@TypeOf(rows));
     const result = try allocator.alloc(Self, rows.len);
 
     for (rows, result) |row, *slot| {

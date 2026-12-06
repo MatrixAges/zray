@@ -4,292 +4,67 @@
 
     <Args in={Facade.Request} out={Facade.Response} />
 
-    <Call fn="group" in={$in.op} />
+    <Call fn="tagged/tag" in={$in} />
 
-    <Switch on={$ctx.group}>
+    <Switch on={$ctx.tag}>
         <Case value={Dispatch.Group.Source}>
-            <Call
-                module="dispatch_source"
-                in={$in.pick([
-                    "op",
-                    "xml_publish_tree",
-                    "xml_schema_text",
-                    "xml_decode",
-                    "byte_index_slot",
-                    "source_index_prepare",
-                    "source_index_publish",
-                    "source_index_truncate",
-                    "byte_index_unique",
-                    "function_link_range",
-                    "source_link_tail",
-                    "source_link_preparation",
-                    "source_link_publication",
-                    "source_index_fixed_capacity"
-                ])}
-            />
+            <Call fn="tagged/unwrap_source" in={$in} />
 
-            <Return
-                value={{
-                    xml_publish_tree: $ctx.dispatch_source.xml_publish_tree,
-                    xml_schema_text: $ctx.dispatch_source.xml_schema_text,
-                    xml_decode: $ctx.dispatch_source.xml_decode,
-                    byte_index_slot: $ctx.dispatch_source.byte_index_slot,
-                    source_index_prepare: $ctx.dispatch_source.source_index_prepare,
-                    source_index_publish: $ctx.dispatch_source.source_index_publish,
-                    source_index_truncate: $ctx.dispatch_source.source_index_truncate,
-                    byte_index_unique: $ctx.dispatch_source.byte_index_unique,
-                    function_link_range: $ctx.dispatch_source.function_link_range,
-                    source_link_tail: $ctx.dispatch_source.source_link_tail,
-                    source_link_preparation:
-                        $ctx.dispatch_source.source_link_preparation,
-                    source_link_publication:
-                        $ctx.dispatch_source.source_link_publication,
-                    source_index_fixed_capacity:
-                        $ctx.dispatch_source.source_index_fixed_capacity
-                }}
-            />
+            <Call module="dispatch_source" />
+
+            <Call fn="tagged/wrap_source" />
+
+            <Return value={$ctx.wrap_source} />
         </Case>
 
         <Case value={Dispatch.Group.Artifact}>
-            <Call
-                module="dispatch_artifact"
-                in={$in.pick([
-                    "op",
-                    "external_interface_delivery",
-                    "source_initializer_prepare",
-                    "artifact_binding",
-                    "artifact_node_mapping",
-                    "artifact_program_publication",
-                    "initializer_registry_merge",
-                    "compiled_library",
-                    "compiled_library_publish",
-                    "compiled_validation",
-                    "compiled_linked_validation",
-                    "compiled_header",
-                    "native_interface_delivery",
-                    "artifact_json_depth",
-                    "type_builder_init",
-                    "type_builder_isolate"
-                ])}
-            />
+            <Call fn="tagged/unwrap_artifact" in={$in} />
 
-            <Return
-                value={{
-                    external_interface_delivery:
-                        $ctx.dispatch_artifact.external_interface_delivery,
-                    source_initializer_prepare:
-                        $ctx.dispatch_artifact.source_initializer_prepare,
-                    artifact_binding: $ctx.dispatch_artifact.artifact_binding,
-                    artifact_node_mapping: $ctx.dispatch_artifact.artifact_node_mapping,
-                    artifact_program_publication:
-                        $ctx.dispatch_artifact.artifact_program_publication,
-                    initializer_registry_merge:
-                        $ctx.dispatch_artifact.initializer_registry_merge,
-                    compiled_library: $ctx.dispatch_artifact.compiled_library,
-                    compiled_library_publish:
-                        $ctx.dispatch_artifact.compiled_library_publish,
-                    compiled_validation: $ctx.dispatch_artifact.compiled_validation,
-                    compiled_linked_validation:
-                        $ctx.dispatch_artifact.compiled_linked_validation,
-                    compiled_header: $ctx.dispatch_artifact.compiled_header,
-                    native_interface_delivery:
-                        $ctx.dispatch_artifact.native_interface_delivery,
-                    artifact_json_depth: $ctx.dispatch_artifact.artifact_json_depth,
-                    type_builder_init: $ctx.dispatch_artifact.type_builder_init,
-                    type_builder_isolate: $ctx.dispatch_artifact.type_builder_isolate
-                }}
-            />
+            <Call module="dispatch_artifact" />
+
+            <Call fn="tagged/wrap_artifact" />
+
+            <Return value={$ctx.wrap_artifact} />
         </Case>
 
         <Case value={Dispatch.Group.Project}>
-            <Call
-                module="dispatch_project"
-                in={$in.pick([
-                    "op",
-                    "specifier",
-                    "module_path",
-                    "project_source_selection",
-                    "project_import_direction",
-                    "project_file_resolution",
-                    "project_package_admission",
-                    "project_package_select",
-                    "project_package_owner",
-                    "project_package_boundary",
-                    "module_record_import",
-                    "compiled_import_resolution",
-                    "compiled_import_find",
-                    "project_binding_delivery",
-                    "project_public_exports",
-                    "project_export_merge"
-                ])}
-            />
+            <Call fn="tagged/unwrap_project" in={$in} />
 
-            <Return
-                value={{
-                    specifier: $ctx.dispatch_project.specifier,
-                    module_path: $ctx.dispatch_project.module_path,
-                    project_source_selection:
-                        $ctx.dispatch_project.project_source_selection,
-                    project_import_direction:
-                        $ctx.dispatch_project.project_import_direction,
-                    project_file_resolution:
-                        $ctx.dispatch_project.project_file_resolution,
-                    project_package_admission:
-                        $ctx.dispatch_project.project_package_admission,
-                    project_package_select: $ctx.dispatch_project.project_package_select,
-                    project_package_owner: $ctx.dispatch_project.project_package_owner,
-                    project_package_boundary:
-                        $ctx.dispatch_project.project_package_boundary,
-                    module_record_import: $ctx.dispatch_project.module_record_import,
-                    compiled_import_resolution:
-                        $ctx.dispatch_project.compiled_import_resolution,
-                    compiled_import_find: $ctx.dispatch_project.compiled_import_find,
-                    project_binding_delivery:
-                        $ctx.dispatch_project.project_binding_delivery,
-                    project_public_exports: $ctx.dispatch_project.project_public_exports,
-                    project_export_merge: $ctx.dispatch_project.project_export_merge
-                }}
-            />
+            <Call module="dispatch_project" />
+
+            <Call fn="tagged/wrap_project" />
+
+            <Return value={$ctx.wrap_project} />
         </Case>
 
         <Case value={Dispatch.Group.Types}>
-            <Call
-                module="dispatch_types"
-                in={$in.pick([
-                    "op",
-                    "origin_validation",
-                    "origin_materialization",
-                    "type_merge",
-                    "type_merge_publication",
-                    "type_resolution",
-                    "resolved_name_lookup",
-                    "type_batch_resolution",
-                    "type_construction",
-                    "type_index_refresh",
-                    "type_query",
-                    "ownership",
-                    "ownership_native",
-                    "ir_validation"
-                ])}
-            />
+            <Call fn="tagged/unwrap_types" in={$in} />
 
-            <Return
-                value={{
-                    origin_validation: $ctx.dispatch_types.origin_validation,
-                    origin_materialization: $ctx.dispatch_types.origin_materialization,
-                    type_merge: $ctx.dispatch_types.type_merge,
-                    type_merge_publication: $ctx.dispatch_types.type_merge_publication,
-                    type_resolution: $ctx.dispatch_types.type_resolution,
-                    resolved_name_lookup: $ctx.dispatch_types.resolved_name_lookup,
-                    type_batch_resolution: $ctx.dispatch_types.type_batch_resolution,
-                    type_construction: $ctx.dispatch_types.type_construction,
-                    type_index_refresh: $ctx.dispatch_types.type_index_refresh,
-                    type_query: $ctx.dispatch_types.type_query,
-                    ownership: $ctx.dispatch_types.ownership,
-                    ownership_native: $ctx.dispatch_types.ownership_native,
-                    ir_validation: $ctx.dispatch_types.ir_validation
-                }}
-            />
+            <Call module="dispatch_types" />
+
+            <Call fn="tagged/wrap_types" />
+
+            <Return value={$ctx.wrap_types} />
         </Case>
 
         <Case value={Dispatch.Group.Cache}>
-            <Call
-                module="dispatch_cache"
-                in={$in.pick([
-                    "op",
-                    "parse_cache_worker",
-                    "parse_cache_retire",
-                    "parse_cache_replacement",
-                    "parse_cache_probe",
-                    "cache_retention_publish",
-                    "native_artifact_publish",
-                    "native_restore",
-                    "semantic_restore",
-                    "semantic_cache_layout",
-                    "semantic_cache_discovery",
-                    "semantic_context_encode",
-                    "semantic_file_key",
-                    "semantic_cache_admit",
-                    "semantic_cache_open",
-                    "semantic_cache_lookup",
-                    "semantic_cache_seal",
-                    "semantic_cache_version",
-                    "semantic_cache_binary_encode",
-                    "semantic_cache_binary_decode",
-                    "semantic_compiled_context"
-                ])}
-            />
+            <Call fn="tagged/unwrap_cache" in={$in} />
 
-            <Return
-                value={{
-                    parse_cache_worker: $ctx.dispatch_cache.parse_cache_worker,
-                    parse_cache_retire: $ctx.dispatch_cache.parse_cache_retire,
-                    parse_cache_replacement: $ctx.dispatch_cache.parse_cache_replacement,
-                    parse_cache_probe: $ctx.dispatch_cache.parse_cache_probe,
-                    cache_retention_publish: $ctx.dispatch_cache.cache_retention_publish,
-                    native_artifact_publish: $ctx.dispatch_cache.native_artifact_publish,
-                    native_restore: $ctx.dispatch_cache.native_restore,
-                    semantic_restore: $ctx.dispatch_cache.semantic_restore,
-                    semantic_cache_layout: $ctx.dispatch_cache.semantic_cache_layout,
-                    semantic_cache_discovery:
-                        $ctx.dispatch_cache.semantic_cache_discovery,
-                    semantic_context_encode: $ctx.dispatch_cache.semantic_context_encode,
-                    semantic_file_key: $ctx.dispatch_cache.semantic_file_key,
-                    semantic_cache_admit: $ctx.dispatch_cache.semantic_cache_admit,
-                    semantic_cache_open: $ctx.dispatch_cache.semantic_cache_open,
-                    semantic_cache_lookup: $ctx.dispatch_cache.semantic_cache_lookup,
-                    semantic_cache_seal: $ctx.dispatch_cache.semantic_cache_seal,
-                    semantic_cache_version: $ctx.dispatch_cache.semantic_cache_version,
-                    semantic_cache_binary_encode:
-                        $ctx.dispatch_cache.semantic_cache_binary_encode,
-                    semantic_cache_binary_decode:
-                        $ctx.dispatch_cache.semantic_cache_binary_decode,
-                    semantic_compiled_context:
-                        $ctx.dispatch_cache.semantic_compiled_context
-                }}
-            />
+            <Call module="dispatch_cache" />
+
+            <Call fn="tagged/wrap_cache" />
+
+            <Return value={$ctx.wrap_cache} />
         </Case>
 
         <Case value={Dispatch.Group.Analysis}>
-            <Call
-                module="dispatch_analysis"
-                in={$in.pick([
-                    "op",
-                    "integer",
-                    "native_modules",
-                    "native_context_copy",
-                    "native_syntax",
-                    "recursive_forward_entry",
-                    "analyzer",
-                    "analysis_publish_body",
-                    "source_signature",
-                    "project_finish_signature",
-                    "expression_analysis",
-                    "binding_path_valid",
-                    "binding_path_overlaps",
-                    "binding_path_write"
-                ])}
-            />
+            <Call fn="tagged/unwrap_analysis" in={$in} />
 
-            <Return
-                value={{
-                    integer: $ctx.dispatch_analysis.integer,
-                    native_modules: $ctx.dispatch_analysis.native_modules,
-                    native_context_copy: $ctx.dispatch_analysis.native_context_copy,
-                    native_syntax: $ctx.dispatch_analysis.native_syntax,
-                    recursive_forward_entry:
-                        $ctx.dispatch_analysis.recursive_forward_entry,
-                    analyzer: $ctx.dispatch_analysis.analyzer,
-                    analysis_publish_body: $ctx.dispatch_analysis.analysis_publish_body,
-                    source_signature: $ctx.dispatch_analysis.source_signature,
-                    project_finish_signature:
-                        $ctx.dispatch_analysis.project_finish_signature,
-                    expression_analysis: $ctx.dispatch_analysis.expression_analysis,
-                    binding_path_valid: $ctx.dispatch_analysis.binding_path_valid,
-                    binding_path_overlaps: $ctx.dispatch_analysis.binding_path_overlaps,
-                    binding_path_write: $ctx.dispatch_analysis.binding_path_write
-                }}
-            />
+            <Call module="dispatch_analysis" />
+
+            <Call fn="tagged/wrap_analysis" />
+
+            <Return value={$ctx.wrap_analysis} />
         </Case>
     </Switch>
 </Module>

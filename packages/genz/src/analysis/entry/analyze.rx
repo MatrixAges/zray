@@ -12,10 +12,19 @@
         }}
     />
 
+    <Call
+        fn="../control/parallel"
+        in={{
+            control: $in.control,
+            root: $in.root
+        }}
+    />
+
     <If on={$in.stores.paths.length != 0}>
         <Return
             value={{
                 ...$ctx.effects,
+                parallel: $ctx.parallel,
                 inlined: false,
                 value: false,
                 scalar: false,
@@ -25,18 +34,11 @@
         />
     </If>
 
-    <Call
-        fn="../control/parallel"
-        in={{
-            control: $in.control,
-            root: $in.root
-        }}
-    />
-
     <If on={$ctx.parallel}>
         <Return
             value={{
                 ...$ctx.effects,
+                parallel: true,
                 inlined: false,
                 value: false,
                 scalar: false,

@@ -7,6 +7,7 @@ import index from "../../../../ast/expressions/subscript"
 import assignment from "../../../../ast/statements/assignment"
 import forLoop from "../../../../ast/statements/for_loop"
 import { ExpressionsBinaryOperator } from "../../../../printer/model/expressions"
+import { ReduceOperation } from "../../model"
 import { discard_capture } from "../const"
 
 import type { State } from "../model"
@@ -16,6 +17,70 @@ export type Input = State
 export type Output = State
 
 export default function (in: Input): Output {
+    const reduce = in.source.reduce
+
+    const body_start = integers.narrow(
+        integers.widen(in.source.statement_base) +
+            in.vector.tags.length +
+            in.reduce_body.tags.length +
+            in.reduce_guard.tags.length
+    )
+
+    if (reduce != null) {
+        const combined = binary({
+            table: in.expressions,
+            base: in.source.expression_base,
+            operator: match reduce.operation {
+                ReduceOperation.Add => ExpressionsBinaryOperator.Add,
+                _ => ExpressionsBinaryOperator.Multiply
+            },
+            left: in.values.result,
+            right: in.values.mapped
+        })
+
+        const written = assignment({
+            table: in.tail,
+            base: in.source.statement_base,
+            target: in.values.result,
+            value: combined.id
+        })
+
+        const remaining = slice({
+            table: combined.table,
+            base: in.source.expression_base,
+            target: in.values.source,
+            start: in.values.tail,
+            end: null
+        })
+
+        const main = forLoop({
+            table: in.main,
+            base: in.source.statement_base,
+            iterable: remaining.id,
+            capture: match {
+                in.source.uses_element => in.values.element_name,
+                _ => bytes.fromText(discard_capture)
+            },
+            start: body_start,
+            count: integers.narrow(written.table.tags.length),
+            index: null
+        })
+
+        return {
+            ...in,
+            expressions: remaining.table,
+            main: main.table,
+            tail: written.table,
+            valid: (
+                - in.valid
+                - and combined.valid
+                - and written.valid
+                - and remaining.valid
+                - and main.valid
+            )
+        }
+    }
+
     const position = binary({
         table: in.expressions,
         base: in.source.expression_base,
@@ -54,10 +119,7 @@ export default function (in: Input): Output {
             in.source.uses_element => in.values.element_name,
             _ => bytes.fromText(discard_capture)
         },
-        start: integers.narrow(
-            integers.widen(in.source.statement_base) +
-                in.vector.tags.length
-        ),
+        start: body_start,
         count: integers.narrow(written.table.tags.length),
         index: in.values.index_name
     })

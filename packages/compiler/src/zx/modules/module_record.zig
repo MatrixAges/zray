@@ -65,27 +65,23 @@ type_imports: []const zx.ir.Export,
 function_imports: []const @import("function_import.zig"),
 body: union(enum) { types, entry, function: zx.ir.FunctionId },
 own_function: ?zx.ir.FunctionId = null,
-fn ptrOrVal(comptime T: type, value: anytype) T {
-    return if (comptime @typeInfo(T) == .pointer and @typeInfo(T).pointer.size == .one) value else value.*;
-}
-
 /// Source targets borrow the normalized unit path held by the project arena.
 pub fn copyImport(allocator: std.mem.Allocator, item: anytype, target: Target.Wire, identity: ?[]const u8) std.mem.Allocator.Error!Import {
     const rule = zx.facade.Operation(@import("generated_frontend_modules_facade"), "ModuleRecordImport", "module_record_import");
     const Input = rule.ValueInput;
     const destination = Target.from(target);
 
-    var names: ImportNames(zx.facade.DerefOne(@FieldType(Input, "names"))) = undefined;
+    var names: ImportNames(@FieldType(Input, "names")) = undefined;
 
     names.bind(item);
 
-    const target_view: zx.facade.DerefOne(@FieldType(Input, "target")) = .{ .path = destination.path, .instance = destination.instance, .member = destination.member };
+    const target_view: @FieldType(Input, "target") = .{ .path = destination.path, .instance = destination.instance, .member = destination.member };
 
     const input: Input = .{
-        .names = ptrOrVal(@FieldType(Input, "names"), &names.view),
+        .names = names.view,
         .specifier = item.path,
         .identity = identity,
-        .target = ptrOrVal(@FieldType(Input, "target"), &target_view),
+        .target = target_view,
         .compiled = destination.kind == .compiled,
     };
 
@@ -135,7 +131,7 @@ pub const Columns = struct {
 };
 
 pub fn ArtifactRows(comptime Shape: type) type {
-    const Header = zx.facade.DerefOne(@FieldType(Shape, "header"));
+    const Header = @FieldType(Shape, "header");
     const paths = .{ .names = &.{"names"}, .source_names = &.{"source_names"}, .kind = &.{"kind"}, .exported = &.{"exported"}, .wildcard = &.{"wildcard"}, .start = &.{ "span", "start" }, .end = &.{ "span", "end" }, .path = &.{ "target", "path" }, .instance = &.{ "target", "instance" }, .member = &.{ "target", "member" } };
     const fields = @typeInfo(@TypeOf(paths)).@"struct".field_names;
 
@@ -147,7 +143,7 @@ pub fn ArtifactRows(comptime Shape: type) type {
         pub fn bind(self: *@This(), imports: []const Import) void {
             self.header = Columns.borrow(imports);
             self.header_view = self.header.view(Header);
-            self.input.header = ptrOrVal(@FieldType(Shape, "header"), &self.header_view);
+            self.input.header = self.header_view;
 
             inline for (fields, &self.columns) |name, *column| {
                 if (!@hasField(Shape, name)) continue;
@@ -184,7 +180,7 @@ pub fn materializedImports(allocator: std.mem.Allocator, rows: anytype) std.mem.
 }
 
 pub fn ImportNames(comptime View: type) type {
-    const Native = zx.facade.DerefOne(@typeInfo(@FieldType(View, "native")).optional.child);
+    const Native = @typeInfo(@FieldType(View, "native")).optional.child;
     const memory = zx.memory;
 
     return struct {

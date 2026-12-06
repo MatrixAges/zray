@@ -1,0 +1,58 @@
+import {
+    type_id_u8,
+    type_id_u16,
+    type_id_u32,
+    type_id_u64,
+    type_id_i32,
+    type_id_i64,
+    type_id_f32,
+    type_id_f64
+} from "core/const"
+
+export type Input = u32
+
+export type Output = {
+    supported: bool,
+    floating: bool,
+    signed: bool
+}
+
+export default function (in: Input): Output {
+    if (in == type_id_f32 || in == type_id_f64) {
+        return {
+            supported: true,
+            floating: true,
+            signed: true
+        }
+    }
+
+    if (in == type_id_i32 || in == type_id_i64) {
+        return {
+            supported: true,
+            floating: false,
+            signed: true
+        }
+    }
+
+    const unsigned_int = match in {
+        type_id_u8 => true,
+        type_id_u16 => true,
+        type_id_u32 => true,
+        type_id_u64 => true,
+        _ => false
+    }
+
+    if (unsigned_int) {
+        return {
+            supported: true,
+            floating: false,
+            signed: false
+        }
+    }
+
+    return {
+        supported: false,
+        floating: false,
+        signed: false
+    }
+}

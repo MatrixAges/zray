@@ -29,18 +29,15 @@ pub fn resolve(allocator: std.mem.Allocator, owner: []const u8, reference: Refer
 }
 
 const Indexed = struct {
-    fn ptrOrVal(comptime T: type, value: anytype) T {
-        return if (comptime @typeInfo(T) == .pointer and @typeInfo(T).pointer.size == .one) value else value.*;
-    }
     fn resolve(allocator: std.mem.Allocator, owner: []const u8, reference: Reference, options: project.Options, reporter: *zx.Reporter) zx.Error![]const u8 {
         const roots = zx.memory.borrowTextColumn("root", options.package_scopes);
         const rule = zx.facade.Operation(@import("generated_parser"), "ResourceResolve", "resource_resolve");
         const ResolveInput = rule.ValueInput;
-        const RootsView = zx.facade.DerefOne(@FieldType(ResolveInput, "roots"));
+        const RootsView = @FieldType(ResolveInput, "roots");
         const roots_view: RootsView = .{ .items = zx.columns.pointer(@FieldType(RootsView, "items"), &roots), .length = roots.count };
 
         const target = rule.executeCanonical(allocator, .{
-            .roots = ptrOrVal(@FieldType(ResolveInput, "roots"), &roots_view),
+            .roots = roots_view,
             .root = options.root_dir,
             .owner = owner,
             .reference = reference.path,
@@ -83,11 +80,11 @@ const Indexed = struct {
         const starts = zx.memory.borrowNestedColumn(usize, &.{ "span", "start" }, references_rows);
         const ends = zx.memory.borrowNestedColumn(usize, &.{ "span", "end" }, references_rows);
         const paths = zx.memory.borrowTextColumn("path", references_rows);
-        const RootsView = zx.facade.DerefOne(@FieldType(Input, "roots"));
+        const RootsView = @FieldType(Input, "roots");
         const roots_view: RootsView = .{ .items = zx.columns.pointer(@FieldType(RootsView, "items"), &roots), .length = roots.count };
-        const sources_view = sources.bind(zx.facade.DerefOne(@FieldType(Input, "sources")));
-        const templates_view = templates.bind(zx.facade.DerefOne(@FieldType(Input, "templates")));
-        const References = zx.facade.DerefOne(@typeInfo(@FieldType(Input, "references")).optional.child);
+        const sources_view = sources.bind(@FieldType(Input, "sources"));
+        const templates_view = templates.bind(@FieldType(Input, "templates"));
+        const References = @typeInfo(@FieldType(Input, "references")).optional.child;
 
         const refs_view: ?References = if (refs != null) .{
             .starts = zx.columns.pointer(@FieldType(References, "starts"), &starts),
@@ -97,12 +94,12 @@ const Indexed = struct {
         } else null;
 
         const input: Input = .{
-            .roots = ptrOrVal(@FieldType(Input, "roots"), &roots_view),
+            .roots = roots_view,
             .root = options.root_dir,
             .windows = @import("builtin").os.tag == .windows,
-            .sources = ptrOrVal(@FieldType(Input, "sources"), &sources_view),
-            .templates = ptrOrVal(@FieldType(Input, "templates"), &templates_view),
-            .references = if (refs_view) |*view| ptrOrVal(@typeInfo(@FieldType(Input, "references")).optional.child, view) else null,
+            .sources = sources_view,
+            .templates = templates_view,
+            .references = refs_view,
         };
 
         return zx.columns.invoke(preparation.executeCanonical, allocator, &input) catch |err| expansionError(err);
@@ -147,7 +144,7 @@ const Indexed = struct {
         const references_starts = zx.memory.borrowNestedColumn(usize, &.{ "reference", "start" }, rows);
         const paths = zx.memory.borrowTextColumn("path", rows);
         const contents = zx.memory.borrowTextColumn("source", rows);
-        const Report = zx.facade.DerefOne(@typeInfo(@FieldType(Input, "report")).optional.child);
+        const Report = @typeInfo(@FieldType(Input, "report")).optional.child;
 
         const report: ?Report = if (issue) |finding| .{
             .end = finding.span.end,
@@ -166,7 +163,7 @@ const Indexed = struct {
             .starts = zx.columns.pointer(@FieldType(Input, "starts"), &starts),
             .ends = zx.columns.pointer(@FieldType(Input, "ends"), &ends),
             .reference_ends = zx.columns.pointer(@FieldType(Input, "reference_ends"), &references_ends),
-            .report = if (report) |*value| ptrOrVal(@typeInfo(@FieldType(Input, "report")).optional.child, value) else null,
+            .report = report,
         };
 
         return zx.columns.invoke(locator.executeCanonical, allocator, &input) catch |err| expansionError(err);

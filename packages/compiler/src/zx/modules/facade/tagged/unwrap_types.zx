@@ -1,0 +1,18 @@
+import { Request } from "../model"
+import { Operation } from "../operation"
+
+import type { TypesRequest } from "../group_requests"
+import type { Request as FacadeRequest } from "../model"
+
+export type Input = FacadeRequest
+
+export type Output = TypesRequest
+
+export default function (in: Input): Output {
+    return match in {
+        Request.Types(value) => value,
+        _ => {
+            op: Operation.OriginValidation
+        }
+    }
+}

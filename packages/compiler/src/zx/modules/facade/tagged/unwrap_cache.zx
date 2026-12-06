@@ -1,0 +1,18 @@
+import { Request } from "../model"
+import { Operation } from "../operation"
+
+import type { CacheRequest } from "../group_requests"
+import type { Request as FacadeRequest } from "../model"
+
+export type Input = FacadeRequest
+
+export type Output = CacheRequest
+
+export default function (in: Input): Output {
+    return match in {
+        Request.Cache(value) => value,
+        _ => {
+            op: Operation.ParseCacheWorker
+        }
+    }
+}

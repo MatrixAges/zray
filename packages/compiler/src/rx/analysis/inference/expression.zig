@@ -149,8 +149,8 @@ fn enumMember(self: *Self, owner: anytype, name: zx.ast.Name, span: zx.Span) zx.
     const types_val: zx.facade.DerefOne(TypesField) = .{ .kinds = types.kinds.items, .first = types.first.items, .second = types.second.items, .names = types.names.items };
 
     const input: Input = .{
-        .aliases = rx.ptrOrVal(AliasesField, &aliases_val),
-        .types = rx.ptrOrVal(TypesField, &types_val),
+        .aliases = aliases_val,
+        .types = types_val,
         .bindings = self.bindings.items(.name),
         .prefix = prefix.identifier.text,
         .qualifier = value.field.name.text,

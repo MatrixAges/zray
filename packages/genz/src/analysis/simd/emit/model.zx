@@ -1,8 +1,8 @@
-import type { AstOrigin } from "ast_rows"
+import type { AstOrigin, StatementVariables } from "ast_rows"
 import type { Columns as Expressions } from "../../../ast/expressions/model"
 import type { Columns as Statements } from "../../../ast/statements/model"
 import type { RootedFragment } from "../../node_headers/publication/fragment"
-import type { Node } from "../model"
+import type { Node, Reduce } from "../model"
 
 export type Input = AstOrigin & {
     nodes: Node[],
@@ -14,7 +14,8 @@ export type Input = AstOrigin & {
 }
 
 export type Placement = Input & {
-    scratch?: bool
+    scratch?: bool,
+    reduce?: Reduce
 }
 
 export type State = {
@@ -22,12 +23,16 @@ export type State = {
     expressions: Expressions,
     main: Statements,
     vector: Statements,
+    reduce_body: Statements,
+    reduce_guard: Statements,
     tail: Statements,
+    variables: StatementVariables,
     serial: u64,
     valid: bool,
     values: {
         source: u32,
         result: u32,
+        vector_acc: u32,
         length: u32,
         width: u32,
         vector_type: u32,
@@ -43,4 +48,6 @@ export type State = {
     }
 }
 
-export type Output = RootedFragment
+export type Output = RootedFragment & {
+    variables?: StatementVariables
+}

@@ -34,11 +34,7 @@ const Hashing = struct {
         known: []const [32]u8,
     };
     fn collect(allocator: std.mem.Allocator, program_view: *const ir.Program, mode: Mode, count: usize) std.mem.Allocator.Error![]const [32]u8 {
-        var temp = std.heap.ArenaAllocator.init(allocator);
-
-        defer temp.deinit();
-
-        const borrowed_functions = try zx.columns.borrowAlloc(Functions, temp.allocator(), &program_view.functions);
+        const borrowed_functions = zx.columns.borrow(Functions, &program_view.functions);
         var work: Hashing = .{ .program = program_view, .borrowed_functions = borrowed_functions, .mode = mode, .result = try allocator.alloc([32]u8, count) };
 
         @import("zx").parallel.spread(Hashing, &work, run, count);

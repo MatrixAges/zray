@@ -1,5 +1,5 @@
 import integers from "std:integer"
-import { type_id_f32, type_id_f64, type_id_u64 } from "core/const"
+import { type_id_u64 } from "core/const"
 import decodeBinaryOperator from "core/expression_table/decode/binary_operator"
 import {
     ExpressionKind,
@@ -10,6 +10,7 @@ import { Kind } from "core/type_table/model"
 
 import field from "../expression/field"
 import reject from "../rejected"
+import scalarInfo from "../scalar"
 import integer from "./integer"
 import member from "./member"
 import append from "./select/append"
@@ -43,18 +44,10 @@ export default function (in: Input): Output {
 
     const scalar = in.types.first[output_position]
     const scalar_position = integers.widen(scalar)
-    const scalar_code = in.types.first[scalar_position]
-
-    const valid_scalar_code = scalar_code != type_id_f32 && scalar_code != type_id_f64
-
+    const scalar_info = scalarInfo(in.types.first[scalar_position])
     const scalar_kind = kind(in.types.kinds[scalar_position])
 
-    const condition_2 = (
-        - scalar_kind != Kind.Scalar
-        - or (valid_scalar_code)
-    )
-
-    if (condition_2) {
+    if (scalar_kind != Kind.Scalar || !scalar_info.supported) {
         return rejected
     }
 
@@ -212,11 +205,14 @@ export default function (in: Input): Output {
         source,
         callback: appended.callback,
         scalar,
+        floating: scalar_info.floating,
+        signed: scalar_info.signed,
         context: {
             first: integers.widen(expressions.lhs[body_row]) + 1,
             size: bindings,
             count: bindings,
             element: null,
+            accumulator: null,
             iteration: {
                 symbol: parameter,
                 source: source_index,
@@ -229,6 +225,7 @@ export default function (in: Input): Output {
             parameter,
             result_index,
             index_index
-        }
+        },
+        reduce: null
     }
 }

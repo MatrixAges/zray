@@ -20,8 +20,6 @@ export default function (in: Input): Output {
     }
 
     const pointer_size = layout.contract.pointer_size
-    const start = first * pointer_size
-    const count = (end - first) * pointer_size
 
     const shared = loop({
         index: 0,
@@ -30,17 +28,19 @@ export default function (in: Input): Output {
         while: state => state.equal && state.index < groups.length,
         next: state => {
             const group = groups[state.index]
+            const start = first * group.width
+            const count = (end - first) * group.width
             const left =
                 rowList({
                     row: earlier,
                     offset: group.earlier,
-                    width: pointer_size
+                    width: group.width
                 })
             const right =
                 rowList({
                     row: current,
                     offset: group.current,
-                    width: pointer_size
+                    width: group.width
                 })
             const lhs = borrowU8Range(left, start, count)
             const rhs = borrowU8Range(right, start, count)

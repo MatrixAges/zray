@@ -1,0 +1,14 @@
+import { Request } from "../execution_model"
+
+import type { LowerLoopRequest } from "../execution_model"
+
+export type Input = Request
+
+export type Output = LowerLoopRequest?
+
+export default function (in: Input): Output {
+    return match in {
+        Request.LowerLoop(value) => value,
+        _ => null
+    }
+}

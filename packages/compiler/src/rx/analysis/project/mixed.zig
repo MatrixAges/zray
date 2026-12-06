@@ -96,14 +96,14 @@ const Transaction = struct {
 
         const temp = scratch.allocator();
         const sources_val: zx.facade.DerefOne(SourcesField) = .{ .zx_count = graph.sources.zx_count, .rx_end = graph.sources.rx_end };
-        const rows_val: RowsInput = .{ .order = zx.columns.pointer(@FieldType(RowsInput, "order"), &order), .sources = rx.ptrOrVal(SourcesField, &sources_val), .signatures = state.signature_indices };
+        const rows_val: RowsInput = .{ .order = zx.columns.pointer(@FieldType(RowsInput, "order"), &order), .sources = sources_val, .signatures = state.signature_indices };
 
         const open_val: OpenInput = .{
             .batch_ends = zx.columns.pointer(@FieldType(OpenInput, "batch_ends"), &batch_ends), .length = graph.order.len, .retain = self.keep_skipped,
-            .rows = rx.ptrOrVal(RowsField, &rows_val),
+            .rows = rows_val,
         };
 
-        var cursor: BatchOptChild = (try stepMixed(entry, temp, "open", rx.ptrOrVal(OpenOptChild, &open_val))).cursor.?;
+        var cursor: BatchOptChild = (try stepMixed(entry, temp, "open", open_val)).cursor.?;
 
         while (cursor.position < graph.order.len) {
             if (cursor.position == cursor.limit) {
@@ -115,12 +115,12 @@ const Transaction = struct {
 
                 const prefetch_val: zx.facade.DerefOne(PrefetchOptChild) = .{ .cursor = cursor, .count = count, .positions = self.ahead.items.items(.position) };
 
-                cursor = (try stepMixed(entry, temp, "prefetch", rx.ptrOrVal(PrefetchOptChild, &prefetch_val))).cursor.?;
+                cursor = (try stepMixed(entry, temp, "prefetch", prefetch_val)).cursor.?;
             }
 
             const reused = try self.reuse.reuse(state, @intCast(cursor.position), @intCast(cursor.limit));
             const dispatch_val: zx.facade.DerefOne(DispatchOptChild) = .{ .cursor = cursor, .reused = reused };
-            const step = try stepMixed(entry, temp, "dispatch", rx.ptrOrVal(DispatchOptChild, &dispatch_val));
+            const step = try stepMixed(entry, temp, "dispatch", dispatch_val);
 
             if (step.selection) |selection| {
                 const index: usize = @intCast(selection.index);
@@ -165,11 +165,11 @@ const Transaction = struct {
         };
 
         const publish_val: Publish = .{
-            .entry = rx.ptrOrVal(EntryField, &entry_val),
-            .observations = if (self.entry != null) rx.ptrOrVal(ObservationsOptChild, &observations_input) else null,
+            .entry = entry_val,
+            .observations = if (self.entry != null) observations_input else null,
         };
 
-        const published = try stepMixed(entry, temp, "publish", rx.ptrOrVal(PublishOptChild, &publish_val));
+        const published = try stepMixed(entry, temp, "publish", publish_val);
         const entry_outcome = published.entry.?;
 
         if (entry_outcome.message) |message| {
@@ -312,8 +312,8 @@ pub const Body = struct {
         const current_val: zx.facade.DerefOne(CurrentField) = .{ .functions = state.functions.count(), .types = state.types.items.count() };
 
         const boundary_val: BoundaryPayload = .{
-            .prepared = rx.ptrOrVal(PreparedField, &prepared_val),
-            .current = rx.ptrOrVal(CurrentField, &current_val),
+            .prepared = prepared_val,
+            .current = current_val,
             .body_functions = body.program.functions.count(),
         };
 
@@ -322,7 +322,7 @@ pub const Body = struct {
 
         const plan = rule.executeCanonical(scratch.allocator(), .{
             .source = flow_location == null,
-            .boundary = rx.ptrOrVal(BoundaryField, &boundary_val),
+            .boundary = boundary_val,
         }) catch |err| switch (err) {
             error.OutOfMemory => return error.OutOfMemory,
             else => unreachable,

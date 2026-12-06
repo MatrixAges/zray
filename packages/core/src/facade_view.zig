@@ -9,10 +9,18 @@ fn isSliceWrap(comptime Target: type, comptime Source: type) bool {
     return source == .pointer and source.pointer.size == .slice and source.pointer.child == std.meta.Child(@FieldType(Target, "ptr"));
 }
 
+fn isSliceUnwrap(comptime Target: type, comptime Source: type) bool {
+    if (comptime !columns.isHeadlessSlice(Source)) return false;
+
+    const target = @typeInfo(Target);
+
+    return target == .pointer and target.pointer.size == .slice and target.pointer.attrs.@"const" and target.pointer.child == std.meta.Child(@FieldType(Source, "ptr"));
+}
+
 pub fn canView(comptime Target: type, comptime Source: type) bool {
     @setEvalBranchQuota(100_000);
 
-    if (Target == Source or isSliceWrap(Target, Source)) return true;
+    if (Target == Source or isSliceWrap(Target, Source) or isSliceUnwrap(Target, Source)) return true;
 
     const t = @typeInfo(Target);
     const s = @typeInfo(Source);
@@ -28,6 +36,16 @@ pub fn canView(comptime Target: type, comptime Source: type) bool {
         return true;
     }
 
+    if (t == .@"union" and s == .@"union") {
+        if (t.@"union".field_names.len != s.@"union".field_names.len) return false;
+
+        inline for (t.@"union".field_names) |name| {
+            if (!@hasField(Source, name) or !canView(@FieldType(Target, name), @FieldType(Source, name))) return false;
+        }
+
+        return true;
+    }
+
     return false;
 }
 
@@ -38,11 +56,18 @@ pub fn toView(comptime Target: type, source: anytype) Target {
 
     if (Target == Source) return source;
     if (comptime isSliceWrap(Target, Source)) return columns.borrowSlice(Target, source);
+    if (comptime isSliceUnwrap(Target, Source)) return columns.listSlice(Target, source);
 
     const t = @typeInfo(Target);
 
     if (t == .optional) return if (source) |value| toView(t.optional.child, value) else null;
     if (@typeInfo(Source) == .pointer and @typeInfo(Source).pointer.size == .one) return toView(Target, source.*);
+
+    if (t == .@"union") {
+        switch (source) {
+            inline else => |payload, tag| return @unionInit(Target, @tagName(tag), toView(@FieldType(Target, @tagName(tag)), payload)),
+        }
+    }
 
     var result: Target = undefined;
 

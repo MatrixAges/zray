@@ -18,10 +18,6 @@ pub fn owner(scopes: []const Scope, path: []const u8) ?usize {
     return generatedOwner(scopes, path);
 }
 
-fn ptrOrVal(comptime T: type, value: anytype) T {
-    return if (comptime @typeInfo(T) == .pointer and @typeInfo(T).pointer.size == .one) value else value.*;
-}
-
 fn generatedOwner(scopes: []const Scope, path: []const u8) ?usize {
     if (scopes.len == 0) return null;
 
@@ -30,11 +26,11 @@ fn generatedOwner(scopes: []const Scope, path: []const u8) ?usize {
     const roots = @import("zx").memory.borrowTextColumn("root", scopes);
     var buffer: [1024]u8 = undefined;
     var scratch = std.heap.FixedBufferAllocator.init(&buffer);
-    const RootsView = zx.facade.DerefOne(@FieldType(Input, "roots"));
+    const RootsView = @FieldType(Input, "roots");
     const roots_view: RootsView = .{ .items = zx.columns.pointer(@FieldType(RootsView, "items"), &roots), .length = roots.count };
 
     const input: Input = .{
-        .roots = ptrOrVal(@FieldType(Input, "roots"), &roots_view),
+        .roots = roots_view,
         .path = path,
         .windows = builtin.os.tag == .windows,
     };

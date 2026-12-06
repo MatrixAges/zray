@@ -21,10 +21,6 @@ const Entry = struct {
 
 pub const Clock = struct { current: u64 = 1, published: u64 = 0 };
 
-fn ptrOrVal(comptime T: type, value: anytype) T {
-    return if (comptime @typeInfo(T) == .pointer and @typeInfo(T).pointer.size == .one) value else value.*;
-}
-
 pub fn publishClock(current: u64) Clock {
     const rule = zx.facade.Operation(facade, "CacheRetentionPublish", "cache_retention_publish");
     var buffer: [2048]u8 = undefined;
@@ -230,32 +226,32 @@ fn prefetchInto(self: *Self, sources: []const Source, paths: []const []const u8,
     const paths_column = zx.memory.borrowTextSlice(paths);
     const texts = zx.memory.borrowTextColumn("source", sources);
     const entries = self.entries.values.items;
-    const Cache = zx.facade.DerefOne(@FieldType(Work.Input, "cache"));
-    const Buckets = zx.facade.DerefOne(@FieldType(Cache, "buckets"));
-    const Column = zx.facade.DerefOne(@FieldType(Cache, "texts"));
+    const Cache = @FieldType(Work.Input, "cache");
+    const Buckets = @FieldType(Cache, "buckets");
+    const Column = @FieldType(Cache, "texts");
     const cached_text = zx.memory.borrowReferenceColumnAs(Column, "text", entries);
     const cached_digest = zx.memory.borrowReferenceColumnAs(Column, "digest", entries);
     const buckets_view: Buckets = .{ .values = self.entries.buckets };
 
     const cache_view: Cache = .{
         .keys = self.entries.keys.items,
-        .buckets = ptrOrVal(@FieldType(Cache, "buckets"), &buckets_view),
+        .buckets = buckets_view,
         .capacity = self.entries.buckets.len,
-        .texts = ptrOrVal(@FieldType(Cache, "texts"), &cached_text),
-        .digests = ptrOrVal(@FieldType(Cache, "digests"), &cached_digest),
+        .texts = cached_text,
+        .digests = cached_digest,
     };
 
-    const sources_view = zx.columns.view(zx.facade.DerefOne(@FieldType(Work.Input, "sources")), .{ .paths = &paths_column, .texts = &texts });
-    const range_view: zx.facade.DerefOne(@FieldType(Work.Input, "range")) = .{ .batch = 0, .participants = workers, .limit = jobs.len };
+    const sources_view = zx.columns.view(@FieldType(Work.Input, "sources"), .{ .paths = &paths_column, .texts = &texts });
+    const range_view: @FieldType(Work.Input, "range") = .{ .batch = 0, .participants = workers, .limit = jobs.len };
 
     var work: Work = .{
         .output = output,
         .entries = entries,
         .jobs = jobs,
         .input = .{
-            .cache = ptrOrVal(@FieldType(Work.Input, "cache"), &cache_view),
-            .sources = ptrOrVal(@FieldType(Work.Input, "sources"), &sources_view),
-            .range = ptrOrVal(@FieldType(Work.Input, "range"), &range_view),
+            .cache = cache_view,
+            .sources = sources_view,
+            .range = range_view,
         },
     };
 
@@ -299,14 +295,14 @@ const Work = struct {
         var scratch = zx.Arena.init(default_backing);
         var arena = std.heap.ArenaAllocator.init(default_backing);
         var input = self.input;
-        var range = if (comptime @typeInfo(@TypeOf(input.range)) == .pointer) input.range.* else input.range;
+        var range = input.range;
 
         defer scratch.deinit();
         defer arena.deinit();
 
         while (!self.failed.load(.monotonic)) {
             range.batch = self.next.fetchAdd(1, .monotonic);
-            input.range = ptrOrVal(@FieldType(Input, "range"), &range);
+            input.range = range;
             var buffer: [4096]u8 = undefined;
             var temporary = std.heap.BufferFirstAllocator.init(&buffer, arena.allocator());
             defer _ = arena.reset(.retain_capacity);
@@ -394,16 +390,16 @@ fn adopt(self: *Self, path: []const u8, found: Index.Slot, value: *const Entry) 
 fn getEntry(self: *Self, comptime native: bool, source: []const u8, path: []const u8) std.mem.Allocator.Error!*Entry {
     const Probe = zx.facade.Operation(facade, "ParseCacheProbe", "parse_cache_probe");
     const Input = Probe.ValueInput;
-    const Cached = zx.facade.DerefOne(@typeInfo(@FieldType(Input, "cached")).optional.child);
+    const Cached = @typeInfo(@FieldType(Input, "cached")).optional.child;
     const found = self.entries.probe(path);
-    const cached: Cached = if (found.existing) |value| .{ .text = value.text, .digest = &value.digest, .indexed = value.result == .indexed } else undefined;
+    const cached: ?Cached = if (found.existing) |value| .{ .text = value.text, .digest = &value.digest, .indexed = value.result == .indexed } else null;
     var buffer: [2048]u8 = undefined;
     var scratch = std.heap.FixedBufferAllocator.init(&buffer);
 
     const probe = Probe.executeCanonical(scratch.allocator(), .{
         .source = source,
         .native = native,
-        .cached = if (found.existing != null) ptrOrVal(@typeInfo(@FieldType(Input, "cached")).optional.child, &cached) else null,
+        .cached = cached,
     }) catch unreachable;
 
     if (probe.action == .Reuse) {

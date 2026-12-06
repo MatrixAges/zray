@@ -1,3 +1,5 @@
+import bytes from "std:bytes"
+
 export type Input = {
     names: string[],
     name: string
@@ -6,9 +8,35 @@ export type Input = {
 export type Output = string[]
 
 export default function (in: Input): Output {
-    if (in.names.some(existing => existing == in.name)) {
+    const target = bytes.fromText(in.name)
+
+    const search = loop({
+        low: 0,
+        high: in.names.length,
+        found: false
+    }, {
+        while: current => !current.found && current.low < current.high,
+        next: current => {
+            const mid = current.low + (current.high - current.low) / 2
+            const entry = in.names[mid]
+
+            if (entry == in.name) {
+                current.found = true
+            } else if (bytes.lessThan(bytes.fromText(entry), target)) {
+                current.low = mid + 1
+            } else {
+                current.high = mid
+            }
+        }
+    })
+
+    if (search.found) {
         return in.names
     }
 
-    return in.names.push(in.name)[0]
+    if (search.low == in.names.length) {
+        return in.names.push(in.name)[0]
+    }
+
+    return in.names.splice(search.low, 0, [in.name])[0]
 }

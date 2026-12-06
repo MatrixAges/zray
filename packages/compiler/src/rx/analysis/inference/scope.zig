@@ -43,12 +43,12 @@ fn columns(rows: Storage.Slice) Active {
 
 fn register(graph: *Graph, active: Active, incoming: Active, spans: []const zx.Span, message: []const u8, output: *Storage, allocator: std.mem.Allocator, parallel: bool) zx.Error!void {
     const graph_view = binding_host.view(Topology, graph);
-    const topology: Topology = .{ .graph = rx.ptrOrVal(@FieldType(Topology, "graph"), &graph_view), .parents = graph.parents() };
+    const topology: Topology = .{ .graph = graph_view, .parents = graph.parents() };
 
     const input: Input = .{
-        .topology = rx.ptrOrVal(TopologyField, &topology),
-        .active = rx.ptrOrVal(ActiveField, &active),
-        .incoming = rx.ptrOrVal(@FieldType(Input, "incoming"), &incoming),
+        .topology = topology,
+        .active = active,
+        .incoming = incoming,
         .parallel = parallel,
     };
 
@@ -94,12 +94,12 @@ const LookupActiveField = @FieldType(LookupInput, "active");
 
 pub fn read(graph: *Graph, rows: Storage.Slice, facts: []const []const u8, name: []const u8, identifier: bool, span: zx.Span) zx.Error!Reference {
     const graph_view = binding_host.view(LookupTopology, graph);
-    const topology: LookupTopology = .{ .graph = rx.ptrOrVal(@FieldType(LookupTopology, "graph"), &graph_view), .parents = graph.parents() };
+    const topology: LookupTopology = .{ .graph = graph_view, .parents = graph.parents() };
     const active: zx.facade.DerefOne(LookupActiveField) = .{ .names = rows.items(.name), .values = @ptrCast(rows.items(.value)) };
 
     const query: LookupInput = .{
-        .topology = rx.ptrOrVal(LookupTopologyField, &topology),
-        .active = rx.ptrOrVal(LookupActiveField, &active),
+        .topology = topology,
+        .active = active,
         .name = name,
         .start = 0,
         .facts = facts,

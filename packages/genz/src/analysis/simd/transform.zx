@@ -1,12 +1,18 @@
 import integers from "std:integer"
-import { type_id_f32, type_id_f64 } from "core/const"
+import decodeBinaryOperator from "core/expression_table/decode/binary_operator"
 import decodeOptional from "core/expression_table/decode/optional"
 import decodeTransformKind from "core/expression_table/decode/transform_kind"
-import { ExpressionKind, TransformKind } from "core/expression_table/kinds"
+import {
+    BinaryOperator,
+    ExpressionKind,
+    TransformKind
+} from "core/expression_table/kinds"
 import kind from "core/type_table/kind"
 import { Kind } from "core/type_table/model"
 
+import { ReduceOperation } from "./model"
 import reject from "./rejected"
+import scalarInfo from "./scalar"
 
 import type { Input, Candidate } from "./model"
 
@@ -22,55 +28,126 @@ export default function (in: Input): Output {
         return rejected
     }
 
+    const first = integers.widen(expressions.lhs[subject])
+    const transform_kind = decodeTransformKind(expressions.extra[first])
+    const source = expressions.extra[first + 1]
+    const input = integers.widen(expressions.types[integers.widen(source)])
+    const output = integers.widen(expressions.types[subject])
+
+    if (kind(in.types.kinds[input]) != Kind.List) {
+        return rejected
+    }
+
+    const scalar = in.types.first[input]
+    const position = integers.widen(scalar)
+    const info = scalarInfo(in.types.first[position])
+
+    if (kind(in.types.kinds[position]) != Kind.Scalar || !info.supported) {
+        return rejected
+    }
+
+    if (transform_kind == TransformKind.Map) {
+        if (
+            decodeOptional(expressions.extra[first + 3]) != null ||
+                scalar != in.types.first[output]
+        ) {
+            return rejected
+        }
+
+        return {
+            valid: true,
+            source,
+            callback: expressions.extra[first + 2],
+            scalar,
+            floating: info.floating,
+            signed: info.signed,
+            context: {
+                first: 0,
+                size: 0,
+                count: 0,
+                element: expressions.extra[first + 4],
+                accumulator: null,
+                iteration: null
+            },
+            iteration: null,
+            reduce: null
+        }
+    }
+
+    if (transform_kind != TransformKind.Reduce || expressions.rhs[subject] != 2) {
+        return rejected
+    }
+
+    const initial = decodeOptional(expressions.extra[first + 3])
+
+    if (initial == null) {
+        return rejected
+    }
+
     if (
-        decodeTransformKind(
-            expressions.extra[integers.widen(
-                expressions.lhs[subject]
-            )]
-        ) != TransformKind.Map ||
-            decodeOptional(
-                expressions.extra[integers.widen(
-                    expressions.lhs[subject]
-                ) + 3]
-            ) != null
+        expressions.types[subject] != scalar ||
+            expressions.types[integers.widen(initial)] != scalar
     ) {
         return rejected
     }
 
-    const source = expressions.extra[integers.widen(expressions.lhs[subject]) + 1]
-    const input = integers.widen(expressions.types[integers.widen(source)])
-    const output = integers.widen(expressions.types[subject])
-    const scalar = in.types.first[input]
-    const position = integers.widen(scalar)
-    const code = in.types.first[position]
+    const body = integers.widen(expressions.extra[first + 2])
 
-    const valid_code = code != type_id_f32 && code != type_id_f64
-
-    if (scalar != in.types.first[output]) {
+    if (expressions.kinds[body] != ExpressionKind.Binary) {
         return rejected
     }
 
-    if (kind(in.types.kinds[position]) != Kind.Scalar || valid_code) {
+    const operator = decodeBinaryOperator(expressions.rhs[body])
+
+    if (operator != BinaryOperator.Add && operator != BinaryOperator.Multiply) {
         return rejected
+    }
+
+    const pair = integers.widen(expressions.lhs[body])
+    const left = expressions.extra[pair]
+    const right = expressions.extra[pair + 1]
+    const acc_symbol = expressions.extra[first + 4]
+    const elem_symbol = expressions.extra[first + 5]
+
+    const left_is_acc =
+        expressions.kinds[integers.widen(left)] == ExpressionKind.Reference &&
+        expressions.lhs[integers.widen(left)] == acc_symbol
+
+    const right_is_acc =
+        expressions.kinds[integers.widen(right)] == ExpressionKind.Reference &&
+        expressions.lhs[integers.widen(right)] == acc_symbol
+
+    if (left_is_acc == right_is_acc) {
+        return rejected
+    }
+
+    const callback = left_is_acc ? right : left
+
+    const operation = match {
+        operator == BinaryOperator.Add => ReduceOperation.Add,
+        _ => ReduceOperation.Multiply
     }
 
     return {
         valid: true,
         source,
-        callback: expressions.extra[integers.widen(expressions.lhs[subject]) + 2],
+        callback,
         scalar,
+        floating: info.floating,
+        signed: info.signed,
         context: {
             first: 0,
             size: 0,
             count: 0,
-            element: expressions
-                .extra[integers.widen(
-                    (
-                        expressions.lhs[subject] + 4
-                    )
-                )],
+            element: elem_symbol,
+            accumulator: acc_symbol,
             iteration: null
         },
-        iteration: null
+        iteration: null,
+        reduce: {
+            operation,
+            initial,
+            floating: info.floating
+        }
     }
 }

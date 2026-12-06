@@ -2,11 +2,8 @@ const std = @import("std");
 const facade_scratch = @import("../backends/facade/scratch.zig");
 const zx = @import("zx");
 const settings = @import("generated_bootstrap_constants").@"zx.constants";
-pub const stamp_name = settings.generation_stamp_name;
 
-fn ptrOrVal(comptime T: type, value: anytype) T {
-    return if (comptime @typeInfo(T) == .pointer and @typeInfo(T).pointer.size == .one) value else value.*;
-}
+pub const stamp_name = settings.generation_stamp_name;
 
 pub fn entries(allocator: std.mem.Allocator, source: anytype, roots: [][]const u8, exports: anytype) void {
     const memory = zx.memory;
@@ -48,12 +45,9 @@ pub fn report(allocator: std.mem.Allocator, counts: Counts, durations: Durations
 
     defer arena.deinit();
 
-    const counts_val = zx.columns.view(zx.facade.DerefOne(@FieldType(Input, "counts")), &counts);
-    const durations_val = zx.columns.view(zx.facade.DerefOne(@FieldType(Input, "durations")), &durations);
-
     const input: Input = .{
-        .counts = ptrOrVal(@FieldType(Input, "counts"), &counts_val),
-        .durations = ptrOrVal(@FieldType(Input, "durations"), &durations_val),
+        .counts = zx.columns.view(@FieldType(Input, "counts"), &counts),
+        .durations = zx.columns.view(@FieldType(Input, "durations"), &durations),
     };
 
     return std.mem.concat(allocator, u8, try rule.executeCanonical(arena.allocator(), input));
@@ -88,18 +82,14 @@ pub const FileVersions = struct {
     pub fn update(read: Read) Update {
         const rule = zx.facade.Operation(@import("generated_compiler_facade"), "InputFileUpdate", "input_file_update");
         const Input = rule.ValueInput;
-        const PreviousField = @typeInfo(@FieldType(Input, "previous")).optional.child;
-        const Previous = zx.facade.DerefOne(PreviousField);
-        const prev_val: Previous = if (read.previous) |version| zx.columns.view(Previous, version) else undefined;
-        const clock_val = zx.columns.view(zx.facade.DerefOne(@FieldType(Input, "clock")), read.clock);
-        const counters_val: zx.facade.DerefOne(@FieldType(Input, "counters")) = .{ .active = read.counters.active, .publishable = read.counters.publishable, .abortable = read.counters.abortable };
+        const Previous = @typeInfo(@FieldType(Input, "previous")).optional.child;
 
         const input: Input = .{
-            .previous = if (read.previous != null) ptrOrVal(PreviousField, &prev_val) else null,
+            .previous = if (read.previous) |version| zx.columns.view(Previous, version) else null,
             .text = read.text,
             .borrowable = read.borrowable,
-            .clock = ptrOrVal(@FieldType(Input, "clock"), &clock_val),
-            .counters = ptrOrVal(@FieldType(Input, "counters"), &counters_val),
+            .clock = zx.columns.view(@FieldType(Input, "clock"), read.clock),
+            .counters = .{ .active = read.counters.active, .publishable = read.counters.publishable, .abortable = read.counters.abortable },
         };
 
         var buffer: [1024 + facade_scratch.compiler]u8 = undefined;
@@ -125,17 +115,15 @@ pub const FileVersions = struct {
         const publish = memory.borrowNestedColumn(bool, &.{ "retention", "keep_on_publish" }, pending);
         const abort = memory.borrowNestedColumn(bool, &.{ "retention", "keep_on_abort" }, pending);
         const Input = rule.ValueInput;
-        const Pending = zx.facade.DerefOne(@FieldType(Input, "pending"));
-
-        const pending_val: Pending = .{
-            .texts = zx.columns.pointer(@FieldType(Pending, "texts"), &texts),
-            .publish = zx.columns.pointer(@FieldType(Pending, "publish"), &publish),
-            .abort = zx.columns.pointer(@FieldType(Pending, "abort"), &abort),
-            .count = pending.len,
-        };
+        const Pending = @FieldType(Input, "pending");
 
         const input: Input = .{
-            .pending = ptrOrVal(@FieldType(Input, "pending"), &pending_val),
+            .pending = .{
+                .texts = zx.columns.pointer(@FieldType(Pending, "texts"), &texts),
+                .publish = zx.columns.pointer(@FieldType(Pending, "publish"), &publish),
+                .abort = zx.columns.pointer(@FieldType(Pending, "abort"), &abort),
+                .count = pending.len,
+            },
             .published = published,
         };
 
@@ -184,38 +172,37 @@ pub const ModuleVersions = struct {
     pub fn prepare(allocator: std.mem.Allocator, slots: anytype, sources: anytype, packages: *const [32]u8) !Plan {
         const rule = zx.facade.Operation(@import("generated_compiler_facade"), "InputModuleVersions", "input_module_versions");
         const Input = rule.ValueInput;
-        const SlotElem = std.meta.Elem(@FieldType(Input, "slots"));
-        const slot_is_ptr = @typeInfo(SlotElem) == .pointer;
-        const Slot = zx.facade.DerefOne(SlotElem);
-        const PriorField = @FieldType(Slot, "prior");
-        const prior_is_ptr = @typeInfo(PriorField) == .pointer;
-        const Prior = zx.facade.DerefOne(PriorField);
+        const Slot = std.meta.Elem(@FieldType(Input, "slots"));
+        const Prior = @FieldType(Slot, "prior");
         var slot_paths: [8]memory.IndirectTextColumn = undefined;
         var slot_texts: [8]memory.IndirectTextColumn = undefined;
-        var slot_priors: [8]Prior = undefined;
         var slot_rows: [8]Slot = undefined;
-        var slot_ptrs: [8]SlotElem = undefined;
         var slot_count: usize = 0;
 
         for (slots) |maybe| {
             const batch = maybe orelse break;
-
             slot_paths[slot_count] = memory.borrowReferencedTextColumn("path", batch.versions);
             slot_texts[slot_count] = memory.borrowReferencedTextPath(&.{ "parsed", "xml", "source" }, batch.versions);
-            slot_priors[slot_count] = .{ .paths = zx.columns.pointer(@FieldType(Prior, "paths"), @as(*const memory.IndirectTextColumn, &slot_paths[slot_count])), .texts = zx.columns.pointer(@FieldType(Prior, "texts"), @as(*const memory.IndirectTextColumn, &slot_texts[slot_count])), .count = batch.versions.len };
-            slot_rows[slot_count] = .{ .prior = if (prior_is_ptr) &slot_priors[slot_count] else slot_priors[slot_count], .packages = &batch.packages };
-            slot_ptrs[slot_count] = if (slot_is_ptr) &slot_rows[slot_count] else slot_rows[slot_count];
+
+            slot_rows[slot_count] = .{
+                .prior = .{
+                    .paths = zx.columns.pointer(@FieldType(Prior, "paths"), @as(*const memory.IndirectTextColumn, &slot_paths[slot_count])),
+                    .texts = zx.columns.pointer(@FieldType(Prior, "texts"), @as(*const memory.IndirectTextColumn, &slot_texts[slot_count])),
+                    .count = batch.versions.len,
+                },
+                .packages = &batch.packages,
+            };
+
             slot_count += 1;
         }
 
         const paths = memory.borrowTextColumn("path", sources);
         const texts = memory.borrowTextColumn("source", sources);
-        const Current = zx.facade.DerefOne(@FieldType(Input, "current"));
-        const current_val: Current = .{ .paths = zx.columns.pointer(@FieldType(Current, "paths"), &paths), .texts = zx.columns.pointer(@FieldType(Current, "texts"), &texts), .count = sources.len };
+        const Current = @FieldType(Input, "current");
 
         const input: Input = .{
-            .slots = slot_ptrs[0..slot_count],
-            .current = ptrOrVal(@FieldType(Input, "current"), &current_val),
+            .slots = slot_rows[0..slot_count],
+            .current = .{ .paths = zx.columns.pointer(@FieldType(Current, "paths"), &paths), .texts = zx.columns.pointer(@FieldType(Current, "texts"), &texts), .count = sources.len },
             .packages = packages,
         };
 
@@ -264,38 +251,26 @@ pub const Snapshot = struct {
     pub fn residentMark(stored: Metadata, observed: Metadata, read: i96, borrow: Borrow) ?u64 {
         const rule = zx.facade.OperationWith(@import("generated_compiler_facade"), "InputResidentReuse", "input_resident_reuse", .{ .wrap_out = true });
         const Fields = rule.ValueInput;
-        const File = zx.facade.DerefOne(@FieldType(Fields, "stored"));
-        const Span = zx.facade.DerefOne(@FieldType(File, "modified"));
+        const File = @FieldType(Fields, "stored");
+        const Span = @FieldType(File, "modified");
         var buffer: [facade_scratch.compiler + facade_scratch.bytes(rule.ValueOutput)]u8 = undefined;
         var scratch = std.heap.FixedBufferAllocator.init(&buffer);
-        const stored_mod = zx.columns.view(Span, timeParts(stored.mtime));
-        const stored_chg = zx.columns.view(Span, timeParts(stored.ctime));
-
-        const stored_val: File = .{
-            .inode = stored.inode,
-            .size = stored.size,
-            .modified = ptrOrVal(@FieldType(File, "modified"), &stored_mod),
-            .changed = ptrOrVal(@FieldType(File, "changed"), &stored_chg),
-        };
-
-        const obs_mod = zx.columns.view(Span, timeParts(observed.mtime));
-        const obs_chg = zx.columns.view(Span, timeParts(observed.ctime));
-
-        const obs_val: File = .{
-            .inode = observed.inode,
-            .size = observed.size,
-            .modified = ptrOrVal(@FieldType(File, "modified"), &obs_mod),
-            .changed = ptrOrVal(@FieldType(File, "changed"), &obs_chg),
-        };
-
-        const read_val = zx.columns.view(Span, timeParts(read));
-        const borrow_val = zx.columns.view(zx.facade.DerefOne(@FieldType(Fields, "borrow")), borrow);
 
         return rule.executeCanonical(scratch.allocator(), .{
-            .stored = ptrOrVal(@FieldType(Fields, "stored"), &stored_val),
-            .observed = ptrOrVal(@FieldType(Fields, "observed"), &obs_val),
-            .read = ptrOrVal(@FieldType(Fields, "read"), &read_val),
-            .borrow = ptrOrVal(@FieldType(Fields, "borrow"), &borrow_val),
+            .stored = .{
+                .inode = stored.inode,
+                .size = stored.size,
+                .modified = zx.columns.view(Span, timeParts(stored.mtime)),
+                .changed = zx.columns.view(Span, timeParts(stored.ctime)),
+            },
+            .observed = .{
+                .inode = observed.inode,
+                .size = observed.size,
+                .modified = zx.columns.view(Span, timeParts(observed.mtime)),
+                .changed = zx.columns.view(Span, timeParts(observed.ctime)),
+            },
+            .read = zx.columns.view(Span, timeParts(read)),
+            .borrow = zx.columns.view(@FieldType(Fields, "borrow"), borrow),
         }) catch unreachable;
     }
     fn timeParts(value: i96) Time {

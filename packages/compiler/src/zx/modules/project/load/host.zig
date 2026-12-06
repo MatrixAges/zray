@@ -6,20 +6,16 @@ const Claims = ImportIndex;
 pub const State = enum(u8) { Fresh, Visiting, Done };
 pub const Phase = enum { body, signature };
 
-fn ptrOrVal(comptime T: type, value: anytype) T {
-    return if (comptime @typeInfo(T) == .pointer and @typeInfo(T).pointer.size == .one) value else value.*;
-}
-
 pub fn RouteView(comptime Input: type) type {
     return struct {
         const Self = @This();
-        const Claim = zx.facade.DerefOne(@typeInfo(@FieldType(Input, "claim")).optional.child);
-        const Bucket = zx.facade.DerefOne(@FieldType(Claim, "buckets"));
-        const NativeClaim = zx.facade.DerefOne(@typeInfo(@FieldType(Claim, "native")).optional.child);
-        const TargetInput = zx.facade.DerefOne(@FieldType(Input, "target"));
-        const Interfaces = zx.facade.DerefOne(@FieldType(TargetInput, "interfaces"));
-        const Native = zx.facade.DerefOne(@FieldType(Interfaces, "native"));
-        const Rows = zx.facade.DerefOne(@FieldType(Native, "standard"));
+        const Claim = @typeInfo(@FieldType(Input, "claim")).optional.child;
+        const Bucket = @FieldType(Claim, "buckets");
+        const NativeClaim = @typeInfo(@FieldType(Claim, "native")).optional.child;
+        const TargetInput = @FieldType(Input, "target");
+        const Interfaces = @FieldType(TargetInput, "interfaces");
+        const Native = @FieldType(Interfaces, "native");
+        const Rows = @FieldType(Native, "standard");
 
         standard: zx.memory.TextColumn,
         local: zx.memory.TextColumn,
@@ -54,15 +50,15 @@ pub fn RouteView(comptime Input: type) type {
             self.internal_rows = rows(&self.internal);
 
             self.native = .{
-                .standard = ptrOrVal(@FieldType(Native, "standard"), &self.standard_rows),
-                .scoped = ptrOrVal(@FieldType(Native, "scoped"), &self.local_rows),
+                .standard = self.standard_rows,
+                .scoped = self.local_rows,
                 .name = item.path,
                 .check_duplicates = true,
             };
 
             self.interfaces = .{
-                .native = ptrOrVal(@FieldType(Interfaces, "native"), &self.native),
-                .external = ptrOrVal(@FieldType(Interfaces, "external"), &self.legacy_rows),
+                .native = self.native,
+                .external = self.legacy_rows,
                 .function_import = item.kind == .function,
                 .binding_count = item.nameCount(),
             };
@@ -70,11 +66,11 @@ pub fn RouteView(comptime Input: type) type {
             self.target = .{
                 .path = item.path,
                 .intrinsic = @import("../../function_import.zig").Intrinsic.specifier,
-                .internal = ptrOrVal(@FieldType(TargetInput, "internal"), &self.internal_rows),
-                .interfaces = ptrOrVal(@FieldType(TargetInput, "interfaces"), &self.interfaces),
+                .internal = self.internal_rows,
+                .interfaces = self.interfaces,
             };
 
-            self.input = .{ .target = ptrOrVal(@FieldType(Input, "target"), &self.target), .claim = null };
+            self.input = .{ .target = self.target, .claim = null };
 
             const count = item.nameCount();
 
@@ -92,7 +88,7 @@ pub fn RouteView(comptime Input: type) type {
                     .native = null,
                     .first = row.first,
                     .count = count,
-                    .buckets = ptrOrVal(@FieldType(Claim, "buckets"), &self.bucket_view),
+                    .buckets = self.bucket_view,
                     .capacity = self.buckets.len,
                 };
             } else {
@@ -114,15 +110,15 @@ pub fn RouteView(comptime Input: type) type {
                 self.claim = .{
                     .source = "",
                     .names = &.{},
-                    .native = ptrOrVal(@typeInfo(@FieldType(Claim, "native")).optional.child, &self.native_claim),
+                    .native = self.native_claim,
                     .first = claims.claimed,
                     .count = count,
-                    .buckets = ptrOrVal(@FieldType(Claim, "buckets"), &self.bucket_view),
+                    .buckets = self.bucket_view,
                     .capacity = self.buckets.len,
                 };
             }
 
-            self.input.claim = ptrOrVal(@typeInfo(@FieldType(Input, "claim")).optional.child, &self.claim);
+            self.input.claim = self.claim;
         }
         fn rows(column: *const zx.memory.TextColumn) Rows {
             return .{ .items = zx.columns.pointer(@FieldType(Rows, "items"), column), .length = column.count };
@@ -190,16 +186,16 @@ pub const Walk = struct {
         var parents: []const u64 = &.{};
         var admitted = false;
         const LoadInput = entry.ValueInput;
-        const Admit = zx.facade.DerefOne(@typeInfo(@FieldType(LoadInput, "admit")).optional.child);
-        const CursorInput = zx.facade.DerefOne(@typeInfo(@FieldType(LoadInput, "cursor")).optional.child);
+        const Admit = @typeInfo(@FieldType(LoadInput, "admit")).optional.child;
+        const CursorInput = @typeInfo(@FieldType(LoadInput, "cursor")).optional.child;
 
         while (!admitted or walk.cursor.depth > walk.base) {
             const admit_view: ?Admit = if (!admitted) .{ .states = std.mem.sliceAsBytes(project.load_states), .row = index, .depth = walk.base } else null;
             const cursor_view: ?CursorInput = if (admitted) .{ .row = walk.cursor.row, .base = walk.cursor.base, .depth = walk.cursor.depth, .count = walk.cursor.count, .child = walk.cursor.child, .parents = parents, .first = first, .completed = completed } else null;
 
             const effect = entry.executeCanonical(scratch.allocator(), .{
-                .admit = if (admit_view) |*view| ptrOrVal(@typeInfo(@FieldType(LoadInput, "admit")).optional.child, view) else null,
-                .cursor = if (cursor_view) |*view| ptrOrVal(@typeInfo(@FieldType(LoadInput, "cursor")).optional.child, view) else null,
+                .admit = admit_view,
+                .cursor = cursor_view,
             }) catch |err| return owner.executionError(err);
 
             if (admitted) {

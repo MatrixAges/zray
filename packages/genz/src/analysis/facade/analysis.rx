@@ -5,137 +5,96 @@
 
     <Args in={Facade.Request} out={Result.Response} />
 
-    <Call fn="group" in={$in.op} />
+    <Call fn="group" in={$in} />
 
     <Switch on={$ctx.group}>
         <Case value={Dispatch.Group.UniquenessReplay}>
-            <Call
-                module="dispatch_uniqueness_replay"
-                in={$in.pick([
-                    "op",
-                    "uniqueness_types_identity",
-                    "uniqueness_content_identity",
-                    "uniqueness_replay_create",
-                    "uniqueness_trace_append",
-                    "uniqueness_trace_publication",
-                    "uniqueness_shortcut_scan",
-                    "uniqueness_shortcut_publish",
-                    "uniqueness_memo_disk_inspect",
-                    "uniqueness_memo_write",
-                    "uniqueness_memo_probe"
-                ])}
-            />
+            <Call fn="tagged/unwrap_uniqueness_replay" in={$in} />
 
-            <Return
-                value={{
-                    uniqueness_types_identity:
-                        $ctx.dispatch_uniqueness_replay.uniqueness_types_identity,
-                    uniqueness_content_identity:
-                        $ctx.dispatch_uniqueness_replay.uniqueness_content_identity,
-                    uniqueness_replay_create:
-                        $ctx.dispatch_uniqueness_replay.uniqueness_replay_create,
-                    uniqueness_trace_append:
-                        $ctx.dispatch_uniqueness_replay.uniqueness_trace_append,
-                    uniqueness_trace_publication:
-                        $ctx.dispatch_uniqueness_replay.uniqueness_trace_publication,
-                    uniqueness_shortcut_scan:
-                        $ctx.dispatch_uniqueness_replay.uniqueness_shortcut_scan,
-                    uniqueness_shortcut_publish:
-                        $ctx.dispatch_uniqueness_replay.uniqueness_shortcut_publish,
-                    uniqueness_memo_disk_inspect:
-                        $ctx.dispatch_uniqueness_replay.uniqueness_memo_disk_inspect,
-                    uniqueness_memo_write:
-                        $ctx.dispatch_uniqueness_replay.uniqueness_memo_write,
-                    uniqueness_memo_probe:
-                        $ctx.dispatch_uniqueness_replay.uniqueness_memo_probe
-                }}
-            />
+            <If on={$ctx.unwrap_uniqueness_replay != null}>
+                <Call
+                    module="dispatch_uniqueness_replay"
+                    in={$ctx.unwrap_uniqueness_replay}
+                />
+
+                <Call
+                    fn="tagged/wrap_uniqueness_replay"
+                />
+
+                <Return value={$ctx.wrap_uniqueness_replay} />
+            </If>
         </Case>
 
         <Case value={Dispatch.Group.UniquenessVisit}>
-            <Call
-                module="dispatch_uniqueness_visit"
-                in={$in.pick([
-                    "op",
-                    "function_facts",
-                    "uniqueness_prepare_program",
-                    "uniqueness_visit_intake",
-                    "uniqueness_visit_reuse",
-                    "uniqueness_visit_adopt_plan",
-                    "uniqueness_function_visit",
-                    "uniqueness_function_prepare"
-                ])}
-            />
+            <Call fn="tagged/unwrap_uniqueness_visit" in={$in} />
 
-            <Return
-                value={{
-                    function_facts: $ctx.dispatch_uniqueness_visit.function_facts,
-                    uniqueness_prepare_program:
-                        $ctx.dispatch_uniqueness_visit.uniqueness_prepare_program,
-                    uniqueness_visit_intake:
-                        $ctx.dispatch_uniqueness_visit.uniqueness_visit_intake,
-                    uniqueness_visit_reuse:
-                        $ctx.dispatch_uniqueness_visit.uniqueness_visit_reuse,
-                    uniqueness_visit_adopt_plan:
-                        $ctx.dispatch_uniqueness_visit.uniqueness_visit_adopt_plan,
-                    uniqueness_function_visit:
-                        $ctx.dispatch_uniqueness_visit.uniqueness_function_visit,
-                    uniqueness_function_prepare:
-                        $ctx.dispatch_uniqueness_visit.uniqueness_function_prepare
-                }}
-            />
+            <If on={$ctx.unwrap_uniqueness_visit != null}>
+                <Call
+                    module="dispatch_uniqueness_visit"
+                    in={$ctx.unwrap_uniqueness_visit}
+                />
+
+                <Call
+                    fn="tagged/wrap_uniqueness_visit"
+                />
+
+                <Return value={$ctx.wrap_uniqueness_visit} />
+            </If>
+        </Case>
+
+        <Case value={Dispatch.Group.UniquenessProgram}>
+            <Call fn="tagged/unwrap_uniqueness_program" in={$in} />
+
+            <If on={$ctx.unwrap_uniqueness_program != null}>
+                <Call
+                    module="../uniqueness/program/run"
+                    in={$ctx.unwrap_uniqueness_program}
+                />
+
+                <Call fn="tagged/wrap_uniqueness_program" />
+
+                <Return value={$ctx.wrap_uniqueness_program} />
+            </If>
+        </Case>
+
+        <Case value={Dispatch.Group.FunctionFacts}>
+            <Call fn="tagged/unwrap_function_facts" in={$in} />
+
+            <If on={$ctx.unwrap_function_facts != null}>
+                <Call module="../facts/analyze" in={$ctx.unwrap_function_facts} />
+
+                <Call fn="tagged/wrap_function_facts" />
+
+                <Return value={$ctx.wrap_function_facts} />
+            </If>
         </Case>
 
         <Case value={Dispatch.Group.Types}>
-            <Call
-                module="dispatch_types"
-                in={$in.pick([
-                    "op",
-                    "store_state",
-                    "abi_definitions",
-                    "abi_type_names",
-                    "abi_view",
-                    "stable_type_names"
-                ])}
-            />
+            <Call fn="tagged/unwrap_types" in={$in} />
 
-            <Return
-                value={{
-                    store_state: $ctx.dispatch_types.store_state,
-                    abi_definitions: $ctx.dispatch_types.abi_definitions,
-                    abi_type_names: $ctx.dispatch_types.abi_type_names,
-                    abi_view: $ctx.dispatch_types.abi_view,
-                    stable_type_names: $ctx.dispatch_types.stable_type_names
-                }}
-            />
+            <If on={$ctx.unwrap_types != null}>
+                <Call module="dispatch_types" in={$ctx.unwrap_types} />
+
+                <Call fn="tagged/wrap_types" />
+
+                <Return value={$ctx.wrap_types} />
+            </If>
         </Case>
 
         <Case value={Dispatch.Group.Lowering}>
-            <Call
-                module="dispatch_lowering"
-                in={$in.pick([
-                    "op",
-                    "inline_prepare",
-                    "inline_publish",
-                    "execute_loop_layout",
-                    "stable_names",
-                    "reference_graph",
-                    "reference_imports",
-                    "loop_fields"
-                ])}
-            />
+            <Call fn="tagged/unwrap_lowering" in={$in} />
 
-            <Return
-                value={{
-                    inline_prepare: $ctx.dispatch_lowering.inline_prepare,
-                    inline_publish: $ctx.dispatch_lowering.inline_publish,
-                    execute_loop_layout: $ctx.dispatch_lowering.execute_loop_layout,
-                    stable_names: $ctx.dispatch_lowering.stable_names,
-                    reference_graph: $ctx.dispatch_lowering.reference_graph,
-                    reference_imports: $ctx.dispatch_lowering.reference_imports,
-                    loop_fields: $ctx.dispatch_lowering.loop_fields
-                }}
-            />
+            <If on={$ctx.unwrap_lowering != null}>
+                <Call module="dispatch_lowering" in={$ctx.unwrap_lowering} />
+
+                <Call fn="tagged/wrap_lowering" />
+
+                <Return value={$ctx.wrap_lowering} />
+            </If>
         </Case>
     </Switch>
+
+    <Call fn="tagged/empty_response" in={true} />
+
+    <Return value={$ctx.empty_response} />
 </Module>

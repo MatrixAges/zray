@@ -16,7 +16,7 @@ fn check(allocator: std.mem.Allocator, fail_first: bool) !void {
 
     const original_left = state.value_0;
     const original_right = state.value_1;
-    const actual = executeRequest(&state, &.{ .increment = 7, .left_index = if (fail_first) 1 else 0, .right_index = if (fail_first) 0 else 1 });
+    const actual = executeRequest(&state, .{ .increment = 7, .left_index = if (fail_first) 1 else 0, .right_index = if (fail_first) 0 else 1 });
 
     if (actual) |_| {} else |err| {
         if (err == error.OutOfMemory) return err;
@@ -88,7 +88,7 @@ test "generated Request failure before publication releases all temporary memory
     const left = state.value_0;
     const right = state.value_1;
 
-    try std.testing.expectError(error.IndexOutOfBounds, executeRequest(&state, &.{ .increment = 7, .left_index = 1, .right_index = 0 }));
+    try std.testing.expectError(error.IndexOutOfBounds, executeRequest(&state, .{ .increment = 7, .left_index = 1, .right_index = 0 }));
     try std.testing.expectEqual(baseline, debug.total_requested_bytes);
     try std.testing.expectEqual(left, state.value_0);
     try std.testing.expectEqual(right, state.value_1);
@@ -113,7 +113,7 @@ test "generated Request failure after publication retains committed data until S
         const baseline = debug.total_requested_bytes;
         const right = state.value_1;
 
-        try std.testing.expectError(error.IndexOutOfBounds, executeRequest(&state, &.{ .increment = 7, .left_index = 0, .right_index = 1 }));
+        try std.testing.expectError(error.IndexOutOfBounds, executeRequest(&state, .{ .increment = 7, .left_index = 0, .right_index = 1 }));
         try std.testing.expect(debug.total_requested_bytes > baseline);
         try std.testing.expectEqual(@as(u64, 10), state.value_0.value);
         try std.testing.expectEqualSlices(u64, &.{9}, state.value_0.history);

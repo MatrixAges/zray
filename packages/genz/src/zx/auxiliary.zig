@@ -45,7 +45,7 @@ pub fn functionNames(self: *const Self) []const []const u8 {
 }
 
 pub fn store(self: *const Self, allocator: std.mem.Allocator, nodes: *@import("../node/storage.zig")) std.mem.Allocator.Error!stored.Declarations {
-    const View = Child(@FieldType(Child(facade.Output), "state"));
+    const View = @FieldType(facade.Output, "state");
     var columns: View = undefined;
 
     inline for (@typeInfo(View).@"struct".field_names) |name| @field(columns, name) = zx.columns.listSlice(@FieldType(View, name), @field(self.state, name));
@@ -57,22 +57,20 @@ pub fn store(self: *const Self, allocator: std.mem.Allocator, nodes: *@import(".
 }
 
 fn apply(self: *Self, allocator: std.mem.Allocator, comptime tag: []const u8, comptime field: []const u8, factors: anytype) std.mem.Allocator.Error!@typeInfo(@FieldType(Response, field)).optional.child {
-    const Argument = Child(@typeInfo(@FieldType(Request, field)).optional.child);
+    const Argument = @typeInfo(@FieldType(Request, field)).optional.child;
     const column = if (@hasField(Argument, "source")) "source" else "value";
     const Field = @FieldType(Argument, column);
-    const descriptor = borrow(Child(Field), zx.facade.val(@field(factors, column)));
     var argument: Argument = undefined;
 
-    @field(argument, column) = if (@typeInfo(Field) == .pointer) &descriptor else descriptor;
+    @field(argument, column) = borrow(Field, zx.facade.val(@field(factors, column)));
 
     inline for (@typeInfo(@TypeOf(factors)).@"struct".field_names) |name| {
         if (comptime !std.mem.eql(u8, name, column)) @field(argument, name) = @field(factors, name);
     }
 
     var request = zx.columns.zeroInit(Request, .{ .op = @field(@FieldType(Request, "op"), tag), .state = self.state });
-    const RequestField = @typeInfo(@FieldType(Request, field)).optional.child;
 
-    @field(request, field) = if (@typeInfo(RequestField) == .pointer) &argument else argument;
+    @field(request, field) = argument;
 
     const result = facade.executeState(allocator, request) catch |err| return failure(err);
     const output = @field(result, field).?;
@@ -82,10 +80,6 @@ fn apply(self: *Self, allocator: std.mem.Allocator, comptime tag: []const u8, co
     self.state = result.state;
 
     return output;
-}
-
-fn Child(comptime Value: type) type {
-    return if (@typeInfo(Value) == .pointer) std.meta.Child(Value) else Value;
 }
 
 fn ListSlice(comptime T: type) type {

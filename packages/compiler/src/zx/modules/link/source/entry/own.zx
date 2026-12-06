@@ -1,3 +1,4 @@
+import bytes from "std:bytes"
 import strings from "std:string"
 
 import recursive from "../../../forward_entry/recursive"
@@ -29,7 +30,10 @@ export default function (in: Input): Output {
 
     if (
         source.root != last.root ||
-            !strings.sameStorage(source.control, last.control)
+            !bytes.equals(
+                bytes.fromText(source.control),
+                bytes.fromText(last.control)
+            )
     ) {
         return null
     }

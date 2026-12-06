@@ -15,7 +15,7 @@ fn check(allocator: std.mem.Allocator, enabled: bool) !void {
     const output = try program.execute(&arena, .{
         .enabled = enabled,
         .fallback = "unchanged",
-        .request = &.{
+        .request = .{
             .source = try fixture.path(if (enabled) "source" else "source\x00invalid"),
             .copy = try fixture.path("copy"),
             .destination = try fixture.path("destination"),

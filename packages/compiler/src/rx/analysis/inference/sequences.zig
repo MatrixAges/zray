@@ -107,7 +107,7 @@ fn register(graph: *Graph, pending: Index) zx.Error!void {
     const view = Target.borrow(zx.facade.DerefOne(GraphField), graph);
 
     const input: Input = .{
-        .graph = rx.ptrOrVal(GraphField, &view),
+        .graph = view,
         .root = @backingInt(pending.target),
         .value = @backingInt(pending.value),
         .position = pending.position,
@@ -246,10 +246,10 @@ pub const Projection = struct {
             };
 
             self.sequences = .{
-                .known = rx.ptrOrVal(@FieldType(Sequences, "known"), &self.known),
-                .assignments = rx.ptrOrVal(@FieldType(Sequences, "assignments"), &self.sequence_assignments),
+                .known = self.known,
+                .assignments = self.sequence_assignments,
                 .spans = .Sequence,
-                .graph = rx.ptrOrVal(@FieldType(Sequences, "graph"), &self.sequence_view),
+                .graph = self.sequence_view,
                 .values = @ptrCast(rows.items(.value)),
                 .elements = @ptrCast(rows.items(.elements)),
             };
@@ -274,9 +274,9 @@ pub const Projection = struct {
                 .kinds = zx.columns.slice(@FieldType(Lengths, "kinds"), kinds),
                 .arguments = nodes.items(.argument),
                 .allowed = nodes.items(.allowed),
-                .types = rx.ptrOrVal(@FieldType(Lengths, "types"), &self.length_types),
+                .types = self.length_types,
                 .parents = graph.parents(),
-                .known = rx.ptrOrVal(@FieldType(Lengths, "known"), &self.known),
+                .known = self.known,
                 .targets = @ptrCast(rows.items(.target)),
                 .values = @ptrCast(rows.items(.value)),
                 .spans = .Length,
@@ -289,9 +289,9 @@ pub const Projection = struct {
             self.sequence_view = Target.borrow(@TypeOf(self.sequence_view), graph);
 
             self.indexes = .{
-                .graph = rx.ptrOrVal(@FieldType(IndexInput, "graph"), &self.sequence_view),
+                .graph = self.sequence_view,
                 .parents = graph.parents(),
-                .known = rx.ptrOrVal(@FieldType(IndexInput, "known"), &self.known),
+                .known = self.known,
                 .targets = @ptrCast(rows.items(.target)),
                 .values = @ptrCast(rows.items(.value)),
                 .spans = .Index,

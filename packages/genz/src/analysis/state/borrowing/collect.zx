@@ -40,10 +40,26 @@ export default function (in: Input): Output {
         return: state => state.roots
     })
 
+    const store_roots = loop({
+        stores: program.functions.stores,
+        roots: program.stores.types.slice(),
+        index: 0
+    }, {
+        while: state => state.index < state.stores.length,
+        next: state => {
+            state.roots = state.roots.concat(state.stores[state.index].types)[0]
+            state.index += 1
+        },
+        return: state => state.roots
+    })
+
     const initial = [program.output_type]
         .concat(program.functions.output_types)[0]
         .concat(
             public_inputs
+        )[0]
+        .concat(
+            store_roots
         )[0]
 
     const roots = loop({
@@ -105,9 +121,10 @@ export default function (in: Input): Output {
                     if (
                         expr_kind == ExpressionKind.Object && !state.boxed[type_id]
                     ) {
-                        const previous = state.counts[type_id]
+                        if (state.counts[type_id] == 0) {
+                            state.counts[type_id] = 1
+                        }
 
-                        state.counts[type_id] = previous == 0 ? 1 : many_constructions
                         state.constructed = state.constructed.push(
                             expressions.types[state.index]
                         )[0]
@@ -127,9 +144,26 @@ export default function (in: Input): Output {
                         )[0]
                     }
 
+                    if (expr_kind == ExpressionKind.Iteration) {
+                        const init_id =
+                            expressions
+                            .extra[integers.widen(
+                                expressions.lhs[state.index]
+                            )]
+
+                        state.roots = state.roots
+                            .push(
+                                expressions.types[integers.widen(
+                                    init_id
+                                )]
+                            )[0]
+                            .push(
+                                expressions.types[state.index]
+                            )[0]
+                    }
+
                     const rep = (
                         match expr_kind {
-                            ExpressionKind.Iteration => true,
                             ExpressionKind.Transform => true,
                             ExpressionKind.Task => true,
                             ExpressionKind.Parallel => true,
@@ -139,20 +173,6 @@ export default function (in: Input): Output {
 
                     if (rep) {
                         state.repeated = true
-
-                        if (expr_kind == ExpressionKind.Iteration) {
-                            const init_id =
-                                expressions
-                                .extra[integers.widen(
-                                    expressions.lhs[state.index]
-                                )]
-
-                            state.roots = state.roots.push(
-                                expressions.types[integers.widen(
-                                    init_id
-                                )]
-                            )[0]
-                        }
                     }
 
                     state.index += 1

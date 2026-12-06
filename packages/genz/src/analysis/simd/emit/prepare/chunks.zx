@@ -1,6 +1,16 @@
 import bind from "../../../../ast/bind"
 import binary from "../../../../ast/expressions/binary"
-import { ExpressionsBinaryOperator } from "../../../../printer/model/expressions"
+import builtin from "../../../../ast/expressions/builtin"
+import identifier from "../../../../ast/expressions/identifier"
+import integer from "../../../../ast/expressions/integer"
+import fresh from "../../../../ast/fresh"
+import header from "../../../../ast/statements/header"
+import {
+    ExpressionsBinaryOperator,
+    ExpressionsBuiltinName
+} from "../../../../printer/model/expressions"
+import { StatementsKind } from "../../../../printer/model/statements"
+import { ReduceOperation } from "../../model"
 import { operand_prefix } from "../const"
 
 import type { State } from "../model"
@@ -28,15 +38,131 @@ export default function (in: Input): Output {
         value: count.id
     })
 
+    const reduce = in.source.reduce
+
+    if (reduce == null) {
+        return {
+            ...in,
+            expressions: chunks.expressions,
+            main: chunks.statements,
+            serial: chunks.serial,
+            valid: in.valid && count.valid && chunks.valid,
+            values: {
+                ...in.values,
+                chunks: chunks.id
+            }
+        }
+    }
+
+    const identity = integer({
+        table: chunks.expressions,
+        base: in.source.expression_base,
+        value: reduce.operation == ReduceOperation.Add ? 0 : 1
+    })
+
+    const splat = builtin({
+        table: identity.table,
+        base: in.source.expression_base,
+        name: ExpressionsBuiltinName.Splat,
+        arguments: [identity.id]
+    })
+
+    const typed_vec = builtin({
+        table: splat.table,
+        base: in.source.expression_base,
+        name: ExpressionsBuiltinName.As,
+        arguments: [
+            in.values.vector_type,
+            splat.id
+        ]
+    })
+
+    const vec_name = fresh({
+        serial: chunks.serial,
+        prefix: operand_prefix
+    })
+
+    const vec_id = identifier({
+        table: typed_vec.table,
+        base: in.source.expression_base,
+        name: vec_name.name
+    })
+
+    const vec_decl = header({
+        ...chunks.statements.pick([
+            "tags",
+            "offsets"
+        ]),
+        base: in.source.statement_base,
+        kind: StatementsKind.Variable,
+        offset: in.variables.variable_name.length
+    })
+
+    const acc_name = fresh({
+        serial: vec_name.serial,
+        prefix: operand_prefix
+    })
+
+    const acc_id = identifier({
+        table: vec_id.table,
+        base: in.source.expression_base,
+        name: acc_name.name
+    })
+
+    const acc_decl = header({
+        tags: vec_decl.tags,
+        offsets: vec_decl.offsets,
+        base: in.source.statement_base,
+        kind: StatementsKind.Variable,
+        offset: in.variables.variable_name.length + 1
+    })
+
     return {
         ...in,
-        expressions: chunks.expressions,
-        main: chunks.statements,
-        serial: chunks.serial,
-        valid: in.valid && count.valid && chunks.valid,
+        expressions: acc_id.table,
+        main: {
+            ...chunks.statements,
+            tags: acc_decl.tags,
+            offsets: acc_decl.offsets
+        },
+        variables: {
+            variable_name: in.variables.variable_name
+                .push(vec_name.name)[0]
+                .push(
+                    acc_name.name
+                )[0],
+            variable_type_expr: in.variables.variable_type_expr
+                .push(in.values.vector_type)[0]
+                .push(
+                    in.source.element_type
+                )[0],
+            variable_value: in.variables.variable_value
+                .push(typed_vec.id)[0]
+                .push(
+                    reduce.initial
+                )[0],
+            variable_exported: in.variables.variable_exported
+                .push(false)[0]
+                .push(false)[0]
+        },
+        serial: acc_name.serial,
+        valid: (
+            - in.valid
+            - and count.valid
+            - and chunks.valid
+            - and identity.valid
+            - and splat.valid
+            - and typed_vec.valid
+            - and vec_id.valid
+            - and vec_decl.valid
+            - and acc_id.valid
+            - and acc_decl.valid
+        ),
         values: {
             ...in.values,
-            chunks: chunks.id
+            chunks: chunks.id,
+            vector_acc: vec_id.id,
+            result: acc_id.id
         }
     }
 }

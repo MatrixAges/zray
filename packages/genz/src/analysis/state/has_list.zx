@@ -43,18 +43,21 @@ export default function (in: Input): Output {
                     item.found = item.values[integers.widen(id)]
                     item.index += 1
                 },
-                return: item => item.found
+                return: item => item.pick([
+                    "values",
+                    "found"
+                ])
             })
 
             const listed = match target {
                 Kind.List => true,
-                Kind.Optional => state.values[first],
-                Kind.Object => nested,
-                Kind.Tuple => nested,
+                Kind.Optional => nested.values[first],
+                Kind.Object => nested.found,
+                Kind.Tuple => nested.found,
                 _ => false
             }
 
-            state.values = state.values.push(listed)[0]
+            state.values = nested.values.push(listed)[0]
             state.index += 1
         },
         return: state => state.values

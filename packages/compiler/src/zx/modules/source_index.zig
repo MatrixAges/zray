@@ -180,16 +180,12 @@ pub fn Growing(comptime Value: type) type {
 
 const SlotPlan = zx.facade.Operation(facade, "SourceIndexTruncate", "source_index_truncate");
 
-fn ptrOrVal(comptime T: type, value: anytype) T {
-    return if (comptime @typeInfo(T) == .pointer and @typeInfo(T).pointer.size == .one) value else value.*;
-}
-
 fn plan(keys: []const []const u8, buckets: []const u64, row: ?usize, key: ?[]const u8) SlotPlan.ValueOutput {
-    const buckets_view: zx.facade.DerefOne(@FieldType(SlotPlan.ValueInput, "buckets")) = .{ .values = buckets };
+    const buckets_view: @FieldType(SlotPlan.ValueInput, "buckets") = .{ .values = buckets };
 
     return fixed(SlotPlan, .{
         .keys = keys,
-        .buckets = ptrOrVal(@FieldType(SlotPlan.ValueInput, "buckets"), &buckets_view),
+        .buckets = buckets_view,
         .capacity = buckets.len,
         .row = row,
         .key = key,

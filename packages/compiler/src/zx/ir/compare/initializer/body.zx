@@ -1,4 +1,4 @@
-import readReferencedBytes from "core/column_view/referenced_bytes"
+import { borrowU8Range } from "memory"
 
 import groupView from "../referenced/group_view"
 import rows from "../referenced/rows"
@@ -26,10 +26,7 @@ export default function (in: Input): Output {
                 pointer_size,
                 group
             })
-            const left = readReferencedBytes({
-                column,
-                index: row
-            })
+            const left = borrowU8Range(column.items, row * column.size, column.size)
 
             const rhs = right[index]
             const offset = group.mapped_offset

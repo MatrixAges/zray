@@ -1,37 +1,42 @@
 const std = @import("std");
 const api = @import("zxc_abi").native.@"std:fs";
-const abi_helper = @import("../abi.zig");
 const path = @import("path.zig");
 const Allocator = std.mem.Allocator;
 
 pub fn stat(allocator: Allocator, io: std.Io, input: []const u8) !api.Stat {
+    _ = allocator;
+
     try path.validate(input);
 
-    return read(allocator, io, input, true);
+    return read(io, input, true);
 }
 
 pub fn statBytes(allocator: Allocator, io: std.Io, input: []const u8) !api.Stat {
+    _ = allocator;
+
     try path.validateBytes(input);
 
-    return read(allocator, io, input, true);
+    return read(io, input, true);
 }
 
 pub fn lstat(allocator: Allocator, io: std.Io, input: []const u8) !api.Stat {
+    _ = allocator;
+
     try path.validate(input);
 
-    return read(allocator, io, input, false);
+    return read(io, input, false);
 }
 
-fn read(allocator: Allocator, io: std.Io, input: []const u8, follow: bool) !api.Stat {
+fn read(io: std.Io, input: []const u8, follow: bool) !api.Stat {
     const metadata = try std.Io.Dir.cwd().statFile(io, input, .{ .follow_symlinks = follow });
 
-    return abi_helper.box(api.Stat, allocator, .{
+    return .{
         .kind = kind(metadata.kind),
         .size = metadata.size,
         .mtime_ms = try milliseconds(metadata.mtime),
         .ctime_ms = try milliseconds(metadata.ctime),
         .atime_ms = if (metadata.atime) |time| try milliseconds(time) else null,
-    });
+    };
 }
 
 pub fn kind(value: std.Io.File.Kind) api.Kind {

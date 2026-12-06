@@ -15,6 +15,10 @@ export type Input = State
 export type Output = State
 
 export default function (in: Input): Output {
+    if (in.source.reduce != null) {
+        return in
+    }
+
     const allocator = identifier({
         table: in.expressions,
         base: in.source.expression_base,

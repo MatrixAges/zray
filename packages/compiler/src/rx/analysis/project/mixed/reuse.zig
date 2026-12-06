@@ -125,7 +125,7 @@ pub fn analyzed(self: *Self, state: *State, index: usize, position: usize) std.m
     const saved = if (self.aligned) self.previous else null;
     const retained = if (saved) |previous| Columns.init(previous.types, previous.origins) else undefined;
     const retained_view = if (saved != null) retained.view() else undefined;
-    const capture: Capture = .{ .tables = rx.ptrOrVal(CaptureTablesField, &live_view), .extent = rx.ptrOrVal(CaptureExtentField, &extent_val) };
+    const capture: Capture = .{ .tables = live_view, .extent = extent_val };
     const prefix = self.prefix;
     var sides: [2]zx.facade.DerefOne(@FieldType(Surfaces, "left")) = undefined;
     const surface = if (saved) |previous| State.historySurfaces(Surfaces, &state.finished, &previous.finished, index, &sides) else null;
@@ -133,7 +133,7 @@ pub fn analyzed(self: *Self, state: *State, index: usize, position: usize) std.m
     const cur_surf: SurfAbi = if (state.finished.present[index]) .{ .bytes = std.mem.asBytes(&state.finished.surfaces[index]), .function = state.finished.functions[index] } else undefined;
     const prev_types = if (prev) |p| ir.TypeTable.borrow(TypeAbi, p.types) else undefined;
     const prev_surf: SurfAbi = if (prev) |p| (if (p.finished.present[index]) .{ .bytes = std.mem.asBytes(&p.finished.surfaces[index]), .function = p.finished.functions[index] } else undefined) else undefined;
-    const prev_arg: PrevAbi = if (prev) |p| .{ .digest = &p.interface_digests[index], .present = p.finished.present[index], .surface = if (p.finished.present[index]) rx.ptrOrVal(@typeInfo(@FieldType(PrevAbi, "surface")).optional.child, &prev_surf) else null, .types = rx.ptrOrVal(@FieldType(PrevAbi, "types"), &prev_types), .type_map_len = self.local_to_global_type.len, .func_map_len = self.local_to_global_func.len, .type_map = self.local_to_global_type } else undefined;
+    const prev_arg: PrevAbi = if (prev) |p| .{ .digest = &p.interface_digests[index], .present = p.finished.present[index], .surface = if (p.finished.present[index]) prev_surf else null, .types = prev_types, .type_map_len = self.local_to_global_type.len, .func_map_len = self.local_to_global_func.len, .type_map = self.local_to_global_type } else undefined;
     var local = std.heap.ArenaAllocator.init(state.scratch.child_allocator);
 
     defer local.deinit();
@@ -145,17 +145,17 @@ pub fn analyzed(self: *Self, state: *State, index: usize, position: usize) std.m
     const AnalysisEarlier = zx.facade.DerefOne(AnalysisEarlierField);
     const AnalysisDepsField = @FieldType(Analysis, "dependencies");
     const AnalysisFnsField = @FieldType(Analysis, "functions");
-    const analysis_earlier: AnalysisEarlier = if (saved != null) .{ .tables = rx.ptrOrVal(@FieldType(AnalysisEarlier, "tables"), &retained_view), .words = zx.columns.pointer(@FieldType(AnalysisEarlier, "words"), @as(*const zx.memory.ReadColumn, &prefix.?.checkpoint_words)), .stride = prefix.?.boundaries.stride } else undefined;
+    const analysis_earlier: AnalysisEarlier = if (saved != null) .{ .tables = retained_view, .words = zx.columns.pointer(@FieldType(AnalysisEarlier, "words"), @as(*const zx.memory.ReadColumn, &prefix.?.checkpoint_words)), .stride = prefix.?.boundaries.stride } else undefined;
     const analysis_deps: zx.facade.DerefOne(AnalysisDepsField) = if (saved != null) .{ .dependencies = prefix.?.dependencies.targets, .redone = self.redone, .first = prefix.?.dependencies.starts[index], .end = prefix.?.dependencies.ends[index] } else undefined;
     const analysis_fns = if (saved) |previous| @import("frontend").compare_ir.range(zx.facade.DerefOne(AnalysisFnsField), &previous.functions, &state.functions, 0, 0) else undefined;
 
     const analysis_val: Analysis = if (saved != null) .{
-        .earlier = rx.ptrOrVal(AnalysisEarlierField, &analysis_earlier),
-        .dependencies = rx.ptrOrVal(AnalysisDepsField, &analysis_deps),
+        .earlier = analysis_earlier,
+        .dependencies = analysis_deps,
         .compiled_dependency = state.graph.modules.items(.compiled_dependency)[index],
         .store = state.graph.sources.at(index) == .store,
-        .functions = rx.ptrOrVal(AnalysisFnsField, &analysis_fns),
-        .surfaces = if (surface) |*value| rx.ptrOrVal(SurfacesOptChild, value) else null,
+        .functions = analysis_fns,
+        .surfaces = surface,
     } else undefined;
 
     const CutoffFnsField = @FieldType(Cutoff, "functions");
@@ -163,21 +163,21 @@ pub fn analyzed(self: *Self, state: *State, index: usize, position: usize) std.m
 
     const cutoff_val: Cutoff = .{
         .present = state.finished.present[index],
-        .surface = if (state.finished.present[index]) rx.ptrOrVal(SurfOptChild, &cur_surf) else null,
+        .surface = if (state.finished.present[index]) cur_surf else null,
         .layout = State.surfaceLayout(@FieldType(Cutoff, "layout")),
         .initializers = State.initializerLayout(@FieldType(Cutoff, "initializers")),
-        .types = rx.ptrOrVal(TypeField, &cur_types),
-        .functions = rx.ptrOrVal(CutoffFnsField, &cutoff_fns),
-        .previous = if (prev != null) rx.ptrOrVal(PrevOptChild, &prev_arg) else null,
+        .types = cur_types,
+        .functions = cutoff_fns,
+        .previous = if (prev != null) prev_arg else null,
     };
 
     const result = rule.executeCanonical(scratch.allocator(), .{
-        .capture = rx.ptrOrVal(CaptureField, &capture),
-        .target = rx.ptrOrVal(TargetField, &target_val),
+        .capture = capture,
+        .target = target_val,
         .position = position,
         .first = self.boundaries[position].words[Checkpoint.function_slot],
-        .analysis = if (saved != null) rx.ptrOrVal(AnalysisOptChild, &analysis_val) else null,
-        .cutoff = rx.ptrOrVal(CutoffField, &cutoff_val),
+        .analysis = if (saved != null) analysis_val else null,
+        .cutoff = cutoff_val,
     }) catch |err| switch (@as(anyerror, err)) {
         error.OutOfMemory, error.Overflow => return error.OutOfMemory,
         else => unreachable,
@@ -227,11 +227,11 @@ fn relocateWindow(self: *Self, state: *State, first: usize, limit: usize) std.me
         .dep_targets = edges.targets, .dep_starts = edges.starts, .dep_ends = edges.ends, .interface_changed = self.interface_changed,
         .prev_finished_present = prev.finished.present, .prev_digest_present = prev.digests.present, .curr_digest_present = self.digests.present, .prev_digest_data = prev.digests.data, .curr_digest_data = self.digests.data,
         .boundary_words = zx.columns.pointer(@FieldType(Input, "boundary_words"), @as(*const zx.memory.ReadColumn, &prefix.checkpoint_words)), .boundary_stride = history.Checkpoint.stride, .origin_offset = history.Checkpoint.type_count, .func_offset = history.Checkpoint.function_slot,
-        .extents = rx.ptrOrVal(ExtentsField, &extents_val),
-        .type_map = self.local_to_global_type, .func_map = self.local_to_global_func, .prev_types = rx.ptrOrVal(PrevTypesField, &prev_types), .prev_origin_ids = prev.origins.ids,
+        .extents = extents_val,
+        .type_map = self.local_to_global_type, .func_map = self.local_to_global_func, .prev_types = prev_types, .prev_origin_ids = prev.origins.ids,
         .prev_fn_bytes = std.mem.asBytes(&prev.functions), .prev_fn_input_types = prev.functions.input_types, .prev_fn_output_types = prev.functions.output_types, .prev_fn_externals = prev.functions.externals, .prev_fn_external_modules = prev.functions.external.modules,
         .prev_surfaces_bytes = std.mem.sliceAsBytes(prev.finished.surfaces), .prev_surface_stride = @sizeOf(@TypeOf(prev.finished.surfaces[0])), .prev_finished_functions = prev.finished.functions,
-        .surface_layout = State.surfaceLayout(@FieldType(Input, "surface_layout")), .initializer_layout = State.initializerLayout(@FieldType(Input, "initializer_layout")), .body_layout = rx.ptrOrVal(BodyField, &body_layout_val),
+        .surface_layout = State.surfaceLayout(@FieldType(Input, "surface_layout")), .initializer_layout = State.initializerLayout(@FieldType(Input, "initializer_layout")), .body_layout = body_layout_val,
     }) catch |err| switch (@as(anyerror, err)) { error.OutOfMemory, error.Overflow => return error.OutOfMemory, else => unreachable };
 
     for (plan.items) |item| {
@@ -249,9 +249,16 @@ fn relocateWindow(self: *Self, state: *State, first: usize, limit: usize) std.me
         for (f0..f1, item.functions) |fid, rf| {
             var f = prev.functions.at(fid);
             f.input_type, f.output_type, f.symbols.types, f.expressions.types, f.expressions.extra, f.stores.types = .{ @fromBackingInt(rf.input_type), @fromBackingInt(rf.output_type), rf.symbol_types, rf.expr_types, rf.expr_extra, rf.store_types };
-            const syms, const exprs = .{ try alloc.alloc(*const ir.SymbolTable, rf.contracts.len), try alloc.alloc(*const ir.ExpressionTable, rf.contracts.len) };
+            const syms, const exprs = .{ try alloc.alloc(ir.SymbolTable, rf.contracts.len), try alloc.alloc(ir.ExpressionTable, rf.contracts.len) };
 
-            for (f.contracts.symbols, f.contracts.expressions, rf.contracts, syms, exprs) |cs, ce, rc, *ds, *de| { const sp = try alloc.create(ir.SymbolTable); sp.* = cs.*; sp.types = rc.symbol_types; ds.* = sp; const ep = try alloc.create(ir.ExpressionTable); ep.* = ce.*; ep.types = rc.expr_types; ep.extra = rc.expr_extra; de.* = ep; }
+            for (f.contracts.symbols, f.contracts.expressions, rf.contracts, syms, exprs) |cs, ce, rc, *ds, *de| {
+                ds.* = cs;
+                ds.types = rc.symbol_types;
+                de.* = ce;
+                de.types = rc.expr_types;
+                de.extra = rc.expr_extra;
+            }
+
             f.contracts.symbols, f.contracts.expressions = .{ syms, exprs };
 
             try state.functions.append(alloc, f);
@@ -331,7 +338,7 @@ const HistoryReplay = struct {
             if (!shared) {
                 self.earlier_view = signatureColumns(&earlier.resolved);
                 self.current_view = signatureColumns(&current.resolved);
-                self.signatures = .{ .earlier = rx.ptrOrVal(@FieldType(SignaturePair, "earlier"), &self.earlier_view), .current = rx.ptrOrVal(@FieldType(SignaturePair, "current"), &self.current_view) };
+                self.signatures = .{ .earlier = self.earlier_view, .current = self.current_view };
             }
 
             const shared_stores = self.previous_sources.rx_end == graph.sources.rx_end and earlier.stores.ptr == current.stores.ptr and earlier.stores.len == current.stores.len;
@@ -340,17 +347,17 @@ const HistoryReplay = struct {
                 const StoreLayoutField = @FieldType(Stores, "layout");
                 const store_layout = comptime rx.astLayout(zx.facade.DerefOne(StoreLayoutField));
 
-                self.stores = .{ .earlier = std.mem.sliceAsBytes(earlier.stores), .current = std.mem.sliceAsBytes(current.stores), .width = @sizeOf(Module), .node_offset = @offsetOf(Module, "node"), .layout = rx.ptrOrVal(StoreLayoutField, &store_layout) };
+                self.stores = .{ .earlier = std.mem.sliceAsBytes(earlier.stores), .current = std.mem.sliceAsBytes(current.stores), .width = @sizeOf(Module), .node_offset = @offsetOf(Module, "node"), .layout = store_layout };
             }
 
             self.history = .{
-                .previous_sources = rx.ptrOrVal(@FieldType(ScanHistory, "previous_sources"), &self.previous_sources),
-                .signatures = if (shared) null else rx.ptrOrVal(SigOptChild, &self.signatures),
-                .stores = if (shared_stores) null else rx.ptrOrVal(StoresOptChild, &self.stores),
-                .dependencies = rx.ptrOrVal(@FieldType(ScanHistory, "dependencies"), &self.dependencies),
-                .earlier = rx.ptrOrVal(@FieldType(ScanHistory, "earlier"), &self.earlier),
-                .current = rx.ptrOrVal(@FieldType(ScanHistory, "current"), &self.current),
-                .boundaries = rx.ptrOrVal(@FieldType(ScanHistory, "boundaries"), &self.boundaries),
+                .previous_sources = self.previous_sources,
+                .signatures = if (shared) null else self.signatures,
+                .stores = if (shared_stores) null else self.stores,
+                .dependencies = self.dependencies,
+                .earlier = self.earlier,
+                .current = self.current,
+                .boundaries = self.boundaries,
             };
         }
         pub fn replay(prefix: *const Borrowed, state: *State, previous: *const history.Retained, boundaries: []Checkpoint, first: usize, end: usize, reused: *usize) std.mem.Allocator.Error!usize {
@@ -365,14 +372,14 @@ const HistoryReplay = struct {
             const SourcesField = @FieldType(Window, "sources");
             const PubField = @FieldType(rule.ValueInput, "publication");
             const sources_val: zx.facade.DerefOne(SourcesField) = .{ .zx_count = graph.sources.zx_count, .rx_end = graph.sources.rx_end };
-            const window_val: Window = .{ .order = zx.columns.pointer(@FieldType(Window, "order"), &order), .first = first, .end = end, .entry = graph.entry, .sources = rx.ptrOrVal(SourcesField, &sources_val), .history = rx.ptrOrVal(HistoryField, &prefix.history) };
+            const window_val: Window = .{ .order = zx.columns.pointer(@FieldType(Window, "order"), &order), .first = first, .end = end, .entry = graph.entry, .sources = sources_val, .history = prefix.history };
             const pub_val: zx.facade.DerefOne(PubField) = .{ .available = previous.finished.present, .reused_before = reused.* };
 
             const result = rule.executeCanonical(scratch.allocator(), .{
-                .window = rx.ptrOrVal(WindowField, &window_val),
+                .window = window_val,
                 .origin_offset = Checkpoint.type_count,
                 .function_columns = function_count,
-                .publication = rx.ptrOrVal(PubField, &pub_val),
+                .publication = pub_val,
             }) catch |err| switch (@as(anyerror, err)) { error.OutOfMemory, error.Overflow => return error.OutOfMemory, else => unreachable };
 
             if (result.publication) |publication| {

@@ -16,7 +16,6 @@ pub const attributeEndLocation = AttributePosition.locateEnd;
 pub const attributeByteOffset = AttributePosition.byteOffset;
 pub const rawAttributeLocation = AttributePosition.rawLocation;
 pub const findAttribute = rx_schema.findAttribute;
-pub const ptrOrVal = rx_schema.ptrOrVal;
 pub const TextSource = @import("modules.zig").Text.TextSource;
 pub const TextResult = @import("modules.zig").Text.TextResult;
 pub const parseModules = @import("modules.zig").Text.parseModules;

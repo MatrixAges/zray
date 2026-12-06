@@ -360,7 +360,7 @@ const InvocationPreparation = struct {
         member_columns: memory.ListFields(member_fields) = undefined,
         pub fn initViews(self: *Invocation) void {
             self.reference = self.loader.references.view(@TypeOf(self.reference), .call);
-            self.edges = .{ .references = rx.ptrOrVal(@typeInfo(@FieldType(@TypeOf(self.edges), "references")).optional.child, &self.reference), .edge = self.loader.references.position };
+            self.edges = .{ .references = self.reference, .edge = self.loader.references.position };
             self.edge_locations = memory.borrowReadColumn(rx.ast.Location, "location", self.loader.references.edges);
             const signatures = self.loader.signatures;
 
@@ -374,10 +374,10 @@ const InvocationPreparation = struct {
 
             self.signature_view = .{
                 .indices = @ptrCast(signatures.indices),
-                .sources = rx.ptrOrVal(@FieldType(SignatureView, "sources"), &self.sources),
+                .sources = self.sources,
                 .forwards = signatures.forwards,
                 .type_only = zx.columns.pointer(@FieldType(SignatureView, "type_only"), @as(*const @TypeOf(self.type_only), &self.type_only)),
-                .members = rx.ptrOrVal(@FieldType(SignatureView, "members"), &self.members),
+                .members = self.members,
             };
 
             const catalog = self.loader.project.compiled_libraries;
@@ -385,7 +385,7 @@ const InvocationPreparation = struct {
             self.catalog_instances = memory.borrowTextColumn("instance", catalog);
             self.catalog_artifacts = memory.borrowTextColumn("artifact", catalog);
             self.compiled_catalog = .{ .items = zx.columns.pointer(@FieldType(@TypeOf(self.compiled_catalog), "items"), @as(*const @TypeOf(self.catalog_instances), &self.catalog_instances)), .length = catalog.len };
-            self.compiled_resolution = .{ .instances = rx.ptrOrVal(@FieldType(@TypeOf(self.compiled_resolution), "instances"), &self.compiled_catalog), .artifacts = zx.columns.pointer(@FieldType(@TypeOf(self.compiled_resolution), "artifacts"), @as(*const @TypeOf(self.catalog_artifacts), &self.catalog_artifacts)), .root = self.loader.project.root_dir, .instance = "", .requested = "" };
+            self.compiled_resolution = .{ .instances = self.compiled_catalog, .artifacts = zx.columns.pointer(@FieldType(@TypeOf(self.compiled_resolution), "artifacts"), @as(*const @TypeOf(self.catalog_artifacts), &self.catalog_artifacts)), .root = self.loader.project.root_dir, .instance = "", .requested = "" };
 
             self.syncCompiledView();
 
@@ -393,10 +393,10 @@ const InvocationPreparation = struct {
         }
         fn syncCompiledView(self: *Invocation) void {
             self.compiled_view = .{
-                .resolution = rx.ptrOrVal(@FieldType(CompiledView, "resolution"), &self.compiled_resolution),
-                .members = rx.ptrOrVal(@FieldType(CompiledView, "members"), &self.compiled_members),
-                .admission = rx.ptrOrVal(@FieldType(CompiledView, "admission"), &self.compiled_admission),
-                .check = rx.ptrOrVal(@FieldType(CompiledView, "check"), &self.compiled_check),
+                .resolution = self.compiled_resolution,
+                .members = self.compiled_members,
+                .admission = self.compiled_admission,
+                .check = self.compiled_check,
             };
         }
 
@@ -406,7 +406,7 @@ const InvocationPreparation = struct {
                 .indexed => |indexed| {
                     expression.* = .{ .source = indexed.source, .tree = zx.columns.pointer(@FieldType(StoreExpression, "tree"), indexed.output.expressions), .root = indexed.output.result };
 
-                    return rx.ptrOrVal(@typeInfo(@FieldType(CheckCall, "argument")).optional.child, expression);
+                    return expression.*;
                 },
             }
         }
@@ -451,9 +451,9 @@ const InvocationPreparation = struct {
         const OpenCallInput = zx.facade.DerefOne(OpenCallOptChild);
         const OpenSourceField = @FieldType(OpenCallInput, "source");
         const OpenSource = zx.facade.DerefOne(OpenSourceField);
-        const open_source: OpenSource = .{ .node = node, .layout = rx.ptrOrVal(@FieldType(OpenSource, "layout"), layout) };
-        const open_call: OpenCallInput = .{ .source = rx.ptrOrVal(OpenSourceField, &open_source), .edges = rx.ptrOrVal(@FieldType(OpenCallInput, "edges"), &state.edges) };
-        const opened = (try runStep(scratch, "open_call", rx.ptrOrVal(OpenCallOptChild, &open_call))).opened.?;
+        const open_source: OpenSource = .{ .node = node, .layout = layout.* };
+        const open_call: OpenCallInput = .{ .source = open_source, .edges = state.edges };
+        const opened = (try runStep(scratch, "open_call", open_call)).opened.?;
 
         state.node = Flow.borrow(rx.ast.Node, opened.source.node).*;
         state.loop_condition = if (opened.source.predicate) |b| Declarations.attribute(b) else null;
@@ -499,22 +499,21 @@ const InvocationPreparation = struct {
         var arg_expr: StoreExpression = undefined;
         var setter_expr: StoreExpression = undefined;
         const locations = zx.columns.pointer(@FieldType(CheckCall, "edge_locations"), @as(*const @TypeOf(state.edge_locations), &state.edge_locations));
-        const CheckCallOptChild = @typeInfo(@FieldType(FlowRun, "check_call")).optional.child;
 
         const check_call: CheckCall = .{
             .source = opened.source,
-            .layout = rx.ptrOrVal(@FieldType(CheckCall, "layout"), layout),
+            .layout = layout.*,
             .edge_locations = locations,
             .edge = opened.edge,
             .argument = if (state.parsed) |parsed| Invocation.readStoreExpression(&arg_expr, parsed) else null,
             .setter = if (state.setter_input) |*parsed| Invocation.readStoreExpression(&setter_expr, parsed) else null,
-            .store_scope = rx.ptrOrVal(@FieldType(CheckCall, "store_scope"), &state.store_scope),
-            .admission = rx.ptrOrVal(@FieldType(CheckCall, "admission"), &state.admission),
-            .signatures = rx.ptrOrVal(@FieldType(CheckCall, "signatures"), &state.signature_view),
-            .resolution = rx.ptrOrVal(@FieldType(CheckCall, "resolution"), &state.compiled_resolution),
+            .store_scope = state.store_scope,
+            .admission = state.admission,
+            .signatures = state.signature_view,
+            .resolution = state.compiled_resolution,
         };
 
-        const checked = (try runStep(scratch, "check_call", rx.ptrOrVal(CheckCallOptChild, &check_call))).checked.?;
+        const checked = (try runStep(scratch, "check_call", check_call)).checked.?;
 
         if (checked.getters) |getters| try state.publishGetters(getters);
 
@@ -542,8 +541,8 @@ const InvocationPreparation = struct {
 
             state.compiled_names = memory.borrowTextColumn("name", loader.project.compiled_libraries[@intCast(row)].exports);
             state.compiled_members = state.compiled.binding.exports.borrow(CompiledMembers, &state.compiled_names, loader.references.edges[@intCast(opened.edge.?)].target.compiled.name);
-            const SelectOptChild = @typeInfo(@FieldType(FlowRun, "select_compiled")).optional.child;
-            const selected = (try runStep(scratch, "select_compiled", rx.ptrOrVal(SelectOptChild, &state.compiled_members))).selected_compiled.?;
+
+            const selected = (try runStep(scratch, "select_compiled", state.compiled_members)).selected_compiled.?;
 
             if (selected.library_issue) |issue| return failLibrary(&state, issue);
 
@@ -556,15 +555,15 @@ const InvocationPreparation = struct {
             const verify_val: VerifyInput = .{
                 .edge = opened.edge,
                 .route = checked.route,
-                .admission = rx.ptrOrVal(@FieldType(VerifyInput, "admission"), &state.admission),
-                .signatures = rx.ptrOrVal(@FieldType(VerifyInput, "signatures"), &state.signature_view),
-                .compiled = rx.ptrOrVal(@FieldType(VerifyInput, "compiled"), &state.compiled_view),
+                .admission = state.admission,
+                .signatures = state.signature_view,
+                .compiled = state.compiled_view,
                 .source = opened.source,
-                .layout = rx.ptrOrVal(@FieldType(VerifyInput, "layout"), layout),
+                .layout = layout.*,
                 .edge_locations = locations,
             };
 
-            const verified = (try runStep(scratch, "verify_compiled", rx.ptrOrVal(VerifyOptChild, &verify_val))).verified.?;
+            const verified = (try runStep(scratch, "verify_compiled", verify_val)).verified.?;
 
             if (verified.library_issue) |issue| return failLibrary(&state, issue);
             if (verified.verification) |check| try validateLibraryWords(&state, check.verified_prefix, check.index, check.word, check.first);
@@ -588,8 +587,8 @@ const InvocationPreparation = struct {
 
             const PrevOptChild = @typeInfo(@FieldType(FlowRun, "previous_call")).optional.child;
             const PrevInput = zx.facade.DerefOne(PrevOptChild);
-            const prev_val: PrevInput = .{ .previous = prev, .layout = rx.ptrOrVal(@FieldType(PrevInput, "layout"), layout), .previous_attribute = prev_attr, .port_type = prev_type };
-            const prev_out = try runStep(scratch, "previous_call", rx.ptrOrVal(PrevOptChild, &prev_val));
+            const prev_val: PrevInput = .{ .previous = prev, .layout = layout.*, .previous_attribute = prev_attr, .port_type = prev_type };
+            const prev_out = try runStep(scratch, "previous_call", prev_val);
 
             if (prev_out.previous_name) |name| try installPrevious(loader, loader.calls.len - 1, try loader.allocator.dupe(u8, name));
         };
@@ -611,12 +610,11 @@ const InvocationPreparation = struct {
         const exported = &state.loader.project.compiled_libraries[@intCast(index)].exports[@intCast(row)];
         state.compiled.export_row = exported;
         const binding = state.compiled.binding;
-        const MemberOptChild = @typeInfo(@FieldType(CompiledAdmission, "member")).optional.child;
 
         const member = if (exported.function) |id| selected: {
             state.compiled_member = Libraries.bindMember(CompiledMember, id, &binding.functions);
 
-            break :selected rx.ptrOrVal(MemberOptChild, &state.compiled_member);
+            break :selected state.compiled_member;
         } else null;
 
         state.compiled_admission = .{ .member = member, .setter = state.setter != null };
@@ -706,8 +704,8 @@ const InvocationPreparation = struct {
         const layout = comptime rx.astLayout(FlowLayout);
         const RawSourceField = @FieldType(Start, "source");
         const RawSource = zx.facade.DerefOne(RawSourceField);
-        const raw: RawSource = .{ .root = std.mem.asBytes(&source.node), .layout = rx.ptrOrVal(@FieldType(RawSource, "layout"), &layout) };
-        var start: Start = .{ .indexed = null, .source = rx.ptrOrVal(RawSourceField, &raw) };
+        const raw: RawSource = .{ .root = std.mem.asBytes(&source.node), .layout = layout };
+        var start: Start = .{ .indexed = null, .source = raw };
 
         if (source.indexedFlow()) |flow_layout| {
             index = .{
@@ -719,15 +717,15 @@ const InvocationPreparation = struct {
                 .parallel_tasks = flow_layout.parallel_tasks,
             };
 
-            tree = .{ .nodes = std.mem.sliceAsBytes(flow_layout.base[0..flow_layout.facts.len]), .borrowed = null, .layout = rx.ptrOrVal(@FieldType(@TypeOf(tree), "layout"), &layout) };
+            tree = .{ .nodes = std.mem.sliceAsBytes(flow_layout.base[0..flow_layout.facts.len]), .borrowed = null, .layout = layout };
 
             inline for (@typeInfo(Capacity).@"struct".field_names) |name| {
                 @field(capacity, name) = @field(flow_layout.capacity, name);
             }
 
-            block = .{ .index = rx.ptrOrVal(@FieldType(FlowInput, "index"), &index), .tree = rx.ptrOrVal(@FieldType(FlowInput, "tree"), &tree) };
-            indexed = .{ .body = rx.ptrOrVal(@FieldType(IndexedFlow, "body"), &block), .capacity = rx.ptrOrVal(@FieldType(IndexedFlow, "capacity"), &capacity) };
-            start.indexed = rx.ptrOrVal(@typeInfo(@FieldType(Start, "indexed")).optional.child, &indexed);
+            block = .{ .index = index, .tree = tree };
+            indexed = .{ .body = block, .capacity = capacity };
+            start.indexed = indexed;
         }
 
         var scratch = std.heap.ArenaAllocator.init(loader.backing);
@@ -735,7 +733,7 @@ const InvocationPreparation = struct {
         defer scratch.deinit();
 
         const alloc = scratch.allocator();
-        const opened = try runStep(alloc, "start", rx.ptrOrVal(@typeInfo(@FieldType(FlowRun, "start")).optional.child, &start));
+        const opened = try runStep(alloc, "start", start);
 
         try loader.calls.setCapacity(
             loader.allocator,
@@ -764,7 +762,7 @@ const InvocationPreparation = struct {
                 .local = local,
             };
 
-            out = try runStep(alloc, "resume_call", rx.ptrOrVal(ResumeOptChild, &resume_val));
+            out = try runStep(alloc, "resume_call", resume_val);
         }
     }
 };
@@ -821,7 +819,7 @@ pub const Declarations = struct {
         }
 
         const layout_val = comptime rx.astLayout(Layout);
-        const tree_val: Tree = .{ .nodes = std.mem.sliceAsBytes(source.children), .borrowed = null, .layout = rx.ptrOrVal(LayoutField, &layout_val) };
+        const tree_val: Tree = .{ .nodes = std.mem.sliceAsBytes(source.children), .borrowed = null, .layout = layout_val };
         const ref_val = work.references.view(References, if (kind == .Store) .store else .type_import);
         const targets_val: Targets = .{ .owners = owners, .kinds = kinds };
         const StoreLayoutField = @FieldType(StoreColumns, "layout");
@@ -836,7 +834,7 @@ pub const Declarations = struct {
             .names = zx.columns.pointer(@FieldType(StoreColumns, "names"), &store_names),
             .first = work.sources.rx_end,
             .objects = zx.columns.pointer(@FieldType(StoreColumns, "objects"), &store_objects),
-            .layout = rx.ptrOrVal(StoreLayoutField, &store_layout),
+            .layout = store_layout,
         } else undefined;
 
         const SigsPayload = zx.facade.DerefOne(SigsOptChild);
@@ -845,17 +843,17 @@ pub const Declarations = struct {
 
         const sigs_val: SigsPayload = if (kind == .TypeImport) .{
             .indices = @ptrCast(work.signatures.indices),
-            .sources = rx.ptrOrVal(SigsSourcesField, &sigs_sources),
+            .sources = sigs_sources,
         } else undefined;
 
         const plan = entry.executeCanonical(work.allocator, .{
             .kind = kind,
-            .tree = rx.ptrOrVal(TreeField, &tree_val),
-            .references = rx.ptrOrVal(RefOptChild, &ref_val),
-            .targets = rx.ptrOrVal(TargetsField, &targets_val),
-            .stores = if (kind == .Store) rx.ptrOrVal(StoresOptChild, &stores_val) else null,
-            .exports = if (kind == .TypeImport) rx.ptrOrVal(ExportsOptChild, &export_columns) else null,
-            .signatures = if (kind == .TypeImport) rx.ptrOrVal(SigsOptChild, &sigs_val) else null,
+            .tree = tree_val,
+            .references = ref_val,
+            .targets = targets_val,
+            .stores = if (kind == .Store) stores_val else null,
+            .exports = if (kind == .TypeImport) export_columns else null,
+            .signatures = if (kind == .TypeImport) sigs_val else null,
         }) catch |err| switch (@as(anyerror, err)) {
             error.Overflow, error.IntegerOverflow => return error.OutOfMemory,
             error.OutOfMemory => return error.OutOfMemory,
@@ -877,7 +875,7 @@ pub const Declarations = struct {
             return error.InvalidFlow;
         }
 
-        if (comptime kind == .Store) return if (comptime @typeInfo(@TypeOf(plan.stores.?)) == .pointer) plan.stores.?.* else plan.stores.?;
+        if (comptime kind == .Store) return plan.stores.?;
 
         const result = plan.imports.?;
         const types = std.mem.bytesAsSlice(zx.ir.TypeId, std.mem.sliceAsBytes(result.types));

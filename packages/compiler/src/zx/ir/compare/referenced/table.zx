@@ -1,4 +1,4 @@
-import readReferencedBytes from "core/column_view/referenced_bytes"
+import { borrowU8Range } from "memory"
 import memory from "memory/columns"
 
 import rows from "./rows"
@@ -12,15 +12,8 @@ export type Output = bool
 export default function (in: Input): Output {
     const { left, right, columns, left_row, right_row } = in
 
-    const a = readReferencedBytes({
-        column: left,
-        index: left_row
-    })
-
-    const b = readReferencedBytes({
-        column: right,
-        index: right_row
-    })
+    const a = borrowU8Range(left.items, left_row * left.size, left.size)
+    const b = borrowU8Range(right.items, right_row * right.size, right.size)
 
     if (memory.sameBorrowedBytes(a, b)) {
         return true

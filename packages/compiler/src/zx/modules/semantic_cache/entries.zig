@@ -35,16 +35,12 @@ pub fn get(entries: *const Map, path: []const u8, source_digest: [32]u8, context
     return &entry.result.value;
 }
 
-fn ptrOrVal(comptime T: type, value: anytype) T {
-    return if (comptime @typeInfo(T) == .pointer and @typeInfo(T).pointer.size == .one) value else value.*;
-}
-
 pub fn find(entries: *const Map, path: []const u8, source_digest: *const [32]u8, context_digest: *const [32]u8) ?*Entry {
     const entry = entries.get(path) orelse return null;
     const rule = zx.facade.Operation(@import("generated_frontend_modules_facade"), "SemanticCacheLookup", "semantic_cache_lookup");
     const Input = rule.ValueInput;
-    const candidate = entry.digestView(zx.facade.DerefOne(@typeInfo(@FieldType(Input, "candidate")).optional.child));
-    const input: Input = .{ .candidate = ptrOrVal(@typeInfo(@FieldType(Input, "candidate")).optional.child, &candidate), .source = source_digest, .context = context_digest };
+    const candidate = entry.digestView(@typeInfo(@FieldType(Input, "candidate")).optional.child);
+    const input: Input = .{ .candidate = candidate, .source = source_digest, .context = context_digest };
     var buffer: [2048]u8 = undefined;
     var scratch = std.heap.FixedBufferAllocator.init(&buffer);
 

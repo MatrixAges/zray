@@ -186,14 +186,14 @@ pub fn construct(self: *Self, id: ir.TypeId, value: node.ExpressionId) Error!nod
 
     const program: *const ir.Program = &self.program;
     const types = ir.TypeTable.borrow(zx.facade.DerefField(Borrow, "types"), program.types);
-    const functions = try zx.columns.borrowAlloc(Functions, buffered.allocator(), &program.functions);
+    const functions = zx.columns.borrow(Functions, &program.functions);
 
     const borrow: Borrow = .{
         .types = zx.facade.ref(@FieldType(Borrow, "types"), &types),
         .functions = zx.facade.ref(@FieldType(Borrow, "functions"), &functions),
         .expressions = zx.columns.pointer(@FieldType(Borrow, "expressions"), &program.expressions),
         .stores = zx.columns.pointer(@FieldType(Borrow, "stores"), &program.stores),
-        .contracts = try zx.columns.viewAlloc(@FieldType(Borrow, "contracts"), buffered.allocator(), &program.contracts, true),
+        .contracts = zx.columns.borrow(@FieldType(Borrow, "contracts"), &program.contracts),
         .output_type = @backingInt(program.output_type),
         .function_limit = if (self.self_function) |function_id| @backingInt(function_id) else program.functions.count(),
         .iteration = self.iteration_value != null or self.loop_fields != null,

@@ -27,7 +27,7 @@ pub fn prepareWithWorkspace(allocator: std.mem.Allocator, workspace: std.mem.All
     defer plan_scratch.deinit();
 
     var program_view: @import("function_analysis/generated.zig").ProgramView = .{};
-    const source = try program_view.bind(plan_scratch.allocator(), &program);
+    const source = program_view.bind(&program);
     const failure = @import("construction/publication.zig").failure;
     const planned = plan.executeCanonical(plan_scratch.allocator(), .{ .program = zx.facade.ref(@FieldType(PlanInput, "program"), &source), .plan = null, .window = null }) catch |err| return failure(err);
     const inline_plan = planned.plan orelse return program;
@@ -62,51 +62,24 @@ pub fn prepareWithWorkspace(allocator: std.mem.Allocator, workspace: std.mem.All
         if (entry.symbols) |symbols| result.symbols = zx.columns.view(ir.SymbolTable, symbols);
 
         result.expressions = zx.columns.view(ir.ExpressionTable, entry.expressions);
-
-        const entry_control: *const ir.ControlTable = if (comptime @typeInfo(@TypeOf(entry.control)) == .pointer)
-            zx.columns.pointer(*const ir.ControlTable, entry.control)
-
-        else blk: {
-            const ctrl = try allocator.create(ir.ControlTable);
-            ctrl.* = zx.columns.view(ir.ControlTable, entry.control);
-
-            break :blk ctrl;
-        };
-
-        result.body = .{ .control = entry_control, .root = @fromBackingInt(entry.root) };
+        const ctrl = try allocator.create(ir.ControlTable);
+        ctrl.* = zx.columns.view(ir.ControlTable, entry.control);
+        result.body = .{ .control = ctrl, .root = @fromBackingInt(entry.root) };
     }
 
     if (retained.items.len != 0) {
-        const symbols = try allocator.dupe(*const ir.SymbolTable, program.functions.symbols);
-        const expressions = try allocator.dupe(*const ir.ExpressionTable, program.functions.expressions);
-        const control = try allocator.dupe(*const ir.ControlTable, program.functions.control);
+        const symbols = try allocator.dupe(ir.SymbolTable, program.functions.symbols);
+        const expressions = try allocator.dupe(ir.ExpressionTable, program.functions.expressions);
+        const control = try allocator.dupe(ir.ControlTable, program.functions.control);
         const roots = try allocator.dupe(?u32, program.functions.roots);
 
         for (retained.items) |item| {
             const idx: usize = @intCast(item.unit);
 
-            if (item.symbols) |s| {
-                const sym = try allocator.create(ir.SymbolTable);
-                sym.* = zx.columns.view(ir.SymbolTable, s);
-                symbols[idx] = sym;
-            }
+            if (item.symbols) |s| symbols[idx] = zx.columns.view(ir.SymbolTable, s);
 
-            const expr = try allocator.create(ir.ExpressionTable);
-
-            expr.* = zx.columns.view(ir.ExpressionTable, item.expressions);
-            expressions[idx] = expr;
-
-            control[idx] = if (comptime @typeInfo(@TypeOf(item.control)) == .pointer)
-                zx.columns.pointer(*const ir.ControlTable, item.control)
-
-            else blk: {
-                const ctrl = try allocator.create(ir.ControlTable);
-
-                ctrl.* = zx.columns.view(ir.ControlTable, item.control);
-
-                break :blk ctrl;
-            };
-
+            expressions[idx] = zx.columns.view(ir.ExpressionTable, item.expressions);
+            control[idx] = zx.columns.view(ir.ControlTable, item.control);
             roots[idx] = item.root;
         }
 

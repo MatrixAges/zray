@@ -21,7 +21,7 @@ const Inspection = struct {
 fn inspect(source: []const u8, storage: anytype, query: @FieldType(InspectionInput, "query"), row: usize, binding: usize) Inspection {
     const input: InspectionInput = .{
         .source = source,
-        .program = zx.columns.pointer(@FieldType(InspectionInput, "program"), if (comptime @typeInfo(@TypeOf(storage)) == .pointer) storage else &storage),
+        .program = zx.columns.pointer(@FieldType(InspectionInput, "program"), &storage),
         .query = query,
         .row = row,
         .binding = binding,
@@ -205,7 +205,7 @@ pub const Result = union(enum) {
 
         return document_rule.executeCanonical(allocator, .{
             .source = self.text().?,
-            .program = zx.columns.pointer(@FieldType(Input, "program"), if (comptime @typeInfo(@TypeOf(syn)) == .pointer) syn else &syn),
+            .program = zx.columns.pointer(@FieldType(Input, "program"), &syn),
             .check = check_source,
         }) catch |err| return IndexedSyntax.generationError(err);
     }
@@ -362,7 +362,7 @@ pub const IndexedSyntax = struct {
 
     fn readProjection(comptime rule: type, comptime Value: type, context: anytype, node: anytype, first: u64) Value {
         const Input = rule.ValueInput;
-        const input: Input = .{ .source = context.source, .node = zx.columns.pointer(@FieldType(Input, "node"), if (comptime @typeInfo(@TypeOf(node)) == .pointer) node else &node) };
+        const input: Input = .{ .source = context.source, .node = zx.columns.pointer(@FieldType(Input, "node"), &node) };
         var buffer: [2048]u8 = undefined;
         var scratch = std.heap.FixedBufferAllocator.init(&buffer);
         const projection = rule.executeCanonical(scratch.allocator(), input) catch unreachable;
@@ -401,12 +401,11 @@ pub const IndexedSyntax = struct {
         };
 
         var value: Target = undefined;
-        const fields = if (@typeInfo(@TypeOf(data)) == .pointer) data.* else data;
 
         inline for (@typeInfo(Target).@"struct".field_names) |name| {
             const Field = @FieldType(Target, name);
 
-            @field(value, name) = attach(context, Field, if (@hasField(@TypeOf(fields), name)) @field(fields, name) else {}, slot);
+            @field(value, name) = attach(context, Field, if (@hasField(@TypeOf(data), name)) @field(data, name) else {}, slot);
         }
 
         return value;

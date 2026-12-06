@@ -81,7 +81,7 @@ pub fn bind(self: *Self, graph: *Graph, closure: *zx.Arena, workspace: std.mem.A
     self.construction_rows = .{ .names = names, .values = values };
 
     self.constructions = .{
-        .columns = rx.ptrOrVal(@FieldType(Constructions, "columns"), &self.columns),
+        .columns = self.columns,
         .parents = undefined,
         .results = @ptrCast(objects.items(.result)),
         .parts = objects.items(.count),
@@ -108,12 +108,12 @@ pub fn bind(self: *Self, graph: *Graph, closure: *zx.Arena, workspace: std.mem.A
 
 fn syncView(self: *Self) void {
     self.view = .{
-        .graph = rx.ptrOrVal(GraphViewField, &self.graph_view),
-        .constructions = rx.ptrOrVal(ConstructionsField, &self.constructions),
-        .construction = rx.ptrOrVal(ConstructionRowsField, &self.construction_rows),
-        .selections = rx.ptrOrVal(SelectionsField, &self.selections),
-        .selection = rx.ptrOrVal(SelectionRowsField, &self.selection_rows),
-        .readiness = rx.ptrOrVal(ContextField, &self.context),
+        .graph = self.graph_view,
+        .constructions = self.constructions,
+        .construction = self.construction_rows,
+        .selections = self.selections,
+        .selection = self.selection_rows,
+        .readiness = self.context,
     };
 }
 
@@ -128,7 +128,7 @@ pub fn refresh(self: *Self) void {
         .kinds = zx.columns.slice(@FieldType(Columns, "kinds"), kinds),
         .arguments = rows.items(.argument),
         .members = rows.items(.members),
-        .types = rx.ptrOrVal(@FieldType(Columns, "types"), &self.type_rows),
+        .types = self.type_rows,
         .fields = rows.items(.field_storage),
         .allowed = rows.items(.allowed),
     };
@@ -140,13 +140,13 @@ pub fn refresh(self: *Self) void {
     };
 
     self.graph_view = .{
-        .columns = rx.ptrOrVal(ColumnsField, &self.columns),
+        .columns = self.columns,
         .parents = self.assignments.parents,
-        .known = rx.ptrOrVal(@FieldType(GraphView, "known"), &self.known),
-        .assignments = rx.ptrOrVal(@FieldType(GraphView, "assignments"), &self.assignments),
+        .known = self.known,
+        .assignments = self.assignments,
     };
 
-    self.constructions.columns = rx.ptrOrVal(@FieldType(Constructions, "columns"), &self.columns);
+    self.constructions.columns = self.columns;
     self.constructions.parents = self.graph_view.parents;
     self.selections.parents = self.graph_view.parents;
     self.selections.kinds = self.columns.kinds;
@@ -157,7 +157,7 @@ pub fn refresh(self: *Self) void {
         .revision = undefined,
         .readiness_keys = self.selections.readiness_keys,
         .topology = undefined,
-        .cache = rx.ptrOrVal(CacheField, &self.cache),
+        .cache = self.cache,
     };
 
     self.syncRevision();
@@ -168,7 +168,7 @@ pub fn syncRevision(self: *Self) void {
     self.context.revision = self.graph.object_revision;
     self.selections.topology = self.graph.object_topology;
     self.context.topology = self.graph.object_topology;
-    self.context.cache = rx.ptrOrVal(CacheField, &self.cache);
+    self.context.cache = self.cache;
 
     self.syncView();
 }
@@ -286,14 +286,14 @@ fn updateReadiness(self: *Self, request: anytype) std.mem.Allocator.Error!bool {
 
     const layout_val: Layout = .{
         .kinds = zx.columns.slice(@FieldType(Layout, "kinds"), kinds),
-        .columns = rx.ptrOrVal(UpdateColsField, &cols_val),
+        .columns = cols_val,
         .parents = graph.parents(),
         .readiness_keys = graph.nodes.items(.readiness_key),
     };
 
     const input: Update = .{
-        .cache = rx.ptrOrVal(@FieldType(Update, "cache"), &self.cache),
-        .layout = rx.ptrOrVal(LayoutField, &layout_val),
+        .cache = self.cache,
+        .layout = layout_val,
         .revision = graph.object_revision,
         .topology = graph.object_topology,
         .rebuild = rebuild,
@@ -331,7 +331,7 @@ fn updateReadiness(self: *Self, request: anytype) std.mem.Allocator.Error!bool {
 
     self.cache.marks = &self.marks;
     self.cache.revision = cache.revision;
-    self.context.cache = rx.ptrOrVal(CacheField, &self.cache);
+    self.context.cache = self.cache;
 
     self.syncView();
 

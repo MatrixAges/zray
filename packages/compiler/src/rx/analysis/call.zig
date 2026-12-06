@@ -45,7 +45,7 @@ pub const result_name = struct {
         const layout_val = comptime rx.astLayout(zx.facade.DerefOne(LayoutField));
         var buffer: [2048]u8 = undefined;
         var scratch = std.heap.FixedBufferAllocator.init(&buffer);
-        const out = rule.executeCanonical(scratch.allocator(), .{ .node = std.mem.asBytes(&node), .layout = rx.ptrOrVal(LayoutField, &layout_val) }) catch unreachable;
+        const out = rule.executeCanonical(scratch.allocator(), .{ .node = std.mem.asBytes(&node), .layout = layout_val }) catch unreachable;
 
         return .{ .name = out.name, .attribute = @import("project/flow.zig").borrow(rx.ast.Attribute, out.attribute).* };
     }
@@ -93,7 +93,7 @@ pub const named = struct {
         const input: Input = .{
             .paths = zx.columns.pointer(@FieldType(Input, "paths"), &paths),
             .path = path,
-            .members = rx.ptrOrVal(MembersField, &members_view),
+            .members = members_view,
             .name = name,
         };
 
@@ -127,7 +127,7 @@ pub const named = struct {
             .path = path,
             .names = zx.columns.pointer(@FieldType(Input, "names"), members.column("names")),
             .values = zx.columns.pointer(@FieldType(Input, "values"), members.column("values")),
-            .signatures = if (signed) rx.ptrOrVal(SigOptChild, &sig_val) else null,
+            .signatures = if (signed) sig_val else null,
         };
 
         const result = entry.executeCanonical(scratch.allocator(), input) catch unreachable;

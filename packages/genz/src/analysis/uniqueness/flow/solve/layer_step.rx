@@ -3,15 +3,13 @@
 
     <Args in={Flow.LayeredWork} out={Flow.LayeredWork} />
 
-    <Call fn="open_batch" in={$in} />
-
-    <Call module="spread" />
+    <Call module="layer_visits" in={$in} />
 
     <Call
         fn="apply_layer"
         in={[
             $in,
-            $ctx.spread.visits
+            $ctx.layer_visits
         ]}
     />
 

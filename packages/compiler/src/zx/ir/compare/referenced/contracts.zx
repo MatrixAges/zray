@@ -1,4 +1,4 @@
-import readReferencedBytes from "core/column_view/referenced_bytes"
+import { borrowU8Range } from "memory"
 import memory from "memory/columns"
 
 import borrow from "./borrow"
@@ -13,15 +13,8 @@ export type Output = bool
 export default function (in: Input): Output {
     const { left, right, layout, left_row, right_row } = in
 
-    const a = readReferencedBytes({
-        column: left,
-        index: left_row
-    })
-
-    const b = readReferencedBytes({
-        column: right,
-        index: right_row
-    })
+    const a = borrowU8Range(left.items, left_row * left.size, left.size)
+    const b = borrowU8Range(right.items, right_row * right.size, right.size)
 
     if (memory.sameBorrowedBytes(a, b)) {
         return true
@@ -59,10 +52,14 @@ export default function (in: Input): Output {
         columns: layout.expression_columns
     }
 
-    const size = symbols.left.items.length
-    const same_symbols = size == symbols.right.items.length
-    const same_expressions = size == expressions.left.items.length
-    const complete = size == expressions.right.items.length
+    const count = symbols.left.items.length / layout.symbol_size
+    const same_symbols = symbols.left.items.length == symbols.right.items.length
+    const expr_count = expressions.left.items.length / layout.expression_size
+
+    const same_expressions =
+        expressions.left.items.length == expressions.right.items.length
+
+    const complete = count == expr_count
 
     const different_counts = (
         - !same_symbols
@@ -73,8 +70,6 @@ export default function (in: Input): Output {
     if (different_counts) {
         return false
     }
-
-    const count = size / layout.pointer_size
 
     return loop({
         row: 0,

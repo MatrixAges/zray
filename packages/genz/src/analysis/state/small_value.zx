@@ -86,12 +86,18 @@ export default function (in: Input): Output {
                         }
 
                         state.pos += 1
-                    }
+                    },
+                    return: state => state.pick([
+                        "small",
+                        "words",
+                        "ok",
+                        "sum"
+                    ])
                 })
 
-                current.small = current.small.push(fields.ok)[0]
+                current.small = fields.small.push(fields.ok)[0]
                 current.words =
-                    current.words.push(fields.ok ? fields.sum : 0)[0]
+                    fields.words.push(fields.ok ? fields.sum : 0)[0]
             } else {
                 current.small = current.small.push(false)[0]
                 current.words = current.words.push(0)[0]
@@ -117,10 +123,11 @@ export default function (in: Input): Output {
         next: state => {
             const fn_idx = integers.widen(state.exported[state.pos])
 
-            state.roots = state.roots.concat([
-                state.functions.input_types[fn_idx],
-                state.functions.output_types[fn_idx]
-            ])[0]
+            state.roots = state.roots
+                .push(state.functions.input_types[fn_idx])[0]
+                .push(
+                    state.functions.output_types[fn_idx]
+                )[0]
             state.pos += 1
         },
         return: state => state.roots
@@ -138,10 +145,11 @@ export default function (in: Input): Output {
             const externals = state.functions.externals
 
             if (!state.local[idx] || externals[idx] != null) {
-                state.roots = state.roots.concat([
-                    state.functions.input_types[idx],
-                    state.functions.output_types[idx]
-                ])[0]
+                state.roots = state.roots
+                    .push(state.functions.input_types[idx])[0]
+                    .push(
+                        state.functions.output_types[idx]
+                    )[0]
             }
 
             state.index += 1

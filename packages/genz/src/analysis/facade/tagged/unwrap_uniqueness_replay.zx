@@ -1,0 +1,14 @@
+import { Request } from "../analysis_model"
+
+import type { UniquenessReplayRequest } from "../analysis_model"
+
+export type Input = Request
+
+export type Output = UniquenessReplayRequest?
+
+export default function (in: Input): Output {
+    return match in {
+        Request.UniquenessReplay(value) => value,
+        _ => null
+    }
+}

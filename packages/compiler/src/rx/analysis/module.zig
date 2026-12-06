@@ -93,7 +93,7 @@ pub const SourceMap = struct {
         }
 
         const out = rule.executeCanonical(temp, .{
-            .roots = roots, .known_extents = known, .layout = rx.ptrOrVal(LayoutField, &layout_val),
+            .roots = roots, .known_extents = known, .layout = layout_val,
             .little_endian = @import("builtin").target.cpu.arch.endian() == .little, .max_offset = std.math.maxInt(usize),
         }) catch |err| switch (@as(anyerror, err)) {
             error.OutOfMemory, error.Overflow, error.IntegerOverflow => return error.OutOfMemory,
@@ -156,7 +156,7 @@ pub const SourceMap = struct {
         defer arena.deinit();
 
         const hit = rule.executeCanonical(arena.allocator(), .{
-            .root = std.mem.asBytes(&node), .offset = offset, .layout = rx.ptrOrVal(LayoutField, &layout_val),
+            .root = std.mem.asBytes(&node), .offset = offset, .layout = layout_val,
             .little_endian = @import("builtin").target.cpu.arch.endian() == .little, .tag_only = tag_only,
         }) catch unreachable;
 

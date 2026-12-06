@@ -41,7 +41,7 @@ const Constraints = struct {
     selections: std.MultiArrayList(@import("objects.zig").Projection.Selection) = .empty,
     sequences: std.MultiArrayList(@import("sequences.zig").Sequence) = .empty,
     nonnull: std.MultiArrayList(NonNullProjection) = .empty,
-    known_types: KnownTable = rx.ptrOrVal(KnownTable, &empty_known_table),
+    known_types: KnownTable = empty_known_table,
     known_storage: KnownStorage = .{},
 };
 
@@ -87,7 +87,7 @@ const KnownStorage = struct {
     keys: []u32 = &.{},
     values: []u32 = &.{},
     pub fn replace(self: *KnownStorage, allocator: std.mem.Allocator, next: KnownTable) std.mem.Allocator.Error!KnownTable {
-        if (next.count == self.table.count and next.metadata.len == self.metadata.len) return rx.ptrOrVal(KnownTable, &self.table);
+        if (next.count == self.table.count and next.metadata.len == self.metadata.len) return self.table;
 
         if (next.metadata.len != self.metadata.len) {
             const metadata = try allocator.dupe(u8, next.metadata);
@@ -113,7 +113,7 @@ const KnownStorage = struct {
 
         self.table = .{ .count = next.count, .metadata = self.metadata, .keys = self.keys, .values = self.values };
 
-        return rx.ptrOrVal(KnownTable, &self.table);
+        return self.table;
     }
     pub fn deinit(self: *KnownStorage, allocator: std.mem.Allocator) void {
         if (self.metadata.len == 0) return;
@@ -127,7 +127,7 @@ const KnownStorage = struct {
 };
 
 pub fn knownView(self: *const Self, comptime Table: type) Table {
-    return zx.columns.view(Table, if (comptime @typeInfo(KnownTable) == .pointer) self.pending.known_types.* else self.pending.known_types);
+    return zx.columns.view(Table, self.pending.known_types);
 }
 
 pub fn known(self: *Self, type_id: zx.ir.TypeId, span: zx.Span) zx.Error!Id {
@@ -139,7 +139,7 @@ pub fn known(self: *Self, type_id: zx.ir.TypeId, span: zx.Span) zx.Error!Id {
     var scratch = std.heap.FixedBufferAllocator.init(&buffer);
 
     const existing = zx.columns.invoke(lookup.executeCanonical, scratch.allocator(), &Lookup{
-        .known = rx.ptrOrVal(KnownField, &table),
+        .known = table,
         .type_id = @backingInt(type_id),
         .type_count = self.types.items.count(),
     }) catch unreachable;
@@ -163,7 +163,7 @@ pub fn registerKnown(self: *Self, members: []const u32, remaining: ?u64, span: z
     const types_val: zx.facade.DerefOne(TypesField) = .{ .kinds = self.types.items.kinds.items, .children = self.types.items.first.items };
 
     const result = known_rule.executeCanonical(scratch.allocator(), .{
-        .types = rx.ptrOrVal(TypesField, &types_val),
+        .types = types_val,
         .members = members,
         .remaining = remaining,
         .end = self.nodes.len,
@@ -265,11 +265,11 @@ fn expectRows(self: *Self, values: []const Id, spans: AssignmentSpans, targets: 
     const types_val: zx.facade.DerefOne(TypesField) = .{ .kinds = self.types.items.kinds.items, .children = self.types.items.first.items };
 
     const input: Input = .{
-        .storage = rx.ptrOrVal(StorageField, &storage_val),
+        .storage = storage_val,
         .values = @ptrCast(values),
         .targets = members,
         .repeated = if (targets == .repeated) @backingInt(targets.repeated) else null,
-        .types = rx.ptrOrVal(TypesField, &types_val),
+        .types = types_val,
         .declared = targets == .declared,
         .table = zx.columns.pointer(@FieldType(Input, "table"), self.pending.known_types),
     };
@@ -356,7 +356,7 @@ pub fn OptionalTopology(comptime Request: type) type {
             self.graph = .{
                 .kinds = zx.columns.slice(@FieldType(View, "kinds"), @as([]const Nodes.Kind, rows.items(.kind))),
                 .arguments = rows.items(.argument),
-                .types = rx.ptrOrVal(OptionalTypesField, &self.types),
+                .types = self.types,
             };
         }
 
@@ -420,7 +420,7 @@ pub const Fields = struct {
     pub fn storage(self: Storage) StorageSlot {
         const buffer = self.buffer orelse return null;
 
-        return rx.ptrOrVal(@typeInfo(StorageSlot).optional.child, &buffer.descriptor);
+        return buffer.descriptor;
     }
 
     pub fn view(self: Storage) View {
@@ -458,7 +458,7 @@ const Unification = struct {
         const parent_rows = graph.parents();
 
         self.known_types = graph.knownView(KnownTypes);
-        self.forest = .{ .parents = parent_rows, .known = rx.ptrOrVal(KnownTypesField, &self.known_types) };
+        self.forest = .{ .parents = parent_rows, .known = self.known_types };
 
         const kinds: []const Nodes.Kind = rows.items(.kind);
 
@@ -472,8 +472,8 @@ const Unification = struct {
 
         self.view = .{
             .parents = parent_rows,
-            .graph = rx.ptrOrVal(@FieldType(View, "graph"), &self.nodes),
-            .types = rx.ptrOrVal(@FieldType(View, "types"), &self.types),
+            .graph = self.nodes,
+            .types = self.types,
             .allowed = rows.items(.allowed),
             .fallback = rows.items(.fallback),
             .fields = rows.items(.field_storage),
@@ -496,8 +496,8 @@ const Unification = struct {
 
         var input: Input = .{
             .depth = 0,
-            .view = rx.ptrOrVal(ViewField, &work.view),
-            .forest = rx.ptrOrVal(ForestField, &work.forest),
+            .view = work.view,
+            .forest = work.forest,
             .left = @backingInt(left),
             .right = @backingInt(right),
             .cursor = null,
@@ -530,10 +530,10 @@ const Unification = struct {
 
                 work.bind();
 
-                input.view = rx.ptrOrVal(ViewField, &work.view);
-                input.forest = rx.ptrOrVal(ForestField, &work.forest);
+                input.view = work.view;
+                input.forest = work.forest;
                 child_buf = .{ .scan = scan, .right = id };
-                input.child = rx.ptrOrVal(ChildOptChild, &child_buf);
+                input.child = child_buf;
 
                 continue;
             }
@@ -622,7 +622,7 @@ pub const Scalar = struct {
     pub fn literal(text: []const u8, negative: bool) Number {
         const LiteralOptChild = @typeInfo(@FieldType(Query, "literal")).optional.child;
         const lit_val: zx.facade.DerefOne(LiteralOptChild) = .{ .text = text, .negative = negative };
-        const result = query(.{ .domain = null, .literal = rx.ptrOrVal(LiteralOptChild, &lit_val), .operator = null });
+        const result = query(.{ .domain = null, .literal = lit_val, .operator = null });
 
         return .{ .allowed = .{ .bits = .{ .mask = @intCast(result.allowed.?) } }, .fallback = @fromBackingInt(@intCast(result.fallback.?)) };
     }
@@ -661,12 +661,12 @@ pub const Scalar = struct {
         };
 
         const target_val: TargetVal = .{
-            .graph = rx.ptrOrVal(GraphField, &graph_val),
+            .graph = graph_val,
             .node = @backingInt(id),
         };
 
         const input: RestrictionInput = .{
-            .target = rx.ptrOrVal(TargetField, &target_val),
+            .target = target_val,
             .requested = allowed.bits.mask,
         };
 
@@ -721,13 +721,13 @@ pub const FieldAccess = struct {
             .argument = rows.items(.argument)[index],
             .restricted = rows.items(.allowed)[index] != null,
             .inferred_count = columns.len,
-            .inferred = if (inferred.buffer != null) rx.ptrOrVal(InferredOptChild, &inferred_view) else null,
-            .types = rx.ptrOrVal(TypesField, &types),
+            .inferred = if (inferred.buffer != null) inferred_view else null,
+            .types = types,
             .previous = null,
         };
 
         const input: Input = .{
-            .view = rx.ptrOrVal(ViewField, &read_view),
+            .view = read_view,
             .name = name,
             .open = allow_open,
         };
@@ -817,8 +817,8 @@ pub const Resolution = struct {
             };
 
             self.base = zx.ir.TypeTable.borrow(Table, graph.types.items.view());
-            self.tables = .{ .base = rx.ptrOrVal(@FieldType(Tables, "base"), &self.base), .delta = rx.ptrOrVal(@FieldType(Tables, "delta"), &empty_table) };
-            self.view = .{ .graph = rx.ptrOrVal(@FieldType(Session, "graph"), &self.graph_view), .parents = graph.parents(), .tables = rx.ptrOrVal(@FieldType(Session, "tables"), &self.tables) };
+            self.tables = .{ .base = self.base, .delta = empty_table };
+            self.view = .{ .graph = self.graph_view, .parents = graph.parents(), .tables = self.tables };
         }
     };
     pub fn apply(frame: *Cursor, outcome: anytype) zx.Error!void {
@@ -836,8 +836,8 @@ pub const Resolution = struct {
                     try writer.commit(plan);
 
                     frame.base = zx.ir.TypeTable.borrow(Table, graph.types.items.view());
-                    frame.tables.base = rx.ptrOrVal(@FieldType(Tables, "base"), &frame.base);
-                    frame.view.tables = rx.ptrOrVal(@FieldType(Session, "tables"), &frame.tables);
+                    frame.tables.base = frame.base;
+                    frame.view.tables = frame.tables;
                 }
 
                 const node = outcome.node;
@@ -890,14 +890,14 @@ fn queryOptional(graph: *Self, source: Id, mode: @FieldType(QueryInput, "mode"),
     topology.bind(graph);
 
     const view_val: QueryView = .{
-        .graph = rx.ptrOrVal(@FieldType(QueryView, "graph"), &topology.graph),
+        .graph = topology.graph,
         .known = zx.columns.pointer(@FieldType(QueryView, "known"), graph.pending.known_types),
         .parents = graph.parents(),
         .allowed = graph.nodes.items(.allowed),
     };
 
     const input: QueryInput = .{
-        .view = rx.ptrOrVal(QueryViewField, &view_val),
+        .view = view_val,
         .mode = mode,
         .value = @backingInt(source),
     };

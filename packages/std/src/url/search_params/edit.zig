@@ -1,6 +1,5 @@
 const std = @import("std");
 const abi = @import("zxc_abi").native.@"std:url/search_params";
-const abi_helper = @import("../../abi.zig");
 const matches = @import("query.zig").matches;
 
 pub fn append(allocator: std.mem.Allocator, input: abi.Update) ![]const abi.Entry {
@@ -9,7 +8,7 @@ pub fn append(allocator: std.mem.Allocator, input: abi.Update) ![]const abi.Entr
 
     errdefer allocator.free(output);
 
-    const entry = try abi_helper.box(abi.Entry, allocator, .{ .key = input.key, .value = input.value });
+    const entry: abi.Entry = .{ .key = input.key, .value = input.value };
 
     @memcpy(output[0..input.entries.len], input.entries);
 
@@ -19,10 +18,7 @@ pub fn append(allocator: std.mem.Allocator, input: abi.Update) ![]const abi.Entr
 }
 
 pub fn set(allocator: std.mem.Allocator, input: abi.Update) ![]const abi.Entry {
-    const entry = try abi_helper.box(abi.Entry, allocator, .{ .key = input.key, .value = input.value });
-
-    errdefer abi_helper.free(abi.Entry, allocator, entry);
-
+    const entry: abi.Entry = .{ .key = input.key, .value = input.value };
     var output: std.ArrayList(abi.Entry) = .empty;
 
     errdefer output.deinit(allocator);
