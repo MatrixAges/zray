@@ -394,28 +394,49 @@ def check_no_extra_worktrees(workdir: Path) -> list[str]:
     return []
 
 
-def _pgrep_pids(pattern: str) -> list[str]:
+def _ps_process_pids() -> dict[str, list[str]] | None:
     try:
-        out = subprocess.check_output(["pgrep", "-f", pattern], text=True, timeout=15)
-        return [ln.strip() for ln in out.splitlines() if ln.strip()]
+        out = subprocess.check_output(["ps", "-eo", "pid=,args="], text=True, timeout=15)
     except subprocess.TimeoutExpired:
-        return ["<timeout>"]
+        return None
     except (subprocess.CalledProcessError, FileNotFoundError):
-        return []
+        return {}
+    by_label: dict[str, list[str]] = {}
+    for raw in out.splitlines():
+        line = raw.strip()
+        if not line:
+            continue
+        parts = line.split(None, 1)
+        if len(parts) < 2:
+            continue
+        pid, cmdline = parts
+        tokens = cmdline.split()
+        if not tokens:
+            continue
+        exe = os.path.basename(tokens[0])
+        if exe == "zxc-bootstrap" and "--serve" in tokens[1:]:
+            by_label.setdefault("zxc-bootstrap --serve", []).append(pid)
+        elif exe == "partition-objects":
+            by_label.setdefault("partition-objects", []).append(pid)
+        elif exe == "zig" and len(tokens) > 1 and tokens[1] in (
+            "build",
+            "test",
+            "build-obj",
+            "build-exe",
+            "build-lib",
+        ):
+            by_label.setdefault("zig build/test", []).append(pid)
+    return by_label
 
 
 def check_serve_procs() -> list[str]:
+    by_label = _ps_process_pids()
+    if by_label is None:
+        return ["timed out checking lingering build/serve processes"]
     errors: list[str] = []
-    checks = (
-        ("[z]xc-bootstrap --serve", "zxc-bootstrap --serve"),
-        ("[p]artition-objects", "partition-objects"),
-        ("bin/[z]ig (build|test|build-obj|build-exe|build-lib)", "zig build/test"),
-    )
-    for pattern, label in checks:
-        pids = _pgrep_pids(pattern)
-        if pids == ["<timeout>"]:
-            errors.append(f"timed out checking {label} processes")
-        elif pids:
+    for label in ("zxc-bootstrap --serve", "partition-objects", "zig build/test"):
+        pids = by_label.get(label, [])
+        if pids:
             errors.append(f"lingering {label} processes: {', '.join(pids)}")
     return errors
 

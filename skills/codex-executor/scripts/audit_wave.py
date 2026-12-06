@@ -163,34 +163,51 @@ def count_file_lines(workdir: str, rel_path: str) -> int:
         return 0
 
 
-def check_serve_procs() -> int:
+def _scan_executable_pids() -> dict[str, list[str]] | None:
     try:
-        out = subprocess.check_output(
-            ["pgrep", "-f", "[z]xc-bootstrap --serve"], text=True, timeout=15
-        )
-        return len([ln for ln in out.splitlines() if ln.strip()])
-    except subprocess.CalledProcessError:
-        return 0
+        out = subprocess.check_output(["ps", "-eo", "pid=,args="], text=True, timeout=15)
     except Exception:
+        return None
+    by_label: dict[str, list[str]] = {}
+    for raw in out.splitlines():
+        line = raw.strip()
+        if not line:
+            continue
+        parts = line.split(None, 1)
+        if len(parts) < 2:
+            continue
+        pid, cmdline = parts
+        tokens = cmdline.split()
+        if not tokens:
+            continue
+        exe = os.path.basename(tokens[0])
+        if exe == "zxc-bootstrap" and "--serve" in tokens[1:]:
+            by_label.setdefault("serve", []).append(pid)
+        elif exe == "partition-objects":
+            by_label.setdefault("zig", []).append(pid)
+        elif exe == "zig" and len(tokens) > 1 and tokens[1] in (
+            "build",
+            "test",
+            "build-obj",
+            "build-exe",
+            "build-lib",
+        ):
+            by_label.setdefault("zig", []).append(pid)
+    return by_label
+
+
+def check_serve_procs() -> int:
+    by_label = _scan_executable_pids()
+    if by_label is None:
         return -1
+    return len(by_label.get("serve", []))
 
 
 def check_lingering_zig_procs() -> int:
-    pids: set[str] = set()
-    for pat in (
-        "[p]artition-objects",
-        "bin/[z]ig (build|test|build-obj|build-exe|build-lib)",
-    ):
-        try:
-            out = subprocess.check_output(["pgrep", "-f", pat], text=True, timeout=15)
-            for ln in out.splitlines():
-                if ln.strip():
-                    pids.add(ln.strip())
-        except subprocess.CalledProcessError:
-            continue
-        except Exception:
-            return -1
-    return len(pids)
+    by_label = _scan_executable_pids()
+    if by_label is None:
+        return -1
+    return len(set(by_label.get("zig", [])))
 
 
 def check_extra_worktrees(workdir: str) -> list[str]:

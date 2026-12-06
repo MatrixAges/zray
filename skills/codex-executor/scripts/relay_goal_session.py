@@ -89,6 +89,44 @@ def preflight_git(workdir: str, allow_dirty: bool, allow_unpushed: bool) -> tupl
     return branch, head_sha, head_subject
 
 
+def _find_matching_processes() -> list[tuple[str, str]]:
+    proc_ps = subprocess.run(
+        ["ps", "-eo", "pid=,args="],
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+        timeout=15,
+    )
+    if proc_ps.returncode != 0:
+        return []
+    hits: list[tuple[str, str]] = []
+    for raw in proc_ps.stdout.splitlines():
+        line = raw.strip()
+        if not line:
+            continue
+        parts = line.split(None, 1)
+        if len(parts) < 2:
+            continue
+        pid, cmdline = parts
+        tokens = cmdline.split()
+        if not tokens:
+            continue
+        exe = os.path.basename(tokens[0])
+        if exe == "zxc-bootstrap" and "--serve" in tokens[1:]:
+            hits.append(("zxc-bootstrap --serve", pid))
+        elif exe == "partition-objects":
+            hits.append(("partition-objects", pid))
+        elif exe == "zig" and len(tokens) > 1 and tokens[1] in (
+            "build",
+            "test",
+            "build-obj",
+            "build-exe",
+            "build-lib",
+        ):
+            hits.append(("zig build/test", pid))
+    return hits
+
+
 def preflight_executors(workdir: str) -> None:
     proc = run_cmd(["bash", str(RUN_CODEX_SH), "--list-active", "--json"], cwd=workdir, check=False)
     if proc.returncode == 0 and proc.stdout.strip():
@@ -101,20 +139,12 @@ def preflight_executors(workdir: str) -> None:
         except json.JSONDecodeError:
             pass
 
-    for pattern, label in (
-        ("[z]xc-bootstrap --serve", "zxc-bootstrap --serve"),
-        ("[p]artition-objects", "partition-objects"),
-        ("bin/[z]ig (build|test|build-obj|build-exe|build-lib)", "zig build/test"),
-    ):
-        proc_chk = subprocess.run(
-            ["pgrep", "-f", pattern],
-            stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE,
-            text=True,
-            timeout=15,
-        )
-        if proc_chk.returncode == 0 and proc_chk.stdout.strip():
-            pids = proc_chk.stdout.strip().splitlines()
+    by_label: dict[str, list[str]] = {}
+    for label, pid in _find_matching_processes():
+        by_label.setdefault(label, []).append(pid)
+    for label in ("zxc-bootstrap --serve", "partition-objects", "zig build/test"):
+        pids = by_label.get(label)
+        if pids:
             raise RuntimeError(f"Found {len(pids)} lingering {label} process(es): {', '.join(pids)}")
 
 
@@ -155,11 +185,13 @@ def build_relay_prompt(
         "",
         (
             f"按 `AGENTS.md`、`{handoff_doc}` 及当前阶段任务清单（Carbon 整改期见 `docs/todos_diagnosis.md`，全部 `[x]` 后转入 `docs/todos_self_hosted.md`，基线 `{branch}@{head_sha}`）执行单一聚焦波次："
-            "按前置条件选取 1–2 条（最多 3 条）正交轨道，严禁将 ABI/性能修复波与新功能或无关重构混做；保持 `CODEX_DELEGATION=off` 与 Swarm 最多 3 个 `neon medium` worker（`workspace=inherit`，worker 禁 `zig build`）；"
+            "按前置条件选取 1–2 条正交轨道（高危 ABI/性能波严控 1 条聚焦轨道且绝不与新功能/无关重构混做）；涉及 ABI/布局/内存/Facade 改造必须先用 1 个最小代表性切片试点并立即跑 `smoke_stage1.py` 实测 RSS/wall/bin 净收益后再扩面，严禁先全量改 100+ 文件再事后救火；"
+            "保持 `CODEX_DELEGATION=off` 与 Swarm 最多 3 个 `neon medium` worker（`workspace=inherit`，worker 禁 `zig build`，worker 完成后立即 `swarm(kill)`）；"
             "所有构建与测试必须带 `-Dgenerated-partitions=4`，严禁调宽 `scripts/smoke_stage1.py` 默认红线（`<=1200MB RSS / <=12s wall / <=13MB bin`）或使用 `--allow-perf-regression` 带病合入/刷引导器；"
             "常规波走 Tier 1 快验（3–5 分钟，未改生成 ABI 时下游复用固定 `stage0` 缓存），严禁连续多波跑清缓存 3 阶段 Tier 2 全编；"
-            "遇不合理项先修订 Todo 再实行，验收通过后勾选 `[x]`；目标 45–60 分钟，硬上限 120 分钟或 4 次压缩（严禁超时滞留）。"
-            f"完成验收、更新 `{handoff_doc}` 并提交推送后，运行 `python3 skills/codex-executor/scripts/relay_goal_session.py` 交棒并立即停止。"
+            "遇不合理项先修订 Todo 再实行，验收通过后勾选 `[x]`；目标 45–60 分钟，硬上限 120 分钟、4 次压缩或 1200 步。"
+            "若触及上限时核心门禁仍未达标，严禁超时滞留循环救火或带病提交源码，立即 `swarm(kill)`、清 `[PROBE]`、导存 `.zig-cache/verification-tmp/` 补丁后干净还原未达标源码并在 `HANDOFF.md` 拆小最小试点后止损停机。"
+            f"正常验收通过、更新 `{handoff_doc}` 并全量提交推送后，运行 `python3 skills/codex-executor/scripts/relay_goal_session.py` 交棒并立即停止。"
         ),
     ])
 
