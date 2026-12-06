@@ -9,10 +9,10 @@ description: 当 AGENTS.md 中 CODEX_DELEGATION=off 时启用 Antigravity 原生
 
 ## 1. 强制启动与核心配置
 
-当处于 `CODEX_DELEGATION=off` 且进入多任务或自举波次执行时，**本 Skill 明确指示 Orchestrator（主控）直接调用内置 `swarm` 工具**（即使会话由 `/goal` 或接力启动、未手动输入 `/swarm` 亦然）：
+当处于 `CODEX_DELEGATION=off` 且进入**分析诊断**或**多任务/自举波次执行**时，**本 Skill 明确指示 Orchestrator（主控）直接调用内置 `swarm` 工具**（即使会话由 `/goal` 或接力启动、未手动输入 `/swarm` 亦然；分析阶段同样应并发拉起 Swarm 分治调研与定位，避免强压主控上下文导致过快压缩）：
 
 1. **查询模型标识**：先调用 `swarm(action="models", all=true)`，解析 `neon medium` 对应的精确模型名称或显示名。
-2. **命名与拉起 2–3 个子执行者（上限 3 个）**：调用 `swarm(action="title", title="...")` 命名当前 Swarm，并通过 `swarm(action="add", ...)` 按本波正交轨道数拉起 **2–3 个子执行者（workers，上限 3 个）**，模型统一固定为 `neon medium`。
+2. **命名与拉起 2–3 个子执行者（上限 3 个）**：调用 `swarm(action="title", title="...")` 命名当前 Swarm，并通过 `swarm(action="add", ...)` 按本波正交轨道数拉起 **2–3 个子执行者（workers，上限 3 个）**，模型统一固定为 `neon medium`（既可先做并发分析诊断再继续实现，也可直接按正交 `--owns` 分析+实施）。
 
 ## 2. 与 Codex 脚本彻底解耦
 
@@ -36,4 +36,8 @@ description: 当 AGENTS.md 中 CODEX_DELEGATION=off 时启用 Antigravity 原生
 - **禁止 worktree 与禁止子 agent 运行 `zig build`**：所有 worker 必须使用 `workspace="inherit"`；**严禁任何子 agent / Swarm worker 运行 `zig build`（含 `zig build test` / `zig build-*` / `zxc-bootstrap` / `zxc build`）**，worker 仅在各自严格互斥的 `--owns` 内修改文件并运行 `zxc fmt --write` / `zxc lint` / `zig ast-check` / `git diff --check`；全部 `zig build` 与测试统一由主 agent（Orchestrator）经 `python3 scripts/run_bounded.py`（全局 `flock` 串行锁 + 12 GB RSS 看门狗）串行执行。
 - **防作弊与进程/worktree 清零**：严禁删改或放宽既有测试断言（除非明确规范演进）；收口、提交与接力前，Orchestrator 必须确认已完成所有 `swarm(action="kill", ...)`，且零 `zxc-bootstrap --serve`、零孤儿 `zig`/`maker`/`partition-objects` 构建进程、零多余 Git worktree。
 - **主控收口与分阶段门禁**：最终集成、构建测试、带 RSS/墙钟红线的 `smoke_stage1.py`、门禁审计（诊断期 `audit_wave.py --base HEAD --diagnosis-gate --check-serve`，自举期 `audit_wave.py --base HEAD --wave-gate --check-serve`，以及 `check_repo_rules.py --files --base HEAD --check-serve`）、`HANDOFF.md` 更新、全量提交推送与会话接力由 Orchestrator 亲自收口。
-- **性能防退化硬原则**：迭代中途严禁反复清缓存重跑 3 阶段全编；**任何 ABI/布局/代码生成优化若引发时间（> +3s）或 RSS（> 1.5x）大幅退化，即判定实现方案本身有缺陷，必须立即回退或重设计，严禁带病合入**。
+- **性能与验证防退化硬原则（4 条铁律）**：
+    1. **严禁带病合入与带病刷引导器**：`scripts/smoke_stage1.py` 默认硬门禁（`<= 1200 MB RSS / <= 12s wall / <= 13 MB bin`）不达标绝不提交、绝不刷新固定 `stage2` 引导器，严禁调宽脚本默认阈值或使用 `--allow-perf-regression` 绕过；任何 ABI/布局/代码生成优化若引发时间（`> +3s`）或 RSS（`> 1.5x`）大幅退化，立即回退或重设计。
+    2. **高危 ABI/性能波绝对纯粹**：任何涉及 ABI、内存或性能修复的波次，严禁夹带任何新功能轨道或无关删行任务。
+    3. **Tier 1 快验与 Stage 频率红线**：单波硬上限 **120 分钟或 4 次压缩**；全部构建/测试必带 `-Dgenerated-partitions=4`（未改生成 ABI 时下游复用固定 `stage0` 缓存）；迭代中途严禁反复清缓存重跑 3 阶段全编，严禁连续多波跑 Tier 2，仅在明确关键里程碑且 `stage1` 先通过默认红线后再跑 1 次 Tier 2。
+    4. **零新增基线红灯**：严禁把新回归归类为“基线既有失败”带病合入。

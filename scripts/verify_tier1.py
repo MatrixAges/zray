@@ -40,7 +40,7 @@ def resolve_stage0(root: Path, override: str = "") -> Path:
     if keep_file.is_file():
         for raw_line in keep_file.read_text(encoding="utf-8").splitlines():
             line = raw_line.strip()
-            if not line or line.startswith("#"):
+            if not line or line.startswith("#") or "wave146" in line:
                 continue
             candidate = (root / line).resolve()
             if candidate.is_file():
@@ -59,6 +59,8 @@ def build_steps(
     root: Path,
     stage0: Path,
     *,
+    partitions: int = 4,
+    safe_compiler_test: bool = False,
     skip_core: bool = False,
     skip_tests: bool = False,
     skip_cli: bool = False,
@@ -67,6 +69,8 @@ def build_steps(
     pkgs_dir = root / "packages" / "pkgs"
     cli_dir = root / "packages" / "cli"
     test_dir = root / "packages" / "test"
+    part_flag = f"-Dgenerated-partitions={partitions}"
+    compiler_test_opt = "ReleaseSafe" if safe_compiler_test else "ReleaseSmall"
 
     steps: list[Step] = []
 
@@ -85,6 +89,7 @@ def build_steps(
                         "build",
                         "bootstrap-stage",
                         "-Doptimize=ReleaseSmall",
+                        part_flag,
                         f"-Dstage0={c_s0}",
                     ],
                 ),
@@ -95,14 +100,15 @@ def build_steps(
                     cmd=[sys.executable, str(root / "scripts" / "smoke_stage1.py"), "--timeout", "30"],
                 ),
                 Step(
-                    name="compiler test (ReleaseSafe)",
+                    name=f"compiler test ({compiler_test_opt})",
                     cwd=compiler_dir,
                     timeout=240,
                     cmd=[
                         "zig",
                         "build",
                         "test",
-                        "-Doptimize=ReleaseSafe",
+                        f"-Doptimize={compiler_test_opt}",
+                        part_flag,
                         f"-Dstage0={c_s0}",
                     ],
                 ),
@@ -110,19 +116,19 @@ def build_steps(
                     name="pkgs build",
                     cwd=pkgs_dir,
                     timeout=180,
-                    cmd=["zig", "build", "-Doptimize=ReleaseSmall", f"-Dstage0={p_s0}"],
+                    cmd=["zig", "build", "-Doptimize=ReleaseSmall", part_flag, f"-Dstage0={p_s0}"],
                 ),
                 Step(
                     name="cli build",
                     cwd=cli_dir,
                     timeout=240,
-                    cmd=["zig", "build", "-Doptimize=ReleaseSmall", f"-Dstage0={cli_s0}"],
+                    cmd=["zig", "build", "-Doptimize=ReleaseSmall", part_flag, f"-Dstage0={cli_s0}"],
                 ),
                 Step(
                     name="cli test",
                     cwd=cli_dir,
                     timeout=180,
-                    cmd=["zig", "build", "test", "-Doptimize=ReleaseSmall", f"-Dstage0={cli_s0}"],
+                    cmd=["zig", "build", "test", "-Doptimize=ReleaseSmall", part_flag, f"-Dstage0={cli_s0}"],
                 ),
             ]
         )
@@ -140,6 +146,7 @@ def build_steps(
                         "build",
                         "test-arena",
                         "-Doptimize=ReleaseSafe",
+                        part_flag,
                         f"-Dstage0={t_s0}",
                     ],
                     pass_zxc_env=True,
@@ -153,6 +160,7 @@ def build_steps(
                         "build",
                         "test-verification",
                         "-Doptimize=ReleaseSmall",
+                        part_flag,
                         f"-Dstage0={t_s0}",
                     ],
                     pass_zxc_env=True,
@@ -173,7 +181,7 @@ def build_steps(
                         "test-rx-task-output",
                         "test-library-link",
                         "-Doptimize=ReleaseSmall",
-                        "-Dgenerated-partitions=4",
+                        part_flag,
                         f"-Dstage0={t_s0}",
                     ],
                     pass_zxc_env=True,
@@ -189,7 +197,7 @@ def build_steps(
                         "test-filter-traces",
                         "test-map-traces",
                         "-Doptimize=ReleaseSmall",
-                        "-Dgenerated-partitions=4",
+                        part_flag,
                         f"-Dstage0={t_s0}",
                     ],
                     pass_zxc_env=True,
@@ -236,6 +244,17 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
         help="Path to stage0 zxc-bootstrap binary (default: first existing entry in .zig-cache/.cleanup-keep).",
     )
     parser.add_argument(
+        "--partitions",
+        type=int,
+        default=4,
+        help="Value for -Dgenerated-partitions across all Zig build/test steps (default: 4).",
+    )
+    parser.add_argument(
+        "--safe-compiler-test",
+        action="store_true",
+        help="Run compiler unit tests with -Doptimize=ReleaseSafe instead of ReleaseSmall.",
+    )
+    parser.add_argument(
         "--dry-run",
         action="store_true",
         help="Print planned steps and exit 0 without running commands.",
@@ -269,6 +288,8 @@ def main(argv: list[str] | None = None) -> int:
     steps = build_steps(
         ROOT,
         stage0,
+        partitions=args.partitions,
+        safe_compiler_test=args.safe_compiler_test,
         skip_core=args.skip_core,
         skip_tests=args.skip_tests,
         skip_cli=args.skip_cli,

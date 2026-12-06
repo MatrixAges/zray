@@ -62,14 +62,20 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
     parser.add_argument(
         "--max-rss-mb",
         type=float,
-        default=3400.0,
-        help="Hard peak RSS ceiling in MB for main.json smoke (default: 3400; 0 disables).",
+        default=1200.0,
+        help="Hard peak RSS ceiling in MB for main.json smoke (default: 1200; 0 disables).",
     )
     parser.add_argument(
         "--max-wall-s",
         type=float,
-        default=25.0,
-        help="Hard wall-clock ceiling in seconds for main.json smoke (default: 25; 0 disables).",
+        default=12.0,
+        help="Hard wall-clock ceiling in seconds for main.json smoke (default: 12; 0 disables).",
+    )
+    parser.add_argument(
+        "--max-bin-mb",
+        type=float,
+        default=13.0,
+        help="Hard zxc-bootstrap binary size ceiling in MB (default: 13; 0 disables).",
     )
     parser.add_argument(
         "--allow-perf-regression",
@@ -197,6 +203,8 @@ def main(argv: list[str] | None = None) -> int:
         breaches.append(f"max_rss={max_rss_mb:.0f}MB > {args.max_rss_mb:.0f}MB")
     if args.max_wall_s > 0 and elapsed > args.max_wall_s:
         breaches.append(f"wall={elapsed:.2f}s > {args.max_wall_s:.2f}s")
+    if args.max_bin_mb > 0 and bin_mb > args.max_bin_mb:
+        breaches.append(f"bin={bin_mb:.2f}MB > {args.max_bin_mb:.2f}MB")
     if breaches:
         msg = f"[smoke_stage1] PERF/RSS GATE BREACH: {', '.join(breaches)}\n"
         if args.allow_perf_regression:

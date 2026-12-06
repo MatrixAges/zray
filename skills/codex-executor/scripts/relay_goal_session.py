@@ -155,9 +155,10 @@ def build_relay_prompt(
         "",
         (
             f"按 `AGENTS.md`、`{handoff_doc}` 及当前阶段任务清单（Carbon 整改期见 `docs/todos_diagnosis.md`，全部 `[x]` 后转入 `docs/todos_self_hosted.md`，基线 `{branch}@{head_sha}`）执行单一聚焦波次："
-            "按前置条件选取 2–3 条正交轨道（性能/ABI 修复波不与新功能混做），保持 `CODEX_DELEGATION=off` 与 Swarm 最多 3 个 `neon medium` worker（`workspace=inherit`，worker 禁 `zig build`）；"
-            "遇不合理项先修订 Todo 再实行，验收通过后勾选 `[x]`；常规波走 Tier 1 快验、关键关口走 Tier 2 全验；"
-            "目标 45–60 分钟，硬上限 180 分钟或 6 次压缩（触及上限且主干正确性通过即止步加码与微调）。"
+            "按前置条件选取 1–2 条（最多 3 条）正交轨道，严禁将 ABI/性能修复波与新功能或无关重构混做；保持 `CODEX_DELEGATION=off` 与 Swarm 最多 3 个 `neon medium` worker（`workspace=inherit`，worker 禁 `zig build`）；"
+            "所有构建与测试必须带 `-Dgenerated-partitions=4`，严禁调宽 `scripts/smoke_stage1.py` 默认红线（`<=1200MB RSS / <=12s wall / <=13MB bin`）或使用 `--allow-perf-regression` 带病合入/刷引导器；"
+            "常规波走 Tier 1 快验（3–5 分钟，未改生成 ABI 时下游复用固定 `stage0` 缓存），严禁连续多波跑清缓存 3 阶段 Tier 2 全编；"
+            "遇不合理项先修订 Todo 再实行，验收通过后勾选 `[x]`；目标 45–60 分钟，硬上限 120 分钟或 4 次压缩（严禁超时滞留）。"
             f"完成验收、更新 `{handoff_doc}` 并提交推送后，运行 `python3 skills/codex-executor/scripts/relay_goal_session.py` 交棒并立即停止。"
         ),
     ])
