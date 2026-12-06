@@ -186,7 +186,7 @@ def build_relay_prompt(
         (
             f"按 `AGENTS.md`、`{handoff_doc}` 及当前阶段任务清单（Carbon 整改期见 `docs/todos_diagnosis.md`，全部 `[x]` 后转入 `docs/todos_self_hosted.md`，基线 `{branch}@{head_sha}`）执行单一聚焦波次："
             "按前置条件选取 1–2 条正交轨道（高危 ABI/性能波严控 1 条聚焦轨道且绝不与新功能/无关重构混做）；涉及 ABI/布局/内存/Facade 改造必须先用 1 个最小代表性切片试点并立即跑 `smoke_stage1.py` 实测 RSS/wall/bin 净收益后再扩面，严禁先全量改 100+ 文件再事后救火；"
-            "保持 `CODEX_DELEGATION=off` 与 Swarm 最多 3 个 `neon medium` worker（`workspace=inherit`，worker 禁 `zig build`，worker 完成后立即 `swarm(kill)`）；"
+            "保持 `CODEX_DELEGATION=off` 与 Swarm 最多 3 个 `hydrogen high` worker（`workspace=inherit`，worker 禁 `zig build`，worker 完成后立即 `swarm(kill)`）；"
             "所有构建与测试必须带 `-Dgenerated-partitions=4`，严禁调宽 `scripts/smoke_stage1.py` 默认红线（`<=1200MB RSS / <=12s wall / <=13MB bin`）或使用 `--allow-perf-regression` 带病合入/刷引导器；"
             "常规波走 Tier 1 快验（3–5 分钟，未改生成 ABI 时下游复用固定 `stage0` 缓存），严禁连续多波跑清缓存 3 阶段 Tier 2 全编；"
             "遇不合理项先修订 Todo 再实行，验收通过后勾选 `[x]`；目标 45–60 分钟，硬上限 120 分钟、4 次压缩或 1200 步。"

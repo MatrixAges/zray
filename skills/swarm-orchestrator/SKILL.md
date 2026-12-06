@@ -1,6 +1,6 @@
 ---
 name: swarm-orchestrator
-description: 当 AGENTS.md 中 CODEX_DELEGATION=off 时启用 Antigravity 原生 Swarm 编排：由 Orchestrator 自主调度 2–3 个（上限 3 个）使用 neon medium 的子执行者协作推进任务。
+description: 当 AGENTS.md 中 CODEX_DELEGATION=off 时启用 Antigravity 原生 Swarm 编排：由 Orchestrator 自主调度 2–3 个（上限 3 个）使用 hydrogen high 的子执行者协作推进任务。
 ---
 
 # Swarm 编排指南（`CODEX_DELEGATION=off`）
@@ -11,8 +11,8 @@ description: 当 AGENTS.md 中 CODEX_DELEGATION=off 时启用 Antigravity 原生
 
 当处于 `CODEX_DELEGATION=off` 且进入**分析诊断**或**多任务/自举波次执行**时，**本 Skill 明确指示 Orchestrator（主控）直接调用内置 `swarm` 工具**（即使会话由 `/goal` 或接力启动、未手动输入 `/swarm` 亦然；分析阶段同样应并发拉起 Swarm 分治调研与定位，避免强压主控上下文导致过快压缩）：
 
-1. **查询模型标识**：先调用 `swarm(action="models", all=true)`，解析 `neon medium` 对应的精确模型名称或显示名。
-2. **命名与拉起 2–3 个子执行者（上限 3 个）**：调用 `swarm(action="title", title="...")` 命名当前 Swarm，并通过 `swarm(action="add", ...)` 按本波正交轨道数拉起 **2–3 个子执行者（workers，上限 3 个）**，模型统一固定为 `neon medium`（既可先做并发分析诊断再继续实现，也可直接按正交 `--owns` 分析+实施）。
+1. **查询模型标识**：先调用 `swarm(action="models", all=true)`，解析 `hydrogen high` 对应的精确模型名称或显示名。
+2. **命名与拉起 2–3 个子执行者（上限 3 个）**：调用 `swarm(action="title", title="...")` 命名当前 Swarm，并通过 `swarm(action="add", ...)` 按本波正交轨道数拉起 **2–3 个子执行者（workers，上限 3 个）**，模型统一固定为 `hydrogen high`（既可先做并发分析诊断再继续实现，也可直接按正交 `--owns` 分析+实施）。
 
 ## 2. 与 Codex 脚本彻底解耦
 
@@ -22,7 +22,7 @@ description: 当 AGENTS.md 中 CODEX_DELEGATION=off 时启用 Antigravity 原生
 
 ## 3. Orchestrator 自主调度权
 
-除“2–3 个子执行者（上限 3 个）、使用 `neon medium`”外，**具体如何调度完全由 Orchestrator 自主决定**，并遵循以下 4 条协作约定：
+除“2–3 个子执行者（上限 3 个）、使用 `hydrogen high`”外，**具体如何调度完全由 Orchestrator 自主决定**，并遵循以下 4 条协作约定：
 
 1. **聚焦正交切分与先试点再扩面**：按 **1–2 条（最多 3 条）正交、可独立归因的轨道**切分并钉死严格互斥的文件/目录 `--owns` 边界，严禁多 worker 同时修改同一文件，严禁将 5–6 条跨层轨道或“性能/ABI 回退修复 + 新功能开发”混塞入同一波。**凡涉及 ABI、Facade、布局或性能/RSS 改造，严禁一上来全量修改 100+ 文件再事后救火**：必须先用 **1 个最小代表性切片**（1–2 个模块或 1 个 Facade）端到端实测 `smoke_stage1.py` 确认 RSS/wall/bin 净收益后，再扩面；试点即发生 `RSS > 1.5x` 或 `wall > +3s` 退化时必须立即回退或重设计。
 2. **工作区与构建隔离（硬红线）**：**严禁创建或使用任何 Git worktree（禁止 `workspace="share"`、`workspace="branch"` 及 `git worktree add`）**；所有 Swarm worker **必须使用 `workspace="inherit"`**（直接在主工作区协作）；**Swarm worker / 子 agent 一律禁止运行 `zig build`（含 `zig build test` / `zig build-*` / `zxc-bootstrap` / `zxc build`）**，worker 仅在互斥 `--owns` 内改代码并退出前自跑静态检查（`zxc fmt --write` / `zxc lint` / `zig ast-check` / `git diff --check`），所有 `zig build` 与测试统一交由主 agent（Orchestrator）经 `python3 scripts/run_bounded.py` 串行执行。
