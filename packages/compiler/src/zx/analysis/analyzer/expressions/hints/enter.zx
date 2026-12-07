@@ -5,9 +5,10 @@ import { ExprKind } from "../../../../frontend/parser/expressions/state/model"
 import direct from "./direct"
 import { Operation } from "./model"
 
-import type { Work, Frame } from "./model"
+import type { Context, Work, Frame } from "./model"
 
 export type Input = {
+    context: Context,
     work: Work,
     node: u64,
     declared: bool
@@ -17,7 +18,7 @@ export type Output = Work
 
 export default function (in: Input): Output {
     const known = direct({
-        context: in.work.context,
+        context: in.context,
         node: in.node,
         declared: in.declared
     })
@@ -29,7 +30,7 @@ export default function (in: Input): Output {
         }
     }
 
-    const tree = in.work.context.source.tree
+    const tree = in.context.source.tree
     const node = tree.nodes[in.node]
 
     const work = {

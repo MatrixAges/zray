@@ -1,0 +1,181 @@
+import { max_u32 } from "core/const"
+
+import { ExprKind } from "../../../../frontend/parser/expressions/state/model"
+import payload from "../../types/payload"
+import binaryHint from "../hints/binary"
+import call from "./calls/enter"
+import matching from "./matching/enter"
+import { Action } from "./model"
+import object from "./objects/enter"
+import sequence from "./sequence/enter"
+import template from "./templates/enter"
+
+import type { Work } from "./model"
+
+export type Input = Work
+
+export type Output = Work
+
+export default function (in: Input): Output {
+    const node_id = in.node
+    const node = in.source.tree.nodes[node_id]
+    const expected = in.expected
+    const async_first = in.state.local.expressions.kinds.length
+    const async_symbols = in.state.local.symbols.names.length
+
+    const mark = {
+        nonnull: 0,
+        captures: 0
+    }
+
+    const pipelines = in.context.pipelines
+
+    const unary_expected = match {
+        node.kind == ExprKind.Unary && node.flag => payload({
+            types: in.state.types,
+            expected
+        }),
+        _ => 1
+    }
+
+    const binary_expected = match {
+        node.kind == ExprKind.Binary => binaryHint({
+            context: {
+                state: in.state,
+                source: in.source,
+                imports: in.imports,
+                pipeline:
+                    pipelines.length == 0 ? null : pipelines[pipelines.length - 1]
+            },
+            node: node_id,
+            expected
+        }),
+        _ => null
+    }
+
+    return match node.kind {
+        ExprKind.Async => {
+            ...in,
+            node: node.first,
+            expected: null,
+            frames: {
+                ...in.frames,
+                actions: in.frames.actions.push(Action.AsyncBody)[0],
+                asynchronous: in.frames.asynchronous.push({
+                    node: node_id,
+                    first: async_first,
+                    symbol_count: async_symbols
+                })[0]
+            }
+        },
+        ExprKind.Await => {
+            ...in,
+            node: node.first,
+            expected: null,
+            frames: {
+                ...in.frames,
+                actions: in.frames.actions.push(Action.TaskValue)[0],
+                singles: in.frames.singles.push(node_id)[0]
+            }
+        },
+        ExprKind.Cancel => {
+            ...in,
+            node: node.first,
+            expected: null,
+            frames: {
+                ...in.frames,
+                actions: in.frames.actions.push(Action.TaskValue)[0],
+                singles: in.frames.singles.push(node_id)[0]
+            }
+        },
+        ExprKind.Capture => {
+            ...in,
+            node: node.first,
+            expected: null,
+            frames: {
+                ...in.frames,
+                actions: in.frames.actions.push(Action.CaptureValue)[0],
+                singles: in.frames.singles.push(node_id)[0]
+            }
+        },
+        ExprKind.Propagate => {
+            ...in,
+            node: node.first,
+            expected,
+            frames: {
+                ...in.frames,
+                actions: in.frames.actions.push(Action.PropagateValue)[0],
+                singles: in.frames.singles.push(node_id)[0]
+            }
+        },
+        ExprKind.Unary => {
+            ...in,
+            node: node.first,
+            expected: unary_expected,
+            frames: {
+                ...in.frames,
+                actions: in.frames.actions.push(Action.Unary)[0],
+                singles: in.frames.singles.push(node_id)[0]
+            }
+        },
+        ExprKind.Field => {
+            ...in,
+            node: node.first,
+            expected: null,
+            frames: {
+                ...in.frames,
+                actions: in.frames.actions.push(Action.Field)[0],
+                singles: in.frames.singles.push(node_id)[0]
+            }
+        },
+        ExprKind.Index => {
+            ...in,
+            node: node.first,
+            expected: null,
+            frames: {
+                ...in.frames,
+                actions: in.frames.actions.push(Action.IndexTarget)[0],
+                indices: in.frames.indices.push({
+                    output_hint: expected ?? max_u32,
+                    node: node_id,
+                    target: 0
+                })[0]
+            }
+        },
+        ExprKind.Binary => {
+            ...in,
+            node: node.first,
+            expected: binary_expected,
+            frames: {
+                ...in.frames,
+                actions: in.frames.actions.push(Action.BinaryLeft)[0],
+                binaries: in.frames.binaries.push({
+                    node: node_id,
+                    left: 0,
+                    mark
+                })[0]
+            }
+        },
+        ExprKind.Conditional => {
+            ...in,
+            node: node.first,
+            expected: 1,
+            frames: {
+                ...in.frames,
+                actions: in.frames.actions.push(Action.Condition)[0],
+                conditionals: in.frames.conditionals.push({
+                    node: node_id,
+                    expected,
+                    condition: 0,
+                    yes: 0,
+                    mark
+                })[0]
+            }
+        },
+        ExprKind.List => sequence(in),
+        ExprKind.Object => object(in),
+        ExprKind.Call => call(in),
+        ExprKind.Template => template(in),
+        _ => matching(in)
+    }
+}

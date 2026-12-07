@@ -1,52 +1,51 @@
-import { max_u32 } from "core/const"
-
 import { ExprKind } from "../../../../frontend/parser/expressions/state/model"
-import payload from "../../types/payload"
-import binaryHint from "../hints/binary"
 import leaf from "../leaf"
-import call from "./calls/enter"
-import matching from "./matching/enter"
+import dispatch from "./dispatch"
 import { Phase, Action } from "./model"
-import object from "./objects/enter"
 import pipeline from "./pipeline/enter"
 import placeholder from "./pipeline/placeholder"
 import enterValue from "./scopes/enter_value"
-import sequence from "./sequence/enter"
-import template from "./templates/enter"
 
 import type { Work } from "./model"
-import type { Frame as Pipeline } from "./pipeline/model"
 
 export type Input = Work
 
 export type Output = Work
 
 export default function (in: Input): Output {
-    const node = in.source.tree.nodes[in.node]
-    const expected = in.expected
+    const first_node = in.source.tree.nodes[in.node]
 
-    if (node.kind == ExprKind.StateBlock && in.state.local.lambda_depth != 0) {
+    if (first_node.kind == ExprKind.StateBlock && in.state.local.lambda_depth != 0) {
         return enterValue(in)
     }
 
-    if (node.kind == ExprKind.Pipeline) {
+    if (first_node.kind == ExprKind.Pipeline) {
         return pipeline(in)
     }
 
-    if (in.context.pipelines.length != 0 && node.kind == ExprKind.Identifier) {
-        const slot = placeholder(in)
-
-        if (slot.handled) {
-            return slot.work
+    const checked = match {
+        in.context.pipelines.length != 0 && first_node.kind == ExprKind.Identifier =>
+            placeholder(in),
+        _ => {
+            handled: false,
+            work: in
         }
     }
 
+    if (checked.handled) {
+        return checked.work
+    }
+
+    const current = checked.work
+    const node = current.source.tree.nodes[current.node]
+    const expected = current.expected
+
     const frames = match {
-        expected == null => in.frames,
+        expected == null => current.frames,
         _ => {
-            ...in.frames,
-            actions: in.frames.actions.push(Action.Coerce)[0],
-            coercions: in.frames.coercions.push({
+            ...current.frames,
+            actions: current.frames.actions.push(Action.Coerce)[0],
+            coercions: current.frames.coercions.push({
                 expected,
                 span: node.span
             })[0]
@@ -54,187 +53,28 @@ export default function (in: Input): Output {
     }
 
     const result = leaf({
-        state: in.state,
-        source: in.source,
-        node: in.node,
+        state: current.state,
+        source: current.source,
+        node: current.node,
         expected
     })
 
+    const leaf_handled = result.handled
+    const leaf_value = result.result.value
+
     const work = {
-        ...in,
+        ...current,
         frames,
         state: result.result.state
     }
 
-    if (result.handled) {
+    if (leaf_handled) {
         return {
             ...work,
-            value: result.result.value,
+            value: leaf_value,
             phase: Phase.Complete
         }
     }
 
-    if (node.kind == ExprKind.Async) {
-        return {
-            ...work,
-            node: node.first,
-            expected: null,
-            frames: {
-                ...frames,
-                actions: frames.actions.push(Action.AsyncBody)[0],
-                asynchronous: frames.asynchronous.push({
-                    node: in.node,
-                    first: work.state.local.expressions.kinds.length,
-                    symbol_count: work.state.local.symbols.names.length
-                })[0]
-            }
-        }
-    }
-
-    const condition_2 = (
-        match node.kind {
-            ExprKind.Await => true,
-            ExprKind.Cancel => true,
-            ExprKind.Capture => true,
-            ExprKind.Propagate => true,
-            _ => false
-        }
-    )
-
-    if (condition_2) {
-        return {
-            ...work,
-            node: node.first,
-            expected: node.kind == ExprKind.Propagate ? work.expected : null,
-            frames: {
-                ...frames,
-                actions:
-                    frames.actions.push(
-                        match {
-                            node.kind == ExprKind.Capture => Action.CaptureValue,
-                            node.kind == ExprKind.Propagate => Action.PropagateValue,
-                            _ => Action.TaskValue
-                        }
-                    )[0],
-                singles: frames.singles.push(in.node)[0]
-            }
-        }
-    }
-
-    if (node.kind == ExprKind.Unary || node.kind == ExprKind.Field) {
-        const unary = node.kind == ExprKind.Unary
-
-        const hint: u32? = match {
-            !unary => null,
-            node.flag => payload({
-                types: work.state.types,
-                expected
-            }),
-            _ => 1,
-        }
-
-        return {
-            ...work,
-            node: node.first,
-            expected: hint,
-            frames: {
-                ...frames,
-                actions: frames.actions.push(unary ? Action.Unary : Action.Field)[0],
-                singles: frames.singles.push(in.node)[0]
-            }
-        }
-    }
-
-    if (node.kind == ExprKind.Index) {
-        return {
-            ...work,
-            node: node.first,
-            expected: null,
-            frames: {
-                ...frames,
-                actions: frames.actions.push(Action.IndexTarget)[0],
-                indices: frames.indices.push({
-                    output_hint: expected ?? max_u32,
-                    node: in.node,
-                    target: 0
-                })[0]
-            }
-        }
-    }
-
-    if (node.kind == ExprKind.Binary) {
-        const pipeline: Pipeline? = match {
-            work.context.pipelines.length == 0 => null,
-            _ => work.context.pipelines[work.context.pipelines.length - 1]
-        }
-
-        const hint = binaryHint({
-            context: {
-                state: work.state,
-                source: work.source,
-                imports: work.imports,
-                pipeline
-            },
-            node: in.node,
-            expected
-        })
-
-        return {
-            ...work,
-            node: node.first,
-            expected: hint,
-            frames: {
-                ...frames,
-                actions: frames.actions.push(Action.BinaryLeft)[0],
-                binaries: frames.binaries.push({
-                    node: in.node,
-                    left: 0,
-                    mark: {
-                        nonnull: 0,
-                        captures: 0
-                    }
-                })[0]
-            }
-        }
-    }
-
-    if (node.kind == ExprKind.Conditional) {
-        return {
-            ...work,
-            node: node.first,
-            expected: 1,
-            frames: {
-                ...frames,
-                actions: frames.actions.push(Action.Condition)[0],
-                conditionals: frames.conditionals.push({
-                    node: in.node,
-                    expected,
-                    condition: 0,
-                    yes: 0,
-                    mark: {
-                        nonnull: 0,
-                        captures: 0
-                    }
-                })[0]
-            }
-        }
-    }
-
-    if (node.kind == ExprKind.List) {
-        return sequence(work)
-    }
-
-    if (node.kind == ExprKind.Object) {
-        return object(work)
-    }
-
-    if (node.kind == ExprKind.Call) {
-        return call(work)
-    }
-
-    if (node.kind == ExprKind.Template) {
-        return template(work)
-    }
-
-    return matching(work)
+    return dispatch(work)
 }

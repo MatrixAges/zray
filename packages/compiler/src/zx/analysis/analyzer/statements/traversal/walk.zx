@@ -15,21 +15,11 @@ export default function (in: Input): Output {
             current.expression.state.diagnostic.message == "" &&
             current.phase != Phase.Done && current.phase != Phase.Expression,
         next: current => {
-            const advanced = match current.phase {
+            current = match current.phase {
                 Phase.Next => next(current),
                 Phase.Resume => resume(current),
                 _ => selection(current)
             }
-
-            current.expression = advanced.expression
-            current.blocks = advanced.blocks
-            current.actions = advanced.actions
-            current.branches = advanced.branches
-            current.selections = advanced.selections
-            current.statement = advanced.statement
-            current.slot = advanced.slot
-            current.value = advanced.value
-            current.phase = advanced.phase
         }
     })
 }

@@ -91,6 +91,9 @@ export default function (in: Input): Output {
             truth: false
         })
 
+        const yes_type = work.state.local.expressions
+            .types[integers.widen(work.value)]
+
         return {
             ...work,
             state: {
@@ -101,10 +104,7 @@ export default function (in: Input): Output {
                 }
             },
             node: node.third,
-            expected: work.state.local.expressions
-                .types[integers.widen(
-                    work.value
-                )],
+            expected: yes_type,
             phase: Phase.Evaluate,
             frames: {
                 ...work.frames,
@@ -117,12 +117,12 @@ export default function (in: Input): Output {
         }
     }
 
+    const result_type = work.state.local.expressions.types[integers.widen(frame.yes)]
+
     const result = append({
         table: work.state.local.expressions,
         metadata: {
-            type_id: work.state.local.expressions.types[integers.widen(
-                frame.yes
-            )],
+            type_id: result_type,
             span_start: node.span.start,
             span_end: node.span.end
         },

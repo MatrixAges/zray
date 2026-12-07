@@ -15,22 +15,19 @@ export default function (in: Input): Output {
     const facts = in.context.state.local.refinement.facts
 
     return loop({
-        context: in.context,
-        node: in.node,
-        facts,
         index: 0,
         found: false
     }, {
         while: current =>
-            current.index < current.facts.nonnull.length && !current.found,
+            current.index < facts.nonnull.length && !current.found,
         next: current => {
-            if (current.facts.projected[current.index]) {
+            if (facts.projected[current.index]) {
                 current.found = matches({
-                    context: current.context,
-                    node: current.node,
+                    context: in.context,
+                    node: in.node,
                     value:
                         integers.widen(
-                            current.facts.nonnull[current.index]
+                            facts.nonnull[current.index]
                         )
                 })
             }

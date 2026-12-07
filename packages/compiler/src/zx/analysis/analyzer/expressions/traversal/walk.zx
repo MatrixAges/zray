@@ -24,22 +24,13 @@ export default function (in: Input): Output {
             return ready && current.state.diagnostic.message == ""
         },
         next: current => {
-            const result = match current.phase {
+            current = match current.phase {
                 Phase.Evaluate => enter(current),
                 Phase.Complete => complete(current),
                 Phase.StateBlock => scope(current),
                 Phase.ScopeNext => next(current),
                 _ => selection(current),
             }
-
-            current.state = result.state
-            current.frames = result.frames
-            current.context = result.context
-            current.scopes = result.scopes
-            current.node = result.node
-            current.expected = result.expected
-            current.value = result.value
-            current.phase = result.phase
         }
     })
 }

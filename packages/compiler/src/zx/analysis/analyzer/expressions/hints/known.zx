@@ -20,7 +20,6 @@ export default function (in: Input): Output {
     }]
 
     const initial: Work = {
-        context: in.context,
         frames,
         result: null
     }
@@ -49,6 +48,7 @@ export default function (in: Input): Output {
 
             if (condition) {
                 const result = enter({
+                    context: in.context,
                     work: current,
                     node: frame.node,
                     declared: frame.operation == Operation.Declared
@@ -59,7 +59,7 @@ export default function (in: Input): Output {
             } else if (frame.operation == Operation.MatchLiteral) {
                 if (current.result == null) {
                     current.result = matchLiteral({
-                        source: current.context.source,
+                        source: in.context.source,
                         node: frame.node
                     })
                 }
@@ -68,7 +68,7 @@ export default function (in: Input): Output {
 
                 if (type_id != null) {
                     current.result = project({
-                        context: current.context,
+                        context: in.context,
                         frame,
                         type_id
                     })

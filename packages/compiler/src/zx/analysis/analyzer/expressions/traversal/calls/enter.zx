@@ -25,21 +25,6 @@ export default function (in: Input): Output {
         state: result.state
     }
 
-    if (result.route == Route.Failed) {
-        return work
-    }
-
-    if (result.route == Route.Imported) {
-        return imported({
-            work,
-            index: result.index
-        })
-    }
-
-    if (result.route == Route.Loop) {
-        return iteration(work)
-    }
-
     if (result.route == Route.Method) {
         const union = unionConstructor(work)
 
@@ -47,25 +32,35 @@ export default function (in: Input): Output {
             return union.work
         }
 
-        const callee = work.source.tree
-            .nodes[work.source.tree.nodes[work.node].first]
+        const current = union.work
+
+        const callee = current.source.tree
+            .nodes[current.source.tree.nodes[current.node].first]
 
         return {
-            ...work,
+            ...current,
             node: callee.first,
             expected: null,
             phase: Phase.Evaluate,
             frames: {
-                ...work.frames,
-                actions: work.frames.actions.push(Action.MethodTarget)[0],
-                methods: work.frames.methods.push({
-                    node: work.node,
-                    expected: work.expected,
+                ...current.frames,
+                actions: current.frames.actions.push(Action.MethodTarget)[0],
+                methods: current.frames.methods.push({
+                    node: current.node,
+                    expected: current.expected,
                     target: 0
                 })[0]
             }
         }
     }
 
-    return parallel(work)
+    return match result.route {
+        Route.Failed => work,
+        Route.Imported => imported({
+            work,
+            index: result.index
+        }),
+        Route.Loop => iteration(work),
+        _ => parallel(work)
+    }
 }
