@@ -1,0 +1,211 @@
+import integers from "std:integer"
+import { Kind } from "core/type_table/model"
+
+import row from "../entries/row"
+import appendShell from "../merging/append_shell"
+import backfill from "../merging/backfill_recursive"
+import matchObject from "../merging/match_recursive_object"
+import rowHasForward from "../merging/row_has_forward"
+import findIdentity from "../types/nominal/find_identity"
+import stepAcyclic from "./step_acyclic"
+
+import type { Table } from "core/type_table/model"
+import type { Bindings } from "core/type_table/nominal"
+import type { Deferred } from "../merging/backfill_recursive"
+import type { Input, Output } from "./model"
+
+export default function (in: Input): Output {
+    const empty: Table = {
+        kinds: [],
+        first: [],
+        second: [],
+        labels: [],
+        children: [],
+        field_types: [],
+        field_names: [],
+        names: []
+    }
+
+    const origins: Bindings = {
+        ids: [],
+        kinds: [],
+        owners: [],
+        members: []
+    }
+
+    const base_count = in.base.kinds.length
+    const empty_u32: u32[] = []
+
+    const initial_full = loop({
+        items: empty_u32,
+        k: 0
+    }, {
+        while: s => s.k < base_count,
+        next: s => {
+            s.items = s.items.push(integers.narrow(s.k))[0]
+            s.k += 1
+        },
+        return: s => s.items
+    })
+
+    const empty_deferred: Deferred[] = []
+    const zero_u32: u32 = 0
+
+    const pass1 = loop({
+        input: in,
+        delta: empty,
+        origins,
+        mapping: empty_u32,
+        full_mapping: initial_full,
+        deferred: empty_deferred,
+        index: 0,
+        conflict: false
+    }, {
+        while: cur => !cur.conflict && cur.index < in.delta.kinds.length,
+        next: cur => {
+            const index = cur.index
+            const source = row({
+                table: in.delta,
+                index
+            })
+            const is_fwd = rowHasForward({
+                table: in.delta,
+                index,
+                base_offset: base_count
+            })
+
+            if (is_fwd) {
+                if (source.kind == Kind.TaggedUnion) {
+                    const hit_id = findIdentity({
+                        tables: {
+                            base: in.base,
+                            delta: cur.delta
+                        },
+                        origins: {
+                            base: in.origins,
+                            delta: cur.origins
+                        },
+                        origin: in.origin,
+                        label: source.label
+                    })
+                    const id = hit_id ?? integers.narrow(
+                        base_count + cur.delta.kinds.length
+                    )
+                    const is_new = hit_id == null
+
+                    if (is_new) {
+                        cur.delta = appendShell({
+                            source: in.delta,
+                            index,
+                            delta: cur.delta
+                        })
+                        cur.origins = {
+                            ids: cur.origins.ids.push(id)[0],
+                            kinds: cur.origins.kinds.push(in.origin.kind)[0],
+                            owners: cur.origins.owners.push(in.origin.owner)[0],
+                            members: cur.origins.members.push(in.origin.member)[0]
+                        }
+                    }
+
+                    cur.mapping = cur.mapping.push(id)[0]
+                    cur.full_mapping = cur.full_mapping.push(id)[0]
+                    cur.deferred = cur.deferred.push({
+                        source_index: index,
+                        target_id: id,
+                        is_new
+                    })[0]
+                } else {
+                    const padded = loop({
+                        full: cur.full_mapping,
+                        len: base_count + in.delta.kinds.length
+                    }, {
+                        while: s => s.full.length < s.len,
+                        next: s => {
+                            s.full = s.full.push(zero_u32)[0]
+                        },
+                        return: s => s.full
+                    })
+                    const hit_id = matchObject({
+                        source: in.delta,
+                        source_first: base_count,
+                        src_index: index,
+                        tables: {
+                            base: in.base,
+                            delta: cur.delta
+                        },
+                        origins: {
+                            base: in.origins,
+                            delta: cur.origins
+                        },
+                        src_origins: in.origins,
+                        fixed_origin: in.origin,
+                        mapping: padded
+                    })
+                    const id =
+                        hit_id ?? integers.narrow(base_count + cur.delta.kinds.length)
+
+                    if (hit_id == null) {
+                        cur.delta = appendShell({
+                            source: in.delta,
+                            index,
+                            delta: cur.delta
+                        })
+                        cur.deferred = cur.deferred.push({
+                            source_index: index,
+                            target_id: id,
+                            is_new: true
+                        })[0]
+                    }
+
+                    cur.mapping = cur.mapping.push(id)[0]
+                    cur.full_mapping = cur.full_mapping.push(id)[0]
+                }
+            } else {
+                const res = stepAcyclic({
+                    source,
+                    base: in.base,
+                    delta: cur.delta,
+                    base_origins: in.origins,
+                    delta_origins: cur.origins,
+                    origin: in.origin,
+                    mapping_ids: cur.mapping
+                })
+
+                if (res.conflict) {
+                    cur.conflict = true
+                } else {
+                    cur.delta = res.delta
+                    cur.origins = res.origins
+                    cur.mapping = cur.mapping.push(res.id)[0]
+                    cur.full_mapping = cur.full_mapping.push(res.id)[0]
+                }
+            }
+
+            cur.index += 1
+        }
+    })
+
+    if (pass1.conflict) {
+        return {
+            delta: pass1.delta,
+            origins: pass1.origins,
+            mapping: pass1.mapping,
+            conflict: true
+        }
+    }
+
+    const done = backfill({
+        source: in.delta,
+        base: in.base,
+        delta: pass1.delta,
+        mapping: pass1.full_mapping,
+        deferred: pass1.deferred
+    })
+
+    return {
+        delta: done.delta,
+        origins: pass1.origins,
+        mapping: pass1.mapping,
+        conflict: done.conflict
+    }
+}

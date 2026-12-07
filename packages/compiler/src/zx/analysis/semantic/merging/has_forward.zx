@@ -1,0 +1,29 @@
+import rowHasForward from "./row_has_forward"
+
+import type { Table } from "core/type_table/model"
+
+export type Input = {
+    table: Table,
+    first: u64,
+    base_offset: u64
+}
+
+export type Output = bool
+
+export default function (in: Input): Output {
+    return loop({
+        index: in.first,
+        found: false
+    }, {
+        while: state => !state.found && state.index < in.table.kinds.length,
+        next: state => {
+            state.found = rowHasForward({
+                table: in.table,
+                index: state.index,
+                base_offset: in.base_offset
+            })
+            state.index += 1
+        },
+        return: state => state.found
+    })
+}

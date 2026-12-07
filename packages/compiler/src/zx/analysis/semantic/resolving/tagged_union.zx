@@ -9,8 +9,10 @@ import fail from "./fail"
 import frame from "./frame"
 import { Operation } from "./model"
 import replace from "./replace"
+import shellCommit from "./shell_commit"
 import variant from "./source/variant"
 
+import type { Candidate } from "../types/model"
 import type { State } from "./model"
 
 export type Input = State
@@ -179,21 +181,31 @@ export default function (in: Input): Output {
         []
     )[1]
 
-    const constructed = construct({
-        state: resolved_state,
-        candidate: {
-            kind: Kind.TaggedUnion,
-            first: 0,
-            second: 0,
-            label: done_head.declaration.text,
-            children: [],
-            fields: {
-                names,
-                types
-            },
-            names: []
-        }
-    })
+    const candidate: Candidate = {
+        kind: Kind.TaggedUnion,
+        first: 0,
+        second: 0,
+        label: done_head.declaration.text,
+        children: [],
+        fields: {
+            names,
+            types
+        },
+        names: []
+    }
+
+    const constructed = match {
+        done_head.shell_id != null => shellCommit({
+            state: resolved_state,
+            shell_id: done_head.shell_id,
+            candidate,
+            name: done_head.declaration
+        }),
+        _ => construct({
+            state: resolved_state,
+            candidate
+        })
+    }
 
     return {
         ...constructed,

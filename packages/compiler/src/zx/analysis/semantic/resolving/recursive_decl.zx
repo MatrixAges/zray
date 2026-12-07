@@ -1,0 +1,157 @@
+import count from "./source/count"
+import declaration from "./source/declaration"
+import field from "./source/field"
+import indexed from "./source/indexed_find"
+import item from "./source/item"
+import { NodeKind } from "./source/model"
+import node from "./source/node"
+import variant from "./source/variant"
+
+import type { Index } from "core/bytes/index/model"
+import type { Reference, Source } from "./source/model"
+
+export type Input = {
+    source: Source,
+    declaration_index: Index,
+    start: Reference,
+    target: string
+}
+
+export type Output = bool
+
+export default function (in: Input): Output {
+    const decl_total = count(in.source)
+    const empty_bools: bool[] = []
+
+    const visited_decls = loop(empty_bools, {
+        while: items => items.length < decl_total,
+        next: items => {
+            items = items.push(false)[0]
+        }
+    })
+
+    const pending: Reference[] = [in.start]
+
+    return loop({
+        visited: visited_decls,
+        pending,
+        found: false
+    }, {
+        while: state => !state.found && state.pending.length > 0,
+        next: state => {
+            const ref = state.pending[state.pending.length - 1]
+
+            state.pending = state.pending.pop()[0]
+
+            const cur = node({
+                source: in.source,
+                reference: ref
+            })
+
+            const is_opt = cur.kind == NodeKind.Optional
+            const is_list = cur.kind == NodeKind.List
+            const is_sel = cur.kind == NodeKind.Selection
+            const is_arr = cur.kind == NodeKind.Application && cur.name.text == "Array"
+
+            const single_child = (
+                - is_opt
+                - or is_list
+                - or is_sel
+                - or is_arr
+            )
+
+            if (cur.kind == NodeKind.Named) {
+                if (cur.name.text == in.target) {
+                    state.found = true
+                } else {
+                    const hit = indexed([
+                        in.declaration_index,
+                        cur.name.text,
+                        decl_total
+                    ])
+
+                    if (hit.found && !state.visited[hit.index]) {
+                        state.visited[hit.index] = true
+                        state.pending = state.pending.push(
+                            declaration({
+                                source: in.source,
+                                index: hit.index
+                            }).value
+                        )[0]
+                    }
+                }
+            } else if (single_child) {
+                state.pending = state.pending.push(cur.child)[0]
+            } else if (cur.kind == NodeKind.Intersection) {
+                state.pending = state.pending
+                    .push(cur.child)[0]
+                    .push({
+                        enumeration: false,
+                        index: cur.position
+                    })[0]
+            } else if (cur.kind == NodeKind.Tuple) {
+                state.pending = loop({
+                    pending: state.pending,
+                    pos: cur.position,
+                    idx: 0
+                }, {
+                    while: s => s.idx < cur.count,
+                    next: s => {
+                        const got = item({
+                            source: in.source,
+                            position: s.pos,
+                            reference: ref
+                        })
+
+                        s.pending = s.pending.push(got.value)[0]
+                        s.pos = got.next
+                        s.idx += 1
+                    },
+                    return: s => s.pending
+                })
+            } else if (cur.kind == NodeKind.Object) {
+                state.pending = loop({
+                    pending: state.pending,
+                    pos: cur.position,
+                    idx: 0
+                }, {
+                    while: s => s.idx < cur.count,
+                    next: s => {
+                        const got = field({
+                            source: in.source,
+                            position: s.pos,
+                            reference: ref
+                        })
+
+                        s.pending = s.pending.push(got.value)[0]
+                        s.pos = got.next
+                        s.idx += 1
+                    },
+                    return: s => s.pending
+                })
+            } else if (cur.kind == NodeKind.TaggedUnion) {
+                state.pending = loop({
+                    pending: state.pending,
+                    idx: 0
+                }, {
+                    while: s => s.idx < cur.count,
+                    next: s => {
+                        const got = variant({
+                            source: in.source,
+                            enumeration: ref.index,
+                            index: s.idx
+                        })
+
+                        if (got.value != null) {
+                            s.pending = s.pending.push(got.value)[0]
+                        }
+
+                        s.idx += 1
+                    },
+                    return: s => s.pending
+                })
+            }
+        },
+        return: state => state.found
+    })
+}

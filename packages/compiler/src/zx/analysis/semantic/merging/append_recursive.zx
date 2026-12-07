@@ -1,0 +1,209 @@
+import integers from "std:integer"
+import kind from "core/type_table/kind"
+import { Kind } from "core/type_table/model"
+
+import insert from "../types/index/insert"
+import findIdentity from "../types/nominal/find_identity"
+import nominalHash from "../types/nominal/hash"
+import appendShell from "./append_shell"
+import appendStep from "./append_step"
+import backfill from "./backfill_recursive"
+import matchObject from "./match_recursive_object"
+import { Status } from "./model"
+import origin from "./origin"
+import rowHasForward from "./row_has_forward"
+
+import type { TypeHashIndex } from "../types/index/model"
+import type { Deferred } from "./backfill_recursive"
+import type { Input as Merge, State } from "./model"
+
+export type Input = {
+    merge: Merge,
+    initial: State,
+    first: u64,
+    base_index?: TypeHashIndex,
+    nominal_index?: TypeHashIndex
+}
+
+export type Output = State
+
+export default function (in: Input): Output {
+    const request = in.merge.request
+    const empty_deferred: Deferred[] = []
+
+    const pass1 = loop({
+        state: in.initial,
+        nominal_index: in.nominal_index,
+        index: in.first,
+        deferred: empty_deferred
+    }, {
+        while: cur =>
+            cur.state.status == Status.Ready &&
+            cur.index < request.source.kinds.length,
+        next: cur => {
+            const index = cur.index
+            const type_kind = kind(request.source.kinds[index])
+            const is_nom =
+                type_kind == Kind.Enumeration ||
+                type_kind == Kind.NativeReference ||
+                type_kind == Kind.TaggedUnion
+
+            if (is_nom && request.origin_indices[index] == 0) {
+                cur.state = {
+                    ...cur.state,
+                    status: Status.MissingOrigin
+                }
+            } else {
+                const self_global = request.source_first + index
+                const is_fwd = rowHasForward({
+                    table: request.source,
+                    index,
+                    base_offset: request.source_first
+                })
+
+                const tables = {
+                    base: request.base,
+                    delta: cur.state.delta
+                }
+                const origin_idx = is_nom ? request.origin_indices[index] - 1 : 0
+                const identity = match {
+                    is_nom => {
+                        kind: request.origins.kinds[origin_idx],
+                        owner: request.origins.owners[origin_idx],
+                        member: request.origins.members[origin_idx]
+                    },
+                    _ => {
+                        kind: 0,
+                        owner: "",
+                        member: ""
+                    }
+                }
+                const label = request.source.labels[index]
+                const nom_hash = match {
+                    is_nom && cur.nominal_index != null => nominalHash([
+                        identity,
+                        label
+                    ]),
+                    _ => 0
+                }
+
+                if (is_fwd) {
+                    if (type_kind == Kind.TaggedUnion) {
+                        const hit_id = findIdentity({
+                            tables,
+                            origins: {
+                                base: request.base_origins,
+                                delta: cur.state.origins
+                            },
+                            origin: identity,
+                            label,
+                            index: cur.nominal_index,
+                            hash: nom_hash
+                        })
+                        const id = hit_id ?? integers.narrow(
+                            request.base.kinds.length + cur.state.delta.kinds.length
+                        )
+                        const is_new = hit_id == null
+
+                        if (is_new) {
+                            cur.state.delta = appendShell({
+                                source: request.source,
+                                index,
+                                delta: cur.state.delta
+                            })
+                            cur.state.origins = origin({
+                                bindings: cur.state.origins,
+                                origin: identity,
+                                id
+                            })
+                            const nom_idx = cur.nominal_index
+
+                            if (nom_idx != null) {
+                                cur.nominal_index = insert([
+                                    nom_idx,
+                                    nom_hash
+                                ])
+                            }
+                        }
+
+                        cur.state.mapping = cur.state.mapping.with(self_global, id)
+                        cur.deferred = cur.deferred.push({
+                            source_index: index,
+                            target_id: id,
+                            is_new
+                        })[0]
+                    } else {
+                        const hit_id = matchObject({
+                            source: request.source,
+                            source_first: request.source_first,
+                            src_index: index,
+                            tables,
+                            origins: {
+                                base: request.base_origins,
+                                delta: cur.state.origins
+                            },
+                            nominal_index: cur.nominal_index,
+                            src_origins: request.origins,
+                            src_origin_indices: request.origin_indices,
+                            fixed_origin: null,
+                            mapping: cur.state.mapping
+                        })
+                        const id = hit_id ?? integers.narrow(
+                            request.base.kinds.length + cur.state.delta.kinds.length
+                        )
+
+                        if (hit_id == null) {
+                            cur.state.delta = appendShell({
+                                source: request.source,
+                                index,
+                                delta: cur.state.delta
+                            })
+                            cur.deferred = cur.deferred.push({
+                                source_index: index,
+                                target_id: id,
+                                is_new: true
+                            })[0]
+                        }
+
+                        cur.state.mapping = cur.state.mapping.with(self_global, id)
+                    }
+                } else {
+                    const step_res = appendStep({
+                        request,
+                        state: cur.state,
+                        index,
+                        self_global,
+                        is_nom,
+                        identity,
+                        nom_hash,
+                        base_index: in.base_index,
+                        nominal_index: cur.nominal_index
+                    })
+
+                    cur.state = step_res.state
+                    cur.nominal_index = step_res.nominal_index
+                }
+            }
+
+            cur.index += 1
+        }
+    })
+
+    if (pass1.state.status != Status.Ready) {
+        return pass1.state
+    }
+
+    const done = backfill({
+        source: request.source,
+        base: request.base,
+        delta: pass1.state.delta,
+        mapping: pass1.state.mapping,
+        deferred: pass1.deferred
+    })
+
+    return {
+        ...pass1.state,
+        delta: done.delta,
+        status: done.conflict ? Status.Conflict : Status.Ready
+    }
+}

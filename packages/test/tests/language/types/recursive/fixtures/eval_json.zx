@@ -1,0 +1,22 @@
+import { JsonValue } from "./types"
+
+import type { JsonValue as JsonValueType } from "./types"
+
+export type Input = JsonValueType
+
+export type Output = i64
+
+export default function evalJson(in: Input): Output {
+    const zero: i64 = 0
+
+    return match in {
+        JsonValue.Null => 1,
+        JsonValue.Bool(b) => b ? 2 : zero,
+        JsonValue.Number(n) => n,
+        JsonValue.String(_) => 3,
+        JsonValue.Array(items) =>
+            items.reduce((acc, x) => acc + evalJson(x), zero)[1],
+        JsonValue.Object(entries) =>
+            entries.reduce((acc, e) => acc + evalJson(e.value), zero)[1],
+    }
+}

@@ -1,0 +1,18 @@
+import type { NodeA as NodeAType } from "./types"
+
+export type Input = NodeAType
+
+export type Output = i64
+
+export default function sumMutual(in: Input): Output {
+    const zero: i64 = 0
+
+    const inner = in.next.reduce(
+        (acc, b) =>
+            acc + b.weight +
+            b.back.reduce((a2, nextA) => a2 + sumMutual(nextA), zero)[1],
+        zero
+    )[1]
+
+    return in.tag + inner
+}

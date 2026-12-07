@@ -1,0 +1,42 @@
+import integers from "std:integer"
+import kind from "core/type_table/kind"
+import { Kind } from "core/type_table/model"
+
+import type { Table } from "core/type_table/model"
+
+export type Input = {
+    table: Table,
+    index: u64,
+    base_offset: u64
+}
+
+export type Output = bool
+
+export default function (in: Input): Output {
+    const tag = kind(in.table.kinds[in.index])
+
+    if (tag != Kind.Object && tag != Kind.TaggedUnion) {
+        return false
+    }
+
+    const start = integers.widen(in.table.first[in.index])
+    const end = start + integers.widen(in.table.second[in.index])
+    const self_global = in.base_offset + in.index
+
+    return loop({
+        pos: start,
+        hit: false
+    }, {
+        while: s => !s.hit && s.pos < end,
+        next: s => {
+            const child = integers.widen(in.table.field_types[s.pos])
+
+            if (child != 0 && child >= self_global) {
+                s.hit = true
+            }
+
+            s.pos += 1
+        },
+        return: s => s.hit
+    })
+}

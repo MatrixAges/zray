@@ -1,0 +1,158 @@
+import { Kind } from "core/type_table/model"
+
+import construct from "./construct"
+import enumeration from "./enumeration"
+import frame from "./frame"
+import { Operation } from "./model"
+import recursiveDecl from "./recursive_decl"
+import replace from "./replace"
+import shellReserve from "./shell_reserve"
+import { NodeKind } from "./source/model"
+import node from "./source/node"
+
+import type { Index } from "core/bytes/index/model"
+import type { Frame, State } from "./model"
+import type { Entry } from "./source/model"
+
+export type Input = {
+    state: State,
+    declaration_index: Index,
+    declared: Entry,
+    name: string,
+    head: Frame
+}
+
+export type Output = State
+
+export default function (in: Input): Output {
+    const { declared, name, head } = in
+
+    const value = node({
+        source: in.state.context.source,
+        reference: declared.value
+    })
+
+    const is_tagged = value.kind == NodeKind.TaggedUnion
+
+    const is_recursive_object =
+        value.kind == NodeKind.Object &&
+        recursiveDecl({
+            source: in.state.context.source,
+            declaration_index: in.declaration_index,
+            start: declared.value,
+            target: name
+        })
+
+    const is_shell = is_tagged || is_recursive_object
+
+    const reserved = match {
+        is_shell => shellReserve({
+            state: in.state,
+            kind: is_tagged ? Kind.TaggedUnion : Kind.Object,
+            label: is_tagged ? declared.name.text : ""
+        }),
+        _ => {
+            state: in.state,
+            id: 0
+        }
+    }
+
+    const shell_id: u32? = is_shell ? reserved.id : null
+
+    const shells = match {
+        is_shell => {
+            names: reserved.state.shells.names.push(name)[0],
+            ids: reserved.state.shells.ids.push(reserved.id)[0]
+        },
+        _ => reserved.state.shells
+    }
+
+    const entered = replace({
+        state: {
+            ...reserved.state,
+            declaration_index: in.declaration_index,
+            shells,
+            active: reserved.state.active.push(name)[0]
+        },
+        frame: {
+            ...head,
+            operation: Operation.FinishName,
+            reference: declared.value,
+            declaration: declared.name,
+            shell_id
+        }
+    })
+
+    const mutable = value.name.text == "mutable_opaque"
+    const opaque_type = value.name.text == "opaque" || mutable
+    const is_native = in.state.context.native_interface
+    const is_named = value.kind == NodeKind.Named
+
+    const condition = (
+        - is_native
+        - and is_named
+        - and opaque_type
+    )
+
+    if (condition) {
+        return construct({
+            state: entered,
+            candidate: {
+                kind: Kind.NativeReference,
+                first: mutable ? 1 : 0,
+                second: 0,
+                label: declared.name.text,
+                children: [],
+                fields: {
+                    names: [],
+                    types: []
+                },
+                names: []
+            }
+        })
+    }
+
+    if (value.kind == NodeKind.Enumeration) {
+        return enumeration(entered)
+    }
+
+    if (is_tagged || is_recursive_object) {
+        const body_frame = frame({
+            operation: is_tagged ? Operation.TaggedUnion : Operation.Object,
+            name: {
+                text: "",
+                start: 0,
+                end: 0
+            },
+            reference: declared.value
+        })
+
+        return {
+            ...entered,
+            frames: entered.frames.push({
+                ...body_frame,
+                declaration: declared.name,
+                count: value.count,
+                position: value.position,
+                children: entered.scratch.types.length,
+                fields: entered.scratch.names.length,
+                shell_id
+            })[0]
+        }
+    }
+
+    const child = frame({
+        operation: Operation.Node,
+        name: {
+            text: "",
+            start: 0,
+            end: 0
+        },
+        reference: declared.value
+    })
+
+    return {
+        ...entered,
+        frames: entered.frames.push(child)[0]
+    }
+}

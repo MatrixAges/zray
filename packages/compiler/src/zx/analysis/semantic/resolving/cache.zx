@@ -12,6 +12,14 @@ export type Output = State
 export default function (in: Input): Output {
     const frame = current(in.frames)
 
+    const shells = match {
+        frame.shell_id == null => in.shells,
+        _ => {
+            names: in.shells.names.pop()[0],
+            ids: in.shells.ids.pop()[0]
+        }
+    }
+
     return {
         ...in,
         cache_index: insert({
@@ -23,6 +31,7 @@ export default function (in: Input): Output {
             names: in.cache.names.push(frame.name.text)[0],
             ids: in.cache.ids.push(in.result)[0]
         },
+        shells,
         active: in.active.pop()[0],
         frames: in.frames.pop()[0]
     }

@@ -29,6 +29,7 @@ export type Output = State
 export default function (in: Input): Output {
     const initial_selected: bool[] = []
     const initial_keys: u8[] = []
+    const prefix = encoding.encodeUtf8(value_layout_identity)
 
     const processed = loop({
         types: in.types,
@@ -36,10 +37,11 @@ export default function (in: Input): Output {
         boxed: in.boxed,
         borrowed: in.borrowed,
         unboxed: in.unboxed,
-        prefix: encoding.encodeUtf8(value_layout_identity),
+        prefix,
         selected: initial_selected,
         keys: initial_keys,
-        index: 0
+        index: 0,
+        has_forward: false
     }, {
         while: current => current.index < current.types.kinds.length,
         next: current => {
@@ -58,7 +60,7 @@ export default function (in: Input): Output {
                 chosen => inline_layout_flag,
                 _ => 0
             }
-            const bytes = material({
+            const built = material({
                 types: current.types,
                 keys: current.keys,
                 bytes: current.prefix.push(
@@ -71,19 +73,70 @@ export default function (in: Input): Output {
                 index: current.index,
                 chosen
             })
-            const digest = crypto.sha256(bytes)
+            const digest = crypto.sha256(built.bytes)
 
+            current.has_forward = current.has_forward || built.has_forward
             current.keys = current.keys.concat(digest)[0]
             current.selected = current.selected.push(chosen)[0]
             current.index += 1
         }
     })
 
+    const final_keys = match {
+        !processed.has_forward => processed.keys,
+        _ => loop({
+            keys: processed.keys,
+            selected: processed.selected,
+            index: 0
+        }, {
+            while: current => current.index < in.types.kinds.length,
+            next: current => {
+                const index = current.index
+                const chosen = current.selected[index]
+                const flag: u8 = match {
+                    in.borrowed[index] => reference_layout_flag,
+                    chosen && in.unboxed[index] =>
+                        inline_layout_flag + unboxed_layout_flag,
+                    chosen => inline_layout_flag,
+                    _ => 0
+                }
+                const built = material({
+                    types: in.types,
+                    keys: current.keys,
+                    bytes: prefix.push(
+                        match {
+                            in.element_storage[index] => flag + element_layout_flag,
+                            _ => flag
+                        }
+                    )[0],
+                    index,
+                    chosen
+                })
+                const digest = crypto.sha256(built.bytes)
+                const base = index * state_key_size
+
+                current.keys = loop({
+                    keys: current.keys,
+                    k: 0
+                }, {
+                    while: s => s.k < state_key_size,
+                    next: s => {
+                        s.keys[base + s.k] = digest[s.k]
+                        s.k += 1
+                    },
+                    return: s => s.keys
+                })
+                current.index += 1
+            },
+            return: current => current.keys
+        })
+    }
+
     return {
         element_storage: in.element_storage,
         selected: processed.selected,
         borrowed: in.borrowed,
         unboxed: in.unboxed,
-        keys: processed.keys
+        keys: final_keys
     }
 }

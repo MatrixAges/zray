@@ -1,0 +1,85 @@
+import evalJson from "./eval_json"
+import sumMutual from "./sum_mutual"
+import sumTree from "./sum_tree"
+import { JsonValue } from "./types"
+
+import type { JsonEntry, Tree, NodeA, NodeB } from "./types"
+
+export type Input = {
+    seed: i64,
+    scale: i64
+}
+
+export type Output = {
+    json_score: i64,
+    tree_sum: i64,
+    mutual_sum: i64,
+    tree_children_len: u64
+}
+
+export default function (in: Input): Output {
+    const entries: JsonEntry[] = [
+        {
+            key: "n",
+            value: JsonValue.Number(in.seed)
+        },
+        {
+            key: "ok",
+            value: JsonValue.Bool(true)
+        },
+        {
+            key: "s",
+            value: JsonValue.String("abc")
+        },
+    ]
+
+    const root_json = JsonValue.Array([
+        JsonValue.Null,
+        JsonValue.Object(entries),
+        JsonValue.Number(in.scale),
+    ])
+
+    const c1: Tree = {
+        value: in.seed,
+        children: []
+    }
+
+    const c2: Tree = {
+        value: in.scale,
+        children: []
+    }
+
+    const children: Tree[] = [c1]
+
+    const grown: Tree[] = children.push(c2)[0].map(c => ({
+        value: c.value * 2,
+        children: c.children
+    }))[0]
+
+    const tree: Tree = {
+        value: 100,
+        children: grown
+    }
+
+    const leaf_a: NodeA = {
+        tag: 5,
+        next: []
+    }
+
+    const mid_b: NodeB = {
+        weight: 10,
+        back: [leaf_a]
+    }
+
+    const root_a: NodeA = {
+        tag: in.seed,
+        next: [mid_b]
+    }
+
+    return {
+        json_score: evalJson(root_json),
+        tree_sum: sumTree(tree),
+        mutual_sum: sumMutual(root_a),
+        tree_children_len: tree.children.length
+    }
+}

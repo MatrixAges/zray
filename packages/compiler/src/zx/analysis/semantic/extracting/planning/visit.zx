@@ -1,3 +1,4 @@
+import rowHasForward from "../../merging/row_has_forward"
 import dependencies from "../dependencies"
 import append from "./append"
 import { Status } from "./model"
@@ -17,12 +18,15 @@ export default function (in: Input): Output {
         return in.state
     }
 
+    const table = in.request.table
+    const on_stack: bool[] = table.kinds.map(item => false)[0]
     const ids: u64[] = [in.index]
     const ready: bool[] = [false]
 
     return loop({
         request: in.request,
         plan: in.state,
+        on_stack,
         pending: {
             ids,
             ready
@@ -39,20 +43,39 @@ export default function (in: Input): Output {
             current.pending.ready = current.pending.ready.pop()[0]
 
             if (current.plan.mapping[index] == 0) {
-                if (!ready) {
-                    current.pending.ids = current.pending.ids.push(index)[0]
-                    current.pending.ready = current.pending.ready.push(true)[0]
-                    current.pending = dependencies({
-                        table: current.request.table,
-                        index,
-                        pending: current.pending
-                    })
-                } else {
+                if (ready) {
+                    current.on_stack[index] = false
                     current.plan = append({
                         request: current.request,
                         state: current.plan,
                         index
                     })
+                } else if (!current.on_stack[index]) {
+                    const is_forward = rowHasForward({
+                        table: current.request.table,
+                        index,
+                        base_offset: 0
+                    })
+
+                    if (is_forward) {
+                        current.plan = append({
+                            request: current.request,
+                            state: current.plan,
+                            index
+                        })
+                    } else {
+                        current.on_stack[index] = true
+                        current.pending.ids = current.pending.ids.push(index)[0]
+                        current.pending.ready = current.pending.ready.push(true)[0]
+                    }
+
+                    if (current.plan.status == Status.Ready) {
+                        current.pending = dependencies({
+                            table: current.request.table,
+                            index,
+                            pending: current.pending
+                        })
+                    }
                 }
             }
         },

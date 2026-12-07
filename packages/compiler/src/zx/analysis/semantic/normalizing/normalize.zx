@@ -2,15 +2,25 @@ import integers from "std:integer"
 import { Kind } from "core/type_table/model"
 
 import row from "../entries/row"
+import hasForward from "../merging/has_forward"
 import { Status } from "../types/nominal/model"
 import append from "./append"
 import find from "./find"
+import normalizeRecursive from "./normalize_recursive"
 
 import type { Table } from "core/type_table/model"
 import type { Bindings } from "core/type_table/nominal"
 import type { Input, Output } from "./model"
 
 export default function (in: Input): Output {
+    if (hasForward({
+        table: in.delta,
+        first: 0,
+        base_offset: in.base.kinds.length
+    })) {
+        return normalizeRecursive(in)
+    }
+
     const empty: Table = {
         kinds: [],
         first: [],

@@ -1,0 +1,71 @@
+import findIdentity from "../types/nominal/find_identity"
+import nominalHash from "../types/nominal/hash"
+
+import type { Tables } from "core/type_table/model"
+import type { Bindings, Origin, Origins } from "core/type_table/nominal"
+import type { TypeHashIndex } from "../types/index/model"
+
+export type Input = {
+    tables: Tables,
+    origins: Origins,
+    nominal_index?: TypeHashIndex,
+    src_origins: Bindings,
+    src_origin_indices?: u64[],
+    fixed_origin?: Origin,
+    l_local: u64,
+    src_label: string,
+    tgt_label: string,
+    tgt_id: u32
+}
+
+export type Output = bool
+
+export default function (in: Input): Output {
+    if (in.src_label != in.tgt_label) {
+        return false
+    }
+
+    const oi = in.src_origin_indices
+    const fx = in.fixed_origin
+
+    const id_ok = match {
+        oi != null => oi[in.l_local] != 0,
+        _ => fx != null
+    }
+
+    if (!id_ok) {
+        return false
+    }
+
+    const orig: Origin = match {
+        oi != null => {
+            kind: in.src_origins.kinds[oi[in.l_local] - 1],
+            owner: in.src_origins.owners[oi[in.l_local] - 1],
+            member: in.src_origins.members[oi[in.l_local] - 1]
+        },
+        _ => fx ?? {
+            kind: 0,
+            owner: "",
+            member: ""
+        }
+    }
+
+    const kh = match {
+        in.nominal_index != null => nominalHash([
+            orig,
+            in.src_label
+        ]),
+        _ => 0
+    }
+
+    const hit = findIdentity({
+        tables: in.tables,
+        origins: in.origins,
+        origin: orig,
+        label: in.src_label,
+        index: in.nominal_index,
+        hash: kh
+    })
+
+    return hit == in.tgt_id
+}

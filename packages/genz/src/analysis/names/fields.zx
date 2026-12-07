@@ -42,7 +42,8 @@ export type Input = {
 
 export type Output = {
     fields: u8[][],
-    digests: u8[][]
+    digests: u8[][],
+    has_forward: bool
 }
 
 export default function (in: Input): Output {
@@ -85,7 +86,8 @@ export default function (in: Input): Output {
 
         return {
             fields: fields.push(bytes.fromText(tags[first]))[0],
-            digests: in.digests
+            digests: in.digests,
+            has_forward: false
         }
     }
 
@@ -97,14 +99,16 @@ export default function (in: Input): Output {
                     in.digests[integers.widen(types.second[in.index])]
                 ]
             )[0],
-            digests: in.digests
+            digests: in.digests,
+            has_forward: false
         }
     }
 
     if (tag == Kind.Optional || tag == Kind.List) {
         return {
             fields: fields.push(in.digests[first])[0],
-            digests: in.digests
+            digests: in.digests,
+            has_forward: false
         }
     }
 
@@ -123,7 +127,8 @@ export default function (in: Input): Output {
     if (tag == Kind.Enumeration || tag == Kind.NativeReference) {
         return {
             fields: base_fields,
-            digests: in.digests
+            digests: in.digests,
+            has_forward: false
         }
     }
 
@@ -133,7 +138,8 @@ export default function (in: Input): Output {
         fields: base_fields,
         digests: in.digests,
         index: first,
-        end: first + integers.widen(types.second[in.index])
+        end: first + integers.widen(types.second[in.index]),
+        has_forward: false
     }, {
         while: current => current.index < current.end,
         next: current => {
@@ -159,18 +165,35 @@ export default function (in: Input): Output {
                     )[0]
                 }
 
-                current.fields = current.fields.push(
-                    current.digests[integers.widen(
-                        child
-                    )]
-                )[0]
+                const child_idx = integers.widen(child)
+
+                if (child_idx >= current.digests.length) {
+                    current.has_forward = true
+                    current.fields = current.fields
+                        .push(bytes.fromText("forward"))[0]
+                        .push(
+                            [
+                                current.types.kinds[child_idx]
+                            ]
+                        )[0]
+                        .push(
+                            bytes.fromText(
+                                current.types.labels[child_idx]
+                            )
+                        )[0]
+                } else {
+                    current.fields = current.fields.push(
+                        current.digests[child_idx]
+                    )[0]
+                }
             }
 
             current.index += 1
         },
         return: state => ({
             fields: state.fields,
-            digests: state.digests
+            digests: state.digests,
+            has_forward: state.has_forward
         })
     })
 }

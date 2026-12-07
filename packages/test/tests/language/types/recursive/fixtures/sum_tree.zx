@@ -1,0 +1,9 @@
+import type { Tree as TreeType } from "./types"
+
+export type Input = TreeType
+
+export type Output = i64
+
+export default function sumTree(in: Input): Output {
+    return in.children.reduce((acc, c) => acc + sumTree(c), in.value)[1]
+}

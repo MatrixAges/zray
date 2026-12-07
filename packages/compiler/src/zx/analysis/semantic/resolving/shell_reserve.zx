@@ -1,0 +1,39 @@
+import integers from "std:integer"
+import code from "core/type_table/code"
+
+import type { Kind } from "core/type_table/model"
+import type { State } from "./model"
+
+export type Input = {
+    state: State,
+    kind: Kind,
+    label: string
+}
+
+export type Output = {
+    state: State,
+    id: u32
+}
+
+export default function (in: Input): Output {
+    const id = integers.narrow(
+        in.state.context.base.kinds.length + in.state.delta.kinds.length
+    )
+
+    const zero_u32: u32 = 0
+
+    return {
+        state: {
+            ...in.state,
+            delta_index: null,
+            delta: {
+                ...in.state.delta,
+                kinds: in.state.delta.kinds.push(code(in.kind))[0],
+                first: in.state.delta.first.push(zero_u32)[0],
+                second: in.state.delta.second.push(zero_u32)[0],
+                labels: in.state.delta.labels.push(in.label)[0]
+            }
+        },
+        id
+    }
+}

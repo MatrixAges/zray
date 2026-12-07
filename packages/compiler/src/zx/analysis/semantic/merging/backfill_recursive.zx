@@ -1,0 +1,100 @@
+import integers from "std:integer"
+
+import type { Table } from "core/type_table/model"
+
+export type Deferred = {
+    source_index: u64,
+    target_id: u32,
+    is_new: bool
+}
+
+export type Input = {
+    source: Table,
+    base: Table,
+    delta: Table,
+    mapping: u32[],
+    deferred: Deferred[]
+}
+
+export type Output = {
+    delta: Table,
+    conflict: bool
+}
+
+export default function (in: Input): Output {
+    const base_count = in.base.kinds.length
+
+    return loop({
+        delta: in.delta,
+        conflict: false,
+        pos: 0
+    }, {
+        while: cur => !cur.conflict && cur.pos < in.deferred.length,
+        next: cur => {
+            const item = in.deferred[cur.pos]
+            const src_first = integers.widen(in.source.first[item.source_index])
+            const count = integers.widen(in.source.second[item.source_index])
+            const tid = integers.widen(item.target_id)
+
+            if (item.is_new) {
+                const local = tid - base_count
+                const tgt_first = integers.widen(cur.delta.first[local])
+
+                cur.delta = loop({
+                    table: cur.delta,
+                    k: 0
+                }, {
+                    while: s => s.k < count,
+                    next: s => {
+                        const mapped =
+                            in
+                            .mapping[integers.widen(
+                                in.source.field_types[src_first + s.k]
+                            )]
+
+                        s.table.field_types[tgt_first + s.k] = mapped
+                        s.k += 1
+                    },
+                    return: s => s.table
+                })
+            } else {
+                const is_delta = tid >= base_count
+                const tbl = is_delta ? cur.delta : in.base
+                const local = is_delta ? tid - base_count : tid
+                const tgt_first = integers.widen(tbl.first[local])
+                const tgt_count = integers.widen(tbl.second[local])
+
+                const ok = tgt_count == count && loop({
+                    k: 0,
+                    same: true
+                }, {
+                    while: s => s.same && s.k < count,
+                    next: s => {
+                        const mapped =
+                            in
+                            .mapping[integers.widen(
+                                in.source.field_types[src_first + s.k]
+                            )]
+
+                        s.same =
+                            tbl.field_names[tgt_first + s.k] ==
+                            in.source.field_names[src_first + s.k] &&
+                            tbl.field_types[tgt_first + s.k] == mapped
+                        s.k += 1
+                    },
+                    return: s => s.same
+                })
+
+                if (!ok) {
+                    cur.conflict = true
+                }
+            }
+
+            cur.pos += 1
+        },
+        return: cur => cur.pick([
+            "delta",
+            "conflict"
+        ])
+    })
+}

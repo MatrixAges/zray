@@ -1,0 +1,90 @@
+import integers from "std:integer"
+import kind from "core/type_table/kind"
+import { Kind } from "core/type_table/model"
+
+import bisimulate from "./bisimulate_object"
+
+import type { Table, Tables } from "core/type_table/model"
+import type { Bindings, Origin, Origins } from "core/type_table/nominal"
+import type { TypeHashIndex } from "../types/index/model"
+
+export type Input = {
+    source: Table,
+    source_first: u64,
+    src_index: u64,
+    tables: Tables,
+    origins: Origins,
+    nominal_index?: TypeHashIndex,
+    src_origins: Bindings,
+    src_origin_indices?: u64[],
+    fixed_origin?: Origin,
+    mapping: u32[]
+}
+
+export type Output = u32?
+
+export default function (in: Input): Output {
+    const base_count = in.tables.base.kinds.length
+    const total = base_count + in.tables.delta.kinds.length
+    const src_count = in.source.second[in.src_index]
+    const src_first = integers.widen(in.source.first[in.src_index])
+    const src_global = integers.narrow(in.source_first + in.src_index)
+    const found: u32? = null
+
+    return loop({
+        pos: 0,
+        found
+    }, {
+        while: s => s.found == null && s.pos < total,
+        next: s => {
+            const delta = s.pos >= base_count
+            const tbl = delta ? in.tables.delta : in.tables.base
+            const local = delta ? s.pos - base_count : s.pos
+
+            if (
+                kind(tbl.kinds[local]) == Kind.Object &&
+                    tbl.second[local] == src_count
+            ) {
+                const tgt_first = integers.widen(tbl.first[local])
+
+                const names_ok = loop({
+                    k: 0,
+                    cnt: integers.widen(src_count),
+                    same: true
+                }, {
+                    while: it => it.same && it.k < it.cnt,
+                    next: it => {
+                        it.same =
+                            in.source.field_names[src_first + it.k] ==
+                            tbl.field_names[tgt_first + it.k]
+                        it.k += 1
+                    },
+                    return: it => it.same
+                })
+
+                if (names_ok) {
+                    const candidate_id = integers.narrow(s.pos)
+
+                    if (bisimulate({
+                        source: in.source,
+                        source_first: in.source_first,
+                        src_global,
+                        tgt_id: candidate_id,
+                        tables: in.tables,
+                        origins: in.origins,
+                        nominal_index: in.nominal_index,
+                        src_origins: in.src_origins,
+                        src_origin_indices: in.src_origin_indices,
+                        fixed_origin: in.fixed_origin,
+                        mapping: in.mapping
+                    })) {
+                        s.found = candidate_id
+                    }
+                }
+            }
+
+            s.pos += 1
+        },
+        return: s => s.found
+    })
+}

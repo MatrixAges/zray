@@ -1,0 +1,96 @@
+import integers from "std:integer"
+import { Kind } from "core/type_table/model"
+
+import { Status } from "../types/nominal/model"
+import append from "./append"
+import find from "./find"
+
+import type { Table } from "core/type_table/model"
+import type { Bindings, Origin } from "core/type_table/nominal"
+import type { Entry } from "../entries/model"
+
+export type Input = {
+    source: Entry,
+    base: Table,
+    delta: Table,
+    base_origins: Bindings,
+    delta_origins: Bindings,
+    origin: Origin,
+    mapping_ids: u32[]
+}
+
+export type Output = {
+    delta: Table,
+    origins: Bindings,
+    id: u32,
+    conflict: bool
+}
+
+export default function (in: Input): Output {
+    const base_count = in.base.kinds.length
+
+    const mapping = {
+        first: base_count,
+        ids: in.mapping_ids
+    }
+
+    const found = find({
+        source: in.source,
+        tables: {
+            base: in.base,
+            delta: in.delta
+        },
+        origins: {
+            base: in.base_origins,
+            delta: in.delta_origins
+        },
+        origin: in.origin,
+        mapping
+    })
+
+    if (found.status == Status.Conflict) {
+        return {
+            delta: in.delta,
+            origins: in.delta_origins,
+            id: 0,
+            conflict: true
+        }
+    }
+
+    const id = match {
+        found.status == Status.Found => found.id,
+        _ => integers.narrow(base_count + in.delta.kinds.length)
+    }
+
+    const next_delta = match {
+        found.status == Status.Missing => append({
+            source: in.source,
+            delta: in.delta,
+            mapping
+        }),
+        _ => in.delta
+    }
+
+    const enum_or_ref =
+        in.source.kind == Kind.Enumeration ||
+        in.source.kind == Kind.NativeReference
+
+    const is_nom = enum_or_ref || in.source.kind == Kind.TaggedUnion
+
+    const next_origins = match {
+        found.status == Status.Missing && is_nom => {
+            ids: in.delta_origins.ids.push(id)[0],
+            kinds: in.delta_origins.kinds.push(in.origin.kind)[0],
+            owners: in.delta_origins.owners.push(in.origin.owner)[0],
+            members: in.delta_origins.members.push(in.origin.member)[0]
+        },
+        _ => in.delta_origins
+    }
+
+    return {
+        delta: next_delta,
+        origins: next_origins,
+        id,
+        conflict: false
+    }
+}

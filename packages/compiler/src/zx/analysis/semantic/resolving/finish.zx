@@ -3,7 +3,9 @@ import { Kind } from "core/type_table/model"
 import construct from "./construct"
 import current from "./current"
 import { Operation } from "./model"
+import shellCommit from "./shell_commit"
 
+import type { Candidate } from "../types/model"
 import type { State } from "./model"
 
 export type Input = State
@@ -29,30 +31,40 @@ export default function (in: Input): Output {
 
     const object = head.operation == Operation.Object
 
-    const state = construct({
-        state: in,
-        candidate: {
-            kind: object ? Kind.Object : Kind.Tuple,
-            first: 0,
-            second: 0,
-            label: "",
-            children: match {
-                object => [],
-                _ => types
+    const candidate: Candidate = {
+        kind: object ? Kind.Object : Kind.Tuple,
+        first: 0,
+        second: 0,
+        label: "",
+        children: match {
+            object => [],
+            _ => types
+        },
+        fields: {
+            names: match {
+                object => names,
+                _ => []
             },
-            fields: {
-                names: match {
-                    object => names,
-                    _ => []
-                },
-                types: match {
-                    object => types,
-                    _ => []
-                }
-            },
-            names: []
-        }
-    })
+            types: match {
+                object => types,
+                _ => []
+            }
+        },
+        names: []
+    }
+
+    const state = match {
+        head.shell_id != null => shellCommit({
+            state: in,
+            shell_id: head.shell_id,
+            candidate,
+            name: head.declaration
+        }),
+        _ => construct({
+            state: in,
+            candidate
+        })
+    }
 
     return {
         ...state,

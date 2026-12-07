@@ -1,8 +1,8 @@
 import integers from "std:integer"
+import kind from "core/type_table/kind"
 import { Kind } from "core/type_table/model"
 
 import firstTarget from "./first_target"
-import scan from "./scan"
 
 import type { Tables } from "core/type_table/model"
 
@@ -33,10 +33,95 @@ export default function (in: Input): Output {
         return true
     }
 
-    return scan({
-        tables: in.tables,
-        first,
-        limit: index + 1,
-        native_references: in.native_references
+    const base_count = in.tables.base.kinds.length
+    const total = base_count + in.tables.delta.kinds.length
+    const empty_bools: bool[] = []
+
+    const initial_seen = loop(empty_bools, {
+        while: items => items.length < total,
+        next: items => {
+            items = items.push(false)[0]
+        }
+    })
+
+    const stack: u64[] = [index]
+
+    return loop({
+        seen: initial_seen.with(index, true),
+        stack,
+        found: false
+    }, {
+        while: state => !state.found && state.stack.length > 0,
+        next: state => {
+            const node = state.stack[state.stack.length - 1]
+
+            state.stack = state.stack.pop()[0]
+
+            const delta = node >= base_count
+            const tbl = delta ? in.tables.delta : in.tables.base
+            const local = delta ? node - base_count : node
+            const tag = kind(tbl.kinds[local])
+
+            if (tag == target) {
+                state.found = true
+            } else if (tag == Kind.Optional || tag == Kind.List) {
+                const child = integers.widen(tbl.first[local])
+
+                if (!state.seen[child]) {
+                    state.seen[child] = true
+                    state.stack = state.stack.push(child)[0]
+                }
+            } else if (tag == Kind.Task) {
+                const first_child = integers.widen(tbl.first[local])
+                const second_child = integers.widen(tbl.second[local])
+
+                if (!state.seen[first_child]) {
+                    state.seen[first_child] = true
+                    state.stack = state.stack.push(first_child)[0]
+                }
+
+                if (!state.seen[second_child]) {
+                    state.seen[second_child] = true
+                    state.stack = state.stack.push(second_child)[0]
+                }
+            } else {
+                const is_tuple_or_obj = tag == Kind.Tuple || tag == Kind.Object
+                const is_composite = is_tuple_or_obj || tag == Kind.TaggedUnion
+
+                if (is_composite) {
+                    const start = integers.widen(tbl.first[local])
+                    const end = start + integers.widen(tbl.second[local])
+                    const is_tuple = tag == Kind.Tuple
+
+                    state = loop({
+                        ...state,
+                        pos: start
+                    }, {
+                        while: inner => inner.pos < end,
+                        next: inner => {
+                            const child = integers.widen(
+                                match {
+                                    is_tuple => tbl.children[inner.pos],
+                                    _ => tbl.field_types[inner.pos]
+                                }
+                            )
+
+                            if (!inner.seen[child]) {
+                                inner.seen[child] = true
+                                inner.stack = inner.stack.push(child)[0]
+                            }
+
+                            inner.pos += 1
+                        },
+                        return: inner => inner.pick([
+                            "seen",
+                            "stack",
+                            "found"
+                        ])
+                    })
+                }
+            }
+        },
+        return: state => state.found
     })
 }

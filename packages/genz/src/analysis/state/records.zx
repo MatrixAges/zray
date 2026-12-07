@@ -12,10 +12,11 @@ export type Output = bool[]
 export default function (in: Input): Output {
     const values: bool[] = []
 
-    return loop({
+    const pass1 = loop({
         types: in,
         values,
-        index: 0
+        index: 0,
+        forward: false
     }, {
         while: current => current.index < current.types.kinds.length,
         next: current => {
@@ -28,22 +29,35 @@ export default function (in: Input): Output {
             const fields = loop({
                 types: current.types,
                 values: current.values,
+                active: target == Kind.Object,
                 index: first,
                 end: first + integers.widen(current.types.second[current.index]),
-                valid: target == Kind.Object
+                valid: target == Kind.Object,
+                forward: current.forward
             }, {
-                while: fields => fields.valid && fields.index < fields.end,
+                while: s => (
+                    - s.active
+                    - and s.index < s.end
+                    - and (s.valid || !s.forward)
+                ),
                 next: fields => {
                     const child =
                         integers.widen(fields.types.field_types[fields.index])
 
-                    fields.valid = fields.values[child] &&
-                        kind(fields.types.kinds[child]) != Kind.Object
+                    if (child >= fields.values.length) {
+                        fields.forward = true
+                        fields.valid = false
+                    } else if (fields.valid) {
+                        fields.valid = fields.values[child] &&
+                            kind(fields.types.kinds[child]) != Kind.Object
+                    }
+
                     fields.index += 1
                 },
                 return: state => state.pick([
                     "values",
-                    "valid"
+                    "valid",
+                    "forward"
                 ])
             })
 
@@ -58,8 +72,69 @@ export default function (in: Input): Output {
             }
 
             current.values = fields.values.push(leaf)[0]
+            current.forward = fields.forward
             current.index += 1
+        }
+    })
+
+    if (!pass1.forward) {
+        return pass1.values
+    }
+
+    return loop({
+        types: in,
+        values: pass1.values,
+        index: 0,
+        changed: false,
+        more: true
+    }, {
+        while: cur => cur.more,
+        next: cur => {
+            if (cur.index == cur.types.kinds.length) {
+                cur.more = cur.changed
+                cur.changed = false
+                cur.index = 0
+            } else {
+                const target = kind(cur.types.kinds[cur.index])
+                const first = integers.widen(cur.types.first[cur.index])
+
+                if (target == Kind.Optional) {
+                    const next_val =
+                        cur.values[first] &&
+                        kind(cur.types.kinds[first]) != Kind.Object
+
+                    if (next_val != cur.values[cur.index]) {
+                        cur.values[cur.index] = next_val
+                        cur.changed = true
+                    }
+                } else if (target == Kind.Object) {
+                    const end = first + integers.widen(cur.types.second[cur.index])
+                    const valid = loop({
+                        pos: first,
+                        ok: true,
+                        values: cur.values
+                    }, {
+                        while: s => s.ok && s.pos < end,
+                        next: s => {
+                            const child = integers.widen(cur.types.field_types[s.pos])
+
+                            s.ok =
+                                s.values[child] &&
+                                kind(cur.types.kinds[child]) != Kind.Object
+                            s.pos += 1
+                        },
+                        return: s => s.ok
+                    })
+
+                    if (valid != cur.values[cur.index]) {
+                        cur.values[cur.index] = valid
+                        cur.changed = true
+                    }
+                }
+
+                cur.index += 1
+            }
         },
-        return: state => state.values
+        return: cur => cur.values
     })
 }

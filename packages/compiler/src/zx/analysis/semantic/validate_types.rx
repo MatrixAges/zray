@@ -18,7 +18,18 @@
             in={$in}
         />
 
-        <Return value={$ctx.rows} />
+        <If on={$ctx.rows}>
+            <Call
+                fn="types/validation/value_cycles"
+                in={$in}
+            />
+
+            <Return value={$ctx.value_cycles} />
+
+            <Else>
+                <Return value={false} />
+            </Else>
+        </If>
 
         <Else>
             <Return value={false} />

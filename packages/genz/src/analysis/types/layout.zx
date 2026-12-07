@@ -19,10 +19,11 @@ export type Output = Layout[]
 export default function (in: Input): Output {
     const empty: Layout[] = []
 
-    return loop({
+    const pass1 = loop({
         types: in,
         values: empty,
-        index: 0
+        index: 0,
+        forward: false
     }, {
         while: current => current.index < current.types.kinds.length,
         next: current => {
@@ -60,23 +61,37 @@ export default function (in: Input): Output {
                 types: current.types,
                 values: current.values,
                 object: target == Kind.Object || target == Kind.TaggedUnion,
+                active: product,
                 index: first,
                 end: first + integers.widen(current.types.second[index]),
-                valid: product
+                valid: product,
+                forward: current.forward
             }, {
-                while: items => items.valid && items.index < items.end,
+                while: items => (
+                    - items.active
+                    - and items.index < items.end
+                    - and (items.valid || !items.forward)
+                ),
                 next: items => {
-                    const child = match {
+                    const raw_child = match {
                         items.object => items.types.field_types[items.index],
                         _ => items.types.children[items.index]
                     }
+                    const child_idx = integers.widen(raw_child)
 
-                    items.valid = items.values[integers.widen(child)] == Layout.Leaf
+                    if (child_idx >= items.values.length) {
+                        items.forward = true
+                        items.valid = false
+                    } else if (items.valid) {
+                        items.valid = items.values[child_idx] == Layout.Leaf
+                    }
+
                     items.index += 1
                 },
                 return: items => items.pick([
                     "valid",
-                    "values"
+                    "values",
+                    "forward"
                 ])
             })
 
@@ -89,8 +104,101 @@ export default function (in: Input): Output {
             }
 
             current.values = members.values.push(value)[0]
+            current.forward = members.forward
             current.index += 1
+        }
+    })
+
+    if (!pass1.forward) {
+        return pass1.values
+    }
+
+    return loop({
+        types: in,
+        values: pass1.values,
+        index: 0,
+        changed: false,
+        more: true
+    }, {
+        while: cur => cur.more,
+        next: cur => {
+            if (cur.index == cur.types.kinds.length) {
+                cur.more = cur.changed
+                cur.changed = false
+                cur.index = 0
+            } else {
+                const index = cur.index
+                const target = kind(cur.types.kinds[index])
+                const product =
+                    target == Kind.Object ||
+                    target == Kind.Tuple ||
+                    target == Kind.TaggedUnion
+                const primitive = match target {
+                    Kind.Scalar => true,
+                    Kind.Enumeration => true,
+                    Kind.ErrorSet => true,
+                    Kind.NativeReference => true,
+                    _ => false
+                }
+                const first = integers.widen(cur.types.first[index])
+                const leaf = match {
+                    primitive => true,
+                    target == Kind.Optional || target == Kind.List =>
+                        cur.values[first] == Layout.Leaf,
+                    _ => false
+                }
+                const represented = match target {
+                    Kind.Optional => match cur.values[first] {
+                        Layout.Product => true,
+                        Layout.FlatProduct => true,
+                        Layout.WrappedProduct => true,
+                        _ => false
+                    },
+                    _ => false
+                }
+
+                const members = loop({
+                    types: cur.types,
+                    values: cur.values,
+                    object: target == Kind.Object || target == Kind.TaggedUnion,
+                    pos: first,
+                    end: first + integers.widen(cur.types.second[index]),
+                    valid: product
+                }, {
+                    while: items => items.valid && items.pos < items.end,
+                    next: items => {
+                        const child = match {
+                            items.object => items.types.field_types[items.pos],
+                            _ => items.types.children[items.pos]
+                        }
+
+                        items.valid =
+                            items.values[integers.widen(child)] == Layout.Leaf
+                        items.pos += 1
+                    },
+                    return: items => items.pick([
+                        "valid",
+                        "values"
+                    ])
+                })
+
+                const value = match {
+                    leaf => Layout.Leaf,
+                    product && members.valid => Layout.FlatProduct,
+                    product => Layout.Product,
+                    represented => Layout.WrappedProduct,
+                    _ => Layout.Other
+                }
+
+                cur.values = members.values
+                if (value != cur.values[index]) {
+                    cur.values[index] = value
+                    cur.changed = true
+                }
+
+                cur.index += 1
+            }
         },
-        return: state => state.values
+        return: cur => cur.values
     })
 }

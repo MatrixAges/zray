@@ -37,11 +37,16 @@ export default function (in: Input): Output {
             const position = current.first + current.index
             const child = integers.widen(current.values[position])
 
-            current.valid =
-                child < current.owner &&
-                kind(
-                    current.table.kinds[child]
-                ) != Kind.Task
+            const child_kind = kind(current.table.kinds[child])
+
+            const valid_index = match {
+                current.object || current.tagged_union =>
+                    child < current.table.kinds.length &&
+                    child_kind != Kind.ErrorSet,
+                _ => child < current.owner
+            }
+
+            current.valid = child_kind != Kind.Task && valid_index
 
             if (current.valid && current.object) {
                 const name = current.table.field_names[position]

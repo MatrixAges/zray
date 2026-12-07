@@ -16,10 +16,11 @@ export type Output = bool[]
 export default function (in: Input): Output {
     const carriers: bool[] = []
 
-    return loop({
+    const pass1 = loop({
         built: in.built.slice(),
         carriers,
-        index: 0
+        index: 0,
+        forward: false
     }, {
         while: state => state.index < in.types.kinds.length,
         next: state => {
@@ -47,7 +48,8 @@ export default function (in: Input): Output {
 
             const nested_initial = {
                 index: first,
-                found: false
+                found: false,
+                forward: state.forward
             }
 
             const nested_scope = {
@@ -59,8 +61,7 @@ export default function (in: Input): Output {
             }
 
             const nested = loop(nested_initial, {
-                while: fields => nested_scope.product && !fields.found &&
-                    fields.index < nested_scope.end,
+                while: fields => nested_scope.product && fields.index < nested_scope.end,
                 next: fields => {
                     const id = match {
                         nested_scope.object =>
@@ -69,28 +70,100 @@ export default function (in: Input): Output {
                     }
                     const child = integers.widen(id)
 
-                    fields.found = nested_scope.carriers[child]
+                    if (child >= nested_scope.carriers.length) {
+                        fields.forward = true
+                    } else if (!fields.found) {
+                        fields.found = nested_scope.carriers[child]
+                    }
+
                     fields.index += 1
                 },
-                return: fields => fields.found
+                return: fields => fields.pick([
+                    "found",
+                    "forward"
+                ])
             })
 
             const carrier = match target {
                 Kind.List => row || state.carriers[first],
                 Kind.Optional => state.carriers[first],
-                Kind.Object => nested,
-                Kind.Tuple => nested,
+                Kind.Object => nested.found,
+                Kind.Tuple => nested.found,
                 _ => false
             }
 
             state.carriers = state.carriers.push(carrier)[0]
+            state.forward = nested.forward
 
             if (target == Kind.Object && carrier) {
                 state.built[state.index] = true
             }
 
             state.index += 1
+        }
+    })
+
+    if (!pass1.forward) {
+        return pass1.built
+    }
+
+    return loop({
+        built: pass1.built,
+        carriers: pass1.carriers,
+        index: 0,
+        changed: false,
+        more: true
+    }, {
+        while: cur => cur.more,
+        next: cur => {
+            if (cur.index == in.types.kinds.length) {
+                cur.more = cur.changed
+                cur.changed = false
+                cur.index = 0
+            } else {
+                const target = kind(in.types.kinds[cur.index])
+                const first = integers.widen(in.types.first[cur.index])
+                const product = target == Kind.Object || target == Kind.Tuple
+
+                if (!cur.carriers[cur.index]) {
+                    const hit = match {
+                        target == Kind.List || target == Kind.Optional =>
+                            cur.carriers[first],
+                        product => loop({
+                            pos: first,
+                            end: first + integers.widen(in.types.second[cur.index]),
+                            found: false,
+                            carriers: cur.carriers
+                        }, {
+                            while: s => !s.found && s.pos < s.end,
+                            next: s => {
+                                const child = match {
+                                    target == Kind.Object =>
+                                        in.types.field_types[s.pos],
+                                    _ => in.types.children[s.pos]
+                                }
+
+                                s.found = s.carriers[integers.widen(child)]
+                                s.pos += 1
+                            },
+                            return: s => s.found
+                        }),
+                        _ => false
+                    }
+
+                    if (hit) {
+                        cur.carriers[cur.index] = true
+                        cur.changed = true
+                    }
+                }
+
+                if (target == Kind.Object && cur.carriers[cur.index]) {
+                    cur.built[cur.index] = true
+                }
+
+                cur.index += 1
+            }
         },
-        return: state => state.built
+        return: cur => cur.built
     })
 }

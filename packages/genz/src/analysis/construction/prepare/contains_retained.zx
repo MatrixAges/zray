@@ -6,53 +6,95 @@ import type { Input } from "../../types/contains"
 
 export type Output = bool
 
-export default function contains(in: Input): Output {
+export default function (in: Input): Output {
     if (in.parent == in.root) {
         return true
     }
 
-    const row = integers.widen(in.parent)
-    const form = kind(in.types.kinds[row])
+    const total = in.types.kinds.length
+    const empty_bools: bool[] = []
 
-    const single = form == Kind.Optional || form == Kind.List || form == Kind.Task
+    const init_seen = loop(empty_bools, {
+        while: items => items.length < total,
+        next: items => {
+            items = items.push(false)[0]
+        }
+    })
 
-    if (single) {
-        return contains({
-            ...in,
-            parent: in.types.first[row]
-        })
-    }
-
-    const non_product = (
-        - form != Kind.Object
-        - and form != Kind.Tuple
-        - and form != Kind.TaggedUnion
-    )
-
-    if (non_product) {
-        return false
-    }
-
-    const children = match form {
-        Kind.Object => in.types.field_types,
-        Kind.TaggedUnion => in.types.field_types,
-        _ => in.types.children
-    }
-
-    const start = integers.widen(in.types.first[row])
-    const end = start + integers.widen(in.types.second[row])
+    const stack: u32[] = [in.parent]
 
     return loop({
-        row: start,
+        seen: init_seen.with(integers.widen(in.parent), true),
+        stack,
         found: false
     }, {
-        while: state => !state.found && state.row < end,
+        while: state => !state.found && state.stack.length > 0,
         next: state => {
-            state.found = contains({
-                ...in,
-                parent: children[state.row]
-            })
-            state.row += 1
+            const id = state.stack[state.stack.length - 1]
+
+            state.stack = state.stack.pop()[0]
+
+            const row = integers.widen(id)
+            const form = kind(in.types.kinds[row])
+            const single = form == Kind.Optional || form == Kind.List || form == Kind.Task
+
+            if (single) {
+                const child = in.types.first[row]
+
+                if (child == in.root) {
+                    state.found = true
+                } else {
+                    const cidx = integers.widen(child)
+
+                    if (!state.seen[cidx]) {
+                        state.seen[cidx] = true
+                        state.stack = state.stack.push(child)[0]
+                    }
+                }
+            } else {
+                const is_product =
+                    form == Kind.Object ||
+                    form == Kind.Tuple ||
+                    form == Kind.TaggedUnion
+
+                if (is_product) {
+                    const children = match form {
+                        Kind.Object => in.types.field_types,
+                        Kind.TaggedUnion => in.types.field_types,
+                        _ => in.types.children
+                    }
+                    const start = integers.widen(in.types.first[row])
+                    const end = start + integers.widen(in.types.second[row])
+
+                    state = loop({
+                        ...state,
+                        pos: start
+                    }, {
+                        while: inner => !inner.found && inner.pos < end,
+                        next: inner => {
+                            const child = children[inner.pos]
+
+                            if (child == in.root) {
+                                inner.found = true
+                            } else {
+                                const cidx = integers.widen(child)
+
+                                if (!inner.seen[cidx]) {
+                                    inner.seen[cidx] = true
+                                    inner.stack = inner.stack.push(child)[0]
+                                }
+                            }
+
+                            inner.pos += 1
+                        },
+                        return: inner => inner.pick([
+                            "seen",
+                            "stack",
+                            "found"
+                        ])
+                    })
+                }
+            }
         },
         return: state => state.found
     })

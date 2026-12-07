@@ -22,7 +22,8 @@ export default function (in: Input): Output {
         changed,
         origins,
         empty,
-        index: 0
+        index: 0,
+        forward: false
     }, {
         while: current => current.index < current.source.types.kinds.length,
         next: current => {
@@ -42,28 +43,38 @@ export default function (in: Input): Output {
                     object: target == Kind.Object,
                     index: first,
                     end: first + count,
-                    different: false
+                    different: false,
+                    forward: current.forward
                 }, {
                     while: children =>
-                        !children.different && children.index < children.end,
+                        children.index < children.end &&
+                        (!children.different || !children.forward),
                     next: children => {
-                        const child = match {
+                        const raw = match {
                             children.object =>
                                 children.source.field_types[children.index],
                             _ => children.source.children[children.index]
                         }
+                        const child_idx = integers.widen(raw)
 
-                        children.different = children.changed[integers.widen(child)]
+                        if (child_idx >= children.changed.length) {
+                            children.forward = true
+                        } else if (!children.different) {
+                            children.different = children.changed[child_idx]
+                        }
+
                         children.index += 1
                     },
                     return: state => state.pick([
                         "different",
-                        "changed"
+                        "changed",
+                        "forward"
                     ])
                 }),
                 _ => {
                     different: child || (selected && target == Kind.List),
-                    changed: current.changed
+                    changed: current.changed,
+                    forward: current.forward
                 }
             }
 
@@ -107,16 +118,79 @@ export default function (in: Input): Output {
                     }).name,
                     _ => current.empty
                 })[0],
+                forward: branch.forward,
                 index: current.index + 1
             }
         }
     })
 
+    const final_changed = match {
+        !result.forward => result.changed,
+        _ => loop({
+            changed: result.changed,
+            index: 0,
+            updated: false,
+            more: true
+        }, {
+            while: cur => cur.more,
+            next: cur => {
+                if (cur.index == in.types.kinds.length) {
+                    cur.more = cur.updated
+                    cur.updated = false
+                    cur.index = 0
+                } else {
+                    const index = cur.index
+
+                    if (!cur.changed[index]) {
+                        const target = kind(in.types.kinds[index])
+                        const selected = in.selected[index]
+                        const unboxed = in.unboxed[index]
+                        const first = integers.widen(in.types.first[index])
+                        const count = integers.widen(in.types.second[index])
+                        const aggregate = target == Kind.Object || target == Kind.Tuple
+
+                        const hit = match {
+                            target == Kind.Optional => cur.changed[first],
+                            selected && aggregate && !unboxed => loop({
+                                changed: cur.changed,
+                                pos: first,
+                                end: first + count,
+                                found: false
+                            }, {
+                                while: s => !s.found && s.pos < s.end,
+                                next: s => {
+                                    const child = match {
+                                        target == Kind.Object =>
+                                            in.types.field_types[s.pos],
+                                        _ => in.types.children[s.pos]
+                                    }
+
+                                    s.found = s.changed[integers.widen(child)]
+                                    s.pos += 1
+                                },
+                                return: s => s.found
+                            }),
+                            _ => false
+                        }
+
+                        if (hit) {
+                            cur.changed[index] = true
+                            cur.updated = true
+                        }
+                    }
+
+                    cur.index += 1
+                }
+            },
+            return: cur => cur.changed
+        })
+    }
+
     return {
         source: in,
         names: result.names,
         ordered: result.names.sort()[0],
-        changed: result.changed,
+        changed: final_changed,
         origins: result.origins
     }
 }

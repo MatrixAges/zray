@@ -1,25 +1,20 @@
 import integers from "std:integer"
 import normalize from "compiler/type_name"
 import { max_nesting_depth } from "core/const"
-import { Kind } from "core/type_table/model"
 
 import findAlias from "./alias"
 import builtin from "./builtin"
-import construct from "./construct"
 import contains from "./contains"
 import current from "./current"
-import enumeration from "./enumeration"
 import fail from "./fail"
-import frame from "./frame"
-import { Operation } from "./model"
+import openDeclaration from "./open_declaration"
+import lookupCache from "./publication/lookup"
 import resolveName from "./publication/resolved"
 import replace from "./replace"
 import count from "./source/count"
 import declaration from "./source/declaration"
 import indexed from "./source/indexed_find"
-import { NodeKind } from "./source/model"
 import declarations from "./source/name_index"
-import node from "./source/node"
 
 import type { State } from "./model"
 
@@ -65,6 +60,19 @@ export default function (in: Input): Output {
         return {
             ...in,
             result: alias,
+            frames: in.frames.pop()[0]
+        }
+    }
+
+    const active_shell = lookupCache({
+        cache: in.shells,
+        name
+    })
+
+    if (active_shell != null) {
+        return {
+            ...in,
+            result: active_shell,
             frames: in.frames.pop()[0]
         }
     }
@@ -133,91 +141,11 @@ export default function (in: Input): Output {
         index: selected.index
     })
 
-    const entered = replace({
-        state: {
-            ...in,
-            declaration_index,
-            active: in.active.push(name)[0]
-        },
-        frame: {
-            ...head,
-            operation: Operation.FinishName,
-            reference: declared.value,
-            declaration: declared.name
-        }
+    return openDeclaration({
+        state: in,
+        declaration_index,
+        declared,
+        name,
+        head
     })
-
-    const value = node({
-        source: in.context.source,
-        reference: declared.value
-    })
-
-    const mutable = value.name.text == "mutable_opaque"
-    const opaque_type = value.name.text == "opaque" || mutable
-
-    const condition = (
-        - in.context.native_interface
-        - and value.kind == NodeKind.Named
-        - and opaque_type
-    )
-
-    if (condition) {
-        return construct({
-            state: entered,
-            candidate: {
-                kind: Kind.NativeReference,
-                first: mutable ? 1 : 0,
-                second: 0,
-                label: declared.name.text,
-                children: [],
-                fields: {
-                    names: [],
-                    types: []
-                },
-                names: []
-            }
-        })
-    }
-
-    if (value.kind == NodeKind.Enumeration) {
-        return enumeration(entered)
-    }
-
-    if (value.kind == NodeKind.TaggedUnion) {
-        const union_frame = frame({
-            operation: Operation.TaggedUnion,
-            name: {
-                text: "",
-                start: 0,
-                end: 0
-            },
-            reference: declared.value
-        })
-
-        return {
-            ...entered,
-            frames: entered.frames.push({
-                ...union_frame,
-                declaration: declared.name,
-                count: value.count,
-                children: entered.scratch.types.length,
-                fields: entered.scratch.names.length
-            })[0]
-        }
-    }
-
-    const child = frame({
-        operation: Operation.Node,
-        name: {
-            text: "",
-            start: 0,
-            end: 0
-        },
-        reference: declared.value
-    })
-
-    return {
-        ...entered,
-        frames: entered.frames.push(child)[0]
-    }
 }

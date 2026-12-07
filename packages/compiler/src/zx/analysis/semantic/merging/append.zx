@@ -7,7 +7,9 @@ import entry from "../entries/candidate"
 import hash from "../types/index/hash"
 import insert from "../types/index/insert"
 import nominalHash from "../types/nominal/hash"
+import appendRecursive from "./append_recursive"
 import candidate from "./candidate"
+import hasForward from "./has_forward"
 import indexes from "./indexes"
 import { Status } from "./model"
 import nominal from "./nominal"
@@ -42,6 +44,20 @@ export default function (in: Input): Output {
         first,
         merge.base_index
     ])
+
+    if (hasForward({
+        table: request.source,
+        first,
+        base_offset: request.source_first
+    })) {
+        return appendRecursive({
+            merge,
+            initial,
+            first,
+            base_index: prepared.base,
+            nominal_index: prepared.nominal
+        })
+    }
 
     return loop({
         request,

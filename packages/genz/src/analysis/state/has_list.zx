@@ -11,10 +11,11 @@ export type Output = bool[]
 export default function (in: Input): Output {
     const empty: bool[] = []
 
-    return loop({
+    const pass1 = loop({
         types: in,
         values: empty,
-        index: 0
+        index: 0,
+        forward: false
     }, {
         while: state => state.index < state.types.kinds.length,
         next: state => {
@@ -30,22 +31,33 @@ export default function (in: Input): Output {
                 index: first,
                 end,
                 active: product,
-                found: false
+                found: false,
+                forward: state.forward
             }, {
-                while: item =>
-                    item.active && !item.found && item.index < item.end,
+                while: item => (
+                    - item.active
+                    - and item.index < item.end
+                    - and (!item.found || !item.forward)
+                ),
                 next: item => {
                     const id = match {
                         item.object => item.types.field_types[item.index],
                         _ => item.types.children[item.index]
                     }
+                    const child = integers.widen(id)
 
-                    item.found = item.values[integers.widen(id)]
+                    if (child >= item.values.length) {
+                        item.forward = true
+                    } else if (!item.found) {
+                        item.found = item.values[child]
+                    }
+
                     item.index += 1
                 },
                 return: item => item.pick([
                     "values",
-                    "found"
+                    "found",
+                    "forward"
                 ])
             })
 
@@ -58,8 +70,67 @@ export default function (in: Input): Output {
             }
 
             state.values = nested.values.push(listed)[0]
+            state.forward = nested.forward
             state.index += 1
+        }
+    })
+
+    if (!pass1.forward) {
+        return pass1.values
+    }
+
+    return loop({
+        types: in,
+        values: pass1.values,
+        index: 0,
+        changed: false,
+        more: true
+    }, {
+        while: cur => cur.more,
+        next: cur => {
+            if (cur.index == cur.types.kinds.length) {
+                cur.more = cur.changed
+                cur.changed = false
+                cur.index = 0
+            } else {
+                if (!cur.values[cur.index]) {
+                    const target = kind(cur.types.kinds[cur.index])
+                    const first = integers.widen(cur.types.first[cur.index])
+                    const product = target == Kind.Object || target == Kind.Tuple
+
+                    const hit = match {
+                        target == Kind.Optional => cur.values[first],
+                        product => loop({
+                            pos: first,
+                            end: first + integers.widen(cur.types.second[cur.index]),
+                            found: false,
+                            values: cur.values
+                        }, {
+                            while: s => !s.found && s.pos < s.end,
+                            next: s => {
+                                const child = match {
+                                    target == Kind.Object =>
+                                        cur.types.field_types[s.pos],
+                                    _ => cur.types.children[s.pos]
+                                }
+
+                                s.found = s.values[integers.widen(child)]
+                                s.pos += 1
+                            },
+                            return: s => s.found
+                        }),
+                        _ => false
+                    }
+
+                    if (hit) {
+                        cur.values[cur.index] = true
+                        cur.changed = true
+                    }
+                }
+
+                cur.index += 1
+            }
         },
-        return: state => state.values
+        return: cur => cur.values
     })
 }

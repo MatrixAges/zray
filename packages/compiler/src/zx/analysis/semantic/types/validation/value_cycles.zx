@@ -1,0 +1,127 @@
+import integers from "std:integer"
+import kind from "core/type_table/kind"
+import { Kind } from "core/type_table/model"
+
+import type { Input as ValidationInput } from "./shape"
+
+export type Input = ValidationInput
+
+export type Output = bool
+
+export default function (in: Input): Output {
+    const { table } = in
+
+    const total = table.kinds.length
+
+    const has_forward = loop({
+        index: 0,
+        found: false
+    }, {
+        while: state => !state.found && state.index < total,
+        next: state => {
+            const target = kind(table.kinds[state.index])
+
+            if (target == Kind.Object || target == Kind.TaggedUnion) {
+                const first = integers.widen(table.first[state.index])
+                const count = integers.widen(table.second[state.index])
+
+                state.found = loop({
+                    pos: first,
+                    end: first + count,
+                    hit: false
+                }, {
+                    while: inner => !inner.hit && inner.pos < inner.end,
+                    next: inner => {
+                        const child = integers.widen(table.field_types[inner.pos])
+
+                        if (child != 0 && child >= state.index) {
+                            inner.hit = true
+                        }
+
+                        inner.pos += 1
+                    },
+                    return: inner => inner.hit
+                })
+            }
+
+            state.index += 1
+        },
+        return: state => state.found
+    })
+
+    if (!has_forward) {
+        return true
+    }
+
+    const zero_u8: u8 = 0
+    const color: u8[] = table.kinds.map(item => zero_u8)[0]
+    const stack_nodes: u64[] = []
+    const stack_edges: u64[] = []
+
+    return loop({
+        root: 0,
+        color,
+        stack_nodes,
+        stack_edges,
+        valid: true
+    }, {
+        while: state => state.valid &&
+            (state.root < total || state.stack_nodes.length > 0),
+        next: state => {
+            if (state.stack_nodes.length == 0) {
+                const start = state.root
+
+                state.root += 1
+
+                if (state.color[start] == 0) {
+                    state.color[start] = 1
+                    state.stack_nodes = state.stack_nodes.push(start)[0]
+                    state.stack_edges = state.stack_edges.push(0)[0]
+                }
+            } else {
+                const top = state.stack_nodes.length - 1
+                const node = state.stack_nodes[top]
+                const edge = state.stack_edges[top]
+                const target = kind(table.kinds[node])
+
+                const edge_count: u64 = match target {
+                    Kind.Optional => 1,
+                    Kind.Tuple => integers.widen(table.second[node]),
+                    Kind.Object => integers.widen(table.second[node]),
+                    Kind.TaggedUnion => integers.widen(table.second[node]),
+                    _ => 0
+                }
+
+                if (edge >= edge_count) {
+                    state.color[node] = 2
+                    state.stack_nodes = state.stack_nodes.pop()[0]
+                    state.stack_edges = state.stack_edges.pop()[0]
+                } else {
+                    state.stack_edges[top] = edge + 1
+
+                    const first = integers.widen(table.first[node])
+                    const child = match target {
+                        Kind.Optional => first,
+                        Kind.Tuple => integers.widen(table.children[first + edge]),
+                        _ => integers.widen(table.field_types[first + edge])
+                    }
+
+                    const check = target != Kind.TaggedUnion || child != 0
+
+                    if (check) {
+                        const c = state.color[child]
+
+                        if (c == 1) {
+                            state.valid = false
+                        } else if (c == 0) {
+                            state.color[child] = 1
+                            state.stack_nodes = state.stack_nodes.push(child)[0]
+                            state.stack_edges = state.stack_edges.push(0)[0]
+                        }
+                    }
+                }
+            }
+        },
+        return: state => state.valid
+    })
+}

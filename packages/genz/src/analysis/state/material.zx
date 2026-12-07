@@ -1,7 +1,9 @@
+import bytes from "std:bytes"
 import integers from "std:integer"
 import kind from "core/type_table/kind"
 import { Kind } from "core/type_table/model"
 
+import { state_key_size } from "./const"
 import key from "./key"
 
 import type { Table } from "core/type_table/model"
@@ -14,22 +16,31 @@ export type Input = {
     chosen: bool
 }
 
-export type Output = u8[]
+export type Output = {
+    bytes: u8[],
+    has_forward: bool
+}
 
 export default function (in: Input): Output {
     const target = kind(in.types.kinds[in.index])
     const first = integers.widen(in.types.first[in.index])
 
     if (target == Kind.Optional || target == Kind.List) {
-        return key({
-            keys: in.keys,
-            bytes: in.bytes,
-            id: first
-        })
+        return {
+            bytes: key({
+                keys: in.keys,
+                bytes: in.bytes,
+                id: first
+            }),
+            has_forward: false
+        }
     }
 
     if (!in.chosen) {
-        return in.bytes
+        return {
+            bytes: in.bytes,
+            has_forward: false
+        }
     }
 
     return loop({
@@ -39,7 +50,8 @@ export default function (in: Input): Output {
         object: target == Kind.Object,
         first,
         count: integers.widen(in.types.second[in.index]),
-        position: 0
+        position: 0,
+        has_forward: false
     }, {
         while: current => current.position < current.count,
         next: current => {
@@ -50,14 +62,31 @@ export default function (in: Input): Output {
                             current.position],
                     _ => current.types.children[current.first + current.position]
                 }
+            const child_id = integers.widen(child)
+            const needed = child_id * state_key_size + state_key_size
 
-            current.bytes = key({
-                keys: current.keys,
-                bytes: current.bytes,
-                id: integers.widen(child)
-            })
+            if (needed > current.keys.length) {
+                current.has_forward = true
+                current.bytes = current.bytes
+                    .push(current.types.kinds[child_id])[0]
+                    .concat(
+                        bytes.fromText(
+                            current.types.labels[child_id]
+                        )
+                    )[0]
+            } else {
+                current.bytes = key({
+                    keys: current.keys,
+                    bytes: current.bytes,
+                    id: child_id
+                })
+            }
+
             current.position += 1
         },
-        return: state => state.bytes
+        return: state => state.pick([
+            "bytes",
+            "has_forward"
+        ])
     })
 }

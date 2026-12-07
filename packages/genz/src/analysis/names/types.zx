@@ -29,7 +29,8 @@ export default function (in: Input): Output {
         digests: keys,
         names,
         index: 0,
-        valid: true
+        valid: true,
+        has_forward: false
     }, {
         while: current =>
             current.valid && current.index < current.source.types.kinds.length,
@@ -52,6 +53,7 @@ export default function (in: Input): Output {
                 })
                 const key = digest(built.fields)
 
+                current.has_forward = current.has_forward || built.has_forward
                 current.digests = built.digests.push(key)[0]
                 current.names = current.names.push(
                     strings.join(
@@ -72,8 +74,50 @@ export default function (in: Input): Output {
         }
     })
 
+    if (!result.valid || !result.has_forward) {
+        return {
+            valid: result.valid,
+            names: result.names
+        }
+    }
+
+    const refined = loop({
+        source: in.source,
+        positions: in.positions,
+        digests: result.digests,
+        names: result.names,
+        index: 0
+    }, {
+        while: current => current.index < current.source.types.kinds.length,
+        next: current => {
+            const position = current.positions[current.index]
+            const built = fields({
+                source: current.source,
+                index: current.index,
+                position: position ?? 0,
+                digests: current.digests
+            })
+            const key = digest(built.fields)
+
+            current.digests = built.digests
+            current.digests[current.index] = key
+            current.names[current.index] = strings.join(
+                "",
+                [
+                    type_prefix,
+                    encoding.sliceBytes(
+                        encoding.encodeHex(key),
+                        0,
+                        digest_hex_length
+                    )
+                ]
+            )
+            current.index += 1
+        }
+    })
+
     return {
-        valid: result.valid,
-        names: result.names
+        valid: true,
+        names: refined.names
     }
 }

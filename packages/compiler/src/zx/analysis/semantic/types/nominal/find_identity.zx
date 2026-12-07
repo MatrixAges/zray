@@ -1,0 +1,82 @@
+import integers from "std:integer"
+
+import link from "../index/link"
+import hash from "./hash"
+
+import type { Tables } from "core/type_table/model"
+import type { Origin, Origins } from "core/type_table/nominal"
+import type { TypeHashIndex } from "../index/model"
+
+export type Input = {
+    tables: Tables,
+    origins: Origins,
+    origin: Origin,
+    label: string,
+    index?: TypeHashIndex,
+    hash?: u64
+}
+
+export type Output = u32?
+
+export default function (in: Input): Output {
+    const { index, origins, tables, origin, label } = in
+
+    const base_count = origins.base.ids.length
+    const count = base_count + origins.delta.ids.length
+
+    const key = in.hash ?? hash([
+        origin,
+        label
+    ])
+
+    const first = match {
+        count == 0 => 0,
+        index == null => 1,
+        _ => integers.widen(link([
+            index,
+            key
+        ]).head)
+    }
+
+    const found_id: u32? = null
+
+    return loop({
+        entry: first,
+        found_id
+    }, {
+        while: state => state.entry != 0 && state.found_id == null,
+        next: state => {
+            const row = state.entry - 1
+            const delta = row >= base_count
+            const bindings = delta ? origins.delta : origins.base
+            const position = delta ? row - base_count : row
+            const id = bindings.ids[position]
+            const type_id = integers.widen(id)
+            const base_types = tables.base.kinds.length
+            const matched_hash = index == null || index.hashes[row] == key
+            const same_kind = matched_hash && bindings.kinds[position] == origin.kind
+            const same_origin =
+                same_kind &&
+                bindings.owners[position] == origin.owner &&
+                bindings.members[position] == origin.member
+
+            if (same_origin) {
+                const target_label = match {
+                    type_id < base_types => tables.base.labels[type_id],
+                    _ => tables.delta.labels[type_id - base_types]
+                }
+
+                if (target_label == label) {
+                    state.found_id = id
+                }
+            }
+
+            state.entry = match {
+                index != null => integers.widen(index.next_in_bucket[row]),
+                state.entry == count => 0,
+                _ => state.entry + 1
+            }
+        },
+        return: state => state.found_id
+    })
+}

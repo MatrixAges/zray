@@ -1,0 +1,52 @@
+import integers from "std:integer"
+import kind from "core/type_table/kind"
+import { Kind } from "core/type_table/model"
+
+import type { Table } from "core/type_table/model"
+
+export type Input = {
+    source: Table,
+    index: u64,
+    delta: Table
+}
+
+export type Output = Table
+
+export default function (in: Input): Output {
+    const { source, index, delta } = in
+
+    const src_first = integers.widen(source.first[index])
+    const src_count = integers.widen(source.second[index])
+    const field_start = integers.narrow(delta.field_types.length)
+    const zero_u32: u32 = 0
+
+    const pushed = loop({
+        ft: delta.field_types,
+        fn_names: delta.field_names,
+        k: 0
+    }, {
+        while: s => s.k < src_count,
+        next: s => {
+            s.ft = s.ft.push(zero_u32)[0]
+            s.fn_names = s.fn_names.push(source.field_names[src_first + s.k])[0]
+            s.k += 1
+        },
+        return: s => ({
+            ft: s.ft,
+            fn_names: s.fn_names
+        })
+    })
+
+    const tag = kind(source.kinds[index])
+    const label = tag == Kind.TaggedUnion ? source.labels[index] : ""
+
+    return {
+        ...delta,
+        kinds: delta.kinds.push(source.kinds[index])[0],
+        first: delta.first.push(field_start)[0],
+        second: delta.second.push(source.second[index])[0],
+        labels: delta.labels.push(label)[0],
+        field_types: pushed.ft,
+        field_names: pushed.fn_names
+    }
+}

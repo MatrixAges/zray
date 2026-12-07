@@ -1,0 +1,131 @@
+import integers from "std:integer"
+import { scalar_string, scalar_void } from "core/type_table/const"
+import kind from "core/type_table/kind"
+import { Kind } from "core/type_table/model"
+
+import { minimum_words, list_words, string_words } from "./const"
+
+import type { Table } from "core/type_table/model"
+
+export type Input = {
+    types_input: {
+        types: Table,
+        boxed: bool[],
+        counts: u32[],
+        escaped: bool[]
+    },
+    words: u64[],
+    chosen: bool[],
+    managed: bool[]
+}
+
+export type Output = bool[]
+
+export default function (in: Input): Output {
+    const types = in.types_input.types
+
+    return loop({
+        words: in.words,
+        chosen: in.chosen,
+        managed: in.managed,
+        index: 0,
+        rounds: 0,
+        changed: false,
+        more: true
+    }, {
+        while: cur => cur.more && cur.rounds <= types.kinds.length,
+        next: cur => {
+            if (cur.index == types.kinds.length) {
+                cur.more = cur.changed
+                cur.changed = false
+                cur.index = 0
+                cur.rounds += 1
+            } else {
+                const index = cur.index
+                const target = kind(types.kinds[index])
+                const first = integers.widen(types.first[index])
+                const count = integers.widen(types.second[index])
+                const aggregate = target == Kind.Object || target == Kind.Tuple
+
+                const fields = loop({
+                    words: cur.words,
+                    managed: cur.managed,
+                    pos: first,
+                    end: first + count,
+                    total: 1,
+                    nested: false
+                }, {
+                    while: s => aggregate && s.pos < s.end,
+                    next: s => {
+                        const child = match {
+                            target == Kind.Object => types.field_types[s.pos],
+                            _ => types.children[s.pos]
+                        }
+                        const child_idx = integers.widen(child)
+
+                        s.total += s.words[child_idx]
+                        s.nested = s.nested || s.managed[child_idx]
+                        s.pos += 1
+                    },
+                    return: s => s.pick([
+                        "words",
+                        "managed",
+                        "total",
+                        "nested"
+                    ])
+                })
+
+                const width = match {
+                    target == Kind.Optional => fields.words[first] + 1,
+                    target == Kind.List => list_words,
+                    aggregate => fields.total,
+                    target == Kind.Scalar && first == integers.widen(scalar_string) =>
+                        string_words,
+                    target == Kind.Scalar && first == integers.widen(scalar_void) => 0,
+                    _ => 1
+                }
+
+                const nested = match {
+                    target == Kind.Optional => fields.managed[first],
+                    target == Kind.List => true,
+                    aggregate => fields.nested,
+                    _ => false
+                }
+
+                const is_boxed = in.types_input.boxed[index]
+                const is_escaped = in.types_input.escaped[index]
+                const single_use = in.types_input.counts[index] == 1
+
+                const borrowed = (
+                    - target == Kind.Object
+                    - and !is_boxed
+                    - and !is_escaped
+                    - and single_use
+                    - and nested
+                    - and width >= minimum_words
+                )
+
+                const next_word: u64 = borrowed ? 1 : width
+
+                cur.words = fields.words
+                cur.managed = fields.managed
+
+                const row_changed = (
+                    - borrowed != cur.chosen[index]
+                    - or next_word != cur.words[index]
+                    - or nested != cur.managed[index]
+                )
+
+                if (row_changed) {
+                    cur.chosen[index] = borrowed
+                    cur.words[index] = next_word
+                    cur.managed[index] = nested
+                    cur.changed = true
+                }
+
+                cur.index += 1
+            }
+        },
+        return: cur => cur.chosen
+    })
+}

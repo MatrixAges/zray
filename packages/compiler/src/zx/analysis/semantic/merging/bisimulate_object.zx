@@ -1,0 +1,220 @@
+import integers from "std:integer"
+import kind from "core/type_table/kind"
+import { Kind } from "core/type_table/model"
+
+import checkNominal from "./bisimulate_nominal"
+
+import type { Table, Tables } from "core/type_table/model"
+import type { Bindings, Origin, Origins } from "core/type_table/nominal"
+import type { TypeHashIndex } from "../types/index/model"
+
+export type Input = {
+    source: Table,
+    source_first: u64,
+    src_global: u32,
+    tgt_id: u32,
+    tables: Tables,
+    origins: Origins,
+    nominal_index?: TypeHashIndex,
+    src_origins: Bindings,
+    src_origin_indices?: u64[],
+    fixed_origin?: Origin,
+    mapping: u32[]
+}
+
+export type Output = bool
+
+export default function (in: Input): Output {
+    const empty_u32: u32[] = []
+    const base_count = in.tables.base.kinds.length
+
+    return loop({
+        stack_left: [in.src_global],
+        stack_right: [in.tgt_id],
+        seen_left: empty_u32,
+        seen_right: empty_u32,
+        ok: true
+    }, {
+        while: s => s.ok && s.stack_left.length > 0,
+        next: s => {
+            const l_u32 = s.stack_left[s.stack_left.length - 1]
+            const r_u32 = s.stack_right[s.stack_right.length - 1]
+
+            s.stack_left = s.stack_left.pop()[0]
+            s.stack_right = s.stack_right.pop()[0]
+
+            const seen = loop({
+                pos: 0,
+                hit: false
+            }, {
+                while: it => !it.hit && it.pos < s.seen_left.length,
+                next: it => {
+                    it.hit =
+                        s.seen_left[it.pos] == l_u32 && s.seen_right[it.pos] == r_u32
+                    it.pos += 1
+                },
+                return: it => it.hit
+            })
+
+            if (!seen) {
+                const l = integers.widen(l_u32)
+                const r = integers.widen(r_u32)
+
+                if (l < in.source_first) {
+                    if (l_u32 != r_u32) {
+                        s.ok = false
+                    }
+                } else if (in.mapping[l] != 0) {
+                    if (in.mapping[l] != r_u32) {
+                        s.ok = false
+                    }
+                } else {
+                    s.seen_left = s.seen_left.push(l_u32)[0]
+                    s.seen_right = s.seen_right.push(r_u32)[0]
+
+                    const l_local = l - in.source_first
+                    const is_delta = r >= base_count
+                    const r_tbl = is_delta ? in.tables.delta : in.tables.base
+                    const r_local = is_delta ? r - base_count : r
+                    const lk = kind(in.source.kinds[l_local])
+                    const rk = kind(r_tbl.kinds[r_local])
+
+                    if (lk != rk) {
+                        s.ok = false
+                    } else if (lk == Kind.Scalar) {
+                        s.ok = in.source.first[l_local] == r_tbl.first[r_local]
+                    } else if (lk == Kind.Optional || lk == Kind.List) {
+                        s.stack_left =
+                            s.stack_left.push(in.source.first[l_local])[0]
+                        s.stack_right = s.stack_right.push(r_tbl.first[r_local])[0]
+                    } else if (lk == Kind.Task) {
+                        s.stack_left = s.stack_left
+                            .push(in.source.first[l_local])[0]
+                            .push(
+                                in.source.second[l_local]
+                            )[0]
+                        s.stack_right = s.stack_right
+                            .push(r_tbl.first[r_local])[0]
+                            .push(
+                                r_tbl.second[r_local]
+                            )[0]
+                    } else {
+                        const l_cnt = integers.widen(in.source.second[l_local])
+                        const r_cnt = integers.widen(r_tbl.second[r_local])
+                        const l_fst = integers.widen(in.source.first[l_local])
+                        const r_fst = integers.widen(r_tbl.first[r_local])
+                        const is_nom = lk == Kind.Enumeration ||
+                            lk == Kind.NativeReference ||
+                            lk == Kind.TaggedUnion
+
+                        if (is_nom) {
+                            s.ok = checkNominal({
+                                tables: in.tables,
+                                origins: in.origins,
+                                nominal_index: in.nominal_index,
+                                src_origins: in.src_origins,
+                                src_origin_indices: in.src_origin_indices,
+                                fixed_origin: in.fixed_origin,
+                                l_local,
+                                src_label: in.source.labels[l_local],
+                                tgt_label: r_tbl.labels[r_local],
+                                tgt_id: r_u32
+                            })
+                        }
+
+                        const is_named_list =
+                            lk == Kind.Enumeration || lk == Kind.ErrorSet
+
+                        if (s.ok && lk == Kind.NativeReference) {
+                            s.ok = in.source.first[l_local] == r_tbl.first[r_local]
+                        } else if (s.ok && l_cnt != r_cnt) {
+                            s.ok = false
+                        } else if (s.ok && is_named_list) {
+                            s.ok = loop({
+                                k: 0,
+                                same: true
+                            }, {
+                                while: it => it.same && it.k < l_cnt,
+                                next: it => {
+                                    it.same =
+                                        in.source.names[l_fst + it.k] ==
+                                        r_tbl.names[r_fst + it.k]
+                                    it.k += 1
+                                },
+                                return: it => it.same
+                            })
+                        } else if (s.ok && lk == Kind.Tuple) {
+                            s = loop({
+                                ...s,
+                                k: 0
+                            }, {
+                                while: it => it.k < l_cnt,
+                                next: it => {
+                                    it.stack_left =
+                                        it.stack_left.push(
+                                            in.source.children[l_fst + it.k]
+                                        )[0]
+                                    it.stack_right =
+                                        it.stack_right.push(
+                                            r_tbl.children[r_fst + it.k]
+                                        )[0]
+                                    it.k += 1
+                                },
+                                return: it => it.pick([
+                                    "stack_left",
+                                    "stack_right",
+                                    "seen_left",
+                                    "seen_right",
+                                    "ok"
+                                ])
+                            })
+                        }
+
+                        const is_rec_kind = lk == Kind.Object || lk == Kind.TaggedUnion
+
+                        if (s.ok && is_rec_kind) {
+                            const is_union = lk == Kind.TaggedUnion
+
+                            s = loop({
+                                ...s,
+                                k: 0
+                            }, {
+                                while: it => it.ok && it.k < l_cnt,
+                                next: it => {
+                                    const ln = in.source.field_names[l_fst + it.k]
+                                    const rn = r_tbl.field_names[r_fst + it.k]
+
+                                    if (ln != rn) {
+                                        it.ok = false
+                                    } else {
+                                        const lf = in.source.field_types[l_fst + it.k]
+                                        const rf = r_tbl.field_types[r_fst + it.k]
+                                        const has_zero = lf == 0 || rf == 0
+
+                                        if (is_union && has_zero) {
+                                            it.ok = lf == 0 && rf == 0
+                                        } else {
+                                            it.stack_left = it.stack_left.push(lf)[0]
+                                            it.stack_right =
+                                                it.stack_right.push(rf)[0]
+                                        }
+                                    }
+
+                                    it.k += 1
+                                },
+                                return: it => it.pick([
+                                    "stack_left",
+                                    "stack_right",
+                                    "seen_left",
+                                    "seen_right",
+                                    "ok"
+                                ])
+                            })
+                        }
+                    }
+                }
+            }
+        },
+        return: s => s.ok
+    })
+}

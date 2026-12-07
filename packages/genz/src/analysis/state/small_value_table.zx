@@ -1,0 +1,198 @@
+import integers from "std:integer"
+import { scalar_string, scalar_void } from "core/type_table/const"
+import kind from "core/type_table/kind"
+import { Kind } from "core/type_table/model"
+
+import type { Table } from "core/type_table/model"
+
+export type Input = Table
+
+export type Output = bool[]
+
+export default function (in: Input): Output {
+    const empty_small: bool[] = []
+    const empty_words: u64[] = []
+
+    const pass1 = loop({
+        types: in,
+        small: empty_small,
+        words: empty_words,
+        index: 0,
+        forward: false
+    }, {
+        while: current => current.index < current.types.kinds.length,
+        next: current => {
+            const target = kind(current.types.kinds[current.index])
+            const first_raw = current.types.first[current.index]
+            const first = integers.widen(first_raw)
+            const count = integers.widen(current.types.second[current.index])
+
+            if (target == Kind.Scalar) {
+                const width: u64 = match {
+                    first_raw == scalar_void => 0,
+                    first_raw == scalar_string => 2,
+                    _ => 1
+                }
+
+                current.small = current.small.push(true)[0]
+                current.words = current.words.push(width)[0]
+            } else if (target == Kind.Enumeration || target == Kind.ErrorSet) {
+                current.small = current.small.push(true)[0]
+                current.words = current.words.push(1)[0]
+            } else if (target == Kind.Optional) {
+                const ok =
+                    current.small[first] && current.words[first] <= 3
+                const width = ok ? current.words[first] + 1 : 0
+
+                current.small = current.small.push(ok)[0]
+                current.words = current.words.push(width)[0]
+            } else if (target == Kind.Object || target == Kind.Tuple) {
+                const fields = loop({
+                    types: current.types,
+                    small: current.small,
+                    words: current.words,
+                    object: target == Kind.Object,
+                    pos: first,
+                    end: first + count,
+                    sum: 0,
+                    ok: true,
+                    forward: current.forward
+                }, {
+                    while: state =>
+                        state.pos < state.end && (state.ok || !state.forward),
+                    next: state => {
+                        const child_id = match {
+                            state.object => state.types.field_types[state.pos],
+                            _ => state.types.children[state.pos]
+                        }
+                        const child = integers.widen(child_id)
+
+                        if (child >= state.small.length) {
+                            state.forward = true
+                            state.ok = false
+                        } else if (state.ok) {
+                            if (!state.small[child]) {
+                                state.ok = false
+                            } else {
+                                const next_sum = state.sum + state.words[child]
+
+                                if (next_sum > 4) {
+                                    state.ok = false
+                                } else {
+                                    state.sum = next_sum
+                                }
+                            }
+                        }
+
+                        state.pos += 1
+                    },
+                    return: state => state.pick([
+                        "small",
+                        "words",
+                        "ok",
+                        "sum",
+                        "forward"
+                    ])
+                })
+
+                current.small = fields.small.push(fields.ok)[0]
+                current.words =
+                    fields.words.push(fields.ok ? fields.sum : 0)[0]
+                current.forward = fields.forward
+            } else {
+                current.small = current.small.push(false)[0]
+                current.words = current.words.push(0)[0]
+            }
+
+            current.index += 1
+        }
+    })
+
+    if (!pass1.forward) {
+        return pass1.small
+    }
+
+    return loop({
+        types: in,
+        small: pass1.small,
+        words: pass1.words,
+        index: 0,
+        changed: false,
+        more: true
+    }, {
+        while: cur => cur.more,
+        next: cur => {
+            if (cur.index == cur.types.kinds.length) {
+                cur.more = cur.changed
+                cur.changed = false
+                cur.index = 0
+            } else {
+                const index = cur.index
+                const target = kind(cur.types.kinds[index])
+
+                if (!cur.small[index]) {
+                    if (target == Kind.Optional) {
+                        const first = integers.widen(cur.types.first[index])
+                        const ok = cur.small[first] && cur.words[first] <= 3
+
+                        if (ok) {
+                            cur.small[index] = true
+                            cur.words[index] = cur.words[first] + 1
+                            cur.changed = true
+                        }
+                    } else if (target == Kind.Object || target == Kind.Tuple) {
+                        const first = integers.widen(cur.types.first[index])
+                        const count = integers.widen(cur.types.second[index])
+                        const res = loop({
+                            small: cur.small,
+                            words: cur.words,
+                            pos: first,
+                            end: first + count,
+                            sum: 0,
+                            ok: true
+                        }, {
+                            while: s => s.ok && s.pos < s.end,
+                            next: s => {
+                                const child = integers.widen(
+                                    match {
+                                        target == Kind.Object =>
+                                            cur.types.field_types[s.pos],
+                                        _ => cur.types.children[s.pos]
+                                    }
+                                )
+
+                                if (
+                                    !s.small[child] || s.sum + s.words[child] > 4
+                                ) {
+                                    s.ok = false
+                                } else {
+                                    s.sum += s.words[child]
+                                }
+
+                                s.pos += 1
+                            },
+                            return: s => s.pick([
+                                "small",
+                                "words",
+                                "ok",
+                                "sum"
+                            ])
+                        })
+
+                        cur.small = res.small
+                        cur.words = res.words
+
+                        if (res.ok) {
+                            cur.small[index] = true
+                            cur.words[index] = res.sum
+                            cur.changed = true
+                        }
+                    }
+                }
+
+                cur.index += 1
+            }
+        },
+        return: cur => cur.small
+    })
+}

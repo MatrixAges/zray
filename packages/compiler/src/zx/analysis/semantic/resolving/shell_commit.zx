@@ -1,0 +1,120 @@
+import integers from "std:integer"
+import kind from "core/type_table/kind"
+import { Kind } from "core/type_table/model"
+
+import normalize from "../constructing/normalize"
+import validate from "../constructing/validate"
+import fail from "./fail"
+import hasValueCycle from "./has_value_cycle"
+
+import type { Candidate } from "../types/model"
+import type { State } from "./model"
+import type { Name } from "./source/model"
+
+export type Input = {
+    state: State,
+    shell_id: u32,
+    candidate: Candidate,
+    name: Name
+}
+
+export type Output = State
+
+export default function (in: Input): Output {
+    const issue = validate({
+        base_index: null,
+        delta_index: null,
+        tables: {
+            base: in.state.context.base,
+            delta: in.state.delta
+        },
+        candidate: in.candidate
+    })
+
+    if (issue.message != "") {
+        return fail({
+            state: in.state,
+            code: issue.code,
+            message: issue.message,
+            name: in.name
+        })
+    }
+
+    const normalized = normalize(in.candidate)
+    const base_count = in.state.context.base.kinds.length
+    const local = integers.widen(in.shell_id) - base_count
+
+    const insert_offset = loop({
+        pos: 0,
+        offset: 0
+    }, {
+        while: s => s.pos < local,
+        next: s => {
+            const k = kind(in.state.delta.kinds[s.pos])
+
+            if (k == Kind.Object || k == Kind.TaggedUnion) {
+                s.offset += integers.widen(in.state.delta.second[s.pos])
+            }
+
+            s.pos += 1
+        },
+        return: s => s.offset
+    })
+
+    const field_count = integers.narrow(normalized.fields.types.length)
+
+    const updated_first = loop({
+        first: in.state.delta.first.with(local, integers.narrow(insert_offset)),
+        pos: local + 1
+    }, {
+        while: s => s.pos < in.state.delta.kinds.length,
+        next: s => {
+            const k = kind(in.state.delta.kinds[s.pos])
+
+            if (k == Kind.Object || k == Kind.TaggedUnion) {
+                s.first[s.pos] = s.first[s.pos] + field_count
+            }
+
+            s.pos += 1
+        },
+        return: s => s.first
+    })
+
+    const updated_delta = {
+        ...in.state.delta,
+        first: updated_first,
+        second: in.state.delta.second.with(local, field_count),
+        field_types: in.state.delta.field_types.splice(
+            insert_offset,
+            0,
+            normalized.fields.types
+        )[0],
+        field_names: in.state.delta.field_names.splice(
+            insert_offset,
+            0,
+            normalized.fields.names
+        )[0]
+    }
+
+    if (hasValueCycle({
+        tables: {
+            base: in.state.context.base,
+            delta: updated_delta
+        },
+        start: in.shell_id
+    })) {
+        return fail({
+            state: in.state,
+            code: "type_mismatch",
+            message: "recursive type has infinite size",
+            name: in.name
+        })
+    }
+
+    return {
+        ...in.state,
+        delta_index: null,
+        delta: updated_delta,
+        result: in.shell_id
+    }
+}

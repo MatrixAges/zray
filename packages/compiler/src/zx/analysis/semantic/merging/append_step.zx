@@ -1,0 +1,128 @@
+import integers from "std:integer"
+
+import delta from "../constructing/delta"
+import insert from "../types/index/insert"
+import candidate from "./candidate"
+import { Status } from "./model"
+import nominal from "./nominal"
+import origin from "./origin"
+import references from "./references"
+import structural from "./structural"
+
+import type { Origin } from "core/type_table/nominal"
+import type { TypeHashIndex } from "../types/index/model"
+import type { Request, State } from "./model"
+
+export type Input = {
+    request: Request,
+    state: State,
+    index: u64,
+    self_global: u64,
+    is_nom: bool,
+    identity: Origin,
+    nom_hash: u64,
+    base_index?: TypeHashIndex,
+    nominal_index?: TypeHashIndex
+}
+
+export type Output = {
+    state: State,
+    nominal_index?: TypeHashIndex
+}
+
+export default function (in: Input): Output {
+    const { request, index } = in
+
+    const remapped = references({
+        source: request.source,
+        index,
+        mapping: in.state.mapping,
+        references: in.state.references
+    })
+
+    const value = candidate({
+        source: request.source,
+        index,
+        references: remapped
+    })
+
+    const tables = {
+        base: request.base,
+        delta: in.state.delta
+    }
+
+    const result = match {
+        in.is_nom => nominal({
+            tables,
+            origins: {
+                base: request.base_origins,
+                delta: in.state.origins
+            },
+            origin: in.identity,
+            candidate: value,
+            index: in.nominal_index,
+            hash: in.nom_hash
+        }),
+        _ => structural({
+            tables,
+            candidate: value,
+            base_index: in.base_index,
+            delta_index: null,
+            hash: 0
+        })
+    }
+
+    if (result == 1) {
+        return {
+            state: {
+                ...in.state,
+                references: remapped,
+                status: Status.Conflict
+            },
+            nominal_index: in.nominal_index
+        }
+    }
+
+    const id = match {
+        result == 0 => integers.narrow(
+            request.base.kinds.length + in.state.delta.kinds.length
+        ),
+        _ => integers.narrow(result - 2)
+    }
+
+    const added = match {
+        result == 0 => delta({
+            delta: in.state.delta,
+            candidate: value
+        }),
+        _ => in.state.delta
+    }
+
+    const bound = match {
+        result == 0 && in.is_nom => origin({
+            bindings: in.state.origins,
+            origin: in.identity,
+            id
+        }),
+        _ => in.state.origins
+    }
+
+    const updated_nom: TypeHashIndex? = match {
+        result == 0 && in.is_nom && in.nominal_index != null => insert([
+            in.nominal_index,
+            in.nom_hash
+        ]),
+        _ => in.nominal_index
+    }
+
+    return {
+        state: {
+            delta: added,
+            origins: bound,
+            mapping: in.state.mapping.with(in.self_global, id),
+            references: remapped,
+            status: Status.Ready
+        },
+        nominal_index: updated_nom
+    }
+}
