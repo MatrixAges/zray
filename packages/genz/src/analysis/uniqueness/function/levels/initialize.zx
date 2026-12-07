@@ -13,7 +13,8 @@ export type Input = {
 }
 
 export default function (in: Input): Output {
-    const empty: Knowledge[] = []
+    const owners: u32[] = []
+    const rows: Knowledge[][] = []
     const reads: Read[] = []
     const first = in.context.body.facts.usage.plan.slot_first
 
@@ -21,12 +22,22 @@ export default function (in: Input): Output {
 
     const known = unknowns(integers.widen(total))
 
-    const carried = in.context.body.expressions.kinds.map(kind => empty)[0]
+    if (in.repetitions.length == 0) {
+        return {
+            known,
+            carried: {
+                owners,
+                rows
+            },
+            reads
+        }
+    }
 
     return loop({
         index: 0,
         known,
-        carried,
+        owners,
+        rows,
         reads
     }, {
         while: state => state.index < in.repetitions.length,
@@ -75,13 +86,17 @@ export default function (in: Input): Output {
                 return: state => state.values
             })
 
-            state.carried = state.carried.with(owner, row)
+            state.owners = state.owners.push(repetition.owner)[0]
+            state.rows = state.rows.push(row)[0]
             state.index += 1
         },
-        return: state => state.pick([
-            "known",
-            "carried",
-            "reads"
-        ])
+        return: state => ({
+            known: state.known,
+            carried: {
+                owners: state.owners,
+                rows: state.rows
+            },
+            reads: state.reads
+        })
     })
 }

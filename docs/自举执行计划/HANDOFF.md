@@ -1,37 +1,31 @@
-# 交接指引：Stage 2B P0 红线收官与 Phase B2（100x RSS / 耗时优化）接力
+# 执行交接（HANDOFF）
 
-> 本波次已完成 Stage 2B Phase 2B-3 P0 红线恢复与 Tier 2 全量验收（`smoke_stage1.py` 三轮全绿 `10.37s–10.47s / 803–804 MB / 12.35 MB`，三阶段不动点 `stage2 == stage3` 零差异，`verify_tier1.py` 12 步与 `test-type-validation` 全绿），并刷新固定 `stage2` 引导器。下一接力会话应直接围绕 [perf_rss_100x_diagnosis.md](file:///Users/xwd/Documents/MatrixAges/zxc/docs/perf_rss_100x_diagnosis.md) 推进 **Phase B2** 与 **Phase C**（同时严守 [todos_diagnosis.md](file:///Users/xwd/Documents/MatrixAges/zxc/docs/todos_diagnosis.md) 先诊断/优化后删 Zig 原则）。
+## 1. 当前定位与基线
 
-## 1. 当前固定产物（`.zig-cache/.cleanup-keep`）
+- **当前所处总期**：Carbon 诊断整改期（`docs/todos_diagnosis.md` 尚未全部 `[x]`；严禁提前启动 `docs/todos_self_hosted.md` 删 Zig 自举任务）。
+- **固定 `stage0` 引导器（保持未动）**：`.zig-cache/verification-tmp/stage2b-p0-recovered-stage2/bin/zxc-bootstrap`（`12.35 MB`，SHA-256 `c8da5be8a0285cb4e7d02c581d3044af7b93cbd043885c0ba4f13a761c3d1da6`，`Wave 163` 三阶段不动点）。
+- **最新实测（`stage1` · `main.json` · `-Doptimize=ReleaseSmall -Dgenerated-partitions=4`）**：
+    - `smoke_stage1.py --timeout 30`: `STAGE1_SMOKE=PASS`（`wall=10.61s` <= 12.0s / **`max_rss=651MB`** <= 1200MB, 较基线 `805MB` 净降 **`-154 MB`** / `bin=12.38MB` <= 13.0MB）。
+    - `ZXC_PROFILE=1` 分阶段剖析：`01_inputs_done +303ms/92MB`, `02a_prefetch_done +152ms/292MB(note=178MB)`, `03_infer_done +3110ms/485MB(-50MB)`, `04_prepare+05a_facts+05b_basis +457ms/485MB`, **`05c_uniqueness_done +3880ms(-706ms)/532MB(-131MB)`**, **`06_types_done +91ms/632MB(+100MB瞬时)`**, `06b_funcs_done +875ms/651MB`, `07_write_done +188ms/651MB`; `infer 3251ms, emit 5301ms(-716ms), write 182ms`。
 
-- Line 1（当前 `stage0`）：`.zig-cache/verification-tmp/stage2b-p0-recovered-stage2/bin/zxc-bootstrap`
-    - 体积：`12,947,296 B`（`12.35 MB`）
-    - SHA-256（`stage2 == stage3` 不动点）：`c8da5be8a0285cb4e7d02c581d3044af7b93cbd043885c0ba4f13a761c3d1da6`
-- Line 2（历史不可变参考基线，不可作 `stage0`）：`.zig-cache/verification-tmp/wave146-stage2/bin/zxc-bootstrap`（`9.27 MB`，`wall=7.92s–8.01s`）
+## 2. 本波已验证根因与已完成项
 
-## 2. 最新实测基线（`main.json`，`-Doptimize=ReleaseSmall -Dgenerated-partitions=4`）
+1. **`Uniqueness` 调度与热循环（`packages/genz/src/zx/uniqueness/*`, `packages/genz/src/analysis/uniqueness/function/*`）**：
+    - 修复队列唤醒/满队早退、`.Settle` 自顶向下逆序遍历（visits `83,911 -> 64,705`）、`Round.Revisions` 与 `cold_memo` 解耦、`Intake.run` 无锁探查 memo 命中、二分查 `GrowthRows`、开放定址 `Pending` 查找、紧缩 `Carried`、消灭 COW `.with()` 克隆并收敛 `memory.loadAtomicCell`（`bad_mem=0`）；`05c_uniqueness_done` 降至 `3,880 ms`（`-706 ms`）。
+2. **`UniquenessFunctionPrepare` 45–129 MB 准备期 `prepare_scratch` COW 爆炸（`order/`, `sites/`）**：
+    - 剖析确认此前 `05c` `max_rss` 尖峰 `663–728 MB` 由 `order/`（未弹栈 $O(P^2)$ + `Definition.Input` 拷贝）与 `sites/`（`classify`/`borrow_uses/solve`/`publish` 循环内 `ListUpdate` COW 克隆）8 worker 并发叠加造成；重构为本地 LIFO 栈与无别名有序归约后，`05c_uniqueness_done` 峰值直降至 **`532 MB`**（`-131 MB`）。
+3. **`06_types_done` 与前端 Arena 收紧（`types.zig`, `blocks.zig`, `type_shards/`, `library/root.zig`, `shared_generation.zig`, `parse_cache.zig`, `mixed/`）**：
+    - 跳过未用 `2.82 MB` `type_ast.text`、分离 `AbiDefinitions`/`node_block_collect` scratch、Zig 侧 `64 KB` 分片渲染声明文本、进入 `emit` 前 `Result.compact()` 将 `analyzed.arena` 从 `165 MB` 压紧并释放为 `35 MB`、`SyntaxChunk` 12 模块一组引用计数释放并保持 12 核并发与主线程 `state.scratch` 复用；`03_infer_done` 降至 `485 MB`。
 
-| 指标                       | 上波基线 (`slice2a-stage2`) | 本波验证后 (`stage2b-p0-recovered`)    | `smoke_stage1.py` 红线   | 下一里程碑靶标                                               |
-| -------------------------- | --------------------------- | -------------------------------------- | ------------------------ | ------------------------------------------------------------ |
-| 二进制体积 (`bin`)         | `15.04 MB`                  | **`12.35 MB`**（`-3.18 MB` vs W163）   | `<= 13.00 MB` (**PASS**) | 维持 `<= 12.50 MB`                                           |
-| 冷墙钟 (`wall`)            | `14.98s`                    | **`10.37s–10.47s`**（三轮冷跑 `-30%`） | `<= 12.00s` (**PASS**)   | **`< 7.92s`** → Phase C **`<= 150 ms`**（热 **`<= 15 ms`**） |
-| 峰值 RSS (`max_rss`)       | `1,010 MB`                  | **`803–804 MB`**（`-205 MB`）          | `<= 1,200 MB` (**PASS**) | **`<= 600 MB`** → Phase B2 **`<= 150 MB`** → 诚实下限        |
-| 生成 `.zig` (`main`)       | `153.37 MB` (`8,050` f)     | **`60.43 MB`** (`4,565` f，`-60.6%`)   | —                        | Phase B2/C 去重 + 二进制模块缓存                             |
-| 热态 populated `main.json` | —                           | **`48 ms` / `28 MB`**                  | —                        | 扩展到细粒度单文件修改 `<= 15 ms`                            |
+## 3. 下一步唯一聚焦建议（先最小试点实测，达标 `<= 600 MB` 与 `< 7.92s` 后刷新 `stage2` 并勾选 `todos_diagnosis.md` 第 193 行）
 
-- **最新 `ZXC_PROFILE=1` 分阶段剖析（总耗时 `10.54s real`，峰值 `803 MB` RSS）**：
-    - `02a_prefetch_done`: `+324 ms`, `max_rss=269 MB` (`parse_cache=178 MB`)
-    - `03_infer_done`: `+3,093 ms`, `max_rss=535 MB`
-    - `05c_uniqueness_done`: **`+4,588 ms`**, `max_rss` 跃升 `+199 MB`（`535 -> 734 MB`）
-    - `06_types_done`: `+119 ms`, `max_rss` 跃升 **`+69 MB`**（`734 -> 803 MB`）
-    - `06b_funcs_done` + `07_write_done` + `09_after_persist`: `+1,618 ms` (`max_rss=803 MB`)
+1. **优先单轨试点 1（破 `<= 600 MB`）：定位并消除 `06_types_done`（`532 MB -> 632 MB`, `+100 MB`）瞬时峰值**
+    - 现场在 `library.zig:147-155`、`genz/src/zx/modules.zig`（`typeDeclarationNodes`）、`output/type_shards/prepare.rx`（`$in.ast != null` 相关未跳过路径）及 `output.zig:82-104`（`renderDeclarationSlices`）实测，查清为何 `06_types_done` `cur_rss` 仅 `331 MB` 却瞬时抬高 `max_rss` `+100 MB` 到 `632 MB`（以及 `06b_funcs_done` `632 -> 651 MB`）；打掉该瞬时峰值后 `main.json` `max_rss` 将直接落入 `<= 550 MB`（远优于 `<= 600 MB` 目标）。
+2. **顺手清理与下一性能轨（`Uniqueness` `< 2.5s` / `emit < 3.63s` / `wall < 7.92s`）**：
+    - 检查并物理删除零引用死文件 `packages/compiler/src/backends/zig/output/type_shards/source/render_decls.zx`（`git grep render_decls packages/` 零引用）；
+    - 先用单切片试点推进 `.Plan` 阶段并行化或消除剩余 `4` 个大函数在 `UniquenessFunctionPrepare`（`prepare_scratch` 仍有单个 `138 MB`/`66 MB` 峰值）与 `order`/`sites` 中的耗时/内存开销；
+    - 两项达标（`max_rss <= 600 MB` 且 `emit < 3.63s` / `wall < 7.92s`）后，跑一次 **Tier 2 三阶段自编译不动点**，刷新 `.cleanup-keep` 第 1 行固定 `stage2`，勾选 `docs/todos_diagnosis.md` 第 193 行并解锁并行组 `Stage 2C`（`S2-C1..C3`）。
 
-## 3. 下一接力会话执行计划（Phase B2 聚焦轨道，严格先小切片试点实测再扩面）
+## 4. 环境与卫生备忘
 
-1. **优先轨道 1：`Uniqueness.analyzeConcurrent` 加速与内存峰值压降（`05c_uniqueness_done`: `4,588 ms / +199 MB`）**
-    - 用 `ZXC_PROFILE=1`（或最小函数级计时探针，清探针后提交）定位为何 `Uniqueness` 在冷跑消耗 `4.59s`、`max_rss` 骤增 `+199 MB`，甚至在热 memo 命中时也耗 `~2s`（重点核查 [driver.zig](file:///Users/xwd/Documents/MatrixAges/zxc/packages/genz/src/zx/uniqueness/program/driver.zig)、[visits.zig](file:///Users/xwd/Documents/MatrixAges/zxc/packages/genz/src/zx/uniqueness/program/visits.zig)、[trace.zig](file:///Users/xwd/Documents/MatrixAges/zxc/packages/genz/src/zx/uniqueness/trace.zig)、[ahead.zig](file:///Users/xwd/Documents/MatrixAges/zxc/packages/genz/src/zx/uniqueness/ahead.zig) 与 `S2-C3` 单趟 DAG 摘要/分离字段）。
-    - 目标：将 `emit`（当前 `6.03s`）打穿历史 `< 3.63s` 标杆、推动冷 `wall < 7.92s`，并将 `Uniqueness` 峰值增量压低 `50%+`。
-2. **优先轨道 2：`TypeBundle.extract` (`06_types_done`, `+69 MB`) 与 `parse_cache` (`02a_prefetch_done`, `269 MB`) 流式释放（打穿 `<= 600 MB -> <= 150 MB`）**
-    - 检查 [types.zig](file:///Users/xwd/Documents/MatrixAges/zxc/packages/genz/src/zx/types.zig) `TypeBundle.extract` 滞留 `Storage` 与双份复制 `owned` 切片；检查 `06_types_done` 前立即释放 `Uniqueness`/模块中间 AST 与 `ParseCache`（一趟 `main` 不需同时滞留全仓 9,413 模块语法树）及按页回收，先一举将冷态 `max_rss` 压破 `<= 600 MB`，再向单模块流式生成 `<= 150 MB` 逼近。
-3. **常规波 Tier 1 收口纪律**：
-    - 使用 `.zig-cache/verification-tmp/stage2b-p0-recovered-stage2/bin/zxc-bootstrap` 作 `-Dstage0`；仅 Tier 1 验证 + `smoke_stage1.py`（未改后端/生成器时无需跑清缓存 Tier 2）；`export ZXC_RESIDENT_GENERATOR=0` 与 `-Dgenerated-partitions=4`；完成后全量提交并运行 `relay_goal_session.py`。
+- 所有工作区修改已通过 Tier 1 关键验证、`smoke_stage1.py`（`STAGE1_SMOKE=PASS`）、`audit_wave.py --diagnosis-gate --check-serve`（`AUDIT=PASS`）及 `check_repo_rules.py --files --base HEAD --check-serve`（`REPO_RULES=PASS`）；临时 `[PROBE]` 已全部清零，`packages/test` 多目标并发注意使用 `-j4` 以免叠加超出 `run_bounded.py` 12 GB OOM 护栏。

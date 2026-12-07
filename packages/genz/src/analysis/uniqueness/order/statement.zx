@@ -4,19 +4,20 @@ import { StatementKind } from "core/control_table/model"
 
 import { Action, Role } from "./model"
 import push from "./push"
-import sequence from "./sequence"
+import batch from "./walk/batch"
+import { range_parallel_stmt, range_switch_cases } from "./walk/const"
 
 import type { Control } from "core/control_table/model"
-import type { Stack } from "./model"
+import type { Frame } from "./model"
+import type { Batch } from "./walk/model"
 
 export type Input = {
     table: Control,
-    stack: Stack,
     index: u32,
     capture_setters: bool
 }
 
-export type Output = Stack
+export type Output = Batch
 
 export default function (in: Input): Output {
     const table = in.table
@@ -25,41 +26,37 @@ export default function (in: Input): Output {
     const payload = integers.widen(table.statement_payloads[index])
 
     if (kind == StatementKind.Evaluate) {
-        return push({
-            stack: in.stack,
-            event: {
+        return batch({
+            first: push({
                 action: Action.Operand,
                 first: max_u32,
                 second: table.evaluations[payload],
                 role: Role.observe
-            }
+            })
         })
     }
 
     if (kind == StatementKind.StoreSet) {
         const value = table.setter_values[payload]
 
-        const pending = match {
+        const first: Frame? = match {
             in.capture_setters => push({
-                stack: in.stack,
-                event: {
-                    action: Action.Setter,
-                    first: in.index,
-                    second: table.setter_slots[payload],
-                    third: value
-                }
+                action: Action.Setter,
+                first: in.index,
+                second: table.setter_slots[payload],
+                third: value
             }),
-            _ => in.stack
+            _ => null
         }
 
-        return push({
-            stack: pending,
-            event: {
+        return batch({
+            first,
+            second: push({
                 action: Action.Operand,
                 first: max_u32,
                 second: value,
                 role: Role.use
-            }
+            })
         })
     }
 
@@ -67,149 +64,120 @@ export default function (in: Input): Output {
         const value = table.constant_values[payload]
         const symbol = table.constant_symbols[payload]
 
-        const pending = push({
-            stack: in.stack,
-            event: {
+        return batch({
+            first: push({
                 action: Action.Define,
                 first: symbol,
                 second: value
-            }
-        })
-
-        return push({
-            stack: pending,
-            event: {
+            }),
+            second: push({
                 action: Action.Operand,
                 first: max_u32,
                 second: value,
                 third: symbol,
                 role: Role.bind
-            }
+            })
         })
     }
 
     if (kind == StatementKind.Destructure) {
-        const pending = push({
-            stack: in.stack,
-            event: {
+        const parts_frame: Frame? = match {
+            table.destructure_count[payload] == 0 => null,
+            _ => push({
                 action: Action.Parts,
-                first: integers.narrow(payload)
-            }
-        })
+                first: integers.narrow(payload),
+                second: 0
+            })
+        }
 
-        return push({
-            stack: pending,
-            event: {
+        return batch({
+            first: parts_frame,
+            second: push({
                 action: Action.Operand,
                 first: max_u32,
                 second: table.destructure_values[payload],
                 role: Role.use
-            }
+            })
         })
     }
 
     if (kind == StatementKind.Parallel) {
-        return sequence({
-            stack: in.stack,
-            parent: max_u32,
-            values: table.parallel_values,
-            first: table.parallel_first[payload],
-            count: table.parallel_count[payload],
-            role: Role.use,
-            positions: false,
-            indices: [],
-            repeated: true
+        const range_frame: Frame? = match {
+            table.parallel_count[payload] == 0 => null,
+            _ => push({
+                action: Action.Range,
+                first: max_u32,
+                second: 0,
+                third: integers.narrow(payload),
+                fourth: range_parallel_stmt,
+                role: Role.use
+            })
+        }
+
+        return batch({
+            first: range_frame
         })
     }
 
     if (kind == StatementKind.Branch) {
-        const pending = push({
-            stack: in.stack,
-            event: {
+        return batch({
+            first: push({
                 action: Action.Branch,
                 first: integers.narrow(payload)
-            }
-        })
-
-        return push({
-            stack: pending,
-            event: {
+            }),
+            second: push({
                 action: Action.Operand,
                 first: max_u32,
                 second: table.branch_conditions[payload],
                 role: Role.observe
-            }
+            })
         })
     }
 
     if (kind == StatementKind.Switch) {
-        const pending = push({
-            stack: in.stack,
-            event: {
+        const cases_frame: Frame? = match {
+            table.selection_count[payload] == 0 => null,
+            _ => push({
+                action: Action.Range,
+                first: max_u32,
+                second: 0,
+                third: integers.narrow(payload),
+                fourth: range_switch_cases,
+                role: Role.observe
+            })
+        }
+
+        return batch({
+            first: push({
                 action: Action.Switch,
                 first: integers.narrow(payload)
-            }
-        })
-
-        const conditions = loop({
-            table,
-            stack: pending,
-            first: integers.widen(table.selection_first[payload]),
-            index: integers.widen(table.selection_count[payload])
-        }, {
-            while: current => current.index > 0,
-            next: current => {
-                current.index -= 1
-
-                const value = current.table.case_values[current.first + current.index]
-
-                if (value != null) {
-                    current.stack = push({
-                        stack: current.stack,
-                        event: {
-                            action: Action.Operand,
-                            first: max_u32,
-                            second: value,
-                            role: Role.observe
-                        }
-                    })
-                }
-            },
-            return: state => state.stack
-        })
-
-        return push({
-            stack: conditions,
-            event: {
+            }),
+            second: cases_frame,
+            third: push({
                 action: Action.Operand,
                 first: max_u32,
                 second: table.selection_subjects[payload],
                 role: Role.observe
-            }
+            })
         })
     }
 
     const value = table.results[payload]
 
     if (value == null) {
-        return in.stack
+        return batch({})
     }
 
-    const computed_pending = push({
-        stack: in.stack,
-        event: {
+    return batch({
+        first: push({
             action: Action.Result,
             first: value
-        }
-    })
-
-    return push({
-        stack: computed_pending,
-        event: {
+        }),
+        second: push({
             action: Action.Operand,
             first: max_u32,
             second: value,
             role: Role.use
-        }
+        })
     })
 }

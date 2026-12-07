@@ -1,7 +1,7 @@
 import integers from "std:integer"
 import memory from "memory"
 
-import load from "../updates/pending/load"
+import lookup from "../updates/pending/lookup"
 import decode from "./decode"
 import { Table } from "./model"
 
@@ -28,18 +28,18 @@ export default function (in: Input): Output {
 
     const row = integers.widen(in.function_index)
     const slot = integers.widen(in.slot)
-    const updates = in.context.pending_input
+    const pending = in.context.pending_input
 
     const stored = match {
-        in.table != Table.Input || updates.length == 0 =>
+        in.table != Table.Input || pending.updates.length == 0 =>
             memory.loadAtomicCell(rows, row, slot),
-        _ => load({
-            updates,
+        _ => lookup({
+            pending,
             rows,
             row,
             slot,
             output: false
-        })
+        }).before
     }
 
     const value = decode(stored)

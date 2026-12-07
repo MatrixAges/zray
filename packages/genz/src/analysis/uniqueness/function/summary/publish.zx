@@ -1,55 +1,56 @@
 import integers from "std:integer"
-import memory from "memory"
 
 import encode from "../levels/encode"
 import cell from "../updates/cell"
-import load from "../updates/pending/load"
+import lookup from "../updates/pending/lookup"
+import record from "../updates/pending/record"
 
 import type { AtomicRows } from "memory"
 import type { Knowledge } from "../levels/model"
-import type { Cell } from "../updates/model"
+import type { Pending } from "../updates/model"
 
 export type Input = {
     inputs: AtomicRows,
     callee: u32,
     slot: u64,
     value: Knowledge,
-    updates: Cell[]
+    pending: Pending
 }
 
-export type Output = Cell[]
+export type Output = Pending
 
 export default function (in: Input): Output {
-    const { callee, slot, updates } = in
+    const { callee, slot, pending } = in
 
     const row = integers.widen(callee)
     const rows = in.inputs
 
-    const before = match {
-        updates.length == 0 => memory.loadAtomicCell(rows, row, slot),
-        _ => load({
-            updates,
-            rows,
-            row,
-            slot,
-            output: false
-        })
-    }
+    const previous = lookup({
+        pending,
+        rows,
+        row,
+        slot,
+        output: false
+    })
 
     const next = cell({
-        before,
+        before: previous.before,
         level: encode(in.value),
         joining: false
     })
 
     if (next == null) {
-        return updates
+        return pending
     }
 
-    return updates.push({
-        row,
-        slot,
-        output: false,
-        value: next
-    })[0]
+    return record({
+        pending,
+        entry: {
+            row,
+            slot,
+            output: false,
+            value: next
+        },
+        bucket: previous.bucket
+    })
 }

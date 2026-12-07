@@ -1,0 +1,70 @@
+import integers from "std:integer"
+
+import { Role } from "../order/model"
+import consumes from "./consumes"
+import contested from "./contested"
+import { Usage } from "./model"
+
+import type { Query } from "./model"
+
+export type Input = {
+    query: Query,
+    first: u64,
+    end: u64,
+    home: u32,
+    slot: u64
+}
+
+export type Output = Usage
+
+export default function (in: Input): Output {
+    const sites = in.query.plan.sites
+
+    return loop({
+        state: Usage.Observed,
+        index: in.first
+    }, {
+        while: site => site.state != Usage.Shared && site.index < in.end,
+        next: site => {
+            const left = site.index
+            const left_role = sites.role[left]
+            const in_range =
+                in.slot >= integers.widen(sites.lo[left]) &&
+                in.slot < integers.widen(sites.hi[left])
+            const candidate = left_role != Role.observe && in_range
+
+            if (
+                candidate &&
+                    consumes({
+                        query: in.query,
+                        site: left,
+                        slot: in.slot,
+                        kind: left_role
+                    })
+            ) {
+                const repeated =
+                    in.query.nodes.repeated[integers.widen(
+                        sites.top[left]
+                    )] != in.home
+
+                if (repeated) {
+                    site.state = Usage.Shared
+                } else if (contested({
+                    query: in.query,
+                    first: in.first,
+                    end: in.end,
+                    left,
+                    left_role,
+                    slot: in.slot
+                })) {
+                    site.state = Usage.Shared
+                } else {
+                    site.state = Usage.Linear
+                }
+            }
+
+            site.index += 1
+        },
+        return: state => state.state
+    })
+}

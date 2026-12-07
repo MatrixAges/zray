@@ -1,6 +1,6 @@
 import type { AtomicRows, ReadColumn } from "memory"
-import type { Context, Knowledge, Read } from "../levels/model"
-import type { Batch } from "../updates/model"
+import type { Carried, Context, Knowledge, Read } from "../levels/model"
+import type { Batch, Pending } from "../updates/model"
 
 export type Working = {
     known: Knowledge[],
@@ -9,7 +9,7 @@ export type Working = {
 
 export type ReturnSource = {
     context: Context,
-    carried: Knowledge[][],
+    carried: Carried,
     results: u32[],
     count: u64
 }
@@ -27,7 +27,7 @@ export type Returned = {
 
 export type ArgumentSource = {
     context: Context,
-    carried: Knowledge[][],
+    carried: Carried,
     operations: u32[],
     inputs: AtomicRows,
     input_lengths: ReadColumn,
@@ -47,7 +47,8 @@ export type Contributions = {
 export type Contributed = Batch & {
     known: Knowledge[],
     reads: Read[],
-    passed: Contributions
+    passed: Contributions,
+    pending: Pending
 }
 
 export type Settlement = {

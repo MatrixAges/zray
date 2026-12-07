@@ -4,18 +4,20 @@ import decodeOptional from "core/expression_table/decode/optional"
 
 import { Action } from "./model"
 import push from "./push"
+import batch from "./walk/batch"
+import { arm_match, arm_switch, arm_union_match } from "./walk/const"
 
-import type { Input as Source, Stack } from "./model"
+import type { Frame, Input as Source } from "./model"
+import type { Batch } from "./walk/model"
 
 export type Input = {
     source: Source,
-    stack: Stack,
     action: Action,
     index: u32,
     fork: u32
 }
 
-export type Output = Stack
+export type Output = Batch
 
 export default function (in: Input): Output {
     const control = in.source.control
@@ -23,167 +25,117 @@ export default function (in: Input): Output {
     const index = integers.widen(in.index)
 
     if (in.action == Action.Branch) {
-        const payload = index
-
-        const pending = push({
-            stack: in.stack,
-            event: {
+        return batch({
+            first: push({
                 action: Action.BlockArm,
                 first: max_u32,
                 second: in.fork,
                 third: integers.narrow(1),
-                fourth: control.branch_no[payload]
-            }
-        })
-
-        return push({
-            stack: pending,
-            event: {
+                fourth: control.branch_no[index]
+            }),
+            second: push({
                 action: Action.BlockArm,
                 first: max_u32,
                 second: in.fork,
                 third: integers.narrow(0),
-                fourth: control.branch_yes[payload]
-            }
+                fourth: control.branch_yes[index]
+            })
         })
     }
 
     if (in.action == Action.Conditional) {
-        const payload = index
+        const extra_pos = integers.widen(table.lhs[index])
 
-        const pending = push({
-            stack: in.stack,
-            event: {
+        return batch({
+            first: push({
                 action: Action.ValueArm,
                 first: in.index,
                 second: in.fork,
                 third: integers.narrow(1),
-                fourth: table.extra[integers.widen(table.lhs[index]) + 1]
-            }
-        })
-
-        return push({
-            stack: pending,
-            event: {
+                fourth: table.extra[extra_pos + 1]
+            }),
+            second: push({
                 action: Action.ValueArm,
                 first: in.index,
                 second: in.fork,
                 third: integers.narrow(0),
-                fourth: table.extra[integers.widen(table.lhs[index])]
-            }
+                fourth: table.extra[extra_pos]
+            })
         })
     }
 
     if (in.action == Action.UnionMatch) {
-        const payload = index
-        const first = integers.widen((table.lhs[index] + 2))
         const count = table.rhs[index]
 
         const fallback =
             decodeOptional(table.extra[integers.widen(table.lhs[index]) + 1])
 
-        const base = match {
-            fallback == null => in.stack,
+        const base: Frame? = match {
+            fallback == null => null,
             _ => push({
-                stack: in.stack,
-                event: {
-                    action: Action.ValueArm,
-                    first: in.index,
-                    second: in.fork,
-                    third: count,
-                    fourth: fallback
-                }
-            })
-        }
-
-        return loop({
-            source: in.omit(["stack"]),
-            stack: base,
-            first,
-            index: integers.widen(count)
-        }, {
-            while: current => current.index > 0,
-            next: current => {
-                current.index -= 1
-
-                const source = current.source
-                const pos = current.first + current.index
-
-                current.stack = push({
-                    stack: current.stack,
-                    event: {
-                        action: Action.ValueArm,
-                        first: source.index,
-                        second: source.fork,
-                        third: integers.narrow(current.index),
-                        fourth:
-                            source.source.expressions
-                            .extra[pos + 2 * integers.widen(count)]
-                    }
-                })
-            },
-            return: state => state.stack
-        })
-    }
-
-    const selection = in.action == Action.Switch
-
-    const first = integers.widen(
-        match {
-            selection => control.selection_first[index],
-            _ => (table.lhs[index] + 2)
-        }
-    )
-
-    const count = match {
-        selection => control.selection_count[index],
-        _ => table.rhs[index]
-    }
-
-    const stack = match {
-        selection => in.stack,
-        _ => push({
-            stack: in.stack,
-            event: {
                 action: Action.ValueArm,
                 first: in.index,
                 second: in.fork,
                 third: count,
-                fourth: table.extra[integers.widen(table.lhs[index]) + 1]
-            }
+                fourth: fallback
+            })
+        }
+
+        const arms: Frame? = match {
+            count == 0 => null,
+            _ => push({
+                action: Action.Arms,
+                first: in.index,
+                second: 0,
+                third: in.fork,
+                fourth: arm_union_match
+            })
+        }
+
+        return batch({
+            first: base,
+            second: arms
         })
     }
 
-    return loop({
-        source: in.omit(["stack"]),
-        stack,
-        first,
-        selection,
-        index: integers.widen(count)
-    }, {
-        while: current => current.index > 0,
-        next: current => {
-            current.index -= 1
-
-            const source = current.source
-            const position = current.first + current.index
-            const child = match {
-                current.selection => source.source.control.case_bodies[position],
-                _ => source.source.expressions
-                    .extra[position + integers.widen(count)]
-            }
-
-            current.stack = push({
-                stack: current.stack,
-                event: {
-                    action: current.selection ? Action.BlockArm : Action.ValueArm,
-                    first: current.selection ? max_u32 : source.index,
-                    second: source.fork,
-                    third: integers.narrow(current.index),
-                    fourth: child
-                }
+    if (in.action == Action.Switch) {
+        const arms: Frame? = match {
+            control.selection_count[index] == 0 => null,
+            _ => push({
+                action: Action.Arms,
+                first: in.index,
+                second: 0,
+                third: in.fork,
+                fourth: arm_switch
             })
-        },
-        return: state => state.stack
+        }
+
+        return batch({
+            first: arms
+        })
+    }
+
+    const count = table.rhs[index]
+
+    const arms: Frame? = match {
+        count == 0 => null,
+        _ => push({
+            action: Action.Arms,
+            first: in.index,
+            second: 0,
+            third: in.fork,
+            fourth: arm_match
+        })
+    }
+
+    return batch({
+        first: push({
+            action: Action.ValueArm,
+            first: in.index,
+            second: in.fork,
+            third: count,
+            fourth: table.extra[integers.widen(table.lhs[index]) + 1]
+        }),
+        second: arms
     })
 }

@@ -1,6 +1,6 @@
 import type { AtomicRows, ReadColumn } from "memory"
-import type { Context, Knowledge, Read } from "../levels/model"
-import type { Cell } from "../updates/model"
+import type { Carried, Context, Knowledge, Read } from "../levels/model"
+import type { Cell, Pending } from "../updates/model"
 import type { Seen } from "./seen/model"
 
 export type Mark = {
@@ -21,7 +21,7 @@ export type Exchange = {
 
 export type Source = {
     kinds: u8[],
-    carried: Knowledge[][],
+    carried: Carried,
     exchange?: Exchange,
     function_index?: u32,
     operations: u32[],
@@ -35,7 +35,7 @@ export type Working = {
     seen: Seen,
     marks: Mark[],
     changed: u64[],
-    updates: Cell[],
+    pending: Pending,
     grew: bool
 }
 
@@ -64,7 +64,9 @@ export type Trace = {
     request: Request
 }
 
-export type Output = Working.Omit("seen")
+export type Output = Working.Omit("seen", "pending") & {
+    updates: Cell[]
+}
 
 export type Continuation = {
     working: Working,

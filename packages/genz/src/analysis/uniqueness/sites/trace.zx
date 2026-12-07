@@ -1,233 +1,108 @@
 import integers from "std:integer"
 import { max_u32 } from "core/const"
-import { ExpressionKind } from "core/expression_table/kinds"
 
-import { Role } from "../order/model"
-import enter from "./enter"
-import projectedRange from "./projection_range"
-import push from "./push"
+import { StepKind } from "./model"
+import step from "./step"
 
 import type { Frame, Site, Walk } from "./model"
 
 export type Input = {
     walk: Walk,
     node: u32,
-    size: u32,
-    sites: Site[]
+    size: u32
 }
 
 export type Output = Site[]
 
 export default function (in: Input): Output {
-    const frames: Frame[] = []
-    const cursors: u64[] = []
+    const start = integers.widen(in.node)
+    const first = in.walk.consumers.first[start]
+    const end = in.walk.consumers.first[start + 1]
 
-    const stack = push({
-        stack: {
-            top: max_u32,
-            frames,
-            cursors
-        },
-        consumers: in.walk.consumers,
-        node: in.node,
-        frame: {
-            parent: max_u32,
-            node: in.node,
-            end: 0,
-            region: 0,
-            a: 0,
-            b: 0,
-            c: 0,
-            d: 0,
-            arms: 0,
-            delta: 0,
-            lo: 0,
-            hi: in.size
-        }
-    })
-
-    const readonly_loop_initial = {
-        stack,
-        sites: in.sites
+    if (first == end) {
+        return []
     }
 
-    const readonly_walk = in.walk
+    const initial_frame: Frame = {
+        parent: max_u32,
+        node: in.node,
+        end: integers.widen(end),
+        region: 0,
+        a: 0,
+        b: 0,
+        c: 0,
+        d: 0,
+        arms: 0,
+        delta: 0,
+        lo: 0,
+        hi: in.size
+    }
 
-    return loop(readonly_loop_initial, {
-        while: current => current.stack.top != max_u32,
+    const empty_sites: Site[] = []
+
+    return loop({
+        walk: in.walk,
+        frames: [initial_frame],
+        cursors: [integers.widen(first)],
+        sites: empty_sites,
+        bind_first: integers.widen(0),
+        bind_end: integers.widen(0),
+        bind_path: initial_frame,
+        has_pending: false,
+        pending_frame: initial_frame,
+        pending_cursor: integers.widen(0)
+    }, {
+        while: current => current.bind_end > current.bind_first ||
+            current.has_pending ||
+            current.frames.length != 0,
         next: current => {
-            const top = integers.widen(current.stack.top)
-            const frame = current.stack.frames[top]
-            const cursor = current.stack.cursors[top]
+            if (current.bind_end > current.bind_first) {
+                current.bind_end -= 1
+                const target = current.walk.references.items[current.bind_end]
+                const target_idx = integers.widen(target)
+                const next_first = current.walk.consumers.first[target_idx]
+                const next_end = current.walk.consumers.first[target_idx + 1]
 
-            if (cursor == frame.end) {
-                current.stack.top = frame.parent
-            } else {
-                const source = readonly_walk.source
-                const edges = source.edges
-                const edge = integers.widen(readonly_walk.consumers.items[cursor])
-                const role = edges.role[edge]
-                const region = edges.region[edge]
-                const parent = edges.parent[edge]
-                const anchor = match {
-                    source.regions.depth[integers.widen(region)] >
-                        source.regions.depth[integers.widen(frame.region)] => region,
-                    _ => frame.region
+                if (next_first < next_end) {
+                    current.frames = current.frames.push({
+                        ...current.bind_path,
+                        node: target,
+                        end: integers.widen(next_end)
+                    })[0]
+                    current.cursors =
+                        current.cursors.push(integers.widen(next_first))[0]
                 }
+            } else if (current.has_pending) {
+                current.has_pending = false
+                current.frames = current.frames.push(current.pending_frame)[0]
+                current.cursors = current.cursors.push(current.pending_cursor)[0]
+            } else {
+                const top = current.frames.length - 1
+                const frame = current.frames[top]
+                const cursor = current.cursors[top]
 
-                current.stack.cursors[top] += 1
+                if (cursor == frame.end) {
+                    current.frames = current.frames.pop()[0]
+                    current.cursors = current.cursors.pop()[0]
+                } else {
+                    current.cursors[top] += 1
 
-                if (role != Role.evaluation) {
-                    const arms = enter({
-                        regions: source.regions,
-                        arms: {
-                            a: frame.a,
-                            b: frame.b,
-                            c: frame.c,
-                            d: frame.d,
-                            count: frame.arms
-                        },
-                        region
+                    const next = step({
+                        walk: current.walk,
+                        frame,
+                        cursor
                     })
 
-                    const path = {
-                        ...frame,
-                        region: anchor,
-                        a: arms.a,
-                        b: arms.b,
-                        c: arms.c,
-                        d: arms.d,
-                        arms: arms.count
-                    }
-
-                    if (role == Role.flow || role == Role.member) {
-                        const type_id = integers.widen(
-                            source.expressions.types[integers.widen(
-                                parent
-                            )]
-                        )
-
-                        const owner = integers.widen(source.layout.unwrapped[type_id])
-
-                        const offset = match {
-                            role == Role.member =>
-                                source.layout.offsets[owner][integers.widen(
-                                    edges.index[edge]
-                                )],
-                            _ => 0
-                        }
-
-                        current.stack = push({
-                            stack: current.stack,
-                            consumers: readonly_walk.consumers,
-                            node: parent,
-                            frame: {
-                                ...path,
-                                delta: frame.delta + integers.widenSigned(
-                                    offset
-                                )
-                            }
-                        })
-                    } else if (role == Role.bind) {
-                        const symbol = integers.widen(edges.index[edge])
-
-                        const first =
-                            integers.widen(readonly_walk.references.first[symbol])
-                        const references = readonly_walk.references.items
-
-                        const loop_initial = {
-                            stack: current.stack,
-                            end: integers.widen(
-                                readonly_walk.references.first[symbol + 1]
-                            )
-                        }
-
-                        const loop_scope = {
-                            first,
-                            references,
-                            path,
-                            consumers: readonly_walk.consumers
-                        }
-
-                        current.stack = loop(loop_initial, {
-                            while: bind => bind.end > loop_scope.first,
-                            next: bind => {
-                                bind.end -= 1
-                                bind.stack = push({
-                                    stack: bind.stack,
-                                    consumers: loop_scope.consumers,
-                                    node: loop_scope.references[bind.end],
-                                    frame: loop_scope.path
-                                })
-                            },
-                            return: state => state.stack
-                        })
-                    } else {
-                        const parent_index = integers.widen(parent)
-                        const target = match {
-                            parent == max_u32 => ExpressionKind.Unit,
-                            _ => source.expressions.kinds[parent_index]
-                        }
-                        const projected = target == ExpressionKind.Field ||
-                            target == ExpressionKind.TupleField
-                        const payload = match {
-                            parent == max_u32 => 0,
-                            _ =>
-                                parent_index
-                        }
-                        const projection_target = match {
-                            projected => source.expressions.lhs[payload],
-                            _ => max_u32
-                        }
-
-                        if (projected && projection_target == frame.node) {
-                            const window = projectedRange({
-                                source,
-                                frame,
-                                payload
-                            })
-
-                            if (window.first < window.last) {
-                                current.stack = push({
-                                    stack: current.stack,
-                                    consumers: readonly_walk.consumers,
-                                    node: parent,
-                                    frame: {
-                                        ...path,
-                                        delta:
-                                            frame.delta -
-                                            integers.widenSigned(window.offset),
-                                        lo: integers.narrowSigned(window.first),
-                                        hi: integers.narrowSigned(
-                                            window.last
-                                        )
-                                    }
-                                })
-                            }
-                        } else if (target == ExpressionKind.OptionalValue) {
-                            current.stack = push({
-                                stack: current.stack,
-                                consumers: readonly_walk.consumers,
-                                node: parent,
-                                frame: path
-                            })
-                        } else if (target != ExpressionKind.Length) {
-                            current.sites = current.sites.push({
-                                lo: frame.lo,
-                                hi: frame.hi,
-                                delta: frame.delta,
-                                top: frame.node,
-                                region: anchor,
-                                a: arms.a,
-                                b: arms.b,
-                                c: arms.c,
-                                d: arms.d,
-                                arms: arms.count,
-                                edge: readonly_walk.consumers.items[cursor],
-                                parent,
-                                role
-                            })[0]
-                        }
+                    if (next.kind == StepKind.Push) {
+                        current.has_pending = true
+                        current.pending_frame = next.frame
+                        current.pending_cursor = next.cursor
+                    } else if (next.kind == StepKind.Bind) {
+                        current.bind_first = next.first
+                        current.bind_end = next.end
+                        current.bind_path = next.frame
+                    } else if (next.kind == StepKind.Emit) {
+                        current.sites = current.sites.push(next.site)[0]
                     }
                 }
             }

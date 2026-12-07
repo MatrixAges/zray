@@ -135,6 +135,11 @@ pub const Schedule = struct {
     fn cells(words: []u32) []std.atomic.Value(State) {
         return @ptrCast(words);
     }
+    pub fn isRunningOrWaiting(words: []const u32, index: usize) bool {
+        const status = @as(*const std.atomic.Value(State), @ptrCast(&words[index])).load(.acquire);
+
+        return status == .running or status == .waiting;
+    }
     pub fn canOffer(words: []u32, dirty: []bool, index: usize) bool {
         const status = cells(words)[index].load(.acquire);
 
@@ -242,7 +247,9 @@ pub const Pool = struct {
     pub fn count(self: *const Pool) usize {
         return self.threads.len;
     }
-
+    pub fn hasSpace(self: *const Pool) bool {
+        return self.threads.len != 0 and self.ring.hasSpace();
+    }
     /// Runs `run(context, worker, index)` for every later request; only while no request is pending.
     pub fn serve(self: *Pool, comptime Context: type, comptime run: fn (*Context, *Worker, u32) void, context: *Context) void {
         self.job = .{ .context = context, .run = struct {
@@ -321,11 +328,14 @@ pub const Pool = struct {
 
             return if (tail -% self.head.load(.seq_cst) < capacity) tail else null;
         }
+        pub fn hasSpace(self: *const Ring) bool {
+            return self.tail.load(.monotonic) -% self.head.load(.seq_cst) < capacity;
+        }
 
         pub fn publish(self: *Ring, tail: u32, index: u32) void {
             self.ring[tail % capacity].store(index, .monotonic);
             self.tail.store(tail +% 1, .seq_cst);
-            self.wake();
+            self.wake(false);
         }
         pub fn drain(self: *Ring) void {
             const tail = self.tail.load(.monotonic);
@@ -339,14 +349,14 @@ pub const Pool = struct {
         }
         pub fn stop(self: *Ring) void {
             self.stopping.store(true, .seq_cst);
-            self.wake();
+            self.wake(true);
         }
-        fn wake(self: *Ring) void {
+        fn wake(self: *Ring, all: bool) void {
             if (self.sleepers.load(.seq_cst) == 0) return;
 
             _ = self.signal.fetchAdd(1, .seq_cst);
 
-            io().futexWake(u32, &self.signal.raw, std.math.maxInt(u32));
+            io().futexWake(u32, &self.signal.raw, if (all) std.math.maxInt(u32) else 1);
         }
         pub fn take(self: *Ring) ?u32 {
             var idle: usize = 0;

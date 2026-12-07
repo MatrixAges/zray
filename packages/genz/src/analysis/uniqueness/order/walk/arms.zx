@@ -1,0 +1,69 @@
+import integers from "std:integer"
+import { max_u32 } from "core/const"
+
+import { Action } from "../model"
+import push from "../push"
+import batch from "./batch"
+import { arm_match, arm_switch } from "./const"
+
+import type { Frame, Input as Source } from "../model"
+import type { Batch } from "./model"
+
+export type Input = {
+    source: Source,
+    event: Frame
+}
+
+export type Output = Batch
+
+export default function (in: Input): Output {
+    const { source, event } = in
+
+    const index = integers.widen(event.first)
+    const cursor = integers.widen(event.second)
+    const fork = event.third
+    const kind = event.fourth
+    const selection = kind == arm_switch
+
+    const count = integers.widen(
+        match {
+            selection => source.control.selection_count[index],
+            _ => source.expressions.rhs[index]
+        }
+    )
+
+    const arm_pos = match {
+        selection => integers.widen(source.control.selection_first[index]) + cursor,
+        kind == arm_match =>
+            integers.widen(source.expressions.lhs[index]) + 2 + cursor + count,
+        _ =>
+            integers.widen(source.expressions.lhs[index]) + 2 + cursor + 2 * count
+    }
+
+    const child = match {
+        selection => source.control.case_bodies[arm_pos],
+        _ => source.expressions.extra[arm_pos]
+    }
+
+    const next_frame: Frame? = match {
+        cursor + 1 < count => push({
+            action: Action.Arms,
+            first: event.first,
+            second: integers.narrow(cursor + 1),
+            third: fork,
+            fourth: kind
+        }),
+        _ => null
+    }
+
+    return batch({
+        first: next_frame,
+        second: push({
+            action: selection ? Action.BlockArm : Action.ValueArm,
+            first: selection ? max_u32 : event.first,
+            second: fork,
+            third: event.second,
+            fourth: child
+        })
+    })
+}

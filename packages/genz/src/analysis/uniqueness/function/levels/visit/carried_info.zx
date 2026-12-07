@@ -1,10 +1,12 @@
 import integers from "std:integer"
 
 import carriedBit from "../carried_bit"
-import { Knowledge } from "../model"
+import carriedValue from "../carried_value"
+
+import type { Carried, Knowledge } from "../model"
 
 export type Input = {
-    carried: Knowledge[][],
+    carried: Carried,
     carried_node?: u32,
     fallback: Knowledge,
     slot: u32
@@ -26,8 +28,11 @@ export default function (in: Input): Output {
     }
 
     return {
-        value:
-            in.carried[integers.widen(in.carried_node)][integers.widen(in.slot)],
+        value: carriedValue({
+            carried: in.carried,
+            owner: in.carried_node,
+            slot: integers.widen(in.slot)
+        }),
         mask: carriedBit({
             owner: in.carried_node,
             slot: in.slot

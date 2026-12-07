@@ -14,21 +14,41 @@ export type Output = {
 }
 
 export default function (in: Input): Output {
+    if (in.rows.count == 0) {
+        return {
+            index: 0,
+            value: null
+        }
+    }
+
     const index = loop({
-        index: 0
+        low: 0,
+        high: in.rows.count
     }, {
-        while: state => state.index < in.rows.count && key({
-            rows: in.rows,
-            index: state.index
-        }) != in.key,
+        while: state => state.low < state.high,
         next: state => {
-            state.index += 1
+            const mid = state.low + (state.high - state.low) / 2
+            const current = key({
+                rows: in.rows,
+                index: mid
+            })
+
+            if (current < in.key) {
+                state.low = mid + 1
+            } else {
+                state.high = mid
+            }
         },
-        return: state => state.index
+        return: state => state.low
     })
 
+    const matched = index < in.rows.count && key({
+        rows: in.rows,
+        index
+    }) == in.key
+
     const value: Knowledge? = match {
-        index == in.rows.count => null,
+        !matched => null,
         in.rows.stored == null => in.rows.items[index].value,
         _ => decode(in.rows.stored.wants[index])
     }

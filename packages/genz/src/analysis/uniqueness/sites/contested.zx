@@ -1,0 +1,71 @@
+import integers from "std:integer"
+
+import { Role } from "../order/model"
+import before from "./before"
+import consumes from "./consumes"
+import exclusive from "./exclusive"
+
+import type { Query } from "./model"
+
+export type Input = {
+    query: Query,
+    first: u64,
+    end: u64,
+    left: u64,
+    left_role: Role,
+    slot: u64
+}
+
+export type Output = bool
+
+export default function (in: Input): Output {
+    const sites = in.query.plan.sites
+
+    return loop({
+        index: in.first,
+        found: false
+    }, {
+        while: pair => !pair.found && pair.index < in.end,
+        next: pair => {
+            const right = pair.index
+            const in_range =
+                in.slot >= integers.widen(sites.lo[right]) &&
+                in.slot < integers.widen(sites.hi[right])
+            const same =
+                sites.edge[in.left] == sites.edge[right] &&
+                sites.delta[in.left] == sites.delta[right]
+
+            const competing = (
+                - in.left != right
+                - and in_range
+                - and !same
+            )
+
+            if (competing && !exclusive({
+                query: in.query,
+                left: in.left,
+                right
+            })) {
+                const ordered = before({
+                    query: in.query,
+                    observation: right,
+                    consumer: in.left
+                })
+                const right_role = sites.role[right]
+
+                pair.found = !ordered || (
+                    right_role != Role.observe &&
+                        consumes({
+                            query: in.query,
+                            site: right,
+                            slot: in.slot,
+                            kind: right_role
+                        })
+                )
+            }
+
+            pair.index += 1
+        },
+        return: state => state.found
+    })
+}

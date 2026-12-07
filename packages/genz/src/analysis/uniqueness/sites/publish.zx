@@ -1,6 +1,7 @@
 import integers from "std:integer"
 
 import { Role } from "../order/model"
+import { after, before, equal } from "./borrow_uses/const"
 
 import type { Mark } from "./borrow_uses/model"
 import type { Plan as Output, Trace } from "./model"
@@ -14,22 +15,72 @@ export type Input = Output.Pick("edge_count", "slot_first") & {
 export default function (in: Input): Output {
     const { sites } = in.trace
 
-    const roles: Role[] = in.roles
+    if (in.marks.length == 0) {
+        return {
+            edge_count: in.edge_count,
+            first: in.trace.first,
+            slot_first: in.slot_first,
+            sites: {
+                lo: sites.map(site => site.lo)[0],
+                hi: sites.map(site => site.hi)[0],
+                delta: sites.map(site => site.delta)[0],
+                top: sites.map(site => site.top)[0],
+                region: sites.map(site => site.region)[0],
+                a: sites.map(site => site.a)[0],
+                b: sites.map(site => site.b)[0],
+                c: sites.map(site => site.c)[0],
+                d: sites.map(site => site.d)[0],
+                arms: sites.map(site => site.arms)[0],
+                edge: sites.map(site => site.edge)[0],
+                parent: sites.map(site => site.parent)[0],
+                role: in.roles
+            }
+        }
+    }
+
+    const ordered = in.marks.map((mark, index) => ({
+        site: mark.site,
+        boundary: mark.boundary,
+        edge: integers.narrow(in.edge_count + index)
+    }))[0].sort(
+        (left, right) => match {
+            left.site < right.site => before,
+            left.site > right.site => after,
+            _ => equal
+        }
+    )[0]
+
+    const empty_parents: u32[] = []
+    const empty_edges: u32[] = []
+    const empty_roles: Role[] = []
 
     const columns = loop({
-        parent: sites.map(site => site.parent)[0],
-        edge: sites.map(site => site.edge)[0],
-        role: roles,
+        parent: empty_parents,
+        edge: empty_edges,
+        role: empty_roles,
+        mark: 0,
         index: 0
     }, {
-        while: state => state.index < in.marks.length,
+        while: state => state.index < sites.length,
         next: state => {
-            const mark = in.marks[state.index]
-            const index = integers.widen(mark.site)
+            const site = sites[state.index]
 
-            state.parent[index] = mark.boundary
-            state.edge[index] = integers.narrow(in.edge_count + state.index)
-            state.role[index] = Role.observe
+            if (
+                state.mark < ordered.length &&
+                    integers.widen(ordered[state.mark].site) == state.index
+            ) {
+                const mark = ordered[state.mark]
+
+                state.parent = state.parent.push(mark.boundary)[0]
+                state.edge = state.edge.push(mark.edge)[0]
+                state.role = state.role.push(Role.observe)[0]
+                state.mark += 1
+            } else {
+                state.parent = state.parent.push(site.parent)[0]
+                state.edge = state.edge.push(site.edge)[0]
+                state.role = state.role.push(in.roles[state.index])[0]
+            }
+
             state.index += 1
         }
     })

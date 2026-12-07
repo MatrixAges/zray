@@ -1,0 +1,42 @@
+import { max_u32 } from "core/const"
+
+import { Definition } from "../model"
+
+import type { Definitions } from "../plan"
+
+export type Input = u64
+
+export type Output = Definitions
+
+export default function (in: Input): Output {
+    const empty_kind: Definition[] = []
+    const empty_value: u32[] = []
+    const empty_index: u32[] = []
+    const empty_repeated: u32[] = []
+
+    return loop({
+        kind: empty_kind,
+        value: empty_value,
+        index: empty_index,
+        repeated: empty_repeated,
+        pos: 0,
+        count: in
+    }, {
+        while: state => state.pos < state.count,
+        next: state => {
+            state.kind = state.kind.push(
+                state.pos == 0 ? Definition.Input : Definition.Unknown
+            )[0]
+            state.value = state.value.push(max_u32)[0]
+            state.index = state.index.push(max_u32)[0]
+            state.repeated = state.repeated.push(max_u32)[0]
+            state.pos += 1
+        },
+        return: state => ({
+            kind: state.kind,
+            value: state.value,
+            index: state.index,
+            repeated: state.repeated
+        })
+    })
+}

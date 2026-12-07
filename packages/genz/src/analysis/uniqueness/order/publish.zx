@@ -1,34 +1,46 @@
-import type { Graph as Input } from "./model"
-import type { Graph as Output } from "./plan"
+import type { WalkState, WalkTrace } from "./walk/model"
+
+export type Input = WalkState
+
+export type Output = WalkTrace
 
 export default function (in: Input): Output {
     return {
-        regions: {
-            parent: in.regions.map(row => row.parent)[0],
-            fork: in.regions.map(row => row.fork)[0],
-            arm: in.regions.map(row => row.arm)[0],
-            depth: in.regions.map(row => row.depth)[0],
-            returns: in.regions.map(row => row.returns)[0]
+        seen: in.seen,
+        nodes: {
+            time: in.time,
+            finish: in.finish,
+            region: in.region,
+            repeated: in.repeated
         },
-        edges: {
-            parent: in.edges.map(row => row.parent)[0],
-            child: in.edges.map(row => row.child)[0],
-            role: in.edges.map(row => row.role)[0],
-            index: in.edges.map(row => row.index)[0],
-            region: in.edges.map(row => row.region)[0]
-        },
-        definitions: {
-            kind: in.definitions.map(row => row.kind)[0],
-            value: in.definitions.map(row => row.value)[0],
-            index: in.definitions.map(row => row.index)[0],
-            repeated: in.definitions.map(row => row.repeated)[0]
-        },
-        results: in.results,
-        setters: in.setters,
-        repeated: {
-            owner: in.repeated.map(row => row.owner)[0],
-            parent: in.repeated.map(row => row.parent)[0],
-            concurrent: in.repeated.map(row => row.concurrent)[0]
+        graph: {
+            regions: {
+                parent: in.region_parent,
+                fork: in.region_fork,
+                arm: in.region_arm,
+                depth: in.region_depth,
+                returns: in.region_returns
+            },
+            edges: {
+                parent: in.edge_parent,
+                child: in.edge_child,
+                role: in.edge_role,
+                index: in.edge_index,
+                region: in.edge_region
+            },
+            definitions: {
+                kind: in.def_kind,
+                value: in.def_value,
+                index: in.def_index,
+                repeated: in.def_repeated
+            },
+            results: in.results,
+            setters: in.setters,
+            repeated: {
+                owner: in.rep_owner,
+                parent: in.rep_parent,
+                concurrent: in.rep_concurrent
+            }
         }
     }
 }

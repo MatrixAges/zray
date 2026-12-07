@@ -1,0 +1,165 @@
+import integers from "std:integer"
+import { max_u32 } from "core/const"
+
+import { Action, Role } from "../model"
+import push from "../push"
+import batch from "./batch"
+import {
+    range_list_args,
+    range_match_conds,
+    range_object_evals,
+    range_object_fields,
+    range_parallel_expr,
+    range_parallel_stmt,
+    range_sequence,
+    range_switch_cases,
+    range_tuple
+} from "./const"
+
+import type { Frame, Input as Source } from "../model"
+import type { Batch } from "./model"
+
+export type Input = {
+    source: Source,
+    event: Frame
+}
+
+export type Output = Batch
+
+export default function (in: Input): Output {
+    const { source, event } = in
+
+    const kind = event.fourth
+    const control = source.control
+    const expressions = source.expressions
+    const cursor = integers.widen(event.second)
+
+    if (kind == range_switch_cases) {
+        const payload = integers.widen(event.third)
+        const base = integers.widen(control.selection_first[payload])
+        const count = integers.widen(control.selection_count[payload])
+        const initial_value: u32? = null
+
+        const found = loop({
+            control,
+            base,
+            count,
+            pos: cursor,
+            value: initial_value
+        }, {
+            while: state => state.value == null && state.pos < state.count,
+            next: state => {
+                const candidate = state.control.case_values[state.base + state.pos]
+
+                if (candidate != null) {
+                    state.value = candidate
+                } else {
+                    state.pos += 1
+                }
+            }
+        })
+
+        const value = found.value
+
+        if (value == null) {
+            return batch({})
+        }
+
+        const next_frame: Frame? = match {
+            found.pos + 1 < count => push({
+                action: Action.Range,
+                first: event.first,
+                second: integers.narrow(found.pos + 1),
+                third: event.third,
+                fourth: kind,
+                role: event.role
+            }),
+            _ => null
+        }
+
+        return batch({
+            first: next_frame,
+            second: push({
+                action: Action.Operand,
+                first: max_u32,
+                second: value,
+                role: Role.observe
+            })
+        })
+    }
+
+    if (kind == range_parallel_stmt) {
+        const payload = integers.widen(event.third)
+        const base = integers.widen(control.parallel_first[payload])
+        const count = integers.widen(control.parallel_count[payload])
+
+        const next_frame: Frame? = match {
+            cursor + 1 < count => push({
+                action: Action.Range,
+                first: event.first,
+                second: integers.narrow(cursor + 1),
+                third: event.third,
+                fourth: kind,
+                role: event.role
+            }),
+            _ => null
+        }
+
+        return batch({
+            first: next_frame,
+            second: push({
+                action: Action.Repeat,
+                first: event.first,
+                second: control.parallel_values[base + cursor],
+                third: 0,
+                role: event.role
+            })
+        })
+    }
+
+    const id = integers.widen(event.third)
+    const lhs = integers.widen(expressions.lhs[id])
+    const rhs = integers.widen(expressions.rhs[id])
+
+    const base = match kind {
+        range_object_evals => lhs + 1 + 2 * rhs,
+        range_object_fields => lhs + 1 + rhs,
+        range_list_args => lhs + 2,
+        range_match_conds => lhs + 2,
+        _ => lhs
+    }
+
+    const count = match kind {
+        range_object_evals => integers.widen(expressions.extra[lhs]),
+        _ => rhs
+    }
+
+    const third = match kind {
+        range_tuple => event.second,
+        range_object_fields => expressions.extra[lhs + 1 + cursor],
+        _ => 0
+    }
+
+    const next_frame: Frame? = match {
+        cursor + 1 < count => push({
+            action: Action.Range,
+            first: event.first,
+            second: integers.narrow(cursor + 1),
+            third: event.third,
+            fourth: kind,
+            role: event.role
+        }),
+        _ => null
+    }
+
+    return batch({
+        first: next_frame,
+        second: push({
+            action: kind == range_parallel_expr ? Action.Repeat : Action.Operand,
+            first: event.first,
+            second: expressions.extra[base + cursor],
+            third,
+            role: event.role
+        })
+    })
+}

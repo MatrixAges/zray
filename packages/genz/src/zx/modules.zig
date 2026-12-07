@@ -22,8 +22,13 @@ pub const Error = std.mem.Allocator.Error || error{ InvalidNames, InvalidFunctio
 pub const PublicMember = struct { name: []const u8, function: ir.FunctionId };
 pub const TypeScratch = @import("types.zig").TypeScratch;
 
+pub fn renderDeclarationSlices(allocator: std.mem.Allocator, workspace: std.mem.Allocator, nodes: *const @import("../node/storage.zig"), rows: []const u32) std.mem.Allocator.Error![]const []const u8 {
+    return @import("../render.zig").renderDeclarationSlices(allocator, workspace, nodes, rows);
+}
+
 pub const AstBundle = struct {
     const view = @import("../node/view.zig");
+
     nodes: @import("../node/storage.zig"),
     range_starts: []const u32,
     range_lens: []const u32,
@@ -122,11 +127,19 @@ pub fn functionSignatureDeclarations(allocator: std.mem.Allocator, backing: std.
 }
 
 pub fn typeDeclarations(allocator: std.mem.Allocator, backing: std.mem.Allocator, program: ir.Program, names: Names, facts: Analysis) Error!AstBundle {
+    return typeDeclarationsWithText(allocator, backing, program, names, facts, true);
+}
+
+pub fn typeDeclarationNodes(allocator: std.mem.Allocator, backing: std.mem.Allocator, program: ir.Program, names: Names, facts: Analysis) Error!AstBundle {
+    return typeDeclarationsWithText(allocator, backing, program, names, facts, false);
+}
+
+fn typeDeclarationsWithText(allocator: std.mem.Allocator, backing: std.mem.Allocator, program: ir.Program, names: Names, facts: Analysis, render_text: bool) Error!AstBundle {
     var lower = try initialize(allocator, backing, program, names, facts, null, false);
 
     lower.shared_types = false;
 
-    return TypeBundle.extract(allocator, &lower);
+    return TypeBundle.extractWithText(allocator, &lower, render_text);
 }
 
 pub fn publicEntry(allocator: std.mem.Allocator, backing: std.mem.Allocator, program: ir.Program, names: Names, facts: Analysis, members: []const PublicMember) Error![]u8 {
@@ -326,9 +339,12 @@ pub const TypeBundle = struct {
         return printer.renderStoredScoped(allocator, self.workspace, self.builder.nodes, &.{ type_range, roots });
     }
     pub fn extract(allocator: std.mem.Allocator, self: *Lower) Lower.Error!AstBundle {
+        return extractWithText(allocator, self, true);
+    }
+    pub fn extractWithText(allocator: std.mem.Allocator, self: *Lower, render_text: bool) Lower.Error!AstBundle {
         const type_range = try lowerTypes(self);
         const roots = try appendNamespaces(self);
-        const text = try printer.renderStoredScoped(allocator, self.workspace, self.builder.nodes, &.{ type_range, roots });
+        const text = if (render_text) try printer.renderStoredScoped(allocator, self.workspace, self.builder.nodes, &.{ type_range, roots }) else &.{};
 
         return .{ .nodes = self.builder.nodes.*, .range_starts = try allocator.dupe(u32, &.{ type_range.start, roots.start }), .range_lens = try allocator.dupe(u32, &.{ type_range.len, roots.len }), .text = text };
     }

@@ -1,0 +1,23 @@
+import { Action } from "../model"
+import push from "../push"
+
+import type { Frame } from "../model"
+
+export type Input = {
+    id: u32,
+    time: u32,
+    region: u32,
+    loop: u32
+}
+
+export type Output = Frame
+
+export default function (in: Input): Output {
+    return push({
+        action: Action.Finish,
+        first: in.id,
+        second: in.time,
+        third: in.region,
+        fourth: in.loop
+    })
+}

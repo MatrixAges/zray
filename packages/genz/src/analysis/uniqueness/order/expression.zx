@@ -6,40 +6,37 @@ import collections from "./expression/collections"
 import control from "./expression/control"
 import { Action, Role } from "./model"
 import push from "./push"
+import batch from "./walk/batch"
 
-import type { Input as Request } from "./expression/model"
-import type { Stack } from "./model"
+import type { Input as Request, Output as ExprOutput } from "./expression/model"
 
 export type Input = Request
 
-export type Output = Stack
+export type Output = ExprOutput
 
 export default function (in: Input): Output {
     const table = in.table
-    const kind = table.kinds[integers.widen(in.id)]
     const payload = integers.widen(in.id)
+    const kind = table.kinds[payload]
 
     const operand: u32? = match kind {
-        ExpressionKind.Some => table.lhs[integers.widen(in.id)],
-        ExpressionKind.OptionalValue => table.lhs[integers.widen(in.id)],
-        ExpressionKind.Capture => table.lhs[integers.widen(in.id)],
-        ExpressionKind.AwaitTask => table.lhs[integers.widen(in.id)],
-        ExpressionKind.CancelTask => table.lhs[integers.widen(in.id)],
-        ExpressionKind.Length => table.lhs[integers.widen(in.id)],
-        ExpressionKind.Field => table.lhs[integers.widen(in.id)],
-        ExpressionKind.TupleField => table.lhs[integers.widen(in.id)],
-        ExpressionKind.Call =>
-            table.extra[integers.widen(table.lhs[integers.widen(in.id)]) + 1],
-        ExpressionKind.Unary => table.lhs[integers.widen(in.id)],
-        ExpressionKind.UnionValue =>
-            decodeOptional(table.rhs[integers.widen(in.id)]),
+        ExpressionKind.Some => table.lhs[payload],
+        ExpressionKind.OptionalValue => table.lhs[payload],
+        ExpressionKind.Capture => table.lhs[payload],
+        ExpressionKind.AwaitTask => table.lhs[payload],
+        ExpressionKind.CancelTask => table.lhs[payload],
+        ExpressionKind.Length => table.lhs[payload],
+        ExpressionKind.Field => table.lhs[payload],
+        ExpressionKind.TupleField => table.lhs[payload],
+        ExpressionKind.Call => table.extra[integers.widen(table.lhs[payload]) + 1],
+        ExpressionKind.Unary => table.lhs[payload],
+        ExpressionKind.UnionValue => decodeOptional(table.rhs[payload]),
         _ => null
     }
 
     if (operand != null) {
-        return push({
-            stack: in.stack,
-            event: {
+        return batch({
+            first: push({
                 action: Action.Operand,
                 first: in.id,
                 second: operand,
@@ -50,105 +47,68 @@ export default function (in: Input): Output {
                     ExpressionKind.Call => Role.argument,
                     _ => Role.use
                 }
-            }
+            })
         })
     }
 
     if (kind == ExpressionKind.Index) {
-        const pending = push({
-            stack: in.stack,
-            event: {
+        return batch({
+            first: push({
                 action: Action.Operand,
                 first: in.id,
-                second: table.rhs[integers.widen(in.id)],
+                second: table.rhs[payload],
                 role: Role.observe
-            }
-        })
-
-        return push({
-            stack: pending,
-            event: {
+            }),
+            second: push({
                 action: Action.Operand,
                 first: in.id,
-                second: table.lhs[integers.widen(in.id)],
+                second: table.lhs[payload],
                 role: Role.observe
-            }
+            })
         })
     }
 
     if (kind == ExpressionKind.Binary) {
-        const pending = push({
-            stack: in.stack,
-            event: {
-                action: Action.Operand,
-                first: in.id,
-                second:
-                    table
-                    .extra[integers.widen(
-                        table.lhs[integers.widen(
-                            in.id
-                        )]
-                    ) + 1],
-                role: Role.observe
-            }
-        })
+        const extra_pos = integers.widen(table.lhs[payload])
 
-        return push({
-            stack: pending,
-            event: {
+        return batch({
+            first: push({
                 action: Action.Operand,
                 first: in.id,
-                second:
-                    table.extra[integers.widen(
-                        table.lhs[integers.widen(
-                            in.id
-                        )]
-                    )],
+                second: table.extra[extra_pos + 1],
                 role: Role.observe
-            }
+            }),
+            second: push({
+                action: Action.Operand,
+                first: in.id,
+                second: table.extra[extra_pos],
+                role: Role.observe
+            })
         })
     }
 
     if (kind == ExpressionKind.ListUpdate) {
-        const pending = push({
-            stack: in.stack,
-            event: {
-                action: Action.Operand,
-                first: in.id,
-                second:
-                    table
-                    .extra[integers.widen(
-                        table.lhs[integers.widen(
-                            in.id
-                        )]
-                    ) + 1],
-                role: Role.use
-            }
-        })
+        const extra_pos = integers.widen(table.lhs[payload])
 
-        const scheduled = push({
-            stack: pending,
-            event: {
+        return batch({
+            first: push({
                 action: Action.Operand,
                 first: in.id,
-                second:
-                    table.extra[integers.widen(
-                        table.lhs[integers.widen(
-                            in.id
-                        )]
-                    )],
+                second: table.extra[extra_pos + 1],
+                role: Role.use
+            }),
+            second: push({
+                action: Action.Operand,
+                first: in.id,
+                second: table.extra[extra_pos],
                 role: Role.observe
-            }
-        })
-
-        return push({
-            stack: scheduled,
-            event: {
+            }),
+            third: push({
                 action: Action.Operand,
                 first: in.id,
-                second: table.rhs[integers.widen(in.id)],
+                second: table.rhs[payload],
                 role: Role.use
-            }
+            })
         })
     }
 
@@ -172,6 +132,6 @@ export default function (in: Input): Output {
         ExpressionKind.Conditional => control(resolved),
         ExpressionKind.Match => control(resolved),
         ExpressionKind.UnionMatch => control(resolved),
-        _ => in.stack
+        _ => batch({})
     }
 }

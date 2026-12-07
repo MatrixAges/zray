@@ -1,15 +1,20 @@
 import integers from "std:integer"
 import decodeCollectionKind from "core/expression_table/decode/collection_kind"
-import {
-    ExpressionKind,
-    CollectionKind,
-} from "core/expression_table/kinds"
-import { borrowU32Range } from "memory"
+import { CollectionKind, ExpressionKind } from "core/expression_table/kinds"
 
 import { Action, Role } from "../model"
 import push from "../push"
-import sequence from "../sequence"
+import batch from "../walk/batch"
+import {
+    range_list_args,
+    range_object_evals,
+    range_object_fields,
+    range_parallel_expr,
+    range_sequence,
+    range_tuple
+} from "../walk/const"
 
+import type { Frame } from "../model"
 import type { Resolved as Input, Output } from "./model"
 
 export default function (in: Input): Output {
@@ -17,113 +22,110 @@ export default function (in: Input): Output {
     const kind = in.kind
     const payload = in.payload
 
-    const condition = (
+    const sequence_kind = (
         match kind {
             ExpressionKind.List => true,
             ExpressionKind.Tuple => true,
             ExpressionKind.Template => true,
+            ExpressionKind.Parallel => true,
             _ => false
         }
     )
 
-    if (condition) {
+    if (sequence_kind) {
+        if (table.rhs[payload] == 0) {
+            return batch({})
+        }
+
         const role = match kind {
             ExpressionKind.Tuple => Role.member,
             ExpressionKind.Template => Role.observe,
             _ => Role.use
         }
 
-        return sequence({
-            stack: in.stack,
-            parent: in.id,
-            values: table.extra,
-            first: table.lhs[payload],
-            count: table.rhs[payload],
-            role,
-            positions: kind == ExpressionKind.Tuple,
-            indices: [],
-            repeated: false
-        })
-    }
+        const range_kind = match kind {
+            ExpressionKind.Tuple => range_tuple,
+            ExpressionKind.Parallel => range_parallel_expr,
+            _ => range_sequence
+        }
 
-    if (kind == ExpressionKind.Parallel) {
-        return sequence({
-            stack: in.stack,
-            parent: in.id,
-            values: table.extra,
-            first: table.lhs[payload],
-            count: table.rhs[payload],
-            role: Role.use,
-            positions: false,
-            indices: [],
-            repeated: true
+        return batch({
+            first: push({
+                action: Action.Range,
+                first: in.id,
+                second: 0,
+                third: in.id,
+                fourth: range_kind,
+                role
+            })
         })
     }
 
     if (kind == ExpressionKind.Object) {
-        const first = table.lhs[payload] + 1
-        const count = table.rhs[payload]
+        const field_count = table.rhs[payload]
+        const eval_count = table.extra[integers.widen(table.lhs[payload])]
 
-        const fields = sequence({
-            stack: in.stack,
-            parent: in.id,
-            values: table.extra,
-            first: first + count,
-            count,
-            role: Role.member,
-            positions: false,
-            indices:
-                borrowU32Range(
-                    table.extra,
-                    integers.widen(first),
-                    integers.widen(count)
-                ),
-            repeated: false
-        })
+        const fields: Frame? = match {
+            field_count == 0 => null,
+            _ => push({
+                action: Action.Range,
+                first: in.id,
+                second: 0,
+                third: in.id,
+                fourth: range_object_fields,
+                role: Role.member
+            })
+        }
 
-        return sequence({
-            stack: fields,
-            parent: in.id,
-            values: table.extra,
-            first: (table.lhs[payload] + 1 + 2 * table.rhs[payload]),
-            count: table.extra[integers.widen(table.lhs[payload])],
-            role: Role.evaluation,
-            positions: false,
-            indices: [],
-            repeated: false
+        const evaluations: Frame? = match {
+            eval_count == 0 => null,
+            _ => push({
+                action: Action.Range,
+                first: in.id,
+                second: 0,
+                third: in.id,
+                fourth: range_object_evals,
+                role: Role.evaluation
+            })
+        }
+
+        return batch({
+            first: fields,
+            second: evaluations
         })
     }
 
     if (kind == ExpressionKind.ListOperation) {
-        const arguments = sequence({
-            stack: in.stack,
-            parent: in.id,
-            values: table.extra,
-            first: (table.lhs[payload] + 2),
-            count: table.rhs[payload],
-            role: match {
-                decodeCollectionKind(
-                    table.extra[integers.widen(
-                        table.lhs[payload]
-                    )]
-                ) == CollectionKind.Push => Role.use,
-                _ => Role.observe
-            },
-            positions: false,
-            indices: [],
-            repeated: false
-        })
+        const extra_pos = integers.widen(table.lhs[payload])
 
-        return push({
-            stack: arguments,
-            event: {
+        const arg_role = match {
+            decodeCollectionKind(table.extra[extra_pos]) == CollectionKind.Push =>
+                Role.use,
+            _ => Role.observe
+        }
+
+        const arguments: Frame? = match {
+            table.rhs[payload] == 0 => null,
+            _ => push({
+                action: Action.Range,
+                first: in.id,
+                second: 0,
+                third: in.id,
+                fourth: range_list_args,
+                role: arg_role
+            })
+        }
+
+        return batch({
+            first: arguments,
+            second: push({
                 action: Action.Operand,
                 first: in.id,
-                second: table.extra[integers.widen(table.lhs[payload]) + 1],
+                second: table.extra[extra_pos + 1],
                 role: Role.use
-            }
+            })
         })
     }
 
-    return in.stack
+    return batch({})
 }

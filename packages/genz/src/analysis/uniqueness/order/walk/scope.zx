@@ -3,73 +3,65 @@ import decodeOptional from "core/expression_table/decode/optional"
 
 import { Action, Role } from "../model"
 import push from "../push"
+import batch from "./batch"
 
 import type { Expressions } from "core/expression_table/model"
-import type { Stack, Frame } from "../model"
+import type { Frame } from "../model"
+import type { Batch } from "./model"
 
 export type Input = {
     table: Expressions,
-    stack: Stack,
     event: Frame
 }
 
-export type Output = Stack
+export type Output = Batch
 
 export default function (in: Input): Output {
     const table = in.table
     const first = in.event.first
     const second = in.event.second
     const index = integers.widen(first)
-
     const count = table.rhs[index]
 
     if (second == count) {
-        return push({
-            stack: in.stack,
-            event: {
+        return batch({
+            first: push({
                 action: Action.Operand,
                 first,
                 second: table.extra[integers.widen(table.lhs[index])],
                 role: Role.flow
-            }
-        })
-    } else {
-        const position = integers.widen((table.lhs[index] + 1)) +
-            integers.widen(second)
-
-        const symbol = decodeOptional(table.extra[position])
-        const value = table.extra[position + integers.widen(count)]
-
-        const pending = push({
-            stack: in.stack,
-            event: {
-                action: Action.Scope,
-                first,
-                second: second + 1
-            }
-        })
-
-        const defined = match {
-            symbol == null => pending,
-            _ => push({
-                stack: pending,
-                event: {
-                    action: Action.Define,
-                    first: symbol,
-                    second: value
-                }
             })
-        }
-
-        return push({
-            stack: defined,
-            event: {
-                action: Action.Operand,
-                first,
-                second: value,
-                third: symbol ?? 0,
-                role: symbol == null ? Role.use : Role.bind
-            }
         })
     }
+
+    const position =
+        integers.widen((table.lhs[index] + 1)) + integers.widen(second)
+
+    const symbol = decodeOptional(table.extra[position])
+    const value = table.extra[position + integers.widen(count)]
+
+    const define_frame: Frame? = match {
+        symbol == null => null,
+        _ => push({
+            action: Action.Define,
+            first: symbol,
+            second: value
+        })
+    }
+
+    return batch({
+        first: push({
+            action: Action.Scope,
+            first,
+            second: second + 1
+        }),
+        second: define_frame,
+        third: push({
+            action: Action.Operand,
+            first,
+            second: value,
+            third: symbol ?? 0,
+            role: symbol == null ? Role.use : Role.bind
+        })
+    })
 }

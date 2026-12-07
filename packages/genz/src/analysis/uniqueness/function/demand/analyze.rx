@@ -15,7 +15,13 @@
 
     <If on={$in.source.function_index == null}>
         <Return
-            value={$ctx.operations.omit(["seen"])}
+            value={{
+                ...$ctx.operations.omit([
+                    "seen",
+                    "pending"
+                ]),
+                updates: $ctx.operations.pending.updates
+            }}
         />
 
         <Else>
@@ -29,7 +35,13 @@
             />
 
             <Return
-                value={$ctx.returns.omit(["seen"])}
+                value={{
+                    ...$ctx.returns.omit([
+                        "seen",
+                        "pending"
+                    ]),
+                    updates: $ctx.returns.pending.updates
+                }}
             />
         </Else>
     </If>

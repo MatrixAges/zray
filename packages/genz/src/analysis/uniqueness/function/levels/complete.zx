@@ -49,11 +49,16 @@ export default function (in: Input): Output {
         _ => raw
     }
 
+    if (in.destination == null) {
+        return {
+            known: result.known,
+            reads: result.reads,
+            value
+        }
+    }
+
     return {
-        known: match {
-            in.destination == null => result.known,
-            _ => result.known.with(in.destination, value)
-        },
+        known: result.known.with(in.destination, value),
         reads: result.reads,
         value
     }

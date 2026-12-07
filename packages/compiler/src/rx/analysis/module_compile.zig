@@ -103,16 +103,20 @@ pub const Options = struct {
     output_type: zx.ir.TypeId,
 };
 
+pub threadlocal var retain_entry_metadata: bool = true;
+
 pub fn compile(allocator: std.mem.Allocator, scratch: std.mem.Allocator, options: Options) std.mem.Allocator.Error!Value {
     var scope = std.heap.ArenaAllocator.init(scratch);
 
     defer scope.deinit();
 
+    const retain_metadata = options.entry and retain_entry_metadata;
+
     var flow = @import("flow_compile.zig"){
         .allocator = allocator,
         .scratch = scratch,
         .binding_allocator = scope.allocator(),
-        .retain_metadata = options.entry,
+        .retain_metadata = retain_metadata,
         .owner = options.module.path,
         .aliases = options.aliases,
         .types = options.types,
@@ -180,7 +184,7 @@ pub fn compile(allocator: std.mem.Allocator, scratch: std.mem.Allocator, options
     return .{ .body = .{
         .lowered = lowered,
         .nominal_types = options.nominal_types,
-        .metadata = if (options.entry) try Metadata.capture(&flow) else null,
+        .metadata = if (retain_metadata) try Metadata.capture(&flow) else null,
     } };
 }
 

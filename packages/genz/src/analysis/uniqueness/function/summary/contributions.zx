@@ -5,7 +5,7 @@ import encode from "../levels/encode"
 import query from "../levels/query"
 import publish from "./publish"
 
-import type { Cell } from "../updates/model"
+import type { Pending } from "../updates/model"
 import type {
     ArgumentStage as Input,
     Contributed as Output,
@@ -18,14 +18,17 @@ export default function (in: Input): Output {
         guarantees: []
     }
 
-    const updates: Cell[] = []
+    const pending: Pending = {
+        updates: [],
+        buckets: []
+    }
 
     const loop_initial = {
         known: in.working.known,
         reads: in.working.reads,
         index: 0,
         passed,
-        updates
+        pending
     }
 
     const readonly_source = in.source
@@ -48,7 +51,7 @@ export default function (in: Input): Output {
             const row_initial = {
                 known: state.known,
                 reads: state.reads,
-                updates: state.updates,
+                pending: state.pending,
                 levels,
                 slot: 0
             }
@@ -68,10 +71,10 @@ export default function (in: Input): Output {
 
                     // Recursive calls can change the input guarantee read later in this visit.
                     const view = match {
-                        current.updates.length == 0 => context,
+                        current.pending.updates.length == 0 => context,
                         _ => {
                             ...context,
-                            pending_input: current.updates
+                            pending_input: current.pending
                         }
                     }
 
@@ -94,12 +97,12 @@ export default function (in: Input): Output {
                     current.levels = current.levels.push(encode(result.value))[0]
 
                     if (!row_scope.source.deferred) {
-                        current.updates = publish({
+                        current.pending = publish({
                             inputs: row_scope.source.inputs,
                             callee: row_scope.callee,
                             slot: current.slot,
                             value: result.value,
-                            updates: current.updates
+                            pending: current.pending
                         })
                     }
 
@@ -109,7 +112,7 @@ export default function (in: Input): Output {
 
             state.known = row.known
             state.reads = row.reads
-            state.updates = row.updates
+            state.pending = row.pending
             state.passed.callees = state.passed.callees.push(callee)[0]
             state.passed.guarantees = state.passed.guarantees.push(row.levels)[0]
 
@@ -119,10 +122,11 @@ export default function (in: Input): Output {
             ...state.pick([
                 "known",
                 "reads",
-                "passed"
+                "passed",
+                "pending"
             ]),
-            changed: state.updates.map(update => update.row)[0],
-            updates: state.updates
+            changed: state.pending.updates.map(update => update.row)[0],
+            updates: state.pending.updates
         })
     })
 }

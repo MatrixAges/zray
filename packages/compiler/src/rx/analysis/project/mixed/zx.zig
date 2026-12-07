@@ -68,6 +68,15 @@ pub fn compile(state: *State, cache: *frontend.project.ParseCache, sources: []co
     }
 
     try link(state, outcome.analyzed, destination);
+
+    if (setter == null) releaseSyntax(state, cache, index);
+}
+
+/// Drops a module's retained AST syntax in one-shot builds once linking has consumed it (excluding Store setters, which may be compiled per call site).
+pub fn releaseSyntax(state: *const State, cache: *frontend.project.ParseCache, index: usize) void {
+    if (cache.bulk_syntax and state.signature_indices[index] > 0) {
+        cache.releaseEntrySyntax(state.graph.modules.items(.path)[index]);
+    }
 }
 
 /// Reads the parse of `index` and binds its imports; the shared tables must hold every module it depends on.

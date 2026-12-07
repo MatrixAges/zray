@@ -1,0 +1,231 @@
+import integers from "std:integer"
+import { max_u32 } from "core/const"
+import { ExpressionKind } from "core/expression_table/kinds"
+
+import { Role } from "../order/model"
+import enter from "./enter"
+import { StepKind } from "./model"
+import projectedRange from "./projection_range"
+
+import type { Frame, Site, Step as Output, Walk } from "./model"
+
+export type Input = {
+    walk: Walk,
+    frame: Frame,
+    cursor: u64
+}
+
+export default function (in: Input): Output {
+    const empty_site: Site = {
+        lo: 0,
+        hi: 0,
+        delta: 0,
+        top: 0,
+        region: 0,
+        a: 0,
+        b: 0,
+        c: 0,
+        d: 0,
+        arms: 0,
+        edge: 0,
+        parent: 0,
+        role: Role.evaluation
+    }
+
+    const none: Output = {
+        kind: StepKind.None,
+        frame: in.frame,
+        cursor: 0,
+        first: 0,
+        end: 0,
+        site: empty_site
+    }
+
+    const { frame } = in
+
+    const source = in.walk.source
+    const edges = source.edges
+    const edge = integers.widen(in.walk.consumers.items[in.cursor])
+    const role = edges.role[edge]
+
+    if (role == Role.evaluation) {
+        return none
+    }
+
+    const region = edges.region[edge]
+    const parent = edges.parent[edge]
+
+    const anchor = match {
+        source.regions.depth[integers.widen(region)] >
+            source.regions.depth[integers.widen(frame.region)] => region,
+        _ => frame.region
+    }
+
+    const arms = enter({
+        regions: source.regions,
+        arms: {
+            a: frame.a,
+            b: frame.b,
+            c: frame.c,
+            d: frame.d,
+            count: frame.arms
+        },
+        region
+    })
+
+    const path = {
+        ...frame,
+        region: anchor,
+        a: arms.a,
+        b: arms.b,
+        c: arms.c,
+        d: arms.d,
+        arms: arms.count
+    }
+
+    if (role == Role.flow || role == Role.member) {
+        const type_id =
+            integers.widen(source.expressions.types[integers.widen(parent)])
+
+        const owner = integers.widen(source.layout.unwrapped[type_id])
+
+        const offset = match {
+            role == Role.member => source.layout.offsets[owner][
+                integers.widen(edges.index[edge])
+            ],
+            _ => 0
+        }
+
+        const next_idx = integers.widen(parent)
+        const next_first = in.walk.consumers.first[next_idx]
+        const next_end = in.walk.consumers.first[next_idx + 1]
+
+        if (next_first == next_end) {
+            return none
+        }
+
+        return {
+            kind: StepKind.Push,
+            frame: {
+                ...path,
+                node: parent,
+                end: integers.widen(next_end),
+                delta: frame.delta + integers.widenSigned(offset)
+            },
+            cursor: integers.widen(next_first),
+            first: 0,
+            end: 0,
+            site: empty_site
+        }
+    }
+
+    if (role == Role.bind) {
+        const symbol = integers.widen(edges.index[edge])
+
+        return {
+            kind: StepKind.Bind,
+            frame: path,
+            cursor: 0,
+            first: integers.widen(in.walk.references.first[symbol]),
+            end: integers.widen(in.walk.references.first[symbol + 1]),
+            site: empty_site
+        }
+    }
+
+    const parent_index = integers.widen(parent)
+
+    const target = match {
+        parent == max_u32 => ExpressionKind.Unit,
+        _ => source.expressions.kinds[parent_index]
+    }
+
+    const projected = target == ExpressionKind.Field ||
+        target == ExpressionKind.TupleField
+
+    const payload = parent == max_u32 ? 0 : parent_index
+
+    const projection_target = match {
+        projected => source.expressions.lhs[payload],
+        _ => max_u32
+    }
+
+    if (projected && projection_target == frame.node) {
+        const window = projectedRange({
+            source,
+            frame,
+            payload
+        })
+
+        const next_first = in.walk.consumers.first[parent_index]
+        const next_end = in.walk.consumers.first[parent_index + 1]
+
+        if (window.first >= window.last || next_first == next_end) {
+            return none
+        }
+
+        return {
+            kind: StepKind.Push,
+            frame: {
+                ...path,
+                node: parent,
+                end: integers.widen(next_end),
+                delta: frame.delta - integers.widenSigned(window.offset),
+                lo: integers.narrowSigned(window.first),
+                hi: integers.narrowSigned(window.last)
+            },
+            cursor: integers.widen(next_first),
+            first: 0,
+            end: 0,
+            site: empty_site
+        }
+    }
+
+    if (target == ExpressionKind.OptionalValue) {
+        const next_first = in.walk.consumers.first[parent_index]
+        const next_end = in.walk.consumers.first[parent_index + 1]
+
+        if (next_first == next_end) {
+            return none
+        }
+
+        return {
+            kind: StepKind.Push,
+            frame: {
+                ...path,
+                node: parent,
+                end: integers.widen(next_end)
+            },
+            cursor: integers.widen(next_first),
+            first: 0,
+            end: 0,
+            site: empty_site
+        }
+    }
+
+    if (target == ExpressionKind.Length) {
+        return none
+    }
+
+    return {
+        kind: StepKind.Emit,
+        frame: in.frame,
+        cursor: 0,
+        first: 0,
+        end: 0,
+        site: {
+            lo: frame.lo,
+            hi: frame.hi,
+            delta: frame.delta,
+            top: frame.node,
+            region: anchor,
+            a: arms.a,
+            b: arms.b,
+            c: arms.c,
+            d: arms.d,
+            arms: arms.count,
+            edge: in.walk.consumers.items[in.cursor],
+            parent,
+            role
+        }
+    }
+}

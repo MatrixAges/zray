@@ -1,13 +1,10 @@
 import integers from "std:integer"
 
-import carriedBit from "./carried_bit"
-import entering from "./entering"
 import initDeps from "./init_deps"
 import invalidate from "./invalidate"
-import meet from "./meet"
 import { Knowledge } from "./model"
-import queryTracked from "./query_tracked"
 import settleSimple from "./settle_simple"
+import settleSlot from "./settle_slot"
 
 import type { Settlement as Input } from "./closure_model"
 import type { State as Output } from "./model"
@@ -27,10 +24,13 @@ export default function (in: Input): Output {
     })
 
     const item_offsets = deps.item_offsets
+    const owners = in.state.carried.owners
     const zero_mask: u64 = 0
 
     const result = loop({
-        state: in.state,
+        known: in.state.known,
+        carried_rows: in.state.carried.rows,
+        reads: in.state.reads,
         slot_deps: deps.slot_deps,
         item_deps: deps.item_deps,
         active_mask: zero_mask,
@@ -40,7 +40,9 @@ export default function (in: Input): Output {
         while: current => current.changed,
         next: current => {
             const round = loop({
-                state: current.state,
+                known: current.known,
+                carried_rows: current.carried_rows,
+                reads: current.reads,
                 slot_deps: current.slot_deps,
                 item_deps: current.item_deps,
                 index: 0,
@@ -49,11 +51,12 @@ export default function (in: Input): Output {
                 while: scan => scan.index < in.repetitions.length,
                 next: scan => {
                     const repetition = in.repetitions[scan.index]
-                    const computed_owner = integers.widen(repetition.owner)
-                    const row = scan.state.carried[computed_owner]
+                    const size = scan.carried_rows[scan.index].length
 
                     const slots_initial = {
-                        state: scan.state,
+                        known: scan.known,
+                        carried_rows: scan.carried_rows,
+                        reads: scan.reads,
                         slot_deps: scan.slot_deps,
                         item_deps: scan.item_deps,
                         slot: 0,
@@ -63,7 +66,9 @@ export default function (in: Input): Output {
                     const slots_scope = {
                         context: in.context,
                         repetition,
-                        size: row.length,
+                        row_idx: scan.index,
+                        owners,
+                        size,
                         first: current.first,
                         active_mask: current.active_mask,
                         dep_offset: item_offsets[scan.index]
@@ -73,10 +78,8 @@ export default function (in: Input): Output {
                         while: item => item.slot < slots_scope.size,
                         next: item => {
                             const slot = integers.narrow(item.slot)
-                            const owner =
-                                integers.widen(slots_scope.repetition.owner)
-                            const previous =
-                                item.state.carried[owner][item.slot]
+                            const row_idx = slots_scope.row_idx
+                            const previous = item.carried_rows[row_idx][item.slot]
                             const dep_idx = slots_scope.dep_offset + item.slot
                             const row_deps = item.item_deps[dep_idx]
 
@@ -91,118 +94,40 @@ export default function (in: Input): Output {
                                 )
 
                             if (active) {
-                                const before = queryTracked({
+                                const step = settleSlot({
                                     context: slots_scope.context,
-                                    state: item.state,
-                                    slot_deps: item.slot_deps,
-                                    request: {
-                                        node: slots_scope.repetition.initial,
-                                        slot,
-                                        raw: false
-                                    }
-                                })
-
-                                const before_state = {
-                                    known: before.known,
-                                    carried: item.state.carried,
-                                    reads: before.reads
-                                }
-
-                                const start = entering({
-                                    context: slots_scope.context,
-                                    owner: slots_scope.repetition.owner,
+                                    repetition: slots_scope.repetition,
+                                    row_idx,
+                                    owners: slots_scope.owners,
+                                    first: slots_scope.first,
                                     slot,
-                                    value: before.value
+                                    slot_index: item.slot,
+                                    previous,
+                                    row_deps,
+                                    known: item.known,
+                                    carried_rows: item.carried_rows,
+                                    reads: item.reads,
+                                    slot_deps: item.slot_deps
                                 })
 
-                                const after_start = meet({
-                                    left: previous,
-                                    right: start
-                                })
-
-                                const self_bit = carriedBit({
-                                    owner: slots_scope.repetition.owner,
-                                    slot
-                                })
-
-                                if (
-                                    !slots_scope.first &&
-                                        after_start == Knowledge.Deferred
-                                ) {
-                                    item.state = {
-                                        ...before_state,
-                                        carried: before_state.carried.with(
-                                            owner,
-                                            before_state.carried[owner].with(
-                                                item.slot,
-                                                Knowledge.Deferred
-                                            )
-                                        )
-                                    }
-                                    item.slot_deps = before.slot_deps
-                                    item.item_deps[dep_idx] = integers.orBits(
-                                        row_deps,
-                                        before.dep_mask
-                                    )
-                                    item.changed_mask = integers.orBits(
-                                        item.changed_mask,
-                                        self_bit
-                                    )
-                                } else {
-                                    const body = queryTracked({
-                                        context: slots_scope.context,
-                                        state: before_state,
-                                        slot_deps: before.slot_deps,
-                                        request: {
-                                            node: slots_scope.repetition.body,
-                                            slot,
-                                            raw: false
-                                        }
-                                    })
-
-                                    const next = meet({
-                                        left: after_start,
-                                        right: body.value
-                                    })
-
-                                    item.slot_deps = body.slot_deps
-                                    item.item_deps[dep_idx] = integers.orBits(
-                                        row_deps,
-                                        integers.orBits(
-                                            before.dep_mask,
-                                            body.dep_mask
-                                        )
-                                    )
-                                    item.state = {
-                                        known: body.known,
-                                        carried: before_state.carried,
-                                        reads: body.reads
-                                    }
-
-                                    if (next != previous) {
-                                        item.state = {
-                                            ...item.state,
-                                            carried: item.state.carried.with(
-                                                owner,
-                                                item.state.carried[owner].with(
-                                                    item.slot,
-                                                    next
-                                                )
-                                            )
-                                        }
-                                        item.changed_mask = integers.orBits(
-                                            item.changed_mask,
-                                            self_bit
-                                        )
-                                    }
-                                }
+                                item.known = step.known
+                                item.carried_rows = step.carried_rows
+                                item.reads = step.reads
+                                item.slot_deps = step.slot_deps
+                                item.item_deps[dep_idx] = step.deps
+                                item.changed_mask = integers.orBits(
+                                    item.changed_mask,
+                                    step.changed_mask
+                                )
                             }
 
                             item.slot += 1
                         }
                     })
 
-                    scan.state = slots.state
+                    scan.known = slots.known
+                    scan.carried_rows = slots.carried_rows
+                    scan.reads = slots.reads
                     scan.slot_deps = slots.slot_deps
                     scan.item_deps = slots.item_deps
                     scan.changed_mask =
@@ -212,16 +137,15 @@ export default function (in: Input): Output {
             })
 
             const invalid = invalidate({
-                known: round.state.known,
+                known: round.known,
                 slot_deps: round.slot_deps,
                 mask: round.changed_mask
             })
 
-            current.state = {
-                ...round.state,
-                known: invalid.known
-            }
+            current.known = invalid.known
             current.slot_deps = invalid.slot_deps
+            current.carried_rows = round.carried_rows
+            current.reads = round.reads
             current.item_deps = round.item_deps
             current.active_mask = round.changed_mask
             current.changed = round.changed_mask != 0
@@ -229,5 +153,12 @@ export default function (in: Input): Output {
         }
     })
 
-    return result.state
+    return {
+        known: result.known,
+        carried: {
+            owners,
+            rows: result.carried_rows
+        },
+        reads: result.reads
+    }
 }

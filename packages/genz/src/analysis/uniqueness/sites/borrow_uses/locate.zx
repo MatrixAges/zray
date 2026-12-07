@@ -1,0 +1,25 @@
+export type Input = {
+    nodes: u32[],
+    target: u32
+}
+
+export type Output = u64
+
+export default function (in: Input): Output {
+    return loop({
+        low: 0,
+        high: in.nodes.length
+    }, {
+        while: state => state.low < state.high,
+        next: state => {
+            const mid = state.low + (state.high - state.low) / 2
+
+            if (in.nodes[mid] < in.target) {
+                state.low = mid + 1
+            } else {
+                state.high = mid
+            }
+        },
+        return: state => state.low
+    })
+}

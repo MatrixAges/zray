@@ -1,8 +1,9 @@
-import integers from "std:integer"
 import { max_u32 } from "core/const"
 
 import completion from "./completion"
-import { before, equal, after } from "./const"
+import { after, before, equal } from "./const"
+import locate from "./locate"
+import collectNodes from "./nodes"
 
 import type { Candidates as Input, Mark } from "./model"
 
@@ -19,41 +20,43 @@ export default function (in: Input): Output {
         }
     )[0]
 
-    const expressions = in.source.source.expressions
-    const ends = expressions.kinds.map(kind => max_u32)[0]
-    const marks: Mark[] = []
+    const nodes = collectNodes(candidates)
+    const empty_marks: Mark[] = []
 
     // A forwarded result must already have a proof in reverse evaluation order.
     // Equal finish points put enclosing expressions before their operands.
     // See docs/所有权推导论文.md for the lifetime and reuse invariants.
     return loop({
-        ends,
-        marks,
+        ends: nodes.map(node => max_u32)[0],
+        marks: empty_marks,
         previous: max_u32,
+        end: max_u32,
         index: 0
     }, {
         while: state => state.index < candidates.length,
         next: state => {
             const candidate = candidates[state.index]
-            const payload = integers.widen(
-                candidate.node
-            )
 
             if (state.previous != candidate.node) {
-                state.ends[payload] = completion({
+                const end = completion({
                     source: in.source,
+                    nodes,
                     ends: state.ends,
                     node: candidate.node
                 })
+
+                state.ends[locate({
+                    nodes,
+                    target: candidate.node
+                })] = end
+                state.end = end
                 state.previous = candidate.node
             }
 
-            const boundary = state.ends[payload]
-
-            if (boundary != max_u32) {
+            if (state.end != max_u32) {
                 state.marks = state.marks.push({
                     site: candidate.site,
-                    boundary
+                    boundary: state.end
                 })[0]
             }
 

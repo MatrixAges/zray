@@ -5,6 +5,7 @@ const node = @import("../node.zig");
 const Storage = @import("storage.zig");
 const Declarations = @import("stored.zig").Declarations;
 const Pair = packed struct(u64) { count: u32, start: u32 };
+const scratch_backing = if (@import("builtin").single_threaded) std.heap.page_allocator else std.heap.smp_allocator;
 pub const Sequence = Spans(node.Block, "statements");
 pub const DeclarationSpans = Spans(Declarations, "declaration_rows");
 
@@ -72,7 +73,7 @@ pub fn appendSpans(allocator: std.mem.Allocator, storage: *Storage, request: any
 
 fn build(comptime Span: type, allocator: std.mem.Allocator, rows: anytype, starts: []const u32, counts: []const u32, parts: []const u64, last: u64, at_tail: bool, append_count: ?u64) std.mem.Allocator.Error!Span {
     const entry = zx.facade.Operation(@import("generated_genz_emit_facade"), "NodeBlockCollect", "node_block_collect");
-    var arena = std.heap.ArenaAllocator.init(allocator);
+    var arena = std.heap.ArenaAllocator.init(scratch_backing);
 
     defer arena.deinit();
 

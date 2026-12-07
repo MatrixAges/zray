@@ -15,7 +15,9 @@ export type Catalog = {
     shards: File[]
 }
 
-export type Prepared = Catalog.Omit("shards")
+export type Prepared = Catalog.Omit("shards") & {
+    rows?: u32[]
+}
 
 export type BatchInput = Catalog.Pick("types", "buckets") & {
     start: u64,

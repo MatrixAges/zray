@@ -142,16 +142,18 @@ fn create(allocator: std.mem.Allocator, output: std.mem.Allocator, library: *con
 
     var type_decls: ?@import("output.zig").tree.RawSource = null;
 
-    const type_source = if (file_imports) blk: {
-        var type_arena = std.heap.ArenaAllocator.init(std.heap.page_allocator);
+    const type_source: []const u8 = if (file_imports) blk: {
+        {
+            var type_arena = std.heap.ArenaAllocator.init(std.heap.page_allocator);
 
-        defer type_arena.deinit();
+            defer type_arena.deinit();
 
-        const type_ast = try @import("genz").zx.modules.typeDeclarations(type_arena.allocator(), std.heap.page_allocator, program, identities, batch.analysis.value);
+            const type_ast = try @import("genz").zx.modules.typeDeclarationNodes(type_arena.allocator(), std.heap.page_allocator, program, identities, batch.analysis.value);
 
-        type_decls = try @import("output.zig").tree.extractRawSource(owned, &type_ast);
+            type_decls = try @import("output.zig").tree.extractRawSource(owned, &type_ast);
+        }
 
-        break :blk try owned.dupe(u8, type_ast.text);
+        break :blk &.{};
     } else try batch.emit(owned, .types);
 
     prof.mark("06_types_done");

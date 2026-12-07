@@ -145,7 +145,7 @@ pub fn run(target: Target, owned: std.mem.Allocator, entries: []const Entry, inp
         .store_initializers = contract.store_initializers,
     };
 
-    try library.publishInitializers(analyzed.arena.allocator(), analysis_allocator, try analysis.store.collectLibraryInitializers(analyzed.arena.allocator(), allocator, &contract));
+    try library.publishInitializersWith(analyzed.arena.allocator(), analysis_allocator, try analysis.store.collectLibraryInitializers(analyzed.arena.allocator(), allocator, &contract), false);
 
     library.arena = analyzed.arena;
 
@@ -154,12 +154,26 @@ pub fn run(target: Target, owned: std.mem.Allocator, entries: []const Entry, inp
         resident.modules.discard();
     }
 
+    var library_arena: ?std.heap.ArenaAllocator = if (resident.request == null) .init(std.heap.page_allocator) else null;
+
+    defer if (library_arena) |*compact_arena| compact_arena.deinit();
+
+    if (library_arena) |*compact_arena| {
+        try library.compact(compact_arena.allocator(), analysis_allocator, false);
+
+        kept = true;
+
+        analyzed.deinit();
+
+        library.arena = compact_arena.*;
+    }
+
     const summary = try emit(target, &library, .{
         .entries = entries.len,
         .analyzed = if (history) |record| record.analyzed else selected.len + inputs.sources.len + partitioned.stores.len,
         .reused = if (history) |record| record.reused else 0,
         .bodies_only = if (history) |record| record.bodies_only else false,
-    }, started, if (resident.request == null) &analyzed.arena else null, if (resident.request == null) &kept else null);
+    }, started);
 
     if (resident.request != null) {
         kept = true;
@@ -176,14 +190,14 @@ pub fn restore(target: Target, analysis_snapshot: Resident.Restored, entry_count
         .analyzed = 0,
         .reused = analysis_snapshot.module_count,
         .bodies_only = false,
-    }, std.Io.Timestamp.now(target.io, .awake), null, null);
+    }, std.Io.Timestamp.now(target.io, .awake));
 
     target.resident.restoreAnalysis(analysis_snapshot.parent_count);
 
     return summary;
 }
 
-fn emit(target: Target, library: *const compiler.library.Result, counts: Counts, started: std.Io.Timestamp, one_shot_analysis: ?*std.heap.ArenaAllocator, released: ?*bool) ![]const u8 {
+fn emit(target: Target, library: *const compiler.library.Result, counts: Counts, started: std.Io.Timestamp) ![]const u8 {
     const io = target.io;
     const resident = target.resident;
     const inferred = std.Io.Timestamp.now(io, .awake);
@@ -192,12 +206,6 @@ fn emit(target: Target, library: *const compiler.library.Result, counts: Counts,
     const reused = cache.reused;
     const workspace = cache.allocator;
     const bundle = try compiler.zig.emitLibraryFilesCachedConcurrentWith(workspace, resident.emissionAllocator(), library, cache, .{ .signatures = target.partitions != 0, .type_names = false });
-
-    if (one_shot_analysis) |analysis_arena| {
-        released.?.* = true;
-
-        analysis_arena.deinit();
-    }
 
     defer resident.discard(bundle.arena);
 

@@ -2,7 +2,7 @@ import type { Expressions } from "core/expression_table/model"
 import type { AtomicRows, ReadColumn } from "memory"
 import type { Layout } from "../../slots/model"
 import type { Output as Facts } from "../prepare/model"
-import type { Cell } from "../updates/model"
+import type { Pending } from "../updates/model"
 
 export enum Knowledge {
     None,
@@ -88,7 +88,7 @@ export type Body = {
 export type Context = {
     body: Body,
     function_index: u32,
-    pending_input: Cell[],
+    pending_input: Pending,
     normalized: GrowthRows,
     renewed: GrowthRows
 }
@@ -106,15 +106,20 @@ export enum Operation {
     Concat
 }
 
+export type Carried = {
+    owners: u32[],
+    rows: Knowledge[][]
+}
+
 export type State = {
     known: Knowledge[],
-    carried: Knowledge[][],
+    carried: Carried,
     reads: Read[]
 }
 
 export type Environment = {
     context: Context,
-    carried: Knowledge[][]
+    carried: Carried
 }
 
 export type Input = {

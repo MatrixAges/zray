@@ -1,129 +1,78 @@
 import integers from "std:integer"
-import { max_u32 } from "core/const"
 
-import alternatives from "./alternatives"
 import expression from "./expression"
 import { Action, Definition } from "./model"
-import push from "./push"
-import statement from "./statement"
+import publish from "./publish"
+import batch from "./walk/batch"
 import blockArm from "./walk/block_arm"
-import nodes from "./walk/nodes"
-import parts from "./walk/parts"
+import cursor from "./walk/cursor"
+import finishFrame from "./walk/finish_frame"
+import forkDelta from "./walk/fork_delta"
+import initState from "./walk/init_state"
 import repetition from "./walk/repetition"
-import scope from "./walk/scope"
-import setter from "./walk/setter"
 
-import type { Walk as Input, Trace as Output } from "./model"
+import type { Traversal } from "./model"
+import type { WalkTrace } from "./walk/model"
+
+export type Input = Traversal
+
+export type Output = WalkTrace
 
 export default function (in: Input): Output {
     const { source, returns, detailed } = in
 
-    const seen = source.expressions.kinds.map(kind => false)[0]
+    const empty_batch = batch({})
+    const initial_state = initState(in)
 
-    const initial_nodes = nodes({
-        seen,
-        detailed
-    })
-
-    const result = loop({
-        regions: in.state.graph.regions,
-        edges: in.state.graph.edges,
-        definitions: in.state.graph.definitions,
-        results: in.state.graph.results,
-        setters: in.state.graph.setters,
-        repetitions: in.state.graph.repeated,
-        seen,
-        time: initial_nodes.time,
-        finish: initial_nodes.finish,
-        region: initial_nodes.region,
-        repeated: initial_nodes.repeated,
-        stack: in.state.stack,
-        clock: in.state.clock,
-        forks: in.state.forks,
-        active_region: in.state.region,
-        active_loop: in.state.repeated
-    }, {
-        while: current => current.stack.top != max_u32,
+    const result = loop(initial_state, {
+        while: current => current.stack.length != 0,
         next: current => {
-            const event = current.stack.nodes[integers.widen(current.stack.top)]
-            const action = event.action
-            const first = event.first
-            const second = event.second
-            const third = event.third
-            const fourth = event.fourth
-            const role = event.role
+            const event = current.stack[current.stack.length - 1]
+            current.stack = current.stack.pop()[0]
+            current.push_batch = empty_batch
+
+            const { action, first, second, third, fourth, role } = event
             const { expressions, control } = source
             const index = integers.widen(first)
 
-            current.stack.top = event.parent
-
             const dispatch = match action {
                 Action.ValueArm => Action.BlockArm,
-                Action.Switch => Action.Branch,
-                Action.Conditional => Action.Branch,
-                Action.Match => Action.Branch,
-                Action.UnionMatch => Action.Branch,
                 Action.Transform => Action.Repeat,
                 Action.Iteration => Action.Repeat,
                 _ => action
             }
 
             switch (dispatch) {
-                case Action.Block:
-                    if (second != 0) {
-                        const pending = push({
-                            stack: current.stack,
-                            event: {
-                                action: Action.Block,
-                                first: first + 1,
-                                second: second - 1
-                            }
-                        })
-
-                        current.stack = statement({
-                            table: control,
-                            stack: pending,
-                            index: first,
-                            capture_setters: in.capture_setters ?? false
-                        })
-                    }
-
                 case Action.Operand:
                     const child = integers.widen(second)
 
                     if (detailed) {
-                        current.edges = current.edges.push({
-                            parent: first,
-                            child: second,
-                            role,
-                            index: third,
-                            region: current.active_region
-                        })[0]
+                        current.edge_parent = current.edge_parent.push(first)[0]
+                        current.edge_child = current.edge_child.push(second)[0]
+                        current.edge_role = current.edge_role.push(role)[0]
+                        current.edge_index = current.edge_index.push(third)[0]
+                        current.edge_region =
+                            current.edge_region.push(current.active_region)[0]
                     }
 
                     if (!current.seen[child]) {
-                        const time_stamp = current.clock
-
+                        const stamp = current.clock
                         current.seen[child] = true
                         current.clock += 1
 
-                        const pending = match {
-                            detailed => push({
-                                stack: current.stack,
-                                event: {
-                                    action: Action.Finish,
-                                    first: second,
-                                    second: time_stamp,
-                                    third: current.active_region,
-                                    fourth: current.active_loop
-                                }
-                            }),
-                            _ => current.stack
+                        if (detailed) {
+                            const done_frame = finishFrame({
+                                id: second,
+                                time: stamp,
+                                region: current.active_region,
+                                loop: current.active_loop
+                            })
+
+                            current.stack = current.stack.push(done_frame)[0]
                         }
 
-                        current.stack = expression({
+                        current.push_batch = expression({
                             table: expressions,
-                            stack: pending,
                             id: second
                         })
                     }
@@ -143,98 +92,116 @@ export default function (in: Input): Output {
                     current.active_loop = first
 
                 case Action.Define:
-                    current.definitions[index] = {
-                        ...current.definitions[index],
-                        kind: Definition.Value,
-                        value: second,
-                        repeated: current.active_loop
-                    }
-
-                case Action.Parts:
-                    current.definitions = parts({
-                        control,
-                        definitions: current.definitions,
-                        statement: index,
-                        repeated: current.active_loop
-                    })
+                    current.def_kind[index] = Definition.Value
+                    current.def_value[index] = second
+                    current.def_repeated[index] = current.active_loop
 
                 case Action.Result:
                     current.results = current.results.push(first)[0]
 
                 case Action.Setter:
-                    current.setters = setter({
-                        sites: current.setters,
-                        event,
+                    const setter_site = {
+                        statement: first,
+                        slot: second,
+                        value: third,
                         region: current.active_region
-                    })
+                    }
 
-                case Action.Scope:
-                    current.stack = scope({
-                        table: expressions,
-                        stack: current.stack,
-                        event
-                    })
+                    current.setters = current.setters.push(setter_site)[0]
 
                 case Action.BlockArm:
+                    const p_depth = current
+                        .region_depth[integers.widen(
+                            current.active_region
+                        )]
                     const arm_next = blockArm({
                         control,
                         returns,
-                        regions: current.regions,
-                        stack: current.stack,
-                        active_region: current.active_region,
                         detailed,
-                        event
+                        event,
+                        active_region: current.active_region,
+                        parent_depth: p_depth
                     })
 
-                    current.regions = arm_next.regions
-                    current.stack = arm_next.stack
-                    current.active_region = arm_next.active_region
+                    if (arm_next.push_region) {
+                        const r = arm_next.region
+                        current.active_region =
+                            integers.narrow(current.region_parent.length)
+                        current.region_parent =
+                            current.region_parent.push(r.parent)[0]
+                        current.region_fork = current.region_fork.push(r.fork)[0]
+                        current.region_arm = current.region_arm.push(r.arm)[0]
+                        current.region_depth = current.region_depth.push(r.depth)[0]
+                        current.region_returns =
+                            current.region_returns.push(r.returns)[0]
+                    }
 
-                case Action.Branch:
-                    current.forks += 1
-                    current.stack = alternatives({
-                        source,
-                        stack: current.stack,
-                        action,
-                        index: first,
-                        fork: current.forks
-                    })
+                    current.push_batch = arm_next.batch
 
                 case Action.Repeat:
-                    const repeated_next = repetition({
+                    const active = integers.narrow(current.rep_owner.length)
+                    const rep = repetition({
                         table: expressions,
-                        stack: current.stack,
-                        definitions: current.definitions,
-                        repetitions: current.repetitions,
                         parent: current.active_loop,
                         event
                     })
 
-                    current.repetitions = repeated_next.repetitions
-                    current.active_loop = repeated_next.active
-                    current.definitions = repeated_next.definitions
-                    current.stack = repeated_next.stack
+                    current.rep_owner = current.rep_owner.push(rep.owner)[0]
+                    current.rep_parent = current.rep_parent.push(rep.parent)[0]
+                    current.rep_concurrent =
+                        current.rep_concurrent.push(rep.concurrent)[0]
+                    current.active_loop = active
+
+                    if (rep.has_defs) {
+                        current.def_kind[rep.cond_sym] = Definition.Condition
+                        current.def_value[rep.cond_sym] = first
+                        current.def_repeated[rep.cond_sym] = active
+                        current.def_kind[rep.param_sym] = Definition.Carried
+                        current.def_value[rep.param_sym] = first
+                        current.def_repeated[rep.param_sym] = active
+                    }
+
+                    current.push_batch = rep.batch
 
                 default:
+                    current.forks += forkDelta(action)
+                    const step = cursor({
+                        source,
+                        event,
+                        fork: current.forks,
+                        capture_setters: in.capture_setters ?? false
+                    })
+
+                    if (step.has_def) {
+                        current.def_kind[step.symbol] = step.kind
+                        current.def_value[step.symbol] = step.value
+                        current.def_repeated[step.symbol] = current.active_loop
+
+                        if (step.update_index) {
+                            current.def_index[step.symbol] = step.index
+                        }
+                    }
+
+                    if (step.has_pre) {
+                        current.stack = current.stack.push(step.pre)[0]
+                    }
+
+                    current.push_batch = step.batch
+            }
+
+            if (current.push_batch.count >= 1) {
+                current.stack = current.stack.push(current.push_batch.first)[0]
+            }
+
+            if (current.push_batch.count >= 2) {
+                current.stack = current.stack.push(current.push_batch.second)[0]
+            }
+
+            if (current.push_batch.count >= 3) {
+                current.stack = current.stack.push(current.push_batch.third)[0]
             }
         }
     })
 
-    return {
-        seen: result.seen,
-        nodes: {
-            time: result.time,
-            finish: result.finish,
-            region: result.region,
-            repeated: result.repeated
-        },
-        graph: {
-            regions: result.regions,
-            edges: result.edges,
-            definitions: result.definitions,
-            results: result.results,
-            setters: result.setters,
-            repeated: result.repetitions
-        }
-    }
+    return publish(result)
 }

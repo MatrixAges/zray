@@ -1,0 +1,79 @@
+import type { Definition, Frame, Nodes, Region, Role, SetterSite } from "../model"
+import type { Graph as PublishedGraph } from "../plan"
+
+export type Batch = {
+    count: u32,
+    first: Frame,
+    second: Frame,
+    third: Frame
+}
+
+export type WalkTrace = {
+    seen: bool[],
+    nodes: Nodes,
+    graph: PublishedGraph
+}
+
+export type WalkState = {
+    region_parent: u32[],
+    region_fork: u32[],
+    region_arm: u32[],
+    region_depth: u32[],
+    region_returns: bool[],
+    edge_parent: u32[],
+    edge_child: u32[],
+    edge_role: Role[],
+    edge_index: u32[],
+    edge_region: u32[],
+    def_kind: Definition[],
+    def_value: u32[],
+    def_index: u32[],
+    def_repeated: u32[],
+    results: u32[],
+    setters: SetterSite[],
+    rep_owner: u32[],
+    rep_parent: u32[],
+    rep_concurrent: bool[],
+    seen: bool[],
+    time: u32[],
+    finish: u32[],
+    region: u32[],
+    repeated: u32[],
+    stack: Frame[],
+    clock: u32,
+    forks: u32,
+    active_region: u32,
+    active_loop: u32,
+    push_batch: Batch
+}
+
+export type ArmResult = {
+    push_region: bool,
+    region: Region,
+    batch: Batch
+}
+
+export type RepeatResult = {
+    owner: u32,
+    parent: u32,
+    concurrent: bool,
+    has_defs: bool,
+    cond_sym: u64,
+    param_sym: u64,
+    batch: Batch
+}
+
+export type DefStep = {
+    has_def: bool,
+    symbol: u64,
+    kind: Definition,
+    value: u32,
+    index: u32,
+    update_index: bool,
+    batch: Batch
+}
+
+export type CursorResult = DefStep & {
+    has_pre: bool,
+    pre: Frame
+}

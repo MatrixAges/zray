@@ -1,27 +1,21 @@
-import integers from "std:integer"
+import { max_u32 } from "core/const"
 
 import { Role } from "./model"
 
-import type { Event, Stack } from "./model"
+import type { Event, Frame } from "./model"
 
-export type Input = {
-    stack: Stack,
-    event: Event
-}
+export type Input = Event
 
-export type Output = Stack
+export type Output = Frame
 
 export default function (in: Input): Output {
     return {
-        top: integers.narrow(in.stack.nodes.length),
-        nodes: in.stack.nodes.push({
-            parent: in.stack.top,
-            action: in.event.action,
-            first: in.event.first ?? 0,
-            second: in.event.second ?? 0,
-            third: in.event.third ?? 0,
-            fourth: in.event.fourth ?? 0,
-            role: in.event.role ?? Role.observe
-        })[0]
+        parent: max_u32,
+        action: in.action,
+        first: in.first ?? 0,
+        second: in.second ?? 0,
+        third: in.third ?? 0,
+        fourth: in.fourth ?? 0,
+        role: in.role ?? Role.observe
     }
 }

@@ -39,6 +39,7 @@ export default function (in: Input): Output {
     }
 
     const items = materialize(in.entries)
+    const count = items.length
 
     const entry = {
         key: in.key,
@@ -46,8 +47,19 @@ export default function (in: Input): Output {
     }
 
     const updated = match {
-        found.value == null => items.push(entry)[0],
-        _ => items.with(found.index, entry)
+        found.value != null => items.with(found.index, entry),
+        found.index == count => items.push(entry)[0],
+        _ => loop({
+            items: items.push(entry)[0],
+            index: count
+        }, {
+            while: state => state.index > found.index,
+            next: state => {
+                state.items[state.index] = state.items[state.index - 1]
+                state.index -= 1
+            },
+            return: state => state.items.with(found.index, entry)
+        })
     }
 
     return {

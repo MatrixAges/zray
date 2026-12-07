@@ -1,0 +1,45 @@
+import integers from "std:integer"
+
+import grow from "./grow"
+
+import type { Cell, Pending } from "../model"
+
+export type Input = {
+    pending: Pending,
+    entry: Cell,
+    bucket: u64
+}
+
+export type Output = Pending
+
+export default function (in: Input): Output {
+    const prev_buckets = in.pending.buckets
+    const updated = in.pending.updates.push(in.entry)[0]
+
+    const grown = grow({
+        updates: updated,
+        buckets: prev_buckets
+    })
+
+    if (grown != null) {
+        return {
+            updates: updated,
+            buckets: grown
+        }
+    }
+
+    if (prev_buckets.length != 0) {
+        return {
+            updates: updated,
+            buckets: prev_buckets.with(
+                in.bucket,
+                integers.narrow(updated.length)
+            )
+        }
+    }
+
+    return {
+        updates: updated,
+        buckets: prev_buckets
+    }
+}

@@ -40,16 +40,13 @@ pub const Context = struct {
     round_memory: ?std.heap.ArenaAllocator = null,
     pool: ?Pool = null,
     rounds: ?Rounds = null,
-    pub const Cold = struct {
-        memo: Memo,
-        settled: *Work.Round.Revisions,
-        demanded: *Work.Round.Revisions,
-        demand_guarantees: []u8,
-    };
     const Rounds = struct {
         ahead: Ahead,
         queue: Work.Buffers,
-        cold: ?Cold,
+        settled: *Work.Round.Revisions,
+        demanded: *Work.Round.Revisions,
+        demand_guarantees: []u8,
+        cold_memo: ?Memo,
     };
     pub fn roundMemory(self: *Context) std.mem.Allocator {
         if (self.round_memory == null) self.round_memory = .init(std.heap.page_allocator);
@@ -69,7 +66,7 @@ pub const Context = struct {
         if (self.pool) |*pool| pool.deinit();
 
         if (self.rounds) |*rounds| {
-            if (rounds.cold) |*cold| cold.memo.deinit();
+            if (rounds.cold_memo) |*cold_memo| cold_memo.deinit();
         }
 
         if (self.round_memory) |*memory| memory.deinit();

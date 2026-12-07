@@ -1,27 +1,25 @@
 import integers from "std:integer"
+import { max_u32 } from "core/const"
 
 import { Action } from "../model"
 import push from "../push"
 import arm from "./arm"
+import batch from "./batch"
 
 import type { Control } from "core/control_table/model"
-import type { Frame, Region, Stack } from "../model"
+import type { Frame } from "../model"
+import type { ArmResult } from "./model"
 
 export type Input = {
     control: Control,
     returns: bool[],
-    regions: Region[],
-    stack: Stack,
     active_region: u32,
+    parent_depth: u32,
     detailed: bool,
     event: Frame
 }
 
-export type Output = {
-    regions: Region[],
-    stack: Stack,
-    active_region: u32
-}
+export type Output = ArmResult
 
 export default function (in: Input): Output {
     const { control, returns, detailed, event } = in
@@ -32,41 +30,41 @@ export default function (in: Input): Output {
 
     if (!detailed) {
         return {
-            regions: in.regions,
-            active_region: parent,
-            stack: arm({
-                stack: in.stack,
-                control,
-                event
+            push_region: false,
+            region: {
+                parent: max_u32,
+                fork: max_u32,
+                arm: 0,
+                depth: 0,
+                returns: false
+            },
+            batch: batch({
+                first: arm({
+                    control,
+                    event
+                })
             })
         }
     }
 
-    const active_region = integers.narrow(in.regions.length)
-
-    const regions = in.regions.push({
-        parent,
-        fork: event.second,
-        arm: event.third,
-        depth: in.regions[integers.widen(parent)].depth + 1,
-        returns: block && returns[target]
-    })[0]
-
-    const restored = push({
-        stack: in.stack,
-        event: {
-            action: Action.RestoreRegion,
-            first: parent
-        }
-    })
-
     return {
-        regions,
-        active_region,
-        stack: arm({
-            stack: restored,
-            control,
-            event
+        push_region: true,
+        region: {
+            parent,
+            fork: event.second,
+            arm: event.third,
+            depth: in.parent_depth + 1,
+            returns: block && returns[target]
+        },
+        batch: batch({
+            first: push({
+                action: Action.RestoreRegion,
+                first: parent
+            }),
+            second: arm({
+                control,
+                event
+            })
         })
     }
 }

@@ -12,6 +12,26 @@
     />
 
     <If on={$ctx.resolve != null}>
+        <If on={$in.ast != null}>
+            <Return
+                value={{
+                    types: $ctx.resolve.omit([
+                        "index",
+                        "rows"
+                    ]),
+                    index: $ctx.resolve.index,
+                    buckets: {
+                        ids: [],
+                        owner: [],
+                        members: [],
+                        ends: [],
+                        shared_private: []
+                    },
+                    rows: $ctx.resolve.rows
+                }}
+            />
+        </If>
+
         <Call
             fn="components"
             in={$ctx.resolve.pick([
@@ -37,9 +57,13 @@
 
         <Return
             value={{
-                types: $ctx.resolve.omit(["index"]),
+                types: $ctx.resolve.omit([
+                    "index",
+                    "rows"
+                ]),
                 index: $ctx.resolve.index,
-                buckets: $ctx.buckets
+                buckets: $ctx.buckets,
+                rows: $ctx.resolve.rows
             }}
         />
     </If>

@@ -10,26 +10,33 @@ import type { Settlement as Input } from "./closure_model"
 import type { State as Output } from "./model"
 
 export default function (in: Input): Output {
+    const owners = in.state.carried.owners
+
     const result = loop({
-        state: in.state,
+        known: in.state.known,
+        carried_rows: in.state.carried.rows,
+        reads: in.state.reads,
         changed: true,
         first: true
     }, {
         while: current => current.changed,
         next: current => {
             const round = loop({
-                state: current.state,
+                known: current.known,
+                carried_rows: current.carried_rows,
+                reads: current.reads,
                 index: 0,
                 changed: false
             }, {
                 while: scan => scan.index < in.repetitions.length,
                 next: scan => {
                     const repetition = in.repetitions[scan.index]
-                    const computed_owner = integers.widen(repetition.owner)
-                    const row = scan.state.carried[computed_owner]
+                    const size = scan.carried_rows[scan.index].length
 
                     const slots_initial = {
-                        state: scan.state,
+                        known: scan.known,
+                        carried_rows: scan.carried_rows,
+                        reads: scan.reads,
                         slot: 0,
                         changed: false
                     }
@@ -37,7 +44,9 @@ export default function (in: Input): Output {
                     const slots_scope = {
                         context: in.context,
                         repetition,
-                        size: row.length,
+                        row_idx: scan.index,
+                        owners,
+                        size,
                         first: current.first
                     }
 
@@ -45,10 +54,8 @@ export default function (in: Input): Output {
                         while: item => item.slot < slots_scope.size,
                         next: item => {
                             const slot = integers.narrow(item.slot)
-                            const owner =
-                                integers.widen(slots_scope.repetition.owner)
-                            const previous =
-                                item.state.carried[owner][item.slot]
+                            const row_idx = slots_scope.row_idx
+                            const previous = item.carried_rows[row_idx][item.slot]
 
                             if (
                                 slots_scope.first ||
@@ -56,7 +63,14 @@ export default function (in: Input): Output {
                             ) {
                                 const before = query({
                                     context: slots_scope.context,
-                                    state: item.state,
+                                    state: {
+                                        known: item.known,
+                                        carried: {
+                                            owners: slots_scope.owners,
+                                            rows: item.carried_rows
+                                        },
+                                        reads: item.reads
+                                    },
                                     request: {
                                         node: slots_scope.repetition.initial,
                                         slot,
@@ -64,17 +78,13 @@ export default function (in: Input): Output {
                                     }
                                 })
 
-                                const before_state = {
-                                    known: before.known,
-                                    carried: item.state.carried,
-                                    reads: before.reads
-                                }
+                                const before_value = before.value
 
                                 const start = entering({
                                     context: slots_scope.context,
                                     owner: slots_scope.repetition.owner,
                                     slot,
-                                    value: before.value
+                                    value: before_value
                                 })
 
                                 const after_start = meet({
@@ -86,21 +96,29 @@ export default function (in: Input): Output {
                                     !slots_scope.first &&
                                         after_start == Knowledge.Deferred
                                 ) {
-                                    item.state = {
-                                        ...before_state,
-                                        carried: before_state.carried.with(
-                                            owner,
-                                            before_state.carried[owner].with(
-                                                item.slot,
-                                                Knowledge.Deferred
-                                            )
+                                    const prev_row = item.carried_rows[row_idx]
+
+                                    item.known = before.known
+                                    item.reads = before.reads
+                                    item.carried_rows = item.carried_rows.with(
+                                        row_idx,
+                                        prev_row.with(
+                                            item.slot,
+                                            Knowledge.Deferred
                                         )
-                                    }
+                                    )
                                     item.changed = true
                                 } else {
                                     const body = query({
                                         context: slots_scope.context,
-                                        state: before_state,
+                                        state: {
+                                            known: before.known,
+                                            carried: {
+                                                owners: slots_scope.owners,
+                                                rows: item.carried_rows
+                                            },
+                                            reads: before.reads
+                                        },
                                         request: {
                                             node: slots_scope.repetition.body,
                                             slot,
@@ -113,23 +131,19 @@ export default function (in: Input): Output {
                                         right: body.value
                                     })
 
-                                    item.state = {
-                                        known: body.known,
-                                        carried: before_state.carried,
-                                        reads: body.reads
-                                    }
+                                    item.known = body.known
+                                    item.reads = body.reads
 
                                     if (next != previous) {
-                                        item.state = {
-                                            ...item.state,
-                                            carried: item.state.carried.with(
-                                                owner,
-                                                item.state.carried[owner].with(
-                                                    item.slot,
-                                                    next
-                                                )
+                                        const prev_row = item.carried_rows[row_idx]
+
+                                        item.carried_rows = item.carried_rows.with(
+                                            row_idx,
+                                            prev_row.with(
+                                                item.slot,
+                                                next
                                             )
-                                        }
+                                        )
                                         item.changed = true
                                     }
                                 }
@@ -139,23 +153,31 @@ export default function (in: Input): Output {
                         }
                     })
 
-                    scan.state = slots.state
+                    scan.known = slots.known
+                    scan.carried_rows = slots.carried_rows
+                    scan.reads = slots.reads
                     scan.changed = scan.changed || slots.changed
                     scan.index += 1
                 }
             })
 
-            current.state = match {
-                round.changed => {
-                    ...round.state,
-                    known: invalidate(round.state.known)
-                },
-                _ => round.state
+            current.known = match {
+                round.changed => invalidate(round.known),
+                _ => round.known
             }
+            current.carried_rows = round.carried_rows
+            current.reads = round.reads
             current.changed = round.changed
             current.first = false
         }
     })
 
-    return result.state
+    return {
+        known: result.known,
+        carried: {
+            owners,
+            rows: result.carried_rows
+        },
+        reads: result.reads
+    }
 }

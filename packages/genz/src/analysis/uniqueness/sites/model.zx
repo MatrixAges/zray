@@ -66,10 +66,20 @@ export type Frame = {
     hi: u32
 }
 
-export type Stack = {
-    top: u32,
-    frames: Frame[],
-    cursors: u64[]
+export enum StepKind {
+    None,
+    Push,
+    Bind,
+    Emit
+}
+
+export type Step = {
+    kind: StepKind,
+    frame: Frame,
+    cursor: u64,
+    first: u64,
+    end: u64,
+    site: Site
 }
 
 export type Walk = {

@@ -1,0 +1,70 @@
+import { max_u32 } from "core/const"
+
+import { Action } from "../model"
+import push from "../push"
+import batch from "./batch"
+import initDefs from "./init_defs"
+import nodes from "./nodes"
+
+import type { Frame, Traversal } from "../model"
+import type { WalkState } from "./model"
+
+export type Input = Traversal
+
+export type Output = WalkState
+
+export default function (in: Input): Output {
+    const { source, detailed } = in
+
+    const seen = source.expressions.kinds.map(kind => false)[0]
+
+    const initial_nodes = nodes({
+        seen,
+        detailed
+    })
+
+    const defs = initDefs(source.symbols)
+    const zero: u32 = 0
+    const empty_u32: u32[] = []
+    const empty_bool: bool[] = []
+    const empty_frame: Frame[] = []
+
+    const root_frame = push({
+        action: Action.Block,
+        first: source.first,
+        second: source.count
+    })
+
+    return {
+        region_parent: empty_u32.push(max_u32)[0],
+        region_fork: empty_u32.push(max_u32)[0],
+        region_arm: empty_u32.push(zero)[0],
+        region_depth: empty_u32.push(zero)[0],
+        region_returns: empty_bool.push(false)[0],
+        edge_parent: [],
+        edge_child: [],
+        edge_role: [],
+        edge_index: [],
+        edge_region: [],
+        def_kind: defs.kind,
+        def_value: defs.value,
+        def_index: defs.index,
+        def_repeated: defs.repeated,
+        results: [],
+        setters: [],
+        rep_owner: [],
+        rep_parent: [],
+        rep_concurrent: [],
+        seen,
+        time: initial_nodes.time,
+        finish: initial_nodes.finish,
+        region: initial_nodes.region,
+        repeated: initial_nodes.repeated,
+        stack: empty_frame.push(root_frame)[0],
+        clock: zero,
+        forks: zero,
+        active_region: zero,
+        active_loop: max_u32,
+        push_batch: batch({})
+    }
+}

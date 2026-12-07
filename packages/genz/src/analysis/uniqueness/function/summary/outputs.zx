@@ -1,3 +1,4 @@
+import bytes from "std:bytes"
 import integers from "std:integer"
 
 import meet from "../levels/meet"
@@ -7,20 +8,12 @@ import query from "../levels/query"
 import type { ReturnStage as Input, Returned as Output } from "./model"
 
 export default function (in: Input): Output {
-    const levels: Knowledge[] = []
     const initial = in.source.results.length == 0 ? Knowledge.None : Knowledge.All
 
-    const values_scope = {
-        count: in.source.count,
-        value: initial
+    const values: Knowledge[] = match {
+        in.source.count == 0 => [],
+        _ => bytes.repeat(in.source.count, 0).map(byte => initial)[0]
     }
-
-    const values = loop(levels, {
-        while: state => state.length < values_scope.count,
-        next: state => {
-            state = state.push(values_scope.value)[0]
-        }
-    })
 
     const loop_initial = {
         known: in.working.known,
@@ -65,10 +58,11 @@ export default function (in: Input): Output {
                         }
                     })
 
+                    const previous = current.levels[current.slot]
                     current.known = result.known
                     current.reads = result.reads
                     current.levels = current.levels.with(current.slot, meet({
-                        left: current.levels[current.slot],
+                        left: previous,
                         right: result.value
                     }))
                     current.slot += 1

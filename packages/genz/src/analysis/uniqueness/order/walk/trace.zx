@@ -1,0 +1,115 @@
+import type {
+    Defined,
+    Edge,
+    Region,
+    Repetition,
+    Trace
+} from "../model"
+import type { WalkTrace } from "./model"
+
+export type Input = WalkTrace
+
+export type Output = Trace
+
+export default function (in: Input): Output {
+    const { graph } = in
+
+    const empty_regions: Region[] = []
+    const empty_edges: Edge[] = []
+    const empty_defs: Defined[] = []
+    const empty_reps: Repetition[] = []
+
+    const regions = loop({
+        items: empty_regions,
+        index: 0,
+        count: graph.regions.parent.length
+    }, {
+        while: state => state.index < state.count,
+        next: state => {
+            const i = state.index
+
+            state.items = state.items.push({
+                parent: graph.regions.parent[i],
+                fork: graph.regions.fork[i],
+                arm: graph.regions.arm[i],
+                depth: graph.regions.depth[i],
+                returns: graph.regions.returns[i]
+            })[0]
+            state.index += 1
+        },
+        return: state => state.items
+    })
+
+    const edges = loop({
+        items: empty_edges,
+        index: 0,
+        count: graph.edges.parent.length
+    }, {
+        while: state => state.index < state.count,
+        next: state => {
+            const i = state.index
+
+            state.items = state.items.push({
+                parent: graph.edges.parent[i],
+                child: graph.edges.child[i],
+                role: graph.edges.role[i],
+                index: graph.edges.index[i],
+                region: graph.edges.region[i]
+            })[0]
+            state.index += 1
+        },
+        return: state => state.items
+    })
+
+    const definitions = loop({
+        items: empty_defs,
+        index: 0,
+        count: graph.definitions.kind.length
+    }, {
+        while: state => state.index < state.count,
+        next: state => {
+            const i = state.index
+
+            state.items = state.items.push({
+                kind: graph.definitions.kind[i],
+                value: graph.definitions.value[i],
+                index: graph.definitions.index[i],
+                repeated: graph.definitions.repeated[i]
+            })[0]
+            state.index += 1
+        },
+        return: state => state.items
+    })
+
+    const repeated = loop({
+        items: empty_reps,
+        index: 0,
+        count: graph.repeated.owner.length
+    }, {
+        while: state => state.index < state.count,
+        next: state => {
+            const i = state.index
+
+            state.items = state.items.push({
+                owner: graph.repeated.owner[i],
+                parent: graph.repeated.parent[i],
+                concurrent: graph.repeated.concurrent[i]
+            })[0]
+            state.index += 1
+        },
+        return: state => state.items
+    })
+
+    return {
+        seen: in.seen,
+        nodes: in.nodes,
+        graph: {
+            regions,
+            edges,
+            definitions,
+            results: graph.results,
+            setters: graph.setters,
+            repeated
+        }
+    }
+}

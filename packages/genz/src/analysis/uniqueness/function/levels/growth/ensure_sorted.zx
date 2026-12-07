@@ -1,0 +1,49 @@
+import key from "./key"
+import materialize from "./materialize"
+import sort from "./sort"
+
+import type { GrowthRows } from "../model"
+
+export type Input = GrowthRows
+
+export type Output = GrowthRows
+
+export default function (in: Input): Output {
+    if (in.count < 2) {
+        return in
+    }
+
+    const ordered = loop({
+        index: 1,
+        sorted: true,
+        previous: key({
+            rows: in,
+            index: 0
+        })
+    }, {
+        while: state => state.sorted && state.index < in.count,
+        next: state => {
+            const current = key({
+                rows: in,
+                index: state.index
+            })
+
+            state.sorted = state.previous <= current
+            state.previous = current
+            state.index += 1
+        },
+        return: state => state.sorted
+    })
+
+    if (ordered) {
+        return in
+    }
+
+    const items = sort(materialize(in))
+
+    return {
+        count: items.length,
+        stored: null,
+        items
+    }
+}

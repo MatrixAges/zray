@@ -9,13 +9,61 @@ pub const ModuleResult = parser.ModuleResult;
 pub const indexed_enabled = true;
 const Digest = [zx.Sha256.digest_length]u8;
 
+const SyntaxChunk = struct {
+    arena: std.heap.ArenaAllocator,
+    refs: std.atomic.Value(usize) = .init(1),
+    count: usize = 0,
+    fn create() std.mem.Allocator.Error!*SyntaxChunk {
+        const chunk = try default_backing.create(SyntaxChunk);
+
+        chunk.* = .{ .arena = .init(std.heap.page_allocator) };
+
+        return chunk;
+    }
+    fn acquire(self: *SyntaxChunk) void {
+        _ = self.refs.fetchAdd(1, .monotonic);
+    }
+
+    fn release(self: *SyntaxChunk) void {
+        if (self.refs.fetchSub(1, .acq_rel) == 1) {
+            self.arena.deinit();
+            default_backing.destroy(self);
+        }
+    }
+};
+
 const Entry = struct {
     digest: Digest,
     result: ModuleResult,
     text: ?[]const u8,
     mark: u64 = 0,
+    chunk: ?*SyntaxChunk = null,
+    syntax_released: bool = false,
     fn init(digest: Digest, result: ModuleResult) Entry {
         return .{ .digest = digest, .result = result, .text = result.text() };
+    }
+    fn releaseSyntax(self: *Entry) void {
+        if (self.syntax_released) return;
+
+        self.syntax_released = true;
+
+        self.result.releaseSyntax();
+
+        if (self.chunk) |chunk| {
+            self.chunk = null;
+
+            chunk.release();
+        }
+    }
+
+    fn deinitResult(self: *Entry) void {
+        self.result.deinit();
+
+        if (self.chunk) |chunk| {
+            self.chunk = null;
+
+            chunk.release();
+        }
     }
 };
 
@@ -30,8 +78,23 @@ pub fn publishClock(current: u64) Clock {
     return .{ .current = result.current, .published = result.published };
 }
 
+const Replaced = struct {
+    result: ModuleResult,
+    chunk: ?*SyntaxChunk = null,
+    fn deinit(self: *Replaced) void {
+        self.result.deinit();
+
+        if (self.chunk) |chunk| {
+            self.chunk = null;
+
+            chunk.release();
+        }
+    }
+};
+
 const Transient = struct {
     result: ModuleResult,
+    chunk: ?*SyntaxChunk = null,
     keep_on_publish: bool,
     keep_on_abort: bool,
     capacity: usize,
@@ -45,13 +108,12 @@ reused: usize = 0,
 keeps_replaced: bool = false,
 /// A resident analysis pins the parses it publishes and drops replacements used only by a failed request.
 transactional: bool = false,
-replaced: std.ArrayList(ModuleResult) = .empty,
+replaced: std.ArrayList(Replaced) = .empty,
 transient: std.ArrayList(Transient) = .empty,
 clock: Clock = .{},
 retained_capacity: usize = 0,
 
 bulk_syntax: bool = false,
-bulk_syntax_arenas: std.ArrayList([]std.heap.ArenaAllocator) = .empty,
 pub fn deinit(self: *Self) void {
     self.endRequest();
     self.release();
@@ -59,30 +121,19 @@ pub fn deinit(self: *Self) void {
     self.transient.deinit(self.allocator);
 
     for (self.entries.keys.items, self.entries.values.items) |key, entry| {
-        entry.result.deinit();
+        entry.deinitResult();
         self.allocator.destroy(entry);
         self.allocator.free(key);
     }
 
-    self.releaseBulkSyntax();
     self.entries.deinit(self.allocator);
 
     self.* = undefined;
 }
 
-fn releaseBulkSyntax(self: *Self) void {
-    for (self.bulk_syntax_arenas.items) |slice| {
-        for (slice) |*arena| arena.deinit();
-
-        self.allocator.free(slice);
-    }
-
-    self.bulk_syntax_arenas.clearAndFree(self.allocator);
-}
-
 /// Frees the results replaced since the last call.
 pub fn release(self: *Self) void {
-    for (self.replaced.items) |*result| result.deinit();
+    for (self.replaced.items) |*item| item.deinit();
 
     self.replaced.clearRetainingCapacity();
 
@@ -92,10 +143,15 @@ pub fn release(self: *Self) void {
 
 /// Drops retained AST syntax arenas once semantic IR has finished consuming them (one-shot builds).
 pub fn releaseSyntax(self: *Self) void {
-    for (self.entries.values.items) |entry| entry.result.releaseSyntax();
+    for (self.entries.values.items) |entry| entry.releaseSyntax();
 
-    self.releaseBulkSyntax();
     self.release();
+}
+
+/// Drops the retained AST syntax arena for a single entry once linking has consumed it (one-shot builds).
+pub fn releaseEntrySyntax(self: *Self, path: []const u8) void {
+    if (!self.bulk_syntax) return;
+    if (self.entries.get(path)) |entry| entry.releaseSyntax();
 }
 
 /// Drops parses outside the latest input set. The caller must have released all outstanding views.
@@ -108,7 +164,7 @@ pub fn retainPaths(self: *Self, paths: anytype) void {
             self.entries.values.items[kept] = entry;
             kept += 1;
         } else {
-            entry.result.deinit();
+            entry.deinitResult();
             self.allocator.destroy(entry);
             self.allocator.free(path);
         }
@@ -157,7 +213,13 @@ fn retire(self: *Self, comptime published: bool) void {
     }) catch unreachable;
 
     for (versions, batch.retained) |*version, keep| {
-        if (keep) self.replaced.appendAssumeCapacity(version.result) else version.result.deinit();
+        if (keep) {
+            self.replaced.appendAssumeCapacity(.{ .result = version.result, .chunk = version.chunk });
+        } else {
+            version.result.deinit();
+
+            if (version.chunk) |chunk| chunk.release();
+        }
     }
 
     self.retained_capacity += @intCast(batch.capacity);
@@ -236,24 +298,7 @@ fn prefetchInto(self: *Self, sources: []const Source, paths: []const []const u8,
     defer self.allocator.free(jobs);
     @memset(jobs, null);
 
-    const workers = @min(jobs.len, if (self.bulk_syntax) @min(zx.parallel.width(), 4) else zx.parallel.width());
-
-    const worker_arenas: ?[]std.heap.ArenaAllocator = if (self.bulk_syntax) blk: {
-        const list = try self.allocator.alloc(std.heap.ArenaAllocator, workers);
-
-        for (list) |*a| a.* = .init(std.heap.page_allocator);
-
-        break :blk list;
-    } else null;
-
-    var arenas_kept = false;
-
-    defer if (!arenas_kept) if (worker_arenas) |list| {
-        for (list) |*a| a.deinit();
-
-        self.allocator.free(list);
-    };
-
+    const workers = @min(jobs.len, zx.parallel.width());
     const paths_column = zx.memory.borrowTextSlice(paths);
     const texts = zx.memory.borrowTextColumn("source", sources);
     const entries = self.entries.values.items;
@@ -279,7 +324,9 @@ fn prefetchInto(self: *Self, sources: []const Source, paths: []const []const u8,
         .output = output,
         .entries = entries,
         .jobs = jobs,
-        .syntax_arenas = worker_arenas,
+        .sources = sources,
+        .paths = paths,
+        .bulk_syntax = self.bulk_syntax,
         .input = .{
             .cache = cache_view,
             .sources = sources_view,
@@ -289,17 +336,11 @@ fn prefetchInto(self: *Self, sources: []const Source, paths: []const []const u8,
 
     zx.parallel.spread(Work, &work, Work.run, workers);
 
-    if (worker_arenas) |list| {
-        try self.bulk_syntax_arenas.append(self.allocator, list);
-
-        arenas_kept = true;
-    }
-
     var published: usize = 0;
 
     defer for (jobs[published..]) |job| {
         if (job) |entry| {
-            entry.result.deinit();
+            entry.deinitResult();
             default_backing.destroy(entry);
         }
     };
@@ -320,22 +361,65 @@ fn prefetchInto(self: *Self, sources: []const Source, paths: []const []const u8,
 const Work = struct {
     const rule = zx.facade.Operation(facade, "ParseCacheWorker", "parse_cache_worker");
     const Input = rule.ValueInput;
+    const chunk_limit = 12;
     input: Input,
     output: []*const Entry,
     entries: []const *Entry,
     jobs: []?*Entry,
-    syntax_arenas: ?[]std.heap.ArenaAllocator = null,
+    sources: []const Source,
+    paths: []const []const u8,
+    bulk_syntax: bool = false,
     next: std.atomic.Value(usize) = .init(0),
     failed: std.atomic.Value(bool) = .init(false),
     fn run(self: *Work, participant: usize) void {
-        self.fill(participant) catch self.failed.store(true, .monotonic);
+        _ = participant;
+
+        self.fill() catch self.failed.store(true, .monotonic);
     }
-    fn fill(self: *Work, participant: usize) std.mem.Allocator.Error!void {
+    fn parseMiss(self: *Work, active_chunk: *?*SyntaxChunk, scratch: *zx.Arena, source: []const u8, path: []const u8, digest: Digest) std.mem.Allocator.Error!*Entry {
+        const entry = try default_backing.create(Entry);
+
+        errdefer default_backing.destroy(entry);
+
+        const parsed, const chunk: ?*SyntaxChunk = if (self.bulk_syntax) blk: {
+            if (active_chunk.* == null or active_chunk.*.?.count >= chunk_limit) {
+                const next = try SyntaxChunk.create();
+
+                if (active_chunk.*) |prev| prev.release();
+
+                active_chunk.* = next;
+            }
+
+            const current = active_chunk.*.?;
+            const res = try parser.parseAnalysisModuleSplit(std.heap.smp_allocator, current.arena.allocator(), scratch, source, path);
+
+            if (res == .indexed) {
+                current.acquire();
+
+                current.count += 1;
+
+                break :blk .{ res, current };
+            }
+
+            break :blk .{ res, null };
+        } else .{
+            try parser.parseAnalysisModuleIn(std.heap.smp_allocator, scratch, source, path),
+            null,
+        };
+
+        entry.* = .init(digest, parsed);
+        entry.chunk = chunk;
+
+        return entry;
+    }
+    fn fill(self: *Work) std.mem.Allocator.Error!void {
         var scratch = zx.Arena.init(std.heap.page_allocator);
         var arena = std.heap.ArenaAllocator.init(std.heap.page_allocator);
+        var active_chunk: ?*SyntaxChunk = null;
         var input = self.input;
         var range = input.range;
 
+        defer if (active_chunk) |chunk| chunk.release();
         defer scratch.deinit();
         defer arena.deinit();
 
@@ -353,21 +437,19 @@ const Work = struct {
 
             if (plan.finished) return;
 
-            for (plan.hits) |hit| self.output[@intCast(hit.row)] = self.entries[@intCast(hit.entry)];
+            for (plan.hits) |hit| {
+                const row: usize = @intCast(hit.row);
+                const existing = self.entries[@intCast(hit.entry)];
+
+                if (existing.syntax_released) {
+                    self.jobs[row] = try self.parseMiss(&active_chunk, &scratch, self.sources[row].source, self.paths[row], existing.digest);
+                } else {
+                    self.output[row] = existing;
+                }
+            }
 
             for (plan.misses) |miss| {
-                const entry = try default_backing.create(Entry);
-
-                errdefer default_backing.destroy(entry);
-
-                const parsed = if (self.syntax_arenas) |arenas|
-                    try parser.parseAnalysisModuleSplit(std.heap.smp_allocator, arenas[participant].allocator(), &scratch, miss.source, miss.path)
-                else
-                    try parser.parseAnalysisModuleIn(std.heap.smp_allocator, &scratch, miss.source, miss.path);
-
-                entry.* = .init(miss.digest[0..@sizeOf(Digest)].*, parsed);
-
-                self.jobs[@intCast(miss.row)] = entry;
+                self.jobs[@intCast(miss.row)] = try self.parseMiss(&active_chunk, &scratch, miss.source, miss.path, miss.digest[0..@sizeOf(Digest)].*);
             }
         }
     }
@@ -388,11 +470,11 @@ fn adopt(self: *Self, path: []const u8, found: Index.Slot, value: *const Entry) 
         }) catch unreachable;
 
         switch (decision.action) {
-            .Discard => previous.result.deinit(),
+            .Discard => previous.deinitResult(),
             .Keep => {
                 try self.replaced.ensureUnusedCapacity(self.allocator, 1);
 
-                self.replaced.appendAssumeCapacity(previous.result);
+                self.replaced.appendAssumeCapacity(.{ .result = previous.result, .chunk = previous.chunk });
                 self.retained_capacity += previous.result.queryCapacity();
             },
             .Queue => {
@@ -402,6 +484,7 @@ fn adopt(self: *Self, path: []const u8, found: Index.Slot, value: *const Entry) 
 
                 try self.transient.append(self.allocator, .{
                     .result = previous.result,
+                    .chunk = previous.chunk,
                     .keep_on_publish = decision.keep_on_publish,
                     .keep_on_abort = decision.keep_on_abort,
                     .capacity = previous.result.queryCapacity(),
@@ -435,7 +518,13 @@ fn getEntry(self: *Self, comptime native: bool, source: []const u8, path: []cons
     const Input = Probe.ValueInput;
     const Cached = @typeInfo(@FieldType(Input, "cached")).optional.child;
     const found = self.entries.probe(path);
-    const cached: ?Cached = if (found.existing) |value| .{ .text = value.text, .digest = &value.digest, .indexed = value.result == .indexed } else null;
+
+    const cached: ?Cached = if (found.existing) |value|
+        (if (value.syntax_released) null else .{ .text = value.text, .digest = &value.digest, .indexed = value.result == .indexed })
+
+    else
+        null;
+
     var buffer: [2048]u8 = undefined;
     var scratch = std.heap.FixedBufferAllocator.init(&buffer);
 
@@ -458,7 +547,7 @@ fn getEntry(self: *Self, comptime native: bool, source: []const u8, path: []cons
 
     var prepared = Entry.init(probe.digest.?[0..@sizeOf(Digest)].*, result);
 
-    errdefer prepared.result.deinit();
+    errdefer prepared.deinitResult();
 
     return self.adopt(path, found, &prepared);
 }

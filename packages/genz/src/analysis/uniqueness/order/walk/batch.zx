@@ -1,0 +1,69 @@
+import { max_u32 } from "core/const"
+
+import { Action, Role } from "../model"
+
+import type { Frame } from "../model"
+import type { Batch } from "./model"
+
+export type Input = {
+    first?: Frame,
+    second?: Frame,
+    third?: Frame
+}
+
+export type Output = Batch
+
+export default function (in: Input): Output {
+    const blank: Frame = {
+        parent: max_u32,
+        action: Action.Finish,
+        first: 0,
+        second: 0,
+        third: 0,
+        fourth: 0,
+        role: Role.observe
+    }
+
+    const has_first = in.first != null
+    const has_second = in.second != null
+    const has_third = in.third != null
+    const both = has_first && has_second
+    const f1 = in.first ?? blank
+    const f2 = in.second ?? blank
+    const f3 = in.third ?? blank
+
+    const first = match {
+        has_first => f1,
+        has_second => f2,
+        has_third => f3,
+        _ => blank
+    }
+
+    const second = match {
+        both => f2,
+        has_first && has_third => f3,
+        has_second && has_third => f3,
+        _ => blank
+    }
+
+    const third = match {
+        both && has_third => f3,
+        _ => blank
+    }
+
+    const zero: u32 = 0
+    const one: u32 = 1
+
+    const count = (
+        (in.first == null ? zero : one) +
+            (in.second == null ? zero : one) +
+            (in.third == null ? zero : one)
+    )
+
+    return {
+        count,
+        first,
+        second,
+        third
+    }
+}

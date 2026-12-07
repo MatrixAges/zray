@@ -1,15 +1,14 @@
 import integers from "std:integer"
 import decodeOptional from "core/expression_table/decode/optional"
 import decodeTransformKind from "core/expression_table/decode/transform_kind"
-import {
-    ExpressionKind,
-    TransformKind
-} from "core/expression_table/kinds"
+import { ExpressionKind, TransformKind } from "core/expression_table/kinds"
 
 import { Action, Role } from "../model"
 import push from "../push"
-import sequence from "../sequence"
+import batch from "../walk/batch"
+import { range_match_conds } from "../walk/const"
 
+import type { Frame } from "../model"
 import type { Resolved as Input, Output } from "./model"
 
 export default function (in: Input): Output {
@@ -18,166 +17,142 @@ export default function (in: Input): Output {
     const payload = in.payload
 
     if (kind == ExpressionKind.Task) {
-        return push({
-            stack: in.stack,
-            event: {
+        return batch({
+            first: push({
                 action: Action.Repeat,
                 first: in.id,
-                second: table.extra[integers.widen(table.lhs[payload])]
-            }
+                second: table.extra[integers.widen(
+                    table.lhs[payload]
+                )]
+            })
         })
     }
 
     if (kind == ExpressionKind.Scope) {
-        return push({
-            stack: in.stack,
-            event: {
+        return batch({
+            first: push({
                 action: Action.Scope,
-                first: in.id
-            }
+                first: in.id,
+                second: 0
+            })
         })
     }
 
     if (kind == ExpressionKind.Iteration) {
-        const pending = push({
-            stack: in.stack,
-            event: {
+        return batch({
+            first: push({
                 action: Action.Iteration,
                 first: in.id
-            }
-        })
-
-        return push({
-            stack: pending,
-            event: {
+            }),
+            second: push({
                 action: Action.Operand,
                 first: in.id,
                 second: table.extra[integers.widen(table.lhs[payload])],
                 role: Role.use
-            }
+            })
         })
     }
 
     if (kind == ExpressionKind.Transform) {
-        const pending = push({
-            stack: in.stack,
-            event: {
-                action: Action.Transform,
-                first: in.id
-            }
-        })
+        const extra_pos = integers.widen(table.lhs[payload])
+        const initial = decodeOptional(table.extra[extra_pos + 3])
 
-        const initial =
-            decodeOptional(table.extra[integers.widen(table.lhs[payload]) + 3])
-
-        const prepared = match {
-            initial == null => pending,
+        const prepared: Frame? = match {
+            initial == null => null,
             _ => push({
-                stack: pending,
-                event: {
-                    action: Action.Operand,
-                    first: in.id,
-                    second: initial,
-                    role: Role.use
-                }
+                action: Action.Operand,
+                first: in.id,
+                second: initial,
+                role: Role.use
             })
         }
 
-        return push({
-            stack: prepared,
-            event: {
+        const role = match {
+            decodeTransformKind(table.extra[extra_pos]) == TransformKind.Sort =>
+                Role.use,
+            _ => Role.observe
+        }
+
+        return batch({
+            first: push({
+                action: Action.Transform,
+                first: in.id
+            }),
+            second: prepared,
+            third: push({
                 action: Action.Operand,
                 first: in.id,
-                second: table.extra[integers.widen(table.lhs[payload]) + 1],
-                role: match {
-                    decodeTransformKind(
-                        table.extra[integers.widen(
-                            table.lhs[payload]
-                        )]
-                    ) == TransformKind.Sort => Role.use,
-                    _ => Role.observe
-                }
-            }
+                second: table.extra[extra_pos + 1],
+                role
+            })
         })
     }
 
     if (kind == ExpressionKind.Conditional) {
-        const pending = push({
-            stack: in.stack,
-            event: {
+        return batch({
+            first: push({
                 action: Action.Conditional,
                 first: in.id
-            }
-        })
-
-        return push({
-            stack: pending,
-            event: {
+            }),
+            second: push({
                 action: Action.Operand,
                 first: in.id,
                 second: table.rhs[payload],
                 role: Role.observe
-            }
+            })
         })
     }
 
     if (kind == ExpressionKind.Match) {
-        const pending = push({
-            stack: in.stack,
-            event: {
-                action: Action.Match,
-                first: in.id
-            }
-        })
+        const extra_pos = integers.widen(table.lhs[payload])
+        const subject = decodeOptional(table.extra[extra_pos])
 
-        const conditions = sequence({
-            stack: pending,
-            parent: in.id,
-            values: table.extra,
-            first: (table.lhs[payload] + 2),
-            count: table.rhs[payload],
-            role: Role.observe,
-            positions: false,
-            indices: [],
-            repeated: false
-        })
-
-        const subject =
-            decodeOptional(table.extra[integers.widen(table.lhs[payload])])
-
-        return match {
-            subject == null => conditions,
+        const conditions: Frame? = match {
+            table.rhs[payload] == 0 => null,
             _ => push({
-                stack: conditions,
-                event: {
-                    action: Action.Operand,
-                    first: in.id,
-                    second: subject,
-                    role: Role.observe
-                }
+                action: Action.Range,
+                first: in.id,
+                second: 0,
+                third: in.id,
+                fourth: range_match_conds,
+                role: Role.observe
             })
         }
+
+        const subject_frame: Frame? = match {
+            subject == null => null,
+            _ => push({
+                action: Action.Operand,
+                first: in.id,
+                second: subject,
+                role: Role.observe
+            })
+        }
+
+        return batch({
+            first: push({
+                action: Action.Match,
+                first: in.id
+            }),
+            second: conditions,
+            third: subject_frame
+        })
     }
 
     if (kind == ExpressionKind.UnionMatch) {
-        const pending = push({
-            stack: in.stack,
-            event: {
+        return batch({
+            first: push({
                 action: Action.UnionMatch,
                 first: in.id
-            }
-        })
-
-        return push({
-            stack: pending,
-            event: {
+            }),
+            second: push({
                 action: Action.Operand,
                 first: in.id,
                 second: table.extra[integers.widen(table.lhs[payload])],
                 role: Role.observe
-            }
+            })
         })
     }
 
-    return in.stack
+    return batch({})
 }

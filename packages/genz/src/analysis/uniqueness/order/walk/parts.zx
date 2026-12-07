@@ -1,43 +1,80 @@
 import integers from "std:integer"
 
-import { Definition } from "../model"
+import { Action, Definition } from "../model"
+import push from "../push"
+import batch from "./batch"
 
 import type { Control } from "core/control_table/model"
-import type { Defined } from "../model"
+import type { Frame } from "../model"
+import type { DefStep } from "./model"
 
 export type Input = {
     control: Control,
-    definitions: Defined[],
-    statement: u64,
-    repeated: u32
+    event: Frame
 }
 
-export type Output = Defined[]
+export type Output = DefStep
 
 export default function (in: Input): Output {
-    const first = integers.widen(in.control.destructure_first[in.statement])
-    const count = integers.widen(in.control.destructure_count[in.statement])
-    const value = in.control.destructure_values[in.statement]
+    const stmt = integers.widen(in.event.first)
+    const first = integers.widen(in.control.destructure_first[stmt])
+    const count = integers.widen(in.control.destructure_count[stmt])
+    const value = in.control.destructure_values[stmt]
+    const initial_symbol: u32? = null
 
-    return loop({
-        definitions: in.definitions,
-        index: 0
+    const found = loop({
+        control: in.control,
+        first,
+        count,
+        pos: integers.widen(in.event.second),
+        symbol: initial_symbol
     }, {
-        while: state => state.index < count,
+        while: state => state.symbol == null && state.pos < state.count,
         next: state => {
-            const symbol = in.control.destructure_symbols[first + state.index]
+            const sym = state.control.destructure_symbols[state.first + state.pos]
 
-            if (symbol != null) {
-                state.definitions[integers.widen(symbol)] = {
-                    kind: Definition.Part,
-                    value,
-                    index: integers.narrow(state.index),
-                    repeated: in.repeated
-                }
+            if (sym != null) {
+                state.symbol = sym
+            } else {
+                state.pos += 1
             }
-
-            state.index += 1
-        },
-        return: state => state.definitions
+        }
     })
+
+    const symbol = found.symbol
+
+    if (symbol == null) {
+        return {
+            has_def: false,
+            symbol: 0,
+            kind: Definition.Part,
+            value: 0,
+            index: 0,
+            update_index: false,
+            batch: batch({})
+        }
+    }
+
+    const next_pos = found.pos + 1
+
+    const next_frame: Frame? = match {
+        next_pos < count => push({
+            action: Action.Parts,
+            first: in.event.first,
+            second: integers.narrow(next_pos)
+        }),
+        _ => null
+    }
+
+    return {
+        has_def: true,
+        symbol: integers.widen(symbol),
+        kind: Definition.Part,
+        value,
+        index: integers.narrow(found.pos),
+        update_index: true,
+        batch: batch({
+            first: next_frame
+        })
+    }
 }

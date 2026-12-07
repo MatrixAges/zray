@@ -4,7 +4,6 @@
 //! the run added. A module this skips, whose analysis fails, or whose tables changed in ways the link cannot account
 //! for is analyzed at its turn.
 const std = @import("std");
-const default_backing = if (@import("builtin").single_threaded) std.heap.page_allocator else std.heap.smp_allocator;
 const frontend = @import("frontend");
 const rx = @import("rx");
 const zx = @import("zx");
@@ -19,6 +18,7 @@ const Frame = History.Frame;
 const Inputs = @import("../prepare.zig").CallInputs;
 const Self = @This();
 const Diagnostic = @import("../../call/target.zig").Diagnostic;
+const default_backing = if (@import("builtin").single_threaded) std.heap.page_allocator else std.heap.smp_allocator;
 
 pub const Window = struct { first: usize, end: usize };
 
@@ -26,6 +26,7 @@ arenas: []std.heap.ArenaAllocator = &.{},
 /// Holds the prepared bindings of the current run.
 bindings: std.heap.ArenaAllocator = .init(default_backing),
 collect_scratch: std.heap.ArenaAllocator,
+cache: ?*frontend.project.ParseCache = null,
 items: std.MultiArrayList(Item) = .empty,
 const Item = struct {
     position: u64,
@@ -82,7 +83,9 @@ fn resetBindings(self: *Self) void {
 /// their turn; only successfully prepared modules consume the batch's parallel slots.
 pub fn analyze(self: *Self, state: *State, cache: *frontend.project.ParseCache, sources: []const frontend.project.Source, derived: Frame, reuse: *const Reuse, window: Window, arguments: *const Inputs) std.mem.Allocator.Error!usize {
     const owner = state.owner;
+
     defer state.owner = owner;
+    self.cache = cache;
 
     var frame: Preparation = .{ .ahead = self, .state = state, .cache = cache, .sources = sources, .derived = derived, .arguments = arguments };
 
@@ -155,9 +158,11 @@ pub const Preparation = struct {
 
         defer temp.free(options.ids);
 
-        if (!options.entry) _ = state.scratch.reset(.retain_capacity);
+        const retain_entry = options.entry and Compilation.retain_entry_metadata;
 
-        const value = try lowerFlow(state, if (options.entry) state.allocator else state.scratch.allocator(), options);
+        if (!retain_entry) _ = state.scratch.reset(.retain_capacity);
+
+        const value = try lowerFlow(state, if (retain_entry) state.allocator else state.scratch.allocator(), options);
 
         if (value == .body) return Body.publishFlow(state, index, &options, value.body);
 
@@ -276,6 +281,7 @@ pub fn publishZX(self: *Self, state: *State, selected: ?usize, index: usize) Sta
     _ = state.scratch.reset(.retain_capacity);
 
     try Zx.link(state, outcome.analyzed, state.finished.destination(index));
+    if (self.cache) |cache| Zx.releaseSyntax(state, cache, index);
 
     return true;
 }

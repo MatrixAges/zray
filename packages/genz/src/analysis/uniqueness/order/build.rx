@@ -7,7 +7,7 @@
     <Call fn="../../../../core/control_table/terminates" in={$in.source.control} />
 
     <Call
-        module="traverse"
+        fn="walk"
         in={{
             ...$in,
             returns: $ctx.terminates,
@@ -15,12 +15,10 @@
         }}
     />
 
-    <Call fn="publish" in={$ctx.traverse.graph} />
-
     <Return
         value={{
-            nodes: $ctx.traverse.nodes,
-            graph: $ctx.publish
+            nodes: $ctx.walk.nodes,
+            graph: $ctx.walk.graph
         }}
     />
 </Module>

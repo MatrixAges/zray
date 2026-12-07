@@ -1,9 +1,8 @@
 import integers from "std:integer"
-import memory from "memory"
 
 import decode from "../levels/decode"
 import { Table } from "../levels/model"
-import load from "../updates/pending/load"
+import lookup from "../updates/pending/lookup"
 
 import type { AtomicRows } from "memory"
 import type { Knowledge } from "../levels/model"
@@ -27,18 +26,15 @@ export default function (in: Input): Output {
 
     const row = integers.widen(in.function_index)
     const slot = integers.widen(in.slot)
-    const updates = working.updates
+    const pending = working.pending
 
-    const stored = match {
-        updates.length == 0 => memory.loadAtomicCell(rows, row, slot),
-        _ => load({
-            updates,
-            rows,
-            row,
-            slot,
-            output: in.table == Table.Outputs
-        })
-    }
+    const stored = lookup({
+        pending,
+        rows,
+        row,
+        slot,
+        output: in.table == Table.Outputs
+    }).before
 
     const value = decode(stored)
 

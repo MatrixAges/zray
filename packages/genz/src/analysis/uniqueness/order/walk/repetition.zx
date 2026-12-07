@@ -1,238 +1,116 @@
 import integers from "std:integer"
 import { max_u32 } from "core/const"
-import decodeOptional from "core/expression_table/decode/optional"
-import decodeTransformKind from "core/expression_table/decode/transform_kind"
-import { TransformKind } from "core/expression_table/kinds"
 
-import { Action, Definition, Role } from "../model"
+import { Action, Role } from "../model"
 import push from "../push"
+import batch from "./batch"
 
 import type { Expressions } from "core/expression_table/model"
-import type { Stack, Defined, Repetition, Frame } from "../model"
+import type { Frame } from "../model"
+import type { RepeatResult } from "./model"
 
 export type Input = {
     table: Expressions,
-    stack: Stack,
-    definitions: Defined[],
-    repetitions: Repetition[],
     parent: u32,
     event: Frame
 }
 
-export type Output = {
-    stack: Stack,
-    definitions: Defined[],
-    repetitions: Repetition[],
-    active: u32
-}
+export type Output = RepeatResult
 
 export default function (in: Input): Output {
     const table = in.table
     const event = in.event
     const first = event.first
     const second = event.second
-    const active = integers.narrow(in.repetitions.length)
+    const owner = first == max_u32 ? second : first
+    const concurrent = event.action == Action.Repeat
 
-    const pending = push({
-        stack: in.stack,
-        event: {
-            action: Action.RestoreLoop,
-            first: in.parent
-        }
+    const restore = push({
+        action: Action.RestoreLoop,
+        first: in.parent
     })
 
-    const repetitions = in.repetitions.push({
-        owner: first == max_u32 ? second : first,
-        parent: in.parent,
-        concurrent: event.action == Action.Repeat
-    })[0]
-
-    if (event.action == Action.Repeat) {
+    if (concurrent) {
         return {
-            stack: push({
-                stack: pending,
-                event: {
+            owner,
+            parent: in.parent,
+            concurrent: true,
+            has_defs: false,
+            cond_sym: 0,
+            param_sym: 0,
+            batch: batch({
+                first: restore,
+                second: push({
                     action: Action.Operand,
                     first,
                     second,
                     role: Role.use
-                }
-            }),
-            definitions: in.definitions,
-            repetitions,
-            active
+                })
+            })
         }
     }
 
+    const extra_pos = integers.widen(table.lhs[integers.widen(first)])
+
     if (event.action == Action.Iteration) {
-        const condition =
-            integers.widen(
-                table.extra[integers.widen(
-                    table.lhs[integers.widen(
-                        first
-                    )]
-                ) + 1]
-            )
-
-        const parameter =
-            integers.widen(
-                table.extra[integers.widen(
-                    table.lhs[integers.widen(
-                        first
-                    )]
-                ) + 2]
-            )
-
+        const cond_sym = integers.widen(table.extra[extra_pos + 1])
+        const param_sym = integers.widen(table.extra[extra_pos + 2])
         const post = table.rhs[integers.widen(first)] != 0
 
         const tail = push({
-            stack: pending,
-            event: {
-                action: Action.Operand,
-                first,
-                second: match {
-                    post =>
-                        table
-                        .extra[integers.widen(
-                            table.lhs[integers.widen(
-                                first
-                            )]
-                        ) + 4],
-                    _ =>
-                        table
-                        .extra[integers.widen(
-                            table.lhs[integers.widen(
-                                first
-                            )]
-                        ) + 5]
-                },
-                role: post ? Role.observe : Role.use
-            }
+            action: Action.Operand,
+            first,
+            second: table.extra[extra_pos + (post ? 4 : 5)],
+            role: post ? Role.observe : Role.use
         })
 
-        const conditions = in.definitions.with(condition, {
-            ...in.definitions[condition],
-            kind: Definition.Condition,
-            value: first,
-            repeated: active
-        })
-
-        const definitions = conditions.with(parameter, {
-            ...conditions[parameter],
-            kind: Definition.Carried,
-            value: first,
-            repeated: active
+        const head = push({
+            action: Action.Operand,
+            first,
+            second: table.extra[extra_pos + (post ? 5 : 4)],
+            role: post ? Role.use : Role.observe
         })
 
         return {
-            stack: push({
-                stack: tail,
-                event: {
-                    action: Action.Operand,
-                    first,
-                    second: match {
-                        post =>
-                            table
-                            .extra[integers.widen(
-                                table.lhs[integers.widen(
-                                    first
-                                )]
-                            ) + 5],
-                        _ =>
-                            table
-                            .extra[integers.widen(
-                                table.lhs[integers.widen(
-                                    first
-                                )]
-                            ) + 4]
-                    },
-                    role: post ? Role.use : Role.observe
-                }
-            }),
-            definitions,
-            repetitions,
-            active
+            owner,
+            parent: in.parent,
+            concurrent: false,
+            has_defs: true,
+            cond_sym,
+            param_sym,
+            batch: batch({
+                first: restore,
+                second: tail,
+                third: head
+            })
         }
     }
 
-    const parameter_first = integers.widen((table.lhs[integers.widen(first)] + 4))
-    const parameter_count = integers.widen(table.rhs[integers.widen(first)])
-
-    const context = match {
-        decodeTransformKind(
-            table.extra[integers.widen(
-                table.lhs[integers.widen(
-                    first
-                )]
-            )]
-        ) == TransformKind.Sort =>
-            decodeOptional(
-                table.extra[integers.widen(
-                    table.lhs[integers.widen(
-                        first
-                    )]
-                ) + 3]
-            ),
-        _ => null
+    const bind_frame: Frame? = match {
+        table.rhs[integers.widen(first)] == 0 => null,
+        _ => push({
+            action: Action.BindLoop,
+            first,
+            second: 0
+        })
     }
 
-    const reduce =
-        decodeTransformKind(
-            table.extra[integers.widen(
-                table.lhs[integers.widen(
-                    first
-                )]
-            )]
-        ) == TransformKind.Reduce
-
-    const definitions = loop({
-        definitions: in.definitions,
-        index: 0
-    }, {
-        while: state => state.index < parameter_count,
-        next: state => {
-            const position =
-                parameter_first + state.index
-            const target = integers.widen(table.extra[position])
-            const carried = reduce && state.index == 0
-            const captured = context != null && state.index == 2
-
-            state.definitions[target] = {
-                ...state.definitions[target],
-                kind: match {
-                    captured => Definition.Value,
-                    carried => Definition.Carried,
-                    _ => Definition.Element
-                },
-                value: match {
-                    captured => context,
-                    _ => first
-                },
-                repeated: active
-            }
-            state.index += 1
-        },
-        return: state => state.definitions
-    })
-
     return {
-        stack: push({
-            stack: pending,
-            event: {
+        owner,
+        parent: in.parent,
+        concurrent: false,
+        has_defs: false,
+        cond_sym: 0,
+        param_sym: 0,
+        batch: batch({
+            first: restore,
+            second: push({
                 action: Action.Operand,
                 first,
-                second:
-                    table
-                    .extra[integers.widen(
-                        table.lhs[integers.widen(
-                            first
-                        )]
-                    ) + 2],
+                second: table.extra[extra_pos + 2],
                 role: Role.use
-            }
-        }),
-        definitions,
-        repetitions,
-        active
+            }),
+            third: bind_frame
+        })
     }
 }

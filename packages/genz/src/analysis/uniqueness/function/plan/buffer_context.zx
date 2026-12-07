@@ -1,6 +1,7 @@
 import integers from "std:integer"
 
 import { slot_stride } from "../../renewals/const"
+import sort from "../levels/growth/sort"
 import { Knowledge } from "../levels/model"
 
 import type { Context, Growth } from "../levels/model"
@@ -58,6 +59,8 @@ export default function (in: Input): Output {
         return: state => state.renewed
     })
 
+    const items = sort(values)
+
     return {
         ...in.context,
         normalized: {
@@ -66,9 +69,9 @@ export default function (in: Input): Output {
             items: []
         },
         renewed: {
-            count: values.length,
+            count: items.length,
             stored: null,
-            items: values
+            items
         }
     }
 }

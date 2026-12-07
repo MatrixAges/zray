@@ -160,11 +160,9 @@ export default function visit(in: Input): Output {
         right_node == null => initial,
         _ => visit({
             environment: in.environment,
-            ...initial.pick([
-                "known",
-                "reads",
-                "slot_deps"
-            ]),
+            known: initial.known,
+            reads: initial.reads,
+            slot_deps: initial.slot_deps,
             request: {
                 node: right_node,
                 slot: request.slot,
@@ -198,14 +196,15 @@ export default function visit(in: Input): Output {
         while: state => state.cursor < arm_count,
         next: state => {
             const node = results[first_arm + state.cursor]
+            const previous_value = state.value
+            const previous_mask = state.dep_mask
+            const next_cursor = state.cursor + 1
 
             const arm = visit({
                 environment,
-                ...state.pick([
-                    "known",
-                    "reads",
-                    "slot_deps"
-                ]),
+                known: state.known,
+                reads: state.reads,
+                slot_deps: state.slot_deps,
                 request: {
                     node,
                     slot,
@@ -220,12 +219,12 @@ export default function visit(in: Input): Output {
 
             state = {
                 ...mergeStep({
-                    value: state.value,
-                    mask: state.dep_mask,
+                    value: previous_value,
+                    mask: previous_mask,
                     output: arm,
                     apply: true
                 }),
-                cursor: state.cursor + 1
+                cursor: next_cursor
             }
         },
         return: state => state.omit([

@@ -1,11 +1,7 @@
 import integers from "std:integer"
 
-import { Role } from "../order/model"
-import before from "./before"
-import consumes from "./consumes"
-import exclusive from "./exclusive"
 import { Usage } from "./model"
-import observe from "./observed"
+import slotUsage from "./slot_usage"
 
 import type { Input as Source, Plan, Query } from "./model"
 
@@ -18,17 +14,6 @@ export type Output = Usage[]
 
 export default function (in: Input): Output {
     const empty: Usage[] = []
-
-    const states = loop({
-        states: empty,
-        count: integers.widen(in.plan.slot_first[in.plan.slot_first.length - 1])
-    }, {
-        while: current => current.states.length < current.count,
-        next: current => {
-            current.states = current.states.push(Usage.Observed)[0]
-        },
-        return: state => state.states
-    })
 
     const shared_query: Query = {
         plan: in.plan,
@@ -44,162 +29,47 @@ export default function (in: Input): Output {
         observe: false
     }
 
-    const sites = in.plan.sites
-
-    const loop_initial = {
-        states,
-        root: 0
-    }
-
-    return loop(loop_initial, {
-        while: current => current.root + 1 < shared_query.plan.first.length,
+    return loop({
+        states: empty,
+        query: shared_query,
+        root: 0,
+        slot: 0
+    }, {
+        while: current => current.root + 1 < current.query.plan.first.length,
         next: current => {
-            const query = {
-                ...shared_query,
-                root: integers.narrow(current.root)
+            const slot_count = integers.widen(
+                current.query.plan.slot_first[current.root + 1] -
+                    current.query.plan.slot_first[current.root]
+            )
+
+            if (current.slot < slot_count) {
+                const first = integers.widen(
+                    current.query.plan.first[current.root]
+                )
+                const end = integers.widen(
+                    current.query.plan.first[current.root + 1]
+                )
+                const home = match {
+                    current.root < current.query.symbols =>
+                        current.query.def_loop[current.root],
+                    _ => current.query.nodes
+                        .repeated[
+                            current.root - current.query.symbols
+                        ]
+                }
+
+                current.states = current.states.push(slotUsage({
+                    query: current.query,
+                    first,
+                    end,
+                    home,
+                    slot: current.slot
+                }))[0]
+                current.slot += 1
+            } else {
+                current.root += 1
+                current.slot = 0
             }
-            const base = integers.widen(query.plan.slot_first[current.root])
-            const first_site = integers.widen(query.plan.first[current.root])
-            const end_site = integers.widen(query.plan.first[current.root + 1])
-            const slot_count = query.plan.slot_first[current.root + 1] -
-                query.plan.slot_first[current.root]
-            const home = match {
-                current.root < query.symbols => query.def_loop[current.root],
-                _ => query.nodes.repeated[current.root - query.symbols]
-            }
-
-            const loop_initial_1 = {
-                states: current.states,
-                index: first_site
-            }
-
-            current.states = loop(loop_initial_1, {
-                while: site => site.index < end_site,
-                next: site => {
-                    const left = site.index
-                    const left_role = sites.role[left]
-
-                    if (left_role != Role.observe) {
-                        const first_slot = integers.widen(sites.lo[left])
-                        const observed = observe({
-                            states: site.states,
-                            query,
-                            base,
-                            site: left,
-                            repeated: query.nodes
-                                .repeated[integers.widen(
-                                    sites.top[left]
-                                )] != home,
-                            first: first_slot,
-                            end: integers.widen(
-                                match {
-                                    sites.hi[left] < slot_count => sites.hi[left],
-                                    _ => slot_count
-                                }
-                            )
-                        })
-
-                        const loop_initial_2 = {
-                            states: observed.states,
-                            active: observed.active,
-                            index: first_site
-                        }
-
-                        site.states = loop(loop_initial_2, {
-                            while: pair => pair.active != 0 && pair.index < end_site,
-                            next: pair => {
-                                const right = pair.index
-                                const first = match {
-                                    sites.lo[left] > sites.lo[right] => sites.lo[left],
-                                    _ => sites.lo[right]
-                                }
-                                const last = match {
-                                    sites.hi[left] < sites.hi[right] => sites.hi[left],
-                                    _ => sites.hi[right]
-                                }
-                                const end = match {
-                                    last < slot_count => last,
-                                    _ => slot_count
-                                }
-                                const same = sites.edge[left] == sites.edge[right] &&
-                                    sites.delta[left] == sites.delta[right]
-
-                                const competing = (
-                                    - left != right
-                                    - and first < end
-                                    - and !same
-                                )
-
-                                if (competing && !exclusive({
-                                    query,
-                                    left,
-                                    right
-                                })) {
-                                    const ordered = before({
-                                        query,
-                                        observation: right,
-                                        consumer: left
-                                    })
-
-                                    const end_slot = integers.widen(end)
-                                    const right_role = sites.role[right]
-
-                                    const result_initial = {
-                                        states: pair.states,
-                                        active: pair.active,
-                                        slot: integers.widen(first)
-                                    }
-
-                                    const result = loop(result_initial, {
-                                        while: slot =>
-                                            slot.active != 0 && slot.slot < end_slot,
-                                        next: slot => {
-                                            const position = base + slot.slot
-                                            const used =
-                                                slot.states[position] != Usage.Shared &&
-                                                consumes({
-                                                    query,
-                                                    site: left,
-                                                    slot: slot.slot,
-                                                    kind: left_role
-                                                })
-                                            const contested = match {
-                                                !used => false,
-                                                !ordered => true,
-                                                _ =>
-                                                    right_role != Role.observe &&
-                                                    consumes({
-                                                        query,
-                                                        site: right,
-                                                        slot: slot.slot,
-                                                        kind: right_role
-                                                    })
-                                            }
-
-                                            if (contested) {
-                                                slot.states[position] = Usage.Shared
-                                                slot.active -= 1
-                                            }
-
-                                            slot.slot += 1
-                                        }
-                                    })
-
-                                    pair.states = result.states
-                                    pair.active = result.active
-                                }
-
-                                pair.index += 1
-                            },
-                            return: state => state.states
-                        })
-                    }
-
-                    site.index += 1
-                },
-                return: state => state.states
-            })
-            current.root += 1
         },
         return: state => state.states
     })

@@ -1,0 +1,58 @@
+import type { Growth } from "../model"
+
+export type Input = Growth[]
+
+export type Output = Growth[]
+
+export default function (in: Input): Output {
+    if (in.length < 2) {
+        return in
+    }
+
+    const ordered = loop({
+        index: 1,
+        sorted: true
+    }, {
+        while: state => state.sorted && state.index < in.length,
+        next: state => {
+            state.sorted = in[state.index - 1].key <= in[state.index].key
+            state.index += 1
+        },
+        return: state => state.sorted
+    })
+
+    if (ordered) {
+        return in
+    }
+
+    return loop({
+        items: in,
+        index: 1
+    }, {
+        while: state => state.index < state.items.length,
+        next: state => {
+            const entry = state.items[state.index]
+
+            const shifted = loop({
+                items: state.items,
+                cursor: state.index
+            }, {
+                while: inner =>
+                    inner.cursor > 0 &&
+                    inner.items[inner.cursor - 1].key > entry.key,
+                next: inner => {
+                    inner.items[inner.cursor] = inner.items[inner.cursor - 1]
+                    inner.cursor -= 1
+                },
+                return: inner => ({
+                    items: inner.items,
+                    cursor: inner.cursor
+                })
+            })
+
+            state.items = shifted.items.with(shifted.cursor, entry)
+            state.index += 1
+        },
+        return: state => state.items
+    })
+}

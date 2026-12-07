@@ -1,0 +1,40 @@
+import { max_u32 } from "core/const"
+
+import { after, before, equal } from "./const"
+
+import type { Candidate } from "./model"
+
+export type Input = Candidate[]
+
+export type Output = u32[]
+
+export default function (in: Input): Output {
+    const sorted = in.map(candidate => candidate.node)[0].sort(
+        (left, right) => match {
+            left < right => before,
+            left > right => after,
+            _ => equal
+        }
+    )[0]
+
+    const empty: u32[] = []
+
+    return loop({
+        nodes: empty,
+        previous: max_u32,
+        index: 0
+    }, {
+        while: state => state.index < sorted.length,
+        next: state => {
+            const node = sorted[state.index]
+
+            if (node != state.previous) {
+                state.nodes = state.nodes.push(node)[0]
+                state.previous = node
+            }
+
+            state.index += 1
+        },
+        return: state => state.nodes
+    })
+}

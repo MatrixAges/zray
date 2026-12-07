@@ -165,6 +165,13 @@ const Intake = struct {
     const History = target(Input, "history");
     pub const Origin = @FieldType(IntakeOutput, "origin");
 
+    fn execute(allocator: std.mem.Allocator, input: Input) Error!entry.Output {
+        return entry.executeCanonical(allocator, input) catch |err| switch (@as(anyerror, err)) {
+            error.OutOfMemory, error.IntegerOverflow, error.Overflow => return error.OutOfMemory,
+            else => std.debug.panic("ownership visit intake failed: {s}", .{@errorName(err)}),
+        };
+    }
+
     fn Decision(comptime kind: Memo.Kind) type {
         return struct { origin: Origin, cached: ?Memo.Result(kind), ahead: ?Ahead.Found(kind), encoded: ?[]const u8 };
     }
@@ -189,7 +196,34 @@ const Intake = struct {
         } else undefined;
 
         const worker = ahead.pool.count() != 0;
-        const ahead_ready = if (worker) try @import("../ahead.zig").Schedule.take(ahead.states, ahead.dirty, index) else false;
+        const recording = ctx.replay.recording != null;
+
+        if (worker and memo != null and history == null and table.?.values.items.len != 0 and Ahead.Schedule.isRunningOrWaiting(ahead.states, index)) {
+            _ = scratch.reset(.{ .retain_with_limit = 1 << 20 });
+
+            const fast_result = try execute(scratch.allocator(), .{
+                .memo = zx.facade.ref(@FieldType(Input, "memo"), &probe),
+                .history = null,
+                .recording = recording,
+                .ahead_ready = false,
+                .ahead_reads = null,
+            });
+
+            if (fast_result.origin == .Cached) {
+                if (fast_result.digest) |digest| @memcpy(&memo.?.key, digest);
+                if (fast_result.memo_row) |row| table.?.values.items[row].used = true;
+                if (!fast_result.following) ctx.replay.trace = null;
+
+                return .{
+                    .origin = .Cached,
+                    .cached = table.?.values.items[fast_result.record.?.row],
+                    .ahead = null,
+                    .encoded = fast_result.encoded,
+                };
+            }
+        }
+
+        const ahead_ready = if (worker) try Ahead.Schedule.take(ahead.states, ahead.dirty, index) else false;
         const found = if (ahead_ready) ahead.result(kind, index) else null;
         var reads: target(Reads, "reads") = undefined;
         var tables: [table_info.field_names.len]Table = undefined;
@@ -216,15 +250,12 @@ const Intake = struct {
         const input: Input = .{
             .memo = if (memo != null) zx.facade.ref(@FieldType(Input, "memo"), &probe) else null,
             .history = if (history != null) zx.facade.ref(@FieldType(Input, "history"), &hist_val) else null,
-            .recording = ctx.replay.recording != null,
+            .recording = recording,
             .ahead_ready = ahead_ready,
             .ahead_reads = if (snapshot) |*value| zx.facade.ref(@FieldType(Input, "ahead_reads"), value) else null,
         };
 
-        const result = entry.executeCanonical(scratch.allocator(), input) catch |err| switch (@as(anyerror, err)) {
-            error.OutOfMemory, error.IntegerOverflow, error.Overflow => return error.OutOfMemory,
-            else => std.debug.panic("ownership visit intake failed: {s}", .{@errorName(err)}),
-        };
+        const result = try execute(scratch.allocator(), input);
 
         if (result.digest) |digest| @memcpy(&memo.?.key, digest);
         if (result.memo_row) |row| table.?.values.items[row].used = true;

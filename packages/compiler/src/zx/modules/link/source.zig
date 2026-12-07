@@ -102,10 +102,10 @@ fn appendBody(body: *const Body, replace_prefix: bool, type_prefix: ?usize, valu
         .type_suffix = input.type_suffix,
     });
 
-    try publishSurface(body, &nodes, &tail, extension.types, values);
+    try publishSurface(body, &nodes, &tail, extension.types, values, temporary);
 }
 
-fn publishSurface(body: *const Body, nodes: *Nodes, tail: *const ir.FunctionTable, type_prefix: usize, values: []const Initializer) program_link.Error!void {
+fn publishSurface(body: *const Body, nodes: *Nodes, tail: *const ir.FunctionTable, type_prefix: usize, values: []const Initializer, temporary: std.mem.Allocator) program_link.Error!void {
     const rule = zx.facade.OperationWith(@import("generated_execution_frontend_facade"), "SourceSurface", "source_surface", .{ .wrap_out = true });
     const InputShape = rule.ValueInput;
     const Declarations = @FieldType(InputShape, "declarations");
@@ -170,17 +170,50 @@ fn publishSurface(body: *const Body, nodes: *Nodes, tail: *const ir.FunctionTabl
         .ports = ports_view,
     };
 
-    const published = (rule.executeCanonical(allocator, input) catch |err| return @import("../artifact.zig").publicationError(err)) orelse return error.InvalidModule;
+    const published = (rule.executeCanonical(temporary, input) catch |err| return @import("../artifact.zig").publicationError(err)) orelse return error.InvalidModule;
 
-    if (published.append) try nodes.appendProgram(storage, program, body.destination.temporary);
+    if (published.append) try nodes.appendProgram(storage, program, temporary);
 
-    const exported = try @import("../function_import.zig").takePublished(allocator, published.rows);
+    const FunctionImport = @import("../function_import.zig");
+    const exported = try allocator.dupe(FunctionImport, try FunctionImport.takePublished(temporary, published.rows));
 
     errdefer allocator.free(exported);
 
+    for (exported) |*member| {
+        member.name = try allocator.dupe(u8, member.name);
+
+        if (member.namespace) |ns| member.namespace = try allocator.dupe(u8, ns);
+    }
+
+    const exports: []const ir.Export = if (published.declarations.types) |rows| blk: {
+        const items = try Surfaces.Owned.takeTypes(allocator, rows);
+
+        for (items) |*item| item.name = try allocator.dupe(u8, item.name);
+
+        break :blk items;
+    } else program.exports;
+
+    const constant_exports: []const ir.Constant = if (published.declarations.constants) |rows| blk: {
+        const constant_input = @import("../../analysis/constants/input.zig");
+        const items = try allocator.alloc(ir.Constant, rows.len);
+
+        for (items, rows) |*slot, row| {
+            slot.* = .{
+                .name = try allocator.dupe(u8, row.name),
+                .type_id = @fromBackingInt(row.value.type_id),
+                .value = switch (constant_input.view(row.value)) {
+                    .string => |text| .{ .string = try allocator.dupe(u8, text) },
+                    else => |value| value,
+                },
+            };
+        }
+
+        break :blk items;
+    } else program.constant_exports;
+
     body.output.surface.* = .{
-        .exports = if (published.declarations.types) |rows| try Surfaces.Owned.takeTypes(allocator, rows) else program.exports,
-        .constant_exports = if (published.declarations.constants) |rows| try Surfaces.Owned.takeConstants(allocator, rows) else program.constant_exports,
+        .exports = exports,
+        .constant_exports = constant_exports,
         .input_type = @fromBackingInt(published.input_type),
         .output_type = @fromBackingInt(published.output_type),
         .store_initializers = try acceptInitializers(allocator, body.shared_initializers, published.initializers),
@@ -199,7 +232,7 @@ fn acceptInitializers(allocator: std.mem.Allocator, shared: []const Initializer,
 
     @memcpy(result[0..prefix.len], prefix);
 
-    for (result[prefix.len..], publication.rows) |*slot, row| slot.* = .{ .identity = row.identity, .schema_version = row.schema_version, .function = @fromBackingInt(row.function) };
+    for (result[prefix.len..], publication.rows) |*slot, row| slot.* = .{ .identity = try allocator.dupe(u8, row.identity), .schema_version = row.schema_version, .function = @fromBackingInt(row.function) };
 
     return result;
 }

@@ -247,6 +247,11 @@ const InferencePhase = struct {
             };
         }
         fn compile(self: *State) Error!void {
+            const module_compile = @import("module_compile.zig");
+            const previous_retain = module_compile.retain_entry_metadata;
+            module_compile.retain_entry_metadata = self.options.retain_entry_calls;
+            defer module_compile.retain_entry_metadata = previous_retain;
+
             const result = try @import("project/mixed.zig").compile(self.allocator, self.backing, self.frame, self.options.modules, self.options.sources, self.options.exports, self.cache, self.options.history, self.inputs);
 
             if (result == .diagnostic) {
@@ -401,6 +406,25 @@ pub const Derivation = struct {
     }
 
     fn index(self: *Derivation) Error!void {
+        if (self.options.history == null and self.cache.bulk_syntax) {
+            const zx_count = self.dependencies.?.sources.zx_count;
+
+            if (self.entries.len < zx_count) {
+                const reachable = try self.backing.alloc(bool, zx_count);
+
+                defer self.backing.free(reachable);
+                @memset(reachable, false);
+
+                for (self.entries) |row| reachable[row] = true;
+
+                const paths = self.dependencies.?.modules.items(.path);
+
+                for (0..zx_count) |row| {
+                    if (!reachable[row]) self.cache.releaseEntrySyntax(paths[row]);
+                }
+            }
+        }
+
         self.backing.free(self.entries);
 
         self.entries = &.{};

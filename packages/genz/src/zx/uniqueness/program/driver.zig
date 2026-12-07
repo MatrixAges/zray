@@ -161,12 +161,10 @@ const Host = struct {
                 ctx.rounds = .{
                     .ahead = ahead,
                     .queue = .{ .queued = try memory.alloc(u8, count), .slots = try memory.alloc(u64, count) },
-                    .cold = if (ctx.memo.persistent) null else .{
-                        .memo = Analysis.Memo.init(ctx.workspace, false),
-                        .settled = try Analysis.Work.Round.Revisions.init(memory, count),
-                        .demanded = try Analysis.Work.Round.Revisions.init(memory, count),
-                        .demand_guarantees = try memory.dupe(u8, ctx.summaries.storage.?.guarantees),
-                    },
+                    .settled = try Analysis.Work.Round.Revisions.init(memory, count),
+                    .demanded = try Analysis.Work.Round.Revisions.init(memory, count),
+                    .demand_guarantees = try memory.dupe(u8, ctx.summaries.storage.?.guarantees),
+                    .cold_memo = if (ctx.memo.persistent) null else Analysis.Memo.init(ctx.workspace, false),
                 };
 
                 return next;
@@ -198,7 +196,7 @@ const Host = struct {
                 const body = effect.body orelse return next;
                 const visit = try round.visit(ctx, effect.kind.?, @intCast(body));
 
-                if (rounds.ahead.pool.keptBytes() >= 32 << 20) rounds.ahead.finish();
+                if (rounds.ahead.pool.keptBytes() >= 12 << 20) rounds.ahead.finish();
 
                 host.step_slot ^= 1;
                 _ = host.step_arenas[host.step_slot].reset(.{ .retain_with_limit = 512 << 10 });
@@ -312,8 +310,11 @@ const Round = struct {
         @memcpy(rounds.queue.queued, initial.queued);
         @memcpy(rounds.queue.slots[0..count], initial.slots[0..count]);
 
+        // Settle propagates caller->callee input guarantees and callee->caller outputs; top-down order reduces re-visits.
+        if (kind == .Settle and ctx.replay.trace == null) std.mem.reverse(u64, rounds.queue.slots[0..count]);
+
         if (initial.guarantees) |guarantees| {
-            if (rounds.cold) |*cold| _ = try reviseCold(ctx, cold.settled, guarantees, true);
+            _ = try reviseRevisions(ctx, rounds.settled, guarantees, true);
 
             @memcpy(ctx.summaries.storage.?.guarantees, guarantees);
         }
@@ -329,20 +330,20 @@ const Round = struct {
         self.columns = .{
             .outputs = ctx.summaries.output,
             .dirty = ahead.dirty,
-            .revisions = if (rounds.cold) |*cold| switch (kind) {
-                .Settle => cold.settled,
+            .revisions = switch (kind) {
+                .Settle => rounds.settled,
                 .Demand => demand: {
-                    if (try reviseCold(ctx, cold.demanded, cold.demand_guarantees, false))
-                        @memcpy(cold.demand_guarantees, ctx.summaries.storage.?.guarantees);
+                    if (try reviseRevisions(ctx, rounds.demanded, rounds.demand_guarantees, false))
+                        @memcpy(rounds.demand_guarantees, ctx.summaries.storage.?.guarantees);
 
-                    break :demand cold.demanded;
+                    break :demand rounds.demanded;
                 },
                 .Plan => null,
-            } else null,
+            },
             .plans = if (kind == .Plan) self.plans.target() else null,
         };
     }
-    fn reviseCold(ctx: *Context, state: *WorkRound.Revisions, other: []const u8, settled: bool) Error!bool {
+    fn reviseRevisions(ctx: *Context, state: *WorkRound.Revisions, other: []const u8, settled: bool) Error!bool {
         var scratch = std.heap.ArenaAllocator.init(std.heap.page_allocator);
 
         defer scratch.deinit();
@@ -392,7 +393,7 @@ const Round = struct {
     }
 
     fn memo(ctx: *Context) *Memo {
-        return if (ctx.rounds.?.cold) |*cold| &cold.memo else ctx.memo;
+        return if (ctx.rounds.?.cold_memo) |*cold_memo| cold_memo else ctx.memo;
     }
     pub fn visit(self: *Round, ctx: *Context, kind: RoundKind, body: usize) Error!?WorkRound.Feedback {
         const cache = memo(ctx);
@@ -412,7 +413,7 @@ const Round = struct {
                 if (revisions) |state| {
                     state.visited[body] = if (result.grew) 0 else revision;
 
-                    if (result.grew) ctx.rounds.?.cold.?.settled.visited[body] = 0;
+                    if (result.grew) ctx.rounds.?.settled.visited[body] = 0;
                 }
 
                 break :feedback result;

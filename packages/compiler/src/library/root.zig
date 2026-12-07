@@ -30,7 +30,11 @@ pub const Result = struct {
 
         self.* = undefined;
     }
+
     pub fn publishInitializers(self: *Result, owned: std.mem.Allocator, backing: std.mem.Allocator, sources: []const Initializer.Borrowed) Error!void {
+        return self.publishInitializersWith(owned, backing, sources, true);
+    }
+    pub fn publishInitializersWith(self: *Result, owned: std.mem.Allocator, backing: std.mem.Allocator, sources: []const Initializer.Borrowed, build_entries: bool) Error!void {
         if (sources.len == 0) return;
 
         var functions: ir.FunctionStorage = .{};
@@ -55,9 +59,283 @@ pub const Result = struct {
 
         self.program.functions = functions.view();
         self.store_initializers = registry.rows.items;
-        self.entries = try buildEntries(owned, self.program, self.exports);
+        self.entries = if (build_entries) try buildEntries(owned, self.program, self.exports) else &.{};
     }
 
+    /// Deep-copies every live field of this result into `owned` so its source arena can be released.
+    pub fn compact(self: *Result, owned: std.mem.Allocator, backing: std.mem.Allocator, build_entries: bool) std.mem.Allocator.Error!void {
+        _ = backing;
+
+        const Origins = @FieldType(Types, "origins");
+        const copied_types = try frontend.type_table.copy(owned, self.program.types);
+        const copied_functions = try Copy.functions(owned, self.program.functions);
+        const copied_natives = try frontend.native_context.copy(owned, self.program.native_modules);
+        const copied_origins = (try Origins.copy(owned, self.nominal_types)).items.view();
+        const copied_exports = try Copy.resultExports(owned, self.exports);
+        const copied_initializers = try Copy.initializers(owned, self.store_initializers);
+        var copied_program = self.program;
+        copied_program.file_name = try owned.dupe(u8, self.program.file_name);
+        copied_program.types = copied_types;
+        copied_program.symbols = try Copy.symbols(owned, self.program.symbols);
+        copied_program.expressions = try Copy.expressions(owned, self.program.expressions);
+        copied_program.contracts = try Copy.contracts(owned, self.program.contracts);
+        copied_program.body = try Copy.controlBody(owned, self.program.body);
+        copied_program.exports = try Copy.irExports(owned, self.program.exports);
+        copied_program.constant_exports = try Copy.constants(owned, self.program.constant_exports);
+        copied_program.functions = copied_functions;
+        copied_program.native_modules = copied_natives;
+        copied_program.stores = try Copy.stores(owned, self.program.stores);
+        self.program = copied_program;
+        self.exports = copied_exports;
+        self.nominal_types = copied_origins;
+        self.store_initializers = copied_initializers;
+        self.entries = if (build_entries) try buildEntries(owned, self.program, self.exports) else &.{};
+    }
+    const Copy = struct {
+        fn strings(owned: std.mem.Allocator, values: []const []const u8) std.mem.Allocator.Error![]const []const u8 {
+            if (values.len == 0) return &.{};
+
+            const result = try owned.alloc([]const u8, values.len);
+
+            for (values, result) |text, *slot| slot.* = try owned.dupe(u8, text);
+
+            return result;
+        }
+        fn optionalStrings(owned: std.mem.Allocator, values: []const ?[]const u8) std.mem.Allocator.Error![]const ?[]const u8 {
+            const result = try owned.alloc(?[]const u8, values.len);
+
+            for (values, result) |maybe_text, *slot| {
+                slot.* = if (maybe_text) |text| try owned.dupe(u8, text) else null;
+            }
+
+            return result;
+        }
+        fn symbols(owned: std.mem.Allocator, src: ir.SymbolTable) std.mem.Allocator.Error!ir.SymbolTable {
+            if (src.count() == 0) return .{};
+
+            return .{
+                .names = try strings(owned, src.names),
+                .ownership = try owned.dupe(ir.SymbolTable.Ownership, src.ownership),
+                .span_end = try owned.dupe(u64, src.span_end),
+                .span_start = try owned.dupe(u64, src.span_start),
+                .types = try owned.dupe(u32, src.types),
+            };
+        }
+        fn expressions(owned: std.mem.Allocator, src: ir.ExpressionTable) std.mem.Allocator.Error!ir.ExpressionTable {
+            if (src.count() == 0 and src.extra.len == 0 and src.strings.len == 0) return .{};
+
+            return .{
+                .extra = try owned.dupe(u32, src.extra),
+                .kinds = try owned.dupe(std.meta.Elem(@TypeOf(src.kinds)), src.kinds),
+                .lhs = try owned.dupe(u32, src.lhs),
+                .rhs = try owned.dupe(u32, src.rhs),
+                .spans = try owned.dupe(u64, src.spans),
+                .strings = try strings(owned, src.strings),
+                .types = try owned.dupe(u32, src.types),
+            };
+        }
+        fn control(owned: std.mem.Allocator, src: ir.ControlTable) std.mem.Allocator.Error!ir.ControlTable {
+            var result: ir.ControlTable = .{};
+
+            inline for (@typeInfo(ir.ControlTable).@"struct".field_names) |name| {
+                const slice = @field(src, name);
+
+                if (slice.len != 0) @field(result, name) = try owned.dupe(std.meta.Elem(@TypeOf(slice)), slice);
+            }
+
+            return result;
+        }
+        fn controlBody(owned: std.mem.Allocator, src: ir.ControlBody) std.mem.Allocator.Error!ir.ControlBody {
+            if (src.root == null and src.control.statement_kinds.len == 0 and src.control.block_first.len == 0) return .{};
+
+            const ptr = try owned.create(ir.ControlTable);
+
+            ptr.* = try control(owned, src.control.*);
+
+            return .{ .control = ptr, .root = src.root };
+        }
+        fn contracts(owned: std.mem.Allocator, src: ir.ContractTable) std.mem.Allocator.Error!ir.ContractTable {
+            if (src.count() == 0) return .{};
+
+            const copied_symbols = try owned.alloc(ir.SymbolTable, src.symbols.len);
+
+            for (src.symbols, copied_symbols) |row, *slot| slot.* = try symbols(owned, row);
+
+            const copied_expressions = try owned.alloc(ir.ExpressionTable, src.expressions.len);
+
+            for (src.expressions, copied_expressions) |row, *slot| slot.* = try expressions(owned, row);
+
+            return .{
+                .expressions = copied_expressions,
+                .kinds = try owned.dupe(ir.ContractTable.Kind, src.kinds),
+                .predicates = try owned.dupe(u32, src.predicates),
+                .span_end = try owned.dupe(u64, src.span_end),
+                .span_start = try owned.dupe(u64, src.span_start),
+                .symbols = copied_symbols,
+            };
+        }
+        fn stores(owned: std.mem.Allocator, src: ir.StoreTable) std.mem.Allocator.Error!ir.StoreTable {
+            if (src.count() == 0) return .{};
+
+            return .{
+                .handles = try strings(owned, src.handles),
+                .paths = try strings(owned, src.paths),
+                .readable = try owned.dupe(bool, src.readable),
+                .types = try owned.dupe(u32, src.types),
+                .writable = try owned.dupe(bool, src.writable),
+            };
+        }
+        fn externalTable(owned: std.mem.Allocator, src: ir.ExternalTable) std.mem.Allocator.Error!ir.ExternalTable {
+            if (src.count() == 0) return .{};
+
+            const inputs = try owned.alloc(?[]const ?[]const u8, src.inputs.len);
+
+            for (src.inputs, inputs) |maybe_names, *slot| {
+                slot.* = if (maybe_names) |names| try optionalStrings(owned, names) else null;
+            }
+
+            const members_list = try owned.alloc([]const []const u8, src.members.len);
+
+            for (src.members, members_list) |member, *slot| slot.* = try strings(owned, member);
+
+            const errors_list = try owned.alloc(?[]const []const u8, src.errors.len);
+
+            for (src.errors, errors_list) |maybe_errs, *slot| {
+                slot.* = if (maybe_errs) |errs| try strings(owned, errs) else null;
+            }
+
+            return .{
+                .inputs = inputs,
+                .modules = try owned.dupe(u32, src.modules),
+                .members = members_list,
+                .exports = try optionalStrings(owned, src.exports),
+                .allocators = try owned.dupe(bool, src.allocators),
+                .io = try owned.dupe(bool, src.io),
+                .process = try owned.dupe(bool, src.process),
+                .tuples = try owned.dupe(bool, src.tuples),
+                .fallible = try owned.dupe(bool, src.fallible),
+                .errors = errors_list,
+                .concurrent = try owned.dupe(bool, src.concurrent),
+            };
+        }
+        fn functions(owned: std.mem.Allocator, src: ir.FunctionTable) std.mem.Allocator.Error!ir.FunctionTable {
+            if (src.count() == 0 and src.external.count() == 0) return .{};
+
+            const copied_contracts = try owned.alloc(ir.ContractTable, src.contracts.len);
+
+            for (src.contracts, copied_contracts) |row, *slot| slot.* = try contracts(owned, row);
+
+            const copied_symbols = try owned.alloc(ir.SymbolTable, src.symbols.len);
+
+            for (src.symbols, copied_symbols) |row, *slot| slot.* = try symbols(owned, row);
+
+            const copied_expressions = try owned.alloc(ir.ExpressionTable, src.expressions.len);
+
+            for (src.expressions, copied_expressions) |row, *slot| slot.* = try expressions(owned, row);
+
+            const copied_control = try owned.alloc(ir.ControlTable, src.control.len);
+
+            for (src.control, copied_control) |row, *slot| slot.* = try control(owned, row);
+
+            const copied_stores = try owned.alloc(ir.StoreTable, src.stores.len);
+
+            for (src.stores, copied_stores) |row, *slot| slot.* = try stores(owned, row);
+
+            return .{
+                .files = try strings(owned, src.files),
+                .input_types = try owned.dupe(u32, src.input_types),
+                .output_types = try owned.dupe(u32, src.output_types),
+                .ownership = try owned.dupe(ir.SymbolTable.Ownership, src.ownership),
+                .store_modes = try owned.dupe(ir.StoreMode, src.store_modes),
+                .contracts = copied_contracts,
+                .symbols = copied_symbols,
+                .expressions = copied_expressions,
+                .control = copied_control,
+                .roots = try owned.dupe(?u32, src.roots),
+                .stores = copied_stores,
+                .externals = try owned.dupe(?u32, src.externals),
+                .external = try externalTable(owned, src.external),
+            };
+        }
+        fn irExports(owned: std.mem.Allocator, src: []const ir.Export) std.mem.Allocator.Error![]const ir.Export {
+            if (src.len == 0) return &.{};
+
+            const result = try owned.alloc(ir.Export, src.len);
+
+            for (src, result) |row, *slot| slot.* = .{ .name = try owned.dupe(u8, row.name), .type_id = row.type_id };
+
+            return result;
+        }
+        fn constants(owned: std.mem.Allocator, src: []const ir.Constant) std.mem.Allocator.Error![]const ir.Constant {
+            if (src.len == 0) return &.{};
+
+            const result = try owned.alloc(ir.Constant, src.len);
+
+            for (src, result) |row, *slot| {
+                slot.* = .{
+                    .name = try owned.dupe(u8, row.name),
+                    .type_id = row.type_id,
+                    .value = switch (row.value) {
+                        .string => |text| .{ .string = try owned.dupe(u8, text) },
+                        else => |value| value,
+                    },
+                };
+            }
+
+            return result;
+        }
+        fn members(owned: std.mem.Allocator, src: []const frontend.project.FunctionImport) std.mem.Allocator.Error![]const frontend.project.FunctionImport {
+            if (src.len == 0) return &.{};
+
+            const result = try owned.alloc(frontend.project.FunctionImport, src.len);
+
+            for (src, result) |row, *slot| {
+                slot.* = .{
+                    .namespace = if (row.namespace) |ns| try owned.dupe(u8, ns) else null,
+                    .name = try owned.dupe(u8, row.name),
+                    .id = row.id,
+                    .input_type = row.input_type,
+                    .output_type = row.output_type,
+                    .intrinsic = row.intrinsic,
+                };
+            }
+
+            return result;
+        }
+        fn resultExports(owned: std.mem.Allocator, src: []const Export) std.mem.Allocator.Error![]const Export {
+            if (src.len == 0) return &.{};
+
+            const result = try owned.alloc(Export, src.len);
+
+            for (src, result) |row, *slot| {
+                slot.* = .{
+                    .name = try owned.dupe(u8, row.name),
+                    .path = try owned.dupe(u8, row.path),
+                    .function = row.function,
+                    .types = try irExports(owned, row.types),
+                    .constants = try constants(owned, row.constants),
+                    .members = try members(owned, row.members),
+                };
+            }
+
+            return result;
+        }
+        fn initializers(owned: std.mem.Allocator, src: []const compiled.StoreInitializer) std.mem.Allocator.Error![]const compiled.StoreInitializer {
+            if (src.len == 0) return &.{};
+
+            const result = try owned.alloc(compiled.StoreInitializer, src.len);
+
+            for (src, result) |row, *slot| {
+                slot.* = .{
+                    .function = row.function,
+                    .identity = try owned.dupe(u8, row.identity),
+                    .schema_version = row.schema_version,
+                };
+            }
+
+            return result;
+        }
+    };
     pub fn graph(self: *const Result) frontend.project.compiled.Graph {
         return .{ .program = self.program, .exports = self.exports, .nominal_types = self.nominal_types, .store_initializers = self.store_initializers };
     }

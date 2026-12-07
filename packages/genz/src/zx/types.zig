@@ -2,7 +2,9 @@ const std = @import("std");
 const zx = @import("zx");
 const ir = @import("zx").ir;
 const node = @import("../node.zig");
-const module = @import("../node/import_module.zig");
+const payloads = @import("../node/import_payloads.zig");
+const view = @import("../node/view.zig");
+const Storage = @import("../node/storage.zig");
 const Lower = @import("lower.zig");
 /// A type expression not built yet: a file that imports the shared type bundle builds each one when first used.
 const unset = TypeScratch.unset;
@@ -111,7 +113,11 @@ const TypeDefinitions = struct {
             .reuse_workspace = self.type_scratch != null,
         };
 
-        const result = (@import("zx").columns.invoke(generated.executeValue, self.allocator, &input) catch |err|
+        var abi_scratch = std.heap.ArenaAllocator.init(self.workspace);
+
+        defer abi_scratch.deinit();
+
+        const result = (@import("zx").columns.invoke(generated.executeValue, abi_scratch.allocator(), &input) catch |err|
             return @import("construction/publication.zig").failure(err)) orelse return error.OutOfMemory;
 
         if (result.imports) |rows| try appendTypeRows(self, declarations, rows);
@@ -119,11 +125,11 @@ const TypeDefinitions = struct {
         if (result.state) |rows| try appendTypeRows(self, declarations, rows);
 
         if (result.workspace) |columns| {
-            self.types = adoptIds(columns.abi_types);
-            self.layouts = adoptIds(columns.abi_layouts);
-            self.state_types = adoptIds(columns.values);
-            self.state_layouts = adoptIds(columns.layouts);
-            self.view_types = adoptIds(columns.views);
+            self.types = try dupIds(self.allocator, columns.abi_types);
+            self.layouts = try dupIds(self.allocator, columns.abi_layouts);
+            self.state_types = try dupIds(self.allocator, columns.values);
+            self.state_layouts = try dupIds(self.allocator, columns.layouts);
+            self.view_types = try dupIds(self.allocator, columns.views);
         }
 
         self.abi_types = self.types;
@@ -286,7 +292,7 @@ fn appendTypeRows(self: *Lower, declarations: ?*@import("../node/blocks.zig").De
     const nodes = self.builder.nodes;
     const start = nodes.declaration_rows.tags.items.len;
 
-    module.appendBorrowed(self.allocator, nodes, @TypeOf(rows), rows) catch |err| return @import("construction/publication.zig").failure(err);
+    appendOwned(self.allocator, nodes, @TypeOf(rows), rows) catch |err| return @import("construction/publication.zig").failure(err);
 
     const Rows = @TypeOf(rows);
     const first = if (@hasField(Rows, "declaration_start")) rows.declaration_start else 0;
@@ -294,7 +300,67 @@ fn appendTypeRows(self: *Lower, declarations: ?*@import("../node/blocks.zig").De
     if (declarations) |roots| try roots.spans.append(.{ .start = @intCast(start + first), .len = @intCast(rows.declarations.tags.len - first) });
 }
 
-/// Takes a table allocated by the generated type builder.
-fn adoptIds(source: []const u32) []node.ExpressionId {
-    return @ptrCast(@constCast(source));
+fn appendOwned(allocator: std.mem.Allocator, target: *Storage, comptime Source: type, source: anytype) payloads.Error!void {
+    const Module = Descriptor(Source);
+
+    if (@hasField(Module, "context")) {
+        const Context = Descriptor(@FieldType(Module, "context"));
+        const context = source.context;
+
+        const base = view.join(
+            zx.columns.view(Descriptor(@FieldType(Context, "expressions")), context.expressions),
+            zx.columns.view(Descriptor(@FieldType(Context, "forms")), context.forms),
+        );
+
+        if (@hasField(Module, "extra")) {
+            const exprs = view.join(base, zx.columns.view(Descriptor(@FieldType(Module, "extra")), source.extra));
+
+            try payloads.Dense.append(allocator, &target.expressions, &exprs);
+        } else {
+            try payloads.Dense.append(allocator, &target.expressions, &base);
+        }
+    } else {
+        const exprs = zx.columns.view(Descriptor(@FieldType(Module, "expressions")), source.expressions);
+
+        try payloads.Dense.append(allocator, &target.expressions, &exprs);
+    }
+
+    if (@hasField(Module, "statements")) {
+        const base = zx.columns.view(Descriptor(@FieldType(Module, "statements")), source.statements);
+        const commands = if (@hasField(Module, "variables")) view.join(base, zx.columns.view(Descriptor(@FieldType(Module, "variables")), source.variables)) else base;
+
+        if (@hasField(Module, "statement_forms") or @hasField(Module, "loops")) {
+            const name = if (@hasField(Module, "statement_forms")) "statement_forms" else "loops";
+            const stmts = view.join(commands, zx.columns.view(Descriptor(@FieldType(Module, name)), @field(source, name)));
+
+            try payloads.Dense.append(allocator, &target.statements, &stmts);
+        } else {
+            try payloads.Dense.append(allocator, &target.statements, &commands);
+        }
+    }
+
+    if (@hasField(Module, "declarations") or @hasField(Module, "functions")) {
+        const name = if (@hasField(Module, "declarations")) "declarations" else "functions";
+        const decls = zx.columns.view(Descriptor(@FieldType(Module, name)), @field(source, name));
+
+        try payloads.Dense.append(allocator, &target.declaration_rows, &decls);
+    }
+
+    if (@hasField(Module, "fields")) _ = try payloads.Plain.appendFields(allocator, &target.field_columns, source.fields, false);
+}
+
+fn Descriptor(comptime Value: type) type {
+    if (@typeInfo(Value) == .pointer) return std.meta.Child(Value);
+    if (@hasField(Value, "zx_origin")) return std.meta.Child(std.meta.Child(@FieldType(Value, "zx_origin")));
+
+    return Value;
+}
+
+/// Copies a table allocated by the generated type builder into long-lived storage.
+fn dupIds(allocator: std.mem.Allocator, source: []const u32) std.mem.Allocator.Error![]node.ExpressionId {
+    const copy = try allocator.alloc(node.ExpressionId, source.len);
+
+    @memcpy(@as([]u32, @ptrCast(copy)), source);
+
+    return copy;
 }

@@ -11,6 +11,10 @@ pub fn renderStoredScoped(allocator: std.mem.Allocator, workspace: std.mem.Alloc
     return Generated.renderStored(allocator, workspace, nodes, ranges, true);
 }
 
+pub fn renderDeclarationSlices(allocator: std.mem.Allocator, workspace: std.mem.Allocator, nodes: *const Storage, rows: []const u32) std.mem.Allocator.Error![]const []const u8 {
+    return Generated.renderDeclarationSlices(allocator, workspace, nodes, rows);
+}
+
 /// The rendered chunks are borrowed until copied to the destination allocator.
 pub fn generatedChunks(allocator: std.mem.Allocator, workspace: std.mem.Allocator, comptime entry: type, input: entry.ValueInput, comptime rejected: anytype) SourceError(rejected)![]u8 {
     var arena = std.heap.ArenaAllocator.init(workspace);
@@ -139,6 +143,74 @@ pub const Generated = struct {
             renderStoredRows(allocator, workspace, nodes, .scoped, ranges)
         else
             renderStoredRows(allocator, workspace, nodes, .range, ranges[0]);
+    }
+    pub fn renderDeclarationSlices(allocator: std.mem.Allocator, workspace: std.mem.Allocator, nodes: *const Storage, rows: []const u32) std.mem.Allocator.Error![]const []const u8 {
+        const Span = struct { start: usize, len: usize };
+        const expressions = view.rows(schema.Expressions, &nodes.expressions);
+        const statements = view.rows(schema.Statements, &nodes.statements);
+        const declaration_rows = view.rows(schema.Declarations, &nodes.declaration_rows);
+        const fields = view.members(schema.Fields, &nodes.field_columns);
+        const arms = view.members(schema.Arms, &nodes.arm_columns);
+
+        const ast = schema.Ast{
+            .expressions = zx.facade.ref(@FieldType(schema.Ast, "expressions"), &expressions),
+            .statements = zx.facade.ref(@FieldType(schema.Ast, "statements"), &statements),
+            .declarations = zx.facade.ref(@FieldType(schema.Ast, "declarations"), &declaration_rows),
+            .fields = zx.facade.ref(@FieldType(schema.Ast, "fields"), &fields),
+            .arms = zx.facade.ref(@FieldType(schema.Ast, "arms"), &arms),
+        };
+
+        const sources = try allocator.alloc([]const u8, rows.len);
+
+        errdefer allocator.free(sources);
+
+        const spans = try workspace.alloc(Span, rows.len);
+
+        defer workspace.free(spans);
+
+        var text_buf: std.ArrayList(u8) = .empty;
+
+        errdefer text_buf.deinit(allocator);
+
+        var arena = zx.Arena.init(workspace);
+
+        defer arena.deinit();
+
+        const ast_item = zx.facade.ref(AstElem, &ast);
+
+        for (rows, spans) |row, *span_out| {
+            if (row >= declaration_rows.tags.len) return error.OutOfMemory;
+
+            const span_value: zx.facade.DerefOptionalField(Selection, "span") = .{ .first = row, .count = 1 };
+
+            const input: Selection = .{
+                .ast = &.{ast_item},
+                .span = zx.facade.ref(@FieldType(Selection, "span"), &span_value),
+                .ranges = null,
+                .indices = null,
+            };
+
+            const batch = (try selectedChunks(arena.allocator(), &input)) orelse return error.OutOfMemory;
+            const start = text_buf.items.len;
+            const size = std.math.cast(usize, batch.size) orelse return error.OutOfMemory;
+
+            try text_buf.ensureUnusedCapacity(allocator, size);
+            for (batch.chunks) |chunk| text_buf.appendSliceAssumeCapacity(chunk);
+
+            while (text_buf.items.len > start and text_buf.items[text_buf.items.len - 1] == '\n') {
+                text_buf.items.len -= 1;
+            }
+
+            span_out.* = .{ .start = start, .len = text_buf.items.len - start };
+
+            arena.reset(64 << 10);
+        }
+
+        for (spans, sources) |span, *dst| {
+            dst.* = if (span.len == 0) &.{} else text_buf.items[span.start .. span.start + span.len];
+        }
+
+        return sources;
     }
     fn renderStoredRows(
         allocator: std.mem.Allocator,

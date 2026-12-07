@@ -1,9 +1,9 @@
 import integers from "std:integer"
-import memory from "memory"
 
 import encode from "../levels/encode"
 import cell from "../updates/cell"
-import load from "../updates/pending/load"
+import lookup from "../updates/pending/lookup"
+import record from "../updates/pending/record"
 
 import type { Exchange, Mark, Working } from "./model"
 
@@ -16,13 +16,13 @@ export type Input = {
 export type Output = Working
 
 export default function (in: Input): Output {
-    const working = {
-        ...in.working,
-        marks: in.working.marks.push(in.mark)[0]
-    }
+    const marks = in.working.marks.push(in.mark)[0]
 
     if (in.exchange.deferred) {
-        return working
+        return {
+            ...in.working,
+            marks
+        }
     }
 
     const { output } = in.mark
@@ -30,37 +30,44 @@ export default function (in: Input): Output {
     const rows = output ? in.exchange.outputs : in.exchange.inputs
     const row = integers.widen(in.mark.function_index)
     const slot = integers.widen(in.mark.slot)
-    const updates = working.updates
+    const pending = in.working.pending
 
-    const before = match {
-        updates.length == 0 => memory.loadAtomicCell(rows, row, slot),
-        _ => load({
-            updates,
-            rows,
-            row,
-            slot,
-            output
-        })
-    }
+    const previous = lookup({
+        pending,
+        rows,
+        row,
+        slot,
+        output
+    })
 
     const next = cell({
-        before,
+        before: previous.before,
         level: encode(in.mark.want),
         joining: true
     })
 
     if (next == null) {
-        return working
+        return {
+            ...in.working,
+            marks
+        }
     }
 
-    return {
-        ...working,
-        changed: working.changed.push(row)[0],
-        updates: updates.push({
+    const updated = record({
+        pending,
+        entry: {
             row,
             slot,
             output,
             value: next
-        })[0]
+        },
+        bucket: previous.bucket
+    })
+
+    return {
+        ...in.working,
+        marks,
+        changed: in.working.changed.push(row)[0],
+        pending: updated
     }
 }

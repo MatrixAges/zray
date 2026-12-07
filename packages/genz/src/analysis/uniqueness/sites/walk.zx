@@ -7,89 +7,98 @@ import trace from "./trace"
 import type { Site, Trace as Output, Walk as Input } from "./model"
 
 export default function (in: Input): Output {
-    const first: u32[] = []
-    const sites: Site[] = []
+    const empty_first: u32[] = []
+    const empty_sites: Site[] = []
+
+    const root_count =
+        in.source.symbols.length + in.source.expressions.kinds.length
 
     const result = loop({
-        first,
-        sites,
-        root: 0
+        walk: in,
+        first: empty_first,
+        sites: empty_sites,
+        root: 0,
+        ref_index: 0,
+        ref_end: 0,
+        in_refs: false
     }, {
-        while: current => current.root < in.source.symbols.length +
-            in.source.expressions.kinds.length,
+        while: current => current.in_refs || current.root < root_count,
         next: current => {
-            const source = in.source
-            const symbol = current.root < source.symbols.length
-            const node = symbol ? 0 : current.root - source.symbols.length
-            const type_id = match {
-                symbol => source.symbols[current.root],
-                _ => source.expressions.types[node]
-            }
+            if (current.in_refs) {
+                if (current.ref_index < current.ref_end) {
+                    const source = current.walk.source
+                    const node = current.walk.references.items[current.ref_index]
+                    const type_id =
+                        source.expressions.types[integers.widen(node)]
+                    const size = source.counts[integers.widen(type_id)]
 
-            const size = source.counts[integers.widen(type_id)]
-            const kind = match {
-                symbol => ExpressionKind.Reference,
-                _ => source.expressions.kinds[node]
-            }
-            const reached = symbol || source.nodes.time[node] != max_u32
-            const projected = kind == ExpressionKind.Field ||
-                kind == ExpressionKind.TupleField || kind == ExpressionKind.OptionalValue
+                    if (size != 0) {
+                        const traced = trace({
+                            walk: current.walk,
+                            node,
+                            size
+                        })
 
-            current.first =
-                current.first.push(integers.narrow(current.sites.length))[0]
+                        if (traced.length != 0) {
+                            current.sites = current.sites.concat(traced)[0]
+                        }
+                    }
 
-            const condition = (
-                - symbol
-                - or size != 0
-                - and reached
-                - and !projected
-            )
+                    current.ref_index += 1
+                } else {
+                    current.in_refs = false
+                    current.root += 1
+                }
+            } else {
+                const source = current.walk.source
+                const symbol = current.root < source.symbols.length
 
-            if (condition) {
+                current.first =
+                    current.first.push(integers.narrow(current.sites.length))[0]
+
                 if (symbol) {
-                    current.sites = loop({
-                        sites: current.sites,
-                        index: integers.widen(in.references.first[current.root]),
-                        end: integers.widen(
-                            in.references.first[current.root + 1]
-                        )
-                    }, {
-                        while: references => references.index < references.end,
-                        next: references => {
-                            const source = in.source
-                            const node =
-                                in.references.items[references.index]
-                            const type_id = source.expressions
-                                .types[integers.widen(
-                                    node
-                                )]
+                    const first_ref = integers.widen(
+                        current.walk.references.first[current.root]
+                    )
+                    const end_ref = integers.widen(
+                        current.walk.references.first[current.root + 1]
+                    )
 
-                            const size = source.counts[integers.widen(type_id)]
+                    if (first_ref < end_ref) {
+                        current.in_refs = true
+                        current.ref_index = first_ref
+                        current.ref_end = end_ref
+                    } else {
+                        current.root += 1
+                    }
+                } else {
+                    const node = current.root - source.symbols.length
+                    const type_id = source.expressions.types[node]
+                    const size = source.counts[integers.widen(type_id)]
+                    const kind = source.expressions.kinds[node]
+                    const reached = source.nodes.time[node] != max_u32
+                    const projected =
+                        kind == ExpressionKind.Field ||
+                        kind == ExpressionKind.TupleField ||
+                        kind == ExpressionKind.OptionalValue
 
-                            if (size != 0) {
-                                references.sites = trace({
-                                    walk: in,
-                                    node,
-                                    size,
-                                    sites: references.sites
-                                })
-                            }
+                    const trackable = size != 0 && reached && !projected
 
-                            references.index += 1
-                        },
-                        return: state => state.sites
-                    })
-                } else if (kind != ExpressionKind.Reference) {
-                    current.sites = trace({
-                        walk: in,
-                        node: integers.narrow(node),
-                        size,
-                        sites: current.sites
-                    })
+                    if (trackable && kind != ExpressionKind.Reference) {
+                        const traced = trace({
+                            walk: current.walk,
+                            node: integers.narrow(node),
+                            size
+                        })
+
+                        if (traced.length != 0) {
+                            current.sites = current.sites.concat(traced)[0]
+                        }
+                    }
+
+                    current.root += 1
                 }
             }
-
-            current.root += 1
         }
     })
 

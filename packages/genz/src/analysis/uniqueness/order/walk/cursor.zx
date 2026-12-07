@@ -1,0 +1,121 @@
+import alternatives from "../alternatives"
+import { Action, Definition } from "../model"
+import push from "../push"
+import statement from "../statement"
+import arms from "./arms"
+import batch from "./batch"
+import bindLoop from "./bind_loop"
+import parts from "./parts"
+import range from "./range"
+import scope from "./scope"
+
+import type { Frame, Input as Source } from "../model"
+import type { CursorResult } from "./model"
+
+export type Input = {
+    source: Source,
+    event: Frame,
+    fork: u32,
+    capture_setters: bool
+}
+
+export type Output = CursorResult
+
+export default function (in: Input): Output {
+    const { source, event } = in
+
+    const blank = push({
+        action: Action.Finish
+    })
+
+    if (event.action == Action.Parts) {
+        return {
+            ...parts({
+                control: source.control,
+                event
+            }),
+            has_pre: false,
+            pre: blank
+        }
+    }
+
+    if (event.action == Action.BindLoop) {
+        return {
+            ...bindLoop({
+                table: source.expressions,
+                event
+            }),
+            has_pre: false,
+            pre: blank
+        }
+    }
+
+    if (event.action == Action.Block) {
+        if (event.second == 0) {
+            return {
+                has_def: false,
+                symbol: 0,
+                kind: Definition.Unknown,
+                value: 0,
+                index: 0,
+                update_index: false,
+                batch: batch({}),
+                has_pre: false,
+                pre: blank
+            }
+        }
+
+        return {
+            has_def: false,
+            symbol: 0,
+            kind: Definition.Unknown,
+            value: 0,
+            index: 0,
+            update_index: false,
+            batch: statement({
+                table: source.control,
+                index: event.first,
+                capture_setters: in.capture_setters
+            }),
+            has_pre: true,
+            pre: push({
+                action: Action.Block,
+                first: event.first + 1,
+                second: event.second - 1
+            })
+        }
+    }
+
+    const next = match event.action {
+        Action.Range => range({
+            source,
+            event
+        }),
+        Action.Arms => arms({
+            source,
+            event
+        }),
+        Action.Scope => scope({
+            table: source.expressions,
+            event
+        }),
+        _ => alternatives({
+            source,
+            action: event.action,
+            index: event.first,
+            fork: in.fork
+        })
+    }
+
+    return {
+        has_def: false,
+        symbol: 0,
+        kind: Definition.Unknown,
+        value: 0,
+        index: 0,
+        update_index: false,
+        batch: next,
+        has_pre: false,
+        pre: blank
+    }
+}

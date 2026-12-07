@@ -38,10 +38,12 @@ pub const Dispatch = struct {
         const pool = ahead.pool;
 
         if (pool.count() == 0) return;
+        if (!pool.hasSpace()) return;
 
-        const body_rows = if (prefetch.probe) ahead.memo_rows.view(RowsType) else undefined;
-        const summary = if (prefetch.probe) BodyRows.summaries(SummariesType, ahead.summaries) else undefined;
-        const table_probe = if (prefetch.probe) @field(memo, @tagName(kind)).probe(TableType) else undefined;
+        const do_probe = prefetch.probe and @field(memo, @tagName(kind)).values.items.len != 0;
+        const body_rows = if (do_probe) ahead.memo_rows.view(RowsType) else undefined;
+        const summary = if (do_probe) BodyRows.summaries(SummariesType, ahead.summaries) else undefined;
+        const table_probe = if (do_probe) @field(memo, @tagName(kind)).probe(TableType) else undefined;
         var probe_buf: [16384]u8 = undefined;
         var probe_arena = std.heap.ArenaAllocator.init(memo.arena.child_allocator);
 
@@ -60,9 +62,10 @@ pub const Dispatch = struct {
                 if (state.unchanged(kind, ahead.bodies.callees[index], index)) continue;
             }
 
+            if (!pool.hasSpace()) return;
             if (!Schedule.canOffer(ahead.states, ahead.dirty, index)) continue;
 
-            if (prefetch.probe) {
+            if (do_probe) {
                 probe_mem.fixed_buffer_allocator.reset();
 
                 _ = probe_arena.reset(.retain_capacity);

@@ -2,6 +2,7 @@ import integers from "std:integer"
 import { max_u32 } from "core/const"
 
 import eligible from "./eligible"
+import locate from "./locate"
 import observes from "./observes"
 
 import type { Completion as Input } from "./model"
@@ -32,22 +33,37 @@ export default function (in: Input): Output {
                 site: state.site
             }
 
-            const completion = match {
-                !context => max_u32,
-                observes(selected) => boundary,
-                eligible(selected) =>
-                    in.ends[id],
-                _ => max_u32
+            if (!context) {
+                state.latest = max_u32
+            } else if (observes(selected)) {
+                if (
+                    source.nodes.finish[id] >
+                        source.nodes.finish[integers.widen(state.latest)]
+                ) {
+                    state.latest = boundary
+                }
+            } else if (eligible(selected)) {
+                const rank = locate({
+                    nodes: in.nodes,
+                    target: boundary
+                })
+                const resolved = match {
+                    rank < in.nodes.length && in.nodes[rank] == boundary =>
+                        in.ends[rank],
+                    _ => max_u32
+                }
+
+                state.latest = match {
+                    resolved == max_u32 => max_u32,
+                    source.nodes.finish[integers.widen(resolved)] >
+                        source.nodes.finish[integers.widen(state.latest)] =>
+                        resolved,
+                    _ => state.latest
+                }
+            } else {
+                state.latest = max_u32
             }
 
-            const last = integers.widen(state.latest)
-
-            state.latest = match {
-                completion == max_u32 => max_u32,
-                source.nodes.finish[integers.widen(completion)] >
-                    source.nodes.finish[last] => completion,
-                _ => state.latest
-            }
             state.site += 1
         },
         return: state => state.latest

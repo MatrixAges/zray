@@ -1,0 +1,68 @@
+import integers from "std:integer"
+import decodeOptional from "core/expression_table/decode/optional"
+import decodeTransformKind from "core/expression_table/decode/transform_kind"
+import { TransformKind } from "core/expression_table/kinds"
+
+import { Action, Definition } from "../model"
+import push from "../push"
+import batch from "./batch"
+
+import type { Expressions } from "core/expression_table/model"
+import type { Frame } from "../model"
+import type { DefStep } from "./model"
+
+export type Input = {
+    table: Expressions,
+    event: Frame
+}
+
+export type Output = DefStep
+
+export default function (in: Input): Output {
+    const table = in.table
+    const first = in.event.first
+    const expr = integers.widen(first)
+    const lhs = integers.widen(table.lhs[expr])
+    const parameter_first = lhs + 4
+    const parameter_count = integers.widen(table.rhs[expr])
+    const cursor = integers.widen(in.event.second)
+    const kind = decodeTransformKind(table.extra[lhs])
+
+    const context: u32? = match {
+        kind == TransformKind.Sort => decodeOptional(table.extra[lhs + 3]),
+        _ => null
+    }
+
+    const reduce = kind == TransformKind.Reduce
+    const target = integers.widen(table.extra[parameter_first + cursor])
+    const carried = reduce && cursor == 0
+    const captured = context != null && cursor == 2
+
+    const next_frame: Frame? = match {
+        cursor + 1 < parameter_count => push({
+            action: Action.BindLoop,
+            first,
+            second: integers.narrow(cursor + 1)
+        }),
+        _ => null
+    }
+
+    return {
+        has_def: true,
+        symbol: target,
+        kind: match {
+            captured => Definition.Value,
+            carried => Definition.Carried,
+            _ => Definition.Element
+        },
+        value: match {
+            captured => context,
+            _ => first
+        },
+        index: 0,
+        update_index: false,
+        batch: batch({
+            first: next_frame
+        })
+    }
+}
