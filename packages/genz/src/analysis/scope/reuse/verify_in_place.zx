@@ -1,0 +1,44 @@
+import integers from "std:integer"
+import { ExpressionKind } from "core/expression_table/kinds"
+
+import type { Expressions } from "core/expression_table/model"
+
+export type Input = {
+    expressions: Expressions,
+    result: u32,
+    in_place_state: u32,
+    alias_symbols: u32[],
+    alias_sources: u32[]
+}
+
+export type Output = bool
+
+export default function (in: Input): Output {
+    const row = integers.widen(in.result)
+
+    if (in.expressions.kinds[row] != ExpressionKind.Reference) {
+        return false
+    }
+
+    const start = in.expressions.lhs[row]
+
+    if (start == in.in_place_state) {
+        return true
+    }
+
+    return loop({
+        current: start,
+        pos: in.alias_symbols.length
+    }, {
+        while: state =>
+            state.pos != 0 && state.current != in.in_place_state,
+        next: state => {
+            state.pos -= 1
+
+            if (in.alias_symbols[state.pos] == state.current) {
+                state.current = in.alias_sources[state.pos]
+            }
+        },
+        return: state => state.current == in.in_place_state
+    })
+}

@@ -26,6 +26,7 @@ export type Selection = {
     stack_buckets: u32[],
     changes: u32?[],
     borrowed: bool[],
+    alias_sources: u32?[],
     iteration: bool
 }
 
@@ -40,6 +41,7 @@ export type Binding = {
     position: u64,
     symbol?: u32,
     value: u32,
+    used: bool,
     action: Action
 }
 
@@ -56,7 +58,8 @@ export type Input = {
     names: u8[][],
     symbol_types: u32[],
     element_storage: bool[],
-    loop_fields?: LoopFields
+    loop_fields?: LoopFields,
+    in_place_state?: u32
 }
 
 export type Request = Input.Omit(
@@ -65,10 +68,11 @@ export type Request = Input.Omit(
     "variables",
     "element_storage"
 ) & {
-    selection: Selection.Omit("changes", "borrowed", "iteration"),
+    selection: Selection.Omit("changes", "borrowed", "iteration", "alias_sources"),
     matching?: Environment,
     iteration_locals?: IterationLocals.Pick("layouts", "inline_lists", "index"),
     borrowed_symbols: bool[],
+    mutable_symbols: bool[],
     allow_borrow_input: bool
 }
 

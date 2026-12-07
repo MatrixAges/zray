@@ -39,6 +39,10 @@ pub inline fn inherit(parent: *Lower, comptime form: Form) Lower {
         if (comptime @field(scope.inherit, field)) @field(child, field) = @field(parent.*, field);
     }
 
+    if (comptime !@hasField(Inherited, "mutable_symbols")) {
+        child.mutable_symbols = parent.mutable_symbols;
+    }
+
     return child;
 }
 

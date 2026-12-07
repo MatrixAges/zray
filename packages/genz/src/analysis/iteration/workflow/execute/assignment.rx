@@ -84,6 +84,33 @@
         ]}
     />
 
+    <If on={$in.update.in_place ?? false}>
+        <If
+            on={$ctx.assignment_value.value == $in.update.value &&
+                $ctx.assignment_value.spans.parts.length == 0 &&
+                $ctx.assignment_value.spans.last == 0}
+        >
+            <Call
+                fn="discard_step"
+                in={{
+                    writer: $in.writer,
+                    value: $in.update.value,
+                    mark: $in.update.mark
+                }}
+            />
+
+            <Call
+                fn="assigned"
+                in={[
+                    $ctx.collectAstSpans,
+                    $ctx.discard_step
+                ]}
+            />
+
+            <Return value={$ctx.assigned} />
+        </If>
+    </If>
+
     <Call fn="index.readAstOrigin" in={$in.writer} />
 
     <Call

@@ -1,7 +1,8 @@
 import integers from "std:integer"
 import decodeOptional from "core/expression_table/decode/optional"
 import { ExpressionKind } from "core/expression_table/kinds"
-import get from "core/integer/index/get"
+
+import candidateAlias from "./alias_candidate"
 
 import type { Active } from "../reuse/model"
 import type { Request } from "./model"
@@ -20,6 +21,7 @@ export type Input = {
 
 export type Output = {
     borrowed: bool[],
+    alias_sources: u32?[],
     updates: Alias[],
     restore: Alias[]
 }
@@ -27,26 +29,24 @@ export type Output = {
 export default function (in: Input): Output {
     const { source, aliases } = in
 
-    const matching = source.matching
     const symbols = source.selection.symbols
     const values = source.selection.values
-    const borrows = source.selection.borrows
     const count = symbols.length
 
     const empty_borrowed: bool[] = []
+    const empty_sources: u32?[] = []
     const empty_updates: Alias[] = []
 
-    if (matching == null || count == 0) {
+    if (source.matching == null || count == 0) {
         return {
             borrowed: empty_borrowed,
+            alias_sources: empty_sources,
             updates: empty_updates,
             restore: empty_updates
         }
     }
 
-    const env = matching
     const kinds = source.expressions.kinds
-    const lhs = source.expressions.lhs
 
     const candidate = loop({
         index: 0,
@@ -55,12 +55,10 @@ export default function (in: Input): Output {
         while: state => state.index < count && !state.found,
         next: state => {
             const pos = state.index
-            const has_borrow = pos < borrows.length && borrows[pos] != 0
             const sym = decodeOptional(symbols[pos])
             const kind = kinds[integers.widen(values[pos])]
-            const found = has_borrow && sym != null && kind == ExpressionKind.Reference
 
-            if (found) {
+            if (sym != null && kind == ExpressionKind.Reference) {
                 state.found = true
             }
 
@@ -72,136 +70,68 @@ export default function (in: Input): Output {
     if (!candidate) {
         return {
             borrowed: empty_borrowed,
+            alias_sources: empty_sources,
             updates: empty_updates,
             restore: empty_updates
         }
     }
 
-    const result = loop({
+    return loop({
         index: 0,
         names: source.names,
         borrowed_symbols: source.borrowed_symbols,
         borrowed: empty_borrowed,
+        alias_sources: empty_sources,
         updates: empty_updates,
         restore: empty_updates
     }, {
         while: state => state.index < count,
         next: state => {
-            const pos = state.index
-            const sym = decodeOptional(symbols[pos])
-            const val = values[pos]
-            const row = integers.widen(val)
+            const picked = candidateAlias({
+                source,
+                aliases,
+                names: state.names,
+                borrowed_symbols: state.borrowed_symbols,
+                pos: state.index
+            })
 
-            const not_reused = match {
-                aliases == null => true,
-                _ => pos >= aliases.changes.length || aliases.changes[pos] == null
-            }
+            if (picked.allowed) {
+                state.restore = state.restore.push({
+                    symbol: picked.symbol,
+                    source: picked.source,
+                    name: picked.prev_name,
+                    borrowed: picked.prev_borrowed
+                })[0]
+                state.updates = state.updates.push({
+                    symbol: picked.symbol,
+                    source: picked.source,
+                    name: picked.target_name,
+                    borrowed: picked.next_borrowed
+                })[0]
+                state.names[picked.sym_idx] = picked.target_name
 
-            const not_mutated = match {
-                aliases == null => true,
-                _ => pos >= aliases.variables.length || !aliases.variables[pos]
-            }
-
-            const has_borrow = pos < borrows.length && borrows[pos] != 0
-            const is_ref = kinds[row] == ExpressionKind.Reference
-
-            const eligible = (
-                - sym != null
-                - and has_borrow
-                - and is_ref
-                - and not_reused
-                - and not_mutated
-            )
-
-            if (eligible) {
-                const sym_id = sym
-                const sym_idx = integers.widen(sym_id)
-                const src = lhs[row]
-                const src_idx = integers.widen(src)
-
-                const src_input = src == 0 && source.allow_borrow_input
-                const borrowed_len = state.borrowed_symbols.length
-                const src_alias = src_idx < borrowed_len && state.borrowed_symbols[src_idx]
-                const src_borrowed = src_input || src_alias
-
-                const safe_types =
-                    source.symbol_types[sym_idx] == source.symbol_types[src_idx]
-
-                const no_stack_sym = get({
-                    index: env.stack_members,
-                    key: sym_id
-                }) == null
-
-                const no_stack_src = get({
-                    index: env.stack_members,
-                    key: src
-                }) == null
-
-                const not_stack = no_stack_sym && no_stack_src
-
-                const no_state_sym = get({
-                    index: env.state_members,
-                    key: sym_id
-                }) == null
-
-                const no_state_src = src == 0 || get({
-                    index: env.state_members,
-                    key: src
-                }) == null
-
-                const not_state = !env.state_active || (no_state_sym && no_state_src)
-                const distinct = sym_id != src
-
-                const allow = (
-                    - src_borrowed
-                    - and distinct
-                    - and safe_types
-                    - and not_stack
-                    - and not_state
-                )
-
-                if (allow) {
-                    const prev_borrowed = match {
-                        sym_idx < borrowed_len => state.borrowed_symbols[sym_idx],
-                        _ => false
-                    }
-
-                    const target_name = state.names[src_idx]
-
-                    state.restore = state.restore.push({
-                        symbol: sym_id,
-                        source: src,
-                        name: state.names[sym_idx],
-                        borrowed: prev_borrowed
-                    })[0]
-                    state.updates = state.updates.push({
-                        symbol: sym_id,
-                        source: src,
-                        name: target_name,
-                        borrowed: true
-                    })[0]
-                    state.names[sym_idx] = target_name
-
-                    if (sym_idx < state.borrowed_symbols.length) {
-                        state.borrowed_symbols[sym_idx] = true
-                    }
-
-                    state.borrowed = state.borrowed.push(true)[0]
-                } else {
-                    state.borrowed = state.borrowed.push(false)[0]
+                if (picked.sym_idx < state.borrowed_symbols.length) {
+                    state.borrowed_symbols[picked.sym_idx] = picked.next_borrowed
                 }
+
+                state.borrowed = state.borrowed.push(true)[0]
+                state.alias_sources = state.alias_sources.push(picked.source)[0]
             } else {
                 state.borrowed = state.borrowed.push(false)[0]
+                state.alias_sources = state.alias_sources.push(null)[0]
             }
 
             state.index += 1
         },
-        return: state => ({
-            borrowed: state.updates.length == 0 ? empty_borrowed : state.borrowed,
-            updates: state.updates,
-            restore: state.restore.reverse()[0]
-        })
-    })
+        return: state => {
+            const has_updates = state.updates.length != 0
 
-    return result
+            return {
+                borrowed: has_updates ? state.borrowed : empty_borrowed,
+                alias_sources: has_updates ? state.alias_sources : empty_sources,
+                updates: state.updates,
+                restore: state.restore.reverse()[0]
+            }
+        }
+    })
 }

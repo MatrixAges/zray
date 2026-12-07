@@ -1,0 +1,180 @@
+import integers from "std:integer"
+import decodeOptional from "core/expression_table/decode/optional"
+import { ExpressionKind } from "core/expression_table/kinds"
+import get from "core/integer/index/get"
+
+import type { Active } from "../reuse/model"
+import type { Request } from "./model"
+
+export type Candidate = {
+    allowed: bool,
+    symbol: u32,
+    source: u32,
+    sym_idx: u64,
+    target_name: u8[],
+    prev_name: u8[],
+    prev_borrowed: bool,
+    next_borrowed: bool
+}
+
+export type Input = {
+    source: Request,
+    aliases?: Active,
+    names: u8[][],
+    borrowed_symbols: bool[],
+    pos: u64
+}
+
+export type Output = Candidate
+
+export default function (in: Input): Output {
+    const { source, aliases, names, borrowed_symbols, pos } = in
+
+    const empty: Candidate = {
+        allowed: false,
+        symbol: 0,
+        source: 0,
+        sym_idx: 0,
+        target_name: [],
+        prev_name: [],
+        prev_borrowed: false,
+        next_borrowed: false
+    }
+
+    const env = source.matching
+
+    if (env == null) {
+        return empty
+    }
+
+    const sym = decodeOptional(source.selection.symbols[pos])
+    const val = source.selection.values[pos]
+    const row = integers.widen(val)
+    const is_ref = source.expressions.kinds[row] == ExpressionKind.Reference
+
+    const has_borrow =
+        pos < source.selection.borrows.length &&
+        source.selection.borrows[pos] != 0
+
+    const not_reused = match {
+        aliases == null => true,
+        _ => pos >= aliases.changes.length || aliases.changes[pos] == null
+    }
+
+    const not_mutated = match {
+        aliases == null => true,
+        _ => pos >= aliases.variables.length || !aliases.variables[pos]
+    }
+
+    const eligible = (
+        - sym != null
+        - and is_ref
+        - and not_reused
+        - and not_mutated
+    )
+
+    if (!eligible) {
+        return empty
+    }
+
+    const sym_id = sym
+    const sym_idx = integers.widen(sym_id)
+    const src = source.expressions.lhs[row]
+    const src_idx = integers.widen(src)
+    const fields = source.loop_fields
+
+    const not_loop_field =
+        fields == null ||
+        sym_idx >= fields.symbols.length ||
+        !fields.symbols[sym_idx]
+
+    const src_input = src == 0 && source.allow_borrow_input
+    const borrowed_len = borrowed_symbols.length
+    const src_alias = src_idx < borrowed_len && borrowed_symbols[src_idx]
+    const src_borrowed = src_input || src_alias
+
+    const safe_types =
+        source.symbol_types[sym_idx] == source.symbol_types[src_idx]
+
+    const not_stack =
+        get({
+            index: env.stack_members,
+            key: sym_id
+        }) == null &&
+        get({
+            index: env.stack_members,
+            key: src
+        }) == null
+
+    const no_state_sym =
+        get({
+            index: env.state_members,
+            key: sym_id
+        }) == null
+
+    const no_state_src =
+        src == 0 ||
+        get({
+            index: env.state_members,
+            key: src
+        }) == null
+
+    const not_state = !env.state_active || (no_state_sym && no_state_src)
+    const distinct = sym_id != src
+
+    const common = (
+        - distinct
+        - and safe_types
+        - and not_stack
+        - and not_state
+        - and not_loop_field
+    )
+
+    if (!common) {
+        return empty
+    }
+
+    const target_name = names[src_idx]
+
+    const immutable_src =
+        src_idx >= source.mutable_symbols.length ||
+        !source.mutable_symbols[src_idx]
+
+    const not_alias_src = aliases == null ||
+        !aliases.alias_sources.some(id => id == src)
+
+    const not_alias_sym = aliases == null ||
+        !aliases.alias_symbols.some(id => id == src)
+
+    const mode_ok = match {
+        has_borrow => src_borrowed,
+        _ => (
+            - !src_borrowed
+            - and src != 0
+            - and target_name.length != 0
+            - and immutable_src
+            - and not_alias_src
+            - and not_alias_sym
+        )
+    }
+
+    if (!mode_ok) {
+        return empty
+    }
+
+    const prev_borrowed = match {
+        sym_idx < borrowed_len => borrowed_symbols[sym_idx],
+        _ => false
+    }
+
+    return {
+        allowed: true,
+        symbol: sym_id,
+        source: src,
+        sym_idx,
+        target_name,
+        prev_name: names[sym_idx],
+        prev_borrowed,
+        next_borrowed: has_borrow
+    }
+}

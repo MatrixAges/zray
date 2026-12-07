@@ -30,6 +30,11 @@ export default function (in: Input): Output {
     const guard = in[4]
 
     const unpacked = unpackSpan(span)
+
+    if (unpacked.count == 0 && guard == null) {
+        return value
+    }
+
     const current = readAstOrigin(writer)
 
     const planned = plan(

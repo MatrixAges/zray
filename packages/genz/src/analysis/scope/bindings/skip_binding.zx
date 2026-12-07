@@ -1,0 +1,31 @@
+import advance from "./advance"
+
+import type { Cursor } from "./collect"
+import type { Binding } from "./model"
+
+export type Input = [Cursor, Binding]
+
+export type Output = Cursor
+
+export default function (in: Input): Output {
+    const [cursor, binding] = in
+
+    const sources = cursor.selection.alias_sources
+    const pos = binding.position
+
+    const src = pos < sources.length ? sources[pos] : null
+
+    const next_used = match {
+        binding.used && src != null => cursor.aliased_used.push(src)[0],
+        _ => cursor.aliased_used
+    }
+
+    return advance([
+        {
+            ...cursor,
+            aliased_used: next_used
+        },
+        pos,
+        0
+    ])
+}

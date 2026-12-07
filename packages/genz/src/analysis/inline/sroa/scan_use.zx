@@ -1,0 +1,133 @@
+import integers from "std:integer"
+import { ExpressionKind } from "core/expression_table/kinds"
+
+import children from "../../ir/children"
+import resolveSlot from "./slot"
+
+import type { Expressions } from "core/expression_table/model"
+
+export type Input = {
+    exprs: Expressions,
+    start: u64,
+    symbol: u32,
+    is_tuple: bool,
+    arg_first: u64,
+    arg_count: u64,
+    id: u64
+}
+
+export type Output = {
+    eligible: bool,
+    matched: bool,
+    slot: u64
+}
+
+export default function (in: Input): Output {
+    const { exprs, start, symbol, is_tuple, arg_first, arg_count, id } = in
+
+    const kind = exprs.kinds[id]
+
+    const fail: Output = {
+        eligible: false,
+        matched: false,
+        slot: 0
+    }
+
+    if (kind == ExpressionKind.Task) {
+        const cap_first = integers.widen((exprs.lhs[id] + 1))
+        const cap_end = cap_first + integers.widen(exprs.rhs[id])
+
+        const task_ok = loop({
+            exprs,
+            symbol,
+            pos: cap_first,
+            end: cap_end,
+            ok: true
+        }, {
+            while: cap => cap.ok && cap.pos < cap.end,
+            next: cap => {
+                if (cap.exprs.extra[cap.pos] == cap.symbol) {
+                    cap.ok = false
+                }
+
+                cap.pos += 1
+            },
+            return: state => state.ok
+        })
+
+        if (!task_ok) {
+            return fail
+        }
+    }
+
+    const match_kind =
+        is_tuple ? ExpressionKind.TupleField : ExpressionKind.Field
+
+    if (kind == match_kind) {
+        const target = integers.widen(exprs.lhs[id])
+
+        const target_ref =
+            target >= start && exprs.kinds[target] == ExpressionKind.Reference
+
+        const ref_match = target_ref && exprs.lhs[target] == symbol
+
+        if (ref_match) {
+            const slot = resolveSlot({
+                exprs,
+                id,
+                is_tuple,
+                arg_first,
+                arg_count
+            })
+
+            if (slot < arg_count) {
+                return {
+                    eligible: true,
+                    matched: true,
+                    slot
+                }
+            }
+
+            return fail
+        }
+    }
+
+    const nested = children({
+        table: exprs,
+        id
+    })
+
+    const children_ok = loop({
+        exprs,
+        start,
+        symbol,
+        nested,
+        pos: 0,
+        ok: true
+    }, {
+        while: scan => scan.ok && scan.pos < scan.nested.length,
+        next: scan => {
+            const child = integers.widen(scan.nested[scan.pos])
+
+            if (child >= scan.start) {
+                const ck = scan.exprs.kinds[child]
+
+                if (
+                    ck == ExpressionKind.Reference &&
+                        scan.exprs.lhs[child] == scan.symbol
+                ) {
+                    scan.ok = false
+                }
+            }
+
+            scan.pos += 1
+        },
+        return: state => state.ok
+    })
+
+    return {
+        eligible: children_ok,
+        matched: false,
+        slot: 0
+    }
+}

@@ -8,10 +8,10 @@ import { Action } from "./model"
 
 import type { Binding as Output, Selected } from "./model"
 
-export type Input = [Selected, u64]
+export type Input = [Selected, u64, u32[]]
 
 export default function (in: Input): Output {
-    const [data, remaining] = in
+    const [data, remaining, aliased_used] = in
 
     const position = remaining - 1
     const symbol = decodeOptional(data.symbols[position])
@@ -20,14 +20,17 @@ export default function (in: Input): Output {
     const kind = data.kinds[row]
 
     const used = match {
-        symbol != null => data.used[integers.widen(symbol)],
+        symbol != null =>
+            data.used[integers.widen(symbol)] ||
+            aliased_used.some(id => id == symbol),
         _ => false
     }
 
     const binding = {
         position,
         symbol,
-        value
+        value,
+        used
     }
 
     if (data.iteration) {

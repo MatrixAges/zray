@@ -244,6 +244,19 @@ pub fn build(b: *std.Build) void {
     });
 
     test_step.dependOn(contracts_step);
+
+    const midend_opt_step = b.step("test-midend-opt", "Validate mid-end inlining, SROA, in-place loop state, and block folding optimizations");
+
+    const midend_opt_mod = b.createModule(.{
+        .root_source_file = b.path("tests/ir/s2c1_midend_test.zig"),
+        .target = target,
+        .optimize = optimize,
+        .imports = &.{
+            .{ .name = "compiler", .module = compiler_mod },
+        },
+    });
+
+    test_step.dependOn(midend_opt_step);
     test_step.dependOn(@import("build/link_runtime.zig").add(b, compiler, target, optimize));
     test_step.dependOn(@import("build/native_runtime.zig").add(b, compiler, target, optimize));
 
@@ -725,6 +738,7 @@ pub fn build(b: *std.Build) void {
         .{ .name = "core-external-table", .module = external_table_mod },
         .{ .name = "expression-bindings", .module = expression_mod },
         .{ .name = "contracts", .module = contracts_mod },
+        .{ .name = "midend-opt", .module = midend_opt_mod },
         .{ .name = "type-validation", .module = type_validation_mod },
         .{ .name = "native-declarations", .module = native_mod },
         .{ .name = "match-module-types", .module = module_types_mod },
@@ -736,6 +750,7 @@ pub fn build(b: *std.Build) void {
     arena_step.dependOn(compiler_core_run);
     expression_step.dependOn(compiler_core_run);
     contracts_step.dependOn(compiler_core_run);
+    midend_opt_step.dependOn(compiler_core_run);
     type_validation_step.dependOn(compiler_core_run);
     native_step.dependOn(compiler_core_run);
     module_types_step.dependOn(compiler_core_run);

@@ -54,6 +54,7 @@ pub fn allocate(self: *Lower, allocator: std.mem.Allocator, names: @FieldType(Re
 
     self.used = try allocator.alloc(bool, @intCast(plan.used_count));
     self.borrowed_symbols = try allocator.alloc(bool, @intCast(plan.used_count));
+    self.mutable_symbols = try allocator.alloc(bool, @intCast(plan.used_count));
     self.cache_reads = try allocator.alloc(u64, @intCast(plan.reads_count));
 }
 
@@ -65,6 +66,7 @@ pub fn clear(self: *Lower) Lower.Error!void {
 
     @memset(self.used, result.used_fill);
     @memset(self.borrowed_symbols, false);
+    @memset(self.mutable_symbols, false);
     @memset(self.cache_reads, result.read_fill);
 }
 

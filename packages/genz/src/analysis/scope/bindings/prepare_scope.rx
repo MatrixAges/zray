@@ -25,7 +25,8 @@
         <Return
             value={{
                 bindings: $ctx.prepare_bindings,
-                locals: $ctx.locals
+                locals: $ctx.locals,
+                in_place_loop_state: false
             }}
         />
     </If>
@@ -45,27 +46,64 @@
         in={{
             source: $in,
             aliases: $ctx.prepare_aliases,
-            borrowed: $ctx.alias_borrowed.borrowed
+            borrowed: $ctx.alias_borrowed.borrowed,
+            alias_sources: $ctx.alias_borrowed.alias_sources
         }}
     />
+
+    <If on={$ctx.alias_borrowed.updates.length != 0}>
+        <If on={$ctx.prepare_aliases != null}>
+            <Return
+                value={{
+                    bindings: $ctx.prepare_bindings,
+                    names: $ctx.prepare_aliases.pick([
+                        "updates",
+                        "restore",
+                        "alias_sources"
+                    ]),
+                    borrow_aliases: $ctx.alias_borrowed.pick([
+                        "updates",
+                        "restore"
+                    ]),
+                    in_place_loop_state: $ctx.prepare_aliases.in_place_loop_state
+                }}
+            />
+        </If>
+
+        <Return
+            value={{
+                bindings: $ctx.prepare_bindings,
+                names: null,
+                borrow_aliases: $ctx.alias_borrowed.pick([
+                    "updates",
+                    "restore"
+                ]),
+                in_place_loop_state: false
+            }}
+        />
+    </If>
+
+    <If on={$ctx.prepare_aliases != null}>
+        <Return
+            value={{
+                bindings: $ctx.prepare_bindings,
+                names: $ctx.prepare_aliases.pick([
+                    "updates",
+                    "restore",
+                    "alias_sources"
+                ]),
+                borrow_aliases: null,
+                in_place_loop_state: $ctx.prepare_aliases.in_place_loop_state
+            }}
+        />
+    </If>
 
     <Return
         value={{
             bindings: $ctx.prepare_bindings,
-            names:
-                $ctx.prepare_aliases == null
-            ? null
-            : $ctx.prepare_aliases.pick([
-                "updates",
-                "restore"
-            ]),
-            borrow_aliases:
-                $ctx.alias_borrowed.updates.length == 0
-            ? null
-            : $ctx.alias_borrowed.pick([
-                "updates",
-                "restore"
-            ])
+            names: null,
+            borrow_aliases: null,
+            in_place_loop_state: false
         }}
     />
 </Module>

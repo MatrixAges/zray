@@ -1,7 +1,7 @@
 import integers from "std:integer"
 import { ExpressionKind } from "core/expression_table/kinds"
 
-import children from "../../ir/children"
+import scanUse from "./scan_use"
 
 import type { Inline } from "../model"
 
@@ -15,6 +15,9 @@ export type Input = {
 
 export type Output = {
     eligible: bool,
+    is_tuple: bool,
+    arg_first: u64,
+    arg_count: u64,
     matches: u64[],
     slots: u64[],
     used: bool[]
@@ -28,16 +31,25 @@ export default function (in: Input): Output {
 
     const fail: Output = {
         eligible: false,
+        is_tuple: false,
+        arg_first: 0,
+        arg_count: 0,
         matches: empty_u64,
         slots: empty_u64,
         used: empty_bool
     }
 
-    if (exprs.kinds[in.argument] != ExpressionKind.Object) {
+    const arg_kind = exprs.kinds[in.argument]
+    const is_tuple = arg_kind == ExpressionKind.Tuple
+
+    if (!is_tuple && arg_kind != ExpressionKind.Object) {
         return fail
     }
 
-    if (exprs.extra[integers.widen(exprs.lhs[in.argument])] != 0) {
+    if (
+        !is_tuple &&
+            exprs.extra[integers.widen(exprs.lhs[in.argument])] != 0
+    ) {
         return fail
     }
 
@@ -51,15 +63,22 @@ export default function (in: Input): Output {
         return fail
     }
 
+    const in_body = in.returned >= in.start
     const ret_ref = exprs.kinds[in.returned] == ExpressionKind.Reference
+    const same_sym = exprs.lhs[in.returned] == in.symbol
 
-    if (in.returned >= in.start && ret_ref) {
-        if (exprs.lhs[in.returned] == in.symbol) {
-            return fail
-        }
+    const ret_self = (
+        - in_body
+        - and ret_ref
+        - and same_sym
+    )
+
+    if (ret_self) {
+        return fail
     }
 
-    const arg_first = integers.widen((exprs.lhs[in.argument] + 1))
+    const raw_lhs = integers.widen(exprs.lhs[in.argument])
+    const arg_first = is_tuple ? raw_lhs : raw_lhs + 1
     const arg_count = integers.widen(exprs.rhs[in.argument])
 
     const initial_used = loop({
@@ -78,6 +97,7 @@ export default function (in: Input): Output {
         exprs,
         start: in.start,
         symbol: in.symbol,
+        is_tuple,
         arg_first,
         arg_count,
         idx: in.start,
@@ -89,121 +109,22 @@ export default function (in: Input): Output {
         while: current =>
             current.eligible && current.idx < current.exprs.kinds.length,
         next: current => {
-            const id = current.idx
-            const kind = current.exprs.kinds[id]
-            if (kind == ExpressionKind.Task) {
-                const cap_first =
-                    integers.widen(
-                        (current.exprs.lhs[id] + 1)
-                    )
-                const cap_end =
-                    cap_first +
-                    integers.widen(
-                        current.exprs.rhs[id]
-                    )
+            const step = scanUse({
+                exprs: current.exprs,
+                start: current.start,
+                symbol: current.symbol,
+                is_tuple: current.is_tuple,
+                arg_first: current.arg_first,
+                arg_count: current.arg_count,
+                id: current.idx
+            })
 
-                current.eligible = loop({
-                    exprs: current.exprs,
-                    symbol: current.symbol,
-                    pos: cap_first,
-                    end: cap_end,
-                    ok: true
-                }, {
-                    while: cap => cap.ok && cap.pos < cap.end,
-                    next: cap => {
-                        if (cap.exprs.extra[cap.pos] == cap.symbol) {
-                            cap.ok = false
-                        }
-                        cap.pos += 1
-                    },
-                    return: state => state.ok
-                })
-            }
-
-            if (current.eligible && kind == ExpressionKind.Field) {
-                const target =
-                    integers.widen(
-                        current.exprs.lhs[id]
-                    )
-                const target_ref =
-                    target >= current.start &&
-                    current.exprs.kinds[target] == ExpressionKind.Reference
-                const ref_match =
-                    target_ref &&
-                    current.exprs.lhs[target] == current.symbol
-
-                if (ref_match) {
-                    const field_index =
-                        current.exprs.rhs[id]
-
-                    const slot = loop({
-                        exprs: current.exprs,
-                        arg_first: current.arg_first,
-                        arg_count: current.arg_count,
-                        field_index,
-                        pos: 0,
-                        found: current.arg_count
-                    }, {
-                        while: search =>
-                            search.found == search.arg_count &&
-                            search.pos < search.arg_count,
-                        next: search => {
-                            const idx =
-                                search.exprs.extra[search.arg_first + search.pos]
-
-                            if (idx == search.field_index) {
-                                search.found = search.pos
-                            }
-                            search.pos += 1
-                        },
-                        return: state => state.found
-                    })
-
-                    if (slot < current.arg_count) {
-                        current.matches = current.matches.push(id)[0]
-                        current.slots = current.slots.push(slot)[0]
-                        current.used = current.used.with(slot, true)
-                    } else {
-                        current.eligible = false
-                    }
-                }
-            } else if (current.eligible) {
-                const nested = children({
-                    table: current.exprs,
-                    id
-                })
-
-                current.eligible = loop({
-                    exprs: current.exprs,
-                    start: current.start,
-                    symbol: current.symbol,
-                    nested,
-                    pos: 0,
-                    ok: true
-                }, {
-                    while: scan => scan.ok && scan.pos < scan.nested.length,
-                    next: scan => {
-                        const child = integers.widen(scan.nested[scan.pos])
-
-                        if (child >= scan.start) {
-                            const ck = scan.exprs.kinds[child]
-
-                            if (ck == ExpressionKind.Reference) {
-                                const cp =
-                                    child
-
-                                if (
-                                    scan.exprs.lhs[child] == scan.symbol
-                                ) {
-                                    scan.ok = false
-                                }
-                            }
-                        }
-
-                        scan.pos += 1
-                    },
-                    return: state => state.ok
-                })
+            if (!step.eligible) {
+                current.eligible = false
+            } else if (step.matched) {
+                current.matches = current.matches.push(current.idx)[0]
+                current.slots = current.slots.push(step.slot)[0]
+                current.used = current.used.with(step.slot, true)
             }
 
             current.idx += 1
@@ -216,6 +137,9 @@ export default function (in: Input): Output {
 
     return {
         eligible: true,
+        is_tuple,
+        arg_first,
+        arg_count,
         matches: scanned.matches,
         slots: scanned.slots,
         used: scanned.used

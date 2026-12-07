@@ -14,6 +14,7 @@ const Self = @This();
 const Parameters = struct {
     previous: [2][]const u8 = undefined,
     flags: [5]bool = @splat(false),
+    mutable: [2]bool = @splat(false),
     context: ?state_scope.Frame(.Iteration) = null,
 };
 
@@ -82,6 +83,12 @@ pub fn release(self: *Self) void {
 
         self.lowering.names[@backingInt(self.iteration.parameter)] = self.parameters.previous[1];
         self.lowering.names[@backingInt(self.iteration.condition_parameter)] = self.parameters.previous[0];
+
+        const cond_idx = @backingInt(self.iteration.condition_parameter);
+        const step_idx = @backingInt(self.iteration.parameter);
+
+        if (cond_idx < self.lowering.mutable_symbols.len) self.lowering.mutable_symbols[cond_idx] = self.parameters.mutable[0];
+        if (step_idx < self.lowering.mutable_symbols.len) self.lowering.mutable_symbols[step_idx] = self.parameters.mutable[1];
     }
 
     if (self.representation) |saved| saved.restore();

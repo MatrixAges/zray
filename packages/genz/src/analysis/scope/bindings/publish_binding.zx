@@ -28,10 +28,9 @@ export default function (in: Input): Output {
     const { request, prepared } = resolved
     const { source, binding } = request
     const { frame, writer, selection, variables, names } = source
-    const { action, position, symbol } = binding
+    const { action, position, symbol, used } = binding
 
     const row = integers.widen(symbol ?? 0)
-    const used = symbol != null && selection.used[row]
     const fields = source.loop_fields
     const loop_field = fields != null && symbol != null && fields.symbols[row]
 

@@ -4,15 +4,18 @@ export type Input = {
     state_active: bool,
     bindings: u64,
     iteration: bool,
-    loop_fields: bool
+    loop_fields: bool,
+    in_place_state?: u32
 }
 
 export type Output = bool
 
 export default function (in: Input): Output {
+    const required = in.in_place_state != null ? 1 : minimum_bindings
+
     const blocked = (
         - !in.state_active
-        - or in.bindings < minimum_bindings
+        - or in.bindings < required
         - or in.iteration
         - or in.loop_fields
     )

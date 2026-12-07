@@ -75,6 +75,10 @@ pub const GeneratedScope = struct {
             .layout = fields.layout,
         } else undefined;
 
+        const incoming_loop_state = lowering.loop_state_symbol;
+
+        lowering.loop_state_symbol = null;
+
         const source_val: Source = .{
             .expressions = zx.columns.pointer(@FieldType(Source, "expressions"), expressions),
             .frame = @ptrCast(lowering),
@@ -88,7 +92,9 @@ pub const GeneratedScope = struct {
             .names = lowering.names,
             .symbol_types = lowering.program.symbols.types,
             .loop_fields = if (lowering.loop_fields != null) zx.facade.ref(@FieldType(Source, "loop_fields"), &loop_fields_val) else null,
+            .in_place_state = if (context == null) incoming_loop_state else null,
             .borrowed_symbols = lowering.borrowed_symbols,
+            .mutable_symbols = lowering.mutable_symbols,
             .allow_borrow_input = lowering.borrow_input and !lowering.thread_state and !lowering.public_value_output,
         };
 
@@ -96,15 +102,27 @@ pub const GeneratedScope = struct {
         const publication = @import("construction/publication.zig");
         var outcome = entry.executeCanonical(temporary, input) catch |err| return publication.failure(err);
         const setup = if (outcome == .Prepared) outcome.Prepared else null;
+        var saved_mutable: []bool = &.{};
+        var setup_in_place = false;
 
         defer if (setup) |prepared| {
+            if (prepared.names) |names| if (names.alias_sources.len != 0) reuse.restoreMutableSources(lowering, names.alias_sources, saved_mutable);
             if (prepared.borrow_aliases) |aliases| reuse.restoreBorrowAliases(lowering, aliases.restore);
             if (prepared.names) |names| reuse.applyNames(lowering, names.restore);
         };
 
         if (setup) |prepared| {
+            setup_in_place = prepared.in_place_loop_state;
+
+            if (setup_in_place) lowering.loop_state_in_place = true;
             if (prepared.locals) |locals| try context.?.symbols.addMany(lowering.allocator, @ptrCast(locals));
-            if (prepared.names) |names| reuse.applyNames(lowering, names.updates);
+
+            if (prepared.names) |names| {
+                reuse.applyNames(lowering, names.updates);
+
+                if (names.alias_sources.len != 0) saved_mutable = try reuse.applyMutableSources(lowering, temporary, names.alias_sources);
+            }
+
             if (prepared.borrow_aliases) |aliases| reuse.applyBorrowAliases(lowering, aliases.updates);
 
             bindings = .{ .source = prepared.bindings, .selection = null, .receipt = null };
@@ -124,6 +142,20 @@ pub const GeneratedScope = struct {
             switch (outcome) {
                 .Expression => |expression| return @fromBackingInt(expression),
                 .BindingsWork => |pending| {
+                    const forward_loop_state =
+                        incoming_loop_state != null and
+                        context == null and
+                        !setup_in_place and
+                        pending.work.expression != null and
+                        pending.work.expression.?.id == @backingInt(scope.result) and
+                        expressions.kinds[@backingInt(scope.result)] == .Scope;
+
+                    if (forward_loop_state) lowering.loop_state_symbol = incoming_loop_state;
+
+                    defer if (forward_loop_state) {
+                        lowering.loop_state_symbol = null;
+                    };
+
                     receipt = try @import("expressions/requests.zig").resolve(lowering, temporary, pending.work, Receipt);
 
                     input = .{ .Bindings = .{

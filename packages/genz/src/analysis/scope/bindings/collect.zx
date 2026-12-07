@@ -10,6 +10,7 @@ export type Request = Prepared.Pick("count", "type_id") & {
 export type Cursor = Request & {
     remaining: u64,
     spans: u64[],
+    aliased_used: u32[],
     running: bool,
     value: u32,
     reused?: u32,
@@ -29,6 +30,7 @@ export default function (in: Input): Output {
     const { count, type_id, value } = prepared
 
     const empty: u64[] = []
+    const empty_used: u32[] = []
 
     const initial_spans = loop({
         index: 0,
@@ -49,6 +51,7 @@ export default function (in: Input): Output {
         type_id,
         remaining: count,
         spans: initial_spans,
+        aliased_used: empty_used,
         running: count != 0,
         value,
         reused: null

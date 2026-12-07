@@ -19,21 +19,21 @@
         fn="next"
         in={[
             $in.selection,
-            $in.remaining
+            $in.remaining,
+            $in.aliased_used
         ]}
     />
 
     <If on={$ctx.next.action == Collect.Action.Skip}>
         <Call
-            fn="advance"
+            fn="skip_binding"
             in={[
                 $in,
-                $ctx.next.position,
-                0
+                $ctx.next
             ]}
         />
 
-        <Return value={$ctx.advance} />
+        <Return value={$ctx.skip_binding} />
     </If>
 
     <If on={$ctx.next.action == Collect.Action.Reuse}>

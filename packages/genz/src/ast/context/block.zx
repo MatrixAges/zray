@@ -15,6 +15,13 @@ export type Input = {
 export type Output = Node
 
 export default function (in: Input): Output {
+    if (in.state.statements.tags.length == in.first) {
+        return {
+            id: in.value,
+            state: in.state
+        }
+    }
+
     const statements = breakValue({
         table: in.state.statements,
         base: in.state.source.statement_base,

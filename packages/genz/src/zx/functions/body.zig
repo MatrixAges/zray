@@ -147,6 +147,7 @@ pub fn run(self: *Lower, temporary: std.mem.Allocator, request: Request) Error!R
 
             @memset(self.used, prepare.used_fill);
             @memset(self.borrowed_symbols, false);
+            @memset(self.mutable_symbols, false);
             @memset(self.cache_reads, prepare.read_fill);
 
             self.allows_allocation = prepare.allows_allocation;

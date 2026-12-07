@@ -1,0 +1,57 @@
+import { AstPayloadOwnership } from "ast_rows"
+
+import publishAstRows from "../../../../ast/rows/publish"
+import emptyStatements from "../../../../ast/statements/empty"
+import { StatementsKind } from "../../../../printer/model/statements"
+
+import type { AstWriter, StatementRows } from "ast_rows"
+import type { Tracker } from "../../state/model"
+
+export type Input = {
+    writer: AstWriter,
+    value: u32,
+    mark?: Tracker
+}
+
+export type Output = u32
+
+export default function (in: Input): Output {
+    const { writer, value, mark } = in
+
+    const base = emptyStatements({})
+
+    const stmt_rows: StatementRows = match {
+        mark != null => {
+            ...base,
+            tags: [
+                StatementsKind.Discard,
+                StatementsKind.Assignment
+            ],
+            offsets: [
+                0,
+                0
+            ],
+            discard: [value],
+            assignment_target: [mark.target],
+            assignment_value: [mark.value]
+        },
+        _ => {
+            ...base,
+            tags: [StatementsKind.Discard],
+            offsets: [0],
+            discard: [value]
+        }
+    }
+
+    const published = publishAstRows([
+        writer,
+        {
+            statement: {
+                source: stmt_rows,
+                ownership: AstPayloadOwnership.Borrowed
+            }
+        }
+    ])
+
+    return mark != null ? 2 : 1
+}

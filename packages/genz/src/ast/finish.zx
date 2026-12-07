@@ -7,6 +7,16 @@ import breakValue from "./statements/break_value"
 import type { Input, Output } from "./bind"
 
 export default function (in: Input): Output {
+    if (in.statements.tags.length == 0) {
+        return {
+            expressions: in.expressions,
+            statements: in.statements,
+            serial: in.serial,
+            id: in.value,
+            valid: true
+        }
+    }
+
     const name = fresh(in.pick([
         "serial",
         "prefix"

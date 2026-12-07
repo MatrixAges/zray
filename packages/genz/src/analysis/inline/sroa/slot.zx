@@ -1,0 +1,46 @@
+import integers from "std:integer"
+
+import type { Expressions } from "core/expression_table/model"
+
+export type Input = {
+    exprs: Expressions,
+    id: u64,
+    is_tuple: bool,
+    arg_first: u64,
+    arg_count: u64
+}
+
+export type Output = u64
+
+export default function (in: Input): Output {
+    if (in.is_tuple) {
+        const idx = integers.widen(in.exprs.rhs[in.id])
+
+        return idx < in.arg_count ? idx : in.arg_count
+    }
+
+    const field_index = in.exprs.rhs[in.id]
+
+    return loop({
+        exprs: in.exprs,
+        arg_first: in.arg_first,
+        arg_count: in.arg_count,
+        field_index,
+        pos: 0,
+        found: in.arg_count
+    }, {
+        while: search =>
+            search.found == search.arg_count &&
+            search.pos < search.arg_count,
+        next: search => {
+            const idx = search.exprs.extra[search.arg_first + search.pos]
+
+            if (idx == search.field_index) {
+                search.found = search.pos
+            }
+
+            search.pos += 1
+        },
+        return: state => state.found
+    })
+}

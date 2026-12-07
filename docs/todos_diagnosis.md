@@ -193,10 +193,10 @@ flowchart TD
             - [x] （Phase 2B-3 延伸 / Phase B2–C）零 `.zx`/`.rx`->Zig 旁路前提下，将冷态 `main.json` `ru_maxrss` 稳定压降至 **`507–515 MB`**（较 `803 MB -> 651 MB` 累降 **`-290+ MB`**，`<= 550 MB` 且清零 `06_types_done` `+100 MB` 瞬时峰值）、`wall` 压至 **`8.45–8.47s`** / `emit 4.46–4.50s` / `infer 3.08–3.10s` / `bin 12.39 MB`（热增量 **`46 ms` / `29.3 MB` RSS**），完成三阶段不动点与 `stage2` 引导器刷新并解锁 `Stage 2C`；原 `Settle -> Demand` 全局固定点剩余耗时（`~3.22s`）不再用 Zig 旁路微调，交由紧随其后的 `S2-C3` 单趟 DAG 摘要从算法层根治（详见 [100x 诊断报告](perf_rss_100x_diagnosis.md)）
 
     - [ ] **Stage 2C（并行组：3 轨并发，前置：2B `[x]` 且引导器已刷新）**
-        - [ ] **轨道 `S2-C1`：三趟线性中端 Place/CFG IR 优化（§4.2，OWNS: `packages/genz/src/zx/prepare.zig`, `packages/genz/src/analysis/iteration`, `packages/genz/src/node/builder.zig`）**
-            - [ ] Pass 1：全程序 DAG 单点调用（`call_sites == 1 && !is_public_root`）或微型函数（`expr_count <= 24`）自底向上内联 + SROA（聚合标量替换消除临时结构体/元组）
-            - [ ] Pass 2：`analysis/iteration/` 识别 `loop.next` 独占状态线性覆盖链，改为顶层 `var state` 原地字段赋值
-            - [ ] Pass 3：`node/builder.zig` 折叠空 `block` 与冗余恒等局部绑定
+        - [x] **轨道 `S2-C1`：三趟线性中端 Place/CFG IR 优化（§4.2，OWNS: `packages/genz/src/zx/prepare.zig`, `packages/genz/src/analysis/iteration`, `packages/genz/src/node/builder.zig`）**
+            - [x] Pass 1：全程序 DAG 迭代三色后序（`inline/order.zx`）自底向上内联（单点调用或 `expr_count <= inline_budget`）+ Tuple/Object SROA（`inline/sroa/{slot,scan_use,check,apply}.zx`）+ 立即字面量投影折叠（`inline/expression/{pure_leaf,fold}.zx`）
+            - [x] Pass 2：`analysis/{scope/reuse,iteration}` 识别 `loop.next` 独占状态线性覆盖链（含捕获闭包外层传递与 `verify_in_place.zx` 闭链校验），改为顶层状态原地字段赋值并消除 `var updated_` 与回写赋值
+            - [x] Pass 3：`ast/**` 与 `analysis/{aggregate,scope/bindings,statements/emit}` 折叠空 `block`、跳过控制块/作用域未用纯 `Reference` 绑定并做不可变恒等局部别名消解（`alias_candidate.zx` / `skip_binding.zx` / `skip_evaluate.zx`）
         - [ ] **轨道 `S2-C2`：错误集精确推导、支配区间 BCE 与 SIMD / 集合原地算子（§3.3 / §4.3，OWNS: `packages/core/src/error_effects.zig`, `packages/compiler/src/zx/analysis/analyzer/expressions/capture.zx`, `packages/genz/src/analysis/{bounds,simd,transform,collections}`）**
             - [ ] `core/src/error_effects/` 移除 `<Store>`/`<Parallel>` 无条件 `unknown = true` 毒化，落地基于 `ErrorInternBitset` 的精确有限错误集格推导
             - [ ] 新增 `genz/src/analysis/bounds/prove.zx` 支配区间与归纳变量 BCE：已证访问去检查、未证访问单次 `@branchHint(.cold)` + 去二次检查，全安全函数剥离 `ErrorSet!` 返回类型解锁 LLVM 自动向量化

@@ -21,7 +21,8 @@ export type Bindings = {
 }
 
 export type Source = Bindings & {
-    matching: Environment
+    matching: Environment,
+    in_place_state?: u32
 }
 
 export type Job = Source & {
@@ -31,14 +32,16 @@ export type Job = Source & {
 export type Input = Bindings & {
     expressions: Expressions,
     symbol_types: u32[],
-    candidates: Candidates
+    candidates: Candidates,
+    in_place_state?: u32
 }
 
 export type Plan = {
     changes: u32?[],
     variables: bool[],
     alias_symbols: u32[],
-    alias_sources: u32[]
+    alias_sources: u32[],
+    in_place_loop_state: bool
 }
 
 export type Active = Plan & {
@@ -59,7 +62,8 @@ export type Work = Plan & {
     last: Last,
     bound: Last,
     binding: u64,
-    candidate: u64
+    candidate: u64,
+    in_place_used: bool
 }
 
 export type Scan = {

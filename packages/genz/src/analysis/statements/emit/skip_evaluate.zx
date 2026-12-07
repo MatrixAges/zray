@@ -1,0 +1,15 @@
+import integers from "std:integer"
+import { ExpressionKind } from "core/expression_table/kinds"
+
+import type { Input } from "./model"
+
+export type Output = bool
+
+export default function (in: Input): Output {
+    const { context, statement } = in
+
+    const payload = integers.widen(context.control.statement_payloads[statement])
+    const value = integers.widen(context.control.evaluations[payload])
+
+    return context.expressions.kinds[value] == ExpressionKind.Reference
+}

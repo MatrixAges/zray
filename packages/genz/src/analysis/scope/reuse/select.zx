@@ -9,29 +9,31 @@ export type Input = {
     last: Last,
     bound: Last,
     row: u64,
-    binding: u64
+    binding: u64,
+    in_place_used: bool
 }
 
-export type Output = u64?
+export type Output = {
+    found: bool,
+    position?: u64,
+    in_place: bool
+}
 
 export default function (in: Input): Output {
+    const fail: Output = {
+        found: false,
+        position: null,
+        in_place: false
+    }
+
     if (!qualified(in.pick([
         "source",
         "row"
     ]))) {
-        return null
+        return fail
     }
 
     const symbol = in.source.candidates.previous[in.row]
-
-    const previous = get({
-        last: in.bound,
-        symbol
-    })
-
-    if (previous == null) {
-        return null
-    }
 
     const last = get({
         last: in.last,
@@ -39,8 +41,34 @@ export default function (in: Input): Output {
     })
 
     if (last == null || last != in.binding) {
-        return null
+        return fail
     }
 
-    return previous
+    const is_in_place =
+        in.source.in_place_state != null &&
+        symbol == in.source.in_place_state &&
+        !in.in_place_used
+
+    if (is_in_place) {
+        return {
+            found: true,
+            position: null,
+            in_place: true
+        }
+    }
+
+    const previous = get({
+        last: in.bound,
+        symbol
+    })
+
+    if (previous == null) {
+        return fail
+    }
+
+    return {
+        found: true,
+        position: previous,
+        in_place: false
+    }
 }

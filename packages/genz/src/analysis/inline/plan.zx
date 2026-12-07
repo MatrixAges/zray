@@ -4,6 +4,7 @@ import { ExpressionKind } from "core/expression_table/kinds"
 import { inline_budget, small_inline_budget } from "../../const"
 import simple from "../control/simple"
 import primitive from "../types/primitive"
+import orderFunctions from "./order"
 
 import type { Table } from "core/type_table/model"
 import type { Functions } from "../model"
@@ -20,39 +21,51 @@ export type Output = {
 }
 
 export default function (in: Input): Output {
+    const graph = orderFunctions({
+        functions: in.functions
+    })
+
     return loop({
         types: in.types,
         functions: in.functions,
         pure: in.pure,
+        order: graph.order,
+        cyclic: graph.cyclic,
         costs: in.pure.map(value => 0)[0],
         available: false,
-        index: 0
+        step: 0
     }, {
-        while: current => current.index < current.pure.length,
+        while: current => current.step < current.order.length,
         next: current => {
-            const { functions, index } = current
+            const index = current.order[current.step]
+            const { functions } = current
             const input_type = functions.input_types[index]
             const input = integers.widen(input_type)
             const same_kinds = functions.contracts[index].kinds.length == 0
             const local = functions.externals[index] == null
             const no_stores = functions.stores[index].paths.length == 0
 
-            const eligible =
-                (
-                    - current.pure[current.index]
-                    - and local
-                    - and no_stores
-                    - and same_kinds
-                )
-            const primitives = primitive({
-                types: current.types,
-                id: input_type
-            }) && primitive({
-                types: current.types,
-                id: functions.output_types[index]
-            })
+            const eligible = (
+                - current.pure[index]
+                - and !current.cyclic[index]
+                - and local
+                - and no_stores
+                - and same_kinds
+            )
+
+            const primitives =
+                primitive({
+                    types: current.types,
+                    id: input_type
+                }) &&
+                primitive({
+                    types: current.types,
+                    id: functions.output_types[index]
+                })
+
             const empty =
-                current.types.kinds[input] == 0 && current.types.first[input] == 0
+                current.types.kinds[input] == 0 &&
+                current.types.first[input] == 0
 
             const candidate = (
                 - eligible
@@ -61,18 +74,23 @@ export default function (in: Input): Output {
 
             const max_cost = primitives ? small_inline_budget : inline_budget
 
-            if (candidate && simple({
-                control: functions.control[index],
-                root: functions.roots[index]
-            })) {
+            if (
+                candidate &&
+                    simple({
+                        control: functions.control[index],
+                        root: functions.roots[index]
+                    })
+            ) {
                 const table = functions.expressions[index]
 
                 const counted = loop({
                     table,
-                    index: current.index,
+                    index,
                     limit: max_cost,
                     cost:
-                        table.kinds.length + functions.symbols[index].names.length + 1,
+                        table.kinds.length +
+                        functions.symbols[index].names.length +
+                        1,
                     position: 0
                 }, {
                     while: items =>
@@ -92,7 +110,8 @@ export default function (in: Input): Output {
                                 )
 
                             items.cost = match {
-                                child >= items.index => items.limit + 1,
+                                child == items.index || current.cyclic[child] =>
+                                    items.limit + 1,
                                 _ => items.cost + current.costs[child]
                             }
                         }
@@ -103,16 +122,16 @@ export default function (in: Input): Output {
                 })
 
                 if (counted <= max_cost) {
-                    current.costs[current.index] = counted
+                    current.costs[index] = counted
                     current.available = true
                 }
             }
 
-            current.index += 1
+            current.step += 1
         },
-        return: state => ({
-            costs: state.costs,
-            available: state.available
-        })
+        return: state => state.pick([
+            "costs",
+            "available"
+        ])
     })
 }

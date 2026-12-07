@@ -15,6 +15,13 @@ export type Output = Node
 export default function (in: Input): Output {
     const context = in.state.context
 
+    if (in.state.body.tags.length == 0) {
+        return {
+            id: in.value,
+            state: context
+        }
+    }
+
     const label = fresh({
         serial: context.serial,
         prefix: block_prefix

@@ -77,6 +77,27 @@
             />
         </If>
 
+        <Call fn="skip_binding" in={$in.statement} />
+
+        <If on={$ctx.skip_binding}>
+            <Call
+                fn="publish"
+                in={[
+                    $in.statement.context.writer,
+                    $in.statement.index,
+                    $in.prefix,
+                    0,
+                    false
+                ]}
+            />
+
+            <Return
+                value={{
+                    emitted: $ctx.publish
+                }}
+            />
+        </If>
+
         <Call fn="binding_input" in={$in.statement} />
 
         <If on={$in.receipt == null}>
@@ -286,6 +307,27 @@
     </If>
 
     <If on={$ctx.body_operation == Body.Output.Evaluate}>
+        <Call fn="skip_evaluate" in={$in.statement} />
+
+        <If on={$ctx.skip_evaluate}>
+            <Call
+                fn="publish"
+                in={[
+                    $in.statement.context.writer,
+                    $in.statement.index,
+                    $in.prefix,
+                    0,
+                    false
+                ]}
+            />
+
+            <Return
+                value={{
+                    emitted: $ctx.publish
+                }}
+            />
+        </If>
+
         <Call fn="discard_plan" in={$in.statement} />
 
         <Call module="request_body" />

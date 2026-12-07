@@ -3,6 +3,10 @@
 
     <Args in={Binding.ResultRequest} out={u32} />
 
+    <If on={$in.body_count == 0 && $in.guard == null}>
+        <Return value={$in.value} />
+    </If>
+
     <Call fn="../../../ast/rows/origin" in={$in.writer} />
 
     <Call

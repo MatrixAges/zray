@@ -39,6 +39,18 @@
             ]}
         />
 
+        <If on={$ctx.projectStateOwnership.binding == 0}>
+            <Return
+                value={{
+                    value: $ctx.projectStateOwnership.root,
+                    spans: {
+                        parts: [],
+                        last: $ctx.projectStateOwnership.body
+                    }
+                }}
+            />
+        </If>
+
         <Return
             value={{
                 value: $ctx.projectStateOwnership.root,

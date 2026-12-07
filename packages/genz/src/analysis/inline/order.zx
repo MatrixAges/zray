@@ -1,0 +1,98 @@
+import integers from "std:integer"
+import { ExpressionKind } from "core/expression_table/kinds"
+
+import type { Functions } from "../model"
+
+export type Input = {
+    functions: Functions
+}
+
+export type Output = {
+    order: u64[],
+    cyclic: bool[]
+}
+
+export default function (in: Input): Output {
+    const count = in.functions.roots.length
+    const zero: u64 = 0
+    const unvisited: u8 = 0
+    const empty_order: u64[] = []
+    const empty_stack: u64[] = []
+    const color = in.functions.roots.map(root => unvisited)[0]
+    const scan_pos = in.functions.roots.map(root => zero)[0]
+    const cyclic = in.functions.roots.map(root => false)[0]
+
+    return loop({
+        functions: in.functions,
+        count,
+        color,
+        scan_pos,
+        cyclic,
+        stack: empty_stack,
+        order: empty_order,
+        root: zero
+    }, {
+        while: state => state.root < state.count || state.stack.length != 0,
+        next: state => {
+            if (state.stack.length == 0) {
+                if (state.color[state.root] == 0) {
+                    state.color[state.root] = 1
+                    state.stack = state.stack.push(state.root)[0]
+                }
+
+                state.root += 1
+            } else {
+                const unit = state.stack[state.stack.length - 1]
+                const table = state.functions.expressions[unit]
+                const total = table.kinds.length
+
+                const next_call = loop({
+                    kinds: table.kinds,
+                    pos: state.scan_pos[unit],
+                    found: total
+                }, {
+                    while: scan => scan.found == total && scan.pos < total,
+                    next: scan => {
+                        if (scan.kinds[scan.pos] == ExpressionKind.Call) {
+                            scan.found = scan.pos
+                        }
+
+                        scan.pos += 1
+                    },
+                    return: scan => scan.found
+                })
+
+                if (next_call < total) {
+                    state.scan_pos[unit] = next_call + 1
+
+                    const callee =
+                        integers.widen(
+                            table.extra[integers.widen(
+                                table.lhs[next_call]
+                            )]
+                        )
+
+                    if (callee < state.count) {
+                        const mark = state.color[callee]
+
+                        if (mark == 1) {
+                            state.cyclic[unit] = true
+                            state.cyclic[callee] = true
+                        } else if (mark == 0) {
+                            state.color[callee] = 1
+                            state.stack = state.stack.push(callee)[0]
+                        }
+                    }
+                } else {
+                    state.stack = state.stack.pop()[0]
+                    state.color[unit] = 2
+                    state.order = state.order.push(unit)[0]
+                }
+            }
+        },
+        return: state => state.pick([
+            "order",
+            "cyclic"
+        ])
+    })
+}

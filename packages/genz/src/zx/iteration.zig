@@ -61,10 +61,30 @@ const Execution = struct {
             }
         }
 
-        var receipt: Receipt = .{ .cache = undefined, .expression = null, .spans = null };
+        var receipt: Receipt = .{ .cache = undefined, .expression = null, .in_place = null, .spans = null };
 
         if (request.child) |child| {
+            const eligible_step =
+                frame.step_scope == .Ordinary and
+                frame.fields == null and
+                frame.initial.parameters == .State and
+                lowering.iteration_value == null and
+                lowering.loop_fields == null and
+                child.id == @backingInt(frame.iteration.body) and
+                lowering.program.expressions.kinds[@intCast(child.id)] == .Scope;
+
+            const prev_loop_sym = lowering.loop_state_symbol;
+            const prev_loop_in_place = lowering.loop_state_in_place;
+
+            defer {
+                lowering.loop_state_symbol = prev_loop_sym;
+                lowering.loop_state_in_place = prev_loop_in_place;
+            }
+
+            lowering.loop_state_symbol = if (eligible_step) @backingInt(frame.iteration.parameter) else null;
+            lowering.loop_state_in_place = false;
             receipt.expression = @backingInt(try @import("expressions/operand.zig").lower(lowering, child));
+            receipt.in_place = if (eligible_step) lowering.loop_state_in_place else null;
         }
 
         if (request.restore_name) |name| self.rename(name);
@@ -103,6 +123,17 @@ const Execution = struct {
         };
 
         frame.parameters.previous = .{ binding.previous_condition, binding.previous_step };
+
+        const cond_idx = @backingInt(frame.iteration.condition_parameter);
+        const step_idx = @backingInt(frame.iteration.parameter);
+
+        frame.parameters.mutable = .{
+            if (cond_idx < frame.lowering.mutable_symbols.len) frame.lowering.mutable_symbols[cond_idx] else false,
+            if (step_idx < frame.lowering.mutable_symbols.len) frame.lowering.mutable_symbols[step_idx] else false,
+        };
+
+        if (cond_idx < frame.lowering.mutable_symbols.len) frame.lowering.mutable_symbols[cond_idx] = true;
+        if (step_idx < frame.lowering.mutable_symbols.len) frame.lowering.mutable_symbols[step_idx] = true;
 
         self.rename(binding.name);
 

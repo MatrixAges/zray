@@ -1,67 +1,33 @@
-import integers from "std:integer"
-import decodeOptional from "core/expression_table/decode/optional"
-
-import bind from "./bind"
-import select from "./select"
+import runPlan from "./run_plan"
+import verifyInPlace from "./verify_in_place"
 
 import type { Work as Input, Plan as Output } from "./model"
 
 export default function (in: Input): Output {
-    return loop(in, {
-        while: state => state.binding < in.source.symbols.length,
-        next: state => {
-            const symbol = decodeOptional(in.source.symbols[state.binding])
-            const candidates = in.source.candidates
-            const row = state.candidate
-            const present = match {
-                row < candidates.bindings.length =>
-                    integers.widen(candidates.bindings[row]) == state.binding,
-                _ => false
-            }
+    const planned = runPlan(in)
+    const target = in.source.in_place_state
 
-            if (symbol != null) {
-                if (present) {
-                    const previous = select({
-                        source: in.source,
-                        last: in.last,
-                        bound: state.bound,
-                        row,
-                        binding: state.binding
-                    })
+    if (!planned.in_place_loop_state || target == null) {
+        return planned
+    }
 
-                    if (previous != null) {
-                        const change = integers.narrow(row)
+    const closed = verifyInPlace({
+        expressions: in.source.expressions,
+        result: in.source.result,
+        in_place_state: target,
+        alias_symbols: planned.alias_symbols,
+        alias_sources: planned.alias_sources
+    })
 
-                        state.changes = state.changes.with(
-                            state.binding,
-                            change
-                        )
-                        state.variables = state.variables.with(previous, true)
-                        state.alias_symbols = state.alias_symbols.push(symbol)[0]
-                        state.alias_sources = state.alias_sources.push(
-                            candidates.previous[row]
-                        )[0]
-                    }
-                }
+    if (closed) {
+        return planned
+    }
 
-                state.bound = bind({
-                    bound: state.bound,
-                    symbol,
-                    position: state.binding
-                })
-            }
-
-            if (present) {
-                state.candidate += 1
-            }
-
-            state.binding += 1
-        },
-        return: state => state.pick([
-            "changes",
-            "variables",
-            "alias_symbols",
-            "alias_sources"
-        ])
+    return runPlan({
+        ...in,
+        source: {
+            ...in.source,
+            in_place_state: null
+        }
     })
 }

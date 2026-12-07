@@ -1,0 +1,118 @@
+import integers from "std:integer"
+import { ExpressionKind } from "core/expression_table/kinds"
+
+import pureLeaf from "./pure_leaf"
+
+import type { Expressions } from "core/expression_table/model"
+
+export type Input = {
+    target_table: Expressions,
+    source: Expressions,
+    id: u64,
+    mapped: u32[]
+}
+
+export type Output = u32?
+
+export default function (in: Input): Output {
+    const { target_table, source, id, mapped } = in
+
+    const kind = source.kinds[id]
+
+    if (kind != ExpressionKind.TupleField && kind != ExpressionKind.Field) {
+        return null
+    }
+
+    const target = integers.widen(mapped[0])
+    const target_kind = target_table.kinds[target]
+
+    if (
+        kind == ExpressionKind.TupleField &&
+            target_kind == ExpressionKind.Tuple
+    ) {
+        const raw_lhs = integers.widen(target_table.lhs[target])
+        const count = integers.widen(target_table.rhs[target])
+        const slot = integers.widen(source.rhs[id])
+
+        if (slot >= count) {
+            return null
+        }
+
+        const elem = target_table.extra[raw_lhs + slot]
+
+        if (target_table.types[integers.widen(elem)] != source.types[id]) {
+            return null
+        }
+
+        const all_pure = loop({
+            pos: 0,
+            ok: true
+        }, {
+            while: state => state.ok && state.pos < count,
+            next: state => {
+                if (state.pos != slot) {
+                    const child =
+                        integers.widen(target_table.extra[raw_lhs + state.pos])
+
+                    if (!pureLeaf(target_table.kinds[child])) {
+                        state.ok = false
+                    }
+                }
+
+                state.pos += 1
+            },
+            return: state => state.ok
+        })
+
+        return all_pure ? elem : null
+    }
+
+    if (kind == ExpressionKind.Field && target_kind == ExpressionKind.Object) {
+        const raw_lhs = integers.widen(target_table.lhs[target])
+        const count = integers.widen(target_table.rhs[target])
+
+        if (target_table.extra[raw_lhs] != 0) {
+            return null
+        }
+
+        const first = raw_lhs + 1
+        const field_index = source.rhs[id]
+
+        const matched = loop({
+            pos: 0,
+            slot: count,
+            ok: true
+        }, {
+            while: state => state.ok && state.pos < count,
+            next: state => {
+                const idx = target_table.extra[first + state.pos]
+                const val =
+                    integers.widen(
+                        target_table.extra[first + count + state.pos]
+                    )
+
+                if (idx == field_index) {
+                    state.slot = state.pos
+                } else if (!pureLeaf(target_table.kinds[val])) {
+                    state.ok = false
+                }
+
+                state.pos += 1
+            }
+        })
+
+        if (!matched.ok || matched.slot >= count) {
+            return null
+        }
+
+        const elem = target_table.extra[first + count + matched.slot]
+
+        if (target_table.types[integers.widen(elem)] != source.types[id]) {
+            return null
+        }
+
+        return elem
+    }
+
+    return null
+}

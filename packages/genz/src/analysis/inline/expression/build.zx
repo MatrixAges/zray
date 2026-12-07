@@ -6,6 +6,7 @@ import bodyExpressions from "../body/expressions"
 import memo from "../memo"
 import truncate from "../truncate"
 import copy from "./copy"
+import fold from "./fold"
 import mapped from "./mapped"
 
 import type { Inline, Step } from "../model"
@@ -34,6 +35,31 @@ export default function (in: Input): Output {
         stack: state.stack,
         start
     })
+
+    const folded = fold({
+        target_table: state.tables.expressions,
+        source,
+        id: in.frame.id,
+        mapped: values
+    })
+
+    if (folded != null) {
+        const updated_folded = {
+            ...state,
+            stack: truncate({
+                items: state.stack,
+                length: start
+            }),
+            depth: state.depth - 1
+        }
+
+        return memo({
+            state: updated_folded,
+            mapping,
+            id: in.frame.id,
+            value: integers.widen(folded)
+        })
+    }
 
     const made = copy({
         target: state.tables.expressions,

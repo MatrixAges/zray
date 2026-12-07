@@ -5,6 +5,10 @@
 
     <Call fn="collect" in={$in.pick(["bindings"])} />
 
+    <If on={$ctx.collect.tags.length == 0}>
+        <Return value={$in.result} />
+    </If>
+
     <Call
         fn="plan"
         in={[

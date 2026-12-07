@@ -67,3 +67,30 @@ pub fn restoreBorrowAliases(lowering: *Lower, restore: anytype) void {
         lowering.borrowed_symbols[sym] = item.borrowed;
     }
 }
+
+pub fn applyMutableSources(lowering: *Lower, temporary: std.mem.Allocator, sources: []const u32) ![]bool {
+    const saved = try temporary.alloc(bool, sources.len);
+
+    for (sources, 0..) |src, i| {
+        if (src < lowering.mutable_symbols.len) {
+            saved[i] = lowering.mutable_symbols[src];
+            lowering.mutable_symbols[src] = true;
+        } else {
+            saved[i] = false;
+        }
+    }
+
+    return saved;
+}
+
+pub fn restoreMutableSources(lowering: *Lower, sources: []const u32, saved: []const bool) void {
+    var i = sources.len;
+
+    while (i > 0) {
+        i -= 1;
+
+        const src = sources[i];
+
+        if (src < lowering.mutable_symbols.len) lowering.mutable_symbols[src] = saved[i];
+    }
+}
