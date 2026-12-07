@@ -1,5 +1,6 @@
 import integers from "std:integer"
 
+import { type_id_string } from "../../const"
 import decodeCollectionKind from "../../expression_table/decode/collection_kind"
 import decodeTransformKind from "../../expression_table/decode/transform_kind"
 import {
@@ -12,6 +13,7 @@ import row from "../../type_table/row"
 import {
     bit_concurrency_unavailable,
     bit_index_out_of_bounds,
+    bit_invalid_utf8_boundary,
     bit_out_of_memory,
     bit_overflow
 } from "../const"
@@ -116,6 +118,19 @@ export default function (in: Input): Output {
 
     if (kind == ExpressionKind.ListOperation) {
         const operation = decodeCollectionKind(expressions.extra[first])
+
+        if (operation == CollectionKind.Slice && expressions.rhs[in.index] == 2) {
+            const slice_mask = match {
+                expressions.types[in.index] == type_id_string =>
+                    bit_index_out_of_bounds + bit_invalid_utf8_boundary,
+                _ => bit_index_out_of_bounds
+            }
+
+            return {
+                bits: integers.orBits(in.bits, slice_mask),
+                names: in.names
+            }
+        }
 
         const overflows =
             operation == CollectionKind.Push || operation == CollectionKind.Concat ||

@@ -64,6 +64,9 @@ export default function (in: Input): Output {
             - or in.name == method_concat
         )
 
+    const slice_range = kind == CollectionKind.Slice &&
+        (in.count == 2 || in.list == type_id_string)
+
     const hints: u32[] = match {
         replacement => [
             type_id_u64,
@@ -75,6 +78,10 @@ export default function (in: Input): Output {
             type_id_u64,
             type_id_u64,
             in.list
+        ],
+        slice_range => [
+            type_id_u64,
+            type_id_u64
         ],
         _ => [],
     }

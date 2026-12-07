@@ -3,6 +3,7 @@ import integers from "std:integer"
 import {
     bit_concurrency_unavailable,
     bit_index_out_of_bounds,
+    bit_invalid_utf8_boundary,
     bit_locked_memory_limit_exceeded,
     bit_out_of_memory,
     bit_overflow,
@@ -12,6 +13,7 @@ import {
     bit_unexpected,
     concurrency_unavailable,
     index_out_of_bounds,
+    invalid_utf8_boundary,
     locked_memory_limit_exceeded,
     out_of_memory,
     overflow,
@@ -42,26 +44,29 @@ export default function (in: Input): Output {
     const has_oob = integers.andBits(in.bits, bit_index_out_of_bounds) != 0
     const s2 = has_oob ? s1.push(index_out_of_bounds)[0] : s1
 
+    const has_iub = integers.andBits(in.bits, bit_invalid_utf8_boundary) != 0
+    const s3 = has_iub ? s2.push(invalid_utf8_boundary)[0] : s2
+
     const has_lml = integers.andBits(in.bits, bit_locked_memory_limit_exceeded) != 0
-    const s3 = has_lml ? s2.push(locked_memory_limit_exceeded)[0] : s2
+    const s4 = has_lml ? s3.push(locked_memory_limit_exceeded)[0] : s3
 
     const has_oom = integers.andBits(in.bits, bit_out_of_memory) != 0
-    const s4 = has_oom ? s3.push(out_of_memory)[0] : s3
+    const s5 = has_oom ? s4.push(out_of_memory)[0] : s4
 
     const has_ovf = integers.andBits(in.bits, bit_overflow) != 0
-    const s5 = has_ovf ? s4.push(overflow)[0] : s4
+    const s6 = has_ovf ? s5.push(overflow)[0] : s5
 
     const has_pre = integers.andBits(in.bits, bit_precondition_failed) != 0
-    const s6 = has_pre ? s5.push(precondition_failed)[0] : s5
+    const s7 = has_pre ? s6.push(precondition_failed)[0] : s6
 
     const has_sys = integers.andBits(in.bits, bit_system_resources) != 0
-    const s7 = has_sys ? s6.push(system_resources)[0] : s6
+    const s8 = has_sys ? s7.push(system_resources)[0] : s7
 
     const has_tqe = integers.andBits(in.bits, bit_thread_quota_exceeded) != 0
-    const s8 = has_tqe ? s7.push(thread_quota_exceeded)[0] : s7
+    const s9 = has_tqe ? s8.push(thread_quota_exceeded)[0] : s8
 
     const has_unx = integers.andBits(in.bits, bit_unexpected) != 0
-    const built = has_unx ? s8.push(unexpected)[0] : s8
+    const built = has_unx ? s9.push(unexpected)[0] : s9
 
     if (in.extra.length == 0) {
         return built

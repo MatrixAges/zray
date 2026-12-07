@@ -204,6 +204,7 @@ pub fn build(b: *std.Build) void {
     test_step.dependOn(@import("build/scalar_wrapper.zig").add(b, compiler, target, optimize));
     test_step.dependOn(@import("build/tagged_union.zig").add(b, compiler, target, optimize));
     test_step.dependOn(@import("build/recursive_types.zig").add(b, compiler, target, optimize));
+    test_step.dependOn(@import("build/slice_views.zig").add(b, compiler, target, optimize));
 
     const native_reference_tests = @import("build/native_references.zig").add(b, compiler, target, optimize);
 
@@ -268,6 +269,15 @@ pub fn build(b: *std.Build) void {
 
     const midend_opt_inplace_mod = b.createModule(.{
         .root_source_file = b.path("tests/ir/s2c2b_inplace_test.zig"),
+        .target = target,
+        .optimize = optimize,
+        .imports = &.{
+            .{ .name = "compiler", .module = compiler_mod },
+        },
+    });
+
+    const s4a2_slice_mod = b.createModule(.{
+        .root_source_file = b.path("tests/ir/s4a2_slice_test.zig"),
         .target = target,
         .optimize = optimize,
         .imports = &.{
@@ -769,6 +779,7 @@ pub fn build(b: *std.Build) void {
         .{ .name = "midend-opt", .module = midend_opt_mod },
         .{ .name = "midend-opt-bce", .module = midend_opt_bce_mod },
         .{ .name = "midend-opt-inplace", .module = midend_opt_inplace_mod },
+        .{ .name = "s4a2-slice", .module = s4a2_slice_mod },
         .{ .name = "type-validation", .module = type_validation_mod },
         .{ .name = "s4a1-recursive-types", .module = s4a1_recursive_mod },
         .{ .name = "native-declarations", .module = native_mod },

@@ -1,6 +1,7 @@
 import integers from "std:integer"
 import decodeCollectionKind from "core/expression_table/decode/collection_kind"
 import { CollectionKind } from "core/expression_table/kinds"
+import { Kind } from "core/type_table/model"
 import row from "core/type_table/row"
 
 import summary from "../../facts/summary"
@@ -57,25 +58,28 @@ export default function (in: Input): Output {
                         )]
                 )
 
-                const element = integers.widen(row({
+                const target_row = row({
                     tables: current.program.types,
                     id: integers.narrow(element_input)
-                }).first)
-                const shares =
-                    decodeCollectionKind(
-                        current.program.expressions
-                            .extra[integers.widen(
-                                current.program.expressions.lhs[collection]
-                            )]
-                    ) ==
-                    CollectionKind.Pop ||
-                    decodeCollectionKind(
-                        current.program.expressions
-                            .extra[integers.widen(
-                                current.program.expressions.lhs[collection]
-                            )]
-                    ) ==
-                    CollectionKind.Splice || current.references[element]
+                })
+                const op = decodeCollectionKind(
+                    current.program.expressions
+                        .extra[integers.widen(
+                            current.program.expressions.lhs[collection]
+                        )]
+                )
+                const slice_view =
+                    op == CollectionKind.Slice &&
+                    current.program.expressions.rhs[collection] == 2
+                const list_ref =
+                    target_row.kind == Kind.List &&
+                    current.references[integers.widen(target_row.first)]
+                const shares = (
+                    - op == CollectionKind.Pop
+                    - or op == CollectionKind.Splice
+                    - or (slice_view)
+                    - or (list_ref)
+                )
                 const borrowed = shares && (summary({
                     forest: current.memory.forest,
                     fact: current.value
@@ -180,13 +184,16 @@ export default function (in: Input): Output {
                         )]
                 )
 
-                const element = integers.widen(row({
+                const target_row = row({
                     tables: current.program.types,
                     id: integers.narrow(element_step)
-                }).first)
+                })
+                const referenced =
+                    target_row.kind == Kind.List &&
+                    current.references[integers.widen(target_row.first)]
 
                 const borrowed = match {
-                    current.references[element] => summary({
+                    referenced => summary({
                         forest: current.memory.forest,
                         fact: current.value
                     }) == State.Borrowed || summary({

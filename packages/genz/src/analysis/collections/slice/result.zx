@@ -1,0 +1,41 @@
+import integers from "std:integer"
+
+import slice from "../../../ast/context/slice"
+import construct from "../../state/list/construct"
+
+import type { State as Input, State as Output } from "./model"
+
+export default function (in: Input): Output {
+    const sliced = slice({
+        state: in.context,
+        target: in.source.source,
+        start: in.begin,
+        end: in.finish
+    })
+
+    if (!in.source.selected) {
+        return {
+            ...in,
+            context: sliced.state,
+            root: sliced.id
+        }
+    }
+
+    const wrapped = construct({
+        context: sliced.state,
+        fields: in.fields,
+        first:
+            sliced.state.source.field_base + integers.narrow(in.fields.name.length),
+        layout: in.source.layout,
+        value: sliced.id,
+        owned: false,
+        capacity: null
+    })
+
+    return {
+        ...in,
+        context: wrapped.context,
+        fields: wrapped.fields,
+        root: wrapped.root
+    }
+}

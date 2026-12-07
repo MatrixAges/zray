@@ -1,9 +1,55 @@
 <Module>
+    <Type from="model" as="Flow" />
     <Type from="run_model" as="Run" />
 
     <Args in={Run.Emission} out={Run.Outcome} />
 
     <Call module="operation" in={$in} />
+
+    <If on={$in.bound.kind == Flow.CollectionKind.Slice}>
+        <If on={$in.bound.layout != null}>
+            <Call
+                fn="emit_cast"
+                in={{
+                    writer: $in.bound.ast.writer,
+                    layout: $in.bound.layout,
+                    value: $ctx.operation.root
+                }}
+            />
+
+            <Call
+                module="finish_block"
+                in={{
+                    frame: $in.bound.ast.lower,
+                    writer: $in.bound.ast.writer,
+                    value: $ctx.emit_cast,
+                    spans: $ctx.operation.spans
+                }}
+            />
+
+            <Return
+                value={{
+                    root: $ctx.finish_block
+                }}
+            />
+        </If>
+
+        <Call
+            module="finish_block"
+            in={{
+                frame: $in.bound.ast.lower,
+                writer: $in.bound.ast.writer,
+                value: $ctx.operation.root,
+                spans: $ctx.operation.spans
+            }}
+        />
+
+        <Return
+            value={{
+                root: $ctx.finish_block
+            }}
+        />
+    </If>
 
     <Call
         module="result"

@@ -1,0 +1,68 @@
+import binary from "../../../ast/context/binary"
+import integer from "../../../ast/context/integer"
+import subscript from "../../../ast/context/subscript"
+import { ExpressionsBinaryOperator as Op } from "../../../printer/model/expressions"
+
+import type { Node, State as Context } from "../../../ast/context/model"
+
+export type Input = {
+    state: Context,
+    items: u32,
+    length: u32,
+    index: u32
+}
+
+export type Output = Node
+
+export default function (in: Input): Output {
+    const bounded = binary({
+        state: in.state,
+        operator: Op.Less,
+        left: in.index,
+        right: in.length
+    })
+
+    const byte = subscript({
+        state: bounded.state,
+        target: in.items,
+        index: in.index
+    })
+
+    const low = integer({
+        state: byte.state,
+        value: 128
+    })
+
+    const high = integer({
+        state: low.state,
+        value: 192
+    })
+
+    const above = binary({
+        state: high.state,
+        operator: Op.GreaterEqual,
+        left: byte.id,
+        right: low.id
+    })
+
+    const below = binary({
+        state: above.state,
+        operator: Op.Less,
+        left: byte.id,
+        right: high.id
+    })
+
+    const mid = binary({
+        state: below.state,
+        operator: Op.LogicalAnd,
+        left: above.id,
+        right: below.id
+    })
+
+    return binary({
+        state: mid.state,
+        operator: Op.LogicalAnd,
+        left: bounded.id,
+        right: mid.id
+    })
+}

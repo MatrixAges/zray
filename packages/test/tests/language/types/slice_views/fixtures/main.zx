@@ -1,0 +1,26 @@
+export type Input = {
+    arr: u64[],
+    start: u64,
+    end: u64
+}
+
+export type Output = {
+    sub: u64[],
+    pushed: u64[],
+    grown: u64[],
+    cloned: u64[]
+}
+
+export default function (in: Input): Output {
+    const sub = in.arr.slice(in.start, in.end)
+    const pushed = in.arr.push(99)[0]
+    const grown = sub.push(77)[0]
+    const cloned = in.arr.slice()
+
+    return {
+        sub,
+        pushed,
+        grown,
+        cloned
+    }
+}

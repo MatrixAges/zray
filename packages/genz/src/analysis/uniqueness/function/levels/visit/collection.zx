@@ -37,10 +37,18 @@ export default function (in: Input): Output {
             )]
         )
 
-    if (operation == CollectionKind.Splice || operation == CollectionKind.Slice) {
+    if (operation == CollectionKind.Splice) {
         return {
             ...in.base,
             value: Knowledge.Unique
+        }
+    }
+
+    if (operation == CollectionKind.Slice) {
+        return {
+            ...in.base,
+            value:
+                expressions.rhs[node] == 2 ? Knowledge.None : Knowledge.Unique
         }
     }
 

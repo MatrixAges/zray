@@ -36,7 +36,8 @@ export default function (in: Input): Output {
 
         const aliased = match operation {
             CollectionKind.Splice => removed,
-            CollectionKind.Slice => false,
+            CollectionKind.Slice =>
+                expressions.rhs[node] == 2 && in.point.slot == buffer_slot,
             _ => in.point.slot == buffer_slot
         }
 

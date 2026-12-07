@@ -1,5 +1,6 @@
 import integers from "std:integer"
-import { ExpressionKind } from "core/expression_table/kinds"
+import decodeCollectionKind from "core/expression_table/decode/collection_kind"
+import { CollectionKind, ExpressionKind } from "core/expression_table/kinds"
 
 import type { Expressions } from "core/expression_table/model"
 
@@ -30,6 +31,17 @@ export default function (in: Input): Output {
                 expr_kind == ExpressionKind.ListOperation ||
                     expr_kind == ExpressionKind.ListUpdate
             ) {
+                const slice_op =
+                    expr_kind == ExpressionKind.ListOperation &&
+                    decodeCollectionKind(
+                        expressions
+                            .extra[integers.widen(
+                                expressions.lhs[state.index]
+                            )]
+                    ) == CollectionKind.Slice
+
+                const slice_view = slice_op && expressions.rhs[state.index] == 2
+
                 const start = match {
                     expr_kind == ExpressionKind.ListOperation =>
                         expressions
@@ -41,41 +53,44 @@ export default function (in: Input): Output {
                     _ => expressions.rhs[state.index]
                 }
 
-                state.grown = loop({
-                    id: start,
-                    grown: state.grown,
-                    active: true
-                }, {
-                    while: walk => walk.active,
-                    next: walk => {
-                        const row = integers.widen(walk.id)
-                        const node_kind = expressions.kinds[row]
+                state.grown = match {
+                    slice_view => state.grown,
+                    _ => loop({
+                        id: start,
+                        grown: state.grown,
+                        active: true
+                    }, {
+                        while: walk => walk.active,
+                        next: walk => {
+                            const row = integers.widen(walk.id)
+                            const node_kind = expressions.kinds[row]
 
-                        if (node_kind == ExpressionKind.Field) {
-                            const owner = expressions.lhs[row]
-                            const owner_type = integers.widen(
-                                expressions.types[integers.widen(
-                                    owner
-                                )]
-                            )
+                            if (node_kind == ExpressionKind.Field) {
+                                const owner = expressions.lhs[row]
+                                const owner_type = integers.widen(
+                                    expressions.types[integers.widen(
+                                        owner
+                                    )]
+                                )
 
-                            walk.grown[owner_type] = true
-                            walk.id = owner
-                        } else if (node_kind == ExpressionKind.TupleField) {
-                            walk.id = expressions.lhs[row]
-                        } else if (node_kind == ExpressionKind.Scope) {
-                            walk.id = expressions
-                                .extra[
-                                    integers.widen(
-                                        expressions.lhs[row]
-                                    )
-                                ]
-                        } else {
-                            walk.active = false
-                        }
-                    },
-                    return: walk => walk.grown
-                })
+                                walk.grown[owner_type] = true
+                                walk.id = owner
+                            } else if (node_kind == ExpressionKind.TupleField) {
+                                walk.id = expressions.lhs[row]
+                            } else if (node_kind == ExpressionKind.Scope) {
+                                walk.id = expressions
+                                    .extra[
+                                        integers.widen(
+                                            expressions.lhs[row]
+                                        )
+                                    ]
+                            } else {
+                                walk.active = false
+                            }
+                        },
+                        return: walk => walk.grown
+                    })
+                }
             }
 
             state.index += 1

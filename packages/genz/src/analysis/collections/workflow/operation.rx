@@ -4,6 +4,12 @@
 
     <Args in={Run.Emission} out={Flow.PublishedOperation} />
 
+    <If on={$in.bound.kind == Flow.CollectionKind.Slice}>
+        <Call module="slice_view" in={$in} />
+
+        <Return value={$ctx.slice_view} />
+    </If>
+
     <Call
         fn="../../state/elements/materialize_type"
         in={{

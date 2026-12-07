@@ -1,5 +1,5 @@
 import integers from "std:integer"
-import { max_u32 } from "core/const"
+import { max_u32, type_id_string } from "core/const"
 import { TransformKind } from "core/expression_table/kinds"
 import { Kind } from "core/type_table/model"
 import row from "core/type_table/row"
@@ -14,7 +14,7 @@ import {
     unsupported_code,
     clone_message
 } from "../../calls/const"
-import { method_sort } from "../../calls/list/const"
+import { method_slice, method_sort } from "../../calls/list/const"
 import plan from "../../calls/list/plan"
 import items from "../../items"
 import { method_pick, method_omit } from "../../selection/const"
@@ -73,7 +73,9 @@ export default function (in: Input): Output {
         id: list
     })
 
-    if (target.kind != Kind.List) {
+    const string_slice = list == type_id_string && name.text == method_slice
+
+    if (target.kind != Kind.List && !string_slice) {
         const valid_text = name.text == method_pick || name.text == method_omit
 
         const condition = (

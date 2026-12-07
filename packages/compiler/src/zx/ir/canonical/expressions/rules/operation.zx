@@ -41,13 +41,48 @@ export default function (in: Input): Output {
     const source_id = expressions.types[source_index]
     const source_type = integers.widen(source_id)
     const count = integers.widen(expressions.rhs[in.payload])
+    const is_slice = operation == CollectionKind.Slice
 
-    if (kind(table.kinds[source_type]) != Kind.List) {
+    const string_slice = (
+        - is_slice
+        - and count == 2
+        - and source_id == type_id_string
+    )
+
+    if (kind(table.kinds[source_type]) != Kind.List && !string_slice) {
         return false
     }
 
-    if (operation == CollectionKind.Slice) {
-        return count == 0 && in.type_id == source_id
+    if (is_slice) {
+        if (in.type_id != source_id) {
+            return false
+        }
+
+        if (count == 0) {
+            return kind(table.kinds[source_type]) == Kind.List
+        }
+
+        if (count != 2) {
+            return false
+        }
+
+        const first = integers.widen(expressions.lhs[in.payload]) + 2
+
+        const a0 = typed({
+            expressions,
+            index: context.index,
+            id: expressions.extra[first],
+            type_id: type_id_u64
+        })
+
+        const a1 = typed({
+            expressions,
+            index: context.index,
+            id: expressions.extra[first + 1],
+            type_id: type_id_u64
+        })
+
+        return a0 && a1
     }
 
     const type_index = integers.widen(in.type_id)

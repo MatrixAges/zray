@@ -47,19 +47,24 @@ export default function (in: Input): Output {
 
                 const list = integers.widen(expressions.types[target])
 
+                const is_list = kind(current.types.kinds[list]) == Kind.List
+
                 const child =
                     current.types.first[list]
                 const index = integers.widen(child)
 
                 const not_pop = operation != CollectionKind.Pop
 
-                const object_type = match {
-                    not_pop && in.element_storage[list] && current.records[index] =>
-                        kind(current.types.kinds[index]) == Kind.Object,
-                    _ => false
-                }
+                const list_object = (
+                    - is_list
+                    - and not_pop
+                    - and in.element_storage[list]
+                    - and current.records[index]
+                )
 
-                if (object_type) {
+                if (
+                    list_object && kind(current.types.kinds[index]) == Kind.Object
+                ) {
                     const reused = operation != CollectionKind.Push || !fresh({
                         expressions,
                         id: expressions.extra[first + 2]

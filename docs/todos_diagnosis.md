@@ -253,7 +253,7 @@ flowchart TD
             - [x] `semantic/resolving/`（`open_declaration.zx`/`shell_reserve.zx`/`shell_commit.zx`/`recursive_decl.zx`/`value_cycles.zx` 等）落地两阶段名义类型预注册（壳预留 `TypeId` → 字段拼接补全），将 `validation/children.zx` `Object`/`TaggedUnion` 子引用边界放宽为 `child < table.kinds.length && child_kind != Kind.ErrorSet`（保持 `Tuple` 严序）
             - [x] 新增 `semantic/types/validation/value_cycles.zx` 沿值内联边运行迭代三色值周期检查（拦截无限大小直环报 `"recursive type has infinite size"`，放行经 `List(T)` 截断的 `JsonValue`/`Tree`/`NodeA↔NodeB` 并禁止无名义自环别名）；打通 `extracting/`、`merging/`、`normalizing/`、`querying/`、`closure.zx` 与 `genz/src/analysis/` 全部布局/状态/名称/借用/所有权分析及 `s4a1_recursive_types_test.zig` + `test-recursive-types` 端到端源码/库执行验证
         - [ ] **轨道 `S4-A2`：零拷贝 `slice`、循环字符串拼接融合与 `--warn-loop-copy`（§9.1 特性 3–4，OWNS: `packages/compiler/src/zx/analysis/analyzer`, `packages/genz/src/analysis/{collections,uniqueness}`, `packages/cli/src/cli/lint`）**
-            - [ ] 落地 `array.slice(start, end)` 与带 2 指令 `isCharBoundary` 校验的 `string.slice(startByte, endByte)`（含唯一性 `view borrows arr` 别名边与安全 COW 触发）
+            - [x] 落地 `array.slice(start, end)` 与带 2 指令 `isCharBoundary` 校验的 `string.slice(startByte, endByte)`（含唯一性 `view borrows arr` 别名边与安全 COW 触发）
             - [ ] `genz` 识别循环内独占状态字符串追加 `` s.acc = `${s.acc}${piece}` `` 自动升级为 `ZxSlice(u8)` 尾部 `zxReserveExclusive` 原地扩容（$O(N^2) \to O(N)$）
             - [ ] 新增 `zxc check --warn-loop-copy` / `zxc lint` 诊断，报告循环内退化为深拷贝的集合更新与借用冲突证据链
 
@@ -289,4 +289,17 @@ flowchart TD
             - [x] 新增 `packages/test/scripts/batch_node_runner.mjs` 在单 Node 进程内支持 `--check`、`vm.compileFunction` `--syntax-check` 与 `node:worker_threads` `--suites`（JS/WASM/N-API/SIMD 批量并发）
         - [ ] **轨道 `S4-D4`：终局反哺简化自举源码并刷清全量基线（§9.3.5，前置：Stage 1–4 全部核心原语 `[x]`）**
             - [ ] 用新落地的 `Map<K, V>` / `Set<K>`、平铺 `T[]`、零拷贝 `slice` 与 `std:*` 纯值模块替换编译器自举源码中的手搓平行切片数组与冗余辅助模块
-            - [ ] 执行清缓存三阶段自编译（`stage1 == stage2 == stage3`）、全量回归套件与冷基准，刷新固定引导器并切换主线至 [todos_self_hosted.md](todos_self_hosted.md)
+            - [ ] 执行清缓存三阶段自编译（`stage1 == stage2 == stage3`）、全量回归套件与冷基准，刷新固定引导器；并在下方 `100x 冷态编译 RSS 与墙钟架构升级` 与本清单全部 `[x]` 后切换主线至 [todos_self_hosted.md](todos_self_hosted.md)
+
+---
+
+## `100x` 冷态编译 RSS 与墙钟架构升级（来源：[perf_rss_100x_diagnosis.md](perf_rss_100x_diagnosis.md)，切换至 [todos_self_hosted.md](todos_self_hosted.md) 前置门禁）
+
+- [ ] **冷态 `100x` 架构升级总体完成（空 `out` 与空 `.zig-cache` 冷跑实测，严禁用热缓存替代或放宽 `1200 MB / 12s / 13 MB` 默认红线）**
+    - [ ] **`Phase A2`：`execution_genz_facade` 巨型按值 Union 拆分与副本消解（OWNS: `packages/genz/src/analysis/facade`, `packages/genz/src/zx/`）**
+        - [ ] 先行 1–2 个轻量变体试点并全仓拆离 `execution_model.zx` 中 4 个巨型按值变体（`LowerLoop` / `LowerParallel` / `ExecuteTransform` / `ExecuteStatementTraversal`），彻底消除 `zcu.o` `819 KB` 全零 `__const` 模板与 `236 KB` 栈帧拷贝
+    - [ ] **`Phase B2`：流式 `O(1)` 模块工作集、并发推断与重复产物清零（OWNS: `packages/compiler/build`, `packages/compiler/src/{rx,backends/zig}`）**
+        - [ ] 消除 `shared_generation.zig` / `project.zig` `source_graph` 双次构图并在进入 `emit` 前释放一次性前端 Arena；推进 `03_infer` 并发化与模块分析-发射按模块/按页回收 `O(1)` 流式工作集（目标冷态 `max_rss` `535 MB -> <= 150 MB -> <= 10–30 MB`）
+        - [ ] 消除 `execution` 与 `main` `469` 个共享模块重复编译（`zcu.o` 与 `zxc_partition_*.o` 去重）并压缩 `types.zig`/`types/`（`9.06 MB` / 26,992 命名空间导出）
+    - [ ] **`Phase C1 + C2`：内容寻址模块级二进制缓存与冷/热 Honest Floor 量化证明（OWNS: `packages/compiler/src/{library,zx/modules,backends/zig}`, `docs/perf_rss_100x_diagnosis.md`）**
+        - [ ] 建立内容寻址模块级二进制 IR/emit 零拷贝缓存，并输出严格隔离的冷态（全空缓存）vs 热增量（单模块改动）Honest Floor 基准对照与不可压缩物理下限证明

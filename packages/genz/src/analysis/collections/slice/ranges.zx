@@ -1,0 +1,49 @@
+import bind from "../../../ast/body/bind"
+import primitive from "../../../ast/context/primitive"
+import { ExpressionsPrimitive as Primitive } from "../../../printer/model/expressions"
+import cast from "../splice/cast"
+
+import type { State as Input, State as Output } from "./model"
+
+export default function (in: Input): Output {
+    const size = primitive({
+        state: in.context,
+        value: Primitive.Usize
+    })
+
+    const start = cast({
+        state: size.state,
+        type: size.id,
+        value: in.source.start
+    })
+
+    const begin = bind({
+        state: {
+            context: start.state,
+            body: in.body
+        },
+        value: start.id
+    })
+
+    const end = cast({
+        state: begin.state.context,
+        type: size.id,
+        value: in.source.end
+    })
+
+    const finish = bind({
+        state: {
+            ...begin.state,
+            context: end.state
+        },
+        value: end.id
+    })
+
+    return {
+        ...in,
+        context: finish.state.context,
+        body: finish.state.body,
+        begin: begin.id,
+        finish: finish.id
+    }
+}

@@ -1,0 +1,72 @@
+import bytes from "std:bytes"
+import { invalid_utf8_boundary } from "core/error_effects/const"
+
+import binary from "../../../ast/context/binary"
+import branch from "../../../ast/statements/branch"
+import { ExpressionsBinaryOperator as Op } from "../../../printer/model/expressions"
+import failure from "../../intrinsics/guard/failure"
+import continuation from "./continuation"
+
+import type { State as Input, State as Output } from "./model"
+
+export default function (in: Input): Output {
+    if (!in.source.text) {
+        return in
+    }
+
+    const bad_begin = continuation({
+        state: in.context,
+        items: in.source.source,
+        length: in.source.length,
+        index: in.begin
+    })
+
+    const bad_finish = continuation({
+        state: bad_begin.state,
+        items: in.source.source,
+        length: in.source.length,
+        index: in.finish
+    })
+
+    const invalid = binary({
+        state: bad_finish.state,
+        operator: Op.LogicalOr,
+        left: bad_begin.id,
+        right: bad_finish.id
+    })
+
+    const failed = failure({
+        context: invalid.state,
+        name: bytes.fromText(invalid_utf8_boundary)
+    })
+
+    const selected = branch({
+        table: {
+            ...failed.context.statements,
+            ...in.body
+        },
+        base: 0,
+        condition: invalid.id,
+        yes_start: failed.first,
+        yes_count: failed.count,
+        no_start: 0,
+        no_count: 0
+    })
+
+    return {
+        ...in,
+        context: {
+            ...failed.context,
+            statements: {
+                ...selected.table,
+                tags: failed.context.statements.tags,
+                offsets: failed.context.statements.offsets
+            },
+            valid: failed.context.valid && selected.valid
+        },
+        body: selected.table.pick([
+            "tags",
+            "offsets"
+        ])
+    }
+}
