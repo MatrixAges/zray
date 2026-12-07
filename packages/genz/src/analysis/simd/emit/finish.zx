@@ -3,6 +3,8 @@ import { max_u32 } from "core/const"
 import { requireAllocation } from "memory"
 
 import finish from "../../../ast/finish"
+import branch from "../../../ast/statements/branch"
+import { StatementsKind } from "../../../printer/model/statements"
 import { block_prefix } from "./const"
 
 import type { State, Output } from "./model"
@@ -10,19 +12,106 @@ import type { State, Output } from "./model"
 export type Input = State
 
 export default function (in: Input): Output {
-    const prefix = integers.widen(in.source.statement_base) +
+    const prefix_alloc = integers.widen(in.source.statement_base) +
         in.vector.tags.length +
         in.reduce_body.tags.length +
         in.reduce_guard.tags.length +
         in.tail.tags.length
 
+    const alloc_len = in.alloc_body.tags.length
+    const prefix = prefix_alloc + alloc_len
+
     requireAllocation(
-        in.valid && prefix + in.main.tags.length + 1 <= integers.widen(max_u32)
+        in.valid && prefix + in.main.tags.length + 2 <= integers.widen(max_u32)
     )
+
+    const guard = match {
+        alloc_len != 0 => branch({
+            table: in.main,
+            base: integers.narrow(prefix),
+            condition: in.values.alloc_cond,
+            yes_start: integers.narrow(prefix_alloc),
+            yes_count: integers.narrow(alloc_len),
+            no_start: 0,
+            no_count: 0,
+            capture: null
+        }),
+        _ => {
+            table: in.main,
+            valid: true
+        }
+    }
+
+    const uses_allocator = in.source.reduce == null &&
+        (!(in.source.in_place ?? false) || (in.source.selected_in_place ?? false))
+
+    const total = guard.table.tags.length
+
+    if (alloc_len != 0 && in.alloc_pos + 1 < total) {
+        const empty_tags: StatementsKind[] = []
+        const empty_offsets: u32[] = []
+
+        const reordered = loop({
+            src_tags: guard.table.tags,
+            src_offsets: guard.table.offsets,
+            tags: empty_tags,
+            offsets: empty_offsets,
+            pos: 0,
+            insert_at: in.alloc_pos,
+            last_pos: total - 1
+        }, {
+            while: s => s.pos <= s.last_pos,
+            next: s => {
+                const take = match {
+                    s.pos < s.insert_at => s.pos,
+                    s.pos == s.insert_at => s.last_pos,
+                    _ => s.pos - 1
+                }
+
+                s.tags = s.tags.push(s.src_tags[take])[0]
+                s.offsets = s.offsets.push(s.src_offsets[take])[0]
+                s.pos += 1
+            }
+        })
+
+        const ordered = {
+            ...guard.table,
+            tags: reordered.tags,
+            offsets: reordered.offsets
+        }
+
+        const result = finish({
+            expressions: in.expressions,
+            statements: ordered,
+            expression_base: in.source.expression_base,
+            statement_base: integers.narrow(prefix),
+            serial: in.serial,
+            prefix: block_prefix,
+            value: in.values.result
+        })
+
+        requireAllocation(guard.valid && result.valid)
+
+        return {
+            expressions: result.expressions,
+            statements: [
+                in.vector,
+                in.reduce_body,
+                in.reduce_guard,
+                in.tail,
+                in.alloc_body,
+                result.statements
+            ],
+            root: result.id,
+            serial: result.serial,
+            uses_allocator,
+            variables: in.variables.variable_name.length != 0 ? in.variables : null
+        }
+    }
 
     const result = finish({
         expressions: in.expressions,
-        statements: in.main,
+        statements: guard.table,
         expression_base: in.source.expression_base,
         statement_base: integers.narrow(prefix),
         serial: in.serial,
@@ -30,7 +119,7 @@ export default function (in: Input): Output {
         value: in.values.result
     })
 
-    requireAllocation(result.valid)
+    requireAllocation(guard.valid && result.valid)
 
     return {
         expressions: result.expressions,
@@ -39,11 +128,12 @@ export default function (in: Input): Output {
             in.reduce_body,
             in.reduce_guard,
             in.tail,
+            in.alloc_body,
             result.statements
         ],
         root: result.id,
         serial: result.serial,
-        uses_allocator: in.source.reduce == null,
-        variables: in.source.reduce != null ? in.variables : null
+        uses_allocator,
+        variables: in.variables.variable_name.length != 0 ? in.variables : null
     }
 }

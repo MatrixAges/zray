@@ -31,6 +31,8 @@ export type SortBody = SortWorker & {
 export type CollectionTail = {
     source: Collection,
     map: bool,
+    in_place?: bool,
+    needs_allocator: bool,
     name: u8[],
     result: u32,
     context: u64,
@@ -56,6 +58,8 @@ export type ScopedMembers = {
 export type ScalarCursor = {
     scope: Scope,
     bound?: StatementValue,
+    raw_source?: u32,
+    source_extra_span?: u64,
     layout?: u32,
     predicate_name?: u8[],
     callback?: u32

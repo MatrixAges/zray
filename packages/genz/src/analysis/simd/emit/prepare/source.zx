@@ -1,6 +1,7 @@
 import bytes from "std:bytes"
 
 import bind from "../../../../ast/bind"
+import call from "../../../../ast/expressions/call"
 import field from "../../../../ast/expressions/field"
 import { operand_prefix, length_member } from "../const"
 
@@ -11,6 +12,70 @@ export type Input = State
 export type Output = State
 
 export default function (in: Input): Output {
+    if (in.source.selected_in_place ?? false) {
+        const raw = bind({
+            expressions: in.expressions,
+            statements: in.main,
+            expression_base: in.source.expression_base,
+            statement_base: in.source.statement_base,
+            serial: in.serial,
+            prefix: operand_prefix,
+            value: in.source.source
+        })
+
+        const view_member = field({
+            table: raw.expressions,
+            base: in.source.expression_base,
+            target: raw.id,
+            name: bytes.fromText("view")
+        })
+
+        const viewed = call({
+            table: view_member.table,
+            base: in.source.expression_base,
+            callee: view_member.id,
+            arguments: []
+        })
+
+        const source = bind({
+            expressions: viewed.table,
+            statements: raw.statements,
+            expression_base: in.source.expression_base,
+            statement_base: in.source.statement_base,
+            serial: raw.serial,
+            prefix: operand_prefix,
+            value: viewed.id
+        })
+
+        const length = field({
+            table: source.expressions,
+            base: in.source.expression_base,
+            target: source.id,
+            name: bytes.fromText(length_member)
+        })
+
+        return {
+            ...in,
+            expressions: length.table,
+            main: source.statements,
+            serial: source.serial,
+            valid: (
+                - in.valid
+                - and raw.valid
+                - and view_member.valid
+                - and viewed.valid
+                - and source.valid
+                - and length.valid
+            ),
+            values: {
+                ...in.values,
+                source: source.id,
+                raw_source: raw.id,
+                length: length.id
+            }
+        }
+    }
+
     const source = bind({
         expressions: in.expressions,
         statements: in.main,

@@ -29,7 +29,9 @@
                         ...$in.cursor.pick([
                             "scope",
                             "layout",
-                            "predicate_name"
+                            "predicate_name",
+                            "raw_source",
+                            "source_extra_span"
                         ]),
                         bound: $in.cursor.bound,
                         callback: $in.value
@@ -54,6 +56,26 @@
     </If>
 
     <Call
+        fn="list_selection"
+        in={[
+            $in.source.ast.elements,
+            $in.cursor.scope.source_type
+        ]}
+    />
+
+    <Call fn="../../state/list/selected" />
+
+    <Call
+        fn="in_place_eligible"
+        in={{
+            reusable: $in.source.reusable,
+            kind: $in.source.kind,
+            source_type: $in.cursor.scope.source_type,
+            result_type: $in.cursor.scope.result_type
+        }}
+    />
+
+    <Call
         fn="bind_source"
         in={{
             ...$in.source.pick([
@@ -61,7 +83,8 @@
                 "target"
             ]),
             source_type: $in.cursor.scope.source_type,
-            value: $in.value
+            value: $in.value,
+            selected_in_place: $ctx.in_place_eligible && $ctx.selected
         }}
     />
 
@@ -83,7 +106,12 @@
                 child: $in.source.body_expr,
                 cursor: {
                     scope: $in.cursor.scope,
-                    bound: $ctx.bind_source,
+                    bound: {
+                        root: $ctx.bind_source.root,
+                        span: $ctx.bind_source.span
+                    },
+                    raw_source: null,
+                    source_extra_span: null,
                     predicate_name: $ctx.block_name,
                     callback: null,
                     layout: null
@@ -109,7 +137,12 @@
             child: $in.source.body_expr,
             cursor: {
                 ...$in.cursor,
-                bound: $ctx.bind_source,
+                bound: {
+                    root: $ctx.bind_source.root,
+                    span: $ctx.bind_source.span
+                },
+                raw_source: $ctx.bind_source.raw_source,
+                source_extra_span: $ctx.bind_source.extra_span,
                 layout: $ctx.lowerType,
                 callback: null,
                 predicate_name: null

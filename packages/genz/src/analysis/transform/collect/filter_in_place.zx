@@ -1,0 +1,52 @@
+import binding from "../../../ast/context/binding"
+import { operand_prefix } from "../../../ast/context/const"
+import identifier from "../../../ast/context/identifier"
+import integer from "../../../ast/context/integer"
+import primitive from "../../../ast/context/primitive"
+import variable from "../../../ast/context/variable"
+import fresh from "../../../ast/fresh"
+import { ExpressionsPrimitive as Primitive } from "../../../printer/model/expressions"
+import inPlaceBuffer from "./in_place_map"
+
+import type { Node as Output } from "../../../ast/context/model"
+import type { Prepared as Input } from "./model"
+
+export default function (in: Input): Output {
+    const buffer = inPlaceBuffer(in)
+
+    const buf_name = fresh({
+        serial: buffer.state.serial,
+        prefix: operand_prefix
+    })
+
+    const bound = binding({
+        state: {
+            ...buffer.state,
+            serial: buf_name.serial
+        },
+        name: buf_name.name,
+        value: buffer.id
+    })
+
+    const size_type = primitive({
+        state: bound,
+        value: Primitive.Usize
+    })
+
+    const zero = integer({
+        state: size_type.state,
+        value: 0
+    })
+
+    const declared = variable({
+        state: zero.state,
+        name: in.source.name,
+        type_expr: size_type.id,
+        value: zero.id
+    })
+
+    return identifier({
+        state: declared,
+        name: buf_name.name
+    })
+}

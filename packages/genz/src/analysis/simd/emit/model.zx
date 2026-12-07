@@ -14,6 +14,8 @@ export type Input = AstOrigin & {
 }
 
 export type Placement = Input & {
+    in_place?: bool,
+    selected_in_place?: bool,
     scratch?: bool,
     reduce?: Reduce
 }
@@ -22,6 +24,8 @@ export type State = {
     source: Placement,
     expressions: Expressions,
     main: Statements,
+    alloc_body: Statements,
+    alloc_pos: u64,
     vector: Statements,
     reduce_body: Statements,
     reduce_guard: Statements,
@@ -31,6 +35,8 @@ export type State = {
     valid: bool,
     values: {
         source: u32,
+        raw_source: u32,
+        alloc_cond: u32,
         result: u32,
         vector_acc: u32,
         length: u32,

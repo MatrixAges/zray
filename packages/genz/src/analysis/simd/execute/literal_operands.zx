@@ -1,4 +1,5 @@
 import readAstOrigin from "../../../ast/rows/origin"
+import selected from "../../state/list/selected"
 
 import type { Placement as Output } from "../emit/model"
 import type { Emit as Input } from "./model"
@@ -6,6 +7,8 @@ import type { Emit as Input } from "./model"
 export default function (in: Input): Output {
     const candidate_reduce = in.analysis.candidate.reduce
     const initial = in.initial
+    const in_place = (in.input.reusable ?? false) && candidate_reduce == null
+    const selected_in_place = in_place && selected(in.input.list_selection)
 
     return {
         ...readAstOrigin(in.input.writer),
@@ -15,6 +18,8 @@ export default function (in: Input): Output {
         element_type: in.element_type,
         vector_literals: in.literals.vector,
         tail_literals: in.literals.tail,
+        in_place,
+        selected_in_place,
         scratch: in.input.scratch,
         reduce: match {
             candidate_reduce != null && initial != null => {

@@ -1,0 +1,72 @@
+import bytes from "std:bytes"
+
+import call from "../../../../ast/expressions/call"
+import fallible from "../../../../ast/expressions/fallible"
+import field from "../../../../ast/expressions/field"
+import identifier from "../../../../ast/expressions/identifier"
+import resultOwner from "../../../allocator/result_owner"
+import { alloc_member } from "../const"
+
+import type { AstCapture as Capture } from "ast_rows"
+import type { Columns } from "../../../../ast/expressions/model"
+
+export type Input = {
+    table: Columns,
+    expression_base: u32,
+    scratch?: bool,
+    element_type: u32,
+    length: u32,
+    capture?: Capture
+}
+
+export type Output = {
+    table: Columns,
+    id: u32,
+    valid: bool
+}
+
+export default function (in: Input): Output {
+    const allocator = identifier({
+        table: in.table,
+        base: in.expression_base,
+        name:
+            bytes.fromText(
+                resultOwner(in.scratch)
+            )
+    })
+
+    const member = field({
+        table: allocator.table,
+        base: in.expression_base,
+        target: allocator.id,
+        name: bytes.fromText(alloc_member)
+    })
+
+    const allocated = call({
+        table: member.table,
+        base: in.expression_base,
+        callee: member.id,
+        arguments: [
+            in.element_type,
+            in.length
+        ]
+    })
+
+    const checked = fallible({
+        table: allocated.table,
+        base: in.expression_base,
+        value: allocated.id,
+        capture: in.capture
+    })
+
+    return {
+        table: checked.table,
+        id: checked.id,
+        valid: (
+            - allocator.valid
+            - and member.valid
+            - and allocated.valid
+            - and checked.valid
+        )
+    }
+}

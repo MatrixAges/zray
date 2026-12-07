@@ -56,6 +56,8 @@ export default function (in: Input): Output {
     if (kind == ExpressionKind.Transform) {
         const extra_pos = integers.widen(table.lhs[payload])
         const initial = decodeOptional(table.extra[extra_pos + 3])
+        const transform_kind = decodeTransformKind(table.extra[extra_pos])
+        const source_expr = table.extra[extra_pos + 1]
 
         const prepared: Frame? = match {
             initial == null => null,
@@ -67,9 +69,14 @@ export default function (in: Input): Output {
             })
         }
 
-        const role = match {
-            decodeTransformKind(table.extra[extra_pos]) == TransformKind.Sort =>
-                Role.use,
+        const role = match transform_kind {
+            TransformKind.Sort => Role.use,
+            TransformKind.Filter => Role.use,
+            TransformKind.Map => match {
+                table.types[integers.widen(source_expr)] == table.types[payload] =>
+                    Role.use,
+                _ => Role.observe
+            },
             _ => Role.observe
         }
 
@@ -82,7 +89,7 @@ export default function (in: Input): Output {
             third: push({
                 action: Action.Operand,
                 first: in.id,
-                second: table.extra[extra_pos + 1],
+                second: source_expr,
                 role
             })
         })

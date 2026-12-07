@@ -50,6 +50,7 @@ export type Input = {
     kind: TransformKind,
     id: u32,
     target: u32,
+    reusable?: bool,
     scratch?: bool,
     body_expr: u32,
     initial?: u32,
@@ -109,7 +110,10 @@ export type Collection =
     ) & {
         source: StatementValue,
         callback: u32,
-        context_value?: u32
+        context_value?: u32,
+        in_place?: bool,
+        raw_source?: u32,
+        source_extra_span?: u64
     }
 
 export type Reduce = Plan.Pick(

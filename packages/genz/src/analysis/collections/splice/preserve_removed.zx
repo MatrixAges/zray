@@ -1,0 +1,94 @@
+import bytes from "std:bytes"
+
+import bind from "../../../ast/body/bind"
+import binary from "../../../ast/context/binary"
+import checked from "../../../ast/context/checked"
+import conditional from "../../../ast/context/conditional"
+import identifier from "../../../ast/context/identifier"
+import integer from "../../../ast/context/integer"
+import method from "../../../ast/context/method"
+import slice from "../../../ast/context/slice"
+import { ExpressionsBinaryOperator as Op } from "../../../printer/model/expressions"
+import { allocator_name } from "../../construction/const"
+
+import type { Body } from "../../../ast/body/model"
+import type { State } from "../../../ast/context/model"
+import type { State as SpliceState } from "./model"
+
+export type Input = {
+    source: SpliceState,
+    context: State,
+    body: Body
+}
+
+export type Output = {
+    context: State,
+    body: Body,
+    id: u32
+}
+
+export default function (in: Input): Output {
+    const splice = in.source
+
+    const zero = integer({
+        state: in.context,
+        value: 0
+    })
+
+    const is_empty = binary({
+        state: zero.state,
+        operator: Op.Equal,
+        left: splice.removed,
+        right: zero.id
+    })
+
+    const empty_slice = slice({
+        state: is_empty.state,
+        target: splice.source.source,
+        start: zero.id,
+        end: zero.id
+    })
+
+    const removed_slice = slice({
+        state: empty_slice.state,
+        target: splice.source.source,
+        start: splice.begin,
+        end: splice.end
+    })
+
+    const allocator = identifier({
+        state: removed_slice.state,
+        name: bytes.fromText(allocator_name)
+    })
+
+    const dup_removed = checked(method({
+        state: allocator.state,
+        target: allocator.id,
+        path: ["dupe"],
+        arguments: [
+            splice.source.element,
+            removed_slice.id
+        ]
+    }))
+
+    const preserved = conditional({
+        state: dup_removed.state,
+        condition: is_empty.id,
+        yes: empty_slice.id,
+        no: dup_removed.id
+    })
+
+    const bound = bind({
+        state: {
+            context: preserved.state,
+            body: in.body
+        },
+        value: preserved.id
+    })
+
+    return {
+        context: bound.state.context,
+        body: bound.state.body,
+        id: bound.id
+    }
+}

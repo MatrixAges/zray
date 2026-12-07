@@ -34,6 +34,7 @@
             [],
             [
                 $in.source.source.span,
+                $in.source.source_extra_span ?? 0,
                 $in.context,
                 $in.statements,
                 $ctx.store_collection.outer
@@ -96,23 +97,25 @@
 
     <Call module="../publication/append" />
 
-    <Call
-        fn="../../../ast/rows/effects"
-        in={[
-            null,
-            true
-        ]}
-    />
+    <If on={$in.needs_allocator}>
+        <Call
+            fn="../../../ast/rows/effects"
+            in={[
+                null,
+                true
+            ]}
+        />
 
-    <Call
-        fn="../../../ast/rows/effects.publishAstRows"
-        in={[
-            $in.source.ast.writer,
-            {
-                effects: $ctx.effects
-            }
-        ]}
-    />
+        <Call
+            fn="../../../ast/rows/effects.publishAstRows"
+            in={[
+                $in.source.ast.writer,
+                {
+                    effects: $ctx.effects
+                }
+            ]}
+        />
+    </If>
 
     <Call
         fn="finish_collection"

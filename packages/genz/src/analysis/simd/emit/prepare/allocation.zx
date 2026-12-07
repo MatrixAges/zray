@@ -1,12 +1,22 @@
 import bytes from "std:bytes"
 
 import bind from "../../../../ast/bind"
-import call from "../../../../ast/expressions/call"
-import fallible from "../../../../ast/expressions/fallible"
+import binary from "../../../../ast/expressions/binary"
+import builtin from "../../../../ast/expressions/builtin"
 import field from "../../../../ast/expressions/field"
 import identifier from "../../../../ast/expressions/identifier"
-import resultOwner from "../../../allocator/result_owner"
-import { alloc_member, operand_prefix } from "../const"
+import integer from "../../../../ast/expressions/integer"
+import fresh from "../../../../ast/fresh"
+import assignment from "../../../../ast/statements/assignment"
+import header from "../../../../ast/statements/header"
+import {
+    ExpressionsBinaryOperator,
+    ExpressionsBuiltinName
+} from "../../../../printer/model/expressions"
+import { StatementsKind } from "../../../../printer/model/statements"
+import { cap_field } from "../../../types/state/const"
+import { operand_prefix } from "../const"
+import allocSlice from "./alloc_slice"
 
 import type { State } from "../model"
 
@@ -19,36 +29,145 @@ export default function (in: Input): Output {
         return in
     }
 
-    const allocator = identifier({
+    if (in.source.in_place ?? false) {
+        const reused = builtin({
+            table: in.expressions,
+            base: in.source.expression_base,
+            name: ExpressionsBuiltinName.ConstCast,
+            arguments: [in.values.source]
+        })
+
+        if (!(in.source.selected_in_place ?? false)) {
+            const bound = bind({
+                expressions: reused.table,
+                statements: in.main,
+                expression_base: in.source.expression_base,
+                statement_base: in.source.statement_base,
+                serial: in.serial,
+                prefix: operand_prefix,
+                value: reused.id
+            })
+
+            return {
+                ...in,
+                expressions: bound.expressions,
+                main: bound.statements,
+                serial: bound.serial,
+                valid: in.valid && reused.valid && bound.valid,
+                values: {
+                    ...in.values,
+                    result: bound.id
+                }
+            }
+        }
+
+        const res_name = fresh({
+            serial: in.serial,
+            prefix: operand_prefix
+        })
+
+        const decl = header({
+            ...in.main.pick([
+                "tags",
+                "offsets"
+            ]),
+            base: in.source.statement_base,
+            kind: StatementsKind.Variable,
+            offset: in.variables.variable_name.length
+        })
+
+        const res_target = identifier({
+            table: reused.table,
+            base: in.source.expression_base,
+            name: res_name.name
+        })
+
+        const res_id = identifier({
+            table: res_target.table,
+            base: in.source.expression_base,
+            name: res_name.name
+        })
+
+        const cap = field({
+            table: res_id.table,
+            base: in.source.expression_base,
+            target: in.values.raw_source,
+            name: bytes.fromText(cap_field)
+        })
+
+        const zero = integer({
+            table: cap.table,
+            base: in.source.expression_base,
+            value: 0
+        })
+
+        const need_alloc = binary({
+            table: zero.table,
+            base: in.source.expression_base,
+            operator: ExpressionsBinaryOperator.Equal,
+            left: cap.id,
+            right: zero.id
+        })
+
+        const checked = allocSlice({
+            table: need_alloc.table,
+            expression_base: in.source.expression_base,
+            scratch: in.source.scratch,
+            element_type: in.source.element_type,
+            length: in.values.length,
+            capture: in.source.capture
+        })
+
+        const fallback = assignment({
+            table: in.alloc_body,
+            base: in.source.statement_base,
+            target: res_target.id,
+            value: checked.id
+        })
+
+        return {
+            ...in,
+            expressions: checked.table,
+            main: {
+                ...in.main,
+                tags: decl.tags,
+                offsets: decl.offsets
+            },
+            alloc_body: fallback.table,
+            alloc_pos: decl.tags.length,
+            variables: {
+                variable_name: in.variables.variable_name.push(res_name.name)[0],
+                variable_type_expr: in.variables.variable_type_expr.push(null)[0],
+                variable_value: in.variables.variable_value.push(reused.id)[0],
+                variable_exported: in.variables.variable_exported.push(false)[0]
+            },
+            serial: res_name.serial,
+            valid: (
+                - in.valid
+                - and reused.valid
+                - and decl.valid
+                - and res_target.valid
+                - and res_id.valid
+                - and cap.valid
+                - and zero.valid
+                - and need_alloc.valid
+                - and checked.valid
+                - and fallback.valid
+            ),
+            values: {
+                ...in.values,
+                alloc_cond: need_alloc.id,
+                result: res_id.id
+            }
+        }
+    }
+
+    const checked = allocSlice({
         table: in.expressions,
-        base: in.source.expression_base,
-        name:
-            bytes.fromText(
-                resultOwner(in.source.scratch)
-            )
-    })
-
-    const member = field({
-        table: allocator.table,
-        base: in.source.expression_base,
-        target: allocator.id,
-        name: bytes.fromText(alloc_member)
-    })
-
-    const allocated = call({
-        table: member.table,
-        base: in.source.expression_base,
-        callee: member.id,
-        arguments: [
-            in.source.element_type,
-            in.values.length
-        ]
-    })
-
-    const checked = fallible({
-        table: allocated.table,
-        base: in.source.expression_base,
-        value: allocated.id,
+        expression_base: in.source.expression_base,
+        scratch: in.source.scratch,
+        element_type: in.source.element_type,
+        length: in.values.length,
         capture: in.source.capture
     })
 
@@ -67,14 +186,7 @@ export default function (in: Input): Output {
         expressions: result.expressions,
         main: result.statements,
         serial: result.serial,
-        valid: (
-            - in.valid
-            - and allocator.valid
-            - and member.valid
-            - and allocated.valid
-            - and checked.valid
-            - and result.valid
-        ),
+        valid: in.valid && checked.valid && result.valid,
         values: {
             ...in.values,
             result: result.id

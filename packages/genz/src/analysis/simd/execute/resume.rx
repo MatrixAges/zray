@@ -47,6 +47,43 @@
     </If>
 
     <Call
+        fn="../../state/list/selected"
+        in={$in.work.cursor.input.list_selection}
+    />
+
+    <If
+        on={($in.work.cursor.input.reusable ?? false) &&
+            $in.work.cursor.analysis.candidate.reduce == null && $ctx.selected}
+    >
+        <Call
+            fn="index.lowerType"
+            in={[
+                $in.work.cursor.input.frame,
+                $in.work.cursor.analysis.candidate.scalar,
+                false
+            ]}
+        />
+
+        <Call
+            module="literals"
+            in={{
+                cursor: $in.work.cursor,
+                source: $in.value,
+                element_type: $ctx.lowerType,
+                literals: {
+                    nodes: $in.work.cursor.analysis.expression.nodes,
+                    index: 0,
+                    vector: [],
+                    tail: [],
+                    vector_complete: false
+                }
+            }}
+        />
+
+        <Return value={$ctx.literals} />
+    </If>
+
+    <Call
         fn="source"
         in={{
             ...$in.work.cursor.input.pick([

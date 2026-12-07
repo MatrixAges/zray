@@ -132,6 +132,7 @@ fn execute(context: *Context, temporary: std.mem.Allocator, renewal_source: ?*co
         .kind = @fromBackingInt(@backingInt(transform.kind)),
         .id = @backingInt(context.id),
         .target = @backingInt(transform.target),
+        .reusable = self.plan.get(context.id).in_place,
         .scratch = self.scratchFor(context.id),
         .body_expr = @backingInt(transform.body),
         .initial = if (transform.initial) |initial| @backingInt(initial) else null,

@@ -83,6 +83,16 @@
     <Call fn="../../state/list/selected" />
 
     <Call
+        fn="in_place_eligible"
+        in={{
+            reusable: $in.source.reusable,
+            kind: $in.source.kind,
+            source_type: $in.cursor.scope.source_type,
+            result_type: $in.cursor.scope.result_type
+        }}
+    />
+
+    <Call
         module="collect"
         in={{
             ...$in.source.pick([
@@ -95,6 +105,9 @@
             source_type: $in.cursor.scope.source_type,
             result_type: $in.cursor.scope.result_type,
             result_selected: $ctx.selected,
+            in_place: $ctx.in_place_eligible,
+            raw_source: $in.cursor.raw_source,
+            source_extra_span: $in.cursor.source_extra_span,
             source: $in.bound,
             callback: $in.callback,
             context_value: $in.initial

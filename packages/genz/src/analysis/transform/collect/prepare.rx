@@ -6,6 +6,18 @@
 
     <Call fn="../../../ast/context/initialize" in={$in.bases} />
 
+    <If on={$in.map && ($in.in_place ?? false)}>
+        <Call
+            fn="in_place_map"
+            in={{
+                source: $in,
+                context: $ctx.initialize
+            }}
+        />
+
+        <Return value={$ctx.in_place_map} />
+    </If>
+
     <If on={$in.map}>
         <Call
             fn="allocate"
@@ -16,6 +28,18 @@
         />
 
         <Return value={$ctx.allocate} />
+    </If>
+
+    <If on={$in.in_place ?? false}>
+        <Call
+            fn="filter_in_place"
+            in={{
+                source: $in,
+                context: $ctx.initialize
+            }}
+        />
+
+        <Return value={$ctx.filter_in_place} />
     </If>
 
     <Call

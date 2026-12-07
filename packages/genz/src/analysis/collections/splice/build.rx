@@ -16,6 +16,14 @@
         <Return value={$ctx.publish} />
     </If>
 
+    <If on={$in.in_place}>
+        <Call fn="in_place" in={$ctx.ranges} />
+
+        <Call fn="publish" />
+
+        <Return value={$ctx.publish} />
+    </If>
+
     <Call fn="allocate" in={$ctx.ranges} />
 
     <Call fn="copies" />

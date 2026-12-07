@@ -1,0 +1,104 @@
+import bytes from "std:bytes"
+
+import binary from "../../../ast/context/binary"
+import builtin from "../../../ast/context/builtin"
+import call from "../../../ast/context/call"
+import conditional from "../../../ast/context/conditional"
+import field from "../../../ast/context/field"
+import identifier from "../../../ast/context/identifier"
+import integer from "../../../ast/context/integer"
+import {
+    ExpressionsBinaryOperator as Op,
+    ExpressionsBuiltinName as Builtin
+} from "../../../printer/model/expressions"
+import resultOwner from "../../allocator/result_owner"
+import { length_member } from "../../iteration/transfer/const"
+import { alloc_member } from "../../simd/emit/const"
+import { cap_field } from "../../types/state/const"
+
+import type { Node as Output } from "../../../ast/context/model"
+import type { Prepared as Input } from "./model"
+
+export default function (in: Input): Output {
+    const source = in.source
+
+    const reused = builtin({
+        state: in.context,
+        name: Builtin.ConstCast,
+        arguments: [source.source]
+    })
+
+    const raw = source.raw_source
+
+    if (raw == null) {
+        return reused
+    }
+
+    const cap = field({
+        state: reused.state,
+        target: raw,
+        name: bytes.fromText(cap_field)
+    })
+
+    const zero = integer({
+        state: cap.state,
+        value: 0
+    })
+
+    const has_cap = binary({
+        state: zero.state,
+        operator: Op.NotEqual,
+        left: cap.id,
+        right: zero.id
+    })
+
+    const allocator = identifier({
+        state: has_cap.state,
+        name: bytes.fromText(
+            resultOwner(source.scratch)
+        )
+    })
+
+    const member = field({
+        state: allocator.state,
+        target: allocator.id,
+        name: bytes.fromText(alloc_member)
+    })
+
+    const length = field({
+        state: member.state,
+        target: source.source,
+        name: bytes.fromText(length_member)
+    })
+
+    const is_empty = binary({
+        state: length.state,
+        operator: Op.Equal,
+        left: length.id,
+        right: zero.id
+    })
+
+    const can_reuse = binary({
+        state: is_empty.state,
+        operator: Op.LogicalOr,
+        left: has_cap.id,
+        right: is_empty.id
+    })
+
+    const allocated = call({
+        state: can_reuse.state,
+        callee: member.id,
+        arguments: [
+            source.element,
+            length.id
+        ],
+        fallible: true
+    })
+
+    return conditional({
+        state: allocated.state,
+        condition: can_reuse.id,
+        yes: reused.id,
+        no: allocated.id
+    })
+}

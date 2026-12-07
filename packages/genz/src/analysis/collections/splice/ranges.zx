@@ -69,7 +69,7 @@ export default function (in: Input): Output {
         right: removed.id
     })
 
-    const total = standard({
+    const sum = standard({
         state: remaining.state,
         path: [
             math_member,
@@ -83,10 +83,18 @@ export default function (in: Input): Output {
         fallible: true
     })
 
+    const total = bind({
+        state: {
+            context: sum.state,
+            body: removed.state.body
+        },
+        value: sum.id
+    })
+
     return {
         ...in,
-        context: total.state,
-        body: removed.state.body,
+        context: total.state.context,
+        body: total.state.body,
         begin: begin.id,
         removed: removed.id,
         end: end.id,

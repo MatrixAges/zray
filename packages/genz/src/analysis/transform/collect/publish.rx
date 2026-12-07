@@ -19,6 +19,20 @@
         <Return value={$ctx.finish} />
     </If>
 
+    <If on={$in.in_place ?? false}>
+        <Call
+            fn="compact"
+            in={{
+                source: $in,
+                context: $ctx.initialize
+            }}
+        />
+
+        <Call fn="finish" />
+
+        <Return value={$ctx.finish} />
+    </If>
+
     <Call
         fn="append"
         in={{

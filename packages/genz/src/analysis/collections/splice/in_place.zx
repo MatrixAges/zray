@@ -1,0 +1,205 @@
+import bind from "../../../ast/body/bind"
+import block from "../../../ast/body/block"
+import copy from "../../../ast/body/copy"
+import binary from "../../../ast/context/binary"
+import conditional from "../../../ast/context/conditional"
+import integer from "../../../ast/context/integer"
+import slice from "../../../ast/context/slice"
+import tuple from "../../../ast/context/tuple"
+import { ExpressionsBinaryOperator as Op } from "../../../printer/model/expressions"
+import allocate from "./allocate"
+import copies from "./copies"
+import prepare from "./in_place_prepare"
+import preserveRemoved from "./preserve_removed"
+import result from "./result"
+import shiftTail from "./shift_tail"
+import wrap from "./wrap"
+
+import type { Body } from "../../../ast/body/model"
+import type { State as Input, State as Output } from "./model"
+
+export default function (in: Input): Output {
+    const empty_body: Body = {
+        tags: [],
+        offsets: []
+    }
+
+    const removed_bound = preserveRemoved({
+        source: in,
+        context: in.context,
+        body: empty_body
+    })
+
+    const target = prepare({
+        source: in,
+        context: removed_bound.context
+    })
+
+    const full = bind({
+        state: {
+            context: target.context,
+            body: removed_bound.body
+        },
+        value: target.full
+    })
+
+    const dst_start_val = binary({
+        state: full.state.context,
+        operator: Op.Add,
+        left: in.begin,
+        right: in.inserted
+    })
+
+    const dst_start = bind({
+        state: {
+            context: dst_start_val.state,
+            body: full.state.body
+        },
+        value: dst_start_val.id
+    })
+
+    const dst_slice = slice({
+        state: dst_start.state.context,
+        target: full.id,
+        start: dst_start.id,
+        end: in.total
+    })
+
+    const dst = bind({
+        state: {
+            context: dst_slice.state,
+            body: dst_start.state.body
+        },
+        value: dst_slice.id
+    })
+
+    const src_slice = slice({
+        state: dst.state.context,
+        target: full.id,
+        start: in.end,
+        end: in.source.length
+    })
+
+    const src = bind({
+        state: {
+            context: src_slice.state,
+            body: dst.state.body
+        },
+        value: src_slice.id
+    })
+
+    const after_fwd = shiftTail({
+        state: src.state,
+        element: in.source.element,
+        dst: dst.id,
+        src: src.id,
+        inserted: in.inserted,
+        removed: in.removed,
+        backwards: false
+    })
+
+    const after_shift = match {
+        in.source.selected => shiftTail({
+            state: after_fwd,
+            element: in.source.element,
+            dst: dst.id,
+            src: src.id,
+            inserted: in.inserted,
+            removed: in.removed,
+            backwards: true
+        }),
+        _ => after_fwd
+    }
+
+    const rep_dst = slice({
+        state: after_shift.context,
+        target: full.id,
+        start: in.begin,
+        end: dst_start.id
+    })
+
+    const after_copy = copy({
+        state: {
+            context: rep_dst.state,
+            body: after_shift.body
+        },
+        target: rep_dst.id,
+        source: in.source.replacement
+    })
+
+    const out_zero = integer({
+        state: after_copy.context,
+        value: 0
+    })
+
+    const updated_slice = slice({
+        state: out_zero.state,
+        target: full.id,
+        start: out_zero.id,
+        end: in.total
+    })
+
+    const wrapped_updated = wrap({
+        state: {
+            ...in,
+            context: updated_slice.state,
+            body: after_copy.body
+        },
+        value: updated_slice.id,
+        owned: true,
+        capacity: target.cap
+    })
+
+    const wrapped_removed = wrap({
+        state: wrapped_updated.state,
+        value: removed_bound.id,
+        owned: false,
+        capacity: null
+    })
+
+    const yes_tuple = tuple({
+        state: wrapped_removed.state.context,
+        values: [
+            wrapped_updated.id,
+            wrapped_removed.id
+        ]
+    })
+
+    const yes_block = block({
+        state: {
+            context: yes_tuple.state,
+            body: wrapped_removed.state.body
+        },
+        value: yes_tuple.id
+    })
+
+    const fallback_allocated = allocate({
+        ...wrapped_removed.state,
+        context: yes_block.state,
+        body: empty_body
+    })
+
+    const fallback_done = result(copies(fallback_allocated))
+
+    const no_block = block({
+        state: {
+            context: fallback_done.context,
+            body: fallback_done.body
+        },
+        value: fallback_done.root
+    })
+
+    const selected = conditional({
+        state: no_block.state,
+        condition: target.can_reuse,
+        yes: yes_block.id,
+        no: no_block.id
+    })
+
+    return {
+        ...fallback_done,
+        context: selected.state,
+        body: in.body,
+        root: selected.id
+    }
+}

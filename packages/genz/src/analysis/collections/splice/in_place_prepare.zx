@@ -1,0 +1,105 @@
+import bytes from "std:bytes"
+
+import binary from "../../../ast/context/binary"
+import builtin from "../../../ast/context/builtin"
+import field from "../../../ast/context/field"
+import integer from "../../../ast/context/integer"
+import slice from "../../../ast/context/slice"
+import {
+    ExpressionsBinaryOperator as Op,
+    ExpressionsBuiltinName as Builtin
+} from "../../../printer/model/expressions"
+import { cap_field, ptr_field } from "../../types/state/const"
+
+import type { State } from "../../../ast/context/model"
+import type { State as SpliceState } from "./model"
+
+export type Input = {
+    source: SpliceState,
+    context: State
+}
+
+export type Output = {
+    context: State,
+    can_reuse: u32,
+    full: u32,
+    cap?: u32
+}
+
+export default function (in: Input): Output {
+    const splice = in.source
+
+    if (!splice.source.selected) {
+        const can_reuse = binary({
+            state: in.context,
+            operator: Op.LessEqual,
+            left: splice.total,
+            right: splice.source.length
+        })
+
+        const full = builtin({
+            state: can_reuse.state,
+            name: Builtin.ConstCast,
+            arguments: [splice.source.source]
+        })
+
+        return {
+            context: full.state,
+            can_reuse: can_reuse.id,
+            full: full.id,
+            cap: null
+        }
+    }
+
+    const zero = integer({
+        state: in.context,
+        value: 0
+    })
+
+    const cap = field({
+        state: zero.state,
+        target: splice.source.value,
+        name: bytes.fromText(cap_field)
+    })
+
+    const non_zero = binary({
+        state: cap.state,
+        operator: Op.NotEqual,
+        left: cap.id,
+        right: zero.id
+    })
+
+    const fits = binary({
+        state: non_zero.state,
+        operator: Op.GreaterEqual,
+        left: cap.id,
+        right: splice.total
+    })
+
+    const can_reuse = binary({
+        state: fits.state,
+        operator: Op.LogicalAnd,
+        left: non_zero.id,
+        right: fits.id
+    })
+
+    const ptr = field({
+        state: can_reuse.state,
+        target: splice.source.value,
+        name: bytes.fromText(ptr_field)
+    })
+
+    const full = slice({
+        state: ptr.state,
+        target: ptr.id,
+        start: zero.id,
+        end: cap.id
+    })
+
+    return {
+        context: full.state,
+        can_reuse: can_reuse.id,
+        full: full.id,
+        cap: cap.id
+    }
+}

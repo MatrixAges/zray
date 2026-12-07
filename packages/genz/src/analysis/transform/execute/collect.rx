@@ -37,6 +37,8 @@
             ...$ctx.prepare_collection,
             bases: $ctx.initialBases,
             source: $in.source.root,
+            in_place: $in.in_place,
+            raw_source: $in.raw_source,
             scratch: $in.scratch
         }}
     />
@@ -67,7 +69,10 @@
         }}
     />
 
-    <If on={$ctx.prepare_collection.map}>
+    <If
+        on={$ctx.prepare_collection.map &&
+            (!($in.in_place ?? false) || $in.raw_source != null)}
+    >
         <Call
             fn="../../../ast/rows/effects"
             in={[
@@ -91,6 +96,8 @@
         value={{
             source: $in,
             map: $ctx.prepare_collection.map,
+            in_place: $in.in_place,
+            needs_allocator: !($in.in_place ?? false) || $in.raw_source != null,
             name: $ctx.prepare_collection.name,
             result: $ctx.prepare.id,
             context: $ctx.context,

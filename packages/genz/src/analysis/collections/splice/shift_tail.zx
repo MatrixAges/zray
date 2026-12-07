@@ -1,0 +1,73 @@
+import branch from "../../../ast/body/branch"
+import evaluate from "../../../ast/body/evaluate"
+import binary from "../../../ast/context/binary"
+import standard from "../../../ast/context/standard"
+import { ExpressionsBinaryOperator as Op } from "../../../printer/model/expressions"
+
+import type { Body, StateBody } from "../../../ast/body/model"
+
+export type Input = {
+    state: StateBody,
+    element: u32,
+    dst: u32,
+    src: u32,
+    inserted: u32,
+    removed: u32,
+    backwards: bool
+}
+
+export type Output = StateBody
+
+export default function (in: Input): Output {
+    const empty_body: Body = {
+        tags: [],
+        offsets: []
+    }
+
+    const path: string[] = match {
+        in.backwards => [
+            "mem",
+            "copyBackwards"
+        ],
+        _ => [
+            "mem",
+            "copyForwards"
+        ]
+    }
+
+    const call = standard({
+        state: in.state.context,
+        path,
+        arguments: [
+            in.element,
+            in.dst,
+            in.src
+        ],
+        fallible: false
+    })
+
+    const body = evaluate({
+        state: {
+            context: call.state,
+            body: empty_body
+        },
+        value: call.id,
+        discard: false
+    })
+
+    const condition = binary({
+        state: body.context,
+        operator: in.backwards ? Op.Greater : Op.Less,
+        left: in.inserted,
+        right: in.removed
+    })
+
+    return branch({
+        state: {
+            context: condition.state,
+            body: in.state.body
+        },
+        condition: condition.id,
+        yes: body.body
+    })
+}

@@ -167,7 +167,7 @@ flowchart TD
 
 > 说明：本阶段变更核心值表示与函数 ABI，**`2A -> 2B -> 2C` 必须严格串行推进**，且 `2A`、`2B` 完成时均须刷新固定引导器。
 
-- [ ] **Stage 2 总体完成**
+- [x] **Stage 2 总体完成**
     - [x] **Stage 2A：24B 无头 `ZxSlice(T)` 与 Arena 原地延展（前置：1A + 1B 核心 `[x]`）**
         - [x] **轨道 `S2-A1`：`ZxSlice(T)` 三字长切片与 Arena 尾部零拷贝延展（§1.4）**
             - [x] 废除堆上负偏移 `ZxHeader` 与 `.storage` 包装，统一生成 24B 无头 `ZxSlice(T)`（`ptr: [*]T = @as([]T, &.{}).ptr, len: usize = 0, cap: usize = 0`；`cap == 0` 借用/共享哨兵、`len < cap` 独占快路径）并清理旧双布局兼容桥
@@ -192,15 +192,15 @@ flowchart TD
             - [x] （Phase 2B-3 P0 红线恢复与固定引导器刷新）完成 `borrows` 别名消解、按需生成 `pub fn call`（`-32.3%`）、叶子 `original/` + 根闭包 `signatures.zig` + `part_*_abi.zig` 分片恢复（`-60.6%` 生成体积）、`Scope.read`/worker scratch 止漏、`page_allocator` 大块 arena 页级回收、`discard_local_symbols`/`unwind_tables=.none`、`facade.zig` 去全零填充、四大按值 Facade 切换 tagged enum、`statements >= 120` 选择性 `pub noinline fn` 及 `access/reference.zx` 借用解引用转换修复；全绿通过 `smoke_stage1.py`（三轮冷跑 `10.37s–10.47s` / `803–804 MB` / `12.35 MB`）、三阶段自编译不动点（`stage2 == stage3`）、5 清单逐字节等价、`test-type-validation` 与 `verify_tier1.py`，并刷新固定 `stage2` 引导器
             - [x] （Phase 2B-3 延伸 / Phase B2–C）零 `.zx`/`.rx`->Zig 旁路前提下，将冷态 `main.json` `ru_maxrss` 稳定压降至 **`507–515 MB`**（较 `803 MB -> 651 MB` 累降 **`-290+ MB`**，`<= 550 MB` 且清零 `06_types_done` `+100 MB` 瞬时峰值）、`wall` 压至 **`8.45–8.47s`** / `emit 4.46–4.50s` / `infer 3.08–3.10s` / `bin 12.39 MB`（热增量 **`46 ms` / `29.3 MB` RSS**），完成三阶段不动点与 `stage2` 引导器刷新并解锁 `Stage 2C`；原 `Settle -> Demand` 全局固定点剩余耗时（`~3.22s`）不再用 Zig 旁路微调，交由紧随其后的 `S2-C3` 单趟 DAG 摘要从算法层根治（详见 [100x 诊断报告](perf_rss_100x_diagnosis.md)）
 
-    - [ ] **Stage 2C（并行组：3 轨并发，前置：2B `[x]` 且引导器已刷新）**
+    - [x] **Stage 2C（并行组：3 轨并发，前置：2B `[x]` 且引导器已刷新）**
         - [x] **轨道 `S2-C1`：三趟线性中端 Place/CFG IR 优化（§4.2，OWNS: `packages/genz/src/zx/prepare.zig`, `packages/genz/src/analysis/iteration`, `packages/genz/src/node/builder.zig`）**
             - [x] Pass 1：全程序 DAG 迭代三色后序（`inline/order.zx`）自底向上内联（单点调用或 `expr_count <= inline_budget`）+ Tuple/Object SROA（`inline/sroa/{slot,scan_use,check,apply}.zx`）+ 立即字面量投影折叠（`inline/expression/{pure_leaf,fold}.zx`）
             - [x] Pass 2：`analysis/{scope/reuse,iteration}` 识别 `loop.next` 独占状态线性覆盖链（含捕获闭包外层传递与 `verify_in_place.zx` 闭链校验），改为顶层状态原地字段赋值并消除 `var updated_` 与回写赋值
             - [x] Pass 3：`ast/**` 与 `analysis/{aggregate,scope/bindings,statements/emit}` 折叠空 `block`、跳过控制块/作用域未用纯 `Reference` 绑定并做不可变恒等局部别名消解（`alias_candidate.zx` / `skip_binding.zx` / `skip_evaluate.zx`）
-        - [ ] **轨道 `S2-C2`：错误集精确推导、支配区间 BCE 与 SIMD / 集合原地算子（§3.3 / §4.3，OWNS: `packages/core/src/error_effects.zig`, `packages/compiler/src/zx/analysis/analyzer/expressions/capture.zx`, `packages/genz/src/analysis/{bounds,simd,transform,collections}`）**
+        - [x] **轨道 `S2-C2`：错误集精确推导、支配区间 BCE 与 SIMD / 集合原地算子（§3.3 / §4.3，OWNS: `packages/core/src/error_effects.zig`, `packages/compiler/src/zx/analysis/analyzer/expressions/capture.zx`, `packages/genz/src/analysis/{bounds,simd,transform,collections}`）**
             - [x] `core/src/error_effects/` 移除 `<Store>`/`<Parallel>` 无条件 `unknown = true` 毒化，落地基于 `ErrorInternBitset` 的精确有限错误集格推导
             - [x] 新增 `genz/src/analysis/bounds/prove.zx` 支配区间与归纳变量 BCE：已证访问去检查、未证访问单次 `@branchHint(.cold)` + 去二次检查，全安全函数剥离 `ErrorSet!` 返回类型解锁 LLVM 自动向量化
-            - [ ] 扩展 `genz/src/analysis/simd/` 支持整数算术/位运算向量、`@splat` 外层不可变标量与纯归约 `.reduce`；打通独占 `.filter` 原地紧缩、同尺寸 `.map` 原地覆写与独占 `.splice` 原地平移
+            - [x] `genz/src/analysis/simd/` 支持整数（`u8..u64`/`i32`/`i64`）与浮点算术向量、`@splat` 外层不可变标量与纯归约 `.reduce`（ZX 语法无中缀位运算符，`std:integer` 走原生调用）；打通独占 `.filter` 原地紧缩、同尺寸 `.map`（标量 + SIMD）原地覆写与独占 `.splice` 原地平移（保留 `cap >= total && cap != 0` 与 `allocator.dupe` 删段备份）
         - [x] **轨道 `S2-C3`：Tarjan SCC 分层批量求解、细粒度字段区间追踪与 $O(1)$ 前缀和（§2.4，OWNS: `packages/genz/src/analysis/uniqueness`, `packages/genz/src/zx/uniqueness`）**
             - [x] 在纯 `.rx`/`.zx` 中落地 Tarjan SCC + 双向 DAG 分层（`topology/{tarjan,depths,bucket_sort,layers}.zx`）与逐层 `VisitBatch` 并行批量驱动（`work/round/{take_layer,feedback_batch,add_dirty,plan_chunk}.zx`、`program/driver/visit_batch.rx`、`ahead.zig` `Pool.runBatch` 与 `visits.batch`），配合 `init_deps.zx`/`visit.zx`/`contributions.zx`/`outputs.zx`/`merge.zx`/`classify.zx` 热循环去 COW 与缓存短路，零旁路压降冷跑 `05c_uniqueness_done`（`3,223–3,351 ms -> 2,128 ms`，整包冷墙钟 `8.45–8.47s -> 7.33s`）；跨调用永久函数摘要 `Summary(f)` 入 `ZXCM` 留待热缓存二期
             - [x] `uniqueness/sites/` 已完整实现按扁平化槽位区间 `[lo, hi)` 的多级字段分离所有权追踪（严格通用化原 1 层 `PlaceKey` 设想），并已在 `packages/compiler/tests/ownership/consumption_test.zig` 补齐兄弟结构体列表字段独立追踪回归单测
