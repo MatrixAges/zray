@@ -50,10 +50,13 @@ export default function (in: Input): Output {
                 id: anchor,
                 layout: false
             },
-            _ => anchorValue({
-                operand: anchor,
-                anchors: source.anchors
-            })
+            _ => {
+                ...anchorValue({
+                    operand: anchor,
+                    anchors: source.anchors
+                }),
+                allow_pointer: true
+            }
         }
 
         return {

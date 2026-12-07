@@ -1,190 +1,193 @@
 <Module>
     <Type from="model" as="Facade" />
-    <Type from="group" as="Dispatch" />
 
-    <Args in={Dispatch.InferenceRequest} out={Dispatch.InferenceResponse} />
+    <Args in={Facade.Request} out={Facade.Response} />
 
-    <Switch on={$in.op}>
-        <Case value={Facade.Operation.RxStoreTypeDiagnostic}>
-            <If on={$in.rx_store_type_diagnostic != null}>
+    <Call fn="tagged/request_op" in={$in} />
+
+    <Switch on={$ctx.request_op}>
+        <Case value={Facade.Op.RxStoreTypeDiagnostic}>
+            <Call fn="tagged/inference/unwrap_rx_store_type_diagnostic" in={$in} />
+
+            <If on={$ctx.unwrap_rx_store_type_diagnostic != null}>
                 <Call
                     fn="../store/type/diagnostic"
-                    in={$in.rx_store_type_diagnostic}
+                    in={$ctx.unwrap_rx_store_type_diagnostic}
                 />
 
-                <Return
-                    value={{
-                        rx_store_type_diagnostic: $ctx.diagnostic
-                    }}
-                />
+                <Call fn="tagged/inference/wrap_rx_store_type_diagnostic" />
+
+                <Return value={$ctx.wrap_rx_store_type_diagnostic} />
             </If>
         </Case>
 
-        <Case value={Facade.Operation.RxExpressionScope}>
-            <If on={$in.rx_expression_scope != null}>
+        <Case value={Facade.Op.RxExpressionScope}>
+            <Call fn="tagged/inference/unwrap_rx_expression_scope" in={$in} />
+
+            <If on={$ctx.unwrap_rx_expression_scope != null}>
                 <Call
                     module="../expression_scope/select.rx"
-                    in={$in.rx_expression_scope}
+                    in={$ctx.unwrap_rx_expression_scope}
                 />
 
-                <Return
-                    value={{
-                        rx_expression_scope: $ctx.select
-                    }}
-                />
+                <Call fn="tagged/inference/wrap_rx_expression_scope" />
+
+                <Return value={$ctx.wrap_rx_expression_scope} />
             </If>
         </Case>
 
-        <Case value={Facade.Operation.RxKnownLookup}>
-            <If on={$in.rx_known_lookup != null}>
+        <Case value={Facade.Op.RxKnownLookup}>
+            <Call fn="tagged/inference/unwrap_rx_known_lookup" in={$in} />
+
+            <If on={$ctx.unwrap_rx_known_lookup != null}>
                 <Call
                     fn="../inference/known/find"
-                    in={$in.rx_known_lookup}
+                    in={$ctx.unwrap_rx_known_lookup}
                 />
 
-                <Return
-                    value={{
-                        rx_known_lookup: $ctx.find
-                    }}
-                />
+                <Call fn="tagged/inference/wrap_rx_known_lookup" />
+
+                <Return value={$ctx.wrap_rx_known_lookup} />
             </If>
         </Case>
 
-        <Case value={Facade.Operation.RxEnumMember}>
-            <If on={$in.rx_enum_member != null}>
+        <Case value={Facade.Op.RxEnumMember}>
+            <Call fn="tagged/inference/unwrap_rx_enum_member" in={$in} />
+
+            <If on={$ctx.unwrap_rx_enum_member != null}>
                 <Call
                     fn="../inference/expression/enum_member"
-                    in={$in.rx_enum_member}
+                    in={$ctx.unwrap_rx_enum_member}
                 />
 
-                <Return
-                    value={{
-                        rx_enum_member: $ctx.enum_member
-                    }}
-                />
+                <Call fn="tagged/inference/wrap_rx_enum_member" />
+
+                <Return value={$ctx.wrap_rx_enum_member} />
             </If>
         </Case>
 
-        <Case value={Facade.Operation.RxInferenceOperands}>
-            <If on={$in.rx_inference_operands != null}>
+        <Case value={Facade.Op.RxInferenceOperands}>
+            <Call fn="tagged/inference/unwrap_rx_inference_operands" in={$in} />
+
+            <If on={$ctx.unwrap_rx_inference_operands != null}>
                 <Call
                     fn="../inference/expression/operands"
-                    in={$in.rx_inference_operands}
+                    in={$ctx.unwrap_rx_inference_operands}
                 />
 
-                <Return
-                    value={{
-                        rx_inference_operands: $ctx.operands
-                    }}
-                />
+                <Call fn="tagged/inference/wrap_rx_inference_operands" />
+
+                <Return value={$ctx.wrap_rx_inference_operands} />
             </If>
         </Case>
 
-        <Case value={Facade.Operation.RxValuePolicy}>
-            <If on={$in.rx_value_policy != null}>
+        <Case value={Facade.Op.RxValuePolicy}>
+            <Call fn="tagged/inference/unwrap_rx_value_policy" in={$in} />
+
+            <If on={$ctx.unwrap_rx_value_policy != null}>
                 <Call
                     fn="../value_rules/walk"
-                    in={$in.rx_value_policy}
+                    in={$ctx.unwrap_rx_value_policy}
                 />
 
-                <Return
-                    value={{
-                        rx_value_policy: $ctx.walk
-                    }}
-                />
+                <Call fn="tagged/inference/wrap_rx_value_policy" />
+
+                <Return value={$ctx.wrap_rx_value_policy} />
             </If>
         </Case>
 
-        <Case value={Facade.Operation.RxInferenceContainers}>
-            <If on={$in.rx_inference_containers != null}>
+        <Case value={Facade.Op.RxInferenceContainers}>
+            <Call fn="tagged/inference/unwrap_rx_inference_containers" in={$in} />
+
+            <If on={$ctx.unwrap_rx_inference_containers != null}>
                 <Call
                     fn="../inference/nodes/write_containers"
-                    in={$in.rx_inference_containers}
+                    in={$ctx.unwrap_rx_inference_containers}
                 />
 
-                <Return
-                    value={{
-                        rx_inference_containers: $ctx.write_containers
-                    }}
-                />
+                <Call fn="tagged/inference/wrap_rx_inference_containers" />
+
+                <Return value={$ctx.wrap_rx_inference_containers} />
             </If>
         </Case>
 
-        <Case value={Facade.Operation.RxForestRoot}>
-            <If on={$in.rx_forest_root != null}>
+        <Case value={Facade.Op.RxForestRoot}>
+            <Call fn="tagged/inference/unwrap_rx_forest_root" in={$in} />
+
+            <If on={$ctx.unwrap_rx_forest_root != null}>
                 <Call
                     fn="../inference/forest/borrowed_root"
-                    in={$in.rx_forest_root}
+                    in={$ctx.unwrap_rx_forest_root}
                 />
 
-                <Return
-                    value={{
-                        rx_forest_root: $ctx.borrowed_root
-                    }}
-                />
+                <Call fn="tagged/inference/wrap_rx_forest_root" />
+
+                <Return value={$ctx.wrap_rx_forest_root} />
             </If>
         </Case>
 
-        <Case value={Facade.Operation.RxScalarOperator}>
-            <If on={$in.rx_scalar_operator != null}>
+        <Case value={Facade.Op.RxScalarOperator}>
+            <Call fn="tagged/inference/unwrap_rx_scalar_operator" in={$in} />
+
+            <If on={$ctx.unwrap_rx_scalar_operator != null}>
                 <Call
                     fn="../inference/scalar/operator"
-                    in={$in.rx_scalar_operator}
+                    in={$ctx.unwrap_rx_scalar_operator}
                 />
 
-                <Return
-                    value={{
-                        rx_scalar_operator: $ctx.operator
-                    }}
-                />
+                <Call fn="tagged/inference/wrap_rx_scalar_operator" />
+
+                <Return value={$ctx.wrap_rx_scalar_operator} />
             </If>
         </Case>
 
-        <Case value={Facade.Operation.RxScalarRestriction}>
-            <If on={$in.rx_scalar_restriction != null}>
+        <Case value={Facade.Op.RxScalarRestriction}>
+            <Call fn="tagged/inference/unwrap_rx_scalar_restriction" in={$in} />
+
+            <If on={$ctx.unwrap_rx_scalar_restriction != null}>
                 <Call
                     module="../inference/scalar/apply.rx"
-                    in={$in.rx_scalar_restriction}
+                    in={$ctx.unwrap_rx_scalar_restriction}
                 />
 
-                <Return
-                    value={{
-                        rx_scalar_restriction: $ctx.apply
-                    }}
-                />
+                <Call fn="tagged/inference/wrap_rx_scalar_restriction" />
+
+                <Return value={$ctx.wrap_rx_scalar_restriction} />
             </If>
         </Case>
 
-        <Case value={Facade.Operation.RxObjectView}>
-            <If on={$in.rx_object_view != null}>
+        <Case value={Facade.Op.RxObjectView}>
+            <Call fn="tagged/inference/unwrap_rx_object_view" in={$in} />
+
+            <If on={$ctx.unwrap_rx_object_view != null}>
                 <Call
                     fn="../inference/fields/view"
-                    in={$in.rx_object_view}
+                    in={$ctx.unwrap_rx_object_view}
                 />
 
-                <Return
-                    value={{
-                        rx_object_view: $ctx.view
-                    }}
-                />
+                <Call fn="tagged/inference/wrap_rx_object_view" />
+
+                <Return value={$ctx.wrap_rx_object_view} />
             </If>
         </Case>
 
-        <Case value={Facade.Operation.ObjectConstructionHints}>
-            <If on={$in.object_construction_hints != null}>
+        <Case value={Facade.Op.ObjectConstructionHints}>
+            <Call fn="tagged/inference/unwrap_object_construction_hints" in={$in} />
+
+            <If on={$ctx.unwrap_object_construction_hints != null}>
                 <Call
                     fn="../inference/construction/hints"
-                    in={$in.object_construction_hints}
+                    in={$ctx.unwrap_object_construction_hints}
                 />
 
-                <Return
-                    value={{
-                        object_construction_hints: $ctx.hints
-                    }}
-                />
+                <Call fn="tagged/inference/wrap_object_construction_hints" />
+
+                <Return value={$ctx.wrap_object_construction_hints} />
             </If>
         </Case>
     </Switch>
 
-    <Return value={{}} />
+    <Call fn="tagged/empty_response" in={true} />
+
+    <Return value={$ctx.empty_response} />
 </Module>

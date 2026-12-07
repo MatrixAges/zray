@@ -1,0 +1,30 @@
+import { Continuation } from "../flow_model"
+import packBody from "./pack_body"
+
+import type { StepRequest } from "../flow_model"
+
+export type Input = StepRequest
+
+export type Output = Continuation
+
+export default function (in: Input): Output {
+    const { prepared } = in.step
+
+    return Continuation.Step({
+        phase: in.phase,
+        step: {
+            ...in.step.omit(["prepared"]),
+            prepared: {
+                body: packBody(prepared.body),
+                initial: prepared.initial,
+                parameters: prepared.parameters,
+                source: prepared.source.omit([
+                    "frame",
+                    "writer",
+                    "type_id",
+                    "initial_plan"
+                ])
+            }
+        }
+    })
+}

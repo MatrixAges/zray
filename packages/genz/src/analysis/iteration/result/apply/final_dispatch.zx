@@ -1,0 +1,16 @@
+import { Dispatch } from "./model"
+
+import type { Final } from "./model"
+
+export type Input = [Final, u32]
+
+export type Output = Dispatch
+
+export default function (in: Input): Output {
+    const [final, value] = in
+
+    return Dispatch.Applied({
+        value,
+        history: final.history
+    })
+}

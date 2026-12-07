@@ -1,0 +1,93 @@
+<Module>
+    <Type from="../operation" as="Facade" />
+    <Type from="../group_requests" as="Dispatch" />
+    <Type from="../group" as="Result" />
+
+    <Args in={Dispatch.SourceIndexRequest} out={Result.SourceIndexResponse} />
+
+    <Switch on={$in.op}>
+        <Case value={Facade.Operation.ByteIndexSlot}>
+            <If on={$in.byte_index_slot != null}>
+                <Call fn="../../../../core/bytes/index/slot" in={$in.byte_index_slot} />
+
+                <Return
+                    value={{
+                        byte_index_slot: $ctx.slot
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Operation.SourceIndexPrepare}>
+            <If on={$in.source_index_prepare != null}>
+                <Call
+                    module="../../source_index/prepare.rx"
+                    in={$in.source_index_prepare}
+                />
+
+                <Return
+                    value={{
+                        source_index_prepare: {
+                            value: $ctx.prepare
+                        }
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Operation.SourceIndexPublish}>
+            <If on={$in.source_index_publish != null}>
+                <Call fn="../../source_index/publish" in={$in.source_index_publish} />
+
+                <Return
+                    value={{
+                        source_index_publish: $ctx.publish
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Operation.SourceIndexTruncate}>
+            <If on={$in.source_index_truncate != null}>
+                <Call fn="../../source_index/truncate" in={$in.source_index_truncate} />
+
+                <Return
+                    value={{
+                        source_index_truncate: $ctx.truncate
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Operation.ByteIndexUnique}>
+            <If on={$in.byte_index_unique != null}>
+                <Call fn="../../source_index/unique" in={$in.byte_index_unique} />
+
+                <Return
+                    value={{
+                        byte_index_unique: $ctx.unique
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Operation.SourceIndexFixedCapacity}>
+            <If on={$in.source_index_fixed_capacity != null}>
+                <Call
+                    fn="../../source_index/fixed_capacity"
+                    in={$in.source_index_fixed_capacity}
+                />
+
+                <Return
+                    value={{
+                        source_index_fixed_capacity: {
+                            value: $ctx.fixed_capacity
+                        }
+                    }}
+                />
+            </If>
+        </Case>
+    </Switch>
+
+    <Return value={{}} />
+</Module>

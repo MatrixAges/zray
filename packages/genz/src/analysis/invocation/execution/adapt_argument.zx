@@ -3,8 +3,9 @@ import { convertStateValue } from "ast_rows"
 import projectStateOwnership from "../../../ast/rows/project_ownership"
 import emitCast from "../../collections/workflow/emit_cast"
 import requireRow from "../../expressions/require_row"
+import bindAddress from "./bind_address"
 
-import type { StateConversion } from "ast_rows"
+import type { ConvertedValue, StateConversion } from "ast_rows"
 import type { BorrowedOperand } from "../../value/call/argument/borrow/model"
 import type { Input as Invocation, Output } from "./model"
 
@@ -12,7 +13,7 @@ export type Input = [Invocation, BorrowedOperand?, u32?]
 
 export default function (in: Input): Output {
     const [request, borrowed, lowered] = in
-    const { writer, operand } = request
+    const { frame, writer, operand } = request
 
     const tuple = request.tuple
 
@@ -56,25 +57,43 @@ export default function (in: Input): Output {
         _ => value.parts
     }
 
-    if (request.clip) {
-        const clipped = projectStateOwnership([
+    const clipped: ConvertedValue? = match {
+        request.clip => projectStateOwnership([
             writer,
             operand,
             adapted.root,
             null,
             null
-        ])
+        ]),
+        _ => null
+    }
 
-        return {
+    const base: StateConversion = match {
+        clipped != null => {
             root: clipped.root,
             parts: parts.push(adapted.last)[0].push(clipped.binding)[0],
             last: clipped.body
+        },
+        _ => {
+            root: adapted.root,
+            parts,
+            last: adapted.last
         }
     }
 
-    return {
-        root: adapted.root,
-        parts,
-        last: adapted.last
+    if (request.borrow_argument && !request.already_pointer) {
+        const bound = bindAddress({
+            frame,
+            writer,
+            value: base.root
+        })
+
+        return {
+            root: bound.root,
+            parts: base.parts.push(base.last)[0],
+            last: bound.last
+        }
     }
+
+    return base
 }

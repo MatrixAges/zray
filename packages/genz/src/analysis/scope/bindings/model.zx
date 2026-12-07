@@ -20,10 +20,12 @@ export enum Action {
 export type Selection = {
     symbols: u32[],
     values: u32[],
+    borrows: u32[],
     used: bool[],
     stack_keys: u32[],
     stack_buckets: u32[],
     changes: u32?[],
+    borrowed: bool[],
     iteration: bool
 }
 
@@ -63,9 +65,11 @@ export type Request = Input.Omit(
     "variables",
     "element_storage"
 ) & {
-    selection: Selection.Omit("changes", "iteration"),
+    selection: Selection.Omit("changes", "borrowed", "iteration"),
     matching?: Environment,
-    iteration_locals?: IterationLocals.Pick("layouts", "inline_lists", "index")
+    iteration_locals?: IterationLocals.Pick("layouts", "inline_lists", "index"),
+    borrowed_symbols: bool[],
+    allow_borrow_input: bool
 }
 
 export type Change = {

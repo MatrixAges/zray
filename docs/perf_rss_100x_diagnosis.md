@@ -122,26 +122,34 @@
 - **架构红线**：遵循 [AGENTS.md](file:///Users/xwd/Documents/MatrixAges/zxc/AGENTS.md) —— Zig 代码只经 `genz` + 统一 `printer` 生成、Zero runtime 静态链接、Zero-copy 契约、`packages/std` 纯净与四类越界零新增且存量净收敛、严禁将 `.zx`/`.rx` 逻辑退回手写 Zig。
 - **验收门禁**：必须实测通过三阶段零缓存自编译等价闭环（`stage1 == stage2 == stage3` SHA-256 与 5 清单逐字节一致）、`test-type-validation`、[verify_tier1.py](file:///Users/xwd/Documents/MatrixAges/zxc/scripts/verify_tier1.py) 及对应门禁脚本；严禁放宽断言、严禁使用 `--allow-perf-regression` 或调宽 [smoke_stage1.py](file:///Users/xwd/Documents/MatrixAges/zxc/scripts/smoke_stage1.py) 默认红线（`<= 1200 MB / <= 12s / <= 13 MB`）。
 
-### 4.2 当前工作区现场快照与止损归档
+### 4.2 本轮已验证落地收口状态（Phase A + Phase B1 + Phase B2 Pilot 1–2）
 
-- **触发机制**：因单波耗时与步数达 [behavior_health_diagnosis.md](file:///Users/xwd/Documents/MatrixAges/zxc/docs/behavior_health_diagnosis.md) 止损条件，且默认 `smoke_stage1.py` 门禁仍有 `wall` / `bin` 两项超线，本会话已严格按规则将 `packages/` 已验证改动完整导出补丁并干净还原工作区，仅保留文档诊断与交接更新。
-- **已验证并可复现补丁**：`.zig-cache/verification-tmp/p0-stage2b-slices-2b-a4-a3-b1-verified-20261206.patch`（`827 KB`，已通过 `git apply --check`，包含 `Slice 1` + `Pilot 2A` + `Slice 2B` + `Slice A4` + `Slice A3` + `Slice B1`），对应 `stage2` 二进制已保存至 `.zig-cache/verification-tmp/slice-b1-stage2`（且每步均通过 `stage1 -> stage2` 与 `packages/test` `test-type-validation`）。
+- 工作区已完成 Phase A 全部核心架构治理与 Phase B1/B2 首批页级回收落地，干净从 `wave163-stage2` 达成三阶段自编译不动点（`stage2 == stage3` SHA-256 `c8da5be8a0285cb4e7d02c581d3044af7b93cbd043885c0ba4f13a761c3d1da6`）、5 清单 `8,954` 文件逐字节等价、`test-type-validation` 与 `verify_tier1.py` 12 步全绿，并已刷新 `.zig-cache/.cleanup-keep` 第 1 行固定引导器。
 
 ---
 
 ## 五、本会话已验证切片实测结果（`main.json`，`-Doptimize=ReleaseSmall -Dgenerated-partitions=4`）
 
-| 阶段 / 切片                                                                            | Binary                                             | `wall`                   | `infer` / `emit` / `write`       | `max_rss`                    | `main` 生成 `.zig`                        | 验证状态                    |
-| -------------------------------------------------------------------------------------- | -------------------------------------------------- | ------------------------ | -------------------------------- | ---------------------------- | ----------------------------------------- | --------------------------- |
-| 历史参照（`wave146-stage2`）                                                           | `9.27 MB` (`__text 7.91 MB`)                       | `7.92s–8.01s`            | `3,481 / 3,629 / 280 ms`         | `~952 MB` (`ps ~600–700 MB`) | —                                         | 历史标杆                    |
-| 基线快照（`slice2a-stage2`）                                                           | `15.04 MB`                                         | `14.98s`                 | —                                | `1,010 MB`                   | `153.37 MB` / `8,050` 文件                | `test-type-validation PASS` |
-| **A1 / Slice 2B**（`borrows` 别名消解）                                                | `15.06 MB`                                         | `14.83s`                 | `4,982 / 7,726 / 211 ms`         | `1,022 MB`                   | `execution (in).* 4,604 -> 4,525`         | `stage2` + `type-val PASS`  |
-| **A4**（按需生成 `pub fn call`）                                                       | `15.33 MB`                                         | `14.54s`                 | `4,992 / 7,534 / 178 ms`         | `1,021 MB`                   | **`103.76 MB`**（`-49.61 MB` / `-32.3%`） | `stage2` + `type-val PASS`  |
-| **A3**（叶子 `original/` + 根闭包 `signatures.zig`）                                   | `15.33 MB`                                         | `14.61s`                 | `5,005 / 7,579 / 178 ms`         | `1,022 MB`                   | **`60.06 MB`** / `4,566` 文件（`-60.8%`） | `stage2` + `type-val PASS`  |
-| **B1**（`Scope.read` Arena + worker scratch + 免 one-shot 历史哈希 + `scratch_frame`） | `15.33 MB`（`__text 12.79 MB`、`__const 1.14 MB`） | **`12.94s`**（`-2.04s`） | **`3,291`** / `7,576` / `200 ms` | **`1,005 MB`**               | `original/ 0.12 MB`（`12` 文件）          | `stage2` + `type-val PASS`  |
+| 阶段 / 切片                                                                     | Binary                               | `wall`                             | `infer` / `emit` / `write`       | `max_rss`                     | `main` 生成 `.zig`                        | 验证状态                       |
+| ------------------------------------------------------------------------------- | ------------------------------------ | ---------------------------------- | -------------------------------- | ----------------------------- | ----------------------------------------- | ------------------------------ |
+| 历史参照（`wave146-stage2`）                                                    | `9.27 MB` (`__text 7.91 MB`)         | `7.92s–8.01s`                      | `3,481 / 3,629 / 280 ms`         | `~952 MB` (`ps ~600–700 MB`)  | —                                         | 历史标杆                       |
+| 基线快照（`slice2a-stage2`）                                                    | `15.04 MB`                           | `14.98s`                           | —                                | `1,010 MB`                    | `153.37 MB` / `8,050` 文件                | `test-type-validation PASS`    |
+| **A1 / Slice 2B**（`borrows` 别名消解）                                         | `15.06 MB`                           | `14.83s`                           | `4,982 / 7,726 / 211 ms`         | `1,022 MB`                    | `execution (in).* 4,604 -> 4,525`         | `stage2` + `type-val PASS`     |
+| **A4**（按需生成 `pub fn call`）                                                | `15.33 MB`                           | `14.54s`                           | `4,992 / 7,534 / 178 ms`         | `1,021 MB`                    | **`103.76 MB`**（`-49.61 MB` / `-32.3%`） | `stage2` + `type-val PASS`     |
+| **A3**（叶子 `original/` + 根闭包 `signatures.zig`）                            | `15.33 MB`                           | `14.61s`                           | `5,005 / 7,579 / 178 ms`         | `1,022 MB`                    | **`60.06 MB`** / `4,566` 文件（`-60.8%`） | `stage2` + `type-val PASS`     |
+| **Phase A + B1**（`borrows` + 按需 `pub fn call` + 叶子 `original/` + 止漏）    | `15.33 MB`                           | `12.94s`                           | `3,291` / `7,576` / `200 ms`     | `1,005 MB`                    | `60.06 MB` / `4,566` 文件                 | `stage2` + `type-val PASS`     |
+| **Phase B2 Pilot 1–2 + A6–A9b 收口**（页级 Arena + 去全零 + 选择性 `noinline`） | **`12.35 MB`**（`-3.18 MB` vs W163） | **`10.37s–10.47s`**（三轮 `-30%`） | **`3,448` / `6,025` / `144 ms`** | **`803–804 MB`**（`-205 MB`） | **`60.43 MB`** / `4,565` 文件（`-60.6%`） | **三阶段不动点 + Tier 1 全绿** |
+| **热增量基准（populated `out + fn`）**                                          | `12.35 MB`                           | **`0.05s`（`48 ms`）**             | —                                | **`28 MB`**                   | —                                         | **实测（非冷编译）**           |
 
-> **关键新发现**：
->
-> 1. `A4 + A3` 实测将 `main` 生成树从 `153.37 MB / 8,050 文件` 压至 `60.06 MB / 4,566 文件`（`-93.31 MB / -60.8%`），`original/` 从 `66.75 MB` 降至 `0.12 MB`，并重新激活 `part_0_abi.zig` / `part_0/abi.hash` 分片；
-> 2. `B1` 使 **`infer` 从 `5,005 ms` 降至 `3,291 ms`（`-34.2%`，已反超历史 `wave146-stage2` 的 `3,481 ms`）**，`wall` 降至 `12.94s`（距 `<= 12.00s` 门禁仅差 `0.94s`）；
-> 3. **剩余 `bin = 15.33 MB > 13.00 MB` 与 `emit = 7,576 ms` 根因**：4 个 `main` 分区 `.o` 合计 `__text = 6.14 MB`（`part_0=2.51, part_1=1.83, part_2=1.78, part_3=0.02 MB`），其余 **`6.65 MB __text` 与 `780 KB __const`** 集中在**未分区编译**的 `execution`（`56.26 MB`，`types.zig 3.69 MB`）与 [execution_model.zx](file:///Users/xwd/Documents/MatrixAges/zxc/packages/genz/src/analysis/facade/execution_model.zx) 巨型值语义分发链路。下一步应以 `A2`（拆分/指针化巨型 Facade Union）及 `emit` 热点加速击穿 `<= 13.00 MB / <= 12.00s`，随后继续推进 `B2/C` 100x 目标。
+- **最新冷跑 `ZXC_PROFILE=1` 阶段分解（总计 `10.54s real`，`842,416,128 B` = `803 MB` RSS）**：
+    - `01_inputs_done`: `+310 ms` (`max_rss = 92 MB`)
+    - `02a_prefetch_done`: `+324 ms` (`max_rss = 269 MB`, `parse_cache = 178 MB`)
+    - `03_infer_done`: `+3,093 ms` (`max_rss = 535 MB`)
+    - `04_prepare_done` + `05a_facts_done`: `+431 ms` (`max_rss = 535 MB`)
+    - `05c_uniqueness_done`: **`+4,588 ms`**（头号墙钟瓶颈！`max_rss` 跃升 `+199 MB` 至 `734 MB`）
+    - `06_types_done`: `+119 ms`（`TypeBundle.extract` 单步跃升 **`+69 MB`** 至峰值 `803 MB`）
+    - `06b_funcs_done` + `07_write_done` + `09_after_persist`: `+1,618 ms`（`max_rss` 维持 `803 MB`）
+- **下一阶段 Phase B2 / C 直接靶标**：
+    1. 消除 `06_types_done`（`+69 MB`）与 `05c_uniqueness_done`（`+199 MB`）峰值叠加，先打穿 `<= 600 MB`，再向单模块流式生成 `<= 150 MB -> 诚实下限` 推进；
+    2. 剖面与重构 `Uniqueness.analyzeConcurrent`（`4,588 ms` 冷跑 / 约 `2s` 命中重放），将 `emit` 压穿 `< 3.63s` 历史线与 `wall < 7.92s`；
+    3. 推进 `execution` vs `main`（`1,169` 共享模块）去重与 Phase C 内容寻址细粒度模块二进制缓存及诚实下限量化证明。

@@ -1,0 +1,19 @@
+import { CacheOp } from "../group"
+import { Request } from "../request"
+
+export type Input = Request
+
+export type Output = CacheOp
+
+export default function (in: Input): Output {
+    return match in {
+        Request.RunGenerationCacheWriter(_) => CacheOp.RunGenerationCacheWriter,
+        Request.StoreGenerationCacheRecord(_) => CacheOp.StoreGenerationCacheRecord,
+        Request.ApplicationInitializerWorkflow(_) =>
+            CacheOp.ApplicationInitializerWorkflow,
+        Request.LibraryInitializerWorkflow(_) => CacheOp.LibraryInitializerWorkflow,
+        Request.InputSnapshotAccept(_) => CacheOp.InputSnapshotAccept,
+        Request.InputSnapshotSeal(_) => CacheOp.InputSnapshotSeal,
+        _ => CacheOp.Other
+    }
+}

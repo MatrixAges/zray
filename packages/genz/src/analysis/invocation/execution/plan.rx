@@ -11,11 +11,15 @@
             function: $in.reference.id,
             ...$in.pick([
                 "operand",
-                "store"
+                "store",
+                "borrowed_types",
+                "caller_borrow_input",
+                "caller_borrowed_symbols"
             ]),
             expressions: $in.tuple_expressions.pick([
                 "kinds",
-                "types"
+                "types",
+                "lhs"
             ])
         }}
     />
@@ -64,6 +68,22 @@
                 }}
             />
 
+            <Call
+                fn="borrow_plan"
+                in={{
+                    ...$ctx.policy.pick([
+                        "external",
+                        "eligible_input",
+                        "borrowed_input",
+                        "operand_self_input"
+                    ]),
+                    legacy: true,
+                    adapted: $ctx.select.regular.adapt != null,
+                    tuple: $ctx.select.regular.tuple,
+                    clip: false
+                }}
+            />
+
             <Return
                 value={{
                     ...$in.pick([
@@ -86,6 +106,7 @@
                     tuple: $ctx.tuple,
                     adapt: $ctx.select.regular.adapt,
                     clip: false,
+                    ...$ctx.borrow_plan,
                     store: $ctx.store_access,
                     convert: $ctx.select.regular.convert,
                     finish: true,
@@ -117,6 +138,22 @@
 
     <Call fn="argument_mode" in={$ctx.build.argument} />
 
+    <Call
+        fn="borrow_plan"
+        in={{
+            ...$ctx.policy.pick([
+                "external",
+                "eligible_input",
+                "borrowed_input",
+                "operand_self_input"
+            ]),
+            legacy: $ctx.build.legacy,
+            adapted: $ctx.build.adapt != null,
+            tuple: false,
+            clip: $ctx.build.clip && $ctx.policy.clip_needed
+        }}
+    />
+
     <Return
         value={{
             ...$in.pick([
@@ -145,7 +182,8 @@
             inline_object: $ctx.build.inline_object,
             tuple: null,
             adapt: $ctx.build.adapt,
-            clip: $ctx.build.clip,
+            clip: $ctx.build.clip && $ctx.policy.clip_needed,
+            ...$ctx.borrow_plan,
             store: null,
             convert: $ctx.build.convert,
             finish: !$in.borrowed,

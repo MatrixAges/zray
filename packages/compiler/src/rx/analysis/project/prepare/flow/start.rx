@@ -6,12 +6,15 @@
     <If on={$in.indexed != null}>
         <Call fn="open" in={$in.indexed} />
 
-        <Return
-            value={{
+        <Call
+            fn="tagged/wrap_started"
+            in={{
                 capacity_calls: $in.indexed.capacity.calls,
                 cursor: $ctx.open
             }}
         />
+
+        <Return value={$ctx.wrap_started} />
     </If>
 
     <Call module="raw/run" in={$in.source} />
@@ -26,10 +29,13 @@
 
     <Call fn="open" />
 
-    <Return
-        value={{
+    <Call
+        fn="tagged/wrap_started"
+        in={{
             capacity_calls: $ctx.raw_visit.capacity.calls,
             cursor: $ctx.open
         }}
     />
+
+    <Return value={$ctx.wrap_started} />
 </Module>

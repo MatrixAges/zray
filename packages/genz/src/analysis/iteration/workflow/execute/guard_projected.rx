@@ -17,17 +17,20 @@
         ]}
     />
 
+    <Call
+        fn="continuation/make_body_parameters"
+        in={{
+            body: $in[0].source.body,
+            initial: $ctx.initial_result
+        }}
+    />
+
     <Return
         value={{
             next: {
                 restore_initial: true,
                 activate: $in[0].source.body.initial_plan.state_scope,
-                continuation: {
-                    parameters: {
-                        body: $in[0].source.body,
-                        initial: $ctx.initial_result
-                    }
-                }
+                continuation: $ctx.make_body_parameters
             }
         }}
     />

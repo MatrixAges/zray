@@ -8,6 +8,10 @@ pub fn flags(b: *std.Build, target: std.Build.ResolvedTarget, optimize: []const 
     result.append(allocator, optimize) catch @panic("out of memory");
     result.appendSlice(allocator, strip) catch @panic("out of memory");
 
+    if (strip.len != 0 and std.mem.eql(u8, strip[0], "-fstrip")) {
+        result.appendSlice(allocator, &.{ "-fno-unwind-tables", "-fomit-frame-pointer", "-ffunction-sections", "-fdata-sections" }) catch @panic("out of memory");
+    }
+
     if (!query.isNative()) {
         const triple = query.zigTriple(allocator) catch @panic("out of memory");
         const cpu = query.serializeCpuAlloc(allocator) catch @panic("out of memory");

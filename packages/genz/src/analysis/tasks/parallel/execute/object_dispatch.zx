@@ -1,3 +1,5 @@
+import { PendingState } from "./model"
+
 import type { Output as UpdateOutput } from "../../../object_update/emit/request"
 import type { Dispatch } from "./model"
 
@@ -9,9 +11,9 @@ export default function (in: Input): Output {
     if (in.operands != null) {
         if (in.operands.prepared != null) {
             return {
-                object: {
+                pending: PendingState.Object({
                     operands: in.operands
-                },
+                }),
                 work: {
                     expression: {
                         id: in.operands.prepared.key,
@@ -25,9 +27,9 @@ export default function (in: Input): Output {
 
         if (in.operands.operand != null) {
             return {
-                object: {
+                pending: PendingState.Object({
                     operands: in.operands
-                },
+                }),
                 work: {
                     observe: {
                         key: in.operands.operand.key,
@@ -42,9 +44,9 @@ export default function (in: Input): Output {
 
     if (in.work != null) {
         return {
-            object: {
+            pending: PendingState.Object({
                 work: in.work
-            },
+            }),
             work: {
                 expression: {
                     id: in.work.child,

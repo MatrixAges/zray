@@ -1,6 +1,4 @@
-import { Operation } from "./model"
-
-import type { Request, Response } from "./model"
+import { Request } from "./model"
 
 export enum Group {
     Project,
@@ -8,157 +6,46 @@ export enum Group {
     Inference
 }
 
-export type ProjectResponse = Response.Pick(
-    "source_graph_ordered_rows",
-    "rx_source_graph_cycle_edge",
-    "rx_publish_signature_index",
-    "rx_gateway_routes",
-    "rx_args_source",
-    "rx_args_location",
-    "rx_args_validate",
-    "rx_history_digest_source",
-    "rx_history_signatures",
-    "rx_history_budget",
-    "rx_history_borrows",
-    "rx_history_parent",
-    "rx_mixed_body_accept",
-    "rx_source_module",
-    "rx_source_map_locate",
-    "rx_source_map_extent"
-)
-
-export type ProgramResponse = Response.Pick(
-    "rx_named_requests",
-    "rx_named_position",
-    "rx_named_record",
-    "rx_result_name",
-    "rx_result_name_node",
-    "rx_compiled_admission",
-    "rx_store_initializer_selection",
-    "rx_store_scope_bindings",
-    "rx_shortcut_lower",
-    "rx_result_binding",
-    "rx_relocate_expression_spans",
-    "rx_fast_path_expression",
-    "rx_capture_argument",
-    "rx_control_layout",
-    "rx_program_check_function",
-    "rx_task_capture_init",
-    "rx_task_capture_mark"
-)
-
-export type InferenceResponse = Response.Pick(
-    "rx_store_type_diagnostic",
-    "rx_expression_scope",
-    "rx_known_lookup",
-    "rx_enum_member",
-    "rx_inference_operands",
-    "rx_value_policy",
-    "rx_inference_containers",
-    "rx_forest_root",
-    "rx_scalar_operator",
-    "rx_scalar_restriction",
-    "rx_object_view",
-    "object_construction_hints"
-)
-
-export type ProjectRequest = Request.Pick(
-    "op",
-    "source_graph_ordered_rows",
-    "rx_source_graph_cycle_edge",
-    "rx_publish_signature_index",
-    "rx_gateway_routes",
-    "rx_args_source",
-    "rx_args_location",
-    "rx_args_validate",
-    "rx_history_digest_source",
-    "rx_history_signatures",
-    "rx_history_budget",
-    "rx_history_borrows",
-    "rx_history_parent",
-    "rx_mixed_body_accept",
-    "rx_source_module",
-    "rx_source_map_locate",
-    "rx_source_map_extent"
-)
-
-export type ProgramRequest = Request.Pick(
-    "op",
-    "rx_named_requests",
-    "rx_named_position",
-    "rx_named_record",
-    "rx_result_name",
-    "rx_result_name_node",
-    "rx_compiled_admission",
-    "rx_store_initializer_selection",
-    "rx_store_scope_bindings",
-    "rx_shortcut_lower",
-    "rx_result_binding",
-    "rx_relocate_expression_spans",
-    "rx_fast_path_expression",
-    "rx_capture_argument",
-    "rx_control_layout",
-    "rx_program_check_function",
-    "rx_task_capture_init",
-    "rx_task_capture_mark"
-)
-
-export type InferenceRequest = Request.Pick(
-    "op",
-    "rx_store_type_diagnostic",
-    "rx_expression_scope",
-    "rx_known_lookup",
-    "rx_enum_member",
-    "rx_inference_operands",
-    "rx_value_policy",
-    "rx_inference_containers",
-    "rx_forest_root",
-    "rx_scalar_operator",
-    "rx_scalar_restriction",
-    "rx_object_view",
-    "object_construction_hints"
-)
-
-export type Input = Operation
+export type Input = Request
 
 export type Output = Group
 
 export default function group(in: Input): Output {
     return match in {
-        Operation.SourceGraphOrderedRows => Group.Project,
-        Operation.RxSourceGraphCycleEdge => Group.Project,
-        Operation.RxPublishSignatureIndex => Group.Project,
-        Operation.RxGatewayRoutes => Group.Project,
-        Operation.RxArgsSource => Group.Project,
-        Operation.RxArgsLocation => Group.Project,
-        Operation.RxArgsValidate => Group.Project,
-        Operation.RxHistoryDigestSource => Group.Project,
-        Operation.RxHistorySignatures => Group.Project,
-        Operation.RxHistoryBudget => Group.Project,
-        Operation.RxHistoryBorrows => Group.Project,
-        Operation.RxHistoryParent => Group.Project,
-        Operation.RxMixedBodyAccept => Group.Project,
-        Operation.RxSourceModule => Group.Project,
-        Operation.RxSourceMapLocate => Group.Project,
-        Operation.RxSourceMapExtent => Group.Project,
+        Request.SourceGraphOrderedRows(_) => Group.Project,
+        Request.RxSourceGraphCycleEdge(_) => Group.Project,
+        Request.RxPublishSignatureIndex(_) => Group.Project,
+        Request.RxGatewayRoutes(_) => Group.Project,
+        Request.RxArgsSource(_) => Group.Project,
+        Request.RxArgsLocation(_) => Group.Project,
+        Request.RxArgsValidate(_) => Group.Project,
+        Request.RxHistoryDigestSource(_) => Group.Project,
+        Request.RxHistorySignatures(_) => Group.Project,
+        Request.RxHistoryBudget(_) => Group.Project,
+        Request.RxHistoryBorrows(_) => Group.Project,
+        Request.RxHistoryParent(_) => Group.Project,
+        Request.RxMixedBodyAccept(_) => Group.Project,
+        Request.RxSourceModule(_) => Group.Project,
+        Request.RxSourceMapLocate(_) => Group.Project,
+        Request.RxSourceMapExtent(_) => Group.Project,
 
-        Operation.RxNamedRequests => Group.Program,
-        Operation.RxNamedPosition => Group.Program,
-        Operation.RxNamedRecord => Group.Program,
-        Operation.RxResultName => Group.Program,
-        Operation.RxResultNameNode => Group.Program,
-        Operation.RxCompiledAdmission => Group.Program,
-        Operation.RxStoreInitializerSelection => Group.Program,
-        Operation.RxStoreScopeBindings => Group.Program,
-        Operation.RxShortcutLower => Group.Program,
-        Operation.RxResultBinding => Group.Program,
-        Operation.RxRelocateExpressionSpans => Group.Program,
-        Operation.RxFastPathExpression => Group.Program,
-        Operation.RxCaptureArgument => Group.Program,
-        Operation.RxControlLayout => Group.Program,
-        Operation.RxProgramCheckFunction => Group.Program,
-        Operation.RxTaskCaptureInit => Group.Program,
-        Operation.RxTaskCaptureMark => Group.Program,
+        Request.RxNamedRequests(_) => Group.Program,
+        Request.RxNamedPosition(_) => Group.Program,
+        Request.RxNamedRecord(_) => Group.Program,
+        Request.RxResultName(_) => Group.Program,
+        Request.RxResultNameNode(_) => Group.Program,
+        Request.RxCompiledAdmission(_) => Group.Program,
+        Request.RxStoreInitializerSelection(_) => Group.Program,
+        Request.RxStoreScopeBindings(_) => Group.Program,
+        Request.RxShortcutLower(_) => Group.Program,
+        Request.RxResultBinding(_) => Group.Program,
+        Request.RxRelocateExpressionSpans(_) => Group.Program,
+        Request.RxFastPathExpression(_) => Group.Program,
+        Request.RxCaptureArgument(_) => Group.Program,
+        Request.RxControlLayout(_) => Group.Program,
+        Request.RxProgramCheckFunction(_) => Group.Program,
+        Request.RxTaskCaptureInit(_) => Group.Program,
+        Request.RxTaskCaptureMark(_) => Group.Program,
 
         _ => Group.Inference
     }

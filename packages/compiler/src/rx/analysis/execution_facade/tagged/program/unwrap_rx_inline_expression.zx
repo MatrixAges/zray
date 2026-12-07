@@ -1,0 +1,14 @@
+import { Request } from "../../model"
+
+import type { RxInlineExpressionInput } from "../../program"
+
+export type Input = Request
+
+export type Output = RxInlineExpressionInput?
+
+export default function (in: Input): Output {
+    return match in {
+        Request.RxInlineExpression(value) => value,
+        _ => null
+    }
+}

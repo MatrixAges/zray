@@ -24,6 +24,8 @@ pub const Options = struct {
     parse_cache: ?*frontend.project.ParseCache = null,
     /// Reuses modules of the analysis it names; the parse cache must then keep the results that analysis used.
     history: ?*History = null,
+    /// Keeps entry call metadata (`Contract.calls`) when callers inspect it.
+    retain_entry_calls: bool = true,
 };
 
 pub const Export = struct { name: []const u8, path: []const u8 };
@@ -94,7 +96,11 @@ const InferencePhase = struct {
         result: ?Module.Value = null,
         issue: ?target.Diagnostic = null,
         pub fn run(self: *State) std.mem.Allocator.Error!Module.Value {
-            self.execute() catch |err| switch (err) {
+            var scratch_frame: ?std.heap.ArenaAllocator = if (self.options.history == null) .init(self.backing) else null;
+
+            defer if (scratch_frame) |*arena| arena.deinit();
+
+            self.execute(if (scratch_frame) |*arena| arena.allocator() else null) catch |err| switch (err) {
                 error.OutOfMemory => return error.OutOfMemory,
                 error.InvalidSource => {
                     if (self.result) |result| return result;
@@ -105,14 +111,18 @@ const InferencePhase = struct {
 
             return self.result.?;
         }
-        fn execute(self: *State) Error!void {
+        fn execute(self: *State, frame_scratch: ?std.mem.Allocator) Error!void {
             const history = self.options.history;
             const previous = if (history) |record| record.previous != null else false;
             const bodies_only = if (history) |record| record.bodies_only else false;
             const stores = self.options.stores.len;
+            const frame_alloc = frame_scratch orelse self.allocator;
+            const call_alloc = if (frame_scratch != null and !self.options.retain_entry_calls) frame_alloc else self.allocator;
 
             var derivation: Derivation = .{
                 .allocator = self.allocator,
+                .frame_allocator = frame_alloc,
+                .call_allocator = call_alloc,
                 .backing = self.backing,
                 .options = &self.options,
                 .cache = self.cache,
@@ -128,25 +138,27 @@ const InferencePhase = struct {
 
             return self.runInference(&derivation, previous, bodies_only, stores);
         }
-        fn querySolver(allocator: std.mem.Allocator, comptime field: []const u8, value: @FieldType(@import("project/constraints.zig").Solver.RuleInput, field)) Error!@import("project/constraints.zig").Solver.rule.ValueOutput {
+        fn querySolver(allocator: std.mem.Allocator, comptime field: []const u8, value: zx.facade.DerefOne(@FieldType(@import("project/constraints.zig").Solver.RuleInput, field))) Error!@import("project/constraints.zig").Solver.rule.ValueOutput {
             const Solver = @import("project/constraints.zig").Solver;
-            var req = Solver.empty(Solver.RuleInput);
-
-            @field(req, field) = value;
+            const req = @unionInit(Solver.RuleInput, field, zx.facade.ref(@FieldType(Solver.RuleInput, field), &value));
 
             return Solver.callBorrowed(allocator, &req);
         }
         fn runInference(self: *State, derivation: *Derivation, previous: bool, bodies_only: bool, stores: usize) Error!void {
             const Solver = @import("project/constraints.zig").Solver;
-            const HistoryOptChild = @typeInfo(@FieldType(Solver.RuleInput, "history")).optional.child;
-            const LookupOptChild = @typeInfo(@FieldType(Solver.RuleInput, "lookup")).optional.child;
+            const HistoryInput = zx.facade.DerefOne(@FieldType(Solver.RuleInput, "History"));
+            const LookupInput = zx.facade.DerefOne(@FieldType(Solver.RuleInput, "Lookup"));
             var arena = std.heap.ArenaAllocator.init(self.backing);
 
             defer arena.deinit();
 
             const alloc = arena.allocator();
-            const history_val: zx.facade.DerefOne(HistoryOptChild) = .{ .previous = previous, .bodies_only = bodies_only, .stores = stores };
-            const reuse = (try querySolver(alloc, "history", history_val)).reuse;
+            const history_val: HistoryInput = .{ .previous = previous, .bodies_only = bodies_only, .stores = stores };
+
+            const reuse = switch (try querySolver(alloc, "History", history_val)) {
+                .Reuse => |value| value,
+                else => unreachable,
+            };
 
             try self.normalize();
 
@@ -155,13 +167,22 @@ const InferencePhase = struct {
             } else {
                 const retained = reuse == .Signatures;
                 const paths = try derivation.modules();
-                const is_zx = (try querySolver(alloc, "entry", self.options.entry)).zx_entry;
+
+                const is_zx = switch (try querySolver(alloc, "Entry", self.options.entry)) {
+                    .ZxEntry => |value| value,
+                    else => unreachable,
+                };
 
                 try derivation.normalizeEntry(is_zx);
 
                 if (!is_zx) {
-                    const lookup_val: zx.facade.DerefOne(LookupOptChild) = .{ .path = derivation.entry, .modules = paths };
-                    const lookup = (try querySolver(alloc, "lookup", lookup_val)).entry_row;
+                    const lookup_val: LookupInput = .{ .path = derivation.entry, .modules = paths };
+
+                    const lookup = switch (try querySolver(alloc, "Lookup", lookup_val)) {
+                        .EntryRow => |value| value,
+                        else => unreachable,
+                    };
+
                     derivation.entry_index = if (lookup) |row| @intCast(row) else return derivation.fail(.{ .path = derivation.entry, .location = Derivation.root_location, .code = "module", .message = "RX entry is not registered in the module collection" });
                 }
 
@@ -173,9 +194,17 @@ const InferencePhase = struct {
                 try derivation.index();
                 try derivation.stores();
                 try derivation.prepare();
-                try Solver.run(derivation, self.backing);
+                {
+                    derivation.allocator = derivation.call_allocator;
+                    defer derivation.allocator = self.allocator;
 
-                const rows = (try querySolver(alloc, "shortcuts", zx.columns.pointer(@typeInfo(@FieldType(Solver.RuleInput, "shortcuts")).optional.child, @as(*const @TypeOf(derivation.shortcuts), &derivation.shortcuts)))).shortcuts;
+                    try Solver.run(derivation, self.backing);
+                }
+
+                const rows = switch (try querySolver(alloc, "Shortcuts", zx.columns.pointer(zx.facade.DerefOne(@FieldType(Solver.RuleInput, "Shortcuts")), @as(*const @TypeOf(derivation.shortcuts), &derivation.shortcuts)))) {
+                    .Shortcuts => |value| value,
+                    else => unreachable,
+                };
 
                 for (rows) |row| try derivation.completeShortcut(@intCast(row));
 
@@ -193,6 +222,8 @@ const InferencePhase = struct {
             try self.compile();
 
             const contract = &self.result.?.contract;
+
+            if (!self.options.retain_entry_calls) contract.calls = &.{};
 
             contract.store_definitions = try registry.publish(self.allocator, self.frame.definitions, contract, reuse == .Frame);
         }
@@ -232,6 +263,8 @@ const InferencePhase = struct {
 pub const Derivation = struct {
     const Error = zx.Error;
     allocator: std.mem.Allocator,
+    frame_allocator: std.mem.Allocator,
+    call_allocator: std.mem.Allocator,
     backing: std.mem.Allocator,
     options: *const Options,
     cache: *frontend.project.ParseCache,
@@ -259,7 +292,7 @@ pub const Derivation = struct {
     }
     fn modules(self: *Derivation) Error![]const []const u8 {
         const options = self.options;
-        const allocator = self.allocator;
+        const allocator = self.frame_allocator;
         const items = try allocator.dupe(rx.ModuleSource, options.modules);
 
         if (self.project_options.package_scopes.len == 0) {
@@ -297,7 +330,7 @@ pub const Derivation = struct {
 
     fn normalizeEntry(self: *Derivation, is_zx: bool) Error!void {
         const path = self.options.entry;
-        const allocator = self.allocator;
+        const allocator = self.frame_allocator;
 
         self.entry = if (is_zx)
             try std.fs.path.resolve(allocator, &.{ self.project_options.root_dir, path })
@@ -379,7 +412,7 @@ pub const Derivation = struct {
         self.project_options.context.types = values.types;
         self.project_options.context.nominal_types = values.nominal_types;
         self.project_options.context.native_modules = values.native_modules;
-        self.indexed = try source_graph.Signatures.init(self.allocator, self.dependencies.?, values.modules, &self.paths);
+        self.indexed = try source_graph.Signatures.init(self.frame_allocator, self.dependencies.?, values.modules, &self.paths);
 
         self.paths.deinit(self.backing);
 
@@ -405,7 +438,7 @@ pub const Derivation = struct {
     fn prepare(self: *Derivation) Error!void {
         const dependencies = &self.dependencies.?;
         const edges = dependencies.modules.items(.dependencies)[dependencies.sources.zx_count..dependencies.sources.rx_end];
-        const result = try @import("project/prepare.zig").loadSignatures(self.allocator, self.backing, self.sources, edges, self.project_options, self.registered.?.definitions, self.indexed.?, self.inputs);
+        const result = try @import("project/prepare.zig").loadSignatures(self.call_allocator, self.backing, self.sources, edges, self.project_options, self.registered.?.definitions, self.indexed.?, self.inputs);
 
         if (result == .diagnostic) {
             self.issue.* = result.diagnostic;
@@ -421,7 +454,7 @@ pub const Derivation = struct {
         const module = &self.prepared.?.modules[row];
         const signatures = self.frame.resolved;
         const call = shorthand.call_index;
-        const plan = try shorthand.lower(self.allocator, module.calls.items(.node)[call], @fromBackingInt(signatures.inputs[row]), @fromBackingInt(signatures.outputs[row]));
+        const plan = try shorthand.lower(self.call_allocator, module.calls.items(.node)[call], @fromBackingInt(signatures.inputs[row]), @fromBackingInt(signatures.outputs[row]));
 
         module.calls.items(.node)[call] = plan.node;
         module.calls.items(.input)[call] = plan.input;

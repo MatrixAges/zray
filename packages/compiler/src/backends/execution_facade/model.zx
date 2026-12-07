@@ -1,100 +1,132 @@
 import type {
-    Output as InputSnapshotAcceptOutput
+    Output as RawInputSnapshotAcceptOutput
 } from "../../inputs/snapshot/envelope/accept"
 import type {
-    VerifyOutput as VerifySymbolicProgramOutput
+    VerifyOutput as RawVerifySymbolicProgramOutput
 } from "../../verification/execution/engine/model"
 import type {
-    Result as BuildHardwareGraphOutput
+    Result as RawBuildHardwareGraphOutput
 } from "../hardware/construction/workflow/model"
 import type {
-    Output as PublishHardwareGraphOutput
+    Output as RawPublishHardwareGraphOutput
 } from "../hardware/graph/publication/model"
 import type {
-    Plan as StoreGenerationCacheRecordOutput
+    Plan as RawStoreGenerationCacheRecordOutput
 } from "../zig/cache/entries/store_model"
-import type { Plan as RunGenerationCacheWriterOutput } from "../zig/cache/writes/model"
 import type {
-    Output as RunFunctionSourcesOutput
+    Plan as RawRunGenerationCacheWriterOutput
+} from "../zig/cache/writes/model"
+import type {
+    Output as RawRunFunctionSourcesOutput
 } from "../zig/function_sources/workflow/model"
-import type { Output as GatewayBundleOutput } from "../zig/gateway/workflow/model"
+import type { Output as RawGatewayBundleOutput } from "../zig/gateway/workflow/model"
 import type {
-    Output as PublishGatewayFilesOutput
+    Output as RawPublishGatewayFilesOutput
 } from "../zig/gateway/workflow/publication/model"
-import type { Entry as LibraryPublishEntriesOutput } from "../zig/library_entries/range"
-import type { Plan as BootstrapMirrorOutput } from "../zig/output/mirror/model"
-import type { Output as BootstrapTreeOutput } from "../zig/output/tree/model"
 import type {
-    Prepared as TypeShardsPrepared,
-    BatchOutput as TypeShardsBatchOutput,
-    FinishOutput as TypeShardsFinishOutput
+    Entry as RawLibraryPublishEntriesOutput
+} from "../zig/library_entries/range"
+import type { Plan as RawBootstrapMirrorOutput } from "../zig/output/mirror/model"
+import type { Output as RawBootstrapTreeOutput } from "../zig/output/tree/model"
+import type {
+    Prepared as RawTypeShardsPrepared,
+    BatchOutput as RawTypeShardsBatchOutput,
+    FinishOutput as RawTypeShardsFinishOutput
 } from "../zig/output/type_shards/model"
-import type { Bound as PublishStateOutput } from "../zig/state/publication/model"
+import type { Bound as RawPublishStateOutput } from "../zig/state/publication/model"
 import type {
-    StepOutput as ApplicationInitializerWorkflowOutput
+    StepOutput as RawApplicationInitializerWorkflowOutput
 } from "../zig/store_initializers/workflow/model"
 import type {
-    Initializer as LibraryInitializerWorkflowOutput
+    Initializer as RawLibraryInitializerWorkflowOutput
 } from "../zig/store_initializers/workflow/prepare_library"
 
-export enum Operation {
-    GatewayBundle,
-    PublishGatewayFiles,
-    PublishHardwareGraph,
-    PublishState,
-    RunFunctionSources,
-    VerifySymbolicProgram,
-    BuildHardwareGraph,
-    ValidateHardwareGraph,
-    RenderVerilog,
-    BootstrapTree,
-    BootstrapMirror,
-    ApplicationInitializerWorkflow,
-    LibraryInitializerWorkflow,
-    RunGenerationCacheWriter,
-    StoreGenerationCacheRecord,
-    LibraryPublishEntries,
-    TypeShardsPrepare,
-    TypeShardsBatch,
-    TypeShardsFinish,
-    InputSnapshotAccept,
-    InputSnapshotSeal,
+export type GatewayBundleOutput = RawGatewayBundleOutput
+
+export type PublishGatewayFilesOutput = RawPublishGatewayFilesOutput
+
+export type PublishHardwareGraphOutput = RawPublishHardwareGraphOutput
+
+export type PublishStateOutput = RawPublishStateOutput
+
+export type RunFunctionSourcesOutput = RawRunFunctionSourcesOutput
+
+export type VerifySymbolicProgramOutput = RawVerifySymbolicProgramOutput
+
+export type BuildHardwareGraphOutput = RawBuildHardwareGraphOutput
+
+export type ValidateHardwareGraphOutput = bool
+
+export type BootstrapMirrorOutput = RawBootstrapMirrorOutput
+
+export type BootstrapTreeOutput = RawBootstrapTreeOutput
+
+export type ApplicationInitializerWorkflowOutput = RawApplicationInitializerWorkflowOutput
+
+export type LibraryInitializerWorkflowResult = RawLibraryInitializerWorkflowOutput[]
+
+export type RunGenerationCacheWriterOutput = RawRunGenerationCacheWriterOutput
+
+export type StoreGenerationCacheRecordOutput = RawStoreGenerationCacheRecordOutput
+
+export type LibraryPublishEntriesResult = RawLibraryPublishEntriesOutput[]
+
+export type TypeShardsPrepared = RawTypeShardsPrepared
+
+export type TypeShardsBatchOutput = RawTypeShardsBatchOutput
+
+export type TypeShardsFinishOutput = RawTypeShardsFinishOutput
+
+export type InputSnapshotAcceptOutput = RawInputSnapshotAcceptOutput
+
+export type RenderVerilogResult = {
+    value?: string
 }
 
-export type Response = {
-    gateway_bundle?: GatewayBundleOutput,
-    publish_gateway_files?: PublishGatewayFilesOutput,
-    publish_hardware_graph?: PublishHardwareGraphOutput,
-    publish_state?: PublishStateOutput,
-    run_function_sources?: RunFunctionSourcesOutput,
-    verify_symbolic_program?: VerifySymbolicProgramOutput,
-    build_hardware_graph?: BuildHardwareGraphOutput,
-    validate_hardware_graph?: bool,
-    render_verilog?: {
-        value?: string
-    },
-    bootstrap_tree?: {
-        value?: BootstrapTreeOutput
-    },
-    bootstrap_mirror?: BootstrapMirrorOutput,
-    application_initializer_workflow?: ApplicationInitializerWorkflowOutput,
-    library_initializer_workflow?: LibraryInitializerWorkflowOutput[],
-    run_generation_cache_writer?: RunGenerationCacheWriterOutput,
-    store_generation_cache_record?: StoreGenerationCacheRecordOutput,
-    library_publish_entries?: LibraryPublishEntriesOutput[],
-    type_shards_prepare?: {
-        value?: TypeShardsPrepared
-    },
-    type_shards_batch?: {
-        value?: TypeShardsBatchOutput
-    },
-    type_shards_finish?: {
-        value?: TypeShardsFinishOutput
-    },
-    input_snapshot_accept?: {
-        value: InputSnapshotAcceptOutput
-    },
-    input_snapshot_seal?: {
-        value?: u8[]
-    }
+export type BootstrapTreeResult = {
+    value?: BootstrapTreeOutput
+}
+
+export type TypeShardsPrepareResult = {
+    value?: TypeShardsPrepared
+}
+
+export type TypeShardsBatchResult = {
+    value?: TypeShardsBatchOutput
+}
+
+export type TypeShardsFinishResult = {
+    value?: TypeShardsFinishOutput
+}
+
+export type InputSnapshotAcceptResult = {
+    value: InputSnapshotAcceptOutput
+}
+
+export type InputSnapshotSealResult = {
+    value?: u8[]
+}
+
+export enum Response {
+    GatewayBundle(GatewayBundleOutput),
+    PublishGatewayFiles(PublishGatewayFilesOutput),
+    PublishHardwareGraph(PublishHardwareGraphOutput),
+    PublishState(PublishStateOutput),
+    RunFunctionSources(RunFunctionSourcesOutput),
+    VerifySymbolicProgram(VerifySymbolicProgramOutput),
+    BuildHardwareGraph(BuildHardwareGraphOutput),
+    ValidateHardwareGraph(ValidateHardwareGraphOutput),
+    RenderVerilog(RenderVerilogResult),
+    BootstrapTree(BootstrapTreeResult),
+    BootstrapMirror(BootstrapMirrorOutput),
+    ApplicationInitializerWorkflow(ApplicationInitializerWorkflowOutput),
+    LibraryInitializerWorkflow(LibraryInitializerWorkflowResult),
+    RunGenerationCacheWriter(RunGenerationCacheWriterOutput),
+    StoreGenerationCacheRecord(StoreGenerationCacheRecordOutput),
+    LibraryPublishEntries(LibraryPublishEntriesResult),
+    TypeShardsPrepare(TypeShardsPrepareResult),
+    TypeShardsBatch(TypeShardsBatchResult),
+    TypeShardsFinish(TypeShardsFinishResult),
+    InputSnapshotAccept(InputSnapshotAcceptResult),
+    InputSnapshotSeal(InputSnapshotSealResult)
 }

@@ -1,3 +1,4 @@
+import bytes from "std:bytes"
 import integers from "std:integer"
 
 import { Action, ByteSource } from "../model"
@@ -40,10 +41,25 @@ export default function (in: Input): Output {
         _ => visible
     }
 
+    const name = tree.function_name[row]
+
+    const is_call =
+        bytes.equals(name, bytes.fromText("call")) ||
+        bytes.equals(name, bytes.fromText("callValue"))
+
+    const is_exported = tree.function_exported[row] && !tree.function_abi_export[row]
+    const regular_call = is_exported && tree.function_calling_convention[row] == null
+    const is_large = in.ast[0].statements.tags.length >= 120
+    const module_entry = regular_call && is_call && is_large
+
     const inlined = match {
         tree.function_inlined[row] => exported.push({
             ...frame,
             token: Token.InlinePrefix
+        })[0],
+        module_entry => exported.push({
+            ...frame,
+            token: Token.NoinlinePrefix
         })[0],
         _ => exported
     }

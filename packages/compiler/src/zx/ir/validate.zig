@@ -73,7 +73,7 @@ fn diagnose(allocator: std.mem.Allocator, program: *const ir.Program, verified: 
     return if (result.valid) null else invalid;
 }
 
-fn execute(scratch: std.mem.Allocator, program: *const ir.Program, verified: Verified, previous: ?*const ir.FunctionTable, details: bool) std.mem.Allocator.Error!?generated.DirectOutput {
+fn execute(scratch: std.mem.Allocator, program: *const ir.Program, verified: Verified, previous: ?*const ir.FunctionTable, details: bool) std.mem.Allocator.Error!?generated.Output {
     const Storage = @import("canonical/validation/input.zig").Storage(
         @typeInfo(@FieldType(Request, "program")).optional.child,
     );
@@ -85,16 +85,13 @@ fn execute(scratch: std.mem.Allocator, program: *const ir.Program, verified: Ver
     var coverage: Coverage = .{};
     const comparison = if (previous) |prefix| coverage.bindChecked(&program.functions, prefix) else null;
 
-    const v_in = std.mem.zeroInit(generated.DirectInput, .{
+    const v_in = std.mem.zeroInit(generated.Input, .{
         .details = details,
-        .program = generated.toView(@typeInfo(@FieldType(generated.DirectInput, "program")).optional.child, storage.input),
-        .comparison = if (comparison) |cmp| generated.toView(
-            @typeInfo(@FieldType(generated.DirectInput, "comparison")).optional.child,
-            .{ .columns = @as([]const Coverage.Column, &coverage.columns), .limit = cmp.limit, .strict = cmp.strict, .tables = cmp.tables },
-        ) else null,
+        .program = storage.input,
+        .comparison = comparison,
     });
 
-    return generated.executeDirect(scratch, v_in) catch |err| switch (@as(anyerror, err)) {
+    return generated.executeCanonical(scratch, v_in) catch |err| switch (@as(anyerror, err)) {
         error.OutOfMemory, error.IntegerOverflow, error.Overflow => return error.OutOfMemory,
         else => return null,
     };
@@ -108,11 +105,11 @@ pub fn validateTypes(types: ir.TypeTable) bool {
     var fixed = std.heap.FixedBufferAllocator.init(&buffer);
     const types_in: Input = .{ .table = table, .scalar_count = std.enums.values(ir.Scalar).len, .maximum_count = std.math.maxInt(u32), .trusted = false, .prefix = null };
 
-    const v_in = std.mem.zeroInit(generated.DirectInput, .{
-        .types = generated.toView(@typeInfo(@FieldType(generated.DirectInput, "types")).optional.child, &types_in),
+    const v_in = std.mem.zeroInit(generated.Input, .{
+        .types = types_in,
     });
 
-    const result = generated.executeDirect(fixed.allocator(), v_in) catch unreachable;
+    const result = generated.executeCanonical(fixed.allocator(), v_in) catch unreachable;
 
     return result.valid;
 }
@@ -146,11 +143,11 @@ fn checkPurity(allocator: std.mem.Allocator, program: ir.Program, concurrent: bo
         .concurrent = concurrent,
     };
 
-    const v_in = std.mem.zeroInit(generated.DirectInput, .{
-        .purity = generated.toView(@typeInfo(@FieldType(generated.DirectInput, "purity")).optional.child, &purity_in),
+    const v_in = std.mem.zeroInit(generated.Input, .{
+        .purity = purity_in,
     });
 
-    const result = generated.executeDirect(arena.allocator(), v_in) catch |err| switch (err) {
+    const result = generated.executeCanonical(arena.allocator(), v_in) catch |err| switch (err) {
         error.OutOfMemory => return error.OutOfMemory,
         else => return false,
     };

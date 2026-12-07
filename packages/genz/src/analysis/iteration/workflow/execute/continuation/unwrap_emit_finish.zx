@@ -1,0 +1,33 @@
+import { Continuation, EmitContinuation } from "../flow_model"
+import restoreFinish from "./restore_finish"
+
+import type { Assembly, AssemblyState } from "../flow_model"
+import type { BaseInput } from "../model"
+
+export type Input = [BaseInput, Continuation]
+
+export type Output = Assembly?
+
+export default function (in: Input): Output {
+    const [source, continuation] = in
+
+    const matched: AssemblyState? = match continuation {
+        Continuation.Emit(emit) => match emit {
+            EmitContinuation.Finish(value) => value,
+            _ => null
+        },
+        _ => null
+    }
+
+    if (matched == null) {
+        return null
+    }
+
+    return {
+        source: restoreFinish([
+            source,
+            matched.source
+        ]),
+        spans: matched.spans
+    }
+}

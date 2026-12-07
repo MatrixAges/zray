@@ -1,0 +1,14 @@
+import { Request } from "../model"
+
+import type { TypesResolutionRequest } from "../group_requests"
+
+export type Input = Request
+
+export type Output = TypesResolutionRequest?
+
+export default function (in: Input): Output {
+    return match in {
+        Request.TypesResolution(value) => value,
+        _ => null
+    }
+}

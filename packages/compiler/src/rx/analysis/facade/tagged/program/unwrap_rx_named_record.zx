@@ -1,0 +1,14 @@
+import { Request } from "../../model"
+
+import type { RxNamedRecordInput } from "../../model"
+
+export type Input = Request
+
+export type Output = RxNamedRecordInput?
+
+export default function (in: Input): Output {
+    return match in {
+        Request.RxNamedRecord(value) => value,
+        _ => null
+    }
+}

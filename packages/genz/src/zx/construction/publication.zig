@@ -283,3 +283,16 @@ pub fn readAstProjectionRows(allocator: std.mem.Allocator, writer: AstNative.Ast
         .member_values = view.slice(@FieldType(Result, "member_values"), fields.value.values.items),
     };
 }
+
+pub fn readAstAddressRows(allocator: std.mem.Allocator, writer: AstNative.AstWriter) Lower.Error!AstNative.AstAddressRows {
+    _ = allocator;
+
+    const rows = &borrow(writer.sink).builder.nodes.expressions;
+    const Result = Ast.AstAddressRows;
+
+    return .{
+        .tags = view.slice(@FieldType(Result, "tags"), rows.tags.items),
+        .offsets = rows.offsets.items,
+        .field_target = rows.payloads.field.fields.target.values.items,
+    };
+}

@@ -1,80 +1,148 @@
 <Module>
     <Type from="flow_model" as="Flow" />
+    <Type from="../../result/apply/model" as="Result" />
 
     <Args in={Flow.ProjectionDelivery} out={Flow.Outcome} />
 
-    <If on={$in.result.work != null}>
-        <Return
-            value={{
-                next: {
-                    child: {
-                        id: $in.result.work.id,
-                        layout: $in.result.work.layout
-                    },
-                    continuation: {
-                        projection: {
-                            destination: $in.destination,
-                            pending: $in.result.work
-                        }
-                    }
-                }
-            }}
-        />
-    </If>
+    <Call fn="../../result/apply/dispatch_kind" in={$in.result} />
 
-    <If on={$in.result.applied != null}>
-        <If on={$in.destination.guard != null}>
-            <Call
-                module="guard_projected"
-                in={[
-                    $in.destination.guard,
-                    $in.result.applied
-                ]}
-            />
+    <Switch on={$ctx.dispatch_kind}>
+        <Case value={Result.DispatchKind.Work}>
+            <Call fn="../../result/apply/unwrap_work" in={$in.result} />
 
-            <Return value={$ctx.guard_projected} />
-        </If>
+            <If on={$ctx.unwrap_work != null}>
+                <Call
+                    fn="await_projection_outcome"
+                    in={[
+                        $in.destination,
+                        $ctx.unwrap_work
+                    ]}
+                />
 
-        <If on={$in.destination.finish != null}>
-            <Call
-                module="../../result/finish/execute/finish_plan"
-                in={{
-                    ...$in.destination.finish.context,
-                    projection: $in.result.applied
-                }}
-            />
+                <Return value={$ctx.await_projection_outcome} />
+            </If>
+        </Case>
 
-            <Call
-                module="finish_ready"
-                in={[
-                    $in.destination.finish.assembly,
-                    $ctx.finish_plan
-                ]}
-            />
+        <Case value={Result.DispatchKind.Applied}>
+            <Call fn="../../result/apply/unwrap_applied" in={$in.result} />
 
-            <Return value={$ctx.finish_ready} />
-        </If>
+            <If on={$ctx.unwrap_applied != null}>
+                <Call fn="destination/kind" in={$in.destination} />
 
-        <If on={$in.destination.skipped != null}>
-            <Call
-                module="../../result/finish/execute/finish_plan"
-                in={{
-                    ...$in.destination.skipped.context,
-                    projection: $in.result.applied
-                }}
-            />
+                <Switch on={$ctx.kind}>
+                    <Case value={Flow.DestinationKind.Guard}>
+                        <Call
+                            fn="destination/unwrap_guard"
+                            in={[
+                                $in.source,
+                                $in.destination
+                            ]}
+                        />
 
-            <Call
-                module="skipped_ready"
-                in={[
-                    $in.destination.skipped.finish,
-                    $ctx.finish_plan
-                ]}
-            />
+                        <If on={$ctx.unwrap_guard != null}>
+                            <Call
+                                module="guard_projected"
+                                in={[
+                                    $ctx.unwrap_guard,
+                                    $ctx.unwrap_applied
+                                ]}
+                            />
 
-            <Return value={$ctx.skipped_ready} />
-        </If>
-    </If>
+                            <Return value={$ctx.guard_projected} />
+                        </If>
+                    </Case>
+
+                    <Case value={Flow.DestinationKind.Finish}>
+                        <Call
+                            fn="destination/unwrap_finish"
+                            in={[
+                                $in.source,
+                                $in.destination
+                            ]}
+                        />
+
+                        <If on={$ctx.unwrap_finish != null}>
+                            <Call fn="../../transfer/history/empty" in={{}} />
+
+                            <Call
+                                fn="result_input"
+                                in={[
+                                    $ctx.unwrap_finish.assembly.source,
+                                    false,
+                                    $ctx.empty,
+                                    $ctx.unwrap_finish.cached
+                                ]}
+                            />
+
+                            <Call
+                                module="../../result/finish/execute/finish_plan"
+                                in={{
+                                    source: $ctx.result_input,
+                                    plan: $ctx.unwrap_finish.plan,
+                                    projection: $ctx.unwrap_applied
+                                }}
+                            />
+
+                            <Call
+                                module="finish_ready"
+                                in={[
+                                    $ctx.unwrap_finish.assembly,
+                                    $ctx.finish_plan
+                                ]}
+                            />
+
+                            <Return value={$ctx.finish_ready} />
+                        </If>
+                    </Case>
+
+                    <Case value={Flow.DestinationKind.Skipped}>
+                        <Call
+                            fn="destination/unwrap_skipped"
+                            in={[
+                                $in.source,
+                                $in.destination
+                            ]}
+                        />
+
+                        <If on={$ctx.unwrap_skipped != null}>
+                            <Call
+                                fn="result_input"
+                                in={[
+                                    $ctx.unwrap_skipped.finish.source,
+                                    true,
+                                    $ctx.unwrap_skipped.finish.history,
+                                    $ctx.unwrap_skipped.cached
+                                ]}
+                            />
+
+                            <Call
+                                module="../../result/finish/execute/finish_plan"
+                                in={{
+                                    source: $ctx.result_input,
+                                    plan: $ctx.unwrap_skipped.plan,
+                                    projection: $ctx.unwrap_applied
+                                }}
+                            />
+
+                            <Call
+                                module="skipped_ready"
+                                in={[
+                                    $ctx.unwrap_skipped.finish,
+                                    $ctx.finish_plan
+                                ]}
+                            />
+
+                            <Return value={$ctx.skipped_ready} />
+                        </If>
+                    </Case>
+                </Switch>
+            </If>
+        </Case>
+
+        <Case value={Result.DispatchKind.Empty}>
+            <Return value={{}} />
+        </Case>
+    </Switch>
 
     <Return value={{}} />
 </Module>

@@ -15,16 +15,19 @@
             ]}
         />
 
+        <Call
+            fn="continuation/make_body_parameters"
+            in={{
+                body: $in[0],
+                initial: $ctx.initial_result
+            }}
+        />
+
         <Return
             value={{
                 next: {
                     activate: $in[0].initial_plan.state_scope,
-                    continuation: {
-                        parameters: {
-                            body: $in[0],
-                            initial: $ctx.initial_result
-                        }
-                    }
+                    continuation: $ctx.make_body_parameters
                 }
             }}
         />
@@ -64,32 +67,38 @@
             ]}
         />
 
+        <Call
+            fn="continuation/make_body_parameters"
+            in={{
+                body: $in[0],
+                initial: $ctx.initial_result
+            }}
+        />
+
         <Return
             value={{
                 next: {
                     activate: $in[0].initial_plan.state_scope,
-                    continuation: {
-                        parameters: {
-                            body: $in[0],
-                            initial: $ctx.initial_result
-                        }
-                    }
+                    continuation: $ctx.make_body_parameters
                 }
             }}
         />
     </If>
 
+    <Call
+        fn="continuation/make_guard_start"
+        in={{
+            body: $in[0],
+            root: $ctx.operand.root,
+            name: $ctx.operand.name
+        }}
+    />
+
     <Return
         value={{
             next: {
                 drain: true,
-                continuation: {
-                    guard_start: {
-                        body: $in[0],
-                        root: $ctx.operand.root,
-                        name: $ctx.operand.name
-                    }
-                }
+                continuation: $ctx.make_guard_start
             }
         }}
     />

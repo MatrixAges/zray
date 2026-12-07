@@ -12,10 +12,64 @@ export type Input = {
 export type Output = Node
 
 export default function (in: Input): Output {
-    const values = match in.kind {
-        ExpressionsKind.String => in.state.forms.string,
-        ExpressionsKind.ErrorValue => in.state.forms.error_value,
-        _ => in.state.forms.enum_literal
+    if (in.kind == ExpressionsKind.String) {
+        const result = named({
+            ...in.state.expressions.pick([
+                "tags",
+                "offsets"
+            ]),
+            values: in.state.forms.string,
+            base: in.state.source.expression_base,
+            kind: in.kind,
+            name: in.value
+        })
+
+        return {
+            id: result.id,
+            state: {
+                ...in.state,
+                forms: {
+                    ...in.state.forms,
+                    string: result.values
+                },
+                expressions: {
+                    ...in.state.expressions,
+                    tags: result.tags,
+                    offsets: result.offsets
+                },
+                valid: in.state.valid && result.valid
+            }
+        }
+    }
+
+    if (in.kind == ExpressionsKind.ErrorValue) {
+        const result = named({
+            ...in.state.expressions.pick([
+                "tags",
+                "offsets"
+            ]),
+            values: in.state.forms.error_value,
+            base: in.state.source.expression_base,
+            kind: in.kind,
+            name: in.value
+        })
+
+        return {
+            id: result.id,
+            state: {
+                ...in.state,
+                forms: {
+                    ...in.state.forms,
+                    error_value: result.values
+                },
+                expressions: {
+                    ...in.state.expressions,
+                    tags: result.tags,
+                    offsets: result.offsets
+                },
+                valid: in.state.valid && result.valid
+            }
+        }
     }
 
     const result = named({
@@ -23,32 +77,20 @@ export default function (in: Input): Output {
             "tags",
             "offsets"
         ]),
-        values,
+        values: in.state.forms.enum_literal,
         base: in.state.source.expression_base,
         kind: in.kind,
         name: in.value
     })
 
-    const forms = match in.kind {
-        ExpressionsKind.String => {
-            ...in.state.forms,
-            string: result.values
-        },
-        ExpressionsKind.ErrorValue => {
-            ...in.state.forms,
-            error_value: result.values
-        },
-        _ => {
-            ...in.state.forms,
-            enum_literal: result.values
-        }
-    }
-
     return {
         id: result.id,
         state: {
             ...in.state,
-            forms,
+            forms: {
+                ...in.state.forms,
+                enum_literal: result.values
+            },
             expressions: {
                 ...in.state.expressions,
                 tags: result.tags,

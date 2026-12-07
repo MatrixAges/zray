@@ -106,17 +106,24 @@ pub fn read(graph: *Graph, rows: Storage.Slice, facts: []const []const u8, name:
         .identifier = identifier,
     };
 
-    const result = zx.columns.invoke(lookup.executeCanonical, graph.pending.allocator, &query) catch |err| return @import("frontend").project.executionError(err);
+    var buf: [2048]u8 = undefined;
+    var arena = std.heap.ArenaAllocator.init(graph.scratch);
 
-    if (result.require_message) |message| return graph.reporter.fail(.name, span, message);
+    defer arena.deinit();
+
+    var scratch = std.heap.BufferFirstAllocator.init(&buf, arena.allocator());
+    const result = zx.columns.invoke(lookup.executeCanonical, scratch.allocator(), &query) catch |err| return @import("frontend").project.executionError(err);
+
+    if (result.require_message) |message| return graph.reporter.fail(.name, span, try graph.allocator.dupe(u8, message));
 
     if (result.candidates) |list| {
         const value = try graph.add(.unknown, span);
 
         errdefer graph.nodes.len -= 1;
+        const owned_list = try graph.pending.allocator.dupe(u32, list);
 
         try graph.pending.binding_lookups.append(graph.pending.allocator, .{
-            .candidates = @ptrCast(list),
+            .candidates = @ptrCast(owned_list),
             .value = value,
             .span = span,
         });

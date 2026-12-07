@@ -1,0 +1,20 @@
+import { Dispatch, Stage } from "./model"
+
+import type { TransferCursor as Input } from "./model"
+
+export type Output = Dispatch
+
+export default function (in: Input): Output {
+    const pending = in.pending
+
+    if (pending != null) {
+        return Dispatch.Work({
+            id: pending.child,
+            layout: false,
+            stage: Stage.Transfers(in),
+            progress: pending.progress
+        })
+    }
+
+    return Dispatch.Empty
+}

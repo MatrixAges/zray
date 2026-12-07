@@ -1,94 +1,116 @@
 <Module>
     <Type from="analysis_model" as="Facade" />
-    <Type from="group" as="Dispatch" />
+    <Type from="analysis_response" as="Result" />
 
-    <Args in={Dispatch.LoweringRequest} out={Dispatch.LoweringResponse} />
+    <Args in={Facade.Request} out={Result.Response} />
 
-    <Switch on={$in.op}>
+    <Call fn="analysis_tagged/request_op" in={$in} />
+
+    <Switch on={$ctx.request_op}>
         <Case value={Facade.Op.InlinePrepare}>
-            <If on={$in.inline_prepare != null}>
-                <Call module="../inline/prepare" in={$in.inline_prepare} />
+            <Call fn="analysis_tagged/lowering/unwrap_inline_prepare" in={$in} />
 
-                <Return
-                    value={{
-                        inline_prepare: $ctx.prepare
-                    }}
-                />
+            <If on={$ctx.unwrap_inline_prepare != null}>
+                <Call module="../inline/prepare" in={$ctx.unwrap_inline_prepare} />
+
+                <Call fn="analysis_tagged/lowering/wrap_inline_prepare" />
+
+                <Return value={$ctx.wrap_inline_prepare} />
             </If>
         </Case>
 
         <Case value={Facade.Op.InlinePublish}>
-            <If on={$in.inline_publish != null}>
-                <Call module="../inline/publication/run" in={$in.inline_publish} />
+            <Call fn="analysis_tagged/lowering/unwrap_inline_publish" in={$in} />
 
-                <Return
-                    value={{
-                        inline_publish: $ctx.run
-                    }}
+            <If on={$ctx.unwrap_inline_publish != null}>
+                <Call
+                    module="../inline/publication/run"
+                    in={$ctx.unwrap_inline_publish}
                 />
+
+                <Call fn="analysis_tagged/lowering/wrap_inline_publish" />
+
+                <Return value={$ctx.wrap_inline_publish} />
             </If>
         </Case>
 
         <Case value={Facade.Op.ExecuteLoopLayout}>
-            <If on={$in.execute_loop_layout != null}>
-                <Call module="../iteration/layout/execute" in={$in.execute_loop_layout} />
+            <Call
+                fn="analysis_tagged/lowering/unwrap_execute_loop_layout"
+                in={$in}
+            />
 
-                <Return
-                    value={{
-                        execute_loop_layout: $ctx.execute
-                    }}
+            <If on={$ctx.unwrap_execute_loop_layout != null}>
+                <Call
+                    module="../iteration/layout/execute"
+                    in={$ctx.unwrap_execute_loop_layout}
                 />
+
+                <Call fn="analysis_tagged/lowering/wrap_execute_loop_layout" />
+
+                <Return value={$ctx.wrap_execute_loop_layout} />
             </If>
         </Case>
 
         <Case value={Facade.Op.StableNames}>
-            <If on={$in.stable_names != null}>
-                <Call module="../names/analyze" in={$in.stable_names} />
+            <Call fn="analysis_tagged/lowering/unwrap_stable_names" in={$in} />
 
-                <Return
-                    value={{
-                        stable_names: $ctx.analyze
-                    }}
-                />
+            <If on={$ctx.unwrap_stable_names != null}>
+                <Call module="../names/analyze" in={$ctx.unwrap_stable_names} />
+
+                <Call fn="analysis_tagged/lowering/wrap_stable_names" />
+
+                <Return value={$ctx.wrap_stable_names} />
             </If>
         </Case>
 
         <Case value={Facade.Op.ReferenceGraph}>
-            <If on={$in.reference_graph != null}>
-                <Call module="../references/discover" in={$in.reference_graph} />
+            <Call fn="analysis_tagged/lowering/unwrap_reference_graph" in={$in} />
 
-                <Return
-                    value={{
-                        reference_graph: $ctx.discover
-                    }}
+            <If on={$ctx.unwrap_reference_graph != null}>
+                <Call
+                    module="../references/discover"
+                    in={$ctx.unwrap_reference_graph}
                 />
+
+                <Call fn="analysis_tagged/lowering/wrap_reference_graph" />
+
+                <Return value={$ctx.wrap_reference_graph} />
             </If>
         </Case>
 
         <Case value={Facade.Op.ReferenceImports}>
-            <If on={$in.reference_imports != null}>
-                <Call module="../references/imports" in={$in.reference_imports} />
+            <Call fn="analysis_tagged/lowering/unwrap_reference_imports" in={$in} />
 
-                <Return
-                    value={{
-                        reference_imports: $ctx.imports
-                    }}
+            <If on={$ctx.unwrap_reference_imports != null}>
+                <Call
+                    module="../references/imports"
+                    in={$ctx.unwrap_reference_imports}
                 />
+
+                <Call fn="analysis_tagged/lowering/wrap_reference_imports" />
+
+                <Return value={$ctx.wrap_reference_imports} />
             </If>
         </Case>
 
         <Case value={Facade.Op.LoopFields}>
-            <If on={$in.loop_fields != null}>
-                <Call module="../iteration/fields/plan" in={$in.loop_fields} />
+            <Call fn="analysis_tagged/lowering/unwrap_loop_fields" in={$in} />
 
-                <Return
-                    value={{
-                        loop_fields: $ctx.plan
-                    }}
+            <If on={$ctx.unwrap_loop_fields != null}>
+                <Call
+                    module="../iteration/fields/plan"
+                    in={$ctx.unwrap_loop_fields}
                 />
+
+                <Call fn="analysis_tagged/lowering/wrap_loop_fields" />
+
+                <Return value={$ctx.wrap_loop_fields} />
             </If>
         </Case>
     </Switch>
 
-    <Return value={{}} />
+    <Call fn="analysis_tagged/empty_response" in={true} />
+
+    <Return value={$ctx.empty_response} />
 </Module>

@@ -85,6 +85,10 @@ const growth_fn = @import("generated_genz_exports").expression_growth;
 const GrowthMode = @typeInfo(@typeInfo(@TypeOf(growth_fn)).@"fn".return_type.?).error_union.payload;
 
 pub inline fn finish(self: *Lower, id: ir.ExprId, value: node.ExpressionId) Lower.Error!node.ExpressionId {
+    const kind = self.program.expressions.kinds[@backingInt(id)];
+
+    if (kind == .None or kind == .Unit) return value;
+
     const getters = self.placement.ephemeral_getters;
     const mode = selectGrowth(self.plan.get(id), getters.len != 0 and getters[@backingInt(id)]);
 

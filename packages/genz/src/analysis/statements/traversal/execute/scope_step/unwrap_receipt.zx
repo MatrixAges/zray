@@ -1,0 +1,18 @@
+import { ScopeStep } from "../model"
+
+import type { Receipt } from "../../../../expressions/evaluate/requests"
+
+export type Input = ScopeStep?
+
+export type Output = Receipt?
+
+export default function (in: Input): Output {
+    if (in == null) {
+        return null
+    }
+
+    return match in {
+        ScopeStep.Receipt(receipt) => receipt,
+        _ => null
+    }
+}

@@ -1,0 +1,73 @@
+<Module>
+    <Type from="../operation" as="Facade" />
+    <Type from="../group_requests" as="Dispatch" />
+    <Type from="../group" as="Result" />
+
+    <Args in={Dispatch.TypesResolutionRequest} out={Result.TypesResolutionResponse} />
+
+    <Switch on={$in.op}>
+        <Case value={Facade.Operation.TypeResolution}>
+            <If on={$in.type_resolution != null}>
+                <Call
+                    module="../../../analysis/semantic/resolving/host.rx"
+                    in={$in.type_resolution}
+                />
+
+                <Return
+                    value={{
+                        type_resolution: $ctx.host
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Operation.ResolvedNameLookup}>
+            <If on={$in.resolved_name_lookup != null}>
+                <Call
+                    fn="../../../analysis/semantic/resolving/publication/lookup"
+                    in={$in.resolved_name_lookup}
+                />
+
+                <Return
+                    value={{
+                        resolved_name_lookup: {
+                            value: $ctx.lookup
+                        }
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Operation.TypeBatchResolution}>
+            <If on={$in.type_batch_resolution != null}>
+                <Call
+                    module="../../../analysis/semantic/resolving/batch/resolve.rx"
+                    in={$in.type_batch_resolution}
+                />
+
+                <Return
+                    value={{
+                        type_batch_resolution: $ctx.resolve
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Operation.TypeQuery}>
+            <If on={$in.type_query != null}>
+                <Call
+                    module="../../../analysis/semantic/query_types.rx"
+                    in={$in.type_query}
+                />
+
+                <Return
+                    value={{
+                        type_query: $ctx.query_types
+                    }}
+                />
+            </If>
+        </Case>
+    </Switch>
+
+    <Return value={{}} />
+</Module>

@@ -1,0 +1,18 @@
+import { ScopeStep } from "../model"
+
+import type { Request as Work } from "../../../../expressions/evaluate/requests"
+
+export type Input = ScopeStep?
+
+export type Output = Work?
+
+export default function (in: Input): Output {
+    if (in == null) {
+        return null
+    }
+
+    return match in {
+        ScopeStep.Work(work) => work,
+        _ => null
+    }
+}

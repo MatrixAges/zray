@@ -1,0 +1,34 @@
+import restoreFinish from "../continuation/restore_finish"
+import { ProjectionDestination } from "../flow_model"
+
+import type { ProjectionFinish, ProjectionFinishState } from "../flow_model"
+import type { BaseInput } from "../model"
+
+export type Input = [BaseInput, ProjectionDestination]
+
+export type Output = ProjectionFinish?
+
+export default function (in: Input): Output {
+    const [source, destination] = in
+
+    const matched: ProjectionFinishState? = match destination {
+        ProjectionDestination.Finish(value) => value,
+        _ => null
+    }
+
+    if (matched == null) {
+        return null
+    }
+
+    return {
+        assembly: {
+            source: restoreFinish([
+                source,
+                matched.assembly.source
+            ]),
+            spans: matched.assembly.spans
+        },
+        plan: matched.plan,
+        cached: matched.cached
+    }
+}

@@ -1,0 +1,14 @@
+import { Request } from "../../execution_model"
+
+import type { PublicExportsRequest } from "../../execution_model"
+
+export type Input = Request
+
+export type Output = PublicExportsRequest?
+
+export default function (in: Input): Output {
+    return match in {
+        Request.PublicExports(value) => value,
+        _ => null
+    }
+}

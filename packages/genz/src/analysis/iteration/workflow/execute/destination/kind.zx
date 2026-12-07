@@ -1,0 +1,13 @@
+import { DestinationKind, ProjectionDestination } from "../flow_model"
+
+export type Input = ProjectionDestination
+
+export type Output = DestinationKind
+
+export default function (in: Input): Output {
+    return match in {
+        ProjectionDestination.Guard(_) => DestinationKind.Guard,
+        ProjectionDestination.Finish(_) => DestinationKind.Finish,
+        ProjectionDestination.Skipped(_) => DestinationKind.Skipped
+    }
+}

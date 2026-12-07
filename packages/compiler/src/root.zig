@@ -35,6 +35,7 @@ pub const Diagnostic = zx.Diagnostic;
 pub const validateIr = frontend.validateIr;
 pub const verification = @import("verification/root.zig");
 pub const hardware = @import("backends/hardware/root.zig");
+pub const profile = zx.profile;
 
 pub const verilog = struct {
     pub fn emit(allocator: std.mem.Allocator, module: hardware.ir.Module, clocked: bool) ![]u8 {

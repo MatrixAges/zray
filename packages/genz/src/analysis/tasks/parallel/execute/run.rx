@@ -1,5 +1,6 @@
 <Module>
     <Type from="model" as="Parallel" />
+    <Type from="pending/kind" as="Pending" />
     <Type from="../../rows" as="AST" />
 
     <Args in={Parallel.Evaluation} out={Parallel.Dispatch} />
@@ -17,183 +18,258 @@
     </If>
 
     <If on={$in.resume != null}>
-        <If on={$in.resume.state.object != null}>
-            <Call module="object_run" in={$in} />
+        <If on={$in.resume.state.pending != null}>
+            <Call fn="pending/kind" in={$in.resume.state.pending} />
 
-            <Return value={$ctx.object_run} />
-        </If>
+            <Switch on={$ctx.kind}>
+                <Case value={Pending.PendingKind.Object}>
+                    <Call module="object_run" in={$in} />
 
-        <If
-            on={$in.resume.state.tagged_union != null &&
-                $in.resume.receipt.expression != null}
-        >
-            <Call
-                fn="../../../expressions/tagged_union/resume"
-                in={{
-                    cursor: $in.resume.state.tagged_union,
-                    value: $in.resume.receipt.expression,
-                    capture_unused: $in.resume.receipt.capture_unused ?? false
-                }}
-            />
+                    <Return value={$ctx.object_run} />
+                </Case>
 
-            <Return value={$ctx.resume} />
-        </If>
+                <Case value={Pending.PendingKind.TaggedUnion}>
+                    <If on={$in.resume.receipt.expression != null}>
+                        <Call
+                            fn="pending/unwrap_tagged_union"
+                            in={$in.resume.state.pending}
+                        />
 
-        <If
-            on={$in.resume.state.collection != null &&
-                $in.resume.receipt.expression != null}
-        >
-            <Call
-                module="../../../collections/workflow/resume"
-                in={{
-                    work: $in.resume.state.collection,
-                    value: $in.resume.receipt.expression
-                }}
-            />
+                        <If on={$ctx.unwrap_tagged_union != null}>
+                            <Call
+                                fn="../../../expressions/tagged_union/resume"
+                                in={{
+                                    cursor: $ctx.unwrap_tagged_union,
+                                    value: $in.resume.receipt.expression,
+                                    capture_unused:
+                                        $in.resume.receipt.capture_unused ??
+                                        false
+                                }}
+                            />
 
-            <Call
-                fn="../../../collections/workflow/dispatch"
-                in={{
-                    outcome: $ctx.resume,
-                    comparisons: $in.comparisons
-                }}
-            />
+                            <Return value={$ctx.resume} />
+                        </If>
+                    </If>
+                </Case>
 
-            <Return value={$ctx.dispatch} />
-        </If>
+                <Case value={Pending.PendingKind.Collection}>
+                    <If on={$in.resume.receipt.expression != null}>
+                        <Call
+                            fn="pending/unwrap_collection"
+                            in={$in.resume.state.pending}
+                        />
 
-        <If
-            on={$in.resume.state.read_progress != null &&
-                $in.resume.receipt.expression != null}
-        >
-            <Call
-                module="../../../expressions/read/resume"
-                in={{
-                    receipt: {
-                        cursor: $in.resume.state.read_progress,
-                        value: $in.resume.receipt.expression
-                    },
-                    conversion: $in.conversion
-                }}
-            />
+                        <If on={$ctx.unwrap_collection != null}>
+                            <Call
+                                module="../../../collections/workflow/resume"
+                                in={{
+                                    work: $ctx.unwrap_collection,
+                                    value: $in.resume.receipt.expression
+                                }}
+                            />
 
-            <Call fn="../../../expressions/read/dispatch" />
+                            <Call
+                                fn="../../../collections/workflow/dispatch"
+                                in={{
+                                    outcome: $ctx.resume,
+                                    comparisons: $in.comparisons
+                                }}
+                            />
 
-            <Return value={$ctx.dispatch} />
-        </If>
+                            <Return value={$ctx.dispatch} />
+                        </If>
+                    </If>
+                </Case>
 
-        <If
-            on={$in.resume.state.update_progress != null &&
-                $in.resume.receipt.expression != null}
-        >
-            <Call
-                module="../../../collections/update/evaluate"
-                in={{
-                    cursor: $in.resume.state.update_progress,
-                    value: $in.resume.receipt.expression
-                }}
-            />
+                <Case value={Pending.PendingKind.Read}>
+                    <If on={$in.resume.receipt.expression != null}>
+                        <Call
+                            fn="pending/unwrap_read"
+                            in={$in.resume.state.pending}
+                        />
 
-            <Call fn="../../../collections/update/dispatch" />
+                        <If on={$ctx.unwrap_read != null}>
+                            <Call
+                                module="../../../expressions/read/resume"
+                                in={{
+                                    receipt: {
+                                        cursor: $ctx.unwrap_read,
+                                        value: $in.resume.receipt.expression
+                                    },
+                                    conversion: $in.conversion
+                                }}
+                            />
 
-            <Return value={$ctx.dispatch} />
-        </If>
+                            <Call fn="../../../expressions/read/dispatch" />
 
-        <If
-            on={$in.resume.state.sequence != null &&
-                $in.resume.receipt.expression != null}
-        >
-            <Call
-                module="../../../expressions/aggregate/execute/sequence_resume"
-                in={{
-                    cursor: $in.resume.state.sequence,
-                    value: $in.resume.receipt.expression
-                }}
-            />
+                            <Return value={$ctx.dispatch} />
+                        </If>
+                    </If>
+                </Case>
 
-            <Call fn="../../../expressions/aggregate/execute/sequence_dispatch" />
+                <Case value={Pending.PendingKind.Update}>
+                    <If on={$in.resume.receipt.expression != null}>
+                        <Call
+                            fn="pending/unwrap_update"
+                            in={$in.resume.state.pending}
+                        />
 
-            <Return value={$ctx.sequence_dispatch} />
-        </If>
+                        <If on={$ctx.unwrap_update != null}>
+                            <Call
+                                module="../../../collections/update/evaluate"
+                                in={{
+                                    cursor: $ctx.unwrap_update,
+                                    value: $in.resume.receipt.expression
+                                }}
+                            />
 
-        <If
-            on={$in.resume.state.conditional != null &&
-                $in.resume.receipt.expression != null}
-        >
-            <Call
-                module="../../../expressions/evaluate/conditional_run"
-                in={{
-                    pending: $in.resume.state.conditional,
-                    value: $in.resume.receipt.expression
-                }}
-            />
+                            <Call fn="../../../collections/update/dispatch" />
 
-            <Return value={$ctx.conditional_run} />
-        </If>
+                            <Return value={$ctx.dispatch} />
+                        </If>
+                    </If>
+                </Case>
 
-        <If
-            on={$in.resume.state.operands != null &&
-                $in.resume.receipt.expression != null}
-        >
-            <Call
-                module="../../../expressions/evaluate/operator_result"
-                in={{
-                    state: $in.resume.state.operands,
-                    value: $in.resume.receipt.expression
-                }}
-            />
+                <Case value={Pending.PendingKind.Sequence}>
+                    <If on={$in.resume.receipt.expression != null}>
+                        <Call
+                            fn="pending/unwrap_sequence"
+                            in={$in.resume.state.pending}
+                        />
 
-            <Return value={$ctx.operator_result} />
-        </If>
+                        <If on={$ctx.unwrap_sequence != null}>
+                            <Call
+                                module="../../../expressions/aggregate/execute/sequence_resume"
+                                in={{
+                                    cursor: $ctx.unwrap_sequence,
+                                    value: $in.resume.receipt.expression
+                                }}
+                            />
 
-        <If
-            on={$in.resume.state.capture != null && $in.resume.receipt.expression != null}
-        >
-            <Call
-                fn="../../../capture/publish"
-                in={{
-                    plan: $in.resume.state.capture,
-                    value: $in.resume.receipt.expression
-                }}
-            />
+                            <Call
+                                fn="../../../expressions/aggregate/execute/sequence_dispatch"
+                            />
 
-            <Return
-                value={{
-                    expression: $ctx.publish,
-                    uses_context: false,
-                    uses_io: false
-                }}
-            />
-        </If>
+                            <Return value={$ctx.sequence_dispatch} />
+                        </If>
+                    </If>
+                </Case>
 
-        <If on={$in.resume.state.parallel != null && $in.resume.receipt.task != null}>
-            <Call
-                module="resume"
-                in={{
-                    pending: $in.resume.state.parallel,
-                    span: $in.resume.receipt.task.span
-                }}
-            />
+                <Case value={Pending.PendingKind.Conditional}>
+                    <If on={$in.resume.receipt.expression != null}>
+                        <Call
+                            fn="pending/unwrap_conditional"
+                            in={$in.resume.state.pending}
+                        />
 
-            <Return value={$ctx.resume} />
-        </If>
+                        <If on={$ctx.unwrap_conditional != null}>
+                            <Call
+                                module="../../../expressions/evaluate/conditional_run"
+                                in={{
+                                    pending: $ctx.unwrap_conditional,
+                                    value: $in.resume.receipt.expression
+                                }}
+                            />
 
-        <If on={$in.resume.state.future != null}>
-            <Call
-                module="../../../expressions/evaluate/resume_future"
-                in={{
-                    pending: $in.resume.state.future,
-                    receipt: $in.resume.receipt
-                }}
-            />
+                            <Return value={$ctx.conditional_run} />
+                        </If>
+                    </If>
+                </Case>
 
-            <Return
-                value={{
-                    expression: $ctx.resume_future,
-                    uses_context: false,
-                    uses_io: true
-                }}
-            />
+                <Case value={Pending.PendingKind.Operands}>
+                    <If on={$in.resume.receipt.expression != null}>
+                        <Call
+                            fn="pending/unwrap_operands"
+                            in={$in.resume.state.pending}
+                        />
+
+                        <If on={$ctx.unwrap_operands != null}>
+                            <Call
+                                module="../../../expressions/evaluate/operator_result"
+                                in={{
+                                    state: $ctx.unwrap_operands,
+                                    value: $in.resume.receipt.expression
+                                }}
+                            />
+
+                            <Return value={$ctx.operator_result} />
+                        </If>
+                    </If>
+                </Case>
+
+                <Case value={Pending.PendingKind.Capture}>
+                    <If on={$in.resume.receipt.expression != null}>
+                        <Call
+                            fn="pending/unwrap_capture"
+                            in={$in.resume.state.pending}
+                        />
+
+                        <If on={$ctx.unwrap_capture != null}>
+                            <Call
+                                fn="../../../capture/publish"
+                                in={{
+                                    plan: $ctx.unwrap_capture,
+                                    value: $in.resume.receipt.expression
+                                }}
+                            />
+
+                            <Return
+                                value={{
+                                    expression: $ctx.publish,
+                                    uses_context: false,
+                                    uses_io: false
+                                }}
+                            />
+                        </If>
+                    </If>
+                </Case>
+
+                <Case value={Pending.PendingKind.Parallel}>
+                    <If on={$in.resume.receipt.task != null}>
+                        <Call
+                            fn="pending/unwrap_parallel"
+                            in={$in.resume.state.pending}
+                        />
+
+                        <If on={$ctx.unwrap_parallel != null}>
+                            <Call
+                                module="resume"
+                                in={{
+                                    pending: $ctx.unwrap_parallel,
+                                    span: $in.resume.receipt.task.span
+                                }}
+                            />
+
+                            <Return value={$ctx.resume} />
+                        </If>
+                    </If>
+                </Case>
+
+                <Case value={Pending.PendingKind.Future}>
+                    <Call
+                        fn="pending/unwrap_future"
+                        in={$in.resume.state.pending}
+                    />
+
+                    <If on={$ctx.unwrap_future != null}>
+                        <Call
+                            module="../../../expressions/evaluate/resume_future"
+                            in={{
+                                pending: $ctx.unwrap_future,
+                                receipt: $in.resume.receipt
+                            }}
+                        />
+
+                        <Return
+                            value={{
+                                expression: $ctx.resume_future,
+                                uses_context: false,
+                                uses_io: true
+                            }}
+                        />
+                    </If>
+                </Case>
+            </Switch>
         </If>
 
         <If on={$in.resume.receipt.task != null}>
@@ -245,11 +321,13 @@
             }}
         />
 
+        <Call fn="pending/make_capture" />
+
         <Return
             value={{
                 uses_context: false,
                 uses_io: false,
-                capture: $ctx.lower,
+                pending: $ctx.make_capture,
                 work: {
                     expression: {
                         id: $ctx.lower.child,
@@ -299,9 +377,11 @@
 
         <Call module="../../../expressions/evaluate/future" />
 
+        <Call fn="pending/make_future" in={$ctx.future.pending} />
+
         <Return
             value={{
-                future: $ctx.future.pending,
+                pending: $ctx.make_future,
                 work: $ctx.future.work,
                 uses_context: false,
                 uses_io: true
@@ -551,9 +631,11 @@
         />
 
         <If on={$ctx.operator.binary != null}>
+            <Call fn="pending/make_operands" in={$ctx.operator} />
+
             <Return
                 value={{
-                    operands: $ctx.operator,
+                    pending: $ctx.make_operands,
                     work: {
                         expression: {
                             id: $ctx.operator.binary.left_ir,
@@ -567,9 +649,11 @@
         </If>
 
         <If on={$ctx.operator.unary != null}>
+            <Call fn="pending/make_operands" in={$ctx.operator} />
+
             <Return
                 value={{
-                    operands: $ctx.operator,
+                    pending: $ctx.make_operands,
                     work: {
                         expression: {
                             id: $ctx.operator.unary.operand,
@@ -744,7 +828,11 @@
 
     <Return
         value={{
-            ...$ctx.regular
+            used_symbol: $ctx.regular.used_symbol,
+            expression: $ctx.regular.expression,
+            term: $ctx.regular.term,
+            uses_context: $ctx.regular.uses_context,
+            uses_io: $ctx.regular.uses_io
         }}
     />
 </Module>

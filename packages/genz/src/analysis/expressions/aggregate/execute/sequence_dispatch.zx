@@ -1,12 +1,15 @@
+import { PendingState } from "../../../tasks/parallel/execute/model"
+
 import type { Dispatch as Output } from "../../../tasks/parallel/execute/model"
 import type { Dispatch as Input } from "./sequence_run_model"
 
 export default function (in: Input): Output {
     const child = in.child
+    const progress = in.progress
 
-    if (child != null) {
+    if (child != null && progress != null) {
         return {
-            sequence: in.progress,
+            pending: PendingState.Sequence(progress),
             work: {
                 expression: {
                     id: child,

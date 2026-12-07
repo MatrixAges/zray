@@ -1,0 +1,39 @@
+import { PendingState } from "../model"
+
+export enum PendingKind {
+    Capture,
+    Future,
+    Conditional,
+    Operands,
+    Sequence,
+    Update,
+    Read,
+    Parallel,
+    Collection,
+    TaggedUnion,
+    Object,
+    Value,
+    Match
+}
+
+export type Input = PendingState
+
+export type Output = PendingKind
+
+export default function (in: Input): Output {
+    return match in {
+        PendingState.Capture(_) => PendingKind.Capture,
+        PendingState.Future(_) => PendingKind.Future,
+        PendingState.Conditional(_) => PendingKind.Conditional,
+        PendingState.Operands(_) => PendingKind.Operands,
+        PendingState.Sequence(_) => PendingKind.Sequence,
+        PendingState.Update(_) => PendingKind.Update,
+        PendingState.Read(_) => PendingKind.Read,
+        PendingState.Parallel(_) => PendingKind.Parallel,
+        PendingState.Collection(_) => PendingKind.Collection,
+        PendingState.TaggedUnion(_) => PendingKind.TaggedUnion,
+        PendingState.Object(_) => PendingKind.Object,
+        PendingState.Value(_) => PendingKind.Value,
+        PendingState.Match(_) => PendingKind.Match
+    }
+}

@@ -85,11 +85,16 @@ export default function (in: Input): Output {
                                     item.values[item.index] == item.symbol
                                 item.index += 1
                             },
-                            return: state => state.found
+                            return: state => state.pick([
+                                "found",
+                                "values"
+                            ])
                         })
 
-                        if (!found) {
-                            current.captures = current.captures.push(symbol)[0]
+                        if (!found.found) {
+                            current.captures = found.values.push(symbol)[0]
+                        } else {
+                            current.captures = found.values
                         }
                     }
                 }

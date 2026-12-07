@@ -1,0 +1,42 @@
+import integers from "std:integer"
+
+import eligibleInput from "./eligible_input"
+
+import type { Table } from "core/type_table/model"
+
+export type Input = {
+    types: Table,
+    input_id: u32,
+    state_active?: bool,
+    borrowed?: bool[],
+    thread: bool,
+    public_value: bool
+}
+
+export type Output = bool
+
+export default function (in: Input): Output {
+    if (in.thread || in.public_value) {
+        return false
+    }
+
+    const input_index = integers.widen(in.input_id)
+
+    if (in.state_active != true || in.borrowed == null) {
+        return eligibleInput({
+            types: in.types,
+            id: in.input_id
+        })
+    }
+
+    if (
+        input_index < in.borrowed.length && in.borrowed[input_index]
+    ) {
+        return false
+    }
+
+    return eligibleInput({
+        types: in.types,
+        id: in.input_id
+    })
+}

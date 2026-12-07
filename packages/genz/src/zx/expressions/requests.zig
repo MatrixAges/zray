@@ -100,7 +100,7 @@ fn startTask(self: *Lower, allocator: std.mem.Allocator, source: anytype) Lower.
 
     const body_state: BodyState = .{ .uses_allocator = worker.uses_allocator, .uses_io = worker.uses_io, .uses_process = worker.uses_process, .used = worker.used, .names = worker.names, .references = worker.reference_storage.items };
     const body_val: Body = .{ .prepared = prepared, .lowered = value, .state = zx.facade.ref(@FieldType(Body, "state"), &body_state) };
-    const start_val: Start = .{ .source = zx.columns.pointer(@FieldType(Start, "source"), source), .process = process, .names = self.names, .count = stack.count, .keys = zx.columns.listSlice([]const u32, stack.keys), .buckets = zx.columns.listSlice([]const u32, stack.buckets) };
+    const start_val: Start = .{ .source = zx.columns.pointer(@FieldType(Start, "source"), source), .process = process, .names = self.names, .borrow_input = self.borrow_input, .borrowed_symbols = self.borrowed_symbols, .count = stack.count, .keys = zx.columns.listSlice([]const u32, stack.keys), .buckets = zx.columns.listSlice([]const u32, stack.buckets) };
 
     const finished = workflow.executeCanonical(allocator, .{
         .open = zx.facade.ref(@FieldType(Request, "open"), &open),

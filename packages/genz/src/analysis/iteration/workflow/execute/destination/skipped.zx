@@ -1,0 +1,24 @@
+import packFinish from "../continuation/pack_finish"
+import { ProjectionDestination } from "../flow_model"
+
+import type { State as Cache } from "../../../../expressions/cache/model"
+import type { Output as FinishPlan } from "../../../result/finish/model"
+import type { FinishResult } from "../flow_model"
+
+export type Input = [FinishResult, FinishPlan, Cache]
+
+export type Output = ProjectionDestination
+
+export default function (in: Input): Output {
+    const [finish, plan, cached] = in
+
+    return ProjectionDestination.Skipped({
+        finish: {
+            source: packFinish(finish.source),
+            value: finish.value,
+            history: finish.history
+        },
+        plan,
+        cached
+    })
+}

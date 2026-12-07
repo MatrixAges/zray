@@ -55,6 +55,16 @@ pub fn consumeConsumer(self: *Lower, allocator: std.mem.Allocator, source: anyty
     const Facts = zx.facade.DerefField(Progress, "facts");
     const ast_writer = AstWriterStorage.init(self);
     const writer = ast_writer.bind();
+    const own_scratch = allocator.ptr == @as(*anyopaque, self.expr_scratch);
+    const mark = if (own_scratch) self.expr_scratch.checkpoint() else undefined;
+
+    defer if (own_scratch) {
+        if (self.expr_scratch.queryCapacity() > (512 << 10))
+            self.expr_scratch.rewind(mark)
+        else
+            self.expr_scratch.rewindRetainingCapacity(mark);
+    };
+
     var has_resolved = false;
     var progress: Resolved = undefined;
 
@@ -159,7 +169,15 @@ fn runExchangeWithViews(comptime entry: type, self: *Lower, allocator: std.mem.A
     while (output.work) |work| {
         const id: ir.ExprId = @fromBackingInt(work.child);
         const layout = if (@hasField(zx.facade.DerefOne(@TypeOf(work)), "layout")) work.layout else false;
-        const resolved = if (layout) try value(self, id) else try self.expr(id);
+        const allow_pointer = if (@hasField(zx.facade.DerefOne(@TypeOf(work)), "allow_pointer")) work.allow_pointer orelse false else false;
+
+        const resolved = if (layout) try value(self, id) else blk: {
+            const previous_pointer = self.allow_borrowed_pointer;
+            self.allow_borrowed_pointer = allow_pointer;
+            defer self.allow_borrowed_pointer = previous_pointer;
+
+            break :blk try self.expr(id);
+        };
 
         refreshViews(self, input, state_view, stack_view, cache_view);
 
@@ -173,6 +191,11 @@ fn runExchangeWithViews(comptime entry: type, self: *Lower, allocator: std.mem.A
 }
 
 fn evaluate(comptime entry: type, self: *Lower, id: ir.ExprId, active: ?*Iteration, probe: Probe, mode: Mode) Lower.Error!Outcome {
+    const allow_pointer = self.allow_borrowed_pointer;
+
+    self.allow_borrowed_pointer = false;
+    defer self.allow_borrowed_pointer = allow_pointer;
+
     const Input = zx.facade.DerefOne(entry.Input);
     const References = zx.facade.DerefField(Input, "references");
     const Member = zx.facade.DerefField(References, "stack");
@@ -193,6 +216,9 @@ fn evaluate(comptime entry: type, self: *Lower, id: ir.ExprId, active: ?*Iterati
         .active = self.state_active,
         .public_value_output = self.public_value_output,
         .thread = self.thread_state,
+        .borrow_input = self.borrow_input,
+        .borrowed_symbols = self.borrowed_symbols,
+        .allow_pointer = allow_pointer,
     };
 
     const splice: Splice = .{
@@ -214,7 +240,13 @@ fn evaluate(comptime entry: type, self: *Lower, id: ir.ExprId, active: ?*Iterati
 
     const mark = self.expr_scratch.checkpoint();
 
-    defer self.expr_scratch.rewindRetainingCapacity(mark);
+    defer if ((mark.chunk == null or mark.chunk == self.expr_scratch.first) and mark.end == 0) {
+        self.expr_scratch.reset(256 << 10);
+    } else if (self.expr_scratch.queryCapacity() > (512 << 10)) {
+        self.expr_scratch.rewind(mark);
+    } else {
+        self.expr_scratch.rewindRetainingCapacity(mark);
+    };
 
     const allocator = self.expr_scratch.allocator();
 
@@ -362,9 +394,21 @@ fn evaluate(comptime entry: type, self: *Lower, id: ir.ExprId, active: ?*Iterati
 pub fn value(self: *Lower, id: ir.ExprId) Lower.Error!node.ExpressionId { return valueMode(self, id, .Normal); }
 pub fn capture(self: *Lower, id: ir.ExprId) Lower.Error!node.ExpressionId { return valueMode(self, id, .Capture); }
 pub fn tuple(self: *Lower, id: ir.ExprId) Lower.Error!node.ExpressionId { return valueMode(self, id, .Tuple); }
-pub fn objectValue(self: *Lower, id: ir.ExprId) Lower.Error!node.ExpressionId { return (try evaluate(regular_entry, self, id, null, .{}, .{ .object_layout = true })).ready; }
+
+pub fn objectValue(self: *Lower, id: ir.ExprId) Lower.Error!node.ExpressionId {
+    const previous_pointer = self.allow_borrowed_pointer;
+    self.allow_borrowed_pointer = false;
+    defer self.allow_borrowed_pointer = previous_pointer;
+
+    return (try evaluate(regular_entry, self, id, null, .{}, .{ .object_layout = true })).ready;
+}
 
 fn valueMode(self: *Lower, id: ir.ExprId, mode: ValueMode) Lower.Error!node.ExpressionId {
+    const previous_pointer = self.allow_borrowed_pointer;
+
+    self.allow_borrowed_pointer = false;
+    defer self.allow_borrowed_pointer = previous_pointer;
+
     return switch (try evaluate(regular_entry, self, id, null, .{}, .{ .value_mode = mode })) {
         .ready => |expression| expression,
         .term => |term| Terms.term(self, term.id, term.operation),
@@ -379,6 +423,10 @@ const Terms = struct {
     fn collection(self: *Lower, id: ir.ExprId, layout: ?node.ExpressionId, removed_only: bool) Lower.Error!node.ExpressionId { return (try evaluate(regular_entry, self, id, null, .{}, .{ .collection_layout = layout, .collection_removed = removed_only })).ready; }
 
     fn term(self: *Lower, expression: ir.ExprId, operation: Api.LowerTerm) Lower.Error!node.ExpressionId {
+        const previous_pointer = self.allow_borrowed_pointer;
+        self.allow_borrowed_pointer = false;
+        defer self.allow_borrowed_pointer = previous_pointer;
+
         const row = self.program.expression(expression);
 
         return switch (operation) {

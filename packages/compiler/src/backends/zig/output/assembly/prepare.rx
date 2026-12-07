@@ -5,14 +5,6 @@
 
     <Call module="../inventory/group" in={$in.inventory} />
 
-    <Call
-        fn="sections"
-        in={[
-            $in,
-            $ctx.group
-        ]}
-    />
-
     <Call fn="headers" in={$in.types} />
     <Call fn="public_files" in={$in.public} />
 
@@ -21,8 +13,20 @@
             fn="../inventory/originals"
             in={{
                 files: $ctx.group.functions,
+                imports: $ctx.group.function_imports,
+                support_imports: $ctx.group.support_imports,
+                public_imports: $ctx.public_files.public_imports,
                 separator: $in.separator
             }}
+        />
+
+        <Call
+            fn="sections"
+            in={[
+                $in,
+                $ctx.group,
+                $ctx.originals.files.length
+            ]}
         />
 
         <Call
@@ -56,6 +60,15 @@
 
         <Return value={$ctx.assembled} />
     </If>
+
+    <Call
+        fn="sections"
+        in={[
+            $in,
+            $ctx.group,
+            0
+        ]}
+    />
 
     <Call
         fn="placements"

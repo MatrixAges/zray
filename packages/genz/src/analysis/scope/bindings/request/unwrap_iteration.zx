@@ -1,0 +1,14 @@
+import { Request } from "../step_model"
+
+import type { IterationRequest } from "../step_model"
+
+export type Input = Request
+
+export type Output = IterationRequest?
+
+export default function (in: Input): Output {
+    return match in {
+        Request.Iteration(value) => value,
+        _ => null
+    }
+}

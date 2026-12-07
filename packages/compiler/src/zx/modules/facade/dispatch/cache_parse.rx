@@ -1,0 +1,80 @@
+<Module>
+    <Type from="../operation" as="Facade" />
+    <Type from="../group_requests" as="Dispatch" />
+    <Type from="../group" as="Result" />
+
+    <Args in={Dispatch.CacheParseRequest} out={Result.CacheParseResponse} />
+
+    <Switch on={$in.op}>
+        <Case value={Facade.Operation.ParseCacheWorker}>
+            <If on={$in.parse_cache_worker != null}>
+                <Call
+                    module="../../parse_cache/worker/run.rx"
+                    in={$in.parse_cache_worker}
+                />
+
+                <Return
+                    value={{
+                        parse_cache_worker: $ctx.run
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Operation.ParseCacheRetire}>
+            <If on={$in.parse_cache_retire != null}>
+                <Call fn="../../parse_cache/retire" in={$in.parse_cache_retire} />
+
+                <Return
+                    value={{
+                        parse_cache_retire: $ctx.retire
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Operation.ParseCacheReplacement}>
+            <If on={$in.parse_cache_replacement != null}>
+                <Call
+                    fn="../../parse_cache/replacement"
+                    in={$in.parse_cache_replacement}
+                />
+
+                <Return
+                    value={{
+                        parse_cache_replacement: $ctx.replacement
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Operation.ParseCacheProbe}>
+            <If on={$in.parse_cache_probe != null}>
+                <Call module="../../parse_cache/probe.rx" in={$in.parse_cache_probe} />
+
+                <Return
+                    value={{
+                        parse_cache_probe: $ctx.probe
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Operation.CacheRetentionPublish}>
+            <If on={$in.cache_retention_publish != null}>
+                <Call
+                    fn="../../cache_retention/publish"
+                    in={$in.cache_retention_publish}
+                />
+
+                <Return
+                    value={{
+                        cache_retention_publish: $ctx.publish
+                    }}
+                />
+            </If>
+        </Case>
+    </Switch>
+
+    <Return value={{}} />
+</Module>

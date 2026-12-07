@@ -13,14 +13,19 @@
             ]}
         />
 
+        <Call
+            fn="pending/make_parallel"
+            in={{
+                ...$in,
+                name: $ctx.fresh_name
+            }}
+        />
+
         <Return
             value={{
                 uses_context: false,
                 uses_io: false,
-                parallel: {
-                    ...$in,
-                    name: $ctx.fresh_name
-                },
+                pending: $ctx.make_parallel,
                 work: {
                     task: {
                         writer: $in.source.writer,

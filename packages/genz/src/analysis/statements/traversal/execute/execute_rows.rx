@@ -8,11 +8,13 @@
 
     <Call module="scope" in={$in[1]} />
 
-    <If on={$ctx.scope.work != null}>
+    <If on={$ctx.scope.waiting}>
+        <Call fn="schedule_pause/make_rows" in={$ctx.scope} />
+
         <Return
             value={{
                 ...$in[0],
-                rows: $ctx.scope,
+                pause: $ctx.make_rows,
                 waiting: true
             }}
         />
@@ -33,7 +35,7 @@
             {
                 ...$in[0],
                 effects: $ctx.scope.effects,
-                rows: null
+                pause: null
             },
             $ctx.save_scope_writes,
             $in[0].child,

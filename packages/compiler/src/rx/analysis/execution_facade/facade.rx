@@ -1,643 +1,644 @@
 <Module>
     <Type from="model" as="Facade" />
+    <Type from="response" as="Result" />
 
-    <Args in={Facade.Request} out={Facade.Response} />
+    <Args in={Facade.Request} out={Result.Response} />
 
-    <Switch on={$in.op}>
-        <Case value={Facade.Operation.RxConditionWalk}>
-            <If on={$in.rx_condition_walk != null}>
-                <Call
-                    fn="../condition/walk"
-                    in={$in.rx_condition_walk}
-                />
+    <Call fn="tagged/request_op" in={$in} />
 
-                <Return
-                    value={{
-                        rx_condition_walk: $ctx.walk
-                    }}
-                />
-            </If>
-        </Case>
-
-        <Case value={Facade.Operation.RxStoreReferenceColumns}>
-            <If on={$in.rx_store_reference_columns != null}>
-                <Call
-                    fn="../store/references/columns"
-                    in={$in.rx_store_reference_columns}
-                />
-
-                <Return
-                    value={{
-                        rx_store_reference_columns: $ctx.columns
-                    }}
-                />
-            </If>
-        </Case>
-
-        <Case value={Facade.Operation.RxCheckValueAttributes}>
-            <If on={$in.rx_check_value_attributes != null}>
-                <Call
-                    fn="../expression/check/next"
-                    in={$in.rx_check_value_attributes}
-                />
-
-                <Return
-                    value={{
-                        rx_check_value_attributes: $ctx.next
-                    }}
-                />
-            </If>
-        </Case>
-
-        <Case value={Facade.Operation.RxMixedHistoryReplay}>
-            <If on={$in.rx_mixed_history_replay != null}>
-                <Call
-                    module="../project/mixed/history/replay/run.rx"
-                    in={$in.rx_mixed_history_replay}
-                />
-
-                <Return
-                    value={{
-                        rx_mixed_history_replay: $ctx.run
-                    }}
-                />
-            </If>
-        </Case>
-
-        <Case value={Facade.Operation.RxMixedHistoryStart}>
-            <If on={$in.rx_mixed_history_start != null}>
-                <Call
-                    module="../project/mixed/history/start.rx"
-                    in={$in.rx_mixed_history_start}
-                />
-
-                <Return
-                    value={{
-                        rx_mixed_history_start: $ctx.start
-                    }}
-                />
-            </If>
-        </Case>
-
-        <Case value={Facade.Operation.RxMixedHistoryRecord}>
-            <If on={$in.rx_mixed_history_record != null}>
-                <Call
-                    module="../project/mixed/history/record.rx"
-                    in={$in.rx_mixed_history_record}
-                />
-
-                <Return
-                    value={{
-                        rx_mixed_history_record: $ctx.record
-                    }}
-                />
-            </If>
-        </Case>
-
-        <Case value={Facade.Operation.RxMixedRelocatePlan}>
-            <If on={$in.rx_mixed_relocate_plan != null}>
-                <Call
-                    fn="../project/mixed/relocate/window"
-                    in={$in.rx_mixed_relocate_plan}
-                />
-
-                <Return
-                    value={{
-                        rx_mixed_relocate_plan: $ctx.window
-                    }}
-                />
-            </If>
-        </Case>
-
-        <Case value={Facade.Operation.RxHistoryBodyEdits}>
-            <If on={$in.rx_history_body_edits != null}>
-                <Call
-                    module="../project/history/body/check.rx"
-                    in={$in.rx_history_body_edits}
-                />
-
-                <Return
-                    value={{
-                        rx_history_body_edits: $ctx.check
-                    }}
-                />
-            </If>
-        </Case>
-
-        <Case value={Facade.Operation.RxRegisterGraphModules}>
-            <If on={$in.rx_register_graph_modules != null}>
-                <Call
-                    module="../../dependency_graph/registration/run.rx"
-                    in={$in.rx_register_graph_modules}
-                />
-
-                <Return
-                    value={{
-                        rx_register_graph_modules: $ctx.run
-                    }}
-                />
-            </If>
-        </Case>
-
-        <Case value={Facade.Operation.RxConstructSourceGraph}>
-            <If on={$in.rx_construct_source_graph != null}>
-                <Call
-                    module="../project/source_graph/construct/build.rx"
-                    in={$in.rx_construct_source_graph}
-                />
-
-                <Return
-                    value={{
-                        rx_construct_source_graph: $ctx.build
-                    }}
-                />
-            </If>
-        </Case>
-
-        <Case value={Facade.Operation.RxScanSourceGraph}>
-            <If on={$in.rx_scan_source_graph != null}>
-                <Call
-                    module="../project/source_graph/references/scan.rx"
-                    in={$in.rx_scan_source_graph}
-                />
-
-                <Return
-                    value={{
-                        rx_scan_source_graph: $ctx.scan
-                    }}
-                />
-            </If>
-        </Case>
-
-        <Case value={Facade.Operation.RxExecuteInference}>
-            <If on={$in.rx_execute_inference != null}>
-                <Call
-                    module="../project/workflow/infer/run.rx"
-                    in={$in.rx_execute_inference}
-                />
-
-                <Return
-                    value={{
-                        rx_execute_inference: $ctx.run
-                    }}
-                />
-            </If>
-        </Case>
-
-        <Case value={Facade.Operation.RxTraverseFlow}>
-            <If on={$in.rx_traverse_flow != null}>
-                <Call
-                    module="../project/flow/traversal/run.rx"
-                    in={$in.rx_traverse_flow}
-                />
-
-                <Return
-                    value={{
-                        rx_traverse_flow: $ctx.run
-                    }}
-                />
-            </If>
-        </Case>
-
-        <Case value={Facade.Operation.RxVisitDeclarations}>
-            <If on={$in.rx_visit_declarations != null}>
-                <Call
-                    module="../project/declarations/run.rx"
-                    in={$in.rx_visit_declarations}
-                />
-
-                <Return
-                    value={{
-                        rx_visit_declarations: $ctx.run
-                    }}
-                />
-            </If>
-        </Case>
-
-        <Case value={Facade.Operation.RxRetainTypeImports}>
-            <If on={$in.rx_retain_type_imports != null}>
-                <Call
-                    fn="../project/type_imports/retain"
-                    in={$in.rx_retain_type_imports}
-                />
-
-                <Return
-                    value={{
-                        rx_retain_type_imports: $ctx.retain
-                    }}
-                />
-            </If>
-        </Case>
-
-        <Case value={Facade.Operation.RxPublishTypeImports}>
-            <If on={$in.rx_publish_type_imports != null}>
-                <Call
-                    fn="../project/type_imports/publish"
-                    in={$in.rx_publish_type_imports}
-                />
-
-                <Return
-                    value={{
-                        rx_publish_type_imports: $ctx.publish
-                    }}
-                />
-            </If>
-        </Case>
-
-        <Case value={Facade.Operation.RxPrepareFlow}>
-            <If on={$in.rx_prepare_flow != null}>
-                <Call
-                    module="../project/prepare/flow/run.rx"
-                    in={$in.rx_prepare_flow}
-                />
-
-                <Return
-                    value={{
-                        rx_prepare_flow: $ctx.run
-                    }}
-                />
-            </If>
-        </Case>
-
-        <Case value={Facade.Operation.RxCompileParallelTask}>
-            <If on={$in.rx_compile_parallel_task != null}>
-                <Call
-                    module="../parallel_task/run.rx"
-                    in={$in.rx_compile_parallel_task}
-                />
-
-                <Return
-                    value={{
-                        rx_compile_parallel_task: $ctx.run
-                    }}
-                />
-            </If>
-        </Case>
-
-        <Case value={Facade.Operation.RxExecuteStatements}>
-            <If on={$in.rx_execute_statements != null}>
-                <Call
-                    module="../program/statements/traversal/run.rx"
-                    in={$in.rx_execute_statements}
-                />
-
-                <Return
-                    value={{
-                        rx_execute_statements: $ctx.run
-                    }}
-                />
-            </If>
-        </Case>
-
-        <Case value={Facade.Operation.RxInlineExpression}>
-            <If on={$in.rx_inline_expression != null}>
-                <Call
-                    module="../program/linking/run.rx"
-                    in={$in.rx_inline_expression}
-                />
-
-                <Return
-                    value={{
-                        rx_inline_expression: $ctx.run
-                    }}
-                />
-            </If>
-        </Case>
-
-        <Case value={Facade.Operation.RxProgramStoreBind}>
-            <If on={$in.rx_program_store_bind != null}>
-                <Call
-                    module="../program/store/bind.rx"
-                    in={$in.rx_program_store_bind}
-                />
-
-                <Return
-                    value={{
-                        rx_program_store_bind: $ctx.bind
-                    }}
-                />
-            </If>
-        </Case>
-
-        <Case value={Facade.Operation.RxCompileStoreInitializer}>
-            <If on={$in.rx_compile_store_initializer != null}>
-                <Call
-                    module="../store/initializer/run.rx"
-                    in={$in.rx_compile_store_initializer}
-                />
-
-                <Return
-                    value={{
-                        rx_compile_store_initializer: $ctx.run
-                    }}
-                />
-            </If>
-        </Case>
-
-        <Case value={Facade.Operation.RxPrepareStoreDefinition}>
-            <If on={$in.rx_prepare_store_definition != null}>
-                <Call
-                    module="../store/prepare/run.rx"
-                    in={$in.rx_prepare_store_definition}
-                />
-
-                <Return
-                    value={{
-                        rx_prepare_store_definition: $ctx.run
-                    }}
-                />
-            </If>
-        </Case>
-
+    <Switch on={$ctx.request_op}>
         <Case value={Facade.Operation.RxRegisterKnownTypes}>
-            <If on={$in.rx_register_known_types != null}>
+            <Call fn="tagged/inference/unwrap_rx_register_known_types" in={$in} />
+
+            <If on={$ctx.unwrap_rx_register_known_types != null}>
                 <Call
                     module="../inference/known/run.rx"
-                    in={$in.rx_register_known_types}
+                    in={$ctx.unwrap_rx_register_known_types}
                 />
 
-                <Return
-                    value={{
-                        rx_register_known_types: $ctx.run
-                    }}
-                />
+                <Call fn="tagged/inference/wrap_rx_register_known_types" />
+
+                <Return value={$ctx.wrap_rx_register_known_types} />
             </If>
         </Case>
 
         <Case value={Facade.Operation.RxRegisterAssignmentSeries}>
-            <If on={$in.rx_register_assignment_series != null}>
+            <Call fn="tagged/inference/unwrap_rx_register_assignment_series" in={$in} />
+
+            <If on={$ctx.unwrap_rx_register_assignment_series != null}>
                 <Call
                     module="../inference/assignment/registration/batch.rx"
-                    in={$in.rx_register_assignment_series}
+                    in={$ctx.unwrap_rx_register_assignment_series}
                 />
 
-                <Return
-                    value={{
-                        rx_register_assignment_series: $ctx.batch
-                    }}
-                />
+                <Call fn="tagged/inference/wrap_rx_register_assignment_series" />
+
+                <Return value={$ctx.wrap_rx_register_assignment_series} />
             </If>
         </Case>
 
         <Case value={Facade.Operation.RxScopeRegister}>
-            <If on={$in.rx_scope_register != null}>
+            <Call fn="tagged/inference/unwrap_rx_scope_register" in={$in} />
+
+            <If on={$ctx.unwrap_rx_scope_register != null}>
                 <Call
                     fn="../inference/scope/register"
-                    in={$in.rx_scope_register}
+                    in={$ctx.unwrap_rx_scope_register}
                 />
 
-                <Return
-                    value={{
-                        rx_scope_register: $ctx.register
-                    }}
-                />
+                <Call fn="tagged/inference/wrap_rx_scope_register" />
+
+                <Return value={$ctx.wrap_rx_scope_register} />
             </If>
         </Case>
 
         <Case value={Facade.Operation.RxScopeLookup}>
-            <If on={$in.rx_scope_lookup != null}>
+            <Call fn="tagged/inference/unwrap_rx_scope_lookup" in={$in} />
+
+            <If on={$ctx.unwrap_rx_scope_lookup != null}>
                 <Call
                     module="../inference/scope/read.rx"
-                    in={$in.rx_scope_lookup}
+                    in={$ctx.unwrap_rx_scope_lookup}
                 />
 
-                <Return
-                    value={{
-                        rx_scope_lookup: $ctx.read
-                    }}
-                />
+                <Call fn="tagged/inference/wrap_rx_scope_lookup" />
+
+                <Return value={$ctx.wrap_rx_scope_lookup} />
             </If>
         </Case>
 
         <Case value={Facade.Operation.RxMergeUnification}>
-            <If on={$in.rx_merge_unification != null}>
+            <Call fn="tagged/inference/unwrap_rx_merge_unification" in={$in} />
+
+            <If on={$ctx.unwrap_rx_merge_unification != null}>
                 <Call
                     module="../inference/unify/merge.rx"
-                    in={$in.rx_merge_unification}
+                    in={$ctx.unwrap_rx_merge_unification}
                 />
 
-                <Return
-                    value={{
-                        rx_merge_unification: $ctx.merge
-                    }}
-                />
+                <Call fn="tagged/inference/wrap_rx_merge_unification" />
+
+                <Return value={$ctx.wrap_rx_merge_unification} />
             </If>
         </Case>
 
         <Case value={Facade.Operation.RxReadField}>
-            <If on={$in.rx_read_field != null}>
+            <Call fn="tagged/inference/unwrap_rx_read_field" in={$in} />
+
+            <If on={$ctx.unwrap_rx_read_field != null}>
                 <Call
                     module="../inference/fields/read_view.rx"
-                    in={$in.rx_read_field}
+                    in={$ctx.unwrap_rx_read_field}
                 />
 
-                <Return
-                    value={{
-                        rx_read_field: $ctx.read_view
-                    }}
-                />
+                <Call fn="tagged/inference/wrap_rx_read_field" />
+
+                <Return value={$ctx.wrap_rx_read_field} />
             </If>
         </Case>
 
         <Case value={Facade.Operation.RxUpdateObjectReadiness}>
-            <If on={$in.rx_update_object_readiness != null}>
+            <Call fn="tagged/inference/unwrap_rx_update_object_readiness" in={$in} />
+
+            <If on={$ctx.unwrap_rx_update_object_readiness != null}>
                 <Call
                     module="../inference/object_closure/update.rx"
-                    in={$in.rx_update_object_readiness}
+                    in={$ctx.unwrap_rx_update_object_readiness}
                 />
 
-                <Return
-                    value={{
-                        rx_update_object_readiness: $ctx.update
-                    }}
-                />
+                <Call fn="tagged/inference/wrap_rx_update_object_readiness" />
+
+                <Return value={$ctx.wrap_rx_update_object_readiness} />
             </If>
         </Case>
 
         <Case value={Facade.Operation.RxOptionalQuery}>
-            <If on={$in.rx_optional_query != null}>
+            <Call fn="tagged/inference/unwrap_rx_optional_query" in={$in} />
+
+            <If on={$ctx.unwrap_rx_optional_query != null}>
                 <Call
                     module="../inference/optional/run.rx"
-                    in={$in.rx_optional_query}
+                    in={$ctx.unwrap_rx_optional_query}
                 />
 
-                <Return
-                    value={{
-                        rx_optional_query: $ctx.run
-                    }}
-                />
+                <Call fn="tagged/inference/wrap_rx_optional_query" />
+
+                <Return value={$ctx.wrap_rx_optional_query} />
             </If>
         </Case>
 
         <Case value={Facade.Operation.RxResolveIndex}>
-            <If on={$in.rx_resolve_index != null}>
+            <Call fn="tagged/inference/unwrap_rx_resolve_index" in={$in} />
+
+            <If on={$ctx.unwrap_rx_resolve_index != null}>
                 <Call
                     module="../inference/index/immediate.rx"
-                    in={$in.rx_resolve_index}
+                    in={$ctx.unwrap_rx_resolve_index}
                 />
 
-                <Return
-                    value={{
-                        rx_resolve_index: $ctx.immediate
-                    }}
+                <Call fn="tagged/inference/wrap_rx_resolve_index" />
+
+                <Return value={$ctx.wrap_rx_resolve_index} />
+            </If>
+        </Case>
+
+        <Case value={Facade.Operation.RxCompileParallelTask}>
+            <Call fn="tagged/program/unwrap_rx_compile_parallel_task" in={$in} />
+
+            <If on={$ctx.unwrap_rx_compile_parallel_task != null}>
+                <Call
+                    module="../parallel_task/run.rx"
+                    in={$ctx.unwrap_rx_compile_parallel_task}
                 />
+
+                <Call fn="tagged/program/wrap_rx_compile_parallel_task" />
+
+                <Return value={$ctx.wrap_rx_compile_parallel_task} />
+            </If>
+        </Case>
+
+        <Case value={Facade.Operation.RxExecuteStatements}>
+            <Call fn="tagged/program/unwrap_rx_execute_statements" in={$in} />
+
+            <If on={$ctx.unwrap_rx_execute_statements != null}>
+                <Call
+                    module="../program/statements/traversal/run.rx"
+                    in={$ctx.unwrap_rx_execute_statements}
+                />
+
+                <Call fn="tagged/program/wrap_rx_execute_statements" />
+
+                <Return value={$ctx.wrap_rx_execute_statements} />
+            </If>
+        </Case>
+
+        <Case value={Facade.Operation.RxInlineExpression}>
+            <Call fn="tagged/program/unwrap_rx_inline_expression" in={$in} />
+
+            <If on={$ctx.unwrap_rx_inline_expression != null}>
+                <Call
+                    module="../program/linking/run.rx"
+                    in={$ctx.unwrap_rx_inline_expression}
+                />
+
+                <Call fn="tagged/program/wrap_rx_inline_expression" />
+
+                <Return value={$ctx.wrap_rx_inline_expression} />
+            </If>
+        </Case>
+
+        <Case value={Facade.Operation.RxProgramStoreBind}>
+            <Call fn="tagged/program/unwrap_rx_program_store_bind" in={$in} />
+
+            <If on={$ctx.unwrap_rx_program_store_bind != null}>
+                <Call
+                    module="../program/store/bind.rx"
+                    in={$ctx.unwrap_rx_program_store_bind}
+                />
+
+                <Call fn="tagged/program/wrap_rx_program_store_bind" />
+
+                <Return value={$ctx.wrap_rx_program_store_bind} />
+            </If>
+        </Case>
+
+        <Case value={Facade.Operation.RxCompileStoreInitializer}>
+            <Call fn="tagged/program/unwrap_rx_compile_store_initializer" in={$in} />
+
+            <If on={$ctx.unwrap_rx_compile_store_initializer != null}>
+                <Call
+                    module="../store/initializer/run.rx"
+                    in={$ctx.unwrap_rx_compile_store_initializer}
+                />
+
+                <Call fn="tagged/program/wrap_rx_compile_store_initializer" />
+
+                <Return value={$ctx.wrap_rx_compile_store_initializer} />
+            </If>
+        </Case>
+
+        <Case value={Facade.Operation.RxPrepareStoreDefinition}>
+            <Call fn="tagged/program/unwrap_rx_prepare_store_definition" in={$in} />
+
+            <If on={$ctx.unwrap_rx_prepare_store_definition != null}>
+                <Call
+                    module="../store/prepare/run.rx"
+                    in={$ctx.unwrap_rx_prepare_store_definition}
+                />
+
+                <Call fn="tagged/program/wrap_rx_prepare_store_definition" />
+
+                <Return value={$ctx.wrap_rx_prepare_store_definition} />
+            </If>
+        </Case>
+
+        <Case value={Facade.Operation.RxConditionWalk}>
+            <Call fn="tagged/program/unwrap_rx_condition_walk" in={$in} />
+
+            <If on={$ctx.unwrap_rx_condition_walk != null}>
+                <Call
+                    fn="../condition/walk"
+                    in={$ctx.unwrap_rx_condition_walk}
+                />
+
+                <Call fn="tagged/program/wrap_rx_condition_walk" />
+
+                <Return value={$ctx.wrap_rx_condition_walk} />
+            </If>
+        </Case>
+
+        <Case value={Facade.Operation.RxStoreReferenceColumns}>
+            <Call fn="tagged/program/unwrap_rx_store_reference_columns" in={$in} />
+
+            <If on={$ctx.unwrap_rx_store_reference_columns != null}>
+                <Call
+                    fn="../store/references/columns"
+                    in={$ctx.unwrap_rx_store_reference_columns}
+                />
+
+                <Call fn="tagged/program/wrap_rx_store_reference_columns" />
+
+                <Return value={$ctx.wrap_rx_store_reference_columns} />
+            </If>
+        </Case>
+
+        <Case value={Facade.Operation.RxCheckValueAttributes}>
+            <Call fn="tagged/program/unwrap_rx_check_value_attributes" in={$in} />
+
+            <If on={$ctx.unwrap_rx_check_value_attributes != null}>
+                <Call
+                    fn="../expression/check/next"
+                    in={$ctx.unwrap_rx_check_value_attributes}
+                />
+
+                <Call fn="tagged/program/wrap_rx_check_value_attributes" />
+
+                <Return value={$ctx.wrap_rx_check_value_attributes} />
+            </If>
+        </Case>
+
+        <Case value={Facade.Operation.RxRegisterGraphModules}>
+            <Call fn="tagged/project/unwrap_rx_register_graph_modules" in={$in} />
+
+            <If on={$ctx.unwrap_rx_register_graph_modules != null}>
+                <Call
+                    module="../../dependency_graph/registration/run.rx"
+                    in={$ctx.unwrap_rx_register_graph_modules}
+                />
+
+                <Call fn="tagged/project/wrap_rx_register_graph_modules" />
+
+                <Return value={$ctx.wrap_rx_register_graph_modules} />
+            </If>
+        </Case>
+
+        <Case value={Facade.Operation.RxConstructSourceGraph}>
+            <Call fn="tagged/project/unwrap_rx_construct_source_graph" in={$in} />
+
+            <If on={$ctx.unwrap_rx_construct_source_graph != null}>
+                <Call
+                    module="../project/source_graph/construct/build.rx"
+                    in={$ctx.unwrap_rx_construct_source_graph}
+                />
+
+                <Call fn="tagged/project/wrap_rx_construct_source_graph" />
+
+                <Return value={$ctx.wrap_rx_construct_source_graph} />
+            </If>
+        </Case>
+
+        <Case value={Facade.Operation.RxScanSourceGraph}>
+            <Call fn="tagged/project/unwrap_rx_scan_source_graph" in={$in} />
+
+            <If on={$ctx.unwrap_rx_scan_source_graph != null}>
+                <Call
+                    module="../project/source_graph/references/scan.rx"
+                    in={$ctx.unwrap_rx_scan_source_graph}
+                />
+
+                <Call fn="tagged/project/wrap_rx_scan_source_graph" />
+
+                <Return value={$ctx.wrap_rx_scan_source_graph} />
+            </If>
+        </Case>
+
+        <Case value={Facade.Operation.RxExecuteInference}>
+            <Call fn="tagged/project/unwrap_rx_execute_inference" in={$in} />
+
+            <If on={$ctx.unwrap_rx_execute_inference != null}>
+                <Call
+                    module="../project/workflow/infer/run.rx"
+                    in={$ctx.unwrap_rx_execute_inference}
+                />
+
+                <Call fn="tagged/project/wrap_rx_execute_inference" />
+
+                <Return value={$ctx.wrap_rx_execute_inference} />
+            </If>
+        </Case>
+
+        <Case value={Facade.Operation.RxTraverseFlow}>
+            <Call fn="tagged/project/unwrap_rx_traverse_flow" in={$in} />
+
+            <If on={$ctx.unwrap_rx_traverse_flow != null}>
+                <Call
+                    module="../project/flow/traversal/run.rx"
+                    in={$ctx.unwrap_rx_traverse_flow}
+                />
+
+                <Call fn="tagged/project/wrap_rx_traverse_flow" />
+
+                <Return value={$ctx.wrap_rx_traverse_flow} />
+            </If>
+        </Case>
+
+        <Case value={Facade.Operation.RxVisitDeclarations}>
+            <Call fn="tagged/project/unwrap_rx_visit_declarations" in={$in} />
+
+            <If on={$ctx.unwrap_rx_visit_declarations != null}>
+                <Call
+                    module="../project/declarations/run.rx"
+                    in={$ctx.unwrap_rx_visit_declarations}
+                />
+
+                <Call fn="tagged/project/wrap_rx_visit_declarations" />
+
+                <Return value={$ctx.wrap_rx_visit_declarations} />
+            </If>
+        </Case>
+
+        <Case value={Facade.Operation.RxRetainTypeImports}>
+            <Call fn="tagged/project/unwrap_rx_retain_type_imports" in={$in} />
+
+            <If on={$ctx.unwrap_rx_retain_type_imports != null}>
+                <Call
+                    fn="../project/type_imports/retain"
+                    in={$ctx.unwrap_rx_retain_type_imports}
+                />
+
+                <Call fn="tagged/project/wrap_rx_retain_type_imports" />
+
+                <Return value={$ctx.wrap_rx_retain_type_imports} />
+            </If>
+        </Case>
+
+        <Case value={Facade.Operation.RxPublishTypeImports}>
+            <Call fn="tagged/project/unwrap_rx_publish_type_imports" in={$in} />
+
+            <If on={$ctx.unwrap_rx_publish_type_imports != null}>
+                <Call
+                    fn="../project/type_imports/publish"
+                    in={$ctx.unwrap_rx_publish_type_imports}
+                />
+
+                <Call fn="tagged/project/wrap_rx_publish_type_imports" />
+
+                <Return value={$ctx.wrap_rx_publish_type_imports} />
+            </If>
+        </Case>
+
+        <Case value={Facade.Operation.RxPrepareFlow}>
+            <Call fn="tagged/project/unwrap_rx_prepare_flow" in={$in} />
+
+            <If on={$ctx.unwrap_rx_prepare_flow != null}>
+                <Call
+                    module="../project/prepare/flow/run.rx"
+                    in={$ctx.unwrap_rx_prepare_flow}
+                />
+
+                <Call fn="tagged/project/wrap_rx_prepare_flow" />
+
+                <Return value={$ctx.wrap_rx_prepare_flow} />
             </If>
         </Case>
 
         <Case value={Facade.Operation.RxExecuteMixed}>
-            <If on={$in.rx_execute_mixed != null}>
+            <Call fn="tagged/mixed/unwrap_rx_execute_mixed" in={$in} />
+
+            <If on={$ctx.unwrap_rx_execute_mixed != null}>
                 <Call
                     module="../project/mixed/run.rx"
-                    in={$in.rx_execute_mixed}
+                    in={$ctx.unwrap_rx_execute_mixed}
                 />
 
-                <Return
-                    value={{
-                        rx_execute_mixed: $ctx.run
-                    }}
-                />
+                <Call fn="tagged/mixed/wrap_rx_execute_mixed" />
+
+                <Return value={$ctx.wrap_rx_execute_mixed} />
             </If>
         </Case>
 
         <Case value={Facade.Operation.RxOpenMixedState}>
-            <If on={$in.rx_open_mixed_state != null}>
+            <Call fn="tagged/mixed/unwrap_rx_open_mixed_state" in={$in} />
+
+            <If on={$ctx.unwrap_rx_open_mixed_state != null}>
                 <Call
                     module="../project/mixed/state/open.rx"
-                    in={$in.rx_open_mixed_state}
+                    in={$ctx.unwrap_rx_open_mixed_state}
                 />
 
-                <Return
-                    value={{
-                        rx_open_mixed_state: {
-                            value: $ctx.open
-                        }
-                    }}
-                />
+                <Call fn="tagged/mixed/wrap_rx_open_mixed_state" />
+
+                <Return value={$ctx.wrap_rx_open_mixed_state} />
             </If>
         </Case>
 
         <Case value={Facade.Operation.RxMixedExports}>
-            <If on={$in.rx_mixed_exports != null}>
+            <Call fn="tagged/mixed/unwrap_rx_mixed_exports" in={$in} />
+
+            <If on={$ctx.unwrap_rx_mixed_exports != null}>
                 <Call
                     fn="../project/mixed/publication/exports"
-                    in={$in.rx_mixed_exports}
+                    in={$ctx.unwrap_rx_mixed_exports}
                 />
 
-                <Return
-                    value={{
-                        rx_mixed_exports: $ctx.exports
-                    }}
-                />
+                <Call fn="tagged/mixed/wrap_rx_mixed_exports" />
+
+                <Return value={$ctx.wrap_rx_mixed_exports} />
             </If>
         </Case>
 
         <Case value={Facade.Operation.RxCaptureMixedObservations}>
-            <If on={$in.rx_capture_mixed_observations != null}>
+            <Call fn="tagged/mixed/unwrap_rx_capture_mixed_observations" in={$in} />
+
+            <If on={$ctx.unwrap_rx_capture_mixed_observations != null}>
                 <Call
                     fn="../project/mixed/publication/observations/capture"
-                    in={$in.rx_capture_mixed_observations}
+                    in={$ctx.unwrap_rx_capture_mixed_observations}
                 />
 
-                <Return
-                    value={{
-                        rx_capture_mixed_observations: $ctx.capture
-                    }}
-                />
+                <Call fn="tagged/mixed/wrap_rx_capture_mixed_observations" />
+
+                <Return value={$ctx.wrap_rx_capture_mixed_observations} />
             </If>
         </Case>
 
         <Case value={Facade.Operation.RxMixedCollect}>
-            <If on={$in.rx_mixed_collect != null}>
+            <Call fn="tagged/mixed/unwrap_rx_mixed_collect" in={$in} />
+
+            <If on={$ctx.unwrap_rx_mixed_collect != null}>
                 <Call
                     module="../project/mixed/schedule/prepare.rx"
-                    in={$in.rx_mixed_collect}
+                    in={$ctx.unwrap_rx_mixed_collect}
                 />
 
-                <Return
-                    value={{
-                        rx_mixed_collect: $ctx.prepare
-                    }}
-                />
+                <Call fn="tagged/mixed/wrap_rx_mixed_collect" />
+
+                <Return value={$ctx.wrap_rx_mixed_collect} />
             </If>
         </Case>
 
         <Case value={Facade.Operation.RxRetireMixedResults}>
-            <If on={$in.rx_retire_mixed_results != null}>
+            <Call fn="tagged/mixed/unwrap_rx_retire_mixed_results" in={$in} />
+
+            <If on={$ctx.unwrap_rx_retire_mixed_results != null}>
                 <Call
                     fn="../project/mixed/ahead/retire"
-                    in={$in.rx_retire_mixed_results}
+                    in={$ctx.unwrap_rx_retire_mixed_results}
                 />
 
-                <Return
-                    value={{
-                        rx_retire_mixed_results: $ctx.retire
-                    }}
-                />
+                <Call fn="tagged/mixed/wrap_rx_retire_mixed_results" />
+
+                <Return value={$ctx.wrap_rx_retire_mixed_results} />
             </If>
         </Case>
 
         <Case value={Facade.Operation.RxMixedCallees}>
-            <If on={$in.rx_mixed_callees != null}>
+            <Call fn="tagged/mixed/unwrap_rx_mixed_callees" in={$in} />
+
+            <If on={$ctx.unwrap_rx_mixed_callees != null}>
                 <Call
                     fn="../project/mixed/callees/bind"
-                    in={$in.rx_mixed_callees}
+                    in={$ctx.unwrap_rx_mixed_callees}
                 />
 
-                <Return
-                    value={{
-                        rx_mixed_callees: $ctx.bind
-                    }}
-                />
+                <Call fn="tagged/mixed/wrap_rx_mixed_callees" />
+
+                <Return value={$ctx.wrap_rx_mixed_callees} />
             </If>
         </Case>
 
         <Case value={Facade.Operation.RxMixedImportBindings}>
-            <If on={$in.rx_mixed_import_bindings != null}>
+            <Call fn="tagged/mixed/unwrap_rx_mixed_import_bindings" in={$in} />
+
+            <If on={$ctx.unwrap_rx_mixed_import_bindings != null}>
                 <Call
                     module="../project/mixed/imports/collect_batch.rx"
-                    in={$in.rx_mixed_import_bindings}
+                    in={$ctx.unwrap_rx_mixed_import_bindings}
                 />
 
-                <Return
-                    value={{
-                        rx_mixed_import_bindings: $ctx.collect_batch
-                    }}
-                />
+                <Call fn="tagged/mixed/wrap_rx_mixed_import_bindings" />
+
+                <Return value={$ctx.wrap_rx_mixed_import_bindings} />
             </If>
         </Case>
 
         <Case value={Facade.Operation.RxMixedBodyLink}>
-            <If on={$in.rx_mixed_body_link != null}>
+            <Call fn="tagged/mixed/unwrap_rx_mixed_body_link" in={$in} />
+
+            <If on={$ctx.unwrap_rx_mixed_body_link != null}>
                 <Call
                     module="../project/mixed/body/link/apply.rx"
-                    in={$in.rx_mixed_body_link}
+                    in={$ctx.unwrap_rx_mixed_body_link}
                 />
 
-                <Return
-                    value={{
-                        rx_mixed_body_link: $ctx.apply
-                    }}
-                />
+                <Call fn="tagged/mixed/wrap_rx_mixed_body_link" />
+
+                <Return value={$ctx.wrap_rx_mixed_body_link} />
             </If>
         </Case>
 
         <Case value={Facade.Operation.RxCompileMixedZx}>
-            <If on={$in.rx_compile_mixed_zx != null}>
+            <Call fn="tagged/mixed/unwrap_rx_compile_mixed_zx" in={$in} />
+
+            <If on={$ctx.unwrap_rx_compile_mixed_zx != null}>
                 <Call
                     fn="../project/mixed/body/workflow/authorize_setter"
-                    in={$in.rx_compile_mixed_zx}
+                    in={$ctx.unwrap_rx_compile_mixed_zx}
                 />
 
-                <Return
-                    value={{
-                        rx_compile_mixed_zx: {
-                            value: $ctx.authorize_setter
-                        }
-                    }}
+                <Call fn="tagged/mixed/wrap_rx_compile_mixed_zx" />
+
+                <Return value={$ctx.wrap_rx_compile_mixed_zx} />
+            </If>
+        </Case>
+
+        <Case value={Facade.Operation.RxMixedHistoryReplay}>
+            <Call fn="tagged/history/unwrap_rx_mixed_history_replay" in={$in} />
+
+            <If on={$ctx.unwrap_rx_mixed_history_replay != null}>
+                <Call
+                    module="../project/mixed/history/replay/run.rx"
+                    in={$ctx.unwrap_rx_mixed_history_replay}
                 />
+
+                <Call fn="tagged/history/wrap_rx_mixed_history_replay" />
+
+                <Return value={$ctx.wrap_rx_mixed_history_replay} />
+            </If>
+        </Case>
+
+        <Case value={Facade.Operation.RxMixedHistoryStart}>
+            <Call fn="tagged/history/unwrap_rx_mixed_history_start" in={$in} />
+
+            <If on={$ctx.unwrap_rx_mixed_history_start != null}>
+                <Call
+                    module="../project/mixed/history/start.rx"
+                    in={$ctx.unwrap_rx_mixed_history_start}
+                />
+
+                <Call fn="tagged/history/wrap_rx_mixed_history_start" />
+
+                <Return value={$ctx.wrap_rx_mixed_history_start} />
+            </If>
+        </Case>
+
+        <Case value={Facade.Operation.RxMixedHistoryRecord}>
+            <Call fn="tagged/history/unwrap_rx_mixed_history_record" in={$in} />
+
+            <If on={$ctx.unwrap_rx_mixed_history_record != null}>
+                <Call
+                    module="../project/mixed/history/record.rx"
+                    in={$ctx.unwrap_rx_mixed_history_record}
+                />
+
+                <Call fn="tagged/history/wrap_rx_mixed_history_record" />
+
+                <Return value={$ctx.wrap_rx_mixed_history_record} />
+            </If>
+        </Case>
+
+        <Case value={Facade.Operation.RxMixedRelocatePlan}>
+            <Call fn="tagged/history/unwrap_rx_mixed_relocate_plan" in={$in} />
+
+            <If on={$ctx.unwrap_rx_mixed_relocate_plan != null}>
+                <Call
+                    fn="../project/mixed/relocate/window"
+                    in={$ctx.unwrap_rx_mixed_relocate_plan}
+                />
+
+                <Call fn="tagged/history/wrap_rx_mixed_relocate_plan" />
+
+                <Return value={$ctx.wrap_rx_mixed_relocate_plan} />
+            </If>
+        </Case>
+
+        <Case value={Facade.Operation.RxHistoryBodyEdits}>
+            <Call fn="tagged/history/unwrap_rx_history_body_edits" in={$in} />
+
+            <If on={$ctx.unwrap_rx_history_body_edits != null}>
+                <Call
+                    module="../project/history/body/check.rx"
+                    in={$ctx.unwrap_rx_history_body_edits}
+                />
+
+                <Call fn="tagged/history/wrap_rx_history_body_edits" />
+
+                <Return value={$ctx.wrap_rx_history_body_edits} />
             </If>
         </Case>
     </Switch>
 
-    <Return value={{}} />
+    <Call fn="tagged/empty_response" in={true} />
+
+    <Return value={$ctx.empty_response} />
 </Module>

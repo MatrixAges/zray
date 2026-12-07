@@ -40,7 +40,10 @@ export type Input = {
     digests: u8[][]
 }
 
-export type Output = u8[][]
+export type Output = {
+    fields: u8[][],
+    digests: u8[][]
+}
 
 export default function (in: Input): Output {
     const types = in.source.types
@@ -80,20 +83,29 @@ export default function (in: Input): Output {
             type_name_string,
         ]
 
-        return fields.push(bytes.fromText(tags[first]))[0]
+        return {
+            fields: fields.push(bytes.fromText(tags[first]))[0],
+            digests: in.digests
+        }
     }
 
     if (tag == Kind.Task) {
-        return fields.concat(
-            [
-                in.digests[first],
-                in.digests[integers.widen(types.second[in.index])]
-            ]
-        )[0]
+        return {
+            fields: fields.concat(
+                [
+                    in.digests[first],
+                    in.digests[integers.widen(types.second[in.index])]
+                ]
+            )[0],
+            digests: in.digests
+        }
     }
 
     if (tag == Kind.Optional || tag == Kind.List) {
-        return fields.push(in.digests[first])[0]
+        return {
+            fields: fields.push(in.digests[first])[0],
+            digests: in.digests
+        }
     }
 
     const base_fields = match {
@@ -109,7 +121,10 @@ export default function (in: Input): Output {
     }
 
     if (tag == Kind.Enumeration || tag == Kind.NativeReference) {
-        return base_fields
+        return {
+            fields: base_fields,
+            digests: in.digests
+        }
     }
 
     return loop({
@@ -153,6 +168,9 @@ export default function (in: Input): Output {
 
             current.index += 1
         },
-        return: state => state.fields
+        return: state => ({
+            fields: state.fields,
+            digests: state.digests
+        })
     })
 }

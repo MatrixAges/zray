@@ -2,6 +2,7 @@ import encoding from "std:encoding"
 import path from "std:path"
 
 import { original_directory } from "../const"
+import containsTarget from "./contains_target"
 
 import type { File, Originals as Input, OriginalsOutput } from "./model"
 
@@ -10,31 +11,51 @@ export type Output = OriginalsOutput
 export default function (in: Input): Output {
     const prefix = `${original_directory}${in.separator}`
     const empty_files: File[] = []
-    const empty_strings: string[] = []
+    const empty_paths: string[] = []
+    const empty_names: string[] = []
     const empty_sizes: u64[] = []
+    const empty_comptime: bool[] = []
+    const empty_original_paths: string[] = []
+    const empty_original_names: string[] = []
 
     return loop({
         row: 0,
         files: empty_files,
-        paths: empty_strings,
-        names: empty_strings,
-        sizes: empty_sizes
+        paths: empty_paths,
+        names: empty_names,
+        sizes: empty_sizes,
+        comptime_entries: empty_comptime,
+        original_paths: empty_original_paths,
+        original_names: empty_original_names
     }, {
         while: state => state.row < in.files.length,
         next: state => {
-            const file = in.files[state.row]
+            const row = state.row
+            const file = in.files[row]
             const base = path.basename(file.path)
             const size = base.length - path.extname(file.path).length
             const name = encoding.sliceBytes(base, 0, size)
             const target = `${prefix}${file.path}`
+            const leaf = in.imports[row].length == 0
 
-            state.files = state.files.push({
-                path: target,
-                source: file.source
-            })[0]
+            const root_imported = leaf &&
+                (containsTarget([in.support_imports, file.path]) ||
+                    containsTarget([in.public_imports, file.path]))
+
             state.paths = state.paths.push(file.path)[0]
             state.names = state.names.push(name)[0]
             state.sizes = state.sizes.push(file.source.length)[0]
+            state.comptime_entries = state.comptime_entries.push(root_imported)[0]
+
+            if (root_imported) {
+                state.files = state.files.push({
+                    path: target,
+                    source: file.source
+                })[0]
+                state.original_paths = state.original_paths.push(file.path)[0]
+                state.original_names = state.original_names.push(name)[0]
+            }
+
             state.row += 1
         },
         return: state => ({
@@ -42,7 +63,10 @@ export default function (in: Input): Output {
             functions: state.pick([
                 "paths",
                 "names",
-                "sizes"
+                "sizes",
+                "comptime_entries",
+                "original_paths",
+                "original_names"
             ])
         })
     })

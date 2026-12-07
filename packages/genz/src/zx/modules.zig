@@ -99,6 +99,7 @@ pub fn functionSignatureDeclarations(allocator: std.mem.Allocator, backing: std.
         .process = lower.process_functions,
         .tasks = lower.task_functions,
         .state_queries = zx.columns.slice(@FieldType(Program, "state_queries"), lower.state_plan.queries),
+        .borrowed = lower.state_plan.borrowed,
         .known_errors = lower.function_errors,
     };
 
@@ -209,12 +210,29 @@ pub fn analyzed(allocator: std.mem.Allocator, backing: std.mem.Allocator, progra
 }
 
 pub fn analyzedWithScratch(allocator: std.mem.Allocator, backing: std.mem.Allocator, program: ir.Program, names: Names, unit: Unit, facts: Analysis, scratch: ?*TypeScratch) Error![]u8 {
+    return analyzedWithThread(allocator, backing, program, names, unit, facts, scratch, &.{});
+}
+
+pub fn analyzedWithThread(allocator: std.mem.Allocator, backing: std.mem.Allocator, program: ir.Program, names: Names, unit: Unit, facts: Analysis, scratch: ?*TypeScratch, thread_needed_list: []const bool) Error![]u8 {
     return switch (unit) {
         .entry => entryPrepared(allocator, backing, program, names, facts),
         .types => typesPrepared(allocator, backing, program, names, facts),
-        .function => |id| functionPrepared(allocator, backing, program, id, names, facts, false, scratch),
-        .regular => |id| functionPrepared(allocator, backing, program, id, names, facts, true, scratch),
+        .function => |id| functionPrepared(allocator, backing, program, id, names, facts, false, threadNeededFor(program, facts, id, thread_needed_list), scratch),
+        .regular => |id| functionPrepared(allocator, backing, program, id, names, facts, true, threadNeededFor(program, facts, id, thread_needed_list), scratch),
     };
+}
+
+pub fn threadNeededFor(program: ir.Program, facts: Analysis, id: ir.FunctionId, thread_needed_list: []const bool) bool {
+    const index = @backingInt(id);
+
+    if (index >= program.functions.count()) return false;
+    if (index < thread_needed_list.len) return thread_needed_list[index];
+    if (!facts.value.values[index]) return false;
+
+    const input_type = program.functions.input_types[index];
+    const output_type = program.functions.output_types[index];
+
+    return input_type == output_type and program.types.kinds[output_type] == @intFromEnum(ir.TypeTable.Rows.Kind.object);
 }
 
 fn entryPrepared(allocator: std.mem.Allocator, backing: std.mem.Allocator, program: ir.Program, names: Names, facts: Analysis) Error![]u8 {
@@ -239,7 +257,7 @@ fn typesPrepared(allocator: std.mem.Allocator, backing: std.mem.Allocator, progr
     return TypeBundle.render(allocator, &lower);
 }
 
-fn functionPrepared(allocator: std.mem.Allocator, backing: std.mem.Allocator, program: ir.Program, id: ir.FunctionId, names: Names, facts: Analysis, regular: bool, scratch: ?*TypeScratch) Error![]u8 {
+fn functionPrepared(allocator: std.mem.Allocator, backing: std.mem.Allocator, program: ir.Program, id: ir.FunctionId, names: Names, facts: Analysis, regular: bool, thread: bool, scratch: ?*TypeScratch) Error![]u8 {
     if (@backingInt(id) >= program.functions.count()) return error.InvalidFunction;
 
     var arena = std.heap.ArenaAllocator.init(backing);
@@ -252,7 +270,7 @@ fn functionPrepared(allocator: std.mem.Allocator, backing: std.mem.Allocator, pr
 
     const temporary = arena.allocator();
     var lower = try initialize(temporary, backing, program, names, facts, working, false);
-    const declarations = try @import("module/execution/frame.zig").lowerFunction(&lower, id, regular);
+    const declarations = try @import("module/execution/frame.zig").lowerFunction(&lower, id, regular, thread);
 
     return @import("../render.zig").renderStored(allocator, lower.builder.nodes, declarations);
 }

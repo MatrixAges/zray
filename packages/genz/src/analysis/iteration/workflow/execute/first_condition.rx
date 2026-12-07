@@ -5,6 +5,17 @@
     <Args in={[Flow.Prepared, State.Tracker?]} out={Flow.Outcome} />
 
     <If on={$in[0].source.schedule.first_test != null}>
+        <Call
+            fn="continuation/make_step"
+            in={{
+                phase: Flow.StepPhase.Condition,
+                step: {
+                    prepared: $in[0],
+                    mark: $in[1]
+                }
+            }}
+        />
+
         <Return
             value={{
                 next: {
@@ -14,12 +25,7 @@
                         id: $in[0].source.schedule.first_test ?? 0,
                         layout: false
                     },
-                    continuation: {
-                        condition: {
-                            prepared: $in[0],
-                            mark: $in[1]
-                        }
-                    }
+                    continuation: $ctx.make_step
                 }
             }}
         />

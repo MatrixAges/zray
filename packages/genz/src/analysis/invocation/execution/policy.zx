@@ -1,17 +1,36 @@
 import integers from "std:integer"
 import header from "core/expression_table/header"
+import { ExpressionKind } from "core/expression_table/kinds"
+
+import eligibleInput from "../../state/borrowing/eligible_input"
+import needed from "../../state/ownership/needed"
 
 import type { Input as Header } from "core/expression_table/header"
 import type { Policy, Request, Source } from "./model"
 
-export type Input = Source & Request.Pick("store", "operand") & {
-    function: u32,
-    expressions: Header.Omit("id")
-}
+export type Input =
+    Source &
+    Request.Pick(
+        "store",
+        "operand",
+        "borrowed_types",
+        "caller_borrow_input",
+        "caller_borrowed_symbols"
+    ) & {
+        function: u32,
+        expressions: Header.Omit("id") & {
+            lhs: u32[]
+        }
+    }
 
 export type Output = {
     policy: Policy,
-    operand_type: u32
+    operand_type: u32,
+    external: bool,
+    eligible_input: bool,
+    borrowed_input: bool,
+    operand_self_input: bool,
+    clip_needed: bool
 }
 
 export default function (in: Input): Output {
@@ -27,16 +46,57 @@ export default function (in: Input): Output {
         id: in.operand
     })
 
+    const external = ext != null
+    const input_index = integers.widen(input)
+
+    const eligible_input =
+        !external &&
+        eligibleInput({
+            types: in.types,
+            id: input
+        })
+
+    const borrowed_input =
+        input_index < in.borrowed_types.length && in.borrowed_types[input_index]
+
+    const operand_row = integers.widen(in.operand)
+    const operand_symbol = in.expressions.lhs[operand_row]
+    const operand_sym_idx = integers.widen(operand_symbol)
+    const borrow_self = in.caller_borrow_input && operand_symbol == 0
+    const borrow_len = in.caller_borrowed_symbols.length
+    const borrow_alias = operand_sym_idx < borrow_len && in.caller_borrowed_symbols[operand_sym_idx]
+    const operand_borrow = borrow_self || borrow_alias
+
+    const operand_self_input =
+        in.expressions.kinds[operand_row] == ExpressionKind.Reference &&
+        operand_borrow
+
+    const clip_needed =
+        in.active &&
+        needed({
+            facts: {
+                types: in.types,
+                ...in.ownership
+            },
+            node: in.operand,
+            type_id: expression.type_id,
+            slot: 0
+        })
+
     return {
         policy: {
             ...in.omit([
                 "signatures",
                 "queries",
+                "ownership",
                 "expressions",
                 "operand",
                 "store",
                 "cache",
-                "function"
+                "function",
+                "borrowed_types",
+                "caller_borrow_input",
+                "caller_borrowed_symbols"
             ]),
             function: index,
             cache: {
@@ -49,7 +109,7 @@ export default function (in: Input): Output {
             },
             input,
             output,
-            input_query: in.queries[integers.widen(input)],
+            input_query: in.queries[input_index],
             output_query: in.queries[integers.widen(output)],
             argument_kind: expression.kind,
             stores: in.store.mapping.length,
@@ -57,6 +117,11 @@ export default function (in: Input): Output {
                 ext != null &&
                 signatures.external.tuples[integers.widen(ext)]
         },
-        operand_type: expression.type_id
+        operand_type: expression.type_id,
+        external,
+        eligible_input,
+        borrowed_input,
+        operand_self_input,
+        clip_needed
     }
 }

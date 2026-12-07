@@ -1,5 +1,7 @@
+import integers from "std:integer"
 import {
-    AstPayloadOwnership
+    AstPayloadOwnership,
+    readAstAddressRows
 } from "ast_rows"
 
 import addressColumns from "../../../ast/rows/address_columns"
@@ -19,14 +21,59 @@ export type Input = {
 
 export type Output = StateConversion
 
+export type Target = {
+    root: u32,
+    span: u64
+}
+
 export default function (in: Input): Output {
     const { writer } = in
 
-    const bound = publishOperand({
-        frame: in.frame,
-        writer,
-        value: in.value
+    const rows = readAstAddressRows(writer)
+
+    const addressable = loop({
+        id: in.value,
+        done: false,
+        result: false
+    }, {
+        while: state => !state.done,
+        next: state => {
+            const index = integers.widen(state.id)
+
+            if (index >= rows.tags.length) {
+                state.done = true
+                state.result = false
+            } else {
+                const kind = rows.tags[index]
+                const offset = integers.widen(rows.offsets[index])
+
+                if (kind == ExpressionsKind.Field) {
+                    state.id = rows.field_target[offset]
+                } else {
+                    state.done = true
+                    state.result =
+                        kind == ExpressionsKind.Identifier ||
+                        kind == ExpressionsKind.Dereference
+                }
+            }
+        },
+        return: state => state.result
     })
+
+    const target: Target = match {
+        addressable => {
+            root: in.value,
+            span: 0
+        },
+        _ => publishOperand({
+            frame: in.frame,
+            writer,
+            value: in.value
+        }).pick([
+            "root",
+            "span"
+        ])
+    }
 
     const address = astExpressionCount(writer)
 
@@ -35,7 +82,7 @@ export default function (in: Input): Output {
         offsets: [0],
         field_target: [],
         field_name: [],
-        address_of: [bound.root]
+        address_of: [target.root]
     })
 
     const published = publishAstRows([
@@ -52,6 +99,6 @@ export default function (in: Input): Output {
     return {
         root: address,
         parts: [],
-        last: bound.span
+        last: target.span
     }
 }

@@ -21,6 +21,7 @@ import type {
     Environment,
     Source as Reference
 } from "../../functions/requests/reference/model"
+import type { Facts as OwnershipFacts } from "../../state/ownership/model"
 import type { Query } from "../../state/queries/model"
 import type { Input as StoreAdapter } from "../../store/adapter/execute"
 import type {
@@ -53,6 +54,8 @@ export type Input = {
     tuple?: u32,
     adapt?: StateValueMode,
     clip: bool,
+    borrow_argument: bool,
+    already_pointer: bool,
     store?: StoreAdapter,
     convert?: StateValueMode,
     finish: bool,
@@ -83,7 +86,8 @@ export type Source = Policy.Omit(
 ) & {
     cache: Cache,
     signatures: Signatures,
-    queries: Query[]
+    queries: Query[],
+    ownership: OwnershipFacts.Omit("types")
 }
 
 export type StoreAccess = StoreAdapter.Omit("frame", "writer")
@@ -103,6 +107,9 @@ export type Request = Input.Pick(
     tuple_expressions: SequenceColumns,
     element_storage: bool[],
     unboxed: bool[],
+    borrowed_types: bool[],
+    caller_borrow_input: bool,
+    caller_borrowed_symbols: bool[],
     borrowed: bool,
     pointer?: bool,
     scratch?: bool,

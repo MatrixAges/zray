@@ -1,0 +1,34 @@
+import { Continuation, GuardContinuation } from "../flow_model"
+import restoreBody from "./restore_body"
+
+import type { InitialGuard, InitialGuardState } from "../flow_model"
+import type { BaseInput } from "../model"
+
+export type Input = [BaseInput, Continuation]
+
+export type Output = InitialGuard?
+
+export default function (in: Input): Output {
+    const [source, continuation] = in
+
+    const matched: InitialGuardState? = match continuation {
+        Continuation.Guard(guard) => match guard {
+            GuardContinuation.Start(value) => value,
+            _ => null
+        },
+        _ => null
+    }
+
+    if (matched == null) {
+        return null
+    }
+
+    return {
+        body: restoreBody([
+            source,
+            matched.body
+        ]),
+        root: matched.root,
+        name: matched.name
+    }
+}

@@ -1,0 +1,58 @@
+<Module>
+    <Type from="../operation" as="Facade" />
+    <Type from="../group_requests" as="Dispatch" />
+    <Type from="../group" as="Result" />
+
+    <Args in={Dispatch.SourceXmlRequest} out={Result.SourceXmlResponse} />
+
+    <Switch on={$in.op}>
+        <Case value={Facade.Operation.XmlPublishTree}>
+            <If on={$in.xml_publish_tree != null}>
+                <Call
+                    module="../../../../rx/syntax_adapter/publish.rx"
+                    in={$in.xml_publish_tree}
+                />
+
+                <Return
+                    value={{
+                        xml_publish_tree: $ctx.publish
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Operation.XmlSchemaText}>
+            <If on={$in.xml_schema_text != null}>
+                <Call
+                    fn="../../../../rx/schema/content/text/indexed"
+                    in={$in.xml_schema_text}
+                />
+
+                <Return
+                    value={{
+                        xml_schema_text: {
+                            value: $ctx.indexed
+                        }
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Operation.XmlDecode}>
+            <If on={$in.xml_decode != null}>
+                <Call
+                    fn="../../../../rx/syntax_adapter/materialize"
+                    in={$in.xml_decode}
+                />
+
+                <Return
+                    value={{
+                        xml_decode: $ctx.materialize
+                    }}
+                />
+            </If>
+        </Case>
+    </Switch>
+
+    <Return value={{}} />
+</Module>

@@ -114,6 +114,9 @@ pub fn build(b: *std.Build) void {
         .root_source_file = b.path("build/generate_parser.zig"),
         .target = target,
         .optimize = if (optimize == .debug or optimize == .safe) .small else optimize,
+        .unwind_tables = if (generated_strip orelse false) .none else null,
+        .omit_frame_pointer = if (generated_strip orelse false) true else null,
+        .strip = generated_strip,
         .imports = &.{
             .{ .name = "compiler", .module = module },
             .{ .name = "rx", .module = rx },
@@ -123,6 +126,14 @@ pub fn build(b: *std.Build) void {
     }) });
 
     const root = bootstrap_tool.root_module;
+
+    if (generated_strip orelse false) {
+        bootstrap_tool.discard_local_symbols = true;
+        bootstrap_tool.link_gc_sections = true;
+        bootstrap_tool.link_function_sections = true;
+        bootstrap_tool.link_data_sections = true;
+        bootstrap_tool.dead_strip_dylibs = true;
+    }
 
     for (parser_modules.bindings) |binding| {
         if (binding.metadata.entry.owner == .bootstrap) root.addImport(binding.metadata.import_name, binding.module);

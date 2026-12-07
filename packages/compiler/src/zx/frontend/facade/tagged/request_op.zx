@@ -1,0 +1,29 @@
+import { Operation, Request } from "../model"
+
+export type Input = Request
+
+export type Output = Operation
+
+export default function (in: Input): Output {
+    return match in {
+        Request.Lexer(_) => Operation.Lexer,
+        Request.Program(_) => Operation.Program,
+        Request.Expression(_) => Operation.Expression,
+        Request.ProgramRetention(_) => Operation.ProgramRetention,
+        Request.ExpressionRetention(_) => Operation.ExpressionRetention,
+        Request.NativeProgramHeader(_) => Operation.NativeProgramHeader,
+        Request.NativeSyntaxTables(_) => Operation.NativeSyntaxTables,
+        Request.ProgramInspection(_) => Operation.ProgramInspection,
+        Request.SyntaxExpressionProjection(_) => Operation.SyntaxExpressionProjection,
+        Request.ExpressionQuote(_) => Operation.ExpressionQuote,
+        Request.XmlDocument(_) => Operation.XmlDocument,
+        Request.XmlFormatText(_) => Operation.XmlFormatText,
+        Request.XmlAttribute(_) => Operation.XmlAttribute,
+        Request.ResourceReferences(_) => Operation.ResourceReferences,
+        Request.ResourcePrepare(_) => Operation.ResourcePrepare,
+        Request.ResourceResolve(_) => Operation.ResourceResolve,
+        Request.ResourceLocate(_) => Operation.ResourceLocate,
+        Request.SyntaxDocument(_) => Operation.SyntaxDocument,
+        Request.SyntaxSelection(_) => Operation.SyntaxSelection
+    }
+}

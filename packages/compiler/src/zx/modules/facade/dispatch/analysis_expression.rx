@@ -1,0 +1,129 @@
+<Module>
+    <Type from="../operation" as="Facade" />
+    <Type from="../group_requests" as="Dispatch" />
+    <Type from="../group" as="Result" />
+
+    <Args
+        in={Dispatch.AnalysisExpressionRequest}
+        out={Result.AnalysisExpressionResponse}
+    />
+
+    <Switch on={$in.op}>
+        <Case value={Facade.Operation.ExpressionAnalysis}>
+            <If on={$in.expression_analysis != null}>
+                <Call
+                    module="../../../analysis/expression_program/compile.rx"
+                    in={$in.expression_analysis}
+                />
+
+                <Return
+                    value={{
+                        expression_analysis: $ctx.compile
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Operation.Integer}>
+            <If on={$in.integer != null}>
+                <Call module="../../../analysis/integer/decode.rx" in={$in.integer} />
+
+                <Return
+                    value={{
+                        integer: {
+                            value: $ctx.decode
+                        }
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Operation.NativeModules}>
+            <If on={$in.native_modules != null}>
+                <Call
+                    module="../../../ir/canonical/native_modules_check.rx"
+                    in={$in.native_modules}
+                />
+
+                <Return
+                    value={{
+                        native_modules: $ctx.native_modules_check
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Operation.NativeContextCopy}>
+            <If on={$in.native_context_copy != null}>
+                <Call fn="../../native_context/copy" in={$in.native_context_copy} />
+
+                <Return
+                    value={{
+                        native_context_copy: $ctx.copy
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Operation.NativeSyntax}>
+            <If on={$in.native_syntax != null}>
+                <Call module="../../native/syntax.rx" in={$in.native_syntax} />
+
+                <Return
+                    value={{
+                        native_syntax: $ctx.syntax
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Operation.BindingPathValid}>
+            <If on={$in.binding_path_valid != null}>
+                <Call
+                    fn="../../../analysis/expression_program/bindings/path/valid"
+                    in={$in.binding_path_valid}
+                />
+
+                <Return
+                    value={{
+                        binding_path_valid: $ctx.valid
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Operation.BindingPathOverlaps}>
+            <If on={$in.binding_path_overlaps != null}>
+                <Call
+                    fn="../../../analysis/expression_program/bindings/path/overlaps"
+                    in={$in.binding_path_overlaps}
+                />
+
+                <Return
+                    value={{
+                        binding_path_overlaps: $ctx.overlaps
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Operation.BindingPathWrite}>
+            <If on={$in.binding_path_write != null}>
+                <Call
+                    fn="../../../analysis/binding_path/write"
+                    in={$in.binding_path_write}
+                />
+
+                <Return
+                    value={{
+                        binding_path_write: {
+                            value: $ctx.write
+                        }
+                    }}
+                />
+            </If>
+        </Case>
+    </Switch>
+
+    <Return value={{}} />
+</Module>

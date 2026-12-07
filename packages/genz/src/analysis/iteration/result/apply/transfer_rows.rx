@@ -8,16 +8,9 @@
     </Loop>
 
     <If on={$ctx.transfer_row.pending != null}>
-        <Return
-            value={{
-                work: {
-                    id: $ctx.transfer_row.pending.child,
-                    layout: false,
-                    transfers: $ctx.transfer_row,
-                    progress: $ctx.transfer_row.pending.progress
-                }
-            }}
-        />
+        <Call fn="transfer_dispatch" in={$ctx.transfer_row} />
+
+        <Return value={$ctx.transfer_dispatch} />
     </If>
 
     <Call

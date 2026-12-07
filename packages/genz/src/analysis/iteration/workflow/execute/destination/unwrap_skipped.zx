@@ -1,0 +1,35 @@
+import restoreFinish from "../continuation/restore_finish"
+import { ProjectionDestination } from "../flow_model"
+
+import type { ProjectionSkipped, ProjectionSkippedState } from "../flow_model"
+import type { BaseInput } from "../model"
+
+export type Input = [BaseInput, ProjectionDestination]
+
+export type Output = ProjectionSkipped?
+
+export default function (in: Input): Output {
+    const [source, destination] = in
+
+    const matched: ProjectionSkippedState? = match destination {
+        ProjectionDestination.Skipped(value) => value,
+        _ => null
+    }
+
+    if (matched == null) {
+        return null
+    }
+
+    return {
+        finish: {
+            source: restoreFinish([
+                source,
+                matched.finish.source
+            ]),
+            value: matched.finish.value,
+            history: matched.finish.history
+        },
+        plan: matched.plan,
+        cached: matched.cached
+    }
+}

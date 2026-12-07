@@ -58,8 +58,8 @@ fn registerLocals(self: *Lower, block: ?ir.Block, scoped: ?ir.ScopeRow, layout: 
     install(&self.state_symbols, value.state_count, value.state_keys, value.state_buckets);
     install(&self.stack_symbols, value.stack_count, value.stack_keys, value.stack_buckets);
 
-    self.input_aliases = if (value.aliases) |items| zx.columns.listSlice(std.meta.Child(@TypeOf(self.input_aliases)), items) else null;
-    self.projected_symbols = if (value.projected) |items| zx.columns.listSlice(std.meta.Child(@TypeOf(self.projected_symbols)), items) else null;
+    self.input_aliases = if (value.aliases) |items| zx.columns.view(std.meta.Child(@TypeOf(self.input_aliases)), items) else null;
+    self.projected_symbols = if (value.projected) |items| zx.columns.view(std.meta.Child(@TypeOf(self.projected_symbols)), items) else null;
 
     return before;
 }

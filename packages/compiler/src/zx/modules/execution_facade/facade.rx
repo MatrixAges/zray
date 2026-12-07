@@ -1,221 +1,28 @@
 <Module>
     <Type from="model" as="Facade" />
+    <Type from="group" as="Dispatch" />
 
     <Args in={Facade.Request} out={Facade.Response} />
 
-    <Switch on={$in.op}>
-        <Case value={Facade.Operation.AnalysisPublishModule}>
-            <If on={$in.analysis_publish_module != null}>
-                <Call
-                    module="../../analysis/publication/module/publish.rx"
-                    in={$in.analysis_publish_module}
-                />
+    <Call fn="tagged/tag" in={$in} />
 
-                <Return
-                    value={{
-                        analysis_publish_module: $ctx.publish
-                    }}
-                />
-            </If>
+    <Switch on={$ctx.tag}>
+        <Case value={Dispatch.Group.Project}>
+            <Call module="dispatch_project" in={$in} />
+
+            <Return value={$ctx.dispatch_project} />
         </Case>
 
-        <Case value={Facade.Operation.SourceSurface}>
-            <If on={$in.source_surface != null}>
-                <Call
-                    module="../link/source/surface/publish.rx"
-                    in={$in.source_surface}
-                />
+        <Case value={Dispatch.Group.Execution}>
+            <Call module="dispatch_execution" in={$in} />
 
-                <Return
-                    value={{
-                        source_surface: {
-                            value: $ctx.publish
-                        }
-                    }}
-                />
-            </If>
+            <Return value={$ctx.dispatch_execution} />
         </Case>
 
-        <Case value={Facade.Operation.CompiledImportExecute}>
-            <If on={$in.compiled_import_execute != null}>
-                <Call
-                    module="../compiled/imports/load.rx"
-                    in={$in.compiled_import_execute}
-                />
+        <Case value={Dispatch.Group.Modules}>
+            <Call module="dispatch_modules" in={$in} />
 
-                <Return
-                    value={{
-                        compiled_import_execute: $ctx.load
-                    }}
-                />
-            </If>
-        </Case>
-
-        <Case value={Facade.Operation.ArtifactLinkExecute}>
-            <If on={$in.artifact_link_execute != null}>
-                <Call
-                    module="../link/graph/order.rx"
-                    in={$in.artifact_link_execute}
-                />
-
-                <Return
-                    value={{
-                        artifact_link_execute: $ctx.order
-                    }}
-                />
-            </If>
-        </Case>
-
-        <Case value={Facade.Operation.ProjectRegisterNative}>
-            <If on={$in.project_register_native != null}>
-                <Call
-                    module="../project/execution/native/register.rx"
-                    in={$in.project_register_native}
-                />
-
-                <Return
-                    value={{
-                        project_register_native: $ctx.register
-                    }}
-                />
-            </If>
-        </Case>
-
-        <Case value={Facade.Operation.SemanticCacheLoadNative}>
-            <If on={$in.semantic_cache_load_native != null}>
-                <Call
-                    module="../semantic_cache/using_native/load.rx"
-                    in={$in.semantic_cache_load_native}
-                />
-
-                <Return
-                    value={{
-                        semantic_cache_load_native: $ctx.load
-                    }}
-                />
-            </If>
-        </Case>
-
-        <Case value={Facade.Operation.ProjectStateOpen}>
-            <If on={$in.project_state_open != null}>
-                <Call
-                    module="../project/state/open.rx"
-                    in={$in.project_state_open}
-                />
-
-                <Return
-                    value={{
-                        project_state_open: $ctx.open
-                    }}
-                />
-            </If>
-        </Case>
-
-        <Case value={Facade.Operation.ProjectExecuteLoad}>
-            <If on={$in.project_execute_load != null}>
-                <Call
-                    module="../project/execution/load.rx"
-                    in={$in.project_execute_load}
-                />
-
-                <Return
-                    value={{
-                        project_execute_load: $ctx.load
-                    }}
-                />
-            </If>
-        </Case>
-
-        <Case value={Facade.Operation.ProjectImportDelivery}>
-            <If on={$in.project_import_delivery != null}>
-                <Call
-                    module="../project/execution/delivery/run.rx"
-                    in={$in.project_import_delivery}
-                />
-
-                <Return
-                    value={{
-                        project_import_delivery: $ctx.run
-                    }}
-                />
-            </If>
-        </Case>
-
-        <Case value={Facade.Operation.ProjectSignaturesBatch}>
-            <If on={$in.project_signatures_batch != null}>
-                <Call
-                    fn="../project/execution/signatures/modules"
-                    in={$in.project_signatures_batch}
-                />
-
-                <Return
-                    value={{
-                        project_signatures_batch: $ctx.modules
-                    }}
-                />
-            </If>
-        </Case>
-
-        <Case value={Facade.Operation.ProjectExecuteBody}>
-            <If on={$in.project_execute_body != null}>
-                <Call
-                    module="../project/execution/body.rx"
-                    in={$in.project_execute_body}
-                />
-
-                <Return
-                    value={{
-                        project_execute_body: $ctx.body
-                    }}
-                />
-            </If>
-        </Case>
-
-        <Case value={Facade.Operation.ProjectExecuteEntry}>
-            <If on={$in.project_execute_entry != null}>
-                <Call
-                    module="../project/execution/entry.rx"
-                    in={$in.project_execute_entry}
-                />
-
-                <Return
-                    value={{
-                        project_execute_entry: $ctx.entry
-                    }}
-                />
-            </If>
-        </Case>
-
-        <Case value={Facade.Operation.ProjectPublishEntryCache}>
-            <If on={$in.project_publish_entry_cache != null}>
-                <Call
-                    module="../semantic_cache/slot/install.rx"
-                    in={$in.project_publish_entry_cache}
-                />
-
-                <Return
-                    value={{
-                        project_publish_entry_cache: $ctx.install
-                    }}
-                />
-            </If>
-        </Case>
-
-        <Case value={Facade.Operation.ArtifactExtract}>
-            <If on={$in.artifact_extract != null}>
-                <Call
-                    module="../artifact/prepared/extract.rx"
-                    in={$in.artifact_extract}
-                />
-
-                <Return
-                    value={{
-                        artifact_extract: $ctx.extract
-                    }}
-                />
-            </If>
+            <Return value={$ctx.dispatch_modules} />
         </Case>
     </Switch>
-
-    <Return value={{}} />
 </Module>

@@ -1,100 +1,149 @@
 import type {
-    Input as AnalysisPublishModuleInput,
-    Output as AnalysisPublishModuleOutput
+    Input as RawAnalysisPublishModuleInput,
+    Output as RawAnalysisPublishModuleOutput
 } from "../../analysis/publication/module/model"
 import type {
-    Input as ArtifactExtractInput,
-    Result as ArtifactExtractOutput
+    Input as RawArtifactExtractInput,
+    Result as RawArtifactExtractOutput
 } from "../artifact/prepared/model"
 import type {
-    Input as CompiledImportExecuteInput,
-    Result as CompiledImportExecuteOutput
+    Input as RawCompiledImportExecuteInput,
+    Result as RawCompiledImportExecuteOutput
 } from "../compiled/imports/model"
 import type {
-    Input as ArtifactLinkExecuteInput,
-    Output as ArtifactLinkExecuteOutput
+    Input as RawArtifactLinkExecuteInput,
+    Output as RawArtifactLinkExecuteOutput
 } from "../link/graph/model"
 import type {
-    Input as SourceSurfaceInput,
-    Output as SourceSurfaceOutput
+    Input as RawSourceSurfaceInput,
+    Output as RawSourceSurfaceOutput
 } from "../link/source/surface/model"
 import type {
-    Input as ProjectImportDeliveryInput,
-    Outcome
+    Input as RawProjectImportDeliveryInput,
+    Outcome as RawOutcome
 } from "../project/execution/delivery/model"
-import type { StepInput, Effect } from "../project/execution/load/model"
-import type { Body, BodyResult, Entry, EntryResult } from "../project/execution/model"
-import type { Registration, Registered } from "../project/execution/native/model"
 import type {
-    Batch as ProjectSignaturesBatchInput
+    StepInput as RawStepInput,
+    Effect as RawEffect
+} from "../project/execution/load/model"
+import type {
+    Body as RawBody,
+    BodyResult as RawBodyResult,
+    Entry as RawEntry,
+    EntryResult as RawEntryResult
+} from "../project/execution/model"
+import type {
+    Registration as RawRegistration,
+    Registered as RawRegistered
+} from "../project/execution/native/model"
+import type {
+    Batch as RawProjectSignaturesBatchInput
 } from "../project/execution/signatures/model"
 import type {
-    Output as ProjectSignaturesBatchOutput
+    Output as RawProjectSignaturesBatchOutput
 } from "../project/execution/signatures/modules"
-import type { Shared, Open } from "../project/state/model"
+import type { Shared as RawShared, Open as RawOpen } from "../project/state/model"
 import type {
-    Output as ProjectPublishEntryCacheOutput
+    Output as RawProjectPublishEntryCacheOutput
 } from "../semantic_cache/slot/commit"
 import type {
-    Input as ProjectPublishEntryCacheInput
+    Input as RawProjectPublishEntryCacheInput
 } from "../semantic_cache/slot/probe"
 import type {
-    Input as SemanticCacheLoadNativeInput,
-    Plan
+    Input as RawSemanticCacheLoadNativeInput,
+    Plan as RawPlan
 } from "../semantic_cache/using_native/model"
+
+export type AnalysisPublishModuleInput = RawAnalysisPublishModuleInput
+
+export type AnalysisPublishModuleOutput = RawAnalysisPublishModuleOutput
+
+export type ArtifactExtractInput = RawArtifactExtractInput
+
+export type ArtifactExtractOutput = RawArtifactExtractOutput
+
+export type CompiledImportExecuteInput = RawCompiledImportExecuteInput
+
+export type CompiledImportExecuteOutput = RawCompiledImportExecuteOutput
+
+export type ArtifactLinkExecuteInput = RawArtifactLinkExecuteInput
+
+export type ArtifactLinkExecuteOutput = RawArtifactLinkExecuteOutput
+
+export type SourceSurfaceInput = RawSourceSurfaceInput
+
+export type SourceSurfaceOutput = RawSourceSurfaceOutput
+
+export type ProjectImportDeliveryInput = RawProjectImportDeliveryInput
+
+export type Outcome = RawOutcome
+
+export type StepInput = RawStepInput
+
+export type Effect = RawEffect
+
+export type Body = RawBody
+
+export type BodyResult = RawBodyResult
+
+export type Entry = RawEntry
+
+export type EntryResult = RawEntryResult
+
+export type Registration = RawRegistration
+
+export type Registered = RawRegistered
+
+export type ProjectSignaturesBatchInput = RawProjectSignaturesBatchInput
+
+export type ProjectSignaturesBatchOutput = RawProjectSignaturesBatchOutput
+
+export type Shared = RawShared
+
+export type Open = RawOpen
+
+export type ProjectPublishEntryCacheInput = RawProjectPublishEntryCacheInput
+
+export type ProjectPublishEntryCacheOutput = RawProjectPublishEntryCacheOutput
+
+export type SemanticCacheLoadNativeInput = RawSemanticCacheLoadNativeInput
+
+export type Plan = RawPlan
 
 export type SourceSurfaceResult = {
     value?: SourceSurfaceOutput
 }
 
-export enum Operation {
-    AnalysisPublishModule,
-    SourceSurface,
-    CompiledImportExecute,
-    ArtifactLinkExecute,
-    ProjectRegisterNative,
-    SemanticCacheLoadNative,
-    ProjectStateOpen,
-    ProjectExecuteLoad,
-    ProjectImportDelivery,
-    ProjectSignaturesBatch,
-    ProjectExecuteBody,
-    ProjectExecuteEntry,
-    ProjectPublishEntryCache,
-    ArtifactExtract
+export enum Request {
+    AnalysisPublishModule(AnalysisPublishModuleInput),
+    SourceSurface(SourceSurfaceInput),
+    CompiledImportExecute(CompiledImportExecuteInput),
+    ArtifactLinkExecute(ArtifactLinkExecuteInput),
+    ProjectRegisterNative(Registration),
+    SemanticCacheLoadNative(SemanticCacheLoadNativeInput),
+    ProjectStateOpen(Shared),
+    ProjectExecuteLoad(StepInput),
+    ProjectImportDelivery(ProjectImportDeliveryInput),
+    ProjectSignaturesBatch(ProjectSignaturesBatchInput),
+    ProjectExecuteBody(Body),
+    ProjectExecuteEntry(Entry),
+    ProjectPublishEntryCache(ProjectPublishEntryCacheInput),
+    ArtifactExtract(ArtifactExtractInput)
 }
 
-export type Request = {
-    op: Operation,
-    analysis_publish_module?: AnalysisPublishModuleInput,
-    source_surface?: SourceSurfaceInput,
-    compiled_import_execute?: CompiledImportExecuteInput,
-    artifact_link_execute?: ArtifactLinkExecuteInput,
-    project_register_native?: Registration,
-    semantic_cache_load_native?: SemanticCacheLoadNativeInput,
-    project_state_open?: Shared,
-    project_execute_load?: StepInput,
-    project_import_delivery?: ProjectImportDeliveryInput,
-    project_signatures_batch?: ProjectSignaturesBatchInput,
-    project_execute_body?: Body,
-    project_execute_entry?: Entry,
-    project_publish_entry_cache?: ProjectPublishEntryCacheInput,
-    artifact_extract?: ArtifactExtractInput
-}
-
-export type Response = {
-    analysis_publish_module?: AnalysisPublishModuleOutput,
-    source_surface?: SourceSurfaceResult,
-    compiled_import_execute?: CompiledImportExecuteOutput,
-    artifact_link_execute?: ArtifactLinkExecuteOutput,
-    project_register_native?: Registered,
-    semantic_cache_load_native?: Plan,
-    project_state_open?: Open,
-    project_execute_load?: Effect,
-    project_import_delivery?: Outcome,
-    project_signatures_batch?: ProjectSignaturesBatchOutput,
-    project_execute_body?: BodyResult,
-    project_execute_entry?: EntryResult,
-    project_publish_entry_cache?: ProjectPublishEntryCacheOutput,
-    artifact_extract?: ArtifactExtractOutput
+export enum Response {
+    AnalysisPublishModule(AnalysisPublishModuleOutput),
+    SourceSurface(SourceSurfaceResult),
+    CompiledImportExecute(CompiledImportExecuteOutput),
+    ArtifactLinkExecute(ArtifactLinkExecuteOutput),
+    ProjectRegisterNative(Registered),
+    SemanticCacheLoadNative(Plan),
+    ProjectStateOpen(Open),
+    ProjectExecuteLoad(Effect),
+    ProjectImportDelivery(Outcome),
+    ProjectSignaturesBatch(ProjectSignaturesBatchOutput),
+    ProjectExecuteBody(BodyResult),
+    ProjectExecuteEntry(EntryResult),
+    ProjectPublishEntryCache(ProjectPublishEntryCacheOutput),
+    ArtifactExtract(ArtifactExtractOutput)
 }

@@ -1,0 +1,33 @@
+import { Continuation, EmitContinuation } from "../flow_model"
+import restoreEmit from "./restore_emit"
+
+import type { Drain, DrainState } from "../flow_model"
+import type { BaseInput } from "../model"
+
+export type Input = [BaseInput, Continuation]
+
+export type Output = Drain?
+
+export default function (in: Input): Output {
+    const [source, continuation] = in
+
+    const matched: DrainState? = match continuation {
+        Continuation.Emit(emit) => match emit {
+            EmitContinuation.Emit(value) => value,
+            _ => null
+        },
+        _ => null
+    }
+
+    if (matched == null) {
+        return null
+    }
+
+    return {
+        source: restoreEmit([
+            source,
+            matched.source
+        ]),
+        growth: matched.growth
+    }
+}

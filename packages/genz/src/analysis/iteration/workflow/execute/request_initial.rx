@@ -5,6 +5,14 @@
 
     <Args in={Loop.Body} out={Flow.Outcome} />
 
+    <Call
+        fn="continuation/make_init"
+        in={{
+            phase: Flow.InitPhase.Seed,
+            body: $in
+        }}
+    />
+
     <Return
         value={{
             next: {
@@ -14,9 +22,7 @@
                     id: $in.initial,
                     layout: $in.initial_plan.evaluation == Initial.Evaluation.Value
                 },
-                continuation: {
-                    seed: $in
-                }
+                continuation: $ctx.make_init
             }
         }}
     />

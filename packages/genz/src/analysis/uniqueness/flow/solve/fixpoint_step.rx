@@ -6,15 +6,9 @@
     <Call fn="fixpoint_pop" in={$in} />
 
     <If on={$ctx.fixpoint_pop.popped != null}>
-        <Call
-            module="fixpoint_visit"
-            in={{
-                index: $ctx.fixpoint_pop.popped.index,
-                source: $ctx.fixpoint_pop.popped.source,
-                environment: $ctx.fixpoint_pop.work.input.environment,
-                rows: $ctx.fixpoint_pop.work.rows
-            }}
-        />
+        <Call fn="fixpoint_body" in={$ctx.fixpoint_pop} />
+
+        <Call module="fixpoint_visit" />
 
         <Call
             fn="fixpoint_apply"

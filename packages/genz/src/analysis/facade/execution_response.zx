@@ -46,52 +46,90 @@ import type { Outcome as ExecuteTaskStartOutput } from "../tasks/start/execute/r
 import type { Outcome as ExecuteTransformOutput } from "../transform/execute/run_model"
 import type { Output as SharedStateOutput } from "../types/cache/prepare_model"
 
+export type SharedStateWrapped = {
+    value: SharedStateOutput
+}
+
+export type SharedStateResponse = SharedStateOutput
+
+export type NativeDeclarationsResponse = u64
+
+export type PublicExportsResponse = u64
+
+export type GrowthDeliveryResponse = u32
+
+export type StateEntryEmitResponse = StateEntryEmitOutput
+
+export type StateConversionEmitResponse = StateConversionEmitOutput
+
+export type DirectAstRangeResponse = DirectAstRangeOutput
+
+export type AnalysisWorkflowResponse = AnalysisWorkflowOutput
+
+export type AnalysisReentryResponse = AnalysisReentryOutput
+
+export type BasisWorkflowResponse = BasisWorkflowOutput
+
+export type LowerModuleSignaturesResponse = LowerModuleSignaturesOutput
+
+export type LowerFunctionBodyResponse = LowerFunctionBodyOutput
+
+export type ExecuteStatementTraversalResponse = ExecuteStatementTraversalOutput
+
+export type LowerEntryDeclarationsResponse = LowerEntryDeclarationsOutput
+
+export type LowerFunctionDeclarationsResponse = LowerFunctionDeclarationsOutput
+
+export type LowerInvocationResponse = LowerInvocationOutput
+
+export type IterationTypesEmitResponse = IterationTypesEmitOutput
+
+export type ConstructionResponse = u32
+
+export type LowerIterationCallResponse = LowerIterationCallOutput
+
+export type ExecuteTaskStartResponse = ExecuteTaskStartOutput
+
+export type LowerParallelResponse = LowerParallelOutput
+
 export type LowerLoopResponse = LowerLoopOutput
 
-export type UniquenessResponse = {
-    basis_workflow?: BasisWorkflowOutput,
-    analysis_workflow?: AnalysisWorkflowOutput,
-    analysis_reentry?: AnalysisReentryOutput
-}
+export type LowerScopeBindingsResponse = LowerScopeBindingsOutput
 
-export type LowerFlowResponse = {
-    lower_parallel?: LowerParallelOutput,
-    execute_transform?: ExecuteTransformOutput,
-    execute_statement_traversal?: ExecuteStatementTraversalOutput
-}
+export type IterationLiteralsResponse = IterationLiteralsOutput
 
-export type LowerBodyResponse = {
-    lower_scope_bindings?: LowerScopeBindingsOutput,
-    lower_entry_declarations?: LowerEntryDeclarationsOutput,
-    lower_invocation?: LowerInvocationOutput,
-    execute_simd?: ExecuteSimdOutput,
-    lower_module_signatures?: LowerModuleSignaturesOutput,
-    lower_buffered?: LowerBufferedOutput,
-    lower_function_body?: LowerFunctionBodyOutput,
-    iteration_literals?: IterationLiteralsOutput,
-    lower_function_declarations?: LowerFunctionDeclarationsOutput
-}
+export type LowerBufferedResponse = LowerBufferedOutput
 
-export type SupportResponse = {
-    shared_state?: {
-        value: SharedStateOutput
-    },
-    native_declarations?: u64,
-    public_exports?: u64,
-    growth_delivery?: u32,
-    state_entry_emit?: StateEntryEmitOutput,
-    state_conversion_emit?: StateConversionEmitOutput,
-    direct_ast_range?: DirectAstRangeOutput,
-    iteration_types_emit?: IterationTypesEmitOutput,
-    construction?: u32,
-    lower_iteration_call?: LowerIterationCallOutput,
-    execute_task_start?: ExecuteTaskStartOutput
-}
+export type ExecuteTransformResponse = ExecuteTransformOutput
+
+export type ExecuteSimdResponse = ExecuteSimdOutput
 
 export enum Response {
-    Uniqueness(UniquenessResponse),
+    SharedState(SharedStateWrapped),
+    NativeDeclarations(NativeDeclarationsResponse),
+    PublicExports(PublicExportsResponse),
+    GrowthDelivery(GrowthDeliveryResponse),
+    StateEntryEmit(StateEntryEmitResponse),
+    StateConversionEmit(StateConversionEmitResponse),
+    DirectAstRange(DirectAstRangeResponse),
+    AnalysisWorkflow(AnalysisWorkflowResponse),
+    AnalysisReentry(AnalysisReentryResponse),
+    BasisWorkflow(BasisWorkflowResponse),
+    LowerModuleSignatures(LowerModuleSignaturesResponse),
+    LowerFunctionBody(LowerFunctionBodyResponse),
+    ExecuteStatementTraversal(ExecuteStatementTraversalResponse),
+    LowerEntryDeclarations(LowerEntryDeclarationsResponse),
+    LowerFunctionDeclarations(LowerFunctionDeclarationsResponse),
+    LowerInvocation(LowerInvocationResponse),
+    IterationTypesEmit(IterationTypesEmitResponse),
+    Construction(ConstructionResponse),
+    LowerIterationCall(LowerIterationCallResponse),
+    ExecuteTaskStart(ExecuteTaskStartResponse),
+    LowerParallel(LowerParallelResponse),
     LowerLoop(LowerLoopResponse),
-    LowerFlow(LowerFlowResponse),
-    LowerBody(LowerBodyResponse),
-    Support(SupportResponse)
+    LowerScopeBindings(LowerScopeBindingsResponse),
+    IterationLiterals(IterationLiteralsResponse),
+    LowerBuffered(LowerBufferedResponse),
+    ExecuteTransform(ExecuteTransformResponse),
+    ExecuteSimd(ExecuteSimdResponse)
 }

@@ -1,0 +1,21 @@
+import packBody from "../continuation/pack_body"
+import { ProjectionDestination } from "../flow_model"
+
+import type { GuardFinish } from "../flow_model"
+
+export type Input = GuardFinish
+
+export type Output = ProjectionDestination
+
+export default function (in: Input): Output {
+    return ProjectionDestination.Guard({
+        source: {
+            body: packBody(in.source.body),
+            root: in.source.root,
+            name: in.source.name
+        },
+        span: in.span,
+        condition: in.condition,
+        cached: in.cached
+    })
+}

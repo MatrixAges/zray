@@ -1,0 +1,27 @@
+export type Input = {
+    external: bool,
+    eligible_input: bool,
+    borrowed_input: bool,
+    operand_self_input: bool,
+    legacy: bool,
+    adapted: bool,
+    tuple: bool,
+    clip: bool
+}
+
+export type Output = {
+    borrow_argument: bool,
+    already_pointer: bool
+}
+
+export default function (in: Input): Output {
+    const unborrowed = in.legacy || !in.borrowed_input
+    const borrow_argument = !in.external && in.eligible_input && unborrowed
+    const passthrough = !in.adapted && !in.tuple && !in.clip
+    const direct_borrow = borrow_argument && in.operand_self_input
+
+    return {
+        borrow_argument,
+        already_pointer: direct_borrow && passthrough
+    }
+}

@@ -385,10 +385,10 @@ pub const Solver = struct {
     const Error = zx.Error;
     pub const rule = zx.facade.Operation(@import("generated_execution_rx_facade"), "RxExecuteInference", "rx_execute_inference");
     pub const RuleInput = rule.ValueInput;
-    pub const PortsInput = zx.facade.DerefOne(@typeInfo(@FieldType(RuleInput, "ports")).optional.child);
-    pub const CollectionInput = zx.facade.DerefOne(@FieldType(zx.facade.DerefOne(@typeInfo(@FieldType(RuleInput, "collection")).optional.child), "request"));
-    pub const Solve = zx.facade.DerefOne(@FieldType(zx.facade.DerefOne(@typeInfo(@FieldType(RuleInput, "solve")).optional.child), "request"));
-    pub const SignaturesInput = zx.facade.DerefOne(@FieldType(zx.facade.DerefOne(@typeInfo(@FieldType(RuleInput, "signatures")).optional.child), "request"));
+    pub const PortsInput = zx.facade.DerefOne(@FieldType(RuleInput, "Ports"));
+    pub const CollectionInput = zx.facade.DerefOne(@FieldType(zx.facade.DerefOne(@FieldType(RuleInput, "Collection")), "request"));
+    pub const Solve = zx.facade.DerefOne(@FieldType(zx.facade.DerefOne(@FieldType(RuleInput, "Solve")), "request"));
+    pub const SignaturesInput = zx.facade.DerefOne(@FieldType(zx.facade.DerefOne(@FieldType(RuleInput, "Signatures")), "request"));
 
     pub fn empty(comptime T: type) T {
         var out: T = undefined;
@@ -425,13 +425,14 @@ pub const Solver = struct {
         try state.open();
         try openFlowPorts(state);
 
-        var ports_req = empty(RuleInput);
+        const ports_req: RuleInput = .{ .Ports = zx.facade.ref(@FieldType(RuleInput, "Ports"), &stages.ports) };
 
-        ports_req.ports = stages.ports;
+        const batches = switch (try callBorrowed(stages.scope.allocator(), &ports_req)) {
+            .Batches => |value| value,
+            else => unreachable,
+        };
 
-        const ports_out = try callBorrowed(stages.scope.allocator(), &ports_req);
-
-        for (ports_out.batches) |batch| try PortStorage.publishBatch(&state.graph, state.ports, batch);
+        for (batches) |batch| try PortStorage.publishBatch(&state.graph, state.ports, batch);
 
         stages.scope.active = stages.idle;
 
@@ -461,28 +462,29 @@ pub const Solver = struct {
         try runSignatures(state, stages);
     }
 
-    const CollOptChild = @typeInfo(@FieldType(RuleInput, "collection")).optional.child;
-    const CollReq = zx.facade.DerefOne(CollOptChild);
-    const CollOut = @typeInfo(@FieldType(rule.ValueOutput, "collection")).optional.child;
+    const CollReq = zx.facade.DerefOne(@FieldType(RuleInput, "Collection"));
+    const CollOut = @FieldType(rule.ValueOutput, "Collection");
 
-    fn callColl(allocator: std.mem.Allocator, req: *RuleInput, coll: *CollReq, comptime field: []const u8, value: @FieldType(CollReq, field)) Error!CollOut {
+    fn callColl(allocator: std.mem.Allocator, coll: *CollReq, comptime field: []const u8, value: @FieldType(CollReq, field)) Error!CollOut {
         @field(coll.*, field) = value;
         defer @field(coll.*, field) = null;
 
-        req.collection = coll.*;
+        const req: RuleInput = .{ .Collection = zx.facade.ref(@FieldType(RuleInput, "Collection"), coll) };
 
-        return (try callBorrowed(allocator, req)).collection.?;
+        return switch (try callBorrowed(allocator, &req)) {
+            .Collection => |out| out,
+            else => unreachable,
+        };
     }
     fn runCollection(state: *State, stages: *Stages) Error!void {
         const body = &stages.body;
         const alloc = stages.scope.allocator();
         const modules = state.derivation.prepared.?.modules.len;
-        var req = empty(RuleInput);
         var coll = empty(CollReq);
         var unused: u64 = 0;
         coll.request = stages.collection.input;
 
-        var shortcut = if (modules == 0) false else (try callColl(alloc, &req, &coll, "row", 0)).shortcut;
+        var shortcut = if (modules == 0) false else (try callColl(alloc, &coll, "row", 0)).shortcut;
         const PublishOptChild = @typeInfo(@FieldType(CollReq, "publish")).optional.child;
         const PublishPayload = zx.facade.DerefOne(PublishOptChild);
         const BodyField = @FieldType(PublishPayload, "body");
@@ -505,7 +507,7 @@ pub const Solver = struct {
                 .body = body_val,
             };
 
-            const step = try callColl(alloc, &req, &coll, "publish", pub_val);
+            const step = try callColl(alloc, &coll, "publish", pub_val);
             const port = step.port.?;
 
             if (port.default_type) |type_id| try body.defaultType(body.walker.output, @fromBackingInt(type_id));
@@ -528,10 +530,10 @@ pub const Solver = struct {
         coll.request = stages.collection.input;
 
         const open_val: zx.facade.DerefOne(DefaultsOpenOptChild) = .{ .unused = unused, .parents = defaults_parents };
-        var defaults = (try callColl(alloc, &req, &coll, "defaults_open", open_val)).defaults.?;
+        var defaults = (try callColl(alloc, &coll, "defaults_open", open_val)).defaults.?;
 
         while (defaults.next < defaults.columns.inputs.len) {
-            const step = try callColl(alloc, &req, &coll, "defaults_next", defaults);
+            const step = try callColl(alloc, &coll, "defaults_next", defaults);
 
             defaults = step.defaults.?;
 
@@ -544,8 +546,7 @@ pub const Solver = struct {
     }
     fn runSolver(state: *State, stages: *Stages) Error!void {
         const frame = &stages.inference;
-        const SolveOptChild = @typeInfo(@FieldType(RuleInput, "solve")).optional.child;
-        const SolveReq = zx.facade.DerefOne(SolveOptChild);
+        const SolveReq = zx.facade.DerefOne(@FieldType(RuleInput, "Solve"));
         const CursorOptChild = @typeInfo(@FieldType(SolveReq, "cursor")).optional.child;
         const Cursor = zx.facade.DerefOne(CursorOptChild);
         const ReplyOptChild = @typeInfo(@FieldType(SolveReq, "reply")).optional.child;
@@ -559,16 +560,18 @@ pub const Solver = struct {
         var objects_reply: ObjReply = undefined;
         var registered_reply: zx.facade.DerefOne(RegReplyOptChild) = undefined;
         var solve_req: SolveReq = .{ .request = frame.input, .cursor = null, .reply = null };
-        var req = empty(RuleInput);
 
         while (true) {
             solve_req.request = frame.input;
             solve_req.cursor = if (has_cursor) cursor_buf else null;
             solve_req.reply = reply;
-            req.solve = solve_req;
 
-            const solve_res = try callBorrowed(frame.steps.arena.allocator(), &req);
-            const out = solve_res.solve.?;
+            const req: RuleInput = .{ .Solve = zx.facade.ref(@FieldType(RuleInput, "Solve"), &solve_req) };
+
+            const out = switch (try callBorrowed(frame.steps.arena.allocator(), &req)) {
+                .Solve => |value| value,
+                else => unreachable,
+            };
 
             cursor_buf = out.cursor;
             has_cursor = true;
@@ -666,22 +669,25 @@ pub const Solver = struct {
         }
     }
     fn runSignatures(state: *State, stages: *Stages) Error!void {
-        const SigOptChild = @typeInfo(@FieldType(RuleInput, "signatures")).optional.child;
-        const SigReq = zx.facade.DerefOne(SigOptChild);
+        const SigReq = zx.facade.DerefOne(@FieldType(RuleInput, "Signatures"));
         const SigStateOptChild = @typeInfo(@FieldType(SigReq, "state")).optional.child;
         const SigState = zx.facade.DerefOne(SigStateOptChild);
         var sig_buf: SigState = undefined;
         var has_state = false;
         const frame = &stages.inference;
         var sig_req: SigReq = .{ .request = stages.signatures.input, .state = null };
-        var req = empty(RuleInput);
 
         while (true) {
             stages.signatures.input.resolver = frame.resolution.view;
             sig_req.request = stages.signatures.input;
             sig_req.state = if (has_state) sig_buf else null;
-            req.signatures = sig_req;
-            const out = (try callBorrowed(frame.steps.arena.allocator(), &req)).signatures.?;
+
+            const req: RuleInput = .{ .Signatures = zx.facade.ref(@FieldType(RuleInput, "Signatures"), &sig_req) };
+
+            const out = switch (try callBorrowed(frame.steps.arena.allocator(), &req)) {
+                .Signatures => |value| value,
+                else => unreachable,
+            };
 
             if (out.done) {
                 publishFlowSignatures(state, out.table.?);

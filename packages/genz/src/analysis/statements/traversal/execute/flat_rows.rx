@@ -12,14 +12,21 @@
 
     <Call module="scope" in={$in.rows} />
 
-    <If on={$ctx.scope.work != null}>
-        <Return
-            value={{
-                flat: $in.flat,
-                rows: $ctx.scope,
-                work: $ctx.scope.work
-            }}
-        />
+    <If on={$ctx.scope.waiting}>
+        <Call fn="scope_step/unwrap_work" in={$ctx.scope.step} />
+
+        <If on={$ctx.unwrap_work != null}>
+            <Call
+                fn="outcome/flat_work"
+                in={{
+                    flat: $in.flat,
+                    rows: $ctx.scope,
+                    work: $ctx.unwrap_work
+                }}
+            />
+
+            <Return value={$ctx.flat_work} />
+        </If>
     </If>
 
     <If on={!$ctx.scope.valid}>
@@ -31,11 +38,14 @@
             ]}
         />
 
-        <Return
-            value={{
+        <Call
+            fn="outcome/result"
+            in={{
                 result: $ctx.publication
             }}
         />
+
+        <Return value={$ctx.result} />
     </If>
 
     <Call
@@ -55,8 +65,9 @@
         ]}
     />
 
-    <Return
-        value={{
+    <Call
+        fn="outcome/result"
+        in={{
             result: $ctx.publication,
             close: $in.stack.pick([
                 "state_base",
@@ -64,4 +75,6 @@
             ])
         }}
     />
+
+    <Return value={$ctx.result} />
 </Module>

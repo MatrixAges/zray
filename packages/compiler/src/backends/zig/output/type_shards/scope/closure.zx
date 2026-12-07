@@ -9,20 +9,20 @@ export type Input = {
 export type Output = u64[]
 
 export default function (in: Input): Output {
-    const { selection } = in
     const { exported, dep_targets, dep_starts, dep_counts } = in.source
+    const { whole, used } = in.selection
 
     const queue: u64[] = []
 
     const seeded = loop({
-        used: selection.used,
+        used,
         root: 0,
         queue
     }, {
         while: state => state.root < exported.length,
         next: state => {
             const row = state.root
-            const include_all = selection.whole && exported[row]
+            const include_all = whole && exported[row]
 
             if (state.used[row] || include_all) {
                 state.used[row] = true

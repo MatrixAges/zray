@@ -75,3 +75,39 @@ pub fn imports(allocator: std.mem.Allocator, workspace: std.mem.Allocator, expre
 
     return allocator.dupe([]const u8, output);
 }
+
+pub fn thread(allocator: std.mem.Allocator, workspace: std.mem.Allocator, program: ir.Program, roots: []const *const ir.Program, names: []const []const u8, needed: []const bool, value_functions: []const bool) std.mem.Allocator.Error![]const bool {
+    const thread_fn = @import("generated_genz_exports").reference_thread;
+    const Param = @typeInfo(@TypeOf(thread_fn)).@"fn".param_types[1].?;
+    const Input = zx.facade.DerefOne(Param);
+    var scratch = std.heap.ArenaAllocator.init(workspace);
+
+    defer scratch.deinit();
+
+    const temporary = scratch.allocator();
+    var tables: std.ArrayList(ir.ExpressionTable) = .empty;
+
+    for (roots) |root| {
+        try tables.append(temporary, root.expressions);
+        try tables.appendSlice(temporary, root.contracts.expressions);
+    }
+
+    for (program.functions.expressions, program.functions.contracts, needed) |exprs, contracts, is_needed| {
+        if (!is_needed) continue;
+        try tables.append(temporary, exprs);
+        try tables.appendSlice(temporary, contracts.expressions);
+    }
+
+    const input: Input = .{
+        .tables = zx.columns.slice(@FieldType(Input, "tables"), @as([]const ir.ExpressionTable, tables.items)),
+        .input_types = program.functions.input_types,
+        .output_types = program.functions.output_types,
+        .value_functions = value_functions,
+        .types_kinds = program.types.kinds,
+        .names = names,
+    };
+
+    const result = thread_fn(temporary, zx.facade.ref(Param, &input)) catch |err| return failure(err);
+
+    return allocator.dupe(bool, result);
+}

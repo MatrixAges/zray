@@ -1,70 +1,91 @@
 <Module>
     <Type from="step_model" as="Scope" />
+    <Type from="request/kind" as="Kind" />
 
     <Args in={Scope.Request} out={Scope.Outcome} />
 
-    <If on={$in.iteration != null}>
-        <Call
-            module="iteration_bindings"
-            in={{
-                cursor: $in.iteration,
-                value: $in.receipt == null ? null : $in.receipt.expression
-            }}
-        />
+    <Call fn="request/kind" in={$in} />
 
-        <Return value={$ctx.iteration_bindings} />
-    </If>
+    <Switch on={$ctx.kind}>
+        <Case value={Kind.RequestKind.Iteration}>
+            <Call fn="request/unwrap_iteration" in={$in} />
 
-    <If on={$in.cursor != null}>
-        <Call
-            module="collect_bindings"
-            in={{
-                ...$in.cursor,
-                reused: null,
-                work: null,
-                receipt: $in.receipt
-            }}
-        />
+            <If on={$ctx.unwrap_iteration != null}>
+                <Call
+                    module="iteration_bindings"
+                    in={{
+                        cursor: $ctx.unwrap_iteration.iteration,
+                        value: $ctx.unwrap_iteration.receipt.expression
+                    }}
+                />
 
-        <Return value={$ctx.collect_bindings} />
-    </If>
+                <Return value={$ctx.iteration_bindings} />
+            </If>
+        </Case>
 
-    <If on={$in.bindings != null}>
-        <Call
-            module="lower_bindings"
-            in={{
-                ...$in.bindings,
-                receipt: $in.receipt
-            }}
-        />
+        <Case value={Kind.RequestKind.Collect}>
+            <Call fn="request/unwrap_collect" in={$in} />
 
-        <Return value={$ctx.lower_bindings} />
-    </If>
+            <If on={$ctx.unwrap_collect != null}>
+                <Call
+                    module="collect_bindings"
+                    in={{
+                        ...$ctx.unwrap_collect.cursor,
+                        reused: null,
+                        work: null,
+                        receipt: $ctx.unwrap_collect.receipt
+                    }}
+                />
 
-    <Call
-        module="prepare_scope"
-        in={$in.omit([
-            "bindings",
-            "cursor",
-            "iteration",
-            "receipt"
-        ])}
-    />
+                <Return value={$ctx.collect_bindings} />
+            </If>
+        </Case>
 
-    <If on={$ctx.prepare_scope.locals == null && $ctx.prepare_scope.names == null}>
-        <Call
-            module="lower_bindings"
-            in={{
-                source: $ctx.prepare_scope.bindings
-            }}
-        />
+        <Case value={Kind.RequestKind.Bindings}>
+            <Call fn="request/unwrap_bindings" in={$in} />
 
-        <Return value={$ctx.lower_bindings} />
-    </If>
+            <If on={$ctx.unwrap_bindings != null}>
+                <Call
+                    module="lower_bindings"
+                    in={{
+                        ...$ctx.unwrap_bindings.bindings,
+                        receipt: $ctx.unwrap_bindings.receipt
+                    }}
+                />
 
-    <Return
-        value={{
-            prepared: $ctx.prepare_scope
-        }}
-    />
+                <Return value={$ctx.lower_bindings} />
+            </If>
+        </Case>
+
+        <Case value={Kind.RequestKind.Start}>
+            <Call fn="request/unwrap_start" in={$in} />
+
+            <If on={$ctx.unwrap_start != null}>
+                <Call module="prepare_scope" in={$ctx.unwrap_start} />
+
+                <If
+                    on={$ctx.prepare_scope.locals == null &&
+                        $ctx.prepare_scope.names == null &&
+                        $ctx.prepare_scope.borrow_aliases == null}
+                >
+                    <Call
+                        module="lower_bindings"
+                        in={{
+                            source: $ctx.prepare_scope.bindings
+                        }}
+                    />
+
+                    <Return value={$ctx.lower_bindings} />
+                </If>
+
+                <Call fn="outcome/prepared" in={$ctx.prepare_scope} />
+
+                <Return value={$ctx.prepared} />
+            </If>
+        </Case>
+    </Switch>
+
+    <Call fn="outcome/expression" in={0} />
+
+    <Return value={$ctx.expression} />
 </Module>

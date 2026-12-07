@@ -69,11 +69,85 @@ import type {
     Output as SyntaxExpressionProjectionOutput
 } from "../syntax/program/view/expression"
 
+export type LexerRequest = LexerInput
+
+export type ProgramRequest = ProgramInput
+
+export type ExpressionRequest = ExpressionInput
+
+export type ProgramRetentionRequest = ProgramRetentionInput
+
+export type ExpressionRetentionRequest = ExpressionRetentionInput
+
+export type NativeProgramHeaderRequest = NativeProgramHeaderInput
+
+export type NativeSyntaxTablesRequest = NativeSyntaxTablesInput & Trees
+
+export type ProgramInspectionRequest = ProgramInspectionInput
+
+export type SyntaxExpressionProjectionRequest = SyntaxExpressionProjectionInput
+
+export type ExpressionQuoteRequest = ExpressionQuoteInput
+
+export type XmlDocumentRequest = XmlDocumentInput
+
+export type XmlFormatTextRequest = TextInput
+
+export type XmlAttributeRequest = XmlAttributeInput
+
+export type ResourceReferencesRequest = u8[]
+
+export type ResourcePrepareRequest = ResourcePrepareInput
+
+export type ResourceResolveRequest = ResourcePath
+
+export type ResourceLocateRequest = ResourceLocateInput
+
+export type SyntaxDocumentRequest = SyntaxDocumentInput
+
+export type SyntaxSelectionRequest = SyntaxSelectionInput
+
+export type LexerResponse = Result
+
+export type ProgramResponse = Program
+
+export type ExpressionResponse = ExpressionOutput
+
+export type ProgramRetentionResponse = ProgramRetentionOutput
+
+export type ExpressionRetentionResponse = ExpressionRetentionOutput
+
+export type NativeProgramHeaderResponse = NativeProgramHeaderOutput
+
 export type NativeSyntaxTablesResponse = {
     types: NativeTypeTable,
     patterns: NativePatternTable,
     blocks: NativeBlockTable
 }
+
+export type ProgramInspectionResponse = ProgramInspectionOutput
+
+export type SyntaxExpressionProjectionResponse = SyntaxExpressionProjectionOutput
+
+export type ExpressionQuoteResponse = ExpressionQuoteOutput
+
+export type XmlDocumentResponse = XmlDocumentOutput
+
+export type XmlFormatTextResponse = Text
+
+export type XmlAttributeResponse = XmlAttributeOutput
+
+export type ResourceReferencesResponse = Scanned
+
+export type ResourcePrepareResponse = ResourcePrepareOutput
+
+export type ResourceResolveResponse = Resolved
+
+export type ResourceLocateResponse = ResourceLocateOutput
+
+export type SyntaxDocumentResponse = SyntaxDocumentOutput
+
+export type SyntaxSelectionResponse = SyntaxSelectionOutput
 
 export enum Operation {
     Lexer,
@@ -97,47 +171,47 @@ export enum Operation {
     SyntaxSelection
 }
 
-export type Request = {
-    op: Operation,
-    lexer?: LexerInput,
-    program?: ProgramInput,
-    expression?: ExpressionInput,
-    program_retention?: ProgramRetentionInput,
-    expression_retention?: ExpressionRetentionInput,
-    native_program_header?: NativeProgramHeaderInput,
-    native_syntax_tables?: NativeSyntaxTablesInput & Trees,
-    program_inspection?: ProgramInspectionInput,
-    syntax_expression_projection?: SyntaxExpressionProjectionInput,
-    expression_quote?: ExpressionQuoteInput,
-    xml_document?: XmlDocumentInput,
-    xml_format_text?: TextInput,
-    xml_attribute?: XmlAttributeInput,
-    resource_references?: u8[],
-    resource_prepare?: ResourcePrepareInput,
-    resource_resolve?: ResourcePath,
-    resource_locate?: ResourceLocateInput,
-    syntax_document?: SyntaxDocumentInput,
-    syntax_selection?: SyntaxSelectionInput
+export enum Request {
+    Lexer(LexerRequest),
+    Program(ProgramRequest),
+    Expression(ExpressionRequest),
+    ProgramRetention(ProgramRetentionRequest),
+    ExpressionRetention(ExpressionRetentionRequest),
+    NativeProgramHeader(NativeProgramHeaderRequest),
+    NativeSyntaxTables(NativeSyntaxTablesRequest),
+    ProgramInspection(ProgramInspectionRequest),
+    SyntaxExpressionProjection(SyntaxExpressionProjectionRequest),
+    ExpressionQuote(ExpressionQuoteRequest),
+    XmlDocument(XmlDocumentRequest),
+    XmlFormatText(XmlFormatTextRequest),
+    XmlAttribute(XmlAttributeRequest),
+    ResourceReferences(ResourceReferencesRequest),
+    ResourcePrepare(ResourcePrepareRequest),
+    ResourceResolve(ResourceResolveRequest),
+    ResourceLocate(ResourceLocateRequest),
+    SyntaxDocument(SyntaxDocumentRequest),
+    SyntaxSelection(SyntaxSelectionRequest)
 }
 
-export type Response = {
-    lexer?: Result,
-    program?: Program,
-    expression?: ExpressionOutput,
-    program_retention?: ProgramRetentionOutput,
-    expression_retention?: ExpressionRetentionOutput,
-    native_program_header?: NativeProgramHeaderOutput,
-    native_syntax_tables?: NativeSyntaxTablesResponse,
-    program_inspection?: ProgramInspectionOutput,
-    syntax_expression_projection?: SyntaxExpressionProjectionOutput,
-    expression_quote?: ExpressionQuoteOutput,
-    xml_document?: XmlDocumentOutput,
-    xml_format_text?: Text,
-    xml_attribute?: XmlAttributeOutput,
-    resource_references?: Scanned,
-    resource_prepare?: ResourcePrepareOutput,
-    resource_resolve?: Resolved,
-    resource_locate?: ResourceLocateOutput,
-    syntax_document?: SyntaxDocumentOutput,
-    syntax_selection?: SyntaxSelectionOutput
+export enum Response {
+    Lexer(LexerResponse),
+    Program(ProgramResponse),
+    Expression(ExpressionResponse),
+    ProgramRetention(ProgramRetentionResponse),
+    ExpressionRetention(ExpressionRetentionResponse),
+    NativeProgramHeader(NativeProgramHeaderResponse),
+    NativeSyntaxTables(NativeSyntaxTablesResponse),
+    ProgramInspection(ProgramInspectionResponse),
+    SyntaxExpressionProjection(SyntaxExpressionProjectionResponse),
+    ExpressionQuote(ExpressionQuoteResponse),
+    XmlDocument(XmlDocumentResponse),
+    XmlFormatText(XmlFormatTextResponse),
+    XmlAttribute(XmlAttributeResponse),
+    ResourceReferences(ResourceReferencesResponse),
+    ResourcePrepare(ResourcePrepareResponse),
+    ResourceResolve(ResourceResolveResponse),
+    ResourceLocate(ResourceLocateResponse),
+    SyntaxDocument(SyntaxDocumentResponse),
+    SyntaxSelection(SyntaxSelectionResponse),
+    Empty(bool)
 }

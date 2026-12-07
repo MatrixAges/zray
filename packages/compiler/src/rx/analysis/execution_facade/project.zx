@@ -1,167 +1,74 @@
 import type {
-    Request as RxRegisterGraphModulesInput,
-    Result
+    Request as RawRxRegisterGraphModulesInput,
+    Result as RawRxRegisterGraphModulesOutput
 } from "../../dependency_graph/registration/model"
 import type {
-    Input as RxConditionWalkInput,
-    Output as RxConditionWalkOutput
-} from "../condition/model"
-import type { Input as RxCheckValueAttributesInput } from "../expression/check/model"
-import type { Output as RxCheckValueAttributesOutput } from "../expression/check/next"
-import type { Result as DeclarationsResult } from "../project/declarations/result"
-import type { Run } from "../project/declarations/workflow"
+    Result as RawRxVisitDeclarationsOutput
+} from "../project/declarations/result"
 import type {
-    Request as RxTraverseFlowInput,
-    Step as RxTraverseFlowOutput
+    Run as RawRxVisitDeclarationsInput
+} from "../project/declarations/workflow"
+import type {
+    Request as RawRxTraverseFlowInput,
+    Step as RawRxTraverseFlowOutput
 } from "../project/flow/traversal/workflow"
-import type { Admission, Outcome } from "../project/history/body/model"
 import type {
-    Input as RxRetireMixedResultsInput,
-    Output as RxRetireMixedResultsOutput
-} from "../project/mixed/ahead/retire"
-import type {
-    Request as RxMixedBodyLinkInput,
-    Result as RxMixedBodyLinkOutput
-} from "../project/mixed/body/link/model"
-import type {
-    Input as RxCompileMixedZxInput,
-    Output as RxCompileMixedZxOutput
-} from "../project/mixed/body/workflow/authorize_setter"
-import type {
-    Input as RxMixedCalleesInput,
-    Output as RxMixedCalleesOutput
-} from "../project/mixed/callees/bind"
-import type {
-    Start,
-    Started,
-    Record,
-    RecordResult
-} from "../project/mixed/history/model"
-import type {
-    Input as RxMixedHistoryReplayInput,
-    Output as RxMixedHistoryReplayOutput
-} from "../project/mixed/history/replay/model"
-import type {
-    BatchInput as RxMixedImportBindingsInput,
-    BatchOutcome as RxMixedImportBindingsOutput
-} from "../project/mixed/imports/model"
-import type {
-    Input as RxMixedExportsInput,
-    Output as RxMixedExportsOutput
-} from "../project/mixed/publication/exports"
-import type {
-    Input as RxCaptureMixedObservationsInput,
-    Output as RxCaptureMixedObservationsOutput
-} from "../project/mixed/publication/observations/capture"
-import type {
-    WindowInput as RxMixedRelocatePlanInput,
-    WindowOutput as RxMixedRelocatePlanOutput
-} from "../project/mixed/relocate/model"
-import type {
-    Request as RxMixedCollectInput,
-    Outcome as RxMixedCollectOutput
-} from "../project/mixed/schedule/preparation"
-import type {
-    Input as RxOpenMixedStateInput,
-    Output as RxOpenMixedStateOutput
-} from "../project/mixed/state/model"
-import type {
-    Request as RxExecuteMixedInput,
-    Outcome as RxExecuteMixedOutput
-} from "../project/mixed/windows"
-import type {
-    Request as RxPrepareFlowInput,
-    Outcome as RxPrepareFlowOutput
+    Request as RawRxPrepareFlowInput,
+    Outcome as RawRxPrepareFlowOutput
 } from "../project/prepare/flow/model"
 import type {
-    Input as RxConstructSourceGraphInput,
-    Output as RxConstructSourceGraphOutput
+    Input as RawRxConstructSourceGraphInput,
+    Output as RawRxConstructSourceGraphOutput
 } from "../project/source_graph/construct/model"
 import type {
-    Input as RxScanSourceGraphInput,
-    Output as RxScanSourceGraphOutput
+    Input as RawRxScanSourceGraphInput,
+    Output as RawRxScanSourceGraphOutput
 } from "../project/source_graph/references/model"
 import type {
-    Input as RxPublishTypeImportsInput,
-    Output as RxPublishTypeImportsOutput
+    Input as RawRxPublishTypeImportsInput,
+    Output as RawRxPublishTypeImportsOutput
 } from "../project/type_imports/model"
 import type {
-    Input as RxRetainTypeImportsInput,
-    Output as RxRetainTypeImportsOutput
+    Input as RawRxRetainTypeImportsInput,
+    Output as RawRxRetainTypeImportsOutput
 } from "../project/type_imports/retain"
 import type {
-    Request as RxExecuteInferenceInput,
-    Outcome as RxExecuteInferenceOutput
+    Request as RawRxExecuteInferenceInput,
+    Outcome as RawRxExecuteInferenceOutput
 } from "../project/workflow/model"
-import type {
-    Input as RxStoreReferenceColumnsInput,
-    Output as RxStoreReferenceColumnsOutput
-} from "../store/references/columns"
 
-export type RxOpenMixedStateResult = {
-    value: RxOpenMixedStateOutput
-}
+export type RxRegisterGraphModulesInput = RawRxRegisterGraphModulesInput
 
-export type RxCompileMixedZxResult = {
-    value: RxCompileMixedZxOutput
-}
+export type RxRegisterGraphModulesOutput = RawRxRegisterGraphModulesOutput
 
-export type Request = {
-    rx_condition_walk?: RxConditionWalkInput,
-    rx_store_reference_columns?: RxStoreReferenceColumnsInput,
-    rx_check_value_attributes?: RxCheckValueAttributesInput,
-    rx_mixed_history_replay?: RxMixedHistoryReplayInput,
-    rx_mixed_history_start?: Start,
-    rx_mixed_history_record?: Record,
-    rx_mixed_relocate_plan?: RxMixedRelocatePlanInput,
-    rx_history_body_edits?: Admission,
-    rx_register_graph_modules?: RxRegisterGraphModulesInput,
-    rx_construct_source_graph?: RxConstructSourceGraphInput,
-    rx_scan_source_graph?: RxScanSourceGraphInput,
-    rx_execute_inference?: RxExecuteInferenceInput,
-    rx_traverse_flow?: RxTraverseFlowInput,
-    rx_visit_declarations?: Run,
-    rx_retain_type_imports?: RxRetainTypeImportsInput,
-    rx_publish_type_imports?: RxPublishTypeImportsInput,
-    rx_prepare_flow?: RxPrepareFlowInput,
-    rx_execute_mixed?: RxExecuteMixedInput,
-    rx_open_mixed_state?: RxOpenMixedStateInput,
-    rx_mixed_exports?: RxMixedExportsInput,
-    rx_capture_mixed_observations?: RxCaptureMixedObservationsInput,
-    rx_mixed_collect?: RxMixedCollectInput,
-    rx_retire_mixed_results?: RxRetireMixedResultsInput,
-    rx_mixed_callees?: RxMixedCalleesInput,
-    rx_mixed_import_bindings?: RxMixedImportBindingsInput,
-    rx_mixed_body_link?: RxMixedBodyLinkInput,
-    rx_compile_mixed_zx?: RxCompileMixedZxInput
-}
+export type RxConstructSourceGraphInput = RawRxConstructSourceGraphInput
 
-export type Response = {
-    rx_condition_walk?: RxConditionWalkOutput,
-    rx_store_reference_columns?: RxStoreReferenceColumnsOutput,
-    rx_check_value_attributes?: RxCheckValueAttributesOutput,
-    rx_mixed_history_replay?: RxMixedHistoryReplayOutput,
-    rx_mixed_history_start?: Started,
-    rx_mixed_history_record?: RecordResult,
-    rx_mixed_relocate_plan?: RxMixedRelocatePlanOutput,
-    rx_history_body_edits?: Outcome,
-    rx_register_graph_modules?: Result,
-    rx_construct_source_graph?: RxConstructSourceGraphOutput,
-    rx_scan_source_graph?: RxScanSourceGraphOutput,
-    rx_execute_inference?: RxExecuteInferenceOutput,
-    rx_traverse_flow?: RxTraverseFlowOutput,
-    rx_visit_declarations?: DeclarationsResult,
-    rx_retain_type_imports?: RxRetainTypeImportsOutput,
-    rx_publish_type_imports?: RxPublishTypeImportsOutput,
-    rx_prepare_flow?: RxPrepareFlowOutput,
-    rx_execute_mixed?: RxExecuteMixedOutput,
-    rx_open_mixed_state?: RxOpenMixedStateResult,
-    rx_mixed_exports?: RxMixedExportsOutput,
-    rx_capture_mixed_observations?: RxCaptureMixedObservationsOutput,
-    rx_mixed_collect?: RxMixedCollectOutput,
-    rx_retire_mixed_results?: RxRetireMixedResultsOutput,
-    rx_mixed_callees?: RxMixedCalleesOutput,
-    rx_mixed_import_bindings?: RxMixedImportBindingsOutput,
-    rx_mixed_body_link?: RxMixedBodyLinkOutput,
-    rx_compile_mixed_zx?: RxCompileMixedZxResult
-}
+export type RxConstructSourceGraphOutput = RawRxConstructSourceGraphOutput
+
+export type RxScanSourceGraphInput = RawRxScanSourceGraphInput
+
+export type RxScanSourceGraphOutput = RawRxScanSourceGraphOutput
+
+export type RxExecuteInferenceInput = RawRxExecuteInferenceInput
+
+export type RxExecuteInferenceOutput = RawRxExecuteInferenceOutput
+
+export type RxTraverseFlowInput = RawRxTraverseFlowInput
+
+export type RxTraverseFlowOutput = RawRxTraverseFlowOutput
+
+export type RxVisitDeclarationsInput = RawRxVisitDeclarationsInput
+
+export type RxVisitDeclarationsOutput = RawRxVisitDeclarationsOutput
+
+export type RxRetainTypeImportsInput = RawRxRetainTypeImportsInput
+
+export type RxRetainTypeImportsOutput = RawRxRetainTypeImportsOutput
+
+export type RxPublishTypeImportsInput = RawRxPublishTypeImportsInput
+
+export type RxPublishTypeImportsOutput = RawRxPublishTypeImportsOutput
+
+export type RxPrepareFlowInput = RawRxPrepareFlowInput
+
+export type RxPrepareFlowOutput = RawRxPrepareFlowOutput

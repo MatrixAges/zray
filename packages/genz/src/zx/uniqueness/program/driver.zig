@@ -85,14 +85,14 @@ pub fn run(ctx: *Context, preparation: Preparation) Error!Result {
     };
 
     const commit = execute: {
-        var scratch = std.heap.ArenaAllocator.init(ctx.workspace);
+        var scratch = std.heap.ArenaAllocator.init(std.heap.page_allocator);
         var buffer: [std.heap.page_size_min]u8 = undefined;
         var memory = std.heap.BufferFirstAllocator.init(&buffer, scratch.allocator());
 
         defer scratch.deinit();
 
         const temporary = memory.allocator();
-        var step_arenas = [2]std.heap.ArenaAllocator{ .init(ctx.workspace), .init(ctx.workspace) };
+        var step_arenas = [2]std.heap.ArenaAllocator{ .init(std.heap.page_allocator), .init(std.heap.page_allocator) };
 
         defer for (&step_arenas) |*arena| arena.deinit();
 
@@ -172,7 +172,7 @@ const Host = struct {
                 return next;
             },
             .BeginRound => {
-                frame.active = .{ .round = .{ .arena = .init(ctx.workspace) } };
+                frame.active = .{ .round = .{ .arena = .init(std.heap.page_allocator) } };
                 const rounds = &ctx.rounds.?;
 
                 try frame.active.round.open(ctx, effect.kind.?, effect.initial.?);
@@ -198,7 +198,7 @@ const Host = struct {
                 const body = effect.body orelse return next;
                 const visit = try round.visit(ctx, effect.kind.?, @intCast(body));
 
-                if (rounds.ahead.pool.keptBytes() >= 8 << 20) rounds.ahead.finish();
+                if (rounds.ahead.pool.keptBytes() >= 32 << 20) rounds.ahead.finish();
 
                 host.step_slot ^= 1;
                 _ = host.step_arenas[host.step_slot].reset(.{ .retain_with_limit = 512 << 10 });
@@ -343,7 +343,7 @@ const Round = struct {
         };
     }
     fn reviseCold(ctx: *Context, state: *WorkRound.Revisions, other: []const u8, settled: bool) Error!bool {
-        var scratch = std.heap.ArenaAllocator.init(ctx.workspace);
+        var scratch = std.heap.ArenaAllocator.init(std.heap.page_allocator);
 
         defer scratch.deinit();
 

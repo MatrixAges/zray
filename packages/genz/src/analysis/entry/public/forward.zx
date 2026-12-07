@@ -5,6 +5,7 @@ import { scalar_void } from "core/type_table/const"
 import kind from "core/type_table/kind"
 import { Kind } from "core/type_table/model"
 
+import eligibleInput from "../../state/borrowing/eligible_input"
 import allowed from "./forward/allowed"
 
 import type { AstWriter } from "ast_rows"
@@ -114,6 +115,13 @@ export default function (in: Input): Output {
     const functions = in.functions
 
     if (!in.values[callee] || functions.stores[callee].types.length != 0) {
+        return null
+    }
+
+    if (eligibleInput({
+        types: in.ownership.types,
+        id: in.input_type
+    })) {
         return null
     }
 

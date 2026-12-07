@@ -15,6 +15,7 @@ export default function (in: Input): Output {
     const { held, text_held, written } = rows
 
     const row = integers.widen(index)
+    const empty: bool[] = []
 
     return {
         function_index: index,
@@ -24,9 +25,9 @@ export default function (in: Input): Output {
         text_held,
         written,
         current: {
-            held: held[row],
-            text_held: text_held[row],
-            written: written[row]
+            held: empty.concat(held[row])[0],
+            text_held: empty.concat(text_held[row])[0],
+            written: empty.concat(written[row])[0]
         },
         facts: in.facts,
         cached: in.cached,

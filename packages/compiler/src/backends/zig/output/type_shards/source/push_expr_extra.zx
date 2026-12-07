@@ -25,12 +25,13 @@ export default function (in: Input): Output {
     if (tag == ExpressionsKind.ReturnValue) {
         const val = exprs.return_value[slot]
 
-        return match {
-            val == null => work,
-            _ => {
-                ...work,
-                exprs: work.exprs.push(val)[0]
-            }
+        if (val == null) {
+            return work
+        }
+
+        return {
+            ...work,
+            exprs: work.exprs.push(val)[0]
         }
     }
 
@@ -76,23 +77,34 @@ export default function (in: Input): Output {
     }
 
     if (tag == ExpressionsKind.Slice) {
+        const target = exprs.slice_target[slot]
         const start = exprs.slice_start[slot]
         const end = exprs.slice_end[slot]
-        const with_target = work.exprs.push(exprs.slice_target[slot])[0]
 
-        const with_start = match {
-            start == null => with_target,
-            _ => with_target.push(start)[0]
+        if (start == null) {
+            if (end == null) {
+                return {
+                    ...work,
+                    exprs: work.exprs.push(target)[0]
+                }
+            }
+
+            return {
+                ...work,
+                exprs: work.exprs.push(target)[0].push(end)[0]
+            }
         }
 
-        const with_end = match {
-            end == null => with_start,
-            _ => with_start.push(end)[0]
+        if (end == null) {
+            return {
+                ...work,
+                exprs: work.exprs.push(target)[0].push(start)[0]
+            }
         }
 
         return {
             ...work,
-            exprs: with_end
+            exprs: work.exprs.push(target)[0].push(start)[0].push(end)[0]
         }
     }
 
@@ -126,19 +138,28 @@ export default function (in: Input): Output {
 
     if (tag == ExpressionsKind.Object) {
         const type_expr = exprs.object_type_expr[slot]
+        const start = exprs.object_fields_start[slot]
+        const len = exprs.object_fields_len[slot]
 
-        const with_type = match {
-            type_expr == null => work.exprs,
-            _ => work.exprs.push(type_expr)[0]
+        if (type_expr == null) {
+            return {
+                ...work,
+                exprs: pushFields({
+                    ast,
+                    start,
+                    len,
+                    exprs: work.exprs
+                })
+            }
         }
 
         return {
             ...work,
             exprs: pushFields({
                 ast,
-                start: exprs.object_fields_start[slot],
-                len: exprs.object_fields_len[slot],
-                exprs: with_type
+                start,
+                len,
+                exprs: work.exprs.push(type_expr)[0]
             })
         }
     }

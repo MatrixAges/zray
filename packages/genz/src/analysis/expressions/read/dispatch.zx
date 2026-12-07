@@ -1,3 +1,5 @@
+import { PendingState } from "../../tasks/parallel/execute/model"
+
 import type { Dispatch as Output } from "../../tasks/parallel/execute/model"
 import type { Outcome as Input } from "./progress"
 
@@ -6,11 +8,12 @@ export default function (in: Input): Output {
 
     if (work != null) {
         return {
-            read_progress: work.cursor,
+            pending: PendingState.Read(work.cursor),
             work: {
                 expression: {
                     id: work.operand.id,
-                    layout: work.operand.layout
+                    layout: work.operand.layout,
+                    allow_pointer: work.operand.allow_pointer
                 }
             },
             uses_context: false,

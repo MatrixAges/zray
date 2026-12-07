@@ -1,0 +1,51 @@
+import {
+    BodyContinuation,
+    Continuation,
+    EmitContinuation,
+    ExitContinuation,
+    GuardContinuation
+} from "../flow_model"
+
+export enum ContinuationGroup {
+    Init,
+    GuardStart,
+    GuardFinish,
+    BodyParameters,
+    BodyRun,
+    Step,
+    EmitFinish,
+    EmitResult,
+    EmitDrain,
+    ExitProjection,
+    ExitSkipped,
+    ExitOuter
+}
+
+export type Input = Continuation
+
+export type Output = ContinuationGroup
+
+export default function (in: Input): Output {
+    return match in {
+        Continuation.Init(_) => ContinuationGroup.Init,
+        Continuation.Guard(guard) => match guard {
+            GuardContinuation.Start(_) => ContinuationGroup.GuardStart,
+            GuardContinuation.Finish(_) => ContinuationGroup.GuardFinish
+        },
+        Continuation.Body(body) => match body {
+            BodyContinuation.Parameters(_) => ContinuationGroup.BodyParameters,
+            BodyContinuation.Body(_) => ContinuationGroup.BodyRun
+        },
+        Continuation.Step(_) => ContinuationGroup.Step,
+        Continuation.Emit(emit) => match emit {
+            EmitContinuation.Emit(_) => ContinuationGroup.EmitDrain,
+            EmitContinuation.Result(_) => ContinuationGroup.EmitResult,
+            EmitContinuation.Finish(_) => ContinuationGroup.EmitFinish
+        },
+        Continuation.Exit(exit) => match exit {
+            ExitContinuation.Skipped(_) => ContinuationGroup.ExitSkipped,
+            ExitContinuation.Outer(_) => ContinuationGroup.ExitOuter,
+            ExitContinuation.Projection(_) => ContinuationGroup.ExitProjection
+        }
+    }
+}

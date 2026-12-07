@@ -1,0 +1,56 @@
+<Module>
+    <Type from="../operation" as="Facade" />
+    <Type from="../group_requests" as="Dispatch" />
+    <Type from="../group" as="Result" />
+
+    <Args in={Dispatch.TypesValidationRequest} out={Result.TypesValidationResponse} />
+
+    <Switch on={$in.op}>
+        <Case value={Facade.Operation.OriginValidation}>
+            <If on={$in.origin_validation != null}>
+                <Call
+                    module="../../../analysis/semantic/origins.rx"
+                    in={$in.origin_validation}
+                />
+
+                <Return
+                    value={{
+                        origin_validation: $ctx.origins
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Operation.OriginMaterialization}>
+            <If on={$in.origin_materialization != null}>
+                <Call
+                    module="../../nominal_origins/materialize.rx"
+                    in={$in.origin_materialization}
+                />
+
+                <Return
+                    value={{
+                        origin_materialization: $ctx.materialize
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Operation.IrValidation}>
+            <If on={$in.ir_validation != null}>
+                <Call
+                    module="../../../ir/canonical/validation/verify.rx"
+                    in={$in.ir_validation}
+                />
+
+                <Return
+                    value={{
+                        ir_validation: $ctx.verify
+                    }}
+                />
+            </If>
+        </Case>
+    </Switch>
+
+    <Return value={{}} />
+</Module>

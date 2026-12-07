@@ -1,16 +1,17 @@
+import { ProjectProgress } from "./model"
+
 import type { Result as Input } from "../../projection/prepare/model"
 import type { ProjectOutcome as Output } from "./model"
 
 export default function (in: Input): Output {
     const child = in.child
+    const progress = in.progress
 
-    if (child != null) {
+    if (child != null && progress != null) {
         return {
             work: {
                 child,
-                progress: {
-                    buffered: in.progress
-                }
+                progress: ProjectProgress.Buffered(progress)
             }
         }
     }

@@ -33,10 +33,14 @@ export default function (in: Input): Output {
 
     const row_buckets = owner.map(cluster => root_buckets[cluster])[0]
 
-    const empty: u64[] = []
+    const initial_counts: u64[] = []
+    const initial_indices: u64[] = []
+    const ids: u64[] = []
+    const starts: u64[] = []
+    const ends: u64[] = []
     const zero: u64 = 0
 
-    const counts = loop(empty, {
+    const counts = loop(initial_counts, {
         while: rows => rows.length < bucket_count,
         next: rows => {
             rows = rows.push(zero)[0]
@@ -58,10 +62,10 @@ export default function (in: Input): Output {
     const layout = loop({
         id: 0,
         next: 0,
-        indices: empty,
-        ids: empty,
-        starts: empty,
-        ends: empty
+        indices: initial_indices,
+        ids,
+        starts,
+        ends
     }, {
         while: state => state.id < bucket_count,
         next: state => {

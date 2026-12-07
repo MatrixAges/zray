@@ -1,0 +1,25 @@
+import makeEmitDrain from "./continuation/make_emit_drain"
+import makeEmitFinish from "./continuation/make_emit_finish"
+import { Emission } from "./flow_model"
+
+import type { Outcome } from "./flow_model"
+
+export type Input = Emission
+
+export type Output = Outcome
+
+export default function (in: Input): Output {
+    return match in {
+        Emission.Finish(finish) => {
+            next: {
+                continuation: makeEmitFinish(finish)
+            }
+        },
+        Emission.Drain(drain) => {
+            next: {
+                drain: true,
+                continuation: makeEmitDrain(drain)
+            }
+        }
+    }
+}

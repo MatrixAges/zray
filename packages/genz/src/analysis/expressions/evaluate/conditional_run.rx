@@ -6,10 +6,15 @@
 
     <Call fn="conditional" in={$in} />
 
-    <If on={$ctx.conditional.operand != null}>
+    <If on={$ctx.conditional.operand != null && $ctx.conditional.pending != null}>
+        <Call
+            fn="../../tasks/parallel/execute/pending/make_conditional"
+            in={$ctx.conditional.pending}
+        />
+
         <Return
             value={{
-                conditional: $ctx.conditional.pending,
+                pending: $ctx.make_conditional,
                 work: {
                     expression: $ctx.conditional.operand
                 },

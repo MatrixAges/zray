@@ -1,0 +1,14 @@
+import { Request } from "../step_model"
+
+import type { Request as Source } from "../model"
+
+export type Input = Request
+
+export type Output = Source?
+
+export default function (in: Input): Output {
+    return match in {
+        Request.Start(value) => value,
+        _ => null
+    }
+}

@@ -13,6 +13,18 @@
     />
 
     <Call
+        fn="../../../../state/borrowing/eligible_prototype"
+        in={{
+            types: $in.cursor.program.types,
+            input_id: $in.prepared.input_id,
+            state_active: $ctx.plan.enter,
+            borrowed: $in.cursor.program.borrowed,
+            thread: false,
+            public_value: false
+        }}
+    />
+
+    <Call
         module="../../../../functions/body/execute/signature"
         in={{
             source: {
@@ -30,7 +42,8 @@
                 value: $ctx.plan.value_output,
                 public_value: false,
                 thread: false,
-                state_active: $ctx.plan.enter
+                state_active: $ctx.plan.enter,
+                borrow_input: $ctx.eligible_prototype
             },
             errors: $in.errors
         }}

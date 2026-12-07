@@ -1,3 +1,4 @@
+import integers from "std:integer"
 import { max_u32 } from "core/const"
 import get from "core/integer/index/get"
 
@@ -15,6 +16,9 @@ export type Input = {
     iteration: bool,
     public_value_output: bool,
     thread: bool,
+    borrow_input: bool,
+    borrowed_symbols: bool[],
+    allow_pointer: bool,
     expression_base: u32
 }
 
@@ -50,7 +54,30 @@ export default function (in: Input): Output {
         - and !in.iteration
     )
 
-    if (thread_input) {
+    const borrow_self = in.borrow_input && in.symbol == 0 && !in.iteration
+    const sym_index = integers.widen(in.symbol)
+
+    const borrow_alias =
+        sym_index < in.borrowed_symbols.length && in.borrowed_symbols[sym_index]
+
+    const ptr_symbol = borrow_self || borrow_alias
+    const borrowed_input = ptr_symbol && !in.allow_pointer
+
+    const deref_input = thread_input || borrowed_input
+
+    const deref_result = match {
+        thread_input => Result.Direct,
+        in.iteration => Result.Direct,
+        !in.active => Result.Direct,
+        get({
+            index: in.state,
+            key: in.symbol
+        }) != null => Result.Direct,
+        in.public_value_output && in.symbol == 0 => Result.ViewValue,
+        _ => Result.Value
+    }
+
+    if (deref_input) {
         if (base > max_u32 - 2) {
             return {
                 nodes,
@@ -74,7 +101,7 @@ export default function (in: Input): Output {
                 dereference: [base]
             },
             root: base + 1,
-            result: Result.Direct,
+            result: deref_result,
             valid: true
         }
     }
@@ -90,6 +117,7 @@ export default function (in: Input): Output {
 
     const result = match {
         !in.active => Result.Direct,
+        ptr_symbol && in.allow_pointer => Result.Direct,
         get({
             index: in.state,
             key: in.symbol

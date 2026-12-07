@@ -1,0 +1,57 @@
+<Module>
+    <Type from="../operation" as="Facade" />
+    <Type from="../group_requests" as="Dispatch" />
+    <Type from="../group" as="Result" />
+
+    <Args in={Dispatch.SourceLinkPlanRequest} out={Result.SourceLinkPlanResponse} />
+
+    <Switch on={$in.op}>
+        <Case value={Facade.Operation.FunctionLinkRange}>
+            <If on={$in.function_link_range != null}>
+                <Call fn="../../link/function_range/plan" in={$in.function_link_range} />
+
+                <Return
+                    value={{
+                        function_link_range: {
+                            value: $ctx.plan
+                        }
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Operation.SourceLinkTail}>
+            <If on={$in.source_link_tail != null}>
+                <Call
+                    module="../../link/source/extension/extend.rx"
+                    in={$in.source_link_tail}
+                />
+
+                <Return
+                    value={{
+                        source_link_tail: {
+                            value: $ctx.extend
+                        }
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Operation.SourceLinkPreparation}>
+            <If on={$in.source_link_preparation != null}>
+                <Call
+                    module="../../link/source/workflow/prepare.rx"
+                    in={$in.source_link_preparation}
+                />
+
+                <Return
+                    value={{
+                        source_link_preparation: $ctx.prepare
+                    }}
+                />
+            </If>
+        </Case>
+    </Switch>
+
+    <Return value={{}} />
+</Module>

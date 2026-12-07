@@ -1,0 +1,31 @@
+import bodySource from "./body_source"
+
+import type { Output as FixpointPop } from "./fixpoint_pop"
+import type { Body } from "./model"
+
+export type Input = FixpointPop
+
+export type Output = Body
+
+export default function (in: Input): Output {
+    const popped = in.popped
+
+    if (popped != null) {
+        return {
+            index: popped.index,
+            source: popped.source,
+            environment: in.work.input.environment,
+            rows: in.work.rows
+        }
+    }
+
+    return {
+        index: 0,
+        source: bodySource({
+            functions: in.work.input.functions,
+            index: 0
+        }),
+        environment: in.work.input.environment,
+        rows: in.work.rows
+    }
+}

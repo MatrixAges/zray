@@ -39,13 +39,14 @@
         }}
     />
 
+    <Call fn="entry_stage/make_requested_body" in={$in.cursor} />
+
     <Return
         value={{
             operation: $ctx.body_request,
             state: {
-                phase: Program.Phase.RequestedBody,
-                aliases: $in.state.aliases,
-                cursor: $in.state.cursor
+                aliases: $in.aliases,
+                stage: $ctx.make_requested_body
             }
         }}
     />

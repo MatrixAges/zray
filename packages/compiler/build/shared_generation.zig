@@ -58,16 +58,19 @@ pub fn run(target: Target, owned: std.mem.Allocator, entries: []const Entry, inp
     };
 
     const parse_cache = &resident.parse_cache;
+
+    if (resident.request == null) parse_cache.bulk_syntax = true;
+
     const partitioned = inputs.modules;
-    const history = resident.startAnalysis(inputs.frame, inputs.shape, inputs.rx_digests, inputs.sources);
+    const history = if (resident.request != null) resident.startAnalysis(inputs.frame, inputs.shape, inputs.rx_digests, inputs.sources) else null;
 
     // When only function bodies changed, the earlier analysis already found the reachable modules.
-    history.bodies_only = try history.bodiesOnly(inputs.sources, parse_cache);
+    if (history) |record| record.bodies_only = try record.bodiesOnly(inputs.sources, parse_cache);
 
-    const selected = if (history.bodies_only) history.previous.?.modules else modules: {
+    const selected = if (history != null and history.?.bodies_only) history.?.previous.?.modules else modules: {
         var reachable: []const ModuleSource = undefined;
 
-        var graph = try analysis.project.source_graph.build(default_backing, .{
+        var graph = try analysis.project.source_graph.build(std.heap.page_allocator, .{
             .entry = roots[0],
             .additional_roots = roots[1..],
             .modules = partitioned.modules,
@@ -79,6 +82,7 @@ pub fn run(target: Target, owned: std.mem.Allocator, entries: []const Entry, inp
         });
 
         defer graph.deinit();
+        compiler.profile.mark("02_graph_done");
 
         if (graph.value == .diagnostic) {
             const issue = graph.value.diagnostic;
@@ -92,7 +96,7 @@ pub fn run(target: Target, owned: std.mem.Allocator, entries: []const Entry, inp
     };
 
     // Retired analysis epochs and temporary analysis/graph arenas release pages immediately back to the OS.
-    const analysis_allocator = default_backing;
+    const analysis_allocator = if (resident.request == null) std.heap.page_allocator else default_backing;
 
     var analyzed = try analysis.project.infer(analysis_allocator, .{
         .entry = roots[0],
@@ -101,14 +105,16 @@ pub fn run(target: Target, owned: std.mem.Allocator, entries: []const Entry, inp
         .stores = partitioned.stores,
         .sources = inputs.sources,
         .project = project,
-        .scratch_allocator = default_backing,
+        .scratch_allocator = std.heap.page_allocator,
         .parse_cache = parse_cache,
         .history = history,
+        .retain_entry_calls = false,
     });
 
     var kept = false;
 
     defer if (!kept) analyzed.deinit();
+    compiler.profile.mark("03_infer_done");
 
     if (analyzed.value == .diagnostic) {
         const issue = analyzed.value.diagnostic;
@@ -150,15 +156,15 @@ pub fn run(target: Target, owned: std.mem.Allocator, entries: []const Entry, inp
 
     const summary = try emit(target, &library, .{
         .entries = entries.len,
-        .analyzed = history.analyzed,
-        .reused = history.reused,
-        .bodies_only = history.bodies_only,
+        .analyzed = if (history) |record| record.analyzed else selected.len + inputs.sources.len + partitioned.stores.len,
+        .reused = if (history) |record| record.reused else 0,
+        .bodies_only = if (history) |record| record.bodies_only else false,
     }, started, if (resident.request == null) &analyzed.arena else null, if (resident.request == null) &kept else null);
 
     if (resident.request != null) {
         kept = true;
 
-        try resident.keepAnalysis(library, inputs.fingerprint, history.reused + history.analyzed);
+        try resident.keepAnalysis(library, inputs.fingerprint, history.?.reused + history.?.analyzed);
     }
 
     return summary;
@@ -185,7 +191,7 @@ fn emit(target: Target, library: *const compiler.library.Result, counts: Counts,
     const generated = cache.generated;
     const reused = cache.reused;
     const workspace = cache.allocator;
-    const bundle = try compiler.zig.emitLibraryFilesCachedConcurrentWith(workspace, resident.emissionAllocator(), library, cache, .{ .type_names = false });
+    const bundle = try compiler.zig.emitLibraryFilesCachedConcurrentWith(workspace, resident.emissionAllocator(), library, cache, .{ .signatures = target.partitions != 0, .type_names = false });
 
     if (one_shot_analysis) |analysis_arena| {
         released.?.* = true;
@@ -198,6 +204,8 @@ fn emit(target: Target, library: *const compiler.library.Result, counts: Counts,
     const emitted = std.Io.Timestamp.now(io, .awake);
 
     if (target.output) |path| try compiler.zig.file_ledger.tree.write(io, target.allocator, path, bundle, target.partitions);
+
+    compiler.profile.mark("07_write_done");
 
     const written = std.Io.Timestamp.now(io, .awake);
 

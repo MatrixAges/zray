@@ -308,21 +308,21 @@ const InvocationPreparation = struct {
     };
 
     const FlowRun = entry.ValueInput;
-    const Start = Opt.child(FlowRun, "start");
+    const Start = Opt.ptr(FlowRun, "Start");
     const IndexedFlow = Opt.child(Start, "indexed");
     const FlowInput = Opt.ptr(IndexedFlow, "body");
     const FlowLayout = Opt.ptr(Opt.ptr(FlowInput, "tree"), "layout");
     const Capacity = Opt.ptr(IndexedFlow, "capacity");
-    const CheckCall = Opt.child(FlowRun, "check_call");
+    const CheckCall = Opt.ptr(FlowRun, "CheckCall");
     const StoreScope = Opt.ptr(CheckCall, "store_scope");
     const StoreExpression = Opt.child(CheckCall, "argument");
     const Admission = Opt.ptr(CheckCall, "admission");
     const SignatureView = Opt.ptr(CheckCall, "signatures");
-    const CompiledView = Opt.ptr(Opt.child(FlowRun, "verify_compiled"), "compiled");
+    const CompiledView = Opt.ptr(Opt.ptr(FlowRun, "VerifyCompiled"), "compiled");
     const CompiledMembers = Opt.ptr(CompiledView, "members");
     const CompiledAdmission = Opt.ptr(CompiledView, "admission");
     const CompiledMember = Opt.child(CompiledAdmission, "member");
-    const Publication = Opt.child(Opt.child(entry.ValueOutput, "checked"), "publication");
+    const Publication = Opt.child(Opt.ptr(entry.ValueOutput, "Checked"), "publication");
     const Route = @FieldType(Publication, "route");
     const CalleeRoute = @FieldType(Publication, "callee");
     const Member = std.meta.Elem(@FieldType(@FieldType(frontend.project.signature_project.Module, "signature"), "members"));
@@ -338,8 +338,8 @@ const InvocationPreparation = struct {
         setter: ?target.Setter = null,
         setter_input: ?frontend.ExpressionInput.Result = null,
         store_scope: StoreScope = undefined,
-        reference: Opt.child(Opt.ptr(Opt.child(FlowRun, "open_call"), "edges"), "references") = undefined,
-        edges: Opt.ptr(Opt.child(FlowRun, "open_call"), "edges") = undefined,
+        reference: Opt.child(Opt.ptr(Opt.ptr(FlowRun, "OpenCall"), "edges"), "references") = undefined,
+        edges: Opt.ptr(Opt.ptr(FlowRun, "OpenCall"), "edges") = undefined,
         edge_locations: memory.ReadColumn = undefined,
         admission: Admission = undefined,
         compiled: Libraries.Target = undefined,
@@ -427,13 +427,8 @@ const InvocationPreparation = struct {
         }
     };
 
-    fn runStep(allocator: std.mem.Allocator, comptime field: []const u8, value: @FieldType(FlowRun, field)) Loader.Error!entry.ValueOutput {
-        var request: FlowRun = undefined;
-
-        inline for (@typeInfo(FlowRun).@"struct".field_names) |name| @field(request, name) = null;
-        @field(request, field) = value;
-
-        return entry.executeCanonical(allocator, request) catch |err| return loadError(err);
+    fn runStep(allocator: std.mem.Allocator, comptime tag: []const u8, value: @FieldType(FlowRun, tag)) Loader.Error!entry.ValueOutput {
+        return entry.executeCanonical(allocator, @unionInit(FlowRun, tag, value)) catch |err| return loadError(err);
     }
     fn failIssue(loader: *Loader, issue: anytype) Loader.Error {
         return loader.fail(Flow.borrow(rx.ast.Location, issue.location).*, issue.code, issue.message);
@@ -441,19 +436,17 @@ const InvocationPreparation = struct {
     fn failLibrary(state: *const Invocation, issue: anytype) Loader.Error {
         return state.loader.fail(state.attributes.module.?.value_location, issue.code, issue.message);
     }
-    fn prepareCall(loader: *Loader, scratch: std.mem.Allocator, layout: *const FlowLayout, node: []const u8, previous: @FieldType(Opt.child(entry.ValueOutput, "pending_call"), "previous")) Loader.Error!bool {
+    fn prepareCall(loader: *Loader, scratch: std.mem.Allocator, layout: *const FlowLayout, node: []const u8, previous: @FieldType(Opt.ptr(entry.ValueOutput, "PendingCall"), "previous")) Loader.Error!bool {
         var state: Invocation = .{ .loader = loader };
 
         state.initViews();
         defer state.closeSetter();
 
-        const OpenCallOptChild = @typeInfo(@FieldType(FlowRun, "open_call")).optional.child;
-        const OpenCallInput = zx.facade.DerefOne(OpenCallOptChild);
-        const OpenSourceField = @FieldType(OpenCallInput, "source");
-        const OpenSource = zx.facade.DerefOne(OpenSourceField);
+        const OpenCallInput = Opt.ptr(FlowRun, "OpenCall");
+        const OpenSource = Opt.ptr(OpenCallInput, "source");
         const open_source: OpenSource = .{ .node = node, .layout = layout.* };
         const open_call: OpenCallInput = .{ .source = open_source, .edges = state.edges };
-        const opened = (try runStep(scratch, "open_call", open_call)).opened.?;
+        const opened = (try runStep(scratch, "OpenCall", open_call)).Opened;
 
         state.node = Flow.borrow(rx.ast.Node, opened.source.node).*;
         state.loop_condition = if (opened.source.predicate) |b| Declarations.attribute(b) else null;
@@ -513,7 +506,7 @@ const InvocationPreparation = struct {
             .resolution = state.compiled_resolution,
         };
 
-        const checked = (try runStep(scratch, "check_call", check_call)).checked.?;
+        const checked = (try runStep(scratch, "CheckCall", check_call)).Checked;
 
         if (checked.getters) |getters| try state.publishGetters(getters);
 
@@ -542,15 +535,14 @@ const InvocationPreparation = struct {
             state.compiled_names = memory.borrowTextColumn("name", loader.project.compiled_libraries[@intCast(row)].exports);
             state.compiled_members = state.compiled.binding.exports.borrow(CompiledMembers, &state.compiled_names, loader.references.edges[@intCast(opened.edge.?)].target.compiled.name);
 
-            const selected = (try runStep(scratch, "select_compiled", state.compiled_members)).selected_compiled.?;
+            const selected = (try runStep(scratch, "SelectCompiled", state.compiled_members)).SelectedCompiled;
 
             if (selected.library_issue) |issue| return failLibrary(&state, issue);
 
             selectLibraryMember(&state, row, selected.member_row.?);
             state.syncCompiledView();
 
-            const VerifyOptChild = @typeInfo(@FieldType(FlowRun, "verify_compiled")).optional.child;
-            const VerifyInput = zx.facade.DerefOne(VerifyOptChild);
+            const VerifyInput = Opt.ptr(FlowRun, "VerifyCompiled");
 
             const verify_val: VerifyInput = .{
                 .edge = opened.edge,
@@ -563,7 +555,7 @@ const InvocationPreparation = struct {
                 .edge_locations = locations,
             };
 
-            const verified = (try runStep(scratch, "verify_compiled", verify_val)).verified.?;
+            const verified = (try runStep(scratch, "VerifyCompiled", verify_val)).Verified;
 
             if (verified.library_issue) |issue| return failLibrary(&state, issue);
             if (verified.verification) |check| try validateLibraryWords(&state, check.verified_prefix, check.index, check.word, check.first);
@@ -585,12 +577,11 @@ const InvocationPreparation = struct {
                 prev_type = if (prior.callee == .signature) @backingInt(prior.callee.signature.output_type) else null;
             }
 
-            const PrevOptChild = @typeInfo(@FieldType(FlowRun, "previous_call")).optional.child;
-            const PrevInput = zx.facade.DerefOne(PrevOptChild);
+            const PrevInput = Opt.ptr(FlowRun, "PreviousCall");
             const prev_val: PrevInput = .{ .previous = prev, .layout = layout.*, .previous_attribute = prev_attr, .port_type = prev_type };
-            const prev_out = try runStep(scratch, "previous_call", prev_val);
+            const prev_out = try runStep(scratch, "PreviousCall", prev_val);
 
-            if (prev_out.previous_name) |name| try installPrevious(loader, loader.calls.len - 1, try loader.allocator.dupe(u8, name));
+            if (prev_out.PreviousName) |name| try installPrevious(loader, loader.calls.len - 1, try loader.allocator.dupe(u8, name));
         };
 
         return publication.local;
@@ -733,36 +724,38 @@ const InvocationPreparation = struct {
         defer scratch.deinit();
 
         const alloc = scratch.allocator();
-        const opened = try runStep(alloc, "start", start);
+        const opened = (try runStep(alloc, "Start", start)).Started;
 
         try loader.calls.setCapacity(
             loader.allocator,
-            std.math.cast(u32, opened.capacity_calls.?) orelse return error.OutOfMemory,
+            std.math.cast(u32, opened.capacity_calls) orelse return error.OutOfMemory,
         );
 
-        var out = try runStep(alloc, "step", opened.cursor.?);
+        var out = try runStep(alloc, "Step", opened.cursor);
 
         while (true) {
-            if (out.issue) |issue| return failIssue(loader, issue);
+            switch (out) {
+                .Issue => |issue| return failIssue(loader, issue),
+                .Plan => |plan| {
+                    loader.local_calls = plan.local;
 
-            if (out.plan) |plan| {
-                loader.local_calls = plan.local;
+                    return Flow.retain(loader.allocator, plan);
+                },
+                .PendingCall => |pending| {
+                    const local = try prepareCall(loader, alloc, &layout, pending.node, pending.previous);
+                    const ResumeInput = Opt.ptr(FlowRun, "ResumeCall");
 
-                return Flow.retain(loader.allocator, plan);
+                    const resume_val: ResumeInput = .{
+                        .cursor = pending.cursor,
+                        .payload = pending.payload,
+                        .event = pending.event,
+                        .local = local,
+                    };
+
+                    out = try runStep(alloc, "ResumeCall", resume_val);
+                },
+                else => unreachable,
             }
-
-            const pending = out.pending_call.?;
-            const local = try prepareCall(loader, alloc, &layout, pending.node, pending.previous);
-            const ResumeOptChild = @typeInfo(@FieldType(FlowRun, "resume_call")).optional.child;
-
-            const resume_val: zx.facade.DerefOne(ResumeOptChild) = .{
-                .cursor = pending.cursor,
-                .payload = pending.payload,
-                .event = pending.event,
-                .local = local,
-            };
-
-            out = try runStep(alloc, "resume_call", resume_val);
         }
     }
 };

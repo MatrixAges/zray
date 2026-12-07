@@ -19,10 +19,12 @@ export type Output = bool[]
 export default function (in: Input): Output {
     const words: u64[] = []
     const chosen: bool[] = []
+    const managed: bool[] = []
 
     return loop({
         words,
         chosen,
+        managed,
         index: 0
     }, {
         while: state => state.index < in.types.kinds.length,
@@ -42,8 +44,10 @@ export default function (in: Input): Output {
 
             const fields = loop({
                 words: state.words,
+                managed: state.managed,
                 index: first,
-                total: 1
+                total: 1,
+                nested: false
             }, {
                 while: fields =>
                     fields_scope.aggregate && fields.index < fields_scope.end,
@@ -54,12 +58,18 @@ export default function (in: Input): Output {
                         _ => fields_scope.types.children[fields.index]
                     }
 
-                    fields.total += fields.words[integers.widen(child)]
+                    const child_index = integers.widen(child)
+
+                    fields.total += fields.words[child_index]
+                    fields.nested = fields.nested ||
+                        fields.managed[child_index]
                     fields.index += 1
                 },
                 return: fields => fields.pick([
                     "words",
-                    "total"
+                    "managed",
+                    "total",
+                    "nested"
                 ])
             })
 
@@ -73,17 +83,26 @@ export default function (in: Input): Output {
                 _ => 1
             }
 
+            const nested = match {
+                target == Kind.Optional => fields.managed[first],
+                target == Kind.List => true,
+                aggregate => fields.nested,
+                _ => false
+            }
+
             const borrowed =
                 (
                     - target == Kind.Object
                     - and !in.boxed[index]
                     - and !in.escaped[index]
                     - and in.counts[index] == 1
+                    - and nested
                     - and width >= minimum_words
                 )
 
             state.chosen = state.chosen.push(borrowed)[0]
             state.words = fields.words.push(borrowed ? 1 : width)[0]
+            state.managed = fields.managed.push(nested)[0]
             state.index += 1
         },
         return: state => state.chosen

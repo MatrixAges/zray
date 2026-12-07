@@ -3,7 +3,7 @@
 
     <Args in={Flow.GuardFinish} out={Flow.Outcome} />
 
-    <If on={$in.consumer != null}>
+    <If on={$in.source.body.consumer != null}>
         <Call
             fn="projection_resources"
             in={$in.source.body.pick([
@@ -25,7 +25,7 @@
             module="project"
             in={{
                 resources: $ctx.projection_resources,
-                consumer: $in.consumer,
+                consumer: $in.source.body.consumer,
                 state: $in.source.root,
                 buffered: false,
                 history: $ctx.empty,
@@ -33,13 +33,20 @@
             }}
         />
 
+        <Call fn="destination/guard" in={$in} />
+
         <Call
             module="projection_delivery"
             in={{
+                source: $in.source.body.omit([
+                    "initial_plan",
+                    "forwarded",
+                    "name",
+                    "state",
+                    "membership"
+                ]),
                 result: $ctx.project,
-                destination: {
-                    guard: $in
-                }
+                destination: $ctx.guard
             }}
         />
 
@@ -61,17 +68,20 @@
         ]}
     />
 
+    <Call
+        fn="continuation/make_body_parameters"
+        in={{
+            body: $in.source.body,
+            initial: $ctx.initial_result
+        }}
+    />
+
     <Return
         value={{
             next: {
                 restore_initial: true,
                 activate: $in.source.body.initial_plan.state_scope,
-                continuation: {
-                    parameters: {
-                        body: $in.source.body,
-                        initial: $ctx.initial_result
-                    }
-                }
+                continuation: $ctx.make_body_parameters
             }
         }}
     />

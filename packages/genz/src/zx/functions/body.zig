@@ -15,6 +15,7 @@ pub const Result = @typeInfo(@FieldType(Outcome, "result")).optional.child;
 pub const Request = struct {
     name: []const u8,
     exported: bool = false,
+    internal: bool = false,
     prototype_only: bool = false,
     aggregate: bool = false,
     errors: ?[]const []const u8 = null,
@@ -22,6 +23,11 @@ pub const Request = struct {
 };
 
 pub fn run(self: *Lower, temporary: std.mem.Allocator, request: Request) Error!Result {
+    const prior_borrow = self.borrow_input;
+
+    self.borrow_input = self.shouldBorrowInput(request.internal);
+    defer self.borrow_input = prior_borrow;
+
     const program = &self.program;
     const queries = self.state_plan.queries;
     const ValueMode = zx.facade.DerefOptionalField(BodyInput, "value_mode");
@@ -77,7 +83,7 @@ pub fn run(self: *Lower, temporary: std.mem.Allocator, request: Request) Error!R
         .known = self.function_errors,
     };
 
-    const input: BodyInput = .{
+    var input: BodyInput = .{
         .frame = @ptrCast(self),
         .writer = zx.columns.pointer(@FieldType(BodyInput, "writer"), &writer),
         .name = request.name,
@@ -93,6 +99,7 @@ pub fn run(self: *Lower, temporary: std.mem.Allocator, request: Request) Error!R
         .value_mode = value_mode,
         .public_value = self.public_value_output,
         .thread = self.thread_state,
+        .borrow_input = self.borrow_input,
         .placement = zx.facade.ref(@FieldType(BodyInput, "placement"), &placement_val),
         .contracts = zx.facade.ref(@FieldType(BodyInput, "contracts"), &contracts_val),
         .transaction = zx.facade.ref(@FieldType(BodyInput, "transaction"), &transaction_val),
@@ -129,12 +136,17 @@ pub fn run(self: *Lower, temporary: std.mem.Allocator, request: Request) Error!R
         if (outcome.open_value) |value| {
             try value_scope.open(self, value.mode);
             if (value.reset) @import("context.zig").reset(self, .Body);
+
+            self.borrow_input = self.shouldBorrowInput(request.internal);
+            input.borrow_input = self.borrow_input;
+            req.source = zx.facade.ref(@FieldType(Execution, "source"), &input);
         } else if (outcome.prepare) |prepare| {
             self.placement = .{ .scratch_sites = prepare.placement.sites, .scratch_loops = prepare.placement.iterations, .store_backed = prepare.placement.store_backed, .ephemeral_getters = prepare.placement.ephemeral_getters };
 
             for (self.names, prepare.names) |*dst, src| dst.* = try self.allocator.dupe(u8, src);
 
             @memset(self.used, prepare.used_fill);
+            @memset(self.borrowed_symbols, false);
             @memset(self.cache_reads, prepare.read_fill);
 
             self.allows_allocation = prepare.allows_allocation;
@@ -142,6 +154,8 @@ pub fn run(self: *Lower, temporary: std.mem.Allocator, request: Request) Error!R
         } else if (outcome.open_predicate) |predicate| {
             const scope = @import("scope.zig");
             var pred = scope.inherit(self, .Predicate);
+
+            pred.borrow_input = self.borrow_input;
 
             scope.installPredicate(&pred.program, &program.contracts, @intCast(predicate.row));
 

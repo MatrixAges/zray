@@ -1,0 +1,204 @@
+import bytes from "std:bytes"
+import integers from "std:integer"
+import capacityFor from "core/bytes/index/fixed_capacity"
+import { max_u64 } from "core/const"
+import { ExpressionKind } from "core/expression_table/kinds"
+import kind from "core/type_table/kind"
+import { Kind } from "core/type_table/model"
+
+import scope from "../iteration/forwarding/scope"
+
+import type { Expressions } from "core/expression_table/model"
+
+export type Input = {
+    tables: Expressions[],
+    input_types: u32[],
+    output_types: u32[],
+    value_functions: bool[],
+    types_kinds: u8[],
+    names: string[]
+}
+
+export type Output = bool[]
+
+export default function (in: Input): Output {
+    const { input_types, names, output_types, tables, types_kinds, value_functions } = in
+
+    const fn_count = input_types.length
+
+    if (fn_count == 0) {
+        return []
+    }
+
+    const empty_bools: bool[] = []
+
+    const thread_init = loop(empty_bools, {
+        while: items => items.length < fn_count,
+        next: items => {
+            items = items.push(false)[0]
+        }
+    })
+
+    const empty_ids: u32[] = []
+
+    const scanned = loop({
+        tbl: 0,
+        thread: thread_init,
+        ids: empty_ids
+    }, {
+        while: st => st.tbl < tables.length,
+        next: st => {
+            const table = tables[st.tbl]
+            const { kinds, lhs, extra } = table
+
+            const next = loop({
+                row: 0,
+                thread: st.thread,
+                ids: st.ids
+            }, {
+                while: expr => expr.row < kinds.length,
+                next: expr => {
+                    if (kinds[expr.row] == ExpressionKind.Iteration) {
+                        const first = integers.widen(lhs[expr.row])
+                        const param = extra[first + 2]
+                        const body = extra[first + 5]
+
+                        const resolved = loop({
+                            id: body,
+                            valid: true
+                        }, {
+                            while: sc =>
+                                sc.valid &&
+                                kinds[integers.widen(sc.id)] == ExpressionKind.Scope,
+                            next: sc => {
+                                const step = scope({
+                                    table,
+                                    payload: integers.widen(sc.id)
+                                })
+
+                                sc.valid = step != null
+                                if (step != null) {
+                                    sc.id = step
+                                }
+                            }
+                        })
+
+                        const call_idx = integers.widen(resolved.id)
+
+                        if (
+                            resolved.valid && kinds[call_idx] == ExpressionKind.Call
+                        ) {
+                            const call_lhs = integers.widen(lhs[call_idx])
+                            const callee = integers.widen(extra[call_lhs])
+                            const out = output_types[callee]
+                            const out_kind = kind(types_kinds[integers.widen(out)])
+                            const arg = integers.widen(extra[call_lhs + 1])
+
+                            const ok_fn = value_functions[callee] &&
+                                input_types[callee] == out &&
+                                out_kind == Kind.Object
+
+                            const ok_arg = kinds[arg] == ExpressionKind.Reference &&
+                                lhs[arg] == param
+
+                            const mark_thread = ok_fn && ok_arg && !expr.thread[callee]
+
+                            if (mark_thread) {
+                                expr.thread[callee] = true
+                                expr.ids = expr.ids.push(integers.narrow(callee))[0]
+                            }
+                        }
+                    }
+
+                    expr.row += 1
+                }
+            })
+
+            st.thread = next.thread
+            st.ids = next.ids
+            st.tbl += 1
+        }
+    })
+
+    const true_ids = scanned.ids
+
+    if (names.length != fn_count || true_ids.length == 0) {
+        return scanned.thread
+    }
+
+    const capacity = capacityFor({
+        count: true_ids.length,
+        limit: max_u64
+    })
+
+    const empty_buckets: u64[] = []
+
+    const buckets_init = loop(empty_buckets, {
+        while: items => items.length < capacity,
+        next: items => {
+            items = items.push(0)[0]
+        }
+    })
+
+    const mask = capacity == 0 ? 0 : capacity - 1
+    const phases = true_ids.length + fn_count
+
+    return loop({
+        step: 0,
+        buckets: buckets_init,
+        thread: scanned.thread
+    }, {
+        while: st => st.step < phases,
+        next: st => {
+            const inserting = st.step < true_ids.length
+            const id = match {
+                inserting => integers.widen(true_ids[st.step]),
+                _ => st.step - true_ids.length
+            }
+
+            if (inserting || !st.thread[id]) {
+                const key = bytes.fromText(names[id])
+
+                const probed = loop({
+                    slot: integers.andBits(bytes.hash(key), mask),
+                    hit: false,
+                    done: false
+                }, {
+                    while: p => !p.done,
+                    next: p => {
+                        const entry = st.buckets[p.slot]
+
+                        if (entry == 0) {
+                            p.done = true
+                        } else {
+                            const prev = entry - 1
+
+                            if (
+                                bytes.equals(
+                                    bytes.fromText(
+                                        names[prev]
+                                    ),
+                                    key
+                                )
+                            ) {
+                                p.hit = true
+                                p.done = true
+                            } else {
+                                p.slot = integers.andBits(p.slot + 1, mask)
+                            }
+                        }
+                    }
+                })
+
+                if (inserting && !probed.hit) {
+                    st.buckets[probed.slot] = id + 1
+                } else if (!inserting && probed.hit) {
+                    st.thread[id] = true
+                }
+            }
+
+            st.step += 1
+        },
+        return: st => st.thread
+    })
+}

@@ -3,15 +3,24 @@ export type Input = u64
 export type Output = u64[]
 
 export default function (in: Input): Output {
-    const values: u64[] = []
+    if (in == 0) {
+        return []
+    }
 
-    return loop({
-        values
-    }, {
-        while: state => state.values.length < in,
-        next: state => {
-            state.values = state.values.push(0)[0]
-        },
-        return: state => state.values
+    const half = in / 2
+    const seed: u64[] = [0]
+
+    const doubled = loop(seed, {
+        while: values => values.length <= half,
+        next: values => {
+            values = values.concat(values)[0]
+        }
+    })
+
+    return loop(doubled, {
+        while: values => values.length < in,
+        next: values => {
+            values = values.push(0)[0]
+        }
     })
 }

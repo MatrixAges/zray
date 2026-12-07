@@ -73,7 +73,11 @@ export default function (in: Input): Output {
 
                     items.valid = items.values[integers.widen(child)] == Layout.Leaf
                     items.index += 1
-                }
+                },
+                return: items => items.pick([
+                    "valid",
+                    "values"
+                ])
             })
 
             const value = match {
@@ -84,7 +88,7 @@ export default function (in: Input): Output {
                 _ => Layout.Other
             }
 
-            current.values = current.values.push(value)[0]
+            current.values = members.values.push(value)[0]
             current.index += 1
         },
         return: state => state.values

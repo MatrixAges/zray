@@ -209,6 +209,8 @@ const Construction = struct {
 
             try self.scanner.prefetch();
 
+            zx.profile.markNote("02a_prefetch_done", if (self.scanner.cache) |c| c.currentCapacity() / (1024 * 1024) else 0);
+
             const adjacency_allocator = if (opts.retain_source_dependencies) self.allocator else self.scratch;
             const starts = try adjacency_allocator.alloc(u64, self.modules.len + 1);
             const ends = try adjacency_allocator.alloc(u64, self.modules.len);

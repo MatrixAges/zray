@@ -1,16 +1,17 @@
+import { ProjectProgress } from "./model"
+
 import type { Result as Input } from "../../../consumer/read/model"
 import type { ProjectOutcome as Output } from "./model"
 
 export default function (in: Input): Output {
     const child = in.child
+    const cursor = in.cursor
 
-    if (child != null) {
+    if (child != null && cursor != null) {
         return {
             work: {
                 child,
-                progress: {
-                    consumer: in.cursor
-                }
+                progress: ProjectProgress.Consumer(cursor)
             }
         }
     }

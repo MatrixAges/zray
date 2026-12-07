@@ -80,14 +80,14 @@ export default function (in: Input): Output {
                     })
                 })
 
-                state.working = {
-                    known: result.known,
-                    reads: result.reads,
-                    flags: state.working.flags.with(
-                        node,
-                        integers.orBits(state.working.flags[node], flag)
-                    )
-                }
+                const previous = state.working.flags[node]
+
+                state.working.known = result.known
+                state.working.reads = result.reads
+                state.working.flags = state.working.flags.with(
+                    node,
+                    integers.orBits(previous, flag)
+                )
             }
 
             state.index += 1

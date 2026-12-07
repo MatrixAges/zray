@@ -1,7 +1,7 @@
 import type { Output as AbiViewOutput } from "../abi/view/model"
 import type { Output as StoreStateOutput } from "../capability/state/measure"
 import type { Collected as FunctionFactsOutput } from "../facts/model"
-import type { Output as InlinePublishInput } from "../inline/apply"
+import type { Output as InlinePublishOutput } from "../inline/apply"
 import type { Output as InlinePrepareOutput } from "../inline/prepare_model"
 import type { Plan as LoopFieldsOutput } from "../iteration/fields/model"
 import type {
@@ -52,63 +52,112 @@ import type {
     Output as UniquenessShortcutScanOutput
 } from "../uniqueness/replay/shortcut/scan/model"
 
+export type UniquenessMemoDiskInspectWrapped = {
+    value?: UniquenessMemoDiskInspectOutput
+}
+
+export type UniquenessVisitReuseWrapped = {
+    value?: UniquenessVisitReuseOutput
+}
+
+export type StoreStateWrapped = {
+    value?: StoreStateOutput
+}
+
+export type AbiDefinitionsWrapped = {
+    value?: AbiDefinitionsOutput
+}
+
 export type FunctionFactsResponse = FunctionFactsOutput
+
+export type UniquenessTypesIdentityResponse = u8[]
+
+export type UniquenessContentIdentityResponse = u8[]
+
+export type UniquenessPrepareProgramResponse = UniquenessPrepareProgramOutput
+
+export type UniquenessReplayCreateResponse = UniquenessReplayCreateOutput
+
+export type UniquenessTraceAppendResponse = UniquenessTraceAppendOutput
+
+export type UniquenessTracePublicationResponse = UniquenessTracePublicationOutput
+
+export type UniquenessShortcutScanResponse = UniquenessShortcutScanOutput
+
+export type UniquenessShortcutPublishResponse = UniquenessShortcutPublishOutput
+
+export type UniquenessMemoDiskInspectResponse = UniquenessMemoDiskInspectOutput
+
+export type UniquenessMemoWriteResponse = u8[]
+
+export type UniquenessVisitIntakeResponse = UniquenessVisitIntakeOutput
+
+export type UniquenessVisitReuseResponse = UniquenessVisitReuseOutput
+
+export type UniquenessVisitAdoptPlanResponse = UniquenessVisitAdoptPlanOutput
+
+export type UniquenessMemoProbeResponse = UniquenessMemoProbeOutput
+
+export type UniquenessFunctionVisitResponse = UniquenessFunctionVisitOutput
+
+export type UniquenessFunctionPrepareResponse = UniquenessFunctionPrepareOutput
 
 export type UniquenessProgramResponse = UniquenessProgramOutput
 
-export type UniquenessReplayResponse = {
-    uniqueness_types_identity?: u8[],
-    uniqueness_content_identity?: u8[],
-    uniqueness_replay_create?: UniquenessReplayCreateOutput,
-    uniqueness_trace_append?: UniquenessTraceAppendOutput,
-    uniqueness_trace_publication?: UniquenessTracePublicationOutput,
-    uniqueness_shortcut_scan?: UniquenessShortcutScanOutput,
-    uniqueness_shortcut_publish?: UniquenessShortcutPublishOutput,
-    uniqueness_memo_disk_inspect?: {
-        value?: UniquenessMemoDiskInspectOutput
-    },
-    uniqueness_memo_write?: u8[],
-    uniqueness_memo_probe?: UniquenessMemoProbeOutput
-}
+export type StoreStateResponse = StoreStateOutput
 
-export type UniquenessVisitResponse = {
-    uniqueness_prepare_program?: UniquenessPrepareProgramOutput,
-    uniqueness_visit_intake?: UniquenessVisitIntakeOutput,
-    uniqueness_visit_reuse?: {
-        value?: UniquenessVisitReuseOutput
-    },
-    uniqueness_visit_adopt_plan?: UniquenessVisitAdoptPlanOutput,
-    uniqueness_function_visit?: UniquenessFunctionVisitOutput,
-    uniqueness_function_prepare?: UniquenessFunctionPrepareOutput
-}
+export type InlinePrepareResponse = InlinePrepareOutput
 
-export type TypesResponse = {
-    store_state?: {
-        value?: StoreStateOutput
-    },
-    abi_definitions?: {
-        value?: AbiDefinitionsOutput
-    },
-    abi_type_names?: string[],
-    abi_view?: AbiViewOutput,
-    stable_type_names?: StableTypeNamesOutput
-}
+export type InlinePublishResponse = InlinePublishOutput
 
-export type LoweringResponse = {
-    inline_prepare?: InlinePrepareOutput,
-    inline_publish?: InlinePublishInput,
-    execute_loop_layout?: ExecuteLoopLayoutOutput,
-    stable_names?: StableNamesOutput,
-    reference_graph?: ReferenceGraphOutput,
-    reference_imports?: string[],
-    loop_fields?: LoopFieldsOutput
-}
+export type ExecuteLoopLayoutResponse = ExecuteLoopLayoutOutput
+
+export type AbiDefinitionsResponse = AbiDefinitionsOutput
+
+export type AbiTypeNamesResponse = string[]
+
+export type AbiViewResponse = AbiViewOutput
+
+export type StableTypeNamesResponse = StableTypeNamesOutput
+
+export type StableNamesResponse = StableNamesOutput
+
+export type ReferenceGraphResponse = ReferenceGraphOutput
+
+export type ReferenceImportsResponse = string[]
+
+export type LoopFieldsResponse = LoopFieldsOutput
 
 export enum Response {
-    UniquenessReplay(UniquenessReplayResponse),
-    UniquenessVisit(UniquenessVisitResponse),
-    UniquenessProgram(UniquenessProgramResponse),
     FunctionFacts(FunctionFactsResponse),
-    Types(TypesResponse),
-    Lowering(LoweringResponse)
+    UniquenessTypesIdentity(UniquenessTypesIdentityResponse),
+    UniquenessContentIdentity(UniquenessContentIdentityResponse),
+    UniquenessPrepareProgram(UniquenessPrepareProgramResponse),
+    UniquenessReplayCreate(UniquenessReplayCreateResponse),
+    UniquenessTraceAppend(UniquenessTraceAppendResponse),
+    UniquenessTracePublication(UniquenessTracePublicationResponse),
+    UniquenessShortcutScan(UniquenessShortcutScanResponse),
+    UniquenessShortcutPublish(UniquenessShortcutPublishResponse),
+    UniquenessMemoDiskInspect(UniquenessMemoDiskInspectWrapped),
+    UniquenessMemoWrite(UniquenessMemoWriteResponse),
+    UniquenessVisitIntake(UniquenessVisitIntakeResponse),
+    UniquenessVisitReuse(UniquenessVisitReuseWrapped),
+    UniquenessVisitAdoptPlan(UniquenessVisitAdoptPlanResponse),
+    UniquenessMemoProbe(UniquenessMemoProbeResponse),
+    UniquenessFunctionVisit(UniquenessFunctionVisitResponse),
+    UniquenessFunctionPrepare(UniquenessFunctionPrepareResponse),
+    UniquenessProgram(UniquenessProgramResponse),
+    StoreState(StoreStateWrapped),
+    InlinePrepare(InlinePrepareResponse),
+    InlinePublish(InlinePublishResponse),
+    ExecuteLoopLayout(ExecuteLoopLayoutResponse),
+    AbiDefinitions(AbiDefinitionsWrapped),
+    AbiTypeNames(AbiTypeNamesResponse),
+    AbiView(AbiViewResponse),
+    StableTypeNames(StableTypeNamesResponse),
+    StableNames(StableNamesResponse),
+    ReferenceGraph(ReferenceGraphResponse),
+    ReferenceImports(ReferenceImportsResponse),
+    LoopFields(LoopFieldsResponse),
+    Empty(bool)
 }

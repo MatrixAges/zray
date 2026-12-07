@@ -1,0 +1,71 @@
+<Module>
+    <Type from="../operation" as="Facade" />
+    <Type from="../group_requests" as="Dispatch" />
+    <Type from="../group" as="Result" />
+
+    <Args in={Dispatch.ProjectScopeRequest} out={Result.ProjectScopeResponse} />
+
+    <Switch on={$in.op}>
+        <Case value={Facade.Operation.ProjectPackageOwner}>
+            <If on={$in.project_package_owner != null}>
+                <Call
+                    fn="../../project/target/scope/owner"
+                    in={$in.project_package_owner}
+                />
+
+                <Return
+                    value={{
+                        project_package_owner: $ctx.owner
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Operation.ProjectPackageBoundary}>
+            <If on={$in.project_package_boundary != null}>
+                <Call
+                    fn="../../project/target/scope/check"
+                    in={$in.project_package_boundary}
+                />
+
+                <Return
+                    value={{
+                        project_package_boundary: $ctx.check
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Operation.ModuleRecordImport}>
+            <If on={$in.module_record_import != null}>
+                <Call
+                    fn="../../module_record/import_record"
+                    in={$in.module_record_import}
+                />
+
+                <Return
+                    value={{
+                        module_record_import: $ctx.import_record
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Operation.CompiledImportResolution}>
+            <If on={$in.compiled_import_resolution != null}>
+                <Call
+                    module="../../compiled/resolution/resolve.rx"
+                    in={$in.compiled_import_resolution}
+                />
+
+                <Return
+                    value={{
+                        compiled_import_resolution: $ctx.resolve
+                    }}
+                />
+            </If>
+        </Case>
+    </Switch>
+
+    <Return value={{}} />
+</Module>

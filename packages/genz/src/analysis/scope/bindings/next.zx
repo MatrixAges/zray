@@ -45,6 +45,13 @@ export default function (in: Input): Output {
         }
     }
 
+    if (position < data.borrowed.length && data.borrowed[position]) {
+        return {
+            ...binding,
+            action: Action.Skip
+        }
+    }
+
     if (position < data.changes.length && data.changes[position] != null) {
         return {
             ...binding,

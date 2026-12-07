@@ -1,0 +1,44 @@
+<Module>
+    <Type from="../operation" as="Facade" />
+    <Type from="../group_requests" as="Dispatch" />
+    <Type from="../group" as="Result" />
+
+    <Args
+        in={Dispatch.CacheSemanticBinaryRequest}
+        out={Result.CacheSemanticBinaryResponse}
+    />
+
+    <Switch on={$in.op}>
+        <Case value={Facade.Operation.SemanticCacheBinaryEncode}>
+            <If on={$in.semantic_cache_binary_encode != null}>
+                <Call
+                    module="../../semantic_cache/binary/encode.rx"
+                    in={$in.semantic_cache_binary_encode}
+                />
+
+                <Return
+                    value={{
+                        semantic_cache_binary_encode: $ctx.encode
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Operation.SemanticCacheBinaryDecode}>
+            <If on={$in.semantic_cache_binary_decode != null}>
+                <Call
+                    module="../../semantic_cache/binary/decode.rx"
+                    in={$in.semantic_cache_binary_decode}
+                />
+
+                <Return
+                    value={{
+                        semantic_cache_binary_decode: $ctx.decode
+                    }}
+                />
+            </If>
+        </Case>
+    </Switch>
+
+    <Return value={{}} />
+</Module>

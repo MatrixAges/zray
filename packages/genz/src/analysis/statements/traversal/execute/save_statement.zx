@@ -19,7 +19,9 @@ export default function (in: Input): Output {
             ...current,
             effects,
             valid: false,
-            running: false
+            running: false,
+            waiting: false,
+            step: null
         }
     }
 
@@ -30,6 +32,8 @@ export default function (in: Input): Output {
         effects,
         writes: current.writes.push(emitted.omit(["cursor"]))[0],
         cursor,
-        running: cursor > current.first
+        running: cursor > current.first,
+        waiting: false,
+        step: null
     }
 }

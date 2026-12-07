@@ -1,0 +1,14 @@
+import { Request } from "../request"
+
+import type { PublishStateInput } from "../request"
+
+export type Input = Request
+
+export type Output = PublishStateInput?
+
+export default function (in: Input): Output {
+    return match in {
+        Request.PublishState(value) => value,
+        _ => null
+    }
+}

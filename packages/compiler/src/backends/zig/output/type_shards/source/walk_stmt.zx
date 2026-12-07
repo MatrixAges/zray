@@ -72,14 +72,16 @@ export default function (in: Input): Output {
             _ => stmts.variable_value[slot]
         }
 
-        const with_type = match {
-            type_expr == null => work.exprs,
-            _ => work.exprs.push(type_expr)[0]
+        if (type_expr == null) {
+            return {
+                ...work,
+                exprs: work.exprs.push(value_expr)[0]
+            }
         }
 
         return {
             ...work,
-            exprs: with_type.push(value_expr)[0]
+            exprs: work.exprs.push(type_expr)[0].push(value_expr)[0]
         }
     }
 
@@ -163,12 +165,13 @@ export default function (in: Input): Output {
     if (tag == StatementsKind.Result) {
         const value = stmts.result[slot]
 
-        return match {
-            value == null => work,
-            _ => {
-                ...work,
-                exprs: work.exprs.push(value)[0]
-            }
+        if (value == null) {
+            return work
+        }
+
+        return {
+            ...work,
+            exprs: work.exprs.push(value)[0]
         }
     }
 

@@ -1,0 +1,52 @@
+import { SchedulePause, ScopeStep } from "./model"
+
+import type { ScheduleWalk, ScopeWalk, WalkReceipt as Input } from "./model"
+
+export type Output = ScheduleWalk
+
+export default function (in: Input): Output {
+    const { walk, receipt } = in
+
+    const pause = walk.pause
+
+    if (pause == null) {
+        return {
+            ...walk,
+            waiting: false
+        }
+    }
+
+    const rows: ScopeWalk? = match pause {
+        SchedulePause.Rows(value) => value,
+        _ => null
+    }
+
+    if (rows != null) {
+        return {
+            ...walk,
+            waiting: false,
+            pause: SchedulePause.Rows({
+                ...rows,
+                waiting: false,
+                step: ScopeStep.Receipt(receipt)
+            })
+        }
+    }
+
+    const operand: u32? = match pause {
+        SchedulePause.Work(_) => receipt.expression,
+        _ => walk.operand
+    }
+
+    const next_pause: SchedulePause? = match pause {
+        SchedulePause.Work(_) => null,
+        _ => pause
+    }
+
+    return {
+        ...walk,
+        waiting: false,
+        pause: next_pause,
+        operand
+    }
+}

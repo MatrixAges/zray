@@ -1,0 +1,14 @@
+import { PendingState } from "../model"
+
+import type { Cursor as UpdateCursor } from "../../../../collections/update/workflow"
+
+export type Input = PendingState
+
+export type Output = UpdateCursor?
+
+export default function (in: Input): Output {
+    return match in {
+        PendingState.Update(value) => value,
+        _ => null
+    }
+}

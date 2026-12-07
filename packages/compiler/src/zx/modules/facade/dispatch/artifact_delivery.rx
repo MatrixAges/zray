@@ -1,0 +1,41 @@
+<Module>
+    <Type from="../operation" as="Facade" />
+    <Type from="../group_requests" as="Dispatch" />
+    <Type from="../group" as="Result" />
+
+    <Args in={Dispatch.ArtifactDeliveryRequest} out={Result.ArtifactDeliveryResponse} />
+
+    <Switch on={$in.op}>
+        <Case value={Facade.Operation.ExternalInterfaceDelivery}>
+            <If on={$in.external_interface_delivery != null}>
+                <Call
+                    module="../../external/delivery/run.rx"
+                    in={$in.external_interface_delivery}
+                />
+
+                <Return
+                    value={{
+                        external_interface_delivery: $ctx.run
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Operation.NativeInterfaceDelivery}>
+            <If on={$in.native_interface_delivery != null}>
+                <Call
+                    module="../../native/delivery/run.rx"
+                    in={$in.native_interface_delivery}
+                />
+
+                <Return
+                    value={{
+                        native_interface_delivery: $ctx.run
+                    }}
+                />
+            </If>
+        </Case>
+    </Switch>
+
+    <Return value={{}} />
+</Module>

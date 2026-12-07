@@ -1,0 +1,16 @@
+import { PendingState } from "../model"
+
+import type {
+    Pending as Conditional
+} from "../../../../expressions/evaluate/conditional"
+
+export type Input = PendingState
+
+export type Output = Conditional?
+
+export default function (in: Input): Output {
+    return match in {
+        PendingState.Conditional(value) => value,
+        _ => null
+    }
+}

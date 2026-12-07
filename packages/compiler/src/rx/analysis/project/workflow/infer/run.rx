@@ -1,122 +1,116 @@
 <Module>
     <Type from="../model" as="Model" />
+    <Type from="request_kind" as="Kind" />
 
     <Args in={Model.Request} out={Model.Outcome} />
 
-    <If on={$in.history != null}>
-        <Call fn="../history" in={$in.history} />
+    <Call fn="request_kind" in={$in} />
 
-        <Return
-            value={{
-                reuse: $ctx.history,
-                zx_entry: false,
-                shortcuts: [],
-                batches: []
-            }}
-        />
-    </If>
+    <Switch on={$ctx.request_kind}>
+        <Case value={Kind.RequestKind.History}>
+            <Call fn="unwrap_history" in={$in} />
 
-    <If on={$in.entry != null}>
-        <Call fn="../../entry/kind" in={$in.entry} />
+            <If on={$ctx.unwrap_history != null}>
+                <Call fn="../history" in={$ctx.unwrap_history} />
 
-        <Return
-            value={{
-                reuse: Model.Reuse.Fresh,
-                zx_entry: $ctx.kind,
-                shortcuts: [],
-                batches: []
-            }}
-        />
-    </If>
+                <Call fn="wrap_reuse" />
 
-    <If on={$in.lookup != null}>
-        <Call fn="../../entry/lookup" in={$in.lookup} />
+                <Return value={$ctx.wrap_reuse} />
+            </If>
+        </Case>
 
-        <Return
-            value={{
-                reuse: Model.Reuse.Fresh,
-                zx_entry: false,
-                entry_row: $ctx.lookup,
-                shortcuts: [],
-                batches: []
-            }}
-        />
-    </If>
+        <Case value={Kind.RequestKind.Entry}>
+            <Call fn="unwrap_entry" in={$in} />
 
-    <If on={$in.shortcuts != null}>
-        <Call module="../derive/shortcuts" in={$in.shortcuts} />
+            <If on={$ctx.unwrap_entry != null}>
+                <Call fn="../../entry/kind" in={$ctx.unwrap_entry} />
 
-        <Return
-            value={{
-                reuse: Model.Reuse.Fresh,
-                zx_entry: false,
-                shortcuts: $ctx.shortcuts,
-                batches: []
-            }}
-        />
-    </If>
+                <Call fn="wrap_zx_entry" />
 
-    <If on={$in.ports != null}>
-        <Call module="../../constraints/ports/run" in={$in.ports} />
+                <Return value={$ctx.wrap_zx_entry} />
+            </If>
+        </Case>
 
-        <Return
-            value={{
-                reuse: Model.Reuse.Fresh,
-                zx_entry: false,
-                shortcuts: [],
-                batches: $ctx.run
-            }}
-        />
-    </If>
+        <Case value={Kind.RequestKind.Lookup}>
+            <Call fn="unwrap_lookup" in={$in} />
 
-    <If on={$in.collection != null}>
-        <Call module="../../constraints/collection/run" in={$in.collection} />
+            <If on={$ctx.unwrap_lookup != null}>
+                <Call fn="../../entry/lookup" in={$ctx.unwrap_lookup} />
 
-        <Return
-            value={{
-                reuse: Model.Reuse.Fresh,
-                zx_entry: false,
-                shortcuts: [],
-                batches: [],
-                collection: $ctx.run
-            }}
-        />
-    </If>
+                <Call fn="wrap_entry_row" />
 
-    <If on={$in.solve != null}>
-        <Call module="../../../inference/solve/run" in={$in.solve} />
+                <Return value={$ctx.wrap_entry_row} />
+            </If>
+        </Case>
 
-        <Return
-            value={{
-                reuse: Model.Reuse.Fresh,
-                zx_entry: false,
-                shortcuts: [],
-                batches: [],
-                solve: $ctx.run
-            }}
-        />
-    </If>
+        <Case value={Kind.RequestKind.Shortcuts}>
+            <Call fn="unwrap_shortcuts" in={$in} />
 
-    <If on={$in.signatures != null}>
-        <Call module="../../signatures/collect_signatures" in={$in.signatures} />
+            <If on={$ctx.unwrap_shortcuts != null}>
+                <Call module="../derive/shortcuts" in={$ctx.unwrap_shortcuts} />
 
-        <Return
-            value={{
-                reuse: Model.Reuse.Fresh,
-                zx_entry: false,
-                shortcuts: [],
-                batches: [],
-                signatures: $ctx.collect_signatures
-            }}
-        />
-    </If>
+                <Call fn="wrap_shortcuts" />
 
-    <Return
-        value={{
-            reuse: Model.Reuse.Fresh,
-            zx_entry: false,
-            shortcuts: [],
-            batches: []
-        }}
-    />
+                <Return value={$ctx.wrap_shortcuts} />
+            </If>
+        </Case>
+
+        <Case value={Kind.RequestKind.Ports}>
+            <Call fn="unwrap_ports" in={$in} />
+
+            <If on={$ctx.unwrap_ports != null}>
+                <Call module="../../constraints/ports/run" in={$ctx.unwrap_ports} />
+
+                <Call fn="wrap_batches" />
+
+                <Return value={$ctx.wrap_batches} />
+            </If>
+        </Case>
+
+        <Case value={Kind.RequestKind.Collection}>
+            <Call fn="unwrap_collection" in={$in} />
+
+            <If on={$ctx.unwrap_collection != null}>
+                <Call
+                    module="../../constraints/collection/run"
+                    in={$ctx.unwrap_collection}
+                />
+
+                <Call fn="wrap_collection" />
+
+                <Return value={$ctx.wrap_collection} />
+            </If>
+        </Case>
+
+        <Case value={Kind.RequestKind.Solve}>
+            <Call fn="unwrap_solve" in={$in} />
+
+            <If on={$ctx.unwrap_solve != null}>
+                <Call module="../../../inference/solve/run" in={$ctx.unwrap_solve} />
+
+                <Call fn="wrap_solve" />
+
+                <Return value={$ctx.wrap_solve} />
+            </If>
+        </Case>
+
+        <Case value={Kind.RequestKind.Signatures}>
+            <Call fn="unwrap_signatures" in={$in} />
+
+            <If on={$ctx.unwrap_signatures != null}>
+                <Call
+                    module="../../signatures/collect_signatures"
+                    in={$ctx.unwrap_signatures}
+                />
+
+                <Call fn="wrap_signatures" />
+
+                <Return value={$ctx.wrap_signatures} />
+            </If>
+        </Case>
+    </Switch>
+
+    <Call fn="wrap_reuse" in={Model.Reuse.Fresh} />
+
+    <Return value={$ctx.wrap_reuse} />
 </Module>

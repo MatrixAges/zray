@@ -8,20 +8,21 @@
         on={$in.source.kind == Transform.TransformKind.Every ||
             $in.source.kind == Transform.TransformKind.Some}
     >
-        <Return
-            value={{
-                work: {
-                    scalar: {
-                        ...$in,
-                        bound: null,
-                        layout: null,
-                        predicate_name: null,
-                        callback: null
-                    },
-                    child: $in.source.target
+        <Call
+            fn="work/scalar"
+            in={{
+                child: $in.source.target,
+                cursor: {
+                    scope: $in.scope,
+                    bound: null,
+                    layout: null,
+                    predicate_name: null,
+                    callback: null
                 }
             }}
         />
+
+        <Return value={$ctx.scalar} />
     </If>
 
     <Call
@@ -49,18 +50,19 @@
         <Return value={$ctx.simd_result} />
     </If>
 
-    <Return
-        value={{
-            work: {
-                scalar: {
-                    ...$in,
-                    bound: null,
-                    layout: null,
-                    predicate_name: null,
-                    callback: null
-                },
-                child: $in.source.target
+    <Call
+        fn="work/scalar"
+        in={{
+            child: $in.source.target,
+            cursor: {
+                scope: $in.scope,
+                bound: null,
+                layout: null,
+                predicate_name: null,
+                callback: null
             }
         }}
     />
+
+    <Return value={$ctx.scalar} />
 </Module>

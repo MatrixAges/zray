@@ -1,39 +1,57 @@
 import type {
-    Request as InferenceRequest,
-    Response as InferenceResponse
+    RxMixedHistoryReplayInput,
+    RxMixedHistoryStartInput,
+    RxMixedHistoryRecordInput,
+    RxMixedRelocatePlanInput,
+    RxHistoryBodyEditsInput
+} from "./history"
+import type {
+    RxRegisterKnownTypesInput,
+    RxRegisterAssignmentSeriesInput,
+    RxScopeRegisterInput,
+    RxScopeLookupInput,
+    RxMergeUnificationInput,
+    RxReadFieldInput,
+    RxUpdateObjectReadinessInput,
+    RxOptionalQueryInput,
+    RxResolveIndexInput
 } from "./inference"
 import type {
-    Request as ProgramRequest,
-    Response as ProgramResponse
+    RxExecuteMixedInput,
+    RxOpenMixedStateInput,
+    RxMixedExportsInput,
+    RxCaptureMixedObservationsInput,
+    RxMixedCollectInput,
+    RxRetireMixedResultsInput,
+    RxMixedCalleesInput,
+    RxMixedImportBindingsInput,
+    RxMixedBodyLinkInput,
+    RxCompileMixedZxInput
+} from "./mixed"
+import type {
+    RxCompileParallelTaskInput,
+    RxExecuteStatementsInput,
+    RxInlineExpressionInput,
+    RxProgramStoreBindInput,
+    RxCompileStoreInitializerInput,
+    RxPrepareStoreDefinitionInput,
+    RxConditionWalkInput,
+    RxStoreReferenceColumnsInput,
+    RxCheckValueAttributesInput
 } from "./program"
 import type {
-    Request as ProjectRequest,
-    Response as ProjectResponse
+    RxRegisterGraphModulesInput,
+    RxConstructSourceGraphInput,
+    RxScanSourceGraphInput,
+    RxExecuteInferenceInput,
+    RxTraverseFlowInput,
+    RxVisitDeclarationsInput,
+    RxRetainTypeImportsInput,
+    RxPublishTypeImportsInput,
+    RxPrepareFlowInput
 } from "./project"
 
 export enum Operation {
-    RxConditionWalk,
-    RxStoreReferenceColumns,
-    RxCheckValueAttributes,
-    RxMixedHistoryReplay,
-    RxMixedHistoryStart,
-    RxMixedHistoryRecord,
-    RxMixedRelocatePlan,
-    RxHistoryBodyEdits,
-    RxRegisterGraphModules,
-    RxConstructSourceGraph,
-    RxScanSourceGraph,
-    RxExecuteInference,
-    RxTraverseFlow,
-    RxVisitDeclarations,
-    RxPublishTypeImports,
-    RxPrepareFlow,
-    RxCompileParallelTask,
-    RxExecuteStatements,
-    RxInlineExpression,
-    RxProgramStoreBind,
-    RxCompileStoreInitializer,
-    RxPrepareStoreDefinition,
     RxRegisterKnownTypes,
     RxRegisterAssignmentSeries,
     RxScopeRegister,
@@ -43,6 +61,24 @@ export enum Operation {
     RxUpdateObjectReadiness,
     RxOptionalQuery,
     RxResolveIndex,
+    RxCompileParallelTask,
+    RxExecuteStatements,
+    RxInlineExpression,
+    RxProgramStoreBind,
+    RxCompileStoreInitializer,
+    RxPrepareStoreDefinition,
+    RxConditionWalk,
+    RxStoreReferenceColumns,
+    RxCheckValueAttributes,
+    RxRegisterGraphModules,
+    RxConstructSourceGraph,
+    RxScanSourceGraph,
+    RxExecuteInference,
+    RxTraverseFlow,
+    RxVisitDeclarations,
+    RxRetainTypeImports,
+    RxPublishTypeImports,
+    RxPrepareFlow,
     RxExecuteMixed,
     RxOpenMixedState,
     RxMixedExports,
@@ -53,18 +89,54 @@ export enum Operation {
     RxMixedImportBindings,
     RxMixedBodyLink,
     RxCompileMixedZx,
-    RxRetainTypeImports
+    RxMixedHistoryReplay,
+    RxMixedHistoryStart,
+    RxMixedHistoryRecord,
+    RxMixedRelocatePlan,
+    RxHistoryBodyEdits
 }
 
-export type Request =
-    ProjectRequest &
-    ProgramRequest &
-    InferenceRequest &
-    {
-        op: Operation
-    }
-
-export type Response =
-    ProjectResponse &
-    ProgramResponse &
-    InferenceResponse
+export enum Request {
+    RxRegisterKnownTypes(RxRegisterKnownTypesInput),
+    RxRegisterAssignmentSeries(RxRegisterAssignmentSeriesInput),
+    RxScopeRegister(RxScopeRegisterInput),
+    RxScopeLookup(RxScopeLookupInput),
+    RxMergeUnification(RxMergeUnificationInput),
+    RxReadField(RxReadFieldInput),
+    RxUpdateObjectReadiness(RxUpdateObjectReadinessInput),
+    RxOptionalQuery(RxOptionalQueryInput),
+    RxResolveIndex(RxResolveIndexInput),
+    RxCompileParallelTask(RxCompileParallelTaskInput),
+    RxExecuteStatements(RxExecuteStatementsInput),
+    RxInlineExpression(RxInlineExpressionInput),
+    RxProgramStoreBind(RxProgramStoreBindInput),
+    RxCompileStoreInitializer(RxCompileStoreInitializerInput),
+    RxPrepareStoreDefinition(RxPrepareStoreDefinitionInput),
+    RxConditionWalk(RxConditionWalkInput),
+    RxStoreReferenceColumns(RxStoreReferenceColumnsInput),
+    RxCheckValueAttributes(RxCheckValueAttributesInput),
+    RxRegisterGraphModules(RxRegisterGraphModulesInput),
+    RxConstructSourceGraph(RxConstructSourceGraphInput),
+    RxScanSourceGraph(RxScanSourceGraphInput),
+    RxExecuteInference(RxExecuteInferenceInput),
+    RxTraverseFlow(RxTraverseFlowInput),
+    RxVisitDeclarations(RxVisitDeclarationsInput),
+    RxRetainTypeImports(RxRetainTypeImportsInput),
+    RxPublishTypeImports(RxPublishTypeImportsInput),
+    RxPrepareFlow(RxPrepareFlowInput),
+    RxExecuteMixed(RxExecuteMixedInput),
+    RxOpenMixedState(RxOpenMixedStateInput),
+    RxMixedExports(RxMixedExportsInput),
+    RxCaptureMixedObservations(RxCaptureMixedObservationsInput),
+    RxMixedCollect(RxMixedCollectInput),
+    RxRetireMixedResults(RxRetireMixedResultsInput),
+    RxMixedCallees(RxMixedCalleesInput),
+    RxMixedImportBindings(RxMixedImportBindingsInput),
+    RxMixedBodyLink(RxMixedBodyLinkInput),
+    RxCompileMixedZx(RxCompileMixedZxInput),
+    RxMixedHistoryReplay(RxMixedHistoryReplayInput),
+    RxMixedHistoryStart(RxMixedHistoryStartInput),
+    RxMixedHistoryRecord(RxMixedHistoryRecordInput),
+    RxMixedRelocatePlan(RxMixedRelocatePlanInput),
+    RxHistoryBodyEdits(RxHistoryBodyEditsInput)
+}

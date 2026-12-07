@@ -9,41 +9,19 @@
 
     <Switch on={$ctx.group}>
         <Case value={Dispatch.Group.UniquenessReplay}>
-            <Call fn="tagged/unwrap_uniqueness_replay" in={$in} />
+            <Call module="dispatch_uniqueness_replay" in={$in} />
 
-            <If on={$ctx.unwrap_uniqueness_replay != null}>
-                <Call
-                    module="dispatch_uniqueness_replay"
-                    in={$ctx.unwrap_uniqueness_replay}
-                />
-
-                <Call
-                    fn="tagged/wrap_uniqueness_replay"
-                />
-
-                <Return value={$ctx.wrap_uniqueness_replay} />
-            </If>
+            <Return value={$ctx.dispatch_uniqueness_replay} />
         </Case>
 
         <Case value={Dispatch.Group.UniquenessVisit}>
-            <Call fn="tagged/unwrap_uniqueness_visit" in={$in} />
+            <Call module="dispatch_uniqueness_visit" in={$in} />
 
-            <If on={$ctx.unwrap_uniqueness_visit != null}>
-                <Call
-                    module="dispatch_uniqueness_visit"
-                    in={$ctx.unwrap_uniqueness_visit}
-                />
-
-                <Call
-                    fn="tagged/wrap_uniqueness_visit"
-                />
-
-                <Return value={$ctx.wrap_uniqueness_visit} />
-            </If>
+            <Return value={$ctx.dispatch_uniqueness_visit} />
         </Case>
 
         <Case value={Dispatch.Group.UniquenessProgram}>
-            <Call fn="tagged/unwrap_uniqueness_program" in={$in} />
+            <Call fn="analysis_tagged/unwrap_uniqueness_program" in={$in} />
 
             <If on={$ctx.unwrap_uniqueness_program != null}>
                 <Call
@@ -51,50 +29,38 @@
                     in={$ctx.unwrap_uniqueness_program}
                 />
 
-                <Call fn="tagged/wrap_uniqueness_program" />
+                <Call fn="analysis_tagged/wrap_uniqueness_program" />
 
                 <Return value={$ctx.wrap_uniqueness_program} />
             </If>
         </Case>
 
         <Case value={Dispatch.Group.FunctionFacts}>
-            <Call fn="tagged/unwrap_function_facts" in={$in} />
+            <Call fn="analysis_tagged/unwrap_function_facts" in={$in} />
 
             <If on={$ctx.unwrap_function_facts != null}>
                 <Call module="../facts/analyze" in={$ctx.unwrap_function_facts} />
 
-                <Call fn="tagged/wrap_function_facts" />
+                <Call fn="analysis_tagged/wrap_function_facts" />
 
                 <Return value={$ctx.wrap_function_facts} />
             </If>
         </Case>
 
         <Case value={Dispatch.Group.Types}>
-            <Call fn="tagged/unwrap_types" in={$in} />
+            <Call module="dispatch_types" in={$in} />
 
-            <If on={$ctx.unwrap_types != null}>
-                <Call module="dispatch_types" in={$ctx.unwrap_types} />
-
-                <Call fn="tagged/wrap_types" />
-
-                <Return value={$ctx.wrap_types} />
-            </If>
+            <Return value={$ctx.dispatch_types} />
         </Case>
 
         <Case value={Dispatch.Group.Lowering}>
-            <Call fn="tagged/unwrap_lowering" in={$in} />
+            <Call module="dispatch_lowering" in={$in} />
 
-            <If on={$ctx.unwrap_lowering != null}>
-                <Call module="dispatch_lowering" in={$ctx.unwrap_lowering} />
-
-                <Call fn="tagged/wrap_lowering" />
-
-                <Return value={$ctx.wrap_lowering} />
-            </If>
+            <Return value={$ctx.dispatch_lowering} />
         </Case>
     </Switch>
 
-    <Call fn="tagged/empty_response" in={true} />
+    <Call fn="analysis_tagged/empty_response" in={true} />
 
     <Return value={$ctx.empty_response} />
 </Module>

@@ -1,18 +1,5 @@
 import { Request } from "./analysis_model"
 
-export type {
-    LoweringRequest,
-    TypesRequest,
-    UniquenessReplayRequest,
-    UniquenessVisitRequest
-} from "./analysis_model"
-export type {
-    LoweringResponse,
-    TypesResponse,
-    UniquenessReplayResponse,
-    UniquenessVisitResponse
-} from "./analysis_response"
-
 export enum Group {
     UniquenessReplay,
     UniquenessVisit,
@@ -28,11 +15,35 @@ export type Output = Group
 
 export default function group(in: Input): Output {
     return match in {
-        Request.UniquenessReplay(_) => Group.UniquenessReplay,
-        Request.UniquenessVisit(_) => Group.UniquenessVisit,
-        Request.UniquenessProgram(_) => Group.UniquenessProgram,
         Request.FunctionFacts(_) => Group.FunctionFacts,
-        Request.Types(_) => Group.Types,
-        Request.Lowering(_) => Group.Lowering
+        Request.UniquenessTypesIdentity(_) => Group.UniquenessReplay,
+        Request.UniquenessContentIdentity(_) => Group.UniquenessReplay,
+        Request.UniquenessPrepareProgram(_) => Group.UniquenessVisit,
+        Request.UniquenessReplayCreate(_) => Group.UniquenessReplay,
+        Request.UniquenessTraceAppend(_) => Group.UniquenessReplay,
+        Request.UniquenessTracePublication(_) => Group.UniquenessReplay,
+        Request.UniquenessShortcutScan(_) => Group.UniquenessReplay,
+        Request.UniquenessShortcutPublish(_) => Group.UniquenessReplay,
+        Request.UniquenessMemoDiskInspect(_) => Group.UniquenessReplay,
+        Request.UniquenessMemoWrite(_) => Group.UniquenessReplay,
+        Request.UniquenessVisitIntake(_) => Group.UniquenessVisit,
+        Request.UniquenessVisitReuse(_) => Group.UniquenessVisit,
+        Request.UniquenessVisitAdoptPlan(_) => Group.UniquenessVisit,
+        Request.UniquenessMemoProbe(_) => Group.UniquenessReplay,
+        Request.UniquenessFunctionVisit(_) => Group.UniquenessVisit,
+        Request.UniquenessFunctionPrepare(_) => Group.UniquenessVisit,
+        Request.UniquenessProgram(_) => Group.UniquenessProgram,
+        Request.StoreState(_) => Group.Types,
+        Request.InlinePrepare(_) => Group.Lowering,
+        Request.InlinePublish(_) => Group.Lowering,
+        Request.ExecuteLoopLayout(_) => Group.Lowering,
+        Request.AbiDefinitions(_) => Group.Types,
+        Request.AbiTypeNames(_) => Group.Types,
+        Request.AbiView(_) => Group.Types,
+        Request.StableTypeNames(_) => Group.Types,
+        Request.StableNames(_) => Group.Lowering,
+        Request.ReferenceGraph(_) => Group.Lowering,
+        Request.ReferenceImports(_) => Group.Lowering,
+        Request.LoopFields(_) => Group.Lowering
     }
 }

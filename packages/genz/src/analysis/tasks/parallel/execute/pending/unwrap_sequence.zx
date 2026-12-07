@@ -1,0 +1,16 @@
+import { PendingState } from "../model"
+
+import type {
+    Cursor as SequenceCursor
+} from "../../../../expressions/aggregate/execute/sequence_run_model"
+
+export type Input = PendingState
+
+export type Output = SequenceCursor?
+
+export default function (in: Input): Output {
+    return match in {
+        PendingState.Sequence(value) => value,
+        _ => null
+    }
+}

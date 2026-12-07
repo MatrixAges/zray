@@ -1,74 +1,86 @@
 <Module>
     <Type from="analysis_model" as="Facade" />
-    <Type from="group" as="Dispatch" />
+    <Type from="analysis_response" as="Result" />
 
-    <Args in={Dispatch.TypesRequest} out={Dispatch.TypesResponse} />
+    <Args in={Facade.Request} out={Result.Response} />
 
-    <Switch on={$in.op}>
+    <Call fn="analysis_tagged/request_op" in={$in} />
+
+    <Switch on={$ctx.request_op}>
         <Case value={Facade.Op.StoreState}>
-            <If on={$in.store_state != null}>
-                <Call module="../capability/state/render" in={$in.store_state} />
+            <Call fn="analysis_tagged/types/unwrap_store_state" in={$in} />
 
-                <Return
-                    value={{
-                        store_state: {
-                            value: $ctx.render
-                        }
-                    }}
+            <If on={$ctx.unwrap_store_state != null}>
+                <Call
+                    module="../capability/state/render"
+                    in={$ctx.unwrap_store_state}
                 />
+
+                <Call fn="analysis_tagged/types/wrap_store_state" />
+
+                <Return value={$ctx.wrap_store_state} />
             </If>
         </Case>
 
         <Case value={Facade.Op.AbiDefinitions}>
-            <If on={$in.abi_definitions != null}>
-                <Call module="../types/definitions/build" in={$in.abi_definitions} />
+            <Call fn="analysis_tagged/types/unwrap_abi_definitions" in={$in} />
 
-                <Return
-                    value={{
-                        abi_definitions: {
-                            value: $ctx.build
-                        }
-                    }}
+            <If on={$ctx.unwrap_abi_definitions != null}>
+                <Call
+                    module="../types/definitions/build"
+                    in={$ctx.unwrap_abi_definitions}
                 />
+
+                <Call fn="analysis_tagged/types/wrap_abi_definitions" />
+
+                <Return value={$ctx.wrap_abi_definitions} />
             </If>
         </Case>
 
         <Case value={Facade.Op.AbiTypeNames}>
-            <If on={$in.abi_type_names != null}>
-                <Call module="../abi/names/build" in={$in.abi_type_names} />
+            <Call fn="analysis_tagged/types/unwrap_abi_type_names" in={$in} />
 
-                <Return
-                    value={{
-                        abi_type_names: $ctx.build
-                    }}
+            <If on={$ctx.unwrap_abi_type_names != null}>
+                <Call
+                    module="../abi/names/build"
+                    in={$ctx.unwrap_abi_type_names}
                 />
+
+                <Call fn="analysis_tagged/types/wrap_abi_type_names" />
+
+                <Return value={$ctx.wrap_abi_type_names} />
             </If>
         </Case>
 
         <Case value={Facade.Op.AbiView}>
-            <If on={$in.abi_view != null}>
-                <Call module="../abi/view/build" in={$in.abi_view} />
+            <Call fn="analysis_tagged/types/unwrap_abi_view" in={$in} />
 
-                <Return
-                    value={{
-                        abi_view: $ctx.build
-                    }}
-                />
+            <If on={$ctx.unwrap_abi_view != null}>
+                <Call module="../abi/view/build" in={$ctx.unwrap_abi_view} />
+
+                <Call fn="analysis_tagged/types/wrap_abi_view" />
+
+                <Return value={$ctx.wrap_abi_view} />
             </If>
         </Case>
 
         <Case value={Facade.Op.StableTypeNames}>
-            <If on={$in.stable_type_names != null}>
-                <Call module="../names/type_names" in={$in.stable_type_names} />
+            <Call fn="analysis_tagged/types/unwrap_stable_type_names" in={$in} />
 
-                <Return
-                    value={{
-                        stable_type_names: $ctx.type_names
-                    }}
+            <If on={$ctx.unwrap_stable_type_names != null}>
+                <Call
+                    module="../names/type_names"
+                    in={$ctx.unwrap_stable_type_names}
                 />
+
+                <Call fn="analysis_tagged/types/wrap_stable_type_names" />
+
+                <Return value={$ctx.wrap_stable_type_names} />
             </If>
         </Case>
     </Switch>
 
-    <Return value={{}} />
+    <Call fn="analysis_tagged/empty_response" in={true} />
+
+    <Return value={$ctx.empty_response} />
 </Module>

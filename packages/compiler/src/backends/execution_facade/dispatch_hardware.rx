@@ -1,0 +1,90 @@
+<Module>
+    <Type from="model" as="Model" />
+    <Type from="request" as="Requests" />
+    <Type from="group" as="Dispatch" />
+
+    <Args in={Requests.Request} out={Model.Response} />
+
+    <Call fn="tagged/tag_hardware" in={$in} />
+
+    <Switch on={$ctx.tag_hardware}>
+        <Case value={Dispatch.HardwareOp.BuildHardwareGraph}>
+            <Call fn="tagged/unwrap_build_hardware_graph" in={$in} />
+
+            <If on={$ctx.unwrap_build_hardware_graph != null}>
+                <Call
+                    module="../hardware/construction/workflow/run"
+                    in={$ctx.unwrap_build_hardware_graph}
+                />
+
+                <Call fn="tagged/wrap_build_hardware_graph" />
+
+                <Return value={$ctx.wrap_build_hardware_graph} />
+            </If>
+        </Case>
+
+        <Case value={Dispatch.HardwareOp.PublishHardwareGraph}>
+            <Call fn="tagged/unwrap_publish_hardware_graph" in={$in} />
+
+            <If on={$ctx.unwrap_publish_hardware_graph != null}>
+                <Call
+                    module="../hardware/graph/publication/publish"
+                    in={$ctx.unwrap_publish_hardware_graph}
+                />
+
+                <Call fn="tagged/wrap_publish_hardware_graph" />
+
+                <Return value={$ctx.wrap_publish_hardware_graph} />
+            </If>
+        </Case>
+
+        <Case value={Dispatch.HardwareOp.ValidateHardwareGraph}>
+            <Call fn="tagged/unwrap_validate_hardware_graph" in={$in} />
+
+            <If on={$ctx.unwrap_validate_hardware_graph != null}>
+                <Call
+                    module="../hardware/graph/validate"
+                    in={$ctx.unwrap_validate_hardware_graph}
+                />
+
+                <Call fn="tagged/wrap_validate_hardware_graph" />
+
+                <Return value={$ctx.wrap_validate_hardware_graph} />
+            </If>
+        </Case>
+
+        <Case value={Dispatch.HardwareOp.RenderVerilog}>
+            <Call fn="tagged/unwrap_render_verilog" in={$in} />
+
+            <If on={$ctx.unwrap_render_verilog != null}>
+                <Call
+                    module="../verilog/workflow/render"
+                    in={$ctx.unwrap_render_verilog}
+                />
+
+                <Call fn="tagged/wrap_render_verilog" />
+
+                <Return value={$ctx.wrap_render_verilog} />
+            </If>
+        </Case>
+
+        <Case value={Dispatch.HardwareOp.VerifySymbolicProgram}>
+            <Call fn="tagged/unwrap_verify_symbolic_program" in={$in} />
+
+            <If on={$ctx.unwrap_verify_symbolic_program != null}>
+                <Call
+                    module="../../verification/execution/program/verify"
+                    in={$ctx.unwrap_verify_symbolic_program}
+                />
+
+                <Call fn="tagged/wrap_verify_symbolic_program" />
+
+                <Return value={$ctx.wrap_verify_symbolic_program} />
+            </If>
+        </Case>
+    </Switch>
+
+    <Call fn="tagged/empty_response" in={true} />
+
+    <Return value={$ctx.empty_response} />
+</Module>

@@ -76,13 +76,17 @@ fn create(allocator: std.mem.Allocator, output: std.mem.Allocator, library: *con
 
     errdefer arena.deinit();
 
-    var publication_arena = std.heap.ArenaAllocator.init(default_backing);
+    var publication_arena = std.heap.ArenaAllocator.init(std.heap.page_allocator);
 
     defer publication_arena.deinit();
 
     const owned = arena.allocator();
     const workspace = publication_arena.allocator();
+    const prof = zx.profile;
     const program = try @import("genz").zx.prepareWithWorkspace(workspace, allocator, library.program);
+
+    prof.mark("04_prepare_done");
+
     const publication = try planPublication(workspace, library, program.functions.count(), program.type_only);
     const manifest_digest = publication.manifest_digest;
     const keeps_memo = if (cache) |store| store.keeps_memo else false;
@@ -99,6 +103,7 @@ fn create(allocator: std.mem.Allocator, output: std.mem.Allocator, library: *con
         var analysis = if (concurrent_analysis) try Analysis.createRememberedConcurrent(allocator, program, publication.roots, memo) else try Analysis.createRemembered(allocator, program, publication.roots, memo);
 
         errdefer analysis.deinit();
+        prof.mark("05_genz_analysis_done");
 
         var identities = try name_generator.createWith(owned, allocator, program, library.nominal_types, .{ .io = analysis.value.io, .process = analysis.value.process });
 
@@ -123,23 +128,33 @@ fn create(allocator: std.mem.Allocator, output: std.mem.Allocator, library: *con
 
     var prepared_library = library.*;
     prepared_library.program = program;
+    var entries_arena = std.heap.ArenaAllocator.init(std.heap.page_allocator);
 
-    const entries = try publishEntries(owned, workspace, &prepared_library, &batch, publication, file_imports);
+    defer entries_arena.deinit();
+
+    const entries = try publishEntries(owned, entries_arena.allocator(), &prepared_library, &batch, publication, file_imports);
     const graph = try references.plan(workspace, allocator, program.functions, entries.roots, publication.member_ids);
+    batch.thread_needed = try references.thread(workspace, allocator, program, entries.roots, identities.functions, graph.needed, batch.analysis.value.value.values);
+
     const units = try modules.publishFunctionUnits(workspace, graph, publication.regular, batch.analysis.value.value.values);
+
+    prof.mark("05b_entries_plan_done");
+
     var type_decls: ?@import("output.zig").tree.RawSource = null;
 
     const type_source = if (file_imports) blk: {
-        var type_arena = std.heap.ArenaAllocator.init(default_backing);
+        var type_arena = std.heap.ArenaAllocator.init(std.heap.page_allocator);
 
         defer type_arena.deinit();
 
-        const type_ast = try @import("genz").zx.modules.typeDeclarations(type_arena.allocator(), batch.backing, program, identities, batch.analysis.value);
+        const type_ast = try @import("genz").zx.modules.typeDeclarations(type_arena.allocator(), std.heap.page_allocator, program, identities, batch.analysis.value);
 
         type_decls = try @import("output.zig").tree.extractRawSource(owned, &type_ast);
 
         break :blk try owned.dupe(u8, type_ast.text);
     } else try batch.emit(owned, .types);
+
+    prof.mark("06_types_done");
 
     if (entries.modules.len != 0) {
         var entry_scratch: zx.Arena = .init(default_backing);
@@ -171,21 +186,76 @@ fn create(allocator: std.mem.Allocator, output: std.mem.Allocator, library: *con
         try support.append(owned, companion);
     };
 
+    _ = entries_arena.reset(.free_all);
+
     const native_modules = try modules.nativeModules(owned, program);
-    const files = try modules.functionFilesFrom(owned, &batch, units, native_modules.import_names, support.items);
+    const root_sources = try workspace.alloc([]const u8, entries.modules.len);
+
+    for (entries.modules, root_sources) |facade, *slot| slot.* = facade.file.source;
+
+    const files = try modules.functionFilesFrom(owned, &batch, units, native_modules.import_names, root_sources, support.items);
+
+    prof.mark("06b_funcs_done");
+
     var sig_decls: ?@import("output.zig").tree.RawSource = null;
 
     const signatures = if (options.signatures) blk: {
-        var sig_arena = std.heap.ArenaAllocator.init(default_backing);
+        var root_imported: std.StringHashMapUnmanaged(void) = .{};
+        var queue: std.ArrayList([]const u8) = .empty;
+        var inline_by_name: std.StringHashMapUnmanaged(*const modules.File) = .{};
+
+        for (files) |*file| {
+            if (file.inline_names.len != 0) try inline_by_name.put(workspace, file.name, file);
+        }
+
+        for (entries.modules) |facade| {
+            for (facade.file.imports) |imp| {
+                const gop = try root_imported.getOrPut(workspace, imp);
+
+                if (!gop.found_existing) try queue.append(workspace, imp);
+            }
+        }
+
+        for (support.items) |item| {
+            for (item.imports) |imp| {
+                const gop = try root_imported.getOrPut(workspace, imp);
+
+                if (!gop.found_existing) try queue.append(workspace, imp);
+            }
+        }
+
+        var cursor: usize = 0;
+
+        while (cursor < queue.items.len) : (cursor += 1) {
+            if (inline_by_name.get(queue.items[cursor])) |file| {
+                for (file.imports) |imp| {
+                    const gop = try root_imported.getOrPut(workspace, imp);
+
+                    if (!gop.found_existing) try queue.append(workspace, imp);
+                }
+            }
+        }
+
+        var sig_units: std.ArrayList(@import("genz").zx.modules.FunctionUnit) = .empty;
+
+        for (units) |unit| {
+            if (root_imported.contains(identities.functions[@backingInt(unit.id)])) {
+                try sig_units.append(workspace, unit);
+            }
+        }
+
+        var sig_arena = std.heap.ArenaAllocator.init(std.heap.page_allocator);
 
         defer sig_arena.deinit();
 
-        const sig_ast = try @import("genz").zx.modules.functionSignatureDeclarations(sig_arena.allocator(), batch.backing, program, identities, batch.analysis.value, units);
+        const sig_ast = try @import("genz").zx.modules.functionSignatureDeclarations(sig_arena.allocator(), std.heap.page_allocator, program, identities, batch.analysis.value, sig_units.items);
 
         sig_decls = try @import("output.zig").tree.extractRawSource(owned, &sig_ast);
 
         break :blk try owned.dupe(u8, sig_ast.text);
     } else null;
+
+    prof.mark("06c_sigs_done");
 
     const type_names = if (options.type_names) try modules.typeNamesAnalyzed(owned, batch.backing, program, identities, batch.analysis.value.value.state) else &.{};
 
@@ -421,6 +491,14 @@ pub const InitializerPublication = struct {
             else => unreachable,
         };
 
+        var emit_scratch: zx.Arena = .init(default_backing);
+
+        defer emit_scratch.deinit();
+
+        var emit_types: @import("genz").zx.modules.TypeScratch = .init(default_backing);
+
+        defer emit_types.deinit();
+
         for (planned, files, entries) |row, *file, *entry| {
             const identity = try Identity.pack(allocator, row.identity, row.prefix, row.digest);
             var scratch = std.heap.ArenaAllocator.init(default_backing);
@@ -438,8 +516,10 @@ pub const InitializerPublication = struct {
             try local.analysis.value.reentry(scratch.allocator(), local.backing, local.program);
 
             const imports = if (local.program.expressions.kinds.len == 0 and local.program.contracts.expressions.len == 0) &.{} else try references.imports(allocator, local.backing, local.program.expressions, local.program.contracts, local.names.functions, &.{});
-            file.* = .{ .name = identity.module, .source = try local.emit(allocator, .entry), .imports = imports };
+            file.* = .{ .name = identity.module, .source = try local.emitWithScratch(allocator, emit_scratch.allocator(), &emit_types, .entry), .imports = imports };
             entry.* = .{ .identity = identity.identity, .schema_version = row.schema_version, .module_name = identity.module, .type_name = local.names.types[@backingInt(local.program.output_type)] };
+
+            emit_scratch.reset(8 << 20);
         }
 
         return .{ .files = files, .entries = entries };

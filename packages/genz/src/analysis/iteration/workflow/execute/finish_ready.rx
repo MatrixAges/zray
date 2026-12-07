@@ -9,23 +9,27 @@
         <Call
             fn="../../../../ast/rows/publish"
             in={[
-                $in[0].source.writer,
+                $in[0].source.result.writer,
                 {
                     iteration_spans: $in[1].spans
                 }
             ]}
         />
 
+        <Call
+            fn="continuation/make_emit_result"
+            in={{
+                source: $in[0].source,
+                value: $in[1].value,
+                history: $in[1].history
+            }}
+        />
+
         <Return
             value={{
                 next: {
                     drain: true,
-                    continuation: {
-                        result: {
-                            source: $in[0].source,
-                            ready: $in[1]
-                        }
-                    }
+                    continuation: $ctx.make_emit_result
                 }
             }}
         />
@@ -47,7 +51,8 @@
         in={[
             {
                 source: $in[0].source,
-                ready: $in[1]
+                value: $in[1].value,
+                history: $in[1].history
             },
             $ctx.append_spans
         ]}

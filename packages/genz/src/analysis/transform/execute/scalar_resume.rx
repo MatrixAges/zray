@@ -9,6 +9,7 @@
             <Call
                 module="scalar_finish"
                 in={{
+                    source: $in.source,
                     cursor: $in.cursor,
                     bound: $in.cursor.bound,
                     callback: $in.cursor.callback,
@@ -19,29 +20,30 @@
             <Return value={$ctx.scalar_finish} />
         </If>
 
-        <If on={$in.cursor.source.initial != null}>
-            <Return
-                value={{
-                    work: {
-                        scalar: {
-                            ...$in.cursor.pick([
-                                "source",
-                                "scope",
-                                "layout",
-                                "predicate_name"
-                            ]),
-                            bound: $in.cursor.bound,
-                            callback: $in.value
-                        },
-                        child: $in.cursor.source.initial
+        <If on={$in.source.initial != null}>
+            <Call
+                fn="work/scalar"
+                in={{
+                    child: $in.source.initial,
+                    cursor: {
+                        ...$in.cursor.pick([
+                            "scope",
+                            "layout",
+                            "predicate_name"
+                        ]),
+                        bound: $in.cursor.bound,
+                        callback: $in.value
                     }
                 }}
             />
+
+            <Return value={$ctx.scalar} />
         </If>
 
         <Call
             module="scalar_finish"
             in={{
+                source: $in.source,
                 cursor: $in.cursor,
                 bound: $in.cursor.bound,
                 callback: $in.value
@@ -54,7 +56,7 @@
     <Call
         fn="bind_source"
         in={{
-            ...$in.cursor.source.pick([
+            ...$in.source.pick([
                 "ast",
                 "target"
             ]),
@@ -64,57 +66,56 @@
     />
 
     <If
-        on={$in.cursor.source.kind == Transform.TransformKind.Every ||
-            $in.cursor.source.kind == Transform.TransformKind.Some}
+        on={$in.source.kind == Transform.TransformKind.Every ||
+            $in.source.kind == Transform.TransformKind.Some}
     >
         <Call
             fn="block_name"
             in={{
-                ast: $in.cursor.source.ast,
+                ast: $in.source.ast,
                 predicate: true
             }}
         />
 
-        <Return
-            value={{
-                work: {
-                    scalar: {
-                        ...$in.cursor.pick([
-                            "source",
-                            "scope"
-                        ]),
-                        bound: $ctx.bind_source,
-                        predicate_name: $ctx.block_name,
-                        callback: null,
-                        layout: null
-                    },
-                    child: $in.cursor.source.body_expr
+        <Call
+            fn="work/scalar"
+            in={{
+                child: $in.source.body_expr,
+                cursor: {
+                    scope: $in.cursor.scope,
+                    bound: $ctx.bind_source,
+                    predicate_name: $ctx.block_name,
+                    callback: null,
+                    layout: null
                 }
             }}
         />
+
+        <Return value={$ctx.scalar} />
     </If>
 
     <Call
         fn="index.lowerType"
         in={[
-            $in.cursor.source.ast.lower,
+            $in.source.ast.lower,
             $in.cursor.scope.result_type,
             false
         ]}
     />
 
-    <Return
-        value={{
-            work: {
-                scalar: {
-                    ...$in.cursor,
-                    bound: $ctx.bind_source,
-                    layout: $ctx.lowerType,
-                    callback: null,
-                    predicate_name: null
-                },
-                child: $in.cursor.source.body_expr
+    <Call
+        fn="work/scalar"
+        in={{
+            child: $in.source.body_expr,
+            cursor: {
+                ...$in.cursor,
+                bound: $ctx.bind_source,
+                layout: $ctx.lowerType,
+                callback: null,
+                predicate_name: null
             }
         }}
     />
+
+    <Return value={$ctx.scalar} />
 </Module>

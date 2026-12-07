@@ -1,0 +1,14 @@
+import { Request } from "../../analysis_model"
+
+import type { StoreStateRequest } from "../../analysis_model"
+
+export type Input = Request
+
+export type Output = StoreStateRequest?
+
+export default function (in: Input): Output {
+    return match in {
+        Request.StoreState(value) => value,
+        _ => null
+    }
+}

@@ -1,4 +1,4 @@
-import { MatchStage } from "./model"
+import { MatchStage, PendingState } from "./model"
 
 import type { Output as ArmsOutput } from "../../../match/workflow"
 import type { Dispatch as Output, MatchCursor } from "./model"
@@ -37,11 +37,11 @@ export default function (in: Input): Output {
                 layout: work.children.layout
             }
         },
-        match_state: {
+        pending: PendingState.Match({
             ...cursor,
             pending: work,
             left: null,
             stage: MatchStage.ArmLeft
-        }
+        })
     }
 }

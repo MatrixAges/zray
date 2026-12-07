@@ -61,9 +61,14 @@ export type TransferCursor = Projection & {
     pending?: ProjectWork
 }
 
-export type ProjectProgress = {
-    consumer?: Consumer,
-    buffered?: Buffered
+export enum ProjectProgress {
+    Consumer(Consumer),
+    Buffered(Buffered)
+}
+
+export enum ProgressKind {
+    Consumer,
+    Buffered
 }
 
 export type ProjectWork = {
@@ -86,19 +91,37 @@ export type Final = {
     history: History
 }
 
+export enum Stage {
+    Direct(Projection),
+    Reads(ReadCursor),
+    Transfers(TransferCursor),
+    Final(Final)
+}
+
+export enum StageKind {
+    Direct,
+    Reads,
+    Transfers,
+    Final
+}
+
 export type ProjectionWork = {
     id: u32,
     layout: bool,
-    direct?: Projection,
-    reads?: ReadCursor,
-    transfers?: TransferCursor,
-    final?: Final,
+    stage: Stage,
     progress?: ProjectProgress
 }
 
-export type Dispatch = {
-    applied?: Applied,
-    work?: ProjectionWork
+export enum Dispatch {
+    Applied(Applied),
+    Work(ProjectionWork),
+    Empty
+}
+
+export enum DispatchKind {
+    Applied,
+    Work,
+    Empty
 }
 
 export type Receipt = {

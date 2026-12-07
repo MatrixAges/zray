@@ -1,0 +1,41 @@
+<Module>
+    <Type from="../operation" as="Facade" />
+    <Type from="../group_requests" as="Dispatch" />
+    <Type from="../group" as="Result" />
+
+    <Args in={Dispatch.AnalysisSignatureRequest} out={Result.AnalysisSignatureResponse} />
+
+    <Switch on={$in.op}>
+        <Case value={Facade.Operation.SourceSignature}>
+            <If on={$in.source_signature != null}>
+                <Call
+                    module="../../source_signature/analyze.rx"
+                    in={$in.source_signature}
+                />
+
+                <Return
+                    value={{
+                        source_signature: $ctx.analyze
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Operation.ProjectFinishSignature}>
+            <If on={$in.project_finish_signature != null}>
+                <Call
+                    module="../../project/execution/signatures/finish.rx"
+                    in={$in.project_finish_signature}
+                />
+
+                <Return
+                    value={{
+                        project_finish_signature: $ctx.finish
+                    }}
+                />
+            </If>
+        </Case>
+    </Switch>
+
+    <Return value={{}} />
+</Module>

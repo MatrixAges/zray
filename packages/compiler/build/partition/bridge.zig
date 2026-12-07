@@ -25,7 +25,7 @@ pub fn exportAs(comptime function: anytype, comptime symbol: []const u8) void {
         }
     };
 
-    @export(&Entry.call, .{ .name = symbol });
+    @export(&Entry.call, .{ .name = symbol, .visibility = .hidden });
 }
 
 pub fn import(comptime F: type, comptime symbol: []const u8) ForwardType(F) {
@@ -40,7 +40,7 @@ fn Forward(comptime F: type, comptime symbol: []const u8, comptime implementatio
     const parameters = @typeInfo(F).@"fn".param_types;
 
     return struct {
-        const entry = @extern(*const fn (*const Arguments(F), *Payload(F)) callconv(.c) u16, .{ .name = symbol });
+        const entry = @extern(*const fn (*const Arguments(F), *Payload(F)) callconv(.c) u16, .{ .name = symbol, .visibility = .hidden });
 
         inline fn forward(arguments: *const Arguments(F)) Return(F) {
             if (@inComptime()) {
@@ -170,7 +170,7 @@ inline fn invoke(comptime function: anytype, arguments: *const Arguments(@TypeOf
         values[index] = arguments.*[index].*;
     }
 
-    return @call(.always_inline, function, values);
+    return @call(.auto, function, values);
 }
 
 /// The panic handler of a partition's root. Each partition is its own compilation unit, and Zig's default handler

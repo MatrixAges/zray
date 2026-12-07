@@ -10,7 +10,7 @@ import type { Header as Input } from "./model"
 export type Output = u8[]
 
 export default function (in: Input): Output {
-    const { entry_flags, value_function } = in
+    const { entry_flags, value_function, thread_needed } = in
 
     const label = match in.unit {
         Unit.Entry => entry,
@@ -30,16 +30,19 @@ export default function (in: Input): Output {
         _ => base
     }
 
-    if (value_function == null) {
-        return bytes.join(bytes.fromText(""), with_entry)
+    const with_value = match {
+        value_function == null => with_entry,
+        _ => with_entry.push([
+            value_function ? 1 : 0
+        ])[0]
     }
 
-    const flag_byte: u8 = value_function ? 1 : 0
-
-    return bytes.join(
-        bytes.fromText(""),
-        with_entry.push([
-            flag_byte
+    const with_thread = match {
+        thread_needed == null => with_value,
+        _ => with_value.push([
+            thread_needed ? 1 : 0
         ])[0]
-    )
+    }
+
+    return bytes.join(bytes.fromText(""), with_thread)
 }

@@ -44,6 +44,22 @@ fn Envelope(comptime T: type, comptime op_tag: []const u8, comptime field: []con
     return struct {
         pub const Payload = if (slot_is_opt) @typeInfo(Slot).optional.child else Slot;
 
+        fn initStruct(comptime S: type, target: *S, payload: Payload) void {
+            const info = @typeInfo(S).@"struct";
+
+            inline for (info.field_names, info.field_types) |name, FT| {
+                if (comptime std.mem.eql(u8, name, field)) {
+                    @field(target.*, name) = payload;
+                } else if (comptime std.mem.eql(u8, name, "op")) {
+                    @field(target.*, name) = @field(FT, op_tag);
+                } else if (comptime @typeInfo(FT) == .optional) {
+                    @field(target.*, name) = null;
+                } else {
+                    @field(target.*, name) = std.mem.zeroes(FT);
+                }
+            }
+        }
+
         pub inline fn init(dst: *T, payload: Payload) void {
             if (comptime is_direct) {
                 dst.* = @unionInit(T, op_tag, payload);
@@ -54,22 +70,12 @@ fn Envelope(comptime T: type, comptime op_tag: []const u8, comptime field: []con
             if (comptime is_union) {
                 dst.* = @unionInit(T, group_name, undefined);
 
-                const grp = &@field(dst.*, group_name);
-
-                grp.* = if (comptime @hasField(Group, "op"))
-                    std.mem.zeroInit(Group, .{ .op = @field(@FieldType(Group, "op"), op_tag) })
-
-                else
-                    std.mem.zeroInit(Group, .{});
-
-                @field(grp.*, field) = payload;
+                initStruct(Group, &@field(dst.*, group_name), payload);
 
                 return;
             }
 
-            dst.* = std.mem.zeroInit(T, .{ .op = @field(@FieldType(T, "op"), op_tag) });
-
-            @field(dst.*, field) = payload;
+            initStruct(T, dst, payload);
         }
 
         pub inline fn extract(value: T) Payload {
@@ -148,16 +154,6 @@ pub fn OperationWith(comptime Generated: type, comptime op_tag: []const u8, comp
                 VReqEnv.init(&vreq, view.toView(VIn, if (options.wrap_in) wrapped else in));
 
                 return VResEnv.extract(try callExecuteValue(allocator, &vreq));
-            }
-
-            if (comptime can_value_in and can_value_out) {
-                var vreq: VReq = undefined;
-
-                VReqEnv.init(&vreq, view.toView(VIn, if (options.wrap_in) wrapped else in));
-
-                const out_val = VResEnv.extract(try callExecuteValue(allocator, &vreq));
-
-                return view.toView(Output, if (options.wrap_out) out_val.value else out_val);
             }
 
             var req: Request = undefined;

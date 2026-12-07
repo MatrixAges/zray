@@ -1,0 +1,41 @@
+<Module>
+    <Type from="../operation" as="Facade" />
+    <Type from="../group_requests" as="Dispatch" />
+    <Type from="../group" as="Result" />
+
+    <Args in={Dispatch.AnalysisBodyRequest} out={Result.AnalysisBodyResponse} />
+
+    <Switch on={$in.op}>
+        <Case value={Facade.Operation.AnalysisPublishBody}>
+            <If on={$in.analysis_publish_body != null}>
+                <Call
+                    module="../../../analysis/publication/body.rx"
+                    in={$in.analysis_publish_body}
+                />
+
+                <Return
+                    value={{
+                        analysis_publish_body: $ctx.body
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Operation.RecursiveForwardEntry}>
+            <If on={$in.recursive_forward_entry != null}>
+                <Call
+                    module="../../forward_entry/build.rx"
+                    in={$in.recursive_forward_entry}
+                />
+
+                <Return
+                    value={{
+                        recursive_forward_entry: $ctx.build
+                    }}
+                />
+            </If>
+        </Case>
+    </Switch>
+
+    <Return value={{}} />
+</Module>

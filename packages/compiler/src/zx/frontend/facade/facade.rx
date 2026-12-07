@@ -3,292 +3,296 @@
 
     <Args in={Facade.Request} out={Facade.Response} />
 
-    <Switch on={$in.op}>
+    <Call fn="tagged/request_op" in={$in} />
+
+    <Switch on={$ctx.request_op}>
         <Case value={Facade.Operation.Lexer}>
-            <If on={$in.lexer != null}>
+            <Call fn="tagged/unwrap_lexer" in={$in} />
+
+            <If on={$ctx.unwrap_lexer != null}>
                 <Call
                     fn="../lexer/scan"
-                    in={$in.lexer}
+                    in={$ctx.unwrap_lexer}
                 />
 
-                <Return
-                    value={{
-                        lexer: $ctx.scan
-                    }}
-                />
+                <Call fn="tagged/wrap_lexer" />
+
+                <Return value={$ctx.wrap_lexer} />
             </If>
         </Case>
 
         <Case value={Facade.Operation.Program}>
-            <If on={$in.program != null}>
+            <Call fn="tagged/unwrap_program" in={$in} />
+
+            <If on={$ctx.unwrap_program != null}>
                 <Call
                     module="../parser/program.rx"
-                    in={$in.program}
+                    in={$ctx.unwrap_program}
                 />
 
-                <Return
-                    value={{
-                        program: $ctx.program
-                    }}
-                />
+                <Call fn="tagged/wrap_program" />
+
+                <Return value={$ctx.wrap_program} />
             </If>
         </Case>
 
         <Case value={Facade.Operation.Expression}>
-            <If on={$in.expression != null}>
+            <Call fn="tagged/unwrap_expression" in={$in} />
+
+            <If on={$ctx.unwrap_expression != null}>
                 <Call
                     module="../expression_input/parse.rx"
-                    in={$in.expression}
+                    in={$ctx.unwrap_expression}
                 />
 
-                <Return
-                    value={{
-                        expression: $ctx.parse
-                    }}
-                />
+                <Call fn="tagged/wrap_expression" />
+
+                <Return value={$ctx.wrap_expression} />
             </If>
         </Case>
 
         <Case value={Facade.Operation.ProgramRetention}>
-            <If on={$in.program_retention != null}>
+            <Call fn="tagged/unwrap_program_retention" in={$in} />
+
+            <If on={$ctx.unwrap_program_retention != null}>
                 <Call
                     fn="../parser/syntax/retention/program"
-                    in={$in.program_retention}
+                    in={$ctx.unwrap_program_retention}
                 />
 
-                <Return
-                    value={{
-                        program_retention: $ctx.program
-                    }}
-                />
+                <Call fn="tagged/wrap_program_retention" />
+
+                <Return value={$ctx.wrap_program_retention} />
             </If>
         </Case>
 
         <Case value={Facade.Operation.ExpressionRetention}>
-            <If on={$in.expression_retention != null}>
+            <Call fn="tagged/unwrap_expression_retention" in={$in} />
+
+            <If on={$ctx.unwrap_expression_retention != null}>
                 <Call
                     fn="../parser/syntax/retention/expression"
-                    in={$in.expression_retention}
+                    in={$ctx.unwrap_expression_retention}
                 />
 
-                <Return
-                    value={{
-                        expression_retention: $ctx.expression
-                    }}
-                />
+                <Call fn="tagged/wrap_expression_retention" />
+
+                <Return value={$ctx.wrap_expression_retention} />
             </If>
         </Case>
 
         <Case value={Facade.Operation.NativeProgramHeader}>
-            <If on={$in.native_program_header != null}>
+            <Call fn="tagged/unwrap_native_program_header" in={$in} />
+
+            <If on={$ctx.unwrap_native_program_header != null}>
                 <Call
                     fn="../parser/syntax/native/program"
-                    in={$in.native_program_header}
+                    in={$ctx.unwrap_native_program_header}
                 />
 
-                <Return
-                    value={{
-                        native_program_header: $ctx.program
-                    }}
-                />
+                <Call fn="tagged/wrap_native_program_header" />
+
+                <Return value={$ctx.wrap_native_program_header} />
             </If>
         </Case>
 
         <Case value={Facade.Operation.NativeSyntaxTables}>
-            <If on={$in.native_syntax_tables != null}>
+            <Call fn="tagged/unwrap_native_syntax_tables" in={$in} />
+
+            <If on={$ctx.unwrap_native_syntax_tables != null}>
                 <Call
                     module="../parser/syntax/native/tables.rx"
-                    in={$in.native_syntax_tables}
+                    in={$ctx.unwrap_native_syntax_tables}
                 />
 
-                <Return
-                    value={{
-                        native_syntax_tables: $ctx.tables
-                    }}
-                />
+                <Call fn="tagged/wrap_native_syntax_tables" />
+
+                <Return value={$ctx.wrap_native_syntax_tables} />
             </If>
         </Case>
 
         <Case value={Facade.Operation.ProgramInspection}>
-            <If on={$in.program_inspection != null}>
+            <Call fn="tagged/unwrap_program_inspection" in={$in} />
+
+            <If on={$ctx.unwrap_program_inspection != null}>
                 <Call
                     fn="../parser/syntax/native/inspect"
-                    in={$in.program_inspection}
+                    in={$ctx.unwrap_program_inspection}
                 />
 
-                <Return
-                    value={{
-                        program_inspection: $ctx.inspect
-                    }}
-                />
+                <Call fn="tagged/wrap_program_inspection" />
+
+                <Return value={$ctx.wrap_program_inspection} />
             </If>
         </Case>
 
         <Case value={Facade.Operation.SyntaxExpressionProjection}>
-            <If on={$in.syntax_expression_projection != null}>
+            <Call fn="tagged/unwrap_syntax_expression_projection" in={$in} />
+
+            <If on={$ctx.unwrap_syntax_expression_projection != null}>
                 <Call
                     fn="../syntax/program/view/expression"
-                    in={$in.syntax_expression_projection}
+                    in={$ctx.unwrap_syntax_expression_projection}
                 />
 
-                <Return
-                    value={{
-                        syntax_expression_projection: $ctx.expression
-                    }}
-                />
+                <Call fn="tagged/wrap_syntax_expression_projection" />
+
+                <Return value={$ctx.wrap_syntax_expression_projection} />
             </If>
         </Case>
 
         <Case value={Facade.Operation.ExpressionQuote}>
-            <If on={$in.expression_quote != null}>
+            <Call fn="tagged/unwrap_expression_quote" in={$in} />
+
+            <If on={$ctx.unwrap_expression_quote != null}>
                 <Call
                     fn="../expression_input/quote"
-                    in={$in.expression_quote}
+                    in={$ctx.unwrap_expression_quote}
                 />
 
-                <Return
-                    value={{
-                        expression_quote: $ctx.quote
-                    }}
-                />
+                <Call fn="tagged/wrap_expression_quote" />
+
+                <Return value={$ctx.wrap_expression_quote} />
             </If>
         </Case>
 
         <Case value={Facade.Operation.XmlDocument}>
-            <If on={$in.xml_document != null}>
+            <Call fn="tagged/unwrap_xml_document" in={$in} />
+
+            <If on={$ctx.unwrap_xml_document != null}>
                 <Call
                     module="../parse_xml/document.rx"
-                    in={$in.xml_document}
+                    in={$ctx.unwrap_xml_document}
                 />
 
-                <Return
-                    value={{
-                        xml_document: $ctx.document
-                    }}
-                />
+                <Call fn="tagged/wrap_xml_document" />
+
+                <Return value={$ctx.wrap_xml_document} />
             </If>
         </Case>
 
         <Case value={Facade.Operation.XmlFormatText}>
-            <If on={$in.xml_format_text != null}>
+            <Call fn="tagged/unwrap_xml_format_text" in={$in} />
+
+            <If on={$ctx.unwrap_xml_format_text != null}>
                 <Call
                     module="../parse_xml/format_text.rx"
-                    in={$in.xml_format_text}
+                    in={$ctx.unwrap_xml_format_text}
                 />
 
-                <Return
-                    value={{
-                        xml_format_text: $ctx.format_text
-                    }}
-                />
+                <Call fn="tagged/wrap_xml_format_text" />
+
+                <Return value={$ctx.wrap_xml_format_text} />
             </If>
         </Case>
 
         <Case value={Facade.Operation.XmlAttribute}>
-            <If on={$in.xml_attribute != null}>
+            <Call fn="tagged/unwrap_xml_attribute" in={$in} />
+
+            <If on={$ctx.unwrap_xml_attribute != null}>
                 <Call
                     fn="../parse_xml/attribute"
-                    in={$in.xml_attribute}
+                    in={$ctx.unwrap_xml_attribute}
                 />
 
-                <Return
-                    value={{
-                        xml_attribute: $ctx.attribute
-                    }}
-                />
+                <Call fn="tagged/wrap_xml_attribute" />
+
+                <Return value={$ctx.wrap_xml_attribute} />
             </If>
         </Case>
 
         <Case value={Facade.Operation.ResourceReferences}>
-            <If on={$in.resource_references != null}>
+            <Call fn="tagged/unwrap_resource_references" in={$in} />
+
+            <If on={$ctx.unwrap_resource_references != null}>
                 <Call
                     module="../resources/prepare/references.rx"
-                    in={$in.resource_references}
+                    in={$ctx.unwrap_resource_references}
                 />
 
-                <Return
-                    value={{
-                        resource_references: $ctx.references
-                    }}
-                />
+                <Call fn="tagged/wrap_resource_references" />
+
+                <Return value={$ctx.wrap_resource_references} />
             </If>
         </Case>
 
         <Case value={Facade.Operation.ResourcePrepare}>
-            <If on={$in.resource_prepare != null}>
+            <Call fn="tagged/unwrap_resource_prepare" in={$in} />
+
+            <If on={$ctx.unwrap_resource_prepare != null}>
                 <Call
                     module="../resources/prepare/batch.rx"
-                    in={$in.resource_prepare}
+                    in={$ctx.unwrap_resource_prepare}
                 />
 
-                <Return
-                    value={{
-                        resource_prepare: $ctx.batch
-                    }}
-                />
+                <Call fn="tagged/wrap_resource_prepare" />
+
+                <Return value={$ctx.wrap_resource_prepare} />
             </If>
         </Case>
 
         <Case value={Facade.Operation.ResourceResolve}>
-            <If on={$in.resource_resolve != null}>
+            <Call fn="tagged/unwrap_resource_resolve" in={$in} />
+
+            <If on={$ctx.unwrap_resource_resolve != null}>
                 <Call
                     fn="../resources/resolve"
-                    in={$in.resource_resolve}
+                    in={$ctx.unwrap_resource_resolve}
                 />
 
-                <Return
-                    value={{
-                        resource_resolve: $ctx.resolve
-                    }}
-                />
+                <Call fn="tagged/wrap_resource_resolve" />
+
+                <Return value={$ctx.wrap_resource_resolve} />
             </If>
         </Case>
 
         <Case value={Facade.Operation.ResourceLocate}>
-            <If on={$in.resource_locate != null}>
+            <Call fn="tagged/unwrap_resource_locate" in={$in} />
+
+            <If on={$ctx.unwrap_resource_locate != null}>
                 <Call
                     fn="../resources/locate"
-                    in={$in.resource_locate}
+                    in={$ctx.unwrap_resource_locate}
                 />
 
-                <Return
-                    value={{
-                        resource_locate: $ctx.locate
-                    }}
-                />
+                <Call fn="tagged/wrap_resource_locate" />
+
+                <Return value={$ctx.wrap_resource_locate} />
             </If>
         </Case>
 
         <Case value={Facade.Operation.SyntaxDocument}>
-            <If on={$in.syntax_document != null}>
+            <Call fn="tagged/unwrap_syntax_document" in={$in} />
+
+            <If on={$ctx.unwrap_syntax_document != null}>
                 <Call
                     module="../syntax/program/order/document.rx"
-                    in={$in.syntax_document}
+                    in={$ctx.unwrap_syntax_document}
                 />
 
-                <Return
-                    value={{
-                        syntax_document: $ctx.document
-                    }}
-                />
+                <Call fn="tagged/wrap_syntax_document" />
+
+                <Return value={$ctx.wrap_syntax_document} />
             </If>
         </Case>
 
         <Case value={Facade.Operation.SyntaxSelection}>
-            <If on={$in.syntax_selection != null}>
+            <Call fn="tagged/unwrap_syntax_selection" in={$in} />
+
+            <If on={$ctx.unwrap_syntax_selection != null}>
                 <Call
                     fn="../syntax/program/order/selection"
-                    in={$in.syntax_selection}
+                    in={$ctx.unwrap_syntax_selection}
                 />
 
-                <Return
-                    value={{
-                        syntax_selection: $ctx.selection
-                    }}
-                />
+                <Call fn="tagged/wrap_syntax_selection" />
+
+                <Return value={$ctx.wrap_syntax_selection} />
             </If>
         </Case>
     </Switch>
 
-    <Return value={{}} />
+    <Call fn="tagged/empty_response" in={false} />
+
+    <Return value={$ctx.empty_response} />
 </Module>

@@ -6,6 +6,8 @@
     <Call fn="statement_input" in={$in} />
 
     <If on={$in.pending != null}>
+        <Call fn="scope_step/unwrap_receipt" in={$in.step} />
+
         <Call
             module="emit_statement"
             in={[
@@ -13,7 +15,7 @@
                 {
                     ...$in.pending,
                     statement: $ctx.statement_input,
-                    receipt: $in.receipt
+                    receipt: $ctx.unwrap_receipt
                 }
             ]}
         />

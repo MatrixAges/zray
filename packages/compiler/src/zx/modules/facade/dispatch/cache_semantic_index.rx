@@ -1,0 +1,74 @@
+<Module>
+    <Type from="../operation" as="Facade" />
+    <Type from="../group_requests" as="Dispatch" />
+    <Type from="../group" as="Result" />
+
+    <Args
+        in={Dispatch.CacheSemanticIndexRequest}
+        out={Result.CacheSemanticIndexResponse}
+    />
+
+    <Switch on={$in.op}>
+        <Case value={Facade.Operation.SemanticCacheDiscovery}>
+            <If on={$in.semantic_cache_discovery != null}>
+                <Call
+                    module="../../semantic_cache/discovery/batch.rx"
+                    in={$in.semantic_cache_discovery}
+                />
+
+                <Return
+                    value={{
+                        semantic_cache_discovery: $ctx.batch
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Operation.SemanticContextEncode}>
+            <If on={$in.semantic_context_encode != null}>
+                <Call
+                    module="../../semantic_cache/fingerprint/context/encode.rx"
+                    in={$in.semantic_context_encode}
+                />
+
+                <Return
+                    value={{
+                        semantic_context_encode: $ctx.encode
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Operation.SemanticFileKey}>
+            <If on={$in.semantic_file_key != null}>
+                <Call
+                    fn="../../semantic_cache/fingerprint/file_key"
+                    in={$in.semantic_file_key}
+                />
+
+                <Return
+                    value={{
+                        semantic_file_key: $ctx.file_key
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Operation.SemanticCompiledContext}>
+            <If on={$in.semantic_compiled_context != null}>
+                <Call
+                    fn="../../semantic_cache/fingerprint/compiled_context"
+                    in={$in.semantic_compiled_context}
+                />
+
+                <Return
+                    value={{
+                        semantic_compiled_context: $ctx.compiled_context
+                    }}
+                />
+            </If>
+        </Case>
+    </Switch>
+
+    <Return value={{}} />
+</Module>

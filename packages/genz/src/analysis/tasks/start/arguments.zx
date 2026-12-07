@@ -3,6 +3,7 @@ import integers from "std:integer"
 import get from "core/integer/index/get"
 
 import address from "../../../ast/context/address"
+import dereference from "../../../ast/context/dereference"
 import identifier from "../../../ast/context/identifier"
 import initialize from "../../../ast/context/initialize"
 import { allocator_name } from "../../construction/const"
@@ -60,8 +61,19 @@ export default function (in: Input): Output {
                 key: symbol
             }) != null
 
+            const borrow_self = in.borrow_input && symbol == 0
+            const borrow_len = in.borrowed_symbols.length
+            const borrow_alias = index < borrow_len && in.borrowed_symbols[index]
+            const is_borrowed = borrow_self || borrow_alias
+
+            const borrowed = !stored && is_borrowed
+
             const value: Node = match {
                 stored => address({
+                    state: reference.state,
+                    value: reference.id
+                }),
+                borrowed => dereference({
                     state: reference.state,
                     value: reference.id
                 }),

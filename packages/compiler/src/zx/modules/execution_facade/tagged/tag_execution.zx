@@ -1,0 +1,16 @@
+import { ExecutionOp } from "../group"
+import { Request } from "../model"
+
+export type Input = Request
+
+export type Output = ExecutionOp
+
+export default function (in: Input): Output {
+    return match in {
+        Request.ProjectExecuteBody(_) => ExecutionOp.ProjectExecuteBody,
+        Request.ProjectExecuteEntry(_) => ExecutionOp.ProjectExecuteEntry,
+        Request.ProjectPublishEntryCache(_) => ExecutionOp.ProjectPublishEntryCache,
+        Request.SemanticCacheLoadNative(_) => ExecutionOp.SemanticCacheLoadNative,
+        _ => ExecutionOp.Other
+    }
+}

@@ -8,7 +8,13 @@
         <Call
             module="advance"
             in={{
-                ...$in.continuation,
+                source: $in.omit([
+                    "dereferenced",
+                    "layout_source",
+                    "continuation",
+                    "reply"
+                ]),
+                continuation: $in.continuation,
                 receipt: $in.reply
             }}
         />
@@ -71,6 +77,29 @@
         />
     </If>
 
+    <Call
+        fn="continuation/make_init"
+        in={{
+            phase: Flow.InitPhase.Initial,
+            body: {
+                ...$in.omit([
+                    "layout_source",
+                    "dereferenced",
+                    "continuation",
+                    "reply"
+                ]),
+                initial_plan: $ctx.execute.omit([
+                    "admission",
+                    "forwarded"
+                ]),
+                forwarded: $ctx.execute.forwarded,
+                name: $ctx.create_identifier.name,
+                state: $ctx.create_identifier.expression,
+                membership: $ctx.membership
+            }
+        }}
+    />
+
     <Return
         value={{
             next: {
@@ -78,24 +107,7 @@
                     "admission",
                     "forwarded"
                 ]),
-                continuation: {
-                    initial: {
-                        ...$in.omit([
-                            "layout_source",
-                            "dereferenced",
-                            "continuation",
-                            "reply"
-                        ]),
-                        initial_plan: $ctx.execute.omit([
-                            "admission",
-                            "forwarded"
-                        ]),
-                        forwarded: $ctx.execute.forwarded,
-                        name: $ctx.create_identifier.name,
-                        state: $ctx.create_identifier.expression,
-                        membership: $ctx.membership
-                    }
-                }
+                continuation: $ctx.make_init
             }
         }}
     />

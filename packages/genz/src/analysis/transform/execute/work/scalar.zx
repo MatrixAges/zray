@@ -1,0 +1,17 @@
+import { Outcome, WorkKind } from "../run_model"
+
+import type { ScalarCursor } from "../run_model"
+
+export type Input = {
+    child: u32,
+    cursor: ScalarCursor
+}
+
+export type Output = Outcome
+
+export default function (in: Input): Output {
+    return Outcome.Work({
+        child: in.child,
+        kind: WorkKind.Scalar(in.cursor)
+    })
+}

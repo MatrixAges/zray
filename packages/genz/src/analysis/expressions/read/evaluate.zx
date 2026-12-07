@@ -85,13 +85,17 @@ export default function (in: Input): Output {
     }
 
     const request: Operand = match {
-        projecting && !source.iteration && projection != null => anchor({
-            anchors: projection.anchors,
-            operand
-        }),
+        projecting && !source.iteration && projection != null => {
+            ...anchor({
+                anchors: projection.anchors,
+                operand
+            }),
+            allow_pointer: true
+        },
         _ => {
             id: operand,
-            layout: false
+            layout: false,
+            allow_pointer: projecting
         }
     }
 

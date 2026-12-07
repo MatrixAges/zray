@@ -1,10 +1,10 @@
 import type { Grouped } from "../inventory/model"
 import type { Input as Assembly, Sections as Output } from "./model"
 
-export type Input = [Assembly, Grouped]
+export type Input = [Assembly, Grouped, u64]
 
 export default function (in: Input): Output {
-    const [assembly, grouped] = in
+    const [assembly, grouped, original_count] = in
 
     const count = assembly.public.count
     const adapters = 1
@@ -12,7 +12,7 @@ export default function (in: Input): Output {
     const public_files = support + grouped.support.length
     const signatures = public_files + count
     const originals = signatures + 1
-    const original_root = originals + grouped.functions.length
+    const original_root = originals + original_count
     const root = assembly.partitioned ? original_root + 1 : signatures
 
     return {

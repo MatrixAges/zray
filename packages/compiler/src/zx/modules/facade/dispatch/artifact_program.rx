@@ -1,0 +1,43 @@
+<Module>
+    <Type from="../operation" as="Facade" />
+    <Type from="../group_requests" as="Dispatch" />
+    <Type from="../group" as="Result" />
+
+    <Args in={Dispatch.ArtifactProgramRequest} out={Result.ArtifactProgramResponse} />
+
+    <Switch on={$in.op}>
+        <Case value={Facade.Operation.SourceInitializerPrepare}>
+            <If on={$in.source_initializer_prepare != null}>
+                <Call
+                    module="../../link/initializer/prepare.rx"
+                    in={$in.source_initializer_prepare}
+                />
+
+                <Return
+                    value={{
+                        source_initializer_prepare: $ctx.prepare
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Operation.ArtifactProgramPublication}>
+            <If on={$in.artifact_program_publication != null}>
+                <Call
+                    module="../../link/result/publication/publish.rx"
+                    in={$in.artifact_program_publication}
+                />
+
+                <Return
+                    value={{
+                        artifact_program_publication: {
+                            value: $ctx.publish
+                        }
+                    }}
+                />
+            </If>
+        </Case>
+    </Switch>
+
+    <Return value={{}} />
+</Module>

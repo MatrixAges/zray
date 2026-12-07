@@ -1,0 +1,35 @@
+import projectionResources from "../projection_resources"
+
+import type { Finish, FinishState } from "../emission_model"
+import type { BaseInput } from "../model"
+
+export type Input = [BaseInput, FinishState]
+
+export type Output = Finish
+
+export default function (in: Input): Output {
+    const [source, state] = in
+
+    const result = projectionResources({
+        ...source.pick([
+            "frame",
+            "writer",
+            "conversion",
+            "expressions",
+            "ownership_facts",
+            "result_queries",
+            "result_element_storage"
+        ]),
+        initial_plan: state.initial_plan,
+        state_active: source.state_active || state.initial_plan.state_scope
+    })
+
+    return {
+        result,
+        layouts: source.conversion.layouts,
+        consumer: source.consumer,
+        discard: source.discard,
+        type_id: source.type_id,
+        ...state
+    }
+}

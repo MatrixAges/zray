@@ -130,12 +130,25 @@ fn Delivery(comptime Record: type) type {
 
                         try context.clear(lowering);
 
+                        const adapter_borrow = lowering.shouldBorrowInput(req.internal);
+                        const prior_borrow = lowering.borrow_input;
+                        const prior_name = if (lowering.names.len != 0) lowering.names[0] else "";
+                        lowering.borrow_input = adapter_borrow;
+
+                        if (adapter_borrow and lowering.names.len != 0) lowering.names[0] = "in";
+
+                        defer {
+                            lowering.borrow_input = prior_borrow;
+
+                            if (lowering.names.len != 0) lowering.names[0] = prior_name;
+                        }
                         lowering.used[0] = true;
-                        const invoked = try @import("../../invocation/execute.zig").Value.pointerInvocation(lowering, .{ .function = frame.function.?, .argument = @as(ir.ExprId, @fromBackingInt(arg_id)), .stores = &.{}, .bind = "in" });
+
+                        const invoked = try @import("../../invocation/execute.zig").Value.pointerInvocation(lowering, .{ .function = frame.function.?, .argument = @as(ir.ExprId, @fromBackingInt(arg_id)), .stores = &.{}, .bind = @as(?[]const u8, if (adapter_borrow) null else "in") });
                         const errors = if (lowering.function_errors) |known| known[@backingInt(frame.function.?)] else null;
 
-                        break :adapter_body try Body.run(lowering, host.body_scratch.allocator(), .{ .name = "call", .prototype_only = true, .errors = errors, .adapter = invoked });
-                    } else try Body.run(lowering, host.body_scratch.allocator(), .{ .name = req.name, .exported = req.exported, .aggregate = req.aggregate });
+                        break :adapter_body try Body.run(lowering, host.body_scratch.allocator(), .{ .name = "call", .prototype_only = true, .internal = req.internal, .errors = errors, .adapter = invoked });
+                    } else try Body.run(lowering, host.body_scratch.allocator(), .{ .name = req.name, .exported = req.exported, .internal = req.internal, .aggregate = req.aggregate });
 
                     receipt.body = zx.columns.pointer(@typeInfo(@FieldType(Record, "body")).optional.child, body);
                 },
@@ -288,7 +301,7 @@ pub fn lower(self: *Lower) Lower.Error!Stored {
     return frame.execute(entry, input);
 }
 
-pub fn lowerFunction(self: *Lower, id: ir.FunctionId, regular: bool) Lower.Error!Stored {
+pub fn lowerFunction(self: *Lower, id: ir.FunctionId, regular: bool, thread: bool) Lower.Error!Stored {
     var frame = Self.init(self);
 
     defer frame.deinit();
@@ -323,6 +336,7 @@ pub fn lowerFunction(self: *Lower, id: ir.FunctionId, regular: bool) Lower.Error
         .@"resume" = null,
         .value_function = self.value_functions[index],
         .pointer_variant = regular,
+        .thread_needed = thread,
         .writer = zx.columns.pointer(@FieldType(Input, "writer"), &writer),
         .frame = @ptrCast(self),
         .native_modules = self.program.native_modules.import_names,

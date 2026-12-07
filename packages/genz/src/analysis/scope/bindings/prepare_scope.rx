@@ -33,28 +33,39 @@
     <Call module="prepare_aliases" in={$in} />
 
     <Call
-        fn="prepare_bindings"
+        fn="alias_borrowed"
         in={{
             source: $in,
             aliases: $ctx.prepare_aliases
         }}
     />
 
-    <If on={$ctx.prepare_aliases != null}>
-        <Return
-            value={{
-                bindings: $ctx.prepare_bindings,
-                names: $ctx.prepare_aliases.pick([
-                    "updates",
-                    "restore"
-                ])
-            }}
-        />
-    </If>
+    <Call
+        fn="prepare_bindings"
+        in={{
+            source: $in,
+            aliases: $ctx.prepare_aliases,
+            borrowed: $ctx.alias_borrowed.borrowed
+        }}
+    />
 
     <Return
         value={{
-            bindings: $ctx.prepare_bindings
+            bindings: $ctx.prepare_bindings,
+            names:
+                $ctx.prepare_aliases == null
+            ? null
+            : $ctx.prepare_aliases.pick([
+                "updates",
+                "restore"
+            ]),
+            borrow_aliases:
+                $ctx.alias_borrowed.updates.length == 0
+            ? null
+            : $ctx.alias_borrowed.pick([
+                "updates",
+                "restore"
+            ])
         }}
     />
 </Module>

@@ -1,0 +1,14 @@
+import { Request } from "../../model"
+
+import type { RxExecuteMixedInput } from "../../mixed"
+
+export type Input = Request
+
+export type Output = RxExecuteMixedInput?
+
+export default function (in: Input): Output {
+    return match in {
+        Request.RxExecuteMixed(value) => value,
+        _ => null
+    }
+}

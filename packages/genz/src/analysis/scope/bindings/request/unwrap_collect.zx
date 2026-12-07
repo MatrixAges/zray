@@ -1,0 +1,14 @@
+import { Request } from "../step_model"
+
+import type { CollectRequest } from "../step_model"
+
+export type Input = Request
+
+export type Output = CollectRequest?
+
+export default function (in: Input): Output {
+    return match in {
+        Request.Collect(value) => value,
+        _ => null
+    }
+}

@@ -1,0 +1,38 @@
+<Module>
+    <Type from="../operation" as="Facade" />
+    <Type from="../group_requests" as="Dispatch" />
+    <Type from="../group" as="Result" />
+
+    <Args in={Dispatch.ArtifactCompiledRequest} out={Result.ArtifactCompiledResponse} />
+
+    <Switch on={$in.op}>
+        <Case value={Facade.Operation.CompiledLibrary}>
+            <If on={$in.compiled_library != null}>
+                <Call module="../../compiled/execute.rx" in={$in.compiled_library} />
+
+                <Return
+                    value={{
+                        compiled_library: $ctx.execute
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Operation.CompiledHeader}>
+            <If on={$in.compiled_header != null}>
+                <Call
+                    fn="../../compiled/validation/publication"
+                    in={$in.compiled_header}
+                />
+
+                <Return
+                    value={{
+                        compiled_header: $ctx.publication
+                    }}
+                />
+            </If>
+        </Case>
+    </Switch>
+
+    <Return value={{}} />
+</Module>

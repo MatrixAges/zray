@@ -1,16 +1,26 @@
 import lowerValue from "../../../expressions/evaluate/value"
-import { ValueMode } from "./model"
+import { PendingState, ValueMode } from "./model"
 
 import type { LoweringTermRequest } from "lowering_host"
 import type { Resume as ValueResume } from "../../../expressions/evaluate/value_model"
+import type { Output as ValueOutput } from "../../../expressions/evaluate/value_model"
 import type { Dispatch as Output, Evaluation as Input } from "./model"
 
 export default function (in: Input): Output {
     const mode = in.value_mode
 
+    const previous: ValueOutput? = match {
+        in.resume != null && in.resume.state.pending != null =>
+            match in.resume.state.pending {
+                PendingState.Value(state) => state,
+                _ => null
+            },
+        _ => null
+    }
+
     const resumed: ValueResume? = match {
-        in.resume != null && in.resume.state.value != null => {
-            state: in.resume.state.value,
+        in.resume != null && previous != null => {
+            state: previous,
             receipt: in.resume.receipt
         },
         _ => null
@@ -51,12 +61,17 @@ export default function (in: Input): Output {
         _ => null
     }
 
+    const pending: PendingState? = match {
+        result.work != null => PendingState.Value(result),
+        _ => null
+    }
+
     return {
         uses_context: false,
         uses_io: false,
         expression: result.expression,
         term,
         work: result.work,
-        value: result.work != null ? result : null
+        pending
     }
 }

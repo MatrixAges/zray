@@ -6,6 +6,7 @@ import emptyForms from "../../../ast/expressions/forms/empty"
 import { astExpressionCount } from "../../../ast/rows/counts"
 import publishAstRows from "../../../ast/rows/publish"
 import { ExpressionsKind } from "../../../printer/model/expressions"
+import { PendingState } from "../../tasks/parallel/execute/model"
 import emitDiscard from "./emit_discard"
 import emitSelection from "./emit_selection"
 import emitValue from "./emit_value"
@@ -54,9 +55,9 @@ export default function (in: Input): Output {
 
         if (active.results.length > 0) {
             return {
-                tagged_union: {
+                pending: PendingState.TaggedUnion({
                     match_cursor: next_cursor
-                },
+                }),
                 work: {
                     expression: {
                         id: active.results[0],
@@ -71,9 +72,9 @@ export default function (in: Input): Output {
 
         if (active.fallback != null) {
             return {
-                tagged_union: {
+                pending: PendingState.TaggedUnion({
                     match_cursor: next_cursor
-                },
+                }),
                 work: {
                     expression: {
                         id: active.fallback,
@@ -151,9 +152,9 @@ export default function (in: Input): Output {
 
         if (next_index < active.results.length) {
             return {
-                tagged_union: {
+                pending: PendingState.TaggedUnion({
                     match_cursor: next_cursor
-                },
+                }),
                 work: {
                     expression: {
                         id: active.results[next_index],
@@ -168,9 +169,9 @@ export default function (in: Input): Output {
 
         if (active.fallback != null) {
             return {
-                tagged_union: {
+                pending: PendingState.TaggedUnion({
                     match_cursor: next_cursor
-                },
+                }),
                 work: {
                     expression: {
                         id: active.fallback,

@@ -139,17 +139,21 @@ fn analyzeFrom(allocator: std.mem.Allocator, workspace: std.mem.Allocator, progr
     if (plan.basis != .Ready and thread == null) building.run();
 
     const facts = @import("function_analysis/generated.zig").analyze(allocator, workspace, program, exported);
-
-    if (thread) |worker| worker.join();
-
     var value = try facts;
 
+    zx.profile.mark("05a_facts_done");
+
+    if (thread) |worker| worker.join();
     try building.result;
+
+    zx.profile.mark("05b_basis_joined");
 
     value.basis = source.basis();
 
     const ownership = if (plan.concurrent_ownership) &Uniqueness.analyzeConcurrent else &Uniqueness.analyze;
     value.uniqueness = try ownership(allocator, workspace, program, exported, value.basis, value.return_allocations, memo);
+
+    zx.profile.mark("05c_uniqueness_done");
 
     return value;
 }

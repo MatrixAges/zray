@@ -121,9 +121,10 @@ export default function (in: Input): Output {
                     if (
                         expr_kind == ExpressionKind.Object && !state.boxed[type_id]
                     ) {
-                        if (state.counts[type_id] == 0) {
-                            state.counts[type_id] = 1
-                        }
+                        const previous = state.counts[type_id]
+
+                        state.counts[type_id] =
+                            previous == 0 ? 1 : many_constructions
 
                         state.constructed = state.constructed.push(
                             expressions.types[state.index]
@@ -164,6 +165,7 @@ export default function (in: Input): Output {
 
                     const rep = (
                         match expr_kind {
+                            ExpressionKind.Iteration => true,
                             ExpressionKind.Transform => true,
                             ExpressionKind.Task => true,
                             ExpressionKind.Parallel => true,

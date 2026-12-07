@@ -3,34 +3,46 @@
 
     <Args in={Application.ProjectReceipt} out={Application.ProjectOutcome} />
 
-    <If on={$in.progress.consumer != null}>
-        <Call
-            module="../../../consumer/read/continue"
-            in={{
-                ...$in.progress.consumer,
-                child: null,
-                position: $in.value
-            }}
-        />
+    <Call fn="progress_kind" in={$in.progress} />
 
-        <Call fn="project_model.consumerOutcome" />
+    <Switch on={$ctx.progress_kind}>
+        <Case value={Application.ProgressKind.Consumer}>
+            <Call fn="unwrap_consumer" in={$in.progress} />
 
-        <Return value={$ctx.consumerOutcome} />
-    </If>
+            <If on={$ctx.unwrap_consumer != null}>
+                <Call
+                    module="../../../consumer/read/continue"
+                    in={{
+                        ...$ctx.unwrap_consumer,
+                        child: null,
+                        position: $in.value
+                    }}
+                />
 
-    <If on={$in.progress.buffered != null}>
-        <Call
-            module="../../projection/prepare/resolve"
-            in={{
-                progress: $in.progress.buffered,
-                value: $in.value
-            }}
-        />
+                <Call fn="project_model.consumerOutcome" />
 
-        <Call fn="project_model.bufferedOutcome" />
+                <Return value={$ctx.consumerOutcome} />
+            </If>
+        </Case>
 
-        <Return value={$ctx.bufferedOutcome} />
-    </If>
+        <Case value={Application.ProgressKind.Buffered}>
+            <Call fn="unwrap_buffered" in={$in.progress} />
+
+            <If on={$ctx.unwrap_buffered != null}>
+                <Call
+                    module="../../projection/prepare/resolve"
+                    in={{
+                        progress: $ctx.unwrap_buffered,
+                        value: $in.value
+                    }}
+                />
+
+                <Call fn="project_model.bufferedOutcome" />
+
+                <Return value={$ctx.bufferedOutcome} />
+            </If>
+        </Case>
+    </Switch>
 
     <Return value={{}} />
 </Module>

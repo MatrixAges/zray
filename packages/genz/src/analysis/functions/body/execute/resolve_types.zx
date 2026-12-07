@@ -13,6 +13,7 @@ import {
 import lowerType from "../../../types/type_expression"
 import plan from "../../signature/mode"
 import { Representation } from "../../signature/mode"
+import wrapConstPointer from "./wrap_const_pointer"
 
 import type { Input as Function } from "./model"
 
@@ -25,7 +26,8 @@ export type Input = Function.Pick(
     "public_value",
     "thread"
 ) & {
-    state_active?: bool
+    state_active?: bool,
+    borrow_input: bool
 }
 
 export type Output = {
@@ -76,7 +78,7 @@ export default function (in: Input): Output {
 
     const active = in.state_active == true
 
-    const input_type = match mode.input {
+    const base_input_type = match mode.input {
         Representation.View =>
             host.materializeType(in.frame, in.input_id, StoredType.ViewType),
         _ => match {
@@ -88,6 +90,15 @@ export default function (in: Input): Output {
                 false
             ])
         }
+    }
+
+    const input_type = match {
+        in.borrow_input && mode.input != Representation.View =>
+            wrapConstPointer({
+                writer: in.writer,
+                value: base_input_type
+            }),
+        _ => base_input_type
     }
 
     const output_type = match mode.output {

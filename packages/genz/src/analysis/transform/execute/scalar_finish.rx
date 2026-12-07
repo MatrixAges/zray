@@ -9,7 +9,7 @@
             module="predicate"
             in={{
                 source: {
-                    ...$in.cursor.source.pick([
+                    ...$in.source.pick([
                         "ast",
                         "kind",
                         "target",
@@ -30,15 +30,13 @@
             }}
         />
 
-        <Return
-            value={{
-                root: $ctx.predicate
-            }}
-        />
+        <Call fn="outcome/root" />
+
+        <Return value={$ctx.root} />
     </If>
 
     <If
-        on={$in.cursor.source.kind == Transform.TransformKind.Reduce &&
+        on={$in.source.kind == Transform.TransformKind.Reduce &&
             $in.cursor.layout != null}
     >
         <Call fn="../../expressions/require_row" in={$in.initial} />
@@ -46,7 +44,7 @@
         <Call
             module="reduce"
             in={{
-                ...$in.cursor.source.pick([
+                ...$in.source.pick([
                     "ast",
                     "id",
                     "renewal_source",
@@ -61,7 +59,7 @@
                 ]),
                 source_type: $in.cursor.scope.source_type,
                 result_type: $in.cursor.scope.result_type,
-                state_active: $in.cursor.source.ast.elements.active,
+                state_active: $in.source.ast.elements.active,
                 source: $in.bound,
                 callback: $in.callback,
                 initial_value: $ctx.require_row,
@@ -69,17 +67,15 @@
             }}
         />
 
-        <Return
-            value={{
-                root: $ctx.reduce
-            }}
-        />
+        <Call fn="outcome/root" />
+
+        <Return value={$ctx.root} />
     </If>
 
     <Call
         fn="list_selection"
         in={[
-            $in.cursor.source.ast.elements,
+            $in.source.ast.elements,
             $in.cursor.scope.result_type
         ]}
     />
@@ -89,7 +85,7 @@
     <Call
         module="collect"
         in={{
-            ...$in.cursor.source.pick([
+            ...$in.source.pick([
                 "ast",
                 "kind",
                 "initial",
@@ -106,18 +102,14 @@
     />
 
     <If on={!$ctx.collect.map}>
-        <Return
-            value={{
-                collection: $ctx.collect
-            }}
-        />
+        <Call fn="outcome/collection" in={$ctx.collect} />
+
+        <Return value={$ctx.collection} />
     </If>
 
     <Call module="finish_collect" in={$ctx.collect} />
 
-    <Return
-        value={{
-            root: $ctx.finish_collect
-        }}
-    />
+    <Call fn="outcome/root" />
+
+    <Return value={$ctx.root} />
 </Module>

@@ -21,7 +21,8 @@ export default function (in: Input): Output {
 
     const unseen: u64? = null
     const frames: Frame[] = []
-    const empty: u64[] = []
+    const stack: u64[] = []
+    const roots: u64[] = []
     const unassigned = dep_counts.length
     const zero: u64 = 0
 
@@ -30,8 +31,8 @@ export default function (in: Input): Output {
         root: 0,
         serial: 0,
         frames,
-        stack: empty,
-        roots: empty,
+        stack,
+        roots,
         owner: dep_counts.map(count => unassigned)[0],
         order: dep_counts.map(count => unseen)[0],
         low: dep_counts.map(count => zero)[0]

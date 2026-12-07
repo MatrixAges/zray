@@ -1,5 +1,3 @@
-import integers from "std:integer"
-
 import { scope_scale } from "./const"
 
 export type Input = {
@@ -14,16 +12,25 @@ export type Output = {
 
 export default function (in: Input): Output {
     const empty: u64[] = []
+    const seed: u64[] = [0]
 
-    const counts = loop({
-        values: empty
-    }, {
-        while: current => current.values.length < in.scopes,
-        next: current => {
-            current.values = current.values.push(0)[0]
-        },
-        return: current => current.values
-    })
+    const counts = match in.scopes {
+        0 => empty,
+        _ => loop(
+            loop(seed, {
+                while: values => values.length <= in.scopes / 2,
+                next: values => {
+                    values = values.concat(values)[0]
+                }
+            }),
+            {
+                while: values => values.length < in.scopes,
+                next: values => {
+                    values = values.push(0)[0]
+                }
+            }
+        )
+    }
 
     const sizes = loop({
         counts,
@@ -39,29 +46,58 @@ export default function (in: Input): Output {
         return: current => current.counts
     })
 
+    const starts_len = in.scopes + 1
+
+    const starts_initial = loop(
+        loop(seed, {
+            while: values => values.length <= starts_len / 2,
+            next: values => {
+                values = values.concat(values)[0]
+            }
+        }),
+        {
+            while: values => values.length < starts_len,
+            next: values => {
+                values = values.push(0)[0]
+            }
+        }
+    )
+
     const starts = loop({
-        values: empty,
+        values: starts_initial,
         total: 0,
         scope: 0
     }, {
-        while: current => current.scope < in.scopes,
+        while: current => current.scope <= in.scopes,
         next: current => {
-            current.values = current.values.push(current.total)[0]
-            current.total += sizes[current.scope]
-            current.scope += 1
-        },
-        return: current => current.values.push(current.total)[0]
-    })
+            current.values[current.scope] = current.total
 
-    const order = loop({
-        values: empty
-    }, {
-        while: current => current.values.length < in.keys.length,
-        next: current => {
-            current.values = current.values.push(0)[0]
+            if (current.scope < in.scopes) {
+                current.total += sizes[current.scope]
+            }
+
+            current.scope += 1
         },
         return: current => current.values
     })
+
+    const order = match in.keys.length {
+        0 => empty,
+        _ => loop(
+            loop(seed, {
+                while: values => values.length <= in.keys.length / 2,
+                next: values => {
+                    values = values.concat(values)[0]
+                }
+            }),
+            {
+                while: values => values.length < in.keys.length,
+                next: values => {
+                    values = values.push(0)[0]
+                }
+            }
+        )
+    }
 
     return loop({
         order,

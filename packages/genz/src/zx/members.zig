@@ -4,7 +4,7 @@ const ir = zx.ir;
 const facade = @import("generated_members_facade");
 const Request = @typeInfo(@TypeOf(facade.executeState)).@"fn".param_types[1].?;
 const Response = @typeInfo(@typeInfo(@TypeOf(facade.executeState)).@"fn".return_type.?).error_union.payload;
-const State = @FieldType(Request, "state");
+const State = @FieldType(Response, "state");
 const Self = @This();
 
 state: State = zx.columns.zeroInit(State, .{}),
@@ -92,7 +92,7 @@ pub fn fromSlices(count: u64, keys: []const u32, buckets: []const u32) State {
 
 fn execute(allocator: std.mem.Allocator, state: State, comptime op: @FieldType(Request, "op"), comptime field: []const u8, payload: anytype) std.mem.Allocator.Error!Response {
     const Payload = @typeInfo(@FieldType(Request, field)).optional.child;
-    var request = zx.columns.zeroInit(Request, .{ .op = op, .state = state });
+    var request = zx.columns.zeroInit(Request, .{ .op = op, .state = zx.columns.view(@FieldType(Request, "state"), state) });
 
     @field(request, field) = zx.columns.view(Payload, payload);
 

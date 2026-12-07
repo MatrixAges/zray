@@ -86,12 +86,21 @@ fn execute(self: *Lower, allocator: std.mem.Allocator, request: anytype, borrowe
     ir.FunctionTable.bind(SignaturesView, &signatures_view, &signatures_ext, functions);
 
     const cache_view = self.cache.view(zx.facade.DerefField(PlanInput, "cache"));
+    const Ownership = zx.facade.DerefField(PlanInput, "ownership");
+
+    const ownership_val: Ownership = .{
+        .selected = if (self.state_active) self.state_plan.selected else &.{},
+        .counts = if (self.state_active) self.slot_counts else &.{},
+        .first = if (self.state_active) self.plan.slot_first else &.{},
+        .transfers = if (self.state_active) self.plan.transfers else &.{},
+    };
 
     const source: PlanInput = .{
         .types = zx.facade.ref(@FieldType(PlanInput, "types"), &types),
         .cache = zx.facade.ref(@FieldType(PlanInput, "cache"), &cache_view),
         .signatures = zx.facade.ref(@FieldType(PlanInput, "signatures"), &signatures_view),
         .queries = zx.columns.slice(@FieldType(PlanInput, "queries"), self.state_plan.queries),
+        .ownership = zx.facade.ref(@FieldType(PlanInput, "ownership"), &ownership_val),
         .active = self.state_active,
         .allows_allocation = self.allows_allocation,
         .value_functions = self.value_functions,
@@ -141,6 +150,9 @@ fn execute(self: *Lower, allocator: std.mem.Allocator, request: anytype, borrowe
         .local = if (@TypeOf(request) == Local) zx.facade.ref(@FieldType(Input, "local"), &request) else null,
         .element_storage = self.state_plan.element_storage,
         .unboxed = self.state_plan.unboxed,
+        .borrowed_types = self.state_plan.borrowed,
+        .caller_borrow_input = self.borrow_input,
+        .caller_borrowed_symbols = self.borrowed_symbols,
         .borrowed = borrowed_argument,
         .pointer = pointer,
         .scratch = if (by_id) self.scratchFor(request) else null,

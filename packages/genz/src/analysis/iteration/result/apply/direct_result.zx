@@ -1,30 +1,30 @@
-import type { Dispatch as Output, ProjectOutcome, Projection } from "./model"
+import { Dispatch, Stage } from "./model"
+
+import type { ProjectOutcome, Projection } from "./model"
 
 export type Input = [Projection, ProjectOutcome]
+
+export type Output = Dispatch
 
 export default function (in: Input): Output {
     const [projection, result] = in
     const { work, value } = result
 
     if (work != null) {
-        return {
-            work: {
-                id: work.child,
-                layout: false,
-                direct: projection,
-                progress: work.progress
-            }
-        }
+        return Dispatch.Work({
+            id: work.child,
+            layout: false,
+            stage: Stage.Direct(projection),
+            progress: work.progress
+        })
     }
 
     if (value != null) {
-        return {
-            applied: {
-                value,
-                history: projection.history
-            }
-        }
+        return Dispatch.Applied({
+            value,
+            history: projection.history
+        })
     }
 
-    return {}
+    return Dispatch.Empty
 }

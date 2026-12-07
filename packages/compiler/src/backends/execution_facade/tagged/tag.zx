@@ -1,0 +1,32 @@
+import { Group } from "../group"
+import { Request } from "../request"
+
+export type Input = Request
+
+export type Output = Group
+
+export default function (in: Input): Output {
+    return match in {
+        Request.GatewayBundle(_) => Group.Gateway,
+        Request.PublishGatewayFiles(_) => Group.Gateway,
+        Request.PublishState(_) => Group.Gateway,
+        Request.RunFunctionSources(_) => Group.Gateway,
+        Request.LibraryPublishEntries(_) => Group.Gateway,
+        Request.BuildHardwareGraph(_) => Group.Hardware,
+        Request.PublishHardwareGraph(_) => Group.Hardware,
+        Request.ValidateHardwareGraph(_) => Group.Hardware,
+        Request.RenderVerilog(_) => Group.Hardware,
+        Request.VerifySymbolicProgram(_) => Group.Hardware,
+        Request.RunGenerationCacheWriter(_) => Group.Cache,
+        Request.StoreGenerationCacheRecord(_) => Group.Cache,
+        Request.ApplicationInitializerWorkflow(_) => Group.Cache,
+        Request.LibraryInitializerWorkflow(_) => Group.Cache,
+        Request.InputSnapshotAccept(_) => Group.Cache,
+        Request.InputSnapshotSeal(_) => Group.Cache,
+        Request.BootstrapTree(_) => Group.Output,
+        Request.BootstrapMirror(_) => Group.Output,
+        Request.TypeShardsPrepare(_) => Group.Output,
+        Request.TypeShardsBatch(_) => Group.Output,
+        Request.TypeShardsFinish(_) => Group.Output
+    }
+}

@@ -1,0 +1,15 @@
+import { PendingState } from "../model"
+
+import type { Pending as Future } from "../../../../expressions/evaluate/future_source"
+
+export type Input = Future?
+
+export type Output = PendingState?
+
+export default function (in: Input): Output {
+    if (in == null) {
+        return null
+    }
+
+    return PendingState.Future(in)
+}

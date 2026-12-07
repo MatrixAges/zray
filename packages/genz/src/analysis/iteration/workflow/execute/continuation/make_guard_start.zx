@@ -1,0 +1,18 @@
+import { Continuation, GuardContinuation } from "../flow_model"
+import packBody from "./pack_body"
+
+import type { InitialGuard } from "../flow_model"
+
+export type Input = InitialGuard
+
+export type Output = Continuation
+
+export default function (in: Input): Output {
+    return Continuation.Guard(
+        GuardContinuation.Start({
+            body: packBody(in.body),
+            root: in.root,
+            name: in.name
+        })
+    )
+}

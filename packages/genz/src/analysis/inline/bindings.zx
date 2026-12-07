@@ -1,5 +1,6 @@
 import integers from "std:integer"
 import decodeOptional from "core/expression_table/decode/optional"
+import { ExpressionKind } from "core/expression_table/kinds"
 
 import type { Expressions } from "core/expression_table/model"
 
@@ -18,9 +19,11 @@ export type Output = {
 }
 
 export default function (in: Input): Output {
+    const value_kind = in.table.kinds[integers.widen(in.value)]
+    const borrow = in.symbol != null && value_kind == ExpressionKind.Reference
     const symbols: u32?[] = [in.symbol]
     const values: u32[] = [in.value]
-    const borrows: bool[] = [false]
+    const borrows: bool[] = [borrow]
 
     if (!in.nested) {
         return {

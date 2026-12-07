@@ -26,6 +26,11 @@ export default function (in: Input): Output {
     if (!result.valid) {
         return {
             ...in.state,
+            statements: {
+                ...in.state.statements,
+                tags: result.tags,
+                offsets: result.offsets
+            },
             valid: false
         }
     }

@@ -1,0 +1,14 @@
+import { Request } from "../../analysis_model"
+
+import type { InlinePublishRequest } from "../../analysis_model"
+
+export type Input = Request
+
+export type Output = InlinePublishRequest?
+
+export default function (in: Input): Output {
+    return match in {
+        Request.InlinePublish(value) => value,
+        _ => null
+    }
+}

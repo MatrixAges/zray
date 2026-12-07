@@ -22,14 +22,20 @@ pub fn run(init: std.process.Init, request: Request) !void {
 
     if (enabled) if (try forward(init.io, allocator, request)) |summary| return print(init.io, summary);
 
+    const prof = @import("compiler").profile;
+
+    prof.mark("00_start");
+
     var resident = try Resident.init(init.io, std.heap.smp_allocator);
     const summary = try generator.generate(init.io, allocator, &resident, request);
 
+    prof.mark("08_after_generate");
     resident.endRequest();
 
     _ = resident.emission.reset(.free_all);
 
     resident.persist();
+    prof.mark("09_after_persist");
 
     try print(init.io, summary);
     if (enabled) start(init, allocator, request) catch {};

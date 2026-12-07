@@ -74,54 +74,86 @@ export enum Op {
     ExecuteSimd
 }
 
+export type SharedStateRequest = SharedStateInput
+
+export type NativeDeclarationsRequest = NativeDeclarationsInput
+
+export type PublicExportsRequest = PublicExportsInput
+
+export type GrowthDeliveryRequest = GrowthDeliveryInput
+
+export type StateEntryEmitRequest = StateEntryEmitInput
+
+export type StateConversionEmitRequest = StateConversionEmitInput
+
+export type DirectAstRangeRequest = DirectAstRangeInput
+
+export type AnalysisWorkflowRequest = AnalysisWorkflowInput
+
+export type AnalysisReentryRequest = AnalysisReentryInput
+
+export type BasisWorkflowRequest = BasisWorkflowInput
+
+export type LowerModuleSignaturesRequest = LowerModuleSignaturesInput
+
+export type LowerFunctionBodyRequest = LowerFunctionBodyInput
+
+export type ExecuteStatementTraversalRequest = ExecuteStatementTraversalInput
+
+export type LowerEntryDeclarationsRequest = LowerEntryDeclarationsInput
+
+export type LowerFunctionDeclarationsRequest = LowerFunctionDeclarationsInput
+
+export type LowerInvocationRequest = LowerInvocationInput
+
+export type IterationTypesEmitRequest = IterationTypesEmitInput
+
+export type ConstructionRequest = ConstructionInput
+
+export type LowerIterationCallRequest = LowerIterationCallInput
+
+export type ExecuteTaskStartRequest = ExecuteTaskStartInput
+
+export type LowerParallelRequest = LowerParallelInput
+
 export type LowerLoopRequest = LowerLoopInput
 
-export type UniquenessRequest = {
-    op: Op,
-    basis_workflow?: BasisWorkflowInput,
-    analysis_workflow?: AnalysisWorkflowInput,
-    analysis_reentry?: AnalysisReentryInput
-}
+export type LowerScopeBindingsRequest = LowerScopeBindingsInput
 
-export type LowerFlowRequest = {
-    op: Op,
-    lower_parallel?: LowerParallelInput,
-    execute_transform?: ExecuteTransformInput,
-    execute_statement_traversal?: ExecuteStatementTraversalInput
-}
+export type IterationLiteralsRequest = IterationLiteralsInput
 
-export type LowerBodyRequest = {
-    op: Op,
-    lower_scope_bindings?: LowerScopeBindingsInput,
-    lower_entry_declarations?: LowerEntryDeclarationsInput,
-    lower_invocation?: LowerInvocationInput,
-    execute_simd?: ExecuteSimdInput,
-    lower_module_signatures?: LowerModuleSignaturesInput,
-    lower_buffered?: LowerBufferedInput,
-    lower_function_body?: LowerFunctionBodyInput,
-    iteration_literals?: IterationLiteralsInput,
-    lower_function_declarations?: LowerFunctionDeclarationsInput
-}
+export type LowerBufferedRequest = LowerBufferedInput
 
-export type SupportRequest = {
-    op: Op,
-    shared_state?: SharedStateInput,
-    native_declarations?: NativeDeclarationsInput,
-    public_exports?: PublicExportsInput,
-    growth_delivery?: GrowthDeliveryInput,
-    state_entry_emit?: StateEntryEmitInput,
-    state_conversion_emit?: StateConversionEmitInput,
-    direct_ast_range?: DirectAstRangeInput,
-    iteration_types_emit?: IterationTypesEmitInput,
-    construction?: ConstructionInput,
-    lower_iteration_call?: LowerIterationCallInput,
-    execute_task_start?: ExecuteTaskStartInput
-}
+export type ExecuteTransformRequest = ExecuteTransformInput
+
+export type ExecuteSimdRequest = ExecuteSimdInput
 
 export enum Request {
-    Uniqueness(UniquenessRequest),
+    SharedState(SharedStateRequest),
+    NativeDeclarations(NativeDeclarationsRequest),
+    PublicExports(PublicExportsRequest),
+    GrowthDelivery(GrowthDeliveryRequest),
+    StateEntryEmit(StateEntryEmitRequest),
+    StateConversionEmit(StateConversionEmitRequest),
+    DirectAstRange(DirectAstRangeRequest),
+    AnalysisWorkflow(AnalysisWorkflowRequest),
+    AnalysisReentry(AnalysisReentryRequest),
+    BasisWorkflow(BasisWorkflowRequest),
+    LowerModuleSignatures(LowerModuleSignaturesRequest),
+    LowerFunctionBody(LowerFunctionBodyRequest),
+    ExecuteStatementTraversal(ExecuteStatementTraversalRequest),
+    LowerEntryDeclarations(LowerEntryDeclarationsRequest),
+    LowerFunctionDeclarations(LowerFunctionDeclarationsRequest),
+    LowerInvocation(LowerInvocationRequest),
+    IterationTypesEmit(IterationTypesEmitRequest),
+    Construction(ConstructionRequest),
+    LowerIterationCall(LowerIterationCallRequest),
+    ExecuteTaskStart(ExecuteTaskStartRequest),
+    LowerParallel(LowerParallelRequest),
     LowerLoop(LowerLoopRequest),
-    LowerFlow(LowerFlowRequest),
-    LowerBody(LowerBodyRequest),
-    Support(SupportRequest)
+    LowerScopeBindings(LowerScopeBindingsRequest),
+    IterationLiterals(IterationLiteralsRequest),
+    LowerBuffered(LowerBufferedRequest),
+    ExecuteTransform(ExecuteTransformRequest),
+    ExecuteSimd(ExecuteSimdRequest)
 }

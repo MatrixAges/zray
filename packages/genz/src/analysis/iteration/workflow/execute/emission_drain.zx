@@ -1,0 +1,16 @@
+import { Emission } from "./flow_model"
+
+import type { Emit } from "./emission_model"
+
+export type Input = [Emit, u64]
+
+export type Output = Emission
+
+export default function (in: Input): Output {
+    const [source, growth] = in
+
+    return Emission.Drain({
+        source,
+        growth
+    })
+}

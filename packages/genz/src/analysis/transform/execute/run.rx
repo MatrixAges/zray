@@ -1,116 +1,164 @@
 <Module>
     <Type from="run_model" as="Run" />
+    <Type from="phase/kind" as="Phase" />
+    <Type from="work/tag" as="Work" />
 
     <Args in={Run.Request} out={Run.Outcome} />
 
-    <If on={$in.receipt != null}>
-        <If on={$in.receipt.work.scalar != null}>
-            <Call
-                module="scalar_resume"
-                in={{
-                    cursor: $in.receipt.work.scalar,
-                    value: $in.receipt.value
-                }}
-            />
+    <Call fn="phase/kind" in={$in.phase} />
 
-            <Return value={$ctx.scalar_resume} />
-        </If>
+    <Switch on={$ctx.kind}>
+        <Case value={Phase.PhaseKind.Receipt}>
+            <Call fn="phase/unwrap_receipt" in={$in.phase} />
 
-        <If on={$in.receipt.work.simd != null}>
-            <Call
-                module="../../simd/execute/resume"
-                in={{
-                    work: $in.receipt.work.simd,
-                    value: $in.receipt.value
-                }}
-            />
+            <If on={$ctx.unwrap_receipt != null}>
+                <Call fn="work/tag" in={$ctx.unwrap_receipt.work.kind} />
 
-            <Call fn="simd_result" />
+                <Switch on={$ctx.tag}>
+                    <Case value={Work.WorkTag.Scalar}>
+                        <Call
+                            fn="work/unwrap_scalar"
+                            in={$ctx.unwrap_receipt.work.kind}
+                        />
 
-            <Return value={$ctx.simd_result} />
-        </If>
+                        <If on={$ctx.unwrap_scalar != null}>
+                            <Call
+                                module="scalar_resume"
+                                in={{
+                                    source: $in.source,
+                                    cursor: $ctx.unwrap_scalar,
+                                    value: $ctx.unwrap_receipt.value
+                                }}
+                            />
 
-        <If on={$in.receipt.work.sort != null}>
-            <Call
-                module="../../sorting/execute/resume"
-                in={{
-                    progress: $in.receipt.work.sort,
-                    value: $in.receipt.value
-                }}
-            />
+                            <Return value={$ctx.scalar_resume} />
+                        </If>
+                    </Case>
 
-            <Call fn="sort_result" />
+                    <Case value={Work.WorkTag.Simd}>
+                        <Call
+                            fn="work/unwrap_simd"
+                            in={$ctx.unwrap_receipt.work.kind}
+                        />
 
-            <Return value={$ctx.sort_result} />
-        </If>
-    </If>
+                        <If on={$ctx.unwrap_simd != null}>
+                            <Call
+                                module="../../simd/execute/resume"
+                                in={{
+                                    work: $ctx.unwrap_simd,
+                                    value: $ctx.unwrap_receipt.value
+                                }}
+                            />
 
-    <If on={$in.sort_body != null}>
-        <Call
-            module="../../sorting/worker/execute/complete"
-            in={{
-                prepared: $in.sort_body.worker,
-                lowered: $in.sort_body.lowered,
-                state: $in.sort_body.state
-            }}
-        />
+                            <Call fn="simd_result" />
 
-        <Call
-            module="../../sorting/execute/run"
-            in={{
-                source: $in.sort_body.prepared.source,
-                name: $in.sort_body.prepared.name,
-                child: $in.sort_body.prepared.child,
-                comparator: {
-                    declaration: $ctx.complete,
-                    io: $in.sort_body.state.uses_io,
-                    process: $in.sort_body.state.uses_process
-                }
-            }}
-        />
+                            <Return value={$ctx.simd_result} />
+                        </If>
+                    </Case>
 
-        <Call fn="sort_result" />
+                    <Case value={Work.WorkTag.Sort}>
+                        <Call
+                            fn="work/unwrap_sort"
+                            in={$ctx.unwrap_receipt.work.kind}
+                        />
 
-        <Return value={$ctx.sort_result} />
-    </If>
+                        <If on={$ctx.unwrap_sort != null}>
+                            <Call
+                                module="../../sorting/execute/resume"
+                                in={{
+                                    progress: $ctx.unwrap_sort,
+                                    value: $ctx.unwrap_receipt.value
+                                }}
+                            />
 
-    <If on={$in.sort_value != null}>
-        <Call
-            module="../../sorting/worker/execute/lower_body"
-            in={[
-                $in.sort_value.worker,
-                $in.sort_value.value
-            ]}
-        />
+                            <Call fn="sort_result" />
 
-        <Return
-            value={{
-                sort_lowered: $ctx.lower_body
-            }}
-        />
-    </If>
+                            <Return value={$ctx.sort_result} />
+                        </If>
+                    </Case>
+                </Switch>
+            </If>
+        </Case>
 
-    <If on={$in.collection != null}>
-        <Call module="finish_collect" in={$in.collection} />
+        <Case value={Phase.PhaseKind.SortBody}>
+            <Call fn="phase/unwrap_sort_body" in={$in.phase} />
 
-        <Return
-            value={{
-                root: $ctx.finish_collect
-            }}
-        />
-    </If>
+            <If on={$ctx.unwrap_sort_body != null}>
+                <Call
+                    module="../../sorting/worker/execute/complete"
+                    in={{
+                        prepared: $ctx.unwrap_sort_body.worker,
+                        lowered: $ctx.unwrap_sort_body.lowered,
+                        state: $ctx.unwrap_sort_body.state
+                    }}
+                />
 
-    <If on={$in.scope != null}>
-        <Call
-            module="scoped"
-            in={{
-                source: $in.source,
-                scope: $in.scope
-            }}
-        />
+                <Call
+                    module="../../sorting/execute/run"
+                    in={{
+                        source: $ctx.unwrap_sort_body.prepared.source,
+                        name: $ctx.unwrap_sort_body.prepared.name,
+                        child: $ctx.unwrap_sort_body.prepared.child,
+                        comparator: {
+                            declaration: $ctx.complete,
+                            io: $ctx.unwrap_sort_body.state.uses_io,
+                            process: $ctx.unwrap_sort_body.state.uses_process
+                        }
+                    }}
+                />
 
-        <Return value={$ctx.scoped} />
-    </If>
+                <Call fn="sort_result" />
+
+                <Return value={$ctx.sort_result} />
+            </If>
+        </Case>
+
+        <Case value={Phase.PhaseKind.SortValue}>
+            <Call fn="phase/unwrap_sort_value" in={$in.phase} />
+
+            <If on={$ctx.unwrap_sort_value != null}>
+                <Call
+                    module="../../sorting/worker/execute/lower_body"
+                    in={[
+                        $ctx.unwrap_sort_value.worker,
+                        $ctx.unwrap_sort_value.value
+                    ]}
+                />
+
+                <Call fn="outcome/sort_lowered" />
+
+                <Return value={$ctx.sort_lowered} />
+            </If>
+        </Case>
+
+        <Case value={Phase.PhaseKind.Collection}>
+            <Call fn="phase/unwrap_collection" in={$in.phase} />
+
+            <If on={$ctx.unwrap_collection != null}>
+                <Call module="finish_collect" in={$ctx.unwrap_collection} />
+
+                <Call fn="outcome/root" />
+
+                <Return value={$ctx.root} />
+            </If>
+        </Case>
+
+        <Case value={Phase.PhaseKind.Scope}>
+            <Call fn="phase/unwrap_scope" in={$in.phase} />
+
+            <If on={$ctx.unwrap_scope != null}>
+                <Call
+                    module="scoped"
+                    in={{
+                        source: $in.source,
+                        scope: $ctx.unwrap_scope
+                    }}
+                />
+
+                <Return value={$ctx.scoped} />
+            </If>
+        </Case>
+    </Switch>
 
     <Call
         fn="type_ids"
@@ -180,14 +228,15 @@
             }}
         />
 
-        <Return
-            value={{
-                sort_worker: {
-                    prepared: $ctx.prepare,
-                    worker: $ctx.prepare_worker
-                }
+        <Call
+            fn="outcome/sort_worker"
+            in={{
+                prepared: $ctx.prepare,
+                worker: $ctx.prepare_worker
             }}
         />
+
+        <Return value={$ctx.sort_worker} />
     </If>
 
     <Call
@@ -211,8 +260,9 @@
 
     <Call module="../../state/locals/parameters" />
 
-    <Return
-        value={{
+    <Call
+        fn="outcome/scope"
+        in={{
             members: $ctx.parameters,
             scope: {
                 source_type: $ctx.type_ids.source,
@@ -221,4 +271,6 @@
             }
         }}
     />
+
+    <Return value={$ctx.scope} />
 </Module>

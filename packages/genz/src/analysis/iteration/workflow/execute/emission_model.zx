@@ -1,5 +1,6 @@
 import type { LoopProjection } from "lowering_host"
 import type { Facts as OwnershipFacts } from "../../../state/ownership/model"
+import type { Layout } from "../../../types/layout"
 import type { Facts as AssignmentFacts } from "../../assignment/model"
 import type { Output as RenewalPlan } from "../../deferred/model"
 import type { Mode } from "../../fields/projection/model"
@@ -127,8 +128,27 @@ export type Recovery =
         restore: bool
     }
 
+export type EmitState = Emit.Pick(
+    "initial_plan",
+    "guard_info",
+    "schedule",
+    "renewals",
+    "projected",
+    "fields",
+    "name",
+    "seed",
+    "changed_name",
+    "state",
+    "initial_value",
+    "update"
+)
+
 export type Finish =
     Emit.Omit(
+        "frame",
+        "writer",
+        "conversion",
+        "state_active",
         "schedule",
         "renewals",
         "body",
@@ -143,9 +163,18 @@ export type Finish =
         "expressions",
         "environment"
     ) & {
+        layouts: Layout[],
         changed_name?: u8[],
         seed: u32,
         renewal_span: u64,
         declaration_span: u64,
         frame_span: u64
     }
+
+export type FinishState = Finish.Omit(
+    "result",
+    "layouts",
+    "consumer",
+    "discard",
+    "type_id"
+)

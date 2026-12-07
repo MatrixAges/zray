@@ -152,6 +152,8 @@ pub fn generate(io: std.Io, allocator: std.mem.Allocator, resident: *Resident, r
             const reg = emission.registered;
             const bindings = try materializeInterfaces(owned, resident, reg);
 
+            compiler.profile.mark("01_inputs_done");
+
             break :blk try generation.run(target, owned, project.entries, .{
                 .modules = prepared.modules,
                 .sources = prepared.sources,

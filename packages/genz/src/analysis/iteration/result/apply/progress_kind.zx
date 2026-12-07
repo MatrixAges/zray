@@ -1,0 +1,12 @@
+import { ProgressKind, ProjectProgress } from "./model"
+
+export type Input = ProjectProgress
+
+export type Output = ProgressKind
+
+export default function (in: Input): Output {
+    return match in {
+        ProjectProgress.Consumer(_) => ProgressKind.Consumer,
+        ProjectProgress.Buffered(_) => ProgressKind.Buffered
+    }
+}

@@ -30,6 +30,8 @@ export default function (in: Input): Output {
                 _ => name
             }
             const destination = state.files.length
+            const comptime_entry =
+                !in.use_prefix && in.originals.comptime_entries[integers.widen(callee)]
 
             state.files = state.files.push({
                 path,
@@ -40,7 +42,7 @@ export default function (in: Input): Output {
                 stub: {
                     name: in.originals.names[integers.widen(callee)],
                     variants: demand.variants[index],
-                    comptime_entry: !in.use_prefix
+                    comptime_entry
                 }
             })[0]
             state.index += 1

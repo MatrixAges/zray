@@ -1,52 +1,74 @@
 import type {
-    Request as RxRegisterAssignmentSeriesInput,
-    Publication
+    Request as RawRxRegisterAssignmentSeriesInput,
+    Publication as RawRxRegisterAssignmentSeriesOutput
 } from "../inference/assignment/registration/workflow"
 import type {
-    ReadInput,
-    Outcome as RxReadFieldOutput
+    ReadInput as RawRxReadFieldInput,
+    Outcome as RawRxReadFieldOutput
 } from "../inference/fields/workflow"
 import type {
-    Immediate,
-    Outcome as RxResolveIndexOutput
+    Immediate as RawRxResolveIndexInput,
+    Outcome as RawRxResolveIndexOutput
 } from "../inference/index/workflow"
 import type {
-    Request as RxRegisterKnownTypesInput,
-    Result
+    Request as RawRxRegisterKnownTypesInput,
+    Result as RawRxRegisterKnownTypesOutput
 } from "../inference/known/workflow"
-import type { Update, UpdateOutcome } from "../inference/object_closure/model"
 import type {
-    Request as RxOptionalQueryInput,
-    Result as RxOptionalQueryOutput
+    Update as RawRxUpdateObjectReadinessInput,
+    UpdateOutcome as RawRxUpdateObjectReadinessOutput
+} from "../inference/object_closure/model"
+import type {
+    Request as RawRxOptionalQueryInput,
+    Result as RawRxOptionalQueryOutput
 } from "../inference/optional/request"
-import type { Input as RxScopeLookupInput } from "../inference/scope/lookup"
-import type { ReadResult } from "../inference/scope/model"
 import type {
-    Input as RxScopeRegisterInput,
-    Output as RxScopeRegisterOutput
+    Input as RawRxScopeLookupInput
+} from "../inference/scope/lookup"
+import type {
+    ReadResult as RawRxScopeLookupOutput
+} from "../inference/scope/model"
+import type {
+    Input as RawRxScopeRegisterInput,
+    Output as RawRxScopeRegisterOutput
 } from "../inference/scope/registration"
-import type { MergeInput, Outcome } from "../inference/unify/model"
+import type {
+    MergeInput as RawRxMergeUnificationInput,
+    Outcome as RawRxMergeUnificationOutput
+} from "../inference/unify/model"
 
-export type Request = {
-    rx_register_known_types?: RxRegisterKnownTypesInput,
-    rx_register_assignment_series?: RxRegisterAssignmentSeriesInput,
-    rx_scope_register?: RxScopeRegisterInput,
-    rx_scope_lookup?: RxScopeLookupInput,
-    rx_merge_unification?: MergeInput,
-    rx_read_field?: ReadInput,
-    rx_update_object_readiness?: Update,
-    rx_optional_query?: RxOptionalQueryInput,
-    rx_resolve_index?: Immediate
-}
+export type RxRegisterKnownTypesInput = RawRxRegisterKnownTypesInput
 
-export type Response = {
-    rx_register_known_types?: Result,
-    rx_register_assignment_series?: Publication,
-    rx_scope_register?: RxScopeRegisterOutput,
-    rx_scope_lookup?: ReadResult,
-    rx_merge_unification?: Outcome,
-    rx_read_field?: RxReadFieldOutput,
-    rx_update_object_readiness?: UpdateOutcome,
-    rx_optional_query?: RxOptionalQueryOutput,
-    rx_resolve_index?: RxResolveIndexOutput
-}
+export type RxRegisterKnownTypesOutput = RawRxRegisterKnownTypesOutput
+
+export type RxRegisterAssignmentSeriesInput = RawRxRegisterAssignmentSeriesInput
+
+export type RxRegisterAssignmentSeriesOutput = RawRxRegisterAssignmentSeriesOutput
+
+export type RxScopeRegisterInput = RawRxScopeRegisterInput
+
+export type RxScopeRegisterOutput = RawRxScopeRegisterOutput
+
+export type RxScopeLookupInput = RawRxScopeLookupInput
+
+export type RxScopeLookupOutput = RawRxScopeLookupOutput
+
+export type RxMergeUnificationInput = RawRxMergeUnificationInput
+
+export type RxMergeUnificationOutput = RawRxMergeUnificationOutput
+
+export type RxReadFieldInput = RawRxReadFieldInput
+
+export type RxReadFieldOutput = RawRxReadFieldOutput
+
+export type RxUpdateObjectReadinessInput = RawRxUpdateObjectReadinessInput
+
+export type RxUpdateObjectReadinessOutput = RawRxUpdateObjectReadinessOutput
+
+export type RxOptionalQueryInput = RawRxOptionalQueryInput
+
+export type RxOptionalQueryOutput = RawRxOptionalQueryOutput
+
+export type RxResolveIndexInput = RawRxResolveIndexInput
+
+export type RxResolveIndexOutput = RawRxResolveIndexOutput

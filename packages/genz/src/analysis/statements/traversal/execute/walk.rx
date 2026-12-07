@@ -8,32 +8,11 @@
     </Loop>
 
     <If on={$ctx.next_action.waiting}>
-        <If on={$ctx.next_action.work != null}>
-            <Return
-                value={{
-                    walk: $ctx.next_action,
-                    work: $ctx.next_action.work
-                }}
-            />
-        </If>
+        <Call fn="outcome/walk" in={$ctx.next_action} />
 
-        <If on={$ctx.next_action.rows != null}>
-            <Return
-                value={{
-                    walk: $ctx.next_action,
-                    work: $ctx.next_action.rows.work
-                }}
-            />
+        <If on={$ctx.walk != null}>
+            <Return value={$ctx.walk} />
         </If>
-
-        <Return
-            value={{
-                walk: $ctx.next_action,
-                open: $ctx.next_action.open,
-                close: $ctx.next_action.close,
-                binding: $ctx.next_action.binding
-            }}
-        />
     </If>
 
     <If on={$ctx.next_action.index == $in.plan.actions.length}>
@@ -45,11 +24,14 @@
             ]}
         />
 
-        <Return
-            value={{
+        <Call
+            fn="outcome/result"
+            in={{
                 result: $ctx.publication
             }}
         />
+
+        <Return value={$ctx.result} />
     </If>
 
     <Call
@@ -60,9 +42,12 @@
         ]}
     />
 
-    <Return
-        value={{
+    <Call
+        fn="outcome/result"
+        in={{
             result: $ctx.publication
         }}
     />
+
+    <Return value={$ctx.result} />
 </Module>

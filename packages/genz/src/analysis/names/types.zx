@@ -44,14 +44,15 @@ export default function (in: Input): Output {
             if (nominal && position == null) {
                 current.valid = false
             } else {
-                const key = digest(fields({
+                const built = fields({
                     source: current.source,
                     index: current.index,
                     position: position ?? 0,
                     digests: current.digests
-                }))
+                })
+                const key = digest(built.fields)
 
-                current.digests = current.digests.push(key)[0]
+                current.digests = built.digests.push(key)[0]
                 current.names = current.names.push(
                     strings.join(
                         "",

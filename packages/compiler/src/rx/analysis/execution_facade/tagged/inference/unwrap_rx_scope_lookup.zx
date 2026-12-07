@@ -1,0 +1,14 @@
+import { Request } from "../../model"
+
+import type { RxScopeLookupInput } from "../../inference"
+
+export type Input = Request
+
+export type Output = RxScopeLookupInput?
+
+export default function (in: Input): Output {
+    return match in {
+        Request.RxScopeLookup(value) => value,
+        _ => null
+    }
+}

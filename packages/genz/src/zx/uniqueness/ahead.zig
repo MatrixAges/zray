@@ -8,7 +8,7 @@ const compute = @import("program/visits.zig").Analysis;
 const BodyRows = @import("memo.zig").BodyRows;
 const Error = std.mem.Allocator.Error;
 const Self = @This();
-const default_backing = if (@import("builtin").single_threaded) std.heap.page_allocator else std.heap.smp_allocator;
+const default_backing = std.heap.page_allocator;
 
 /// Body analyses run ahead of the worklist on background threads. The worklist visits one body at a time, and a visit
 /// may weaken what later visits read, so background threads analyze the next bodies of the queue against the summaries
@@ -302,8 +302,8 @@ pub const Pool = struct {
         }
     }
     const Ring = struct {
-        pub const max_threads = 4;
-        const capacity = 64;
+        pub const max_threads = 8;
+        const capacity = 128;
         const spins = 2000;
 
         ring: []std.atomic.Value(u32),

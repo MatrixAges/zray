@@ -1,3 +1,4 @@
+import { PendingState } from "../../tasks/parallel/execute/model"
 import nextComparison from "./next_comparison"
 
 import type { Dispatch } from "../../tasks/parallel/execute/model"
@@ -15,7 +16,7 @@ export default function (in: Input): Output {
 
     if (outcome.work != null) {
         return {
-            collection: outcome.work,
+            pending: PendingState.Collection(outcome.work),
             work: {
                 expression: {
                     id: outcome.work.child,

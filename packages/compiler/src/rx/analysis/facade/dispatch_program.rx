@@ -1,269 +1,268 @@
 <Module>
     <Type from="model" as="Facade" />
-    <Type from="group" as="Dispatch" />
 
-    <Args in={Dispatch.ProgramRequest} out={Dispatch.ProgramResponse} />
+    <Args in={Facade.Request} out={Facade.Response} />
 
-    <Switch on={$in.op}>
-        <Case value={Facade.Operation.RxNamedRequests}>
-            <If on={$in.rx_named_requests != null}>
+    <Call fn="tagged/request_op" in={$in} />
+
+    <Switch on={$ctx.request_op}>
+        <Case value={Facade.Op.RxNamedRequests}>
+            <Call fn="tagged/program/unwrap_rx_named_requests" in={$in} />
+
+            <If on={$ctx.unwrap_rx_named_requests != null}>
                 <Call
                     fn="../call/named/requests"
-                    in={$in.rx_named_requests}
+                    in={$ctx.unwrap_rx_named_requests}
                 />
 
-                <Return
-                    value={{
-                        rx_named_requests: $ctx.requests
-                    }}
-                />
+                <Call fn="tagged/program/wrap_rx_named_requests" />
+
+                <Return value={$ctx.wrap_rx_named_requests} />
             </If>
         </Case>
 
-        <Case value={Facade.Operation.RxNamedPosition}>
-            <If on={$in.rx_named_position != null}>
+        <Case value={Facade.Op.RxNamedPosition}>
+            <Call fn="tagged/program/unwrap_rx_named_position" in={$in} />
+
+            <If on={$ctx.unwrap_rx_named_position != null}>
                 <Call
                     fn="../../../zx/modules/binding/public_position"
-                    in={$in.rx_named_position}
+                    in={$ctx.unwrap_rx_named_position}
                 />
 
-                <Return
-                    value={{
-                        rx_named_position: {
-                            value: $ctx.public_position
-                        }
-                    }}
-                />
+                <Call fn="tagged/program/wrap_rx_named_position" />
+
+                <Return value={$ctx.wrap_rx_named_position} />
             </If>
         </Case>
 
-        <Case value={Facade.Operation.RxNamedRecord}>
-            <If on={$in.rx_named_record != null}>
+        <Case value={Facade.Op.RxNamedRecord}>
+            <Call fn="tagged/program/unwrap_rx_named_record" in={$in} />
+
+            <If on={$ctx.unwrap_rx_named_record != null}>
                 <Call
                     module="../call/named/record.rx"
-                    in={$in.rx_named_record}
+                    in={$ctx.unwrap_rx_named_record}
                 />
 
-                <Return
-                    value={{
-                        rx_named_record: {
-                            value: $ctx.record
-                        }
-                    }}
-                />
+                <Call fn="tagged/program/wrap_rx_named_record" />
+
+                <Return value={$ctx.wrap_rx_named_record} />
             </If>
         </Case>
 
-        <Case value={Facade.Operation.RxResultName}>
-            <If on={$in.rx_result_name != null}>
+        <Case value={Facade.Op.RxResultName}>
+            <Call fn="tagged/program/unwrap_rx_result_name" in={$in} />
+
+            <If on={$ctx.unwrap_rx_result_name != null}>
                 <Call
                     fn="../result_name/select"
-                    in={$in.rx_result_name}
+                    in={$ctx.unwrap_rx_result_name}
                 />
 
-                <Return
-                    value={{
-                        rx_result_name: $ctx.select
-                    }}
-                />
+                <Call fn="tagged/program/wrap_rx_result_name" />
+
+                <Return value={$ctx.wrap_rx_result_name} />
             </If>
         </Case>
 
-        <Case value={Facade.Operation.RxResultNameNode}>
-            <If on={$in.rx_result_name_node != null}>
+        <Case value={Facade.Op.RxResultNameNode}>
+            <Call fn="tagged/program/unwrap_rx_result_name_node" in={$in} />
+
+            <If on={$ctx.unwrap_rx_result_name_node != null}>
                 <Call
                     fn="../result_name/resolve_node"
-                    in={$in.rx_result_name_node}
+                    in={$ctx.unwrap_rx_result_name_node}
                 />
 
-                <Return
-                    value={{
-                        rx_result_name_node: $ctx.resolve_node
-                    }}
-                />
+                <Call fn="tagged/program/wrap_rx_result_name_node" />
+
+                <Return value={$ctx.wrap_rx_result_name_node} />
             </If>
         </Case>
 
-        <Case value={Facade.Operation.RxCompiledAdmission}>
-            <If on={$in.rx_compiled_admission != null}>
+        <Case value={Facade.Op.RxCompiledAdmission}>
+            <Call fn="tagged/program/unwrap_rx_compiled_admission" in={$in} />
+
+            <If on={$ctx.unwrap_rx_compiled_admission != null}>
                 <Call
                     fn="../call/compiled_admission"
-                    in={$in.rx_compiled_admission}
+                    in={$ctx.unwrap_rx_compiled_admission}
                 />
 
-                <Return
-                    value={{
-                        rx_compiled_admission: $ctx.compiled_admission
-                    }}
-                />
+                <Call fn="tagged/program/wrap_rx_compiled_admission" />
+
+                <Return value={$ctx.wrap_rx_compiled_admission} />
             </If>
         </Case>
 
-        <Case value={Facade.Operation.RxStoreInitializerSelection}>
-            <If on={$in.rx_store_initializer_selection != null}>
+        <Case value={Facade.Op.RxStoreInitializerSelection}>
+            <Call fn="tagged/program/unwrap_rx_store_initializer_selection" in={$in} />
+
+            <If on={$ctx.unwrap_rx_store_initializer_selection != null}>
                 <Call
                     fn="../store/selection/collect"
-                    in={$in.rx_store_initializer_selection}
+                    in={$ctx.unwrap_rx_store_initializer_selection}
                 />
 
-                <Return
-                    value={{
-                        rx_store_initializer_selection: $ctx.collect
-                    }}
-                />
+                <Call fn="tagged/program/wrap_rx_store_initializer_selection" />
+
+                <Return value={$ctx.wrap_rx_store_initializer_selection} />
             </If>
         </Case>
 
-        <Case value={Facade.Operation.RxStoreScopeBindings}>
-            <If on={$in.rx_store_scope_bindings != null}>
+        <Case value={Facade.Op.RxStoreScopeBindings}>
+            <Call fn="tagged/program/unwrap_rx_store_scope_bindings" in={$in} />
+
+            <If on={$ctx.unwrap_rx_store_scope_bindings != null}>
                 <Call
                     fn="../store/bindings/scope"
-                    in={$in.rx_store_scope_bindings}
+                    in={$ctx.unwrap_rx_store_scope_bindings}
                 />
 
-                <Return
-                    value={{
-                        rx_store_scope_bindings: $ctx.scope
-                    }}
-                />
+                <Call fn="tagged/program/wrap_rx_store_scope_bindings" />
+
+                <Return value={$ctx.wrap_rx_store_scope_bindings} />
             </If>
         </Case>
 
-        <Case value={Facade.Operation.RxShortcutLower}>
-            <If on={$in.rx_shortcut_lower != null}>
+        <Case value={Facade.Op.RxShortcutLower}>
+            <Call fn="tagged/program/unwrap_rx_shortcut_lower" in={$in} />
+
+            <If on={$ctx.unwrap_rx_shortcut_lower != null}>
                 <Call
                     module="../project/shorthand/lower.rx"
-                    in={$in.rx_shortcut_lower}
+                    in={$ctx.unwrap_rx_shortcut_lower}
                 />
 
-                <Return
-                    value={{
-                        rx_shortcut_lower: $ctx.lower
-                    }}
-                />
+                <Call fn="tagged/program/wrap_rx_shortcut_lower" />
+
+                <Return value={$ctx.wrap_rx_shortcut_lower} />
             </If>
         </Case>
 
-        <Case value={Facade.Operation.RxResultBinding}>
-            <If on={$in.rx_result_binding != null}>
+        <Case value={Facade.Op.RxResultBinding}>
+            <Call fn="tagged/program/unwrap_rx_result_binding" in={$in} />
+
+            <If on={$ctx.unwrap_rx_result_binding != null}>
                 <Call
                     fn="../result_name/bind"
-                    in={$in.rx_result_binding}
+                    in={$ctx.unwrap_rx_result_binding}
                 />
 
-                <Return
-                    value={{
-                        rx_result_binding: $ctx.bind
-                    }}
-                />
+                <Call fn="tagged/program/wrap_rx_result_binding" />
+
+                <Return value={$ctx.wrap_rx_result_binding} />
             </If>
         </Case>
 
-        <Case value={Facade.Operation.RxRelocateExpressionSpans}>
-            <If on={$in.rx_relocate_expression_spans != null}>
+        <Case value={Facade.Op.RxRelocateExpressionSpans}>
+            <Call fn="tagged/program/unwrap_rx_relocate_expression_spans" in={$in} />
+
+            <If on={$ctx.unwrap_rx_relocate_expression_spans != null}>
                 <Call
                     fn="../expression/relocate"
-                    in={$in.rx_relocate_expression_spans}
+                    in={$ctx.unwrap_rx_relocate_expression_spans}
                 />
 
-                <Return
-                    value={{
-                        rx_relocate_expression_spans: $ctx.relocate
-                    }}
-                />
+                <Call fn="tagged/program/wrap_rx_relocate_expression_spans" />
+
+                <Return value={$ctx.wrap_rx_relocate_expression_spans} />
             </If>
         </Case>
 
-        <Case value={Facade.Operation.RxFastPathExpression}>
-            <If on={$in.rx_fast_path_expression != null}>
+        <Case value={Facade.Op.RxFastPathExpression}>
+            <Call fn="tagged/program/unwrap_rx_fast_path_expression" in={$in} />
+
+            <If on={$ctx.unwrap_rx_fast_path_expression != null}>
                 <Call
                     fn="../expression/fast_path/parse"
-                    in={$in.rx_fast_path_expression}
+                    in={$ctx.unwrap_rx_fast_path_expression}
                 />
 
-                <Return
-                    value={{
-                        rx_fast_path_expression: $ctx.parse
-                    }}
-                />
+                <Call fn="tagged/program/wrap_rx_fast_path_expression" />
+
+                <Return value={$ctx.wrap_rx_fast_path_expression} />
             </If>
         </Case>
 
-        <Case value={Facade.Operation.RxCaptureArgument}>
-            <If on={$in.rx_capture_argument != null}>
+        <Case value={Facade.Op.RxCaptureArgument}>
+            <Call fn="tagged/program/unwrap_rx_capture_argument" in={$in} />
+
+            <If on={$ctx.unwrap_rx_capture_argument != null}>
                 <Call
                     module="../program/capture/argument.rx"
-                    in={$in.rx_capture_argument}
+                    in={$ctx.unwrap_rx_capture_argument}
                 />
 
-                <Return
-                    value={{
-                        rx_capture_argument: $ctx.argument
-                    }}
-                />
+                <Call fn="tagged/program/wrap_rx_capture_argument" />
+
+                <Return value={$ctx.wrap_rx_capture_argument} />
             </If>
         </Case>
 
-        <Case value={Facade.Operation.RxControlLayout}>
-            <If on={$in.rx_control_layout != null}>
+        <Case value={Facade.Op.RxControlLayout}>
+            <Call fn="tagged/program/unwrap_rx_control_layout" in={$in} />
+
+            <If on={$ctx.unwrap_rx_control_layout != null}>
                 <Call
                     module="../program/control/plan.rx"
-                    in={$in.rx_control_layout}
+                    in={$ctx.unwrap_rx_control_layout}
                 />
 
-                <Return
-                    value={{
-                        rx_control_layout: $ctx.plan
-                    }}
-                />
+                <Call fn="tagged/program/wrap_rx_control_layout" />
+
+                <Return value={$ctx.wrap_rx_control_layout} />
             </If>
         </Case>
 
-        <Case value={Facade.Operation.RxProgramCheckFunction}>
-            <If on={$in.rx_program_check_function != null}>
+        <Case value={Facade.Op.RxProgramCheckFunction}>
+            <Call fn="tagged/program/unwrap_rx_program_check_function" in={$in} />
+
+            <If on={$ctx.unwrap_rx_program_check_function != null}>
                 <Call
                     module="../program/functions/check.rx"
-                    in={$in.rx_program_check_function}
+                    in={$ctx.unwrap_rx_program_check_function}
                 />
 
-                <Return
-                    value={{
-                        rx_program_check_function: $ctx.check
-                    }}
-                />
+                <Call fn="tagged/program/wrap_rx_program_check_function" />
+
+                <Return value={$ctx.wrap_rx_program_check_function} />
             </If>
         </Case>
 
-        <Case value={Facade.Operation.RxTaskCaptureInit}>
-            <If on={$in.rx_task_capture_init != null}>
+        <Case value={Facade.Op.RxTaskCaptureInit}>
+            <Call fn="tagged/program/unwrap_rx_task_capture_init" in={$in} />
+
+            <If on={$ctx.unwrap_rx_task_capture_init != null}>
                 <Call
                     fn="../task_captures/initialize"
-                    in={$in.rx_task_capture_init}
+                    in={$ctx.unwrap_rx_task_capture_init}
                 />
 
-                <Return
-                    value={{
-                        rx_task_capture_init: $ctx.initialize
-                    }}
-                />
+                <Call fn="tagged/program/wrap_rx_task_capture_init" />
+
+                <Return value={$ctx.wrap_rx_task_capture_init} />
             </If>
         </Case>
 
-        <Case value={Facade.Operation.RxTaskCaptureMark}>
-            <If on={$in.rx_task_capture_mark != null}>
+        <Case value={Facade.Op.RxTaskCaptureMark}>
+            <Call fn="tagged/program/unwrap_rx_task_capture_mark" in={$in} />
+
+            <If on={$ctx.unwrap_rx_task_capture_mark != null}>
                 <Call
                     fn="../task_captures/mark"
-                    in={$in.rx_task_capture_mark}
+                    in={$ctx.unwrap_rx_task_capture_mark}
                 />
 
-                <Return
-                    value={{
-                        rx_task_capture_mark: $ctx.mark
-                    }}
-                />
+                <Call fn="tagged/program/wrap_rx_task_capture_mark" />
+
+                <Return value={$ctx.wrap_rx_task_capture_mark} />
             </If>
         </Case>
     </Switch>
 
-    <Return value={{}} />
+    <Call fn="tagged/empty_response" in={true} />
+
+    <Return value={$ctx.empty_response} />
 </Module>

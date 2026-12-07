@@ -1,0 +1,71 @@
+<Module>
+    <Type from="../operation" as="Facade" />
+    <Type from="../group_requests" as="Dispatch" />
+    <Type from="../group" as="Result" />
+
+    <Args in={Dispatch.TypesModelRequest} out={Result.TypesModelResponse} />
+
+    <Switch on={$in.op}>
+        <Case value={Facade.Operation.TypeMerge}>
+            <If on={$in.type_merge != null}>
+                <Call
+                    module="../../../analysis/semantic/merging/register.rx"
+                    in={$in.type_merge}
+                />
+
+                <Return
+                    value={{
+                        type_merge: $ctx.register
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Operation.TypeMergePublication}>
+            <If on={$in.type_merge_publication != null}>
+                <Call
+                    module="../../../analysis/semantic/merging/publication/write.rx"
+                    in={$in.type_merge_publication}
+                />
+
+                <Return
+                    value={{
+                        type_merge_publication: $ctx.write
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Operation.TypeConstruction}>
+            <If on={$in.type_construction != null}>
+                <Call
+                    module="../../../analysis/semantic/constructing/commit.rx"
+                    in={$in.type_construction}
+                />
+
+                <Return
+                    value={{
+                        type_construction: $ctx.commit
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Operation.TypeIndexRefresh}>
+            <If on={$in.type_index_refresh != null}>
+                <Call
+                    fn="../../../analysis/semantic/types/index/refresh"
+                    in={$in.type_index_refresh}
+                />
+
+                <Return
+                    value={{
+                        type_index_refresh: $ctx.refresh
+                    }}
+                />
+            </If>
+        </Case>
+    </Switch>
+
+    <Return value={{}} />
+</Module>

@@ -7,64 +7,404 @@
     <Call fn="tagged/tag" in={$in} />
 
     <Switch on={$ctx.tag}>
-        <Case value={Dispatch.Group.Source}>
-            <Call fn="tagged/unwrap_source" in={$in} />
+        <Case value={Dispatch.Group.SourceXml}>
+            <Call fn="tagged/unwrap_source_xml" in={$in} />
 
-            <Call module="dispatch_source" />
+            <If on={$ctx.unwrap_source_xml != null}>
+                <Call module="dispatch/source_xml" in={$ctx.unwrap_source_xml} />
 
-            <Call fn="tagged/wrap_source" />
+                <Call fn="tagged/wrap_source_xml" />
 
-            <Return value={$ctx.wrap_source} />
+                <Return value={$ctx.wrap_source_xml} />
+            </If>
         </Case>
 
-        <Case value={Dispatch.Group.Artifact}>
-            <Call fn="tagged/unwrap_artifact" in={$in} />
+        <Case value={Dispatch.Group.SourceIndex}>
+            <Call fn="tagged/unwrap_source_index" in={$in} />
 
-            <Call module="dispatch_artifact" />
+            <If on={$ctx.unwrap_source_index != null}>
+                <Call module="dispatch/source_index" in={$ctx.unwrap_source_index} />
 
-            <Call fn="tagged/wrap_artifact" />
+                <Call fn="tagged/wrap_source_index" />
 
-            <Return value={$ctx.wrap_artifact} />
+                <Return value={$ctx.wrap_source_index} />
+            </If>
         </Case>
 
-        <Case value={Dispatch.Group.Project}>
-            <Call fn="tagged/unwrap_project" in={$in} />
+        <Case value={Dispatch.Group.SourceLinkPlan}>
+            <Call fn="tagged/unwrap_source_link_plan" in={$in} />
 
-            <Call module="dispatch_project" />
+            <If on={$ctx.unwrap_source_link_plan != null}>
+                <Call
+                    module="dispatch/source_link_plan"
+                    in={$ctx.unwrap_source_link_plan}
+                />
 
-            <Call fn="tagged/wrap_project" />
+                <Call fn="tagged/wrap_source_link_plan" />
 
-            <Return value={$ctx.wrap_project} />
+                <Return value={$ctx.wrap_source_link_plan} />
+            </If>
         </Case>
 
-        <Case value={Dispatch.Group.Types}>
-            <Call fn="tagged/unwrap_types" in={$in} />
+        <Case value={Dispatch.Group.SourceLinkPublish}>
+            <Call fn="tagged/unwrap_source_link_publish" in={$in} />
 
-            <Call module="dispatch_types" />
+            <If on={$ctx.unwrap_source_link_publish != null}>
+                <Call
+                    module="dispatch/source_link_publish"
+                    in={$ctx.unwrap_source_link_publish}
+                />
 
-            <Call fn="tagged/wrap_types" />
+                <Call fn="tagged/wrap_source_link_publish" />
 
-            <Return value={$ctx.wrap_types} />
+                <Return value={$ctx.wrap_source_link_publish} />
+            </If>
         </Case>
 
-        <Case value={Dispatch.Group.Cache}>
-            <Call fn="tagged/unwrap_cache" in={$in} />
+        <Case value={Dispatch.Group.ArtifactBinding}>
+            <Call fn="tagged/unwrap_artifact_binding" in={$in} />
 
-            <Call module="dispatch_cache" />
+            <If on={$ctx.unwrap_artifact_binding != null}>
+                <Call
+                    module="dispatch/artifact_binding"
+                    in={$ctx.unwrap_artifact_binding}
+                />
 
-            <Call fn="tagged/wrap_cache" />
+                <Call fn="tagged/wrap_artifact_binding" />
 
-            <Return value={$ctx.wrap_cache} />
+                <Return value={$ctx.wrap_artifact_binding} />
+            </If>
         </Case>
 
-        <Case value={Dispatch.Group.Analysis}>
-            <Call fn="tagged/unwrap_analysis" in={$in} />
+        <Case value={Dispatch.Group.ArtifactProgram}>
+            <Call fn="tagged/unwrap_artifact_program" in={$in} />
 
-            <Call module="dispatch_analysis" />
+            <If on={$ctx.unwrap_artifact_program != null}>
+                <Call
+                    module="dispatch/artifact_program"
+                    in={$ctx.unwrap_artifact_program}
+                />
 
-            <Call fn="tagged/wrap_analysis" />
+                <Call fn="tagged/wrap_artifact_program" />
 
-            <Return value={$ctx.wrap_analysis} />
+                <Return value={$ctx.wrap_artifact_program} />
+            </If>
+        </Case>
+
+        <Case value={Dispatch.Group.ArtifactCompiled}>
+            <Call fn="tagged/unwrap_artifact_compiled" in={$in} />
+
+            <If on={$ctx.unwrap_artifact_compiled != null}>
+                <Call
+                    module="dispatch/artifact_compiled"
+                    in={$ctx.unwrap_artifact_compiled}
+                />
+
+                <Call fn="tagged/wrap_artifact_compiled" />
+
+                <Return value={$ctx.wrap_artifact_compiled} />
+            </If>
+        </Case>
+
+        <Case value={Dispatch.Group.ArtifactCompiledPublish}>
+            <Call fn="tagged/unwrap_artifact_compiled_publish" in={$in} />
+
+            <If on={$ctx.unwrap_artifact_compiled_publish != null}>
+                <Call
+                    module="dispatch/artifact_compiled_publish"
+                    in={$ctx.unwrap_artifact_compiled_publish}
+                />
+
+                <Call fn="tagged/wrap_artifact_compiled_publish" />
+
+                <Return value={$ctx.wrap_artifact_compiled_publish} />
+            </If>
+        </Case>
+
+        <Case value={Dispatch.Group.ArtifactValidation}>
+            <Call fn="tagged/unwrap_artifact_validation" in={$in} />
+
+            <If on={$ctx.unwrap_artifact_validation != null}>
+                <Call
+                    module="dispatch/artifact_validation"
+                    in={$ctx.unwrap_artifact_validation}
+                />
+
+                <Call fn="tagged/wrap_artifact_validation" />
+
+                <Return value={$ctx.wrap_artifact_validation} />
+            </If>
+        </Case>
+
+        <Case value={Dispatch.Group.ArtifactDelivery}>
+            <Call fn="tagged/unwrap_artifact_delivery" in={$in} />
+
+            <If on={$ctx.unwrap_artifact_delivery != null}>
+                <Call
+                    module="dispatch/artifact_delivery"
+                    in={$ctx.unwrap_artifact_delivery}
+                />
+
+                <Call fn="tagged/wrap_artifact_delivery" />
+
+                <Return value={$ctx.wrap_artifact_delivery} />
+            </If>
+        </Case>
+
+        <Case value={Dispatch.Group.ArtifactBuilder}>
+            <Call fn="tagged/unwrap_artifact_builder" in={$in} />
+
+            <If on={$ctx.unwrap_artifact_builder != null}>
+                <Call
+                    module="dispatch/artifact_builder"
+                    in={$ctx.unwrap_artifact_builder}
+                />
+
+                <Call fn="tagged/wrap_artifact_builder" />
+
+                <Return value={$ctx.wrap_artifact_builder} />
+            </If>
+        </Case>
+
+        <Case value={Dispatch.Group.ProjectTarget}>
+            <Call fn="tagged/unwrap_project_target" in={$in} />
+
+            <If on={$ctx.unwrap_project_target != null}>
+                <Call module="dispatch/project_target" in={$ctx.unwrap_project_target} />
+
+                <Call fn="tagged/wrap_project_target" />
+
+                <Return value={$ctx.wrap_project_target} />
+            </If>
+        </Case>
+
+        <Case value={Dispatch.Group.ProjectScope}>
+            <Call fn="tagged/unwrap_project_scope" in={$in} />
+
+            <If on={$ctx.unwrap_project_scope != null}>
+                <Call module="dispatch/project_scope" in={$ctx.unwrap_project_scope} />
+
+                <Call fn="tagged/wrap_project_scope" />
+
+                <Return value={$ctx.wrap_project_scope} />
+            </If>
+        </Case>
+
+        <Case value={Dispatch.Group.ProjectExports}>
+            <Call fn="tagged/unwrap_project_exports" in={$in} />
+
+            <If on={$ctx.unwrap_project_exports != null}>
+                <Call
+                    module="dispatch/project_exports"
+                    in={$ctx.unwrap_project_exports}
+                />
+
+                <Call fn="tagged/wrap_project_exports" />
+
+                <Return value={$ctx.wrap_project_exports} />
+            </If>
+        </Case>
+
+        <Case value={Dispatch.Group.TypesValidation}>
+            <Call fn="tagged/unwrap_types_validation" in={$in} />
+
+            <If on={$ctx.unwrap_types_validation != null}>
+                <Call
+                    module="dispatch/types_validation"
+                    in={$ctx.unwrap_types_validation}
+                />
+
+                <Call fn="tagged/wrap_types_validation" />
+
+                <Return value={$ctx.wrap_types_validation} />
+            </If>
+        </Case>
+
+        <Case value={Dispatch.Group.TypesOwnership}>
+            <Call fn="tagged/unwrap_types_ownership" in={$in} />
+
+            <If on={$ctx.unwrap_types_ownership != null}>
+                <Call
+                    module="dispatch/types_ownership"
+                    in={$ctx.unwrap_types_ownership}
+                />
+
+                <Call fn="tagged/wrap_types_ownership" />
+
+                <Return value={$ctx.wrap_types_ownership} />
+            </If>
+        </Case>
+
+        <Case value={Dispatch.Group.TypesResolution}>
+            <Call fn="tagged/unwrap_types_resolution" in={$in} />
+
+            <If on={$ctx.unwrap_types_resolution != null}>
+                <Call
+                    module="dispatch/types_resolution"
+                    in={$ctx.unwrap_types_resolution}
+                />
+
+                <Call fn="tagged/wrap_types_resolution" />
+
+                <Return value={$ctx.wrap_types_resolution} />
+            </If>
+        </Case>
+
+        <Case value={Dispatch.Group.TypesModel}>
+            <Call fn="tagged/unwrap_types_model" in={$in} />
+
+            <If on={$ctx.unwrap_types_model != null}>
+                <Call module="dispatch/types_model" in={$ctx.unwrap_types_model} />
+
+                <Call fn="tagged/wrap_types_model" />
+
+                <Return value={$ctx.wrap_types_model} />
+            </If>
+        </Case>
+
+        <Case value={Dispatch.Group.CacheParse}>
+            <Call fn="tagged/unwrap_cache_parse" in={$in} />
+
+            <If on={$ctx.unwrap_cache_parse != null}>
+                <Call module="dispatch/cache_parse" in={$ctx.unwrap_cache_parse} />
+
+                <Call fn="tagged/wrap_cache_parse" />
+
+                <Return value={$ctx.wrap_cache_parse} />
+            </If>
+        </Case>
+
+        <Case value={Dispatch.Group.CacheNative}>
+            <Call fn="tagged/unwrap_cache_native" in={$in} />
+
+            <If on={$ctx.unwrap_cache_native != null}>
+                <Call module="dispatch/cache_native" in={$ctx.unwrap_cache_native} />
+
+                <Call fn="tagged/wrap_cache_native" />
+
+                <Return value={$ctx.wrap_cache_native} />
+            </If>
+        </Case>
+
+        <Case value={Dispatch.Group.CacheSemanticRestore}>
+            <Call fn="tagged/unwrap_cache_semantic_restore" in={$in} />
+
+            <If on={$ctx.unwrap_cache_semantic_restore != null}>
+                <Call
+                    module="dispatch/cache_semantic_restore"
+                    in={$ctx.unwrap_cache_semantic_restore}
+                />
+
+                <Call fn="tagged/wrap_cache_semantic_restore" />
+
+                <Return value={$ctx.wrap_cache_semantic_restore} />
+            </If>
+        </Case>
+
+        <Case value={Dispatch.Group.CacheSemanticBinary}>
+            <Call fn="tagged/unwrap_cache_semantic_binary" in={$in} />
+
+            <If on={$ctx.unwrap_cache_semantic_binary != null}>
+                <Call
+                    module="dispatch/cache_semantic_binary"
+                    in={$ctx.unwrap_cache_semantic_binary}
+                />
+
+                <Call fn="tagged/wrap_cache_semantic_binary" />
+
+                <Return value={$ctx.wrap_cache_semantic_binary} />
+            </If>
+        </Case>
+
+        <Case value={Dispatch.Group.CacheSemanticState}>
+            <Call fn="tagged/unwrap_cache_semantic_state" in={$in} />
+
+            <If on={$ctx.unwrap_cache_semantic_state != null}>
+                <Call
+                    module="dispatch/cache_semantic_state"
+                    in={$ctx.unwrap_cache_semantic_state}
+                />
+
+                <Call fn="tagged/wrap_cache_semantic_state" />
+
+                <Return value={$ctx.wrap_cache_semantic_state} />
+            </If>
+        </Case>
+
+        <Case value={Dispatch.Group.CacheSemanticIndex}>
+            <Call fn="tagged/unwrap_cache_semantic_index" in={$in} />
+
+            <If on={$ctx.unwrap_cache_semantic_index != null}>
+                <Call
+                    module="dispatch/cache_semantic_index"
+                    in={$ctx.unwrap_cache_semantic_index}
+                />
+
+                <Call fn="tagged/wrap_cache_semantic_index" />
+
+                <Return value={$ctx.wrap_cache_semantic_index} />
+            </If>
+        </Case>
+
+        <Case value={Dispatch.Group.AnalysisAnalyzer}>
+            <Call fn="tagged/unwrap_analysis_analyzer" in={$in} />
+
+            <If on={$ctx.unwrap_analysis_analyzer != null}>
+                <Call
+                    module="dispatch/analysis_analyzer"
+                    in={$ctx.unwrap_analysis_analyzer}
+                />
+
+                <Call fn="tagged/wrap_analysis_analyzer" />
+
+                <Return value={$ctx.wrap_analysis_analyzer} />
+            </If>
+        </Case>
+
+        <Case value={Dispatch.Group.AnalysisBody}>
+            <Call fn="tagged/unwrap_analysis_body" in={$in} />
+
+            <If on={$ctx.unwrap_analysis_body != null}>
+                <Call module="dispatch/analysis_body" in={$ctx.unwrap_analysis_body} />
+
+                <Call fn="tagged/wrap_analysis_body" />
+
+                <Return value={$ctx.wrap_analysis_body} />
+            </If>
+        </Case>
+
+        <Case value={Dispatch.Group.AnalysisSignature}>
+            <Call fn="tagged/unwrap_analysis_signature" in={$in} />
+
+            <If on={$ctx.unwrap_analysis_signature != null}>
+                <Call
+                    module="dispatch/analysis_signature"
+                    in={$ctx.unwrap_analysis_signature}
+                />
+
+                <Call fn="tagged/wrap_analysis_signature" />
+
+                <Return value={$ctx.wrap_analysis_signature} />
+            </If>
+        </Case>
+
+        <Case value={Dispatch.Group.AnalysisExpression}>
+            <Call fn="tagged/unwrap_analysis_expression" in={$in} />
+
+            <If on={$ctx.unwrap_analysis_expression != null}>
+                <Call
+                    module="dispatch/analysis_expression"
+                    in={$ctx.unwrap_analysis_expression}
+                />
+
+                <Call fn="tagged/wrap_analysis_expression" />
+
+                <Return value={$ctx.wrap_analysis_expression} />
+            </If>
         </Case>
     </Switch>
+
+    <Call fn="tagged/empty_response" in={true} />
+
+    <Return value={$ctx.empty_response} />
 </Module>

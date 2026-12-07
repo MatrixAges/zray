@@ -137,26 +137,42 @@ export type Apply = Body & {
     event: Output
 }
 
-export type Request = {
-    start?: Start,
-    step?: Cursor,
-    resume_call?: Resume,
-    open_call?: Open,
-    check_call?: Check,
-    select_compiled?: ExportLookup,
-    verify_compiled?: VerifyCompiled,
-    previous_call?: PreviousCall
+export type Started = {
+    capacity_calls: u64,
+    cursor: Cursor
 }
 
-export type Outcome = {
-    capacity_calls?: u64,
-    cursor?: Cursor,
-    plan?: Plan,
-    pending_call?: PendingCall,
-    issue?: FlowIssue,
-    opened?: Opened,
-    checked?: Checked,
-    selected_compiled?: SelectedCompiled,
-    verified?: Verified,
-    previous_name?: string
+export enum RequestKind {
+    Start,
+    Step,
+    ResumeCall,
+    OpenCall,
+    CheckCall,
+    SelectCompiled,
+    VerifyCompiled,
+    PreviousCall
+}
+
+export enum Request {
+    Start(Start),
+    Step(Cursor),
+    ResumeCall(Resume),
+    OpenCall(Open),
+    CheckCall(Check),
+    SelectCompiled(ExportLookup),
+    VerifyCompiled(VerifyCompiled),
+    PreviousCall(PreviousCall)
+}
+
+export enum Outcome {
+    Started(Started),
+    Plan(Plan),
+    PendingCall(PendingCall),
+    Issue(FlowIssue),
+    Opened(Opened),
+    Checked(Checked),
+    SelectedCompiled(SelectedCompiled),
+    Verified(Verified),
+    PreviousName(string?),
+    Empty(bool)
 }

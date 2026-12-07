@@ -70,7 +70,9 @@ export type Input = {
     environment: Environment
 }
 
-export type PlanInput = Input.Omit("forwarded", "initial_plan") & {
+export type BaseInput = Input.Omit("forwarded", "initial_plan")
+
+export type PlanInput = BaseInput & {
     dereferenced?: u32,
     layout_source: LayoutRequest.Pick(
         "state_queries",
@@ -84,6 +86,14 @@ export type PlanInput = Input.Omit("forwarded", "initial_plan") & {
         "mode",
         "fields_allowed"
     )
+}
+
+export type BodyState = {
+    initial_plan: InitialPlan,
+    forwarded?: u32,
+    name: u8[],
+    state: u32,
+    membership: Membership
 }
 
 export type Body = Input & {

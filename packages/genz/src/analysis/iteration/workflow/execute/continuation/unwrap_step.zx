@@ -1,0 +1,48 @@
+import { Continuation } from "../flow_model"
+import restoreBody from "./restore_body"
+
+import type { StepContinuation, StepRequest } from "../flow_model"
+import type { BaseInput } from "../model"
+
+export type Input = [BaseInput, Continuation]
+
+export type Output = StepRequest?
+
+export default function (in: Input): Output {
+    const [source, continuation] = in
+
+    const matched: StepContinuation? = match continuation {
+        Continuation.Step(value) => value,
+        _ => null
+    }
+
+    if (matched == null) {
+        return null
+    }
+
+    const { prepared } = matched.step
+
+    return {
+        phase: matched.phase,
+        step: {
+            ...matched.step.omit(["prepared"]),
+            prepared: {
+                body: restoreBody([
+                    source,
+                    prepared.body
+                ]),
+                initial: prepared.initial,
+                parameters: prepared.parameters,
+                source: {
+                    ...source.pick([
+                        "frame",
+                        "writer",
+                        "type_id"
+                    ]),
+                    initial_plan: prepared.body.initial_plan,
+                    ...prepared.source
+                }
+            }
+        }
+    }
+}

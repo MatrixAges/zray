@@ -10,34 +10,48 @@ export type Input = {
 }
 
 export default function (in: Input): Output {
+    if (in.text) {
+        const result = named({
+            ...in.state.pick([
+                "tags",
+                "offsets",
+                "base"
+            ]),
+            values: in.state.string,
+            kind: ExpressionsKind.String,
+            name: in.name
+        })
+
+        return {
+            state: {
+                ...in.state,
+                tags: result.tags,
+                offsets: result.offsets,
+                string: result.values,
+                valid: in.state.valid && result.valid
+            },
+            id: result.id
+        }
+    }
+
     const result = named({
         ...in.state.pick([
             "tags",
             "offsets",
             "base"
         ]),
-        values: in.text ? in.state.string : in.state.identifier,
-        kind: in.text ? ExpressionsKind.String : ExpressionsKind.Identifier,
+        values: in.state.identifier,
+        kind: ExpressionsKind.Identifier,
         name: in.name
     })
 
-    const state = {
-        ...in.state,
-        tags: result.tags,
-        offsets: result.offsets,
-        valid: in.state.valid && result.valid
-    }
-
     return {
-        state: match {
-            in.text => {
-                ...state,
-                string: result.values
-            },
-            _ => {
-                ...state,
-                identifier: result.values
-            }
+        state: {
+            ...in.state,
+            tags: result.tags,
+            offsets: result.offsets,
+            identifier: result.values,
+            valid: in.state.valid && result.valid
         },
         id: result.id
     }

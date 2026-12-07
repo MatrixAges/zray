@@ -1,0 +1,23 @@
+<Module>
+    <Type from="../operation" as="Facade" />
+    <Type from="../group_requests" as="Dispatch" />
+    <Type from="../group" as="Result" />
+
+    <Args in={Dispatch.AnalysisAnalyzerRequest} out={Result.AnalysisAnalyzerResponse} />
+
+    <Switch on={$in.op}>
+        <Case value={Facade.Operation.Analyzer}>
+            <If on={$in.analyzer != null}>
+                <Call module="../../../analysis/analyzer/analyze.rx" in={$in.analyzer} />
+
+                <Return
+                    value={{
+                        analyzer: $ctx.analyze
+                    }}
+                />
+            </If>
+        </Case>
+    </Switch>
+
+    <Return value={{}} />
+</Module>

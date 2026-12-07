@@ -26,24 +26,24 @@ export type History = {
     stores: u64
 }
 
-export type Request = {
-    history?: History,
-    entry?: string,
-    lookup?: LookupInput,
-    shortcuts?: ReadColumn,
-    ports?: PortsRequest,
-    collection?: CollectionRequest,
-    solve?: SolveRequest,
-    signatures?: SignaturesRequest
+export enum Request {
+    History(History),
+    Entry(string),
+    Lookup(LookupInput),
+    Shortcuts(ReadColumn),
+    Ports(PortsRequest),
+    Collection(CollectionRequest),
+    Solve(SolveRequest),
+    Signatures(SignaturesRequest)
 }
 
-export type Outcome = {
-    reuse: Reuse,
-    zx_entry: bool,
-    entry_row?: u64,
-    shortcuts: u64[],
-    batches: Batch[],
-    collection?: CollectionOutcome,
-    solve?: SolveOutcome,
-    signatures?: SignaturesOutcome
+export enum Outcome {
+    Reuse(Reuse),
+    ZxEntry(bool),
+    EntryRow(u64?),
+    Shortcuts(u64[]),
+    Batches(Batch[]),
+    Collection(CollectionOutcome),
+    Solve(SolveOutcome),
+    Signatures(SignaturesOutcome)
 }

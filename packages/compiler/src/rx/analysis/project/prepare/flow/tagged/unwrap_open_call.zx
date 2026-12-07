@@ -1,0 +1,14 @@
+import { Request } from "../model"
+
+import type { Open } from "../../invocation/model"
+
+export type Input = Request
+
+export type Output = Open?
+
+export default function (in: Input): Output {
+    return match in {
+        Request.OpenCall(value) => value,
+        _ => null
+    }
+}

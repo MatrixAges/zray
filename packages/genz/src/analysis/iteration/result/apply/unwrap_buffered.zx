@@ -1,0 +1,14 @@
+import { ProjectProgress } from "./model"
+
+import type { Progress as Buffered } from "../../projection/prepare/model"
+
+export type Input = ProjectProgress
+
+export type Output = Buffered?
+
+export default function (in: Input): Output {
+    return match in {
+        ProjectProgress.Buffered(value) => value,
+        _ => null
+    }
+}

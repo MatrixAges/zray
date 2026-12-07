@@ -174,6 +174,11 @@ export type Scope = Step.Pick(
     scope_count: u32
 }
 
+export enum ScopeStep {
+    Work(Work),
+    Receipt(Receipt)
+}
+
 export type ScopeWalk =
     Scope.Pick("context", "routes", "writes", "effects") & {
         first: u64,
@@ -182,10 +187,18 @@ export type ScopeWalk =
         scope_count: u64,
         valid: bool,
         running: bool,
+        waiting: bool,
         pending?: Plan,
-        work?: Work,
-        receipt?: Receipt
+        step?: ScopeStep
     }
+
+export enum SchedulePause {
+    Rows(ScopeWalk),
+    Work(Work),
+    Open(ScopeRange),
+    Close(ScopeCheckpoint),
+    Binding(SelectionBinding)
+}
 
 export type ScheduleWalk = Run & {
     state: State,
@@ -193,31 +206,73 @@ export type ScheduleWalk = Run & {
     child: u64,
     running: bool,
     waiting: bool,
-    rows?: ScopeWalk,
-    work?: Work,
     pending_action?: PendingAction,
     operand?: u32,
-    open?: ScopeRange,
-    close?: ScopeCheckpoint,
-    binding?: SelectionBinding
+    pause?: SchedulePause
 }
 
-export type Request = {
-    source: Input,
-    flat?: Planned,
-    rows?: ScopeWalk,
-    walk?: ScheduleWalk,
-    receipt?: Receipt,
-    stack?: StackView & ScopeCheckpoint
+export type FlatRequest = {
+    flat: Planned,
+    stack: StackView & ScopeCheckpoint
 }
 
-export type Outcome = {
-    result?: Published,
-    work?: Work,
-    flat?: Planned,
-    rows?: ScopeWalk,
-    walk?: ScheduleWalk,
-    open?: ScopeRange,
-    close?: ScopeCheckpoint,
-    binding?: SelectionBinding
+export type FlatRowsRequest = {
+    flat: Planned,
+    stack: ScopeCheckpoint,
+    rows: ScopeWalk,
+    receipt: Receipt
+}
+
+export type WalkReceipt = {
+    walk: ScheduleWalk,
+    receipt: Receipt
+}
+
+export type WalkStack = {
+    walk: ScheduleWalk,
+    stack: StackView & ScopeCheckpoint
+}
+
+export enum Request {
+    Start(Input),
+    Flat(FlatRequest),
+    FlatRows(FlatRowsRequest),
+    Walk(ScheduleWalk),
+    WalkReceipt(WalkReceipt),
+    WalkStack(WalkStack)
+}
+
+export type ResultOutcome = {
+    result: Published,
+    close?: ScopeCheckpoint
+}
+
+export type FlatOpenOutcome = {
+    flat: Planned,
+    open: ScopeRange
+}
+
+export type FlatWorkOutcome = {
+    flat: Planned,
+    rows: ScopeWalk,
+    work: Work
+}
+
+export enum WalkPause {
+    Work(Work),
+    Open(ScopeRange),
+    Close(ScopeCheckpoint),
+    Binding(SelectionBinding)
+}
+
+export type WalkOutcome = {
+    walk: ScheduleWalk,
+    pause: WalkPause
+}
+
+export enum Outcome {
+    Result(ResultOutcome),
+    FlatOpen(FlatOpenOutcome),
+    FlatWork(FlatWorkOutcome),
+    Walk(WalkOutcome)
 }

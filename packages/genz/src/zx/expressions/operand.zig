@@ -21,6 +21,12 @@ pub fn lower(self: *Lower, request: anytype) Lower.Error!node.ExpressionId {
         return evaluation.value(self, id);
     }
 
+    const previous_pointer = self.allow_borrowed_pointer;
+    const allow_pointer = @hasField(zx.facade.DerefOne(@TypeOf(request)), "allow_pointer") and (request.allow_pointer orelse false);
+
+    self.allow_borrowed_pointer = allow_pointer;
+    defer self.allow_borrowed_pointer = previous_pointer;
+
     if (request.layout) return evaluation.value(self, id);
     if (request.boundary) |boundary| return captured(self, id, boundary, .{});
     if (@hasField(zx.facade.DerefOne(@TypeOf(request)), "probe")) if (request.probe) |probe| return self.exprWithCache(id, .{ .checked = probe.checked, .value = probe.value });

@@ -48,8 +48,10 @@ transactional: bool = false,
 replaced: std.ArrayList(ModuleResult) = .empty,
 transient: std.ArrayList(Transient) = .empty,
 clock: Clock = .{},
-
 retained_capacity: usize = 0,
+
+bulk_syntax: bool = false,
+bulk_syntax_arenas: std.ArrayList([]std.heap.ArenaAllocator) = .empty,
 pub fn deinit(self: *Self) void {
     self.endRequest();
     self.release();
@@ -62,9 +64,20 @@ pub fn deinit(self: *Self) void {
         self.allocator.free(key);
     }
 
+    self.releaseBulkSyntax();
     self.entries.deinit(self.allocator);
 
     self.* = undefined;
+}
+
+fn releaseBulkSyntax(self: *Self) void {
+    for (self.bulk_syntax_arenas.items) |slice| {
+        for (slice) |*arena| arena.deinit();
+
+        self.allocator.free(slice);
+    }
+
+    self.bulk_syntax_arenas.clearAndFree(self.allocator);
 }
 
 /// Frees the results replaced since the last call.
@@ -81,6 +94,7 @@ pub fn release(self: *Self) void {
 pub fn releaseSyntax(self: *Self) void {
     for (self.entries.values.items) |entry| entry.result.releaseSyntax();
 
+    self.releaseBulkSyntax();
     self.release();
 }
 
@@ -222,7 +236,24 @@ fn prefetchInto(self: *Self, sources: []const Source, paths: []const []const u8,
     defer self.allocator.free(jobs);
     @memset(jobs, null);
 
-    const workers = @min(jobs.len, zx.parallel.width());
+    const workers = @min(jobs.len, if (self.bulk_syntax) @min(zx.parallel.width(), 4) else zx.parallel.width());
+
+    const worker_arenas: ?[]std.heap.ArenaAllocator = if (self.bulk_syntax) blk: {
+        const list = try self.allocator.alloc(std.heap.ArenaAllocator, workers);
+
+        for (list) |*a| a.* = .init(std.heap.page_allocator);
+
+        break :blk list;
+    } else null;
+
+    var arenas_kept = false;
+
+    defer if (!arenas_kept) if (worker_arenas) |list| {
+        for (list) |*a| a.deinit();
+
+        self.allocator.free(list);
+    };
+
     const paths_column = zx.memory.borrowTextSlice(paths);
     const texts = zx.memory.borrowTextColumn("source", sources);
     const entries = self.entries.values.items;
@@ -248,6 +279,7 @@ fn prefetchInto(self: *Self, sources: []const Source, paths: []const []const u8,
         .output = output,
         .entries = entries,
         .jobs = jobs,
+        .syntax_arenas = worker_arenas,
         .input = .{
             .cache = cache_view,
             .sources = sources_view,
@@ -256,6 +288,12 @@ fn prefetchInto(self: *Self, sources: []const Source, paths: []const []const u8,
     };
 
     zx.parallel.spread(Work, &work, Work.run, workers);
+
+    if (worker_arenas) |list| {
+        try self.bulk_syntax_arenas.append(self.allocator, list);
+
+        arenas_kept = true;
+    }
 
     var published: usize = 0;
 
@@ -286,14 +324,15 @@ const Work = struct {
     output: []*const Entry,
     entries: []const *Entry,
     jobs: []?*Entry,
+    syntax_arenas: ?[]std.heap.ArenaAllocator = null,
     next: std.atomic.Value(usize) = .init(0),
     failed: std.atomic.Value(bool) = .init(false),
-    fn run(self: *Work, _: usize) void {
-        self.fill() catch self.failed.store(true, .monotonic);
+    fn run(self: *Work, participant: usize) void {
+        self.fill(participant) catch self.failed.store(true, .monotonic);
     }
-    fn fill(self: *Work) std.mem.Allocator.Error!void {
-        var scratch = zx.Arena.init(default_backing);
-        var arena = std.heap.ArenaAllocator.init(default_backing);
+    fn fill(self: *Work, participant: usize) std.mem.Allocator.Error!void {
+        var scratch = zx.Arena.init(std.heap.page_allocator);
+        var arena = std.heap.ArenaAllocator.init(std.heap.page_allocator);
         var input = self.input;
         var range = input.range;
 
@@ -321,7 +360,11 @@ const Work = struct {
 
                 errdefer default_backing.destroy(entry);
 
-                const parsed = try parser.parseAnalysisModuleIn(std.heap.smp_allocator, &scratch, miss.source, miss.path);
+                const parsed = if (self.syntax_arenas) |arenas|
+                    try parser.parseAnalysisModuleSplit(std.heap.smp_allocator, arenas[participant].allocator(), &scratch, miss.source, miss.path)
+                else
+                    try parser.parseAnalysisModuleIn(std.heap.smp_allocator, &scratch, miss.source, miss.path);
+
                 entry.* = .init(miss.digest[0..@sizeOf(Digest)].*, parsed);
 
                 self.jobs[@intCast(miss.row)] = entry;

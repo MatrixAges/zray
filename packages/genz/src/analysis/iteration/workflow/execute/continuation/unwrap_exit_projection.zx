@@ -1,0 +1,17 @@
+import { Continuation, ExitContinuation } from "../flow_model"
+
+import type { AwaitProjection } from "../flow_model"
+
+export type Input = Continuation
+
+export type Output = AwaitProjection?
+
+export default function (in: Input): Output {
+    return match in {
+        Continuation.Exit(exit) => match exit {
+            ExitContinuation.Projection(value) => value,
+            _ => null
+        },
+        _ => null
+    }
+}

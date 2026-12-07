@@ -7,6 +7,8 @@
     <Call module="../../emit/run" in={$in[1]} />
 
     <If on={$ctx.run.work != null}>
+        <Call fn="scope_step/make_work" in={$ctx.run.work} />
+
         <Return
             value={{
                 ...$in[0],
@@ -21,8 +23,8 @@
                     store_write: $ctx.run.store_write,
                     sparse: $ctx.run.sparse
                 },
-                work: $ctx.run.work,
-                receipt: null
+                waiting: true,
+                step: $ctx.make_work
             }}
         />
     </If>
@@ -33,8 +35,8 @@
             {
                 ...$in[0],
                 pending: null,
-                receipt: null,
-                work: null
+                waiting: false,
+                step: null
             },
             $ctx.run.emitted,
             {

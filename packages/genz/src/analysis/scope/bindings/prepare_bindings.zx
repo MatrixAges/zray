@@ -3,13 +3,14 @@ import type { Input as Bindings, Request } from "./model"
 
 export type Input = {
     source: Request,
-    aliases?: Active
+    aliases?: Active,
+    borrowed?: bool[]
 }
 
 export type Output = Bindings
 
 export default function (in: Input): Output {
-    const { source, aliases } = in
+    const { source, aliases, borrowed } = in
 
     const changes = match {
         aliases != null => aliases.changes,
@@ -21,14 +22,20 @@ export default function (in: Input): Output {
         _ => []
     }
 
+    const empty_flags: bool[] = []
+    const borrowed_flags: bool[] = borrowed ?? empty_flags
+
     return {
         ...source.omit([
             "matching",
-            "iteration_locals"
+            "iteration_locals",
+            "borrowed_symbols",
+            "allow_borrow_input"
         ]),
         selection: {
             ...source.selection,
             changes,
+            borrowed: borrowed_flags,
             iteration: source.iteration_locals != null
         },
         candidates: aliases == null ? null : aliases.candidates,

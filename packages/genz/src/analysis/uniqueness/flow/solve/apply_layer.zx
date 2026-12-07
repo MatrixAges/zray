@@ -2,17 +2,19 @@ import integers from "std:integer"
 
 import batchPublish from "./batch_publish"
 
-import type { LayeredWork as Output, Visit } from "./model"
+import type { LayeredTail, LayeredWork as Output, Work } from "./model"
 
-export type Input = [Output, Visit[]]
+export type Input = [LayeredTail, Work]
 
 export default function (in: Input): Output {
-    const [work, visits] = in
+    const [tail, batch] = in
+
+    const visits = batch.visits
 
     const rows = loop({
-        held: work.rows.held,
-        text_held: work.rows.text_held,
-        written: work.rows.written,
+        held: batch.rows.held,
+        text_held: batch.rows.text_held,
+        written: batch.rows.written,
         position: 0
     }, {
         while: state => state.position < visits.length,
@@ -32,28 +34,37 @@ export default function (in: Input): Output {
         return: state => state.omit(["position"])
     })
 
-    const next_layer = work.layer + 1
-    const next_start = work.plan.ends[work.layer]
+    const next_layer = tail.layer + 1
+    const next_start = tail.ends[tail.layer]
 
-    if (work.input.memo != null) {
+    const plan = {
+        ends: tail.ends,
+        order: batch.order
+    }
+
+    if (batch.input.memo != null) {
         const delta = batchPublish(visits)
 
         return {
-            ...work,
+            input: batch.input,
             rows,
+            plan,
             layer: next_layer,
             start: next_start,
-            running: next_layer < work.plan.ends.length,
-            keep: work.keep.concat(delta.keep)[0],
-            publish: work.publish.concat(delta.publish)[0]
+            running: next_layer < tail.ends.length,
+            keep: tail.keep.concat(delta.keep)[0],
+            publish: tail.publish.concat(delta.publish)[0]
         }
     }
 
     return {
-        ...work,
+        input: batch.input,
         rows,
+        plan,
         layer: next_layer,
         start: next_start,
-        running: next_layer < work.plan.ends.length
+        running: next_layer < tail.ends.length,
+        keep: tail.keep,
+        publish: tail.publish
     }
 }

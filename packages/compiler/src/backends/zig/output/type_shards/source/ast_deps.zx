@@ -18,29 +18,33 @@ export type Input = {
 }
 
 export default function (in: Input): Output {
-    const empty_u64: u64[] = []
-    const empty_u32: u32[] = []
-    const empty_shadows: u8[][] = []
+    const dep_targets: u64[] = []
+    const dep_starts: u64[] = []
+    const dep_counts: u64[] = []
 
     return loop({
         row: 0,
-        dep_targets: empty_u64,
-        dep_starts: empty_u64,
-        dep_counts: empty_u64
+        dep_targets,
+        dep_starts,
+        dep_counts
     }, {
         while: state => state.row < in.rows.length,
         next: state => {
             const self_row = state.row
+            const exprs: u32[] = []
+            const stmts: u32[] = []
+            const shadows: u8[][] = []
+            const targets: u64[] = []
             const initial: Work = {
-                exprs: empty_u32,
+                exprs,
                 decls: [in.rows[self_row]],
-                stmts: empty_u32,
-                shadows: empty_shadows
+                stmts,
+                shadows
             }
 
             const found = loop({
                 work: initial,
-                targets: empty_u64
+                targets
             }, {
                 while: cur => cur.work.decls.length != 0 ||
                     cur.work.stmts.length != 0 ||

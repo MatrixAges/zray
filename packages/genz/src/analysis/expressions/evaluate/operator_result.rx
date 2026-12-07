@@ -6,12 +6,17 @@
 
     <If on={$in.state.binary != null}>
         <If on={$in.state.left == null}>
+            <Call
+                fn="../../tasks/parallel/execute/pending/make_operands"
+                in={{
+                    ...$in.state,
+                    left: $in.value
+                }}
+            />
+
             <Return
                 value={{
-                    operands: {
-                        ...$in.state,
-                        left: $in.value
-                    },
+                    pending: $ctx.make_operands,
                     work: {
                         expression: {
                             id: $in.state.binary.right_ir,

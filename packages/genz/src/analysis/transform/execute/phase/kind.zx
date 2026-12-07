@@ -1,0 +1,25 @@
+import { Phase } from "../run_model"
+
+export enum PhaseKind {
+    Start,
+    Scope,
+    Collection,
+    SortValue,
+    SortBody,
+    Receipt
+}
+
+export type Input = Phase
+
+export type Output = PhaseKind
+
+export default function (in: Input): Output {
+    return match in {
+        Phase.Start => PhaseKind.Start,
+        Phase.Scope(_) => PhaseKind.Scope,
+        Phase.Collection(_) => PhaseKind.Collection,
+        Phase.SortValue(_) => PhaseKind.SortValue,
+        Phase.SortBody(_) => PhaseKind.SortBody,
+        Phase.Receipt(_) => PhaseKind.Receipt
+    }
+}

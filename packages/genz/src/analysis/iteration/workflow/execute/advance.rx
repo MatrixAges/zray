@@ -1,213 +1,369 @@
 <Module>
     <Type from="flow_model" as="Flow" />
+    <Type from="continuation/tag" as="Tag" />
 
     <Args in={Flow.Advance} out={Flow.Outcome} />
 
-    <If on={$in.projection != null && $in.receipt.expression != null}>
-        <Call
-            module="../../result/apply/resume"
-            in={{
-                pending: $in.projection.pending,
-                value: $in.receipt.expression
-            }}
-        />
+    <Call fn="continuation/tag" in={$in.continuation} />
 
-        <Call
-            module="projection_delivery"
-            in={{
-                destination: $in.projection.destination,
-                result: $ctx.resume
-            }}
-        />
+    <Switch on={$ctx.tag}>
+        <Case value={Tag.ContinuationGroup.Init}>
+            <Call
+                fn="continuation/unwrap_init"
+                in={[
+                    $in.source,
+                    $in.continuation
+                ]}
+            />
 
-        <Return value={$ctx.projection_delivery} />
-    </If>
+            <If on={$ctx.unwrap_init != null}>
+                <If on={$ctx.unwrap_init.phase == Flow.InitPhase.Initial}>
+                    <Call module="request_initial" in={$ctx.unwrap_init.body} />
 
-    <If on={$in.initial != null}>
-        <Call module="request_initial" in={$in.initial} />
+                    <Return value={$ctx.request_initial} />
+                </If>
 
-        <Return value={$ctx.request_initial} />
-    </If>
+                <If
+                    on={
+                    $ctx.unwrap_init.phase == Flow.InitPhase.Seed &&
+                        $in.receipt.expression != null
+                    }
+                >
+                    <Call
+                        module="initial_value"
+                        in={[
+                            $ctx.unwrap_init.body,
+                            $in.receipt.expression
+                        ]}
+                    />
 
-    <If on={$in.seed != null && $in.receipt.expression != null}>
-        <Call
-            module="initial_value"
-            in={[
-                $in.seed,
-                $in.receipt.expression
-            ]}
-        />
+                    <Return value={$ctx.initial_value} />
+                </If>
+            </If>
+        </Case>
 
-        <Return value={$ctx.initial_value} />
-    </If>
+        <Case value={Tag.ContinuationGroup.GuardStart}>
+            <If on={$in.receipt.spans != null}>
+                <Call
+                    fn="continuation/unwrap_guard_start"
+                    in={[
+                        $in.source,
+                        $in.continuation
+                    ]}
+                />
 
-    <If on={$in.guard_start != null && $in.receipt.spans != null}>
-        <Call
-            module="guard_start"
-            in={[
-                $in.guard_start,
-                $in.receipt.spans
-            ]}
-        />
+                <If on={$ctx.unwrap_guard_start != null}>
+                    <Call
+                        module="guard_start"
+                        in={[
+                            $ctx.unwrap_guard_start,
+                            $in.receipt.spans
+                        ]}
+                    />
 
-        <Return value={$ctx.guard_start} />
-    </If>
+                    <Return value={$ctx.guard_start} />
+                </If>
+            </If>
+        </Case>
 
-    <If on={$in.guard_finish != null && $in.receipt.expression != null}>
-        <Call
-            module="guard_finish"
-            in={{
-                ...$in.guard_finish,
-                condition: $in.receipt.expression,
-                cached: $in.receipt.cache,
-                consumer: $in.guard_finish.source.body.consumer
-            }}
-        />
+        <Case value={Tag.ContinuationGroup.GuardFinish}>
+            <If on={$in.receipt.expression != null}>
+                <Call
+                    fn="continuation/unwrap_guard_finish"
+                    in={[
+                        $in.source,
+                        $in.continuation
+                    ]}
+                />
 
-        <Return value={$ctx.guard_finish} />
-    </If>
+                <If on={$ctx.unwrap_guard_finish != null}>
+                    <Call
+                        module="guard_finish"
+                        in={{
+                            ...$ctx.unwrap_guard_finish,
+                            condition: $in.receipt.expression,
+                            cached: $in.receipt.cache
+                        }}
+                    />
 
-    <If on={$in.parameters != null}>
-        <Call
-            module="prepare_parameters"
-            in={[
-                $in.parameters.body,
-                $in.parameters.initial,
-                $in.receipt.cache
-            ]}
-        />
+                    <Return value={$ctx.guard_finish} />
+                </If>
+            </If>
+        </Case>
 
-        <Return value={$ctx.prepare_parameters} />
-    </If>
+        <Case value={Tag.ContinuationGroup.BodyParameters}>
+            <Call
+                fn="continuation/unwrap_body_parameters"
+                in={[
+                    $in.source,
+                    $in.continuation
+                ]}
+            />
 
-    <If on={$in.body != null}>
-        <Call module="body" in={$in.body} />
+            <If on={$ctx.unwrap_body_parameters != null}>
+                <Call
+                    module="prepare_parameters"
+                    in={[
+                        $ctx.unwrap_body_parameters.body,
+                        $ctx.unwrap_body_parameters.initial,
+                        $in.receipt.cache
+                    ]}
+                />
 
-        <Return value={$ctx.body} />
-    </If>
+                <Return value={$ctx.prepare_parameters} />
+            </If>
+        </Case>
 
-    <If on={$in.condition != null && $in.receipt.expression != null}>
-        <Call
-            module="condition_request"
-            in={{
-                ...$in.condition,
-                first: $in.receipt.expression
-            }}
-        />
+        <Case value={Tag.ContinuationGroup.BodyRun}>
+            <Call
+                fn="continuation/unwrap_body_run"
+                in={[
+                    $in.source,
+                    $in.continuation
+                ]}
+            />
 
-        <Return value={$ctx.condition_request} />
-    </If>
+            <If on={$ctx.unwrap_body_run != null}>
+                <Call module="body" in={$ctx.unwrap_body_run} />
 
-    <If on={$in.step != null && $in.receipt.expression != null}>
-        <Call
-            module="evaluate_step"
-            in={[
-                $in.step,
-                $in.receipt.expression
-            ]}
-        />
+                <Return value={$ctx.body} />
+            </If>
+        </Case>
 
-        <Return value={$ctx.evaluate_step} />
-    </If>
+        <Case value={Tag.ContinuationGroup.Step}>
+            <Call
+                fn="continuation/unwrap_step"
+                in={[
+                    $in.source,
+                    $in.continuation
+                ]}
+            />
 
-    <If on={$in.emit_value != null}>
-        <Call module="step_result" in={$in.emit_value} />
+            <If on={$ctx.unwrap_step != null}>
+                <Switch on={$ctx.unwrap_step.phase}>
+                    <Case value={Flow.StepPhase.Condition}>
+                        <If on={$in.receipt.expression != null}>
+                            <Call
+                                module="condition_request"
+                                in={{
+                                    ...$ctx.unwrap_step.step,
+                                    first: $in.receipt.expression
+                                }}
+                            />
 
-        <Return value={$ctx.step_result} />
-    </If>
+                            <Return value={$ctx.condition_request} />
+                        </If>
+                    </Case>
 
-    <If on={$in.finish != null}>
-        <Call
-            module="finish"
-            in={[
-                $in.finish,
-                $in.receipt.cache
-            ]}
-        />
+                    <Case value={Flow.StepPhase.Step}>
+                        <If on={$in.receipt.expression != null}>
+                            <Call
+                                module="evaluate_step"
+                                in={[
+                                    $ctx.unwrap_step.step,
+                                    $in.receipt.expression
+                                ]}
+                            />
 
-        <Return value={$ctx.finish} />
-    </If>
+                            <Return value={$ctx.evaluate_step} />
+                        </If>
+                    </Case>
 
-    <If on={$in.result != null && $in.receipt.spans != null}>
-        <Call
-            module="finish_result"
-            in={[
-                $in.result,
-                $in.receipt.spans
-            ]}
-        />
+                    <Case value={Flow.StepPhase.Update}>
+                        <If on={$in.receipt.expression != null}>
+                            <Call
+                                fn="continuation/make_step"
+                                in={{
+                                    phase: Flow.StepPhase.EmitValue,
+                                    step: {
+                                        ...$ctx.unwrap_step.step,
+                                        value: $in.receipt.expression
+                                    }
+                                }}
+                            />
 
-        <Return value={$ctx.finish_result} />
-    </If>
+                            <Return
+                                value={{
+                                    next: {
+                                        update: {
+                                            delayed: false
+                                        },
+                                        continuation: $ctx.make_step
+                                    }
+                                }}
+                            />
+                        </If>
+                    </Case>
 
-    <If on={$in.skipped != null}>
-        <Call
-            module="skipped_result"
-            in={[
-                $in.skipped,
-                $in.receipt.cache
-            ]}
-        />
+                    <Case value={Flow.StepPhase.EmitValue}>
+                        <Call module="step_result" in={$ctx.unwrap_step.step} />
 
-        <Return value={$ctx.skipped_result} />
-    </If>
+                        <Return value={$ctx.step_result} />
+                    </Case>
+                </Switch>
+            </If>
+        </Case>
 
-    <If on={$in.update != null && $in.receipt.expression != null}>
-        <Return
-            value={{
-                next: {
-                    update: {
-                        delayed: false
-                    },
-                    continuation: {
-                        emit_value: {
-                            ...$in.update,
+        <Case value={Tag.ContinuationGroup.EmitFinish}>
+            <Call
+                fn="continuation/unwrap_emit_finish"
+                in={[
+                    $in.source,
+                    $in.continuation
+                ]}
+            />
+
+            <If on={$ctx.unwrap_emit_finish != null}>
+                <Call
+                    module="finish"
+                    in={[
+                        $in.source,
+                        $ctx.unwrap_emit_finish,
+                        $in.receipt.cache
+                    ]}
+                />
+
+                <Return value={$ctx.finish} />
+            </If>
+        </Case>
+
+        <Case value={Tag.ContinuationGroup.EmitResult}>
+            <If on={$in.receipt.spans != null}>
+                <Call
+                    fn="continuation/unwrap_emit_result"
+                    in={[
+                        $in.source,
+                        $in.continuation
+                    ]}
+                />
+
+                <If on={$ctx.unwrap_emit_result != null}>
+                    <Call
+                        module="finish_result"
+                        in={[
+                            $ctx.unwrap_emit_result,
+                            $in.receipt.spans
+                        ]}
+                    />
+
+                    <Return value={$ctx.finish_result} />
+                </If>
+            </If>
+        </Case>
+
+        <Case value={Tag.ContinuationGroup.EmitDrain}>
+            <If on={$in.receipt.spans != null}>
+                <Call
+                    fn="continuation/unwrap_emit_drain"
+                    in={[
+                        $in.source,
+                        $in.continuation
+                    ]}
+                />
+
+                <If on={$ctx.unwrap_emit_drain != null}>
+                    <Call
+                        module="emit_assembly"
+                        in={[
+                            $ctx.unwrap_emit_drain.source,
+                            $ctx.unwrap_emit_drain.growth,
+                            $in.receipt.spans
+                        ]}
+                    />
+
+                    <Call fn="continuation/make_emit_finish" />
+
+                    <Return
+                        value={{
+                            next: {
+                                continuation: $ctx.make_emit_finish
+                            }
+                        }}
+                    />
+                </If>
+            </If>
+        </Case>
+
+        <Case value={Tag.ContinuationGroup.ExitProjection}>
+            <If on={$in.receipt.expression != null}>
+                <Call fn="continuation/unwrap_exit_projection" in={$in.continuation} />
+
+                <If on={$ctx.unwrap_exit_projection != null}>
+                    <Call
+                        module="../../result/apply/resume"
+                        in={{
+                            pending: $ctx.unwrap_exit_projection.pending,
                             value: $in.receipt.expression
-                        }
-                    }
-                }
-            }}
-        />
-    </If>
+                        }}
+                    />
 
-    <If on={$in.emit != null && $in.receipt.spans != null}>
-        <Call
-            module="emit_assembly"
-            in={[
-                $in.emit.source,
-                $in.emit.growth,
-                $in.receipt.spans
-            ]}
-        />
+                    <Call
+                        module="projection_delivery"
+                        in={{
+                            source: $in.source,
+                            destination: $ctx.unwrap_exit_projection.destination,
+                            result: $ctx.resume
+                        }}
+                    />
 
-        <Return
-            value={{
-                next: {
-                    continuation: {
-                        finish: $ctx.emit_assembly
-                    }
-                }
-            }}
-        />
-    </If>
+                    <Return value={$ctx.projection_delivery} />
+                </If>
+            </If>
+        </Case>
 
-    <If on={$in.outer != null && $in.receipt.spans != null}>
-        <Call
-            fn="finish_value"
-            in={[
-                $in.outer.source,
-                $in.outer.value,
-                $in.outer.skipped,
-                $in.receipt.spans
-            ]}
-        />
+        <Case value={Tag.ContinuationGroup.ExitSkipped}>
+            <Call
+                fn="continuation/unwrap_exit_skipped"
+                in={[
+                    $in.source,
+                    $in.continuation
+                ]}
+            />
 
-        <Return
-            value={{
-                expression: $ctx.finish_value
-            }}
-        />
-    </If>
+            <If on={$ctx.unwrap_exit_skipped != null}>
+                <Call
+                    module="skipped_result"
+                    in={[
+                        $in.source,
+                        $ctx.unwrap_exit_skipped,
+                        $in.receipt.cache
+                    ]}
+                />
+
+                <Return value={$ctx.skipped_result} />
+            </If>
+        </Case>
+
+        <Case value={Tag.ContinuationGroup.ExitOuter}>
+            <If on={$in.receipt.spans != null}>
+                <Call
+                    fn="continuation/unwrap_exit_outer"
+                    in={[
+                        $in.source,
+                        $in.continuation
+                    ]}
+                />
+
+                <If on={$ctx.unwrap_exit_outer != null}>
+                    <Call
+                        fn="finish_value"
+                        in={[
+                            $ctx.unwrap_exit_outer.source,
+                            $ctx.unwrap_exit_outer.value,
+                            $ctx.unwrap_exit_outer.skipped,
+                            $in.receipt.spans
+                        ]}
+                    />
+
+                    <Return
+                        value={{
+                            expression: $ctx.finish_value
+                        }}
+                    />
+                </If>
+            </If>
+        </Case>
+    </Switch>
 
     <Return value={{}} />
 </Module>

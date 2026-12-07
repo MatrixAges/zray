@@ -7,29 +7,7 @@
         <Call module="read_row" in={$in} />
     </Loop>
 
-    <If on={$ctx.read_row.pending != null}>
-        <Return
-            value={{
-                work: {
-                    id: $ctx.read_row.pending.child,
-                    layout: false,
-                    reads: $ctx.read_row,
-                    progress: $ctx.read_row.pending.progress
-                }
-            }}
-        />
-    </If>
+    <Call fn="read_dispatch" />
 
-    <Return
-        value={{
-            work: {
-                id: $in.consumer.result,
-                layout: $in.consumer.layout,
-                final: {
-                    writer: $in.writer,
-                    history: $in.history
-                }
-            }
-        }}
-    />
+    <Return value={$ctx.read_dispatch} />
 </Module>

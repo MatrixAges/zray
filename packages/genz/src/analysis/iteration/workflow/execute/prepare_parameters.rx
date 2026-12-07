@@ -29,18 +29,21 @@
         }}
     />
 
+    <Call
+        fn="continuation/make_body_run"
+        in={[
+            $in[0],
+            $in[1],
+            $ctx.parameters
+        ]}
+    />
+
     <Return
         value={{
             next: {
                 parameters: $ctx.parameters.binding,
                 fields: $ctx.parameters.plan,
-                continuation: {
-                    body: [
-                        $in[0],
-                        $in[1],
-                        $ctx.parameters
-                    ]
-                }
+                continuation: $ctx.make_body_run
             }
         }}
     />

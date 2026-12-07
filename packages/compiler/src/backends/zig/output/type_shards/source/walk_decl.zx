@@ -23,29 +23,35 @@ export default function (in: Input): Output {
 
     if (tag == DeclarationsKind.Constant) {
         const type_expr = decls.constant_type_expr[slot]
+        const value_expr = decls.constant_value[slot]
 
-        const with_type = match {
-            type_expr == null => work.exprs,
-            _ => work.exprs.push(type_expr)[0]
+        if (type_expr == null) {
+            return {
+                ...work,
+                exprs: work.exprs.push(value_expr)[0]
+            }
         }
 
         return {
             ...work,
-            exprs: with_type.push(decls.constant_value[slot])[0]
+            exprs: work.exprs.push(type_expr)[0].push(value_expr)[0]
         }
     }
 
     if (tag == DeclarationsKind.Variable) {
         const type_expr = decls.variable_type_expr[slot]
+        const value_expr = decls.variable_value[slot]
 
-        const with_type = match {
-            type_expr == null => work.exprs,
-            _ => work.exprs.push(type_expr)[0]
+        if (type_expr == null) {
+            return {
+                ...work,
+                exprs: work.exprs.push(value_expr)[0]
+            }
         }
 
         return {
             ...work,
-            exprs: with_type.push(decls.variable_value[slot])[0]
+            exprs: work.exprs.push(type_expr)[0].push(value_expr)[0]
         }
     }
 
@@ -81,15 +87,19 @@ export default function (in: Input): Output {
         })
 
         const cc = decls.function_calling_convention[slot]
+        const ret_type = decls.function_return_type[slot]
 
-        const with_cc = match {
-            cc == null => with_params,
-            _ => with_params.push(cc)[0]
+        if (cc == null) {
+            return {
+                ...work,
+                exprs: with_params.push(ret_type)[0],
+                stmts: with_body
+            }
         }
 
         return {
             ...work,
-            exprs: with_cc.push(decls.function_return_type[slot])[0],
+            exprs: with_params.push(cc)[0].push(ret_type)[0],
             stmts: with_body
         }
     }

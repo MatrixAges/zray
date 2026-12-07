@@ -1,13 +1,174 @@
 import type {
-    Request as InferenceRequest,
-    Response as InferenceResponse
-} from "./inference"
+    Input as RawRxNamedPositionInput,
+    Output as RawRxNamedPositionValue
+} from "../../../zx/modules/binding/public_position"
 import type {
-    Request as ProjectRequest,
-    Response as ProjectResponse
-} from "./project"
+    Input as RawRxCompiledAdmissionInput,
+    Output as RawRxCompiledAdmissionOutput
+} from "../call/compiled_admission"
+import type {
+    Requests as RawRxNamedRequestsInput,
+    Check as RawRxNamedRequestsOutput,
+    Record as RawRxNamedRecordInput
+} from "../call/named/model"
+import type {
+    Input as RawRxFastPathExpressionInput,
+    Output as RawRxFastPathExpressionOutput
+} from "../expression/fast_path/model"
+import type {
+    Input as RawRxRelocateExpressionSpansInput,
+    Output as RawRxRelocateExpressionSpansOutput
+} from "../expression/relocate"
+import type {
+    Input as RawRxExpressionScopeInput,
+    Selection as RawRxExpressionScopeOutput
+} from "../expression_scope/model"
+import type {
+    Analysis as RawRxGatewayRoutesInput,
+    Gateway as RawRxGatewayRoutesOutput
+} from "../gateway/routes/model"
+import type {
+    Input as RawObjectConstructionHintsInput,
+    Output as RawObjectConstructionHintsOutput
+} from "../inference/construction/hints"
+import type {
+    Input as RawRxEnumMemberInput,
+    Output as RawRxEnumMemberOutput
+} from "../inference/expression/enum_member"
+import type {
+    Input as RawRxInferenceOperandsInput,
+    Output as RawRxInferenceOperandsOutput
+} from "../inference/expression/operands"
+import type {
+    Input as RawRxObjectViewInput,
+    Output as RawRxObjectViewOutput
+} from "../inference/fields/view"
+import type {
+    Input as RawRxForestRootInput,
+    Output as RawRxForestRootOutput
+} from "../inference/forest/borrowed_root"
+import type {
+    Input as RawRxKnownLookupInput,
+    Output as RawRxKnownLookupOutput
+} from "../inference/known/find"
+import type {
+    Input as RawRxInferenceContainersInput,
+    Output as RawRxInferenceContainersOutput
+} from "../inference/nodes/write_containers"
+import type {
+    Input as RawRxScalarOperatorInput,
+    Output as RawRxScalarOperatorOutput
+} from "../inference/scalar/operator"
+import type {
+    Request as RawRxScalarRestrictionInput,
+    Outcome as RawRxScalarRestrictionOutput
+} from "../inference/scalar/publication/model"
+import type {
+    Argument as RawRxCaptureArgumentInput,
+    ArgumentOutput as RawRxCaptureArgumentOutput
+} from "../program/capture/model"
+import type {
+    Input as RawRxControlLayoutInput,
+    Output as RawRxControlLayoutOutput
+} from "../program/control/model"
+import type {
+    Shared as RawRxProgramCheckFunctionInput,
+    Reuse as RawRxProgramCheckFunctionOutput
+} from "../program/functions/model"
+import type {
+    Input as RawRxArgsLocationInput,
+    Output as RawRxArgsLocationOutput
+} from "../project/contracts/location"
+import type {
+    Input as RawRxArgsSourceInput,
+    Output as RawRxArgsSourceOutput
+} from "../project/contracts/model"
+import type {
+    Input as RawRxArgsValidateInput,
+    Output as RawRxArgsValidateOutput
+} from "../project/contracts/validation"
+import type {
+    Input as RawRxHistoryBorrowsInput,
+    Output as RawRxHistoryBorrowsOutput
+} from "../project/history/borrows"
+import type {
+    Input as RawRxHistoryBudgetInput,
+    Output as RawRxHistoryBudgetOutput
+} from "../project/history/budget"
+import type {
+    Publication as RawRxHistoryDigestSourceInput,
+    Snapshot as RawRxHistoryDigestSourceOutput
+} from "../project/history/digest/model"
+import type { Signatures as RawRxHistorySignaturesInput } from "../project/history/model"
+import type {
+    Query as RawRxHistoryParentInput,
+    Result as RawRxHistoryParentOutput
+} from "../project/history/resident/model"
+import type {
+    Input as RawRxMixedBodyAcceptInput,
+    Output as RawRxMixedBodyAcceptOutput
+} from "../project/mixed/body/accept"
+import type {
+    Input as RawRxPublishSignatureIndexInput,
+    Output as RawRxPublishSignatureIndexOutput
+} from "../project/references/index/model"
+import type {
+    Input as RawRxShortcutLowerInput,
+    Output as RawRxShortcutLowerOutput
+} from "../project/shorthand/model"
+import type {
+    Input as RawRxSourceGraphCycleEdgeInput,
+    Output as RawRxSourceGraphCycleEdgeOutput
+} from "../project/source_graph/cycle_edge"
+import type {
+    Input as RawSourceGraphOrderedRowsInput,
+    Output as RawSourceGraphOrderedRowsOutput
+} from "../project/source_graph/ordered_rows"
+import type {
+    Input as RawRxResultBindingInput,
+    Output as RawRxResultBindingOutput
+} from "../result_name/bind"
+import type {
+    Input as RawRxResultNameNodeInput,
+    Output as RawRxResultNameNodeOutput
+} from "../result_name/resolve_node"
+import type {
+    Input as RawRxResultNameInput,
+    Output as RawRxResultNameOutput
+} from "../result_name/select"
+import type {
+    ExtentInput as RawRxSourceMapExtentInput,
+    ExtentOutput as RawRxSourceMapExtentOutput,
+    LocateInput as RawRxSourceMapLocateInput,
+    LocateOutput as RawRxSourceMapLocateOutput
+} from "../source_map/model"
+import type {
+    Input as RawRxSourceModuleInput,
+    Output as RawRxSourceModuleOutput
+} from "../source_map/module_at"
+import type {
+    Input as RawRxStoreScopeBindingsInput,
+    Output as RawRxStoreScopeBindingsOutput
+} from "../store/bindings/scope"
+import type {
+    Collection as RawRxStoreInitializerSelectionInput,
+    Result as RawRxStoreInitializerSelectionOutput
+} from "../store/selection/model"
+import type {
+    Input as RawRxStoreTypeDiagnosticInput,
+    Output as RawRxStoreTypeDiagnosticOutput
+} from "../store/type/diagnostic"
+import type { Output as RawRxTaskCaptureInitOutput } from "../task_captures/initialize"
+import type {
+    Input as RawRxTaskCaptureMarkInput,
+    Output as RawRxTaskCaptureMarkOutput
+} from "../task_captures/mark"
+import type {
+    Input as RawRxValuePolicyInput,
+    Output as RawRxValuePolicyOutput
+} from "../value_rules/model"
 
-export enum Operation {
+export enum Op {
     SourceGraphOrderedRows,
     RxSourceGraphCycleEdge,
     RxNamedRequests,
@@ -55,13 +216,287 @@ export enum Operation {
     RxTaskCaptureMark
 }
 
-export type Request =
-    ProjectRequest &
-    InferenceRequest &
-    {
-        op: Operation
-    }
+export type SourceGraphOrderedRowsInput = RawSourceGraphOrderedRowsInput
 
-export type Response =
-    ProjectResponse &
-    InferenceResponse
+export type RxSourceGraphCycleEdgeInput = RawRxSourceGraphCycleEdgeInput
+
+export type RxNamedRequestsInput = RawRxNamedRequestsInput
+
+export type RxNamedPositionInput = RawRxNamedPositionInput
+
+export type RxNamedRecordInput = RawRxNamedRecordInput
+
+export type RxResultNameInput = RawRxResultNameInput
+
+export type RxResultNameNodeInput = RawRxResultNameNodeInput
+
+export type RxCompiledAdmissionInput = RawRxCompiledAdmissionInput
+
+export type RxPublishSignatureIndexInput = RawRxPublishSignatureIndexInput
+
+export type RxStoreInitializerSelectionInput = RawRxStoreInitializerSelectionInput
+
+export type RxStoreTypeDiagnosticInput = RawRxStoreTypeDiagnosticInput
+
+export type RxStoreScopeBindingsInput = RawRxStoreScopeBindingsInput
+
+export type RxGatewayRoutesInput = RawRxGatewayRoutesInput
+
+export type RxArgsSourceInput = RawRxArgsSourceInput
+
+export type RxArgsLocationInput = RawRxArgsLocationInput
+
+export type RxArgsValidateInput = RawRxArgsValidateInput
+
+export type RxHistoryDigestSourceInput = RawRxHistoryDigestSourceInput
+
+export type RxHistorySignaturesInput = RawRxHistorySignaturesInput
+
+export type RxHistoryBudgetInput = RawRxHistoryBudgetInput
+
+export type RxHistoryBorrowsInput = RawRxHistoryBorrowsInput
+
+export type RxHistoryParentInput = RawRxHistoryParentInput
+
+export type RxMixedBodyAcceptInput = RawRxMixedBodyAcceptInput
+
+export type RxSourceModuleInput = RawRxSourceModuleInput
+
+export type RxSourceMapLocateInput = RawRxSourceMapLocateInput
+
+export type RxSourceMapExtentInput = RawRxSourceMapExtentInput
+
+export type RxShortcutLowerInput = RawRxShortcutLowerInput
+
+export type RxResultBindingInput = RawRxResultBindingInput
+
+export type RxExpressionScopeInput = RawRxExpressionScopeInput
+
+export type RxRelocateExpressionSpansInput = RawRxRelocateExpressionSpansInput
+
+export type RxFastPathExpressionInput = RawRxFastPathExpressionInput
+
+export type RxCaptureArgumentInput = RawRxCaptureArgumentInput
+
+export type RxControlLayoutInput = RawRxControlLayoutInput
+
+export type RxProgramCheckFunctionInput = RawRxProgramCheckFunctionInput
+
+export type RxKnownLookupInput = RawRxKnownLookupInput
+
+export type RxEnumMemberInput = RawRxEnumMemberInput
+
+export type RxInferenceOperandsInput = RawRxInferenceOperandsInput
+
+export type RxValuePolicyInput = RawRxValuePolicyInput
+
+export type RxInferenceContainersInput = RawRxInferenceContainersInput
+
+export type RxForestRootInput = RawRxForestRootInput
+
+export type RxScalarOperatorInput = RawRxScalarOperatorInput
+
+export type RxScalarRestrictionInput = RawRxScalarRestrictionInput
+
+export type RxObjectViewInput = RawRxObjectViewInput
+
+export type ObjectConstructionHintsInput = RawObjectConstructionHintsInput
+
+export type RxTaskCaptureInitInput = u32[]
+
+export type RxTaskCaptureMarkInput = RawRxTaskCaptureMarkInput
+
+export type SourceGraphOrderedRowsOutput = RawSourceGraphOrderedRowsOutput
+
+export type RxSourceGraphCycleEdgeOutput = RawRxSourceGraphCycleEdgeOutput
+
+export type RxNamedRequestsOutput = RawRxNamedRequestsOutput
+
+export type RxNamedPositionValue = RawRxNamedPositionValue
+
+export type RxNamedPositionResult = {
+    value: RxNamedPositionValue
+}
+
+export type RxNamedRecordOutput = u32?
+
+export type RxNamedRecordResult = {
+    value?: u32
+}
+
+export type RxResultNameOutput = RawRxResultNameOutput
+
+export type RxResultNameNodeOutput = RawRxResultNameNodeOutput
+
+export type RxCompiledAdmissionOutput = RawRxCompiledAdmissionOutput
+
+export type RxPublishSignatureIndexOutput = RawRxPublishSignatureIndexOutput
+
+export type RxStoreInitializerSelectionOutput = RawRxStoreInitializerSelectionOutput
+
+export type RxStoreTypeDiagnosticOutput = RawRxStoreTypeDiagnosticOutput
+
+export type RxStoreScopeBindingsOutput = RawRxStoreScopeBindingsOutput
+
+export type RxGatewayRoutesOutput = RawRxGatewayRoutesOutput
+
+export type RxArgsSourceOutput = RawRxArgsSourceOutput
+
+export type RxArgsLocationOutput = RawRxArgsLocationOutput
+
+export type RxArgsValidateOutput = RawRxArgsValidateOutput
+
+export type RxHistoryDigestSourceOutput = RawRxHistoryDigestSourceOutput
+
+export type RxHistorySignaturesOutput = bool
+
+export type RxHistoryBudgetOutput = RawRxHistoryBudgetOutput
+
+export type RxHistoryBorrowsOutput = RawRxHistoryBorrowsOutput
+
+export type RxHistoryParentOutput = RawRxHistoryParentOutput
+
+export type RxMixedBodyAcceptOutput = RawRxMixedBodyAcceptOutput
+
+export type RxSourceModuleOutput = RawRxSourceModuleOutput
+
+export type RxSourceMapLocateOutput = RawRxSourceMapLocateOutput
+
+export type RxSourceMapExtentOutput = RawRxSourceMapExtentOutput
+
+export type RxShortcutLowerOutput = RawRxShortcutLowerOutput
+
+export type RxResultBindingOutput = RawRxResultBindingOutput
+
+export type RxExpressionScopeOutput = RawRxExpressionScopeOutput
+
+export type RxRelocateExpressionSpansOutput = RawRxRelocateExpressionSpansOutput
+
+export type RxFastPathExpressionOutput = RawRxFastPathExpressionOutput
+
+export type RxCaptureArgumentOutput = RawRxCaptureArgumentOutput
+
+export type RxControlLayoutOutput = RawRxControlLayoutOutput
+
+export type RxProgramCheckFunctionOutput = RawRxProgramCheckFunctionOutput
+
+export type RxKnownLookupOutput = RawRxKnownLookupOutput
+
+export type RxEnumMemberOutput = RawRxEnumMemberOutput
+
+export type RxInferenceOperandsOutput = RawRxInferenceOperandsOutput
+
+export type RxValuePolicyOutput = RawRxValuePolicyOutput
+
+export type RxInferenceContainersOutput = RawRxInferenceContainersOutput
+
+export type RxForestRootOutput = RawRxForestRootOutput
+
+export type RxScalarOperatorOutput = RawRxScalarOperatorOutput
+
+export type RxScalarRestrictionOutput = RawRxScalarRestrictionOutput
+
+export type RxObjectViewOutput = RawRxObjectViewOutput
+
+export type ObjectConstructionHintsOutput = RawObjectConstructionHintsOutput
+
+export type RxTaskCaptureInitOutput = RawRxTaskCaptureInitOutput
+
+export type RxTaskCaptureMarkOutput = RawRxTaskCaptureMarkOutput
+
+export enum Request {
+    SourceGraphOrderedRows(SourceGraphOrderedRowsInput),
+    RxSourceGraphCycleEdge(RxSourceGraphCycleEdgeInput),
+    RxNamedRequests(RxNamedRequestsInput),
+    RxNamedPosition(RxNamedPositionInput),
+    RxNamedRecord(RxNamedRecordInput),
+    RxResultName(RxResultNameInput),
+    RxResultNameNode(RxResultNameNodeInput),
+    RxCompiledAdmission(RxCompiledAdmissionInput),
+    RxPublishSignatureIndex(RxPublishSignatureIndexInput),
+    RxStoreInitializerSelection(RxStoreInitializerSelectionInput),
+    RxStoreTypeDiagnostic(RxStoreTypeDiagnosticInput),
+    RxStoreScopeBindings(RxStoreScopeBindingsInput),
+    RxGatewayRoutes(RxGatewayRoutesInput),
+    RxArgsSource(RxArgsSourceInput),
+    RxArgsLocation(RxArgsLocationInput),
+    RxArgsValidate(RxArgsValidateInput),
+    RxHistoryDigestSource(RxHistoryDigestSourceInput),
+    RxHistorySignatures(RxHistorySignaturesInput),
+    RxHistoryBudget(RxHistoryBudgetInput),
+    RxHistoryBorrows(RxHistoryBorrowsInput),
+    RxHistoryParent(RxHistoryParentInput),
+    RxMixedBodyAccept(RxMixedBodyAcceptInput),
+    RxSourceModule(RxSourceModuleInput),
+    RxSourceMapLocate(RxSourceMapLocateInput),
+    RxSourceMapExtent(RxSourceMapExtentInput),
+    RxShortcutLower(RxShortcutLowerInput),
+    RxResultBinding(RxResultBindingInput),
+    RxExpressionScope(RxExpressionScopeInput),
+    RxRelocateExpressionSpans(RxRelocateExpressionSpansInput),
+    RxFastPathExpression(RxFastPathExpressionInput),
+    RxCaptureArgument(RxCaptureArgumentInput),
+    RxControlLayout(RxControlLayoutInput),
+    RxProgramCheckFunction(RxProgramCheckFunctionInput),
+    RxKnownLookup(RxKnownLookupInput),
+    RxEnumMember(RxEnumMemberInput),
+    RxInferenceOperands(RxInferenceOperandsInput),
+    RxValuePolicy(RxValuePolicyInput),
+    RxInferenceContainers(RxInferenceContainersInput),
+    RxForestRoot(RxForestRootInput),
+    RxScalarOperator(RxScalarOperatorInput),
+    RxScalarRestriction(RxScalarRestrictionInput),
+    RxObjectView(RxObjectViewInput),
+    ObjectConstructionHints(ObjectConstructionHintsInput),
+    RxTaskCaptureInit(RxTaskCaptureInitInput),
+    RxTaskCaptureMark(RxTaskCaptureMarkInput)
+}
+
+export enum Response {
+    Empty(bool),
+    SourceGraphOrderedRows(SourceGraphOrderedRowsOutput),
+    RxSourceGraphCycleEdge(RxSourceGraphCycleEdgeOutput),
+    RxNamedRequests(RxNamedRequestsOutput),
+    RxNamedPosition(RxNamedPositionResult),
+    RxNamedRecord(RxNamedRecordResult),
+    RxResultName(RxResultNameOutput),
+    RxResultNameNode(RxResultNameNodeOutput),
+    RxCompiledAdmission(RxCompiledAdmissionOutput),
+    RxPublishSignatureIndex(RxPublishSignatureIndexOutput),
+    RxStoreInitializerSelection(RxStoreInitializerSelectionOutput),
+    RxStoreTypeDiagnostic(RxStoreTypeDiagnosticOutput),
+    RxStoreScopeBindings(RxStoreScopeBindingsOutput),
+    RxGatewayRoutes(RxGatewayRoutesOutput),
+    RxArgsSource(RxArgsSourceOutput),
+    RxArgsLocation(RxArgsLocationOutput),
+    RxArgsValidate(RxArgsValidateOutput),
+    RxHistoryDigestSource(RxHistoryDigestSourceOutput),
+    RxHistorySignatures(RxHistorySignaturesOutput),
+    RxHistoryBudget(RxHistoryBudgetOutput),
+    RxHistoryBorrows(RxHistoryBorrowsOutput),
+    RxHistoryParent(RxHistoryParentOutput),
+    RxMixedBodyAccept(RxMixedBodyAcceptOutput),
+    RxSourceModule(RxSourceModuleOutput),
+    RxSourceMapLocate(RxSourceMapLocateOutput),
+    RxSourceMapExtent(RxSourceMapExtentOutput),
+    RxShortcutLower(RxShortcutLowerOutput),
+    RxResultBinding(RxResultBindingOutput),
+    RxExpressionScope(RxExpressionScopeOutput),
+    RxRelocateExpressionSpans(RxRelocateExpressionSpansOutput),
+    RxFastPathExpression(RxFastPathExpressionOutput),
+    RxCaptureArgument(RxCaptureArgumentOutput),
+    RxControlLayout(RxControlLayoutOutput),
+    RxProgramCheckFunction(RxProgramCheckFunctionOutput),
+    RxKnownLookup(RxKnownLookupOutput),
+    RxEnumMember(RxEnumMemberOutput),
+    RxInferenceOperands(RxInferenceOperandsOutput),
+    RxValuePolicy(RxValuePolicyOutput),
+    RxInferenceContainers(RxInferenceContainersOutput),
+    RxForestRoot(RxForestRootOutput),
+    RxScalarOperator(RxScalarOperatorOutput),
+    RxScalarRestriction(RxScalarRestrictionOutput),
+    RxObjectView(RxObjectViewOutput),
+    ObjectConstructionHints(ObjectConstructionHintsOutput),
+    RxTaskCaptureInit(RxTaskCaptureInitOutput),
+    RxTaskCaptureMark(RxTaskCaptureMarkOutput)
+}

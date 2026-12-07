@@ -1,0 +1,44 @@
+<Module>
+    <Type from="../operation" as="Facade" />
+    <Type from="../group_requests" as="Dispatch" />
+    <Type from="../group" as="Result" />
+
+    <Args
+        in={Dispatch.ArtifactCompiledPublishRequest}
+        out={Result.ArtifactCompiledPublishResponse}
+    />
+
+    <Switch on={$in.op}>
+        <Case value={Facade.Operation.CompiledLibraryPublish}>
+            <If on={$in.compiled_library_publish != null}>
+                <Call
+                    module="../../compiled/loading/install/publish.rx"
+                    in={$in.compiled_library_publish}
+                />
+
+                <Return
+                    value={{
+                        compiled_library_publish: $ctx.publish
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Operation.InitializerRegistryMerge}>
+            <If on={$in.initializer_registry_merge != null}>
+                <Call
+                    module="../../compiled/initializer_registry/merge.rx"
+                    in={$in.initializer_registry_merge}
+                />
+
+                <Return
+                    value={{
+                        initializer_registry_merge: $ctx.merge
+                    }}
+                />
+            </If>
+        </Case>
+    </Switch>
+
+    <Return value={{}} />
+</Module>

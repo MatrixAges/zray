@@ -3,6 +3,7 @@ import integers from "std:integer"
 import decodeOptional from "core/expression_table/decode/optional"
 import { ExpressionKind } from "core/expression_table/kinds"
 
+import { PendingState } from "../../tasks/parallel/execute/model"
 import emitValue from "./emit_value"
 
 import type { AstWriter } from "ast_rows"
@@ -73,9 +74,9 @@ export default function (in: Input): Output {
         }
 
         return {
-            tagged_union: {
+            pending: PendingState.TaggedUnion({
                 value: cursor
-            },
+            }),
             work: {
                 expression: {
                     id: payload_ir,
@@ -133,7 +134,7 @@ export default function (in: Input): Output {
     const empty_arm_results: u32[] = []
 
     return {
-        tagged_union: {
+        pending: PendingState.TaggedUnion({
             match_cursor: {
                 frame,
                 writer,
@@ -149,7 +150,7 @@ export default function (in: Input): Output {
                 arm_captures: empty_arm_captures,
                 arm_results: empty_arm_results
             }
-        },
+        }),
         work: {
             expression: {
                 id: subject_ir,

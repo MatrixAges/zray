@@ -36,17 +36,22 @@ pub const GeneratedScope = struct {
 
     fn run(lowering: *Lower, temporary: std.mem.Allocator, scope: ir.ScopeRow, layout: bool, context: ?*Iteration) Error!node.ExpressionId {
         const Input = zx.facade.DerefOne(entry.Input);
-        const Selection = zx.facade.DerefField(Input, "selection");
-        const IterationLocals = zx.facade.DerefOptionalField(Input, "iteration_locals");
-        const LoopFields = zx.facade.DerefOptionalField(Input, "loop_fields");
+        const Source = zx.facade.DerefField(Input, "Start");
+        const BindingsRequest = zx.facade.DerefField(Input, "Bindings");
+        const CollectRequest = zx.facade.DerefField(Input, "Collect");
+        const IterationRequest = zx.facade.DerefField(Input, "Iteration");
+        const Selection = zx.facade.DerefField(Source, "selection");
+        const IterationLocals = zx.facade.DerefOptionalField(Source, "iteration_locals");
+        const LoopFields = zx.facade.DerefOptionalField(Source, "loop_fields");
         const expressions: *const ir.ExpressionTable = &lowering.program.expressions;
         const stack = lowering.stack_symbols.current();
-        const types = ir.TypeTable.borrow(zx.facade.DerefField(Input, "types"), lowering.program.types);
+        const types = ir.TypeTable.borrow(zx.facade.DerefField(Source, "types"), lowering.program.types);
         var matching: reuse.Matching = undefined;
 
         const selection: Selection = .{
             .symbols = scope.bindings.symbols,
             .values = scope.bindings.values,
+            .borrows = scope.bindings.borrows,
             .used = lowering.used,
             .stack_keys = zx.columns.listSlice(@FieldType(Selection, "stack_keys"), stack.keys),
             .stack_buckets = zx.columns.listSlice(@FieldType(Selection, "stack_buckets"), stack.buckets),
@@ -55,7 +60,7 @@ pub const GeneratedScope = struct {
         const ast_writer = AstWriterStorage.init(lowering);
         const writer = ast_writer.bind();
         const environment = if (context == null) matching.view(lowering) else undefined;
-        const Bindings = zx.facade.DerefOptionalField(Input, "bindings");
+        const Bindings = zx.facade.DerefField(BindingsRequest, "bindings");
         var bindings: Bindings = undefined;
         const iter_index = if (context) |active| active.symbols.view(zx.facade.DerefField(IterationLocals, "index")) else undefined;
 
@@ -70,67 +75,87 @@ pub const GeneratedScope = struct {
             .layout = fields.layout,
         } else undefined;
 
-        var input: Input = .{
-            .expressions = zx.columns.pointer(@FieldType(Input, "expressions"), expressions),
+        const source_val: Source = .{
+            .expressions = zx.columns.pointer(@FieldType(Source, "expressions"), expressions),
             .frame = @ptrCast(lowering),
-            .writer = zx.columns.pointer(@FieldType(Input, "writer"), &writer),
+            .writer = zx.columns.pointer(@FieldType(Source, "writer"), &writer),
             .result = @backingInt(scope.result),
             .layout = layout,
-            .selection = zx.facade.ref(@FieldType(Input, "selection"), &selection),
-            .matching = if (context == null) zx.columns.pointer(@typeInfo(@FieldType(Input, "matching")).optional.child, &environment) else null,
-            .iteration_locals = if (context != null) zx.facade.ref(@FieldType(Input, "iteration_locals"), &iter_locals) else null,
-            .types = zx.facade.ref(@FieldType(Input, "types"), &types),
+            .selection = zx.facade.ref(@FieldType(Source, "selection"), &selection),
+            .matching = if (context == null) zx.columns.pointer(@typeInfo(@FieldType(Source, "matching")).optional.child, &environment) else null,
+            .iteration_locals = if (context != null) zx.facade.ref(@FieldType(Source, "iteration_locals"), &iter_locals) else null,
+            .types = zx.facade.ref(@FieldType(Source, "types"), &types),
             .names = lowering.names,
             .symbol_types = lowering.program.symbols.types,
-            .loop_fields = if (lowering.loop_fields != null) zx.facade.ref(@FieldType(Input, "loop_fields"), &loop_fields_val) else null,
-            .bindings = null,
-            .cursor = null,
-            .iteration = null,
-            .receipt = null,
+            .loop_fields = if (lowering.loop_fields != null) zx.facade.ref(@FieldType(Source, "loop_fields"), &loop_fields_val) else null,
+            .borrowed_symbols = lowering.borrowed_symbols,
+            .allow_borrow_input = lowering.borrow_input and !lowering.thread_state and !lowering.public_value_output,
         };
 
+        var input: Input = .{ .Start = zx.facade.ref(@FieldType(Input, "Start"), &source_val) };
         const publication = @import("construction/publication.zig");
         var outcome = entry.executeCanonical(temporary, input) catch |err| return publication.failure(err);
-        const setup = outcome.prepared;
+        const setup = if (outcome == .Prepared) outcome.Prepared else null;
 
         defer if (setup) |prepared| {
+            if (prepared.borrow_aliases) |aliases| reuse.restoreBorrowAliases(lowering, aliases.restore);
             if (prepared.names) |names| reuse.applyNames(lowering, names.restore);
         };
 
         if (setup) |prepared| {
             if (prepared.locals) |locals| try context.?.symbols.addMany(lowering.allocator, @ptrCast(locals));
             if (prepared.names) |names| reuse.applyNames(lowering, names.updates);
+            if (prepared.borrow_aliases) |aliases| reuse.applyBorrowAliases(lowering, aliases.updates);
 
             bindings = .{ .source = prepared.bindings, .selection = null, .receipt = null };
-            input.bindings = zx.facade.ref(@FieldType(Input, "bindings"), &bindings);
+
+            input = .{ .Bindings = .{
+                .bindings = zx.facade.ref(@FieldType(BindingsRequest, "bindings"), &bindings),
+                .receipt = null,
+            } };
+
             outcome = entry.executeCanonical(temporary, input) catch |err| return publication.failure(err);
         }
 
-        const Receipt = zx.facade.DerefOptionalField(Input, "receipt");
+        const Receipt = zx.facade.DerefOptionalField(BindingsRequest, "receipt");
         var receipt: Receipt = undefined;
 
         while (true) {
-            if (outcome.expression) |expression| return @fromBackingInt(expression);
+            switch (outcome) {
+                .Expression => |expression| return @fromBackingInt(expression),
+                .BindingsWork => |pending| {
+                    receipt = try @import("expressions/requests.zig").resolve(lowering, temporary, pending.work, Receipt);
 
-            if (outcome.work) |work| {
-                receipt = try @import("expressions/requests.zig").resolve(lowering, temporary, work, Receipt);
+                    input = .{ .Bindings = .{
+                        .bindings = pending.bindings,
+                        .receipt = zx.facade.ref(@FieldType(BindingsRequest, "receipt"), &receipt),
+                    } };
+                },
+                .CollectWork => |pending| {
+                    receipt = try @import("expressions/requests.zig").resolve(lowering, temporary, pending.work, Receipt);
 
-                if (context == null) {
-                    const refreshed = matching.view(lowering);
+                    input = .{ .Collect = .{
+                        .cursor = pending.cursor,
+                        .receipt = zx.facade.ref(@FieldType(CollectRequest, "receipt"), &receipt),
+                    } };
+                },
+                .IterationWork => |pending| {
+                    receipt = try @import("expressions/requests.zig").resolve(lowering, temporary, pending.work, Receipt);
 
-                    input.matching = zx.columns.pointer(@typeInfo(@FieldType(Input, "matching")).optional.child, &refreshed);
-                }
+                    input = .{ .Iteration = .{
+                        .iteration = pending.iteration,
+                        .receipt = zx.facade.ref(@FieldType(IterationRequest, "receipt"), &receipt),
+                    } };
+                },
+                .Reused => |cursor| {
+                    lowering.used[cursor.reused.?] = true;
 
-                input.receipt = zx.facade.ref(@FieldType(Input, "receipt"), &receipt);
-                input.bindings = outcome.bindings;
-                input.cursor = outcome.cursor;
-                input.iteration = outcome.iteration;
-            } else {
-                const cursor = outcome.cursor.?;
-
-                lowering.used[cursor.reused.?] = true;
-                input.cursor = cursor;
-                input.receipt = null;
+                    input = .{ .Collect = .{
+                        .cursor = cursor,
+                        .receipt = null,
+                    } };
+                },
+                .Prepared => unreachable,
             }
 
             outcome = entry.executeCanonical(temporary, input) catch |err| return publication.failure(err);

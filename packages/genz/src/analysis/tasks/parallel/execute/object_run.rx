@@ -5,53 +5,22 @@
 
     <Call fn="object_source" in={$in} />
 
-    <If on={$in.resume != null && $in.resume.state.object != null}>
-        <If
-            on={$in.resume.state.object.work != null &&
-                $in.resume.receipt.expression != null}
-        >
-            <Call
-                module="../../../object_update/emit/expression"
-                in={{
-                    source: $ctx.object_source,
-                    receipt: {
-                        work: $in.resume.state.object.work,
-                        value: $in.resume.receipt.expression
-                    }
-                }}
-            />
+    <If on={$in.resume != null && $in.resume.state.pending != null}>
+        <Call fn="pending/unwrap_object" in={$in.resume.state.pending} />
 
-            <Call fn="object_dispatch" />
-
-            <Return value={$ctx.object_dispatch} />
-        </If>
-
-        <If on={$in.resume.state.object.operands != null}>
-            <Call
-                fn="object_progress"
-                in={{
-                    exchange: $in.resume.state.object.operands,
-                    receipt: $in.resume.receipt
-                }}
-            />
-
-            <Call
-                module="../../../object_update/emit/expression"
-                in={{
-                    source: $ctx.object_source,
-                    operands: $ctx.object_progress
-                }}
-            />
-
-            <If on={$ctx.expression.observed != null}>
-                <Call fn="object_environment" in={$in} />
-
+        <If on={$ctx.unwrap_object != null}>
+            <If
+                on={$ctx.unwrap_object.work != null &&
+                    $in.resume.receipt.expression != null}
+            >
                 <Call
-                    module="../../../object_update/emit/resume"
+                    module="../../../object_update/emit/expression"
                     in={{
                         source: $ctx.object_source,
-                        observed: $ctx.expression.observed,
-                        environment: $ctx.object_environment
+                        receipt: {
+                            work: $ctx.unwrap_object.work,
+                            value: $in.resume.receipt.expression
+                        }
                     }}
                 />
 
@@ -60,9 +29,44 @@
                 <Return value={$ctx.object_dispatch} />
             </If>
 
-            <Call fn="object_dispatch" in={$ctx.expression} />
+            <If on={$ctx.unwrap_object.operands != null}>
+                <Call
+                    fn="object_progress"
+                    in={{
+                        exchange: $ctx.unwrap_object.operands,
+                        receipt: $in.resume.receipt
+                    }}
+                />
 
-            <Return value={$ctx.object_dispatch} />
+                <Call
+                    module="../../../object_update/emit/expression"
+                    in={{
+                        source: $ctx.object_source,
+                        operands: $ctx.object_progress
+                    }}
+                />
+
+                <If on={$ctx.expression.observed != null}>
+                    <Call fn="object_environment" in={$in} />
+
+                    <Call
+                        module="../../../object_update/emit/resume"
+                        in={{
+                            source: $ctx.object_source,
+                            observed: $ctx.expression.observed,
+                            environment: $ctx.object_environment
+                        }}
+                    />
+
+                    <Call fn="object_dispatch" />
+
+                    <Return value={$ctx.object_dispatch} />
+                </If>
+
+                <Call fn="object_dispatch" in={$ctx.expression} />
+
+                <Return value={$ctx.object_dispatch} />
+            </If>
         </If>
     </If>
 

@@ -1,5 +1,5 @@
 import type { AstWriter } from "ast_rows"
-import type { Lowering } from "lowering_host"
+import type { Lowering, LoweringTermRequest } from "lowering_host"
 import type { Exchange as OperandExchange } from "../../../aggregate/operands/evaluation"
 import type { Plan as Capture } from "../../../capture/lower"
 import type {
@@ -16,7 +16,6 @@ import type {
 } from "../../../expressions/aggregate/execute/sequence_run_model"
 import type { Pending as Conditional } from "../../../expressions/evaluate/conditional"
 import type { Pending as Future } from "../../../expressions/evaluate/future_source"
-import type { RegularOutput } from "../../../expressions/evaluate/model"
 import type { Expressions } from "../../../expressions/evaluate/model"
 import type { Output as Operands } from "../../../expressions/evaluate/operator"
 import type { Input as RegularInput } from "../../../expressions/evaluate/regular"
@@ -155,22 +154,31 @@ export type Resume = {
     span: u64
 }
 
-export type Dispatch = RegularOutput & {
-    capture?: Capture,
-    work?: Work,
-    future?: Future,
-    conditional?: Conditional,
-    operands?: Operands,
-    sequence?: SequenceCursor,
-    update_progress?: UpdateCursor,
-    read_progress?: ReadCursor,
-    parallel?: Pending,
-    collection?: CollectionWork,
-    tagged_union?: TaggedUnionCursor,
-    object?: ObjectCursor,
+export enum PendingState {
+    Capture(Capture),
+    Future(Future),
+    Conditional(Conditional),
+    Operands(Operands),
+    Sequence(SequenceCursor),
+    Update(UpdateCursor),
+    Read(ReadCursor),
+    Parallel(Pending),
+    Collection(CollectionWork),
+    TaggedUnion(TaggedUnionCursor),
+    Object(ObjectCursor),
+    Value(ValueOutput),
+    Match(MatchCursor)
+}
+
+export type Dispatch = {
+    used_symbol?: u32,
+    expression?: u32,
+    term?: LoweringTermRequest,
     comparison?: u32,
-    value?: ValueOutput,
-    match_state?: MatchCursor
+    uses_context: bool,
+    uses_io: bool,
+    work?: Work,
+    pending?: PendingState
 }
 
 export type OperatorInput = {

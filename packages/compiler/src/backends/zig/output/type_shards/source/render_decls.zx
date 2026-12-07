@@ -10,7 +10,6 @@ export type Output = string[]
 
 export default function (in: Input): Output {
     const shared = [in.ast]
-    const empty_bytes: u8[] = []
     const empty_sources: string[] = []
 
     return loop({
@@ -19,11 +18,12 @@ export default function (in: Input): Output {
     }, {
         while: state => state.row < in.rows.length,
         next: state => {
+            const output: u8[] = []
             const rendered = chunks({
                 ast: shared,
                 first: in.rows[state.row],
                 count: 1,
-                output: empty_bytes
+                output
             })
 
             const end = loop({

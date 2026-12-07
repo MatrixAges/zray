@@ -65,16 +65,14 @@ export default function (in: Input): Output {
                         const flag = in.normalized ? normalize_flag : renew_flag
                         const previous = state.working.flags[node]
 
-                        state.working = {
-                            known: result.known,
-                            reads: result.reads,
-                            flags: match {
-                                active => state.working.flags.with(
-                                    node,
-                                    integers.orBits(previous, flag)
-                                ),
-                                _ => state.working.flags
-                            }
+                        state.working.known = result.known
+                        state.working.reads = result.reads
+
+                        if (active) {
+                            state.working.flags = state.working.flags.with(
+                                node,
+                                integers.orBits(previous, flag)
+                            )
                         }
                     }
                 }

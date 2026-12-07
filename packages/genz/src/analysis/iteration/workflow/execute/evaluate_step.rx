@@ -4,23 +4,40 @@
     <Args in={[Flow.Step, u32]} out={Flow.Outcome} />
 
     <If on={$in[0].prepared.source.schedule.thread}>
+        <Call
+            fn="continuation/make_step"
+            in={{
+                phase: Flow.StepPhase.EmitValue,
+                step: {
+                    ...$in[0],
+                    condition: $in[1],
+                    value: 0
+                }
+            }}
+        />
+
         <Return
             value={{
                 next: {
                     update: {
                         delayed: false
                     },
-                    continuation: {
-                        emit_value: {
-                            ...$in[0],
-                            condition: $in[1],
-                            value: 0
-                        }
-                    }
+                    continuation: $ctx.make_step
                 }
             }}
         />
     </If>
+
+    <Call
+        fn="continuation/make_step"
+        in={{
+            phase: Flow.StepPhase.Update,
+            step: {
+                ...$in[0],
+                condition: $in[1]
+            }
+        }}
+    />
 
     <Return
         value={{
@@ -29,12 +46,7 @@
                     id: $in[0].prepared.source.schedule.step,
                     layout: $in[0].prepared.source.schedule.by_value
                 },
-                continuation: {
-                    update: {
-                        ...$in[0],
-                        condition: $in[1]
-                    }
-                }
+                continuation: $ctx.make_step
             }
         }}
     />

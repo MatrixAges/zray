@@ -12,7 +12,6 @@ export type Output = PublicOutput
 export default function (in: Input): Output {
     const empty_adapters: File[] = []
     const empty_files: File[] = []
-    const empty_list: string[] = []
     const empty_imports: string[][] = []
     const empty_modules: Module[] = []
 
@@ -26,6 +25,7 @@ export default function (in: Input): Output {
         while: state => state.index < in.count,
         next: state => {
             const index = state.index
+            const empty_list: string[] = []
             const source = (memory.readTextColumn(in.bodies, index, false) ?? "")
             const stem = (memory.readTextColumn(in.paths, index, false) ?? "")
             const name = (memory.readTextColumn(in.names, index, false) ?? "")

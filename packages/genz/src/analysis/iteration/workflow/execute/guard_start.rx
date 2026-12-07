@@ -17,6 +17,14 @@
         ]}
     />
 
+    <Call
+        fn="continuation/make_guard_finish"
+        in={{
+            source: $in[0],
+            span: $ctx.collectAstSpans
+        }}
+    />
+
     <Return
         value={{
             next: {
@@ -25,12 +33,7 @@
                     id: $in[0].body.condition,
                     layout: false
                 },
-                continuation: {
-                    guard_finish: {
-                        source: $in[0],
-                        span: $ctx.collectAstSpans
-                    }
-                }
+                continuation: $ctx.make_guard_finish
             }
         }}
     />

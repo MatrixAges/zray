@@ -1,0 +1,18 @@
+import { SchedulePause } from "../model"
+
+import type { ScopeWalk } from "../model"
+
+export type Input = SchedulePause?
+
+export type Output = ScopeWalk?
+
+export default function (in: Input): Output {
+    if (in == null) {
+        return null
+    }
+
+    return match in {
+        SchedulePause.Rows(value) => value,
+        _ => null
+    }
+}

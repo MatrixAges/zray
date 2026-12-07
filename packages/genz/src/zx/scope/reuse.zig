@@ -4,7 +4,8 @@ const ir = zx.ir;
 const Lower = @import("../lower.zig");
 const entry = zx.facade.Operation(@import("generated_execution_genz_facade"), "LowerScopeBindings", "lower_scope_bindings");
 const Input = zx.facade.DerefOne(entry.Input);
-const Environment = zx.facade.DerefOptionalField(Input, "matching");
+const Source = zx.facade.DerefField(Input, "Start");
+const Environment = zx.facade.DerefOptionalField(Source, "matching");
 
 pub const Matching = struct {
     types: zx.facade.DerefField(Environment, "types"),
@@ -45,4 +46,24 @@ pub const Matching = struct {
 
 pub fn applyNames(lowering: *Lower, updates: anytype) void {
     for (updates) |update| lowering.names[@intCast(update.symbol)] = update.name;
+}
+
+pub fn applyBorrowAliases(lowering: *Lower, updates: anytype) void {
+    for (updates) |update| {
+        const sym: usize = @intCast(update.symbol);
+        lowering.names[sym] = update.name;
+        lowering.borrowed_symbols[sym] = update.borrowed;
+    }
+}
+
+pub fn restoreBorrowAliases(lowering: *Lower, restore: anytype) void {
+    for (restore) |item| {
+        const sym: usize = @intCast(item.symbol);
+        const src: usize = @intCast(item.source);
+
+        if (lowering.used[sym]) lowering.used[src] = true;
+
+        lowering.names[sym] = item.name;
+        lowering.borrowed_symbols[sym] = item.borrowed;
+    }
 }

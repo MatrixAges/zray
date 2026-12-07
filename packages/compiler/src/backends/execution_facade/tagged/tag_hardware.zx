@@ -1,0 +1,17 @@
+import { HardwareOp } from "../group"
+import { Request } from "../request"
+
+export type Input = Request
+
+export type Output = HardwareOp
+
+export default function (in: Input): Output {
+    return match in {
+        Request.BuildHardwareGraph(_) => HardwareOp.BuildHardwareGraph,
+        Request.PublishHardwareGraph(_) => HardwareOp.PublishHardwareGraph,
+        Request.ValidateHardwareGraph(_) => HardwareOp.ValidateHardwareGraph,
+        Request.RenderVerilog(_) => HardwareOp.RenderVerilog,
+        Request.VerifySymbolicProgram(_) => HardwareOp.VerifySymbolicProgram,
+        _ => HardwareOp.Other
+    }
+}

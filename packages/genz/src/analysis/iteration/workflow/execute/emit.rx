@@ -97,19 +97,18 @@
             ]}
         />
 
-        <Return
-            value={{
-                finish: $ctx.emit_assembly
-            }}
-        />
+        <Call fn="emission_finish" />
+
+        <Return value={$ctx.emission_finish} />
     </If>
 
-    <Return
-        value={{
-            drain: {
-                source: $in,
-                growth: $ctx.growth
-            }
-        }}
+    <Call
+        fn="emission_drain"
+        in={[
+            $in,
+            $ctx.growth
+        ]}
     />
+
+    <Return value={$ctx.emission_drain} />
 </Module>

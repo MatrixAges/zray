@@ -1,0 +1,33 @@
+import { BodyContinuation, Continuation } from "../flow_model"
+import restoreBody from "./restore_body"
+
+import type { Initialized, InitializedState } from "../flow_model"
+import type { BaseInput } from "../model"
+
+export type Input = [BaseInput, Continuation]
+
+export type Output = Initialized?
+
+export default function (in: Input): Output {
+    const [source, continuation] = in
+
+    const matched: InitializedState? = match continuation {
+        Continuation.Body(body) => match body {
+            BodyContinuation.Parameters(value) => value,
+            _ => null
+        },
+        _ => null
+    }
+
+    if (matched == null) {
+        return null
+    }
+
+    return {
+        body: restoreBody([
+            source,
+            matched.body
+        ]),
+        initial: matched.initial
+    }
+}

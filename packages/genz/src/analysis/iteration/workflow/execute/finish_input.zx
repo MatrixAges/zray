@@ -7,14 +7,10 @@ export default function (in: Input): Output {
 
     return {
         ...source.pick([
-            "frame",
-            "writer",
-            "conversion",
             "consumer",
             "result",
             "discard",
             "type_id",
-            "state_active",
             "guard_info",
             "initial_plan",
             "projected",
@@ -23,6 +19,7 @@ export default function (in: Input): Output {
             "seed",
             "changed_name"
         ]),
+        layouts: source.conversion.layouts,
         state,
         renewal_span: source.projected ? growth : 0,
         declaration_span,

@@ -1,324 +1,35 @@
 <Module>
     <Type from="model" as="Model" />
     <Type from="request" as="Requests" />
+    <Type from="group" as="Dispatch" />
 
     <Args in={Requests.Request} out={Model.Response} />
 
-    <Switch on={$in.op}>
-        <Case value={Model.Operation.GatewayBundle}>
-            <If on={$in.gateway_bundle != null}>
-                <Call module="../zig/gateway/workflow/build" in={$in.gateway_bundle} />
+    <Call fn="tagged/tag" in={$in} />
 
-                <Return
-                    value={{
-                        gateway_bundle: $ctx.build
-                    }}
-                />
-            </If>
+    <Switch on={$ctx.tag}>
+        <Case value={Dispatch.Group.Gateway}>
+            <Call module="dispatch_gateway" in={$in} />
+
+            <Return value={$ctx.dispatch_gateway} />
         </Case>
 
-        <Case value={Model.Operation.PublishGatewayFiles}>
-            <If on={$in.publish_gateway_files != null}>
-                <Call
-                    module="../zig/gateway/workflow/publication/publish"
-                    in={$in.publish_gateway_files}
-                />
+        <Case value={Dispatch.Group.Hardware}>
+            <Call module="dispatch_hardware" in={$in} />
 
-                <Return
-                    value={{
-                        publish_gateway_files: $ctx.publish
-                    }}
-                />
-            </If>
+            <Return value={$ctx.dispatch_hardware} />
         </Case>
 
-        <Case value={Model.Operation.PublishHardwareGraph}>
-            <If on={$in.publish_hardware_graph != null}>
-                <Call
-                    module="../hardware/graph/publication/publish"
-                    in={$in.publish_hardware_graph}
-                />
+        <Case value={Dispatch.Group.Cache}>
+            <Call module="dispatch_cache" in={$in} />
 
-                <Return
-                    value={{
-                        publish_hardware_graph: $ctx.publish
-                    }}
-                />
-            </If>
+            <Return value={$ctx.dispatch_cache} />
         </Case>
 
-        <Case value={Model.Operation.PublishState}>
-            <If on={$in.publish_state != null}>
-                <Call module="../zig/state/publication/build" in={$in.publish_state} />
+        <Case value={Dispatch.Group.Output}>
+            <Call module="dispatch_output" in={$in} />
 
-                <Return
-                    value={{
-                        publish_state: $ctx.build
-                    }}
-                />
-            </If>
-        </Case>
-
-        <Case value={Model.Operation.RunFunctionSources}>
-            <If on={$in.run_function_sources != null}>
-                <Call
-                    module="../zig/function_sources/workflow/run"
-                    in={$in.run_function_sources}
-                />
-
-                <Return
-                    value={{
-                        run_function_sources: $ctx.run
-                    }}
-                />
-            </If>
-        </Case>
-
-        <Case value={Model.Operation.VerifySymbolicProgram}>
-            <If on={$in.verify_symbolic_program != null}>
-                <Call
-                    module="../../verification/execution/program/verify"
-                    in={$in.verify_symbolic_program}
-                />
-
-                <Return
-                    value={{
-                        verify_symbolic_program: $ctx.verify
-                    }}
-                />
-            </If>
-        </Case>
-
-        <Case value={Model.Operation.BuildHardwareGraph}>
-            <If on={$in.build_hardware_graph != null}>
-                <Call
-                    module="../hardware/construction/workflow/run"
-                    in={$in.build_hardware_graph}
-                />
-
-                <Return
-                    value={{
-                        build_hardware_graph: $ctx.run
-                    }}
-                />
-            </If>
-        </Case>
-
-        <Case value={Model.Operation.ValidateHardwareGraph}>
-            <If on={$in.validate_hardware_graph != null}>
-                <Call
-                    module="../hardware/graph/validate"
-                    in={$in.validate_hardware_graph}
-                />
-
-                <Return
-                    value={{
-                        validate_hardware_graph: $ctx.validate
-                    }}
-                />
-            </If>
-        </Case>
-
-        <Case value={Model.Operation.RenderVerilog}>
-            <If on={$in.render_verilog != null}>
-                <Call module="../verilog/workflow/render" in={$in.render_verilog} />
-
-                <Return
-                    value={{
-                        render_verilog: {
-                            value: $ctx.render
-                        }
-                    }}
-                />
-            </If>
-        </Case>
-
-        <Case value={Model.Operation.BootstrapTree}>
-            <If on={$in.bootstrap_tree != null}>
-                <Call module="../zig/output/tree/run" in={$in.bootstrap_tree} />
-
-                <Return
-                    value={{
-                        bootstrap_tree: {
-                            value: $ctx.run
-                        }
-                    }}
-                />
-            </If>
-        </Case>
-
-        <Case value={Model.Operation.BootstrapMirror}>
-            <If on={$in.bootstrap_mirror != null}>
-                <Call module="../zig/output/mirror/run" in={$in.bootstrap_mirror} />
-
-                <Return
-                    value={{
-                        bootstrap_mirror: $ctx.run
-                    }}
-                />
-            </If>
-        </Case>
-
-        <Case value={Model.Operation.ApplicationInitializerWorkflow}>
-            <If on={$in.application_initializer_workflow != null}>
-                <Call
-                    module="../zig/store_initializers/workflow/application"
-                    in={$in.application_initializer_workflow}
-                />
-
-                <Return
-                    value={{
-                        application_initializer_workflow: $ctx.application
-                    }}
-                />
-            </If>
-        </Case>
-
-        <Case value={Model.Operation.LibraryInitializerWorkflow}>
-            <If on={$in.library_initializer_workflow != null}>
-                <Call
-                    module="../zig/store_initializers/workflow/library"
-                    in={$in.library_initializer_workflow}
-                />
-
-                <Return
-                    value={{
-                        library_initializer_workflow: $ctx.library
-                    }}
-                />
-            </If>
-        </Case>
-
-        <Case value={Model.Operation.RunGenerationCacheWriter}>
-            <If on={$in.run_generation_cache_writer != null}>
-                <Call
-                    module="../zig/cache/writes/workflow/run"
-                    in={$in.run_generation_cache_writer}
-                />
-
-                <Return
-                    value={{
-                        run_generation_cache_writer: $ctx.run
-                    }}
-                />
-            </If>
-        </Case>
-
-        <Case value={Model.Operation.StoreGenerationCacheRecord}>
-            <If on={$in.store_generation_cache_record != null}>
-                <Call
-                    module="../zig/cache/entries/store"
-                    in={$in.store_generation_cache_record}
-                />
-
-                <Return
-                    value={{
-                        store_generation_cache_record: $ctx.store
-                    }}
-                />
-            </If>
-        </Case>
-
-        <Case value={Model.Operation.LibraryPublishEntries}>
-            <If on={$in.library_publish_entries != null}>
-                <Call
-                    module="../zig/library_entries/run"
-                    in={$in.library_publish_entries}
-                />
-
-                <Return
-                    value={{
-                        library_publish_entries: $ctx.run
-                    }}
-                />
-            </If>
-        </Case>
-
-        <Case value={Model.Operation.TypeShardsPrepare}>
-            <If on={$in.type_shards_prepare != null}>
-                <Call
-                    module="../zig/output/type_shards/prepare"
-                    in={$in.type_shards_prepare}
-                />
-
-                <Return
-                    value={{
-                        type_shards_prepare: {
-                            value: $ctx.prepare
-                        }
-                    }}
-                />
-            </If>
-        </Case>
-
-        <Case value={Model.Operation.TypeShardsBatch}>
-            <If on={$in.type_shards_batch != null}>
-                <Call
-                    module="../zig/output/type_shards/batch"
-                    in={$in.type_shards_batch}
-                />
-
-                <Return
-                    value={{
-                        type_shards_batch: {
-                            value: $ctx.batch
-                        }
-                    }}
-                />
-            </If>
-        </Case>
-
-        <Case value={Model.Operation.TypeShardsFinish}>
-            <If on={$in.type_shards_finish != null}>
-                <Call
-                    module="../zig/output/type_shards/finish"
-                    in={$in.type_shards_finish}
-                />
-
-                <Return
-                    value={{
-                        type_shards_finish: {
-                            value: $ctx.finish
-                        }
-                    }}
-                />
-            </If>
-        </Case>
-
-        <Case value={Model.Operation.InputSnapshotAccept}>
-            <If on={$in.input_snapshot_accept != null}>
-                <Call
-                    fn="../../inputs/snapshot/envelope/accept"
-                    in={$in.input_snapshot_accept}
-                />
-
-                <Return
-                    value={{
-                        input_snapshot_accept: {
-                            value: $ctx.accept
-                        }
-                    }}
-                />
-            </If>
-        </Case>
-
-        <Case value={Model.Operation.InputSnapshotSeal}>
-            <If on={$in.input_snapshot_seal != null}>
-                <Call
-                    module="../../inputs/snapshot/envelope/seal"
-                    in={$in.input_snapshot_seal}
-                />
-
-                <Return
-                    value={{
-                        input_snapshot_seal: {
-                            value: $ctx.seal
-                        }
-                    }}
-                />
-            </If>
+            <Return value={$ctx.dispatch_output} />
         </Case>
     </Switch>
-
-    <Return value={{}} />
 </Module>

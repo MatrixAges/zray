@@ -13,17 +13,20 @@
         ]}
     />
 
+    <Call
+        fn="continuation/make_exit_outer"
+        in={{
+            source: $in[0].source,
+            value: $in[0].value,
+            skipped: $ctx.publish
+        }}
+    />
+
     <Return
         value={{
             next: {
                 drain: true,
-                continuation: {
-                    outer: {
-                        source: $in[0].source,
-                        value: $in[0].value,
-                        skipped: $ctx.publish
-                    }
-                }
+                continuation: $ctx.make_exit_outer
             }
         }}
     />

@@ -1,0 +1,17 @@
+import { ProjectOp } from "../group"
+import { Request } from "../model"
+
+export type Input = Request
+
+export type Output = ProjectOp
+
+export default function (in: Input): Output {
+    return match in {
+        Request.ProjectStateOpen(_) => ProjectOp.ProjectStateOpen,
+        Request.ProjectExecuteLoad(_) => ProjectOp.ProjectExecuteLoad,
+        Request.ProjectImportDelivery(_) => ProjectOp.ProjectImportDelivery,
+        Request.ProjectRegisterNative(_) => ProjectOp.ProjectRegisterNative,
+        Request.ProjectSignaturesBatch(_) => ProjectOp.ProjectSignaturesBatch,
+        _ => ProjectOp.Other
+    }
+}

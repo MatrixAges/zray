@@ -10,29 +10,35 @@ import type { File, Grouped as Output, Input } from "./model"
 export default function (in: Input): Output {
     const functions: File[] = []
     const support: File[] = []
-    const empty_list: string[] = []
-    const empty_lists: string[][] = []
+    const function_imports: string[][] = []
+    const function_variants: string[][] = []
+    const function_inline_names: string[][] = []
+    const support_imports: string[][] = []
 
     return loop({
         row: 0,
         functions,
         support,
-        function_imports: empty_lists,
-        function_variants: empty_lists,
-        function_inline_names: empty_lists,
-        support_imports: empty_lists
+        function_imports,
+        function_variants,
+        function_inline_names,
+        support_imports
     }, {
         while: state => state.row < in.names.count,
         next: state => {
+            const empty_imports: string[] = []
+            const empty_variants: string[] = []
+            const empty_inline_names: string[] = []
             const path = (memory.readTextColumn(in.names, state.row, false) ?? "")
             const body = memory.readTextColumn(in.bodies, state.row, false)
             const imports =
-                memory.readTextListColumn(in.imports, state.row, false) ?? empty_list
+                memory.readTextListColumn(in.imports, state.row, false) ?? empty_imports
             const variants =
-                memory.readTextListColumn(in.variants, state.row, false) ?? empty_list
+                memory.readTextListColumn(in.variants, state.row, false) ??
+                empty_variants
             const inline_names =
                 memory.readTextListColumn(in.inline_names, state.row, false) ??
-                empty_list
+                empty_inline_names
             const initializer =
                 bytes.startsWithText(bytes.fromText(path), 0, store_prefix)
             const file: File = {

@@ -9,8 +9,9 @@
     <Call module="prepare" in={$in} />
 
     <If on={$ctx.prepare.work != null}>
-        <Return
-            value={{
+        <Call
+            fn="outcome/bindings_work"
+            in={{
                 work: $ctx.prepare.work,
                 bindings: {
                     source: $in.source,
@@ -18,6 +19,8 @@
                 }
             }}
         />
+
+        <Return value={$ctx.bindings_work} />
     </If>
 
     <If on={$ctx.prepare.value != null}>
@@ -33,5 +36,7 @@
         <Return value={$ctx.emit_bindings} />
     </If>
 
-    <Return value={{}} />
+    <Call fn="outcome/expression" in={0} />
+
+    <Return value={$ctx.expression} />
 </Module>

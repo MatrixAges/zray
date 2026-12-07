@@ -4,6 +4,14 @@
 
     <Args in={Flow.Step} out={Flow.Outcome} />
 
+    <Call
+        fn="continuation/make_step"
+        in={{
+            phase: Flow.StepPhase.Step,
+            step: $in
+        }}
+    />
+
     <Return
         value={{
             next: {
@@ -17,9 +25,7 @@
                     id: $in.prepared.source.schedule.condition,
                     layout: false
                 },
-                continuation: {
-                    step: $in
-                }
+                continuation: $ctx.make_step
             }
         }}
     />

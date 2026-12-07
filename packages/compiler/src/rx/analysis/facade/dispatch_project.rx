@@ -1,250 +1,253 @@
 <Module>
     <Type from="model" as="Facade" />
-    <Type from="group" as="Dispatch" />
 
-    <Args in={Dispatch.ProjectRequest} out={Dispatch.ProjectResponse} />
+    <Args in={Facade.Request} out={Facade.Response} />
 
-    <Switch on={$in.op}>
-        <Case value={Facade.Operation.SourceGraphOrderedRows}>
-            <If on={$in.source_graph_ordered_rows != null}>
+    <Call fn="tagged/request_op" in={$in} />
+
+    <Switch on={$ctx.request_op}>
+        <Case value={Facade.Op.SourceGraphOrderedRows}>
+            <Call fn="tagged/project/unwrap_source_graph_ordered_rows" in={$in} />
+
+            <If on={$ctx.unwrap_source_graph_ordered_rows != null}>
                 <Call
                     fn="../project/source_graph/ordered_rows"
-                    in={$in.source_graph_ordered_rows}
+                    in={$ctx.unwrap_source_graph_ordered_rows}
                 />
 
-                <Return
-                    value={{
-                        source_graph_ordered_rows: $ctx.ordered_rows
-                    }}
-                />
+                <Call fn="tagged/project/wrap_source_graph_ordered_rows" />
+
+                <Return value={$ctx.wrap_source_graph_ordered_rows} />
             </If>
         </Case>
 
-        <Case value={Facade.Operation.RxSourceGraphCycleEdge}>
-            <If on={$in.rx_source_graph_cycle_edge != null}>
+        <Case value={Facade.Op.RxSourceGraphCycleEdge}>
+            <Call fn="tagged/project/unwrap_rx_source_graph_cycle_edge" in={$in} />
+
+            <If on={$ctx.unwrap_rx_source_graph_cycle_edge != null}>
                 <Call
                     fn="../project/source_graph/cycle_edge"
-                    in={$in.rx_source_graph_cycle_edge}
+                    in={$ctx.unwrap_rx_source_graph_cycle_edge}
                 />
 
-                <Return
-                    value={{
-                        rx_source_graph_cycle_edge: $ctx.cycle_edge
-                    }}
-                />
+                <Call fn="tagged/project/wrap_rx_source_graph_cycle_edge" />
+
+                <Return value={$ctx.wrap_rx_source_graph_cycle_edge} />
             </If>
         </Case>
 
-        <Case value={Facade.Operation.RxPublishSignatureIndex}>
-            <If on={$in.rx_publish_signature_index != null}>
+        <Case value={Facade.Op.RxPublishSignatureIndex}>
+            <Call fn="tagged/project/unwrap_rx_publish_signature_index" in={$in} />
+
+            <If on={$ctx.unwrap_rx_publish_signature_index != null}>
                 <Call
                     fn="../project/references/index/publish"
-                    in={$in.rx_publish_signature_index}
+                    in={$ctx.unwrap_rx_publish_signature_index}
                 />
 
-                <Return
-                    value={{
-                        rx_publish_signature_index: $ctx.publish
-                    }}
-                />
+                <Call fn="tagged/project/wrap_rx_publish_signature_index" />
+
+                <Return value={$ctx.wrap_rx_publish_signature_index} />
             </If>
         </Case>
 
-        <Case value={Facade.Operation.RxGatewayRoutes}>
-            <If on={$in.rx_gateway_routes != null}>
+        <Case value={Facade.Op.RxGatewayRoutes}>
+            <Call fn="tagged/project/unwrap_rx_gateway_routes" in={$in} />
+
+            <If on={$ctx.unwrap_rx_gateway_routes != null}>
                 <Call
                     module="../gateway/routes/analyze.rx"
-                    in={$in.rx_gateway_routes}
+                    in={$ctx.unwrap_rx_gateway_routes}
                 />
 
-                <Return
-                    value={{
-                        rx_gateway_routes: $ctx.analyze
-                    }}
-                />
+                <Call fn="tagged/project/wrap_rx_gateway_routes" />
+
+                <Return value={$ctx.wrap_rx_gateway_routes} />
             </If>
         </Case>
 
-        <Case value={Facade.Operation.RxArgsSource}>
-            <If on={$in.rx_args_source != null}>
+        <Case value={Facade.Op.RxArgsSource}>
+            <Call fn="tagged/project/unwrap_rx_args_source" in={$in} />
+
+            <If on={$ctx.unwrap_rx_args_source != null}>
                 <Call
                     module="../project/contracts/assemble.rx"
-                    in={$in.rx_args_source}
+                    in={$ctx.unwrap_rx_args_source}
                 />
 
-                <Return
-                    value={{
-                        rx_args_source: $ctx.assemble
-                    }}
-                />
+                <Call fn="tagged/project/wrap_rx_args_source" />
+
+                <Return value={$ctx.wrap_rx_args_source} />
             </If>
         </Case>
 
-        <Case value={Facade.Operation.RxArgsLocation}>
-            <If on={$in.rx_args_location != null}>
+        <Case value={Facade.Op.RxArgsLocation}>
+            <Call fn="tagged/project/unwrap_rx_args_location" in={$in} />
+
+            <If on={$ctx.unwrap_rx_args_location != null}>
                 <Call
                     fn="../project/contracts/location"
-                    in={$in.rx_args_location}
+                    in={$ctx.unwrap_rx_args_location}
                 />
 
-                <Return
-                    value={{
-                        rx_args_location: $ctx.location
-                    }}
-                />
+                <Call fn="tagged/project/wrap_rx_args_location" />
+
+                <Return value={$ctx.wrap_rx_args_location} />
             </If>
         </Case>
 
-        <Case value={Facade.Operation.RxArgsValidate}>
-            <If on={$in.rx_args_validate != null}>
+        <Case value={Facade.Op.RxArgsValidate}>
+            <Call fn="tagged/project/unwrap_rx_args_validate" in={$in} />
+
+            <If on={$ctx.unwrap_rx_args_validate != null}>
                 <Call
                     module="../project/contracts/validate.rx"
-                    in={$in.rx_args_validate}
+                    in={$ctx.unwrap_rx_args_validate}
                 />
 
-                <Return
-                    value={{
-                        rx_args_validate: $ctx.validate
-                    }}
-                />
+                <Call fn="tagged/project/wrap_rx_args_validate" />
+
+                <Return value={$ctx.wrap_rx_args_validate} />
             </If>
         </Case>
 
-        <Case value={Facade.Operation.RxHistoryDigestSource}>
-            <If on={$in.rx_history_digest_source != null}>
+        <Case value={Facade.Op.RxHistoryDigestSource}>
+            <Call fn="tagged/project/unwrap_rx_history_digest_source" in={$in} />
+
+            <If on={$ctx.unwrap_rx_history_digest_source != null}>
                 <Call
                     fn="../project/history/digest/source"
-                    in={$in.rx_history_digest_source}
+                    in={$ctx.unwrap_rx_history_digest_source}
                 />
 
-                <Return
-                    value={{
-                        rx_history_digest_source: $ctx.source
-                    }}
-                />
+                <Call fn="tagged/project/wrap_rx_history_digest_source" />
+
+                <Return value={$ctx.wrap_rx_history_digest_source} />
             </If>
         </Case>
 
-        <Case value={Facade.Operation.RxHistorySignatures}>
-            <If on={$in.rx_history_signatures != null}>
+        <Case value={Facade.Op.RxHistorySignatures}>
+            <Call fn="tagged/project/unwrap_rx_history_signatures" in={$in} />
+
+            <If on={$ctx.unwrap_rx_history_signatures != null}>
                 <Call
                     module="../project/history/signatures.rx"
-                    in={$in.rx_history_signatures}
+                    in={$ctx.unwrap_rx_history_signatures}
                 />
 
-                <Return
-                    value={{
-                        rx_history_signatures: $ctx.signatures
-                    }}
-                />
+                <Call fn="tagged/project/wrap_rx_history_signatures" />
+
+                <Return value={$ctx.wrap_rx_history_signatures} />
             </If>
         </Case>
 
-        <Case value={Facade.Operation.RxHistoryBudget}>
-            <If on={$in.rx_history_budget != null}>
+        <Case value={Facade.Op.RxHistoryBudget}>
+            <Call fn="tagged/project/unwrap_rx_history_budget" in={$in} />
+
+            <If on={$ctx.unwrap_rx_history_budget != null}>
                 <Call
                     fn="../project/history/budget"
-                    in={$in.rx_history_budget}
+                    in={$ctx.unwrap_rx_history_budget}
                 />
 
-                <Return
-                    value={{
-                        rx_history_budget: $ctx.budget
-                    }}
-                />
+                <Call fn="tagged/project/wrap_rx_history_budget" />
+
+                <Return value={$ctx.wrap_rx_history_budget} />
             </If>
         </Case>
 
-        <Case value={Facade.Operation.RxHistoryBorrows}>
-            <If on={$in.rx_history_borrows != null}>
+        <Case value={Facade.Op.RxHistoryBorrows}>
+            <Call fn="tagged/project/unwrap_rx_history_borrows" in={$in} />
+
+            <If on={$ctx.unwrap_rx_history_borrows != null}>
                 <Call
                     fn="../project/history/borrows"
-                    in={$in.rx_history_borrows}
+                    in={$ctx.unwrap_rx_history_borrows}
                 />
 
-                <Return
-                    value={{
-                        rx_history_borrows: $ctx.borrows
-                    }}
-                />
+                <Call fn="tagged/project/wrap_rx_history_borrows" />
+
+                <Return value={$ctx.wrap_rx_history_borrows} />
             </If>
         </Case>
 
-        <Case value={Facade.Operation.RxHistoryParent}>
-            <If on={$in.rx_history_parent != null}>
+        <Case value={Facade.Op.RxHistoryParent}>
+            <Call fn="tagged/project/unwrap_rx_history_parent" in={$in} />
+
+            <If on={$ctx.unwrap_rx_history_parent != null}>
                 <Call
                     module="../project/history/resident/choose.rx"
-                    in={$in.rx_history_parent}
+                    in={$ctx.unwrap_rx_history_parent}
                 />
 
-                <Return
-                    value={{
-                        rx_history_parent: $ctx.choose
-                    }}
-                />
+                <Call fn="tagged/project/wrap_rx_history_parent" />
+
+                <Return value={$ctx.wrap_rx_history_parent} />
             </If>
         </Case>
 
-        <Case value={Facade.Operation.RxMixedBodyAccept}>
-            <If on={$in.rx_mixed_body_accept != null}>
+        <Case value={Facade.Op.RxMixedBodyAccept}>
+            <Call fn="tagged/project/unwrap_rx_mixed_body_accept" in={$in} />
+
+            <If on={$ctx.unwrap_rx_mixed_body_accept != null}>
                 <Call
                     fn="../project/mixed/body/accept"
-                    in={$in.rx_mixed_body_accept}
+                    in={$ctx.unwrap_rx_mixed_body_accept}
                 />
 
-                <Return
-                    value={{
-                        rx_mixed_body_accept: $ctx.accept
-                    }}
-                />
+                <Call fn="tagged/project/wrap_rx_mixed_body_accept" />
+
+                <Return value={$ctx.wrap_rx_mixed_body_accept} />
             </If>
         </Case>
 
-        <Case value={Facade.Operation.RxSourceModule}>
-            <If on={$in.rx_source_module != null}>
+        <Case value={Facade.Op.RxSourceModule}>
+            <Call fn="tagged/project/unwrap_rx_source_module" in={$in} />
+
+            <If on={$ctx.unwrap_rx_source_module != null}>
                 <Call
                     fn="../source_map/module_at"
-                    in={$in.rx_source_module}
+                    in={$ctx.unwrap_rx_source_module}
                 />
 
-                <Return
-                    value={{
-                        rx_source_module: $ctx.module_at
-                    }}
-                />
+                <Call fn="tagged/project/wrap_rx_source_module" />
+
+                <Return value={$ctx.wrap_rx_source_module} />
             </If>
         </Case>
 
-        <Case value={Facade.Operation.RxSourceMapLocate}>
-            <If on={$in.rx_source_map_locate != null}>
+        <Case value={Facade.Op.RxSourceMapLocate}>
+            <Call fn="tagged/project/unwrap_rx_source_map_locate" in={$in} />
+
+            <If on={$ctx.unwrap_rx_source_map_locate != null}>
                 <Call
                     fn="../source_map/locate"
-                    in={$in.rx_source_map_locate}
+                    in={$ctx.unwrap_rx_source_map_locate}
                 />
 
-                <Return
-                    value={{
-                        rx_source_map_locate: $ctx.locate
-                    }}
-                />
+                <Call fn="tagged/project/wrap_rx_source_map_locate" />
+
+                <Return value={$ctx.wrap_rx_source_map_locate} />
             </If>
         </Case>
 
-        <Case value={Facade.Operation.RxSourceMapExtent}>
-            <If on={$in.rx_source_map_extent != null}>
+        <Case value={Facade.Op.RxSourceMapExtent}>
+            <Call fn="tagged/project/unwrap_rx_source_map_extent" in={$in} />
+
+            <If on={$ctx.unwrap_rx_source_map_extent != null}>
                 <Call
                     fn="../source_map/extent"
-                    in={$in.rx_source_map_extent}
+                    in={$ctx.unwrap_rx_source_map_extent}
                 />
 
-                <Return
-                    value={{
-                        rx_source_map_extent: $ctx.extent
-                    }}
-                />
+                <Call fn="tagged/project/wrap_rx_source_map_extent" />
+
+                <Return value={$ctx.wrap_rx_source_map_extent} />
             </If>
         </Case>
     </Switch>
 
-    <Return value={{}} />
+    <Call fn="tagged/empty_response" in={true} />
+
+    <Return value={$ctx.empty_response} />
 </Module>

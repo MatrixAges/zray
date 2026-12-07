@@ -8,6 +8,7 @@ pub const columns = @import("columns.zig");
 pub const facade = @import("facade.zig");
 pub const memory = @import("memory");
 pub const parallel = @import("parallel.zig");
+pub const profile = @import("profile.zig");
 pub const Arena = memory.ScratchArena;
 
 pub fn errorEffects(allocator: std.mem.Allocator, value: ir.Program) std.mem.Allocator.Error!?[]const []const u8 {

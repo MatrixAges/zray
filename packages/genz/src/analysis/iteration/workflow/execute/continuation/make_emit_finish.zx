@@ -1,0 +1,17 @@
+import { Continuation, EmitContinuation } from "../flow_model"
+import packFinish from "./pack_finish"
+
+import type { Assembly } from "../flow_model"
+
+export type Input = Assembly
+
+export type Output = Continuation
+
+export default function (in: Input): Output {
+    return Continuation.Emit(
+        EmitContinuation.Finish({
+            source: packFinish(in.source),
+            spans: in.spans
+        })
+    )
+}

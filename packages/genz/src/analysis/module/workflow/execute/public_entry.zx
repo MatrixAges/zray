@@ -1,0 +1,34 @@
+import type { Entry as Source } from "./model"
+import type { Entry as Output } from "./public_model"
+
+export type Input = Source
+
+export default function (in: Input): Output {
+    return {
+        writer: in.writer,
+        frame: in.frame,
+        input_type: in.shape.input,
+        output_type: in.shape.output,
+        facts: in.public,
+        environment: in.forward.environment,
+        forward: {
+            ...in.forward.omit([
+                "ownership",
+                "environment"
+            ]),
+            ownership: {
+                ...in.forward.ownership,
+                types: in.shape.types
+            },
+            functions: {
+                ...in.native_signatures.pick([
+                    "input_types",
+                    "output_types"
+                ]),
+                stores: in.function_stores
+            },
+            stores: in.store_types.length
+        },
+        kinds: in.shape.types.kinds
+    }
+}

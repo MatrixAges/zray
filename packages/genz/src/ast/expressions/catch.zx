@@ -27,7 +27,11 @@ export default function (in: Input): Output {
 
     if (!result.valid) {
         return {
-            table: in.table,
+            table: {
+                ...in.table,
+                tags: result.tags,
+                offsets: result.offsets
+            },
             id: result.id,
             valid: false
         }

@@ -1,0 +1,16 @@
+import { PendingState } from "../model"
+
+import type {
+    Cursor as TaggedUnionCursor
+} from "../../../../expressions/tagged_union/model"
+
+export type Input = PendingState
+
+export type Output = TaggedUnionCursor?
+
+export default function (in: Input): Output {
+    return match in {
+        PendingState.TaggedUnion(value) => value,
+        _ => null
+    }
+}

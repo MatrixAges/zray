@@ -1,0 +1,35 @@
+<Module>
+    <Type from="../operation" as="Facade" />
+    <Type from="../group_requests" as="Dispatch" />
+    <Type from="../group" as="Result" />
+
+    <Args in={Dispatch.TypesOwnershipRequest} out={Result.TypesOwnershipResponse} />
+
+    <Switch on={$in.op}>
+        <Case value={Facade.Operation.Ownership}>
+            <If on={$in.ownership != null}>
+                <Call module="../../../ownership/check.rx" in={$in.ownership} />
+
+                <Return
+                    value={{
+                        ownership: $ctx.check
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Operation.OwnershipNative}>
+            <If on={$in.ownership_native != null}>
+                <Call module="../../../ownership/native.rx" in={$in.ownership_native} />
+
+                <Return
+                    value={{
+                        ownership_native: $ctx.native
+                    }}
+                />
+            </If>
+        </Case>
+    </Switch>
+
+    <Return value={{}} />
+</Module>

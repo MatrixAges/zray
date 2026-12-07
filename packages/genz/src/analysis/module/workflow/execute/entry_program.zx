@@ -25,15 +25,29 @@ export type Requested = {
     body: BodyRequest
 }
 
+export type OpenRequested = {
+    cursor: u64,
+    requested: Requested
+}
+
+export enum Stage {
+    Types,
+    Base,
+    PublicValue,
+    State,
+    OpenView(Body),
+    View(View),
+    Read(u64),
+    OpenRequested(OpenRequested),
+    RequestedBody(u64),
+    PublishRequested(u64),
+    Suffix,
+    Auxiliary
+}
+
 export type State = {
-    phase: Phase,
     aliases: u8[][],
-    expose?: Entry,
-    view_entry?: StateEntry,
-    view_body?: Body,
-    view?: View,
-    requested?: Requested,
-    cursor?: u64
+    stage: Stage
 }
 
 export type Next = {
@@ -61,11 +75,13 @@ export type Progress = {
 }
 
 export type Expose = {
-    source: Entry,
+    tasks: bool,
     aliases: u8[][]
 }
 
-export type Exposed = Expose & {
+export type Exposed = {
+    source: Entry,
+    aliases: u8[][],
     body?: Body
 }
 
@@ -86,6 +102,7 @@ export type Queue = {
 
 export type RequestedBody = {
     source: Source,
-    state: State,
+    aliases: u8[][],
+    cursor: u64,
     request: Requested
 }

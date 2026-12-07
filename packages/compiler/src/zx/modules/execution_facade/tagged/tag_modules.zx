@@ -1,0 +1,17 @@
+import { ModulesOp } from "../group"
+import { Request } from "../model"
+
+export type Input = Request
+
+export type Output = ModulesOp
+
+export default function (in: Input): Output {
+    return match in {
+        Request.AnalysisPublishModule(_) => ModulesOp.AnalysisPublishModule,
+        Request.SourceSurface(_) => ModulesOp.SourceSurface,
+        Request.CompiledImportExecute(_) => ModulesOp.CompiledImportExecute,
+        Request.ArtifactLinkExecute(_) => ModulesOp.ArtifactLinkExecute,
+        Request.ArtifactExtract(_) => ModulesOp.ArtifactExtract,
+        _ => ModulesOp.Other
+    }
+}

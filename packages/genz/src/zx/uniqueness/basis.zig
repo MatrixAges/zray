@@ -25,10 +25,12 @@ contents: []const [32]u8 = &.{},
 /// The digest of the type table, taken with `contents`.
 types: [32]u8 = @splat(0),
 pub fn create(allocator: std.mem.Allocator, workspace: std.mem.Allocator, program: ir.Program, memo: ?*Memo) Error!Self {
+    _ = workspace;
+
     const kept = if (memo) |value| if (value.persistent) value else null else null;
     const contents = if (kept != null) try identity.contents(allocator, &program) else &.{};
     const digest: [32]u8 = if (kept != null) identity.types(program.types) else @splat(0);
-    var arena = std.heap.ArenaAllocator.init(workspace);
+    var arena = std.heap.ArenaAllocator.init(std.heap.page_allocator);
 
     defer arena.deinit();
 

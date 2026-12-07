@@ -8,8 +8,14 @@ const execute = zx.facade.Operation(@import("generated_execution_genz_facade"), 
 const Registered = @import("../../value_call/locals.zig").Registered;
 const Binding = @FieldType(Lower, "cache").Binding;
 const Request = zx.facade.DerefOne(execute.Input);
-const Execution = zx.facade.DerefField(Request, "source");
-const Stack = zx.facade.DerefOptionalField(Request, "stack");
+const Execution = zx.facade.DerefField(Request, "Start");
+const FlatRequest = zx.facade.DerefField(Request, "Flat");
+const FlatRowsRequest = zx.facade.DerefField(Request, "FlatRows");
+const WalkReceipt = zx.facade.DerefField(Request, "WalkReceipt");
+const WalkStack = zx.facade.DerefField(Request, "WalkStack");
+const Stack = zx.facade.DerefField(FlatRequest, "stack");
+const Checkpoint = zx.facade.DerefField(FlatRowsRequest, "stack");
+const Receipt = zx.facade.DerefField(FlatRowsRequest, "receipt");
 
 const ScopeBindings = struct {
     lowering: *Lower,
@@ -125,43 +131,75 @@ pub fn lower(self: *Lower, values: ir.Block) Lower.Error!node.Block {
         .count = @intCast(values.len),
     };
 
-    var request: Request = .{ .source = zx.facade.ref(@FieldType(Request, "source"), &source), .flat = null, .rows = null, .walk = null, .receipt = null, .stack = null };
-    const Receipt = zx.facade.DerefOptionalField(Request, "receipt");
+    var request: Request = .{ .Start = zx.facade.ref(@FieldType(Request, "Start"), &source) };
     var receipt: Receipt = undefined;
     var stack: Stack = undefined;
+    var checkpoint_val: Checkpoint = undefined;
 
     while (true) {
         const outcome = execute.executeCanonical(scratch, request) catch |err| return rows.failure(err);
 
-        if (outcome.close) |checkpoint| {
-            (Registered{ .state = checkpoint.state_base, .stack = checkpoint.stack_base }).release(self);
+        switch (outcome) {
+            .Result => |done| {
+                if (done.close) |checkpoint| {
+                    (Registered{ .state = checkpoint.state_base, .stack = checkpoint.stack_base }).release(self);
+                }
+
+                self.uses_context = self.uses_context or done.result.uses_context;
+                self.uses_parallel = self.uses_parallel or done.result.uses_parallel;
+                self.uses_io = self.uses_io or done.result.uses_io;
+                self.uses_allocator = self.uses_allocator or done.result.uses_parallel;
+
+                return rows.unpackSpan(done.result.span orelse return error.OutOfMemory);
+            },
+            .FlatOpen => |open| {
+                stack = try host.openScope(open.open);
+
+                request = .{ .Flat = .{
+                    .flat = open.flat,
+                    .stack = zx.facade.ref(@FieldType(FlatRequest, "stack"), &stack),
+                } };
+            },
+            .FlatWork => |flat_work| {
+                receipt = try @import("../../expressions/requests.zig").resolve(self, scratch, flat_work.work, Receipt);
+                checkpoint_val = .{ .state_base = stack.state_base, .stack_base = stack.stack_base };
+
+                request = .{ .FlatRows = .{
+                    .flat = flat_work.flat,
+                    .stack = zx.facade.ref(@FieldType(FlatRowsRequest, "stack"), &checkpoint_val),
+                    .rows = flat_work.rows,
+                    .receipt = zx.facade.ref(@FieldType(FlatRowsRequest, "receipt"), &receipt),
+                } };
+            },
+            .Walk => |walk_out| {
+                switch (walk_out.pause) {
+                    .Work => |work| {
+                        receipt = try @import("../../expressions/requests.zig").resolve(self, scratch, work, Receipt);
+
+                        request = .{ .WalkReceipt = .{
+                            .walk = walk_out.walk,
+                            .receipt = zx.facade.ref(@FieldType(WalkReceipt, "receipt"), &receipt),
+                        } };
+                    },
+                    .Open => |range| {
+                        stack = try host.openScope(range);
+
+                        request = .{ .WalkStack = .{
+                            .walk = walk_out.walk,
+                            .stack = zx.facade.ref(@FieldType(WalkStack, "stack"), &stack),
+                        } };
+                    },
+                    .Close => |checkpoint| {
+                        (Registered{ .state = checkpoint.state_base, .stack = checkpoint.stack_base }).release(self);
+                        request = .{ .Walk = walk_out.walk };
+                    },
+                    .Binding => |binding| {
+                        try host.bindSelection(binding);
+
+                        request = .{ .Walk = walk_out.walk };
+                    },
+                }
+            },
         }
-
-        if (outcome.binding) |binding| try host.bindSelection(binding);
-
-        if (outcome.result) |result| {
-            self.uses_context = self.uses_context or result.uses_context;
-            self.uses_parallel = self.uses_parallel or result.uses_parallel;
-            self.uses_io = self.uses_io or result.uses_io;
-            self.uses_allocator = self.uses_allocator or result.uses_parallel;
-
-            return rows.unpackSpan(result.span orelse return error.OutOfMemory);
-        }
-
-        request.receipt = if (outcome.work) |work| reply: {
-            receipt = try @import("../../expressions/requests.zig").resolve(self, scratch, work, Receipt);
-
-            break :reply zx.facade.ref(@FieldType(Request, "receipt"), &receipt);
-        } else null;
-
-        request.stack = if (outcome.open) |range| reply: {
-            stack = try host.openScope(range);
-
-            break :reply zx.facade.ref(@FieldType(Request, "stack"), &stack);
-        } else if (outcome.rows != null) request.stack else null;
-
-        request.flat = outcome.flat;
-        request.rows = outcome.rows;
-        request.walk = outcome.walk;
     }
 }

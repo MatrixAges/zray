@@ -1,0 +1,14 @@
+import { WorkKind } from "../run_model"
+
+import type { Work as Simd } from "../../../simd/execute/model"
+
+export type Input = WorkKind
+
+export type Output = Simd?
+
+export default function (in: Input): Output {
+    return match in {
+        WorkKind.Simd(value) => value,
+        _ => null
+    }
+}

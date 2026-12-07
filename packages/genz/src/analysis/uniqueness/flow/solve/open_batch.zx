@@ -1,4 +1,4 @@
-import type { LayeredWork, Work as Output } from "./model"
+import type { LayeredWork, OpenLayer as Output } from "./model"
 
 export type Input = LayeredWork
 
@@ -6,12 +6,21 @@ export default function (in: Input): Output {
     const end = in.plan.ends[in.layer]
 
     return {
-        input: in.input,
-        rows: in.rows,
-        order: in.plan.order,
-        position: in.start,
-        end,
-        running: in.start < end,
-        visits: []
+        tail: {
+            ends: in.plan.ends,
+            layer: in.layer,
+            start: in.start,
+            keep: in.keep,
+            publish: in.publish
+        },
+        batch: {
+            input: in.input,
+            rows: in.rows,
+            order: in.plan.order,
+            position: in.start,
+            end,
+            running: in.start < end,
+            visits: []
+        }
     }
 }

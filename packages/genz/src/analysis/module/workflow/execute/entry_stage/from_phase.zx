@@ -1,0 +1,16 @@
+import { Phase, Stage } from "../entry_program"
+
+export type Input = Phase
+
+export type Output = Stage
+
+export default function (in: Input): Output {
+    return match in {
+        Phase.Base => Stage.Base,
+        Phase.PublicValue => Stage.PublicValue,
+        Phase.State => Stage.State,
+        Phase.Suffix => Stage.Suffix,
+        Phase.Auxiliary => Stage.Auxiliary,
+        _ => Stage.Types
+    }
+}

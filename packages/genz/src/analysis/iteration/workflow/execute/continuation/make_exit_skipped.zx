@@ -1,0 +1,18 @@
+import { Continuation, ExitContinuation } from "../flow_model"
+import packFinish from "./pack_finish"
+
+import type { FinishResult } from "../flow_model"
+
+export type Input = FinishResult
+
+export type Output = Continuation
+
+export default function (in: Input): Output {
+    return Continuation.Exit(
+        ExitContinuation.Skipped({
+            source: packFinish(in.source),
+            value: in.value,
+            history: in.history
+        })
+    )
+}

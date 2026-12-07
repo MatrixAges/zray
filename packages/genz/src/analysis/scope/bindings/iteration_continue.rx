@@ -9,8 +9,9 @@
     </Loop>
 
     <If on={$ctx.iteration_binding.binding != null}>
-        <Return
-            value={{
+        <Call
+            fn="outcome/iteration_work"
+            in={{
                 iteration: $ctx.iteration_binding,
                 work: {
                     expression: {
@@ -20,6 +21,8 @@
                 }
             }}
         />
+
+        <Return value={$ctx.iteration_work} />
     </If>
 
     <Call fn="workflow.readAstOrigin" in={$in.source.writer} />
@@ -36,9 +39,7 @@
 
     <Call module="../../iteration/scope/build" />
 
-    <Return
-        value={{
-            expression: $ctx.build
-        }}
-    />
+    <Call fn="outcome/expression" />
+
+    <Return value={$ctx.expression} />
 </Module>

@@ -1,0 +1,66 @@
+<Module>
+    <Type from="../operation" as="Facade" />
+    <Type from="../group_requests" as="Dispatch" />
+    <Type from="../group" as="Result" />
+
+    <Args in={Dispatch.ProjectExportsRequest} out={Result.ProjectExportsResponse} />
+
+    <Switch on={$in.op}>
+        <Case value={Facade.Operation.CompiledImportFind}>
+            <If on={$in.compiled_import_find != null}>
+                <Call fn="../../compiled/imports/find" in={$in.compiled_import_find} />
+
+                <Return
+                    value={{
+                        compiled_import_find: {
+                            value: $ctx.find
+                        }
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Operation.ProjectBindingDelivery}>
+            <If on={$in.project_binding_delivery != null}>
+                <Call
+                    module="../../binding/delivery/run.rx"
+                    in={$in.project_binding_delivery}
+                />
+
+                <Return
+                    value={{
+                        project_binding_delivery: $ctx.run
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Operation.ProjectPublicExports}>
+            <If on={$in.project_public_exports != null}>
+                <Call fn="../../project/exports/roots" in={$in.project_public_exports} />
+
+                <Return
+                    value={{
+                        project_public_exports: {
+                            value: $ctx.roots
+                        }
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Operation.ProjectExportMerge}>
+            <If on={$in.project_export_merge != null}>
+                <Call fn="../../project/exports/merge" in={$in.project_export_merge} />
+
+                <Return
+                    value={{
+                        project_export_merge: $ctx.merge
+                    }}
+                />
+            </If>
+        </Case>
+    </Switch>
+
+    <Return value={{}} />
+</Module>

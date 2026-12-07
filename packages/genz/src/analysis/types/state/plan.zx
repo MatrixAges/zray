@@ -35,7 +35,7 @@ export default function (in: Input): Output {
             const aggregate = target == Kind.Object || target == Kind.Tuple
             const child = target == Kind.Optional ? current.changed[first] : false
 
-            const different = match {
+            const branch = match {
                 selected && aggregate && !unboxed => loop({
                     source: current.source.types,
                     changed: current.changed,
@@ -56,10 +56,18 @@ export default function (in: Input): Output {
                         children.different = children.changed[integers.widen(child)]
                         children.index += 1
                     },
-                    return: state => state.different
+                    return: state => state.pick([
+                        "different",
+                        "changed"
+                    ])
                 }),
-                _ => child || (selected && target == Kind.List)
+                _ => {
+                    different: child || (selected && target == Kind.List),
+                    changed: current.changed
+                }
             }
+
+            const different = branch.different
 
             const pruned =
                 index < current.source.element_storage.length &&
@@ -88,7 +96,7 @@ export default function (in: Input): Output {
                     }),
                     _ => ""
                 })[0],
-                changed: current.changed.push(
+                changed: branch.changed.push(
                     different || has_origin || current.source.borrowed[index]
                 )[0],
                 origins: current.origins.push(match {

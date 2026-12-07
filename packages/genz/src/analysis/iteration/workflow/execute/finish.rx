@@ -1,18 +1,19 @@
 <Module>
+    <Type from="model" as="Loop" />
     <Type from="flow_model" as="Flow" />
     <Type from="../../../expressions/cache/model" as="Cache" />
 
-    <Args in={[Flow.Assembly, Cache.State]} out={Flow.Outcome} />
+    <Args in={[Loop.BaseInput, Flow.Assembly, Cache.State]} out={Flow.Outcome} />
 
     <Call fn="../../transfer/history/empty" in={{}} />
 
     <Call
         fn="result_input"
         in={[
-            $in[0].source,
+            $in[1].source,
             false,
             $ctx.empty,
-            $in[1]
+            $in[2]
         ]}
     />
 
@@ -22,15 +23,20 @@
         <Call module="project" in={$ctx.run.projection} />
 
         <Call
+            fn="destination/finish"
+            in={[
+                $in[1],
+                $ctx.run.pending.plan,
+                $in[2]
+            ]}
+        />
+
+        <Call
             module="projection_delivery"
             in={{
+                source: $in[0],
                 result: $ctx.project,
-                destination: {
-                    finish: {
-                        assembly: $in[0],
-                        context: $ctx.run.pending
-                    }
-                }
+                destination: $ctx.finish
             }}
         />
 
@@ -41,7 +47,7 @@
         <Call
             module="finish_ready"
             in={[
-                $in[0],
+                $in[1],
                 $ctx.run.ready
             ]}
         />

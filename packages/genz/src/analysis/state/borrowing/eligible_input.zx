@@ -1,0 +1,109 @@
+import integers from "std:integer"
+import { scalar_string, scalar_void } from "core/type_table/const"
+import kind from "core/type_table/kind"
+import { Kind } from "core/type_table/model"
+
+import scalarWrapper from "../../types/scalar_wrapper"
+import { list_words, minimum_words, string_words } from "./const"
+
+import type { Table } from "core/type_table/model"
+
+export type Input = {
+    types: Table,
+    id: u32
+}
+
+export type Output = bool
+
+export default function (in: Input): Output {
+    const target_index = integers.widen(in.id)
+
+    if (target_index >= in.types.kinds.length) {
+        return false
+    }
+
+    const target_kind = kind(in.types.kinds[target_index])
+
+    const aggregate =
+        target_kind == Kind.Object ||
+        target_kind == Kind.Tuple ||
+        target_kind == Kind.TaggedUnion
+
+    if (!aggregate || in.types.second[target_index] == 0) {
+        return false
+    }
+
+    if (scalarWrapper(in) != null) {
+        return false
+    }
+
+    const words: u64[] = []
+    const limit = target_index + 1
+
+    const measured = loop({
+        words,
+        index: 0
+    }, {
+        while: state => state.index < limit,
+        next: state => {
+            const index = state.index
+            const current_kind = kind(in.types.kinds[index])
+            const first = integers.widen(in.types.first[index])
+            const count = integers.widen(in.types.second[index])
+            const product = current_kind == Kind.Object || current_kind == Kind.Tuple
+            const variant = current_kind == Kind.TaggedUnion
+
+            const fields = loop({
+                words: state.words,
+                pos: first,
+                end: first + count,
+                total: 1,
+                widest: 0
+            }, {
+                while: step => (product || variant) && step.pos < step.end,
+                next: step => {
+                    const child = match current_kind {
+                        Kind.Tuple => in.types.children[step.pos],
+                        _ => in.types.field_types[step.pos]
+                    }
+
+                    const child_index = integers.widen(child)
+                    const child_width =
+                        child_index < index ? step.words[child_index] : 1
+
+                    step.total += child_width
+
+                    if (child_width > step.widest) {
+                        step.widest = child_width
+                    }
+
+                    step.pos += 1
+                },
+                return: step => step.pick([
+                    "words",
+                    "total",
+                    "widest"
+                ])
+            })
+
+            const width = match {
+                current_kind == Kind.Optional =>
+                    (first < index ? fields.words[first] : 1) + 1,
+                current_kind == Kind.List => list_words,
+                product => fields.total,
+                variant => 1 + fields.widest,
+                current_kind == Kind.Scalar &&
+                    first == integers.widen(scalar_string) => string_words,
+                current_kind == Kind.Scalar &&
+                    first == integers.widen(scalar_void) => 0,
+                _ => 1
+            }
+
+            state.words = fields.words.push(width)[0]
+            state.index += 1
+        },
+        return: state => state.words
+    })
+
+    return measured[target_index] >= minimum_words
+}

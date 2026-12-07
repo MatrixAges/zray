@@ -1,0 +1,14 @@
+import { PendingState } from "../model"
+
+import type { Pending } from "../model"
+
+export type Input = PendingState
+
+export type Output = Pending?
+
+export default function (in: Input): Output {
+    return match in {
+        PendingState.Parallel(value) => value,
+        _ => null
+    }
+}

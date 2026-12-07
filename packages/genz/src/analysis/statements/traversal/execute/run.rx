@@ -1,112 +1,131 @@
 <Module>
     <Type from="model" as="Execution" />
+    <Type from="request/kind" as="Kind" />
 
     <Args in={Execution.Request} out={Execution.Outcome} />
 
-    <If on={$in.flat != null && $in.stack != null}>
-        <If on={$in.rows != null}>
-            <Call
-                module="flat_rows"
-                in={{
-                    flat: $in.flat,
-                    stack: $in.stack.pick([
-                        "state_base",
-                        "stack_base"
-                    ]),
-                    rows: {
-                        ...$in.rows,
-                        work: null,
-                        receipt: $in.receipt
-                    }
-                }}
-            />
+    <Call fn="request/kind" in={$in} />
 
-            <Return value={$ctx.flat_rows} />
-        </If>
+    <Switch on={$ctx.kind}>
+        <Case value={Kind.RequestKind.FlatRows}>
+            <Call fn="request/unwrap_flat_rows" in={$in} />
 
-        <Call
-            module="flat"
-            in={{
-                ...$in.flat,
-                stack: $in.stack
-            }}
-        />
+            <If on={$ctx.unwrap_flat_rows != null}>
+                <Call
+                    fn="scope_step/make_receipt"
+                    in={$ctx.unwrap_flat_rows.receipt}
+                />
 
-        <Return value={$ctx.flat} />
-    </If>
+                <Call
+                    module="flat_rows"
+                    in={{
+                        flat: $ctx.unwrap_flat_rows.flat,
+                        stack: $ctx.unwrap_flat_rows.stack,
+                        rows: {
+                            ...$ctx.unwrap_flat_rows.rows,
+                            waiting: false,
+                            step: $ctx.make_receipt
+                        }
+                    }}
+                />
 
-    <If on={$in.walk != null}>
-        <If
-            on={$in.walk.work != null && $in.receipt != null &&
-                $in.receipt.expression != null}
-        >
-            <Call
-                module="walk"
-                in={{
-                    ...$in.walk,
-                    waiting: false,
-                    work: null,
-                    operand: $in.receipt.expression
-                }}
-            />
+                <Return value={$ctx.flat_rows} />
+            </If>
+        </Case>
 
-            <Return value={$ctx.walk} />
-        </If>
+        <Case value={Kind.RequestKind.Flat}>
+            <Call fn="request/unwrap_flat" in={$in} />
 
-        <If on={$in.walk.rows != null}>
-            <Call
-                module="walk"
-                in={{
-                    ...$in.walk,
-                    waiting: false,
-                    rows: {
-                        ...$in.walk.rows,
-                        work: null,
-                        receipt: $in.receipt
-                    }
-                }}
-            />
+            <If on={$ctx.unwrap_flat != null}>
+                <Call
+                    module="flat"
+                    in={{
+                        ...$ctx.unwrap_flat.flat,
+                        stack: $ctx.unwrap_flat.stack
+                    }}
+                />
 
-            <Return value={$ctx.walk} />
-        </If>
+                <Return value={$ctx.flat} />
+            </If>
+        </Case>
 
-        <If on={$in.stack != null}>
-            <Call
-                module="resume_scope"
-                in={{
-                    cursor: $in.walk,
-                    stack: $in.stack
-                }}
-            />
+        <Case value={Kind.RequestKind.WalkReceipt}>
+            <Call fn="request/unwrap_walk_receipt" in={$in} />
 
-            <Call module="walk" />
+            <If on={$ctx.unwrap_walk_receipt != null}>
+                <Call fn="resume_walk" in={$ctx.unwrap_walk_receipt} />
 
-            <Return value={$ctx.walk} />
-        </If>
+                <Call module="walk" />
 
-        <Call
-            module="walk"
-            in={{
-                ...$in.walk,
-                waiting: false,
-                close: null,
-                binding: null
-            }}
-        />
+                <Return value={$ctx.walk} />
+            </If>
+        </Case>
 
-        <Return value={$ctx.walk} />
-    </If>
+        <Case value={Kind.RequestKind.WalkStack}>
+            <Call fn="request/unwrap_walk_stack" in={$in} />
 
-    <Call fn="schedule_input" in={$in.source} />
+            <If on={$ctx.unwrap_walk_stack != null}>
+                <Call
+                    module="resume_scope"
+                    in={{
+                        cursor: $ctx.unwrap_walk_stack.walk,
+                        stack: $ctx.unwrap_walk_stack.stack
+                    }}
+                />
 
-    <Call module="../build" />
+                <Call module="walk" />
+
+                <Return value={$ctx.walk} />
+            </If>
+        </Case>
+
+        <Case value={Kind.RequestKind.Walk}>
+            <Call fn="request/unwrap_walk" in={$in} />
+
+            <If on={$ctx.unwrap_walk != null}>
+                <Call
+                    module="walk"
+                    in={{
+                        ...$ctx.unwrap_walk,
+                        waiting: false,
+                        pause: null
+                    }}
+                />
+
+                <Return value={$ctx.walk} />
+            </If>
+        </Case>
+
+        <Case value={Kind.RequestKind.Start}>
+            <Call fn="request/unwrap_start" in={$in} />
+
+            <If on={$ctx.unwrap_start != null}>
+                <Call fn="schedule_input" in={$ctx.unwrap_start} />
+
+                <Call module="../build" />
+
+                <Call
+                    module="planned"
+                    in={{
+                        ...$ctx.unwrap_start,
+                        plan: $ctx.build,
+                        effects: {
+                            uses_context: false,
+                            uses_parallel: false,
+                            uses_io: false
+                        }
+                    }}
+                />
+
+                <Return value={$ctx.planned} />
+            </If>
+        </Case>
+    </Switch>
 
     <Call
-        module="planned"
+        fn="outcome/result"
         in={{
-            ...$in.source,
-            plan: $ctx.build,
-            effects: {
+            result: {
                 uses_context: false,
                 uses_parallel: false,
                 uses_io: false
@@ -114,5 +133,5 @@
         }}
     />
 
-    <Return value={$ctx.planned} />
+    <Return value={$ctx.result} />
 </Module>

@@ -1,0 +1,41 @@
+<Module>
+    <Type from="../operation" as="Facade" />
+    <Type from="../group_requests" as="Dispatch" />
+    <Type from="../group" as="Result" />
+
+    <Args in={Dispatch.CacheNativeRequest} out={Result.CacheNativeResponse} />
+
+    <Switch on={$in.op}>
+        <Case value={Facade.Operation.NativeArtifactPublish}>
+            <If on={$in.native_artifact_publish != null}>
+                <Call
+                    module="../../semantic_cache/native_artifact/publish.rx"
+                    in={$in.native_artifact_publish}
+                />
+
+                <Return
+                    value={{
+                        native_artifact_publish: $ctx.publish
+                    }}
+                />
+            </If>
+        </Case>
+
+        <Case value={Facade.Operation.NativeRestore}>
+            <If on={$in.native_restore != null}>
+                <Call
+                    module="../../semantic_cache/restoring/native/restore.rx"
+                    in={$in.native_restore}
+                />
+
+                <Return
+                    value={{
+                        native_restore: $ctx.restore
+                    }}
+                />
+            </If>
+        </Case>
+    </Switch>
+
+    <Return value={{}} />
+</Module>

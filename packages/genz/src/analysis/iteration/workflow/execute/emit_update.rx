@@ -62,26 +62,7 @@
         }}
     />
 
-    <If on={$ctx.emit.finish != null}>
-        <Return
-            value={{
-                next: {
-                    continuation: {
-                        finish: $ctx.emit.finish
-                    }
-                }
-            }}
-        />
-    </If>
+    <Call fn="emit_outcome" />
 
-    <Return
-        value={{
-            next: {
-                drain: true,
-                continuation: {
-                    emit: $ctx.emit.drain
-                }
-            }
-        }}
-    />
+    <Return value={$ctx.emit_outcome} />
 </Module>

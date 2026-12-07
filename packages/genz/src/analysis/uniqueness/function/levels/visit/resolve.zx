@@ -144,9 +144,18 @@ export default function (in: Input): Output {
             }
 
         case ExpressionKind.UnionValue:
-            return {
-                ...current,
-                child_node: decodeOptional(expressions.rhs[node])
+            const payload = decodeOptional(expressions.rhs[node])
+
+            return match {
+                payload == null => {
+                    ...base,
+                    empty: true,
+                    value: Knowledge.All
+                },
+                _ => {
+                    ...current,
+                    child_node: payload
+                }
             }
 
         case ExpressionKind.Scope:
@@ -154,6 +163,20 @@ export default function (in: Input): Output {
                 ...current,
                 child_node: expressions
                     .extra[integers.widen(expressions.lhs[node])]
+            }
+
+        case ExpressionKind.None:
+            return {
+                ...base,
+                empty: true,
+                value: Knowledge.All
+            }
+
+        case ExpressionKind.Unit:
+            return {
+                ...base,
+                empty: true,
+                value: Knowledge.All
             }
 
         default:

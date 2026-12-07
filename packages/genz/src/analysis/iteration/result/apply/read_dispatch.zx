@@ -1,0 +1,28 @@
+import { Dispatch, Stage } from "./model"
+
+import type { ReadCursor as Input } from "./model"
+
+export type Output = Dispatch
+
+export default function (in: Input): Output {
+    const pending = in.pending
+
+    if (pending != null) {
+        return Dispatch.Work({
+            id: pending.child,
+            layout: false,
+            stage: Stage.Reads(in),
+            progress: pending.progress
+        })
+    }
+
+    return Dispatch.Work({
+        id: in.consumer.result,
+        layout: in.consumer.layout,
+        stage: Stage.Final({
+            writer: in.writer,
+            history: in.history
+        }),
+        progress: null
+    })
+}

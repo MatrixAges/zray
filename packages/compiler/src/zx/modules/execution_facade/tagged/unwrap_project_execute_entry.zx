@@ -1,0 +1,14 @@
+import { Request } from "../model"
+
+import type { Entry } from "../model"
+
+export type Input = Request
+
+export type Output = Entry?
+
+export default function (in: Input): Output {
+    return match in {
+        Request.ProjectExecuteEntry(value) => value,
+        _ => null
+    }
+}

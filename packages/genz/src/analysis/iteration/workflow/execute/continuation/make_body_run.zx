@@ -1,0 +1,18 @@
+import { BodyContinuation, Continuation } from "../flow_model"
+import packBody from "./pack_body"
+
+import type { Body, InitialValue, ParametersOutcome } from "../model"
+
+export type Input = [Body, InitialValue, ParametersOutcome]
+
+export type Output = Continuation
+
+export default function (in: Input): Output {
+    return Continuation.Body(
+        BodyContinuation.Body([
+            packBody(in[0]),
+            in[1],
+            in[2]
+        ])
+    )
+}

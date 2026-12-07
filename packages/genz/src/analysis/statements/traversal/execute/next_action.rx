@@ -5,12 +5,14 @@
     <Args in={Execution.ScheduleWalk} out={Execution.ScheduleWalk} />
 
     <If on={$in.plan.actions[$in.index] == Schedule.Action.Execute}>
-        <If on={$in.rows != null}>
+        <Call fn="schedule_pause/unwrap_rows" in={$in.pause} />
+
+        <If on={$ctx.unwrap_rows != null}>
             <Call
                 module="execute_rows"
                 in={[
                     $in,
-                    $in.rows
+                    $ctx.unwrap_rows
                 ]}
             />
 
@@ -47,14 +49,19 @@
     <Call fn="action_input" in={$in} />
 
     <If on={$ctx.action_input.action == Schedule.Action.Open}>
+        <Call
+            fn="schedule_pause/make_open"
+            in={$ctx.action_input.pick([
+                "first",
+                "count"
+            ])}
+        />
+
         <Return
             value={{
                 ...$in,
                 waiting: true,
-                open: $ctx.action_input.pick([
-                    "first",
-                    "count"
-                ])
+                pause: $ctx.make_open
             }}
         />
     </If>
@@ -62,13 +69,13 @@
     <Call module="step" in={$ctx.action_input} />
 
     <If on={$ctx.step.work != null}>
+        <Call fn="schedule_pause/make_work" in={$ctx.step.work} />
+
         <Return
             value={{
                 ...$in,
                 waiting: true,
-                work: {
-                    expression: $ctx.step.work
-                },
+                pause: $ctx.make_work,
                 pending_action: $ctx.step.pending_action,
                 operand: null
             }}
@@ -86,20 +93,31 @@
     />
 
     <If on={$ctx.action_input.action == Schedule.Action.Close}>
+        <Call
+            fn="schedule_pause/make_close"
+            in={$in.state.scope_checkpoints[$ctx.action_input.scope]}
+        />
+
         <Return
             value={{
                 ...$ctx.advance,
                 waiting: true,
-                close: $in.state.scope_checkpoints[$ctx.action_input.scope]
+                pause: $ctx.make_close
             }}
         />
     </If>
 
-    <Return
-        value={{
-            ...$ctx.advance,
-            waiting: $ctx.step.binding != null,
-            binding: $ctx.step.binding
-        }}
-    />
+    <If on={$ctx.step.binding != null}>
+        <Call fn="schedule_pause/make_binding" in={$ctx.step.binding} />
+
+        <Return
+            value={{
+                ...$ctx.advance,
+                waiting: true,
+                pause: $ctx.make_binding
+            }}
+        />
+    </If>
+
+    <Return value={$ctx.advance} />
 </Module>

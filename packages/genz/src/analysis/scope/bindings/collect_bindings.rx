@@ -9,20 +9,21 @@
     </Loop>
 
     <If on={$ctx.collect_binding.work != null}>
-        <Return
-            value={{
+        <Call
+            fn="outcome/collect_work"
+            in={{
                 work: $ctx.collect_binding.work,
                 cursor: $ctx.collect_binding
             }}
         />
+
+        <Return value={$ctx.collect_work} />
     </If>
 
     <If on={$ctx.collect_binding.reused != null}>
-        <Return
-            value={{
-                cursor: $ctx.collect_binding
-            }}
-        />
+        <Call fn="outcome/reused" in={$ctx.collect_binding} />
+
+        <Return value={$ctx.reused} />
     </If>
 
     <Call
@@ -49,9 +50,7 @@
         ]}
     />
 
-    <Return
-        value={{
-            expression: $ctx.finish_stored
-        }}
-    />
+    <Call fn="outcome/expression" />
+
+    <Return value={$ctx.expression} />
 </Module>

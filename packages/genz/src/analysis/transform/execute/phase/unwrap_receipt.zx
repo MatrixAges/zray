@@ -1,0 +1,14 @@
+import { Phase } from "../run_model"
+
+import type { Receipt } from "../run_model"
+
+export type Input = Phase
+
+export type Output = Receipt?
+
+export default function (in: Input): Output {
+    return match in {
+        Phase.Receipt(value) => value,
+        _ => null
+    }
+}

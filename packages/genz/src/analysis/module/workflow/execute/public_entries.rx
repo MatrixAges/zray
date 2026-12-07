@@ -6,7 +6,7 @@
     <Call
         fn="../../../entry/public/base"
         in={{
-            tasks: $in.source.facts.tasks
+            tasks: $in.tasks
         }}
     />
 
@@ -17,18 +17,20 @@
             aggregate: false,
             thread: false,
             exported: $ctx.base.exported,
+            internal: false,
             public_value_output: false,
             requested: false
         }}
     />
 
+    <Call fn="entry_stage/from_phase" in={Program.Phase.Base} />
+
     <Return
         value={{
             operation: $ctx.body_request,
             state: {
-                phase: Program.Phase.Base,
                 aliases: $in.aliases,
-                expose: $in.source
+                stage: $ctx.from_phase
             }
         }}
     />

@@ -1,0 +1,40 @@
+import { Op, Request } from "../analysis_model"
+
+export type Input = Request
+
+export type Output = Op
+
+export default function (in: Input): Output {
+    return match in {
+        Request.FunctionFacts(_) => Op.FunctionFacts,
+        Request.UniquenessTypesIdentity(_) => Op.UniquenessTypesIdentity,
+        Request.UniquenessContentIdentity(_) => Op.UniquenessContentIdentity,
+        Request.UniquenessPrepareProgram(_) => Op.UniquenessPrepareProgram,
+        Request.UniquenessReplayCreate(_) => Op.UniquenessReplayCreate,
+        Request.UniquenessTraceAppend(_) => Op.UniquenessTraceAppend,
+        Request.UniquenessTracePublication(_) => Op.UniquenessTracePublication,
+        Request.UniquenessShortcutScan(_) => Op.UniquenessShortcutScan,
+        Request.UniquenessShortcutPublish(_) => Op.UniquenessShortcutPublish,
+        Request.UniquenessMemoDiskInspect(_) => Op.UniquenessMemoDiskInspect,
+        Request.UniquenessMemoWrite(_) => Op.UniquenessMemoWrite,
+        Request.UniquenessVisitIntake(_) => Op.UniquenessVisitIntake,
+        Request.UniquenessVisitReuse(_) => Op.UniquenessVisitReuse,
+        Request.UniquenessVisitAdoptPlan(_) => Op.UniquenessVisitAdoptPlan,
+        Request.UniquenessMemoProbe(_) => Op.UniquenessMemoProbe,
+        Request.UniquenessFunctionVisit(_) => Op.UniquenessFunctionVisit,
+        Request.UniquenessFunctionPrepare(_) => Op.UniquenessFunctionPrepare,
+        Request.UniquenessProgram(_) => Op.UniquenessProgram,
+        Request.StoreState(_) => Op.StoreState,
+        Request.InlinePrepare(_) => Op.InlinePrepare,
+        Request.InlinePublish(_) => Op.InlinePublish,
+        Request.ExecuteLoopLayout(_) => Op.ExecuteLoopLayout,
+        Request.AbiDefinitions(_) => Op.AbiDefinitions,
+        Request.AbiTypeNames(_) => Op.AbiTypeNames,
+        Request.AbiView(_) => Op.AbiView,
+        Request.StableTypeNames(_) => Op.StableTypeNames,
+        Request.StableNames(_) => Op.StableNames,
+        Request.ReferenceGraph(_) => Op.ReferenceGraph,
+        Request.ReferenceImports(_) => Op.ReferenceImports,
+        Request.LoopFields(_) => Op.LoopFields
+    }
+}

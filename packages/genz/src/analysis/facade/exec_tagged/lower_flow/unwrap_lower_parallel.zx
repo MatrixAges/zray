@@ -1,0 +1,14 @@
+import { Request } from "../../execution_model"
+
+import type { LowerParallelRequest } from "../../execution_model"
+
+export type Input = Request
+
+export type Output = LowerParallelRequest?
+
+export default function (in: Input): Output {
+    return match in {
+        Request.LowerParallel(value) => value,
+        _ => null
+    }
+}

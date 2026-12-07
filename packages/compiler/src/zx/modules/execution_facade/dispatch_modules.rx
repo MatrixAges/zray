@@ -1,0 +1,89 @@
+<Module>
+    <Type from="model" as="Facade" />
+    <Type from="group" as="Dispatch" />
+
+    <Args in={Facade.Request} out={Facade.Response} />
+
+    <Call fn="tagged/tag_modules" in={$in} />
+
+    <Switch on={$ctx.tag_modules}>
+        <Case value={Dispatch.ModulesOp.AnalysisPublishModule}>
+            <Call fn="tagged/unwrap_analysis_publish_module" in={$in} />
+
+            <If on={$ctx.unwrap_analysis_publish_module != null}>
+                <Call
+                    module="../../analysis/publication/module/publish.rx"
+                    in={$ctx.unwrap_analysis_publish_module}
+                />
+
+                <Call fn="tagged/wrap_analysis_publish_module" />
+
+                <Return value={$ctx.wrap_analysis_publish_module} />
+            </If>
+        </Case>
+
+        <Case value={Dispatch.ModulesOp.SourceSurface}>
+            <Call fn="tagged/unwrap_source_surface" in={$in} />
+
+            <If on={$ctx.unwrap_source_surface != null}>
+                <Call
+                    module="../link/source/surface/publish.rx"
+                    in={$ctx.unwrap_source_surface}
+                />
+
+                <Call fn="tagged/wrap_source_surface" />
+
+                <Return value={$ctx.wrap_source_surface} />
+            </If>
+        </Case>
+
+        <Case value={Dispatch.ModulesOp.CompiledImportExecute}>
+            <Call fn="tagged/unwrap_compiled_import_execute" in={$in} />
+
+            <If on={$ctx.unwrap_compiled_import_execute != null}>
+                <Call
+                    module="../compiled/imports/load.rx"
+                    in={$ctx.unwrap_compiled_import_execute}
+                />
+
+                <Call fn="tagged/wrap_compiled_import_execute" />
+
+                <Return value={$ctx.wrap_compiled_import_execute} />
+            </If>
+        </Case>
+
+        <Case value={Dispatch.ModulesOp.ArtifactLinkExecute}>
+            <Call fn="tagged/unwrap_artifact_link_execute" in={$in} />
+
+            <If on={$ctx.unwrap_artifact_link_execute != null}>
+                <Call
+                    module="../link/graph/order.rx"
+                    in={$ctx.unwrap_artifact_link_execute}
+                />
+
+                <Call fn="tagged/wrap_artifact_link_execute" />
+
+                <Return value={$ctx.wrap_artifact_link_execute} />
+            </If>
+        </Case>
+
+        <Case value={Dispatch.ModulesOp.ArtifactExtract}>
+            <Call fn="tagged/unwrap_artifact_extract" in={$in} />
+
+            <If on={$ctx.unwrap_artifact_extract != null}>
+                <Call
+                    module="../artifact/prepared/extract.rx"
+                    in={$ctx.unwrap_artifact_extract}
+                />
+
+                <Call fn="tagged/wrap_artifact_extract" />
+
+                <Return value={$ctx.wrap_artifact_extract} />
+            </If>
+        </Case>
+    </Switch>
+
+    <Call fn="tagged/empty_response" in={true} />
+
+    <Return value={$ctx.empty_response} />
+</Module>

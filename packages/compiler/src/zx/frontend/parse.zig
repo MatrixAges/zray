@@ -27,26 +27,30 @@ pub const ModuleResult = @import("module_result.zig").Result;
 const Mode = enum { native, analysis, format };
 
 pub fn parse(allocator: std.mem.Allocator, source: []const u8, file_name: []const u8) std.mem.Allocator.Error!Result {
-    return (try parseWithMode(.native, allocator, null, source, file_name)).native;
+    return (try parseWithMode(.native, allocator, allocator, null, source, file_name)).native;
 }
 
 pub fn parseModule(allocator: std.mem.Allocator, source: []const u8, file_name: []const u8) std.mem.Allocator.Error!ModuleResult {
-    return parseWithMode(.format, allocator, null, source, file_name);
+    return parseWithMode(.format, allocator, allocator, null, source, file_name);
 }
 
 pub fn parseAnalysisModule(allocator: std.mem.Allocator, source: []const u8, file_name: []const u8) std.mem.Allocator.Error!ModuleResult {
-    return parseWithMode(.analysis, allocator, null, source, file_name);
+    return parseWithMode(.analysis, allocator, allocator, null, source, file_name);
 }
 
 /// Parses with the generated parser's working memory in `scratch`, which is reset afterwards but keeps its pages, so a
 /// thread parsing module after module reuses them instead of mapping and faulting fresh ones.
 pub fn parseAnalysisModuleIn(allocator: std.mem.Allocator, scratch: *zx.Arena, source: []const u8, file_name: []const u8) std.mem.Allocator.Error!ModuleResult {
-    return parseWithMode(.analysis, allocator, scratch, source, file_name);
+    return parseWithMode(.analysis, allocator, allocator, scratch, source, file_name);
 }
 
-const scratch_limit = 2 << 20;
+pub fn parseAnalysisModuleSplit(allocator: std.mem.Allocator, syntax_allocator: std.mem.Allocator, scratch: *zx.Arena, source: []const u8, file_name: []const u8) std.mem.Allocator.Error!ModuleResult {
+    return parseWithMode(.analysis, allocator, syntax_allocator, scratch, source, file_name);
+}
 
-fn parseWithMode(comptime mode: Mode, allocator: std.mem.Allocator, reused: ?*zx.Arena, source: []const u8, file_name: []const u8) std.mem.Allocator.Error!ModuleResult {
+const scratch_limit = 256 << 10;
+
+fn parseWithMode(comptime mode: Mode, allocator: std.mem.Allocator, syntax_allocator: std.mem.Allocator, reused: ?*zx.Arena, source: []const u8, file_name: []const u8) std.mem.Allocator.Error!ModuleResult {
     var arena = std.heap.ArenaAllocator.init(allocator);
 
     errdefer arena.deinit();
@@ -76,7 +80,7 @@ fn parseWithMode(comptime mode: Mode, allocator: std.mem.Allocator, reused: ?*zx
     }
 
     if (mode != .native) {
-        const retained = try Retention.retain(zx.facade.Operation(@import("generated_parser"), "ProgramRetention", "program_retention"), allocator, output);
+        const retained = try Retention.retain(zx.facade.Operation(@import("generated_parser"), "ProgramRetention", "program_retention"), syntax_allocator, output);
 
         return .{ .indexed = .{
             .arena = arena,
@@ -342,7 +346,7 @@ pub const Retention = struct {
     }
 
     /// Scratch backing for generated parser runs. Releasing the arena returns its memory to the heap.
-    pub const scratch_backing = if (@import("builtin").single_threaded) std.heap.page_allocator else std.heap.smp_allocator;
+    pub const scratch_backing = std.heap.page_allocator;
 
     fn retentionError(err: anyerror) std.mem.Allocator.Error {
         return switch (err) {

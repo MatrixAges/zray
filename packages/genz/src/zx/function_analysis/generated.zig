@@ -41,12 +41,14 @@ pub const ProgramView = struct {
 
 /// Borrowed program views remain available until the analyzed result has been published.
 pub fn analyze(allocator: std.mem.Allocator, workspace: std.mem.Allocator, program: ir.Program, exported: []const ir.FunctionId) std.mem.Allocator.Error!Analysis {
-    var scratch = std.heap.ArenaAllocator.init(workspace);
+    _ = workspace;
+
+    var scratch = std.heap.ArenaAllocator.init(std.heap.page_allocator);
 
     defer scratch.deinit();
 
     const collected = try collect(scratch.allocator(), &program, exported);
-    const retained = retain(allocator, collected) catch |err| return failure(err);
+    const retained = zx.columns.invoke(retain, allocator, &collected) catch |err| return failure(err);
     const join = @import("../../node/view.zig").join;
     const state = join(zx.facade.val(retained.value.state), .{ .keys = std.mem.bytesAsSlice([32]u8, retained.keys) });
 
@@ -74,7 +76,8 @@ pub fn summarize(allocator: std.mem.Allocator, program: ir.Program) std.mem.Allo
     defer scratch.deinit();
 
     const facts = try collect(scratch.allocator(), &program, &.{});
-    const retained = @import("generated_genz_exports").function_facts_summarize(allocator, facts) catch |err| return failure(err);
+    const summarize_fn = @import("generated_genz_exports").function_facts_summarize;
+    const retained = zx.columns.invoke(summarize_fn, allocator, &facts) catch |err| return failure(err);
     const state = @import("../../node/view.zig").join(zx.facade.val(retained.value.state), .{ .keys = std.mem.bytesAsSlice([32]u8, retained.keys) });
 
     return .{ .pure = retained.value.pure, .local = retained.value.local, .values = retained.value.values, .state = columns.view(State, state) };

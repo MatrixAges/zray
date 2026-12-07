@@ -1,0 +1,23 @@
+import packFinish from "../continuation/pack_finish"
+import { ProjectionDestination } from "../flow_model"
+
+import type { State as Cache } from "../../../../expressions/cache/model"
+import type { Output as FinishPlan } from "../../../result/finish/model"
+import type { Assembly } from "../flow_model"
+
+export type Input = [Assembly, FinishPlan, Cache]
+
+export type Output = ProjectionDestination
+
+export default function (in: Input): Output {
+    const [assembly, plan, cached] = in
+
+    return ProjectionDestination.Finish({
+        assembly: {
+            source: packFinish(assembly.source),
+            spans: assembly.spans
+        },
+        plan,
+        cached
+    })
+}

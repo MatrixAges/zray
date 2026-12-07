@@ -141,64 +141,92 @@ fn execute(context: *Context, temporary: std.mem.Allocator, renewal_source: ?*co
         .renewal_source = if (renewal_source) |rs| zx.facade.ref(@FieldType(Input, "renewal_source"), rs) else null,
     };
 
-    var request: Request = .{ .source = zx.facade.ref(@FieldType(Request, "source"), &input), .scope = null, .collection = null, .sort_value = null, .sort_body = null, .receipt = null };
+    const Phase = zx.facade.DerefField(Request, "phase");
+    var request: Request = .{ .source = zx.facade.ref(@FieldType(Request, "source"), &input), .phase = .Start };
     var value = try step(temporary, &request);
 
-    if (value.sort_worker) |prepared| {
-        const SortValue = zx.facade.DerefOptionalField(Request, "sort_value");
-        const SortBody = zx.facade.DerefOptionalField(Request, "sort_body");
-        const SortBodyState = zx.facade.DerefField(SortBody, "state");
-        const bindings = prepared.worker.bindings;
+    switch (value) {
+        .SortWorker => |prepared_raw| {
+            const prepared = zx.facade.val(prepared_raw);
+            const SortValue = zx.facade.DerefField(Phase, "SortValue");
+            const SortBody = zx.facade.DerefField(Phase, "SortBody");
+            const SortBodyState = zx.facade.DerefField(SortBody, "state");
+            const bindings = prepared.worker.bindings;
 
-        defer @import("../scope/reuse.zig").applyNames(self, bindings.restore);
+            defer @import("../scope/reuse.zig").applyNames(self, bindings.restore);
 
-        worker.state_symbols.state = @import("../members.zig").fromSlices(bindings.count, bindings.keys, bindings.buckets);
+            worker.state_symbols.state = @import("../members.zig").fromSlices(bindings.count, bindings.keys, bindings.buckets);
 
-        for (bindings.symbols, bindings.names) |symbol, name| self.names[symbol] = name;
+            for (bindings.symbols, bindings.names) |symbol, name| self.names[symbol] = name;
 
-        const body_val = @backingInt(try worker.expr(@fromBackingInt(prepared.worker.source.body_expr)));
-        const sort_val_req: SortValue = .{ .prepared = prepared.prepared, .worker = prepared.worker, .value = body_val };
+            const body_val = @backingInt(try worker.expr(@fromBackingInt(prepared.worker.source.body_expr)));
+            const sort_val_req: SortValue = .{ .prepared = prepared.prepared, .worker = prepared.worker, .value = body_val };
 
-        request.sort_value = zx.facade.ref(@FieldType(Request, "sort_value"), &sort_val_req);
+            request.phase = .{ .SortValue = zx.facade.ref(@FieldType(Phase, "SortValue"), &sort_val_req) };
 
-        const lowered = (try step(temporary, &request)).sort_lowered.?;
-        request.sort_value = null;
+            const lowered = zx.facade.val((try step(temporary, &request)).SortLowered);
 
-        const body_state: SortBodyState = .{
-            .uses_allocator = worker.uses_allocator,
-            .uses_io = worker.uses_io,
-            .uses_process = worker.uses_process,
-            .used = worker.used,
-            .names = worker.names,
-            .references = worker.reference_storage.items,
+            const body_state: SortBodyState = .{
+                .uses_allocator = worker.uses_allocator,
+                .uses_io = worker.uses_io,
+                .uses_process = worker.uses_process,
+                .used = worker.used,
+                .names = worker.names,
+                .references = worker.reference_storage.items,
+            };
+
+            const sort_body_req: SortBody = .{
+                .prepared = prepared.prepared,
+                .worker = prepared.worker,
+                .lowered = zx.facade.ref(@FieldType(SortBody, "lowered"), &lowered),
+                .state = zx.facade.ref(@FieldType(SortBody, "state"), &body_state),
+            };
+
+            request.phase = .{ .SortBody = zx.facade.ref(@FieldType(Phase, "SortBody"), &sort_body_req) };
+            value = try step(temporary, &request);
+        },
+        .Scope => |ready_raw| {
+            const ready = zx.facade.val(ready_raw);
+            const scope_val = zx.facade.val(ready.scope);
+
+            current.* = @import("../members.zig").fromSlices(ready.members.count, ready.members.keys, ready.members.buckets);
+            request.phase = .{ .Scope = zx.facade.ref(@FieldType(Phase, "Scope"), &scope_val) };
+            value = try step(temporary, &request);
+        },
+        else => {},
+    }
+
+    const Receipt = zx.facade.DerefField(Phase, "Receipt");
+
+    while (value == .Work) {
+        const work = zx.facade.val(value.Work);
+        const previous_pointer = self.allow_borrowed_pointer;
+        self.allow_borrowed_pointer = false;
+
+        const resolved = blk: {
+            defer self.allow_borrowed_pointer = previous_pointer;
+
+            break :blk try self.expr(@fromBackingInt(work.child));
         };
 
-        const sort_body_req: SortBody = .{
-            .prepared = prepared.prepared,
-            .worker = prepared.worker,
-            .lowered = lowered,
-            .state = zx.facade.ref(@FieldType(SortBody, "state"), &body_state),
+        const receipt: Receipt = .{
+            .work = zx.facade.ref(@FieldType(Receipt, "work"), &work),
+            .value = @backingInt(resolved),
         };
 
-        request.sort_body = zx.facade.ref(@FieldType(Request, "sort_body"), &sort_body_req);
-        value = try step(temporary, &request);
-        request.sort_body = null;
-    } else if (value.members) |members| {
-        current.* = @import("../members.zig").fromSlices(members.count, members.keys, members.buckets);
-        request.scope = value.scope;
+        request.phase = .{ .Receipt = zx.facade.ref(@FieldType(Phase, "Receipt"), &receipt) };
         value = try step(temporary, &request);
     }
 
-    value = try @import("../expressions/evaluate.zig").runExchange(entry, self, temporary, &request, value);
-    request.receipt = null;
+    if (value == .Collection) {
+        const collection = zx.facade.val(value.Collection);
 
-    if (value.collection) |collection| {
         self.used[collection.source.element_symbol] = true;
-        request.collection = collection;
+        request.phase = .{ .Collection = zx.facade.ref(@FieldType(Phase, "Collection"), &collection) };
         value = try step(temporary, &request);
     }
 
-    return @fromBackingInt(value.root.?);
+    return @fromBackingInt(value.Root);
 }
 
 fn step(temporary: std.mem.Allocator, request: *const Request) Error!entry.ValueOutput {

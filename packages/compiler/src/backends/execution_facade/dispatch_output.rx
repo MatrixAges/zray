@@ -1,0 +1,87 @@
+<Module>
+    <Type from="model" as="Model" />
+    <Type from="request" as="Requests" />
+    <Type from="group" as="Dispatch" />
+
+    <Args in={Requests.Request} out={Model.Response} />
+
+    <Call fn="tagged/tag_output" in={$in} />
+
+    <Switch on={$ctx.tag_output}>
+        <Case value={Dispatch.OutputOp.BootstrapTree}>
+            <Call fn="tagged/unwrap_bootstrap_tree" in={$in} />
+
+            <If on={$ctx.unwrap_bootstrap_tree != null}>
+                <Call module="../zig/output/tree/run" in={$ctx.unwrap_bootstrap_tree} />
+
+                <Call fn="tagged/wrap_bootstrap_tree" />
+
+                <Return value={$ctx.wrap_bootstrap_tree} />
+            </If>
+        </Case>
+
+        <Case value={Dispatch.OutputOp.BootstrapMirror}>
+            <Call fn="tagged/unwrap_bootstrap_mirror" in={$in} />
+
+            <If on={$ctx.unwrap_bootstrap_mirror != null}>
+                <Call
+                    module="../zig/output/mirror/run"
+                    in={$ctx.unwrap_bootstrap_mirror}
+                />
+
+                <Call fn="tagged/wrap_bootstrap_mirror" />
+
+                <Return value={$ctx.wrap_bootstrap_mirror} />
+            </If>
+        </Case>
+
+        <Case value={Dispatch.OutputOp.TypeShardsPrepare}>
+            <Call fn="tagged/unwrap_type_shards_prepare" in={$in} />
+
+            <If on={$ctx.unwrap_type_shards_prepare != null}>
+                <Call
+                    module="../zig/output/type_shards/prepare"
+                    in={$ctx.unwrap_type_shards_prepare}
+                />
+
+                <Call fn="tagged/wrap_type_shards_prepare" />
+
+                <Return value={$ctx.wrap_type_shards_prepare} />
+            </If>
+        </Case>
+
+        <Case value={Dispatch.OutputOp.TypeShardsBatch}>
+            <Call fn="tagged/unwrap_type_shards_batch" in={$in} />
+
+            <If on={$ctx.unwrap_type_shards_batch != null}>
+                <Call
+                    module="../zig/output/type_shards/batch"
+                    in={$ctx.unwrap_type_shards_batch}
+                />
+
+                <Call fn="tagged/wrap_type_shards_batch" />
+
+                <Return value={$ctx.wrap_type_shards_batch} />
+            </If>
+        </Case>
+
+        <Case value={Dispatch.OutputOp.TypeShardsFinish}>
+            <Call fn="tagged/unwrap_type_shards_finish" in={$in} />
+
+            <If on={$ctx.unwrap_type_shards_finish != null}>
+                <Call
+                    module="../zig/output/type_shards/finish"
+                    in={$ctx.unwrap_type_shards_finish}
+                />
+
+                <Call fn="tagged/wrap_type_shards_finish" />
+
+                <Return value={$ctx.wrap_type_shards_finish} />
+            </If>
+        </Case>
+    </Switch>
+
+    <Call fn="tagged/empty_response" in={true} />
+
+    <Return value={$ctx.empty_response} />
+</Module>

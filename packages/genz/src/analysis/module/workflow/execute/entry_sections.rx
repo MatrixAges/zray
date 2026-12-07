@@ -44,34 +44,8 @@
         <Call
             module="public_entries"
             in={{
-                aliases: $in[1],
-                source: {
-                    writer: $in[0].writer,
-                    frame: $in[0].frame,
-                    input_type: $in[0].shape.input,
-                    output_type: $in[0].shape.output,
-                    facts: $in[0].public,
-                    environment: $in[0].forward.environment,
-                    forward: {
-                        ...$in[0].forward.omit([
-                            "ownership",
-                            "environment"
-                        ]),
-                        ownership: {
-                            ...$in[0].forward.ownership,
-                            types: $in[0].shape.types
-                        },
-                        functions: {
-                            ...$in[0].native_signatures.pick([
-                                "input_types",
-                                "output_types"
-                            ]),
-                            stores: $in[0].function_stores
-                        },
-                        stores: $in[0].store_types.length
-                    },
-                    kinds: $in[0].shape.types.kinds
-                }
+                tasks: $in[0].public.tasks,
+                aliases: $in[1]
             }}
         />
 

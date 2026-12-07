@@ -1,42 +1,78 @@
 import type { FlatRequest } from "./operation"
 
-export type SourceRequest = FlatRequest.Pick(
+export type SourceXmlRequest = FlatRequest.Pick(
     "op",
     "xml_publish_tree",
     "xml_schema_text",
-    "xml_decode",
+    "xml_decode"
+)
+
+export type SourceIndexRequest = FlatRequest.Pick(
+    "op",
     "byte_index_slot",
     "source_index_prepare",
     "source_index_publish",
     "source_index_truncate",
     "byte_index_unique",
-    "function_link_range",
-    "source_link_tail",
-    "source_link_preparation",
-    "source_link_publication",
     "source_index_fixed_capacity"
 )
 
-export type ArtifactRequest = FlatRequest.Pick(
+export type SourceLinkPlanRequest = FlatRequest.Pick(
     "op",
-    "external_interface_delivery",
-    "source_initializer_prepare",
+    "function_link_range",
+    "source_link_tail",
+    "source_link_preparation"
+)
+
+export type SourceLinkPublishRequest = FlatRequest.Pick(
+    "op",
+    "source_link_publication"
+)
+
+export type ArtifactBindingRequest = FlatRequest.Pick(
+    "op",
     "artifact_binding",
     "artifact_node_mapping",
-    "artifact_program_publication",
-    "initializer_registry_merge",
+    "artifact_json_depth"
+)
+
+export type ArtifactProgramRequest = FlatRequest.Pick(
+    "op",
+    "source_initializer_prepare",
+    "artifact_program_publication"
+)
+
+export type ArtifactCompiledRequest = FlatRequest.Pick(
+    "op",
     "compiled_library",
+    "compiled_header"
+)
+
+export type ArtifactCompiledPublishRequest = FlatRequest.Pick(
+    "op",
     "compiled_library_publish",
+    "initializer_registry_merge"
+)
+
+export type ArtifactValidationRequest = FlatRequest.Pick(
+    "op",
     "compiled_validation",
-    "compiled_linked_validation",
-    "compiled_header",
-    "native_interface_delivery",
-    "artifact_json_depth",
+    "compiled_linked_validation"
+)
+
+export type ArtifactDeliveryRequest = FlatRequest.Pick(
+    "op",
+    "external_interface_delivery",
+    "native_interface_delivery"
+)
+
+export type ArtifactBuilderRequest = FlatRequest.Pick(
+    "op",
     "type_builder_init",
     "type_builder_isolate"
 )
 
-export type ProjectRequest = FlatRequest.Pick(
+export type ProjectTargetRequest = FlatRequest.Pick(
     "op",
     "specifier",
     "module_path",
@@ -44,70 +80,122 @@ export type ProjectRequest = FlatRequest.Pick(
     "project_import_direction",
     "project_file_resolution",
     "project_package_admission",
-    "project_package_select",
+    "project_package_select"
+)
+
+export type ProjectScopeRequest = FlatRequest.Pick(
+    "op",
     "project_package_owner",
     "project_package_boundary",
     "module_record_import",
-    "compiled_import_resolution",
+    "compiled_import_resolution"
+)
+
+export type ProjectExportsRequest = FlatRequest.Pick(
+    "op",
     "compiled_import_find",
     "project_binding_delivery",
     "project_public_exports",
     "project_export_merge"
 )
 
-export type TypesRequest = FlatRequest.Pick(
+export type TypesValidationRequest = FlatRequest.Pick(
     "op",
     "origin_validation",
     "origin_materialization",
-    "type_merge",
-    "type_merge_publication",
-    "type_resolution",
-    "resolved_name_lookup",
-    "type_batch_resolution",
-    "type_construction",
-    "type_index_refresh",
-    "type_query",
-    "ownership",
-    "ownership_native",
     "ir_validation"
 )
 
-export type CacheRequest = FlatRequest.Pick(
+export type TypesOwnershipRequest = FlatRequest.Pick(
+    "op",
+    "ownership",
+    "ownership_native"
+)
+
+export type TypesResolutionRequest = FlatRequest.Pick(
+    "op",
+    "type_resolution",
+    "resolved_name_lookup",
+    "type_batch_resolution",
+    "type_query"
+)
+
+export type TypesModelRequest = FlatRequest.Pick(
+    "op",
+    "type_merge",
+    "type_merge_publication",
+    "type_construction",
+    "type_index_refresh"
+)
+
+export type CacheParseRequest = FlatRequest.Pick(
     "op",
     "parse_cache_worker",
     "parse_cache_retire",
     "parse_cache_replacement",
     "parse_cache_probe",
-    "cache_retention_publish",
+    "cache_retention_publish"
+)
+
+export type CacheNativeRequest = FlatRequest.Pick(
+    "op",
     "native_artifact_publish",
-    "native_restore",
-    "semantic_restore",
+    "native_restore"
+)
+
+export type CacheSemanticRestoreRequest = FlatRequest.Pick(
+    "op",
+    "semantic_restore"
+)
+
+export type CacheSemanticBinaryRequest = FlatRequest.Pick(
+    "op",
+    "semantic_cache_binary_encode",
+    "semantic_cache_binary_decode"
+)
+
+export type CacheSemanticStateRequest = FlatRequest.Pick(
+    "op",
     "semantic_cache_layout",
-    "semantic_cache_discovery",
-    "semantic_context_encode",
-    "semantic_file_key",
     "semantic_cache_admit",
     "semantic_cache_open",
     "semantic_cache_lookup",
     "semantic_cache_seal",
-    "semantic_cache_version",
-    "semantic_cache_binary_encode",
-    "semantic_cache_binary_decode",
+    "semantic_cache_version"
+)
+
+export type CacheSemanticIndexRequest = FlatRequest.Pick(
+    "op",
+    "semantic_cache_discovery",
+    "semantic_context_encode",
+    "semantic_file_key",
     "semantic_compiled_context"
 )
 
-export type AnalysisRequest = FlatRequest.Pick(
+export type AnalysisAnalyzerRequest = FlatRequest.Pick(
     "op",
+    "analyzer"
+)
+
+export type AnalysisBodyRequest = FlatRequest.Pick(
+    "op",
+    "analysis_publish_body",
+    "recursive_forward_entry"
+)
+
+export type AnalysisSignatureRequest = FlatRequest.Pick(
+    "op",
+    "source_signature",
+    "project_finish_signature"
+)
+
+export type AnalysisExpressionRequest = FlatRequest.Pick(
+    "op",
+    "expression_analysis",
     "integer",
     "native_modules",
     "native_context_copy",
     "native_syntax",
-    "recursive_forward_entry",
-    "analyzer",
-    "analysis_publish_body",
-    "source_signature",
-    "project_finish_signature",
-    "expression_analysis",
     "binding_path_valid",
     "binding_path_overlaps",
     "binding_path_write"

@@ -1,162 +1,214 @@
 <Module>
     <Type from="analysis_model" as="Facade" />
-    <Type from="group" as="Dispatch" />
+    <Type from="analysis_response" as="Result" />
 
-    <Args in={Dispatch.UniquenessReplayRequest} out={Dispatch.UniquenessReplayResponse} />
+    <Args in={Facade.Request} out={Result.Response} />
 
-    <Switch on={$in.op}>
+    <Call fn="analysis_tagged/request_op" in={$in} />
+
+    <Switch on={$ctx.request_op}>
         <Case value={Facade.Op.UniquenessTypesIdentity}>
-            <If on={$in.uniqueness_types_identity != null}>
+            <Call
+                fn="analysis_tagged/uniqueness_replay/unwrap_uniqueness_types_identity"
+                in={$in}
+            />
+
+            <If on={$ctx.unwrap_uniqueness_types_identity != null}>
                 <Call
                     module="../uniqueness/identity/types/build"
-                    in={$in.uniqueness_types_identity}
+                    in={$ctx.unwrap_uniqueness_types_identity}
                 />
 
-                <Return
-                    value={{
-                        uniqueness_types_identity: $ctx.build
-                    }}
+                <Call
+                    fn="analysis_tagged/uniqueness_replay/wrap_uniqueness_types_identity"
                 />
+
+                <Return value={$ctx.wrap_uniqueness_types_identity} />
             </If>
         </Case>
 
         <Case value={Facade.Op.UniquenessContentIdentity}>
-            <If on={$in.uniqueness_content_identity != null}>
+            <Call
+                fn="analysis_tagged/uniqueness_replay/unwrap_uniqueness_content_identity"
+                in={$in}
+            />
+
+            <If on={$ctx.unwrap_uniqueness_content_identity != null}>
                 <Call
                     module="../uniqueness/identity/content/build"
-                    in={$in.uniqueness_content_identity}
+                    in={$ctx.unwrap_uniqueness_content_identity}
                 />
 
-                <Return
-                    value={{
-                        uniqueness_content_identity: $ctx.build
-                    }}
+                <Call
+                    fn="analysis_tagged/uniqueness_replay/wrap_uniqueness_content_identity"
                 />
+
+                <Return value={$ctx.wrap_uniqueness_content_identity} />
             </If>
         </Case>
 
         <Case value={Facade.Op.UniquenessReplayCreate}>
-            <If on={$in.uniqueness_replay_create != null}>
+            <Call
+                fn="analysis_tagged/uniqueness_replay/unwrap_uniqueness_replay_create"
+                in={$in}
+            />
+
+            <If on={$ctx.unwrap_uniqueness_replay_create != null}>
                 <Call
                     module="../uniqueness/replay/create"
-                    in={$in.uniqueness_replay_create}
+                    in={$ctx.unwrap_uniqueness_replay_create}
                 />
 
-                <Return
-                    value={{
-                        uniqueness_replay_create: $ctx.create
-                    }}
+                <Call
+                    fn="analysis_tagged/uniqueness_replay/wrap_uniqueness_replay_create"
                 />
+
+                <Return value={$ctx.wrap_uniqueness_replay_create} />
             </If>
         </Case>
 
         <Case value={Facade.Op.UniquenessTraceAppend}>
-            <If on={$in.uniqueness_trace_append != null}>
+            <Call
+                fn="analysis_tagged/uniqueness_replay/unwrap_uniqueness_trace_append"
+                in={$in}
+            />
+
+            <If on={$ctx.unwrap_uniqueness_trace_append != null}>
                 <Call
                     module="../uniqueness/replay/record/publish"
-                    in={$in.uniqueness_trace_append}
+                    in={$ctx.unwrap_uniqueness_trace_append}
                 />
 
-                <Return
-                    value={{
-                        uniqueness_trace_append: $ctx.publish
-                    }}
+                <Call
+                    fn="analysis_tagged/uniqueness_replay/wrap_uniqueness_trace_append"
                 />
+
+                <Return value={$ctx.wrap_uniqueness_trace_append} />
             </If>
         </Case>
 
         <Case value={Facade.Op.UniquenessTracePublication}>
-            <If on={$in.uniqueness_trace_publication != null}>
+            <Call
+                fn="analysis_tagged/uniqueness_replay/unwrap_uniqueness_trace_publication"
+                in={$in}
+            />
+
+            <If on={$ctx.unwrap_uniqueness_trace_publication != null}>
                 <Call
                     module="../uniqueness/replay/publication/build"
-                    in={$in.uniqueness_trace_publication}
+                    in={$ctx.unwrap_uniqueness_trace_publication}
                 />
 
-                <Return
-                    value={{
-                        uniqueness_trace_publication: $ctx.build
-                    }}
+                <Call
+                    fn="analysis_tagged/uniqueness_replay/wrap_uniqueness_trace_publication"
                 />
+
+                <Return value={$ctx.wrap_uniqueness_trace_publication} />
             </If>
         </Case>
 
         <Case value={Facade.Op.UniquenessShortcutScan}>
-            <If on={$in.uniqueness_shortcut_scan != null}>
+            <Call
+                fn="analysis_tagged/uniqueness_replay/unwrap_uniqueness_shortcut_scan"
+                in={$in}
+            />
+
+            <If on={$ctx.unwrap_uniqueness_shortcut_scan != null}>
                 <Call
                     module="../uniqueness/replay/shortcut/scan/run"
-                    in={$in.uniqueness_shortcut_scan}
+                    in={$ctx.unwrap_uniqueness_shortcut_scan}
                 />
 
-                <Return
-                    value={{
-                        uniqueness_shortcut_scan: $ctx.run
-                    }}
+                <Call
+                    fn="analysis_tagged/uniqueness_replay/wrap_uniqueness_shortcut_scan"
                 />
+
+                <Return value={$ctx.wrap_uniqueness_shortcut_scan} />
             </If>
         </Case>
 
         <Case value={Facade.Op.UniquenessShortcutPublish}>
-            <If on={$in.uniqueness_shortcut_publish != null}>
+            <Call
+                fn="analysis_tagged/uniqueness_replay/unwrap_uniqueness_shortcut_publish"
+                in={$in}
+            />
+
+            <If on={$ctx.unwrap_uniqueness_shortcut_publish != null}>
                 <Call
                     module="../uniqueness/replay/shortcut/publish"
-                    in={$in.uniqueness_shortcut_publish}
+                    in={$ctx.unwrap_uniqueness_shortcut_publish}
                 />
 
-                <Return
-                    value={{
-                        uniqueness_shortcut_publish: $ctx.publish
-                    }}
+                <Call
+                    fn="analysis_tagged/uniqueness_replay/wrap_uniqueness_shortcut_publish"
                 />
+
+                <Return value={$ctx.wrap_uniqueness_shortcut_publish} />
             </If>
         </Case>
 
         <Case value={Facade.Op.UniquenessMemoDiskInspect}>
-            <If on={$in.uniqueness_memo_disk_inspect != null}>
+            <Call
+                fn="analysis_tagged/uniqueness_replay/unwrap_uniqueness_memo_disk_inspect"
+                in={$in}
+            />
+
+            <If on={$ctx.unwrap_uniqueness_memo_disk_inspect != null}>
                 <Call
                     module="../uniqueness/memo/disk/inspect"
-                    in={$in.uniqueness_memo_disk_inspect}
+                    in={$ctx.unwrap_uniqueness_memo_disk_inspect}
                 />
 
-                <Return
-                    value={{
-                        uniqueness_memo_disk_inspect: {
-                            value: $ctx.inspect
-                        }
-                    }}
+                <Call
+                    fn="analysis_tagged/uniqueness_replay/wrap_uniqueness_memo_disk_inspect"
                 />
+
+                <Return value={$ctx.wrap_uniqueness_memo_disk_inspect} />
             </If>
         </Case>
 
         <Case value={Facade.Op.UniquenessMemoWrite}>
-            <If on={$in.uniqueness_memo_write != null}>
+            <Call
+                fn="analysis_tagged/uniqueness_replay/unwrap_uniqueness_memo_write"
+                in={$in}
+            />
+
+            <If on={$ctx.unwrap_uniqueness_memo_write != null}>
                 <Call
                     module="../uniqueness/memo/disk/write/run"
-                    in={$in.uniqueness_memo_write}
+                    in={$ctx.unwrap_uniqueness_memo_write}
                 />
 
-                <Return
-                    value={{
-                        uniqueness_memo_write: $ctx.run
-                    }}
+                <Call
+                    fn="analysis_tagged/uniqueness_replay/wrap_uniqueness_memo_write"
                 />
+
+                <Return value={$ctx.wrap_uniqueness_memo_write} />
             </If>
         </Case>
 
         <Case value={Facade.Op.UniquenessMemoProbe}>
-            <If on={$in.uniqueness_memo_probe != null}>
+            <Call
+                fn="analysis_tagged/uniqueness_replay/unwrap_uniqueness_memo_probe"
+                in={$in}
+            />
+
+            <If on={$ctx.unwrap_uniqueness_memo_probe != null}>
                 <Call
                     module="../uniqueness/memo/encoding/body/probe"
-                    in={$in.uniqueness_memo_probe}
+                    in={$ctx.unwrap_uniqueness_memo_probe}
                 />
 
-                <Return
-                    value={{
-                        uniqueness_memo_probe: $ctx.probe
-                    }}
+                <Call
+                    fn="analysis_tagged/uniqueness_replay/wrap_uniqueness_memo_probe"
                 />
+
+                <Return value={$ctx.wrap_uniqueness_memo_probe} />
             </If>
         </Case>
     </Switch>
 
-    <Return value={{}} />
+    <Call fn="analysis_tagged/empty_response" in={true} />
+
+    <Return value={$ctx.empty_response} />
 </Module>

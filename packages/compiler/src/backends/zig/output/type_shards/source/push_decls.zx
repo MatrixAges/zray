@@ -18,10 +18,12 @@ export default function (in: Input): Output {
     const first = integers.widen(in.start)
     const end = first + integers.widen(in.len)
 
+    const { exprs, decls, stmts, shadows } = in.work
+
     return loop({
         row: first,
-        decls: in.work.decls,
-        shadows: in.work.shadows
+        decls,
+        shadows
     }, {
         while: state => state.row < end,
         next: state => {
@@ -47,9 +49,9 @@ export default function (in: Input): Output {
             state.row += 1
         },
         return: state => ({
-            exprs: in.work.exprs,
+            exprs,
             decls: state.decls,
-            stmts: in.work.stmts,
+            stmts,
             shadows: state.shadows
         })
     })

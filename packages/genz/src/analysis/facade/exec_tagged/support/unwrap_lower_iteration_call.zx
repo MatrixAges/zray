@@ -1,0 +1,14 @@
+import { Request } from "../../execution_model"
+
+import type { LowerIterationCallRequest } from "../../execution_model"
+
+export type Input = Request
+
+export type Output = LowerIterationCallRequest?
+
+export default function (in: Input): Output {
+    return match in {
+        Request.LowerIterationCall(value) => value,
+        _ => null
+    }
+}

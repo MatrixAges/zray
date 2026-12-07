@@ -48,27 +48,12 @@ export type Scoped = {
     scope: Scope
 }
 
-export type Request = {
-    source: Input,
-    scope?: Scope,
-    collection?: CollectionTail,
-    sort_value?: SortValue,
-    sort_body?: SortBody,
-    receipt?: Receipt
-}
-
-export type Outcome = {
-    root?: u32,
-    members?: Index,
-    scope?: Scope,
-    collection?: CollectionTail,
-    sort_worker?: SortWorker,
-    sort_lowered?: SortWorkerLowered,
-    work?: Work
+export type ScopedMembers = {
+    members: Index,
+    scope: Scope
 }
 
 export type ScalarCursor = {
-    source: Input,
     scope: Scope,
     bound?: StatementValue,
     layout?: u32,
@@ -77,25 +62,54 @@ export type ScalarCursor = {
 }
 
 export type ScalarReceipt = {
+    source: Input,
     cursor: ScalarCursor,
     value: u32
 }
 
 export type ScalarEmission = {
+    source: Input,
     cursor: ScalarCursor,
     bound: StatementValue,
     callback: u32,
     initial?: u32
 }
 
+export enum WorkKind {
+    Sort(SortProgress),
+    Simd(Simd),
+    Scalar(ScalarCursor)
+}
+
 export type Work = {
     child: u32,
-    sort?: SortProgress,
-    simd?: Simd,
-    scalar?: ScalarCursor
+    kind: WorkKind
 }
 
 export type Receipt = {
     work: Work,
     value: u32
+}
+
+export enum Phase {
+    Start,
+    Scope(Scope),
+    Collection(CollectionTail),
+    SortValue(SortValue),
+    SortBody(SortBody),
+    Receipt(Receipt)
+}
+
+export type Request = {
+    source: Input,
+    phase: Phase
+}
+
+export enum Outcome {
+    Root(u32),
+    Scope(ScopedMembers),
+    Collection(CollectionTail),
+    SortWorker(SortWorker),
+    SortLowered(SortWorkerLowered),
+    Work(Work)
 }

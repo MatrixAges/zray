@@ -5,41 +5,62 @@
     <Args in={[Flow.AwaitResult, Spans.Snapshot]} out={Flow.Outcome} />
 
     <Call
+        fn="result_input"
+        in={[
+            $in[0].source,
+            false,
+            $in[0].history,
+            {
+                count: 0,
+                current_gen: 0,
+                gens: [],
+                values: []
+            }
+        ]}
+    />
+
+    <Call
         fn="../../result/finish/execute/publish"
         in={[
-            $in[0].ready.request,
-            $in[0].ready.value,
+            $ctx.result_input,
+            $in[0].value,
             $in[1]
         ]}
     />
 
     <If on={$in[0].source.projected && $in[0].source.update.first != null}>
+        <Call
+            fn="continuation/make_exit_skipped"
+            in={{
+                source: $in[0].source,
+                value: $ctx.publish,
+                history: $in[0].history
+            }}
+        />
+
         <Return
             value={{
                 next: {
-                    continuation: {
-                        skipped: {
-                            source: $in[0].source,
-                            value: $ctx.publish,
-                            history: $in[0].ready.history
-                        }
-                    }
+                    continuation: $ctx.make_exit_skipped
                 }
             }}
         />
     </If>
 
     <If on={$in[0].source.projected}>
+        <Call
+            fn="continuation/make_exit_outer"
+            in={{
+                source: $in[0].source,
+                value: $ctx.publish
+            }}
+        />
+
         <Return
             value={{
                 next: {
                     drain: true,
-                    continuation: {
-                        outer: {
-                            source: $in[0].source,
-                            value: $ctx.publish
-                        }
-                    }
+                    continuation: $ctx.make_exit_outer
                 }
             }}
         />

@@ -15,10 +15,11 @@ export default function (in: Input): Output {
     const owners = functions.map(file => filePartition(file))[0]
 
     const count = integers.widen(partitions)
-    const empty: u64[] = []
+    const initial_counts: u64[] = []
+    const starts: u64[] = []
 
     const counts = loop({
-        counts: empty
+        counts: initial_counts
     }, {
         while: state => state.counts.length < count,
         next: state => {
@@ -47,7 +48,7 @@ export default function (in: Input): Output {
     const offsets = loop({
         row: 0,
         total: 0,
-        starts: empty
+        starts
     }, {
         while: state => state.row < source_counts.length,
         next: state => {

@@ -5,10 +5,16 @@ export type Input = {
     first: u64,
     count: u64,
     values: u32[],
+    views: u32[],
+    view: bool,
     origin?: u32
 }
 
-export type Output = u32[]
+export type Output = {
+    items: u32[],
+    values: u32[],
+    views: u32[]
+}
 
 export default function (in: Input): Output {
     const items: u32[] = []
@@ -21,16 +27,21 @@ export default function (in: Input): Output {
     }, {
         while: current => current.index < current.end,
         next: current => {
-            current.items = current.items.push(
-                current.values[integers.widen(
-                    current.children[current.index]
-                )]
-            )[0]
+            const child = integers.widen(current.children[current.index])
+            const value = match {
+                current.view => current.views[child],
+                _ => current.values[child]
+            }
+            current.items = current.items.push(value)[0]
             current.index += 1
         },
-        return: state => match {
-            state.origin != null => state.items.push(state.origin)[0],
-            _ => state.items
-        }
+        return: state => ({
+            items: match {
+                state.origin != null => state.items.push(state.origin)[0],
+                _ => state.items
+            },
+            values: state.values,
+            views: state.views
+        })
     })
 }

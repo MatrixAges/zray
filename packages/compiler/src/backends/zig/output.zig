@@ -7,7 +7,7 @@ pub const tree = struct {
     const facade = @import("generated_execution_compiler_facade");
 
     pub fn write(io: std.Io, allocator: std.mem.Allocator, output: []const u8, bundle: Bundle, partitions: u32) !void {
-        var tree_scratch = std.heap.ArenaAllocator.init(default_backing);
+        var tree_scratch = std.heap.ArenaAllocator.init(std.heap.page_allocator);
 
         defer tree_scratch.deinit();
 
@@ -79,7 +79,7 @@ pub const tree = struct {
         const AstSource = @typeInfo(@FieldType(prepare.ValueInput, "ast")).optional.child;
         const borrowed = ast_bundle.borrow(@FieldType(AstSource, "ast"));
         const source: AstSource = .{ .ast = borrowed.bind(), .range_starts = ast_bundle.range_starts, .range_lens = ast_bundle.range_lens };
-        var arena = std.heap.ArenaAllocator.init(default_backing);
+        var arena = std.heap.ArenaAllocator.init(std.heap.page_allocator);
 
         defer arena.deinit();
 
@@ -128,7 +128,7 @@ const Mirror = struct {
         files: Sections,
         initially_empty: bool,
         fn publish(self: *const Frame, previous: ?[]const u8) !void {
-            var scratch = std.heap.ArenaAllocator.init(default_backing);
+            var scratch = std.heap.ArenaAllocator.init(std.heap.page_allocator);
 
             defer scratch.deinit();
 
@@ -145,20 +145,16 @@ const Mirror = struct {
                 if (plan.files.len == 1) {
                     try self.directory.writeFile(self.io, .{ .sub_path = plan.files[0].path, .data = plan.files[0].source });
                 } else {
-                    const arenas = try Workers.Arenas.init(self.io, allocator, plan.files.len);
-
-                    defer arenas.deinit();
-
                     const Writing = struct {
                         files: @TypeOf(plan.files),
                         io: std.Io,
                         directory: std.Io.Dir,
-                        fn step(w: *const @This(), _: std.mem.Allocator, row: usize) !void {
+                        fn step(w: *const @This(), row: usize) !void {
                             try w.directory.writeFile(w.io, .{ .sub_path = w.files[row].path, .data = w.files[row].source });
                         }
                     };
 
-                    try Workers.each(arenas, plan.files.len, &Writing{ .files = plan.files, .io = self.io, .directory = self.directory });
+                    try Workers.eachIo(self.io, plan.files.len, &Writing{ .files = plan.files, .io = self.io, .directory = self.directory });
                 }
             }
 
@@ -222,6 +218,42 @@ pub const Workers = struct {
             for (self.items) |*arena| arena.deinit();
         }
     };
+    pub fn eachIo(io: std.Io, count: usize, context: anytype) !void {
+        const Context = @TypeOf(context);
+        const workers = @max(@min(std.Thread.getCpuCount() catch 1, count), 1);
+
+        const Runner = struct {
+            context: Context,
+            count: usize,
+            next: std.atomic.Value(usize) = .init(0),
+            failure: std.atomic.Value(u16) = .init(0),
+            fn run(work: *@This()) void {
+                while (work.failure.load(.monotonic) == 0) {
+                    const index = work.next.fetchAdd(1, .monotonic);
+
+                    if (index >= work.count) return;
+
+                    work.context.step(index) catch |err| {
+                        _ = work.failure.cmpxchgStrong(0, @intFromError(err), .monotonic, .monotonic);
+
+                        return;
+                    };
+                }
+            }
+        };
+
+        var work = Runner{ .context = context, .count = count };
+        var group: std.Io.Group = .init;
+
+        for (1..workers) |_| group.async(io, Runner.run, .{&work});
+
+        Runner.run(&work);
+        group.await(io) catch {};
+
+        const code = work.failure.load(.monotonic);
+
+        if (code != 0) return @errorCast(@errorFromInt(@as(u16, @intCast(code))));
+    }
     pub fn each(arenas: Arenas, count: usize, context: anytype) !void {
         const Context = @TypeOf(context);
 

@@ -28,6 +28,7 @@ state_symbols: @import("members.zig") = .empty,
 names: [][]const u8 = &.{},
 native_names: []const []const u8 = &.{},
 used: []bool = &.{},
+borrowed_symbols: []bool = &.{},
 cache_reads: []u64 = &.{},
 cache: @import("expression_map.zig").Map(ir.ExprId) = .empty,
 iteration_spans: ?*@import("../node/blocks.zig").Sequence = null,
@@ -60,6 +61,8 @@ value_output: bool = false,
 public_value_output: bool = false,
 thread_state: bool = false,
 thread_return: bool = false,
+borrow_input: bool = false,
+allow_borrowed_pointer: bool = false,
 stack_symbols: @import("members.zig") = .empty,
 reference_storage: std.ArrayList(u64) = .empty,
 projected_symbols: ?[]const bool = null,
@@ -85,6 +88,84 @@ comparisons: *std.ArrayList(ir.TypeId) = undefined,
 task_declarations: *@import("auxiliary.zig") = undefined,
 pub inline fn borrowFrame(frame: *anyopaque) *Self {
     return @ptrCast(@alignCast(frame));
+}
+
+fn isScalarWrapper(types: ir.TypeTable, id: ir.TypeId) bool {
+    const child: ir.TypeId = switch (types.get(id)) {
+        .object => |fields| if (fields.len == 1) fields.at(0).type_id else return false,
+        .tuple => |items| if (items.len == 1) items.at(0) else return false,
+        else => return false,
+    };
+
+    return switch (types.get(child)) {
+        .scalar => |scalar| scalar != .void and scalar != .string,
+        .enumeration => true,
+        else => false,
+    };
+}
+
+fn inputWordWidth(types: ir.TypeTable, id: ir.TypeId, depth: u8) u64 {
+    if (depth >= 32) return 8;
+
+    return switch (types.get(id)) {
+        .scalar => |scalar| switch (scalar) {
+            .void => 0,
+            .string => 2,
+            else => 1,
+        },
+        .optional => |inner| inputWordWidth(types, inner, depth + 1) + 1,
+        .list => 3,
+        .object => |fields| blk: {
+            var total: u64 = 1;
+
+            for (0..fields.len) |i| {
+                total += inputWordWidth(types, fields.at(i).type_id, depth + 1);
+
+                if (total >= 8) break :blk 8;
+            }
+
+            break :blk total;
+        },
+        .tuple => |items| blk: {
+            var total: u64 = 1;
+
+            for (0..items.len) |i| {
+                total += inputWordWidth(types, items.at(i), depth + 1);
+
+                if (total >= 8) break :blk 8;
+            }
+
+            break :blk total;
+        },
+        .tagged_union => |union_val| blk: {
+            var widest: u64 = 0;
+
+            for (0..union_val.variants.len) |i| {
+                const width = inputWordWidth(types, union_val.variants.at(i).type_id, depth + 1);
+
+                if (width > widest) widest = width;
+                if (widest >= 7) break :blk 8;
+            }
+
+            break :blk 1 + widest;
+        },
+        else => 1,
+    };
+}
+
+pub fn shouldBorrowInput(self: *const Self, internal: bool) bool {
+    if (!internal or self.thread_state or self.public_value_output) return false;
+
+    const input_index = @backingInt(self.program.input_type);
+
+    if (self.state_active and input_index < self.state_plan.borrowed.len and self.state_plan.borrowed[input_index]) return false;
+
+    const input_type = self.program.input_type;
+
+    return switch (self.program.types.get(input_type)) {
+        .object, .tuple, .tagged_union => !isScalarWrapper(self.program.types, input_type) and inputWordWidth(self.program.types, input_type, 0) >= 8,
+        else => false,
+    };
 }
 
 pub fn refreshEntry(self: *Self) Error!void {

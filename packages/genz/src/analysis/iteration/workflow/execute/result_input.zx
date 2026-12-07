@@ -9,7 +9,7 @@ export type Input = [Finish, bool, History, Cache]
 
 export default function (in: Input): Output {
     const [source, skipped, history, cached] = in
-    const { consumer, discard, frame, writer, initial_plan } = source
+    const { consumer, discard, initial_plan, result } = source
 
     const target = match {
         skipped => Target.Skipped,
@@ -19,11 +19,14 @@ export default function (in: Input): Output {
 
     return {
         consumer,
-        result: source.result,
-        frame,
-        writer,
-        conversion: source.conversion,
-        state_active: source.state_active,
+        result,
+        frame: result.lower,
+        writer: result.writer,
+        conversion: {
+            state: result.conversion,
+            layouts: source.layouts
+        },
+        state_active: result.active,
         target,
         changed_name: source.changed_name ?? [],
         type_id: source.type_id,

@@ -1,0 +1,17 @@
+import { GatewayOp } from "../group"
+import { Request } from "../request"
+
+export type Input = Request
+
+export type Output = GatewayOp
+
+export default function (in: Input): Output {
+    return match in {
+        Request.GatewayBundle(_) => GatewayOp.GatewayBundle,
+        Request.PublishGatewayFiles(_) => GatewayOp.PublishGatewayFiles,
+        Request.PublishState(_) => GatewayOp.PublishState,
+        Request.RunFunctionSources(_) => GatewayOp.RunFunctionSources,
+        Request.LibraryPublishEntries(_) => GatewayOp.LibraryPublishEntries,
+        _ => GatewayOp.Other
+    }
+}

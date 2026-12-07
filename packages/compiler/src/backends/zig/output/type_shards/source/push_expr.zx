@@ -17,9 +17,9 @@ export type Input = {
 export type Output = Work
 
 export default function (in: Input): Output {
-    const { ast, work } = in
+    const { ast, id, work } = in
 
-    const index = integers.widen(in.id)
+    const index = integers.widen(id)
     const tag = ast.expressions.tags[index]
     const slot = integers.widen(ast.expressions.offsets[index])
     const exprs = ast.expressions
@@ -27,13 +27,37 @@ export default function (in: Input): Output {
     if (tag == ExpressionsKind.EnumType) {
         const base = exprs.enum_type_base[slot]
 
-        return match {
-            base == null => work,
-            _ => {
-                ...work,
-                exprs: work.exprs.push(base)[0]
-            }
+        if (base == null) {
+            return work
         }
+
+        return {
+            ...work,
+            exprs: work.exprs.push(base)[0]
+        }
+    }
+
+    if (tag == ExpressionsKind.ContainerType) {
+        const { exprs: work_exprs, decls, stmts, shadows } = work
+
+        const with_fields = pushFields({
+            ast,
+            start: exprs.container_type_fields_start[slot],
+            len: exprs.container_type_fields_len[slot],
+            exprs: work_exprs
+        })
+
+        return pushDecls({
+            ast,
+            start: exprs.container_type_declarations_start[slot],
+            len: exprs.container_type_declarations_len[slot],
+            work: {
+                exprs: with_fields,
+                decls,
+                stmts,
+                shadows
+            }
+        })
     }
 
     return match tag {
@@ -115,20 +139,6 @@ export default function (in: Input): Output {
             len: exprs.namespace_type_len[slot],
             work
         }),
-        ExpressionsKind.ContainerType => pushDecls({
-            ast,
-            start: exprs.container_type_declarations_start[slot],
-            len: exprs.container_type_declarations_len[slot],
-            work: {
-                ...work,
-                exprs: pushFields({
-                    ast,
-                    start: exprs.container_type_fields_start[slot],
-                    len: exprs.container_type_fields_len[slot],
-                    exprs: work.exprs
-                })
-            }
-        }),
         ExpressionsKind.Call => {
             ...work,
             exprs: work.exprs.push(exprs.call_callee[slot])[0].concat(
@@ -149,6 +159,10 @@ export default function (in: Input): Output {
             ...work,
             exprs: work.exprs.push(exprs.unary_operand[slot])[0]
         },
-        _ => pushExprExtra(in)
+        _ => pushExprExtra({
+            ast,
+            id,
+            work
+        })
     }
 }

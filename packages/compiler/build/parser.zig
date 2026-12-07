@@ -258,12 +258,16 @@ pub fn shared(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.bui
     standard.addImport("bytes_backend", b.dependency("zxc_std", .{ .target = target, .optimize = optimize }).module("bytes_backend"));
 
     const string = b.createModule(.{ .root_source_file = b.dependency("zxc_std", .{}).path("src/string.zig"), .target = target, .optimize = optimize, .strip = strip });
+    const unwind_tables: ?std.builtin.UnwindTables = if (strip orelse false) .none else null;
+    const omit_fp: ?bool = if (strip orelse false) true else null;
 
     const generated = b.createModule(.{
         .root_source_file = source.main.path(b, "root.zig"),
         .target = target,
         .optimize = optimize,
         .strip = strip,
+        .unwind_tables = unwind_tables,
+        .omit_frame_pointer = omit_fp,
         .imports = &.{
             .{ .name = "zxc_abi", .module = abi },
             .{ .name = "zxc_standard", .module = standard },
@@ -316,6 +320,8 @@ pub fn shared(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.bui
         .target = target,
         .optimize = optimize,
         .strip = strip,
+        .unwind_tables = unwind_tables,
+        .omit_frame_pointer = omit_fp,
         .imports = &.{
             .{ .name = "zxc_abi", .module = collections_abi },
             .{ .name = "zxc_standard", .module = standard },
@@ -331,6 +337,8 @@ pub fn shared(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.bui
         .target = target,
         .optimize = optimize,
         .strip = strip,
+        .unwind_tables = unwind_tables,
+        .omit_frame_pointer = omit_fp,
         .imports = &.{
             .{ .name = "zxc_abi", .module = growth_abi },
             .{ .name = "zxc_standard", .module = standard },
@@ -345,6 +353,8 @@ pub fn shared(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.bui
         .target = target,
         .optimize = optimize,
         .strip = strip,
+        .unwind_tables = unwind_tables,
+        .omit_frame_pointer = omit_fp,
         .imports = &.{
             .{ .name = "zxc_abi", .module = execution_abi },
             .{ .name = "zxc_standard", .module = standard },
@@ -496,6 +506,8 @@ pub fn modules(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.bu
             .target = target,
             .optimize = optimize,
             .strip = strip,
+            .unwind_tables = if (strip orelse false) .none else null,
+            .omit_frame_pointer = if (strip orelse false) true else null,
         });
 
         module.addImport("generated", generated);

@@ -4,8 +4,9 @@
     <Args in={Execution.Planned} out={Execution.Outcome} />
 
     <If on={$in.plan.flat}>
-        <Return
-            value={{
+        <Call
+            fn="outcome/flat_open"
+            in={{
                 flat: $in,
                 open: $in.pick([
                     "first",
@@ -13,6 +14,8 @@
                 ])
             }}
         />
+
+        <Return value={$ctx.flat_open} />
     </If>
 
     <Call

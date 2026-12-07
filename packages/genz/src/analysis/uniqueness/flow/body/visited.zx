@@ -9,13 +9,17 @@ export default function (in: Input): Output {
         return []
     }
 
+    const zero: u64 = 0
+    const empty: u64[] = []
+
     return loop({
-        values: [0],
-        count: (in + bits_per_word - 1) / bits_per_word
+        values: empty,
+        remaining: (in + bits_per_word - 1) / bits_per_word
     }, {
-        while: state => state.values.length < state.count,
+        while: state => state.remaining != 0,
         next: state => {
-            state.values = state.values.concat(state.values)[0]
+            state.values = state.values.push(zero)[0]
+            state.remaining -= 1
         },
         return: state => state.values
     })
