@@ -1,0 +1,147 @@
+# zray 编译器 100x RSS 与执行耗时根因诊断报告
+
+> 诊断范围：面向 [todos_diagnosis.md](file:///Users/xwd/Documents/MatrixAges/zxc/docs/todos_diagnosis.md) 中的 Stage 2B Phase 2B-3（P0 性能、峰值内存与产物体积恢复）以及按 `/be-delusional` 思维框架将当前运行期指标（RSS、执行耗时）向 100x 量级推进的架构瓶颈分析。所有数字均取自当前工作区实测记录（未作推算或外推）。
+
+---
+
+## 一、基线快照与 100x 目标差距
+
+### 1.1 指标对比总览（实测口径：`main.json`，`-Doptimize=ReleaseSmall -Dgenerated-partitions=4`）
+
+| 指标维度              | 历史参考 `wave146-stage2`                             | 当前基线 `slice2a-stage2`                                                        | `smoke_stage1.py` 默认红线 | 100x 靶标（同轴极限 + 诚实下限）           |
+| :-------------------- | :---------------------------------------------------- | :------------------------------------------------------------------------------- | :------------------------- | :----------------------------------------- |
+| 峰值 RSS（`max_rss`） | 约 600 MB（参考基线）                                 | **1,010 MB**                                                                     | `<= 1,200 MB`              | **`<= 10 MB`**（流式 O(1) 模块工作集）     |
+| 墙钟耗时（`wall`）    | `< 7.92s`                                             | **14.98s**                                                                       | `<= 12.00s`                | **`<= 150 ms`**（单模块热增量 `<= 15 ms`） |
+| 推断耗时（`infer`）   | `< 3.48s`                                             | **4,983 ms**（`task-1027` 实测 `5,625 ms`）                                      | —                          | 单模块摘要复用逼近 `0 ms`                  |
+| 生成耗时（`emit`）    | `< 3.63s`                                             | **7,770 ms**（`task-1027` 实测 `8,429 ms`）                                      | —                          | 消减膨胀并直写/增量缓存                    |
+| 落盘耗时（`write`）   | `<= 190 ms`                                           | `task-1027` 实测 **`450 ms`**                                                    | —                          | 砍掉双份冗余与死包装后大幅收敛             |
+| 二进制体积（`bin`）   | **9.27 MB**（`__text = 7.91 MB`, `__const = 313 KB`） | **15.04 MB**（`15,774,048 B`，`__text = 12,538,728 B`，`__const = 1,138,984 B`） | `<= 13.00 MB`              | 随生成体积削减及去重显著收敛               |
+| 生成 `.zig` 产出      | —                                                     | **`153.37 MB`**（`8,050` 文件）                                                  | —                          | **`<= 15 MB`**（削减 `>= 90%`）            |
+
+> 注：`task-1027` 中 `slice2a-stage2` 执行 `main.json` 的完整输出统计为：`11 entries, 5164 modules analyzed, 0 reused, 3768 function files, 3704 generated, 75 reused; infer 5625ms, emit 8429ms, write 450ms`。
+
+### 1.2 源码规模 vs 生成物膨胀对比
+
+- **全仓源码规模**：
+    - `.zx`：`11,102` 个文件，共 **`12,948,882 B`（`12.95 MB`）**
+    - `.rx`：`2,319` 个文件，共 **`2,687,504 B`（`2.69 MB`）**
+    - `.zig`：`1,788` 个文件，共 **`13,007,702 B`（`13.01 MB`）**
+- **单次 `main.json` 生成产物（`packages/compiler/.zig-cache/o/a69a41cbb0a37edf81aef22b34e44d47/main`）**：
+    - 共 **`8,050` 个 `.zig` 文件，`153,369,683 B`（`153.37 MB`）**——相对 `15.64 MB` 全部 `.zx`/`.rx` 源码膨胀约 **10 倍**。
+- **下游 Zig 编译压力**：
+    - `task-1027` 期间实时 `ps aux` 观测到仅编译单个分区对象 `zxc_partition_0.o` 的 `zig build-obj` 进程就占用了 **`1,796,992 KB`（约 `1.80 GB`）RSS**。
+
+---
+
+## 二、七大核心瓶颈根因分析
+
+### 1. 双份生成镜像：`original/` 与 `part_0..3/` 全量重复落盘（占 `153.37 MB` 的 89.2%）
+
+- **实测分解**（`main` 输出目录）：
+    - `original/`：`3,769` 个文件，共 **`66.75 MB`**（其中 `original/root.zig` 为 `312.8 KB`）；
+    - `part_0`：`2,136` 个文件（`29.47 MB`），`part_1`：`745` 个文件（`22.10 MB`），`part_2`：`1,259` 个文件（`18.44 MB`），`part_3`：`11` 个文件（`0.12 MB`），分区小计 `4,151` 个文件、**`70.13 MB`**；
+    - 两者合计 **`136.88 MB`**。同一模块文件在两边各写一份，例如 `zxc_module_506d3b68a73eb73d.zig`（`529.3 KB`）、`74ecf55e8aca1388.zig`（`217.8 KB`）、`acdbc352db25cfb0.zig`（`200.2 KB`）、`5753c6db5a379757.zig`（`199.0 KB`）均在 `original/` 与 `part_*` 中重复出现。
+- **代码根因**：[parser.zig](file:///Users/xwd/Documents/MatrixAges/zxc/packages/compiler/build/parser.zig#L293-L305) 为 `zxc_comptime` 挂载了 `original/root.zig`，服务于 [const.zx](file:///Users/xwd/Documents/MatrixAges/zxc/packages/genz/src/analysis/partition/stub/const.zx#L9) 中的 `comptime_module = "zxc_comptime"`；后端输出流水线 [placements.zx](file:///Users/xwd/Documents/MatrixAges/zxc/packages/compiler/src/backends/zig/output/assembly/placements.zx)、[originals.zx](file:///Users/xwd/Documents/MatrixAges/zxc/packages/compiler/src/backends/zig/output/inventory/originals.zx) 与 [run.rx](file:///Users/xwd/Documents/MatrixAges/zxc/packages/compiler/src/backends/zig/output/tree/run.rx) 因此将整套模块实体同时生成到 `original/` 与 `part_0..3/`。
+
+### 2. 未使用 `pub fn call` 包装全量生成 + 单文件 `fromSlice`/`.view()` 膨胀
+
+- **代码根因**：[plan.zx](file:///Users/xwd/Documents/MatrixAges/zxc/packages/compiler/src/backends/zig/function_units/plan.zx#L30) 的 `regular: marked || values[index]` 对 `3,614` 个 `main` 模块与 `3,707` 个 `execution` 模块产出 `val_only = 0`，即几乎全仓每个模块在 `pub fn callValue` 之前都额外生成了 `pub fn call` 包装函数：
+    - 总计生成 **`23.1 MB`**（`main` `3,365` 模块）+ **`13.2 MB`**（`execution` `2,876` 模块）= **`36.3 MB`** 未被使用的 `pub fn call` Zig 源码；
+    - 编译进 `zcu.o` 后残留 **`2,023.8 KB`** 的死 `t:zxc_module.call` 机器码（例如 `b80cccf8.call` 占 `105 KB`，`28a5e0fc.call` 占 `70 KB`）。
+- **单文件极端膨胀实测**：
+    - `zxc_module_506d3b68a73eb73d.zig`（对应 `gateway/host/build.rx`）：全文 **`542,027 B`** 仅 `754` 行，内部密集包含 **`2,728` 次 `fromSlice`** 与 **`2,729` 次 `.view()`**（其中未使用的 `pub fn call` 占 `480 KB`）；
+    - `2897bc96`（`slot_pointer.zx`）：`217 KB`，包含 `1,072` 次 `fromSlice` 与 `1,060` 次 `.view()`。
+
+### 3. `execution_genz_facade` 巨型按值 Union（`18.76 KB / 17.53 KB`）+ `819 KB` 全零 `__const` + `4,604` 处 `(in).*` 拷贝
+
+- **代码根因**：[execution_model.zx](file:///Users/xwd/Documents/MatrixAges/zxc/packages/genz/src/analysis/facade/execution_model.zx) 将 27 个操作合并为单一按值 tagged union（`Request = 18,760 B`、`Response = 17,528 B`），尺寸被仅有的 4 个巨型按值变体拖垮：
+    - `LowerLoop`（`18,752 B / 17,520 B`）、`LowerParallel`（`13,216 B / 11,632 B`）、`ExecuteTransform`（`10,552 B / 6,888 B`）、`ExecuteStatementTraversal`（`9,384 B / 8,896 B`）；
+    - 而其余 23 个轻量操作（如 `DirectAstRange` `24B/48B`、`GrowthDelivery` `296B/4B`、`Construction` `792B/4B`、`AnalysisWorkflow` `2B/2B`）每次调用都被迫背负整个 `18.76 KB / 17.53 KB` 联合体模板。
+- **二进制与栈帧后果**：
+    - `zcu.o` 的 `863,712 B` `__TEXT,__const` 段中 **`819,296 B`（94.9%）是全零填充模板**；
+    - `l_public_95514587f9d6d242.executeIn` 单函数膨胀至 **`281,028 B`**，栈帧高达 **`241,888 B`（`236 KB`）**，在 27 个分支上展开 16B SIMD 拷贝。
+- **叠加拷贝源头**：[inline/bindings.zx](file:///Users/xwd/Documents/MatrixAges/zxc/packages/genz/src/analysis/inline/bindings.zx#L23) 原硬编码 `borrows: [false]`，且 `scope/bindings` 未对只读借用入参做别名消解，导致仅 `execution` 分支就产生 **`4,604` 处 `(in).*` 整结构体拷贝**（`3e934658` 中 `53` 处、`c644e147` 中 `43` 处、`cfa4771f` 中 `38` 处、`43b735aa` 中 `28` 处）。
+
+### 4. 标称类型表与分片膨胀（`9.06 MB` / `26,992` 类型）
+
+- `main/types.zig`：单文件 **`2,957,514 B`（`2.82 MB`）**、`53,984` 行、包含 **`26,992` 个 `pub const`**；
+- `main/types/`：`64` 个分片文件，总计 **`6.24 MB`**。下游每个 `zig build-obj` 分区都要导入并解析这套 2.7 万规模的类型命名空间。
+
+### 5. `execution` 与 `main` 重复编译 `469` 个共享模块函数（双份各 `~1.33 MB`）
+
+- `execution` 直接编入主对象 `zcu.o`，而 `main` 通过 `zxc_partition_0..3.o` 链接，致使 **`469` 个共享 `zxc_module_*` 函数在两端同时各编一份**：`zcu.o` 中占 **`1,330.1 KB`**，`zxc_partition_0..3.o` 中再占 **`1,328.4 KB`**。
+
+### 6. 峰值 RSS `1,010 MB`：全量常驻 Arena + 多处局部内存泄漏与重复构图
+
+- [modules.zig](file:///Users/xwd/Documents/MatrixAges/zxc/packages/compiler/src/backends/zig/modules.zig)：`RenderWorker.scratch` 与 `TypeScratch` 在 `Work.run` 256-unit 批处理循环内部持续持有分配，未外提复用；
+- [evaluate.zig](file:///Users/xwd/Documents/MatrixAges/zxc/packages/genz/src/zx/expressions/evaluate.zig)：即使 `cache != null` 仍分配 `arenas[16]`；`expr_scratch` 未在 resume 循环每次迭代时 rewind；
+- [scope.zig](file:///Users/xwd/Documents/MatrixAges/zxc/packages/compiler/src/rx/analysis/inference/scope.zig#L109)：`Scope.read` 将临时 scratch 分配直接泄漏到 `graph.pending.allocator`；
+- [shared_generation.zig](file:///Users/xwd/Documents/MatrixAges/zxc/packages/compiler/build/shared_generation.zig#L70) 与 [project.zig](file:///Users/xwd/Documents/MatrixAges/zxc/packages/compiler/src/rx/analysis/project.zig#L320) 重复构建 `source_graph`；[shared_generation.zig](file:///Users/xwd/Documents/MatrixAges/zxc/packages/compiler/build/shared_generation.zig)、[generate_parser.zig](file:///Users/xwd/Documents/MatrixAges/zxc/packages/compiler/build/generate_parser.zig) 与 [state.zig](file:///Users/xwd/Documents/MatrixAges/zxc/packages/compiler/build/resident/state.zig) 中的一次性前端 Arena 在进入 `emit` 后仍未释放；
+- **结构性主因**：全量 `5,164` 个模块的 AST/IR/分析产物在整个生成期内并发驻留堆上，缺少按模块流式处理后即刻按页回收的工作集设计。
+
+### 7. 增量复用率近乎为零（冷态 `infer ~5.0–5.6s`、`emit ~7.8–8.4s`、`write ~450ms`）
+
+- 实测日志显示 `5,164 modules analyzed, 0 reused, 3,768 function files, 3,704 generated, 75 reused`。由于缺少基于内容摘要的模块级二进制 IR 与类型摘要零拷贝缓存，常规构建无法按单模块细粒度跳过推断与代码生成。
+
+---
+
+## 三、分阶段 10x–100x 架构演进路线（先小切片试点验证，再扩面）
+
+> 严格执行 [AGENTS.md](file:///Users/xwd/Documents/MatrixAges/zxc/AGENTS.md) “先小切片试点实测 RSS / wall / 生成字节 / bin 净收益，确认有效后再扩面”的原则。
+
+### Phase A：高确定性代码/镜像大瘦身（先击穿默认红线 `<= 13 MB / <= 12s / <= 600 MB`）
+
+- **A1（收口工作区既有 Slice 2B）**：修正 [reference.zx](file:///Users/xwd/Documents/MatrixAges/zxc/packages/genz/src/analysis/access/reference.zx#L57) 空格格式，完成 `stage1 -> stage2` 验证，核验 `borrows` 别名消解对 `execution` 中 `4,604` 处 `(in).*` 拷贝的清零效果，并复跑 `test-type-validation`。
+- **A2（拆分/指针化巨型 Facade Union）**：在 [execution_model.zx](file:///Users/xwd/Documents/MatrixAges/zxc/packages/genz/src/analysis/facade/execution_model.zx) 中将 `LowerLoop`、`LowerParallel`、`ExecuteTransform`、`ExecuteStatementTraversal` 4 个巨型按值变体拆出或指针借用传递，目标直接消除 `819 KB` 全零 `__const` 模板与 `236 KB` 栈帧。
+- **A3（彻底消灭 `original/` vs `part_0..3/` 双份落盘）**：围绕 [parser.zig](file:///Users/xwd/Documents/MatrixAges/zxc/packages/compiler/build/parser.zig#L293-L305)、[placements.zx](file:///Users/xwd/Documents/MatrixAges/zxc/packages/compiler/src/backends/zig/output/assembly/placements.zx) 与 [run.rx](file:///Users/xwd/Documents/MatrixAges/zxc/packages/compiler/src/backends/zig/output/tree/run.rx)，取消全量 `original/` (`66.75 MB`) 镜像，使 `zxc_comptime` 共享单一源码树或仅对实际 `comptime` 闭包按需产出。
+- **A4（按需生成 `pub fn call` + 抑制 `fromSlice`/`.view()` 膨胀）**：修正 [plan.zx](file:///Users/xwd/Documents/MatrixAges/zxc/packages/compiler/src/backends/zig/function_units/plan.zx#L30)，停止生成未使用的 `pub fn call` 包装（砍掉 `36.3 MB` 源码及 `zcu.o` `2.02 MB` 死代码），并定位 `506d3b68` 中 `2,728` 次 `fromSlice`/`.view()` 膨胀根源。
+
+### Phase B：峰值 RSS 数量级压降（`1,010 MB -> < 150 MB -> 冲击 <= 10–30 MB`）
+
+- **B1（单点止漏与生命周期收紧）**：
+    - [modules.zig](file:///Users/xwd/Documents/MatrixAges/zxc/packages/compiler/src/backends/zig/modules.zig)：将 `RenderWorker.scratch` 与 `TypeScratch` 外提出 256-unit 批处理循环；
+    - [evaluate.zig](file:///Users/xwd/Documents/MatrixAges/zxc/packages/genz/src/zx/expressions/evaluate.zig)：`cache != null` 时跳过 `arenas[16]` 分配，并在每次 resume 循环末尾 rewind `expr_scratch`；
+    - [scope.zig](file:///Users/xwd/Documents/MatrixAges/zxc/packages/compiler/src/rx/analysis/inference/scope.zig#L109)：为 `Scope.read` 引入独立临时 `ArenaAllocator`，停止向 `graph.pending.allocator` 泄漏；
+    - [shared_generation.zig](file:///Users/xwd/Documents/MatrixAges/zxc/packages/compiler/build/shared_generation.zig#L70) / [project.zig](file:///Users/xwd/Documents/MatrixAges/zxc/packages/compiler/src/rx/analysis/project.zig#L320)：消除重复 `source_graph` 构图，并在进入 `emit` 前释放一次性前端 Arena。
+- **B2（流式 O(1) 模块工作集 + 去重共享函数与标称类型）**：
+    - 将 `5,164` 模块“全量常驻推断再全量生成”改造为**单模块流式推断 → 降级 → 写出 → 整页释放 Arena**，配合密集 `u32` 索引 / 字符串驻留；
+    - 消除 `execution` 与 `main` 之间 `469` 个 `zxc_module_*`（`~1.33 MB`）重复编译；
+    - 压缩 `main/types.zig`（`2.82 MB` / `26,992` `pub const`）与 `types/`（`6.24 MB`）分片，降低后端内存及下游 Zig 编译 `1.80 GB` RSS。
+
+### Phase C：执行耗时向 100x 推进与诚实物理下限证明
+
+- **C1（细粒度内容寻址缓存 + mmap 零拷贝二进制摘要）**：对 `infer` 与 `emit` 建立按模块内容哈希索引的紧凑二进制摘要与输出缓存，目标推动单文件热增量耗时 `<= 15 ms`、全流程复用逼近 `<= 150 ms`。
+- **C2（Honest Floor 量化证明）**：严格隔离报告 **（A）空缓存冷全量** 与 **（B）热增量 / 单文件修改** 两套数据。对于空缓存冷全量读取并解析 `15.64 MB` `.zx`/`.rx` 源码（`5,164` 模块）的场景，若在物理层面存在不可压缩的磁盘/mmap I/O、核心符号/类型表驻留字节数或单遍 CPU 周期下限，必须输出分阶段计时分解、活跃堆字节直方图与输入最小理论下限作为可证伪证据，绝不以热缓存或 `--serve` 驻留数据混充冷启动表现。
+
+---
+
+## 四、铁律不变量与当前工作区状态备忘
+
+### 4.1 不可违背的架构与验证约束
+
+- **架构红线**：遵循 [AGENTS.md](file:///Users/xwd/Documents/MatrixAges/zxc/AGENTS.md) —— Zig 代码只经 `genz` + 统一 `printer` 生成、Zero runtime 静态链接、Zero-copy 契约、`packages/std` 纯净与四类越界零新增且存量净收敛、严禁将 `.zx`/`.rx` 逻辑退回手写 Zig。
+- **验收门禁**：必须实测通过三阶段零缓存自编译等价闭环（`stage1 == stage2 == stage3` SHA-256 与 5 清单逐字节一致）、`test-type-validation`、[verify_tier1.py](file:///Users/xwd/Documents/MatrixAges/zxc/scripts/verify_tier1.py) 及对应门禁脚本；严禁放宽断言、严禁使用 `--allow-perf-regression` 或调宽 [smoke_stage1.py](file:///Users/xwd/Documents/MatrixAges/zxc/scripts/smoke_stage1.py) 默认红线（`<= 1200 MB / <= 12s / <= 13 MB`）。
+
+### 4.2 当前工作区现场快照与止损归档
+
+- **触发机制**：因单波耗时与步数达 [behavior_health_diagnosis.md](file:///Users/xwd/Documents/MatrixAges/zxc/docs/behavior_health_diagnosis.md) 止损条件，且默认 `smoke_stage1.py` 门禁仍有 `wall` / `bin` 两项超线，本会话已严格按规则将 `packages/` 已验证改动完整导出补丁并干净还原工作区，仅保留文档诊断与交接更新。
+- **已验证并可复现补丁**：`.zig-cache/verification-tmp/p0-stage2b-slices-2b-a4-a3-b1-verified-20261206.patch`（`827 KB`，已通过 `git apply --check`，包含 `Slice 1` + `Pilot 2A` + `Slice 2B` + `Slice A4` + `Slice A3` + `Slice B1`），对应 `stage2` 二进制已保存至 `.zig-cache/verification-tmp/slice-b1-stage2`（且每步均通过 `stage1 -> stage2` 与 `packages/test` `test-type-validation`）。
+
+---
+
+## 五、本会话已验证切片实测结果（`main.json`，`-Doptimize=ReleaseSmall -Dgenerated-partitions=4`）
+
+| 阶段 / 切片                                                                            | Binary                                             | `wall`                   | `infer` / `emit` / `write`       | `max_rss`                    | `main` 生成 `.zig`                        | 验证状态                    |
+| -------------------------------------------------------------------------------------- | -------------------------------------------------- | ------------------------ | -------------------------------- | ---------------------------- | ----------------------------------------- | --------------------------- |
+| 历史参照（`wave146-stage2`）                                                           | `9.27 MB` (`__text 7.91 MB`)                       | `7.92s–8.01s`            | `3,481 / 3,629 / 280 ms`         | `~952 MB` (`ps ~600–700 MB`) | —                                         | 历史标杆                    |
+| 基线快照（`slice2a-stage2`）                                                           | `15.04 MB`                                         | `14.98s`                 | —                                | `1,010 MB`                   | `153.37 MB` / `8,050` 文件                | `test-type-validation PASS` |
+| **A1 / Slice 2B**（`borrows` 别名消解）                                                | `15.06 MB`                                         | `14.83s`                 | `4,982 / 7,726 / 211 ms`         | `1,022 MB`                   | `execution (in).* 4,604 -> 4,525`         | `stage2` + `type-val PASS`  |
+| **A4**（按需生成 `pub fn call`）                                                       | `15.33 MB`                                         | `14.54s`                 | `4,992 / 7,534 / 178 ms`         | `1,021 MB`                   | **`103.76 MB`**（`-49.61 MB` / `-32.3%`） | `stage2` + `type-val PASS`  |
+| **A3**（叶子 `original/` + 根闭包 `signatures.zig`）                                   | `15.33 MB`                                         | `14.61s`                 | `5,005 / 7,579 / 178 ms`         | `1,022 MB`                   | **`60.06 MB`** / `4,566` 文件（`-60.8%`） | `stage2` + `type-val PASS`  |
+| **B1**（`Scope.read` Arena + worker scratch + 免 one-shot 历史哈希 + `scratch_frame`） | `15.33 MB`（`__text 12.79 MB`、`__const 1.14 MB`） | **`12.94s`**（`-2.04s`） | **`3,291`** / `7,576` / `200 ms` | **`1,005 MB`**               | `original/ 0.12 MB`（`12` 文件）          | `stage2` + `type-val PASS`  |
+
+> **关键新发现**：
+>
+> 1. `A4 + A3` 实测将 `main` 生成树从 `153.37 MB / 8,050 文件` 压至 `60.06 MB / 4,566 文件`（`-93.31 MB / -60.8%`），`original/` 从 `66.75 MB` 降至 `0.12 MB`，并重新激活 `part_0_abi.zig` / `part_0/abi.hash` 分片；
+> 2. `B1` 使 **`infer` 从 `5,005 ms` 降至 `3,291 ms`（`-34.2%`，已反超历史 `wave146-stage2` 的 `3,481 ms`）**，`wall` 降至 `12.94s`（距 `<= 12.00s` 门禁仅差 `0.94s`）；
+> 3. **剩余 `bin = 15.33 MB > 13.00 MB` 与 `emit = 7,576 ms` 根因**：4 个 `main` 分区 `.o` 合计 `__text = 6.14 MB`（`part_0=2.51, part_1=1.83, part_2=1.78, part_3=0.02 MB`），其余 **`6.65 MB __text` 与 `780 KB __const`** 集中在**未分区编译**的 `execution`（`56.26 MB`，`types.zig 3.69 MB`）与 [execution_model.zx](file:///Users/xwd/Documents/MatrixAges/zxc/packages/genz/src/analysis/facade/execution_model.zx) 巨型值语义分发链路。下一步应以 `A2`（拆分/指针化巨型 Facade Union）及 `emit` 热点加速击穿 `<= 13.00 MB / <= 12.00s`，随后继续推进 `B2/C` 100x 目标。

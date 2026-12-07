@@ -1,47 +1,40 @@
-# Stage 2B P0 止损交接与后续冲刺计划（2026-12-06）
+# Stage 2B P0 止损交接与下一波执行指引（2026-12-06）
 
-> 当前分支 `master`（基线 `d7fd6af15`）已保持干净（仅提交 `docs/` 目标与交接更新；未达标源码已导出已校验补丁后干净还原）。严禁调宽 `scripts/smoke_stage1.py` 默认红线（`<= 1200 MB RSS / <= 12s wall / <= 13 MB bin`）或使用 `--allow-perf-regression`。
+> 当前分支 `master` 已恢复干净（仅提交 `docs/`、`AGENTS.md` 诊断/交接与用户目标记录；未达 `smoke_stage1.py` 默认红线的源码已导出已校验补丁并干净还原 `packages/`）。严禁调宽 [smoke_stage1.py](file:///Users/xwd/Documents/MatrixAges/zxc/scripts/smoke_stage1.py) 默认红线（`<= 1200 MB RSS / <= 12s wall / <= 13 MB bin`）或使用 `--allow-perf-regression`。
+> 若本会话是按本 `HANDOFF.md` 新启动的接力 `/goal` 会话，请忽略 [behavior_health_diagnosis.md](file:///Users/xwd/Documents/MatrixAges/zxc/docs/behavior_health_diagnosis.md) 中针对旧会话 `6f131c3f-0a21-4f9e-8e4d-b4f8c604639f` 的一次性止损指令，直接按下方路线推进。
 
-## 1. 当前核心产物与可复现补丁（已通过 `git apply --check`）
+## 1. 保留产物与可复现补丁（已通过 `git apply --check`）
 
-- `.zig-cache/.cleanup-keep`（已保持原状，禁止提前删除）：
+- `.zig-cache/.cleanup-keep`（保持原状，禁止提前删除）：
     - Line 1（`stage0`）：`.zig-cache/verification-tmp/wave163-stage2/bin/zxc-bootstrap`
-    - Line 2（性能对照不可变基线，不可作 `stage0`）：`.zig-cache/verification-tmp/wave146-stage2/bin/zxc-bootstrap`（`9.27 MB`，`__text=7,913,940 B`、`__const=313,560 B`、`wall=7.92s–8.01s`、`infer 3,481ms`、`emit 3,629ms`、`write 280ms`、`ru_maxrss=0.93 GB` / `ps ~600–700 MB`）
-- 本会话导出的两份干净补丁（均已通过 `git apply --check`，可直接基于 `HEAD` 复现）：
-    1. `.zig-cache/verification-tmp/p0-stage2b-pilot3-verified-20261206.patch`（`753 KB`，`stage1 -> stage2` 可零报错自编译）：
-        - 含 `.cap=0`/arena RSS 修复 + `Continuation` 6 变体 `TaggedUnion` + 3 路 Facade 收缩 + Steps A–D `*const` 传参借用；
-        - Pilot 1：`packages/genz/src/ast/rows/value_expressions.d.zx` + `bind_address.zx` 左值直取免 `publishOperand`（`main` `(&operand_` `20,042 -> 14,718`）+ `clip_needed`；
-        - Pilot 2：`compiler/src/rx/analysis/execution_facade/` 扁平化 42 路 `is_direct` `TaggedUnion` + `validate.zig` / `commit.zig` 切至 `executeCanonical`；
-        - Pilot 3：`genz/src/analysis/facade/execution.rx` 扁平化 27 路直派（删除 5 个 `exec_group`/`exec_dispatch_*` 中间体）+ `genz/src/analysis/references/thread.zx` 按需生成 `callThread`（`main` 生成目录 `pub fn callThread` 从 `1,194` 降至 `92`）。
-    2. `.zig-cache/verification-tmp/p0-stage2b-pilot4-wip-20261206.patch`（`770 KB`，= Pilot 3 全部改动 + Pilot 4 `genz/src/analysis/state/` 恢复 `>=6` 字段结构体重装箱）：
-        - `frozen.zx` 恢复 `small_built = count < 6`（移除 `!has_list` 与 `pure_built` 绕过，删除 `pure_built.zx` 与孤儿 `has_list.zx`）；
-        - `grown.zx` 移除 `from_boundaries`/`threaded` 强制拆箱，`row_storage.zx` + `select.rx` 移除 `carrier` 强制拆箱（保留行容器内小行拆箱，且已确认 `query.zx:60-72` / `storage.zx:44` / `list.zx:24-36` 同受 `selected[child]` 守卫一致）。
+    - Line 2（性能对照不可变基线，不可作 `stage0`）：`.zig-cache/verification-tmp/wave146-stage2/bin/zxc-bootstrap`（`9.27 MB`，`__text=7,913,940 B`、`__const=313,560 B`、`wall=7.92s–8.01s`、`infer 3,481ms`、`emit 3,629ms`、`write 280ms`）
+- 本会话导出的**全套已通过 `stage2` 与 `test-type-validation` 验证**的累积补丁：
+    - `.zig-cache/verification-tmp/p0-stage2b-slices-2b-a4-a3-b1-verified-20261206.patch`（`827 KB`，`git apply --check` 通过；对应 `stage2` 快照见 `.zig-cache/verification-tmp/slice-b1-stage2`）
+    - 包含内容：`Slice 1 + Pilot 2A` + `Slice 2B`（`borrows` 别名消解）+ `Slice A4`（按需 `pub fn call`）+ `Slice A3`（叶子 `original/` + 根闭包 `signatures.zig` + 恢复 `part_*_abi.zig` 分片）+ `Slice B1`（`Scope.read` 局部 Arena、复用 worker scratch/TypeScratch、`expr_scratch` 有界回收、消除 `resident.request == null` 下的重复历史哈希与 `scratch_frame` 提前释放）。
 
 ## 2. 本会话实测对比（`main.json`，`-Doptimize=ReleaseSmall -Dgenerated-partitions=4`）
 
-| 阶段 / 切片                          | Binary     | `__text`       | `__const`     | `ru_maxrss`                  | `wall`        | `infer` / `emit` / `write`                     | 状态                          |
-| ------------------------------------ | ---------- | -------------- | ------------- | ---------------------------- | ------------- | ---------------------------------------------- | ----------------------------- |
-| 基线参考（`wave146-stage2`）         | `9.27 MB`  | `7,913,940 B`  | `313,560 B`   | `0.93 GB` (`ps ~600–700 MB`) | `7.92s–8.01s` | `3,481ms / 3,629ms / 280ms`                    | 历史标杆                      |
-| WIP（`facades-borrow-wip` `stage2`） | `15.77 MB` | —              | —             | `995 MB`                     | `15.78s`      | `5,198ms / 8,354ms / 198ms`                    | RSS 过线                      |
-| Pilot 1（`stage2`）                  | `15.28 MB` | `12,661,416 B` | `1,237,656 B` | `992 MB`                     | `16.02s`      | `5,289ms / 8,608ms / 204ms`                    | 可自编，超红线                |
-| Pilot 2+3（`stage2`）                | `15.36 MB` | `12,773,476 B` | `1,211,608 B` | **`976 MB`**                 | `15.87s`      | `5,149ms / 8,578ms / **`188ms`**`              | `write` 优于基线              |
-| Pilot 4（`stage1 -> stage2`）        | 待测       | 待测           | 待测          | 待测                         | 待测          | `stage1` 生成耗时 `6,333ms / 10,589ms / 827ms` | `stage2` Zig 编译报 2 处 7 错 |
+| 阶段 / 切片                  | Binary     | `wall`        | `infer` / `emit` / `write`       | `max_rss`      | `main` 生成目录                           | 验证状态        |
+| ---------------------------- | ---------- | ------------- | -------------------------------- | -------------- | ----------------------------------------- | --------------- |
+| 历史标杆（`wave146-stage2`） | `9.27 MB`  | `7.92s–8.01s` | `3,481 / 3,629 / 280 ms`         | `~952 MB`      | —                                         | 不可变参考      |
+| 基线快照（`slice2a-stage2`） | `15.04 MB` | `14.98s`      | —                                | `1,010 MB`     | `153.37 MB` / `8,050` 文件                | 已归档          |
+| `Slice 2B`（`stage2`）       | `15.06 MB` | `14.83s`      | `4,982 / 7,726 / 211 ms`         | `1,022 MB`     | `execution (in).* 4,604 -> 4,525`         | `type-val PASS` |
+| `Slice A4`（`stage2`）       | `15.33 MB` | `14.54s`      | `4,992 / 7,534 / 178 ms`         | `1,021 MB`     | `103.76 MB`（`-49.61 MB`）                | `type-val PASS` |
+| `Slice A3`（`stage2`）       | `15.33 MB` | `14.61s`      | `5,005 / 7,579 / 178 ms`         | `1,022 MB`     | **`60.06 MB`** / `4,566` 文件（`-60.8%`） | `type-val PASS` |
+| **`Slice B1`（`stage2`）**   | `15.33 MB` | **`12.94s`**  | **`3,291` / `7,576` / `200 ms`** | **`1,005 MB`** | `original/ 0.12 MB`（`12` 文件）          | `type-val PASS` |
 
-- **Pilot 4 `stage2` 精确编译报错（已完全定位，只需修复手写 Zig 包装层 2 处）**：
-    1. `packages/genz/src/zx/members.zig:71,80`：`target.state = result.state;`（`collections` 中 `State` 在 `>=6` 字段重新装箱后变为 `zx_type_*` vs `value_*`，需按装箱边界转换而非直接字段赋值）。
-    2. `packages/genz/src/zx/value_call/locals.zig:61` → `packages/core/src/columns.zig:293,299`：`expected struct or union; found '[]const bool'` / `'[]const u32'`（`Locals` 重新装箱后原始 `[]const bool` / `[]const u32` 切片触发了 `columns.zig` 的 `List` 包装误匹配）。
-- **另记观察项**：Pilot 2+3 相比 Pilot 1 `bin` 反而上升 `+0.08 MB`（`__text +112 KB`），恢复可编后应核查是 `generated_genz_exports.reference_thread`、42 路扁平 `execution_rx_facade` 还是 `validate/commit` `executeCanonical` 引起。
+- **剩余红线缺口与根因定位**（见 [perf_rss_100x_diagnosis.md](file:///Users/xwd/Documents/MatrixAges/zxc/docs/perf_rss_100x_diagnosis.md)）：
+    1. **`bin = 15.33 MB > 13.00 MB`（差 `2.33 MB`）**：4 个 `main` 分区 `.o` 合计 `__text = 6.14 MB`（`part_0..3`: `2.51 / 1.83 / 1.78 / 0.02 MB`），剩余 **`6.65 MB __text` + `780 KB __const`** 来自**未分区**的 `execution`（`56.26 MB`、`types.zig 3.69 MB`、`zxc_module_0fc318fb 454 KB`、`ab0c082b 325 KB`）及 [execution_model.zx](file:///Users/xwd/Documents/MatrixAges/zxc/packages/genz/src/analysis/facade/execution_model.zx) 巨型按值 Facade Union。
+    2. **`wall = 12.94s > 12.00s`（差 `0.94s`）**：`infer` 已压到 **`3.29s`**（优于历史 `3.48s`），当前主要卡在 `emit`（`7.58s`）。
 
-## 3. 下一会话直接执行的单一聚焦路线（先打穿红线过关，再冲 `~600 MB ru_maxrss` + 历史最优各阶段耗时）
+## 3. 下一会话直接执行的单一聚焦路线（先打穿红线并完成 Stage 2B，再冲 Phase B2/C）
 
-1. **首选最小试点 Pilot 4A（先修复 `>=6` 字段重装箱链路并实测收益）**：
-    - 执行 `git apply .zig-cache/verification-tmp/p0-stage2b-pilot4-wip-20261206.patch`；
-    - 仅修复 `packages/genz/src/zx/members.zig:71,80` 与 `packages/genz/src/zx/value_call/locals.zig:61` 两处类型适配，直接编 `stage1 -> stage2` 并跑 `smoke_stage1.py`，立即观察 `small_built = count < 6` + `*const` 传参下 `bin`、`__const`、`emit` 与 `wall` 是否直接跌破 `<= 13.00 MB / <= 12.00s`（若无效或负收益，则回到 `p0-stage2b-pilot3-verified-20261206.patch` 分块排查）。
-2. **若仍需压降 `bin` / `emit` / `wall`（Pilot 4B 备选正交切片）**：
-    - 裁剪 `zxc_partition_0..3.o` 中 `~349 KB` 死 `_zxc_module_*_call` 导出（`compiler/src/backends/zig/partition/emission/{scan,support}.zx`、`output/assembly/public_files.zx`、`genz/src/analysis/references/imports.rx`）；
-    - 去重无调用者的 `executeValue`（`public_a80ce9b5` 约 `145 KB`）；
-    - 消除 `inline/{bind,bindings}.zx:23`（`borrows: [false]`）对内联 `unwrap_*` `TaggedUnion` 的 `(in).*` 复制与 `growth/delivery` 对静态 `null` 分支的 `var renewed_N = @as(?Payload, null); zxRenew(...)`。
-3. **冲刺用户新要求：`ru_maxrss ~600 MB` + 各执行时间历史最优（`infer < 3.48s`、`emit < 3.63s`、`write <= 190ms`、`wall < 7.92s`）**：
-    - `infer` 剖面定位（当前 `5.15s -> 目标 <3.48s`）与 `emit` 剖面定位（`8.58s -> 目标 <3.63s`）；
-    - 压降 `ru_maxrss`（当前 `976 MB -> 目标 ~600 MB`）：在 `infer` 完成后及时收缩/释放不再用于 `emit` 的前端临时 arena，并约束 `emit` 并发分区 worker 的 scratch arena 峰值叠加。
-4. **Stage 2B 关口收口**：仅在默认门禁 `smoke_stage1.py`（`<=1200MB / <=12s / <=13MB`）实测通过后，依次跑 `verify_tier1.py`、`audit_wave.py --base HEAD --diagnosis-gate --check-serve`、`check_repo_rules.py --files --base HEAD --check-serve` 与 1 次清缓存 Tier 2 三阶段自编译（`stage1 == stage2 == stage3` + 5 清单 + 3 次冷 `main.json`），刷新 `.zig-cache/.cleanup-keep` 第 1 行后再删 `wave163-stage2`、勾选 [todos_diagnosis.md](file:///Users/xwd/Documents/MatrixAges/zxc/docs/todos_diagnosis.md#L192) Stage 2B `[x]`、全量提交推送，再进入 Stage 2C。
+1. **先恢复已验证基线补丁或单独试点 `Slice A2`**：
+    - 可直接执行 `git apply .zig-cache/verification-tmp/p0-stage2b-slices-2b-a4-a3-b1-verified-20261206.patch`（并以 `.zig-cache/verification-tmp/slice-b1-stage2` 作为 `-Dstage0` 起点，避免重跑 3 次 `A4/A3/B1` 自举）；或先在干净 `master` 上单独小切片验证 `Slice A2` 后合入。
+2. **首要聚焦试点：`Slice A2`（击穿 `bin <= 13.00 MB` 与 `wall <= 12.00s`）**：
+    - 核查并拆分 [execution_model.zx](file:///Users/xwd/Documents/MatrixAges/zxc/packages/genz/src/analysis/facade/execution_model.zx) 中 4 个巨型按值变体（`LowerLoop`、`LowerParallel`、`ExecuteTransform`、`ExecuteStatementTraversal`）及 `execution` 未分区超级模块体积，消解 `1.14 MB __const` 与 `execution` 冗余代码生成（注意严守 `audit_wave.py` `entries.zig` `.path =` 净增 `<= 0` 门禁）。
+    - 同步对 `emit`（`7.58s`）做轻量热点剖面定位（如 `Batch.generate` / `createJobs` 热路径与 `execution_genz_facade` 分发开销），争取一举压至 `wall <= 12.00s`、`bin <= 13.00 MB`。
+3. **Stage 2B 关口收口（仅当默认 `smoke_stage1.py` 实测 `PASS` 后）**：
+    - 依次通过 `test-type-validation`、`scripts/verify_tier1.py`、`audit_wave.py --base HEAD --diagnosis-gate --check-serve` 与 `scripts/check_repo_rules.py --files --base HEAD --check-serve`；
+    - 运行 **1 次** Tier 2 清缓存三阶段自编译等价闭环（`stage1 == stage2 == stage3` + 5 清单 + 3 次冷/热 `main.json`）及回归测试，刷新 `.zig-cache/.cleanup-keep` 第 1 行后删除旧 `wave163-stage2` 与旧 `verification-tmp` 快照，勾选 [todos_diagnosis.md](file:///Users/xwd/Documents/MatrixAges/zxc/docs/todos_diagnosis.md#L192) Phase 2B-3 `[x]`，全量提交推送。
+4. **后续 100x 路线**：转入 [perf_rss_100x_diagnosis.md](file:///Users/xwd/Documents/MatrixAges/zxc/docs/perf_rss_100x_diagnosis.md) **Phase B2（单模块流式生成 + `types.zig` / 跨库 `469` 重复模块压缩）** 与 **Phase C（内容寻址细粒度缓存 `<= 15ms` 增量 + Honest Floor 实测证明）**。
