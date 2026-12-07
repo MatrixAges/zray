@@ -65,10 +65,10 @@ pub const BatchResult = union(enum) {
     pub const PlanItem = struct { body: usize, plan: Function.Plan };
 };
 
-pub fn batch(comptime kind: Memo.Kind, ctx: *Context, cache: *Memo, round: *std.heap.ArenaAllocator, raw_bodies: []const u64, revisions: ?*Round.Revisions) Error!BatchResult {
+pub fn batch(comptime kind: Memo.Kind, ctx: *Context, cache: *Memo, batch_arena: *std.heap.ArenaAllocator, raw_bodies: []const u64, revisions: ?*Round.Revisions) Error!BatchResult {
     const memo: ?*Memo = if (cache.persistent) cache else null;
     const pool = ctx.rounds.?.ahead.pool;
-    const round_alloc = round.allocator();
+    const batch_alloc = batch_arena.allocator();
     const empty_fb: []const Round.Feedback = &.{};
     const empty_plans: []const BatchResult.PlanItem = &.{};
 
@@ -76,7 +76,12 @@ pub fn batch(comptime kind: Memo.Kind, ctx: *Context, cache: *Memo, round: *std.
         return if (kind == .planned) .{ .plans = empty_plans } else .{ .items = empty_fb };
     }
 
-    const active = try round_alloc.alloc(usize, raw_bodies.len);
+    var work_scratch = std.heap.ArenaAllocator.init(std.heap.page_allocator);
+
+    defer work_scratch.deinit();
+
+    const work_alloc = work_scratch.allocator();
+    const active = try work_alloc.alloc(usize, raw_bodies.len);
     var active_len: usize = 0;
 
     for (raw_bodies) |raw| {
@@ -104,9 +109,14 @@ pub fn batch(comptime kind: Memo.Kind, ctx: *Context, cache: *Memo, round: *std.
         analysis: ?Analysis.Output(kind, kind != .planned) = null,
     };
 
-    const slots = try round_alloc.alloc(Slot, active_len);
+    const chunk_limit: usize = 512;
+    const slots = try work_alloc.alloc(Slot, @min(active_len, chunk_limit));
+    const revision = if (revisions) |state| state.epoch else 0;
+    const out_plans = if (kind == .planned) try batch_alloc.alloc(BatchResult.PlanItem, active_len) else empty_plans;
+    const out_fbs = if (kind != .planned) try batch_alloc.alloc(Round.Feedback, active_len) else empty_fb;
+    var reuse_scratch = std.heap.ArenaAllocator.init(std.heap.page_allocator);
 
-    @memset(slots, .{});
+    defer reuse_scratch.deinit();
 
     const WorkerCtx = struct {
         ctx: *Context,
@@ -163,91 +173,106 @@ pub fn batch(comptime kind: Memo.Kind, ctx: *Context, cache: *Memo, round: *std.
         }
     };
 
-    var wctx: WorkerCtx = .{
-        .ctx = ctx,
-        .memo = memo,
-        .active = active[0..active_len],
-        .slots = slots,
-    };
-
-    pool.runBatch(WorkerCtx, WorkerCtx.run, &wctx, @intCast(active_len));
-
-    if (wctx.failed.load(.acquire)) {
-        for (pool.workers) |*w| _ = w.kept.reset(.{ .retain_with_limit = 512 << 10 });
-
-        return error.OutOfMemory;
-    }
-
     const owner = if (memo) |active_memo|
         active_memo.arena.allocator()
 
     else switch (kind) {
-        .settled => round_alloc,
+        .settled => reuse_scratch.allocator(),
         .demanded => ctx.temporary,
         .planned => ctx.allocator,
     };
 
-    const revision = if (revisions) |state| state.epoch else 0;
-    const out_plans = if (kind == .planned) try round_alloc.alloc(BatchResult.PlanItem, active_len) else empty_plans;
-    const out_fbs = if (kind != .planned) try round_alloc.alloc(Round.Feedback, active_len) else empty_fb;
+    var chunk_start: usize = 0;
 
-    for (active[0..active_len], slots, 0..) |body_idx, *slot, out_idx| {
-        const growth = &ctx.bodies.units[body_idx].growth;
-        const table = if (memo) |active_memo| &@field(active_memo, @tagName(kind)) else undefined;
+    while (chunk_start < active_len) {
+        const chunk_end = @min(chunk_start + chunk_limit, active_len);
+        const chunk_len = chunk_end - chunk_start;
+        const chunk_active = active[chunk_start..chunk_end];
+        const chunk_slots = slots[0..chunk_len];
 
-        if (slot.has_digest and memo != null) {
-            @memcpy(&memo.?.key, &slot.digest);
-        }
+        @memset(chunk_slots, .{});
 
-        const applied: Analysis.Output(kind, false) = if (slot.cached_row) |row| cached_blk: {
-            table.values.items[row].used = true;
-
-            const cached_val = &table.values.items[row];
-
-            break :cached_blk try Reuse.apply(kind, round_alloc, owner, ctx, growth, cached_val, .Cached, null, revisions);
-        } else analyze_blk: {
-            const analyzed = &slot.analysis.?;
-
-            if (kind == .planned and memo == null) {
-                break :analyze_blk .{ .record = Memo.Planned.fromPlan(try analyzed.record.plan().copy(ctx.allocator)) };
-            }
-
-            break :analyze_blk try Reuse.apply(kind, round_alloc, owner, ctx, growth, &analyzed.record, .Ahead, memo, revisions);
+        var wctx: WorkerCtx = .{
+            .ctx = ctx,
+            .memo = memo,
+            .active = chunk_active,
+            .slots = chunk_slots,
         };
 
-        const record = applied.record;
+        pool.runBatch(WorkerCtx, WorkerCtx.run, &wctx, @intCast(chunk_len));
 
-        if (slot.encoded) |state| try ctx.replay.met(kind, body_idx, record, state);
+        if (wctx.failed.load(.acquire)) {
+            for (pool.workers) |*w| _ = w.kept.reset(.{ .retain_with_limit = 256 << 10 });
 
-        if (revisions) |state| {
-            const grew = kind == .demanded and record.grew;
-
-            state.visited[body_idx] = if (grew) 0 else revision;
-
-            if (grew) ctx.rounds.?.settled.visited[body_idx] = 0;
+            return error.OutOfMemory;
         }
 
-        if (kind == .planned) {
-            const copied = if (memo != null and slot.cached_row != null)
-                try record.plan().copy(ctx.allocator)
+        for (chunk_active, chunk_slots, 0..) |body_idx, *slot, local_idx| {
+            defer _ = reuse_scratch.reset(.{ .retain_with_limit = 64 << 10 });
+            const out_idx = chunk_start + local_idx;
+            const reuse_alloc = reuse_scratch.allocator();
+            const row_owner = if (memo == null and kind == .settled) reuse_alloc else owner;
+            const growth = &ctx.bodies.units[body_idx].growth;
+            const table = if (memo) |active_memo| &@field(active_memo, @tagName(kind)) else undefined;
 
-            else if (memo != null)
-                try record.plan().copy(ctx.allocator)
-            else
-                record.plan();
+            if (slot.has_digest and memo != null) {
+                @memcpy(&memo.?.key, &slot.digest);
+            }
 
-            out_plans[out_idx] = .{ .body = body_idx, .plan = copied };
-        } else if (kind == .settled) {
-            const levels = if (memo == null) try round_alloc.dupe(Level, record.output) else record.output;
+            const applied: Analysis.Output(kind, false) = if (slot.cached_row) |row| cached_blk: {
+                table.values.items[row].used = true;
 
-            out_fbs[out_idx] = .{ .body = body_idx, .changed = applied.changed, .levels = levels };
-        } else {
-            out_fbs[out_idx] = .{ .body = body_idx, .changed = applied.changed, .grew = record.grew };
+                const cached_val = &table.values.items[row];
+
+                break :cached_blk try Reuse.apply(kind, reuse_alloc, row_owner, ctx, growth, cached_val, .Cached, null, revisions);
+            } else analyze_blk: {
+                const analyzed = &slot.analysis.?;
+
+                if (kind == .planned and memo == null) {
+                    break :analyze_blk .{ .record = Memo.Planned.fromPlan(try analyzed.record.plan().copy(ctx.allocator)) };
+                }
+
+                break :analyze_blk try Reuse.apply(kind, reuse_alloc, row_owner, ctx, growth, &analyzed.record, .Ahead, memo, revisions);
+            };
+
+            const record = applied.record;
+
+            if (slot.encoded) |state| try ctx.replay.met(kind, body_idx, record, state);
+
+            if (revisions) |state| {
+                const grew = kind == .demanded and record.grew;
+
+                state.visited[body_idx] = if (grew) 0 else revision;
+
+                if (grew) ctx.rounds.?.settled.visited[body_idx] = 0;
+            }
+
+            if (kind == .planned) {
+                const copied = if (memo != null and slot.cached_row != null)
+                    try record.plan().copy(ctx.allocator)
+
+                else if (memo != null)
+                    try record.plan().copy(ctx.allocator)
+                else
+                    record.plan();
+
+                out_plans[out_idx] = .{ .body = body_idx, .plan = copied };
+            } else if (kind == .settled) {
+                const levels = if (memo == null) try batch_alloc.dupe(Level, record.output) else record.output;
+                const changed = if (applied.changed.len == 0) &.{} else try batch_alloc.dupe(u64, applied.changed);
+
+                out_fbs[out_idx] = .{ .body = body_idx, .changed = changed, .levels = levels };
+            } else {
+                const changed = if (applied.changed.len == 0) &.{} else try batch_alloc.dupe(u64, applied.changed);
+                out_fbs[out_idx] = .{ .body = body_idx, .changed = changed, .grew = record.grew };
+            }
         }
-    }
 
-    for (pool.workers) |*w| {
-        _ = w.kept.reset(.{ .retain_with_limit = 512 << 10 });
+        for (pool.workers) |*w| {
+            _ = w.kept.reset(.{ .retain_with_limit = 256 << 10 });
+        }
+
+        chunk_start = chunk_end;
     }
 
     return if (kind == .planned) .{ .plans = out_plans } else .{ .items = out_fbs };

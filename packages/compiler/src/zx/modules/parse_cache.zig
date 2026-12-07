@@ -1,5 +1,5 @@
 const std = @import("std");
-const default_backing = if (@import("builtin").single_threaded) std.heap.page_allocator else std.heap.smp_allocator;
+const default_backing = if (@import("builtin").single_threaded) std.heap.page_allocator else if (@import("builtin").link_libc) std.heap.c_allocator else std.heap.smp_allocator;
 const zx = @import("zx");
 const facade = @import("generated_frontend_modules_facade");
 const parser = @import("../frontend/parse.zig");

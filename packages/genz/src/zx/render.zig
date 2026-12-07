@@ -38,10 +38,8 @@ pub fn prepareWithWorkspace(allocator: std.mem.Allocator, workspace: std.mem.All
     const worker_count: usize = @min(num_windows, zx.parallel.width(), 12);
 
     if (num_windows > 1 and worker_count > 1) {
-        const window_results = try plan_scratch.allocator().alloc(?BatchOutput, num_windows);
-
-        @memset(window_results, null);
-
+        const window_chunk: usize = 64;
+        const window_results = try plan_scratch.allocator().alloc(?BatchOutput, @min(num_windows, window_chunk));
         var worker_scratches_buf: [12]zx.Arena = undefined;
         var worker_kept_buf: [12]zx.Arena = undefined;
         const worker_scratches = worker_scratches_buf[0..worker_count];
@@ -63,6 +61,7 @@ pub fn prepareWithWorkspace(allocator: std.mem.Allocator, workspace: std.mem.All
             source: *const @TypeOf(source),
             inline_plan: @TypeOf(inline_plan),
             count: u64,
+            chunk_start: usize,
             num_windows: usize,
             window_results: []?BatchOutput,
             worker_scratches: []zx.Arena,
@@ -74,11 +73,11 @@ pub fn prepareWithWorkspace(allocator: std.mem.Allocator, workspace: std.mem.All
                 const kept_arena = &self.worker_kept[participant];
 
                 while (!self.failed.load(.acquire)) {
-                    const w = self.next.fetchAdd(1, .monotonic);
+                    const local_w = self.next.fetchAdd(1, .monotonic);
 
-                    if (w >= self.num_windows) break;
+                    if (local_w >= self.num_windows) break;
 
-                    const first: u64 = @as(u64, w) * 16;
+                    const first: u64 = @as(u64, self.chunk_start + local_w) * 16;
                     const win: Window = .{ .first = first, .end = @min(first + 16, self.count + 1) };
 
                     const step = plan.executeCanonical(scratch.allocator(), .{ .program = zx.facade.ref(@FieldType(PlanInput, "program"), self.source), .plan = self.inline_plan, .window = zx.facade.ref(@FieldType(PlanInput, "window"), &win) }) catch |err| {
@@ -96,34 +95,51 @@ pub fn prepareWithWorkspace(allocator: std.mem.Allocator, workspace: std.mem.All
                             return;
                         };
 
-                        self.window_results[w] = kept;
+                        self.window_results[local_w] = kept;
                     };
 
-                    scratch.reset(1 << 20);
+                    scratch.reset(256 << 10);
                 }
             }
         };
 
-        var job: InlineJob = .{
-            .source = &source,
-            .inline_plan = inline_plan,
-            .count = count,
-            .num_windows = num_windows,
-            .window_results = window_results,
-            .worker_scratches = worker_scratches,
-            .worker_kept = worker_kept,
-        };
+        var chunk_start: usize = 0;
 
-        zx.parallel.spread(InlineJob, &job, InlineJob.run, worker_count);
+        while (chunk_start < num_windows) {
+            const chunk_end = @min(chunk_start + window_chunk, num_windows);
+            const chunk_len = chunk_end - chunk_start;
 
-        if (job.failed.load(.acquire)) return error.OutOfMemory;
+            @memset(window_results[0..chunk_len], null);
 
-        for (window_results) |maybe_batch| {
-            const batch = maybe_batch orelse continue;
-            const kept = publish.executeCanonical(allocator, zx.facade.val(batch)) catch |err| return failure(err);
+            var job: InlineJob = .{
+                .source = &source,
+                .inline_plan = inline_plan,
+                .count = count,
+                .chunk_start = chunk_start,
+                .num_windows = chunk_len,
+                .window_results = window_results[0..chunk_len],
+                .worker_scratches = worker_scratches,
+                .worker_kept = worker_kept,
+            };
 
-            try retained.appendSlice(plan_scratch.allocator(), kept.functions);
-            if (kept.entry) |entry| entry_rebuilt = entry;
+            zx.parallel.spread(InlineJob, &job, InlineJob.run, @min(chunk_len, worker_count));
+
+            if (job.failed.load(.acquire)) return error.OutOfMemory;
+
+            for (window_results[0..chunk_len]) |maybe_batch| {
+                const batch = maybe_batch orelse continue;
+                const kept = publish.executeCanonical(allocator, zx.facade.val(batch)) catch |err| return failure(err);
+
+                try retained.appendSlice(plan_scratch.allocator(), kept.functions);
+                if (kept.entry) |entry| entry_rebuilt = entry;
+            }
+
+            for (worker_scratches, worker_kept) |*scratch, *kept| {
+                scratch.reset(256 << 10);
+                kept.reset(256 << 10);
+            }
+
+            chunk_start = chunk_end;
         }
     } else {
         var unit_scratch = zx.Arena.init(workspace);

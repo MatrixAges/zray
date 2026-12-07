@@ -102,14 +102,18 @@ pub fn validateTypes(types: ir.TypeTable) bool {
     const Table = @FieldType(Input, "table");
     const table = ir.TypeTable.borrow(Table, types);
     var buffer: [2048]u8 = undefined;
-    var fixed = std.heap.FixedBufferAllocator.init(&buffer);
+    var arena = std.heap.ArenaAllocator.init(if (@import("builtin").link_libc) std.heap.c_allocator else std.heap.page_allocator);
+
+    defer arena.deinit();
+
+    var scratch = std.heap.BufferFirstAllocator.init(&buffer, arena.allocator());
     const types_in: Input = .{ .table = table, .scalar_count = std.enums.values(ir.Scalar).len, .maximum_count = std.math.maxInt(u32), .trusted = false, .prefix = null };
 
     const v_in = std.mem.zeroInit(generated.Input, .{
         .types = types_in,
     });
 
-    const result = generated.executeCanonical(fixed.allocator(), v_in) catch unreachable;
+    const result = generated.executeCanonical(scratch.allocator(), v_in) catch return false;
 
     return result.valid;
 }

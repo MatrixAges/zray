@@ -26,7 +26,8 @@ pub fn run(init: std.process.Init, request: Request) !void {
 
     prof.mark("00_start");
 
-    var resident = try Resident.init(init.io, std.heap.smp_allocator);
+    const one_shot_gpa = if (@import("builtin").link_libc) std.heap.c_allocator else std.heap.smp_allocator;
+    var resident = try Resident.init(init.io, one_shot_gpa);
     const summary = try generator.generate(init.io, allocator, &resident, request);
 
     prof.mark("08_after_generate");

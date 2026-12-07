@@ -21,7 +21,18 @@ pub fn isEnabled() bool {
     return on;
 }
 
-fn sample(label: []const u8) ?struct { elapsed_ms: i64, delta_ms: i64, max_rss_mb: isize } {
+fn currentRssMb() isize {
+    if (builtin.os.tag != .macos) return 0;
+
+    var info: std.c.mach_task_basic_info = undefined;
+    var count: std.c.mach_msg_type_number_t = std.c.MACH.TASK.BASIC.INFO_COUNT;
+
+    if (std.c.task_info(std.c.mach_task_self(), std.c.MACH.TASK.BASIC.INFO, @ptrCast(&info), &count) != 0) return 0;
+
+    return @intCast(info.resident_size / (1024 * 1024));
+}
+
+fn sample(label: []const u8) ?struct { elapsed_ms: i64, delta_ms: i64, cur_rss_mb: isize, max_rss_mb: isize } {
     if (!isEnabled()) return null;
 
     _ = label;
@@ -48,20 +59,21 @@ fn sample(label: []const u8) ?struct { elapsed_ms: i64, delta_ms: i64, max_rss_m
     return .{
         .elapsed_ms = @divTrunc(now_ns - s, 1_000_000),
         .delta_ms = if (p == 0) @as(i64, 0) else @divTrunc(now_ns - p, 1_000_000),
+        .cur_rss_mb = currentRssMb(),
         .max_rss_mb = @divTrunc(ru.maxrss, rss_div),
     };
 }
 
-/// Logs monotonic elapsed ms, delta ms, and max RSS MB when profiling is enabled.
+/// Logs monotonic elapsed ms, delta ms, cur RSS MB, and max RSS MB when profiling is enabled.
 pub fn mark(label: []const u8) void {
     const info = sample(label) orelse return;
 
-    std.debug.print("[profile] {s:<22} t={d:6}ms dt={d:6}ms max_rss={d:5}MB\n", .{ label, info.elapsed_ms, info.delta_ms, info.max_rss_mb });
+    std.debug.print("[profile] {s:<22} t={d:6}ms dt={d:6}ms cur_rss={d:5}MB max_rss={d:5}MB\n", .{ label, info.elapsed_ms, info.delta_ms, info.cur_rss_mb, info.max_rss_mb });
 }
 
 /// Logs a checkpoint along with an auxiliary MB metric (for example cache capacity).
 pub fn markNote(label: []const u8, note_mb: usize) void {
     const info = sample(label) orelse return;
 
-    std.debug.print("[profile] {s:<22} t={d:6}ms dt={d:6}ms max_rss={d:5}MB note={d}MB\n", .{ label, info.elapsed_ms, info.delta_ms, info.max_rss_mb, note_mb });
+    std.debug.print("[profile] {s:<22} t={d:6}ms dt={d:6}ms cur_rss={d:5}MB max_rss={d:5}MB note={d}MB\n", .{ label, info.elapsed_ms, info.delta_ms, info.cur_rss_mb, info.max_rss_mb, note_mb });
 }

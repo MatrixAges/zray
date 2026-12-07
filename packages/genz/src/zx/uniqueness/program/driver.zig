@@ -93,11 +93,13 @@ pub fn run(ctx: *Context, preparation: Preparation) Error!Result {
 
         const temporary = memory.allocator();
         var step_arenas = [2]std.heap.ArenaAllocator{ .init(std.heap.page_allocator), .init(std.heap.page_allocator) };
+        var batch_arenas = [2]std.heap.ArenaAllocator{ .init(std.heap.page_allocator), .init(std.heap.page_allocator) };
 
         defer for (&step_arenas) |*arena| arena.deinit();
+        defer for (&batch_arenas) |*arena| arena.deinit();
 
         var scope: zx.memory.ArenaScope = .{ .active = temporary };
-        var host: Host = .{ .frame = &frame, .temporary = temporary, .scope = &scope, .step_arenas = &step_arenas };
+        var host: Host = .{ .frame = &frame, .temporary = temporary, .scope = &scope, .step_arenas = &step_arenas, .batch_arenas = &batch_arenas };
         var request: ProgramRun = .{ .source = zx.facade.ref(@FieldType(ProgramRun, "source"), &input), .progress = null };
         var outcome = try stepProgram(scope.allocator(), request);
 
@@ -131,7 +133,9 @@ const Host = struct {
     temporary: std.mem.Allocator,
     scope: *zx.memory.ArenaScope,
     step_arenas: *[2]std.heap.ArenaAllocator,
+    batch_arenas: *[2]std.heap.ArenaAllocator,
     step_slot: u1 = 0,
+    current_kind: ?RoundKind = null,
     const empty_queue: Buffers = .{ .queued = &.{}, .slots = &.{} };
     const empty_cursor: Cursor = .{ .body = 0, .visit = 0, .phase = .Start };
     const empty_repl: Replacements = .{ .visits = &.{}, .rows = &.{} };
@@ -175,6 +179,7 @@ const Host = struct {
             .BeginRound => {
                 frame.active = .{ .round = .{ .arena = .init(std.heap.page_allocator) } };
                 const rounds = &ctx.rounds.?;
+                host.current_kind = effect.kind;
 
                 try frame.active.round.open(ctx, effect.kind.?, effect.initial.?);
 
@@ -186,6 +191,8 @@ const Host = struct {
                 host.step_slot = 0;
                 _ = host.step_arenas[0].reset(.{ .retain_with_limit = 512 << 10 });
                 _ = host.step_arenas[1].reset(.{ .retain_with_limit = 512 << 10 });
+                _ = host.batch_arenas[0].reset(.{ .retain_with_limit = 256 << 10 });
+                _ = host.batch_arenas[1].reset(.{ .retain_with_limit = 256 << 10 });
                 host.scope.active = host.step_arenas[0].allocator();
             },
             .VisitBody => {
@@ -257,18 +264,20 @@ const Host = struct {
 
                 if (bodies.len == 0) return next;
 
-                const batch_out = try round.visitBatch(ctx, effect.kind.?, bodies);
                 host.step_slot ^= 1;
                 _ = host.step_arenas[host.step_slot].reset(.{ .retain_with_limit = 512 << 10 });
+                _ = host.batch_arenas[host.step_slot].reset(.{ .retain_with_limit = 256 << 10 });
                 host.scope.active = host.step_arenas[host.step_slot].allocator();
-                const round_alloc = round.arena.allocator();
+                const batch_arena = &host.batch_arenas[host.step_slot];
+                const batch_alloc = batch_arena.allocator();
+                const batch_out = try round.visitBatch(ctx, effect.kind.?, batch_arena, bodies);
 
                 switch (batch_out) {
                     .plans => |plans| {
-                        const feedbacks = try round_alloc.alloc(Feedback, plans.len);
+                        const feedbacks = try batch_alloc.alloc(Feedback, plans.len);
 
                         for (plans, 0..) |item, idx| {
-                            const stored = try round_alloc.create(Round.Function.Plan);
+                            const stored = try batch_alloc.create(Round.Function.Plan);
                             stored.* = item.plan;
 
                             feedbacks[idx] = .{
@@ -283,7 +292,7 @@ const Host = struct {
                         next.feedbacks = feedbacks;
                     },
                     .items => |items| {
-                        const feedbacks = try round_alloc.alloc(Feedback, items.len);
+                        const feedbacks = try batch_alloc.alloc(Feedback, items.len);
 
                         for (items, 0..) |item, idx| {
                             feedbacks[idx] = .{
@@ -304,10 +313,27 @@ const Host = struct {
             .FinishRound => {
                 if (effect.publish.?) frame.result = frame.active.round.plans.result();
 
+                var lasting_bytes: usize = 0;
+
+                if (ctx.rounds) |*r| {
+                    for (r.ahead.pool.workers) |*w| lasting_bytes += w.lasting.queryCapacity();
+                }
+
+                if (host.current_kind) |kind| switch (kind) {
+                    .Settle => zx.profile.markNote("05c1_settle_done", lasting_bytes / (1024 * 1024)),
+                    .Demand => zx.profile.markNote("05c2_demand_done", lasting_bytes / (1024 * 1024)),
+                    .Plan => zx.profile.markNote("05c3_plan_done", lasting_bytes / (1024 * 1024)),
+                };
+
+                host.current_kind = null;
+
                 frame.close();
 
                 host.scope.active = host.temporary;
-                _ = host.step_arenas[host.step_slot ^ 1].reset(.free_all);
+                _ = host.step_arenas[0].reset(.free_all);
+                _ = host.step_arenas[1].reset(.free_all);
+                _ = host.batch_arenas[0].reset(.free_all);
+                _ = host.batch_arenas[1].reset(.free_all);
 
                 return next;
             },
@@ -503,9 +529,9 @@ const Round = struct {
             },
         };
     }
-    pub fn visitBatch(self: *Round, ctx: *Context, kind: RoundKind, bodies: []const u64) Error!visits.BatchResult {
+    pub fn visitBatch(self: *Round, ctx: *Context, kind: RoundKind, batch_arena: *std.heap.ArenaAllocator, bodies: []const u64) Error!visits.BatchResult {
         return switch (kind) {
-            inline else => |phase| visits.batch(memoKind(phase), ctx, ctx.memo, &self.arena, bodies, self.columns.revisions),
+            inline else => |phase| visits.batch(memoKind(phase), ctx, ctx.memo, batch_arena, bodies, self.columns.revisions),
         };
     }
     fn memoKind(comptime kind: RoundKind) Memo.Kind {

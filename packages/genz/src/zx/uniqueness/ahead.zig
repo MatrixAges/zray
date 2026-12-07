@@ -208,6 +208,7 @@ pub const Pool = struct {
     batch_cursor: std.atomic.Value(u32) = .init(0),
     batch_end: std.atomic.Value(u32) = .init(0),
     batch_completed: std.atomic.Value(u32) = .init(0),
+    batch_workers: std.atomic.Value(u32) = .init(0),
     /// The first worker belongs to the calling thread. Facts in lasting survive every round.
     pub const Worker = struct {
         lasting: std.heap.ArenaAllocator,
@@ -343,7 +344,11 @@ pub const Pool = struct {
             std.atomic.spinLoopHint();
         }
 
-        self.batch_end.store(0, .release);
+        self.batch_end.store(0, .seq_cst);
+
+        while (self.batch_workers.load(.seq_cst) != 0) {
+            std.atomic.spinLoopHint();
+        }
     }
     fn drainBatchWorker(self: *Pool, worker: *Worker) void {
         const end = self.batch_end.load(.acquire);
@@ -369,7 +374,11 @@ pub const Pool = struct {
     fn work(self: *Pool, worker: *Worker) void {
         while (true) {
             if (self.batch_end.load(.acquire) > self.batch_cursor.load(.monotonic)) {
-                self.drainBatchWorker(worker);
+                _ = self.batch_workers.fetchAdd(1, .seq_cst);
+
+                if (self.batch_end.load(.seq_cst) != 0) self.drainBatchWorker(worker);
+
+                _ = self.batch_workers.fetchSub(1, .seq_cst);
 
                 continue;
             }
