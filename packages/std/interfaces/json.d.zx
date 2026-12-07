@@ -1,0 +1,43 @@
+export type JsonMember = {
+    key: string,
+    value: JsonValue
+}
+
+export enum JsonValue {
+    Null,
+    Bool(bool),
+    Number(f64),
+    String(string),
+    Array(JsonValue[]),
+    Object(JsonMember[])
+}
+
+export type PrettyOptions = {
+    value: JsonValue,
+    indent: u8
+}
+
+export declare function parse(allocator, in: string): JsonValue throws {
+    DepthLimitExceeded,
+    InvalidJson,
+    InvalidUnicodeEscape,
+    OutOfMemory,
+    UnexpectedEndOfInput,
+    UnexpectedToken
+} concurrent
+
+export declare function tryParse(allocator, in: string): JsonValue? throws {
+    OutOfMemory
+} concurrent
+
+export declare function stringify(allocator, in: JsonValue): string throws {
+    DepthLimitExceeded,
+    NonFiniteNumber,
+    OutOfMemory
+} concurrent
+
+export declare function stringifyPretty(allocator, in: PrettyOptions): string throws {
+    DepthLimitExceeded,
+    NonFiniteNumber,
+    OutOfMemory
+} concurrent

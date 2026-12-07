@@ -1,0 +1,28 @@
+import { JsonValue } from "std:json"
+
+import type { JsonMember } from "std:json"
+
+export type Input = JsonValue
+
+export type Output = JsonValue
+
+export default function transform(in: Input): Output {
+    return match in {
+        JsonValue.Null => JsonValue.Null,
+        JsonValue.Bool(b) => JsonValue.Bool(!b),
+        JsonValue.Number(n) => JsonValue.Number(n * 2),
+        JsonValue.String(s) => JsonValue.String(s),
+        JsonValue.Array(items) =>
+            JsonValue.Array(items.map(item => transform(item))[0]),
+        JsonValue.Object(members) => JsonValue.Object(
+            members.map(member => {
+                const next_member: JsonMember = {
+                    key: member.key,
+                    value: transform(member.value)
+                }
+
+                return next_member
+            })[0]
+        ),
+    }
+}

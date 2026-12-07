@@ -1,0 +1,45 @@
+import json from "std:json"
+import { JsonValue } from "std:json"
+
+import transform from "./transform"
+
+import type { JsonMember } from "std:json"
+
+export type Input = {
+    text: string,
+    probe: string
+}
+
+export type Output = {
+    compact: string,
+    pretty: string,
+    probe_null: bool
+}
+
+export default function (in: Input): Output {
+    const parsed = json.parse(in.text)
+    const transformed = transform(parsed)
+    const maybe = json.tryParse(in.probe)
+
+    const members: JsonMember[] = [
+        {
+            key: "root",
+            value: transformed
+        },
+        {
+            key: "valid_probe",
+            value: JsonValue.Bool(maybe != null)
+        }
+    ]
+
+    const wrapped = JsonValue.Object(members)
+
+    return {
+        compact: json.stringify(wrapped),
+        pretty: json.stringifyPretty({
+            value: wrapped,
+            indent: 2
+        }),
+        probe_null: maybe == null
+    }
+}

@@ -124,6 +124,9 @@ export default function (in: Input): Output {
                                 node_kind == Kind.Tuple
                             const repeated =
                                 aggregate && state.seen[index] == state.generation
+                            const cycle_node = node_kind == Kind.TaggedUnion
+                            const revisited_union =
+                                cycle_node && state.seen[index] == state.generation
 
                             const duplicate_object = (
                                 - repeated
@@ -181,8 +184,8 @@ export default function (in: Input): Output {
                                 })
 
                                 state.boxed = closed
-                            } else if (!repeated) {
-                                if (aggregate) {
+                            } else if (!repeated && !revisited_union) {
+                                if (aggregate || cycle_node) {
                                     state.seen[index] = state.generation
                                 }
 
