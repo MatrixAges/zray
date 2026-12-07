@@ -193,7 +193,7 @@ const Generated = struct {
             .nonnull_bindings = options.nonnull_bindings,
             .expected = if (options.expected) |expected| @backingInt(expected) else null,
             .mode = mode,
-            .existing_type_storage = options.type_storage != null,
+            .existing_type_storage = if (options.type_storage) |storage| storage.count() != 0 else false,
             .borrow_types = options.borrow_types,
         };
 
@@ -202,13 +202,15 @@ const Generated = struct {
 
     /// The table of `options` with the types the expression added: in the storage the caller lends, or in a copy.
     fn extended(allocator: std.mem.Allocator, output: *const Output, options: Options) std.mem.Allocator.Error!ir.TypeTable {
+        const has_storage = if (options.type_storage) |storage| storage.count() != 0 else false;
+
         if (output.prefix_publication == null and output.type_publication == null) {
-            if (options.type_storage) |storage| return storage.view();
+            if (has_storage) return options.type_storage.?.view();
             if (options.borrow_types) return options.types;
         }
 
         const type_allocator = options.type_allocator orelse allocator;
-        var types = if (options.type_storage) |storage| storage.* else if (output.prefix_publication) |plan| try type_table.snapshotPlan(type_allocator, plan) else ir.TypeStorage{};
+        var types = if (has_storage) options.type_storage.?.* else if (output.prefix_publication) |plan| try type_table.snapshotPlan(type_allocator, plan) else ir.TypeStorage{};
 
         defer if (options.type_storage) |storage| {
             storage.* = types;

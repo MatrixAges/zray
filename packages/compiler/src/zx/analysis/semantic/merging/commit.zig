@@ -151,7 +151,7 @@ pub fn merge(request: Request) MergeError![]const ir.TypeId {
 }
 
 pub fn write(options: Options, table: ir.TypeTable, bindings: anytype) std.mem.Allocator.Error!void {
-    var scratch = std.heap.ArenaAllocator.init(options.allocator);
+    var scratch = std.heap.ArenaAllocator.init(std.heap.page_allocator);
 
     defer scratch.deinit();
 

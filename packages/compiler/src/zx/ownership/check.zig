@@ -11,7 +11,7 @@ pub fn analyzeWithSuffix(allocator: std.mem.Allocator, program: ir.Program, suff
     const Input = generated.ValueInput;
     const FunctionColumns = @FieldType(Input, "prefix");
     const borrow = zx.columns;
-    var arena = zx.Arena.init(allocator);
+    var arena = zx.Arena.init(std.heap.page_allocator);
 
     defer arena.deinit();
 
@@ -39,7 +39,7 @@ pub fn analyzeWithSuffix(allocator: std.mem.Allocator, program: ir.Program, suff
     if (outcome.diagnostic) |issue| return reporter.fail(
         std.meta.stringToEnum(@FieldType(zx.Diagnostic, "code"), issue.code) orelse unreachable,
         .{ .start = @intCast(issue.start), .end = @intCast(issue.end) },
-        issue.message,
+        try allocator.dupe(u8, issue.message),
     );
 
     return @fromBackingInt(@intCast(@backingInt(outcome.ownership)));

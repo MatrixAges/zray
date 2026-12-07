@@ -75,7 +75,7 @@ export default function (in: Input): Output {
 
     const origin_value: u32? = has_origin ? in.start : null
 
-    const built = tuple({
+    const items = tuple({
         children: source.types.children,
         first: integers.widen(first),
         count: integers.widen(second),
@@ -87,11 +87,9 @@ export default function (in: Input): Output {
 
     return {
         ...optional,
-        values: built.values,
-        views: built.views,
         tags: optional.tags.push(ExpressionsKind.TupleType)[0],
         offsets:
             optional.offsets.push(integers.narrow(optional.tuple_type.length))[0],
-        tuple_type: optional.tuple_type.push(built.items)[0]
+        tuple_type: optional.tuple_type.push(items)[0]
     }
 }
