@@ -1,5 +1,3 @@
-import bytes from "std:bytes"
-
 import { Knowledge } from "./model"
 
 export type Input = u64
@@ -7,9 +5,17 @@ export type Input = u64
 export type Output = Knowledge[]
 
 export default function (in: Input): Output {
-    if (in == 0) {
-        return []
-    }
+    const empty: Knowledge[] = []
 
-    return bytes.repeat(in, 0).map(byte => Knowledge.Unknown)[0]
+    return loop({
+        values: empty,
+        remaining: in
+    }, {
+        while: state => state.remaining > 0,
+        next: state => {
+            state.values = state.values.push(Knowledge.Unknown)[0]
+            state.remaining -= 1
+        },
+        return: state => state.values
+    })
 }

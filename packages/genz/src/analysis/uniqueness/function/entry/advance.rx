@@ -16,7 +16,11 @@
 
         <Return
             value={{
-                ...$in,
+                ...$in.omit([
+                    "context",
+                    "closure",
+                    "running"
+                ]),
                 context: $ctx.demand.context,
                 closure: $ctx.close,
                 running: true
@@ -26,7 +30,17 @@
 
     <Return
         value={{
-            ...$in,
+            ...$in.omit([
+                "context",
+                "closure",
+                "running"
+            ]),
+            context: $ctx.demand.context,
+            closure: {
+                known: $ctx.demand.known,
+                carried: $in.closure.carried,
+                reads: $in.closure.reads
+            },
             running: false
         }}
     />

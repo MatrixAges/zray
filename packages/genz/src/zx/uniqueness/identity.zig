@@ -62,9 +62,12 @@ const Hashing = struct {
         const memo = if (self.mode == .memo) &self.mode.memo else null;
         const Retained = zx.facade.DerefOptionalField(Input, "memo");
         const retained: Retained = if (memo) |rows| .{ .active = rows.active, .shared = rows.shared, .known = std.mem.sliceAsBytes(rows.known) } else undefined;
+        var backing = std.heap.ArenaAllocator.init(std.heap.page_allocator);
+
+        defer backing.deinit();
 
         while (self.claim()) |row| {
-            self.result[row] = generatedDigest(entry, .{
+            self.result[row] = generatedDigestWith(entry, &backing, .{
                 .program = zx.facade.ref(@FieldType(Input, "program"), &program_view),
                 .index = row,
                 .memo = if (memo != null) zx.facade.ref(@FieldType(Input, "memo"), &retained) else null,
@@ -89,15 +92,22 @@ pub fn bodies(allocator: std.mem.Allocator, program_view: *const ir.Program, act
 }
 
 fn generatedDigest(comptime entry: type, input: entry.ValueInput) [32]u8 {
-    var pending: [4096]u8 = undefined;
     var backing = std.heap.ArenaAllocator.init(if (@import("builtin").link_libc) std.heap.c_allocator else std.heap.smp_allocator);
 
     defer backing.deinit();
 
+    return generatedDigestWith(entry, &backing, input);
+}
+
+fn generatedDigestWith(comptime entry: type, backing: *std.heap.ArenaAllocator, input: entry.ValueInput) [32]u8 {
+    var pending: [4096]u8 = undefined;
     var scratch = std.heap.BufferFirstAllocator.init(&pending, backing.allocator());
     const digest = entry.executeCanonical(scratch.allocator(), input) catch |err| std.debug.panic("ownership identity failed: {s}", .{@errorName(err)});
 
     std.debug.assert(digest.len == 32);
 
-    return digest[0..32].*;
+    const out = digest[0..32].*;
+    _ = backing.reset(.{ .retain_with_limit = 64 << 10 });
+
+    return out;
 }

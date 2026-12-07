@@ -4,11 +4,13 @@ import { ExpressionKind } from "core/expression_table/kinds"
 
 import trace from "./trace"
 
-import type { Site, Trace as Output, Walk as Input } from "./model"
+import type { Frame, Site, Trace as Output, Walk as Input } from "./model"
 
 export default function (in: Input): Output {
     const empty_first: u32[] = []
     const empty_sites: Site[] = []
+    const empty_frames: Frame[] = []
+    const empty_cursors: u64[] = []
 
     const root_count =
         in.source.symbols.length + in.source.expressions.kinds.length
@@ -17,6 +19,8 @@ export default function (in: Input): Output {
         walk: in,
         first: empty_first,
         sites: empty_sites,
+        frames: empty_frames,
+        cursors: empty_cursors,
         root: 0,
         ref_index: 0,
         ref_end: 0,
@@ -36,12 +40,15 @@ export default function (in: Input): Output {
                         const traced = trace({
                             walk: current.walk,
                             node,
-                            size
+                            size,
+                            sites: current.sites,
+                            frames: current.frames,
+                            cursors: current.cursors
                         })
 
-                        if (traced.length != 0) {
-                            current.sites = current.sites.concat(traced)[0]
-                        }
+                        current.sites = traced.sites
+                        current.frames = traced.frames
+                        current.cursors = traced.cursors
                     }
 
                     current.ref_index += 1
@@ -88,12 +95,15 @@ export default function (in: Input): Output {
                         const traced = trace({
                             walk: current.walk,
                             node: integers.narrow(node),
-                            size
+                            size,
+                            sites: current.sites,
+                            frames: current.frames,
+                            cursors: current.cursors
                         })
 
-                        if (traced.length != 0) {
-                            current.sites = current.sites.concat(traced)[0]
-                        }
+                        current.sites = traced.sites
+                        current.frames = traced.frames
+                        current.cursors = traced.cursors
                     }
 
                     current.root += 1

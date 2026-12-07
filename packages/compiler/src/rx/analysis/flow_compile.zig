@@ -109,8 +109,6 @@ pub fn loopPredicate(self: *Self, attribute: rx.ast.Attribute, state: zx.ir.Type
 }
 
 fn compileValue(self: *Self, parsed: *const frontend.ExpressionInput.Result, attribute: rx.ast.Attribute, expected: ?zx.ir.TypeId, retain: bool, loop_state: ?zx.ir.TypeId) Error!zx.ir.Program {
-    try self.ensureTypeStorage();
-
     var arena = std.heap.ArenaAllocator.init(self.scratch);
     var buffer: [std.heap.page_size_min / 8]u8 = undefined;
     var scratch = std.heap.BufferFirstAllocator.init(&buffer, arena.allocator());
@@ -125,12 +123,13 @@ fn compileValue(self: *Self, parsed: *const frontend.ExpressionInput.Result, att
 
     const facts = if (loop_state == null) self.nonnull.items else &.{};
     const scope = try @import("expression.zig").Scope.select(scratch.allocator(), parsed, bindings, facts);
+    const has_storage = viewed(self.type_storage, self.types);
     const backing = if (retain) self.allocator else self.binding_allocator;
 
     const compiled = try expression.compileParsed(backing, parsed, attribute, .{
         .types = self.types,
         .borrow_types = true,
-        .type_storage = &self.type_storage,
+        .type_storage = if (has_storage) &self.type_storage else null,
         .type_allocator = self.allocator,
         .native_modules = self.native_modules,
         .borrow_native_modules = true,
@@ -152,7 +151,13 @@ fn compileValue(self: *Self, parsed: *const frontend.ExpressionInput.Result, att
 
     const program = compiled.value.ir;
 
-    self.types = program.types;
+    if (!has_storage and program.types.kinds.len > self.types.kinds.len) {
+        self.types = program.types;
+
+        try self.ensureTypeStorage();
+    } else {
+        self.types = program.types;
+    }
 
     if (loop_state == null) {
         if (self.captures) |captures| try captures.observeMapped(program.expressions, scope.positions);

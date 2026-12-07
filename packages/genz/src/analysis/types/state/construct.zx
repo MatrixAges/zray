@@ -1,3 +1,7 @@
+import kind from "core/type_table/kind"
+import { Kind } from "core/type_table/model"
+
+import position from "../../names/position"
 import finish from "./construct/finish"
 import initial from "./construct/initial"
 import step from "./construct/step"
@@ -10,11 +14,39 @@ export type Output = Types
 
 export default function (in: Input): Output {
     return loop(initial(in), {
-        while: current => current.valid &&
-            current.index < current.source.source.types.kinds.length,
+        while: current => current.build.valid &&
+            current.build.index < current.build.source.source.types.kinds.length,
         next: current => {
-            current = step(current)
+            const index = current.build.index
+            const source = current.build.source.source
+            const selected_type = source.selected[index]
+            const target = kind(source.types.kinds[index])
+            const slot = match {
+                selected_type => position({
+                    names: current.build.source.ordered,
+                    name: current.build.source.names[index]
+                }),
+                _ => 0
+            }
+            const aggregate = target == Kind.Object || target == Kind.Tuple
+            const fresh = selected_type && !current.state_claimed[slot]
+            const fresh_view =
+                selected_type && aggregate && !current.view_claimed[slot]
+
+            current.build = step({
+                state: current.build,
+                fresh,
+                fresh_view
+            })
+
+            if (fresh) {
+                current.state_claimed[slot] = true
+            }
+
+            if (fresh_view) {
+                current.view_claimed[slot] = true
+            }
         },
-        return: state => finish(state)
+        return: state => finish(state.build)
     })
 }

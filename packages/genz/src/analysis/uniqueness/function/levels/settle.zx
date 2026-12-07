@@ -18,18 +18,15 @@ export default function (in: Input): Output {
         return settleSimple(in)
     }
 
-    const deps = initDeps({
-        state: in.state,
-        repetitions: in.repetitions
-    })
+    const deps = initDeps(in.state)
 
-    const item_offsets = deps.item_offsets
     const owners = in.state.carried.owners
+    const offsets = in.state.carried.offsets
     const zero_mask: u64 = 0
 
     const result = loop({
         known: in.state.known,
-        carried_rows: in.state.carried.rows,
+        carried_values: in.state.carried.values,
         reads: in.state.reads,
         slot_deps: deps.slot_deps,
         item_deps: deps.item_deps,
@@ -41,7 +38,7 @@ export default function (in: Input): Output {
         next: current => {
             const round = loop({
                 known: current.known,
-                carried_rows: current.carried_rows,
+                carried_values: current.carried_values,
                 reads: current.reads,
                 slot_deps: current.slot_deps,
                 item_deps: current.item_deps,
@@ -51,11 +48,12 @@ export default function (in: Input): Output {
                 while: scan => scan.index < in.repetitions.length,
                 next: scan => {
                     const repetition = in.repetitions[scan.index]
-                    const size = scan.carried_rows[scan.index].length
+                    const dep_offset = offsets[scan.index]
+                    const size = offsets[scan.index + 1] - dep_offset
 
                     const slots_initial = {
                         known: scan.known,
-                        carried_rows: scan.carried_rows,
+                        carried_values: scan.carried_values,
                         reads: scan.reads,
                         slot_deps: scan.slot_deps,
                         item_deps: scan.item_deps,
@@ -66,21 +64,20 @@ export default function (in: Input): Output {
                     const slots_scope = {
                         context: in.context,
                         repetition,
-                        row_idx: scan.index,
                         owners,
+                        offsets,
                         size,
                         first: current.first,
                         active_mask: current.active_mask,
-                        dep_offset: item_offsets[scan.index]
+                        dep_offset
                     }
 
                     const slots = loop(slots_initial, {
                         while: item => item.slot < slots_scope.size,
                         next: item => {
                             const slot = integers.narrow(item.slot)
-                            const row_idx = slots_scope.row_idx
-                            const previous = item.carried_rows[row_idx][item.slot]
                             const dep_idx = slots_scope.dep_offset + item.slot
+                            const previous = item.carried_values[dep_idx]
                             const row_deps = item.item_deps[dep_idx]
 
                             const active =
@@ -97,21 +94,25 @@ export default function (in: Input): Output {
                                 const step = settleSlot({
                                     context: slots_scope.context,
                                     repetition: slots_scope.repetition,
-                                    row_idx,
-                                    owners: slots_scope.owners,
+                                    carried: {
+                                        owners: slots_scope.owners,
+                                        offsets: slots_scope.offsets,
+                                        values: item.carried_values
+                                    },
                                     first: slots_scope.first,
                                     slot,
-                                    slot_index: item.slot,
                                     previous,
                                     row_deps,
                                     known: item.known,
-                                    carried_rows: item.carried_rows,
                                     reads: item.reads,
                                     slot_deps: item.slot_deps
                                 })
 
                                 item.known = step.known
-                                item.carried_rows = step.carried_rows
+                                if (step.changed_mask != 0) {
+                                    item.carried_values[dep_idx] =
+                                        step.next_value
+                                }
                                 item.reads = step.reads
                                 item.slot_deps = step.slot_deps
                                 item.item_deps[dep_idx] = step.deps
@@ -126,7 +127,7 @@ export default function (in: Input): Output {
                     })
 
                     scan.known = slots.known
-                    scan.carried_rows = slots.carried_rows
+                    scan.carried_values = slots.carried_values
                     scan.reads = slots.reads
                     scan.slot_deps = slots.slot_deps
                     scan.item_deps = slots.item_deps
@@ -144,7 +145,7 @@ export default function (in: Input): Output {
 
             current.known = invalid.known
             current.slot_deps = invalid.slot_deps
-            current.carried_rows = round.carried_rows
+            current.carried_values = round.carried_values
             current.reads = round.reads
             current.item_deps = round.item_deps
             current.active_mask = round.changed_mask
@@ -157,7 +158,8 @@ export default function (in: Input): Output {
         known: result.known,
         carried: {
             owners,
-            rows: result.carried_rows
+            offsets,
+            values: result.carried_values
         },
         reads: result.reads
     }

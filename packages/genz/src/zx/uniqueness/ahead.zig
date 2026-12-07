@@ -309,8 +309,8 @@ pub const Pool = struct {
         }
     }
     const Ring = struct {
-        pub const max_threads = 8;
-        const capacity = 128;
+        pub const max_threads = 10;
+        const capacity = 256;
         const spins = 2000;
 
         ring: []std.atomic.Value(u32),

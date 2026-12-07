@@ -155,6 +155,12 @@ pub fn retainText(self: *Self, allocator: std.mem.Allocator, text: []const u8) s
 
 /// The allocator the current request's output is built in; what the previous request built there must be discarded.
 pub fn emissionAllocator(self: *Self) std.mem.Allocator {
+    if (self.request == null) {
+        _ = self.emission.reset(.free_all);
+
+        return std.heap.page_allocator;
+    }
+
     _ = self.emission.reset(.retain_capacity);
 
     return self.emission.allocator();

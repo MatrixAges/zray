@@ -4,27 +4,27 @@ import kind from "core/type_table/kind"
 import { Kind } from "core/type_table/model"
 
 import { ExpressionsKind } from "../../../../printer/model/expressions"
-import position from "../../../names/position"
 import { list_nodes, object_nodes, tuple_nodes } from "../const"
 import optional from "./optional"
 import selected from "./selected"
 
-import type { Build } from "../model"
+import type { Build, StepInput } from "../model"
 
-export type Input = Build
+export type Input = StepInput
 
 export type Output = Build
 
 export default function (in: Input): Output {
-    const index = in.index
-    const source = in.source.source
+    const state = in.state
+    const index = state.index
+    const source = state.source.source
     const target = kind(source.types.kinds[index])
     const first = source.types.first[index]
     const second = source.types.second[index]
     const selected_type = source.selected[index]
     const unboxed = selected_type && source.unboxed[index]
     const borrowed = source.borrowed[index]
-    const changed = in.source.changed[index]
+    const changed = state.source.changed[index]
     const aggregate = target == Kind.Object || target == Kind.Tuple
 
     const pruned =
@@ -52,29 +52,20 @@ export default function (in: Input): Output {
         _ => 0
     }
 
-    const start_wide = integers.widen(source.base) + in.tags.length
+    const start_wide = integers.widen(source.base) + state.tags.length
     const field_start = integers.widen(source.field_base)
 
     if (
         start_wide + count + (borrowed ? 1 : 0) > integers.widen(max_u32) ||
-            field_start + in.field_count + field_count > integers.widen(max_u32)
+            field_start + state.field_count + field_count > integers.widen(max_u32)
     ) {
         return {
-            ...in,
+            ...state,
             valid: false
         }
     }
 
     const start = integers.narrow(start_wide)
-    const name = in.source.names[index]
-
-    const slot = match {
-        selected_type => position({
-            names: in.source.ordered,
-            name
-        }),
-        _ => 0
-    }
 
     const value = match {
         target == Kind.Optional => start,
@@ -122,15 +113,16 @@ export default function (in: Input): Output {
     }
 
     const constructed = match {
-        target == Kind.Optional => optional(in),
+        target == Kind.Optional => optional(state),
         selected_type => selected({
-            state: in,
+            state,
             start,
             value,
             view,
-            slot
+            fresh: in.fresh,
+            fresh_view: in.fresh_view
         }),
-        _ => in
+        _ => state
     }
 
     const reference = match {

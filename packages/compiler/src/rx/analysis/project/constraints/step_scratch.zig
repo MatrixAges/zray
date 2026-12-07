@@ -1,10 +1,10 @@
 const std = @import("std");
 const Arena = @import("zx").Arena;
 const Self = @This();
+pub const initial_limit: usize = 512 << 10;
 
 arena: Arena,
-
-limit: usize = 64 << 10,
+limit: usize = initial_limit,
 pub fn preserve(self: *Self, cursor: anytype) std.mem.Allocator.Error!void {
     if (self.arena.queryCapacity() <= self.limit) return;
 
@@ -17,7 +17,7 @@ pub fn preserve(self: *Self, cursor: anytype) std.mem.Allocator.Error!void {
 
     const capacity = next.queryCapacity();
 
-    self.limit = @max(64 << 10, capacity *| 2);
+    self.limit = @max(initial_limit, capacity *| 2);
 
     if (capacity == 0) return self.arena.reset(self.limit);
 

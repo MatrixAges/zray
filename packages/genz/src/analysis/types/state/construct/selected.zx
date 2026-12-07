@@ -24,21 +24,13 @@ export default function (in: Input): Output {
     const target = kind(source.types.kinds[index])
     const unboxed = source.unboxed[index]
     const name = state.source.names[index]
-    const fresh = !state.state_claimed[in.slot]
-
-    const claimed = {
-        ...state,
-        state_claimed: state.state_claimed.with(in.slot, true)
-    }
+    const fresh = in.fresh
 
     const constructed = match {
-        unboxed => claimed,
-        target == Kind.List => list({
-            ...in,
-            state: claimed
-        }),
+        unboxed => state,
+        target == Kind.List => list(in),
         _ => aggregate({
-            state: claimed,
+            state,
             start: in.start,
             view: false
         })
@@ -103,7 +95,7 @@ export default function (in: Input): Output {
         _ => named
     }
 
-    const fresh_view = !viewed.view_claimed[in.slot]
+    const fresh_view = in.fresh_view
 
     const view_declaration = match {
         fresh_view => appendDeclaration({
@@ -124,11 +116,7 @@ export default function (in: Input): Output {
     const published = {
         ...viewed,
         declarations: view_declaration.table,
-        valid: viewed.valid && view_declaration.valid,
-        view_claimed: match {
-            fresh_view => viewed.view_claimed.with(in.slot, true),
-            _ => viewed.view_claimed
-        }
+        valid: viewed.valid && view_declaration.valid
     }
 
     if (!changed) {

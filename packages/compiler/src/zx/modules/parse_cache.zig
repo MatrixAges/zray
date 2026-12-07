@@ -46,6 +46,7 @@ const Entry = struct {
         if (self.syntax_released) return;
 
         self.syntax_released = true;
+        self.text = null;
 
         self.result.releaseSyntax();
 

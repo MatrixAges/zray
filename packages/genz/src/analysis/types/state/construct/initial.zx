@@ -1,10 +1,10 @@
 import emptyDeclarations from "../../../../ast/declarations/empty"
 
-import type { Plan, Build } from "../model"
+import type { Plan, BuildState } from "../model"
 
 export type Input = Plan
 
-export type Output = Build
+export type Output = BuildState
 
 export default function (in: Input): Output {
     const count = in.ordered.length
@@ -27,31 +27,33 @@ export default function (in: Input): Output {
     })
 
     return {
-        source: in,
+        build: {
+            source: in,
+            index: 0,
+            field_count: 0,
+            null_count: 0,
+            valid: true,
+            tags: [],
+            offsets: [],
+            identifier: [],
+            primitive: [],
+            optional_type: [],
+            const_pointer: [],
+            const_slice: [],
+            call_callee: [],
+            call_arguments: [],
+            tuple_type: [],
+            enum_type_members: [],
+            enum_type_base: [],
+            struct_type_start: [],
+            struct_type_len: [],
+            declarations: emptyDeclarations({}),
+            records: [],
+            values: [],
+            layouts: [],
+            views: []
+        },
         state_claimed,
-        view_claimed,
-        index: 0,
-        field_count: 0,
-        null_count: 0,
-        valid: true,
-        tags: [],
-        offsets: [],
-        identifier: [],
-        primitive: [],
-        optional_type: [],
-        const_pointer: [],
-        const_slice: [],
-        call_callee: [],
-        call_arguments: [],
-        tuple_type: [],
-        enum_type_members: [],
-        enum_type_base: [],
-        struct_type_start: [],
-        struct_type_len: [],
-        declarations: emptyDeclarations({}),
-        records: [],
-        values: [],
-        layouts: [],
-        views: []
+        view_claimed
     }
 }

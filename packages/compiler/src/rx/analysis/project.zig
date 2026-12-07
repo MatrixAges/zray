@@ -190,6 +190,7 @@ const InferencePhase = struct {
 
                 derivation.entries = try source_graph.orderedRows(derivation.backing, &derivation.dependencies.?, .zx);
 
+                try derivation.releaseUnreachableSyntax();
                 if (!retained or !derivation.restoreSignatures()) try derivation.analyzeSignatures();
                 try derivation.index();
                 try derivation.stores();
@@ -405,26 +406,29 @@ pub const Derivation = struct {
         self.signatures_data = result.value.data;
     }
 
-    fn index(self: *Derivation) Error!void {
-        if (self.options.history == null and self.cache.bulk_syntax) {
-            const zx_count = self.dependencies.?.sources.zx_count;
+    /// Releases retained AST syntax for unreachable `.zx` modules before signature analysis begins.
+    fn releaseUnreachableSyntax(self: *Derivation) std.mem.Allocator.Error!void {
+        if (self.options.history != null or !self.cache.bulk_syntax) return;
 
-            if (self.entries.len < zx_count) {
-                const reachable = try self.backing.alloc(bool, zx_count);
+        const zx_count = self.dependencies.?.sources.zx_count;
 
-                defer self.backing.free(reachable);
-                @memset(reachable, false);
+        if (self.entries.len >= zx_count) return;
 
-                for (self.entries) |row| reachable[row] = true;
+        const reachable = try self.backing.alloc(bool, zx_count);
 
-                const paths = self.dependencies.?.modules.items(.path);
+        defer self.backing.free(reachable);
+        @memset(reachable, false);
 
-                for (0..zx_count) |row| {
-                    if (!reachable[row]) self.cache.releaseEntrySyntax(paths[row]);
-                }
-            }
+        for (self.entries) |row| reachable[row] = true;
+
+        const paths = self.dependencies.?.modules.items(.path);
+
+        for (0..zx_count) |row| {
+            if (!reachable[row]) self.cache.releaseEntrySyntax(paths[row]);
         }
+    }
 
+    fn index(self: *Derivation) Error!void {
         self.backing.free(self.entries);
 
         self.entries = &.{};

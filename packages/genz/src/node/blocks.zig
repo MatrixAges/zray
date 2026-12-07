@@ -5,7 +5,6 @@ const node = @import("../node.zig");
 const Storage = @import("storage.zig");
 const Declarations = @import("stored.zig").Declarations;
 const Pair = packed struct(u64) { count: u32, start: u32 };
-const scratch_backing = if (@import("builtin").single_threaded) std.heap.page_allocator else std.heap.smp_allocator;
 pub const Sequence = Spans(node.Block, "statements");
 pub const DeclarationSpans = Spans(Declarations, "declaration_rows");
 
@@ -56,7 +55,7 @@ fn Spans(comptime Span: type, comptime field: []const u8) type {
         fn collectSpan(self: *Self, allocator: std.mem.Allocator, comptime at_tail: bool) std.mem.Allocator.Error!Span {
             const rows = &@field(self.storage, field);
 
-            return build(Span, allocator, rows, &.{}, &.{}, self.parts.items, self.last, at_tail, null);
+            return build(Span, allocator, self.scratch, rows, &.{}, &.{}, self.parts.items, self.last, at_tail, null);
         }
     };
 }
@@ -65,19 +64,19 @@ pub fn appendSpans(allocator: std.mem.Allocator, storage: *Storage, request: any
     const count: u64 = request.count;
 
     if (request.declarations) {
-        _ = try build(Declarations, allocator, &storage.declaration_rows, request.starts, request.counts, request.parts, request.last, false, count);
+        _ = try build(Declarations, allocator, allocator, &storage.declaration_rows, request.starts, request.counts, request.parts, request.last, false, count);
     } else {
-        _ = try build(node.Block, allocator, &storage.statements, request.starts, request.counts, request.parts, request.last, false, count);
+        _ = try build(node.Block, allocator, allocator, &storage.statements, request.starts, request.counts, request.parts, request.last, false, count);
     }
 }
 
-fn build(comptime Span: type, allocator: std.mem.Allocator, rows: anytype, starts: []const u32, counts: []const u32, parts: []const u64, last: u64, at_tail: bool, append_count: ?u64) std.mem.Allocator.Error!Span {
+fn build(comptime Span: type, allocator: std.mem.Allocator, scratch: std.mem.Allocator, rows: anytype, starts: []const u32, counts: []const u32, parts: []const u64, last: u64, at_tail: bool, append_count: ?u64) std.mem.Allocator.Error!Span {
     const entry = zx.facade.Operation(@import("generated_genz_emit_facade"), "NodeBlockCollect", "node_block_collect");
-    var arena = std.heap.ArenaAllocator.init(scratch_backing);
+    var arena = std.heap.ArenaAllocator.init(scratch);
 
     defer arena.deinit();
 
-    var scratch_buf: [1024]u8 = undefined;
+    var scratch_buf: [4096]u8 align(@alignOf(u64)) = undefined;
     var fallback = std.heap.BufferFirstAllocator.init(&scratch_buf, arena.allocator());
     const Input = zx.facade.DerefOne(entry.Input);
     const sources: zx.facade.DerefField(Input, "sources") = .{ .tags = std.mem.sliceAsBytes(rows.tags.items), .offsets = rows.offsets.items };

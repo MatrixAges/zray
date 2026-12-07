@@ -132,14 +132,12 @@ const Host = struct {
     scope: *zx.memory.ArenaScope,
     step_arenas: *[2]std.heap.ArenaAllocator,
     step_slot: u1 = 0,
-    fn respond(host: *Host, effect: anytype) Error!Reply {
-        const frame = host.frame;
-        const ctx = frame.ctx;
-        const empty_queue: Buffers = .{ .queued = &.{}, .slots = &.{} };
-        const empty_cursor: Cursor = .{ .body = 0, .visit = 0, .phase = .Start };
-        const empty_repl: Replacements = .{ .visits = &.{}, .rows = &.{} };
+    const empty_queue: Buffers = .{ .queued = &.{}, .slots = &.{} };
+    const empty_cursor: Cursor = .{ .body = 0, .visit = 0, .phase = .Start };
+    const empty_repl: Replacements = .{ .visits = &.{}, .rows = &.{} };
 
-        var next: Reply = .{
+    fn emptyReply() Reply {
+        return .{
             .workers = 0,
             .queue = zx.facade.ref(@FieldType(Reply, "queue"), &empty_queue),
             .following = false,
@@ -148,6 +146,11 @@ const Host = struct {
             .replacements = zx.facade.ref(@FieldType(Reply, "replacements"), &empty_repl),
             .recovered = null,
         };
+    }
+    fn respond(host: *Host, effect: anytype) Error!Reply {
+        const frame = host.frame;
+        const ctx = frame.ctx;
+        var next = emptyReply();
 
         switch (effect.step) {
             .OpenRounds => {
@@ -164,7 +167,6 @@ const Host = struct {
                     .settled = try Analysis.Work.Round.Revisions.init(memory, count),
                     .demanded = try Analysis.Work.Round.Revisions.init(memory, count),
                     .demand_guarantees = try memory.dupe(u8, ctx.summaries.storage.?.guarantees),
-                    .cold_memo = if (ctx.memo.persistent) null else Analysis.Memo.init(ctx.workspace, false),
                 };
 
                 return next;
@@ -189,15 +191,20 @@ const Host = struct {
                 const round = &frame.active.round;
                 const rounds = &ctx.rounds.?;
 
+                if (rounds.ahead.pool.keptBytes() >= 64 << 20) {
+                    rounds.ahead.finish();
+                }
+
                 switch (effect.kind.?) {
-                    inline else => |kind| try Analysis.Work.Dispatch.publish(Round.memoKind(kind), effect.dispatch.?, &round.columns, rounds.queue, &rounds.ahead, Round.memo(ctx)),
+                    inline else => |kind| {
+                        const memo_kind = comptime Round.memoKind(kind);
+
+                        try Analysis.Work.Dispatch.publish(memo_kind, effect.dispatch.?, &round.columns, rounds.queue, &rounds.ahead, ctx.memo, ctx.preloaded[@intFromEnum(memo_kind)]);
+                    },
                 }
 
                 const body = effect.body orelse return next;
                 const visit = try round.visit(ctx, effect.kind.?, @intCast(body));
-
-                if (rounds.ahead.pool.keptBytes() >= 12 << 20) rounds.ahead.finish();
-
                 host.step_slot ^= 1;
                 _ = host.step_arenas[host.step_slot].reset(.{ .retain_with_limit = 512 << 10 });
                 host.scope.active = host.step_arenas[host.step_slot].allocator();
@@ -391,12 +398,8 @@ const Round = struct {
 
         self.arena.deinit();
     }
-
-    fn memo(ctx: *Context) *Memo {
-        return if (ctx.rounds.?.cold_memo) |*cold_memo| cold_memo else ctx.memo;
-    }
     pub fn visit(self: *Round, ctx: *Context, kind: RoundKind, body: usize) Error!?WorkRound.Feedback {
-        const cache = memo(ctx);
+        const cache = ctx.memo;
 
         return switch (kind) {
             inline .Settle, .Demand => |phase| feedback: {

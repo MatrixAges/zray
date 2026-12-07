@@ -1,0 +1,53 @@
+import integers from "std:integer"
+
+import hashFrame from "./hash_frame"
+
+import type { Frame } from "./model"
+
+export type Input = {
+    seen_frames: Frame[],
+    capacity: u64
+}
+
+export type Output = u32[]
+
+export default function (in: Input): Output {
+    const empty_buckets: u32[] = []
+
+    const zeroed = loop({
+        slots: empty_buckets
+    }, {
+        while: state => state.slots.length < in.capacity,
+        next: state => { state.slots = state.slots.push(0)[0] },
+        return: state => state.slots
+    })
+
+    const mask = in.capacity - 1
+
+    return loop({
+        slots: zeroed,
+        index: 0
+    }, {
+        while: state => state.index < in.seen_frames.length,
+        next: state => {
+            const start = integers.andBits(
+                hashFrame(in.seen_frames[state.index]),
+                mask
+            )
+            const slots = state.slots
+            const pos = loop({
+                bucket: start
+            }, {
+                while: p => slots[p.bucket] != 0,
+                next: p => {
+                    p.bucket = integers.andBits(p.bucket + 1, mask)
+                },
+                return: p => p.bucket
+            })
+
+            state.slots[pos] = integers.narrow(state.index + 1)
+            state.index += 1
+        },
+        return: state => state.slots
+    })
+}

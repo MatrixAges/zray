@@ -49,6 +49,22 @@
         <Return value={$ctx.host_result} />
     </If>
 
+    <If
+        on={($in.borrow_types || $in.existing_type_storage) &&
+            $ctx.compile_program.type_delta.kinds.length == 0}
+    >
+        <Call
+            fn="host_result"
+            in={[
+                $ctx.compile_program,
+                null,
+                null
+            ]}
+        />
+
+        <Return value={$ctx.host_result} />
+    </If>
+
     <Call fn="../semantic/merging/empty_origins" in={{}} />
 
     <Call

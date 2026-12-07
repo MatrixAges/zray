@@ -1,8 +1,7 @@
-import type { Knowledge, Read } from "../levels/model"
+import type { Read } from "../levels/model"
 import type { Input, Working as Output, Mark } from "./model"
 
 export default function (in: Input): Output {
-    const known: Knowledge[] = []
     const reads: Read[] = []
     const marks: Mark[] = []
     const changed: u64[] = []
@@ -10,7 +9,7 @@ export default function (in: Input): Output {
 
     return {
         context: in.context,
-        known: known.concat(in.known)[0],
+        known: in.known,
         reads,
         seen: {
             keys,

@@ -41,7 +41,7 @@ pub fn compile(allocator: std.mem.Allocator, backing: std.mem.Allocator, derived
         .keep_skipped = record != null,
         .arguments = arguments,
         .reuse = try Reuse.begin(&state, cache, record, derived, sources, &prefix),
-        .ahead = .{ .collect_scratch = .init(backing) },
+        .ahead = .{ .bindings = .init(backing), .collect_scratch = .init(backing) },
         .output = &output,
     };
 

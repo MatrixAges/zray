@@ -14,7 +14,9 @@ export type Input = {
 
 export default function (in: Input): Output {
     const owners: u32[] = []
-    const rows: Knowledge[][] = []
+    const zero: u64 = 0
+    const offsets: u64[] = []
+    const values: Knowledge[] = []
     const reads: Read[] = []
     const first = in.context.body.facts.usage.plan.slot_first
 
@@ -27,7 +29,8 @@ export default function (in: Input): Output {
             known,
             carried: {
                 owners,
-                rows
+                offsets,
+                values
             },
             reads
         }
@@ -37,7 +40,8 @@ export default function (in: Input): Output {
         index: 0,
         known,
         owners,
-        rows,
+        offsets: offsets.push(zero)[0],
+        values,
         reads
     }, {
         while: state => state.index < in.repetitions.length,
@@ -48,10 +52,8 @@ export default function (in: Input): Output {
 
             const size = in.context.body.counts[integers.widen(type_id)]
 
-            const values: Knowledge[] = []
-
             const row_initial = {
-                values,
+                values: state.values,
                 slot: 0
             }
 
@@ -61,7 +63,7 @@ export default function (in: Input): Output {
                 size
             }
 
-            const row = loop(row_initial, {
+            const row_values = loop(row_initial, {
                 while: current => current.slot < integers.widen(row_scope.size),
                 next: current => {
                     const slot = integers.narrow(current.slot)
@@ -87,14 +89,16 @@ export default function (in: Input): Output {
             })
 
             state.owners = state.owners.push(repetition.owner)[0]
-            state.rows = state.rows.push(row)[0]
+            state.offsets = state.offsets.push(row_values.length)[0]
+            state.values = row_values
             state.index += 1
         },
         return: state => ({
             known: state.known,
             carried: {
                 owners: state.owners,
-                rows: state.rows
+                offsets: state.offsets,
+                values: state.values
             },
             reads: state.reads
         })

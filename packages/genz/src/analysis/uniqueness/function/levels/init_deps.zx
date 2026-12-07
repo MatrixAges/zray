@@ -1,52 +1,27 @@
-import bytes from "std:bytes"
-
-import type { Repetition } from "./closure_model"
 import type { State } from "./model"
 
-export type Input = {
-    state: State,
-    repetitions: Repetition[]
-}
+export type Input = State
 
 export type Output = {
     slot_deps: u64[],
-    item_deps: u64[],
-    item_offsets: u64[]
+    item_deps: u64[]
 }
 
 export default function (in: Input): Output {
-    const empty: u64[] = []
     const zero: u64 = 0
-    const known_count = in.state.known.length
 
     const slot_deps: u64[] = match {
-        known_count == 0 => [],
-        _ => bytes.repeat(known_count, 0).map(byte => zero)[0]
+        in.known.length == 0 => [],
+        _ => in.known.map(value => zero)[0]
     }
 
-    const offsets_result = loop({
-        offsets: empty,
-        total: zero,
-        index: 0
-    }, {
-        while: current => current.index < in.repetitions.length,
-        next: current => {
-            const count = in.state.carried.rows[current.index].length
-
-            current.offsets = current.offsets.push(current.total)[0]
-            current.total += count
-            current.index += 1
-        }
-    })
-
     const item_deps: u64[] = match {
-        offsets_result.total == 0 => [],
-        _ => bytes.repeat(offsets_result.total, 0).map(byte => zero)[0]
+        in.carried.values.length == 0 => [],
+        _ => in.carried.values.map(value => zero)[0]
     }
 
     return {
         slot_deps,
-        item_deps,
-        item_offsets: offsets_result.offsets
+        item_deps
     }
 }

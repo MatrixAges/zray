@@ -204,20 +204,21 @@ fn emit(target: Target, library: *const compiler.library.Result, counts: Counts,
     const cache = try resident.generationCache(io, target.cache_path);
     const generated = cache.generated;
     const reused = cache.reused;
-    const workspace = cache.allocator;
+    const workspace = if (resident.request == null) std.heap.page_allocator else cache.allocator;
     const bundle = try compiler.zig.emitLibraryFilesCachedConcurrentWith(workspace, resident.emissionAllocator(), library, cache, .{ .signatures = target.partitions != 0, .type_names = false });
 
     defer resident.discard(bundle.arena);
 
     const emitted = std.Io.Timestamp.now(io, .awake);
 
+    // One-shot builds flush `cache` right after `emit`, so overlap cache disk writes with `tree.write`.
+    if (resident.request == null) cache.startWriting();
     if (target.output) |path| try compiler.zig.file_ledger.tree.write(io, target.allocator, path, bundle, target.partitions);
 
     compiler.profile.mark("07_write_done");
 
     const written = std.Io.Timestamp.now(io, .awake);
 
-    // One-shot requests flush the cache after releasing the emission arena.
     if (resident.request != null) cache.startWriting();
 
     return publication.report(target.allocator, .{

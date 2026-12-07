@@ -15,7 +15,7 @@ pub const Dispatch = struct {
     const SummariesType = zx.facade.DerefField(ProbeInput, "summaries");
     const TableType = zx.facade.DerefField(ProbeInput, "table");
 
-    pub fn publish(comptime kind: Memo.Kind, chosen: anytype, frame: *const Round.Frame, queue: Buffers, ahead: *Ahead, memo: *Memo) Error!void {
+    pub fn publish(comptime kind: Memo.Kind, chosen: anytype, frame: *const Round.Frame, queue: Buffers, ahead: *Ahead, memo: *Memo, preloaded: bool) Error!void {
         updates.commit(&.{}, frame.outputs, chosen.updates, frame.revisions);
 
         for (chosen.dirty) |index| frame.dirty[index] = true;
@@ -39,52 +39,78 @@ pub const Dispatch = struct {
 
         if (pool.count() == 0) return;
         if (!pool.hasSpace()) return;
+        if (prefetch.bodies.len == 0) return;
 
-        const do_probe = prefetch.probe and @field(memo, @tagName(kind)).values.items.len != 0;
-        const body_rows = if (do_probe) ahead.memo_rows.view(RowsType) else undefined;
-        const summary = if (do_probe) BodyRows.summaries(SummariesType, ahead.summaries) else undefined;
-        const table_probe = if (do_probe) @field(memo, @tagName(kind)).probe(TableType) else undefined;
-        var probe_buf: [16384]u8 = undefined;
-        var probe_arena = std.heap.ArenaAllocator.init(memo.arena.child_allocator);
+        // Only probe when the memo started this run with pre-existing persistent entries for `kind`.
+        if (prefetch.probe and preloaded and memo.persistent) {
+            var probe_ctx: ProbeContext = undefined;
 
-        defer probe_arena.deinit();
+            probe_ctx.initInPlace(kind, ahead, memo);
+            defer probe_ctx.deinit();
 
-        var probe_mem = std.heap.BufferFirstAllocator.init(&probe_buf, probe_arena.allocator());
+            return submitBodies(kind, prefetch.bodies, frame, ahead, true, &probe_ctx);
+        }
 
-        for (prefetch.bodies) |body| {
+        return submitBodies(kind, prefetch.bodies, frame, ahead, memo.persistent, null);
+    }
+    const ProbeContext = struct {
+        body_rows: RowsType,
+        summary: SummariesType,
+        table_probe: TableType,
+        arena: std.heap.ArenaAllocator,
+        buffer: [16384]u8 = undefined,
+        mem: std.heap.BufferFirstAllocator = undefined,
+        fn initInPlace(self: *ProbeContext, comptime kind: Memo.Kind, ahead: *Ahead, memo: *Memo) void {
+            self.body_rows = ahead.memo_rows.view(RowsType);
+            self.summary = BodyRows.summaries(SummariesType, ahead.summaries);
+            self.table_probe = @field(memo, @tagName(kind)).probe(TableType);
+            self.arena = std.heap.ArenaAllocator.init(memo.arena.child_allocator);
+            self.mem = std.heap.BufferFirstAllocator.init(&self.buffer, self.arena.allocator());
+        }
+        fn deinit(self: *ProbeContext) void {
+            self.arena.deinit();
+        }
+        fn isCached(self: *ProbeContext, comptime kind: Memo.Kind, persistent: bool, index: usize) Error!bool {
+            self.mem.fixed_buffer_allocator.reset();
+
+            _ = self.arena.reset(.retain_capacity);
+
+            const input: ProbeInput = .{
+                .rows = zx.facade.ref(@FieldType(ProbeInput, "rows"), &self.body_rows),
+                .summaries = zx.facade.ref(@FieldType(ProbeInput, "summaries"), &self.summary),
+                .index = index,
+                .table = zx.facade.ref(@FieldType(ProbeInput, "table"), &self.table_probe),
+                .persistent = persistent,
+                .kind = @fromBackingInt(@backingInt(kind)),
+            };
+
+            const found = probe_entry.executeCanonical(self.mem.allocator(), input) catch |err| switch (@as(anyerror, err)) {
+                error.OutOfMemory => return error.OutOfMemory,
+                else => std.debug.panic("ownership work probe failed: {s}", .{@errorName(err)}),
+            };
+
+            return found.row != null;
+        }
+    };
+    fn submitBodies(comptime kind: Memo.Kind, bodies: []const u64, frame: *const Round.Frame, ahead: *Ahead, persistent: bool, probe_ctx: ?*ProbeContext) Error!void {
+        const pool = ahead.pool;
+
+        for (bodies) |body| {
             const index: usize = @intCast(body);
             const in_ring = &ahead.in_ring[index];
 
             // A foreground visit can withdraw the request before the worker takes its slot.
             if (in_ring.load(.acquire)) continue;
+            if (!pool.hasSpace()) return;
 
             if (frame.revisions) |state| {
                 if (state.unchanged(kind, ahead.bodies.callees[index], index)) continue;
             }
 
-            if (!pool.hasSpace()) return;
             if (!Schedule.canOffer(ahead.states, ahead.dirty, index)) continue;
 
-            if (do_probe) {
-                probe_mem.fixed_buffer_allocator.reset();
-
-                _ = probe_arena.reset(.retain_capacity);
-
-                const input: ProbeInput = .{
-                    .rows = zx.facade.ref(@FieldType(ProbeInput, "rows"), &body_rows),
-                    .summaries = zx.facade.ref(@FieldType(ProbeInput, "summaries"), &summary),
-                    .index = index,
-                    .table = zx.facade.ref(@FieldType(ProbeInput, "table"), &table_probe),
-                    .persistent = memo.persistent,
-                    .kind = @fromBackingInt(@backingInt(kind)),
-                };
-
-                const found = probe_entry.executeCanonical(probe_mem.allocator(), input) catch |err| switch (@as(anyerror, err)) {
-                    error.OutOfMemory => return error.OutOfMemory,
-                    else => std.debug.panic("ownership work probe failed: {s}", .{@errorName(err)}),
-                };
-
-                if (found.row != null) {
+            if (probe_ctx) |probe| {
+                if (try probe.isCached(kind, persistent, index)) {
                     _ = Schedule.transition(ahead.states, index, .Hold);
 
                     continue;
@@ -136,6 +162,11 @@ pub const Round = struct {
             return state;
         }
         pub fn unchanged(self: *Revisions, comptime kind: Memo.Kind, callees: []const u32, body: usize) bool {
+            const previous = self.visited[body];
+
+            if (previous == 0) return false;
+            if (previous == self.epoch) return true;
+
             var storage: [256]u8 = undefined;
             var fixed = std.heap.FixedBufferAllocator.init(&storage);
             const unchanged_fn = @import("generated_genz_exports").uniqueness_revisions_unchanged;

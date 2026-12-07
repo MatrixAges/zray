@@ -1,4 +1,3 @@
-import bytes from "std:bytes"
 import integers from "std:integer"
 
 import meet from "../levels/meet"
@@ -9,11 +8,19 @@ import type { ReturnStage as Input, Returned as Output } from "./model"
 
 export default function (in: Input): Output {
     const initial = in.source.results.length == 0 ? Knowledge.None : Knowledge.All
+    const empty_values: Knowledge[] = []
 
-    const values: Knowledge[] = match {
-        in.source.count == 0 => [],
-        _ => bytes.repeat(in.source.count, 0).map(byte => initial)[0]
-    }
+    const values: Knowledge[] = loop({
+        items: empty_values,
+        remaining: in.source.count
+    }, {
+        while: state => state.remaining > 0,
+        next: state => {
+            state.items = state.items.push(initial)[0]
+            state.remaining -= 1
+        },
+        return: state => state.items
+    })
 
     const loop_initial = {
         known: in.working.known,
@@ -61,10 +68,10 @@ export default function (in: Input): Output {
                     const previous = current.levels[current.slot]
                     current.known = result.known
                     current.reads = result.reads
-                    current.levels = current.levels.with(current.slot, meet({
+                    current.levels[current.slot] = meet({
                         left: previous,
                         right: result.value
-                    }))
+                    })
                     current.slot += 1
                 }
             })

@@ -1,4 +1,7 @@
 import bytes from "std:bytes"
+import integers from "std:integer"
+import capacityFor from "core/bytes/index/fixed_capacity"
+import { max_u64 } from "core/const"
 import memory from "memory"
 
 import collectSaveRows from "./collect_save_rows"
@@ -38,6 +41,21 @@ export default function (in: Input): Output {
     const empty_u64: u64[] = []
     const none: u64? = null
 
+    const bucket_count = capacityFor({
+        count: in.positions.length,
+        limit: max_u64
+    })
+
+    const mask = bucket_count == 0 ? 0 : bucket_count - 1
+    const initial_buckets: u64[] = []
+
+    const buckets = loop(initial_buckets, {
+        while: items => items.length < bucket_count,
+        next: items => {
+            items = items.push(0)[0]
+        }
+    })
+
     return loop({
         index: 0,
         steps: empty_steps,
@@ -46,7 +64,8 @@ export default function (in: Input): Output {
         keys: empty_keys,
         sources: empty_sources,
         heads: empty_u64,
-        prev: empty_u64
+        prev: empty_u64,
+        buckets
     }, {
         while: state => state.index < in.positions.length,
         next: state => {
@@ -57,20 +76,31 @@ export default function (in: Input): Output {
             const key = bytes.slice(in.lookup_keys.bytes, key_start, key_start + 32)
             const source = memory.readTextColumn(in.generated_sources, i, true) ?? ""
 
-            const batch_slot = loop({
-                slot: 0,
-                found: none
+            const probe = loop({
+                slot: integers.andBits(bytes.hash(bytes.fromText(name)), mask),
+                found: none,
+                done: false
             }, {
-                while: search => search.found == null && search.slot < state.names.length,
+                while: search => !search.done,
                 next: search => {
-                    if (state.names[search.slot] == name) {
-                        search.found = search.slot
+                    const entry = state.buckets[search.slot]
+
+                    if (entry == 0) {
+                        search.done = true
+                    } else if (state.names[entry - 1] == name) {
+                        search.found = entry - 1
+                        search.done = true
                     } else {
-                        search.slot += 1
+                        search.slot = integers.andBits(search.slot + 1, mask)
                     }
                 },
-                return: search => search.found
+                return: search => ({
+                    found: search.found,
+                    bucket: search.slot
+                })
             })
+
+            const batch_slot = probe.found
 
             if (batch_slot != null) {
                 const existing_key = state.keys[batch_slot]
@@ -180,6 +210,8 @@ export default function (in: Input): Output {
                         save_rows: []
                     })[0]
                 }
+
+                state.buckets[probe.bucket] = state.names.length
             }
 
             state.index += 1

@@ -7,30 +7,27 @@ import { Knowledge } from "./model"
 import queryTracked from "./query_tracked"
 
 import type { Repetition } from "./closure_model"
-import type { Context, Read } from "./model"
+import type { Carried, Context, Read } from "./model"
 
 export type Input = {
     context: Context,
     repetition: Repetition,
-    row_idx: u64,
-    owners: u32[],
+    carried: Carried,
     first: bool,
     slot: u32,
-    slot_index: u64,
     previous: Knowledge,
     row_deps: u64,
     known: Knowledge[],
-    carried_rows: Knowledge[][],
     reads: Read[],
     slot_deps: u64[]
 }
 
 export type Output = {
     known: Knowledge[],
-    carried_rows: Knowledge[][],
     reads: Read[],
     slot_deps: u64[],
     deps: u64,
+    next_value: Knowledge,
     changed_mask: u64
 }
 
@@ -39,10 +36,7 @@ export default function (in: Input): Output {
         context: in.context,
         state: {
             known: in.known,
-            carried: {
-                owners: in.owners,
-                rows: in.carried_rows
-            },
+            carried: in.carried,
             reads: in.reads
         },
         slot_deps: in.slot_deps,
@@ -74,17 +68,12 @@ export default function (in: Input): Output {
     })
 
     if (!in.first && after_start == Knowledge.Deferred) {
-        const prev_row = in.carried_rows[in.row_idx]
-
         return {
             known: before.known,
-            carried_rows: in.carried_rows.with(
-                in.row_idx,
-                prev_row.with(in.slot_index, Knowledge.Deferred)
-            ),
             reads: before.reads,
             slot_deps: before.slot_deps,
             deps: integers.orBits(in.row_deps, before_dep_mask),
+            next_value: Knowledge.Deferred,
             changed_mask: self_bit
         }
     }
@@ -93,10 +82,7 @@ export default function (in: Input): Output {
         context: in.context,
         state: {
             known: before.known,
-            carried: {
-                owners: in.owners,
-                rows: in.carried_rows
-            },
+            carried: in.carried,
             reads: before.reads
         },
         slot_deps: before.slot_deps,
@@ -112,25 +98,17 @@ export default function (in: Input): Output {
         right: body.value
     })
 
-    const carried_rows = match {
-        next == in.previous => in.carried_rows,
-        _ => in.carried_rows.with(
-            in.row_idx,
-            in.carried_rows[in.row_idx].with(in.slot_index, next)
-        )
-    }
-
     const zero_mask: u64 = 0
 
     return {
         known: body.known,
-        carried_rows,
         reads: body.reads,
         slot_deps: body.slot_deps,
         deps: integers.orBits(
             in.row_deps,
             integers.orBits(before_dep_mask, body.dep_mask)
         ),
+        next_value: next,
         changed_mask: next != in.previous ? self_bit : zero_mask
     }
 }

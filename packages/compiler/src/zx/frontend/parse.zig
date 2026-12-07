@@ -55,7 +55,6 @@ fn parseWithMode(comptime mode: Mode, allocator: std.mem.Allocator, syntax_alloc
 
     errdefer arena.deinit();
 
-    const owned_source = try arena.allocator().dupe(u8, source);
     const owned_name = try arena.allocator().dupe(u8, file_name);
     const generated = zx.facade.Operation(@import("generated_parser"), "Program", "program");
     var temporary = zx.Arena.init(Retention.scratch_backing);
@@ -64,7 +63,7 @@ fn parseWithMode(comptime mode: Mode, allocator: std.mem.Allocator, syntax_alloc
     defer if (reused != null) scratch.reset(scratch_limit) else temporary.deinit();
 
     const output = generated.executeValue(scratch.allocator(), .{
-        .source = owned_source,
+        .source = source,
         .omit_tokens = mode == .analysis,
         .omit_comments = false,
     }) catch |err| {
@@ -80,7 +79,11 @@ fn parseWithMode(comptime mode: Mode, allocator: std.mem.Allocator, syntax_alloc
     }
 
     if (mode != .native) {
-        const retained = try Retention.retain(zx.facade.Operation(@import("generated_parser"), "ProgramRetention", "program_retention"), syntax_allocator, output);
+        var retained = try Retention.retainWithExtra(zx.facade.Operation(@import("generated_parser"), "ProgramRetention", "program_retention"), syntax_allocator, output, source.len + 16);
+
+        errdefer retained.arena.deinit();
+
+        const owned_source = try retained.arena.allocator().dupe(u8, source);
 
         return .{ .indexed = .{
             .arena = arena,
@@ -91,6 +94,7 @@ fn parseWithMode(comptime mode: Mode, allocator: std.mem.Allocator, syntax_alloc
         } };
     }
 
+    const owned_source = try arena.allocator().dupe(u8, source);
     const tree = try NativeTree.convert(arena.allocator(), scratch.allocator(), owned_source, output);
     const tokens = try NativeTree.materialize(.{ .allocator = arena.allocator() }, zx.syntax.Lexed, output);
     const retained = try Retention.copyInto(zx.facade.Operation(@import("generated_parser"), "ProgramRetention", "program_retention"), arena.allocator(), output, false);
@@ -313,7 +317,14 @@ pub const NativeTree = struct {
 };
 
 pub const Retention = struct {
-    pub fn retain(comptime rule: type, allocator: std.mem.Allocator, syntax: anytype) std.mem.Allocator.Error!struct { arena: zx.Arena, output: @TypeOf(syntax) } {
+    pub fn Retained(comptime Syntax: type) type {
+        return struct { arena: zx.Arena, output: Syntax };
+    }
+    pub fn retain(comptime rule: type, allocator: std.mem.Allocator, syntax: anytype) std.mem.Allocator.Error!Retained(@TypeOf(syntax)) {
+        return retainWithExtra(rule, allocator, syntax, 0);
+    }
+    /// Retains `syntax` in a pre-sized arena plus `extra_capacity` bytes for caller-owned trailing slices.
+    pub fn retainWithExtra(comptime rule: type, allocator: std.mem.Allocator, syntax: anytype, extra_capacity: usize) std.mem.Allocator.Error!Retained(@TypeOf(syntax)) {
         const Input = rule.ValueInput;
         const Layout = @typeInfo(@FieldType(Input, "layout")).optional.child;
         const Syntax = @TypeOf(syntax);
@@ -323,7 +334,7 @@ pub const Retention = struct {
         var scratch = std.heap.FixedBufferAllocator.init(&buffer);
         const sizing: Input = .{ .syntax = source, .layout = shape, .keep_lexical = true };
         const measure = zx.columns.invoke(rule.executeCanonical, scratch.allocator(), &sizing) catch |err| return retentionError(err);
-        var arena = try zx.Arena.initCapacity(allocator, @intCast(measure.capacity));
+        var arena = try zx.Arena.initCapacity(allocator, @intCast(measure.capacity + extra_capacity));
 
         errdefer arena.deinit();
 

@@ -16,7 +16,8 @@ export default function (in: Input): Output {
     const { compiled_dependencies, history } = selection
 
     const candidates: Candidate[] = []
-    const limit = workers >= parallel_minimum ? workers : parallel_minimum
+    const scaled = workers * 2
+    const limit = scaled >= parallel_minimum ? scaled : parallel_minimum
     const recorded = continuation == null ? 0 : continuation.recorded
     const capacity = limit - recorded
 

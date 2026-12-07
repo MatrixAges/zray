@@ -164,11 +164,7 @@ fn inferParsedAttribute(expression: *Expression, parsed: *const frontend.Express
             break :block value;
         },
         .indexed => |result| block: {
-            var scratch = std.heap.ArenaAllocator.init(expression.graph.scratch);
-
-            defer scratch.deinit();
-
-            const view = try result.view(scratch.allocator());
+            const view = try result.view(expression.graph.scratch);
 
             break :block try expression.infer(view.expression(result.output.result), expected);
         },
@@ -382,6 +378,7 @@ pub const Solver = struct {
     const SequenceProjection = @import("../inference/sequences.zig").Projection;
     const Contracts = @import("contracts.zig");
     const Signatures = @import("signatures.zig");
+    const StepScratch = @import("constraints/step_scratch.zig");
     const Error = zx.Error;
     pub const rule = zx.facade.Operation(@import("generated_execution_rx_facade"), "RxExecuteInference", "rx_execute_inference");
     pub const RuleInput = rule.ValueInput;
@@ -662,7 +659,7 @@ pub const Solver = struct {
                 cursor_buf.classes == null and cursor_buf.merge == null and cursor_buf.materialization == null and cursor_buf.validation == null and
                 cursor_buf.watch_ready.len == 0)
             {
-                frame.steps.limit = 64 << 10;
+                frame.steps.limit = StepScratch.initial_limit;
 
                 frame.steps.arena.reset(frame.steps.limit);
             } else try frame.steps.preserve(&cursor_buf);
@@ -886,7 +883,7 @@ pub const Solver = struct {
         watch_head: std.ArrayList(u32) = .empty,
         watch_link: std.ArrayList(u32) = .empty,
         resolution: Graph.Resolution.Cursor = .{},
-        steps: @import("constraints/step_scratch.zig"),
+        steps: StepScratch,
         workspace: std.heap.ArenaAllocator,
         closure: zx.Arena,
         scope: *zx.memory.ArenaScope = undefined,
@@ -1017,7 +1014,7 @@ pub const Solver = struct {
 
             self.steps.arena.reset(0);
 
-            self.steps.limit = 64 << 10;
+            self.steps.limit = StepScratch.initial_limit;
             _ = self.workspace.reset(.free_all);
 
             self.closure.reset(0);

@@ -4,7 +4,7 @@ import materialize from "../levels/growth/materialize"
 import knowledge from "../levels/knowledge"
 import value from "../levels/value"
 
-import type { GrowthRows, Knowledge } from "../levels/model"
+import type { Growth, GrowthRows, Knowledge } from "../levels/model"
 
 export type Input = {
     entries: GrowthRows,
@@ -46,19 +46,27 @@ export default function (in: Input): Output {
         value: next
     }
 
+    const empty_items: Growth[] = []
+
     const updated = match {
         found.value != null => items.with(found.index, entry),
         found.index == count => items.push(entry)[0],
         _ => loop({
-            items: items.push(entry)[0],
-            index: count
+            items: empty_items,
+            index: 0
         }, {
-            while: state => state.index > found.index,
+            while: state => state.index <= count,
             next: state => {
-                state.items[state.index] = state.items[state.index - 1]
-                state.index -= 1
+                const item = match {
+                    state.index < found.index => items[state.index],
+                    state.index == found.index => entry,
+                    _ => items[state.index - 1]
+                }
+
+                state.items = state.items.push(item)[0]
+                state.index += 1
             },
-            return: state => state.items.with(found.index, entry)
+            return: state => state.items
         })
     }
 

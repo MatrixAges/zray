@@ -5,23 +5,20 @@ import unique from "./unique"
 
 import type { Context, Request, TrackedOutput as Output } from "./model"
 
-export type Input = {
+export type Input = Output & {
     context: Context,
     request: Request,
     destination?: u64,
     operation: Operation,
     linear_root: u32,
-    empty: bool,
-    result: Output
+    empty: bool
 }
 
 export default function (in: Input): Output {
-    const result = in.result
-
-    const unchanged = in.operation == Operation.Pass && !unique(result.value)
+    const unchanged = in.operation == Operation.Pass && !unique(in.value)
 
     const raw = match {
-        unchanged => result.value,
+        unchanged => in.value,
         _ => finish({
             context: in.context,
             ...in.pick([
@@ -30,7 +27,7 @@ export default function (in: Input): Output {
                 "empty"
             ]),
             slot: in.request.slot,
-            value: result.value
+            value: in.value
         })
     }
 
@@ -51,24 +48,24 @@ export default function (in: Input): Output {
 
     if (in.destination == null) {
         return {
-            known: result.known,
-            reads: result.reads,
+            known: in.known,
+            reads: in.reads,
             value,
-            slot_deps: result.slot_deps,
-            dep_mask: result.dep_mask
+            slot_deps: in.slot_deps,
+            dep_mask: in.dep_mask
         }
     }
 
-    const dep_mask = result.dep_mask
+    const dep_mask = in.dep_mask
 
     const slot_deps: u64[] = match {
-        in.destination >= result.slot_deps.length => result.slot_deps,
-        _ => result.slot_deps.with(in.destination, dep_mask)
+        in.destination >= in.slot_deps.length => in.slot_deps,
+        _ => in.slot_deps.with(in.destination, dep_mask)
     }
 
     return {
-        known: result.known.with(in.destination, value),
-        reads: result.reads,
+        known: in.known.with(in.destination, value),
+        reads: in.reads,
         value,
         slot_deps,
         dep_mask

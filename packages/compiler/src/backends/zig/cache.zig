@@ -52,7 +52,25 @@ pub fn init(allocator: std.mem.Allocator) Self {
 }
 
 pub fn initPersistent(allocator: std.mem.Allocator, io: std.Io, directory: []const u8, compiler_digest: [32]u8) std.mem.Allocator.Error!Self {
-    return .{ .allocator = allocator, .storage = .{ .io = io, .directory = try allocator.dupe(u8, directory), .compiler_hex = std.fmt.bytesToHex(compiler_digest, .lower) } };
+    const owned_directory = try allocator.dupe(u8, directory);
+
+    errdefer allocator.free(owned_directory);
+
+    const empty_disk = try allocator.create(std.atomic.Value(bool));
+
+    errdefer allocator.destroy(empty_disk);
+
+    empty_disk.* = .init(Storage.isDirectoryEmpty(io, owned_directory));
+
+    return .{
+        .allocator = allocator,
+        .storage = .{
+            .io = io,
+            .directory = owned_directory,
+            .compiler_hex = std.fmt.bytesToHex(compiler_digest, .lower),
+            .empty_disk = empty_disk,
+        },
+    };
 }
 
 pub fn deinit(self: *Self) void {
@@ -67,7 +85,11 @@ pub fn deinit(self: *Self) void {
     self.entries.deinit(self.allocator);
 
     if (self.memo) |*memo| memo.deinit();
-    if (self.storage) |storage| self.allocator.free(storage.directory);
+
+    if (self.storage) |storage| {
+        self.allocator.free(storage.directory);
+        self.allocator.destroy(storage.empty_disk);
+    }
 
     self.* = undefined;
 }
@@ -101,6 +123,8 @@ pub fn fetchWithScratch(self: *const Self, name: []const u8, key: [32]u8, owner:
     }
 
     const storage = self.storage orelse return .{};
+
+    if (storage.empty_disk.load(.acquire)) return .{};
 
     const source = storage.read(self.sourceAllocator(owner), key, scratch) catch |err| switch (err) {
         error.OutOfMemory => return error.OutOfMemory,
@@ -466,7 +490,23 @@ const Storage = struct {
     io: std.Io,
     directory: []const u8,
     compiler_hex: [64]u8,
+    empty_disk: *std.atomic.Value(bool),
+    /// Checks once at open time whether the cache directory has no persisted entries yet.
+    fn isDirectoryEmpty(io: std.Io, directory: []const u8) bool {
+        var dir = std.Io.Dir.cwd().openDir(io, directory, .{ .iterate = true }) catch |err| switch (err) {
+            error.FileNotFound => return true,
+            else => return false,
+        };
+
+        defer dir.close(io);
+
+        var it = dir.iterate();
+
+        return (it.next(io) catch return false) == null;
+    }
     pub fn read(self: Storage, allocator: std.mem.Allocator, key: [32]u8, temporary: ?std.mem.Allocator) !?[]u8 {
+        if (self.empty_disk.load(.acquire)) return null;
+
         var path_buffer: [path_capacity + 256]u8 = undefined;
         var arena = if (temporary == null) std.heap.ArenaAllocator.init(allocator) else undefined;
         var scratch = std.heap.BufferFirstAllocator.init(&path_buffer, temporary orelse arena.allocator());
@@ -548,6 +588,8 @@ const Storage = struct {
         writer.interface.writeVecAll(&parts) catch return writer.err.?;
 
         try file.replace(self.io);
+
+        self.empty_disk.store(false, .release);
 
         return true;
     }

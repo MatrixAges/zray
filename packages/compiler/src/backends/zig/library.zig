@@ -90,7 +90,7 @@ fn create(allocator: std.mem.Allocator, output: std.mem.Allocator, library: *con
     const publication = try planPublication(workspace, library, program.functions.count(), program.type_only);
     const manifest_digest = publication.manifest_digest;
     const keeps_memo = if (cache) |store| store.keeps_memo else false;
-    var loaded = if (keeps_memo) null else try Cache.loadMemoFor(cache, default_backing, manifest_digest);
+    var loaded = if (keeps_memo) null else try Cache.loadMemoFor(cache, allocator, manifest_digest);
 
     defer if (loaded) |*value| value.deinit();
 
@@ -119,7 +119,7 @@ fn create(allocator: std.mem.Allocator, output: std.mem.Allocator, library: *con
     defer batch.deinit();
 
     if (loaded) |*value| {
-        try Cache.saveMemoFor(cache, default_backing, value, manifest_digest);
+        try Cache.saveMemoFor(cache, allocator, value, manifest_digest);
 
         value.deinit();
 
@@ -159,11 +159,11 @@ fn create(allocator: std.mem.Allocator, output: std.mem.Allocator, library: *con
     prof.mark("06_types_done");
 
     if (entries.modules.len != 0) {
-        var entry_scratch: zx.Arena = .init(default_backing);
+        var entry_scratch: zx.Arena = .init(allocator);
 
         defer entry_scratch.deinit();
 
-        var entry_types: @import("genz").zx.modules.TypeScratch = .init(default_backing);
+        var entry_types: @import("genz").zx.modules.TypeScratch = .init(allocator);
 
         defer entry_types.deinit();
 
@@ -475,7 +475,7 @@ pub const InitializerPublication = struct {
         const identities = zx.memory.borrowTextColumn("identity", initializers);
         const functions = zx.memory.borrowReadColumn(zx.ir.FunctionId, "function", initializers);
         const versions = zx.memory.borrowReadColumn(u32, "schema_version", initializers);
-        var arena = std.heap.ArenaAllocator.init(default_backing);
+        var arena = std.heap.ArenaAllocator.init(batch.backing);
 
         defer arena.deinit();
 
@@ -493,17 +493,17 @@ pub const InitializerPublication = struct {
             else => unreachable,
         };
 
-        var emit_scratch: zx.Arena = .init(default_backing);
+        var emit_scratch: zx.Arena = .init(batch.backing);
 
         defer emit_scratch.deinit();
 
-        var emit_types: @import("genz").zx.modules.TypeScratch = .init(default_backing);
+        var emit_types: @import("genz").zx.modules.TypeScratch = .init(batch.backing);
 
         defer emit_types.deinit();
 
         for (planned, files, entries) |row, *file, *entry| {
             const identity = try Identity.pack(allocator, row.identity, row.prefix, row.digest);
-            var scratch = std.heap.ArenaAllocator.init(default_backing);
+            var scratch = std.heap.ArenaAllocator.init(batch.backing);
 
             defer scratch.deinit();
 

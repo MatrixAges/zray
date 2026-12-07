@@ -2,6 +2,7 @@ import integers from "std:integer"
 import { max_u32 } from "core/const"
 
 import { StepKind } from "./model"
+import recordFrame from "./record_frame"
 import step from "./step"
 
 import type { Frame, Site, Walk } from "./model"
@@ -9,10 +10,17 @@ import type { Frame, Site, Walk } from "./model"
 export type Input = {
     walk: Walk,
     node: u32,
-    size: u32
+    size: u32,
+    sites: Site[],
+    frames: Frame[],
+    cursors: u64[]
 }
 
-export type Output = Site[]
+export type Output = {
+    sites: Site[],
+    frames: Frame[],
+    cursors: u64[]
+}
 
 export default function (in: Input): Output {
     const start = integers.widen(in.node)
@@ -20,7 +28,11 @@ export default function (in: Input): Output {
     const end = in.walk.consumers.first[start + 1]
 
     if (first == end) {
-        return []
+        return {
+            sites: in.sites,
+            frames: in.frames,
+            cursors: in.cursors
+        }
     }
 
     const initial_frame: Frame = {
@@ -38,22 +50,22 @@ export default function (in: Input): Output {
         hi: in.size
     }
 
-    const empty_sites: Site[] = []
+    const empty_seen: Frame[] = []
+    const empty_buckets: u32[] = []
 
     return loop({
         walk: in.walk,
-        frames: [initial_frame],
-        cursors: [integers.widen(first)],
-        sites: empty_sites,
+        initial_frame,
+        frames: in.frames.push(initial_frame)[0],
+        cursors: in.cursors.push(integers.widen(first))[0],
+        sites: in.sites,
+        seen_frames: empty_seen,
+        seen_buckets: empty_buckets,
         bind_first: integers.widen(0),
         bind_end: integers.widen(0),
-        bind_path: initial_frame,
-        has_pending: false,
-        pending_frame: initial_frame,
-        pending_cursor: integers.widen(0)
+        bind_path: initial_frame
     }, {
         while: current => current.bind_end > current.bind_first ||
-            current.has_pending ||
             current.frames.length != 0,
         next: current => {
             if (current.bind_end > current.bind_first) {
@@ -64,18 +76,28 @@ export default function (in: Input): Output {
                 const next_end = current.walk.consumers.first[target_idx + 1]
 
                 if (next_first < next_end) {
-                    current.frames = current.frames.push({
+                    const candidate: Frame = {
                         ...current.bind_path,
                         node: target,
                         end: integers.widen(next_end)
-                    })[0]
-                    current.cursors =
-                        current.cursors.push(integers.widen(next_first))[0]
+                    }
+
+                    const recorded = recordFrame({
+                        seen_frames: current.seen_frames,
+                        seen_buckets: current.seen_buckets,
+                        initial_frame: current.initial_frame,
+                        candidate
+                    })
+
+                    current.seen_frames = recorded.seen_frames
+                    current.seen_buckets = recorded.seen_buckets
+
+                    if (recorded.added) {
+                        current.frames = current.frames.push(candidate)[0]
+                        current.cursors =
+                            current.cursors.push(integers.widen(next_first))[0]
+                    }
                 }
-            } else if (current.has_pending) {
-                current.has_pending = false
-                current.frames = current.frames.push(current.pending_frame)[0]
-                current.cursors = current.cursors.push(current.pending_cursor)[0]
             } else {
                 const top = current.frames.length - 1
                 const frame = current.frames[top]
@@ -94,9 +116,21 @@ export default function (in: Input): Output {
                     })
 
                     if (next.kind == StepKind.Push) {
-                        current.has_pending = true
-                        current.pending_frame = next.frame
-                        current.pending_cursor = next.cursor
+                        const recorded = recordFrame({
+                            seen_frames: current.seen_frames,
+                            seen_buckets: current.seen_buckets,
+                            initial_frame: current.initial_frame,
+                            candidate: next.frame
+                        })
+
+                        current.seen_frames = recorded.seen_frames
+                        current.seen_buckets = recorded.seen_buckets
+
+                        if (recorded.added) {
+                            current.frames = current.frames.push(next.frame)[0]
+                            current.cursors =
+                                current.cursors.push(next.cursor)[0]
+                        }
                     } else if (next.kind == StepKind.Bind) {
                         current.bind_first = next.first
                         current.bind_end = next.end
@@ -107,6 +141,10 @@ export default function (in: Input): Output {
                 }
             }
         },
-        return: state => state.sites
+        return: state => ({
+            sites: state.sites,
+            frames: state.frames,
+            cursors: state.cursors
+        })
     })
 }

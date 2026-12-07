@@ -31,27 +31,120 @@ pub fn prepareWithWorkspace(allocator: std.mem.Allocator, workspace: std.mem.All
     const failure = @import("construction/publication.zig").failure;
     const planned = plan.executeCanonical(plan_scratch.allocator(), .{ .program = zx.facade.ref(@FieldType(PlanInput, "program"), &source), .plan = null, .window = null }) catch |err| return failure(err);
     const inline_plan = planned.plan orelse return program;
-    var unit_scratch = zx.Arena.init(workspace);
-
-    defer unit_scratch.deinit();
-
     var retained: std.ArrayList(Rebuilt) = .empty;
     var entry_rebuilt: @FieldType(BatchOutput, "entry") = null;
     const count = program.functions.count();
-    var first: u64 = 0;
+    const num_windows: usize = @intCast((count + 1 + 15) / 16);
+    const worker_count: usize = @min(num_windows, zx.parallel.width(), 12);
 
-    while (first <= count) : (first += 16) {
-        const win: Window = .{ .first = first, .end = @min(first + 16, count + 1) };
-        const step = plan.executeCanonical(unit_scratch.allocator(), .{ .program = zx.facade.ref(@FieldType(PlanInput, "program"), &source), .plan = inline_plan, .window = zx.facade.ref(@FieldType(PlanInput, "window"), &win) }) catch |err| return failure(err);
+    if (num_windows > 1 and worker_count > 1) {
+        const window_results = try plan_scratch.allocator().alloc(?BatchOutput, num_windows);
 
-        if (step.rebuilt) |batch| if (batch.functions.len != 0 or batch.entry != null) {
+        @memset(window_results, null);
+
+        var worker_scratches_buf: [12]zx.Arena = undefined;
+        var worker_kept_buf: [12]zx.Arena = undefined;
+        const worker_scratches = worker_scratches_buf[0..worker_count];
+        const worker_kept = worker_kept_buf[0..worker_count];
+
+        for (worker_scratches, worker_kept) |*scratch, *kept| {
+            scratch.* = zx.Arena.init(std.heap.page_allocator);
+            kept.* = zx.Arena.init(std.heap.page_allocator);
+        }
+
+        defer {
+            for (worker_scratches, worker_kept) |*scratch, *kept| {
+                scratch.deinit();
+                kept.deinit();
+            }
+        }
+
+        const InlineJob = struct {
+            source: *const @TypeOf(source),
+            inline_plan: @TypeOf(inline_plan),
+            count: u64,
+            num_windows: usize,
+            window_results: []?BatchOutput,
+            worker_scratches: []zx.Arena,
+            worker_kept: []zx.Arena,
+            next: std.atomic.Value(usize) = .init(0),
+            failed: std.atomic.Value(bool) = .init(false),
+            fn run(self: *@This(), participant: usize) void {
+                const scratch = &self.worker_scratches[participant];
+                const kept_arena = &self.worker_kept[participant];
+
+                while (!self.failed.load(.acquire)) {
+                    const w = self.next.fetchAdd(1, .monotonic);
+
+                    if (w >= self.num_windows) break;
+
+                    const first: u64 = @as(u64, w) * 16;
+                    const win: Window = .{ .first = first, .end = @min(first + 16, self.count + 1) };
+
+                    const step = plan.executeCanonical(scratch.allocator(), .{ .program = zx.facade.ref(@FieldType(PlanInput, "program"), self.source), .plan = self.inline_plan, .window = zx.facade.ref(@FieldType(PlanInput, "window"), &win) }) catch |err| {
+                        failure(err) catch {};
+                        self.failed.store(true, .release);
+
+                        return;
+                    };
+
+                    if (step.rebuilt) |batch| if (batch.functions.len != 0 or batch.entry != null) {
+                        const kept = publish.executeCanonical(kept_arena.allocator(), zx.facade.val(batch)) catch |err| {
+                            failure(err) catch {};
+                            self.failed.store(true, .release);
+
+                            return;
+                        };
+
+                        self.window_results[w] = kept;
+                    };
+
+                    scratch.reset(1 << 20);
+                }
+            }
+        };
+
+        var job: InlineJob = .{
+            .source = &source,
+            .inline_plan = inline_plan,
+            .count = count,
+            .num_windows = num_windows,
+            .window_results = window_results,
+            .worker_scratches = worker_scratches,
+            .worker_kept = worker_kept,
+        };
+
+        zx.parallel.spread(InlineJob, &job, InlineJob.run, worker_count);
+
+        if (job.failed.load(.acquire)) return error.OutOfMemory;
+
+        for (window_results) |maybe_batch| {
+            const batch = maybe_batch orelse continue;
             const kept = publish.executeCanonical(allocator, zx.facade.val(batch)) catch |err| return failure(err);
 
             try retained.appendSlice(plan_scratch.allocator(), kept.functions);
             if (kept.entry) |entry| entry_rebuilt = entry;
-        };
+        }
+    } else {
+        var unit_scratch = zx.Arena.init(workspace);
 
-        unit_scratch.reset(1 << 20);
+        defer unit_scratch.deinit();
+
+        var first: u64 = 0;
+
+        while (first <= count) : (first += 16) {
+            const win: Window = .{ .first = first, .end = @min(first + 16, count + 1) };
+            const step = plan.executeCanonical(unit_scratch.allocator(), .{ .program = zx.facade.ref(@FieldType(PlanInput, "program"), &source), .plan = inline_plan, .window = zx.facade.ref(@FieldType(PlanInput, "window"), &win) }) catch |err| return failure(err);
+
+            if (step.rebuilt) |batch| if (batch.functions.len != 0 or batch.entry != null) {
+                const kept = publish.executeCanonical(allocator, zx.facade.val(batch)) catch |err| return failure(err);
+
+                try retained.appendSlice(plan_scratch.allocator(), kept.functions);
+                if (kept.entry) |entry| entry_rebuilt = entry;
+            };
+
+            unit_scratch.reset(1 << 20);
+        }
     }
 
     if (retained.items.len == 0 and entry_rebuilt == null) return program;

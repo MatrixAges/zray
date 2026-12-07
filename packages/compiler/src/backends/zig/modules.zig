@@ -126,12 +126,18 @@ pub fn emitBacked(output: std.mem.Allocator, backing: std.mem.Allocator, program
 pub fn functionFilesFrom(owned: std.mem.Allocator, batch: *const Batch, units: []generating.FunctionUnit, native_names: []const []const u8, root_sources: []const []const u8, initializers: []const File) Error![]const File {
     if (units.len == 0) return initializers;
 
-    var scratch = std.heap.ArenaAllocator.init(default_backing);
+    const sources = sources: {
+        var calls_scratch = std.heap.ArenaAllocator.init(std.heap.page_allocator);
+
+        defer calls_scratch.deinit();
+
+        break :sources try Sources.completeRegularCalls(owned, calls_scratch.allocator(), batch, units, root_sources, initializers);
+    };
+
+    var scratch = std.heap.ArenaAllocator.init(std.heap.page_allocator);
 
     defer scratch.deinit();
 
-    const temporary = scratch.allocator();
-    const sources = try Sources.completeRegularCalls(owned, temporary, batch, units, root_sources, initializers);
     const registration = zx.facade.Operation(@import("generated_compiler_facade"), "FunctionFilesRegister", "function_files_register");
     const functions = &batch.program.functions;
     const function_names = batch.names.functions;
@@ -364,7 +370,7 @@ pub const Sources = struct {
         next: std.atomic.Value(usize) = .init(0),
         failure: std.atomic.Value(u32) = .init(0),
         fn run(self: *Search, _: usize, arena: *zx.Arena) void {
-            var scratch = zx.Arena.init(default_backing);
+            var scratch = zx.Arena.init(std.heap.page_allocator);
 
             defer scratch.deinit();
 
@@ -421,17 +427,74 @@ pub const Sources = struct {
         fn step(self: *RenderWorker, row: usize, job: Job) generating.Error!void {
             const cache_owned = job.batch.cache != null;
 
-            defer self.scratch.reset(256 << 10);
+            defer self.scratch.reset(512 << 10);
 
             const source = try job.batch.generate(if (cache_owned) std.heap.smp_allocator else self.output, self.scratch.allocator(), job.unit, self.types);
 
             self.task.results[row] = if (cache_owned) .{ .source = source, .owned = source } else .{ .source = source };
         }
     };
+
+    const Workers = struct {
+        arenas: []zx.Arena,
+        scratches: ?[]zx.Arena,
+        type_scratches: []generating.TypeScratch,
+        fn init(allocator: std.mem.Allocator, count: usize, cached: bool) std.mem.Allocator.Error!@This() {
+            const worker_count = @min(count, zx.parallel.width(), 16);
+            const arenas = try allocator.alloc(zx.Arena, worker_count);
+
+            errdefer allocator.free(arenas);
+
+            for (arenas) |*arena| arena.* = .init(std.heap.page_allocator);
+
+            // Cached runs emit directly into smp_allocator, so `arenas` is free to serve as worker scratch.
+            const scratches: ?[]zx.Arena = if (!cached) blk: {
+                const list = try allocator.alloc(zx.Arena, arenas.len);
+
+                for (list) |*item| item.* = .init(std.heap.page_allocator);
+
+                break :blk list;
+            } else null;
+
+            errdefer if (scratches) |list| allocator.free(list);
+
+            const type_scratches = try allocator.alloc(generating.TypeScratch, arenas.len);
+
+            for (type_scratches) |*item| item.* = .init(std.heap.page_allocator);
+
+            return .{ .arenas = arenas, .scratches = scratches, .type_scratches = type_scratches };
+        }
+        fn deinit(self: *@This(), allocator: std.mem.Allocator) void {
+            for (self.type_scratches) |*item| item.deinit();
+
+            allocator.free(self.type_scratches);
+
+            if (self.scratches) |list| {
+                for (list) |*item| item.deinit();
+
+                allocator.free(list);
+            }
+
+            for (self.arenas) |*arena| arena.deinit();
+
+            allocator.free(self.arenas);
+        }
+    };
     /// Sources of `jobs` in order: cached units are copied into one buffer, the rest are generated; the search, the copies
     /// and the generation run on all cores.
     pub fn createJobs(owned: std.mem.Allocator, jobs: Jobs) generating.Error![][]const u8 {
-        var scratch = std.heap.ArenaAllocator.init(default_backing);
+        const count = jobs.count();
+
+        if (count == 0) return owned.alloc([]const u8, 0);
+
+        var workers = try Workers.init(std.heap.page_allocator, count, jobs.batch.cache != null);
+
+        defer workers.deinit(std.heap.page_allocator);
+
+        return createJobsWith(owned, jobs, &workers);
+    }
+    fn createJobsWith(owned: std.mem.Allocator, jobs: Jobs, workers: *Workers) generating.Error![][]const u8 {
+        var scratch = std.heap.ArenaAllocator.init(std.heap.page_allocator);
 
         defer scratch.deinit();
 
@@ -441,28 +504,12 @@ pub const Sources = struct {
 
         if (count == 0) return sources;
 
-        const arenas = try temporary.alloc(zx.Arena, @min(count, zx.parallel.width(), 16));
+        const worker_count = @min(count, workers.arenas.len);
+        const arenas = workers.arenas[0..worker_count];
+        const scratches: ?[]zx.Arena = if (workers.scratches) |list| list[0..worker_count] else null;
+        const type_scratches = workers.type_scratches[0..worker_count];
 
-        for (arenas) |*arena| arena.* = .init(default_backing);
-
-        defer for (arenas) |*arena| arena.deinit();
-
-        // Cached runs emit directly into smp_allocator, so `arenas` is free to serve as worker scratch.
-        const scratches: ?[]zx.Arena = if (jobs.batch.cache == null) blk: {
-            const list = try temporary.alloc(zx.Arena, arenas.len);
-
-            for (list) |*item| item.* = .init(default_backing);
-
-            break :blk list;
-        } else null;
-
-        defer if (scratches) |list| for (list) |*item| item.deinit();
-
-        const type_scratches = try temporary.alloc(generating.TypeScratch, arenas.len);
-
-        for (type_scratches) |*item| item.* = .init(default_backing);
-
-        defer for (type_scratches) |*item| item.deinit();
+        defer for (arenas) |*arena| arena.reset(512 << 10);
 
         var frame: Frame = .{ .owned = owned, .temporary = temporary, .jobs = &jobs, .arenas = arenas, .scratches = scratches, .type_scratches = type_scratches, .sources = sources };
 
@@ -514,9 +561,9 @@ pub const Sources = struct {
                     slot.name = try temporary.dupe(u8, slot.name);
                 }
 
-                for (arenas) |*arena| arena.reset(256 << 10);
+                for (arenas) |*arena| arena.reset(512 << 10);
 
-                const batch_size: usize = 256;
+                const batch_size: usize = 512;
                 const batch_results = try temporary.alloc(Publication.Result, @min(positions.len, batch_size));
                 var start: usize = 0;
 
@@ -528,11 +575,11 @@ pub const Sources = struct {
 
                     try frame.generatePendingBatch(chunk, slice);
                     try frame.commit(chunk);
-                    for (arenas) |*arena| arena.reset(256 << 10);
+                    for (arenas) |*arena| arena.reset(512 << 10);
                 }
             }
         } else {
-            const batch_size: usize = 256;
+            const batch_size: usize = 512;
             const batch_results = try temporary.alloc(Publication.Result, @min(count, batch_size));
             var start: usize = 0;
 
@@ -558,7 +605,7 @@ pub const Sources = struct {
                     cursor += text.len;
                 }
 
-                for (arenas) |*arena| arena.reset(256 << 10);
+                for (arenas) |*arena| arena.reset(512 << 10);
             }
         }
 
@@ -651,7 +698,7 @@ pub const Sources = struct {
             const existing_keys = zx.memory.borrowReadColumn([32]u8, "key", cache.entries.values.items);
             const existing_sources = zx.memory.borrowReadColumn([]u8, "source", cache.entries.values.items);
             const CommitInput = @typeInfo(@FieldType(Workflow.Input, "commit")).optional.child;
-            var commit_scratch = std.heap.ArenaAllocator.init(default_backing);
+            var commit_scratch = std.heap.ArenaAllocator.init(std.heap.page_allocator);
 
             defer commit_scratch.deinit();
 
@@ -738,7 +785,13 @@ pub const Sources = struct {
 
         if (code != 0) return @errorCast(@errorFromInt(@as(u16, @intCast(code))));
     }
-    fn scanSourceCalls(source: []const u8, name_to_group: *const std.StringHashMapUnmanaged(usize), group_regular: []bool, pending_groups: *std.ArrayList(usize), allocator: std.mem.Allocator) std.mem.Allocator.Error!void {
+
+    fn scanSourceCallsWith(
+        source: []const u8,
+        name_to_group: *const std.StringHashMapUnmanaged(usize),
+        context: anytype,
+        comptime onMatch: fn (@TypeOf(context), usize) std.mem.Allocator.Error!void,
+    ) std.mem.Allocator.Error!void {
         const needle = "\")).call(";
         var cursor: usize = 0;
 
@@ -748,18 +801,106 @@ pub const Sources = struct {
             if (std.mem.lastIndexOfScalar(u8, source[search_start..quote_end], '"')) |rel_quote| {
                 const name = source[search_start + rel_quote + 1 .. quote_end];
                 const stem = if (std.mem.endsWith(u8, name, ".zig")) name[0 .. name.len - 4] else name;
-                const found = name_to_group.get(name) orelse name_to_group.get(stem);
 
-                if (found) |group| {
-                    if (!group_regular[group]) {
-                        group_regular[group] = true;
-
-                        try pending_groups.append(allocator, group);
-                    }
+                if (name_to_group.get(name) orelse name_to_group.get(stem)) |group| {
+                    try onMatch(context, group);
                 }
             }
 
             cursor = quote_end + needle.len;
+        }
+    }
+    fn scanSourceCalls(source: []const u8, name_to_group: *const std.StringHashMapUnmanaged(usize), group_regular: []bool, pending_groups: *std.ArrayList(usize), allocator: std.mem.Allocator) std.mem.Allocator.Error!void {
+        const SerialMatch = struct {
+            group_regular: []bool,
+            pending_groups: *std.ArrayList(usize),
+            allocator: std.mem.Allocator,
+            fn record(self: @This(), group: usize) std.mem.Allocator.Error!void {
+                if (!self.group_regular[group]) {
+                    self.group_regular[group] = true;
+
+                    try self.pending_groups.append(self.allocator, group);
+                }
+            }
+        };
+
+        return scanSourceCallsWith(source, name_to_group, SerialMatch{
+            .group_regular = group_regular,
+            .pending_groups = pending_groups,
+            .allocator = allocator,
+        }, SerialMatch.record);
+    }
+
+    fn scanSources(
+        sources: []const []const u8,
+        name_to_group: *const std.StringHashMapUnmanaged(usize),
+        group_has_call: []bool,
+        pending_groups: *std.ArrayList(usize),
+        worker_count: usize,
+        allocator: std.mem.Allocator,
+    ) std.mem.Allocator.Error!void {
+        if (sources.len < 64 or worker_count <= 1 or group_has_call.len == 0) {
+            for (sources) |src| try scanSourceCalls(src, name_to_group, group_has_call, pending_groups, allocator);
+
+            return;
+        }
+
+        const found_groups = try allocator.alloc(std.atomic.Value(u8), group_has_call.len);
+
+        for (found_groups) |*flag| flag.* = .init(0);
+
+        const FlagMatch = struct {
+            group_has_call: []const bool,
+            found_groups: []std.atomic.Value(u8),
+            fn record(self: @This(), group: usize) std.mem.Allocator.Error!void {
+                if (!self.group_has_call[group] and self.found_groups[group].load(.monotonic) == 0) {
+                    self.found_groups[group].store(1, .release);
+                }
+            }
+        };
+        const ScanTask = struct {
+            sources: []const []const u8,
+            name_to_group: *const std.StringHashMapUnmanaged(usize),
+            group_has_call: []const bool,
+            found_groups: []std.atomic.Value(u8),
+            next: std.atomic.Value(usize) = .init(0),
+            fn run(self: *@This(), _: usize) void {
+                const chunk = 16;
+
+                const match = FlagMatch{
+                    .group_has_call = self.group_has_call,
+                    .found_groups = self.found_groups,
+                };
+
+                while (true) {
+                    const first = self.next.fetchAdd(chunk, .monotonic);
+
+                    if (first >= self.sources.len) return;
+
+                    const end = @min(first + chunk, self.sources.len);
+
+                    for (self.sources[first..end]) |src| {
+                        scanSourceCallsWith(src, self.name_to_group, match, FlagMatch.record) catch unreachable;
+                    }
+                }
+            }
+        };
+
+        var task = ScanTask{
+            .sources = sources,
+            .name_to_group = name_to_group,
+            .group_has_call = group_has_call,
+            .found_groups = found_groups,
+        };
+
+        zx.parallel.spread(ScanTask, &task, ScanTask.run, worker_count);
+
+        for (found_groups, 0..) |*flag, group| {
+            if (flag.load(.acquire) != 0 and !group_has_call[group]) {
+                group_has_call[group] = true;
+
+                try pending_groups.append(allocator, group);
+            }
         }
     }
     pub fn completeRegularCalls(owned: std.mem.Allocator, temporary: std.mem.Allocator, batch: *const Batch, units: []generating.FunctionUnit, root_sources: []const []const u8, initializers: []const File) generating.Error![][]const u8 {
@@ -805,12 +946,18 @@ pub const Sources = struct {
             if (group_force_regular[group] and values[@backingInt(unit.id)]) unit.regular = true;
         }
 
-        const sources = try createJobs(owned, .{ .batch = batch, .functions = units });
+        if (units.len == 0) return owned.alloc([]const u8, 0);
+
+        var workers = try Workers.init(temporary, units.len, batch.cache != null);
+
+        defer workers.deinit(temporary);
+
+        const sources = try createJobsWith(owned, .{ .batch = batch, .functions = units }, &workers);
         var pending_groups: std.ArrayList(usize) = .empty;
 
         for (root_sources) |src| try scanSourceCalls(src, &name_to_group, group_has_call, &pending_groups, temporary);
         for (initializers) |file| try scanSourceCalls(file.source, &name_to_group, group_has_call, &pending_groups, temporary);
-        for (sources) |src| try scanSourceCalls(src, &name_to_group, group_has_call, &pending_groups, temporary);
+        try scanSources(sources, &name_to_group, group_has_call, &pending_groups, workers.arenas.len, temporary);
         if (pending_groups.items.len == 0) return sources;
 
         const upgrading = try temporary.alloc(bool, units.len);
@@ -848,14 +995,14 @@ pub const Sources = struct {
                 }
             }
 
-            const regenerated = try createJobs(owned, .{ .batch = batch, .functions = units, .positions = ready_positions.items, .force_regular = true });
+            const regenerated = try createJobsWith(owned, .{ .batch = batch, .functions = units, .positions = ready_positions.items, .force_regular = true }, &workers);
 
             for (ready_positions.items, regenerated) |pos, src| {
                 sources[pos] = src;
                 upgrading[pos] = false;
             }
 
-            for (regenerated) |src| try scanSourceCalls(src, &name_to_group, group_has_call, &pending_groups, temporary);
+            try scanSources(regenerated, &name_to_group, group_has_call, &pending_groups, workers.arenas.len, temporary);
         }
 
         return sources;

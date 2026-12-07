@@ -18,13 +18,12 @@ const Frame = History.Frame;
 const Inputs = @import("../prepare.zig").CallInputs;
 const Self = @This();
 const Diagnostic = @import("../../call/target.zig").Diagnostic;
-const default_backing = if (@import("builtin").single_threaded) std.heap.page_allocator else std.heap.smp_allocator;
 
 pub const Window = struct { first: usize, end: usize };
 
 arenas: []std.heap.ArenaAllocator = &.{},
 /// Holds the prepared bindings of the current run.
-bindings: std.heap.ArenaAllocator = .init(default_backing),
+bindings: std.heap.ArenaAllocator,
 collect_scratch: std.heap.ArenaAllocator,
 cache: ?*frontend.project.ParseCache = null,
 items: std.MultiArrayList(Item) = .empty,
@@ -50,12 +49,12 @@ const Result = union(enum) {
     rx: struct { options: Compilation.Options, value: ?Compilation.Value = null },
 };
 
-fn initArenas(self: *Self, allocator: std.mem.Allocator, workers: usize) std.mem.Allocator.Error!void {
+fn initArenas(self: *Self, allocator: std.mem.Allocator, workers: usize, backing: std.mem.Allocator) std.mem.Allocator.Error!void {
     if (self.arenas.len != 0) return;
 
     self.arenas = try allocator.alloc(std.heap.ArenaAllocator, workers);
 
-    for (self.arenas) |*arena| arena.* = .init(default_backing);
+    for (self.arenas) |*arena| arena.* = .init(backing);
 }
 
 pub fn deinit(self: *Self) void {
@@ -113,7 +112,7 @@ const Work = struct {
 
             switch (work.results[position]) {
                 .zx => |*item| {
-                    item.scratch = .init(arena);
+                    item.scratch = .init(std.heap.page_allocator);
                     item.outcome = Zx.analyze(work.state, arena, &item.scratch.?, item.prepared, &.{}) catch null;
                 },
                 .rx => |*item| item.value = lowerFlow(work.state, arena, item.options) catch null,
@@ -194,7 +193,7 @@ fn executeWindow(frame: *Preparation, reuse: *const Reuse, window: Window) std.m
 
     const length = window.end - window.first;
 
-    if (length <= 1) return length;
+    if (length < 4) return length;
 
     const workers = if (ahead.arenas.len == 0) zx.parallel.width() else ahead.arenas.len;
 
@@ -240,7 +239,7 @@ fn executeWindow(frame: *Preparation, reuse: *const Reuse, window: Window) std.m
         }
 
         if (step.participants != 0) {
-            try ahead.initArenas(state.allocator, workers);
+            try ahead.initArenas(state.allocator, workers, state.scratch.child_allocator);
 
             ahead.execute(state, @intCast(step.participants));
         } else if (input.continuation != null) {

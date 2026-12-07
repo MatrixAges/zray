@@ -202,13 +202,19 @@ const Generated = struct {
 
     /// The table of `options` with the types the expression added: in the storage the caller lends, or in a copy.
     fn extended(allocator: std.mem.Allocator, output: *const Output, options: Options) std.mem.Allocator.Error!ir.TypeTable {
-        var types = if (options.type_storage) |storage| storage.* else if (output.prefix_publication) |plan| try type_table.snapshotPlan(allocator, plan) else ir.TypeStorage{};
+        if (output.prefix_publication == null and output.type_publication == null) {
+            if (options.type_storage) |storage| return storage.view();
+            if (options.borrow_types) return options.types;
+        }
+
+        const type_allocator = options.type_allocator orelse allocator;
+        var types = if (options.type_storage) |storage| storage.* else if (output.prefix_publication) |plan| try type_table.snapshotPlan(type_allocator, plan) else ir.TypeStorage{};
 
         defer if (options.type_storage) |storage| {
             storage.* = types;
         };
 
-        try type_table.commitPlan(options.type_allocator orelse allocator, &types, null, output.type_publication.?);
+        try type_table.commitPlan(type_allocator, &types, null, output.type_publication.?);
 
         return types.view();
     }

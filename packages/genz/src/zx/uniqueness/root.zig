@@ -35,6 +35,7 @@ pub const Context = struct {
     calls: Calls,
     exported: []const ir.FunctionId,
     memo: *Memo,
+    preloaded: [3]bool = .{ false, false, false },
     replay: *Trace.Replay,
     concurrent: bool,
     round_memory: ?std.heap.ArenaAllocator = null,
@@ -46,7 +47,6 @@ pub const Context = struct {
         settled: *Work.Round.Revisions,
         demanded: *Work.Round.Revisions,
         demand_guarantees: []u8,
-        cold_memo: ?Memo,
     };
     pub fn roundMemory(self: *Context) std.mem.Allocator {
         if (self.round_memory == null) self.round_memory = .init(std.heap.page_allocator);
@@ -64,11 +64,6 @@ pub const Context = struct {
 
     pub fn release(self: *Context) void {
         if (self.pool) |*pool| pool.deinit();
-
-        if (self.rounds) |*rounds| {
-            if (rounds.cold_memo) |*cold_memo| cold_memo.deinit();
-        }
-
         if (self.round_memory) |*memory| memory.deinit();
 
         self.rounds = null;
@@ -121,6 +116,11 @@ fn analyzeWithConcurrency(allocator: std.mem.Allocator, workspace: std.mem.Alloc
         .calls = undefined,
         .exported = exported,
         .memo = memo,
+        .preloaded = .{
+            memo.persistent and memo.settled.values.items.len != 0,
+            memo.persistent and memo.demanded.values.items.len != 0,
+            memo.persistent and memo.planned.values.items.len != 0,
+        },
         .replay = &replay,
         .concurrent = concurrent,
     };

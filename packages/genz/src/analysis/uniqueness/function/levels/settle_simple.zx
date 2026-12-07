@@ -11,163 +11,129 @@ import type { State as Output } from "./model"
 
 export default function (in: Input): Output {
     const owners = in.state.carried.owners
+    const offsets = in.state.carried.offsets
+    const repetition = in.repetitions[0]
+    const size = in.state.carried.values.length
 
     const result = loop({
         known: in.state.known,
-        carried_rows: in.state.carried.rows,
+        carried_values: in.state.carried.values,
         reads: in.state.reads,
         changed: true,
         first: true
     }, {
         while: current => current.changed,
         next: current => {
-            const round = loop({
+            const slots_scope = {
+                context: in.context,
+                repetition,
+                owners,
+                offsets,
+                size,
+                first: current.first
+            }
+
+            const slots = loop({
                 known: current.known,
-                carried_rows: current.carried_rows,
+                carried_values: current.carried_values,
                 reads: current.reads,
-                index: 0,
+                slot: 0,
                 changed: false
             }, {
-                while: scan => scan.index < in.repetitions.length,
-                next: scan => {
-                    const repetition = in.repetitions[scan.index]
-                    const size = scan.carried_rows[scan.index].length
+                while: item => item.slot < slots_scope.size,
+                next: item => {
+                    const slot = integers.narrow(item.slot)
+                    const previous = item.carried_values[item.slot]
 
-                    const slots_initial = {
-                        known: scan.known,
-                        carried_rows: scan.carried_rows,
-                        reads: scan.reads,
-                        slot: 0,
-                        changed: false
-                    }
-
-                    const slots_scope = {
-                        context: in.context,
-                        repetition,
-                        row_idx: scan.index,
-                        owners,
-                        size,
-                        first: current.first
-                    }
-
-                    const slots = loop(slots_initial, {
-                        while: item => item.slot < slots_scope.size,
-                        next: item => {
-                            const slot = integers.narrow(item.slot)
-                            const row_idx = slots_scope.row_idx
-                            const previous = item.carried_rows[row_idx][item.slot]
-
-                            if (
-                                slots_scope.first ||
-                                    previous != Knowledge.Deferred
-                            ) {
-                                const before = query({
-                                    context: slots_scope.context,
-                                    state: {
-                                        known: item.known,
-                                        carried: {
-                                            owners: slots_scope.owners,
-                                            rows: item.carried_rows
-                                        },
-                                        reads: item.reads
-                                    },
-                                    request: {
-                                        node: slots_scope.repetition.initial,
-                                        slot,
-                                        raw: false
-                                    }
-                                })
-
-                                const before_value = before.value
-
-                                const start = entering({
-                                    context: slots_scope.context,
-                                    owner: slots_scope.repetition.owner,
-                                    slot,
-                                    value: before_value
-                                })
-
-                                const after_start = meet({
-                                    left: previous,
-                                    right: start
-                                })
-
-                                if (
-                                    !slots_scope.first &&
-                                        after_start == Knowledge.Deferred
-                                ) {
-                                    const prev_row = item.carried_rows[row_idx]
-
-                                    item.known = before.known
-                                    item.reads = before.reads
-                                    item.carried_rows = item.carried_rows.with(
-                                        row_idx,
-                                        prev_row.with(
-                                            item.slot,
-                                            Knowledge.Deferred
-                                        )
-                                    )
-                                    item.changed = true
-                                } else {
-                                    const body = query({
-                                        context: slots_scope.context,
-                                        state: {
-                                            known: before.known,
-                                            carried: {
-                                                owners: slots_scope.owners,
-                                                rows: item.carried_rows
-                                            },
-                                            reads: before.reads
-                                        },
-                                        request: {
-                                            node: slots_scope.repetition.body,
-                                            slot,
-                                            raw: false
-                                        }
-                                    })
-
-                                    const next = meet({
-                                        left: after_start,
-                                        right: body.value
-                                    })
-
-                                    item.known = body.known
-                                    item.reads = body.reads
-
-                                    if (next != previous) {
-                                        const prev_row = item.carried_rows[row_idx]
-
-                                        item.carried_rows = item.carried_rows.with(
-                                            row_idx,
-                                            prev_row.with(
-                                                item.slot,
-                                                next
-                                            )
-                                        )
-                                        item.changed = true
-                                    }
-                                }
+                    if (
+                        slots_scope.first ||
+                            previous != Knowledge.Deferred
+                    ) {
+                        const before = query({
+                            context: slots_scope.context,
+                            state: {
+                                known: item.known,
+                                carried: {
+                                    owners: slots_scope.owners,
+                                    offsets: slots_scope.offsets,
+                                    values: item.carried_values
+                                },
+                                reads: item.reads
+                            },
+                            request: {
+                                node: slots_scope.repetition.initial,
+                                slot,
+                                raw: false
                             }
+                        })
 
-                            item.slot += 1
+                        const before_value = before.value
+
+                        const start = entering({
+                            context: slots_scope.context,
+                            owner: slots_scope.repetition.owner,
+                            slot,
+                            value: before_value
+                        })
+
+                        const after_start = meet({
+                            left: previous,
+                            right: start
+                        })
+
+                        if (
+                            !slots_scope.first &&
+                                after_start == Knowledge.Deferred
+                        ) {
+                            item.known = before.known
+                            item.reads = before.reads
+                            item.carried_values[item.slot] = Knowledge.Deferred
+                            item.changed = true
+                        } else {
+                            const body = query({
+                                context: slots_scope.context,
+                                state: {
+                                    known: before.known,
+                                    carried: {
+                                        owners: slots_scope.owners,
+                                        offsets: slots_scope.offsets,
+                                        values: item.carried_values
+                                    },
+                                    reads: before.reads
+                                },
+                                request: {
+                                    node: slots_scope.repetition.body,
+                                    slot,
+                                    raw: false
+                                }
+                            })
+
+                            const next = meet({
+                                left: after_start,
+                                right: body.value
+                            })
+
+                            item.known = body.known
+                            item.reads = body.reads
+
+                            if (next != previous) {
+                                item.carried_values[item.slot] = next
+                                item.changed = true
+                            }
                         }
-                    })
+                    }
 
-                    scan.known = slots.known
-                    scan.carried_rows = slots.carried_rows
-                    scan.reads = slots.reads
-                    scan.changed = scan.changed || slots.changed
-                    scan.index += 1
+                    item.slot += 1
                 }
             })
 
             current.known = match {
-                round.changed => invalidate(round.known),
-                _ => round.known
+                slots.changed => invalidate(slots.known),
+                _ => slots.known
             }
-            current.carried_rows = round.carried_rows
-            current.reads = round.reads
-            current.changed = round.changed
+            current.carried_values = slots.carried_values
+            current.reads = slots.reads
+            current.changed = slots.changed
             current.first = false
         }
     })
@@ -176,7 +142,8 @@ export default function (in: Input): Output {
         known: result.known,
         carried: {
             owners,
-            rows: result.carried_rows
+            offsets,
+            values: result.carried_values
         },
         reads: result.reads
     }

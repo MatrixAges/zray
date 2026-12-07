@@ -74,42 +74,59 @@ pub const tree = struct {
         dep_counts: []const u64,
     };
     pub fn extractRawSource(owned: std.mem.Allocator, ast_bundle: *const @import("genz").zx.modules.AstBundle) std.mem.Allocator.Error!RawSource {
-        const prepare = zx.facade.OperationWith(facade, "TypeShardsPrepare", "type_shards_prepare", .{ .wrap_out = true });
-        const AstSource = @typeInfo(@FieldType(prepare.ValueInput, "ast")).optional.child;
-        const borrowed = ast_bundle.borrow(@FieldType(AstSource, "ast"));
-        const source: AstSource = .{ .ast = borrowed.bind(), .range_starts = ast_bundle.range_starts, .range_lens = ast_bundle.range_lens };
-        var arena = std.heap.ArenaAllocator.init(std.heap.page_allocator);
+        var names: []const []const u8 = undefined;
+        var exported: []const bool = undefined;
+        var dep_targets: []const u64 = undefined;
+        var dep_starts: []const u64 = undefined;
+        var dep_counts: []const u64 = undefined;
+        var rows_copy: []const u32 = undefined;
+        {
+            const prepare = zx.facade.OperationWith(facade, "TypeShardsPrepare", "type_shards_prepare", .{ .wrap_out = true });
+            const AstSource = @typeInfo(@FieldType(prepare.ValueInput, "ast")).optional.child;
+            const borrowed = ast_bundle.borrow(@FieldType(AstSource, "ast"));
+            const source: AstSource = .{ .ast = borrowed.bind(), .range_starts = ast_bundle.range_starts, .range_lens = ast_bundle.range_lens };
+            var arena = std.heap.ArenaAllocator.init(std.heap.page_allocator);
 
-        defer arena.deinit();
+            defer arena.deinit();
 
-        const res = (prepare.executeCanonical(arena.allocator(), .{ .types = null, .ast = source }) catch return error.OutOfMemory) orelse return error.OutOfMemory;
-        const rows = res.rows orelse return error.OutOfMemory;
-        const names = try owned.alloc([]const u8, res.types.names.len);
-        var total_name_bytes: usize = 0;
+            const res = (prepare.executeCanonical(arena.allocator(), .{ .types = null, .ast = source }) catch return error.OutOfMemory) orelse return error.OutOfMemory;
+            const rows = res.rows orelse return error.OutOfMemory;
+            const copied_names = try owned.alloc([]const u8, res.types.names.len);
+            var total_name_bytes: usize = 0;
 
-        for (res.types.names) |n| total_name_bytes += n.len;
+            for (res.types.names) |n| total_name_bytes += n.len;
 
-        const name_buf = try owned.alloc(u8, total_name_bytes);
-        var cursor: usize = 0;
+            const name_buf = try owned.alloc(u8, total_name_bytes);
+            var cursor: usize = 0;
 
-        for (res.types.names, names) |n, *dst| {
-            @memcpy(name_buf[cursor..][0..n.len], n);
+            for (res.types.names, copied_names) |n, *dst| {
+                @memcpy(name_buf[cursor..][0..n.len], n);
 
-            dst.* = name_buf[cursor..][0..n.len];
-            cursor += n.len;
+                dst.* = name_buf[cursor..][0..n.len];
+                cursor += n.len;
+            }
+
+            names = copied_names;
+            exported = try owned.dupe(bool, res.types.exported);
+            dep_targets = try owned.dupe(u64, res.types.dep_targets);
+            dep_starts = try owned.dupe(u64, res.types.dep_starts);
+            dep_counts = try owned.dupe(u64, res.types.dep_counts);
+            rows_copy = try default_backing.dupe(u32, rows);
         }
 
-        const sources = try @import("genz").zx.modules.renderDeclarationSlices(owned, std.heap.page_allocator, &ast_bundle.nodes, rows);
+        defer default_backing.free(rows_copy);
+
+        const sources = try @import("genz").zx.modules.renderDeclarationSlices(owned, std.heap.page_allocator, &ast_bundle.nodes, rows_copy);
 
         if (names.len != sources.len) return error.OutOfMemory;
 
         return .{
             .names = names,
             .sources = sources,
-            .exported = try owned.dupe(bool, res.types.exported),
-            .dep_targets = try owned.dupe(u64, res.types.dep_targets),
-            .dep_starts = try owned.dupe(u64, res.types.dep_starts),
-            .dep_counts = try owned.dupe(u64, res.types.dep_counts),
+            .exported = exported,
+            .dep_targets = dep_targets,
+            .dep_starts = dep_starts,
+            .dep_counts = dep_counts,
         };
     }
 };
