@@ -1,0 +1,184 @@
+import integers from "std:integer"
+import { ExpressionKind } from "core/expression_table/kinds"
+
+import child from "../../../core/error_effects/expression/child"
+import check from "./check"
+import { FrameKind } from "./model"
+import pushCheckpoint from "./push_checkpoint"
+import pushCond from "./push_cond"
+import pushExpr from "./push_expr"
+import stepBranchExpr from "./step_branch_expr"
+
+import type { Expressions } from "core/expression_table/model"
+import type { Alias, Fact, Frame } from "./model"
+
+export type Input = {
+    expressions: Expressions,
+    facts: Fact[],
+    aliases: Alias[],
+    id: u64
+}
+
+export type Output = {
+    delta: Frame[],
+    proven: bool
+}
+
+export default function (in: Input): Output {
+    const { expressions, facts, aliases, id } = in
+
+    const empty: Frame[] = []
+
+    const kind = expressions.kinds[id]
+    const fact_len = facts.length
+    const alias_len = aliases.length
+
+    if (kind == ExpressionKind.Index) {
+        const proven = check({
+            expressions,
+            aliases,
+            facts,
+            id
+        })
+
+        const f1 = pushExpr({
+            frames: empty,
+            expr: expressions.rhs[id]
+        })
+
+        return {
+            delta: pushExpr({
+                frames: f1,
+                expr: expressions.lhs[id]
+            }),
+            proven
+        }
+    }
+
+    if (kind == ExpressionKind.Scope) {
+        const first = integers.widen(expressions.lhs[id])
+        const count = integers.widen(expressions.rhs[id])
+
+        const f0 = pushCheckpoint({
+            frames: empty,
+            facts: fact_len,
+            aliases: alias_len
+        })
+
+        const f1 = pushExpr({
+            frames: f0,
+            expr: expressions.extra[first]
+        })
+
+        if (count == 0) {
+            return {
+                delta: f1,
+                proven: false
+            }
+        }
+
+        return {
+            delta: f1.push({
+                kind: FrameKind.ScopeStep,
+                a: id,
+                b: 0,
+                c: count,
+                flag: false,
+                remap_from: 0,
+                remap_to: 0
+            })[0],
+            proven: false
+        }
+    }
+
+    if (kind == ExpressionKind.Iteration) {
+        const first = integers.widen(expressions.lhs[id])
+        const initial = expressions.extra[first]
+        const cond_param = expressions.extra[first + 1]
+        const param = expressions.extra[first + 2]
+        const cond = expressions.extra[first + 4]
+        const body = expressions.extra[first + 5]
+        const postcondition = expressions.rhs[id] != 0
+
+        const f0 = pushCheckpoint({
+            frames: empty,
+            facts: fact_len,
+            aliases: alias_len
+        })
+
+        const f1 = pushExpr({
+            frames: f0,
+            expr: body
+        })
+
+        const f2 = match {
+            postcondition => f1,
+            _ => pushCond({
+                frames: f1,
+                cond,
+                negated: false,
+                remap: true,
+                from: cond_param,
+                to: param
+            })
+        }
+
+        const f3 = pushExpr({
+            frames: f2,
+            expr: cond
+        })
+
+        return {
+            delta: pushExpr({
+                frames: f3,
+                expr: initial
+            }),
+            proven: false
+        }
+    }
+
+    const branched = stepBranchExpr({
+        expressions,
+        fact_len,
+        alias_len,
+        id
+    })
+
+    if (branched != null) {
+        return {
+            delta: branched,
+            proven: false
+        }
+    }
+
+    const first_child = child({
+        table: expressions,
+        id,
+        index: 0
+    })
+
+    if (first_child == null) {
+        return {
+            delta: empty,
+            proven: false
+        }
+    }
+
+    const next_step = empty.push({
+        kind: FrameKind.ChildStep,
+        a: id,
+        b: 1,
+        c: 0,
+        flag: false,
+        remap_from: 0,
+        remap_to: 0
+    })[0]
+
+    return {
+        delta: pushExpr({
+            frames: next_step,
+            expr: first_child
+        }),
+        proven: false
+    }
+}

@@ -35,10 +35,12 @@ export default function (in: Input): Output {
 
     const expressions = source.expressions
 
-    const names = intrinsic({
+    const added = intrinsic({
         tables: state.context.types,
         expressions,
+        proven_bounds: source.proven_bounds,
         index: in.frame.index,
+        bits: state.bits,
         names: state.names
     })
 
@@ -67,7 +69,8 @@ export default function (in: Input): Output {
 
     return {
         ...state,
-        names,
+        bits: added.bits,
+        names: added.names,
         frames: scheduled
     }
 }

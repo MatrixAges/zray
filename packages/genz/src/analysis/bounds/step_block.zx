@@ -1,0 +1,228 @@
+import integers from "std:integer"
+import { StatementKind } from "core/control_table/model"
+import { ExpressionKind } from "core/expression_table/kinds"
+
+import { FrameKind } from "./model"
+import pushBlock from "./push_block"
+import pushCheckpoint from "./push_checkpoint"
+import pushCond from "./push_cond"
+import pushExpr from "./push_expr"
+
+import type { Control } from "core/control_table/model"
+import type { Expressions } from "core/expression_table/model"
+import type { Frame } from "./model"
+
+export type Input = {
+    expressions: Expressions,
+    control: Control,
+    returns: bool[],
+    fact_len: u64,
+    alias_len: u64,
+    first: u64,
+    end: u64
+}
+
+export type Output = Frame[]
+
+export default function (in: Input): Output {
+    const { expressions, control, returns, fact_len, alias_len, first, end } = in
+
+    const empty: Frame[] = []
+
+    if (first >= end) {
+        return empty
+    }
+
+    const kind = control.statement_kinds[first]
+    const payload = integers.widen(control.statement_payloads[first])
+
+    const after = pushBlock({
+        frames: empty,
+        first: first + 1,
+        end
+    })
+
+    if (kind == StatementKind.StoreSet) {
+        return pushExpr({
+            frames: after,
+            expr: control.setter_values[payload]
+        })
+    }
+
+    if (kind == StatementKind.Parallel) {
+        const start = integers.widen(control.parallel_first[payload])
+        const count = integers.widen(control.parallel_count[payload])
+
+        return loop({
+            control,
+            start,
+            pos: count,
+            frames: after
+        }, {
+            while: s => s.pos > 0,
+            next: s => {
+                s.pos -= 1
+                s.frames = pushExpr({
+                    frames: s.frames,
+                    expr: s.control.parallel_values[s.start + s.pos]
+                })
+            },
+            return: s => s.frames
+        })
+    }
+
+    if (kind == StatementKind.Branch) {
+        const cond = control.branch_conditions[payload]
+        const yes = integers.widen(control.branch_yes[payload])
+        const no = integers.widen(control.branch_no[payload])
+        const y_first = integers.widen(control.block_first[yes])
+        const y_end = y_first + integers.widen(control.block_count[yes])
+        const n_first = integers.widen(control.block_first[no])
+        const n_end = n_first + integers.widen(control.block_count[no])
+
+        const early_exit = control.block_count[no] == 0 && returns[yes]
+
+        const f1 = match {
+            early_exit => pushCond({
+                frames: after,
+                cond,
+                negated: true,
+                remap: false,
+                from: 0,
+                to: 0
+            }),
+            _ => after
+        }
+
+        const f2 = pushCheckpoint({
+            frames: f1,
+            facts: fact_len,
+            aliases: alias_len
+        })
+
+        const f3 = pushBlock({
+            frames: f2,
+            first: n_first,
+            end: n_end
+        })
+
+        const f4 = pushCond({
+            frames: f3,
+            cond,
+            negated: true,
+            remap: false,
+            from: 0,
+            to: 0
+        })
+
+        const f5 = pushCheckpoint({
+            frames: f4,
+            facts: fact_len,
+            aliases: alias_len
+        })
+
+        const f6 = pushBlock({
+            frames: f5,
+            first: y_first,
+            end: y_end
+        })
+
+        const f7 = pushCond({
+            frames: f6,
+            cond,
+            negated: false,
+            remap: false,
+            from: 0,
+            to: 0
+        })
+
+        return pushExpr({
+            frames: f7,
+            expr: cond
+        })
+    }
+
+    if (kind == StatementKind.Switch) {
+        const start = integers.widen(control.selection_first[payload])
+        const count = integers.widen(control.selection_count[payload])
+
+        const cases = loop({
+            control,
+            start,
+            pos: count,
+            frames: after
+        }, {
+            while: s => s.pos > 0,
+            next: s => {
+                s.pos -= 1
+                const item = s.start + s.pos
+                const body = integers.widen(s.control.case_bodies[item])
+                const b_first = integers.widen(s.control.block_first[body])
+                const b_end = b_first + integers.widen(s.control.block_count[body])
+                const val = s.control.case_values[item]
+
+                s.frames = pushBlock({
+                    frames: s.frames,
+                    first: b_first,
+                    end: b_end
+                })
+
+                if (val != null) {
+                    s.frames = pushExpr({
+                        frames: s.frames,
+                        expr: val
+                    })
+                }
+            },
+            return: s => s.frames
+        })
+
+        return pushExpr({
+            frames: cases,
+            expr: control.selection_subjects[payload]
+        })
+    }
+
+    if (kind == StatementKind.Constant) {
+        const val = control.constant_values[payload]
+        const sym = control.constant_symbols[payload]
+
+        const recorded = after.push({
+            kind: FrameKind.RecordAlias,
+            a: integers.widen(sym),
+            b: integers.widen(val),
+            c: 0,
+            flag: false,
+            remap_from: 0,
+            remap_to: 0
+        })[0]
+
+        return pushExpr({
+            frames: recorded,
+            expr: val
+        })
+    }
+
+    const val: u32? = match kind {
+        StatementKind.Evaluate => control.evaluations[payload],
+        StatementKind.Destructure => control.destructure_values[payload],
+        StatementKind.Result => control.results[payload],
+        _ => null
+    }
+
+    if (val == null) {
+        return after
+    }
+
+    if (
+        kind == StatementKind.Destructure &&
+            expressions.kinds[integers.widen(val)] == ExpressionKind.Capture
+    ) {
+        return after
+    }
+
+    return pushExpr({
+        frames: after,
+        expr: val
+    })
+}

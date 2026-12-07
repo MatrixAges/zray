@@ -23,6 +23,7 @@ export type Input = Plan & {
     expressions: ReadExpressions,
     members: Members,
     splice: SpliceSource,
+    proven_bounds: bool[],
     id: u32,
     argument?: u32
 }
@@ -85,7 +86,8 @@ export default function (in: Input): Output {
             expressions,
             row: id,
             action,
-            iteration: true
+            iteration: true,
+            proven_bounds: in.proven_bounds
         },
         reused: false
     }

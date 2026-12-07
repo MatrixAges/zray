@@ -22,7 +22,22 @@
         />
     </If>
 
-    <Call fn="error_request" in={$in} />
+    <Call
+        fn="../../../bounds/prove"
+        in={{
+            expressions: $in.placement.expressions,
+            control: $in.transaction.control,
+            root: $in.transaction.block
+        }}
+    />
+
+    <Call
+        fn="error_request"
+        in={{
+            source: $in,
+            proven_bounds: $ctx.prove
+        }}
+    />
 
     <Call fn="../../errors/query" />
 
@@ -97,6 +112,7 @@
             },
             prepare: {
                 placement: $ctx.placement,
+                proven_bounds: $ctx.prove,
                 allows_allocation: $ctx.prepare.allows_allocation,
                 names: $ctx.prepare.names,
                 used_fill: $ctx.prepare.used_fill,

@@ -1,5 +1,6 @@
 import integers from "std:integer"
 
+import materialize from "../materialize"
 import mergeNames from "./merge_names"
 
 import type { Components, Groups, Sources } from "./model"
@@ -12,18 +13,22 @@ export type Input = {
 }
 
 export type Output = {
+    bits: u64,
+    extra: string[],
     names: string[],
     unknown: bool
 }
 
 export default function (in: Input): Output {
     const names: string[] = []
+    const zero: u64 = 0
 
     const collected = loop({
         sources: in.sources,
         components: in.components,
         groups: in.groups,
         component: in.index,
+        bits: zero,
         names,
         unknown: false,
         index: in.components.first[in.index],
@@ -39,6 +44,11 @@ export default function (in: Input): Output {
             if (current.sources.unknown[member]) {
                 current.unknown = true
             } else {
+                current.bits = integers.orBits(
+                    current.bits,
+                    current.sources.bits[member]
+                )
+
                 if (current.sources.names[member].length != 0) {
                     current.names = mergeNames({
                         names: current.names,
@@ -51,6 +61,7 @@ export default function (in: Input): Output {
                     components: current.components.membership,
                     groups: current.groups,
                     component: current.component,
+                    bits: current.bits,
                     names: current.names,
                     unknown: false,
                     index: 0
@@ -69,11 +80,18 @@ export default function (in: Input): Output {
                         if (target != call.component) {
                             if (call.groups.unknown[target]) {
                                 call.unknown = true
-                            } else if (call.groups.names[target].length != 0) {
-                                call.names = mergeNames({
-                                    names: call.names,
-                                    added: call.groups.names[target]
-                                })
+                            } else {
+                                call.bits = integers.orBits(
+                                    call.bits,
+                                    call.groups.bits[target]
+                                )
+
+                                if (call.groups.extra[target].length != 0) {
+                                    call.names = mergeNames({
+                                        names: call.names,
+                                        added: call.groups.extra[target]
+                                    })
+                                }
                             }
                         }
 
@@ -81,6 +99,7 @@ export default function (in: Input): Output {
                     }
                 })
 
+                current.bits = calls.bits
                 current.names = calls.names
                 current.unknown = calls.unknown
             }
@@ -91,13 +110,20 @@ export default function (in: Input): Output {
 
     if (collected.unknown) {
         return {
+            bits: 0,
+            extra: names,
             names,
             unknown: true
         }
     }
 
     return {
-        names: collected.names,
+        bits: collected.bits,
+        extra: collected.names,
+        names: materialize({
+            bits: collected.bits,
+            extra: collected.names
+        }),
         unknown: false
     }
 }

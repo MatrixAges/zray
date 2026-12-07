@@ -2,8 +2,7 @@ import integers from "std:integer"
 
 import { ContractKind } from "../contract_table/model"
 import empty from "../control_table/empty"
-import add from "./add"
-import { precondition_failed } from "./const"
+import { bit_precondition_failed } from "./const"
 import { Operation } from "./model"
 import source from "./source"
 
@@ -37,11 +36,10 @@ export default function (in: Input): Output {
                 })
 
                 current.state = registered.state
-                current.state.names =
-                    add({
-                        names: current.state.names,
-                        name: precondition_failed
-                    })
+                current.state.bits = integers.orBits(
+                    current.state.bits,
+                    bit_precondition_failed
+                )
                 current.state.frames = current.state.frames.push({
                     operation: Operation.Expression,
                     source: registered.source,

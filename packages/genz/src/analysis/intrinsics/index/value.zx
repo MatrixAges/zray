@@ -1,19 +1,29 @@
+import bytes from "std:bytes"
+
 import builtin from "../../../ast/context/builtin"
+import field from "../../../ast/context/field"
 import index from "../../../ast/context/subscript"
 import { ExpressionsBuiltinName } from "../../../printer/model/expressions"
+import { ptr_member } from "./const"
 
 import type { Projection as Input, State as Output } from "./model"
 
 export default function (in: Input): Output {
-    const position = builtin({
+    const ptr = field({
         state: in.failure.context,
+        target: in.state.values,
+        name: bytes.fromText(ptr_member)
+    })
+
+    const position = builtin({
+        state: ptr.state,
         name: ExpressionsBuiltinName.IntCast,
         arguments: [in.state.position]
     })
 
     const value = index({
         state: position.state,
-        target: in.state.values,
+        target: ptr.id,
         index: position.id
     })
 

@@ -1,10 +1,17 @@
+import bytes from "std:bytes"
 import integers from "std:integer"
 
 import binding from "../../../ast/context/binding"
+import builtin from "../../../ast/context/builtin"
+import expressionStatement from "../../../ast/context/expression_statement"
 import result from "../../../ast/context/result"
 import text from "../../../ast/context/text"
 import breakValue from "../../../ast/statements/break_value"
-import { ExpressionsKind } from "../../../printer/model/expressions"
+import {
+    ExpressionsBuiltinName,
+    ExpressionsKind
+} from "../../../printer/model/expressions"
+import { cold_hint } from "../index/const"
 
 import type { State as Context } from "../../../ast/context/model"
 import type { Failure as Output } from "./model"
@@ -17,13 +24,30 @@ export type Input = {
 export default function (in: Input): Output {
     const first = integers.narrow(in.context.statements.tags.length)
 
-    const failure = text({
+    const cold = text({
         state: in.context,
+        kind: ExpressionsKind.EnumLiteral,
+        value: bytes.fromText(cold_hint)
+    })
+
+    const hint = builtin({
+        state: cold.state,
+        name: ExpressionsBuiltinName.BranchHint,
+        arguments: [cold.id]
+    })
+
+    const hinted = expressionStatement({
+        state: hint.state,
+        value: hint.id
+    })
+
+    const failure = text({
+        state: hinted,
         kind: ExpressionsKind.ErrorValue,
         value: in.name
     })
 
-    const capture = in.context.source.capture
+    const capture = hinted.source.capture
 
     if (capture == null) {
         return {
@@ -31,8 +55,8 @@ export default function (in: Input): Output {
                 state: failure.state,
                 value: failure.id
             }),
-            first: in.context.source.statement_base + first,
-            count: 1
+            first: hinted.source.statement_base + first,
+            count: 2
         }
     }
 
@@ -55,7 +79,7 @@ export default function (in: Input): Output {
             statements: exited.table,
             valid: bound.valid && exited.valid
         },
-        first: in.context.source.statement_base + first,
-        count: 2
+        first: hinted.source.statement_base + first,
+        count: 3
     }
 }

@@ -15,7 +15,8 @@ export type Source = Path & {
     expression_types: u32[],
     frame: Lowering,
     writer: AstWriter,
-    anchors: Anchors
+    anchors: Anchors,
+    proven_bounds: bool[]
 }
 
 export type Cursor = {
@@ -73,12 +74,28 @@ export default function (in: Input): Output {
         _ => null
     }
 
+    const step_index: u32? = match {
+        pending == null => null,
+        cursor != null && cursor.remaining < source.index_rows.length =>
+            source.index_rows[cursor.remaining],
+        _ => source.first_index
+    }
+
+    const step_row = match {
+        step_index != null => integers.widen(step_index),
+        _ => source.proven_bounds.length
+    }
+
+    const in_bounds = step_index != null && step_row < source.proven_bounds.length
+    const proven = in_bounds && source.proven_bounds[step_row]
+
     const root = match {
         pending != null => emitIndex({
             frame,
             writer,
             values: pending,
-            position: value
+            position: value,
+            proven
         }),
         source.managed => readList([
             writer,

@@ -198,8 +198,8 @@ flowchart TD
             - [x] Pass 2：`analysis/{scope/reuse,iteration}` 识别 `loop.next` 独占状态线性覆盖链（含捕获闭包外层传递与 `verify_in_place.zx` 闭链校验），改为顶层状态原地字段赋值并消除 `var updated_` 与回写赋值
             - [x] Pass 3：`ast/**` 与 `analysis/{aggregate,scope/bindings,statements/emit}` 折叠空 `block`、跳过控制块/作用域未用纯 `Reference` 绑定并做不可变恒等局部别名消解（`alias_candidate.zx` / `skip_binding.zx` / `skip_evaluate.zx`）
         - [ ] **轨道 `S2-C2`：错误集精确推导、支配区间 BCE 与 SIMD / 集合原地算子（§3.3 / §4.3，OWNS: `packages/core/src/error_effects.zig`, `packages/compiler/src/zx/analysis/analyzer/expressions/capture.zx`, `packages/genz/src/analysis/{bounds,simd,transform,collections}`）**
-            - [ ] `core/src/error_effects/` 移除 `<Store>`/`<Parallel>` 无条件 `unknown = true` 毒化，落地基于 `ErrorInternBitset` 的精确有限错误集格推导
-            - [ ] 新增 `genz/src/analysis/bounds/prove.zx` 支配区间与归纳变量 BCE：已证访问去检查、未证访问单次 `@branchHint(.cold)` + 去二次检查，全安全函数剥离 `ErrorSet!` 返回类型解锁 LLVM 自动向量化
+            - [x] `core/src/error_effects/` 移除 `<Store>`/`<Parallel>` 无条件 `unknown = true` 毒化，落地基于 `ErrorInternBitset` 的精确有限错误集格推导
+            - [x] 新增 `genz/src/analysis/bounds/prove.zx` 支配区间与归纳变量 BCE：已证访问去检查、未证访问单次 `@branchHint(.cold)` + 去二次检查，全安全函数剥离 `ErrorSet!` 返回类型解锁 LLVM 自动向量化
             - [ ] 扩展 `genz/src/analysis/simd/` 支持整数算术/位运算向量、`@splat` 外层不可变标量与纯归约 `.reduce`；打通独占 `.filter` 原地紧缩、同尺寸 `.map` 原地覆写与独占 `.splice` 原地平移
         - [x] **轨道 `S2-C3`：Tarjan SCC 分层批量求解、细粒度字段区间追踪与 $O(1)$ 前缀和（§2.4，OWNS: `packages/genz/src/analysis/uniqueness`, `packages/genz/src/zx/uniqueness`）**
             - [x] 在纯 `.rx`/`.zx` 中落地 Tarjan SCC + 双向 DAG 分层（`topology/{tarjan,depths,bucket_sort,layers}.zx`）与逐层 `VisitBatch` 并行批量驱动（`work/round/{take_layer,feedback_batch,add_dirty,plan_chunk}.zx`、`program/driver/visit_batch.rx`、`ahead.zig` `Pool.runBatch` 与 `visits.batch`），配合 `init_deps.zx`/`visit.zx`/`contributions.zx`/`outputs.zx`/`merge.zx`/`classify.zx` 热循环去 COW 与缓存短路，零旁路压降冷跑 `05c_uniqueness_done`（`3,223–3,351 ms -> 2,128 ms`，整包冷墙钟 `8.45–8.47s -> 7.33s`）；跨调用永久函数摘要 `Summary(f)` 入 `ZXCM` 留待热缓存二期

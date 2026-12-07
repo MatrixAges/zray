@@ -1,14 +1,7 @@
 import integers from "std:integer"
 
 import { StatementKind } from "../control_table/model"
-import add from "./add"
-import {
-    locked_memory_limit_exceeded,
-    out_of_memory,
-    system_resources,
-    thread_quota_exceeded,
-    unexpected
-} from "./const"
+import { bit_out_of_memory, bit_parallel_mask } from "./const"
 import { Operation } from "./model"
 
 import type { State, Frame } from "./model"
@@ -37,10 +30,7 @@ export default function (in: Input): Output {
     if (control.statement_kinds[in.frame.index] == StatementKind.StoreSet) {
         return {
             ...state,
-            names: add({
-                names: state.names,
-                name: out_of_memory
-            }),
+            bits: integers.orBits(state.bits, bit_out_of_memory),
             frames: frames.push({
                 operation: Operation.Expression,
                 source: in.frame.source,
@@ -49,23 +39,6 @@ export default function (in: Input): Output {
             })[0]
         }
     }
-
-    const parallel_names = add({
-        names: add({
-            names: add({
-                names: add({
-                    names: add({
-                        names: state.names,
-                        name: locked_memory_limit_exceeded
-                    }),
-                    name: out_of_memory
-                }),
-                name: system_resources
-            }),
-            name: thread_quota_exceeded
-        }),
-        name: unexpected
-    })
 
     const first = integers.widen(control.parallel_first[payload])
     const count = integers.widen(control.parallel_count[payload])
@@ -91,7 +64,7 @@ export default function (in: Input): Output {
 
     return {
         ...state,
-        names: parallel_names,
+        bits: integers.orBits(state.bits, bit_parallel_mask),
         frames: pending
     }
 }

@@ -1,20 +1,26 @@
 import type { Input as Output } from "../../errors/query"
 import type { Input as Function } from "./model"
 
-export type Input = Function
+export type Input = {
+    source: Function,
+    proven_bounds: bool[]
+}
 
 export default function (in: Input): Output {
+    const body = in.source
+
     return {
-        types: in.placement.types,
-        functions: in.error_source.functions,
-        expressions: in.placement.expressions,
-        contracts: in.error_source.contracts,
-        control: in.transaction.control,
-        root: in.transaction.block,
-        stores: in.store_count != 0,
+        types: body.placement.types,
+        functions: body.error_source.functions,
+        expressions: body.placement.expressions,
+        contracts: body.error_source.contracts,
+        control: body.transaction.control,
+        root: body.transaction.block,
+        stores: body.store_count != 0,
         expression: 0,
         program: true,
-        known: in.error_source.known,
-        selected: in.selected_function
+        proven_bounds: in.proven_bounds,
+        known: body.error_source.known,
+        selected: body.selected_function
     }
 }

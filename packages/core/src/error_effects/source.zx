@@ -7,7 +7,8 @@ import type { State, Source } from "./model"
 export type Input = {
     state: State,
     expressions: Expressions,
-    control: Control
+    control: Control,
+    proven_bounds?: bool[]
 }
 
 export type Output = {
@@ -20,6 +21,7 @@ export default function (in: Input): Output {
         expressions: in.expressions,
         control: in.control,
         returns: terminates(in.control),
+        proven_bounds: in.proven_bounds,
         offset: in.state.next_expression
     }
 

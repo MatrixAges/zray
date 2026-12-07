@@ -13,6 +13,9 @@ export default function (in: Input): Output {
 
     const row = integers.widen(in.row)
     const type_id = expressions.types[row]
+    const bounds = in.proven_bounds
+    const in_range = bounds != null && row < bounds.length
+    const proven = in_range && bounds[row]
 
     const operand = action == ReadAction.Empty ? 0 : expressions.lhs[row]
 
@@ -51,6 +54,7 @@ export default function (in: Input): Output {
             "iteration"
         ]),
         type_id,
+        proven,
         target_type: match action {
             ReadAction.Empty => type_id,
             _ => expressions.types[integers.widen(operand)]

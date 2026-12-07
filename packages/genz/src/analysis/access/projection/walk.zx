@@ -11,6 +11,7 @@ import type { Input, Walk as Output } from "./model"
 export default function (in: Input): Output {
     const fields: u8[][] = []
     const keys: u32[] = []
+    const index_rows: u32[] = []
     const boundaries: u64[] = []
     const anchor: u32? = null
     const fallback: u32? = null
@@ -23,6 +24,7 @@ export default function (in: Input): Output {
         fallback_keys: 0,
         fields,
         keys,
+        index_rows,
         boundaries,
         owned_names: false,
         walking: true
@@ -67,6 +69,7 @@ export default function (in: Input): Output {
                 } else {
                     state.boundaries = state.boundaries.push(state.fields.length)[0]
                     state.keys = state.keys.push(in.rhs[row])[0]
+                    state.index_rows = state.index_rows.push(id)[0]
                     state.id = in.lhs[row]
 
                     const type_id = integers.widen(in.types[row])

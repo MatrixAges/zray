@@ -264,6 +264,7 @@ fn evaluate(comptime entry: type, self: *Lower, id: ir.ExprId, active: ?*Iterati
             .argument_id = if (context.argument) |a| @backingInt(a.id) else null,
             .argument_value = if (context.argument) |a| @backingInt(a.value) else null,
             .store_backed = self.placement.store_backed,
+            .proven_bounds = self.placement.proven_bounds,
         };
 
         input.buffered = zx.facade.ref(@FieldType(Input, "buffered"), &buffered);
@@ -349,7 +350,7 @@ fn evaluate(comptime entry: type, self: *Lower, id: ir.ExprId, active: ?*Iterati
         const collection_loop: CollectionLoop = if (self.loop_fields) |f| .{ .type_id = f.type_id, .seed = f.seed, .capacity = if (has_cap) zx.facade.ref(@FieldType(CollectionLoop, "capacity"), &CapVal) else null } else undefined;
         const store_val: Store = .{ .queries = zx.columns.slice(@FieldType(Store, "queries"), self.state_plan.queries), .active = self.state_active, .count = self.program.stores.count(), .mode = zx.columns.view(@FieldType(Store, "mode"), self.program.store_mode), .ephemeral_getters = self.placement.ephemeral_getters };
         const loop_fields_val: zx.facade.DerefOptionalField(Projection, "loop_fields") = if (self.loop_fields) |f| .{ .states = f.states, .borrowed = f.borrowed } else undefined;
-        const projection_val: Projection = .{ .field_names = self.program.types.field_names, .selected = self.state_plan.selected, .unboxed = self.state_plan.unboxed, .element_storage = self.state_plan.element_storage, .value_functions = self.value_functions, .flags = std.mem.sliceAsBytes(self.plan.flags), .iteration = self.iteration_value != null, .loop_fields = if (self.loop_fields != null) zx.facade.ref(@FieldType(Projection, "loop_fields"), &loop_fields_val) else null };
+        const projection_val: Projection = .{ .field_names = self.program.types.field_names, .selected = self.state_plan.selected, .unboxed = self.state_plan.unboxed, .element_storage = self.state_plan.element_storage, .value_functions = self.value_functions, .flags = std.mem.sliceAsBytes(self.plan.flags), .iteration = self.iteration_value != null, .proven_bounds = self.placement.proven_bounds, .loop_fields = if (self.loop_fields != null) zx.facade.ref(@FieldType(Projection, "loop_fields"), &loop_fields_val) else null };
 
         input.conversion = zx.columns.pointer(@FieldType(Input, "conversion"), &conversion);
         input.store = zx.facade.ref(@FieldType(Input, "store"), &store_val);

@@ -1,0 +1,71 @@
+import integers from "std:integer"
+
+import {
+    bit_concurrency_unavailable,
+    bit_index_out_of_bounds,
+    bit_locked_memory_limit_exceeded,
+    bit_out_of_memory,
+    bit_overflow,
+    bit_precondition_failed,
+    bit_system_resources,
+    bit_thread_quota_exceeded,
+    bit_unexpected,
+    concurrency_unavailable,
+    index_out_of_bounds,
+    locked_memory_limit_exceeded,
+    out_of_memory,
+    overflow,
+    precondition_failed,
+    system_resources,
+    thread_quota_exceeded,
+    unexpected
+} from "./const"
+import normalize from "./names"
+
+export type Input = {
+    bits: u64,
+    extra: string[]
+}
+
+export type Output = string[]
+
+export default function (in: Input): Output {
+    if (in.bits == 0) {
+        return normalize(in.extra)
+    }
+
+    const initial: string[] = []
+
+    const has_cu = integers.andBits(in.bits, bit_concurrency_unavailable) != 0
+    const s1 = has_cu ? initial.push(concurrency_unavailable)[0] : initial
+
+    const has_oob = integers.andBits(in.bits, bit_index_out_of_bounds) != 0
+    const s2 = has_oob ? s1.push(index_out_of_bounds)[0] : s1
+
+    const has_lml = integers.andBits(in.bits, bit_locked_memory_limit_exceeded) != 0
+    const s3 = has_lml ? s2.push(locked_memory_limit_exceeded)[0] : s2
+
+    const has_oom = integers.andBits(in.bits, bit_out_of_memory) != 0
+    const s4 = has_oom ? s3.push(out_of_memory)[0] : s3
+
+    const has_ovf = integers.andBits(in.bits, bit_overflow) != 0
+    const s5 = has_ovf ? s4.push(overflow)[0] : s4
+
+    const has_pre = integers.andBits(in.bits, bit_precondition_failed) != 0
+    const s6 = has_pre ? s5.push(precondition_failed)[0] : s5
+
+    const has_sys = integers.andBits(in.bits, bit_system_resources) != 0
+    const s7 = has_sys ? s6.push(system_resources)[0] : s6
+
+    const has_tqe = integers.andBits(in.bits, bit_thread_quota_exceeded) != 0
+    const s8 = has_tqe ? s7.push(thread_quota_exceeded)[0] : s7
+
+    const has_unx = integers.andBits(in.bits, bit_unexpected) != 0
+    const built = has_unx ? s8.push(unexpected)[0] : s8
+
+    if (in.extra.length == 0) {
+        return built
+    }
+
+    return normalize(built.concat(in.extra)[0])
+}

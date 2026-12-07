@@ -256,6 +256,15 @@ pub fn build(b: *std.Build) void {
         },
     });
 
+    const midend_opt_bce_mod = b.createModule(.{
+        .root_source_file = b.path("tests/ir/s2c2_bce_effects_test.zig"),
+        .target = target,
+        .optimize = optimize,
+        .imports = &.{
+            .{ .name = "compiler", .module = compiler_mod },
+        },
+    });
+
     test_step.dependOn(midend_opt_step);
     test_step.dependOn(@import("build/link_runtime.zig").add(b, compiler, target, optimize));
     test_step.dependOn(@import("build/native_runtime.zig").add(b, compiler, target, optimize));
@@ -739,6 +748,7 @@ pub fn build(b: *std.Build) void {
         .{ .name = "expression-bindings", .module = expression_mod },
         .{ .name = "contracts", .module = contracts_mod },
         .{ .name = "midend-opt", .module = midend_opt_mod },
+        .{ .name = "midend-opt-bce", .module = midend_opt_bce_mod },
         .{ .name = "type-validation", .module = type_validation_mod },
         .{ .name = "native-declarations", .module = native_mod },
         .{ .name = "match-module-types", .module = module_types_mod },

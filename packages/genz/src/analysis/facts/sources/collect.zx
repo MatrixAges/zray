@@ -2,6 +2,8 @@ import finish from "core/error_effects/collect/finish"
 import initial from "core/error_effects/collect/initial"
 import walk from "core/error_effects/walk"
 
+import prove from "../../bounds/prove"
+
 import type { Sources } from "core/error_effects/functions/model"
 import type { Context } from "core/error_effects/model"
 import type { Table as Functions } from "core/function_table/model"
@@ -16,6 +18,7 @@ export type Output = Sources
 
 export type Cursor = {
     index: u64,
+    bits: u64[],
     names: string[][],
     unknown: bool[],
     callees: u32[][]
@@ -43,6 +46,7 @@ export default function (in: Input): Output {
 
     const initial_sources: Cursor = {
         index: 0,
+        bits: [],
         names: [],
         unknown: [],
         callees: []
@@ -51,12 +55,24 @@ export default function (in: Input): Output {
     return loop(initial_sources, {
         while: state => state.index < in.functions.input_types.length,
         next: state => {
+            const proven = match {
+                in.functions.externals[state.index] == null => prove({
+                    expressions: in.functions.expressions[state.index],
+                    control: in.functions.control[state.index],
+                    root: in.functions.roots[state.index]
+                }),
+                _ => []
+            }
+
             const started = initial({
                 context,
-                index: state.index
+                index: state.index,
+                proven_bounds: proven
             })
+
             const row = finish(walk(started))
 
+            state.bits = state.bits.push(row.bits)[0]
             state.names = state.names.push(row.names)[0]
             state.unknown = state.unknown.push(row.unknown)[0]
             state.callees = state.callees.push(row.callees)[0]
@@ -64,6 +80,7 @@ export default function (in: Input): Output {
         },
         return: state => {
             return {
+                bits: state.bits,
                 names: state.names,
                 unknown: state.unknown,
                 callees: state.callees

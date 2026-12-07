@@ -12,6 +12,7 @@ export type Selection = {
     value_functions: bool[],
     flags: u8[],
     iteration: bool,
+    proven_bounds: bool[],
     loop_fields?: LoopFields
 }
 
@@ -74,6 +75,7 @@ export default function (in: Input): Output {
         queries,
         active,
         iteration: selection.iteration,
+        proven_bounds: selection.proven_bounds,
         loop_fields: selection.loop_fields
     }
 
@@ -96,6 +98,7 @@ export default function (in: Input): Output {
         ]),
         row: in.id,
         iteration: false,
+        proven_bounds: selection.proven_bounds,
         result_type
     }
 }

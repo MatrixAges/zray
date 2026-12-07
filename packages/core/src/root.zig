@@ -43,6 +43,7 @@ pub fn errorEffects(allocator: std.mem.Allocator, value: ir.Program) std.mem.All
         .stores = value.stores.count() != 0,
         .expression = 0,
         .program = true,
+        .proven_bounds = null,
         .known = null,
     };
 

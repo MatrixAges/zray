@@ -1,0 +1,30 @@
+import type { PathKey } from "./model"
+
+export type Input = {
+    a: PathKey,
+    b: PathKey
+}
+
+export type Output = bool
+
+export default function (in: Input): Output {
+    const { a, b } = in
+
+    if (!a.valid || !b.valid) {
+        return false
+    }
+
+    if (a.symbol != b.symbol || a.field_depth != b.field_depth) {
+        return false
+    }
+
+    if (a.field_depth == 0) {
+        return true
+    }
+
+    if (a.field_depth == 1) {
+        return a.field0 == b.field0
+    }
+
+    return a.field0 == b.field0 && a.field1 == b.field1
+}

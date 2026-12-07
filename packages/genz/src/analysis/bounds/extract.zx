@@ -1,0 +1,200 @@
+import integers from "std:integer"
+import decodeBinaryOperator from "core/expression_table/decode/binary_operator"
+import decodeU64 from "core/expression_table/decode/u64"
+import {
+    BinaryOperator,
+    ExpressionKind
+} from "core/expression_table/kinds"
+
+import resolveKey from "./key"
+import { FactKind } from "./model"
+import isUnsigned from "./unsigned"
+
+import type { Expressions } from "core/expression_table/model"
+import type { Alias, Fact } from "./model"
+
+export type Input = {
+    expressions: Expressions,
+    aliases: Alias[],
+    cond: u32,
+    negated: bool
+}
+
+export type Output = Fact[]
+
+export default function (in: Input): Output {
+    const empty: Fact[] = []
+    const join_op = in.negated ? BinaryOperator.LogicalOr : BinaryOperator.LogicalAnd
+
+    return loop({
+        expressions: in.expressions,
+        aliases: in.aliases,
+        negated: in.negated,
+        join_op,
+        stack: [in.cond],
+        facts: empty
+    }, {
+        while: s => s.stack.length != 0,
+        next: s => {
+            const cur = integers.widen(s.stack[s.stack.length - 1])
+
+            s.stack = s.stack.pop()[0]
+
+            if (s.expressions.kinds[cur] == ExpressionKind.Binary) {
+                const op = decodeBinaryOperator(s.expressions.rhs[cur])
+                const first = integers.widen(s.expressions.lhs[cur])
+                const lhs = s.expressions.extra[first]
+                const rhs = s.expressions.extra[first + 1]
+
+                if (op == s.join_op) {
+                    s.stack = s.stack.push(rhs)[0].push(lhs)[0]
+                } else {
+                    const lr = integers.widen(lhs)
+                    const rr = integers.widen(rhs)
+                    const lk = s.expressions.kinds[lr]
+                    const rk = s.expressions.kinds[rr]
+
+                    const direct_upper = match {
+                        s.negated => op == BinaryOperator.GreaterEqual,
+                        _ => op == BinaryOperator.Less
+                    }
+
+                    const swapped_upper = match {
+                        s.negated => op == BinaryOperator.LessEqual,
+                        _ => op == BinaryOperator.Greater
+                    }
+
+                    const gt_zero_right = match {
+                        s.negated =>
+                            op == BinaryOperator.Equal ||
+                            op == BinaryOperator.LessEqual,
+                        _ =>
+                            op == BinaryOperator.Greater ||
+                            op == BinaryOperator.NotEqual
+                    }
+
+                    const gt_zero_left = match {
+                        s.negated =>
+                            op == BinaryOperator.Equal ||
+                            op == BinaryOperator.GreaterEqual,
+                        _ =>
+                            op == BinaryOperator.Less ||
+                            op == BinaryOperator.NotEqual
+                    }
+
+                    const l_unsigned = isUnsigned(s.expressions.types[lr])
+                    const r_unsigned = isUnsigned(s.expressions.types[rr])
+
+                    const is_direct = (
+                        - direct_upper
+                        - and rk == ExpressionKind.Length
+                        - and l_unsigned
+                    )
+
+                    const is_swapped = (
+                        - swapped_upper
+                        - and lk == ExpressionKind.Length
+                        - and r_unsigned
+                    )
+
+                    const r_zero =
+                        rk == ExpressionKind.Integer &&
+                        decodeU64({
+                            lo: s.expressions.lhs[rr],
+                            hi: s.expressions.rhs[rr]
+                        }) == 0
+
+                    const l_zero =
+                        lk == ExpressionKind.Integer &&
+                        decodeU64({
+                            lo: s.expressions.lhs[lr],
+                            hi: s.expressions.rhs[lr]
+                        }) == 0
+
+                    const is_gt_zero_right = (
+                        - gt_zero_right
+                        - and lk == ExpressionKind.Length
+                        - and r_zero
+                    )
+
+                    const is_gt_zero_left = (
+                        - gt_zero_left
+                        - and rk == ExpressionKind.Length
+                        - and l_zero
+                    )
+
+                    if (is_direct) {
+                        const ik = resolveKey({
+                            expressions: s.expressions,
+                            aliases: s.aliases,
+                            id: lhs
+                        })
+
+                        const ak = resolveKey({
+                            expressions: s.expressions,
+                            aliases: s.aliases,
+                            id: s.expressions.lhs[rr]
+                        })
+
+                        if (ik.valid && ak.valid) {
+                            s.facts = s.facts.push({
+                                kind: FactKind.UpperBound,
+                                idx: ik,
+                                arr: ak
+                            })[0]
+                        }
+                    } else if (is_swapped) {
+                        const ik = resolveKey({
+                            expressions: s.expressions,
+                            aliases: s.aliases,
+                            id: rhs
+                        })
+
+                        const ak = resolveKey({
+                            expressions: s.expressions,
+                            aliases: s.aliases,
+                            id: s.expressions.lhs[lr]
+                        })
+
+                        if (ik.valid && ak.valid) {
+                            s.facts = s.facts.push({
+                                kind: FactKind.UpperBound,
+                                idx: ik,
+                                arr: ak
+                            })[0]
+                        }
+                    } else if (is_gt_zero_right) {
+                        const ak = resolveKey({
+                            expressions: s.expressions,
+                            aliases: s.aliases,
+                            id: s.expressions.lhs[lr]
+                        })
+
+                        if (ak.valid) {
+                            s.facts = s.facts.push({
+                                kind: FactKind.NonEmpty,
+                                idx: ak,
+                                arr: ak
+                            })[0]
+                        }
+                    } else if (is_gt_zero_left) {
+                        const ak = resolveKey({
+                            expressions: s.expressions,
+                            aliases: s.aliases,
+                            id: s.expressions.lhs[rr]
+                        })
+
+                        if (ak.valid) {
+                            s.facts = s.facts.push({
+                                kind: FactKind.NonEmpty,
+                                idx: ak,
+                                arr: ak
+                            })[0]
+                        }
+                    }
+                }
+            }
+        },
+        return: s => s.facts
+    })
+}

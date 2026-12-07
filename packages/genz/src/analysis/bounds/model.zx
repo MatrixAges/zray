@@ -1,0 +1,58 @@
+import type { Control } from "core/control_table/model"
+import type { Expressions } from "core/expression_table/model"
+
+export type PathKey = {
+    valid: bool,
+    symbol: u32,
+    field_depth: u8,
+    field0: u32,
+    field1: u32
+}
+
+export enum FactKind {
+    UpperBound,
+    NonEmpty
+}
+
+export type Fact = {
+    kind: FactKind,
+    idx: PathKey,
+    arr: PathKey
+}
+
+export type Alias = {
+    symbol: u32,
+    target: PathKey
+}
+
+export enum FrameKind {
+    BlockStmt,
+    Expr,
+    ChildStep,
+    ScopeStep,
+    RecordAlias,
+    AddCondFacts,
+    RestoreCheckpoint
+}
+
+export type Frame = {
+    kind: FrameKind,
+    a: u64,
+    b: u64,
+    c: u64,
+    flag: bool,
+    remap_from: u32,
+    remap_to: u32
+}
+
+export type WalkState = {
+    expressions: Expressions,
+    control: Control,
+    returns: bool[],
+    proven: bool[],
+    facts: Fact[],
+    aliases: Alias[],
+    frames: Frame[],
+    delta: Frame[],
+    delta_pos: u64
+}

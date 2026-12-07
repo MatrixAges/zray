@@ -1,0 +1,122 @@
+import integers from "std:integer"
+import { ExpressionKind } from "core/expression_table/kinds"
+
+import type { Expressions } from "core/expression_table/model"
+import type { Alias, PathKey } from "./model"
+
+export type Input = {
+    expressions: Expressions,
+    aliases: Alias[],
+    id: u32
+}
+
+export type Output = PathKey
+
+export default function (in: Input): Output {
+    const empty: PathKey = {
+        valid: false,
+        symbol: 0,
+        field_depth: 0,
+        field0: 0,
+        field1: 0
+    }
+
+    const zero: u32 = 0
+
+    const walked = loop({
+        expressions: in.expressions,
+        cur: in.id,
+        depth: 0,
+        f0: zero,
+        f1: zero,
+        ok: true,
+        done: false
+    }, {
+        while: s => s.ok && !s.done,
+        next: s => {
+            const row = integers.widen(s.cur)
+            const kind = s.expressions.kinds[row]
+
+            if (kind == ExpressionKind.Reference) {
+                s.done = true
+            } else if (kind == ExpressionKind.Field && s.depth < 2) {
+                const field_id = s.expressions.rhs[row]
+
+                if (s.depth == 0) {
+                    s.f0 = field_id
+                } else {
+                    s.f1 = s.f0
+                    s.f0 = field_id
+                }
+
+                s.depth += 1
+                s.cur = s.expressions.lhs[row]
+            } else {
+                s.ok = false
+            }
+        }
+    })
+
+    if (!walked.ok) {
+        return empty
+    }
+
+    const sym = walked.expressions.lhs[integers.widen(walked.cur)]
+
+    const resolved = loop({
+        aliases: in.aliases,
+        index: in.aliases.length,
+        sym,
+        found: false,
+        target: empty
+    }, {
+        while: s => !s.found && s.index > 0,
+        next: s => {
+            s.index -= 1
+
+            if (s.aliases[s.index].symbol == s.sym) {
+                s.found = true
+                s.target = s.aliases[s.index].target
+            }
+        }
+    })
+
+    const base: PathKey = match {
+        resolved.found => resolved.target,
+        _ => {
+            valid: true,
+            symbol: sym,
+            field_depth: 0,
+            field0: 0,
+            field1: 0
+        }
+    }
+
+    if (!base.valid || walked.depth == 0) {
+        return base
+    }
+
+    const total = integers.widenByte(base.field_depth) + walked.depth
+
+    if (total > 2) {
+        return empty
+    }
+
+    if (base.field_depth == 0) {
+        return {
+            valid: true,
+            symbol: base.symbol,
+            field_depth: walked.depth == 1 ? 1 : 2,
+            field0: walked.f0,
+            field1: walked.f1
+        }
+    }
+
+    return {
+        valid: true,
+        symbol: base.symbol,
+        field_depth: 2,
+        field0: base.field0,
+        field1: walked.f0
+    }
+}

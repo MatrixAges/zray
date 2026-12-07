@@ -23,6 +23,7 @@ export default function (in: Input): Output {
         collect: false,
         known: in.known,
         callees: [],
+        bits: 0,
         names: [],
         unknown: false
     }
@@ -30,7 +31,8 @@ export default function (in: Input): Output {
     const root = source({
         state: initial,
         expressions: in.expressions,
-        control: in.control
+        control: in.control,
+        proven_bounds: in.proven_bounds
     })
 
     if (!in.program) {

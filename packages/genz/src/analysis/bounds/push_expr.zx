@@ -1,0 +1,24 @@
+import integers from "std:integer"
+
+import { FrameKind } from "./model"
+
+import type { Frame } from "./model"
+
+export type Input = {
+    frames: Frame[],
+    expr: u32
+}
+
+export type Output = Frame[]
+
+export default function (in: Input): Output {
+    return in.frames.push({
+        kind: FrameKind.Expr,
+        a: integers.widen(in.expr),
+        b: 0,
+        c: 0,
+        flag: false,
+        remap_from: 0,
+        remap_to: 0
+    })[0]
+}

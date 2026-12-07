@@ -39,7 +39,7 @@ module_output: ?*@import("../node/blocks.zig").DeclarationSequence.Batch = null,
 scoped_bindings: ?*[]const u32 = null,
 plans: []const @import("uniqueness/root.zig").Plan = &.{},
 plan: @import("uniqueness/root.zig").Plan = .{ .flags = &.{} },
-placement: struct { scratch_sites: []const ?bool = &.{}, scratch_loops: []const u32 = &.{}, store_backed: []const bool = &.{}, ephemeral_getters: []const bool = &.{}, used: u32 = 0 } = .{},
+placement: struct { scratch_sites: []const ?bool = &.{}, scratch_loops: []const u32 = &.{}, store_backed: []const bool = &.{}, ephemeral_getters: []const bool = &.{}, proven_bounds: []const bool = &.{}, used: u32 = 0 } = .{},
 
 serial: usize = 0,
 capture: ?struct { name: []const u8, label: []const u8, failure: node.ExpressionId } = null,

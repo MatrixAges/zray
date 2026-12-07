@@ -3,6 +3,7 @@ import integers from "std:integer"
 
 import analyze from "../../../../core/error_effects/analyze"
 import empty from "../../../../core/type_table/empty"
+import prove from "../../bounds/prove"
 
 import type { Request } from "core/error_effects/model"
 import type { Table } from "core/function_table/model"
@@ -24,14 +25,24 @@ export default function (in: Input): Output {
     const known = in.known
     const selected = in.selected
 
+    const cached = known != null && selected != null
+
     const errors = match {
-        known != null && selected != null => known[integers.widen(selected)],
+        cached => known[integers.widen(selected)],
         _ => analyze({
             ...in.omit([
                 "types",
                 "functions",
-                "selected"
+                "selected",
+                "proven_bounds"
             ]),
+            proven_bounds:
+                in.proven_bounds ??
+                prove({
+                    expressions: in.expressions,
+                    control: in.control,
+                    root: in.root
+                }),
             context: {
                 types: {
                     base: in.types,

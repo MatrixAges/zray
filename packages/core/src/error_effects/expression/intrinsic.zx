@@ -9,12 +9,11 @@ import {
 } from "../../expression_table/kinds"
 import { Kind } from "../../type_table/model"
 import row from "../../type_table/row"
-import add from "../add"
 import {
-    out_of_memory,
-    index_out_of_bounds,
-    overflow,
-    concurrency_unavailable
+    bit_concurrency_unavailable,
+    bit_index_out_of_bounds,
+    bit_out_of_memory,
+    bit_overflow
 } from "../const"
 import taskErrors from "./task_errors"
 
@@ -24,11 +23,16 @@ import type { Tables } from "../../type_table/model"
 export type Input = {
     tables: Tables,
     expressions: Expressions,
+    proven_bounds?: bool[],
     index: u64,
+    bits: u64,
     names: string[]
 }
 
-export type Output = string[]
+export type Output = {
+    bits: u64,
+    names: string[]
+}
 
 export default function (in: Input): Output {
     const expressions = in.expressions
@@ -36,33 +40,30 @@ export default function (in: Input): Output {
     const first = integers.widen(expressions.lhs[in.index])
 
     if (kind == ExpressionKind.AwaitTask) {
-        return taskErrors({
-            tables: in.tables,
-            type_id: expressions.types[first],
-            names: in.names
-        })
+        return {
+            bits: in.bits,
+            names: taskErrors({
+                tables: in.tables,
+                type_id: expressions.types[first],
+                names: in.names
+            })
+        }
     }
 
     if (kind == ExpressionKind.Parallel) {
-        const names = add({
-            names: in.names,
-            name: concurrency_unavailable
-        })
-
-        const initial = match {
-            expressions.types[in.index] == 0 => names,
-            _ => add({
-                names,
-                name: out_of_memory
-            })
+        const mask = match {
+            expressions.types[in.index] == 0 => bit_concurrency_unavailable,
+            _ => bit_concurrency_unavailable + bit_out_of_memory
         }
 
-        return loop({
+        const bits = integers.orBits(in.bits, mask)
+
+        const names = loop({
             tables: in.tables,
             expressions,
             index: first,
             end: first + integers.widen(expressions.rhs[in.index]),
-            names: initial
+            names: in.names
         }, {
             while: current => current.index < current.end,
             next: current => {
@@ -79,52 +80,61 @@ export default function (in: Input): Output {
             },
             return: state => state.names
         })
+
+        return {
+            bits,
+            names
+        }
     }
 
     if (kind == ExpressionKind.Index) {
-        return add({
-            names: in.names,
-            name: index_out_of_bounds
-        })
+        const bounds = in.proven_bounds
+
+        const proven =
+            bounds != null &&
+            in.index < bounds.length &&
+            bounds[in.index]
+
+        return {
+            bits: match {
+                proven => in.bits,
+                _ => integers.orBits(in.bits, bit_index_out_of_bounds)
+            },
+            names: in.names
+        }
     }
 
     if (kind == ExpressionKind.ListUpdate) {
-        return add({
-            names: add({
-                names: in.names,
-                name: out_of_memory
-            }),
-            name: index_out_of_bounds
-        })
+        return {
+            bits: integers.orBits(
+                in.bits,
+                bit_out_of_memory + bit_index_out_of_bounds
+            ),
+            names: in.names
+        }
     }
 
     if (kind == ExpressionKind.ListOperation) {
         const operation = decodeCollectionKind(expressions.extra[first])
 
-        const allocated = add({
-            names: in.names,
-            name: out_of_memory
-        })
-
         const overflows =
             operation == CollectionKind.Push || operation == CollectionKind.Concat ||
             operation == CollectionKind.Splice
 
-        const names = match {
-            overflows => add({
-                names: allocated,
-                name: overflow
-            }),
-            _ => allocated
+        const with_overflow = match {
+            overflows => bit_out_of_memory + bit_overflow,
+            _ => bit_out_of_memory
         }
 
-        return match {
-            operation ==
-                CollectionKind.Splice => add({
-                    names,
-                    name: index_out_of_bounds
-                }),
-            _ => names
+        const mask = match {
+            operation == CollectionKind.Splice =>
+                with_overflow + bit_index_out_of_bounds,
+            _ => with_overflow
+        }
+
+        return {
+            bits: integers.orBits(in.bits, mask),
+            names: in.names
         }
     }
 
@@ -134,27 +144,30 @@ export default function (in: Input): Output {
             id: expressions.types[in.index]
         })
 
-        return match {
-            target.kind == Kind.Object ||
-                target.kind == Kind.Tuple => add({
-                    names: in.names,
-                    name: out_of_memory
-                }),
-            _ => in.names
+        const allocates = target.kind == Kind.Object || target.kind == Kind.Tuple
+
+        return {
+            bits: match {
+                allocates => integers.orBits(in.bits, bit_out_of_memory),
+                _ => in.bits
+            },
+            names: in.names
         }
     }
 
     if (kind == ExpressionKind.Transform) {
         const operation = decodeTransformKind(expressions.extra[first])
 
-        return match {
+        const allocates =
             operation == TransformKind.Map ||
-                operation == TransformKind.Filter || operation == TransformKind.Sort =>
-                add({
-                    names: in.names,
-                    name: out_of_memory
-                }),
-            _ => in.names
+            operation == TransformKind.Filter || operation == TransformKind.Sort
+
+        return {
+            bits: match {
+                allocates => integers.orBits(in.bits, bit_out_of_memory),
+                _ => in.bits
+            },
+            names: in.names
         }
     }
 
@@ -170,11 +183,11 @@ export default function (in: Input): Output {
         }
     )
 
-    return match {
-        allocating => add({
-            names: in.names,
-            name: out_of_memory
-        }),
-        _ => in.names
+    return {
+        bits: match {
+            allocating => integers.orBits(in.bits, bit_out_of_memory),
+            _ => in.bits
+        },
+        names: in.names
     }
 }

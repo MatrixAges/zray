@@ -141,7 +141,7 @@ pub fn run(self: *Lower, temporary: std.mem.Allocator, request: Request) Error!R
             input.borrow_input = self.borrow_input;
             req.source = zx.facade.ref(@FieldType(Execution, "source"), &input);
         } else if (outcome.prepare) |prepare| {
-            self.placement = .{ .scratch_sites = prepare.placement.sites, .scratch_loops = prepare.placement.iterations, .store_backed = prepare.placement.store_backed, .ephemeral_getters = prepare.placement.ephemeral_getters };
+            self.placement = .{ .scratch_sites = prepare.placement.sites, .scratch_loops = prepare.placement.iterations, .store_backed = prepare.placement.store_backed, .ephemeral_getters = prepare.placement.ephemeral_getters, .proven_bounds = prepare.proven_bounds };
 
             for (self.names, prepare.names) |*dst, src| dst.* = try self.allocator.dupe(u8, src);
 

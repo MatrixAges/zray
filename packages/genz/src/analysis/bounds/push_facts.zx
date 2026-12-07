@@ -1,0 +1,64 @@
+import integers from "std:integer"
+
+import extract from "./extract"
+import remapKey from "./remap_key"
+
+import type { Expressions } from "core/expression_table/model"
+import type { Alias, Fact, Frame } from "./model"
+
+export type Input = {
+    expressions: Expressions,
+    aliases: Alias[],
+    facts: Fact[],
+    frame: Frame
+}
+
+export type Output = Fact[]
+
+export default function (in: Input): Output {
+    const extracted = extract({
+        expressions: in.expressions,
+        aliases: in.aliases,
+        cond: integers.narrow(in.frame.a),
+        negated: in.frame.b != 0
+    })
+
+    if (extracted.length == 0) {
+        return in.facts
+    }
+
+    return loop({
+        extracted,
+        facts: in.facts,
+        remap: in.frame.flag,
+        from: in.frame.remap_from,
+        to: in.frame.remap_to,
+        pos: 0
+    }, {
+        while: s => s.pos < s.extracted.length,
+        next: s => {
+            const raw = s.extracted[s.pos]
+
+            const item = match {
+                s.remap => {
+                    kind: raw.kind,
+                    idx: remapKey({
+                        key: raw.idx,
+                        from: s.from,
+                        to: s.to
+                    }),
+                    arr: remapKey({
+                        key: raw.arr,
+                        from: s.from,
+                        to: s.to
+                    })
+                },
+                _ => raw
+            }
+
+            s.facts = s.facts.push(item)[0]
+            s.pos += 1
+        },
+        return: s => s.facts
+    })
+}

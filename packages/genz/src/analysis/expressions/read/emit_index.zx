@@ -1,14 +1,21 @@
+import bytes from "std:bytes"
 import {
     AstPayloadOwnership
 } from "ast_rows"
 import { requireAllocation } from "memory"
 
+import builtin from "../../../ast/context/builtin"
+import field from "../../../ast/context/field"
+import initialize from "../../../ast/context/initialize"
+import subscript from "../../../ast/context/subscript"
 import effects from "../../../ast/rows/effects"
 import readAstOrigin from "../../../ast/rows/origin"
 import publishAstRows from "../../../ast/rows/publish"
+import { ExpressionsBuiltinName } from "../../../printer/model/expressions"
 import failure from "../../intrinsics/guard/failure"
 import bind from "../../intrinsics/index/bind"
 import check from "../../intrinsics/index/check"
+import { ptr_member } from "../../intrinsics/index/const"
 import finish from "../../intrinsics/index/finish"
 import indexValue from "../../intrinsics/index/value"
 
@@ -19,7 +26,8 @@ export type Input = {
     frame: Lowering,
     writer: AstWriter,
     values: u32,
-    position: u32
+    position: u32,
+    proven?: bool
 }
 
 export type Output = u32
@@ -28,6 +36,45 @@ export default function (in: Input): Output {
     const { writer, values, position } = in
 
     const current = readAstOrigin(writer)
+
+    if (in.proven == true) {
+        const ptr = field({
+            state: initialize(current),
+            target: values,
+            name: bytes.fromText(ptr_member)
+        })
+
+        const cast = builtin({
+            state: ptr.state,
+            name: ExpressionsBuiltinName.IntCast,
+            arguments: [position]
+        })
+
+        const indexed = subscript({
+            state: cast.state,
+            target: ptr.id,
+            index: cast.id
+        })
+
+        requireAllocation(indexed.state.valid)
+
+        const published = publishAstRows([
+            writer,
+            {
+                effects: effects([
+                    indexed.state.serial,
+                    false
+                ]),
+                expression: {
+                    source: indexed.state.expressions,
+                    forms: indexed.state.forms,
+                    ownership: AstPayloadOwnership.Owned
+                }
+            }
+        ])
+
+        return indexed.id
+    }
 
     const bound = bind({
         values,

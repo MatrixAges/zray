@@ -11,6 +11,8 @@ export type Output = Groups
 
 export default function (in: Input): Output {
     const groups: Groups = {
+        bits: [],
+        extra: [],
         names: [],
         unknown: []
     }
@@ -30,6 +32,8 @@ export default function (in: Input): Output {
                 index: current.index
             })
 
+            current.groups.bits = current.groups.bits.push(joined.bits)[0]
+            current.groups.extra = current.groups.extra.push(joined.extra)[0]
             current.groups.names = current.groups.names.push(joined.names)[0]
             current.groups.unknown =
                 current.groups.unknown.push(joined.unknown)[0]

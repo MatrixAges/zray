@@ -1,0 +1,184 @@
+import integers from "std:integer"
+import decodeBinaryOperator from "core/expression_table/decode/binary_operator"
+import decodeU64 from "core/expression_table/decode/u64"
+import {
+    BinaryOperator,
+    ExpressionKind
+} from "core/expression_table/kinds"
+
+import resolveKey from "./key"
+import { FactKind } from "./model"
+import sameKey from "./same_key"
+import isUnsigned from "./unsigned"
+
+import type { Expressions } from "core/expression_table/model"
+import type { Alias, Fact, PathKey } from "./model"
+
+export type Input = {
+    expressions: Expressions,
+    aliases: Alias[],
+    facts: Fact[],
+    id: u64
+}
+
+export type Output = bool
+
+export default function (in: Input): Output {
+    const { expressions, aliases, facts, id } = in
+
+    const target_id = expressions.lhs[id]
+    const idx_id = expressions.rhs[id]
+    const target = integers.widen(target_id)
+    const idx = integers.widen(idx_id)
+
+    if (
+        expressions.kinds[target] == ExpressionKind.List &&
+            expressions.kinds[idx] == ExpressionKind.Integer
+    ) {
+        const offset = decodeU64({
+            lo: expressions.lhs[idx],
+            hi: expressions.rhs[idx]
+        })
+
+        if (offset < integers.widen(expressions.rhs[target])) {
+            return true
+        }
+    }
+
+    const target_key = resolveKey({
+        expressions,
+        aliases,
+        id: target_id
+    })
+
+    if (!target_key.valid) {
+        return false
+    }
+
+    const idx_unsigned = isUnsigned(expressions.types[idx])
+
+    const idx_key = match {
+        idx_unsigned => resolveKey({
+            expressions,
+            aliases,
+            id: idx_id
+        }),
+        _ => {
+            valid: false,
+            symbol: 0,
+            field_depth: 0,
+            field0: 0,
+            field1: 0
+        }
+    }
+
+    const zero_index =
+        expressions.kinds[idx] == ExpressionKind.Integer &&
+        decodeU64({
+            lo: expressions.lhs[idx],
+            hi: expressions.rhs[idx]
+        }) == 0
+
+    const len_minus_one: PathKey = match {
+        expressions.kinds[idx] == ExpressionKind.Binary &&
+            decodeBinaryOperator(expressions.rhs[idx]) == BinaryOperator.Subtract =>
+            match {
+                expressions
+                    .kinds[integers.widen(
+                        expressions.extra[integers.widen(
+                            expressions.lhs[idx]
+                        )]
+                    )] == ExpressionKind.Length &&
+                    expressions
+                    .kinds[integers.widen(
+                        expressions.extra[integers.widen(
+                            expressions.lhs[idx]
+                        ) + 1]
+                    )] == ExpressionKind.Integer &&
+                    decodeU64({
+                        lo: expressions
+                            .lhs[integers.widen(
+                                expressions
+                                    .extra[integers.widen(
+                                        expressions.lhs[idx]
+                                    ) + 1]
+                            )],
+                        hi: expressions
+                            .rhs[integers.widen(
+                                expressions
+                                    .extra[integers.widen(
+                                        expressions.lhs[idx]
+                                    ) + 1]
+                            )]
+                    }) == 1 => resolveKey({
+                        expressions,
+                        aliases,
+                        id: expressions
+                            .lhs[integers.widen(
+                                expressions
+                                    .extra[integers.widen(
+                                        expressions.lhs[idx]
+                                    )]
+                            )]
+                    }),
+                _ => {
+                    valid: false,
+                    symbol: 0,
+                    field_depth: 0,
+                    field0: 0,
+                    field1: 0
+                }
+            },
+        _ => {
+            valid: false,
+            symbol: 0,
+            field_depth: 0,
+            field0: 0,
+            field1: 0
+        }
+    }
+
+    return loop({
+        facts,
+        target_key,
+        idx_key,
+        zero_index,
+        len_minus_one,
+        index: facts.length,
+        proven: false
+    }, {
+        while: s => !s.proven && s.index > 0,
+        next: s => {
+            s.index -= 1
+            const fact = s.facts[s.index]
+
+            const arr_match = sameKey({
+                a: fact.arr,
+                b: s.target_key
+            })
+
+            const idx_match = sameKey({
+                a: fact.idx,
+                b: s.idx_key
+            })
+
+            const tail_match = sameKey({
+                a: s.len_minus_one,
+                b: s.target_key
+            })
+
+            const hit_upper =
+                fact.kind == FactKind.UpperBound && arr_match && idx_match
+
+            const tail_or_zero = s.zero_index || tail_match
+
+            const hit_non_empty =
+                fact.kind == FactKind.NonEmpty && arr_match && tail_or_zero
+
+            if (hit_upper || hit_non_empty) {
+                s.proven = true
+            }
+        },
+        return: s => s.proven
+    })
+}

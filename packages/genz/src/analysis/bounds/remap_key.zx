@@ -1,0 +1,20 @@
+import type { PathKey } from "./model"
+
+export type Input = {
+    key: PathKey,
+    from: u32,
+    to: u32
+}
+
+export type Output = PathKey
+
+export default function (in: Input): Output {
+    if (!in.key.valid || in.key.symbol != in.from) {
+        return in.key
+    }
+
+    return {
+        ...in.key,
+        symbol: in.to
+    }
+}
