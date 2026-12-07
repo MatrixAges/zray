@@ -1,0 +1,103 @@
+import integers from "std:integer"
+
+export type Input = {
+    scc_nodes: u32[],
+    scc_of: u32[],
+    depth: u32[],
+    max_depth: u32
+}
+
+export type Output = {
+    order: u64[],
+    ends: u64[]
+}
+
+export default function (in: Input): Output {
+    if (in.scc_nodes.length == 0) {
+        return {
+            order: [],
+            ends: []
+        }
+    }
+
+    const num_layers = integers.widen(in.max_depth) + 1
+
+    const empty_counts: u64[] = []
+
+    const zero_counts: u64[] = loop({
+        out: empty_counts,
+        i: 0
+    }, {
+        while: s => s.i < num_layers,
+        next: s => {
+            s.out = s.out.push(0)[0]
+            s.i += 1
+        },
+        return: s => s.out
+    })
+
+    const counted = loop({
+        i: 0,
+        counts: zero_counts,
+        in
+    }, {
+        while: s => s.i < s.in.scc_nodes.length,
+        next: s => {
+            const u = integers.widen(s.in.scc_nodes[s.i])
+            const d = integers.widen(s.in.depth[integers.widen(
+                s.in.scc_of[u]
+            )])
+
+            s.counts[d] += 1
+            s.i += 1
+        },
+        return: s => s.counts
+    })
+
+    const starts: u64[] = counted.map(count => 0)[0]
+    const ends: u64[] = counted.map(count => 0)[0]
+
+    const prefixed = loop({
+        d: 0,
+        acc: 0,
+        counted,
+        starts,
+        ends
+    }, {
+        while: s => s.d < s.counted.length,
+        next: s => {
+            s.starts[s.d] = s.acc
+            s.acc += s.counted[s.d]
+            s.ends[s.d] = s.acc
+            s.d += 1
+        }
+    })
+
+    const empty_order: u64[] = in.scc_nodes.map(node => 0)[0]
+
+    const filled = loop({
+        i: 0,
+        order: empty_order,
+        starts: prefixed.starts,
+        in
+    }, {
+        while: s => s.i < s.in.scc_nodes.length,
+        next: s => {
+            const u = integers.widen(s.in.scc_nodes[s.i])
+            const d = integers.widen(s.in.depth[integers.widen(
+                s.in.scc_of[u]
+            )])
+            const pos = s.starts[d]
+
+            s.order[pos] = u
+            s.starts[d] = pos + 1
+            s.i += 1
+        },
+        return: s => s.order
+    })
+
+    return {
+        order: filled,
+        ends: prefixed.ends
+    }
+}

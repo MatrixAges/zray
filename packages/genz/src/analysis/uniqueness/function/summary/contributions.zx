@@ -2,9 +2,11 @@ import integers from "std:integer"
 import memory from "memory"
 
 import encode from "../levels/encode"
-import query from "../levels/query"
+import { Knowledge } from "../levels/model"
+import visit from "../levels/visit"
 import publish from "./publish"
 
+import type { Output as VisitOutput } from "../levels/model"
 import type { Pending } from "../updates/model"
 import type {
     ArgumentStage as Input,
@@ -23,6 +25,18 @@ export default function (in: Input): Output {
         buckets: []
     }
 
+    const base_context = in.source.context
+    const body = base_context.body
+    const carried = in.source.carried
+    const expressions = body.expressions
+    const slot_first = body.facts.usage.plan.slot_first
+    const symbols = body.symbols
+    const sym_base = slot_first[symbols]
+    const operations = in.source.operations
+    const deferred = in.source.deferred
+    const inputs = in.source.inputs
+    const input_lengths = in.source.input_lengths
+
     const loop_initial = {
         known: in.working.known,
         reads: in.working.reads,
@@ -31,22 +45,38 @@ export default function (in: Input): Output {
         pending
     }
 
-    const readonly_source = in.source
+    const outer_scope = {
+        context: base_context,
+        carried,
+        expressions,
+        slot_first,
+        symbols,
+        sym_base,
+        operations,
+        deferred,
+        inputs,
+        input_lengths
+    }
 
     return loop(loop_initial, {
-        while: state => state.index < readonly_source.operations.length,
+        while: state => state.index < outer_scope.operations.length,
         next: state => {
-            const expressions = readonly_source.context.body.expressions
+            const expressions = outer_scope.expressions
 
-            const node = integers.widen(readonly_source.operations[state.index])
+            const node = integers.widen(outer_scope.operations[state.index])
 
             const callee = expressions.extra[integers.widen(expressions.lhs[node])]
             const count =
                 memory.readColumnIndex(
-                    readonly_source.input_lengths,
+                    outer_scope.input_lengths,
                     integers.widen(callee)
                 )
             const levels: u8[] = []
+            const argument =
+                expressions.extra[integers.widen(expressions.lhs[node]) + 1]
+            const arg_root = outer_scope.symbols + integers.widen(argument)
+            const arg_first = outer_scope.slot_first[arg_root]
+            const arg_end = outer_scope.slot_first[arg_root + 1]
 
             const row_initial = {
                 known: state.known,
@@ -57,48 +87,70 @@ export default function (in: Input): Output {
             }
 
             const row_scope = {
-                source: readonly_source,
+                context: outer_scope.context,
+                carried: outer_scope.carried,
+                deferred: outer_scope.deferred,
+                inputs: outer_scope.inputs,
                 callee,
                 count,
-                argument:
-                    expressions.extra[integers.widen(expressions.lhs[node]) + 1]
+                argument,
+                arg_first,
+                arg_end,
+                sym_base: outer_scope.sym_base
             }
 
             const row = loop(row_initial, {
                 while: current => current.slot < row_scope.count,
                 next: current => {
-                    const context = row_scope.source.context
-
-                    // Recursive calls can change the input guarantee read later in this visit.
-                    const view = match {
-                        current.pending.updates.length == 0 => context,
-                        _ => {
-                            ...context,
-                            pending_input: current.pending
-                        }
+                    const slot_u32 = integers.narrow(current.slot)
+                    const arg_idx = row_scope.arg_first + slot_u32
+                    const arg_dest: u64? = match {
+                        arg_idx < row_scope.arg_end =>
+                            integers.widen(arg_idx - row_scope.sym_base),
+                        _ => null
+                    }
+                    const cached = match {
+                        arg_dest == null => Knowledge.Unknown,
+                        _ => current.known[arg_dest]
                     }
 
-                    const result = query({
-                        context: view,
-                        state: {
+                    const result: VisitOutput = match {
+                        cached != Knowledge.Unknown => {
                             known: current.known,
-                            carried: row_scope.source.carried,
-                            reads: current.reads
+                            reads: current.reads,
+                            value: cached
                         },
-                        request: {
-                            node: row_scope.argument,
-                            slot: integers.narrow(current.slot),
-                            raw: false
-                        }
-                    })
+                        _ => visit({
+                            environment: {
+                                // Recursive calls can change the input guarantee read later in this visit.
+                                context: match {
+                                    current.pending.updates.length == 0 =>
+                                        row_scope.context,
+                                    _ => {
+                                        ...row_scope.context,
+                                        pending_input: current.pending
+                                    }
+                                },
+                                carried: row_scope.carried
+                            },
+                            known: current.known,
+                            reads: current.reads,
+                            request: {
+                                node: row_scope.argument,
+                                slot: slot_u32,
+                                raw: false
+                            },
+                            destination: arg_dest
+                        })
+                    }
 
                     current.known = result.known
                     current.reads = result.reads
                     current.levels = current.levels.push(encode(result.value))[0]
 
-                    if (!row_scope.source.deferred) {
+                    if (!row_scope.deferred) {
                         current.pending = publish({
-                            inputs: row_scope.source.inputs,
+                            inputs: row_scope.inputs,
                             callee: row_scope.callee,
                             slot: current.slot,
                             value: result.value,

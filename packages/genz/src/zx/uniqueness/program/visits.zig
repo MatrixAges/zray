@@ -59,6 +59,200 @@ pub fn foreground(comptime kind: Memo.Kind, ctx: *Context, cache: *Memo, round: 
     };
 }
 
+pub const BatchResult = union(enum) {
+    items: []const Round.Feedback,
+    plans: []const PlanItem,
+    pub const PlanItem = struct { body: usize, plan: Function.Plan };
+};
+
+pub fn batch(comptime kind: Memo.Kind, ctx: *Context, cache: *Memo, round: *std.heap.ArenaAllocator, raw_bodies: []const u64, revisions: ?*Round.Revisions) Error!BatchResult {
+    const memo: ?*Memo = if (cache.persistent) cache else null;
+    const pool = ctx.rounds.?.ahead.pool;
+    const round_alloc = round.allocator();
+    const empty_fb: []const Round.Feedback = &.{};
+    const empty_plans: []const BatchResult.PlanItem = &.{};
+
+    if (raw_bodies.len == 0) {
+        return if (kind == .planned) .{ .plans = empty_plans } else .{ .items = empty_fb };
+    }
+
+    const active = try round_alloc.alloc(usize, raw_bodies.len);
+    var active_len: usize = 0;
+
+    for (raw_bodies) |raw| {
+        const body_idx: usize = @intCast(raw);
+
+        if (revisions) |state| {
+            if (state.unchanged(kind, ctx.calls.callees[body_idx], body_idx)) {
+                continue;
+            }
+        }
+
+        active[active_len] = body_idx;
+        active_len += 1;
+    }
+
+    if (active_len == 0) {
+        return if (kind == .planned) .{ .plans = empty_plans } else .{ .items = empty_fb };
+    }
+
+    const Slot = struct {
+        cached_row: ?u32 = null,
+        has_digest: bool = false,
+        digest: [32]u8 = @splat(0),
+        encoded: ?[]const u8 = null,
+        analysis: ?Analysis.Output(kind, kind != .planned) = null,
+    };
+
+    const slots = try round_alloc.alloc(Slot, active_len);
+
+    @memset(slots, .{});
+
+    const WorkerCtx = struct {
+        ctx: *Context,
+        memo: ?*const Memo,
+        active: []const usize,
+        slots: []Slot,
+        failed: std.atomic.Value(bool) = .init(false),
+        fn run(self: *@This(), worker: *Ahead.Pool.Worker, i: u32) void {
+            if (self.failed.load(.monotonic)) return;
+
+            executeOne(self, worker, i) catch {
+                self.failed.store(true, .release);
+            };
+        }
+        fn executeOne(self: *@This(), worker: *Ahead.Pool.Worker, i: u32) Error!void {
+            const body_idx = self.active[i];
+            const scratch = worker.scratch.allocator();
+            const kept = worker.kept.allocator();
+            var slot = &self.slots[i];
+
+            if (self.memo) |active_memo| {
+                const probe = try Intake.probeReadOnly(kind, active_memo, self.ctx, kept, scratch, body_idx);
+
+                if (probe.digest) |d| {
+                    slot.has_digest = true;
+                    slot.digest = d;
+                }
+
+                slot.encoded = probe.encoded;
+
+                if (probe.cached_row) |row| {
+                    slot.cached_row = row;
+
+                    return;
+                }
+            }
+
+            var growth: Growth.Rows = if (kind == .demanded) self.ctx.bodies.units[body_idx].growth else .{};
+
+            slot.analysis = try Analysis.run(kind, kind != .planned, .{
+                .bodies = self.ctx.bodies,
+                .slots = self.ctx.slots,
+                .summaries = self.ctx.summaries,
+                .body = body_idx,
+                .growth = if (kind == .demanded) &growth else null,
+                .prepare_scratch = &worker.prepare_scratch,
+                .scratch = scratch,
+                .lasting = worker.lasting.allocator(),
+                .owner = kept,
+                .memo = null,
+                .revisions = null,
+                .record_reads = false,
+            });
+        }
+    };
+
+    var wctx: WorkerCtx = .{
+        .ctx = ctx,
+        .memo = memo,
+        .active = active[0..active_len],
+        .slots = slots,
+    };
+
+    pool.runBatch(WorkerCtx, WorkerCtx.run, &wctx, @intCast(active_len));
+
+    if (wctx.failed.load(.acquire)) {
+        for (pool.workers) |*w| _ = w.kept.reset(.{ .retain_with_limit = 512 << 10 });
+
+        return error.OutOfMemory;
+    }
+
+    const owner = if (memo) |active_memo|
+        active_memo.arena.allocator()
+
+    else switch (kind) {
+        .settled => round_alloc,
+        .demanded => ctx.temporary,
+        .planned => ctx.allocator,
+    };
+
+    const revision = if (revisions) |state| state.epoch else 0;
+    const out_plans = if (kind == .planned) try round_alloc.alloc(BatchResult.PlanItem, active_len) else empty_plans;
+    const out_fbs = if (kind != .planned) try round_alloc.alloc(Round.Feedback, active_len) else empty_fb;
+
+    for (active[0..active_len], slots, 0..) |body_idx, *slot, out_idx| {
+        const growth = &ctx.bodies.units[body_idx].growth;
+        const table = if (memo) |active_memo| &@field(active_memo, @tagName(kind)) else undefined;
+
+        if (slot.has_digest and memo != null) {
+            @memcpy(&memo.?.key, &slot.digest);
+        }
+
+        const applied: Analysis.Output(kind, false) = if (slot.cached_row) |row| cached_blk: {
+            table.values.items[row].used = true;
+
+            const cached_val = &table.values.items[row];
+
+            break :cached_blk try Reuse.apply(kind, round_alloc, owner, ctx, growth, cached_val, .Cached, null, revisions);
+        } else analyze_blk: {
+            const analyzed = &slot.analysis.?;
+
+            if (kind == .planned and memo == null) {
+                break :analyze_blk .{ .record = Memo.Planned.fromPlan(try analyzed.record.plan().copy(ctx.allocator)) };
+            }
+
+            break :analyze_blk try Reuse.apply(kind, round_alloc, owner, ctx, growth, &analyzed.record, .Ahead, memo, revisions);
+        };
+
+        const record = applied.record;
+
+        if (slot.encoded) |state| try ctx.replay.met(kind, body_idx, record, state);
+
+        if (revisions) |state| {
+            const grew = kind == .demanded and record.grew;
+
+            state.visited[body_idx] = if (grew) 0 else revision;
+
+            if (grew) ctx.rounds.?.settled.visited[body_idx] = 0;
+        }
+
+        if (kind == .planned) {
+            const copied = if (memo != null and slot.cached_row != null)
+                try record.plan().copy(ctx.allocator)
+
+            else if (memo != null)
+                try record.plan().copy(ctx.allocator)
+            else
+                record.plan();
+
+            out_plans[out_idx] = .{ .body = body_idx, .plan = copied };
+        } else if (kind == .settled) {
+            const levels = if (memo == null) try round_alloc.dupe(Level, record.output) else record.output;
+
+            out_fbs[out_idx] = .{ .body = body_idx, .changed = applied.changed, .levels = levels };
+        } else {
+            out_fbs[out_idx] = .{ .body = body_idx, .changed = applied.changed, .grew = record.grew };
+        }
+    }
+
+    for (pool.workers) |*w| {
+        _ = w.kept.reset(.{ .retain_with_limit = 512 << 10 });
+    }
+
+    return if (kind == .planned) .{ .plans = out_plans } else .{ .items = out_fbs };
+}
+
 const Reuse = struct {
     const entry = zx.facade.OperationWith(@import("generated_genz_analysis_facade"), "UniquenessVisitReuse", "uniqueness_visit_reuse", .{ .wrap_out = true });
     const Input = zx.facade.DerefOne(entry.Input);
@@ -182,6 +376,43 @@ const Intake = struct {
         return entry.executeCanonical(allocator, input) catch |err| switch (@as(anyerror, err)) {
             error.OutOfMemory, error.IntegerOverflow, error.Overflow => return error.OutOfMemory,
             else => std.debug.panic("ownership visit intake failed: {s}", .{@errorName(err)}),
+        };
+    }
+
+    const ReadOnlyProbe = struct {
+        cached_row: ?u32 = null,
+        digest: ?[32]u8 = null,
+        encoded: ?[]const u8 = null,
+    };
+    pub fn probeReadOnly(comptime kind: Memo.Kind, memo: *const Memo, ctx: *const Context, kept: std.mem.Allocator, scratch: std.mem.Allocator, index: usize) Error!ReadOnlyProbe {
+        const ahead = &ctx.rounds.?.ahead;
+        const table = &@field(memo, @tagName(kind));
+        const Body = target(Probe, "rows");
+        const probe_rows = ahead.memo_rows.view(Body);
+        const probe_sums = BodyRows.summaries(target(Probe, "summaries"), ctx.summaries);
+        const probe_tbl = table.probe(target(Probe, "table"));
+
+        const probe: Probe = .{
+            .rows = zx.facade.ref(@FieldType(Probe, "rows"), &probe_rows),
+            .summaries = zx.facade.ref(@FieldType(Probe, "summaries"), &probe_sums),
+            .index = index,
+            .kind = @fromBackingInt(@backingInt(kind)),
+            .table = zx.facade.ref(@FieldType(Probe, "table"), &probe_tbl),
+            .persistent = memo.persistent,
+        };
+
+        const result = try execute(scratch, .{
+            .memo = zx.facade.ref(@FieldType(Input, "memo"), &probe),
+            .history = null,
+            .recording = ctx.replay.recording != null,
+            .ahead_ready = false,
+            .ahead_reads = null,
+        });
+
+        return .{
+            .cached_row = if (result.origin == .Cached) result.memo_row else null,
+            .digest = if (result.digest) |d| d[0..32].* else null,
+            .encoded = if (result.encoded) |e| try kept.dupe(u8, e) else null,
         };
     }
 
@@ -358,6 +589,7 @@ pub const Analysis = struct {
         lasting: std.mem.Allocator,
         owner: std.mem.Allocator,
         restored_growth: bool = false,
+        record_reads: bool = true,
         memo: ?*Memo = null,
         revisions: ?*Round.Revisions = null,
     };
@@ -376,6 +608,7 @@ pub const Analysis = struct {
             .lasting = in.lasting,
             .owner = in.owner,
             .restored_growth = in.restored_growth,
+            .record_reads = in.record_reads,
             .memo = in.memo,
             .revisions = in.revisions,
         });
@@ -433,7 +666,7 @@ pub const Analysis = struct {
             .output_lengths = zx.columns.pointer(@FieldType(Body, "output_lengths"), &output_lengths),
             .held = metadata.held,
             .written = metadata.written,
-            .record = deferred,
+            .record = deferred and frame.record_reads,
             .growth = zx.facade.ref(@FieldType(Body, "growth"), &growth_snap),
         };
 
@@ -489,17 +722,18 @@ pub const Analysis = struct {
         const copy_ren = if (snap_growth) |s| !s.renewed.sameStorage(prev_growth.renewed) else false;
         const retain_settlement = (deferred or frame.memo != null) and kind == .settled;
         const retain_marks = (deferred or frame.memo != null) and kind == .demanded;
-        const need_retain = retain_settlement or retain_marks or deferred or copy_norm or copy_ren;
+        const retain_reads = deferred and frame.record_reads;
+        const need_retain = retain_settlement or retain_marks or retain_reads or copy_norm or copy_ren;
         const ret_s = if (retain_settlement) zx.columns.view(Retained.Settlement, value) else undefined;
         const ret_m = if (retain_marks) zx.columns.view(Retained.Marks, value.marks) else undefined;
-        const ret_r = if (deferred) zx.columns.view(Retained.Reads, value.reads) else undefined;
+        const ret_r = if (retain_reads) zx.columns.view(Retained.Reads, value.reads) else undefined;
         const ret_n = if (copy_norm) zx.columns.view(rows.Target(Retained.Input, "normalized"), snap_growth.?.normalized) else undefined;
         const ret_rn = if (copy_ren) zx.columns.view(rows.Target(Retained.Input, "renewed"), snap_growth.?.renewed) else undefined;
 
         const retained = if (need_retain) try rows.Retain.retain(Retained.entry, frame.owner, Retained.Input{
             .settlement = if (retain_settlement) zx.facade.ref(@FieldType(Retained.Input, "settlement"), &ret_s) else null,
             .marks = if (retain_marks) zx.facade.ref(@FieldType(Retained.Input, "marks"), &ret_m) else null,
-            .reads = if (deferred) zx.facade.ref(@FieldType(Retained.Input, "reads"), &ret_r) else null,
+            .reads = if (retain_reads) zx.facade.ref(@FieldType(Retained.Input, "reads"), &ret_r) else null,
             .normalized = if (copy_norm) zx.facade.ref(@FieldType(Retained.Input, "normalized"), &ret_n) else null,
             .renewed = if (copy_ren) zx.facade.ref(@FieldType(Retained.Input, "renewed"), &ret_rn) else null,
         }) else undefined;
@@ -546,7 +780,7 @@ pub const Analysis = struct {
         return .{
             .record = published,
             .changed = if (deferred) {} else value.changed,
-            .reads = if (deferred) zx.columns.view(Function.ReadColumns, retained.reads.?) else {},
+            .reads = if (deferred) (if (frame.record_reads) zx.columns.view(Function.ReadColumns, retained.reads.?) else Function.ReadColumns{}) else {},
             .row = row,
         };
     }
@@ -562,6 +796,7 @@ pub const Analysis = struct {
         lasting: std.mem.Allocator,
         owner: std.mem.Allocator,
         restored_growth: bool = false,
+        record_reads: bool = true,
         memo: ?*Memo = null,
         revisions: ?*Round.Revisions = null,
     };

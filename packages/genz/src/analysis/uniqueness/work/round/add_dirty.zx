@@ -1,0 +1,50 @@
+import insert from "../../function/demand/seen/insert"
+import { clear_flag } from "../const"
+
+import type { Seen } from "../../function/demand/seen/model"
+
+export type Input = {
+    dirty: u64[],
+    seen: Seen,
+    indices: u64[],
+    queued: u8[]
+}
+
+export type Output = {
+    dirty: u64[],
+    seen: Seen
+}
+
+export default function (in: Input): Output {
+    return loop({
+        idx: 0,
+        dirty: in.dirty,
+        seen: in.seen,
+        indices: in.indices,
+        queued: in.queued
+    }, {
+        while: st => st.idx < st.indices.length,
+        next: st => {
+            const b = st.indices[st.idx]
+
+            if (st.queued[b] == clear_flag) {
+                const checked = insert({
+                    seen: st.seen,
+                    key: b + 1
+                })
+
+                if (!checked.found) {
+                    st.dirty = st.dirty.push(b)[0]
+                }
+
+                st.seen = checked.seen
+            }
+
+            st.idx += 1
+        },
+        return: st => ({
+            dirty: st.dirty,
+            seen: st.seen
+        })
+    })
+}

@@ -203,6 +203,11 @@ pub const Pool = struct {
     started: usize = 0,
     ring: Ring,
     job: Job = undefined,
+    batch_ctx: *anyopaque = undefined,
+    batch_fn: *const fn (*anyopaque, *Worker, u32) void = undefined,
+    batch_cursor: std.atomic.Value(u32) = .init(0),
+    batch_end: std.atomic.Value(u32) = .init(0),
+    batch_completed: std.atomic.Value(u32) = .init(0),
     /// The first worker belongs to the calling thread. Facts in lasting survive every round.
     pub const Worker = struct {
         lasting: std.heap.ArenaAllocator,
@@ -293,19 +298,124 @@ pub const Pool = struct {
 
         return total;
     }
+    pub fn runBatch(self: *Pool, comptime Context: type, comptime run_item: fn (*Context, *Worker, u32) void, context: *Context, total: u32) void {
+        if (total == 0) return;
+
+        self.drain();
+
+        if (self.threads.len == 0 or total == 1) {
+            var idx: u32 = 0;
+
+            while (idx < total) : (idx += 1) {
+                run_item(context, &self.workers[0], idx);
+
+                _ = self.workers[0].scratch.reset(.{ .retain_with_limit = 512 << 10 });
+            }
+
+            return;
+        }
+
+        if (self.started < self.threads.len) self.start();
+
+        self.batch_ctx = context;
+
+        self.batch_fn = struct {
+            fn erased(erased_context: *anyopaque, worker: *Worker, index: u32) void {
+                run_item(@ptrCast(@alignCast(erased_context)), worker, index);
+            }
+        }.erased;
+
+        self.batch_completed.store(0, .seq_cst);
+        self.batch_cursor.store(0, .seq_cst);
+        self.batch_end.store(total, .seq_cst);
+
+        if (self.started > 0) {
+            const wake_count = @min(total - 1, @as(u32, @intCast(self.started)));
+
+            _ = self.ring.signal.fetchAdd(1, .seq_cst);
+
+            Ring.io().futexWake(u32, &self.ring.signal.raw, wake_count);
+        }
+
+        self.drainBatchWorker(&self.workers[0]);
+
+        while (self.batch_completed.load(.acquire) < total) {
+            std.atomic.spinLoopHint();
+        }
+
+        self.batch_end.store(0, .release);
+    }
+    fn drainBatchWorker(self: *Pool, worker: *Worker) void {
+        const end = self.batch_end.load(.acquire);
+
+        if (end == 0) return;
+
+        while (true) {
+            const idx = self.batch_cursor.fetchAdd(1, .monotonic);
+
+            if (idx >= end) break;
+
+            self.batch_fn(self.batch_ctx, worker, idx);
+
+            _ = worker.scratch.reset(.{ .retain_with_limit = 512 << 10 });
+            _ = self.batch_completed.fetchAdd(1, .release);
+        }
+    }
     fn start(self: *Pool) void {
         while (self.started < self.threads.len) : (self.started += 1) {
             self.threads[self.started] = std.Thread.spawn(.{}, work, .{ self, &self.workers[self.started + 1] }) catch return;
         }
     }
     fn work(self: *Pool, worker: *Worker) void {
-        while (self.ring.take()) |index| {
-            self.job.run(self.job.context, worker, index);
+        while (true) {
+            if (self.batch_end.load(.acquire) > self.batch_cursor.load(.monotonic)) {
+                self.drainBatchWorker(worker);
 
-            _ = worker.scratch.reset(.{ .retain_with_limit = 512 << 10 });
+                continue;
+            }
 
-            worker.kept_bytes.store(worker.kept.queryCapacity(), .release);
-            self.ring.complete();
+            if (self.ring.tryPop()) |index| {
+                self.job.run(self.job.context, worker, index);
+
+                _ = worker.scratch.reset(.{ .retain_with_limit = 512 << 10 });
+
+                worker.kept_bytes.store(worker.kept.queryCapacity(), .release);
+                self.ring.complete();
+
+                continue;
+            }
+
+            if (self.ring.stopping.load(.seq_cst)) return;
+
+            var idle: usize = 0;
+            var found_work = false;
+
+            while (idle < Ring.spins) : (idle += 1) {
+                if (self.batch_end.load(.acquire) > self.batch_cursor.load(.monotonic) or
+                    self.ring.head.load(.seq_cst) != self.ring.tail.load(.seq_cst) or
+                    self.ring.stopping.load(.seq_cst))
+                {
+                    found_work = true;
+
+                    break;
+                }
+
+                std.atomic.spinLoopHint();
+            }
+
+            if (found_work) continue;
+
+            _ = self.ring.sleepers.fetchAdd(1, .seq_cst);
+            const seen = self.ring.signal.load(.seq_cst);
+
+            if (self.ring.head.load(.seq_cst) == self.ring.tail.load(.seq_cst) and
+                self.batch_cursor.load(.seq_cst) >= self.batch_end.load(.seq_cst) and
+                !self.ring.stopping.load(.seq_cst))
+            {
+                Ring.io().futexWaitUncancelable(u32, &self.ring.signal.raw, seen);
+            }
+
+            _ = self.ring.sleepers.fetchSub(1, .seq_cst);
         }
     }
     const Ring = struct {
@@ -358,48 +468,23 @@ pub const Pool = struct {
 
             io().futexWake(u32, &self.signal.raw, if (all) std.math.maxInt(u32) else 1);
         }
-        pub fn take(self: *Ring) ?u32 {
-            var idle: usize = 0;
+        pub fn tryPop(self: *Ring) ?u32 {
+            if (self.head.load(.seq_cst) == self.tail.load(.seq_cst)) return null;
 
-            while (true) {
-                if (self.head.load(.seq_cst) != self.tail.load(.seq_cst)) {
-                    _ = self.busy.fetchAdd(1, .seq_cst);
-                    const head = self.head.load(.seq_cst);
+            _ = self.busy.fetchAdd(1, .seq_cst);
 
-                    if (head != self.tail.load(.seq_cst)) {
-                        const index = self.ring[head % capacity].load(.monotonic);
+            const head = self.head.load(.seq_cst);
 
-                        if (self.head.cmpxchgWeak(head, head +% 1, .seq_cst, .monotonic) == null) return index;
-                    }
+            if (head != self.tail.load(.seq_cst)) {
+                const index = self.ring[head % capacity].load(.monotonic);
 
-                    self.complete();
-
-                    idle = 0;
-
-                    continue;
-                }
-
-                if (self.stopping.load(.seq_cst)) return null;
-
-                if (idle < spins) {
-                    idle += 1;
-
-                    std.atomic.spinLoopHint();
-
-                    continue;
-                }
-
-                _ = self.sleepers.fetchAdd(1, .seq_cst);
-
-                const seen = self.signal.load(.seq_cst);
-
-                if (self.head.load(.seq_cst) == self.tail.load(.seq_cst) and !self.stopping.load(.seq_cst)) io().futexWaitUncancelable(u32, &self.signal.raw, seen);
-
-                _ = self.sleepers.fetchSub(1, .seq_cst);
-                idle = 0;
+                if (self.head.cmpxchgWeak(head, head +% 1, .seq_cst, .monotonic) == null) return index;
             }
-        }
 
+            self.complete();
+
+            return null;
+        }
         fn io() std.Io {
             return std.Io.Threaded.global_single_threaded.io();
         }

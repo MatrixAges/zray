@@ -1,0 +1,128 @@
+import { Phase } from "../../program/model"
+import publishPlan from "../../program/visit/publish"
+import notify from "../notify"
+import addDirty from "./add_dirty"
+import publishOutput from "./publish_output"
+
+import type { Seen } from "../../function/demand/seen/model"
+import type { Cell } from "../../function/updates/model"
+import type {
+    FeedbackBatchInput as Input,
+    FeedbackBatchOutput as Output,
+    PlanWrite
+} from "./model"
+
+export default function (in: Input): Output {
+    const empty_dirty: u64[] = []
+    const empty_updates: Cell[] = []
+    const empty_plans: PlanWrite[] = []
+    const empty_keys: u64[] = []
+    const items = in.feedbacks
+
+    if (items == null || items.length == 0) {
+        return {
+            dirty: empty_dirty,
+            updates: empty_updates,
+            plan_writes: empty_plans,
+            grew: false
+        }
+    }
+
+    const seen_init: Seen = {
+        keys: empty_keys,
+        count: 0
+    }
+
+    const scope = in
+
+    return loop({
+        index: 0,
+        dirty: empty_dirty,
+        seen: seen_init,
+        updates: empty_updates,
+        plan_writes: empty_plans,
+        grew: false
+    }, {
+        while: st => st.index < items.length,
+        next: st => {
+            const fb = items[st.index]
+
+            if (scope.phase == Phase.Plan) {
+                if (fb.plan != null) {
+                    st.plan_writes = st.plan_writes.push(
+                        publishPlan([
+                            scope.plan_count,
+                            fb.body,
+                            fb.plan
+                        ])
+                    )[0]
+                }
+            } else if (scope.phase == Phase.Settle) {
+                const d1 = notify({
+                    changed: fb.changed,
+                    active: scope.active,
+                    callers: scope.callers[fb.body],
+                    demand_body: null
+                })
+                const after_d1 = addDirty({
+                    dirty: st.dirty,
+                    seen: st.seen,
+                    indices: d1,
+                    queued: scope.queued
+                })
+
+                st.dirty = after_d1.dirty
+                st.seen = after_d1.seen
+
+                if (fb.body + 1 < scope.active.length) {
+                    const out = publishOutput({
+                        body: fb.body,
+                        levels: fb.levels,
+                        outputs: scope.outputs,
+                        callers: scope.callers[fb.body]
+                    })
+                    const after_d2 = addDirty({
+                        dirty: st.dirty,
+                        seen: st.seen,
+                        indices: out.changed,
+                        queued: scope.queued
+                    })
+
+                    st.dirty = after_d2.dirty
+                    st.seen = after_d2.seen
+                    st.updates = st.updates.concat(out.updates)[0]
+                }
+            } else {
+                if (fb.grew) {
+                    st.grew = true
+                }
+
+                if (fb.changed.length != 0) {
+                    const d = notify({
+                        active: scope.active,
+                        changed: fb.changed,
+                        callers: scope.callers[fb.body],
+                        demand_body: fb.body
+                    })
+                    const after = addDirty({
+                        dirty: st.dirty,
+                        seen: st.seen,
+                        indices: d,
+                        queued: scope.queued
+                    })
+
+                    st.dirty = after.dirty
+                    st.seen = after.seen
+                }
+            }
+
+            st.index += 1
+        },
+        return: st => ({
+            dirty: st.dirty,
+            updates: st.updates,
+            plan_writes: st.plan_writes,
+            grew: st.grew
+        })
+    })
+}

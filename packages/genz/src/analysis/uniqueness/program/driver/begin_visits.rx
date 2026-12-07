@@ -1,5 +1,6 @@
 <Module>
     <Type from="model" as="Driver" />
+    <Type from="effect" as="Effect" />
 
     <Args in={Driver.OpenRound} out={Driver.Pending} />
 
@@ -17,6 +18,11 @@
             following: $in.reply.following,
             outcome: Driver.Outcome.Stable,
             feedback: null,
+            feedbacks: null,
+            batch_offset: 0,
+            batch_sub_offset: 0,
+            batch_top_down: $in.round.kind == Effect.Kind.Settle,
+            batch_budget: $in.first.budget,
             running: true
         }}
     />

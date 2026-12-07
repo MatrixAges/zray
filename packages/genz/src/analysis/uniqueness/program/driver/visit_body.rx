@@ -1,7 +1,14 @@
 <Module>
     <Type from="model" as="Driver" />
+    <Type from="effect" as="Effect" />
 
     <Args in={Driver.Cursor} out={Driver.Pending} />
+
+    <If on={!$in.following && $in.workers > 0}>
+        <Call module="visit_batch" in={$in} />
+
+        <Return value={$ctx.visit_batch} />
+    </If>
 
     <If on={$in.feedback != null}>
         <Call

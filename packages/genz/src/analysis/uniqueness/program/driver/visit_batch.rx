@@ -1,0 +1,144 @@
+<Module>
+    <Type from="model" as="Driver" />
+    <Type from="effect" as="Effect" />
+
+    <Args in={Driver.Cursor} out={Driver.Pending} />
+
+    <Call
+        fn="../../work/round/feedback_batch"
+        in={{
+            phase: $in.phase,
+            active: $in.source.active,
+            callers: $in.source.callers,
+            outputs: $in.source.outputs,
+            plan_count: $in.source.active.length - 1,
+            queued: $in.queue.queued,
+            feedbacks: $in.feedbacks
+        }}
+    />
+
+    <If on={$in.kind == Effect.Kind.Plan}>
+        <Call
+            fn="../../work/round/plan_chunk"
+            in={{
+                order: $in.source.layers.bottom_up_order,
+                offset: $in.batch_offset,
+                limit: 1024
+            }}
+        />
+
+        <If on={$ctx.plan_chunk.bodies.length != 0}>
+            <Return
+                value={{
+                    request: {
+                        step: Effect.Step.VisitBatch,
+                        kind: $in.kind,
+                        bodies: $ctx.plan_chunk.bodies,
+                        plan_writes: $ctx.feedback_batch.plan_writes
+                    },
+                    visit: {
+                        ...$in,
+                        batch_offset: $ctx.plan_chunk.next_offset,
+                        feedback: null,
+                        feedbacks: null
+                    }
+                }}
+            />
+        </If>
+
+        <Return
+            value={{
+                request: {
+                    step: Effect.Step.VisitBatch,
+                    kind: $in.kind,
+                    plan_writes: $ctx.feedback_batch.plan_writes
+                },
+                visit: {
+                    ...$in,
+                    outcome: Driver.Outcome.Stable,
+                    feedback: null,
+                    feedbacks: null,
+                    running: false
+                }
+            }}
+        />
+    </If>
+
+    <Call
+        fn="../../work/round/take_layer"
+        in={{
+            phase: $in.phase,
+            active: $in.source.active,
+            queued: $in.queue.queued,
+            dirty: $ctx.feedback_batch.dirty,
+            layers: $in.source.layers,
+            layer: $in.batch_offset,
+            sub_offset: $in.batch_sub_offset,
+            top_down: $in.batch_top_down,
+            budget: $in.batch_budget,
+            grew: $in.cursor.grew || $ctx.feedback_batch.grew
+        }}
+    />
+
+    <If on={!$ctx.take_layer.done}>
+        <Return
+            value={{
+                request: {
+                    step: Effect.Step.VisitBatch,
+                    kind: $in.kind,
+                    bodies: $ctx.take_layer.bodies,
+                    batch_updates: $ctx.feedback_batch.updates,
+                    queued_bodies: $ctx.feedback_batch.dirty,
+                    dequeued_bodies: $ctx.take_layer.bodies
+                },
+                visit: {
+                    ...$in,
+                    cursor: {
+                        ...$in.cursor,
+                        grew: $in.cursor.grew || $ctx.feedback_batch.grew
+                    },
+                    batch_offset: $ctx.take_layer.layer,
+                    batch_sub_offset: $ctx.take_layer.sub_offset,
+                    batch_top_down: $ctx.take_layer.top_down,
+                    batch_budget: $ctx.take_layer.budget,
+                    feedback: null,
+                    feedbacks: null
+                }
+            }}
+        />
+    </If>
+
+    <Call
+        fn="outcome"
+        in={{
+            exhausted: $ctx.take_layer.exhausted,
+            grew: $in.cursor.grew || $ctx.feedback_batch.grew
+        }}
+    />
+
+    <Return
+        value={{
+            request: {
+                step: Effect.Step.VisitBatch,
+                kind: $in.kind,
+                batch_updates: $ctx.feedback_batch.updates,
+                queued_bodies: $ctx.feedback_batch.dirty
+            },
+            visit: {
+                ...$in,
+                cursor: {
+                    ...$in.cursor,
+                    grew: $in.cursor.grew || $ctx.feedback_batch.grew
+                },
+                outcome: $ctx.outcome,
+                batch_offset: $ctx.take_layer.layer,
+                batch_sub_offset: $ctx.take_layer.sub_offset,
+                batch_top_down: $ctx.take_layer.top_down,
+                batch_budget: $ctx.take_layer.budget,
+                feedback: null,
+                feedbacks: null,
+                running: false
+            }
+        }}
+    />
+</Module>

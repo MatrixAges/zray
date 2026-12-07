@@ -1,0 +1,154 @@
+import integers from "std:integer"
+import { max_u32 } from "core/const"
+
+import type { LayerInput as Input, Tarjan as Output } from "./model"
+
+export default function (in: Input): Output {
+    const zero_u32 = integers.narrow(0)
+    const empty_nodes: u32[] = []
+    const scc_starts: u32[] = [zero_u32]
+
+    if (in.active.length == 0) {
+        return {
+            scc_of: [],
+            in_scc: [],
+            scc_nodes: empty_nodes,
+            scc_starts,
+            scc_count: zero_u32
+        }
+    }
+
+    const index_of: u32[] = in.active.map(item => max_u32)[0]
+    const low: u32[] = in.active.map(item => zero_u32)[0]
+    const on_stack: bool[] = in.active.map(item => false)[0]
+    const scc_of: u32[] = in.active.map(item => max_u32)[0]
+    const in_scc: bool[] = in.active.map(item => false)[0]
+    const dfs_node: u32[] = in.active.map(item => zero_u32)[0]
+    const dfs_edge: u32[] = in.active.map(item => zero_u32)[0]
+    const tarjan: u32[] = in.active.map(item => zero_u32)[0]
+    const scope = in
+
+    const result = loop({
+        root: 0,
+        next_idx: zero_u32,
+        dfs_len: 0,
+        tarjan_len: 0,
+        scc_count: zero_u32,
+        popping: false,
+        pop_root: 0,
+        pop_cycle: false,
+        index_of,
+        low,
+        on_stack,
+        scc_of,
+        in_scc,
+        dfs_node,
+        dfs_edge,
+        tarjan,
+        scc_nodes: empty_nodes,
+        scc_starts
+    }, {
+        while: st => st.popping ||
+            st.root < scope.active.length ||
+            st.dfs_len > 0,
+        next: st => {
+            if (st.popping) {
+                const next_t = st.tarjan_len - 1
+                const w_u32 = st.tarjan[next_t]
+                const w = integers.widen(w_u32)
+
+                st.tarjan_len = next_t
+                st.on_stack[w] = false
+                st.scc_of[w] = st.scc_count
+                st.scc_nodes = st.scc_nodes.push(w_u32)[0]
+
+                if (st.pop_cycle) {
+                    st.in_scc[w] = true
+                }
+
+                if (w == st.pop_root) {
+                    st.scc_starts = st.scc_starts.push(
+                        integers.narrow(st.scc_nodes.length)
+                    )[0]
+                    st.scc_count += 1
+                    st.popping = false
+                }
+            } else if (st.dfs_len == 0) {
+                const r = st.root
+
+                st.root += 1
+
+                if (scope.active[r] && st.index_of[r] == max_u32) {
+                    const rw = integers.narrow(r)
+
+                    st.index_of[r] = st.next_idx
+                    st.low[r] = st.next_idx
+                    st.next_idx += 1
+                    st.dfs_node[0] = rw
+                    st.dfs_edge[0] = zero_u32
+                    st.dfs_len = 1
+                    st.tarjan[st.tarjan_len] = rw
+                    st.tarjan_len += 1
+                    st.on_stack[r] = true
+                }
+            } else {
+                const top = st.dfs_len - 1
+                const u = integers.widen(st.dfs_node[top])
+                const ei = integers.widen(st.dfs_edge[top])
+                const row = scope.callees[u]
+
+                if (ei < row.length) {
+                    st.dfs_edge[top] = integers.narrow(ei + 1)
+                    const v = integers.widen(row[ei])
+
+                    if (scope.active[v]) {
+                        if (st.index_of[v] == max_u32) {
+                            st.index_of[v] = st.next_idx
+                            st.low[v] = st.next_idx
+                            st.next_idx += 1
+                            st.dfs_node[st.dfs_len] = integers.narrow(v)
+                            st.dfs_edge[st.dfs_len] = zero_u32
+                            st.dfs_len += 1
+                            st.tarjan[st.tarjan_len] = integers.narrow(v)
+                            st.tarjan_len += 1
+                            st.on_stack[v] = true
+                        } else if (
+                            st.on_stack[v] && st.index_of[v] < st.low[u]
+                        ) {
+                            st.low[u] = st.index_of[v]
+                        }
+                    }
+                } else {
+                    const u_low = st.low[u]
+
+                    st.dfs_len = top
+
+                    if (top > 0) {
+                        const parent = integers.widen(st.dfs_node[top - 1])
+
+                        if (u_low < st.low[parent]) {
+                            st.low[parent] = u_low
+                        }
+                    }
+
+                    if (u_low == st.index_of[u]) {
+                        const top_t = integers.widen(st.tarjan[st.tarjan_len - 1])
+
+                        st.popping = true
+                        st.pop_root = u
+                        st.pop_cycle = top_t != u ||
+                            row.some(c => integers.widen(c) == u)
+                    }
+                }
+            }
+        }
+    })
+
+    return {
+        scc_of: result.scc_of,
+        in_scc: result.in_scc,
+        scc_nodes: result.scc_nodes,
+        scc_starts: result.scc_starts,
+        scc_count: result.scc_count
+    }
+}

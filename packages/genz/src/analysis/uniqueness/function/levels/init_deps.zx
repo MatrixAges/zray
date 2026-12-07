@@ -1,6 +1,7 @@
-import type { State } from "./model"
-
-export type Input = State
+export type Input = {
+    known_len: u64,
+    carried_len: u64
+}
 
 export type Output = {
     slot_deps: u64[],
@@ -8,17 +9,32 @@ export type Output = {
 }
 
 export default function (in: Input): Output {
-    const zero: u64 = 0
+    const empty_slots: u64[] = []
+    const empty_items: u64[] = []
 
-    const slot_deps: u64[] = match {
-        in.known.length == 0 => [],
-        _ => in.known.map(value => zero)[0]
-    }
+    const slot_deps: u64[] = loop({
+        out: empty_slots,
+        remaining: in.known_len
+    }, {
+        while: st => st.remaining > 0,
+        next: st => {
+            st.out = st.out.push(0)[0]
+            st.remaining -= 1
+        },
+        return: st => st.out
+    })
 
-    const item_deps: u64[] = match {
-        in.carried.values.length == 0 => [],
-        _ => in.carried.values.map(value => zero)[0]
-    }
+    const item_deps: u64[] = loop({
+        out: empty_items,
+        remaining: in.carried_len
+    }, {
+        while: st => st.remaining > 0,
+        next: st => {
+            st.out = st.out.push(0)[0]
+            st.remaining -= 1
+        },
+        return: st => st.out
+    })
 
     return {
         slot_deps,

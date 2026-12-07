@@ -4,12 +4,19 @@
 
     <Args in={Driver.Opening} out={Round.Source} />
 
-    <Call module="../topology/build" in={$in.graph} />
+    <Call
+        module="../topology/build"
+        in={{
+            ...$in.graph,
+            active: $in.dispatch.active
+        }}
+    />
 
     <Return
         value={{
             ...$in.dispatch.omit(["layout"]),
             callers: $ctx.build.callers,
+            layers: $ctx.build.layers,
             facts: {
                 layout: $in.dispatch.layout,
                 known: $ctx.build.known

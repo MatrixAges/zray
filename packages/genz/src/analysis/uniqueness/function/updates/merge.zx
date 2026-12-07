@@ -41,7 +41,7 @@ export default function (in: Input): Output {
         next: state => {
             const slot = state.index
             const previous = match {
-                tracked => lookup({
+                tracked && state.pending.updates.length != 0 => lookup({
                     pending: state.pending,
                     rows,
                     row,
@@ -59,28 +59,37 @@ export default function (in: Input): Output {
                     bucket: 0
                 })
             }
-            const next = cell({
-                before: previous.before,
-                level: levels[slot],
-                joining: false
-            })
+            const incoming = levels[slot]
+            const same_settled =
+                previous.before == incoming &&
+                previous.before != 5 &&
+                previous.before != 7
+            const skip = previous.before == 4 || same_settled
 
-            if (next != null) {
-                state.pending.updates = state.pending.updates.push({
-                    row,
-                    slot,
-                    output,
-                    value: next
-                })[0]
+            if (!skip) {
+                const next = cell({
+                    before: previous.before,
+                    level: incoming,
+                    joining: false
+                })
 
-                if (tracked) {
-                    const grown = grow(state.pending)
+                if (next != null) {
+                    state.pending.updates = state.pending.updates.push({
+                        row,
+                        slot,
+                        output,
+                        value: next
+                    })[0]
 
-                    if (grown != null) {
-                        state.pending.buckets = grown
-                    } else if (state.pending.buckets.length != 0) {
-                        state.pending.buckets[previous.bucket] =
-                            integers.narrow(state.pending.updates.length)
+                    if (tracked) {
+                        const grown = grow(state.pending)
+
+                        if (grown != null) {
+                            state.pending.buckets = grown
+                        } else if (state.pending.buckets.length != 0) {
+                            state.pending.buckets[previous.bucket] =
+                                integers.narrow(state.pending.updates.length)
+                        }
                     }
                 }
             }

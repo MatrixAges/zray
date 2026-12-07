@@ -3,6 +3,7 @@ import type { Cell } from "../../function/updates/model"
 import type { Phase } from "../../program/model"
 import type { Output as PlanRows } from "../../program/visit/initialize"
 import type { Facts } from "../../summaries/model"
+import type { Layers } from "../../topology/model"
 import type { Cursor, Fill, Filled, Notify, Slot, State } from "../model"
 
 export type Input = {
@@ -125,9 +126,50 @@ export type Source = Advance.Pick(
     "persistent"
 ) & {
     callers: u64[][],
+    layers: Layers,
     facts: Facts.Omit("active")
 }
 
 export type Publication = Dispatch.Omit("claim", "cursor")
 
 export type Buffers = Filled.Pick("queued", "slots")
+
+export type FeedbackBatchInput = {
+    phase: Phase,
+    active: bool[],
+    callers: u64[][],
+    outputs: AtomicRows,
+    plan_count: u64,
+    queued: u8[],
+    feedbacks?: Feedback[]
+}
+
+export type FeedbackBatchOutput = {
+    dirty: u64[],
+    updates: Cell[],
+    plan_writes: PlanWrite[],
+    grew: bool
+}
+
+export type TakeLayerInput = {
+    phase: Phase,
+    active: bool[],
+    queued: u8[],
+    dirty: u64[],
+    layers: Layers,
+    layer: u64,
+    sub_offset: u64,
+    top_down: bool,
+    budget: u64,
+    grew: bool
+}
+
+export type TakeLayerOutput = {
+    bodies: u64[],
+    layer: u64,
+    sub_offset: u64,
+    top_down: bool,
+    budget: u64,
+    exhausted: bool,
+    done: bool
+}

@@ -39,7 +39,10 @@
     </If>
 
     <If
-        on={$in.progress.pending.request.step == Effect.Step.VisitBody &&
+        on={(
+            $in.progress.pending.request.step == Effect.Step.VisitBody ||
+                $in.progress.pending.request.step == Effect.Step.VisitBatch
+        ) &&
             $in.progress.pending.visit != null}
     >
         <Call

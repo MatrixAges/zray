@@ -13,12 +13,36 @@ export type Calls = {
     recursive: bool[]
 }
 
+export type Layers = {
+    bottom_up_order: u64[],
+    bottom_up_ends: u64[],
+    top_down_order: u64[],
+    top_down_ends: u64[],
+    in_scc: bool[],
+    scc_of: u32[]
+}
+
+export type LayerInput = {
+    active: bool[],
+    callees: u32[][]
+}
+
+export type Tarjan = {
+    scc_of: u32[],
+    in_scc: bool[],
+    scc_nodes: u32[],
+    scc_starts: u32[],
+    scc_count: u32
+}
+
 export type Input = {
+    active: bool[],
     callees: u32[][],
     exported: u32[]
 }
 
 export type Plan = {
     callers: u64[][],
-    known: bool[]
+    known: bool[],
+    layers: Layers
 }

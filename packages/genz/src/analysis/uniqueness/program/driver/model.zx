@@ -16,7 +16,7 @@ export type Input = {
     following: bool,
     recording: bool,
     graph: CallGraph,
-    dispatch: Source.Omit("callers", "facts") & {
+    dispatch: Source.Omit("callers", "layers", "facts") & {
         layout: Layout
     }
 }
@@ -39,6 +39,11 @@ export type Cursor = {
     following: bool,
     outcome: Outcome,
     feedback?: Feedback,
+    feedbacks?: Feedback[],
+    batch_offset: u64,
+    batch_sub_offset: u64,
+    batch_top_down: bool,
+    batch_budget: u64,
     running: bool
 }
 

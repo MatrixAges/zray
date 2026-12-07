@@ -2,8 +2,9 @@ import integers from "std:integer"
 
 import meet from "../levels/meet"
 import { Knowledge } from "../levels/model"
-import query from "../levels/query"
+import visit from "../levels/visit"
 
+import type { Output as VisitOutput } from "../levels/model"
 import type { ReturnStage as Input, Returned as Output } from "./model"
 
 export default function (in: Input): Output {
@@ -22,6 +23,14 @@ export default function (in: Input): Output {
         return: state => state.items
     })
 
+    const context = in.source.context
+    const carried = in.source.carried
+    const slot_first = context.body.facts.usage.plan.slot_first
+    const symbols = context.body.symbols
+    const sym_base = slot_first[symbols]
+    const results = in.source.results
+    const count = in.source.count
+
     const loop_initial = {
         known: in.working.known,
         reads: in.working.reads,
@@ -29,12 +38,23 @@ export default function (in: Input): Output {
         index: 0
     }
 
-    const readonly_source = in.source
+    const outer_scope = {
+        context,
+        carried,
+        slot_first,
+        symbols,
+        sym_base,
+        results,
+        count
+    }
 
     return loop(loop_initial, {
-        while: state => state.index < readonly_source.results.length,
+        while: state => state.index < outer_scope.results.length,
         next: state => {
-            const node = readonly_source.results[state.index]
+            const node = outer_scope.results[state.index]
+            const node_root = outer_scope.symbols + integers.widen(node)
+            const node_first = outer_scope.slot_first[node_root]
+            const node_end = outer_scope.slot_first[node_root + 1]
 
             const row_initial = {
                 known: state.known,
@@ -44,34 +64,63 @@ export default function (in: Input): Output {
             }
 
             const row_scope = {
-                source: readonly_source,
-                node
+                context: outer_scope.context,
+                carried: outer_scope.carried,
+                count: outer_scope.count,
+                node,
+                node_first,
+                node_end,
+                sym_base: outer_scope.sym_base
             }
 
             const row = loop(row_initial, {
-                while: current => current.slot < row_scope.source.count,
+                while: current => current.slot < row_scope.count,
                 next: current => {
-                    const result = query({
-                        context: row_scope.source.context,
-                        state: {
-                            known: current.known,
-                            carried: row_scope.source.carried,
-                            reads: current.reads
-                        },
-                        request: {
-                            node: row_scope.node,
-                            slot: integers.narrow(current.slot),
-                            raw: false
+                    if (current.levels[current.slot] != Knowledge.None) {
+                        const slot_u32 = integers.narrow(current.slot)
+                        const node_idx = row_scope.node_first + slot_u32
+                        const node_dest: u64? = match {
+                            node_idx < row_scope.node_end =>
+                                integers.widen(node_idx - row_scope.sym_base),
+                            _ => null
                         }
-                    })
+                        const cached = match {
+                            node_dest == null => Knowledge.Unknown,
+                            _ => current.known[node_dest]
+                        }
 
-                    const previous = current.levels[current.slot]
-                    current.known = result.known
-                    current.reads = result.reads
-                    current.levels[current.slot] = meet({
-                        left: previous,
-                        right: result.value
-                    })
+                        const result: VisitOutput = match {
+                            cached != Knowledge.Unknown => {
+                                known: current.known,
+                                reads: current.reads,
+                                value: cached
+                            },
+                            _ => visit({
+                                environment: {
+                                    context: row_scope.context,
+                                    carried: row_scope.carried
+                                },
+                                known: current.known,
+                                reads: current.reads,
+                                request: {
+                                    node: row_scope.node,
+                                    slot: slot_u32,
+                                    raw: false
+                                },
+                                destination: node_dest
+                            })
+                        }
+
+                        const previous = current.levels[current.slot]
+
+                        current.known = result.known
+                        current.reads = result.reads
+                        current.levels[current.slot] = meet({
+                            left: previous,
+                            right: result.value
+                        })
+                    }
+
                     current.slot += 1
                 }
             })

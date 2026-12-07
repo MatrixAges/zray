@@ -71,3 +71,12 @@ test "ownership: separately constructed scalar lists have independent owners" {
 test "ownership: null optional preserves fallback ownership" {
     try check("const absent: u64[]? = null\n const values = absent ?? [1]\n const [next, _] = values.push(2)\n return next.length\n");
 }
+
+test "ownership: sibling struct list fields remain independently tracked" {
+    try check(
+        "const pair = { left: [1, 2], right: [3, 4] }\n" ++
+            "const shared_right = pair.right\n" ++
+            "const [next_left, _] = pair.left.push(5)\n" ++
+            "return next_left.length + shared_right[0] + pair.right[1]\n",
+    );
+}

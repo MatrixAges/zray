@@ -1,0 +1,120 @@
+import bytes from "std:bytes"
+import integers from "std:integer"
+import { max_u32 } from "core/const"
+import { ExpressionKind } from "core/expression_table/kinds"
+
+import type { Input as Placement } from "./placement_model"
+
+export type Input = Placement
+
+export type Output = {
+    counts: u32[],
+    max_time: u32[],
+    limit: u64
+}
+
+export default function (in: Input): Output {
+    const { expressions, externals } = in.source
+    const { time, finish } = in.order.nodes
+
+    const summary = loop({
+        row: 0,
+        has_blocking: false,
+        max_finish: 0
+    }, {
+        while: state => state.row < expressions.kinds.length,
+        next: state => {
+            const row = state.row
+            const done = finish[row]
+
+            if (
+                done != max_u32 && expressions.kinds[row] == ExpressionKind.Call
+            ) {
+                const callee =
+                    integers.widen(
+                        expressions.extra[integers.widen(
+                            expressions.lhs[row]
+                        )]
+                    )
+
+                if (expressions.rhs[row] != 0 || externals[callee] != null) {
+                    const value = integers.widen(done)
+
+                    if (!state.has_blocking || value > state.max_finish) {
+                        state.max_finish = value
+                    }
+
+                    state.has_blocking = true
+                }
+            }
+
+            state.row += 1
+        }
+    })
+
+    if (!summary.has_blocking) {
+        return {
+            counts: [],
+            max_time: [],
+            limit: 0
+        }
+    }
+
+    const limit = summary.max_finish + 1
+    const zero: u32 = 0
+    const initial_counts: u32[] = bytes.repeat(limit + 1, 0).map(byte => zero)[0]
+    const initial_max_time: u32[] = bytes.repeat(limit, 0).map(byte => zero)[0]
+
+    const populated = loop({
+        row: 0,
+        counts: initial_counts,
+        max_time: initial_max_time
+    }, {
+        while: state => state.row < expressions.kinds.length,
+        next: state => {
+            const row = state.row
+            const done = finish[row]
+
+            if (
+                done != max_u32 && expressions.kinds[row] == ExpressionKind.Call
+            ) {
+                const callee =
+                    integers.widen(
+                        expressions.extra[integers.widen(
+                            expressions.lhs[row]
+                        )]
+                    )
+
+                if (expressions.rhs[row] != 0 || externals[callee] != null) {
+                    const bucket = integers.widen(done)
+
+                    state.counts[bucket + 1] += 1
+
+                    if (time[row] > state.max_time[bucket]) {
+                        state.max_time[bucket] = time[row]
+                    }
+                }
+            }
+
+            state.row += 1
+        }
+    })
+
+    const prefixed = loop({
+        index: 1,
+        counts: populated.counts
+    }, {
+        while: state => state.index <= limit,
+        next: state => {
+            state.counts[state.index] += state.counts[state.index - 1]
+            state.index += 1
+        },
+        return: state => state.counts
+    })
+
+    return {
+        counts: prefixed,
+        max_time: populated.max_time,
+        limit
+    }
+}

@@ -1,5 +1,12 @@
+import type { Cell } from "../../function/updates/model"
 import type { Cursor, Replacements } from "../../replay/shortcut/model"
-import type { Buffers, Feedback, Prepared, Publication } from "../../work/round/model"
+import type {
+    Buffers,
+    Feedback,
+    PlanWrite,
+    Prepared,
+    Publication
+} from "../../work/round/model"
 
 export enum Kind {
     Settle,
@@ -11,6 +18,7 @@ export enum Step {
     OpenRounds,
     BeginRound,
     VisitBody,
+    VisitBatch,
     FinishRound,
     ScanReplay,
     RecoverVisit,
@@ -21,9 +29,14 @@ export type Request = {
     step: Step,
     kind?: Kind,
     body?: u64,
+    bodies?: u64[],
     publish?: bool,
     initial?: Prepared,
     dispatch?: Publication,
+    batch_updates?: Cell[],
+    queued_bodies?: u64[],
+    dequeued_bodies?: u64[],
+    plan_writes?: PlanWrite[],
     cursor?: Cursor,
     recovered?: u32,
     replacements?: Replacements
@@ -34,6 +47,7 @@ export type Result = {
     queue: Buffers,
     following: bool,
     feedback?: Feedback,
+    feedbacks?: Feedback[],
     cursor: Cursor,
     replacements: Replacements,
     recovered?: u32

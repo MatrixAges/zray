@@ -18,7 +18,10 @@ export default function (in: Input): Output {
         return settleSimple(in)
     }
 
-    const deps = initDeps(in.state)
+    const deps = initDeps({
+        known_len: in.state.known.length,
+        carried_len: in.state.carried.values.length
+    })
 
     const owners = in.state.carried.owners
     const offsets = in.state.carried.offsets

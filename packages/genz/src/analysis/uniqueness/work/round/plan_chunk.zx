@@ -1,0 +1,45 @@
+export type Input = {
+    order: u64[],
+    offset: u64,
+    limit: u64
+}
+
+export type Output = {
+    bodies: u64[],
+    next_offset: u64
+}
+
+export default function (in: Input): Output {
+    const empty: u64[] = []
+
+    if (in.offset >= in.order.length) {
+        return {
+            bodies: empty,
+            next_offset: in.offset
+        }
+    }
+
+    const end = match {
+        in.offset + in.limit < in.order.length => in.offset + in.limit,
+        _ => in.order.length
+    }
+
+    const bodies = loop({
+        pos: in.offset,
+        out: empty,
+        end,
+        order: in.order
+    }, {
+        while: st => st.pos < st.end,
+        next: st => {
+            st.out = st.out.push(st.order[st.pos])[0]
+            st.pos += 1
+        },
+        return: st => st.out
+    })
+
+    return {
+        bodies,
+        next_offset: end
+    }
+}

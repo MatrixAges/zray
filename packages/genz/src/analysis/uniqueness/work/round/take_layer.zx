@@ -1,0 +1,154 @@
+import { Phase } from "../../program/model"
+import { clear_flag, queued_flag } from "../const"
+
+import type { TakeLayerInput as Input, TakeLayerOutput as Output } from "./model"
+
+export default function (in: Input): Output {
+    const empty: u64[] = []
+    const limited = in.phase == Phase.Settle
+
+    const eff_queued = match {
+        in.dirty.length == 0 => in.queued,
+        _ => loop({
+            idx: 0,
+            arr: in.queued.map(v => v)[0],
+            dirty: in.dirty
+        }, {
+            while: s => s.idx < s.dirty.length,
+            next: s => {
+                s.arr[s.dirty[s.idx]] = queued_flag
+                s.idx += 1
+            },
+            return: s => s.arr
+        })
+    }
+
+    const total_layers = match {
+        in.top_down => in.layers.top_down_ends.length,
+        _ => in.layers.bottom_up_ends.length
+    }
+
+    if (total_layers == 0) {
+        return {
+            bodies: empty,
+            layer: 0,
+            sub_offset: 0,
+            top_down: in.top_down,
+            budget: in.budget,
+            exhausted: false,
+            done: true
+        }
+    }
+
+    const scope = in
+
+    const scan = loop({
+        layer: in.layer,
+        pos: in.sub_offset,
+        top_down: in.top_down,
+        flipped: false,
+        exhausted: false,
+        done: false,
+        bodies: empty
+    }, {
+        while: st => !st.done &&
+            st.bodies.length < 1024 &&
+            !st.exhausted,
+        next: st => {
+            const ends = match {
+                st.top_down => scope.layers.top_down_ends,
+                _ => scope.layers.bottom_up_ends
+            }
+            const order = match {
+                st.top_down => scope.layers.top_down_order,
+                _ => scope.layers.bottom_up_order
+            }
+
+            if (st.layer >= ends.length) {
+                if (st.bodies.length != 0) {
+                    st.done = true
+                } else if (st.flipped) {
+                    st.done = true
+                } else {
+                    const any_q = loop({
+                        k: 0,
+                        hit: false,
+                        q: eff_queued
+                    }, {
+                        while: q => !q.hit && q.k < q.q.length,
+                        next: q => {
+                            if (q.q[q.k] != clear_flag) {
+                                q.hit = true
+                            }
+
+                            q.k += 1
+                        },
+                        return: q => q.hit
+                    })
+
+                    if (!any_q) {
+                        st.done = true
+                    } else {
+                        st.top_down = !st.top_down
+                        st.layer = 0
+                        st.pos = 0
+                        st.flipped = true
+                    }
+                }
+            } else {
+                const layer_end = ends[st.layer]
+
+                if (st.pos < layer_end) {
+                    const b = order[st.pos]
+
+                    if (eff_queued[b] == clear_flag) {
+                        st.pos += 1
+                    } else if (limited && st.bodies.length >= scope.budget) {
+                        if (st.bodies.length == 0) {
+                            st.exhausted = true
+                        } else {
+                            st.done = true
+                        }
+                    } else {
+                        st.bodies = st.bodies.push(b)[0]
+                        st.pos += 1
+                    }
+                } else {
+                    st.layer += 1
+
+                    if (st.bodies.length >= 24) {
+                        st.done = true
+                    }
+                }
+            }
+        }
+    })
+
+    if (scan.exhausted) {
+        return {
+            bodies: empty,
+            layer: scan.layer,
+            sub_offset: scan.pos,
+            top_down: scan.top_down,
+            budget: 0,
+            exhausted: true,
+            done: true
+        }
+    }
+
+    const next_budget = match {
+        !limited => scope.budget,
+        scan.bodies.length >= scope.budget => 0,
+        _ => scope.budget - scan.bodies.length
+    }
+
+    return {
+        bodies: scan.bodies,
+        layer: scan.layer,
+        sub_offset: scan.pos,
+        top_down: scan.top_down,
+        budget: next_budget,
+        exhausted: false,
+        done: scan.bodies.length == 0
+    }
+}

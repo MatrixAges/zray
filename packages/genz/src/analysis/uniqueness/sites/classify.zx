@@ -49,22 +49,27 @@ export default function (in: Input): Output {
                 const end = integers.widen(
                     current.query.plan.first[current.root + 1]
                 )
-                const home = match {
-                    current.root < current.query.symbols =>
-                        current.query.def_loop[current.root],
-                    _ => current.query.nodes
-                        .repeated[
-                            current.root - current.query.symbols
-                        ]
-                }
 
-                current.states = current.states.push(slotUsage({
-                    query: current.query,
-                    first,
-                    end,
-                    home,
-                    slot: current.slot
-                }))[0]
+                if (first == end) {
+                    current.states = current.states.push(Usage.Observed)[0]
+                } else {
+                    const home = match {
+                        current.root < current.query.symbols =>
+                            current.query.def_loop[current.root],
+                        _ => current.query.nodes
+                            .repeated[
+                                current.root - current.query.symbols
+                            ]
+                    }
+
+                    current.states = current.states.push(slotUsage({
+                        query: current.query,
+                        first,
+                        end,
+                        home,
+                        slot: current.slot
+                    }))[0]
+                }
                 current.slot += 1
             } else {
                 current.root += 1

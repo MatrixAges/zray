@@ -52,6 +52,11 @@ export default function visit(in: Input): Output {
 
     const expressions = body.expressions
 
+    const slots = {
+        first: body.facts.usage.plan.slot_first,
+        symbols: body.symbols
+    }
+
     const child = match {
         dependency.iteration_owner == null => dependency.child_node,
         expressions.rhs[integers.widen(dependency.iteration_owner)] != 0 => null,
@@ -62,11 +67,6 @@ export default function visit(in: Input): Output {
                     dependency.iteration_owner
                 )]
             )]
-    }
-
-    const slots = {
-        first: body.facts.usage.plan.slot_first,
-        symbols: body.symbols
     }
 
     const first: Output = match {
@@ -102,17 +102,6 @@ export default function visit(in: Input): Output {
         }
     }
 
-    const completion = {
-        context,
-        request,
-        destination,
-        ...dependency.pick([
-            "operation",
-            "linear_root",
-            "empty"
-        ])
-    }
-
     const leaf = (
         - child == null
         - and !dependency.paired
@@ -121,7 +110,12 @@ export default function visit(in: Input): Output {
 
     if (leaf) {
         return complete({
-            ...completion,
+            context,
+            request,
+            destination,
+            operation: dependency.operation,
+            linear_root: dependency.linear_root,
+            empty: dependency.empty,
             ...first
         })
     }
@@ -226,7 +220,12 @@ export default function visit(in: Input): Output {
     })
 
     return complete({
-        ...completion,
+        context,
+        request,
+        destination,
+        operation: dependency.operation,
+        linear_root: dependency.linear_root,
+        empty: dependency.empty,
         ...result
     })
 }

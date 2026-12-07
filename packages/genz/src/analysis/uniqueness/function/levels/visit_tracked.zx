@@ -114,17 +114,6 @@ export default function visit(in: Input): Output {
         }
     }
 
-    const completion = {
-        context,
-        request,
-        destination,
-        ...dependency.pick([
-            "operation",
-            "linear_root",
-            "empty"
-        ])
-    }
-
     const initial = mergeStep({
         value: carried.value,
         mask: carried.mask,
@@ -140,7 +129,12 @@ export default function visit(in: Input): Output {
 
     if (leaf) {
         return complete({
-            ...completion,
+            context,
+            request,
+            destination,
+            operation: dependency.operation,
+            linear_root: dependency.linear_root,
+            empty: dependency.empty,
             ...initial
         })
     }
@@ -233,7 +227,12 @@ export default function visit(in: Input): Output {
     })
 
     return complete({
-        ...completion,
+        context,
+        request,
+        destination,
+        operation: dependency.operation,
+        linear_root: dependency.linear_root,
+        empty: dependency.empty,
         ...result
     })
 }

@@ -5,6 +5,7 @@ import { ExpressionKind } from "core/expression_table/kinds"
 import observer from "../../calls/store_observer"
 import interference from "./store_interference"
 import use from "./store_use"
+import buildPrefix from "./write_prefix"
 
 import type { Input } from "./placement_model"
 
@@ -14,6 +15,15 @@ export default function (in: Input): Output {
     const { externals } = in.source
 
     const table = in.source.expressions
+    const time = in.order.nodes.time
+
+    const has_getter = table.kinds.some(
+        (kind, row) => kind == ExpressionKind.StoreGet && time[row] != max_u32
+    )
+
+    if (!has_getter) {
+        return []
+    }
 
     const native_call = table.kinds.some(
         (kind, row) => {
@@ -27,6 +37,8 @@ export default function (in: Input): Output {
     if (native_call) {
         return []
     }
+
+    const write_prefix = buildPrefix(in)
 
     const references = table.kinds.map(
         (kind, row) => match kind {
@@ -44,7 +56,7 @@ export default function (in: Input): Output {
         next: root => {
             const row = root.row
             const kind = table.kinds[row]
-            const live = in.order.nodes.time[row] != max_u32
+            const live = time[row] != max_u32
 
             if (kind == ExpressionKind.StoreGet && live) {
                 const slot = table.lhs[row]
@@ -76,6 +88,7 @@ export default function (in: Input): Output {
                                         slot
                                     }) && !interference({
                                         plan: in,
+                                        write_prefix,
                                         first: row,
                                         last: parent
                                     })

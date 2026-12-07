@@ -67,7 +67,7 @@ pub fn run(ctx: *Context, preparation: Preparation) Error!Result {
 
     const Graph = zx.facade.DerefField(ProgramInput, "graph");
     const layout = zx.columns.view(zx.facade.DerefField(Dispatch, "layout"), ctx.summaries.storage.?.layout);
-    const graph_val: Graph = .{ .callees = ctx.calls.callees, .exported = @ptrCast(ctx.exported) };
+    const graph_val: Graph = .{ .active = ctx.calls.active, .callees = ctx.calls.callees, .exported = @ptrCast(ctx.exported) };
 
     const dispatch_val: Dispatch = .{
         .active = ctx.calls.active,
@@ -142,6 +142,7 @@ const Host = struct {
             .queue = zx.facade.ref(@FieldType(Reply, "queue"), &empty_queue),
             .following = false,
             .feedback = null,
+            .feedbacks = null,
             .cursor = zx.facade.ref(@FieldType(Reply, "cursor"), &empty_cursor),
             .replacements = zx.facade.ref(@FieldType(Reply, "replacements"), &empty_repl),
             .recovered = null,
@@ -191,9 +192,7 @@ const Host = struct {
                 const round = &frame.active.round;
                 const rounds = &ctx.rounds.?;
 
-                if (rounds.ahead.pool.keptBytes() >= 64 << 20) {
-                    rounds.ahead.finish();
-                }
+                if (rounds.ahead.pool.keptBytes() >= 64 << 20) rounds.ahead.finish();
 
                 switch (effect.kind.?) {
                     inline else => |kind| {
@@ -222,6 +221,82 @@ const Host = struct {
                     };
 
                     next.feedback = zx.facade.ref(@FieldType(Reply, "feedback"), feedback);
+                }
+
+                next.following = ctx.replay.trace != null;
+            },
+            .VisitBatch => {
+                const round = &frame.active.round;
+                const rounds = &ctx.rounds.?;
+
+                if (rounds.ahead.pool.keptBytes() >= 64 << 20) rounds.ahead.finish();
+
+                if (effect.batch_updates) |batch_updates| {
+                    Analysis.Summaries.Updates.commit(&.{}, round.columns.outputs, batch_updates, round.columns.revisions);
+                }
+
+                if (effect.queued_bodies) |queued| {
+                    for (queued) |b| rounds.queue.queued[b] = 1;
+                }
+
+                if (effect.dequeued_bodies) |dequeued| {
+                    for (dequeued) |b| rounds.queue.queued[b] = 0;
+                }
+
+                if (effect.plan_writes) |writes| {
+                    const target = round.columns.plans.?;
+
+                    for (writes) |plan| {
+                        const row = if (plan.entry) target.entry else &target.functions[plan.index];
+
+                        @memcpy(std.mem.asBytes(row), plan.fields);
+                    }
+                }
+
+                const bodies = effect.bodies orelse return next;
+
+                if (bodies.len == 0) return next;
+
+                const batch_out = try round.visitBatch(ctx, effect.kind.?, bodies);
+                host.step_slot ^= 1;
+                _ = host.step_arenas[host.step_slot].reset(.{ .retain_with_limit = 512 << 10 });
+                host.scope.active = host.step_arenas[host.step_slot].allocator();
+                const round_alloc = round.arena.allocator();
+
+                switch (batch_out) {
+                    .plans => |plans| {
+                        const feedbacks = try round_alloc.alloc(Feedback, plans.len);
+
+                        for (plans, 0..) |item, idx| {
+                            const stored = try round_alloc.create(Round.Function.Plan);
+                            stored.* = item.plan;
+
+                            feedbacks[idx] = .{
+                                .body = item.body,
+                                .changed = &.{},
+                                .levels = &.{},
+                                .grew = false,
+                                .plan = std.mem.asBytes(stored),
+                            };
+                        }
+
+                        next.feedbacks = feedbacks;
+                    },
+                    .items => |items| {
+                        const feedbacks = try round_alloc.alloc(Feedback, items.len);
+
+                        for (items, 0..) |item, idx| {
+                            feedbacks[idx] = .{
+                                .body = item.body,
+                                .changed = item.changed,
+                                .levels = std.mem.sliceAsBytes(item.levels),
+                                .grew = item.grew,
+                                .plan = item.plan,
+                            };
+                        }
+
+                        next.feedbacks = feedbacks;
+                    },
                 }
 
                 next.following = ctx.replay.trace != null;
@@ -426,6 +501,11 @@ const Round = struct {
 
                 break :planned .{ .body = body, .changed = &.{}, .plan = std.mem.asBytes(&self.plan) };
             },
+        };
+    }
+    pub fn visitBatch(self: *Round, ctx: *Context, kind: RoundKind, bodies: []const u64) Error!visits.BatchResult {
+        return switch (kind) {
+            inline else => |phase| visits.batch(memoKind(phase), ctx, ctx.memo, &self.arena, bodies, self.columns.revisions),
         };
     }
     fn memoKind(comptime kind: RoundKind) Memo.Kind {

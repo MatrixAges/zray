@@ -6,6 +6,14 @@
     <Call fn="reverse" in={$in.callees} />
 
     <Call
+        fn="layers"
+        in={$in.pick([
+            "active",
+            "callees"
+        ])}
+    />
+
+    <Call
         fn="known"
         in={{
             callers: $ctx.reverse,
@@ -16,7 +24,8 @@
     <Return
         value={{
             callers: $ctx.reverse,
-            known: $ctx.known
+            known: $ctx.known,
+            layers: $ctx.layers
         }}
     />
 </Module>

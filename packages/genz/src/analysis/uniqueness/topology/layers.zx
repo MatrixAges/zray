@@ -1,0 +1,38 @@
+import bucketSort from "./bucket_sort"
+import depths from "./depths"
+import tarjan from "./tarjan"
+
+import type { LayerInput as Input, Layers as Output } from "./model"
+
+export default function (in: Input): Output {
+    const t = tarjan(in)
+
+    const d = depths({
+        active: in.active,
+        callees: in.callees,
+        tarjan: t
+    })
+
+    const bu = bucketSort({
+        scc_nodes: t.scc_nodes,
+        scc_of: t.scc_of,
+        depth: d.bu_depth,
+        max_depth: d.max_bu
+    })
+
+    const td = bucketSort({
+        scc_nodes: t.scc_nodes,
+        scc_of: t.scc_of,
+        depth: d.td_depth,
+        max_depth: d.max_td
+    })
+
+    return {
+        bottom_up_order: bu.order,
+        bottom_up_ends: bu.ends,
+        top_down_order: td.order,
+        top_down_ends: td.ends,
+        in_scc: t.in_scc,
+        scc_of: t.scc_of
+    }
+}

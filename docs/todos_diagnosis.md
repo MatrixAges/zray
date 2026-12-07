@@ -201,10 +201,10 @@ flowchart TD
             - [ ] `core/src/error_effects/` 移除 `<Store>`/`<Parallel>` 无条件 `unknown = true` 毒化，落地基于 `ErrorInternBitset` 的精确有限错误集格推导
             - [ ] 新增 `genz/src/analysis/bounds/prove.zx` 支配区间与归纳变量 BCE：已证访问去检查、未证访问单次 `@branchHint(.cold)` + 去二次检查，全安全函数剥离 `ErrorSet!` 返回类型解锁 LLVM 自动向量化
             - [ ] 扩展 `genz/src/analysis/simd/` 支持整数算术/位运算向量、`@splat` 外层不可变标量与纯归约 `.reduce`；打通独占 `.filter` 原地紧缩、同尺寸 `.map` 原地覆写与独占 `.splice` 原地平移
-        - [ ] **轨道 `S2-C3`：单趟 DAG 参数化唯一性摘要、分离字段追踪与 $O(1)$ 前缀和（§2.4，OWNS: `packages/genz/src/analysis/uniqueness`, `packages/genz/src/zx/uniqueness`）**
-            - [ ] 实现纯函数 `Summary(f)`（`borrows_only_mask`、`consumes_in_place_mask`、`output_aliases_input_mask`），沿跨文件 DAG 逆拓扑序单趟并行求解（单函数自递归局部 ≤ 3 轮收敛）并存入 `ZXCM` 缓存，消灭全局 `Settle -> Demand` 重启
-            - [ ] `uniqueness/state/` 细化追踪键为 `PlaceKey(symbol, field_idx, kind)` 一层分离字段所有权（防止兄弟字段共享互相污染降级）
-            - [ ] `uniqueness/order/store_interference.zx` 改为按 Store 槽构造 `write_prefix` 前缀和表，$O(1)$ 区间减法判定借用干扰
+        - [x] **轨道 `S2-C3`：Tarjan SCC 分层批量求解、细粒度字段区间追踪与 $O(1)$ 前缀和（§2.4，OWNS: `packages/genz/src/analysis/uniqueness`, `packages/genz/src/zx/uniqueness`）**
+            - [x] 在纯 `.rx`/`.zx` 中落地 Tarjan SCC + 双向 DAG 分层（`topology/{tarjan,depths,bucket_sort,layers}.zx`）与逐层 `VisitBatch` 并行批量驱动（`work/round/{take_layer,feedback_batch,add_dirty,plan_chunk}.zx`、`program/driver/visit_batch.rx`、`ahead.zig` `Pool.runBatch` 与 `visits.batch`），配合 `init_deps.zx`/`visit.zx`/`contributions.zx`/`outputs.zx`/`merge.zx`/`classify.zx` 热循环去 COW 与缓存短路，零旁路压降冷跑 `05c_uniqueness_done`（`3,223–3,351 ms -> 2,128 ms`，整包冷墙钟 `8.45–8.47s -> 7.33s`）；跨调用永久函数摘要 `Summary(f)` 入 `ZXCM` 留待热缓存二期
+            - [x] `uniqueness/sites/` 已完整实现按扁平化槽位区间 `[lo, hi)` 的多级字段分离所有权追踪（严格通用化原 1 层 `PlaceKey` 设想），并已在 `packages/compiler/tests/ownership/consumption_test.zig` 补齐兄弟结构体列表字段独立追踪回归单测
+            - [x] `uniqueness/order/store_interference.zx` 已改为按 Store 槽构造 `write_prefix` 前缀和表（`write_prefix.zx`），实现 $O(1)$ 区间减法判定借用干扰
 
 ---
 

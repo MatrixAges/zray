@@ -1,0 +1,176 @@
+import integers from "std:integer"
+
+import type { Tarjan } from "./model"
+
+export type Input = {
+    active: bool[],
+    callees: u32[][],
+    tarjan: Tarjan
+}
+
+export type Output = {
+    bu_depth: u32[],
+    td_depth: u32[],
+    max_bu: u32,
+    max_td: u32
+}
+
+export default function (in: Input): Output {
+    const zero = integers.narrow(0)
+    const count = integers.widen(in.tarjan.scc_count)
+
+    if (count == 0) {
+        return {
+            bu_depth: [],
+            td_depth: [],
+            max_bu: zero,
+            max_td: zero
+        }
+    }
+
+    const empty_zeros: u32[] = []
+
+    const zeros: u32[] = loop({
+        out: empty_zeros,
+        i: 0
+    }, {
+        while: s => s.i < count,
+        next: s => {
+            s.out = s.out.push(zero)[0]
+            s.i += 1
+        },
+        return: s => s.out
+    })
+
+    const td_init: u32[] = zeros.map(val => zero)[0]
+    const scope = in
+
+    const bu = loop({
+        sid: 0,
+        k: 0,
+        j: 0,
+        best: zero,
+        in_node: false,
+        depth: zeros,
+        max_d: zero
+    }, {
+        while: s => s.sid < count,
+        next: s => {
+            if (!s.in_node) {
+                const k1 = integers.widen(scope.tarjan.scc_starts[s.sid + 1])
+
+                if (s.k < k1) {
+                    s.in_node = true
+                    s.j = 0
+                } else {
+                    s.depth[s.sid] = s.best
+
+                    if (s.best > s.max_d) {
+                        s.max_d = s.best
+                    }
+
+                    s.sid += 1
+                    s.best = zero
+
+                    if (s.sid < count) {
+                        s.k = integers.widen(scope.tarjan.scc_starts[s.sid])
+                    }
+                }
+            } else {
+                const u = integers.widen(scope.tarjan.scc_nodes[s.k])
+                const row = scope.callees[u]
+
+                if (s.j < row.length) {
+                    const v = integers.widen(row[s.j])
+
+                    s.j += 1
+
+                    if (scope.active[v]) {
+                        const vs = scope.tarjan.scc_of[v]
+
+                        if (vs != integers.narrow(s.sid)) {
+                            const cand = s.depth[integers.widen(vs)] + 1
+
+                            if (cand > s.best) {
+                                s.best = cand
+                            }
+                        }
+                    }
+                } else {
+                    s.k += 1
+                    s.in_node = false
+                }
+            }
+        }
+    })
+
+    const first_sid = count - 1
+
+    const td = loop({
+        rem: count,
+        k: integers.widen(scope.tarjan.scc_starts[first_sid]),
+        j: 0,
+        cur: zero,
+        in_node: false,
+        depth: td_init,
+        max_d: zero
+    }, {
+        while: s => s.rem > 0,
+        next: s => {
+            const sid = s.rem - 1
+
+            if (!s.in_node) {
+                const k1 = integers.widen(scope.tarjan.scc_starts[sid + 1])
+
+                if (s.k < k1) {
+                    s.cur = s.depth[sid]
+
+                    if (s.cur > s.max_d) {
+                        s.max_d = s.cur
+                    }
+
+                    s.in_node = true
+                    s.j = 0
+                } else {
+                    s.rem = sid
+
+                    if (sid > 0) {
+                        s.k = integers.widen(scope.tarjan.scc_starts[sid - 1])
+                    }
+                }
+            } else {
+                const u = integers.widen(scope.tarjan.scc_nodes[s.k])
+                const row = scope.callees[u]
+
+                if (s.j < row.length) {
+                    const v = integers.widen(row[s.j])
+
+                    s.j += 1
+
+                    if (scope.active[v]) {
+                        const vs_u32 = scope.tarjan.scc_of[v]
+
+                        if (vs_u32 != integers.narrow(sid)) {
+                            const vs = integers.widen(vs_u32)
+                            const cand = s.cur + 1
+
+                            if (cand > s.depth[vs]) {
+                                s.depth[vs] = cand
+                            }
+                        }
+                    }
+                } else {
+                    s.k += 1
+                    s.in_node = false
+                }
+            }
+        }
+    })
+
+    return {
+        bu_depth: bu.depth,
+        td_depth: td.depth,
+        max_bu: bu.max_d,
+        max_td: td.max_d
+    }
+}

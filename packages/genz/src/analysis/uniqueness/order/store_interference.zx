@@ -1,11 +1,12 @@
 import integers from "std:integer"
 import { max_u32 } from "core/const"
-import { ExpressionKind } from "core/expression_table/kinds"
 
 import type { Input as Placement } from "./placement_model"
+import type { Output as WritePrefix } from "./write_prefix"
 
 export type Input = {
     plan: Placement,
+    write_prefix: WritePrefix,
     first: u64,
     last: u64
 }
@@ -13,45 +14,40 @@ export type Input = {
 export type Output = bool
 
 export default function (in: Input): Output {
-    const { source, order } = in.plan
-    const { expressions, externals } = source
-    const { time, finish } = order.nodes
+    const { counts, max_time, limit } = in.write_prefix
 
-    const first = finish[in.first]
-    const last = finish[in.last]
+    if (limit == 0) {
+        return false
+    }
 
-    return loop({
-        row: 0,
-        blocked: false
-    }, {
-        while: state => state.row < expressions.kinds.length && !state.blocked,
-        next: state => {
-            const row = state.row
-            const done = finish[row]
-            const nested = done == last && time[row] > time[in.last]
-            const between = done >= first && (done < last || nested)
-            const call = expressions.kinds[row] == ExpressionKind.Call
+    const { time, finish } = in.plan.order.nodes
 
-            const candidate = (
-                - between
-                - and done != max_u32
-                - and call
-            )
+    const first_raw = finish[in.first]
 
-            if (candidate) {
-                const callee =
-                    integers.widen(
-                        expressions.extra[integers.widen(
-                            expressions.lhs[row]
-                        )]
-                    )
+    if (first_raw == max_u32) {
+        return false
+    }
 
-                state.blocked = expressions.rhs[row] != 0 ||
-                    externals[callee] != null
-            }
+    const last_raw = finish[in.last]
+    const first_val = integers.widen(first_raw)
+    const first_idx = first_val >= limit ? limit : first_val
+    const last_val = integers.widen(last_raw)
+    const last_idx = last_raw == max_u32 || last_val >= limit ? limit : last_val
 
-            state.row += 1
-        },
-        return: state => state.blocked
-    })
+    if (first_idx > last_idx) {
+        return false
+    }
+
+    if (counts[last_idx] > counts[first_idx]) {
+        return true
+    }
+
+    if (last_raw == max_u32 || last_val >= limit) {
+        return false
+    }
+
+    const has_bucket = counts[last_idx + 1] > counts[last_idx]
+    const nested = max_time[last_idx] > time[in.last]
+
+    return has_bucket && nested
 }
