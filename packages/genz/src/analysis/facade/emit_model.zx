@@ -1,53 +1,91 @@
-import type { Render as PrinterInput } from "../../printer/model"
 import type {
-    SourceSelection as PrinterSelectionInput,
-    ChunkBatch as PrinterSelectionOutput
-} from "../../printer/selection/model"
-import type { Input as EntryFlagsInput, Flags as EntryFlagsOutput } from "../entry/model"
+    Input as RawEntryFlagsInput,
+    Flags as RawEntryFlagsOutput
+} from "../entry/model"
 import type {
-    Input as AppendReferencesInput,
-    Output as AppendReferencesOutput
+    Input as RawAppendReferencesInput,
+    Output as RawAppendReferencesOutput
 } from "../functions/references/model"
-import type { Input as GatewayEntrySourceInput } from "../gateway/entry/model"
-import type { Render as GatewayHostInput } from "../gateway/host/model"
-import type { Output as GatewayEntrySourceOutput } from "../gateway/output/model"
-import type { Render as GatewayStorageInput } from "../gateway/storage/model"
-import type { Input as CliHostInput } from "../host/input"
+import type { Render as RawGatewayHostInput } from "../gateway/host/model"
+import type { Input as RawCliHostInput } from "../host/input"
 import type {
-    Input as LibraryBuildInput,
-    Rendered as LibraryBuildOutput
+    Input as RawLibraryBuildInput,
+    Rendered as RawLibraryBuildOutput
 } from "../host/library/model"
-import type { Input as NodeHostInput } from "../host/node/model"
+import type { Input as RawNodeHostInput } from "../host/node/model"
 import type {
-    RenderInput as NodeNapiInput,
-    Rendered as NodeNapiOutput
+    RenderInput as RawNodeNapiInput,
+    Rendered as RawNodeNapiOutput
 } from "../host/node/napi/module/model"
 import type {
-    Input as NodeBlockCollectInput,
-    Output as NodeBlockCollectOutput
+    Input as RawNodeBlockCollectInput,
+    Output as RawNodeBlockCollectOutput
 } from "../node_headers/block/collect/model"
-import type { Check as NodePlainAppendOutput } from "../node_headers/model"
+import type { Check as RawNodePlainAppendOutput } from "../node_headers/model"
 import type {
-    Output as NodeModuleCommitOutput
+    Output as RawNodeModuleCommitOutput
 } from "../node_headers/module/commit/model"
-import type { Input as NodeModuleCommitInput } from "../node_headers/module/model"
+import type { Input as RawNodeModuleCommitInput } from "../node_headers/module/model"
 import type {
-    Bound as NodePayloadImportInput,
-    Published as NodePayloadImportOutput
+    Bound as RawNodePayloadImportInput,
+    Published as RawNodePayloadImportOutput
 } from "../node_headers/payload/model"
-import type { Input as NodePlainAppendInput } from "../node_headers/plain/model"
+import type { Input as RawNodePlainAppendInput } from "../node_headers/plain/model"
 import type {
-    Graph as PartitionGroupsInput,
-    Plan as PartitionGroupsOutput
+    Graph as RawPartitionGroupsInput,
+    Plan as RawPartitionGroupsOutput
 } from "../partition/model"
 
+export type NodePayloadImportInput = RawNodePayloadImportInput
+
+export type NodePayloadImportOutput = RawNodePayloadImportOutput
+
+export type NodePlainAppendInput = RawNodePlainAppendInput
+
+export type NodePlainAppendOutput = RawNodePlainAppendOutput
+
+export type AppendReferencesInput = RawAppendReferencesInput
+
+export type AppendReferencesOutput = RawAppendReferencesOutput
+
+export type GatewayHostInput = RawGatewayHostInput
+
+export type LibraryBuildInput = RawLibraryBuildInput
+
+export type LibraryBuildOutput = RawLibraryBuildOutput
+
+export type CliHostInput = RawCliHostInput
+
+export type NodeNapiInput = RawNodeNapiInput
+
+export type NodeNapiOutput = RawNodeNapiOutput
+
+export type NodeHostInput = RawNodeHostInput
+
+export type EntryFlagsInput = RawEntryFlagsInput
+
+export type EntryFlagsOutput = RawEntryFlagsOutput
+
+export type NodeBlockCollectInput = RawNodeBlockCollectInput
+
+export type NodeBlockCollectOutput = RawNodeBlockCollectOutput
+
+export type NodeModuleCommitInput = RawNodeModuleCommitInput
+
+export type NodeModuleCommitOutput = RawNodeModuleCommitOutput
+
+export type PartitionGroupsInput = RawPartitionGroupsInput
+
+export type PartitionGroupsOutput = RawPartitionGroupsOutput
+
+export type TextBatch = {
+    value?: u8[][]
+}
+
 export enum Op {
-    Printer,
-    PrinterSelection,
     NodePayloadImport,
     NodePlainAppend,
     AppendReferences,
-    GatewayStorage,
     GatewayHost,
     LibraryBuild,
     CliHost,
@@ -55,61 +93,39 @@ export enum Op {
     NodeHost,
     WasmHost,
     EntryFlags,
-    GatewayEntrySource,
     NodeBlockCollect,
     NodeModuleCommit,
     PartitionGroups
 }
 
-export type Request = {
-    op: Op,
-    printer?: PrinterInput,
-    printer_selection?: PrinterSelectionInput,
-    node_payload_import?: NodePayloadImportInput,
-    node_plain_append?: NodePlainAppendInput,
-    append_references?: AppendReferencesInput,
-    gateway_storage?: GatewayStorageInput,
-    gateway_host?: GatewayHostInput,
-    library_build?: LibraryBuildInput,
-    cli_host?: CliHostInput,
-    node_napi?: NodeNapiInput,
-    node_host?: NodeHostInput,
-    wasm_host?: CliHostInput,
-    entry_flags?: EntryFlagsInput,
-    gateway_entry_source?: GatewayEntrySourceInput,
-    node_block_collect?: NodeBlockCollectInput,
-    node_module_commit?: NodeModuleCommitInput,
-    partition_groups?: PartitionGroupsInput
+export enum Request {
+    NodePayloadImport(NodePayloadImportInput),
+    NodePlainAppend(NodePlainAppendInput),
+    AppendReferences(AppendReferencesInput),
+    GatewayHost(GatewayHostInput),
+    LibraryBuild(LibraryBuildInput),
+    CliHost(CliHostInput),
+    NodeNapi(NodeNapiInput),
+    NodeHost(NodeHostInput),
+    WasmHost(CliHostInput),
+    EntryFlags(EntryFlagsInput),
+    NodeBlockCollect(NodeBlockCollectInput),
+    NodeModuleCommit(NodeModuleCommitInput),
+    PartitionGroups(PartitionGroupsInput)
 }
 
-export type Response = {
-    printer?: u8[][],
-    printer_selection?: {
-        value?: PrinterSelectionOutput
-    },
-    node_payload_import?: NodePayloadImportOutput,
-    node_plain_append?: NodePlainAppendOutput,
-    append_references?: AppendReferencesOutput,
-    gateway_storage?: {
-        value?: u8[][]
-    },
-    gateway_host?: {
-        value?: u8[][]
-    },
-    library_build?: LibraryBuildOutput,
-    cli_host?: {
-        value?: u8[][]
-    },
-    node_napi?: NodeNapiOutput,
-    node_host?: {
-        value?: u8[][]
-    },
-    wasm_host?: {
-        value?: u8[][]
-    },
-    entry_flags?: EntryFlagsOutput,
-    gateway_entry_source?: GatewayEntrySourceOutput,
-    node_block_collect?: NodeBlockCollectOutput,
-    node_module_commit?: NodeModuleCommitOutput,
-    partition_groups?: PartitionGroupsOutput
+export enum Response {
+    NodePayloadImport(NodePayloadImportOutput),
+    NodePlainAppend(NodePlainAppendOutput),
+    AppendReferences(AppendReferencesOutput),
+    GatewayHost(TextBatch),
+    LibraryBuild(LibraryBuildOutput),
+    CliHost(TextBatch),
+    NodeNapi(NodeNapiOutput),
+    NodeHost(TextBatch),
+    WasmHost(TextBatch),
+    EntryFlags(EntryFlagsOutput),
+    NodeBlockCollect(NodeBlockCollectOutput),
+    NodeModuleCommit(NodeModuleCommitOutput),
+    PartitionGroups(PartitionGroupsOutput)
 }

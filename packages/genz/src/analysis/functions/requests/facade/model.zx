@@ -1,9 +1,14 @@
+import type {
+    Request as ValueBlockRegisterInput,
+    Storage as ValueBlockRegisterOutput
+} from "../../../value/locals/registration"
 import type { Input as FunctionRequestsCreateInput } from "../create"
 import type { State, Push as FunctionRequestsPushInput } from "../model"
 
 export enum Op {
     FunctionRequestsCreate,
-    FunctionRequestsPush
+    FunctionRequestsPush,
+    ValueBlockRegister
 }
 
 export type Request = {
@@ -11,8 +16,10 @@ export type Request = {
     state: State,
     function_requests_create?: FunctionRequestsCreateInput,
     function_requests_push?: FunctionRequestsPushInput.Omit("state"),
+    value_block_register?: ValueBlockRegisterInput
 }
 
 export type Response = {
     state: State,
+    value_block_register?: ValueBlockRegisterOutput
 }

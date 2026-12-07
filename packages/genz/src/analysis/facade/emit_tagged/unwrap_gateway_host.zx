@@ -1,0 +1,14 @@
+import { Request } from "../emit_model"
+
+import type { GatewayHostInput } from "../emit_model"
+
+export type Input = Request
+
+export type Output = GatewayHostInput?
+
+export default function (in: Input): Output {
+    return match in {
+        Request.GatewayHost(value) => value,
+        _ => null
+    }
+}

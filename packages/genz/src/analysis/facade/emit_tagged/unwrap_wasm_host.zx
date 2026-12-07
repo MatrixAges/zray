@@ -1,0 +1,14 @@
+import { Request } from "../emit_model"
+
+import type { CliHostInput } from "../emit_model"
+
+export type Input = Request
+
+export type Output = CliHostInput?
+
+export default function (in: Input): Output {
+    return match in {
+        Request.WasmHost(value) => value,
+        _ => null
+    }
+}

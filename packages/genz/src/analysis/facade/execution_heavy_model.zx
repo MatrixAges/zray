@@ -1,0 +1,28 @@
+import type { Input as LowerLoopInput } from "../iteration/workflow/execute/flow_model"
+import type {
+    Request as ExecuteStatementTraversalInput
+} from "../statements/traversal/execute/model"
+import type { Evaluation as LowerParallelInput } from "../tasks/parallel/execute/model"
+import type { Request as ExecuteTransformInput } from "../transform/execute/run_model"
+
+export enum Op {
+    ExecuteStatementTraversal,
+    LowerParallel,
+    LowerLoop,
+    ExecuteTransform
+}
+
+export type ExecuteStatementTraversalRequest = ExecuteStatementTraversalInput
+
+export type LowerParallelRequest = LowerParallelInput
+
+export type LowerLoopRequest = LowerLoopInput
+
+export type ExecuteTransformRequest = ExecuteTransformInput
+
+export enum Request {
+    ExecuteStatementTraversal(ExecuteStatementTraversalRequest),
+    LowerParallel(LowerParallelRequest),
+    LowerLoop(LowerLoopRequest),
+    ExecuteTransform(ExecuteTransformRequest)
+}

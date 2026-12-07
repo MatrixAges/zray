@@ -1,0 +1,23 @@
+import { Op, Request } from "../emit_model"
+
+export type Input = Request
+
+export type Output = Op
+
+export default function (in: Input): Output {
+    return match in {
+        Request.NodePayloadImport(_) => Op.NodePayloadImport,
+        Request.NodePlainAppend(_) => Op.NodePlainAppend,
+        Request.AppendReferences(_) => Op.AppendReferences,
+        Request.GatewayHost(_) => Op.GatewayHost,
+        Request.LibraryBuild(_) => Op.LibraryBuild,
+        Request.CliHost(_) => Op.CliHost,
+        Request.NodeNapi(_) => Op.NodeNapi,
+        Request.NodeHost(_) => Op.NodeHost,
+        Request.WasmHost(_) => Op.WasmHost,
+        Request.EntryFlags(_) => Op.EntryFlags,
+        Request.NodeBlockCollect(_) => Op.NodeBlockCollect,
+        Request.NodeModuleCommit(_) => Op.NodeModuleCommit,
+        Request.PartitionGroups(_) => Op.PartitionGroups
+    }
+}

@@ -296,8 +296,8 @@ flowchart TD
 ## `100x` 冷态编译 RSS 与墙钟架构升级（来源：[perf_rss_100x_diagnosis.md](perf_rss_100x_diagnosis.md)，切换至 [todos_self_hosted.md](todos_self_hosted.md) 前置门禁）
 
 - [ ] **冷态 `100x` 架构升级总体完成（空 `out` 与空 `.zig-cache` 冷跑实测，严禁用热缓存替代或放宽 `1200 MB / 12s / 13 MB` 默认红线）**
-    - [ ] **`Phase A2`：`execution_genz_facade` 巨型按值 Union 拆分与副本消解（OWNS: `packages/genz/src/analysis/facade`, `packages/genz/src/zx/`）**
-        - [ ] 先行 1–2 个轻量变体试点并全仓拆离 `execution_model.zx` 中 4 个巨型按值变体（`LowerLoop` / `LowerParallel` / `ExecuteTransform` / `ExecuteStatementTraversal`），彻底消除 `zcu.o` `819 KB` 全零 `__const` 模板与 `236 KB` 栈帧拷贝
+    - [x] **`Phase A2`：`execution_genz_facade` 巨型按值 Union 拆分与副本消解（OWNS: `packages/genz/src/analysis/facade`, `packages/genz/src/zx/`）**
+        - [x] 先行 1–2 个轻量变体试点并全仓拆离 `execution_model.zx` 中 4 个巨型按值变体（`LowerLoop` / `LowerParallel` / `ExecuteTransform` / `ExecuteStatementTraversal`），彻底消除 `zcu.o` `819 KB` 全零 `__const` 模板与 `236 KB` 栈帧拷贝
     - [ ] **`Phase B2`：流式 `O(1)` 模块工作集、并发推断与重复产物清零（OWNS: `packages/compiler/build`, `packages/compiler/src/{rx,backends/zig}`）**
         - [ ] 消除 `shared_generation.zig` / `project.zig` `source_graph` 双次构图并在进入 `emit` 前释放一次性前端 Arena；推进 `03_infer` 并发化与模块分析-发射按模块/按页回收 `O(1)` 流式工作集（目标冷态 `max_rss` `535 MB -> <= 150 MB -> <= 10–30 MB`）
         - [ ] 消除 `execution` 与 `main` `469` 个共享模块重复编译（`zcu.o` 与 `zxc_partition_*.o` 去重）并压缩 `types.zig`/`types/`（`9.06 MB` / 26,992 命名空间导出）

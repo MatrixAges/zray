@@ -1,0 +1,14 @@
+import { Op, Request } from "../execution_heavy_model"
+
+export type Input = Request
+
+export type Output = Op
+
+export default function (in: Input): Output {
+    return match in {
+        Request.ExecuteStatementTraversal(_) => Op.ExecuteStatementTraversal,
+        Request.LowerParallel(_) => Op.LowerParallel,
+        Request.LowerLoop(_) => Op.LowerLoop,
+        Request.ExecuteTransform(_) => Op.ExecuteTransform
+    }
+}

@@ -16,7 +16,6 @@ import type {
 import type {
     Execute as IterationTypesEmitInput
 } from "../iteration/types/emit/execute_model"
-import type { Input as LowerLoopInput } from "../iteration/workflow/execute/flow_model"
 import type { Input as GrowthDeliveryInput } from "../iteration_value/growth/model"
 import type {
     Input as LowerEntryDeclarationsInput
@@ -36,12 +35,7 @@ import type {
     Execute as StateConversionEmitInput
 } from "../state/conversion/emit/execute_model"
 import type { Execute as StateEntryEmitInput } from "../state/entry/emit/execute_model"
-import type {
-    Request as ExecuteStatementTraversalInput
-} from "../statements/traversal/execute/model"
-import type { Evaluation as LowerParallelInput } from "../tasks/parallel/execute/model"
 import type { Request as ExecuteTaskStartInput } from "../tasks/start/execute/request"
-import type { Request as ExecuteTransformInput } from "../transform/execute/run_model"
 import type { Input as SharedStateInput } from "../types/cache/prepare_model"
 
 export enum Op {
@@ -57,7 +51,6 @@ export enum Op {
     BasisWorkflow,
     LowerModuleSignatures,
     LowerFunctionBody,
-    ExecuteStatementTraversal,
     LowerEntryDeclarations,
     LowerFunctionDeclarations,
     LowerInvocation,
@@ -65,12 +58,9 @@ export enum Op {
     Construction,
     LowerIterationCall,
     ExecuteTaskStart,
-    LowerParallel,
-    LowerLoop,
     LowerScopeBindings,
     IterationLiterals,
     LowerBuffered,
-    ExecuteTransform,
     ExecuteSimd
 }
 
@@ -98,8 +88,6 @@ export type LowerModuleSignaturesRequest = LowerModuleSignaturesInput
 
 export type LowerFunctionBodyRequest = LowerFunctionBodyInput
 
-export type ExecuteStatementTraversalRequest = ExecuteStatementTraversalInput
-
 export type LowerEntryDeclarationsRequest = LowerEntryDeclarationsInput
 
 export type LowerFunctionDeclarationsRequest = LowerFunctionDeclarationsInput
@@ -114,17 +102,11 @@ export type LowerIterationCallRequest = LowerIterationCallInput
 
 export type ExecuteTaskStartRequest = ExecuteTaskStartInput
 
-export type LowerParallelRequest = LowerParallelInput
-
-export type LowerLoopRequest = LowerLoopInput
-
 export type LowerScopeBindingsRequest = LowerScopeBindingsInput
 
 export type IterationLiteralsRequest = IterationLiteralsInput
 
 export type LowerBufferedRequest = LowerBufferedInput
-
-export type ExecuteTransformRequest = ExecuteTransformInput
 
 export type ExecuteSimdRequest = ExecuteSimdInput
 
@@ -141,7 +123,6 @@ export enum Request {
     BasisWorkflow(BasisWorkflowRequest),
     LowerModuleSignatures(LowerModuleSignaturesRequest),
     LowerFunctionBody(LowerFunctionBodyRequest),
-    ExecuteStatementTraversal(ExecuteStatementTraversalRequest),
     LowerEntryDeclarations(LowerEntryDeclarationsRequest),
     LowerFunctionDeclarations(LowerFunctionDeclarationsRequest),
     LowerInvocation(LowerInvocationRequest),
@@ -149,11 +130,8 @@ export enum Request {
     Construction(ConstructionRequest),
     LowerIterationCall(LowerIterationCallRequest),
     ExecuteTaskStart(ExecuteTaskStartRequest),
-    LowerParallel(LowerParallelRequest),
-    LowerLoop(LowerLoopRequest),
     LowerScopeBindings(LowerScopeBindingsRequest),
     IterationLiterals(IterationLiteralsRequest),
     LowerBuffered(LowerBufferedRequest),
-    ExecuteTransform(ExecuteTransformRequest),
     ExecuteSimd(ExecuteSimdRequest)
 }

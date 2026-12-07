@@ -36,7 +36,6 @@ pub const collections = [_]Entry{
 pub const growth = [_]Entry{
     .{ .path = "genz/ast/declarations/table/facade/facade.rx", .name = "auxiliary_facade", .owner = .genz },
     .{ .path = "genz/analysis/functions/requests/facade/facade.rx", .name = "requests_facade", .owner = .genz },
-    .{ .path = "genz/analysis/value/locals/block.rx", .name = "value_block_register", .owner = .genz },
 };
 
 pub const execution = [_]Entry{
@@ -46,6 +45,7 @@ pub const execution = [_]Entry{
     .{ .path = "rx/analysis/execution_facade/facade.rx", .name = "execution_rx_facade", .owner = .rx_analysis },
     .{ .path = "backends/execution_facade/facade.rx", .name = "execution_compiler_facade", .owner = .compiler },
     .{ .path = "genz/analysis/facade/execution.rx", .name = "execution_genz_facade", .owner = .genz },
+    .{ .path = "genz/analysis/facade/execution_heavy.rx", .name = "execution_genz_heavy_facade", .owner = .genz },
 };
 
 pub const host = [_]Entry{

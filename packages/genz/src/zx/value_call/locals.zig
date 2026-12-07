@@ -22,8 +22,9 @@ pub fn scope(self: *Lower, value: ir.ScopeRow, layout: bool) Lower.Error!Registe
 }
 
 fn registerLocals(self: *Lower, block: ?ir.Block, scoped: ?ir.ScopeRow, layout: bool) Lower.Error!Registered {
-    const entry = @import("generated_value_block_register");
-    const Input = @typeInfo(@TypeOf(entry.executeState)).@"fn".param_types[1].?;
+    const entry = @import("generated_requests_facade");
+    const FacadeRequest = @typeInfo(@TypeOf(entry.executeState)).@"fn".param_types[1].?;
+    const Input = @typeInfo(@FieldType(FacadeRequest, "value_block_register")).optional.child;
     const Facts = @FieldType(Input, "source");
     const Scope = std.meta.Child(@FieldType(Input, "scope"));
     const Block = @FieldType(Input, "block");
@@ -53,7 +54,12 @@ fn registerLocals(self: *Lower, block: ?ir.Block, scoped: ?ir.ScopeRow, layout: 
         .scope = scope_val,
     };
 
-    const value = entry.executeState(self.allocator, input) catch |err| return @import("../construction/publication.zig").failure(err);
+    const response = entry.executeState(self.allocator, zx.columns.zeroInit(FacadeRequest, .{
+        .op = .ValueBlockRegister,
+        .value_block_register = input,
+    })) catch |err| return @import("../construction/publication.zig").failure(err);
+
+    const value = response.value_block_register.?;
 
     install(&self.state_symbols, value.state_count, value.state_keys, value.state_buckets);
     install(&self.stack_symbols, value.stack_count, value.stack_keys, value.stack_buckets);

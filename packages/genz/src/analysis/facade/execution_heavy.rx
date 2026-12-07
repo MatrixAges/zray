@@ -1,0 +1,77 @@
+<Module>
+    <Type from="execution_heavy_model" as="Facade" />
+    <Type from="execution_heavy_response" as="Result" />
+
+    <Args in={Facade.Request} out={Result.Response} />
+
+    <Call fn="exec_heavy_tagged/request_op" in={$in} />
+
+    <Switch on={$ctx.request_op}>
+        <Case value={Facade.Op.LowerLoop}>
+            <Call fn="exec_heavy_tagged/unwrap_lower_loop" in={$in} />
+
+            <If on={$ctx.unwrap_lower_loop != null}>
+                <Call
+                    module="../iteration/workflow/execute/run"
+                    in={$ctx.unwrap_lower_loop}
+                />
+
+                <Call fn="exec_heavy_tagged/wrap_lower_loop" />
+
+                <Return value={$ctx.wrap_lower_loop} />
+            </If>
+        </Case>
+
+        <Case value={Facade.Op.LowerParallel}>
+            <Call fn="exec_heavy_tagged/unwrap_lower_parallel" in={$in} />
+
+            <If on={$ctx.unwrap_lower_parallel != null}>
+                <Call
+                    module="../tasks/parallel/execute/run"
+                    in={$ctx.unwrap_lower_parallel}
+                />
+
+                <Call fn="exec_heavy_tagged/wrap_lower_parallel" />
+
+                <Return value={$ctx.wrap_lower_parallel} />
+            </If>
+        </Case>
+
+        <Case value={Facade.Op.ExecuteTransform}>
+            <Call fn="exec_heavy_tagged/unwrap_execute_transform" in={$in} />
+
+            <If on={$ctx.unwrap_execute_transform != null}>
+                <Call
+                    module="../transform/execute/run"
+                    in={$ctx.unwrap_execute_transform}
+                />
+
+                <Call fn="exec_heavy_tagged/wrap_execute_transform" />
+
+                <Return value={$ctx.wrap_execute_transform} />
+            </If>
+        </Case>
+
+        <Case value={Facade.Op.ExecuteStatementTraversal}>
+            <Call
+                fn="exec_heavy_tagged/unwrap_execute_statement_traversal"
+                in={$in}
+            />
+
+            <If on={$ctx.unwrap_execute_statement_traversal != null}>
+                <Call
+                    module="../statements/traversal/execute/run"
+                    in={$ctx.unwrap_execute_statement_traversal}
+                />
+
+                <Call fn="exec_heavy_tagged/wrap_execute_statement_traversal" />
+
+                <Return value={$ctx.wrap_execute_statement_traversal} />
+            </If>
+        </Case>
+    </Switch>
+
+    <Call fn="exec_heavy_tagged/empty_response" in={true} />
+
+    <Return value={$ctx.empty_response} />
+</Module>
