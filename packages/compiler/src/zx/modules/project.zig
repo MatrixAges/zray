@@ -203,11 +203,11 @@ pub const Project = struct {
         const frames = &self.load_frames;
         self.current_source = index;
 
-        const parsed = if (self.prefetched) |batch| borrowed: {
+        const parsed = if (self.prefetched) |batch| (if (batch.get(index)) |v| borrowed: {
             self.parse_cache.reused += 1;
 
-            break :borrowed batch.at(index);
-        } else try self.parse_cache.getModuleVersion(self.sources[index].source, unit.path);
+            break :borrowed v;
+        } else try self.parse_cache.getModuleVersion(self.sources[index].source, unit.path)) else try self.parse_cache.getModuleVersion(self.sources[index].source, unit.path);
 
         if (parsed.result.diagnostic()) |diagnostic| {
             var issue = try diagnostic.clone(self.allocator);

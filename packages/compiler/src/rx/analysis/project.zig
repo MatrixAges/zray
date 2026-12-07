@@ -188,19 +188,27 @@ const InferencePhase = struct {
 
                 try derivation.graph();
 
+                zx.profile.mark("03a_graph_done");
+
                 derivation.entries = try source_graph.orderedRows(derivation.backing, &derivation.dependencies.?, .zx);
 
                 try derivation.releaseUnreachableSyntax();
                 if (!retained or !derivation.restoreSignatures()) try derivation.analyzeSignatures();
+
+                zx.profile.mark("03b_sigs_done");
+
                 try derivation.index();
                 try derivation.stores();
                 try derivation.prepare();
+                zx.profile.mark("03c_prepare_done");
                 {
                     derivation.allocator = derivation.call_allocator;
                     defer derivation.allocator = self.allocator;
 
                     try Solver.run(derivation, self.backing);
                 }
+
+                zx.profile.mark("03d_solver_done");
 
                 const rows = switch (try querySolver(alloc, "Shortcuts", zx.columns.pointer(zx.facade.DerefOne(@FieldType(Solver.RuleInput, "Shortcuts")), @as(*const @TypeOf(derivation.shortcuts), &derivation.shortcuts)))) {
                     .Shortcuts => |value| value,
@@ -221,6 +229,8 @@ const InferencePhase = struct {
             }
 
             try self.compile();
+
+            zx.profile.mark("03e_compile_done");
 
             const contract = &self.result.?.contract;
 

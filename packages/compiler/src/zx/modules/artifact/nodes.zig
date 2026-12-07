@@ -51,15 +51,15 @@ allocator: std.mem.Allocator,
 types: TypeMap,
 functions: IdMap(ir.FunctionId),
 native_modules: IdMap(ir.NativeModuleId),
-pub fn appendFunctions(self: *Self, storage: *ir.FunctionStorage, table: ir.FunctionTable, _: std.mem.Allocator) Error!void {
+pub fn appendFunctions(self: *Self, storage: *ir.FunctionStorage, table: ir.FunctionTable, temporary: std.mem.Allocator) Error!void {
     const count = table.count();
 
     if (count == 0) return;
-    try @import("../link/source/workflow/host.zig").append(self, storage, table, null, null);
+    try @import("../link/source/workflow/host.zig").append(self, storage, table, null, null, temporary);
 }
 
-pub fn appendProgram(self: *Self, storage: *ir.FunctionStorage, program: *const ir.Program, _: std.mem.Allocator) Error!void {
-    return @import("../link/source/workflow/host.zig").append(self, storage, program, null, null);
+pub fn appendProgram(self: *Self, storage: *ir.FunctionStorage, program: *const ir.Program, temporary: std.mem.Allocator) Error!void {
+    return @import("../link/source/workflow/host.zig").append(self, storage, program, null, null, temporary);
 }
 
 fn IdMap(comptime Id: type) type {

@@ -4,7 +4,7 @@ const zx = @import("zx");
 const ir = zx.ir;
 const Module = @import("module.zig");
 const Statements = @import("program/statements.zig");
-pub const scratch_backing = if (@import("builtin").single_threaded) std.heap.page_allocator else std.heap.smp_allocator;
+pub const scratch_backing = std.heap.page_allocator;
 
 pub const CaptureParameters = struct {
     names: []const []const u8,

@@ -51,11 +51,6 @@ pub fn parseAnalysisModuleSplit(allocator: std.mem.Allocator, syntax_allocator: 
 const scratch_limit = 256 << 10;
 
 fn parseWithMode(comptime mode: Mode, allocator: std.mem.Allocator, syntax_allocator: std.mem.Allocator, reused: ?*zx.Arena, source: []const u8, file_name: []const u8) std.mem.Allocator.Error!ModuleResult {
-    var arena = std.heap.ArenaAllocator.init(allocator);
-
-    errdefer arena.deinit();
-
-    const owned_name = try arena.allocator().dupe(u8, file_name);
     const generated = zx.facade.Operation(@import("generated_parser"), "Program", "program");
     var temporary = zx.Arena.init(Retention.scratch_backing);
     const scratch = reused orelse &temporary;
@@ -67,26 +62,34 @@ fn parseWithMode(comptime mode: Mode, allocator: std.mem.Allocator, syntax_alloc
         .omit_tokens = mode == .analysis,
         .omit_comments = false,
     }) catch |err| {
-        const issue = try Diagnostics.generatedFailure(arena.allocator(), "parser", err);
+        var diag_arena = std.heap.ArenaAllocator.init(allocator);
 
-        return .{ .native = .{ .arena = arena, .value = .{ .diagnostic = issue } } };
+        errdefer diag_arena.deinit();
+
+        const issue = try Diagnostics.generatedFailure(diag_arena.allocator(), "parser", err);
+
+        return .{ .native = .{ .arena = diag_arena, .value = .{ .diagnostic = issue } } };
     };
 
     if (output.diagnostic) |issue| {
-        const published = try Diagnostics.publish(arena.allocator(), issue);
+        var diag_arena = std.heap.ArenaAllocator.init(allocator);
 
-        return .{ .native = .{ .arena = arena, .value = .{ .diagnostic = published } } };
+        errdefer diag_arena.deinit();
+
+        const published = try Diagnostics.publish(diag_arena.allocator(), issue);
+
+        return .{ .native = .{ .arena = diag_arena, .value = .{ .diagnostic = published } } };
     }
 
     if (mode != .native) {
-        var retained = try Retention.retainWithExtra(zx.facade.Operation(@import("generated_parser"), "ProgramRetention", "program_retention"), syntax_allocator, output, source.len + 16);
+        var retained = try Retention.retainWithExtra(zx.facade.Operation(@import("generated_parser"), "ProgramRetention", "program_retention"), syntax_allocator, output, source.len + file_name.len + 32);
 
         errdefer retained.arena.deinit();
 
         const owned_source = try retained.arena.allocator().dupe(u8, source);
+        const owned_name = try retained.arena.allocator().dupe(u8, file_name);
 
         return .{ .indexed = .{
-            .arena = arena,
             .syntax_arena = retained.arena,
             .source = owned_source,
             .file_name = owned_name,
@@ -94,6 +97,11 @@ fn parseWithMode(comptime mode: Mode, allocator: std.mem.Allocator, syntax_alloc
         } };
     }
 
+    var arena = std.heap.ArenaAllocator.init(allocator);
+
+    errdefer arena.deinit();
+
+    const owned_name = try arena.allocator().dupe(u8, file_name);
     const owned_source = try arena.allocator().dupe(u8, source);
     const tree = try NativeTree.convert(arena.allocator(), scratch.allocator(), owned_source, output);
     const tokens = try NativeTree.materialize(.{ .allocator = arena.allocator() }, zx.syntax.Lexed, output);

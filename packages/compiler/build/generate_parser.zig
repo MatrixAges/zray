@@ -60,7 +60,7 @@ pub fn generate(io: std.Io, allocator: std.mem.Allocator, resident: *Resident, r
     const roots = root_cols.bind(@FieldType(Input, "roots"));
     const interfaces = iface_cols.bind(@FieldType(Input, "interfaces"));
     const history = epoch_cols.bind(@FieldType(Input, "history"));
-    var arena = std.heap.ArenaAllocator.init(if (@import("builtin").single_threaded) std.heap.page_allocator else std.heap.smp_allocator);
+    var arena = std.heap.ArenaAllocator.init(if (resident.request == null or @import("builtin").single_threaded) std.heap.page_allocator else std.heap.smp_allocator);
 
     defer arena.deinit();
 

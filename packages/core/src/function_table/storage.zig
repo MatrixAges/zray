@@ -49,23 +49,117 @@ pub fn append(self: *Self, allocator: std.mem.Allocator, value: ir.Function) std
 }
 
 pub fn publishBody(self: *Self, allocator: std.mem.Allocator, body: anytype) std.mem.Allocator.Error!void {
-    return self.publishColumnsImpl(allocator, body, null);
+    return self.publishColumnsImpl(allocator, body, null, false);
 }
 
 /// Transfers typed column values into an already reserved row, allocating external storage when needed.
 pub fn publishColumns(self: *Self, allocator: std.mem.Allocator, row: anytype, index: ?usize) std.mem.Allocator.Error!void {
-    return self.publishColumnsImpl(allocator, row, index);
+    return self.publishColumnsImpl(allocator, row, index, false);
+}
+
+/// Deep-copies typed column values from a temporary scratch result into `allocator`.
+pub fn publishColumnsCopied(self: *Self, allocator: std.mem.Allocator, row: anytype, index: ?usize) std.mem.Allocator.Error!void {
+    return self.publishColumnsImpl(allocator, row, index, true);
 }
 
 pub fn appendRows(self: *Self, allocator: std.mem.Allocator, rows: anytype) std.mem.Allocator.Error!void {
     for (rows) |row| try self.publishColumns(allocator, row, null);
 }
 
-fn publishColumnsImpl(self: *Self, allocator: ?std.mem.Allocator, row: anytype, index: ?usize) std.mem.Allocator.Error!void {
+fn copyString(allocator: std.mem.Allocator, text: []const u8) std.mem.Allocator.Error![]const u8 {
+    return if (text.len == 0) "" else try allocator.dupe(u8, text);
+}
+
+fn copyStrings(allocator: std.mem.Allocator, values: []const []const u8) std.mem.Allocator.Error![]const []const u8 {
+    if (values.len == 0) return &.{};
+
+    const result = try allocator.alloc([]const u8, values.len);
+
+    for (values, result) |text, *slot| slot.* = try copyString(allocator, text);
+
+    return result;
+}
+
+fn copySlice(comptime T: type, allocator: std.mem.Allocator, values: []const T) std.mem.Allocator.Error![]const T {
+    return if (values.len == 0) &.{} else try allocator.dupe(T, values);
+}
+
+fn copySymbols(allocator: std.mem.Allocator, src: ir.SymbolTable) std.mem.Allocator.Error!ir.SymbolTable {
+    if (src.count() == 0) return .{};
+
+    return .{
+        .names = try copyStrings(allocator, src.names),
+        .ownership = try copySlice(ir.SymbolTable.Ownership, allocator, src.ownership),
+        .span_end = try copySlice(u64, allocator, src.span_end),
+        .span_start = try copySlice(u64, allocator, src.span_start),
+        .types = try copySlice(u32, allocator, src.types),
+    };
+}
+
+fn copyExpressions(allocator: std.mem.Allocator, src: ir.ExpressionTable) std.mem.Allocator.Error!ir.ExpressionTable {
+    if (src.count() == 0 and src.extra.len == 0 and src.strings.len == 0) return .{};
+
+    return .{
+        .extra = try copySlice(u32, allocator, src.extra),
+        .kinds = try copySlice(std.meta.Elem(@TypeOf(src.kinds)), allocator, src.kinds),
+        .lhs = try copySlice(u32, allocator, src.lhs),
+        .rhs = try copySlice(u32, allocator, src.rhs),
+        .spans = try copySlice(u64, allocator, src.spans),
+        .strings = try copyStrings(allocator, src.strings),
+        .types = try copySlice(u32, allocator, src.types),
+    };
+}
+
+fn copyControl(allocator: std.mem.Allocator, src: ir.ControlTable) std.mem.Allocator.Error!ir.ControlTable {
+    var result: ir.ControlTable = .{};
+
+    inline for (@typeInfo(ir.ControlTable).@"struct".field_names) |name| {
+        const slice = @field(src, name);
+
+        if (slice.len != 0) @field(result, name) = try allocator.dupe(std.meta.Elem(@TypeOf(slice)), slice);
+    }
+
+    return result;
+}
+
+fn copyContracts(allocator: std.mem.Allocator, src: ir.ContractTable) std.mem.Allocator.Error!ir.ContractTable {
+    if (src.count() == 0) return .{};
+
+    const copied_symbols = try allocator.alloc(ir.SymbolTable, src.symbols.len);
+
+    for (src.symbols, copied_symbols) |row, *slot| slot.* = try copySymbols(allocator, row);
+
+    const copied_expressions = try allocator.alloc(ir.ExpressionTable, src.expressions.len);
+
+    for (src.expressions, copied_expressions) |row, *slot| slot.* = try copyExpressions(allocator, row);
+
+    return .{
+        .expressions = copied_expressions,
+        .kinds = try copySlice(ir.ContractTable.Kind, allocator, src.kinds),
+        .predicates = try copySlice(u32, allocator, src.predicates),
+        .span_end = try copySlice(u64, allocator, src.span_end),
+        .span_start = try copySlice(u64, allocator, src.span_start),
+        .symbols = copied_symbols,
+    };
+}
+
+fn copyStores(allocator: std.mem.Allocator, src: ir.StoreTable) std.mem.Allocator.Error!ir.StoreTable {
+    if (src.count() == 0) return .{};
+
+    return .{
+        .handles = try copyStrings(allocator, src.handles),
+        .paths = try copyStrings(allocator, src.paths),
+        .readable = try copySlice(bool, allocator, src.readable),
+        .types = try copySlice(u32, allocator, src.types),
+        .writable = try copySlice(bool, allocator, src.writable),
+    };
+}
+
+fn publishColumnsImpl(self: *Self, allocator: ?std.mem.Allocator, row: anytype, index: ?usize, comptime deep_copy: bool) std.mem.Allocator.Error!void {
     const Row = @import("../facade_view.zig").DerefOne(@TypeOf(row));
 
     const ext_idx: ?u32 = if (comptime @hasField(Row, "external"))
-        if (row.external) |ext| try self.external.publishRow(allocator.?, ext) else null
+        if (row.external) |ext| (if (deep_copy) try self.external.publishRowCopied(allocator.?, ext) else try self.external.publishRow(allocator.?, ext)) else null
 
     else
         null;
@@ -75,7 +169,23 @@ fn publishColumnsImpl(self: *Self, allocator: ?std.mem.Allocator, row: anytype, 
 
         const column = &@field(self, name);
         const Value = std.meta.Elem(@TypeOf(column.items));
-        const value = columns.view(Value, @field(row, name));
+        const raw = columns.view(Value, @field(row, name));
+
+        const value = if (!deep_copy) raw else if (comptime std.mem.eql(u8, name, "files"))
+            try copyString(allocator.?, raw)
+
+        else if (comptime std.mem.eql(u8, name, "symbols"))
+            try copySymbols(allocator.?, raw)
+        else if (comptime std.mem.eql(u8, name, "expressions"))
+            try copyExpressions(allocator.?, raw)
+        else if (comptime std.mem.eql(u8, name, "control"))
+            try copyControl(allocator.?, raw)
+        else if (comptime std.mem.eql(u8, name, "contracts"))
+            try copyContracts(allocator.?, raw)
+        else if (comptime std.mem.eql(u8, name, "stores"))
+            try copyStores(allocator.?, raw)
+        else
+            raw;
 
         if (index) |offset| {
             column.allocatedSlice()[column.items.len + offset] = value;

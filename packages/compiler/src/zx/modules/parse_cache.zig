@@ -255,13 +255,18 @@ pub const Prefetched = struct {
     cache: ?*Self = null,
     sources: []const Source = &.{},
     paths: []const []const u8 = &.{},
-    entries: []const *const Entry = &.{},
+    entries: []?*const Entry = &.{},
     pub fn module(self: Prefetched, row: usize) *const ModuleResult {
-        return &self.entries[row].result;
+        return &self.entries[row].?.result;
     }
 
     pub fn at(self: Prefetched, row: usize) Version {
-        const entry = self.entries[row];
+        const entry = self.entries[row].?;
+
+        return .{ .result = &entry.result, .digest = entry.digest };
+    }
+    pub fn get(self: Prefetched, row: usize) ?Version {
+        const entry = self.entries[row] orelse return null;
 
         return .{ .result = &entry.result, .digest = entry.digest };
     }
@@ -280,17 +285,62 @@ pub fn getModuleVersion(self: *Self, source: []const u8, path: []const u8) std.m
 
 const Source = @import("project.zig").Source;
 
-/// Parses missing modules in parallel. The source and canonical path columns are borrowed until all workers finish.
-pub fn prefetchRegistered(self: *Self, allocator: std.mem.Allocator, sources: []const Source, paths: []const []const u8) std.mem.Allocator.Error!Prefetched {
+pub fn initPrefetched(self: *Self, allocator: std.mem.Allocator, sources: []const Source, paths: []const []const u8) std.mem.Allocator.Error!Prefetched {
     std.debug.assert(sources.len == paths.len);
 
-    const entries = try allocator.alloc(*const Entry, sources.len);
+    const entries = try allocator.alloc(?*const Entry, sources.len);
 
-    errdefer allocator.free(entries);
-
-    if (entries.len != 0) try self.prefetchInto(sources, paths, entries);
+    @memset(entries, null);
 
     return .{ .cache = self, .sources = sources, .paths = paths, .entries = entries };
+}
+
+pub fn prefetchSubset(self: *Self, batch: *Prefetched, rows: []const usize) std.mem.Allocator.Error!void {
+    if (rows.len == 0) return;
+
+    const sub_sources = try self.allocator.alloc(Source, rows.len);
+
+    defer self.allocator.free(sub_sources);
+
+    const sub_paths = try self.allocator.alloc([]const u8, rows.len);
+
+    defer self.allocator.free(sub_paths);
+
+    const sub_output = try self.allocator.alloc(*const Entry, rows.len);
+
+    defer self.allocator.free(sub_output);
+
+    for (rows, 0..) |row, i| {
+        sub_sources[i] = batch.sources[row];
+        sub_paths[i] = batch.paths[row];
+    }
+
+    try self.prefetchInto(sub_sources, sub_paths, sub_output);
+
+    for (rows, sub_output) |row, entry| {
+        batch.entries[row] = entry;
+    }
+}
+
+/// Parses missing modules in parallel. The source and canonical path columns are borrowed until all workers finish.
+pub fn prefetchRegistered(self: *Self, allocator: std.mem.Allocator, sources: []const Source, paths: []const []const u8) std.mem.Allocator.Error!Prefetched {
+    var batch = try self.initPrefetched(allocator, sources, paths);
+
+    errdefer batch.deinit(allocator);
+
+    if (sources.len != 0) {
+        const out = try self.allocator.alloc(*const Entry, sources.len);
+
+        defer self.allocator.free(out);
+
+        try self.prefetchInto(sources, paths, out);
+
+        for (out, batch.entries) |entry, *slot| {
+            slot.* = entry;
+        }
+    }
+
+    return batch;
 }
 
 fn prefetchInto(self: *Self, sources: []const Source, paths: []const []const u8, output: []*const Entry) std.mem.Allocator.Error!void {

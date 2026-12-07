@@ -34,12 +34,8 @@ const Item = struct {
 
 const PreparedZX = struct {
     prepared: Zx.Prepared,
-    scratch: ?zx.Arena = null,
     outcome: ?Zx.Outcome = null,
     fn release(self: *PreparedZX) void {
-        if (self.scratch) |*scratch| scratch.deinit();
-
-        self.scratch = null;
         self.outcome = null;
     }
 };
@@ -59,7 +55,7 @@ fn initArenas(self: *Self, allocator: std.mem.Allocator, workers: usize, backing
 
 pub fn deinit(self: *Self) void {
     self.clearResults();
-
+    self.items.deinit(self.bindings.child_allocator);
     for (self.arenas) |*arena| arena.deinit();
 
     self.bindings.deinit();
@@ -104,6 +100,13 @@ const Work = struct {
     next: std.atomic.Value(usize) = .init(0),
     fn run(work: *Work, participant: usize) void {
         const arena = work.arenas[participant].allocator();
+        var zx_scratch = zx.Arena.init(std.heap.page_allocator);
+
+        defer zx_scratch.deinit();
+
+        var check_scratch = std.heap.ArenaAllocator.init(std.heap.page_allocator);
+
+        defer check_scratch.deinit();
 
         while (true) {
             const position = work.next.fetchAdd(1, .monotonic);
@@ -112,8 +115,10 @@ const Work = struct {
 
             switch (work.results[position]) {
                 .zx => |*item| {
-                    item.scratch = .init(std.heap.page_allocator);
-                    item.outcome = Zx.analyze(work.state, arena, &item.scratch.?, item.prepared, &.{}) catch null;
+                    defer zx_scratch.reset(256 << 10);
+                    defer _ = check_scratch.reset(.{ .retain_with_limit = 64 << 10 });
+
+                    item.outcome = Zx.analyze(work.state, arena, check_scratch.allocator(), &zx_scratch, false, item.prepared, &.{}) catch null;
                 },
                 .rx => |*item| item.value = lowerFlow(work.state, arena, item.options) catch null,
             }
@@ -139,7 +144,7 @@ pub const Preparation = struct {
         else
             .{ .rx = .{ .options = try self.prepareFlow(index, self.ahead.bindings.allocator()) } };
 
-        try self.ahead.items.append(self.state.allocator, .{ .position = position, .result = result });
+        try self.ahead.items.append(self.ahead.bindings.child_allocator, .{ .position = position, .result = result });
     }
     fn prepareFlow(self: *const Preparation, index: usize, allocator: std.mem.Allocator) State.Error!Compilation.Options {
         const source = self.state.graph.sources.at(index).rx;
@@ -182,11 +187,9 @@ fn executeWindow(frame: *Preparation, reuse: *const Reuse, window: Window) std.m
     const ahead = frame.ahead;
 
     if (ahead.items.len != 0) {
-        const rows = ahead.items.len;
-
         ahead.clearResults();
 
-        for (ahead.arenas[0..@min(rows, ahead.arenas.len)]) |*arena| _ = arena.reset(.{ .retain_with_limit = 1 << 20 });
+        for (ahead.arenas) |*arena| _ = arena.reset(.{ .retain_with_limit = 256 << 10 });
 
         ahead.resetBindings();
     }
@@ -277,7 +280,7 @@ pub fn publishZX(self: *Self, state: *State, selected: ?usize, index: usize) Sta
 
     if (outcome != .analyzed or !Zx.current(state, outcome.analyzed)) return false;
 
-    _ = state.scratch.reset(.retain_capacity);
+    _ = state.scratch.reset(.{ .retain_with_limit = 256 << 10 });
 
     try Zx.link(state, outcome.analyzed, state.finished.destination(index));
     if (self.cache) |cache| Zx.releaseSyntax(state, cache, index);
@@ -304,8 +307,7 @@ pub fn acceptedRX(self: *const Self, state: *const State, selected: ?usize) ?usi
 
 pub fn linkRX(self: *Self, state: *State, row: usize, index: usize) State.Error!?*Compilation.Metadata {
     const item = &self.items.items(.result)[row].rx;
-
-    _ = state.scratch.reset(.retain_capacity);
+    _ = state.scratch.reset(.{ .retain_with_limit = 256 << 10 });
 
     return Body.publishFlow(state, index, &item.options, item.value.?.body);
 }

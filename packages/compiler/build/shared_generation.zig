@@ -114,7 +114,7 @@ pub fn run(target: Target, owned: std.mem.Allocator, entries: []const Entry, inp
     var kept = false;
 
     defer if (!kept) analyzed.deinit();
-    compiler.profile.mark("03_infer_done");
+    compiler.profile.markNote("03_infer_done", analyzed.arena.queryCapacity() / (1024 * 1024));
 
     if (analyzed.value == .diagnostic) {
         const issue = analyzed.value.diagnostic;
@@ -166,6 +166,8 @@ pub fn run(target: Target, owned: std.mem.Allocator, entries: []const Entry, inp
         analyzed.deinit();
 
         library.arena = compact_arena.*;
+
+        compiler.profile.markNote("03f_compact_done", compact_arena.queryCapacity() / (1024 * 1024));
     }
 
     const summary = try emit(target, &library, .{

@@ -12,6 +12,7 @@ pub const Context = struct {
     reporter: *zx.Reporter,
     mode: enum { standalone, resolved, project },
     body_scratch: ?*zx.Arena = null,
+    retain_body_scratch: bool = true,
     base_types: zx.ir.TypeTable,
     base_index: ?*ConstructionIndex = null,
     base_origins: NominalOrigins.Table,
@@ -149,7 +150,7 @@ pub fn analyze(analyzer: *Context, source: []const u8, syntax: anytype, file_nam
     const publication: PublishInput = .{
         .analysis = borrow.pointer(@FieldType(PublishInput, "analysis"), &output.analysis),
         .file_name = file_name,
-        .borrow_body = input.borrow_body,
+        .borrow_body = input.borrow_body and analyzer.retain_body_scratch,
         .entry = module_entry,
     };
 

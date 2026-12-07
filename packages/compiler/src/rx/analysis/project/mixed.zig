@@ -94,6 +94,14 @@ const Transaction = struct {
 
         defer scratch.deinit();
 
+        var batch_scratch = std.heap.ArenaAllocator.init(state.scratch.child_allocator);
+
+        defer batch_scratch.deinit();
+
+        var dispatch_scratch = std.heap.ArenaAllocator.init(state.scratch.child_allocator);
+
+        defer dispatch_scratch.deinit();
+
         const temp = scratch.allocator();
         const sources_val: zx.facade.DerefOne(SourcesField) = .{ .zx_count = graph.sources.zx_count, .rx_end = graph.sources.rx_end };
         const rows_val: RowsInput = .{ .order = zx.columns.pointer(@FieldType(RowsInput, "order"), &order), .sources = sources_val, .signatures = state.signature_indices };
@@ -107,20 +115,29 @@ const Transaction = struct {
 
         while (cursor.position < graph.order.len) {
             if (cursor.position == cursor.limit) {
-                const batch = try stepMixed(entry, temp, "batch", cursor);
+                _ = batch_scratch.reset(.{ .retain_with_limit = 64 << 10 });
+                cursor.prepared_positions = &.{};
+                const batch_alloc = batch_scratch.allocator();
+                const batch = try stepMixed(entry, batch_alloc, "batch", cursor);
                 const window: Ahead.Window = .{ .first = @intCast(cursor.position), .end = @intCast(batch.end) };
                 const count = try self.ahead.analyze(state, self.cache, self.sources, self.derived.*, &self.reuse, window, self.arguments);
 
                 std.debug.assert(count != 0 and count <= window.end - window.first);
 
                 const prefetch_val: zx.facade.DerefOne(PrefetchOptChild) = .{ .cursor = cursor, .count = count, .positions = self.ahead.items.items(.position) };
-
-                cursor = (try stepMixed(entry, temp, "prefetch", prefetch_val)).cursor.?;
+                const prefetch_cursor = (try stepMixed(entry, batch_alloc, "prefetch", prefetch_val)).cursor.?;
+                cursor.limit = prefetch_cursor.limit;
+                cursor.end = prefetch_cursor.end;
+                cursor.batch = prefetch_cursor.batch;
+                cursor.prepared_positions = prefetch_cursor.prepared_positions;
+                cursor.prepared_cursor = prefetch_cursor.prepared_cursor;
             }
+
+            _ = dispatch_scratch.reset(.{ .retain_with_limit = 64 << 10 });
 
             const reused = try self.reuse.reuse(state, @intCast(cursor.position), @intCast(cursor.limit));
             const dispatch_val: zx.facade.DerefOne(DispatchOptChild) = .{ .cursor = cursor, .reused = reused };
-            const step = try stepMixed(entry, temp, "dispatch", dispatch_val);
+            const step = try stepMixed(entry, dispatch_scratch.allocator(), "dispatch", dispatch_val);
 
             if (step.selection) |selection| {
                 const index: usize = @intCast(selection.index);
@@ -142,7 +159,10 @@ const Transaction = struct {
                 if (self.keep_skipped) try self.reuse.analyzed(state, index, @intCast(selection.position));
             }
 
-            cursor = step.cursor.?;
+            const next_cursor = step.cursor.?;
+
+            cursor.position = next_cursor.position;
+            cursor.prepared_cursor = next_cursor.prepared_cursor;
         }
 
         const publication = state.openEntry(self.output);

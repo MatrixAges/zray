@@ -352,7 +352,7 @@ pub const Initializers = struct {
         if (result.status == .Append) {
             const nodes: Nodes = .{ .allocator = types.allocator, .types = .{ .mapped = @ptrCast(result.mapping.?) }, .functions = .{ .indexed = &.{} }, .native_modules = .{ .indexed = &.{} } };
 
-            try publication.append(&nodes, functions, program, &.{ .identity = initial.identity, .version = initial.schema_version, .function = result.function }, registry);
+            try publication.append(&nodes, functions, program, &.{ .identity = initial.identity, .version = initial.schema_version, .function = result.function }, registry, temporary);
         }
 
         pending.publish();

@@ -136,7 +136,7 @@ pub fn merge(comptime form: source.Form, program: *const ir.Program, origins: Or
         .natives = mapped_natives,
     };
 
-    const result = execute(rows.*, destination.functions, &destination.allocator, &mappings_view, null, destination.allocator) catch |err| switch (@as(anyerror, err)) {
+    const result = execute(rows.*, destination.functions, &destination.allocator, &mappings_view, null, temporary) catch |err| switch (@as(anyerror, err)) {
         error.OutOfMemory, error.Overflow, error.IntegerOverflow => return error.OutOfMemory,
         else => return error.InvalidModule,
     };
@@ -155,7 +155,7 @@ pub fn merge(comptime form: source.Form, program: *const ir.Program, origins: Or
     };
 }
 
-pub fn append(nodes: *const Nodes, storage: *ir.FunctionStorage, value: anytype, initializer: ?*const InitializerRegistration, registry: ?*Registry) @import("../../../artifact.zig").Error!void {
+pub fn append(nodes: *const Nodes, storage: *ir.FunctionStorage, value: anytype, initializer: ?*const InitializerRegistration, registry: ?*Registry, temporary: std.mem.Allocator) @import("../../../artifact.zig").Error!void {
     const types = Nodes.typeMapping(Mapping, nodes.types);
     const ids = Nodes.idMapping(Mapping, nodes.functions);
     const natives = Nodes.idMapping(Mapping, nodes.native_modules);
@@ -166,7 +166,7 @@ pub fn append(nodes: *const Nodes, storage: *ir.FunctionStorage, value: anytype,
         .natives = natives,
     };
 
-    const result = execute(value, storage, &nodes.allocator, &mappings_view, initializer, nodes.allocator) catch |err| return switch (@as(anyerror, err)) {
+    const result = execute(value, storage, &nodes.allocator, &mappings_view, initializer, temporary) catch |err| return switch (@as(anyerror, err)) {
         error.OutOfMemory => error.OutOfMemory,
         else => error.InvalidModule,
     };
@@ -224,7 +224,7 @@ fn execute(value: anytype, storage: *ir.FunctionStorage, owner: *const std.mem.A
     const count = if (batch) value.count() else 1;
     const first = storage.count();
 
-    if (count != 0) try storage.reserve(owner.*, first + count);
+    if (count != 0) try storage.reserve(owner.*, count);
 
     input.first = first;
     input.source = if (batch) batch_view else root_view;
@@ -236,12 +236,22 @@ fn execute(value: anytype, storage: *ir.FunctionStorage, owner: *const std.mem.A
         .initializer = if (initializer) |entry| entry.* else null,
     };
 
-    const result = try generated.executeCanonical(allocator, .{ .write = if (count != 0) write else null });
+    var exec_scratch = std.heap.ArenaAllocator.init(allocator);
 
-    for (result.rows, 0..) |row, index| try storage.publishColumns(owner.*, row, index);
+    defer exec_scratch.deinit();
+
+    const result = try generated.executeCanonical(exec_scratch.allocator(), .{ .write = if (count != 0) write else null });
+
+    for (result.rows, 0..) |row, index| try storage.publishColumnsCopied(owner.*, row, index);
     if (result.rows.len != 0) function_rows.publishLengths(storage, first + result.rows.len);
 
-    return result;
+    var out = result;
+
+    if (out.initializer) |*init| init.identity = try owner.dupe(u8, init.identity);
+
+    out.rows = &.{};
+
+    return out;
 }
 
 fn TailStorage(comptime TailInput: type) type {

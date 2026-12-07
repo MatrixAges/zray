@@ -207,9 +207,7 @@ const Construction = struct {
 
             const setup = try self.register(&input);
 
-            try self.scanner.prefetch();
-
-            zx.profile.markNote("02a_prefetch_done", if (self.scanner.cache) |c| c.currentCapacity() / (1024 * 1024) else 0);
+            try self.scanner.initPrefetch();
 
             const adjacency_allocator = if (opts.retain_source_dependencies) self.allocator else self.scratch;
             const starts = try adjacency_allocator.alloc(u64, self.modules.len + 1);
@@ -233,26 +231,48 @@ const Construction = struct {
                 }
             }
 
+            var frontier_zx: std.ArrayList(usize) = .empty;
+
+            defer frontier_zx.deinit(self.scratch);
+
             var cursor: usize = 0;
 
-            while (cursor < end) : (cursor += 1) {
-                const owner: usize = @intCast(queue[cursor]);
-                const edge_start = self.scanner.collector.targets.items.len;
-                const targets = try self.scanner.collectOwner(owner);
+            while (cursor < end) {
+                const level_end = end;
 
-                starts[owner] = edge_start;
-                ends[owner] = targets.len;
+                frontier_zx.clearRetainingCapacity();
 
-                for (targets[edge_start..]) |target| {
-                    const next: usize = @intCast(target);
+                for (queue[cursor..level_end]) |item| {
+                    const owner: usize = @intCast(item);
 
-                    if (!seen[next]) {
-                        seen[next] = true;
-                        queue[end] = target;
-                        end += 1;
+                    if (owner < self.sources.zx_count and self.scanner.parsed.entries[owner] == null) {
+                        try frontier_zx.append(self.scratch, owner);
+                    }
+                }
+
+                if (frontier_zx.items.len != 0) try self.scanner.prefetchRows(frontier_zx.items);
+
+                while (cursor < level_end) : (cursor += 1) {
+                    const owner: usize = @intCast(queue[cursor]);
+                    const edge_start = self.scanner.collector.targets.items.len;
+                    const targets = try self.scanner.collectOwner(owner);
+
+                    starts[owner] = edge_start;
+                    ends[owner] = targets.len;
+
+                    for (targets[edge_start..]) |target| {
+                        const next: usize = @intCast(target);
+
+                        if (!seen[next]) {
+                            seen[next] = true;
+                            queue[end] = target;
+                            end += 1;
+                        }
                     }
                 }
             }
+
+            zx.profile.markNote("02a_prefetch_done", if (self.scanner.cache) |c| c.currentCapacity() / (1024 * 1024) else 0);
 
             const targets = self.scanner.collector.targets.items;
             const DepsOptChild = @typeInfo(@FieldType(Request, "dependencies")).optional.child;

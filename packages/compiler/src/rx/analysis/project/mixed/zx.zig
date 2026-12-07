@@ -34,7 +34,7 @@ pub const Outcome = union(enum) { analyzed: Analyzed, diagnostic: zx.Diagnostic 
 
 pub fn compile(state: *State, cache: *frontend.project.ParseCache, sources: []const frontend.project.Source, index: usize, setter: ?target.Setter, destination: Finished.Destination) State.Error!void {
     state.owner = index;
-    _ = state.scratch.reset(.retain_capacity);
+    _ = state.scratch.reset(.{ .retain_with_limit = 256 << 10 });
     const temporary = state.scratch.allocator();
     var scratch = zx.Arena.init(temporary);
 
@@ -48,7 +48,7 @@ pub fn compile(state: *State, cache: *frontend.project.ParseCache, sources: []co
     else
         &.{};
 
-    var outcome = try analyze(state, temporary, &scratch, prepared, stores);
+    var outcome = try analyze(state, temporary, temporary, &scratch, true, prepared, stores);
 
     if (outcome == .diagnostic) return diagnostic(state, prepared.source, outcome.diagnostic);
 
@@ -95,8 +95,8 @@ pub fn prepare(state: *State, bindings: std.mem.Allocator, cache: *frontend.proj
 }
 
 /// Analyzes a prepared body against the shared tables, which it only reads, so bodies that depend on none of each other may run at once.
-pub fn analyze(state: *const State, temporary: std.mem.Allocator, scratch: *zx.Arena, prepared: Prepared, stores: @FieldType(frontend.Context, "stores")) std.mem.Allocator.Error!Outcome {
-    if (!prepared.checked) if (try prepared.parsed.check(temporary)) |issue| return .{ .diagnostic = issue };
+pub fn analyze(state: *const State, temporary: std.mem.Allocator, check_alloc: std.mem.Allocator, scratch: *zx.Arena, retain_scratch: bool, prepared: Prepared, stores: @FieldType(frontend.Context, "stores")) std.mem.Allocator.Error!Outcome {
+    if (!prepared.checked) if (try prepared.parsed.check(check_alloc)) |issue| return .{ .diagnostic = issue };
 
     const base = state.functions.view();
 
@@ -105,7 +105,7 @@ pub fn analyze(state: *const State, temporary: std.mem.Allocator, scratch: *zx.A
     }, .{
         .aliases = prepared.signature.type_imports, .constant_imports = prepared.signature.constant_imports, .imports = prepared.bindings.functions,
         .functions = base, .verified_functions = state.verifiedFunctions(), .store_initializers = state.initializers.items,
-    }, scratch);
+    }, scratch, retain_scratch);
 
     if (result.value == .diagnostic) return .{ .diagnostic = result.value.diagnostic };
 

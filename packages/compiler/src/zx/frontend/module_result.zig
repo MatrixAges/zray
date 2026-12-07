@@ -87,7 +87,6 @@ pub fn HeaderView(comptime Storage: type) type {
 }
 
 pub const Indexed = struct {
-    arena: std.heap.ArenaAllocator,
     syntax_arena: zx.Arena,
     source: []const u8,
     file_name: []const u8,
@@ -105,17 +104,14 @@ pub const Result = union(enum) {
     pub fn queryCapacity(self: *const Self) usize {
         return switch (self.*) {
             .native => |*result| result.arena.queryCapacity(),
-            .indexed => |*result| result.arena.queryCapacity() + result.syntax_arena.queryCapacity(),
+            .indexed => |*result| result.syntax_arena.queryCapacity(),
         };
     }
 
     pub fn deinit(self: *Self) void {
         switch (self.*) {
             .native => |*result| result.deinit(),
-            .indexed => |*result| {
-                result.syntax_arena.deinit();
-                result.arena.deinit();
-            },
+            .indexed => |*result| result.syntax_arena.deinit(),
         }
 
         self.* = undefined;

@@ -102,6 +102,58 @@ pub fn publishRow(self: *Self, allocator: std.mem.Allocator, row: anytype) std.m
     return index;
 }
 
+fn copyString(allocator: std.mem.Allocator, text: []const u8) std.mem.Allocator.Error![]const u8 {
+    return if (text.len == 0) "" else try allocator.dupe(u8, text);
+}
+
+fn copyStrings(allocator: std.mem.Allocator, values: []const []const u8) std.mem.Allocator.Error![]const []const u8 {
+    if (values.len == 0) return &.{};
+
+    const result = try allocator.alloc([]const u8, values.len);
+
+    for (values, result) |text, *slot| slot.* = try copyString(allocator, text);
+
+    return result;
+}
+
+fn copyOptionalStrings(allocator: std.mem.Allocator, values: []const ?[]const u8) std.mem.Allocator.Error![]const ?[]const u8 {
+    if (values.len == 0) return &.{};
+
+    const result = try allocator.alloc(?[]const u8, values.len);
+
+    for (values, result) |maybe_text, *slot| {
+        slot.* = if (maybe_text) |text| try copyString(allocator, text) else null;
+    }
+
+    return result;
+}
+
+pub fn publishRowCopied(self: *Self, allocator: std.mem.Allocator, row: anytype) std.mem.Allocator.Error!u32 {
+    try self.reserve(allocator, 1);
+
+    const index: u32 = @intCast(self.count());
+
+    inline for (@typeInfo(Self).@"struct".field_names) |name| {
+        const list = &@field(self, name);
+        const Item = std.meta.Elem(@TypeOf(list.items));
+        const raw = columns.view(Item, @field(row, name));
+
+        if (comptime std.mem.eql(u8, name, "inputs")) {
+            list.appendAssumeCapacity(if (raw) |names| try copyOptionalStrings(allocator, names) else null);
+        } else if (comptime std.mem.eql(u8, name, "members")) {
+            list.appendAssumeCapacity(try copyStrings(allocator, raw));
+        } else if (comptime std.mem.eql(u8, name, "exports")) {
+            list.appendAssumeCapacity(if (raw) |text| try copyString(allocator, text) else null);
+        } else if (comptime std.mem.eql(u8, name, "errors")) {
+            list.appendAssumeCapacity(if (raw) |errs| try copyStrings(allocator, errs) else null);
+        } else {
+            list.appendAssumeCapacity(raw);
+        }
+    }
+
+    return index;
+}
+
 pub fn appendTable(self: *Self, allocator: std.mem.Allocator, table: Table) std.mem.Allocator.Error!void {
     if (table.count() == 0) return;
     try self.reserve(allocator, table.count());
