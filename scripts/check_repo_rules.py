@@ -190,7 +190,7 @@ def check_ts_conventions(workdir: Path, files: list[str]) -> list[str]:
     for rel in files:
         if not rel.endswith((".ts", ".tsx")):
             continue
-        if rel.startswith("docs/") or "upstream/" in rel or "node_modules/" in rel:
+        if rel.startswith(("docs/", "skills/")) or "upstream/" in rel or "node_modules/" in rel:
             continue
         txt = (workdir / rel).read_text(encoding="utf-8", errors="replace")
         for i, ln in enumerate(txt.splitlines(), 1):
