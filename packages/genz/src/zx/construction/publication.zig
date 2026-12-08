@@ -225,6 +225,20 @@ pub fn appendRows(self: *Lower, target: anytype, source: anytype, mode: Ast.AstP
     return result catch |err| failure(err);
 }
 
+pub fn appendAstFragment(self: *Lower, out: anytype) Lower.Error!node.ExpressionId {
+    if (!out.valid) return error.OutOfMemory;
+
+    const exprs = view.join(zx.facade.val(out.expressions), zx.facade.val(out.forms));
+    const stmts = view.join(zx.facade.val(out.statements), zx.facade.val(out.variables));
+
+    try appendRows(self, &self.builder.nodes.expressions, &exprs, .Owned);
+    try appendRows(self, &self.builder.nodes.statements, &stmts, .Owned);
+
+    self.serial = @intCast(out.serial);
+
+    return @fromBackingInt(out.root);
+}
+
 const Span = packed struct(u64) { count: u32, start: u32 };
 
 pub fn packSpan(block: node.Block) u64 {

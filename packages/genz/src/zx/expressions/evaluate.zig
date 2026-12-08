@@ -58,11 +58,7 @@ pub fn lower(self: *Lower, id: ir.ExprId, active: ?*Iteration, probe: Probe) Low
     if (active == null) {
         if (self.string_appends) |appends| {
             if (self.program.expressions.kinds[@backingInt(id)] == .Template) {
-                const StringAppend = @import("../string_append.zig");
-
-                if (StringAppend.findMatch(appends, @backingInt(id))) |found| {
-                    return StringAppend.emitTemplateAppend(self, id, found.active, found.entry);
-                }
+                if (appends.findMatch(@backingInt(id))) |found| return emitStringAppend(self, id, found.active, found.entry);
             }
         }
     }
@@ -431,9 +427,17 @@ fn evaluate(comptime entry: type, self: *Lower, id: ir.ExprId, active: ?*Iterati
     }
 }
 
-pub fn value(self: *Lower, id: ir.ExprId) Lower.Error!node.ExpressionId { return valueMode(self, id, .Normal); }
-pub fn capture(self: *Lower, id: ir.ExprId) Lower.Error!node.ExpressionId { return valueMode(self, id, .Capture); }
-pub fn tuple(self: *Lower, id: ir.ExprId) Lower.Error!node.ExpressionId { return valueMode(self, id, .Tuple); }
+pub fn value(self: *Lower, id: ir.ExprId) Lower.Error!node.ExpressionId {
+    return valueMode(self, id, .Normal);
+}
+
+pub fn capture(self: *Lower, id: ir.ExprId) Lower.Error!node.ExpressionId {
+    return valueMode(self, id, .Capture);
+}
+
+pub fn tuple(self: *Lower, id: ir.ExprId) Lower.Error!node.ExpressionId {
+    return valueMode(self, id, .Tuple);
+}
 
 pub fn objectValue(self: *Lower, id: ir.ExprId) Lower.Error!node.ExpressionId {
     const previous_pointer = self.allow_borrowed_pointer;
@@ -460,10 +464,12 @@ const Terms = struct {
     const scope = @import("../scope.zig");
     const invocation = @import("../invocation/execute.zig");
 
-    fn collection(self: *Lower, id: ir.ExprId, layout: ?node.ExpressionId, removed_only: bool) Lower.Error!node.ExpressionId { return (try evaluate(regular_entry, self, id, null, .{}, .{ .collection_layout = layout, .collection_removed = removed_only })).ready; }
-
+    fn collection(self: *Lower, id: ir.ExprId, layout: ?node.ExpressionId, removed_only: bool) Lower.Error!node.ExpressionId {
+        return (try evaluate(regular_entry, self, id, null, .{}, .{ .collection_layout = layout, .collection_removed = removed_only })).ready;
+    }
     fn term(self: *Lower, expression: ir.ExprId, operation: Api.LowerTerm) Lower.Error!node.ExpressionId {
         const previous_pointer = self.allow_borrowed_pointer;
+
         self.allow_borrowed_pointer = false;
         defer self.allow_borrowed_pointer = previous_pointer;
 
@@ -517,3 +523,34 @@ const Terms = struct {
         };
     }
 };
+
+fn emitStringAppend(self: *Lower, id: ir.ExprId, active: *Lower.StringAppendLoop, match: Lower.StringAppendMatch) Lower.Error!node.ExpressionId {
+    active.used = true;
+    self.uses_allocator = true;
+
+    const fn_entry = @import("generated_genz_exports").string_append_emit_append;
+    const Param = @typeInfo(@TypeOf(fn_entry)).@"fn".param_types[1].?;
+    const InputView = zx.facade.DerefOne(Param);
+    const SuffixItem = std.meta.Elem(@FieldType(InputView, "suffix_items"));
+    var scratch = std.heap.ArenaAllocator.init(self.workspace);
+
+    defer scratch.deinit();
+
+    var suffix_items: std.ArrayList(SuffixItem) = .empty;
+
+    for (self.program.expression(id).value.template[match.first_non_empty + 1 ..]) |item| {
+        if (self.program.expressions.kinds[@backingInt(item)] == .String and self.program.expression(item).value.string.len == 0) continue;
+
+        const lowered = try self.expr(item);
+        const scalar = self.program.typeOf(self.program.expression(item).type_id).scalar;
+
+        try suffix_items.append(scratch.allocator(), .{ .expr_id = @backingInt(lowered), .scalar = @backingInt(scalar) });
+    }
+
+    const origin = publication.snapshot(zx.facade.DerefField(InputView, "origin"), self);
+    const field_name = self.program.types.get(@fromBackingInt(self.program.symbols.types[active.state_symbol])).object.at(match.field_index).name;
+    const input_val: InputView = .{ .origin = zx.facade.ref(@FieldType(InputView, "origin"), &origin), .shared_types = self.shared_types, .buf_name = active.buf_names[match.buf_slot], .init_name = active.init_names[match.buf_slot], .state_name = self.names[active.state_symbol], .field_name = field_name, .suffix_items = suffix_items.items };
+    const out = fn_entry(scratch.allocator(), zx.facade.ref(Param, &input_val)) catch |err| return publication.failure(err);
+
+    return publication.appendAstFragment(self, out);
+}

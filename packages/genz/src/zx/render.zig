@@ -7,7 +7,72 @@ pub const state_value = @import("state_value/root.zig");
 pub const references = @import("references.zig");
 pub const names = @import("names.zig");
 pub const function_analysis = @import("function_analysis.zig");
-pub const loop_copy = @import("loop_copy.zig");
+
+pub const loop_copy = struct {
+    pub const Kind = enum { list_push, list_concat, list_pop, list_splice, list_update, list_filter, list_map, list_sort, list_reverse, map_set, map_delete, set_add, set_delete, string_append };
+    pub const Warning = struct { kind: Kind, target_name: []const u8, span_start: u64, span_end: u64, alias_name: ?[]const u8 = null, alias_span_start: ?u64 = null, function_index: ?u32 = null };
+    const exports = @import("generated_genz_exports");
+
+    pub fn analyze(allocator: std.mem.Allocator, workspace: std.mem.Allocator, program: zx.ir.Program, exported: []const zx.ir.FunctionId) std.mem.Allocator.Error![]Warning {
+        var analysis = try function_analysis.createRemembered(workspace, program, exported, null);
+
+        defer analysis.deinit();
+
+        var sa = std.heap.ArenaAllocator.init(workspace);
+
+        defer sa.deinit();
+
+        const Param = @typeInfo(@TypeOf(exports.loop_copy_analyze)).@"fn".param_types[1].?;
+        const In = zx.facade.DerefOne(Param);
+        var fns: zx.facade.DerefField(In, "functions") = undefined;
+        var fns_ext: zx.facade.DerefOne(@FieldType(@TypeOf(fns), "external")) = undefined;
+
+        zx.ir.FunctionTable.bind(@TypeOf(fns), &fns, &fns_ext, &program.functions);
+
+        const fn_syms = try sa.allocator().alloc(std.meta.Elem(@FieldType(In, "function_symbols")), program.functions.symbols.len);
+
+        for (program.functions.symbols, 0..) |*sym, i| fn_syms[i] = zx.columns.borrow(@TypeOf(fn_syms[i]), sym);
+
+        const fn_plans = try sa.allocator().alloc(std.meta.Elem(@FieldType(In, "function_plans")), analysis.value.uniqueness.functions.len);
+        for (analysis.value.uniqueness.functions, 0..) |p, i| fn_plans[i] = .{ .flags = std.mem.sliceAsBytes(p.flags), .slot_first = p.slot_first, .transfers = p.transfers };
+
+        const ep = analysis.value.uniqueness.entry;
+        const entry_plan: zx.facade.DerefField(In, "entry_plan") = .{ .flags = std.mem.sliceAsBytes(ep.flags), .slot_first = ep.slot_first, .transfers = ep.transfers };
+        const types = zx.ir.TypeTable.borrow(zx.facade.DerefField(In, "types"), program.types);
+        const req: In = .{ .types = zx.facade.ref(@FieldType(In, "types"), &types), .body_symbols = zx.columns.pointer(@FieldType(In, "body_symbols"), &program.symbols), .body_expressions = zx.columns.pointer(@FieldType(In, "body_expressions"), &program.expressions), .body_control = zx.columns.pointer(@FieldType(In, "body_control"), program.body.control), .body_root = if (program.body.root) |r| @backingInt(r) else null, .entry_plan = zx.facade.ref(@FieldType(In, "entry_plan"), &entry_plan), .functions = zx.facade.ref(@FieldType(In, "functions"), &fns), .function_symbols = fn_syms, .function_plans = fn_plans };
+        const raw = exports.loop_copy_analyze(sa.allocator(), zx.facade.ref(Param, &req)) catch |err| return @import("construction/publication.zig").failure(err);
+        const out = try allocator.alloc(Warning, raw.len);
+        var built: usize = 0;
+
+        errdefer deinitWarnings(allocator, out[0..built]);
+
+        for (raw, out) |w, *dst| {
+            dst.* = .{ .kind = @fromBackingInt(@intCast(@backingInt(w.kind))), .target_name = try allocator.dupe(u8, w.target_name), .span_start = w.span_start, .span_end = w.span_end, .alias_name = if (w.alias_name) |a| try allocator.dupe(u8, a) else null, .alias_span_start = w.alias_span_start, .function_index = w.function_index };
+            built += 1;
+        }
+
+        return out;
+    }
+    pub fn deinitWarnings(allocator: std.mem.Allocator, warnings: []const Warning) void {
+        for (warnings) |w| allocator.free(w.target_name);
+        for (warnings) |w| if (w.alias_name) |a| allocator.free(a);
+
+        allocator.free(warnings);
+    }
+    pub fn formatWarning(writer: *std.Io.Writer, path: []const u8, source: []const u8, w: Warning) std.Io.Writer.Error!void {
+        var arena = std.heap.ArenaAllocator.init(std.heap.page_allocator);
+
+        defer arena.deinit();
+
+        const Param = @typeInfo(@TypeOf(exports.loop_copy_format)).@"fn".param_types[1].?;
+        const FmtIn = zx.facade.DerefOne(Param);
+        const warn_val: zx.facade.DerefField(FmtIn, "warning") = .{ .kind = @fromBackingInt(@intCast(@backingInt(w.kind))), .target_name = w.target_name, .span_start = w.span_start, .span_end = w.span_end, .alias_name = w.alias_name, .alias_span_start = w.alias_span_start, .function_index = w.function_index };
+        const req: FmtIn = .{ .path = path, .source = source, .warning = zx.facade.ref(@FieldType(FmtIn, "warning"), &warn_val) };
+
+        try writer.writeAll(exports.loop_copy_format(arena.allocator(), zx.facade.ref(Param, &req)) catch return);
+    }
+};
+
 pub const constant_namespace = "zx.constants";
 
 pub fn prepare(allocator: std.mem.Allocator, program: zx.ir.Program) std.mem.Allocator.Error!zx.ir.Program {

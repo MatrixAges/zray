@@ -1,0 +1,148 @@
+import integers from "std:integer"
+import decodeCollectionKind from "core/expression_table/decode/collection_kind"
+import decodeOptional from "core/expression_table/decode/optional"
+import { CollectionKind, ExpressionKind } from "core/expression_table/kinds"
+
+import type { Expressions } from "core/expression_table/model"
+import type { Symbols } from "core/symbol_table/model"
+
+export type Input = {
+    symbols: Symbols,
+    expressions: Expressions,
+    scope_expr: u32,
+    root_symbol: u32,
+    root_field?: u32,
+    op_expr_id: u32
+}
+
+export type Output = {
+    found: bool,
+    name: string,
+    span_start: u64
+}
+
+/// Searches linear state updates in `in.scope_expr` for a binding that borrows or aliases
+/// `(in.root_symbol, in.root_field)` across `in.op_expr_id`.
+export default function (in: Input): Output {
+    const empty_out: Output = {
+        found: false,
+        name: "",
+        span_start: 0
+    }
+
+    const sc_idx = integers.widen(in.scope_expr)
+
+    if (in.expressions.kinds[sc_idx] != ExpressionKind.Scope) {
+        return empty_out
+    }
+
+    const sc_first = integers.widen(in.expressions.lhs[sc_idx])
+    const b_count = integers.widen(in.expressions.rhs[sc_idx])
+    const root_type = in.symbols.types[integers.widen(in.root_symbol)]
+
+    return loop({
+        pos: 0,
+        related: [in.root_symbol],
+        result: empty_out
+    }, {
+        while: s => !s.result.found && s.pos < b_count,
+        next: s => {
+            const sym = decodeOptional(in.expressions.extra[sc_first + 1 + s.pos])
+
+            if (sym != null) {
+                const val = in.expressions.extra[sc_first + 1 + b_count + s.pos]
+                const v_idx = integers.widen(val)
+                const is_obj_step =
+                    in.root_field != null &&
+                    in.expressions.kinds[v_idx] == ExpressionKind.Object &&
+                    in.expressions.types[v_idx] == root_type
+
+                if (is_obj_step) {
+                    s.related = s.related.push(sym)[0]
+                } else if (val != in.op_expr_id) {
+                    const base_idx = loop({
+                        cur: v_idx,
+                        unwrapping: true
+                    }, {
+                        while: u =>
+                            u.unwrapping &&
+                            in.expressions.kinds[u.cur] == ExpressionKind.ListOperation,
+                        next: u => {
+                            const f = integers.widen(in.expressions.lhs[u.cur])
+                            const ck = decodeCollectionKind(in.expressions.extra[f])
+
+                            if (ck == CollectionKind.Slice) {
+                                u.cur = integers.widen(in.expressions.extra[f + 1])
+                            } else {
+                                u.unwrapping = false
+                            }
+                        },
+                        return: u => u.cur
+                    })
+
+                    const b_kind = in.expressions.kinds[base_idx]
+
+                    const aliases = match b_kind {
+                        ExpressionKind.Reference =>
+                            in.root_field == null && loop({
+                                r: 0,
+                                hit: false
+                            }, {
+                                while: c => !c.hit && c.r < s.related.length,
+                                next: c => {
+                                    c.hit =
+                                        s.related[c.r] == in.expressions.lhs[base_idx]
+                                    c.r += 1
+                                },
+                                return: c => c.hit
+                            }),
+                        ExpressionKind.Field => match {
+                            in.root_field != null &&
+                                in.expressions.rhs[base_idx] == in.root_field =>
+                                loop({
+                                    target_idx:
+                                        integers.widen(in.expressions.lhs[base_idx]),
+                                    r: 0,
+                                    hit: false
+                                }, {
+                                    while: c =>
+                                        !c.hit &&
+                                        in.expressions.kinds[c.target_idx] ==
+                                        ExpressionKind.Reference &&
+                                        c.r < s.related.length,
+                                    next: c => {
+                                        c.hit =
+                                            s.related[c.r] ==
+                                            in.expressions.lhs[c.target_idx]
+                                        c.r += 1
+                                    },
+                                    return: c => c.hit
+                                }),
+                            _ => false
+                        },
+                        _ => false
+                    }
+
+                    if (aliases) {
+                        const sym_i = integers.widen(sym)
+                        const raw = match {
+                            sym_i < in.symbols.names.length => in.symbols.names[sym_i],
+                            _ => ""
+                        }
+                        const has_span = v_idx * 2 + 1 < in.expressions.spans.length
+                        const span_start = has_span ? in.expressions.spans[v_idx * 2] : 0
+
+                        s.result = {
+                            found: true,
+                            name: raw.length != 0 ? raw : "alias",
+                            span_start
+                        }
+                    }
+                }
+            }
+
+            s.pos += 1
+        },
+        return: s => s.result
+    })
+}

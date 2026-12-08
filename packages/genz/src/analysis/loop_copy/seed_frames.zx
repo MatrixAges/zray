@@ -1,0 +1,160 @@
+import integers from "std:integer"
+import { StatementKind } from "core/control_table/model"
+
+import type { Control } from "core/control_table/model"
+import type { Frame } from "./model"
+
+export type Input = {
+    control: Control,
+    root_block: u32
+}
+
+export type Output = Frame[]
+
+/// Collects root expression frames from `in.root_block` and nested control blocks.
+export default function (in: Input): Output {
+    const empty_frames: Frame[] = []
+    const none_body: u32? = null
+
+    return loop({
+        block_stack: [in.root_block],
+        frames: empty_frames
+    }, {
+        while: b => b.block_stack.length != 0,
+        next: b => {
+            const popped = b.block_stack.pop()
+            const blk_opt = popped[1]
+
+            b.block_stack = popped[0]
+
+            if (blk_opt != null) {
+                const blk = integers.widen(blk_opt)
+                const first = integers.widen(in.control.block_first[blk])
+                const len = integers.widen(in.control.block_count[blk])
+
+                b = loop({
+                    pos: first,
+                    end: first + len,
+                    block_stack: b.block_stack,
+                    frames: b.frames
+                }, {
+                    while: s => s.pos < s.end,
+                    next: s => {
+                        const sk = in.control.statement_kinds[s.pos]
+                        const pl =
+                            integers.widen(in.control.statement_payloads[s.pos])
+
+                        if (sk == StatementKind.Evaluate) {
+                            s.frames = s.frames.push({
+                                expr: in.control.evaluations[pl],
+                                loop_body: none_body
+                            })[0]
+                        } else if (sk == StatementKind.Constant) {
+                            s.frames = s.frames.push({
+                                expr: in.control.constant_values[pl],
+                                loop_body: none_body
+                            })[0]
+                        } else if (sk == StatementKind.Parallel) {
+                            const p_first =
+                                integers.widen(in.control.parallel_first[pl])
+                            const p_end =
+                                p_first +
+                                integers.widen(in.control.parallel_count[pl])
+
+                            s.frames = loop({
+                                p: p_first,
+                                frames: s.frames
+                            }, {
+                                while: ps => ps.p < p_end,
+                                next: ps => {
+                                    ps.frames = ps.frames.push({
+                                        expr: in.control.parallel_values[ps.p],
+                                        loop_body: none_body
+                                    })[0]
+                                    ps.p += 1
+                                },
+                                return: ps => ps.frames
+                            })
+                        } else if (sk == StatementKind.Destructure) {
+                            s.frames = s.frames.push({
+                                expr: in.control.destructure_values[pl],
+                                loop_body: none_body
+                            })[0]
+                        } else if (sk == StatementKind.Branch) {
+                            s.frames = s.frames.push({
+                                expr: in.control.branch_conditions[pl],
+                                loop_body: none_body
+                            })[0]
+                            s.block_stack =
+                                s.block_stack.push(in.control.branch_yes[pl])[0]
+                            s.block_stack =
+                                s.block_stack.push(in.control.branch_no[pl])[0]
+                        } else if (sk == StatementKind.Switch) {
+                            s.frames = s.frames.push({
+                                expr: in.control.selection_subjects[pl],
+                                loop_body: none_body
+                            })[0]
+                            const c_first =
+                                integers.widen(in.control.selection_first[pl])
+                            const c_end =
+                                c_first +
+                                integers.widen(in.control.selection_count[pl])
+
+                            const sw_out = loop({
+                                c: c_first,
+                                c_end,
+                                block_stack: s.block_stack,
+                                frames: s.frames
+                            }, {
+                                while: sw => sw.c < sw.c_end,
+                                next: sw => {
+                                    const cv = in.control.case_values[sw.c]
+
+                                    if (cv != null) {
+                                        sw.frames = sw.frames.push({
+                                            expr: cv,
+                                            loop_body: none_body
+                                        })[0]
+                                    }
+
+                                    sw.block_stack = sw.block_stack.push(
+                                        in.control.case_bodies[sw.c]
+                                    )[0]
+                                    sw.c += 1
+                                },
+                                return: sw => ({
+                                    block_stack: sw.block_stack,
+                                    frames: sw.frames
+                                })
+                            })
+
+                            s.block_stack = sw_out.block_stack
+                            s.frames = sw_out.frames
+                        } else if (sk == StatementKind.StoreSet) {
+                            s.frames = s.frames.push({
+                                expr: in.control.setter_values[pl],
+                                loop_body: none_body
+                            })[0]
+                        } else if (sk == StatementKind.Result) {
+                            const rv = in.control.results[pl]
+
+                            if (rv != null) {
+                                s.frames = s.frames.push({
+                                    expr: rv,
+                                    loop_body: none_body
+                                })[0]
+                            }
+                        }
+
+                        s.pos += 1
+                    },
+                    return: s => ({
+                        block_stack: s.block_stack,
+                        frames: s.frames
+                    })
+                })
+            }
+        },
+        return: b => b.frames
+    })
+}

@@ -1,0 +1,61 @@
+import type { Control } from "core/control_table/model"
+import type { Expressions } from "core/expression_table/model"
+import type { Table as FunctionTable } from "core/function_table/model"
+import type { Symbols } from "core/symbol_table/model"
+import type { Table as TypeTable } from "core/type_table/model"
+
+export enum WarningKind {
+    ListPush,
+    ListConcat,
+    ListPop,
+    ListSplice,
+    ListUpdate,
+    ListFilter,
+    ListMap,
+    ListSort,
+    ListReverse,
+    MapSet,
+    MapDelete,
+    SetAdd,
+    SetDelete,
+    StringAppend
+}
+
+export type Warning = {
+    kind: WarningKind,
+    target_name: string,
+    span_start: u64,
+    span_end: u64,
+    alias_name?: string,
+    alias_span_start?: u64,
+    function_index?: u32
+}
+
+export type PlanView = {
+    flags: u8[],
+    slot_first: u32[],
+    transfers: u64[]
+}
+
+export type Frame = {
+    expr: u32,
+    loop_body?: u32
+}
+
+export type AnalyzeInput = {
+    types: TypeTable,
+    body_symbols: Symbols,
+    body_expressions: Expressions,
+    body_control: Control,
+    body_root?: u32,
+    entry_plan: PlanView,
+    functions: FunctionTable,
+    function_symbols: Symbols[],
+    function_plans: PlanView[]
+}
+
+export type FormatInput = {
+    path: string,
+    source: string,
+    warning: Warning
+}

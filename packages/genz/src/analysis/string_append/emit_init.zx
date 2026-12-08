@@ -1,0 +1,142 @@
+import bytes from "std:bytes"
+
+import assignment from "../../ast/context/assignment"
+import boolean from "../../ast/context/boolean"
+import call from "../../ast/context/call"
+import field from "../../ast/context/field"
+import identifier from "../../ast/context/identifier"
+import integer from "../../ast/context/integer"
+import method from "../../ast/context/method"
+import primitive from "../../ast/context/primitive"
+import unary from "../../ast/context/unary"
+import branch from "../../ast/statements/branch"
+import {
+    ExpressionsPrimitive,
+    ExpressionsUnaryOperator
+} from "../../printer/model/expressions"
+import namedRef from "./named_ref"
+
+import type { State } from "../../ast/context/model"
+
+export type Input = {
+    state: State,
+    shared_types: bool,
+    buf_name: string,
+    init_name: string,
+    state_name: string,
+    field_name: string
+}
+
+export type Output = {
+    state: State,
+    u8_prim: u32,
+    zero: u32,
+    buf_ident: u32,
+    true_lit: u32,
+    stmt_start: u64
+}
+
+/// Emits lazy iteration-1 seeding for a string-append growth buffer and returns setup ids.
+export default function (in: Input): Output {
+    const buf_ident = identifier({
+        state: in.state,
+        name: bytes.fromText(in.buf_name)
+    })
+
+    const init_ident = identifier({
+        state: buf_ident.state,
+        name: bytes.fromText(in.init_name)
+    })
+
+    const u8_prim = primitive({
+        state: init_ident.state,
+        value: ExpressionsPrimitive.U8
+    })
+
+    const slice_ctor_ref = namedRef({
+        state: u8_prim.state,
+        shared_types: in.shared_types,
+        name: "ZxSlice"
+    })
+
+    const slice_ctor = call({
+        state: slice_ctor_ref.state,
+        callee: slice_ctor_ref.id,
+        arguments: [u8_prim.id],
+        fallible: false
+    })
+
+    const state_ident = identifier({
+        state: slice_ctor.state,
+        name: bytes.fromText(in.state_name)
+    })
+
+    const state_field = field({
+        state: state_ident.state,
+        target: state_ident.id,
+        name: bytes.fromText(in.field_name)
+    })
+
+    const zero = integer({
+        state: state_field.state,
+        value: 0
+    })
+
+    const seeded = method({
+        state: zero.state,
+        target: slice_ctor.id,
+        path: ["fromSlice"],
+        arguments: [
+            state_field.id,
+            zero.id
+        ]
+    })
+
+    const yes_assign_buf = assignment({
+        state: seeded.state,
+        target: buf_ident.id,
+        value: seeded.id
+    })
+
+    const true_lit = boolean({
+        state: yes_assign_buf,
+        value: true
+    })
+
+    const yes_assign_init = assignment({
+        state: true_lit.state,
+        target: init_ident.id,
+        value: true_lit.id
+    })
+
+    const not_init = unary({
+        state: yes_assign_init,
+        operator: ExpressionsUnaryOperator.Not,
+        operand: init_ident.id
+    })
+
+    const stmt_start = not_init.state.statements.tags.length
+
+    const init_branch = branch({
+        table: not_init.state.statements,
+        base: not_init.state.source.statement_base,
+        condition: not_init.id,
+        yes_start: not_init.state.source.statement_base,
+        yes_count: 2,
+        no_start: 0,
+        no_count: 0
+    })
+
+    return {
+        state: {
+            ...not_init.state,
+            statements: init_branch.table,
+            valid: not_init.state.valid && init_branch.valid
+        },
+        u8_prim: u8_prim.id,
+        zero: zero.id,
+        buf_ident: buf_ident.id,
+        true_lit: true_lit.id,
+        stmt_start
+    }
+}

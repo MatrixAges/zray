@@ -1,0 +1,92 @@
+import bytes from "std:bytes"
+import {
+    scalar_bool,
+    scalar_f32,
+    scalar_f64,
+    scalar_string
+} from "core/type_table/const"
+
+import builtin from "../../ast/context/builtin"
+import conditional from "../../ast/context/conditional"
+import constSlice from "../../ast/context/const_slice"
+import text from "../../ast/context/text"
+import { ExpressionsBuiltinName, ExpressionsKind } from "../../printer/model/expressions"
+import decimal from "../templates/decimal"
+import float from "../templates/float"
+
+import type { State, Node } from "../../ast/context/model"
+
+export type Input = {
+    state: State,
+    u8_prim: u32,
+    expr_id: u32,
+    scalar: u32
+}
+
+export type Output = Node
+
+/// Formats one suffix interpolation piece as a `[]const u8` AST expression.
+export default function (in: Input): Output {
+    if (in.scalar == scalar_string) {
+        return {
+            state: in.state,
+            id: in.expr_id
+        }
+    }
+
+    if (in.scalar == scalar_bool) {
+        const const_u8 = constSlice({
+            state: in.state,
+            value: in.u8_prim
+        })
+
+        const raw_yes = text({
+            state: const_u8.state,
+            kind: ExpressionsKind.String,
+            value: bytes.fromText("true")
+        })
+
+        const yes = builtin({
+            state: raw_yes.state,
+            name: ExpressionsBuiltinName.As,
+            arguments: [
+                const_u8.id,
+                raw_yes.id
+            ]
+        })
+
+        const raw_no = text({
+            state: yes.state,
+            kind: ExpressionsKind.String,
+            value: bytes.fromText("false")
+        })
+
+        const no = builtin({
+            state: raw_no.state,
+            name: ExpressionsBuiltinName.As,
+            arguments: [
+                const_u8.id,
+                raw_no.id
+            ]
+        })
+
+        return conditional({
+            state: no.state,
+            condition: in.expr_id,
+            yes: yes.id,
+            no: no.id
+        })
+    }
+
+    if (in.scalar == scalar_f32 || in.scalar == scalar_f64) {
+        return float({
+            state: in.state,
+            value: in.expr_id
+        })
+    }
+
+    return decimal({
+        state: in.state,
+        value: in.expr_id
+    })
+}

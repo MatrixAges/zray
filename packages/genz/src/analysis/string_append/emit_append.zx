@@ -1,0 +1,90 @@
+import block from "../../ast/context/block"
+import initialize from "../../ast/context/initialize"
+import method from "../../ast/context/method"
+import fresh from "../../ast/fresh"
+import emitCopy from "./emit_copy"
+import emitInit from "./emit_init"
+
+import type { Input as Origin, Variables } from "../../ast/context/model"
+import type { Columns as Forms } from "../../ast/expressions/forms/model"
+import type { Columns as Expressions } from "../../ast/expressions/model"
+import type { Columns as Statements } from "../../ast/statements/model"
+import type { SuffixItem } from "./emit_copy"
+
+export type Input = {
+    origin: Origin,
+    shared_types: bool,
+    buf_name: string,
+    init_name: string,
+    state_name: string,
+    field_name: string,
+    suffix_items: SuffixItem[]
+}
+
+export type Output = {
+    expressions: Expressions,
+    forms: Forms,
+    statements: Statements,
+    variables: Variables,
+    serial: u64,
+    valid: bool,
+    root: u32
+}
+
+/// Lowers `s.acc = `${s.acc}${suffix...}`` into an exclusive `zxReserveExclusive` append block.
+export default function (in: Input): Output {
+    const start = initialize(in.origin)
+
+    const block_label = fresh({
+        serial: start.serial,
+        prefix: "zx_str_append_"
+    })
+
+    const init = emitInit({
+        state: {
+            ...start,
+            serial: block_label.serial
+        },
+        shared_types: in.shared_types,
+        buf_name: in.buf_name,
+        init_name: in.init_name,
+        state_name: in.state_name,
+        field_name: in.field_name
+    })
+
+    const copied = emitCopy({
+        state: init.state,
+        shared_types: in.shared_types,
+        u8_prim: init.u8_prim,
+        zero: init.zero,
+        buf_ident: init.buf_ident,
+        true_lit: init.true_lit,
+        suffix_items: in.suffix_items
+    })
+
+    const view_call = method({
+        state: copied,
+        target: init.buf_ident,
+        path: ["view"],
+        arguments: []
+    })
+
+    const wrapped = block({
+        state: view_call.state,
+        label: block_label.name,
+        first: init.stmt_start,
+        value: view_call.id
+    })
+
+    return {
+        ...wrapped.state.pick([
+            "expressions",
+            "forms",
+            "statements",
+            "variables",
+            "serial",
+            "valid"
+        ]),
+        root: wrapped.id
+    }
+}

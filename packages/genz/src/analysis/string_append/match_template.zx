@@ -1,0 +1,158 @@
+import integers from "std:integer"
+import { ExpressionKind } from "core/expression_table/kinds"
+import {
+    scalar_bool,
+    scalar_f32,
+    scalar_f64,
+    scalar_i32,
+    scalar_i64,
+    scalar_string,
+    scalar_u16,
+    scalar_u32,
+    scalar_u64,
+    scalar_u8
+} from "core/type_table/const"
+import kind from "core/type_table/kind"
+import { Kind } from "core/type_table/model"
+
+import type { Expressions } from "core/expression_table/model"
+import type { Table as TypeTable } from "core/type_table/model"
+
+export type Input = {
+    types: TypeTable,
+    expressions: Expressions,
+    expr_id: u32,
+    symbol_id: u32,
+    field_index: u32
+}
+
+export type Output = {
+    matched: bool,
+    first_non_empty: u32,
+    prefix_expr: u32
+}
+
+/// Matches a template expression of the form `` `${s.field}${scalar_suffix...}` ``
+/// targeting `(in.symbol_id).in.field_index`.
+export default function (in: Input): Output {
+    const empty_out: Output = {
+        matched: false,
+        first_non_empty: 0,
+        prefix_expr: 0
+    }
+
+    const id = integers.widen(in.expr_id)
+
+    if (in.expressions.kinds[id] != ExpressionKind.Template) {
+        return empty_out
+    }
+
+    const first = integers.widen(in.expressions.lhs[id])
+    const count = integers.widen(in.expressions.rhs[id])
+
+    const prefix_pos = loop({
+        pos: 0,
+        found: false
+    }, {
+        while: state => !state.found && state.pos < count,
+        next: state => {
+            const item = integers.widen(in.expressions.extra[first + state.pos])
+            const empty_str =
+                in.expressions.kinds[item] == ExpressionKind.String &&
+                in.expressions.strings[integers.widen(
+                    in.expressions.lhs[item]
+                )].length == 0
+
+            if (empty_str) {
+                state.pos += 1
+            } else {
+                state.found = true
+            }
+        },
+        return: state => state.found ? state.pos : count
+    })
+
+    if (prefix_pos >= count) {
+        return empty_out
+    }
+
+    const prefix_expr = in.expressions.extra[first + prefix_pos]
+    const p_id = integers.widen(prefix_expr)
+
+    const valid_field =
+        in.expressions.kinds[p_id] == ExpressionKind.Field &&
+        in.expressions.rhs[p_id] == in.field_index
+
+    if (!valid_field) {
+        return empty_out
+    }
+
+    const target_id = integers.widen(in.expressions.lhs[p_id])
+
+    const is_target =
+        in.expressions.kinds[target_id] == ExpressionKind.Reference &&
+        in.expressions.lhs[target_id] == in.symbol_id
+
+    if (!is_target) {
+        return empty_out
+    }
+
+    const suffix_check = loop({
+        pos: prefix_pos + 1,
+        valid: true,
+        suffix_count: 0
+    }, {
+        while: state => state.valid && state.pos < count,
+        next: state => {
+            const item = integers.widen(in.expressions.extra[first + state.pos])
+            const empty_str =
+                in.expressions.kinds[item] == ExpressionKind.String &&
+                in.expressions.strings[integers.widen(
+                    in.expressions.lhs[item]
+                )].length == 0
+
+            if (!empty_str) {
+                const t_id = integers.widen(in.expressions.types[item])
+                const scalar_id = in.types.first[t_id]
+
+                const supported_scalar =
+                    kind(in.types.kinds[t_id]) == Kind.Scalar &&
+                    match scalar_id {
+                        scalar_string => true,
+                        scalar_bool => true,
+                        scalar_u8 => true,
+                        scalar_u16 => true,
+                        scalar_u32 => true,
+                        scalar_u64 => true,
+                        scalar_i32 => true,
+                        scalar_i64 => true,
+                        scalar_f32 => true,
+                        scalar_f64 => true,
+                        _ => false
+                    }
+
+                if (!supported_scalar) {
+                    state.valid = false
+                } else {
+                    state.suffix_count += 1
+                }
+            }
+
+            state.pos += 1
+        },
+        return: state => ({
+            valid: state.valid,
+            suffix_count: state.suffix_count
+        })
+    })
+
+    if (!suffix_check.valid || suffix_check.suffix_count == 0) {
+        return empty_out
+    }
+
+    return {
+        matched: true,
+        first_non_empty: integers.narrow(prefix_pos),
+        prefix_expr
+    }
+}

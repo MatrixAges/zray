@@ -1,0 +1,55 @@
+import integers from "std:integer"
+
+import collectBody from "./collect_body"
+
+import type { AnalyzeInput, Warning } from "./model"
+
+export type Input = AnalyzeInput
+
+export type Output = Warning[]
+
+/// Analyzes entry and all function bodies in `in` and returns all `perf-loop-copy` warnings.
+export default function (in: Input): Output {
+    const empty_warnings: Warning[] = []
+    const none_fn: u32? = null
+
+    const entry_warnings = match {
+        in.body_root != null => collectBody({
+            types: in.types,
+            symbols: in.body_symbols,
+            expressions: in.body_expressions,
+            control: in.body_control,
+            plan: in.entry_plan,
+            root_block: in.body_root,
+            fn_index: none_fn,
+            warnings: empty_warnings
+        }),
+        _ => empty_warnings
+    }
+
+    return loop({
+        pos: 0,
+        warnings: entry_warnings
+    }, {
+        while: state => state.pos < in.functions.roots.length,
+        next: state => {
+            const root = in.functions.roots[state.pos]
+
+            if (root != null) {
+                state.warnings = collectBody({
+                    types: in.types,
+                    symbols: in.function_symbols[state.pos],
+                    expressions: in.functions.expressions[state.pos],
+                    control: in.functions.control[state.pos],
+                    plan: in.function_plans[state.pos],
+                    root_block: root,
+                    fn_index: integers.narrow(state.pos),
+                    warnings: state.warnings
+                })
+            }
+
+            state.pos += 1
+        },
+        return: state => state.warnings
+    })
+}

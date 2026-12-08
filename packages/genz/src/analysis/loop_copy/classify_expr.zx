@@ -1,0 +1,131 @@
+import integers from "std:integer"
+import decodeCollectionKind from "core/expression_table/decode/collection_kind"
+import decodeTransformKind from "core/expression_table/decode/transform_kind"
+import {
+    CollectionKind,
+    ExpressionKind,
+    TransformKind
+} from "core/expression_table/kinds"
+
+import {
+    buffered_flag,
+    frontier_flag,
+    in_place_flag,
+    retract_flag
+} from "../uniqueness/function/plan/const"
+import { WarningKind } from "./model"
+
+import type { Expressions } from "core/expression_table/model"
+
+export type Input = {
+    expressions: Expressions,
+    expr_id: u32,
+    raw_flags: u64
+}
+
+export type Output = {
+    matched: bool,
+    warn_kind: WarningKind,
+    target: u32,
+    in_place: bool
+}
+
+/// Classifies whether an expression is a loop-copy candidate (`ListOperation`, `ListUpdate`,
+/// or `Filter`/same-type `Map` transform) and whether uniqueness proved it in-place.
+export default function (in: Input): Output {
+    const empty: Output = {
+        matched: false,
+        warn_kind: WarningKind.ListPush,
+        target: in.expr_id,
+        in_place: false
+    }
+
+    const id = integers.widen(in.expr_id)
+    const kind = in.expressions.kinds[id]
+
+    if (kind == ExpressionKind.ListOperation) {
+        const first = integers.widen(in.expressions.lhs[id])
+        const op = decodeCollectionKind(in.expressions.extra[first])
+
+        const skip =
+            (
+                - op == CollectionKind.Slice
+                - or op == CollectionKind.MapGet
+                - or op == CollectionKind.MapHas
+                - or op == CollectionKind.SetHas
+            )
+
+        if (skip) {
+            return empty
+        }
+
+        const in_place = match op {
+            CollectionKind.Push =>
+                integers.andBits(in.raw_flags, frontier_flag) != 0 ||
+                integers.andBits(in.raw_flags, buffered_flag) != 0,
+            CollectionKind.Concat =>
+                integers.andBits(in.raw_flags, frontier_flag) != 0 ||
+                integers.andBits(in.raw_flags, buffered_flag) != 0,
+            CollectionKind.Pop =>
+                integers.andBits(in.raw_flags, retract_flag) != 0 ||
+                integers.andBits(in.raw_flags, buffered_flag) != 0,
+            _ => integers.andBits(in.raw_flags, in_place_flag) != 0
+        }
+
+        const warn_kind = match op {
+            CollectionKind.Push => WarningKind.ListPush,
+            CollectionKind.Concat => WarningKind.ListConcat,
+            CollectionKind.Pop => WarningKind.ListPop,
+            CollectionKind.Splice => WarningKind.ListSplice,
+            CollectionKind.Sort => WarningKind.ListSort,
+            CollectionKind.Reverse => WarningKind.ListReverse,
+            CollectionKind.MapSet => WarningKind.MapSet,
+            CollectionKind.MapDelete => WarningKind.MapDelete,
+            CollectionKind.SetAdd => WarningKind.SetAdd,
+            _ => WarningKind.SetDelete
+        }
+
+        return {
+            matched: true,
+            warn_kind,
+            target: in.expressions.extra[first + 1],
+            in_place
+        }
+    }
+
+    if (kind == ExpressionKind.ListUpdate) {
+        const in_place =
+            integers.andBits(in.raw_flags, in_place_flag) != 0 ||
+            integers.andBits(in.raw_flags, buffered_flag) != 0
+
+        return {
+            matched: true,
+            warn_kind: WarningKind.ListUpdate,
+            target: in.expressions.rhs[id],
+            in_place
+        }
+    }
+
+    if (kind == ExpressionKind.Transform) {
+        const first = integers.widen(in.expressions.lhs[id])
+        const tk = decodeTransformKind(in.expressions.extra[first])
+        const target = in.expressions.extra[first + 1]
+
+        const same_type =
+            in.expressions.types[id] == in.expressions.types[integers.widen(target)]
+
+        const is_filter = tk == TransformKind.Filter
+        const is_same_map = tk == TransformKind.Map && same_type
+
+        if (is_filter || is_same_map) {
+            return {
+                matched: true,
+                warn_kind: is_filter ? WarningKind.ListFilter : WarningKind.ListMap,
+                target,
+                in_place: integers.andBits(in.raw_flags, in_place_flag) != 0
+            }
+        }
+    }
+
+    return empty
+}

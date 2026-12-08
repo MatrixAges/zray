@@ -1,0 +1,35 @@
+import bytes from "std:bytes"
+
+import field from "../../ast/context/field"
+import identifier from "../../ast/context/identifier"
+
+import type { State, Node } from "../../ast/context/model"
+
+export type Input = {
+    state: State,
+    shared_types: bool,
+    name: string
+}
+
+export type Output = Node
+
+/// Resolves a generated runtime symbol either inside the current file or through `zx_abi`.
+export default function (in: Input): Output {
+    if (!in.shared_types) {
+        return identifier({
+            state: in.state,
+            name: bytes.fromText(in.name)
+        })
+    }
+
+    const abi = identifier({
+        state: in.state,
+        name: bytes.fromText("zx_abi")
+    })
+
+    return field({
+        state: abi.state,
+        target: abi.id,
+        name: bytes.fromText(in.name)
+    })
+}

@@ -1,0 +1,162 @@
+import bytes from "std:bytes"
+
+import block from "../../ast/context/block"
+import boolean from "../../ast/context/boolean"
+import builtin from "../../ast/context/builtin"
+import call from "../../ast/context/call"
+import constSlice from "../../ast/context/const_slice"
+import initialize from "../../ast/context/initialize"
+import integer from "../../ast/context/integer"
+import method from "../../ast/context/method"
+import primitive from "../../ast/context/primitive"
+import text from "../../ast/context/text"
+import variable from "../../ast/context/variable"
+import fresh from "../../ast/fresh"
+import {
+    ExpressionsBuiltinName,
+    ExpressionsKind,
+    ExpressionsPrimitive
+} from "../../printer/model/expressions"
+import namedRef from "./named_ref"
+
+import type { Input as Origin, State, Variables } from "../../ast/context/model"
+import type { Columns as Forms } from "../../ast/expressions/forms/model"
+import type { Columns as Expressions } from "../../ast/expressions/model"
+import type { Columns as Statements } from "../../ast/statements/model"
+
+export type Input = {
+    origin: Origin,
+    shared_types: bool,
+    buf_names: string[],
+    init_names: string[],
+    loop_expr: u32
+}
+
+export type Output = {
+    expressions: Expressions,
+    forms: Forms,
+    statements: Statements,
+    variables: Variables,
+    serial: u64,
+    valid: bool,
+    root: u32
+}
+
+/// Wraps an iteration expression in a block declaring reusable `ZxSlice(u8)` growth buffers.
+export default function (in: Input): Output {
+    const start = initialize(in.origin)
+
+    const wrap_label = fresh({
+        serial: start.serial,
+        prefix: "zx_str_wrap_"
+    })
+
+    const u8_prim = primitive({
+        state: {
+            ...start,
+            serial: wrap_label.serial
+        },
+        value: ExpressionsPrimitive.U8
+    })
+
+    const bool_prim = primitive({
+        state: u8_prim.state,
+        value: ExpressionsPrimitive.Bool
+    })
+
+    const slice_ctor_ref = namedRef({
+        state: bool_prim.state,
+        shared_types: in.shared_types,
+        name: "ZxSlice"
+    })
+
+    const slice_ctor = call({
+        state: slice_ctor_ref.state,
+        callee: slice_ctor_ref.id,
+        arguments: [u8_prim.id],
+        fallible: false
+    })
+
+    const const_u8 = constSlice({
+        state: slice_ctor.state,
+        value: u8_prim.id
+    })
+
+    const empty_str = text({
+        state: const_u8.state,
+        kind: ExpressionsKind.String,
+        value: bytes.fromText("")
+    })
+
+    const empty_cast = builtin({
+        state: empty_str.state,
+        name: ExpressionsBuiltinName.As,
+        arguments: [
+            const_u8.id,
+            empty_str.id
+        ]
+    })
+
+    const zero = integer({
+        state: empty_cast.state,
+        value: 0
+    })
+
+    const empty_slice = method({
+        state: zero.state,
+        target: slice_ctor.id,
+        path: ["fromSlice"],
+        arguments: [
+            empty_cast.id,
+            zero.id
+        ]
+    })
+
+    const false_lit = boolean({
+        state: empty_slice.state,
+        value: false
+    })
+
+    const declared = loop({
+        state: false_lit.state,
+        pos: 0
+    }, {
+        while: s => s.pos < in.buf_names.length && s.state.valid,
+        next: s => {
+            const with_buf = variable({
+                state: s.state,
+                name: bytes.fromText(in.buf_names[s.pos]),
+                type_expr: slice_ctor.id,
+                value: empty_slice.id
+            })
+
+            s.state = variable({
+                state: with_buf,
+                name: bytes.fromText(in.init_names[s.pos]),
+                type_expr: bool_prim.id,
+                value: false_lit.id
+            })
+            s.pos += 1
+        },
+        return: s => s.state
+    })
+
+    const wrapped = block({
+        state: declared,
+        label: wrap_label.name,
+        first: 0,
+        value: in.loop_expr
+    })
+
+    return {
+        ...wrapped.state.pick([
+            "expressions",
+            "forms",
+            "statements",
+            "variables",
+            "serial",
+            "valid"
+        ]),
+        root: wrapped.id
+    }
+}

@@ -1,0 +1,207 @@
+import integers from "std:integer"
+import decodeOptional from "core/expression_table/decode/optional"
+import { ExpressionKind } from "core/expression_table/kinds"
+import kind from "core/type_table/kind"
+import { Kind } from "core/type_table/model"
+
+import scanFields from "./scan_fields"
+import validateAccesses from "./validate_accesses"
+
+import type { AnalyzeInput, Plan, TemplateMatch } from "./model"
+
+export type Input = AnalyzeInput
+
+export type Output = Plan?
+
+    /// Inspects an `Iteration` expression for an exclusive chain of `Object` updates containing
+    /// unaliased self-prefix template appends (`s.acc = `${s.acc}${piece}``).
+export default function (in: Input): Output {
+    const iter_idx = integers.widen(in.expr_id)
+
+    if (in.expressions.kinds[iter_idx] != ExpressionKind.Iteration) {
+        return null
+    }
+
+    const iter_first = integers.widen(in.expressions.lhs[iter_idx])
+    const param = in.expressions.extra[iter_first + 2]
+    const body = in.expressions.extra[iter_first + 5]
+    const state_type = in.symbols.types[integers.widen(param)]
+    const st_idx = integers.widen(state_type)
+
+    if (kind(in.types.kinds[st_idx]) != Kind.Object) {
+        return null
+    }
+
+    const field_count = integers.widen(in.types.second[st_idx])
+    const field_base = integers.widen(in.types.first[st_idx])
+    const body_idx = integers.widen(body)
+
+    if (field_count == 0 || in.expressions.kinds[body_idx] != ExpressionKind.Scope) {
+        return null
+    }
+
+    const scope_first = integers.widen(in.expressions.lhs[body_idx])
+    const binding_count = integers.widen(in.expressions.rhs[body_idx])
+
+    if (binding_count == 0) {
+        return null
+    }
+
+    const expr_count = in.expressions.kinds.length
+    const empty_bools: bool[] = []
+
+    const allowed_init = loop(empty_bools, {
+        while: items => items.length < expr_count,
+        next: items => {
+            items = items.push(false)[0]
+        }
+    })
+
+    const cand_init = loop(empty_bools, {
+        while: items => items.length < field_count,
+        next: items => {
+            items = items.push(false)[0]
+        }
+    })
+
+    const empty_matches: TemplateMatch[] = []
+
+    const scan = loop({
+        b_idx: 0,
+        cur_sym: param,
+        chain_syms: [param],
+        allowed: allowed_init,
+        used: cand_init,
+        disqualified: cand_init,
+        raw_matches: empty_matches,
+        invalid_field: false
+    }, {
+        while: s => !s.invalid_field && s.b_idx < binding_count,
+        next: s => {
+            const sym =
+                decodeOptional(in.expressions.extra[scope_first + 1 + s.b_idx])
+            const val = integers.widen(
+                in.expressions.extra[scope_first + 1 + binding_count + s.b_idx]
+            )
+            const obj_match =
+                sym != null &&
+                in.expressions.types[val] == state_type &&
+                in.expressions.kinds[val] == ExpressionKind.Object
+
+            if (
+                obj_match && in.expressions.rhs[val] == in.types.second[st_idx]
+            ) {
+                const f_scan = scanFields({
+                    types: in.types,
+                    expressions: in.expressions,
+                    obj_idx: val,
+                    field_base,
+                    field_count,
+                    cur_sym: s.cur_sym,
+                    allowed: s.allowed,
+                    used: s.used,
+                    disqualified: s.disqualified,
+                    raw_matches: s.raw_matches
+                })
+
+                s.allowed = f_scan.allowed
+                s.used = f_scan.used
+                s.disqualified = f_scan.disqualified
+                s.raw_matches = f_scan.raw_matches
+                s.invalid_field = f_scan.invalid
+
+                if (!s.invalid_field && sym != null) {
+                    s.cur_sym = sym
+                    s.chain_syms = s.chain_syms.push(sym)[0]
+                }
+            }
+
+            s.b_idx += 1
+        },
+        return: s => s
+    })
+
+    const no_candidates =
+        scan.invalid_field || scan.chain_syms.length <= 1 || scan.raw_matches.length == 0
+
+    if (no_candidates) {
+        return null
+    }
+
+    const scope_result = in.expressions.extra[scope_first]
+    const sr_idx = integers.widen(scope_result)
+
+    const valid_result =
+        in.expressions.kinds[sr_idx] == ExpressionKind.Reference &&
+        in.expressions.lhs[sr_idx] == scan.cur_sym
+
+    if (!valid_result) {
+        return null
+    }
+
+    const check = validateAccesses({
+        expressions: in.expressions,
+        root_expr: body,
+        scope_result,
+        chain_syms: scan.chain_syms,
+        allowed_field_exprs: scan.allowed,
+        candidates_len: field_count
+    })
+
+    if (!check.valid) {
+        return null
+    }
+
+    const none_u32: u32? = null
+    const empty_slots: u32?[] = []
+
+    const field_to_slot = loop(empty_slots, {
+        while: items => items.length < field_count,
+        next: items => {
+            items = items.push(none_u32)[0]
+        }
+    })
+
+    const empty_u32: u32[] = []
+
+    const out = loop({
+        pos: 0,
+        field_to_slot,
+        slots: empty_u32,
+        matches: empty_matches
+    }, {
+        while: s => s.pos < scan.raw_matches.length,
+        next: s => {
+            const entry = scan.raw_matches[s.pos]
+            const f_idx = integers.widen(entry.field_index)
+            const keep =
+                scan.used[f_idx] && !scan.disqualified[f_idx] &&
+                !check.disqualified[f_idx]
+
+            if (keep) {
+                const existing = s.field_to_slot[f_idx]
+                const next_slot: u32 = integers.narrow(s.slots.length)
+                const slot: u32 = existing == null ? next_slot : existing
+
+                if (existing == null) {
+                    s.slots = s.slots.push(entry.field_index)[0]
+                    s.field_to_slot[f_idx] = slot
+                }
+
+                s.matches = s.matches.push({
+                    ...entry,
+                    buf_slot: slot
+                })[0]
+            }
+
+            s.pos += 1
+        },
+        return: s => ({
+            field_count,
+            matches: s.matches,
+            slots: s.slots
+        })
+    })
+
+    return out.matches.length == 0 ? null : out
+}

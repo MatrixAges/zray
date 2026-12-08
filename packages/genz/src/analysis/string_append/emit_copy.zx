@@ -1,0 +1,232 @@
+import bytes from "std:bytes"
+
+import assignment from "../../ast/context/assignment"
+import binary from "../../ast/context/binary"
+import binding from "../../ast/context/binding"
+import builtin from "../../ast/context/builtin"
+import call from "../../ast/context/call"
+import expressionStatement from "../../ast/context/expression_statement"
+import field from "../../ast/context/field"
+import identifier from "../../ast/context/identifier"
+import slice from "../../ast/context/slice"
+import fresh from "../../ast/fresh"
+import {
+    ExpressionsBinaryOperator,
+    ExpressionsBuiltinName
+} from "../../printer/model/expressions"
+import { reserve_exclusive_name } from "../growth/const"
+import emitPiece from "./emit_piece"
+import namedRef from "./named_ref"
+
+import type { State } from "../../ast/context/model"
+
+export type SuffixItem = {
+    expr_id: u32,
+    scalar: u32
+}
+
+export type Input = {
+    state: State,
+    shared_types: bool,
+    u8_prim: u32,
+    zero: u32,
+    buf_ident: u32,
+    true_lit: u32,
+    suffix_items: SuffixItem[]
+}
+
+export type Output = State
+
+/// Lowers suffix pieces, grows the buffer via `zxReserveExclusive`, and copies each piece in place.
+export default function (in: Input): Output {
+    const empty_u32: u32[] = []
+
+    const pieces = loop({
+        state: in.state,
+        pos: 0,
+        idents: empty_u32,
+        lens: empty_u32
+    }, {
+        while: s => s.pos < in.suffix_items.length && s.state.valid,
+        next: s => {
+            const item = in.suffix_items[s.pos]
+            const piece = emitPiece({
+                state: s.state,
+                u8_prim: in.u8_prim,
+                expr_id: item.expr_id,
+                scalar: item.scalar
+            })
+
+            const p_name = fresh({
+                serial: piece.state.serial,
+                prefix: "zx_str_piece_"
+            })
+
+            const bound = binding({
+                state: {
+                    ...piece.state,
+                    serial: p_name.serial
+                },
+                name: p_name.name,
+                value: piece.id
+            })
+
+            const p_ident = identifier({
+                state: bound,
+                name: p_name.name
+            })
+
+            const p_len = field({
+                state: p_ident.state,
+                target: p_ident.id,
+                name: bytes.fromText("len")
+            })
+
+            s.state = p_len.state
+            s.idents = s.idents.push(p_ident.id)[0]
+            s.lens = s.lens.push(p_len.id)[0]
+            s.pos += 1
+        }
+    })
+
+    const old_len_name = fresh({
+        serial: pieces.state.serial,
+        prefix: "zx_str_old_"
+    })
+
+    const buf_len = field({
+        state: {
+            ...pieces.state,
+            serial: old_len_name.serial
+        },
+        target: in.buf_ident,
+        name: bytes.fromText("len")
+    })
+
+    const old_bound = binding({
+        state: buf_len.state,
+        name: old_len_name.name,
+        value: buf_len.id
+    })
+
+    const old_ident = identifier({
+        state: old_bound,
+        name: old_len_name.name
+    })
+
+    const total = loop({
+        state: old_ident.state,
+        id: old_ident.id,
+        pos: 0
+    }, {
+        while: s => s.pos < pieces.lens.length && s.state.valid,
+        next: s => {
+            const added = binary({
+                state: s.state,
+                operator: ExpressionsBinaryOperator.Add,
+                left: s.id,
+                right: pieces.lens[s.pos]
+            })
+
+            s.state = added.state
+            s.id = added.id
+            s.pos += 1
+        }
+    })
+
+    const new_len_name = fresh({
+        serial: total.state.serial,
+        prefix: "zx_str_new_"
+    })
+
+    const new_bound = binding({
+        state: {
+            ...total.state,
+            serial: new_len_name.serial
+        },
+        name: new_len_name.name,
+        value: total.id
+    })
+
+    const new_ident = identifier({
+        state: new_bound,
+        name: new_len_name.name
+    })
+
+    const reserve_ref = namedRef({
+        state: new_ident.state,
+        shared_types: in.shared_types,
+        name: reserve_exclusive_name
+    })
+
+    const alloc_ident = identifier({
+        state: reserve_ref.state,
+        name: bytes.fromText("allocator")
+    })
+
+    const grown = call({
+        state: alloc_ident.state,
+        callee: reserve_ref.id,
+        arguments: [
+            in.u8_prim,
+            alloc_ident.id,
+            in.buf_ident,
+            new_ident.id,
+            in.true_lit,
+            in.zero
+        ],
+        fallible: true
+    })
+
+    const assign_buf = assignment({
+        state: grown.state,
+        target: in.buf_ident,
+        value: grown.id
+    })
+
+    const buf_ptr = field({
+        state: assign_buf,
+        target: in.buf_ident,
+        name: bytes.fromText("ptr")
+    })
+
+    return loop({
+        state: buf_ptr.state,
+        cursor: old_ident.id,
+        pos: 0
+    }, {
+        while: s => s.pos < pieces.idents.length && s.state.valid,
+        next: s => {
+            const end_expr = binary({
+                state: s.state,
+                operator: ExpressionsBinaryOperator.Add,
+                left: s.cursor,
+                right: pieces.lens[s.pos]
+            })
+
+            const dst = slice({
+                state: end_expr.state,
+                target: buf_ptr.id,
+                start: s.cursor,
+                end: end_expr.id
+            })
+
+            const copy = builtin({
+                state: dst.state,
+                name: ExpressionsBuiltinName.Memcpy,
+                arguments: [
+                    dst.id,
+                    pieces.idents[s.pos]
+                ]
+            })
+
+            s.state = expressionStatement({
+                state: copy.state,
+                value: copy.id
+            })
+            s.cursor = end_expr.id
+            s.pos += 1
+        },
+        return: s => s.state
+    })
+}

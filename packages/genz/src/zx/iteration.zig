@@ -18,7 +18,6 @@ pub const Projection = zx.facade.DerefOptionalField(Request, "fields");
 
 const Execution = struct {
     const Resources = @import("iteration_value/root.zig").Resources;
-    const StringAppend = @import("string_append.zig");
     const Snapshot = zx.facade.DerefOptionalField(Receipt, "spans");
 
     frame: *Frame,
@@ -27,7 +26,7 @@ const Execution = struct {
     cache: Cache = undefined,
     resources: Resources = undefined,
     resources_open: bool = false,
-    string_appends: ?StringAppend.ActiveLoop = null,
+    string_appends: ?Lower.StringAppendLoop = null,
     fn resolve(self: *@This(), request: anytype) Lower.Error!Receipt {
         const frame = self.frame;
         const lowering = frame.lowering;
@@ -80,7 +79,7 @@ const Execution = struct {
             const prev_string_appends = lowering.string_appends;
 
             if (eligible_step and self.string_appends == null) {
-                self.string_appends = try StringAppend.prepareActiveLoop(lowering, frame.iteration);
+                self.string_appends = try prepareStringAppend(lowering, frame);
             }
 
             defer {
@@ -344,8 +343,54 @@ fn execute(frame: *Frame, temporary: std.mem.Allocator, renewal_source: ?*const 
     const expr_id = output.expression orelse return null;
 
     if (execution.string_appends) |*active| if (active.used) {
-        return try Execution.StringAppend.wrapLoopBuffers(self, active, @fromBackingInt(expr_id));
+        return try wrapStringAppend(self, active, @fromBackingInt(expr_id));
     };
 
     return @fromBackingInt(expr_id);
+}
+
+fn prepareStringAppend(lowering: *Lower, frame: *const Frame) Lower.Error!?Lower.StringAppendLoop {
+    const fn_entry = @import("generated_genz_exports").string_append_analyze_loop;
+    const Param = @typeInfo(@TypeOf(fn_entry)).@"fn".param_types[1].?;
+    const InputView = zx.facade.DerefOne(Param);
+    var scratch = std.heap.ArenaAllocator.init(lowering.workspace);
+
+    defer scratch.deinit();
+
+    const types = ir.TypeTable.borrow(zx.facade.DerefField(InputView, "types"), lowering.program.types);
+    const symbols = zx.columns.borrow(zx.facade.DerefField(InputView, "symbols"), @as(*const @TypeOf(lowering.program.symbols), &lowering.program.symbols));
+    const expressions = zx.columns.borrow(zx.facade.DerefField(InputView, "expressions"), @as(*const ir.ExpressionTable, &lowering.program.expressions));
+    const input_val: InputView = .{ .types = zx.facade.ref(@FieldType(InputView, "types"), &types), .symbols = zx.facade.ref(@FieldType(InputView, "symbols"), &symbols), .expressions = zx.facade.ref(@FieldType(InputView, "expressions"), &expressions), .expr_id = @backingInt(frame.id) };
+    const analyzed = (fn_entry(scratch.allocator(), zx.facade.ref(Param, &input_val)) catch |err| return @import("construction/publication.zig").failure(err)) orelse return null;
+    const matches = try lowering.allocator.alloc(Lower.StringAppendMatch, analyzed.matches.len);
+
+    for (analyzed.matches, matches) |src, *dst| dst.* = .{ .template_expr = src.template_expr, .field_index = src.field_index, .buf_slot = src.buf_slot, .first_non_empty = src.first_non_empty };
+
+    const buf_names = try lowering.allocator.alloc([]const u8, analyzed.slots.len);
+    const init_names = try lowering.allocator.alloc([]const u8, analyzed.slots.len);
+
+    for (0..analyzed.slots.len) |slot| {
+        const suffix = lowering.serial;
+        lowering.serial += 1;
+        buf_names[slot] = try std.fmt.allocPrint(lowering.allocator, "zx_str_buf_{d}", .{suffix});
+        init_names[slot] = try std.fmt.allocPrint(lowering.allocator, "zx_str_init_{d}", .{suffix});
+    }
+
+    return .{ .state_symbol = @backingInt(frame.iteration.parameter), .buf_names = buf_names, .init_names = init_names, .matches = matches, .parent = lowering.string_appends };
+}
+
+fn wrapStringAppend(self: *Lower, active: *const Lower.StringAppendLoop, loop_expr: node.ExpressionId) Lower.Error!node.ExpressionId {
+    const fn_entry = @import("generated_genz_exports").string_append_wrap_buffers;
+    const Param = @typeInfo(@TypeOf(fn_entry)).@"fn".param_types[1].?;
+    const InputView = zx.facade.DerefOne(Param);
+    const publication = @import("construction/publication.zig");
+    var scratch = std.heap.ArenaAllocator.init(self.workspace);
+
+    defer scratch.deinit();
+
+    const origin = publication.snapshot(zx.facade.DerefField(InputView, "origin"), self);
+    const input_val: InputView = .{ .origin = zx.facade.ref(@FieldType(InputView, "origin"), &origin), .shared_types = self.shared_types, .buf_names = active.buf_names, .init_names = active.init_names, .loop_expr = @backingInt(loop_expr) };
+    const out = fn_entry(scratch.allocator(), zx.facade.ref(Param, &input_val)) catch |err| return publication.failure(err);
+
+    return publication.appendAstFragment(self, out);
 }

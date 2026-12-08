@@ -1,0 +1,210 @@
+import integers from "std:integer"
+import { ExpressionKind } from "core/expression_table/kinds"
+
+import children from "../ir/children"
+import analyzeLoop from "../string_append/analyze_loop"
+import collectSites from "../string_append/collect_sites"
+import aliasWitness from "./alias_witness"
+import inspectExpr from "./inspect_expr"
+import { WarningKind } from "./model"
+import seedFrames from "./seed_frames"
+
+import type { Control } from "core/control_table/model"
+import type { Expressions } from "core/expression_table/model"
+import type { Symbols } from "core/symbol_table/model"
+import type { Table as TypeTable } from "core/type_table/model"
+import type { PlanView, Warning } from "./model"
+
+export type Input = {
+    types: TypeTable,
+    symbols: Symbols,
+    expressions: Expressions,
+    control: Control,
+    plan: PlanView,
+    root_block: u32,
+    fn_index?: u32,
+    warnings: Warning[]
+}
+
+export type Output = Warning[]
+
+/// Walks statements in `in.root_block` and recursively inspects loop expressions for
+/// disqualified string appends and per-iteration collection clones.
+export default function (in: Input): Output {
+    const count = in.expressions.kinds.length
+
+    if (count == 0) {
+        return in.warnings
+    }
+
+    const empty_bools: bool[] = []
+
+    const visited = loop(empty_bools, {
+        while: items => items.length < count,
+        next: items => {
+            items = items.push(false)[0]
+        }
+    })
+
+    const seed = seedFrames({
+        control: in.control,
+        root_block: in.root_block
+    })
+
+    return loop({
+        stack: seed,
+        visited,
+        warnings: in.warnings
+    }, {
+        while: state => state.stack.length != 0,
+        next: state => {
+            const popped = state.stack.pop()
+            const frame = popped[1]
+
+            state.stack = popped[0]
+
+            if (frame != null) {
+                const idx = integers.widen(frame.expr)
+
+                if (idx < count && !state.visited[idx]) {
+                    state.visited[idx] = true
+                    const kind = in.expressions.kinds[idx]
+
+                    if (frame.loop_body != null) {
+                        const warn = inspectExpr({
+                            types: in.types,
+                            symbols: in.symbols,
+                            expressions: in.expressions,
+                            plan: in.plan,
+                            loop_body: frame.loop_body,
+                            expr_id: frame.expr,
+                            fn_index: in.fn_index
+                        })
+
+                        if (warn != null) {
+                            state.warnings = state.warnings.push(warn)[0]
+                        }
+                    }
+
+                    if (kind == ExpressionKind.Iteration) {
+                        const fused = analyzeLoop({
+                            types: in.types,
+                            symbols: in.symbols,
+                            expressions: in.expressions,
+                            expr_id: frame.expr
+                        })
+                        const sites = collectSites({
+                            types: in.types,
+                            symbols: in.symbols,
+                            expressions: in.expressions,
+                            iter_id: frame.expr,
+                            fused
+                        })
+                        const iter_first = integers.widen(in.expressions.lhs[idx])
+                        const iter_initial = in.expressions.extra[iter_first]
+                        const iter_cond = in.expressions.extra[iter_first + 4]
+                        const iter_body = in.expressions.extra[iter_first + 5]
+                        const empty_str: string? = null
+                        const empty_u64: u64? = null
+                        const zero_u64: u64 = 0
+
+                        state.warnings = loop({
+                            pos: 0,
+                            warnings: state.warnings
+                        }, {
+                            while: w => w.pos < sites.length,
+                            next: w => {
+                                const site = sites[w.pos]
+
+                                if (!site.fused) {
+                                    const s_idx = integers.widen(site.expr_id)
+                                    const ok_span =
+                                        s_idx * 2 + 1 < in.expressions.spans.length
+                                    const span_start = match {
+                                        ok_span => in.expressions.spans[s_idx * 2],
+                                        _ => zero_u64
+                                    }
+                                    const span_end = match {
+                                        ok_span => in.expressions.spans[s_idx * 2 + 1],
+                                        _ => zero_u64
+                                    }
+                                    const s_sym_i = integers.widen(site.state_symbol)
+                                    const raw_s = match {
+                                        s_sym_i < in.symbols.names.length =>
+                                            in.symbols.names[s_sym_i],
+                                        _ => ""
+                                    }
+                                    const sym_label = raw_s.length != 0 ? raw_s : "state"
+                                    const witness = aliasWitness({
+                                        symbols: in.symbols,
+                                        expressions: in.expressions,
+                                        scope_expr: iter_body,
+                                        root_symbol: site.state_symbol,
+                                        root_field: site.field_index,
+                                        op_expr_id: site.expr_id
+                                    })
+
+                                    const alias_name: string? = match {
+                                        witness.found => witness.name,
+                                        _ => empty_str
+                                    }
+                                    const alias_span_start: u64? = match {
+                                        witness.found => witness.span_start,
+                                        _ => empty_u64
+                                    }
+
+                                    w.warnings = w.warnings.push({
+                                        kind: WarningKind.StringAppend,
+                                        target_name: `${sym_label}.${site.field_name}`,
+                                        span_start,
+                                        span_end,
+                                        alias_name,
+                                        alias_span_start,
+                                        function_index: in.fn_index
+                                    })[0]
+                                }
+
+                                w.pos += 1
+                            },
+                            return: w => w.warnings
+                        })
+
+                        state.stack = state.stack.push({
+                            expr: iter_initial,
+                            loop_body: frame.loop_body
+                        })[0]
+                        state.stack = state.stack.push({
+                            expr: iter_cond,
+                            loop_body: iter_body
+                        })[0]
+                        state.stack = state.stack.push({
+                            expr: iter_body,
+                            loop_body: iter_body
+                        })[0]
+                    } else {
+                        const kids = children({
+                            table: in.expressions,
+                            id: idx
+                        })
+
+                        state.stack = loop({
+                            pos: 0,
+                            items: state.stack
+                        }, {
+                            while: k => k.pos < kids.length,
+                            next: k => {
+                                k.items = k.items.push({
+                                    expr: kids[k.pos],
+                                    loop_body: frame.loop_body
+                                })[0]
+                                k.pos += 1
+                            },
+                            return: k => k.items
+                        })
+                    }
+                }
+            }
+        },
+        return: state => state.warnings
+    })
+}

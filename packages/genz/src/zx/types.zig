@@ -97,6 +97,14 @@ const TypeDefinitions = struct {
         const Input = zx.facade.DerefOne(generated.Input);
         const types = ir.TypeTable.borrow(zx.facade.DerefField(Input, "types"), self.program.types);
         const origin = @import("construction/publication.zig").snapshot(zx.facade.DerefField(Input, "origin"), self);
+        var abi_scratch = std.heap.ArenaAllocator.init(self.workspace);
+
+        defer abi_scratch.deinit();
+
+        const force_growth = if (!self.shared_types and declarations != null)
+            try needsStringAppendGrowth(self, abi_scratch.allocator())
+        else
+            false;
 
         const input: Input = .{
             .types = zx.facade.ref(@FieldType(Input, "types"), &types),
@@ -111,11 +119,8 @@ const TypeDefinitions = struct {
             .declaration_base = @intCast(self.builder.nodes.declaration_rows.tags.items.len),
             .shared_types = self.shared_types,
             .reuse_workspace = self.type_scratch != null,
+            .force_growth = force_growth,
         };
-
-        var abi_scratch = std.heap.ArenaAllocator.init(self.workspace);
-
-        defer abi_scratch.deinit();
 
         const result = (@import("zx").columns.invoke(generated.executeValue, abi_scratch.allocator(), &input) catch |err|
             return @import("construction/publication.zig").failure(err)) orelse return error.OutOfMemory;
@@ -135,17 +140,7 @@ const TypeDefinitions = struct {
         self.abi_types = self.types;
         self.abi_layouts = self.layouts;
 
-        if (result.growth) |growth| {
-            try appendTypeRows(self, declarations, growth);
-        } else if (!self.shared_types) {
-            if (declarations) |roots| {
-                const StringAppend = @import("string_append.zig");
-
-                if (StringAppend.programNeedsGrowth(self.program)) {
-                    try StringAppend.emitGrowthDecls(self, roots, exported);
-                }
-            }
-        }
+        if (result.growth) |growth| try appendTypeRows(self, declarations, growth);
 
         if (!self.shared_types) {
             if (declarations) |roots| {
@@ -158,6 +153,34 @@ const TypeDefinitions = struct {
         }
 
         self.uses_allocator = self.uses_allocator or result.uses_allocator;
+    }
+
+    fn needsStringAppendGrowth(self: *Lower, scratch: std.mem.Allocator) Lower.Error!bool {
+        const entry = @import("generated_genz_exports").string_append_program_needs_growth;
+        const Param = @typeInfo(@TypeOf(entry)).@"fn".param_types[1].?;
+        const Input = zx.facade.DerefOne(Param);
+        var functions: zx.facade.DerefField(Input, "functions") = undefined;
+        var functions_ext: zx.facade.DerefOne(@FieldType(@TypeOf(functions), "external")) = undefined;
+
+        ir.FunctionTable.bind(@TypeOf(functions), &functions, &functions_ext, &self.program.functions);
+
+        const fn_syms = try scratch.alloc(std.meta.Elem(@FieldType(Input, "function_symbols")), self.program.functions.symbols.len);
+
+        for (self.program.functions.symbols, 0..) |*sym, i| fn_syms[i] = zx.columns.borrow(@TypeOf(fn_syms[i]), sym);
+
+        const types = ir.TypeTable.borrow(zx.facade.DerefField(Input, "types"), self.program.types);
+        const body_symbols = zx.columns.borrow(zx.facade.DerefField(Input, "body_symbols"), @as(*const @TypeOf(self.program.symbols), &self.program.symbols));
+        const body_expressions = zx.columns.borrow(zx.facade.DerefField(Input, "body_expressions"), @as(*const ir.ExpressionTable, &self.program.expressions));
+
+        const input: Input = .{
+            .types = zx.facade.ref(@FieldType(Input, "types"), &types),
+            .body_symbols = zx.facade.ref(@FieldType(Input, "body_symbols"), &body_symbols),
+            .body_expressions = zx.facade.ref(@FieldType(Input, "body_expressions"), &body_expressions),
+            .functions = zx.facade.ref(@FieldType(Input, "functions"), &functions),
+            .function_symbols = fn_syms,
+        };
+
+        return entry(scratch, zx.facade.ref(Param, &input)) catch |err| return @import("construction/publication.zig").failure(err);
     }
 };
 

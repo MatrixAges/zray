@@ -32,7 +32,7 @@ borrowed_symbols: []bool = &.{},
 mutable_symbols: []bool = &.{},
 loop_state_symbol: ?u32 = null,
 loop_state_in_place: bool = false,
-string_appends: ?*@import("string_append.zig").ActiveLoop = null,
+string_appends: ?*StringAppendLoop = null,
 cache_reads: []u64 = &.{},
 cache: @import("expression_map.zig").Map(ir.ExprId) = .empty,
 iteration_spans: ?*@import("../node/blocks.zig").Sequence = null,
@@ -90,6 +90,26 @@ local_regular_function: bool = false,
 function_requests: *@FieldType(@typeInfo(@TypeOf(@import("generated_requests_facade").executeState)).@"fn".param_types[1].?, "state") = undefined,
 comparisons: *std.ArrayList(ir.TypeId) = undefined,
 task_declarations: *@import("auxiliary.zig") = undefined,
+pub const StringAppendMatch = struct { template_expr: u32, field_index: u32, buf_slot: u32, first_non_empty: u32 };
+
+pub const StringAppendLoop = struct {
+    state_symbol: u32,
+    buf_names: []const []const u8,
+    init_names: []const []const u8,
+    matches: []const StringAppendMatch,
+    used: bool = false,
+    parent: ?*const StringAppendLoop = null,
+    pub fn findMatch(head: *StringAppendLoop, template_expr: u32) ?struct { active: *StringAppendLoop, entry: StringAppendMatch } {
+        var cursor: ?*const StringAppendLoop = head;
+
+        while (cursor) |item| : (cursor = item.parent) {
+            for (item.matches) |entry| if (entry.template_expr == template_expr) return .{ .active = @constCast(item), .entry = entry };
+        }
+
+        return null;
+    }
+};
+
 pub inline fn borrowFrame(frame: *anyopaque) *Self {
     return @ptrCast(@alignCast(frame));
 }

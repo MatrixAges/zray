@@ -1,0 +1,73 @@
+import integers from "std:integer"
+import { ExpressionKind } from "core/expression_table/kinds"
+
+import analyzeLoop from "./analyze_loop"
+
+import type { GrowthInput } from "./model"
+
+export type Input = GrowthInput
+
+export type Output = bool
+
+/// Scans entry and all function expression tables to detect whether any loop triggers string-append fusion.
+export default function (in: Input): Output {
+    const body_hit = loop({
+        pos: 0,
+        found: false
+    }, {
+        while: state => !state.found && state.pos < in.body_expressions.kinds.length,
+        next: state => {
+            if (
+                in.body_expressions.kinds[state.pos] == ExpressionKind.Iteration
+            ) {
+                state.found = analyzeLoop({
+                    types: in.types,
+                    symbols: in.body_symbols,
+                    expressions: in.body_expressions,
+                    expr_id: integers.narrow(state.pos)
+                }) != null
+            }
+
+            state.pos += 1
+        },
+        return: state => state.found
+    })
+
+    if (body_hit) {
+        return true
+    }
+
+    return loop({
+        fn_idx: 0,
+        found: false
+    }, {
+        while: outer => !outer.found && outer.fn_idx < in.functions.expressions.length,
+        next: outer => {
+            const table = in.functions.expressions[outer.fn_idx]
+            const symbols = in.function_symbols[outer.fn_idx]
+
+            outer.found = loop({
+                pos: 0,
+                found: false
+            }, {
+                while: state => !state.found && state.pos < table.kinds.length,
+                next: state => {
+                    if (table.kinds[state.pos] == ExpressionKind.Iteration) {
+                        state.found = analyzeLoop({
+                            types: in.types,
+                            symbols,
+                            expressions: table,
+                            expr_id: integers.narrow(state.pos)
+                        }) != null
+                    }
+
+                    state.pos += 1
+                },
+                return: state => state.found
+            })
+
+            outer.fn_idx += 1
+        },
+        return: outer => outer.found
+    })
+}

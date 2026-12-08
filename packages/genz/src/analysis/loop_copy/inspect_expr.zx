@@ -1,0 +1,115 @@
+import integers from "std:integer"
+import { ExpressionKind } from "core/expression_table/kinds"
+
+import aliasWitness from "./alias_witness"
+import classifyExpr from "./classify_expr"
+import isTransferred from "./is_transferred"
+import resolveName from "./resolve_name"
+
+import type { Expressions } from "core/expression_table/model"
+import type { Symbols } from "core/symbol_table/model"
+import type { Table as TypeTable } from "core/type_table/model"
+import type { PlanView, Warning } from "./model"
+
+export type Input = {
+    types: TypeTable,
+    symbols: Symbols,
+    expressions: Expressions,
+    plan: PlanView,
+    loop_body: u32,
+    expr_id: u32,
+    fn_index?: u32
+}
+
+export type Output = Warning?
+
+    /// Inspects an expression inside a loop body and emits a `perf-loop-copy` warning when a
+    /// collection operation, update, filter, or same-type map degrades to copying.
+export default function (in: Input): Output {
+    const id = integers.widen(in.expr_id)
+    const zero_u64: u64 = 0
+
+    const raw_flags = match {
+        id < in.plan.flags.length => integers.widenByte(in.plan.flags[id]),
+        _ => zero_u64
+    }
+
+    const classified = classifyExpr({
+        expressions: in.expressions,
+        expr_id: in.expr_id,
+        raw_flags
+    })
+
+    if (!classified.matched) {
+        return null
+    }
+
+    const t_idx = integers.widen(classified.target)
+
+    const transferred = isTransferred({
+        plan: in.plan,
+        target_id: t_idx
+    })
+
+    if (classified.in_place && transferred) {
+        return null
+    }
+
+    const tgt_kind = in.expressions.kinds[t_idx]
+    const empty_u32: u32? = null
+
+    const has_root = match tgt_kind {
+        ExpressionKind.Reference => true,
+        ExpressionKind.Field =>
+            in.expressions.kinds[integers.widen(in.expressions.lhs[t_idx])] ==
+            ExpressionKind.Reference,
+        _ => false
+    }
+
+    const root_symbol = match tgt_kind {
+        ExpressionKind.Reference => in.expressions.lhs[t_idx],
+        _ => in.expressions.lhs[integers.widen(in.expressions.lhs[t_idx])]
+    }
+
+    const root_field = match tgt_kind {
+        ExpressionKind.Reference => empty_u32,
+        _ => in.expressions.rhs[t_idx]
+    }
+
+    const witness = match {
+        has_root => aliasWitness({
+            symbols: in.symbols,
+            expressions: in.expressions,
+            scope_expr: in.loop_body,
+            root_symbol,
+            root_field,
+            op_expr_id: in.expr_id
+        }),
+        _ => ({
+            found: false,
+            name: "",
+            span_start: 0
+        })
+    }
+
+    const span_valid = id * 2 + 1 < in.expressions.spans.length
+    const span_start = span_valid ? in.expressions.spans[id * 2] : 0
+    const span_end = span_valid ? in.expressions.spans[id * 2 + 1] : 0
+    const empty_str: string? = null
+    const empty_u64: u64? = null
+
+    return {
+        kind: classified.warn_kind,
+        target_name: resolveName({
+            types: in.types,
+            symbols: in.symbols,
+            expressions: in.expressions,
+            expr_id: classified.target
+        }),
+        span_start,
+        span_end,
+        alias_name: witness.found ? witness.name : empty_str,
+        alias_span_start: witness.found ? witness.span_start : empty_u64,
+        function_index: in.fn_index
+    }
+}

@@ -82,7 +82,7 @@ flowchart TD
 
 - [ ] **SH-Phase 0 完成**
     - [ ] **准备与 `genz` 存量越界清零（前置：[todos_diagnosis.md](todos_diagnosis.md) 核心能力落地）**
-        - 执行条件：核实 `todos_diagnosis` 中 Stage 2（平铺布局）与 Stage 4（`Map`/`Set`/`slice`）已合入并刷新引导器。
+        - 执行条件：核实 `todos_diagnosis` 中 Stage 2（平铺布局）与 Stage 4（`Map`/`Set`/`slice`）已合入并刷新引导器；其中 `evaluate/transform.d.zx`（`Lowering`）与 `ast/rows/expressions.d.zx`（`AstSink`）贯穿 `genz/src/analysis/` 以桥接 `genz/src/zx/*.zig` 与 `genz/src/node/*.zig`，其彻底移除依赖 `SH-2` 完成 `genz/src/zx/` 与 `genz/src/node/` 收口而非独立前置完成。
         - [ ] **轨道 `SH0-A`：清除 `genz` 仅剩 2 处 `mutable_opaque` 与 4 处非平台 `.d.zx` 回调（OWNS: `packages/genz/src`）**
             - [ ] 迁出 `packages/genz/src/analysis/expressions/evaluate/transform.d.zx` 中的 `mutable_opaque`（1 处）至纯 ZX 值转换
             - [ ] 迁出 `packages/genz/src/ast/rows/expressions.d.zx`（`mutable_opaque` 1 处）及 `ast/rows/{write,write_values}.d.zx`、`evaluate/collections.d.zx` 的 4 个 `.d.zx` 原生声明至纯 ZX 表构建
@@ -127,8 +127,11 @@ flowchart TD
         - [ ] **轨道 `SH2-D`：`genz/src/zx/uniqueness/` 全面自举（3,347L / 18f，OWNS: `packages/genz/src/zx/uniqueness`, `packages/genz/src/analysis/uniqueness`）**
             - [ ] 将 `driver.zig`（535L）、`visits.zig`（436L）、`ahead.zig`（396L）及摘要调度逻辑迁入纯 RX/ZX 拓扑求解流水线（结合 `todos_diagnosis` §2.4 单趟 DAG 摘要后逻辑大幅简化）
             - [ ] 仅保留极薄线程派发与原子状态数组读边界（严守保护目录 `analysis/uniqueness/atomic/` 红线），物理删除其余 `uniqueness/*.zig`
-        - [ ] **轨道 `SH2-E`：`genz/src/zx/` 核心层清零（2,941L / 19f，OWNS: `packages/genz/src/zx` 排除已分配子目录）**
+        - [ ] **轨道 `SH2-E`：`genz/src/zx/` 核心层清零（OWNS: `packages/genz/src/zx` 排除已分配子目录）**
             - [ ] 将 `expression_map.zig`（322L）、`iteration.zig`（290L）、`types.zig`（284L）、`modules.zig` 等的核心映射/循环/类型组装逻辑完全收口至 `genz/src/analysis/`
+            - [x] 迁出 `genz/src/zx/loop_copy.zig`（604L）至纯 `analysis/loop_copy/` RX/ZX 并仅留薄边界适配
+            - [x] 迁出 `genz/src/zx/string_append.zig`（1,099L）分析、AST 发射与缓冲区封装至纯 `analysis/string_append/`（复用 `analysis/growth/` 公共声明）并整文件删除 `string_append.zig`
+            - [ ] 迁出 `genz/src/zx/map_runtime.zig`（2,044L）运行时 `ZxMap`/`ZxSet` AST 声明与操作发射至 `genz/src/analysis/` 并整文件删除 `map_runtime.zig`
             - [ ] 物理删除整批 `zx/*.zig` 过渡宿主文件
         - [ ] **轨道 `SH2-F`：`zx/module/frame.zig` 与剩余 `zx` 外围胶水清零（~750L，OWNS: `packages/genz/src/zx/{module,iteration,function_analysis,modules}`）**
             - [ ] 端到端迁出 `zx/module/frame.zig`（361L）、`zx/iteration/frame.zig`（159L）、`zx/function_analysis/generated.zig`（136L）、`zx/modules/signature.zig`（71L）并 `git rm`

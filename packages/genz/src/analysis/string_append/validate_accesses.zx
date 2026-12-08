@@ -1,0 +1,138 @@
+import integers from "std:integer"
+import { ExpressionKind } from "core/expression_table/kinds"
+
+import children from "../ir/children"
+
+import type { Expressions } from "core/expression_table/model"
+
+export type Input = {
+    expressions: Expressions,
+    root_expr: u32,
+    scope_result: u32,
+    chain_syms: u32[],
+    allowed_field_exprs: bool[],
+    candidates_len: u64
+}
+
+export type Output = {
+    valid: bool,
+    disqualified: bool[]
+}
+
+/// Recursively walks the loop body to reject escaping state references and disqualify any
+/// candidate string field that is read outside an allowed passthrough/self-append site.
+export default function (in: Input): Output {
+    const count = in.expressions.kinds.length
+    const empty_bools: bool[] = []
+
+    const visited = loop(empty_bools, {
+        while: items => items.length < count,
+        next: items => {
+            items = items.push(false)[0]
+        }
+    })
+
+    const disqualified = loop(empty_bools, {
+        while: items => items.length < in.candidates_len,
+        next: items => {
+            items = items.push(false)[0]
+        }
+    })
+
+    const stack: u32[] = [in.root_expr]
+
+    return loop({
+        valid: true,
+        visited,
+        disqualified,
+        stack
+    }, {
+        while: state => state.valid && state.stack.length != 0,
+        next: state => {
+            const popped = state.stack.pop()
+            const expr_opt = popped[1]
+
+            state.stack = popped[0]
+
+            if (expr_opt != null) {
+                const idx = integers.widen(expr_opt)
+
+                if (!state.visited[idx]) {
+                    state.visited[idx] = true
+                    const kind = in.expressions.kinds[idx]
+
+                    if (kind == ExpressionKind.Field) {
+                        const target_idx = integers.widen(in.expressions.lhs[idx])
+                        const is_ref =
+                            in.expressions.kinds[target_idx] == ExpressionKind.Reference
+                        const ref_sym = is_ref ? in.expressions.lhs[target_idx] : 0
+                        const in_chain = is_ref && loop({
+                            pos: 0,
+                            hit: false
+                        }, {
+                            while: s => !s.hit && s.pos < in.chain_syms.length,
+                            next: s => {
+                                s.hit = in.chain_syms[s.pos] == ref_sym
+                                s.pos += 1
+                            },
+                            return: s => s.hit
+                        })
+
+                        if (in_chain) {
+                            state.visited[target_idx] = true
+                            const f_idx = integers.widen(in.expressions.rhs[idx])
+
+                            if (
+                                f_idx < in.candidates_len &&
+                                    !in.allowed_field_exprs[idx]
+                            ) {
+                                state.disqualified[f_idx] = true
+                            }
+                        } else {
+                            state.stack =
+                                state.stack.push(in.expressions.lhs[idx])[0]
+                        }
+                    } else if (kind == ExpressionKind.Reference) {
+                        const sym = in.expressions.lhs[idx]
+                        const in_chain = loop({
+                            pos: 0,
+                            hit: false
+                        }, {
+                            while: s => !s.hit && s.pos < in.chain_syms.length,
+                            next: s => {
+                                s.hit = in.chain_syms[s.pos] == sym
+                                s.pos += 1
+                            },
+                            return: s => s.hit
+                        })
+
+                        if (in_chain && expr_opt != in.scope_result) {
+                            state.valid = false
+                        }
+                    } else {
+                        const kids = children({
+                            table: in.expressions,
+                            id: idx
+                        })
+
+                        state.stack = loop({
+                            pos: 0,
+                            items: state.stack
+                        }, {
+                            while: k => k.pos < kids.length,
+                            next: k => {
+                                k.items = k.items.push(kids[k.pos])[0]
+                                k.pos += 1
+                            },
+                            return: k => k.items
+                        })
+                    }
+                }
+            }
+        },
+        return: state => ({
+            valid: state.valid,
+            disqualified: state.disqualified
+        })
+    })
+}

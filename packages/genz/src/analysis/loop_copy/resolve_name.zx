@@ -1,0 +1,76 @@
+import integers from "std:integer"
+import { ExpressionKind } from "core/expression_table/kinds"
+import kind from "core/type_table/kind"
+import { Kind } from "core/type_table/model"
+
+import type { Expressions } from "core/expression_table/model"
+import type { Symbols } from "core/symbol_table/model"
+import type { Table as TypeTable } from "core/type_table/model"
+
+export type Input = {
+    types: TypeTable,
+    symbols: Symbols,
+    expressions: Expressions,
+    expr_id: u32
+}
+
+export type Output = string
+
+/// Resolves a human-readable target name (e.g. `state.items`) from `in.expr_id`.
+export default function (in: Input): Output {
+    const empty_parts: string[] = []
+
+    const walk = loop({
+        cur: integers.widen(in.expr_id),
+        parts: empty_parts
+    }, {
+        while: s => in.expressions.kinds[s.cur] == ExpressionKind.Field,
+        next: s => {
+            const target = integers.widen(in.expressions.lhs[s.cur])
+            const f_idx = integers.widen(in.expressions.rhs[s.cur])
+            const bt = integers.widen(in.expressions.types[target])
+            const valid_obj =
+                kind(in.types.kinds[bt]) == Kind.Object &&
+                f_idx < integers.widen(in.types.second[bt])
+            const f_offset = integers.widen(in.types.first[bt]) + f_idx
+            const f_name = valid_obj ? in.types.field_names[f_offset] : "field"
+
+            s.parts = s.parts.push(f_name)[0]
+            s.cur = target
+        },
+        return: s => ({
+            cur: s.cur,
+            parts: s.parts
+        })
+    })
+
+    const base = match in.expressions.kinds[walk.cur] {
+        ExpressionKind.Reference => match {
+            integers.widen(in.expressions.lhs[walk.cur]) < in.symbols.names.length =>
+                match {
+                    in.symbols.names[integers.widen(
+                        in.expressions.lhs[walk.cur]
+                    )].length != 0 =>
+                        in.symbols
+                        .names[integers.widen(
+                            in.expressions.lhs[walk.cur]
+                        )],
+                    _ => "value"
+                },
+            _ => "value"
+        },
+        _ => "list"
+    }
+
+    return loop({
+        idx: walk.parts.length,
+        text: base
+    }, {
+        while: s => s.idx > 0,
+        next: s => {
+            s.idx -= 1
+            s.text = `${s.text}.${walk.parts[s.idx]}`
+        },
+        return: s => s.text
+    })
+}

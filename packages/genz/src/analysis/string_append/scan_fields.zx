@@ -1,0 +1,112 @@
+import integers from "std:integer"
+import { ExpressionKind } from "core/expression_table/kinds"
+import { scalar_string } from "core/type_table/const"
+import kind from "core/type_table/kind"
+import { Kind } from "core/type_table/model"
+
+import matchTemplate from "./match_template"
+
+import type { Expressions } from "core/expression_table/model"
+import type { Table as TypeTable } from "core/type_table/model"
+import type { TemplateMatch } from "./model"
+
+export type Input = {
+    types: TypeTable,
+    expressions: Expressions,
+    obj_idx: u64,
+    field_base: u64,
+    field_count: u64,
+    cur_sym: u32,
+    allowed: bool[],
+    used: bool[],
+    disqualified: bool[],
+    raw_matches: TemplateMatch[]
+}
+
+export type Output = {
+    allowed: bool[],
+    used: bool[],
+    disqualified: bool[],
+    raw_matches: TemplateMatch[],
+    invalid: bool
+}
+
+/// Scans one `Object` update expression's fields inside a candidate loop step.
+export default function (in: Input): Output {
+    const obj_first = integers.widen(in.expressions.lhs[in.obj_idx])
+
+    return loop({
+        f_i: 0,
+        allowed: in.allowed,
+        used: in.used,
+        disqualified: in.disqualified,
+        raw_matches: in.raw_matches,
+        invalid: false
+    }, {
+        while: f => !f.invalid && f.f_i < in.field_count,
+        next: f => {
+            const fld_index = in.expressions.extra[obj_first + 1 + f.f_i]
+            const f_idx = integers.widen(fld_index)
+
+            if (f_idx >= in.field_count) {
+                f.invalid = true
+            } else {
+                const f_val =
+                    in.expressions.extra[obj_first + 1 + in.field_count + f.f_i]
+                const fv_idx = integers.widen(f_val)
+                const passthrough_fld =
+                    in.expressions.kinds[fv_idx] == ExpressionKind.Field &&
+                    in.expressions.rhs[fv_idx] == fld_index
+                const fv_target = integers.widen(in.expressions.lhs[fv_idx])
+                const passthrough =
+                    passthrough_fld &&
+                    in.expressions.kinds[fv_target] == ExpressionKind.Reference &&
+                    in.expressions.lhs[fv_target] == in.cur_sym
+
+                if (passthrough) {
+                    f.allowed[fv_idx] = true
+                } else {
+                    const ft_idx =
+                        integers.widen(in.types.field_types[in.field_base + f_idx])
+                    const is_str =
+                        kind(in.types.kinds[ft_idx]) == Kind.Scalar &&
+                        in.types.first[ft_idx] == scalar_string
+
+                    if (is_str) {
+                        const m = matchTemplate({
+                            types: in.types,
+                            expressions: in.expressions,
+                            expr_id: f_val,
+                            symbol_id: in.cur_sym,
+                            field_index: fld_index
+                        })
+
+                        if (m.matched) {
+                            f.allowed[integers.widen(m.prefix_expr)] = true
+                            f.used[f_idx] = true
+                            f.raw_matches = f.raw_matches.push({
+                                template_expr: f_val,
+                                field_index: fld_index,
+                                buf_slot: 0,
+                                first_non_empty: m.first_non_empty
+                            })[0]
+                        } else {
+                            f.disqualified[f_idx] = true
+                        }
+                    } else {
+                        f.disqualified[f_idx] = true
+                    }
+                }
+
+                f.f_i += 1
+            }
+        },
+        return: f => ({
+            allowed: f.allowed,
+            used: f.used,
+            disqualified: f.disqualified,
+            raw_matches: f.raw_matches,
+            invalid: f.invalid
+        })
+    })
+}

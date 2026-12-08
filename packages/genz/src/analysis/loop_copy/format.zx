@@ -1,0 +1,80 @@
+import bytes from "std:bytes"
+
+import { WarningKind } from "./model"
+
+import type { FormatInput } from "./model"
+
+export type Input = FormatInput
+
+export type Output = string
+
+/// Formats one `perf-loop-copy` diagnostic line (with trailing newline) matching `zx.source.locate`.
+export default function (in: Input): Output {
+    const raw = bytes.fromText(in.source)
+    const start = in.warning.span_start < raw.length ? in.warning.span_start : raw.length
+
+    const loc = loop({
+        pos: 0,
+        line: 1,
+        column: 1
+    }, {
+        while: s => s.pos < start,
+        next: s => {
+            if (raw[s.pos] == 10) {
+                s.line += 1
+                s.column = 1
+            } else {
+                s.column += 1
+            }
+
+            s.pos += 1
+        },
+        return: s => ({
+            line: s.line,
+            column: s.column
+        })
+    })
+
+    const label = match in.warning.kind {
+        WarningKind.ListPush => "list.push on",
+        WarningKind.ListConcat => "list.concat on",
+        WarningKind.ListPop => "list.pop on",
+        WarningKind.ListSplice => "list.splice on",
+        WarningKind.ListUpdate => "list update on",
+        WarningKind.ListFilter => "list.filter on",
+        WarningKind.ListMap => "list.map on",
+        WarningKind.ListSort => "list.sort on",
+        WarningKind.ListReverse => "list.reverse on",
+        WarningKind.MapSet => "map.set on",
+        WarningKind.MapDelete => "map.delete on",
+        WarningKind.SetAdd => "set.add on",
+        WarningKind.SetDelete => "set.delete on",
+        _ => "string append on"
+    }
+
+    if (in.warning.alias_name != null && in.warning.alias_span_start != null) {
+        const a_start = match {
+            in.warning.alias_span_start < raw.length => in.warning.alias_span_start,
+            _ => raw.length
+        }
+
+        const alias_line = loop({
+            pos: 0,
+            line: 1
+        }, {
+            while: s => s.pos < a_start,
+            next: s => {
+                if (raw[s.pos] == 10) {
+                    s.line += 1
+                }
+
+                s.pos += 1
+            },
+            return: s => s.line
+        })
+
+        return `${in.path}:${loc.line}:${loc.column}: warning[perf-loop-copy]: ${label} '${in.warning.target_name}' is cloned on every loop iteration because '${in.warning.alias_name}' at line ${alias_line} borrows or aliases it across line ${loc.line}\n`
+    }
+
+    return `${in.path}:${loc.line}:${loc.column}: warning[perf-loop-copy]: ${label} '${in.warning.target_name}' is cloned on every loop iteration because its storage is shared across iterations\n`
+}
