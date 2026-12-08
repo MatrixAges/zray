@@ -50,7 +50,7 @@ export default function (in: Input): Output {
                 const span = node.name
                 const name = match {
                     native != null => bytes.fromText(native[state.index]),
-                    _ => in.source.splice(span.start, span.end - span.start, [])[1]
+                    _ => in.source.slice(span.start, span.end)
                 }
 
                 if (name.length > state.end) {

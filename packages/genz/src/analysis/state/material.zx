@@ -25,15 +25,53 @@ export default function (in: Input): Output {
     const target = kind(in.types.kinds[in.index])
     const first = integers.widen(in.types.first[in.index])
 
-    if (target == Kind.Optional || target == Kind.List) {
-        return {
-            bytes: key({
-                keys: in.keys,
-                bytes: in.bytes,
-                id: first
-            }),
+    const direct_children: u64[]? = match {
+        target == Kind.Optional || target == Kind.List || target == Kind.Set => [first],
+        target == Kind.Map => [
+            first,
+            integers.widen(in.types.second[in.index])
+        ],
+        _ => null
+    }
+
+    if (direct_children != null) {
+        return loop({
+            types: in.types,
+            keys: in.keys,
+            bytes: in.bytes,
+            children: direct_children,
+            position: 0,
             has_forward: false
-        }
+        }, {
+            while: current => current.position < current.children.length,
+            next: current => {
+                const child_id = current.children[current.position]
+                const needed = child_id * state_key_size + state_key_size
+
+                if (needed > current.keys.length) {
+                    current.has_forward = true
+                    current.bytes = current.bytes
+                        .push(current.types.kinds[child_id])[0]
+                        .concat(
+                            bytes.fromText(
+                                current.types.labels[child_id]
+                            )
+                        )[0]
+                } else {
+                    current.bytes = key({
+                        keys: current.keys,
+                        bytes: current.bytes,
+                        id: child_id
+                    })
+                }
+
+                current.position += 1
+            },
+            return: state => state.pick([
+                "bytes",
+                "has_forward"
+            ])
+        })
     }
 
     if (!in.chosen) {

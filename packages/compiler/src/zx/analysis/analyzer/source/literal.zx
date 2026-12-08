@@ -21,13 +21,13 @@ export default function (in: Input): Output {
         const value = native.text.expression_values[in.index]
         const offset: u64 = in.source.tree.nodes[in.index].kind == ExprKind.String ? 1 : 0
 
-        return value.splice(offset, value.length - offset * 2, [])[1]
+        return value.slice(offset, value.length - offset)
     }
 
     if (in.template) {
         const span = in.source.tree.parts[in.index].span
 
-        return in.source.bytes.splice(span.start, span.end - span.start, [])[1]
+        return in.source.bytes.slice(span.start, span.end)
     }
 
     const node = in.source.tree.nodes[in.index]
@@ -35,9 +35,5 @@ export default function (in: Input): Output {
     const offset: u64 = is_string ? 1 : 0
     const span = is_string ? node.name : node.span
 
-    return in.source.bytes.splice(
-        span.start + offset,
-        span.end - span.start - offset * 2,
-        []
-    )[1]
+    return in.source.bytes.slice(span.start + offset, span.end - offset)
 }

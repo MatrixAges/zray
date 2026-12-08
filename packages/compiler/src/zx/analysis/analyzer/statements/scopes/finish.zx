@@ -54,9 +54,9 @@ export default function (in: Input): Output {
         table: value.table,
         metadata,
         result: value.id,
-        symbols: in.scopes.bindings.symbols.splice(first, count, [])[1],
-        values: in.scopes.bindings.values.splice(first, count, [])[1],
-        borrows: in.scopes.bindings.borrows.splice(first, count, [])[1]
+        symbols: in.scopes.bindings.symbols.slice(first, first + count),
+        values: in.scopes.bindings.values.slice(first, first + count),
+        borrows: in.scopes.bindings.borrows.slice(first, first + count)
     })
 
     const facts = restore({
@@ -67,16 +67,16 @@ export default function (in: Input): Output {
     return {
         scopes: {
             bindings: {
-                symbols: in.scopes.bindings.symbols.splice(0, first, [])[1],
-                values: in.scopes.bindings.values.splice(0, first, [])[1],
-                borrows: in.scopes.bindings.borrows.splice(0, first, [])[1]
+                symbols: in.scopes.bindings.symbols.slice(0, first),
+                values: in.scopes.bindings.values.slice(0, first),
+                borrows: in.scopes.bindings.borrows.slice(0, first)
             },
             frames: in.scopes.frames.pop()[0]
         },
         local: {
             ...in.local,
             expressions: result.table,
-            active: in.local.active.splice(0, frame.active_mark, [])[1],
+            active: in.local.active.slice(0, frame.active_mark),
             refinement: {
                 ...in.local.refinement,
                 facts: facts

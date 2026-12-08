@@ -1011,3 +1011,124 @@ test "S4-B1: aliased Set loop emits perf-loop-copy witness while exclusive Set s
     try std.testing.expect(std.mem.indexOf(u8, formatted, "warning[perf-loop-copy]") != null);
     try std.testing.expect(std.mem.indexOf(u8, formatted, "snap") != null);
 }
+
+test "S4-B1: multi-module project passes Map<string, u64> and Set<u64> across module boundaries" {
+    const allocator = std.testing.allocator;
+
+    const helper_zx =
+        \\export type Input = {
+        \\    counts: Map<string,
+        \\    u64>,
+        \\    seen: Set<u64>,
+        \\    extra_key: string,
+        \\    extra_id: u64
+        \\}
+        \\
+        \\export type Output = {
+        \\    counts: Map<string,
+        \\    u64>,
+        \\    seen: Set<u64>
+        \\}
+        \\
+        \\export default function (in: Input): Output {
+        \\    const next_counts = in.counts.set(in.extra_key, in.extra_id * 10)[0]
+        \\    const next_seen = in.seen.add(in.extra_id)[0]
+        \\
+        \\    return {
+        \\        counts: next_counts,
+        \\        seen: next_seen
+        \\    }
+        \\}
+        \\
+    ;
+
+    const main_zx =
+        \\import helper from "./helper"
+        \\
+        \\export type Input = {
+        \\    base: u64
+        \\}
+        \\
+        \\export type Output = {
+        \\    map_sz: u64,
+        \\    init_val: u64?,
+        \\    extra_val: u64?,
+        \\    set_sz: u64,
+        \\    has_base: bool,
+        \\    has_extra: bool
+        \\}
+        \\
+        \\export default function (in: Input): Output {
+        \\    const m0 = #{
+        \\        "init": in.base
+        \\    }
+        \\
+        \\    const s0: Set<u64> = Set.empty()
+        \\    const s1 = s0.add(in.base)[0]
+        \\
+        \\    const updated = helper({
+        \\        counts: m0,
+        \\        seen: s1,
+        \\        extra_key: "added",
+        \\        extra_id: in.base + 5
+        \\    })
+        \\
+        \\    return {
+        \\        map_sz: updated.counts.size,
+        \\        init_val: updated.counts.get("init"),
+        \\        extra_val: updated.counts.get("added"),
+        \\        set_sz: updated.seen.size,
+        \\        has_base: updated.seen.has(in.base),
+        \\        has_extra: updated.seen.has(in.base + 5)
+        \\    }
+        \\}
+        \\
+    ;
+
+    const result = try compiler.compileProject(allocator, &.{
+        .{ .path = "main.zx", .source = main_zx },
+        .{ .path = "helper.zx", .source = helper_zx },
+    }, .{ .entry = "main.zx" });
+
+    switch (result) {
+        .diagnostic => |issue| {
+            defer result.deinit(allocator);
+            std.debug.print("unexpected project compile diagnostic: {s}\n", .{issue.message});
+
+            return error.TestUnexpectedCompileFailure;
+        },
+        .source => |code| {
+            defer result.deinit(allocator);
+
+            const zcode = try allocator.allocSentinel(u8, code.len, 0);
+
+            defer allocator.free(zcode);
+            @memcpy(zcode, code);
+
+            var ast = try std.zig.Ast.parse(allocator, zcode, .{ .mode = .zig });
+
+            defer ast.deinit(allocator);
+
+            try std.testing.expectEqual(@as(usize, 0), ast.errors.len);
+
+            const runner_code =
+                \\const std = @import("std");
+                \\const gen = @import("gen.zig");
+                \\
+                \\test "multi-module map and set values execute cleanly" {
+                \\    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+                \\    defer arena.deinit();
+                \\    const out = try gen.executeIn(arena.allocator(), .{ .base = 7 });
+                \\    try std.testing.expectEqual(@as(u64, 2), out.map_sz);
+                \\    try std.testing.expectEqual(@as(?u64, 7), out.init_val);
+                \\    try std.testing.expectEqual(@as(?u64, 120), out.extra_val);
+                \\    try std.testing.expectEqual(@as(u64, 2), out.set_sz);
+                \\    try std.testing.expect(out.has_base);
+                \\    try std.testing.expect(out.has_extra);
+                \\}
+            ;
+
+            try runGeneratedRunner(allocator, zcode, runner_code);
+        },
+    }
+}
