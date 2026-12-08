@@ -189,6 +189,7 @@ fn executeWindow(frame: *Preparation, reuse: *const Reuse, window: Window) std.m
     if (ahead.items.len != 0) {
         ahead.clearResults();
 
+        if (frame.cache.bulk_syntax) frame.cache.releaseSyntax();
         for (ahead.arenas) |*arena| _ = arena.reset(.{ .retain_with_limit = 256 << 10 });
 
         ahead.resetBindings();
@@ -226,6 +227,32 @@ fn executeWindow(frame: *Preparation, reuse: *const Reuse, window: Window) std.m
         };
 
         const recorded = ahead.items.len;
+
+        if (frame.cache.bulk_syntax) {
+            var zx_count: usize = 0;
+
+            for (step.candidates) |candidate| {
+                if (candidate.zx) zx_count += 1;
+            }
+
+            if (zx_count != 0) {
+                const temp_alloc = temporary.allocator();
+                const sub_sources = try temp_alloc.alloc(frontend.project.Source, zx_count);
+                const sub_paths = try temp_alloc.alloc([]const u8, zx_count);
+                var cursor: usize = 0;
+
+                for (step.candidates) |candidate| {
+                    if (!candidate.zx) continue;
+
+                    const idx: usize = @intCast(candidate.index);
+                    sub_sources[cursor] = frame.sources[graph.sources.at(idx).zx];
+                    sub_paths[cursor] = graph.modules.items(.path)[idx];
+                    cursor += 1;
+                }
+
+                try frame.cache.prefetchSlice(sub_sources, sub_paths);
+            }
+        }
 
         for (step.candidates) |candidate| {
             frame.prepareCandidate(@intCast(candidate.index), candidate.position, candidate.zx) catch |err| switch (err) {

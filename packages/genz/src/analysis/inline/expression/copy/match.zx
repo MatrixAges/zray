@@ -1,14 +1,16 @@
+import matched from "core/expression_table/append/match"
+
+import type { Metadata, Result } from "core/expression_table/append/model"
+import type { Expressions } from "core/expression_table/model"
+
 export type Input = {
+    table: Expressions,
+    metadata: Metadata,
     mapped: u32[],
     has_subject: bool
 }
 
-export type Output = {
-    subject?: u32,
-    fallback: u32,
-    conditions: u32[],
-    results: u32[]
-}
+export type Output = Result
 
 export default function (in: Input): Output {
     const subject: u32? = in.has_subject ? in.mapped[0] : null
@@ -33,10 +35,12 @@ export default function (in: Input): Output {
         ])
     })
 
-    return {
+    return matched({
+        table: in.table,
+        metadata: in.metadata,
         subject,
         fallback: in.mapped[in.mapped.length - 1],
         conditions: arms.conditions,
         results: arms.results
-    }
+    })
 }

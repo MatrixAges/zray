@@ -1,0 +1,92 @@
+import integers from "std:integer"
+import { StatementKind } from "core/control_table/model"
+import { ExpressionKind } from "core/expression_table/kinds"
+
+import type { Control } from "core/control_table/model"
+import type { Expressions } from "core/expression_table/model"
+
+export type Input = {
+    control: Control,
+    expressions: Expressions,
+    row: u64
+}
+
+export type Output = {
+    complex: bool,
+    has_alias: bool,
+    alias_sym: u64,
+    has_expr: bool,
+    expr_id: u64
+}
+
+export default function (in: Input): Output {
+    const { control, expressions, row } = in
+
+    const sk = control.statement_kinds[row]
+    const pl = integers.widen(control.statement_payloads[row])
+
+    const is_branch = sk == StatementKind.Branch
+    const is_switch = sk == StatementKind.Switch
+    const is_parallel = sk == StatementKind.Parallel
+
+    const complex = (
+        - is_branch
+        - or is_switch
+        - or is_parallel
+    )
+
+    if (complex) {
+        return {
+            complex: true,
+            has_alias: false,
+            alias_sym: 0,
+            has_expr: false,
+            expr_id: 0
+        }
+    }
+
+    if (sk == StatementKind.Constant) {
+        const val = control.constant_values[pl]
+        const sym = control.constant_symbols[pl]
+
+        return {
+            complex: false,
+            has_alias: true,
+            alias_sym: integers.widen(sym),
+            has_expr: true,
+            expr_id: integers.widen(val)
+        }
+    }
+
+    const val: u32? = match sk {
+        StatementKind.StoreSet => control.setter_values[pl],
+        StatementKind.Evaluate => control.evaluations[pl],
+        StatementKind.Destructure => control.destructure_values[pl],
+        StatementKind.Result => control.results[pl],
+        _ => null
+    }
+
+    if (val != null) {
+        const k = expressions.kinds[integers.widen(val)]
+        const is_destr = sk == StatementKind.Destructure
+        const cap = is_destr && k == ExpressionKind.Capture
+
+        if (!cap) {
+            return {
+                complex: false,
+                has_alias: false,
+                alias_sym: 0,
+                has_expr: true,
+                expr_id: integers.widen(val)
+            }
+        }
+    }
+
+    return {
+        complex: false,
+        has_alias: false,
+        alias_sym: 0,
+        has_expr: false,
+        expr_id: 0
+    }
+}

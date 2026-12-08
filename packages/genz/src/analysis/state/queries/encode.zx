@@ -1,0 +1,24 @@
+import { Query } from "./model"
+
+export type Input = {
+    rows: bool,
+    represented: bool,
+    nested: bool
+}
+
+export type Output = Query
+
+export default function (in: Input): Output {
+    return match {
+        in.rows => match {
+            in.represented && in.nested => Query.RepresentedNestedRows,
+            in.represented => Query.RepresentedRows,
+            in.nested => Query.NestedRows,
+            _ => Query.InlineRows
+        },
+        in.represented && in.nested => Query.RepresentedNested,
+        in.represented => Query.Represented,
+        in.nested => Query.Nested,
+        _ => Query.Plain
+    }
+}

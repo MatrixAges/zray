@@ -15,63 +15,61 @@ export default function (in: Input): Output {
         types: in,
         values: empty,
         index: 0,
-        forward: false
+        forward: false,
+        scanning: false,
+        object: false,
+        pos: 0,
+        end: 0,
+        found: false
     }, {
-        while: state => state.index < state.types.kinds.length,
+        while: state => state.scanning || state.index < state.types.kinds.length,
         next: state => {
-            const target = kind(state.types.kinds[state.index])
-            const first = integers.widen(state.types.first[state.index])
-            const end = first + integers.widen(state.types.second[state.index])
-            const product = target == Kind.Object || target == Kind.Tuple
+            if (state.scanning) {
+                const more_fields = state.pos < state.end &&
+                    (!state.found || !state.forward)
 
-            const nested = loop({
-                types: state.types,
-                values: state.values,
-                object: target == Kind.Object,
-                index: first,
-                end,
-                active: product,
-                found: false,
-                forward: state.forward
-            }, {
-                while: item => (
-                    - item.active
-                    - and item.index < item.end
-                    - and (!item.found || !item.forward)
-                ),
-                next: item => {
+                if (more_fields) {
                     const id = match {
-                        item.object => item.types.field_types[item.index],
-                        _ => item.types.children[item.index]
+                        state.object => state.types.field_types[state.pos],
+                        _ => state.types.children[state.pos]
                     }
                     const child = integers.widen(id)
 
-                    if (child >= item.values.length) {
-                        item.forward = true
-                    } else if (!item.found) {
-                        item.found = item.values[child]
+                    if (child >= state.values.length) {
+                        state.forward = true
+                    } else if (!state.found) {
+                        state.found = state.values[child]
                     }
 
-                    item.index += 1
-                },
-                return: item => item.pick([
-                    "values",
-                    "found",
-                    "forward"
-                ])
-            })
+                    state.pos += 1
+                } else {
+                    state.values = state.values.push(state.found)[0]
+                    state.scanning = false
+                    state.index += 1
+                }
+            } else {
+                const target = kind(state.types.kinds[state.index])
+                const first = integers.widen(state.types.first[state.index])
+                const product = target == Kind.Object || target == Kind.Tuple
 
-            const listed = match target {
-                Kind.List => true,
-                Kind.Optional => nested.values[first],
-                Kind.Object => nested.found,
-                Kind.Tuple => nested.found,
-                _ => false
+                if (product) {
+                    state.scanning = true
+                    state.object = target == Kind.Object
+                    state.pos = first
+                    state.end =
+                        first + integers.widen(state.types.second[state.index])
+                    state.found = false
+                } else {
+                    const listed = match target {
+                        Kind.List => true,
+                        Kind.Optional => state.values[first],
+                        _ => false
+                    }
+
+                    state.values = state.values.push(listed)[0]
+                    state.index += 1
+                }
             }
-
-            state.values = nested.values.push(listed)[0]
-            state.forward = nested.forward
-            state.index += 1
         }
     })
 
@@ -84,11 +82,34 @@ export default function (in: Input): Output {
         values: pass1.values,
         index: 0,
         changed: false,
-        more: true
+        more: true,
+        scanning: false,
+        object: false,
+        pos: 0,
+        end: 0,
+        found: false
     }, {
         while: cur => cur.more,
         next: cur => {
-            if (cur.index == cur.types.kinds.length) {
+            if (cur.scanning) {
+                if (!cur.found && cur.pos < cur.end) {
+                    const child = match {
+                        cur.object => cur.types.field_types[cur.pos],
+                        _ => cur.types.children[cur.pos]
+                    }
+
+                    cur.found = cur.values[integers.widen(child)]
+                    cur.pos += 1
+                } else {
+                    if (cur.found) {
+                        cur.values[cur.index] = true
+                        cur.changed = true
+                    }
+
+                    cur.scanning = false
+                    cur.index += 1
+                }
+            } else if (cur.index == cur.types.kinds.length) {
                 cur.more = cur.changed
                 cur.changed = false
                 cur.index = 0
@@ -96,39 +117,27 @@ export default function (in: Input): Output {
                 if (!cur.values[cur.index]) {
                     const target = kind(cur.types.kinds[cur.index])
                     const first = integers.widen(cur.types.first[cur.index])
-                    const product = target == Kind.Object || target == Kind.Tuple
+                    const product =
+                        target == Kind.Object || target == Kind.Tuple
 
-                    const hit = match {
-                        target == Kind.Optional => cur.values[first],
-                        product => loop({
-                            pos: first,
-                            end: first + integers.widen(cur.types.second[cur.index]),
-                            found: false,
-                            values: cur.values
-                        }, {
-                            while: s => !s.found && s.pos < s.end,
-                            next: s => {
-                                const child = match {
-                                    target == Kind.Object =>
-                                        cur.types.field_types[s.pos],
-                                    _ => cur.types.children[s.pos]
-                                }
+                    if (product) {
+                        cur.scanning = true
+                        cur.object = target == Kind.Object
+                        cur.pos = first
+                        cur.end =
+                            first + integers.widen(cur.types.second[cur.index])
+                        cur.found = false
+                    } else {
+                        if (target == Kind.Optional && cur.values[first]) {
+                            cur.values[cur.index] = true
+                            cur.changed = true
+                        }
 
-                                s.found = s.values[integers.widen(child)]
-                                s.pos += 1
-                            },
-                            return: s => s.found
-                        }),
-                        _ => false
+                        cur.index += 1
                     }
-
-                    if (hit) {
-                        cur.values[cur.index] = true
-                        cur.changed = true
-                    }
+                } else {
+                    cur.index += 1
                 }
-
-                cur.index += 1
             }
         },
         return: cur => cur.values

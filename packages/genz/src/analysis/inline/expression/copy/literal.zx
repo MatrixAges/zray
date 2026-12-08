@@ -20,14 +20,9 @@ export type Input = {
     strings: string[]
 }
 
-export type Output = Result?
+export type Output = Result
 
 export default function (in: Input): Output {
-    const base = {
-        table: in.table,
-        metadata: in.metadata
-    }
-
     const bits = {
         lo: in.lo,
         hi: in.hi
@@ -35,35 +30,41 @@ export default function (in: Input): Output {
 
     return match in.kind {
         ExpressionKind.Integer => integer({
-            ...base,
+            table: in.table,
+            metadata: in.metadata,
             value: decodeU64(bits),
             negative: false
         }),
         ExpressionKind.NegativeInteger => integer({
-            ...base,
+            table: in.table,
+            metadata: in.metadata,
             value: decodeU64(bits),
             negative: true
         }),
         ExpressionKind.Float => float({
-            ...base,
+            table: in.table,
+            metadata: in.metadata,
             value: decodeFloat(bits)
         }),
         ExpressionKind.String => string({
-            ...base,
+            table: in.table,
+            metadata: in.metadata,
             value: in.strings[integers.widen(in.lo)]
         }),
         ExpressionKind.Boolean => boolean({
-            ...base,
+            table: in.table,
+            metadata: in.metadata,
             value: in.lo != 0
         }),
         ExpressionKind.None => empty({
-            ...base,
+            table: in.table,
+            metadata: in.metadata,
             optional: true
         }),
-        ExpressionKind.Unit => empty({
-            ...base,
+        _ => empty({
+            table: in.table,
+            metadata: in.metadata,
             optional: false
         }),
-        _ => null
     }
 }

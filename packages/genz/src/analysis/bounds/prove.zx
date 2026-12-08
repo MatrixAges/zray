@@ -1,18 +1,20 @@
 import integers from "std:integer"
 import terminates from "core/control_table/terminates"
-import decodeOptional from "core/expression_table/decode/optional"
 import { ExpressionKind } from "core/expression_table/kinds"
 
 import child from "../../../core/error_effects/expression/child"
+import check from "./check"
 import resolveKey from "./key"
 import { FrameKind } from "./model"
 import pushFacts from "./push_facts"
+import simpleExpr from "./simple_expr"
+import simpleStmt from "./simple_stmt"
 import stepBlock from "./step_block"
 import stepExpr from "./step_expr"
 
 import type { Control } from "core/control_table/model"
 import type { Expressions } from "core/expression_table/model"
-import type { Alias, Fact, Frame, WalkState } from "./model"
+import type { Alias, Fact, Frame } from "./model"
 
 export type Input = {
     expressions: Expressions,
@@ -35,35 +37,40 @@ export default function (in: Input): Output {
         return []
     }
 
+    const { expressions, control } = in
+
     const root = integers.widen(in.root)
-    const first = integers.widen(in.control.block_first[root])
-    const count = integers.widen(in.control.block_count[root])
+    const first = integers.widen(control.block_first[root])
+    const count = integers.widen(control.block_count[root])
 
-    const empty_facts: Fact[] = []
-    const empty_aliases: Alias[] = []
-    const empty_frames: Frame[] = []
+    const facts: Fact[] = []
+    const aliases: Alias[] = []
+    const delta: Frame[] = []
 
-    const initial: WalkState = {
-        expressions: in.expressions,
-        control: in.control,
-        returns: terminates(in.control),
-        proven: in.expressions.kinds.map(kind => false)[0],
-        facts: empty_facts,
-        aliases: empty_aliases,
-        frames: [{
-            kind: FrameKind.BlockStmt,
-            a: first,
-            b: first + count,
-            c: 0,
-            flag: false,
-            remap_from: 0,
-            remap_to: 0
-        }],
-        delta: empty_frames,
-        delta_pos: 0
+    const zero: Frame = {
+        kind: FrameKind.Expr,
+        a: 0,
+        b: 0,
+        c: 0,
+        flag: false,
+        remap_from: 0,
+        remap_to: 0
     }
 
-    return loop(initial, {
+    return loop({
+        returns: terminates(control),
+        proven: expressions.kinds.map(kind => false)[0],
+        facts,
+        aliases,
+        frames: [{
+            ...zero,
+            kind: FrameKind.BlockStmt,
+            a: first,
+            b: first + count
+        }],
+        delta,
+        delta_pos: 0
+    }, {
         while: s => s.delta_pos < s.delta.length || s.frames.length != 0,
         next: s => {
             if (s.delta_pos < s.delta.length) {
@@ -74,94 +81,120 @@ export default function (in: Input): Output {
 
                 s.frames = s.frames.pop()[0]
 
-                if (top.kind == FrameKind.BlockStmt) {
-                    s.delta = stepBlock({
-                        expressions: s.expressions,
-                        control: s.control,
-                        returns: s.returns,
-                        fact_len: s.facts.length,
-                        alias_len: s.aliases.length,
-                        first: top.a,
-                        end: top.b
+                if (top.kind == FrameKind.BlockStmt && top.a < top.b) {
+                    if (top.a + 1 < top.b) {
+                        s.frames = s.frames.push({
+                            ...zero,
+                            kind: FrameKind.BlockStmt,
+                            a: top.a + 1,
+                            b: top.b
+                        })[0]
+                    }
+
+                    const info = simpleStmt({
+                        control,
+                        expressions,
+                        row: top.a
                     })
-                    s.delta_pos = 0
+
+                    if (info.complex) {
+                        s.delta = stepBlock({
+                            control,
+                            returns: s.returns,
+                            fact_len: s.facts.length,
+                            alias_len: s.aliases.length,
+                            row: top.a
+                        })
+                        s.delta_pos = 0
+                    }
+
+                    if (info.has_alias) {
+                        s.frames = s.frames.push({
+                            ...zero,
+                            kind: FrameKind.RecordAlias,
+                            a: info.alias_sym,
+                            b: info.expr_id
+                        })[0]
+                    }
+
+                    if (info.has_expr) {
+                        s.frames = s.frames.push({
+                            ...zero,
+                            a: info.expr_id
+                        })[0]
+                    }
                 } else if (top.kind == FrameKind.Expr) {
-                    const stepped = stepExpr({
-                        expressions: s.expressions,
-                        facts: s.facts,
-                        aliases: s.aliases,
+                    const ex = simpleExpr({
+                        expressions,
                         id: top.a
                     })
 
-                    s.delta = stepped.delta
-                    s.delta_pos = 0
+                    if (ex.is_index) {
+                        const ok = check({
+                            expressions,
+                            aliases: s.aliases,
+                            facts: s.facts,
+                            id: top.a
+                        })
 
-                    if (stepped.proven) {
-                        s.proven[top.a] = true
+                        if (ok) {
+                            s.proven[top.a] = true
+                        }
+
+                        s.frames = s.frames.push({
+                            ...zero,
+                            a: ex.first
+                        })[0]
+                        s.frames = s.frames.push({
+                            ...zero,
+                            a: ex.second
+                        })[0]
+                    } else if (ex.special) {
+                        const branched = stepExpr({
+                            expressions,
+                            fact_len: s.facts.length,
+                            alias_len: s.aliases.length,
+                            id: top.a
+                        })
+
+                        if (branched != null) {
+                            s.delta = branched
+                            s.delta_pos = 0
+                        }
+                    } else if (ex.has_child) {
+                        s.frames = s.frames.push({
+                            ...zero,
+                            kind: FrameKind.ChildStep,
+                            a: top.a,
+                            b: 1
+                        })[0]
+                        s.frames = s.frames.push({
+                            ...zero,
+                            a: ex.first
+                        })[0]
                     }
                 } else if (top.kind == FrameKind.ChildStep) {
                     const next_child = child({
-                        table: s.expressions,
+                        table: expressions,
                         id: top.a,
                         index: top.b
                     })
 
                     if (next_child != null) {
+                        const cid = integers.widen(next_child)
+
                         s.frames = s.frames.push({
                             ...top,
                             b: top.b + 1
                         })[0]
-                            .push({
-                                kind: FrameKind.Expr,
-                                a: integers.widen(next_child),
-                                b: 0,
-                                c: 0,
-                                flag: false,
-                                remap_from: 0,
-                                remap_to: 0
-                            })[0]
-                    }
-                } else if (top.kind == FrameKind.ScopeStep) {
-                    const expr_row = top.a
-                    const base = integers.widen(s.expressions.lhs[expr_row])
-                    const total = top.c
-                    const pos = top.b
-
-                    if (pos < total) {
-                        const raw_sym = s.expressions.extra[base + 1 + pos]
-                        const sym = decodeOptional(raw_sym)
-                        const val = s.expressions.extra[base + 1 + total + pos]
-
                         s.frames = s.frames.push({
-                            ...top,
-                            b: pos + 1
-                        })[0]
-
-                        if (sym != null) {
-                            s.frames = s.frames.push({
-                                kind: FrameKind.RecordAlias,
-                                a: integers.widen(sym),
-                                b: integers.widen(val),
-                                c: 0,
-                                flag: false,
-                                remap_from: 0,
-                                remap_to: 0
-                            })[0]
-                        }
-
-                        s.frames = s.frames.push({
-                            kind: FrameKind.Expr,
-                            a: integers.widen(val),
-                            b: 0,
-                            c: 0,
-                            flag: false,
-                            remap_from: 0,
-                            remap_to: 0
+                            ...zero,
+                            a: cid
                         })[0]
                     }
                 } else if (top.kind == FrameKind.RecordAlias) {
                     const target = resolveKey({
-                        expressions: s.expressions,
+                        expressions,
                         aliases: s.aliases,
                         id: integers.narrow(top.b)
                     })
@@ -174,19 +207,17 @@ export default function (in: Input): Output {
                     }
                 } else if (top.kind == FrameKind.AddCondFacts) {
                     s.facts = pushFacts({
-                        expressions: s.expressions,
+                        expressions,
                         aliases: s.aliases,
                         facts: s.facts,
                         frame: top
                     })
-                } else {
-                    if (s.facts.length > top.a) {
-                        s.facts = s.facts.pop()[0]
-                        s.frames = s.frames.push(top)[0]
-                    } else if (s.aliases.length > top.b) {
-                        s.aliases = s.aliases.pop()[0]
-                        s.frames = s.frames.push(top)[0]
-                    }
+                } else if (s.facts.length > top.a) {
+                    s.facts = s.facts.pop()[0]
+                    s.frames = s.frames.push(top)[0]
+                } else if (s.aliases.length > top.b) {
+                    s.aliases = s.aliases.pop()[0]
+                    s.frames = s.frames.push(top)[0]
                 }
             }
         },

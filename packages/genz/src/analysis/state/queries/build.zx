@@ -2,6 +2,7 @@ import integers from "std:integer"
 import kind from "core/type_table/kind"
 import { Kind } from "core/type_table/model"
 
+import encode from "./encode"
 import { Query, Property } from "./model"
 import read from "./read"
 
@@ -16,112 +17,119 @@ export default function (in: Input): Output {
         source: in,
         values,
         index: 0,
-        forward: false
+        forward: false,
+        scanning: false,
+        object: false,
+        pos: 0,
+        end: 0,
+        found: false,
+        rows: false,
+        represented: false
     }, {
-        while: current => current.index < current.source.types.kinds.length,
+        while: current =>
+            current.scanning || current.index < current.source.types.kinds.length,
         next: current => {
-            const types = current.source.types
-            const target = kind(types.kinds[current.index])
-            const first = integers.widen(types.first[current.index])
-            const optional = target == Kind.Optional
-            const product = target == Kind.Object || target == Kind.Tuple
+            if (current.scanning) {
+                const types = current.source.types
 
-            const child = optional && read({
-                value: current.values[first],
-                property: Property.Represented
-            })
-            const represented = match {
-                optional => child,
-                _ => current.source.selected[current.index]
-            }
-
-            const members = loop({
-                types,
-                values: current.values,
-                object: target == Kind.Object,
-                index: first,
-                end: first + integers.widen(types.second[current.index]),
-                active: product,
-                found: false,
-                rows: !current.source.selected[current.index],
-                forward: current.forward
-            }, {
-                while: fields => fields.active && fields.index < fields.end,
-                next: fields => {
+                if (current.pos < current.end) {
                     const id = match {
-                        fields.object => fields.types.field_types[fields.index],
-                        _ => fields.types.children[fields.index]
+                        current.object => types.field_types[current.pos],
+                        _ => types.children[current.pos]
                     }
                     const child_idx = integers.widen(id)
 
-                    if (child_idx >= fields.values.length) {
-                        fields.forward = true
+                    if (child_idx >= current.values.length) {
+                        current.forward = true
                     } else {
-                        fields.found = fields.found || read({
-                            value: fields.values[child_idx],
-                            property: Property.Represented
-                        })
-                        fields.rows = fields.rows || read({
-                            value: fields.values[child_idx],
-                            property: Property.InlineRows
-                        })
+                        current.found =
+                            current.found ||
+                            read({
+                                value: current.values[child_idx],
+                                property: Property.Represented
+                            })
+                        current.rows =
+                            current.rows ||
+                            read({
+                                value: current.values[child_idx],
+                                property: Property.InlineRows
+                            })
                     }
 
-                    fields.index += 1
-                },
-                return: state => state.pick([
-                    "values",
-                    "found",
-                    "rows",
-                    "forward"
-                ])
-            })
-            const nested = optional ? child : members.found
-            const first_kind = match target {
-                Kind.List => kind(types.kinds[first]),
-                _ => Kind.Scalar
+                    current.pos += 1
+                } else {
+                    const value = encode({
+                        rows: current.source.selected[current.index] && current.rows,
+                        represented: current.represented,
+                        nested: current.found
+                    })
+
+                    current.values = current.values.push(value)[0]
+                    current.scanning = false
+                    current.index += 1
+                }
+            } else {
+                const types = current.source.types
+                const target = kind(types.kinds[current.index])
+                const first = integers.widen(types.first[current.index])
+                const optional = target == Kind.Optional
+                const product = target == Kind.Object || target == Kind.Tuple
+
+                if (product) {
+                    current.scanning = true
+                    current.object = target == Kind.Object
+                    current.pos = first
+                    current.end =
+                        first + integers.widen(types.second[current.index])
+                    current.found = false
+                    current.rows = !current.source.selected[current.index]
+                    current.represented = current.source.selected[current.index]
+                } else {
+                    const child =
+                        optional &&
+                        read({
+                            value: current.values[first],
+                            property: Property.Represented
+                        })
+                    const represented = match {
+                        optional => child,
+                        _ => current.source.selected[current.index]
+                    }
+                    const first_kind = match target {
+                        Kind.List => kind(types.kinds[first]),
+                        _ => Kind.Scalar
+                    }
+                    const inline_kind =
+                        first_kind == Kind.Object ||
+                        first_kind == Kind.Tuple ||
+                        first_kind == Kind.TaggedUnion
+                    const inline_child = match target {
+                        Kind.List =>
+                            current.source.selected[first] ||
+                            first_kind == Kind.TaggedUnion,
+                        _ => false
+                    }
+                    const rows = match target {
+                        Kind.List =>
+                            current.source.element_storage[current.index] &&
+                            inline_kind &&
+                            inline_child,
+                        Kind.Optional => read({
+                            value: current.values[first],
+                            property: Property.InlineRows
+                        }),
+                        _ => false
+                    }
+                    const value = encode({
+                        rows,
+                        represented,
+                        nested: optional ? child : false
+                    })
+
+                    current.values = current.values.push(value)[0]
+                    current.index += 1
+                }
             }
-
-            const inline_kind =
-                first_kind == Kind.Object ||
-                first_kind == Kind.Tuple ||
-                first_kind == Kind.TaggedUnion
-
-            const inline_child = match target {
-                Kind.List =>
-                    current.source.selected[first] ||
-                    first_kind == Kind.TaggedUnion,
-                _ => false
-            }
-
-            const rows = match target {
-                Kind.List => current.source.element_storage[current.index] &&
-                    inline_kind &&
-                    inline_child,
-                Kind.Optional => read({
-                    value: members.values[first],
-                    property: Property.InlineRows
-                }),
-                _ => product && current.source.selected[current.index] &&
-                    members.rows
-            }
-
-            const value = match {
-                rows => match {
-                    represented && nested => Query.RepresentedNestedRows,
-                    represented => Query.RepresentedRows,
-                    nested => Query.NestedRows,
-                    _ => Query.InlineRows
-                },
-                represented && nested => Query.RepresentedNested,
-                represented => Query.Represented,
-                nested => Query.Nested,
-                _ => Query.Plain
-            }
-
-            current.values = members.values.push(value)[0]
-            current.forward = members.forward
-            current.index += 1
         }
     })
 
@@ -136,11 +144,53 @@ export default function (in: Input): Output {
         values: pass1.values,
         index: 0,
         changed: false,
-        more: true
+        more: true,
+        scanning: false,
+        object: false,
+        pos: 0,
+        end: 0,
+        found: false,
+        rows: false
     }, {
         while: cur => cur.more,
         next: cur => {
-            if (cur.index == cur.types.kinds.length) {
+            if (cur.scanning) {
+                if (cur.pos < cur.end) {
+                    const id = match {
+                        cur.object => cur.types.field_types[cur.pos],
+                        _ => cur.types.children[cur.pos]
+                    }
+                    const cidx = integers.widen(id)
+
+                    cur.found =
+                        cur.found ||
+                        read({
+                            value: cur.values[cidx],
+                            property: Property.Represented
+                        })
+                    cur.rows =
+                        cur.rows ||
+                        read({
+                            value: cur.values[cidx],
+                            property: Property.InlineRows
+                        })
+                    cur.pos += 1
+                } else {
+                    const value = encode({
+                        rows: cur.selected[cur.index] && cur.rows,
+                        represented: cur.selected[cur.index],
+                        nested: cur.found
+                    })
+
+                    if (value != cur.values[cur.index]) {
+                        cur.values[cur.index] = value
+                        cur.changed = true
+                    }
+
+                    cur.scanning = false
+                    cur.index += 1
+                }
+            } else if (cur.index == cur.types.kinds.length) {
                 cur.more = cur.changed
                 cur.changed = false
                 cur.index = 0
@@ -150,77 +200,36 @@ export default function (in: Input): Output {
                 const product = target == Kind.Object || target == Kind.Tuple
                 const optional = target == Kind.Optional
 
-                if (product || optional) {
-                    const represented = match {
-                        optional => read({
-                            value: cur.values[first],
-                            property: Property.Represented
-                        }),
-                        _ => cur.selected[cur.index]
-                    }
-
-                    const members = loop({
-                        values: cur.values,
-                        pos: first,
-                        end: first + integers.widen(cur.types.second[cur.index]),
-                        active: product,
-                        found: false,
-                        rows: !cur.selected[cur.index]
-                    }, {
-                        while: s => s.active && s.pos < s.end,
-                        next: s => {
-                            const id = match {
-                                target == Kind.Object => cur.types.field_types[s.pos],
-                                _ => cur.types.children[s.pos]
-                            }
-                            const cidx = integers.widen(id)
-
-                            s.found = s.found || read({
-                                value: s.values[cidx],
-                                property: Property.Represented
-                            })
-                            s.rows = s.rows || read({
-                                value: s.values[cidx],
-                                property: Property.InlineRows
-                            })
-                            s.pos += 1
-                        },
-                        return: s => s.pick([
-                            "values",
-                            "found",
-                            "rows"
-                        ])
+                if (product) {
+                    cur.scanning = true
+                    cur.object = target == Kind.Object
+                    cur.pos = first
+                    cur.end = first + integers.widen(cur.types.second[cur.index])
+                    cur.found = false
+                    cur.rows = !cur.selected[cur.index]
+                } else if (optional) {
+                    const represented = read({
+                        value: cur.values[first],
+                        property: Property.Represented
                     })
-                    const nested = optional ? represented : members.found
-                    const rows = match {
-                        optional => read({
-                            value: members.values[first],
+                    const value = encode({
+                        rows: read({
+                            value: cur.values[first],
                             property: Property.InlineRows
                         }),
-                        _ => cur.selected[cur.index] && members.rows
-                    }
+                        represented,
+                        nested: represented
+                    })
 
-                    const value = match {
-                        rows => match {
-                            represented && nested => Query.RepresentedNestedRows,
-                            represented => Query.RepresentedRows,
-                            nested => Query.NestedRows,
-                            _ => Query.InlineRows
-                        },
-                        represented && nested => Query.RepresentedNested,
-                        represented => Query.Represented,
-                        nested => Query.Nested,
-                        _ => Query.Plain
-                    }
-
-                    cur.values = members.values
                     if (value != cur.values[cur.index]) {
                         cur.values[cur.index] = value
                         cur.changed = true
                     }
-                }
 
-                cur.index += 1
+                    cur.index += 1
+                } else {
+                    cur.index += 1
+                }
             }
         },
         return: cur => cur.values

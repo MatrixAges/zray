@@ -165,6 +165,8 @@ const Transaction = struct {
             cursor.prepared_cursor = next_cursor.prepared_cursor;
         }
 
+        if (self.cache.bulk_syntax) self.cache.releaseSyntax();
+
         const publication = state.openEntry(self.output);
         const id = if (publication.loaded != null) state.finished.function(state.owner) else null;
         var observation_functions: memory.ListColumn = undefined;

@@ -46,7 +46,8 @@ const Entry = struct {
         if (self.syntax_released) return;
 
         self.syntax_released = true;
-        self.text = null;
+
+        if (self.chunk == null) self.text = null;
 
         self.result.releaseSyntax();
 
@@ -320,6 +321,16 @@ pub fn prefetchSubset(self: *Self, batch: *Prefetched, rows: []const usize) std.
     for (rows, sub_output) |row, entry| {
         batch.entries[row] = entry;
     }
+}
+
+pub fn prefetchSlice(self: *Self, sources: []const Source, paths: []const []const u8) std.mem.Allocator.Error!void {
+    if (sources.len == 0) return;
+
+    const out = try self.allocator.alloc(*const Entry, sources.len);
+
+    defer self.allocator.free(out);
+
+    try self.prefetchInto(sources, paths, out);
 }
 
 /// Parses missing modules in parallel. The source and canonical path columns are borrowed until all workers finish.

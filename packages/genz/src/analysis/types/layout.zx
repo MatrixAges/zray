@@ -23,89 +23,97 @@ export default function (in: Input): Output {
         types: in,
         values: empty,
         index: 0,
-        forward: false
+        forward: false,
+        scanning: false,
+        object: false,
+        pos: 0,
+        end: 0,
+        valid: false
     }, {
-        while: current => current.index < current.types.kinds.length,
+        while: current =>
+            current.scanning || current.index < current.types.kinds.length,
         next: current => {
-            const index = current.index
-            const target = kind(current.types.kinds[index])
-            const product =
-                target == Kind.Object ||
-                target == Kind.Tuple ||
-                target == Kind.TaggedUnion
-            const primitive = match target {
-                Kind.Scalar => true,
-                Kind.Enumeration => true,
-                Kind.ErrorSet => true,
-                Kind.NativeReference => true,
-                _ => false
-            }
-            const first = integers.widen(current.types.first[index])
-            const leaf = match {
-                primitive => true,
-                target == Kind.Optional || target == Kind.List =>
-                    current.values[first] == Layout.Leaf,
-                _ => false
-            }
-            const represented = match target {
-                Kind.Optional => match current.values[first] {
-                    Layout.Product => true,
-                    Layout.FlatProduct => true,
-                    Layout.WrappedProduct => true,
-                    _ => false
-                },
-                _ => false
-            }
+            if (current.scanning) {
+                const more_fields = current.pos < current.end &&
+                    (current.valid || !current.forward)
 
-            const members = loop({
-                types: current.types,
-                values: current.values,
-                object: target == Kind.Object || target == Kind.TaggedUnion,
-                active: product,
-                index: first,
-                end: first + integers.widen(current.types.second[index]),
-                valid: product,
-                forward: current.forward
-            }, {
-                while: items => (
-                    - items.active
-                    - and items.index < items.end
-                    - and (items.valid || !items.forward)
-                ),
-                next: items => {
+                if (more_fields) {
                     const raw_child = match {
-                        items.object => items.types.field_types[items.index],
-                        _ => items.types.children[items.index]
+                        current.object =>
+                            current.types.field_types[current.pos],
+                        _ => current.types.children[current.pos]
                     }
                     const child_idx = integers.widen(raw_child)
 
-                    if (child_idx >= items.values.length) {
-                        items.forward = true
-                        items.valid = false
-                    } else if (items.valid) {
-                        items.valid = items.values[child_idx] == Layout.Leaf
+                    if (child_idx >= current.values.length) {
+                        current.forward = true
+                        current.valid = false
+                    } else if (current.valid) {
+                        current.valid =
+                            current.values[child_idx] == Layout.Leaf
                     }
 
-                    items.index += 1
-                },
-                return: items => items.pick([
-                    "valid",
-                    "values",
-                    "forward"
-                ])
-            })
+                    current.pos += 1
+                } else {
+                    const value = match {
+                        current.valid => Layout.FlatProduct,
+                        _ => Layout.Product
+                    }
 
-            const value = match {
-                leaf => Layout.Leaf,
-                product && members.valid => Layout.FlatProduct,
-                product => Layout.Product,
-                represented => Layout.WrappedProduct,
-                _ => Layout.Other
+                    current.values = current.values.push(value)[0]
+                    current.scanning = false
+                    current.index += 1
+                }
+            } else {
+                const index = current.index
+                const target = kind(current.types.kinds[index])
+                const product =
+                    target == Kind.Object ||
+                    target == Kind.Tuple ||
+                    target == Kind.TaggedUnion
+                const first = integers.widen(current.types.first[index])
+
+                if (product) {
+                    current.scanning = true
+                    current.object =
+                        target == Kind.Object || target == Kind.TaggedUnion
+                    current.pos = first
+                    current.end =
+                        first + integers.widen(current.types.second[index])
+                    current.valid = true
+                } else {
+                    const primitive = match target {
+                        Kind.Scalar => true,
+                        Kind.Enumeration => true,
+                        Kind.ErrorSet => true,
+                        Kind.NativeReference => true,
+                        _ => false
+                    }
+                    const leaf = match {
+                        primitive => true,
+                        target == Kind.Optional || target == Kind.List =>
+                            current.values[first] == Layout.Leaf,
+                        _ => false
+                    }
+                    const represented = match target {
+                        Kind.Optional => match current.values[first] {
+                            Layout.Product => true,
+                            Layout.FlatProduct => true,
+                            Layout.WrappedProduct => true,
+                            _ => false
+                        },
+                        _ => false
+                    }
+                    const value = match {
+                        leaf => Layout.Leaf,
+                        represented => Layout.WrappedProduct,
+                        _ => Layout.Other
+                    }
+
+                    current.values = current.values.push(value)[0]
+                    current.index += 1
+                }
             }
-
-            current.values = members.values.push(value)[0]
-            current.forward = members.forward
-            current.index += 1
         }
     })
 
@@ -118,11 +126,40 @@ export default function (in: Input): Output {
         values: pass1.values,
         index: 0,
         changed: false,
-        more: true
+        more: true,
+        scanning: false,
+        object: false,
+        pos: 0,
+        end: 0,
+        valid: false
     }, {
         while: cur => cur.more,
         next: cur => {
-            if (cur.index == cur.types.kinds.length) {
+            if (cur.scanning) {
+                if (cur.valid && cur.pos < cur.end) {
+                    const child = match {
+                        cur.object => cur.types.field_types[cur.pos],
+                        _ => cur.types.children[cur.pos]
+                    }
+
+                    cur.valid =
+                        cur.values[integers.widen(child)] == Layout.Leaf
+                    cur.pos += 1
+                } else {
+                    const value = match {
+                        cur.valid => Layout.FlatProduct,
+                        _ => Layout.Product
+                    }
+
+                    if (value != cur.values[cur.index]) {
+                        cur.values[cur.index] = value
+                        cur.changed = true
+                    }
+
+                    cur.scanning = false
+                    cur.index += 1
+                }
+            } else if (cur.index == cur.types.kinds.length) {
                 cur.more = cur.changed
                 cur.changed = false
                 cur.index = 0
@@ -133,70 +170,51 @@ export default function (in: Input): Output {
                     target == Kind.Object ||
                     target == Kind.Tuple ||
                     target == Kind.TaggedUnion
-                const primitive = match target {
-                    Kind.Scalar => true,
-                    Kind.Enumeration => true,
-                    Kind.ErrorSet => true,
-                    Kind.NativeReference => true,
-                    _ => false
-                }
                 const first = integers.widen(cur.types.first[index])
-                const leaf = match {
-                    primitive => true,
-                    target == Kind.Optional || target == Kind.List =>
-                        cur.values[first] == Layout.Leaf,
-                    _ => false
-                }
-                const represented = match target {
-                    Kind.Optional => match cur.values[first] {
-                        Layout.Product => true,
-                        Layout.FlatProduct => true,
-                        Layout.WrappedProduct => true,
+
+                if (product) {
+                    cur.scanning = true
+                    cur.object =
+                        target == Kind.Object || target == Kind.TaggedUnion
+                    cur.pos = first
+                    cur.end = first + integers.widen(cur.types.second[index])
+                    cur.valid = true
+                } else {
+                    const primitive = match target {
+                        Kind.Scalar => true,
+                        Kind.Enumeration => true,
+                        Kind.ErrorSet => true,
+                        Kind.NativeReference => true,
                         _ => false
-                    },
-                    _ => false
+                    }
+                    const leaf = match {
+                        primitive => true,
+                        target == Kind.Optional || target == Kind.List =>
+                            cur.values[first] == Layout.Leaf,
+                        _ => false
+                    }
+                    const represented = match target {
+                        Kind.Optional => match cur.values[first] {
+                            Layout.Product => true,
+                            Layout.FlatProduct => true,
+                            Layout.WrappedProduct => true,
+                            _ => false
+                        },
+                        _ => false
+                    }
+                    const value = match {
+                        leaf => Layout.Leaf,
+                        represented => Layout.WrappedProduct,
+                        _ => Layout.Other
+                    }
+
+                    if (value != cur.values[index]) {
+                        cur.values[index] = value
+                        cur.changed = true
+                    }
+
+                    cur.index += 1
                 }
-
-                const members = loop({
-                    types: cur.types,
-                    values: cur.values,
-                    object: target == Kind.Object || target == Kind.TaggedUnion,
-                    pos: first,
-                    end: first + integers.widen(cur.types.second[index]),
-                    valid: product
-                }, {
-                    while: items => items.valid && items.pos < items.end,
-                    next: items => {
-                        const child = match {
-                            items.object => items.types.field_types[items.pos],
-                            _ => items.types.children[items.pos]
-                        }
-
-                        items.valid =
-                            items.values[integers.widen(child)] == Layout.Leaf
-                        items.pos += 1
-                    },
-                    return: items => items.pick([
-                        "valid",
-                        "values"
-                    ])
-                })
-
-                const value = match {
-                    leaf => Layout.Leaf,
-                    product && members.valid => Layout.FlatProduct,
-                    product => Layout.Product,
-                    represented => Layout.WrappedProduct,
-                    _ => Layout.Other
-                }
-
-                cur.values = members.values
-                if (value != cur.values[index]) {
-                    cur.values[index] = value
-                    cur.changed = true
-                }
-
-                cur.index += 1
             }
         },
         return: cur => cur.values

@@ -1,0 +1,144 @@
+import integers from "std:integer"
+import binary from "core/expression_table/append/binary"
+import call from "core/expression_table/append/call"
+import collection from "core/expression_table/append/collection"
+import conditional from "core/expression_table/append/conditional"
+import parallel from "core/expression_table/append/parallel"
+import index from "core/expression_table/append/subscript"
+import task from "core/expression_table/append/task"
+import transform from "core/expression_table/append/transform"
+import unary from "core/expression_table/append/unary"
+import update from "core/expression_table/append/update"
+import decodeBinaryOperator from "core/expression_table/decode/binary_operator"
+import decodeCollectionKind from "core/expression_table/decode/collection_kind"
+import decodeOptional from "core/expression_table/decode/optional"
+import decodeTransformKind from "core/expression_table/decode/transform_kind"
+import decodeUnaryOperator from "core/expression_table/decode/unary_operator"
+import { ExpressionKind } from "core/expression_table/kinds"
+import { borrowU32Range } from "memory"
+
+import optionalRange from "../optional_range"
+import shiftedRange from "../shift_range"
+import copyMatch from "./match"
+import copyObject from "./object"
+
+import type { Metadata, Result } from "core/expression_table/append/model"
+import type { Expressions } from "core/expression_table/model"
+
+export type Input = {
+    table: Expressions,
+    metadata: Metadata,
+    source: Expressions,
+    kind: ExpressionKind,
+    id: u64,
+    mapped: u32[],
+    offset: u64
+}
+
+export type Output = Result
+
+export default function (in: Input): Output {
+    const { source, kind, id, mapped, offset } = in
+
+    const first = integers.widen(source.lhs[id])
+    const count = integers.widen(source.rhs[id])
+
+    return match kind {
+        ExpressionKind.Task => task({
+            table: in.table,
+            metadata: in.metadata,
+            body: mapped[0],
+            captures: shiftedRange({
+                items: source.extra,
+                first: first + 1,
+                count,
+                offset
+            })
+        }),
+        ExpressionKind.Parallel => parallel({
+            table: in.table,
+            metadata: in.metadata,
+            tasks: mapped,
+            fields: optionalRange({
+                items: source.extra,
+                first: first + count,
+                count
+            })
+        }),
+        ExpressionKind.Index => index({
+            table: in.table,
+            metadata: in.metadata,
+            target: mapped[0],
+            index: mapped[1]
+        }),
+        ExpressionKind.ListOperation => collection({
+            table: in.table,
+            metadata: in.metadata,
+            kind: decodeCollectionKind(source.extra[first]),
+            target: mapped[0],
+            arguments: borrowU32Range(mapped, 1, count)
+        }),
+        ExpressionKind.Transform => transform({
+            table: in.table,
+            metadata: in.metadata,
+            kind: decodeTransformKind(source.extra[first]),
+            target: mapped[0],
+            body: mapped[1],
+            initial: mapped.length > 2 ? mapped[2] : null,
+            parameters: shiftedRange({
+                items: source.extra,
+                first: first + 4,
+                count,
+                offset
+            })
+        }),
+        ExpressionKind.ListUpdate => update({
+            table: in.table,
+            metadata: in.metadata,
+            target: mapped[0],
+            index: mapped[1],
+            value: mapped[2]
+        }),
+        ExpressionKind.Call => call({
+            table: in.table,
+            metadata: in.metadata,
+            function_id: source.extra[first],
+            argument: mapped[0],
+            stores: borrowU32Range(source.extra, first + 2, count)
+        }),
+        ExpressionKind.Unary => unary({
+            table: in.table,
+            metadata: in.metadata,
+            operator: decodeUnaryOperator(source.rhs[id]),
+            operand: mapped[0]
+        }),
+        ExpressionKind.Binary => binary({
+            table: in.table,
+            metadata: in.metadata,
+            operator: decodeBinaryOperator(source.rhs[id]),
+            left: mapped[0],
+            right: mapped[1]
+        }),
+        ExpressionKind.Conditional => conditional({
+            table: in.table,
+            metadata: in.metadata,
+            condition: mapped[0],
+            yes: mapped[1],
+            no: mapped[2]
+        }),
+        ExpressionKind.Match => copyMatch({
+            table: in.table,
+            metadata: in.metadata,
+            mapped,
+            has_subject: decodeOptional(source.extra[first]) != null
+        }),
+        _ => copyObject({
+            table: in.table,
+            metadata: in.metadata,
+            count,
+            indices: source.extra,
+            first: first + 1,
+            mapped
+        })
+    }
+}

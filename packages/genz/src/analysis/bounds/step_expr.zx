@@ -1,94 +1,96 @@
 import integers from "std:integer"
-import { ExpressionKind } from "core/expression_table/kinds"
+import decodeBinaryOperator from "core/expression_table/decode/binary_operator"
+import decodeOptional from "core/expression_table/decode/optional"
+import {
+    BinaryOperator,
+    ExpressionKind
+} from "core/expression_table/kinds"
 
-import child from "../../../core/error_effects/expression/child"
-import check from "./check"
 import { FrameKind } from "./model"
-import pushCheckpoint from "./push_checkpoint"
-import pushCond from "./push_cond"
-import pushExpr from "./push_expr"
-import stepBranchExpr from "./step_branch_expr"
 
 import type { Expressions } from "core/expression_table/model"
-import type { Alias, Fact, Frame } from "./model"
+import type { Frame } from "./model"
 
 export type Input = {
     expressions: Expressions,
-    facts: Fact[],
-    aliases: Alias[],
+    fact_len: u64,
+    alias_len: u64,
     id: u64
 }
 
-export type Output = {
-    delta: Frame[],
-    proven: bool
-}
+export type Output = Frame[]?
 
 export default function (in: Input): Output {
-    const { expressions, facts, aliases, id } = in
-
-    const empty: Frame[] = []
+    const { expressions, fact_len, alias_len, id } = in
 
     const kind = expressions.kinds[id]
-    const fact_len = facts.length
-    const alias_len = aliases.length
 
-    if (kind == ExpressionKind.Index) {
-        const proven = check({
-            expressions,
-            aliases,
-            facts,
-            id
-        })
+    const zero: Frame = {
+        kind: FrameKind.Expr,
+        a: 0,
+        b: 0,
+        c: 0,
+        flag: false,
+        remap_from: 0,
+        remap_to: 0
+    }
 
-        const f1 = pushExpr({
-            frames: empty,
-            expr: expressions.rhs[id]
-        })
-
-        return {
-            delta: pushExpr({
-                frames: f1,
-                expr: expressions.lhs[id]
-            }),
-            proven
-        }
+    const checkpoint: Frame = {
+        ...zero,
+        kind: FrameKind.RestoreCheckpoint,
+        a: fact_len,
+        b: alias_len
     }
 
     if (kind == ExpressionKind.Scope) {
         const first = integers.widen(expressions.lhs[id])
         const count = integers.widen(expressions.rhs[id])
 
-        const f0 = pushCheckpoint({
-            frames: empty,
-            facts: fact_len,
-            aliases: alias_len
-        })
-
-        const f1 = pushExpr({
-            frames: f0,
-            expr: expressions.extra[first]
-        })
+        const body_frame: Frame = {
+            ...zero,
+            a: integers.widen(expressions.extra[first])
+        }
 
         if (count == 0) {
-            return {
-                delta: f1,
-                proven: false
-            }
+            return [
+                checkpoint,
+                body_frame
+            ]
         }
 
-        return {
-            delta: f1.push({
-                kind: FrameKind.ScopeStep,
-                a: id,
-                b: 0,
-                c: count,
-                flag: false,
-                remap_from: 0,
-                remap_to: 0
-            })[0],
-            proven: false
-        }
+        return loop({
+            frames: [
+                checkpoint,
+                body_frame
+            ],
+            pos: count
+        }, {
+            while: s => s.pos > 0,
+            next: s => {
+                s.pos -= 1
+                const sym = decodeOptional(
+                    expressions.extra[first + 1 + s.pos]
+                )
+                const val = integers.widen(
+                    expressions.extra[first + 1 + count + s.pos]
+                )
+
+                if (sym != null) {
+                    s.frames = s.frames.push({
+                        ...zero,
+                        kind: FrameKind.RecordAlias,
+                        a: integers.widen(sym),
+                        b: val
+                    })[0]
+                }
+
+                s.frames = s.frames.push({
+                    ...zero,
+                    a: val
+                })[0]
+            },
+            return: s => s.frames
+        })
     }
 
     if (kind == ExpressionKind.Iteration) {
@@ -100,85 +102,111 @@ export default function (in: Input): Output {
         const body = expressions.extra[first + 5]
         const postcondition = expressions.rhs[id] != 0
 
-        const f0 = pushCheckpoint({
-            frames: empty,
-            facts: fact_len,
-            aliases: alias_len
-        })
-
-        const f1 = pushExpr({
-            frames: f0,
-            expr: body
-        })
-
-        const f2 = match {
-            postcondition => f1,
-            _ => pushCond({
-                frames: f1,
-                cond,
-                negated: false,
-                remap: true,
-                from: cond_param,
-                to: param
-            })
+        const body_frame: Frame = {
+            ...zero,
+            a: integers.widen(body)
         }
 
-        const f3 = pushExpr({
-            frames: f2,
-            expr: cond
-        })
+        const cond_frame: Frame = {
+            ...zero,
+            a: integers.widen(cond)
+        }
 
-        return {
-            delta: pushExpr({
-                frames: f3,
-                expr: initial
-            }),
-            proven: false
+        const init_frame: Frame = {
+            ...zero,
+            a: integers.widen(initial)
+        }
+
+        if (postcondition) {
+            return [
+                checkpoint,
+                body_frame,
+                cond_frame,
+                init_frame
+            ]
+        }
+
+        return [
+            checkpoint,
+            body_frame,
+            {
+                ...zero,
+                kind: FrameKind.AddCondFacts,
+                a: integers.widen(cond),
+                flag: true,
+                remap_from: cond_param,
+                remap_to: param
+            },
+            cond_frame,
+            init_frame
+        ]
+    }
+
+    if (kind == ExpressionKind.Conditional) {
+        const cond = expressions.rhs[id]
+        const first = integers.widen(expressions.lhs[id])
+        const yes = expressions.extra[first]
+        const no = expressions.extra[first + 1]
+
+        return [
+            checkpoint,
+            {
+                ...zero,
+                a: integers.widen(no)
+            },
+            {
+                ...zero,
+                kind: FrameKind.AddCondFacts,
+                a: integers.widen(cond),
+                b: 1
+            },
+            checkpoint,
+            {
+                ...zero,
+                a: integers.widen(yes)
+            },
+            {
+                ...zero,
+                kind: FrameKind.AddCondFacts,
+                a: integers.widen(cond)
+            },
+            {
+                ...zero,
+                a: integers.widen(cond)
+            }
+        ]
+    }
+
+    if (kind == ExpressionKind.Binary) {
+        const op = decodeBinaryOperator(expressions.rhs[id])
+
+        if (
+            op == BinaryOperator.LogicalAnd || op == BinaryOperator.LogicalOr
+        ) {
+            const first = integers.widen(expressions.lhs[id])
+            const lhs = expressions.extra[first]
+            const rhs = expressions.extra[first + 1]
+            const neg: u64 = op == BinaryOperator.LogicalOr ? 1 : 0
+
+            return [
+                checkpoint,
+                {
+                    ...zero,
+                    a: integers.widen(rhs)
+                },
+                {
+                    ...zero,
+                    kind: FrameKind.AddCondFacts,
+                    a: integers.widen(lhs),
+                    b: neg
+                },
+                {
+                    ...zero,
+                    a: integers.widen(lhs)
+                }
+            ]
         }
     }
 
-    const branched = stepBranchExpr({
-        expressions,
-        fact_len,
-        alias_len,
-        id
-    })
-
-    if (branched != null) {
-        return {
-            delta: branched,
-            proven: false
-        }
-    }
-
-    const first_child = child({
-        table: expressions,
-        id,
-        index: 0
-    })
-
-    if (first_child == null) {
-        return {
-            delta: empty,
-            proven: false
-        }
-    }
-
-    const next_step = empty.push({
-        kind: FrameKind.ChildStep,
-        a: id,
-        b: 1,
-        c: 0,
-        flag: false,
-        remap_from: 0,
-        remap_to: 0
-    })[0]
-
-    return {
-        delta: pushExpr({
-            frames: next_step,
-            expr: first_child
-        }),
-        proven: false
-    }
+    return null
 }

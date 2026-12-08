@@ -197,6 +197,7 @@ const InferencePhase = struct {
 
                 zx.profile.mark("03b_sigs_done");
 
+                if (self.options.history == null and self.cache.bulk_syntax) self.cache.releaseSyntax();
                 try derivation.index();
                 try derivation.stores();
                 try derivation.prepare();

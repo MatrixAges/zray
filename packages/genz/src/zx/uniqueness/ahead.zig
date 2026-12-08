@@ -287,11 +287,11 @@ pub const Pool = struct {
         for (self.workers) |*worker| {
             _ = worker.kept.reset(.free_all);
             _ = worker.scratch.reset(.free_all);
+            _ = worker.prepare_scratch.reset(.free_all);
 
             worker.kept_bytes.store(0, .release);
         }
     }
-
     pub fn keptBytes(self: *const Pool) usize {
         var total: usize = 0;
 

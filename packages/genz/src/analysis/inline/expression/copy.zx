@@ -1,37 +1,16 @@
-import integers from "std:integer"
-import binary from "core/expression_table/append/binary"
-import call from "core/expression_table/append/call"
-import collection from "core/expression_table/append/collection"
-import conditional from "core/expression_table/append/conditional"
-import matched from "core/expression_table/append/match"
 import { SequenceKind } from "core/expression_table/append/model"
-import object from "core/expression_table/append/object"
-import parallel from "core/expression_table/append/parallel"
 import projection from "core/expression_table/append/projection"
 import sequence from "core/expression_table/append/sequence"
-import index from "core/expression_table/append/subscript"
-import task from "core/expression_table/append/task"
-import transform from "core/expression_table/append/transform"
-import unary from "core/expression_table/append/unary"
 import unionValue from "core/expression_table/append/union_value"
-import update from "core/expression_table/append/update"
 import value from "core/expression_table/append/value"
-import decodeBinaryOperator from "core/expression_table/decode/binary_operator"
-import decodeCollectionKind from "core/expression_table/decode/collection_kind"
 import decodeOptional from "core/expression_table/decode/optional"
-import decodeTransformKind from "core/expression_table/decode/transform_kind"
-import decodeUnaryOperator from "core/expression_table/decode/unary_operator"
 import { ExpressionKind } from "core/expression_table/kinds"
-import { borrowU32Range } from "memory"
 
 import copyBindings from "./copy/bindings"
+import copyComposite from "./copy/composite"
 import copyLiteral from "./copy/literal"
-import matchPayload from "./copy/match"
-import objectPayload from "./copy/object"
 import copyUnionMatch from "./copy/union_match"
 import valuePayload from "./copy/value"
-import optionalRange from "./optional_range"
-import shiftedRange from "./shift_range"
 
 import type { Result } from "core/expression_table/append/model"
 import type { Expressions } from "core/expression_table/model"
@@ -57,21 +36,27 @@ export default function (in: Input): Output {
         span_end: source.spans[id * 2 + 1]
     }
 
-    const base = {
-        table: in.target,
-        metadata
-    }
+    const num_lit =
+        kind == ExpressionKind.Integer ||
+        kind == ExpressionKind.NegativeInteger ||
+        kind == ExpressionKind.Float
 
-    const literal = copyLiteral({
-        ...base,
-        kind,
-        lo: source.lhs[id],
-        hi: source.rhs[id],
-        strings: source.strings
-    })
+    const other_lit =
+        kind == ExpressionKind.String ||
+        kind == ExpressionKind.Boolean ||
+        kind == ExpressionKind.None
 
-    if (literal != null) {
-        return literal
+    const is_literal = num_lit || other_lit || kind == ExpressionKind.Unit
+
+    if (is_literal) {
+        return copyLiteral({
+            table: in.target,
+            metadata,
+            kind,
+            lo: source.lhs[id],
+            hi: source.rhs[id],
+            strings: source.strings
+        })
     }
 
     const selected = valuePayload({
@@ -83,7 +68,8 @@ export default function (in: Input): Output {
 
     if (selected.kind != null) {
         return value({
-            ...base,
+            table: in.target,
+            metadata,
             kind: selected.kind,
             value: selected.value
         })
@@ -91,7 +77,8 @@ export default function (in: Input): Output {
 
     if (kind == ExpressionKind.Field || kind == ExpressionKind.TupleField) {
         return projection({
-            ...base,
+            table: in.target,
+            metadata,
             target: mapped[0],
             index: source.rhs[id],
             tuple: kind == ExpressionKind.TupleField
@@ -107,7 +94,8 @@ export default function (in: Input): Output {
 
     if (sequence_kind != null) {
         return sequence({
-            ...base,
+            table: in.target,
+            metadata,
             kind: sequence_kind,
             values: mapped
         })
@@ -115,7 +103,8 @@ export default function (in: Input): Output {
 
     if (kind == ExpressionKind.Scope || kind == ExpressionKind.Iteration) {
         return copyBindings({
-            ...base,
+            table: in.target,
+            metadata,
             source,
             kind,
             payload: id,
@@ -126,7 +115,8 @@ export default function (in: Input): Output {
 
     if (kind == ExpressionKind.UnionValue) {
         return unionValue({
-            ...base,
+            table: in.target,
+            metadata,
             variant: source.lhs[id],
             payload: decodeOptional(source.rhs[id]) == null ? null : mapped[0]
         })
@@ -134,7 +124,8 @@ export default function (in: Input): Output {
 
     if (kind == ExpressionKind.UnionMatch) {
         return copyUnionMatch({
-            ...base,
+            table: in.target,
+            metadata,
             source,
             id,
             mapped,
@@ -142,97 +133,13 @@ export default function (in: Input): Output {
         })
     }
 
-    const first = integers.widen(source.lhs[id])
-    const count = integers.widen(source.rhs[id])
-
-    return match kind {
-        ExpressionKind.Task => task({
-            ...base,
-            body: mapped[0],
-            captures: shiftedRange({
-                items: source.extra,
-                first: first + 1,
-                count,
-                offset
-            })
-        }),
-        ExpressionKind.Parallel => parallel({
-            ...base,
-            tasks: mapped,
-            fields: optionalRange({
-                items: source.extra,
-                first: first + count,
-                count
-            })
-        }),
-        ExpressionKind.Index => index({
-            ...base,
-            target: mapped[0],
-            index: mapped[1]
-        }),
-        ExpressionKind.ListOperation => collection({
-            ...base,
-            kind: decodeCollectionKind(source.extra[first]),
-            target: mapped[0],
-            arguments: borrowU32Range(mapped, 1, count)
-        }),
-        ExpressionKind.Transform => transform({
-            ...base,
-            kind: decodeTransformKind(source.extra[first]),
-            target: mapped[0],
-            body: mapped[1],
-            initial: mapped.length > 2 ? mapped[2] : null,
-            parameters: shiftedRange({
-                items: source.extra,
-                first: first + 4,
-                count,
-                offset
-            })
-        }),
-        ExpressionKind.ListUpdate => update({
-            ...base,
-            target: mapped[0],
-            index: mapped[1],
-            value: mapped[2]
-        }),
-        ExpressionKind.Call => call({
-            ...base,
-            function_id: source.extra[first],
-            argument: mapped[0],
-            stores: borrowU32Range(source.extra, first + 2, count)
-        }),
-        ExpressionKind.Unary => unary({
-            ...base,
-            operator: decodeUnaryOperator(source.rhs[id]),
-            operand: mapped[0]
-        }),
-        ExpressionKind.Binary => binary({
-            ...base,
-            operator: decodeBinaryOperator(source.rhs[id]),
-            left: mapped[0],
-            right: mapped[1]
-        }),
-        ExpressionKind.Conditional => conditional({
-            ...base,
-            condition: mapped[0],
-            yes: mapped[1],
-            no: mapped[2]
-        }),
-        ExpressionKind.Match => matched({
-            ...base,
-            ...matchPayload({
-                mapped,
-                has_subject: decodeOptional(source.extra[first]) != null
-            })
-        }),
-        _ => object({
-            ...base,
-            ...objectPayload({
-                count,
-                indices: source.extra,
-                first: first + 1,
-                mapped
-            })
-        })
-    }
+    return copyComposite({
+        table: in.target,
+        metadata,
+        source,
+        kind,
+        id,
+        mapped,
+        offset
+    })
 }

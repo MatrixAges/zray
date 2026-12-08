@@ -1,0 +1,100 @@
+import integers from "std:integer"
+import decodeBinaryOperator from "core/expression_table/decode/binary_operator"
+import {
+    BinaryOperator,
+    ExpressionKind
+} from "core/expression_table/kinds"
+
+import child from "../../../core/error_effects/expression/child"
+
+import type { Expressions } from "core/expression_table/model"
+
+export type Input = {
+    expressions: Expressions,
+    id: u64
+}
+
+export type Output = {
+    is_index: bool,
+    special: bool,
+    has_child: bool,
+    first: u64,
+    second: u64
+}
+
+export default function (in: Input): Output {
+    const { expressions, id } = in
+
+    const ek = expressions.kinds[id]
+
+    if (ek == ExpressionKind.Index) {
+        return {
+            is_index: true,
+            special: false,
+            has_child: false,
+            first: integers.widen(expressions.rhs[id]),
+            second: integers.widen(expressions.lhs[id])
+        }
+    }
+
+    if (ek == ExpressionKind.Binary) {
+        const op = decodeBinaryOperator(expressions.rhs[id])
+
+        const is_logical =
+            op == BinaryOperator.LogicalAnd || op == BinaryOperator.LogicalOr
+
+        if (is_logical) {
+            return {
+                is_index: false,
+                special: true,
+                has_child: false,
+                first: 0,
+                second: 0
+            }
+        }
+    }
+
+    const is_scope = ek == ExpressionKind.Scope
+    const is_iter = ek == ExpressionKind.Iteration
+    const is_cond = ek == ExpressionKind.Conditional
+
+    const special = (
+        - is_scope
+        - or is_iter
+        - or is_cond
+    )
+
+    if (special) {
+        return {
+            is_index: false,
+            special: true,
+            has_child: false,
+            first: 0,
+            second: 0
+        }
+    }
+
+    const fc = child({
+        table: expressions,
+        id,
+        index: 0
+    })
+
+    if (fc != null) {
+        return {
+            is_index: false,
+            special: false,
+            has_child: true,
+            first: integers.widen(fc),
+            second: 0
+        }
+    }
+
+    return {
+        is_index: false,
+        special: false,
+        has_child: false,
+        first: 0,
+        second: 0
+    }
+}

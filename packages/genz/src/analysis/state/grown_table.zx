@@ -14,86 +14,89 @@ export type Output = bool[]
 
 export default function (in: Input): Output {
     const expressions = in.expressions
+    const zero: u32 = 0
 
     return loop({
         grown: in.grown,
-        index: 0
+        index: 0,
+        walking: false,
+        walk_id: zero
     }, {
-        while: state => state.index < expressions.kinds.length,
+        while: state => state.walking || state.index < expressions.kinds.length,
         next: state => {
-            const expr_kind = expressions.kinds[state.index]
+            if (state.walking) {
+                const row = integers.widen(state.walk_id)
+                const node_kind = expressions.kinds[row]
 
-            if (in.include_iterations && expr_kind == ExpressionKind.Iteration) {
-                state.grown[integers.widen(
-                    expressions.types[state.index]
-                )] = true
-            } else if (
-                expr_kind == ExpressionKind.ListOperation ||
-                    expr_kind == ExpressionKind.ListUpdate
-            ) {
-                const slice_op =
-                    expr_kind == ExpressionKind.ListOperation &&
-                    decodeCollectionKind(
-                        expressions
-                            .extra[integers.widen(
-                                expressions.lhs[state.index]
-                            )]
-                    ) == CollectionKind.Slice
+                if (node_kind == ExpressionKind.Field) {
+                    const owner = expressions.lhs[row]
+                    const owner_type = integers.widen(
+                        expressions.types[integers.widen(
+                            owner
+                        )]
+                    )
 
-                const slice_view = slice_op && expressions.rhs[state.index] == 2
-
-                const start = match {
-                    expr_kind == ExpressionKind.ListOperation =>
-                        expressions
+                    state.grown[owner_type] = true
+                    state.walk_id = owner
+                } else if (node_kind == ExpressionKind.TupleField) {
+                    state.walk_id = expressions.lhs[row]
+                } else if (node_kind == ExpressionKind.Scope) {
+                    state.walk_id = expressions
                         .extra[
                             integers.widen(
-                                expressions.lhs[state.index]
-                            ) + 1
-                        ],
-                    _ => expressions.rhs[state.index]
+                                expressions.lhs[row]
+                            )
+                        ]
+                } else {
+                    state.walking = false
+                }
+            } else {
+                const expr_kind = expressions.kinds[state.index]
+
+                if (
+                    in.include_iterations &&
+                        expr_kind == ExpressionKind.Iteration
+                ) {
+                    state.grown[
+                        integers.widen(
+                            expressions.types[state.index]
+                        )
+                    ] = true
+                } else if (
+                    expr_kind == ExpressionKind.ListOperation ||
+                        expr_kind == ExpressionKind.ListUpdate
+                ) {
+                    const slice_op =
+                        expr_kind == ExpressionKind.ListOperation &&
+                        decodeCollectionKind(
+                            expressions
+                                .extra[
+                                    integers.widen(
+                                        expressions.lhs[state.index]
+                                    )
+                                ]
+                        ) == CollectionKind.Slice
+
+                    const slice_view =
+                        slice_op && expressions.rhs[state.index] == 2
+
+                    if (!slice_view) {
+                        state.walk_id = match {
+                            expr_kind == ExpressionKind.ListOperation =>
+                                expressions
+                                .extra[
+                                    integers.widen(
+                                        expressions.lhs[state.index]
+                                    ) + 1
+                                ],
+                            _ => expressions.rhs[state.index]
+                        }
+                        state.walking = true
+                    }
                 }
 
-                state.grown = match {
-                    slice_view => state.grown,
-                    _ => loop({
-                        id: start,
-                        grown: state.grown,
-                        active: true
-                    }, {
-                        while: walk => walk.active,
-                        next: walk => {
-                            const row = integers.widen(walk.id)
-                            const node_kind = expressions.kinds[row]
-
-                            if (node_kind == ExpressionKind.Field) {
-                                const owner = expressions.lhs[row]
-                                const owner_type = integers.widen(
-                                    expressions.types[integers.widen(
-                                        owner
-                                    )]
-                                )
-
-                                walk.grown[owner_type] = true
-                                walk.id = owner
-                            } else if (node_kind == ExpressionKind.TupleField) {
-                                walk.id = expressions.lhs[row]
-                            } else if (node_kind == ExpressionKind.Scope) {
-                                walk.id = expressions
-                                    .extra[
-                                        integers.widen(
-                                            expressions.lhs[row]
-                                        )
-                                    ]
-                            } else {
-                                walk.active = false
-                            }
-                        },
-                        return: walk => walk.grown
-                    })
-                }
+                state.index += 1
             }
-
-            state.index += 1
         },
         return: state => state.grown
     })
