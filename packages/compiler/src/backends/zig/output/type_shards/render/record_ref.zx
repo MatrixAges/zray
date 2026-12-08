@@ -1,0 +1,39 @@
+import encoding from "std:encoding"
+import integers from "std:integer"
+
+import { zig_suffix } from "../../assembly/const"
+import { ref_directory, ref_prefix } from "../const"
+
+import type { File } from "../../assembly/model"
+import type { RefBatch as Output } from "./model"
+
+export type Input = [Output, string?]
+
+export default function (in: Input): Output {
+    const [state, source] = in
+
+    if (source == null) {
+        return {
+            ...state,
+            valid: false
+        }
+    }
+
+    const id =
+        encoding.encodeHex([integers.narrowByte(
+            state.ids[state.row]
+        )])
+
+    const path = `${ref_directory}${ref_prefix}${id}${zig_suffix}`
+
+    const file: File = {
+        path,
+        source
+    }
+
+    return {
+        ...state,
+        files: state.files.push(file)[0],
+        row: state.row + 1
+    }
+}

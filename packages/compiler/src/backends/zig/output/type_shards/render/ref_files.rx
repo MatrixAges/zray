@@ -1,0 +1,18 @@
+<Module>
+    <Type from="../../assembly/model" as="Assembly" />
+    <Type from="model" as="Render" />
+
+    <Args in={Render.RefInput} out={Assembly.File[]?} />
+
+    <Call fn="ref_initialize" in={$in} />
+
+    <Loop on={$in.valid && $in.row < $in.ids.length}>
+        <Call module="ref_step" />
+    </Loop>
+
+    <If on={$ctx.ref_step.valid}>
+        <Return value={$ctx.ref_step.files} />
+    </If>
+
+    <Return value={null} />
+</Module>

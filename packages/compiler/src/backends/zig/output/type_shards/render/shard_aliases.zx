@@ -1,7 +1,9 @@
 import bytes from "std:bytes"
+import encoding from "std:encoding"
+import integers from "std:integer"
 
-import { types_file } from "../../assembly/const"
-import { full_types_file } from "../const"
+import { zig_suffix } from "../../assembly/const"
+import { ref_directory, ref_member, ref_prefix } from "../const"
 import privateName from "./private_name"
 
 import type { Batch } from "../model"
@@ -57,15 +59,24 @@ export default function (in: Input): Output {
             target != sorted[position - 1]
     )[0]
 
-    // Stable imports keep the bucket digest independent of other buckets' filenames.
-    const facade_file = in.buckets.isolated ? full_types_file : types_file
-    const facade = `../${facade_file}`
+    // Stable bucket ref imports keep the shard digest independent of other shards' hashes.
+    const ref_member_bytes = bytes.fromText(ref_member)
 
     const imports = distinct.map(target => {
         const name = bytes.fromText(names[target])
+        const target_id =
+            encoding.encodeHex(
+                [
+                    integers.narrowByte(
+                        in.buckets.ids[owner[target]]
+                    )
+                ]
+            )
+        const path = `../${ref_directory}${ref_prefix}${target_id}${zig_suffix}`
         const item: Alias = {
             name,
-            path: facade,
+            path,
+            via: ref_member_bytes,
             member: exported[target] ? name : privateName(name),
             exported: false
         }
@@ -87,6 +98,7 @@ export default function (in: Input): Output {
                 state.aliases = state.aliases.push({
                     name: privateName(name),
                     path: null,
+                    via: null,
                     member: name,
                     exported: true
                 })[0]

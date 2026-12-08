@@ -156,6 +156,12 @@ fn zip(io: std.Io, directory: std.Io.Dir, bytes: []const u8) !void {
 }
 
 fn xz(io: std.Io, allocator: std.mem.Allocator, directory: std.Io.Dir, directory_path: []const u8, bytes: []const u8) !void {
+    if (bytes.len >= 4 and std.mem.startsWith(u8, bytes, "\x28\xb5\x2f\xfd")) {
+        if (builtin.os.tag != .windows and extractZstdWithTar(io, directory_path, bytes)) return;
+
+        return zstdExtract(io, allocator, directory, bytes);
+    }
+
     if (builtin.os.tag != .windows and bytes.len >= 1024 * 1024 and std.mem.startsWith(u8, bytes, "\xfd7zXZ\x00")) {
         if (extractXzWithTar(io, directory_path, bytes)) return;
     }
@@ -172,9 +178,32 @@ fn xz(io: std.Io, allocator: std.mem.Allocator, directory: std.Io.Dir, directory
     while (try decompressed.reader.readSliceShort(&remaining) != 0) {}
 }
 
+/// Extracts a `.tar.zst` archive stream using Zig's native `std.compress.zstd.Decompress`.
+fn zstdExtract(io: std.Io, allocator: std.mem.Allocator, directory: std.Io.Dir, bytes: []const u8) !void {
+    const buffer = try allocator.alloc(u8, 2 * std.compress.zstd.default_window_len);
+
+    defer allocator.free(buffer);
+
+    var input: std.Io.Reader = .fixed(bytes);
+    var decompressed = std.compress.zstd.Decompress.init(&input, buffer, .{});
+
+    try std.tar.extract(io, directory, &decompressed.reader, .{});
+
+    _ = try decompressed.reader.discardRemaining();
+}
+
+fn extractZstdWithTar(io: std.Io, directory_path: []const u8, bytes: []const u8) bool {
+    return extractWithTar(io, &.{ "tar", "--zstd", "-xf", "-", "-C", directory_path }, bytes) or
+        extractWithTar(io, &.{ "/usr/bin/tar", "--zstd", "-xf", "-", "-C", directory_path }, bytes);
+}
+
 fn extractXzWithTar(io: std.Io, directory_path: []const u8, bytes: []const u8) bool {
+    return extractWithTar(io, &.{ "tar", "-xJf", "-", "-C", directory_path }, bytes);
+}
+
+fn extractWithTar(io: std.Io, argv: []const []const u8, bytes: []const u8) bool {
     var child = std.process.spawn(io, .{
-        .argv = &.{ "tar", "-xJf", "-", "-C", directory_path },
+        .argv = argv,
         .stdin = .pipe,
         .stdout = .ignore,
         .stderr = .ignore,

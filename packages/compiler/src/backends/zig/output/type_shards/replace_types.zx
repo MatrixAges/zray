@@ -1,16 +1,15 @@
 import bytes from "std:bytes"
 
 import { types_file } from "../assembly/const"
-import { full_types_file } from "./const"
 
 import type { File } from "../assembly/model"
 
-export type Input = [File[], string, string?]
+export type Input = [File[], string, File[]]
 
 export type Output = File[]
 
 export default function (in: Input): Output {
-    const [head, facade, full_facade] = in
+    const [head, facade, ref_files] = in
 
     const expected = bytes.fromText(types_file)
 
@@ -22,12 +21,5 @@ export default function (in: Input): Output {
         _ => file
     })[0]
 
-    if (full_facade == null) {
-        return replaced
-    }
-
-    return replaced.push({
-        path: full_types_file,
-        source: full_facade
-    })[0]
+    return replaced.concat(ref_files)[0]
 }

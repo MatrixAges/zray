@@ -1,11 +1,13 @@
 import type { State as Declarations } from "genz/ast/declarations/builder/model"
 import type { State as Expressions } from "genz/ast/expressions/builder/model"
+import type { File } from "../../assembly/model"
 import type { Catalog } from "../model"
 
 export type Alias = {
     name: u8[],
     path?: string,
-    member: u8[],
+    via?: u8[],
+    member?: u8[],
     exported: bool
 }
 
@@ -29,4 +31,15 @@ export type AliasBatches = {
 export type RootInput = {
     catalog: Catalog,
     used: bool[]
+}
+
+export type RefInput = {
+    ids: u64[],
+    shards: File[]
+}
+
+export type RefBatch = RefInput & {
+    files: File[],
+    row: u64,
+    valid: bool
 }

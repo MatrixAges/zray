@@ -68,7 +68,14 @@ export default function (in: Input): Output {
         next: state => {
             const alias = aliases[state.row]
             const path = alias.path
-            const needed: u64 = path == null ? 1 : 3
+            const via = alias.via
+            const member = alias.member
+            const needed: u64 = match {
+                path == null => 1,
+                member == null => 2,
+                via == null => 3,
+                _ => 4
+            }
             const expr_over = state.expr_tags.length + needed > limit_u32
             const decl_over = state.decl_tags.length >= limit_u32
 
@@ -76,12 +83,16 @@ export default function (in: Input): Output {
                 state.valid = false
             } else {
                 if (path == null) {
-                    const off = integers.narrow(state.identifier.length)
+                    if (member == null) {
+                        state.valid = false
+                    } else {
+                        const off = integers.narrow(state.identifier.length)
 
-                    state.expr_tags =
-                        state.expr_tags.push(ExpressionsKind.Identifier)[0]
-                    state.expr_offsets = state.expr_offsets.push(off)[0]
-                    state.identifier = state.identifier.push(alias.member)[0]
+                        state.expr_tags =
+                            state.expr_tags.push(ExpressionsKind.Identifier)[0]
+                        state.expr_offsets = state.expr_offsets.push(off)[0]
+                        state.identifier = state.identifier.push(member)[0]
+                    }
                 } else {
                     const file_id = integers.narrow(state.expr_tags.length)
                     const str_off = integers.narrow(state.string.length)
@@ -102,28 +113,43 @@ export default function (in: Input): Output {
                     state.builtin_arguments =
                         state.builtin_arguments.push([file_id])[0]
 
-                    const fld_off = integers.narrow(state.field_target.length)
+                    if (member != null) {
+                        if (via != null) {
+                            const via_off = integers.narrow(state.field_target.length)
 
-                    state.expr_tags =
-                        state.expr_tags.push(ExpressionsKind.Field)[0]
-                    state.expr_offsets = state.expr_offsets.push(fld_off)[0]
-                    state.field_target = state.field_target.push(imp_id)[0]
-                    state.field_name = state.field_name.push(alias.member)[0]
+                            state.expr_tags =
+                                state.expr_tags.push(ExpressionsKind.Field)[0]
+                            state.expr_offsets = state.expr_offsets.push(via_off)[0]
+                            state.field_target = state.field_target.push(imp_id)[0]
+                            state.field_name = state.field_name.push(via)[0]
+                        }
+
+                        const target = integers.narrow(state.expr_tags.length - 1)
+                        const fld_off = integers.narrow(state.field_target.length)
+
+                        state.expr_tags =
+                            state.expr_tags.push(ExpressionsKind.Field)[0]
+                        state.expr_offsets = state.expr_offsets.push(fld_off)[0]
+                        state.field_target = state.field_target.push(target)[0]
+                        state.field_name = state.field_name.push(member)[0]
+                    }
                 }
 
-                const val_id = integers.narrow(state.expr_tags.length - 1)
-                const const_off = integers.narrow(state.constant_name.length)
+                if (state.valid) {
+                    const val_id = integers.narrow(state.expr_tags.length - 1)
+                    const const_off = integers.narrow(state.constant_name.length)
 
-                state.decl_tags =
-                    state.decl_tags.push(DeclarationsKind.Constant)[0]
-                state.decl_offsets = state.decl_offsets.push(const_off)[0]
-                state.constant_name = state.constant_name.push(alias.name)[0]
-                state.constant_type_expr =
-                    state.constant_type_expr.push(no_type)[0]
-                state.constant_value = state.constant_value.push(val_id)[0]
-                state.constant_exported =
-                    state.constant_exported.push(alias.exported)[0]
-                state.row += 1
+                    state.decl_tags =
+                        state.decl_tags.push(DeclarationsKind.Constant)[0]
+                    state.decl_offsets = state.decl_offsets.push(const_off)[0]
+                    state.constant_name = state.constant_name.push(alias.name)[0]
+                    state.constant_type_expr =
+                        state.constant_type_expr.push(no_type)[0]
+                    state.constant_value = state.constant_value.push(val_id)[0]
+                    state.constant_exported =
+                        state.constant_exported.push(alias.exported)[0]
+                    state.row += 1
+                }
             }
         }
     })

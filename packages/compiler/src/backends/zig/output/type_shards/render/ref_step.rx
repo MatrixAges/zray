@@ -1,0 +1,25 @@
+<Module>
+    <Type from="model" as="Render" />
+
+    <Args in={Render.RefBatch} out={Render.RefBatch} />
+
+    <Call fn="ref_alias" in={$in} />
+
+    <Call
+        module="file"
+        in={{
+            aliases: $ctx.ref_alias,
+            declarations: []
+        }}
+    />
+
+    <Call
+        fn="record_ref"
+        in={[
+            $in,
+            $ctx.file
+        ]}
+    />
+
+    <Return value={$ctx.record_ref} />
+</Module>

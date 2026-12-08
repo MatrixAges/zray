@@ -1,0 +1,21 @@
+import bytes from "std:bytes"
+
+import { ref_member } from "../const"
+
+import type { Alias, RefBatch } from "./model"
+
+export type Input = RefBatch
+
+export type Output = Alias[]
+
+export default function (in: Input): Output {
+    return [
+        {
+            name: bytes.fromText(ref_member),
+            path: `../${in.shards[in.row].path}`,
+            via: null,
+            member: null,
+            exported: true
+        }
+    ]
+}
