@@ -1,0 +1,218 @@
+import integers from "std:integer"
+
+import retain from "./retain"
+import returns from "./returns"
+import slotCheck from "./slot_check"
+import slotQuick from "./slot_quick"
+import slotWalk from "./slot_walk"
+import visited from "./visited"
+import walk from "./walk"
+
+import type { Body, Point, Result, Summary } from "./model"
+
+export type Input = {
+    body: Body,
+    held: bool[][],
+    out_held: bool[][],
+    function_index: u32,
+    current: Summary,
+    text: Result
+}
+
+export type Output = {
+    held: bool[],
+    out_held: bool[],
+    changed: bool
+}
+
+export default function (in: Input): Output {
+    const in_count = in.current.held.length
+    const has_results = in.body.results.length != 0
+    const r0 = has_results ? integers.widen(in.body.results[0]) : 0
+    const first = in.body.prepared.first
+    const out_count = has_results ? integers.widen(first[r0 + 1] - first[r0]) : 0
+    const flat = in_count == 0 || out_count <= 1 || out_count * in_count > 2048
+
+    if (flat) {
+        const walked = walk({
+            context: {
+                body: in.body,
+                held: in.held,
+                out_held: in.out_held,
+                contents: true,
+                function_index: in.function_index,
+                own: in.current.held,
+                own_out: in.current.out_held,
+                tracking: true
+            },
+            roots: returns(in.body),
+            reached: in.current.held
+        })
+
+        const merged = retain({
+            held: walked,
+            text: in.text
+        })
+
+        return {
+            held: merged.reached,
+            out_held: [],
+            changed: merged.changed
+        }
+    }
+
+    const text_reached = in.text.reached
+    const has_prev = in.current.out_held.length == out_count * in_count
+    const init_pending: Point[] = []
+    const init_visited = visited(integers.widen(first[first.length - 1]))
+    const init_expanded = in.body.expressions.kinds.map(kind => false)[0]
+
+    const prep = match {
+        has_prev => ({
+            found: true,
+            pending: init_pending,
+            visited: init_visited,
+            expanded: init_expanded
+        }),
+        _ => slotQuick({
+            body: in.body,
+            held: in.held,
+            out_held: in.out_held,
+            function_index: in.function_index,
+            current: in.current,
+            text_reached,
+            pending: init_pending,
+            visited: init_visited,
+            expanded: init_expanded
+        })
+    }
+
+    if (!prep.found) {
+        return {
+            held: in.current.held,
+            out_held: [],
+            changed: in.text.changed
+        }
+    }
+
+    const union_seed = in.current.held.map(flag => false)[0]
+    const reached_seed = in.current.held.map(flag => false)[0]
+
+    const roots_seed: Point[] = in.body.results.map(node => ({
+        node,
+        slot: 0
+    }))[0]
+
+    const init_matrix: bool[] = []
+
+    const slots = loop({
+        slot: 0,
+        matrix: init_matrix,
+        union_held: union_seed,
+        reached: reached_seed,
+        roots: roots_seed,
+        pending: prep.pending,
+        visited: prep.visited,
+        expanded: prep.expanded,
+        slot_changed: false
+    }, {
+        while: state => state.slot < out_count,
+        next: state => {
+            const base = state.slot * in_count
+            const out_slot = integers.narrow(state.slot)
+
+            state.reached = loop({
+                row: state.reached,
+                index: 0
+            }, {
+                while: s => s.index < in_count,
+                next: s => {
+                    s.row[s.index] = match {
+                        has_prev => in.current.out_held[base + s.index],
+                        _ => in.current.held[s.index]
+                    }
+
+                    s.index += 1
+                },
+                return: s => s.row
+            })
+
+            state.roots = loop({
+                roots: state.roots,
+                index: 0
+            }, {
+                while: s => s.index < in.body.results.length,
+                next: s => {
+                    s.roots[s.index] = {
+                        node: in.body.results[s.index],
+                        slot: out_slot
+                    }
+                    s.index += 1
+                },
+                return: s => s.roots
+            })
+
+            const walked = slotWalk({
+                context: {
+                    body: in.body,
+                    held: in.held,
+                    out_held: in.out_held,
+                    contents: true,
+                    function_index: in.function_index,
+                    own: in.current.held,
+                    own_out: in.current.out_held,
+                    tracking: false
+                },
+                roots: state.roots,
+                reached: state.reached,
+                pending: state.pending,
+                visited: state.visited,
+                expanded: state.expanded
+            })
+
+            state.reached = walked.reached
+            state.pending = walked.pending
+            state.visited = walked.visited
+            state.expanded = walked.expanded
+
+            const absorbed = loop({
+                matrix: state.matrix,
+                union_held: state.union_held,
+                slot_changed: state.slot_changed || walked.changed,
+                index: 0
+            }, {
+                while: s => s.index < in_count,
+                next: s => {
+                    const t = s.index < text_reached.length && text_reached[s.index]
+                    const bit = state.reached[s.index] || t
+
+                    if (t && !state.reached[s.index]) {
+                        s.slot_changed = true
+                    }
+
+                    if (bit && !s.union_held[s.index]) {
+                        s.union_held[s.index] = true
+                    }
+
+                    s.matrix = s.matrix.push(bit)[0]
+                    s.index += 1
+                },
+                return: s => s.omit(["index"])
+            })
+
+            state.matrix = absorbed.matrix
+            state.union_held = absorbed.union_held
+            state.slot_changed = absorbed.slot_changed
+            state.slot += 1
+        },
+        return: state => state.omit(["slot"])
+    })
+
+    return slotCheck({
+        matrix: slots.matrix,
+        union_held: slots.union_held,
+        current_held: in.current.held,
+        slot_changed: slots.slot_changed,
+        text_changed: in.text.changed
+    })
+}

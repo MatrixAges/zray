@@ -1,0 +1,146 @@
+import push from "./push"
+import remaining from "./remaining"
+import step from "./step"
+
+import type { Context, Point } from "./model"
+
+export type Input = {
+    context: Context,
+    roots: Point[],
+    reached: bool[],
+    pending: Point[],
+    visited: u64[],
+    expanded: bool[]
+}
+
+export type Output = {
+    reached: bool[],
+    changed: bool,
+    pending: Point[],
+    visited: u64[],
+    expanded: bool[]
+}
+
+export default function (in: Input): Output {
+    if (in.roots.length == 0 || remaining(in.reached) == 0) {
+        return {
+            reached: in.reached,
+            changed: false,
+            pending: in.pending,
+            visited: in.visited,
+            expanded: in.expanded
+        }
+    }
+
+    const cleared_visited = loop({
+        visited: in.visited,
+        index: 0
+    }, {
+        while: state => state.index < state.visited.length,
+        next: state => {
+            if (state.visited[state.index] != 0) {
+                state.visited[state.index] = 0
+            }
+
+            state.index += 1
+        },
+        return: state => state.visited
+    })
+
+    const cleared_expanded = loop({
+        expanded: in.expanded,
+        index: 0
+    }, {
+        while: state => state.index < state.expanded.length,
+        next: state => {
+            if (state.expanded[state.index]) {
+                state.expanded[state.index] = false
+            }
+
+            state.index += 1
+        },
+        return: state => state.expanded
+    })
+
+    const count = remaining(in.reached)
+    const first = in.context.body.prepared.first
+    const readonly_roots = in.roots
+
+    const seeded = loop({
+        queue: {
+            count: 0,
+            pending: in.pending,
+            visited: cleared_visited
+        },
+        index: 0
+    }, {
+        while: state => state.index < readonly_roots.length,
+        next: state => {
+            state.queue = push({
+                queue: state.queue,
+                first,
+                point: readonly_roots[state.index]
+            })
+            state.index += 1
+        },
+        return: state => state.queue
+    })
+
+    const readonly_context = in.context
+
+    const result = loop({
+        remaining: count,
+        queue: seeded,
+        expanded: cleared_expanded,
+        reached: in.reached,
+        changed: false,
+        every: false
+    }, {
+        while: state => state.queue.count != 0 && state.remaining != 0 && !state.every,
+        next: state => {
+            state.queue.count -= 1
+            const point = state.queue.pending[state.queue.count]
+
+            state = step({
+                state,
+                context: readonly_context,
+                point
+            })
+        }
+    })
+
+    if (!result.every) {
+        return {
+            reached: result.reached,
+            changed: result.changed,
+            pending: result.queue.pending,
+            visited: result.queue.visited,
+            expanded: result.expanded
+        }
+    }
+
+    const filled = loop({
+        reached: result.reached,
+        changed: result.changed,
+        index: 0
+    }, {
+        while: state => state.index < state.reached.length,
+        next: state => {
+            if (!state.reached[state.index]) {
+                state.reached[state.index] = true
+                state.changed = true
+            }
+
+            state.index += 1
+        },
+        return: state => state.omit(["index"])
+    })
+
+    return {
+        reached: filled.reached,
+        changed: filled.changed,
+        pending: result.queue.pending,
+        visited: result.queue.visited,
+        expanded: result.expanded
+    }
+}

@@ -52,6 +52,7 @@ export default function (in: Input): Output {
                 const callee = integers.widen(expressions.extra[first])
                 const held = in.rows.held[callee]
                 const text = in.rows.text_held[callee]
+                const out_held = in.rows.out_held[callee]
 
                 const held_size = word({
                     value: integers.narrow(held.length),
@@ -60,6 +61,11 @@ export default function (in: Input): Output {
 
                 const text_size = word({
                     value: integers.narrow(text.length),
+                    little_endian: memo.little_endian
+                })
+
+                const out_size = word({
+                    value: integers.narrow(out_held.length),
                     little_endian: memo.little_endian
                 })
 
@@ -77,6 +83,14 @@ export default function (in: Input): Output {
                     .push(
                         flags(
                             in.rows.written[callee]
+                        )
+                    )[0]
+                    .push(
+                        out_size
+                    )[0]
+                    .push(
+                        flags(
+                            out_held
                         )
                     )[0]
             }

@@ -219,6 +219,7 @@ pub const OrderedRows = struct {
                 .held = &[_][]const u8{"held"},
                 .text_held = &[_][]const u8{"text_held"},
                 .written = &[_][]const u8{"written"},
+                .out_held = &[_][]const u8{"out_held"},
             },
         };
 

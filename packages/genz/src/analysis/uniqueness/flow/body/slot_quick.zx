@@ -1,0 +1,68 @@
+import returns from "./returns"
+import slotWalk from "./slot_walk"
+
+import type { Body, Point, Summary } from "./model"
+
+export type Input = {
+    body: Body,
+    held: bool[][],
+    out_held: bool[][],
+    function_index: u32,
+    current: Summary,
+    text_reached: bool[],
+    pending: Point[],
+    visited: u64[],
+    expanded: bool[]
+}
+
+export type Output = {
+    found: bool,
+    pending: Point[],
+    visited: u64[],
+    expanded: bool[]
+}
+
+export default function (in: Input): Output {
+    const empty: bool[] = []
+    const in_count = in.current.held.length
+    const text_reached = in.text_reached
+
+    const quick = slotWalk({
+        context: {
+            body: in.body,
+            held: in.held,
+            out_held: in.out_held,
+            contents: true,
+            function_index: in.function_index,
+            own: in.current.held,
+            own_out: in.current.out_held,
+            tracking: true
+        },
+        roots: returns(in.body),
+        reached: empty.concat(in.current.held)[0],
+        pending: in.pending,
+        visited: in.visited,
+        expanded: in.expanded
+    })
+
+    const found = loop({
+        index: 0,
+        found: false
+    }, {
+        while: s => !s.found && s.index < in_count,
+        next: s => {
+            const t = s.index < text_reached.length && text_reached[s.index]
+
+            s.found = quick.reached[s.index] || t
+            s.index += 1
+        },
+        return: s => s.found
+    })
+
+    return {
+        found,
+        pending: quick.pending,
+        visited: quick.visited,
+        expanded: quick.expanded
+    }
+}

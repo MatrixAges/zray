@@ -12,7 +12,13 @@ export type Output = bool
 export default function (in: Input): Output {
     const { current, cached } = in
 
-    return current.held.length == cached.held.length &&
-        current.text_held.length == cached.text_held.length &&
-        current.written.length == cached.written.length
+    const same_held = current.held.length == cached.held.length
+    const same_text = current.text_held.length == cached.text_held.length
+    const same_written = current.written.length == cached.written.length
+    const lens_ok = same_held && same_text && same_written
+    const out_empty = cached.out_held.length == 0
+    const non_zero_in = current.held.length != 0
+    const aligned = non_zero_in && cached.out_held.length % current.held.length == 0
+
+    return lens_ok && (out_empty || aligned)
 }

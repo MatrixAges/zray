@@ -36,9 +36,18 @@ export default function (in: Input): Output {
         trusted
     })
 
+    const out_held = checked({
+        source,
+        start: written.end,
+        stride: byte_width,
+        limit: boolean_limit,
+        mark: false,
+        trusted
+    })
+
     const end = boolean({
         source,
-        start: written.end
+        start: out_held.end
     })
 
     if (end == 0) {
@@ -52,6 +61,8 @@ export default function (in: Input): Output {
         text_held_start: text_held.start,
         text_held_end: text_held.end,
         written_start: written.start,
-        written_end: written.end
+        written_end: written.end,
+        out_held_start: out_held.start,
+        out_held_end: out_held.end
     }
 }

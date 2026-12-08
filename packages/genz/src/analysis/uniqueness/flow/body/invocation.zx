@@ -20,16 +20,33 @@ export default function (in: Input): Output {
         )]
 
     const self = callee == in.context.function_index
+    const own = in.context.tracking ? in.state.reached : in.context.own
+    const values = self ? own : in.context.held[integers.widen(callee)]
 
-    if (!self && in.state.expanded[payload]) {
+    const out_values = match {
+        self => in.context.own_out,
+        _ => in.context.out_held[integers.widen(callee)]
+    }
+
+    const in_count = values.length
+    const out_slot = integers.widen(in.point.slot)
+    const base = out_slot * in_count
+
+    const has_out = out_values.length != 0
+    const non_zero = in_count != 0
+    const in_bounds = base + in_count <= out_values.length
+    const has_slice = has_out && non_zero && in_bounds
+
+    const skip_expanded = !has_slice && !self && in.state.expanded[payload]
+
+    if (skip_expanded) {
         return in.state
     }
 
-    const expanded = self ? in.state.expanded : in.state.expanded.with(payload, true)
-
-    const own = in.context.tracking ? in.state.reached : in.context.own
-
-    const values = self ? own : in.context.held[integers.widen(callee)]
+    const expanded = match {
+        has_slice || self => in.state.expanded,
+        _ => in.state.expanded.with(payload, true)
+    }
 
     const argument =
         expressions
@@ -48,9 +65,14 @@ export default function (in: Input): Output {
             queue: in.state.queue,
             slot: 0
         }, {
-            while: state => state.slot < values.length,
+            while: state => state.slot < in_count,
             next: state => {
-                if (values[state.slot]) {
+                const relevant = match {
+                    has_slice => out_values[base + state.slot],
+                    _ => values[state.slot]
+                }
+
+                if (relevant) {
                     state.queue = push({
                         queue: state.queue,
                         first,

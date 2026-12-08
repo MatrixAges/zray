@@ -5,30 +5,14 @@
 
     <Call module="text" in={$in} />
 
-    <Task name="held" out={$ctx.walk}>
-        <Call fn="returns" in={$in.body} />
-
-        <Call
-            fn="walk"
-            in={{
-                context: {
-                    body: $in.body,
-                    held: $in.held,
-                    contents: true,
-                    function_index: $in.function_index,
-                    own: $in.current.held,
-                    tracking: true
-                },
-                roots: $ctx.returns,
-                reached: $in.current.held
-            }}
-        />
-    </Task>
-
     <Call
-        fn="retain"
+        fn="slot_held"
         in={{
-            held: $ctx.task.held,
+            body: $in.body,
+            held: $in.held,
+            out_held: $in.out_held,
+            function_index: $in.function_index,
+            current: $in.current,
             text: $ctx.text
         }}
     />
@@ -42,9 +26,11 @@
                 context: {
                     body: $in.body,
                     held: $in.held,
+                    out_held: $in.out_held,
                     contents: false,
                     function_index: $in.function_index,
-                    own: $ctx.retain.reached,
+                    own: $ctx.slot_held.held,
+                    own_out: $ctx.slot_held.out_held,
                     tracking: false
                 },
                 roots: $ctx.writes,
@@ -55,10 +41,11 @@
 
     <Return
         value={{
-            held: $ctx.retain.reached,
+            held: $ctx.slot_held.held,
             text_held: $ctx.text.reached,
             written: $ctx.task.written.reached,
-            changed: $ctx.retain.changed || $ctx.task.written.changed
+            out_held: $ctx.slot_held.out_held,
+            changed: $ctx.slot_held.changed || $ctx.task.written.changed
         }}
     />
 </Module>

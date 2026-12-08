@@ -1,0 +1,52 @@
+export type Input = {
+    matrix: bool[],
+    union_held: bool[],
+    current_held: bool[],
+    slot_changed: bool,
+    text_changed: bool
+}
+
+export type Output = {
+    held: bool[],
+    out_held: bool[],
+    changed: bool
+}
+
+export default function (in: Input): Output {
+    const in_count = in.union_held.length
+
+    const summary = loop({
+        index: 0,
+        union_changed: false,
+        precise: false
+    }, {
+        while: s => s.index < in.matrix.length,
+        next: s => {
+            const col = s.index % in_count
+
+            if (in.union_held[col] != in.current_held[col]) {
+                s.union_changed = true
+            }
+
+            if (in.union_held[col] && !in.matrix[s.index]) {
+                s.precise = true
+            }
+
+            s.index += 1
+        },
+        return: s => s.omit(["index"])
+    })
+
+    const empty: bool[] = []
+
+    const out_held = match {
+        summary.precise => in.matrix,
+        _ => empty
+    }
+
+    return {
+        held: in.union_held,
+        out_held,
+        changed: in.slot_changed || summary.union_changed || in.text_changed
+    }
+}
