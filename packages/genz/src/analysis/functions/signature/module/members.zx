@@ -4,7 +4,7 @@ import { max_u32 } from "core/const"
 
 import emptyConstants from "../../../../ast/declarations/empty"
 import emptyFunctions from "../../../../ast/declarations/empty_functions"
-import { regular_member, value_member } from "../../requests/const"
+import { regular_member, thread_member, value_member } from "../../requests/const"
 import append from "./append"
 import { variant_declarations, variant_expressions } from "./const"
 
@@ -13,7 +13,8 @@ import type { Prepared as Input, State as Output } from "./model"
 export default function (in: Input): Output {
     const regular: u64 = in.regular == null ? 0 : 1
     const value: u64 = in.value == null ? 0 : 1
-    const count = regular + value
+    const thread: u64 = in.thread == null ? 0 : 1
+    const count = regular + value + thread
     const limit = integers.widen(max_u32)
 
     const expression_end =
@@ -55,9 +56,15 @@ export default function (in: Input): Output {
         name: bytes.fromText(regular_member)
     })
 
-    return append({
+    const with_value = append({
         state: with_regular,
         prototype: in.value,
         name: bytes.fromText(value_member)
+    })
+
+    return append({
+        state: with_value,
+        prototype: in.thread,
+        name: bytes.fromText(thread_member)
     })
 }

@@ -65,7 +65,7 @@ pub const AstBundle = struct {
     }
 };
 
-pub fn functionSignatureDeclarations(allocator: std.mem.Allocator, backing: std.mem.Allocator, program: ir.Program, names: Names, facts: Analysis, units: []const FunctionUnit) Error!AstBundle {
+pub fn functionSignatureDeclarations(allocator: std.mem.Allocator, backing: std.mem.Allocator, program: ir.Program, names: Names, facts: Analysis, units: []const FunctionUnit, thread_needed: []const bool) Error!AstBundle {
     var lower = try initialize(allocator, backing, program, names, facts, null, false);
     const entry_op = zx.facade.Operation(@import("generated_execution_genz_facade"), "LowerModuleSignatures", "lower_module_signatures");
     const Input = zx.facade.DerefOne(entry_op.Input);
@@ -117,6 +117,7 @@ pub fn functionSignatureDeclarations(allocator: std.mem.Allocator, backing: std.
         .externals = lower.program.functions.externals,
         .native_signatures = zx.facade.ref(@FieldType(Input, "native_signatures"), &native_signatures),
         .value_functions = lower.value_functions,
+        .thread_needed = thread_needed,
         .program = zx.facade.ref(@FieldType(Input, "program"), &program_val),
     })) return error.InvalidFunction;
 

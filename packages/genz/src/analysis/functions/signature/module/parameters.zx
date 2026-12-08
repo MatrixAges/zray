@@ -10,13 +10,15 @@ import { unnamed_parameter } from "./const"
 import type { Input, Prepared as Output } from "./model"
 
 export default function (in: Input): Output {
-    const { regular, value } = in
+    const { regular, value, thread } = in
 
     const regular_count = regular == null ? 0 : regular.columns.name.length
     const value_count = value == null ? 0 : value.columns.name.length
+    const thread_count = thread == null ? 0 : thread.columns.name.length
 
     const value_start = in.field_base + regular_count
-    const count = regular_count + value_count
+    const thread_start = value_start + value_count
+    const count = regular_count + value_count + thread_count
 
     requireAllocation(in.field_base + count <= integers.widen(max_u32))
 
@@ -27,11 +29,22 @@ export default function (in: Input): Output {
         while: state => state.index < count,
         next: state => {
             const from_regular = state.index < regular_count
-            const source = from_regular ? regular : value
+            const from_value = state.index < regular_count + value_count
+
+            const source = match {
+                from_regular => regular,
+                from_value => value,
+                _ => thread
+            }
 
             if (source != null) {
                 const columns = source.columns
-                const row = from_regular ? state.index : state.index - regular_count
+
+                const row = match {
+                    from_regular => state.index,
+                    from_value => state.index - regular_count,
+                    _ => state.index - regular_count - value_count
+                }
 
                 state.fields = append({
                     table: state.fields,
@@ -51,7 +64,8 @@ export default function (in: Input): Output {
         ...in.omit([
             "field_base",
             "regular",
-            "value"
+            "value",
+            "thread"
         ]),
         regular: match {
             regular != null => {
@@ -66,6 +80,14 @@ export default function (in: Input): Output {
                 ...value.omit(["columns"]),
                 parameters_start: integers.narrow(value_start),
                 parameters_count: integers.narrow(value_count)
+            },
+            _ => null
+        },
+        thread: match {
+            thread != null => {
+                ...thread.omit(["columns"]),
+                parameters_start: integers.narrow(thread_start),
+                parameters_count: integers.narrow(thread_count)
             },
             _ => null
         },

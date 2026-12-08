@@ -32,10 +32,22 @@
         }}
     />
 
+    <Call
+        module="prototype_thread"
+        in={{
+            cursor: $in,
+            prepared: $ctx.prototype_input,
+            flags: $ctx.analyze,
+            errors: $ctx.query,
+            enabled: $ctx.prototype_input.thread
+        }}
+    />
+
     <Return
         value={{
             regular: $ctx.prototype_regular,
-            value: $ctx.prototype_value
+            value: $ctx.prototype_value,
+            thread: $ctx.prototype_thread
         }}
     />
 </Module>

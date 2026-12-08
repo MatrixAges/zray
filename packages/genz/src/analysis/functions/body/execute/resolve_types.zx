@@ -36,8 +36,15 @@ export type Output = {
 }
 
 export default function (in: Input): Output {
+    const active = in.state_active == true
+
     if (in.thread) {
-        const layout = host.materializeType(in.frame, in.input_id, StoredType.Layout)
+        const layout = host.materializeType(
+            in.frame,
+            in.input_id,
+            active ? StoredType.StateLayout : StoredType.Layout
+        )
+
         const base = astExpressionCount(in.writer)
 
         const published = publishAstRows([
@@ -75,8 +82,6 @@ export default function (in: Input): Output {
         value: in.value,
         public_value: in.public_value
     })
-
-    const active = in.state_active == true
 
     const base_input_type = match mode.input {
         Representation.View =>

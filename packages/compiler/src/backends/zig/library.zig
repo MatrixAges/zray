@@ -288,7 +288,7 @@ fn create(allocator: std.mem.Allocator, output: std.mem.Allocator, library: *con
 
         defer sig_arena.deinit();
 
-        const sig_ast = try @import("genz").zx.modules.functionSignatureDeclarations(sig_arena.allocator(), std.heap.page_allocator, program, identities, batch.analysis.value, sig_units.items);
+        const sig_ast = try @import("genz").zx.modules.functionSignatureDeclarations(sig_arena.allocator(), std.heap.page_allocator, program, identities, batch.analysis.value, sig_units.items, batch.thread_needed);
         const extracted = try @import("output.zig").tree.extractRawSource(owned, &sig_ast);
         sig_decls = extracted;
 

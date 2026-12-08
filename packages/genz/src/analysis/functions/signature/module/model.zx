@@ -26,15 +26,22 @@ export type Input = {
     name: u8[],
     regular?: Source,
     value?: Source,
+    thread?: Source,
     field_base: u64,
     expression_base: u32,
     declaration_base: u32,
     statement_base: u32
 }
 
-export type Prepared = Input.Omit("field_base", "regular", "value") & {
+export type Prepared = Input.Omit(
+    "field_base",
+    "regular",
+    "value",
+    "thread"
+) & {
     regular?: Prototype,
     value?: Prototype,
+    thread?: Prototype,
     fields: Fields
 }
 

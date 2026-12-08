@@ -134,14 +134,23 @@ export default function (in: Input): Output {
                         row: unit_row
                     })
 
-                    const variant: u8 = match {
-                        !in.analysis.values[idx] => 1,
+                    const has_stores = in.functions.stores[idx].paths.length > 0
+                    const no_native = in.functions.externals[idx] == null
+                    const is_value = in.analysis.values[idx]
+                    const thread_in_bounds = idx < in.analysis.thread.length
+
+                    const thread_enabled =
+                        thread_in_bounds && in.analysis.thread[idx]
+
+                    const has_thread = is_value && no_native && thread_enabled
+
+                    const base_variant: u8 = match {
+                        !is_value => 1,
                         regular => 3,
                         _ => 2
                     }
 
-                    const has_stores = in.functions.stores[idx].paths.length > 0
-                    const no_native = in.functions.externals[idx] == null
+                    const variant: u8 = has_thread ? base_variant + 4 : base_variant
                     const small_body = in.functions.expressions[idx].kinds.length <= 192
                     const no_contracts = in.functions.contracts[idx].kinds.length == 0
 

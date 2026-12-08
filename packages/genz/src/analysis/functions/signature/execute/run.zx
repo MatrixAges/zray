@@ -22,7 +22,8 @@ export type Input = {
     units: Units,
     names: string[],
     externals: u32?[],
-    value_functions: bool[]
+    value_functions: bool[],
+    thread_needed: bool[]
 }
 
 export type Signature = {
@@ -30,7 +31,8 @@ export type Signature = {
     name: u8[],
     native: bool,
     regular: bool,
-    value: bool
+    value: bool,
+    thread: bool
 }
 
 export type Output = Signature[]?
@@ -88,13 +90,22 @@ export default function (in: Input): Output {
                         })
                     })
 
+                    const has_value =
+                        form == FunctionForm.RegularAndValue ||
+                        form == FunctionForm.Value
+
+                    const thread =
+                        has_value &&
+                        index < in.thread_needed.length &&
+                        in.thread_needed[index]
+
                     state.signatures = state.signatures.push({
                         id,
                         name,
                         native: form == FunctionForm.Native,
                         regular: form != FunctionForm.Value,
-                        value: form == FunctionForm.RegularAndValue ||
-                            form == FunctionForm.Value
+                        value: has_value,
+                        thread
                     })[0]
                 }
             }
