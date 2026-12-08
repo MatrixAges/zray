@@ -1,6 +1,7 @@
 import bytes from "std:bytes"
 
 import { types_file } from "../../assembly/const"
+import { full_types_file } from "../const"
 import privateName from "./private_name"
 
 import type { Batch } from "../model"
@@ -57,7 +58,8 @@ export default function (in: Input): Output {
     )[0]
 
     // Stable imports keep the bucket digest independent of other buckets' filenames.
-    const facade = `../${types_file}`
+    const facade_file = in.buckets.isolated ? full_types_file : types_file
+    const facade = `../${facade_file}`
 
     const imports = distinct.map(target => {
         const name = bytes.fromText(names[target])

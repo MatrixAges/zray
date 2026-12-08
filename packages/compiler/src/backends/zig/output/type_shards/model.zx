@@ -5,7 +5,8 @@ import type { AstSource, RawSource } from "./source/model"
 
 export type PrepareInput = {
     types?: RawSource,
-    ast?: AstSource
+    ast?: AstSource,
+    root_files?: string[]
 }
 
 export type Catalog = {
@@ -16,7 +17,8 @@ export type Catalog = {
 }
 
 export type Prepared = Catalog.Omit("shards") & {
-    rows?: u32[]
+    rows?: u32[],
+    root_used?: bool[]
 }
 
 export type BatchInput = Catalog.Pick("types", "buckets") & {
@@ -37,7 +39,8 @@ export type FinishInput = Catalog & {
     functions: File[],
     partitions: u32,
     signatures?: RawSource,
-    signatures_ast?: AstSource
+    signatures_ast?: AstSource,
+    root_used?: bool[]
 }
 
 export type FinishOutput = File[]

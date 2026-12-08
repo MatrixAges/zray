@@ -1,0 +1,71 @@
+import bytes from "std:bytes"
+import { ascii_slash } from "core/ascii/const"
+
+import { types_file } from "../assembly/const"
+
+import type { File } from "../assembly/model"
+
+export type Input = {
+    head: File[],
+    functions: File[],
+    partitions: u32
+}
+
+export type Output = string[]?
+
+export default function (in: Input): Output {
+    if (in.partitions == 0) {
+        return null
+    }
+
+    const root_name = bytes.fromText("root.zig")
+    const types_name = bytes.fromText(types_file)
+
+    const has_root = in.head.some(
+        file => bytes.equals(bytes.fromText(file.path), root_name)
+    )
+
+    if (!has_root) {
+        return null
+    }
+
+    const initial: string[] = []
+
+    const from_head = loop({
+        index: 0,
+        sources: initial
+    }, {
+        while: state => state.index < in.head.length,
+        next: state => {
+            const file = in.head[state.index]
+            const path = bytes.fromText(file.path)
+            const top = bytes.indexOfScalar(path, 0, ascii_slash) == null
+            const is_types = bytes.equals(path, types_name)
+
+            if (top && !is_types) {
+                state.sources = state.sources.push(file.source)[0]
+            }
+
+            state.index += 1
+        },
+        return: state => state.sources
+    })
+
+    return loop({
+        index: 0,
+        sources: from_head
+    }, {
+        while: state => state.index < in.functions.length,
+        next: state => {
+            const file = in.functions[state.index]
+            const path = bytes.fromText(file.path)
+
+            if (bytes.indexOfScalar(path, 0, ascii_slash) == null) {
+                state.sources = state.sources.push(file.source)[0]
+            }
+
+            state.index += 1
+        },
+        return: state => state.sources
+    })
+}

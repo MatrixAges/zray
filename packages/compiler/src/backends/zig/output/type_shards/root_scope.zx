@@ -1,0 +1,87 @@
+import bytes from "std:bytes"
+
+import closure from "./scope/closure"
+import mark from "./scope/mark"
+import readFiles from "./scope/read_files"
+
+import type { Index } from "core/bytes/index/model"
+import type { RawSource } from "./source/model"
+
+export type Input = {
+    types: RawSource,
+    index: Index,
+    files: string[]
+}
+
+export type Output = bool[]
+
+export default function (in: Input): Output {
+    const empty_index: Index = {
+        keys: [],
+        values: [],
+        buckets: []
+    }
+
+    const scanned = readFiles({
+        sources: {
+            abi: in.index,
+            signatures: empty_index
+        },
+        files: in.files,
+        first: 0,
+        count: in.files.length
+    })
+
+    const seeds: string[] = [
+        "native",
+        "layouts",
+        "ZxSlice"
+    ]
+
+    const seeded_used = loop({
+        index: 0,
+        used: scanned.abi.used.slice()
+    }, {
+        while: state => state.index < seeds.length,
+        next: state => {
+            const hit = mark({
+                index: in.index,
+                member: bytes.fromText(seeds[state.index])
+            })
+
+            if (hit.target != null) {
+                state.used[hit.target] = true
+            }
+
+            state.index += 1
+        },
+        return: state => state.used
+    })
+
+    const rows = closure({
+        source: in.types.pick([
+            "exported",
+            "dep_targets",
+            "dep_starts",
+            "dep_counts"
+        ]),
+        selection: {
+            used: seeded_used,
+            whole: scanned.abi.whole
+        }
+    })
+
+    const initial = in.types.names.map(name => false)[0]
+
+    return loop({
+        index: 0,
+        marked: initial
+    }, {
+        while: state => state.index < rows.length,
+        next: state => {
+            state.marked[rows[state.index]] = true
+            state.index += 1
+        },
+        return: state => state.marked
+    })
+}

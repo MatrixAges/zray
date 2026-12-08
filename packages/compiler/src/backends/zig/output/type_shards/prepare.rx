@@ -25,9 +25,11 @@
                         owner: [],
                         members: [],
                         ends: [],
-                        shared_private: []
+                        shared_private: [],
+                        isolated: false
                     },
-                    rows: $ctx.resolve.rows
+                    rows: $ctx.resolve.rows,
+                    root_used: null
                 }}
             />
         </If>
@@ -41,6 +43,48 @@
             ])}
         />
 
+        <If on={$in.root_files != null}>
+            <Call
+                fn="root_scope"
+                in={{
+                    types: $ctx.resolve.omit([
+                        "index",
+                        "rows"
+                    ]),
+                    index: $ctx.resolve.index,
+                    files: $in.root_files
+                }}
+            />
+
+            <Call
+                fn="buckets"
+                in={{
+                    components: $ctx.components,
+                    types: $ctx.resolve.pick([
+                        "names",
+                        "exported",
+                        "dep_targets",
+                        "dep_starts",
+                        "dep_counts"
+                    ]),
+                    root_used: $ctx.root_scope
+                }}
+            />
+
+            <Return
+                value={{
+                    types: $ctx.resolve.omit([
+                        "index",
+                        "rows"
+                    ]),
+                    index: $ctx.resolve.index,
+                    buckets: $ctx.buckets,
+                    rows: $ctx.resolve.rows,
+                    root_used: $ctx.root_scope
+                }}
+            />
+        </If>
+
         <Call
             fn="buckets"
             in={{
@@ -51,7 +95,8 @@
                     "dep_targets",
                     "dep_starts",
                     "dep_counts"
-                ])
+                ]),
+                root_used: null
             }}
         />
 
@@ -63,7 +108,8 @@
                 ]),
                 index: $ctx.resolve.index,
                 buckets: $ctx.buckets,
-                rows: $ctx.resolve.rows
+                rows: $ctx.resolve.rows,
+                root_used: null
             }}
         />
     </If>

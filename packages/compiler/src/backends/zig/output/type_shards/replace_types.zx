@@ -1,23 +1,33 @@
 import bytes from "std:bytes"
 
 import { types_file } from "../assembly/const"
+import { full_types_file } from "./const"
 
 import type { File } from "../assembly/model"
 
-export type Input = [File[], string]
+export type Input = [File[], string, string?]
 
 export type Output = File[]
 
 export default function (in: Input): Output {
-    const [head, facade] = in
+    const [head, facade, full_facade] = in
 
     const expected = bytes.fromText(types_file)
 
-    return head.map(file => match {
+    const replaced = head.map(file => match {
         bytes.equals(bytes.fromText(file.path), expected) => {
             path: file.path,
             source: facade
         },
         _ => file
+    })[0]
+
+    if (full_facade == null) {
+        return replaced
+    }
+
+    return replaced.push({
+        path: full_types_file,
+        source: full_facade
     })[0]
 }

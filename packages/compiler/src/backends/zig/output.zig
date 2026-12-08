@@ -89,7 +89,7 @@ pub const tree = struct {
 
             defer arena.deinit();
 
-            const res = (prepare.executeCanonical(arena.allocator(), .{ .types = null, .ast = source }) catch return error.OutOfMemory) orelse return error.OutOfMemory;
+            const res = (prepare.executeCanonical(arena.allocator(), .{ .types = null, .ast = source, .root_files = null }) catch return error.OutOfMemory) orelse return error.OutOfMemory;
             const rows = res.rows orelse return error.OutOfMemory;
             const copied_names = try owned.alloc([]const u8, res.types.names.len);
             var total_name_bytes: usize = 0;

@@ -25,11 +25,68 @@
     />
 
     <If on={$ctx.file != null}>
+        <If on={$in.buckets.isolated}>
+            <If on={$in.root_used != null}>
+                <Call
+                    module="render/root_facade"
+                    in={{
+                        catalog: $in.pick([
+                            "types",
+                            "index",
+                            "buckets",
+                            "shards"
+                        ]),
+                        used: $in.root_used
+                    }}
+                />
+
+                <If on={$ctx.root_facade != null}>
+                    <Call
+                        fn="replace_types"
+                        in={[
+                            $in.head,
+                            $ctx.root_facade,
+                            $ctx.file
+                        ]}
+                    />
+
+                    <If
+                        on={$in.partitions != 0 &&
+                            ($in.signatures != null || $in.signatures_ast != null)}
+                    >
+                        <Call
+                            module="scope/append"
+                            in={{
+                                catalog: $in.pick([
+                                    "types",
+                                    "index",
+                                    "buckets",
+                                    "shards"
+                                ]),
+                                signatures: $in.signatures,
+                                signatures_ast: $in.signatures_ast,
+                                files: $ctx.replace_types,
+                                functions: $in.functions,
+                                partitions: $in.partitions
+                            }}
+                        />
+
+                        <Return value={$ctx.append} />
+                    </If>
+
+                    <Return value={$ctx.replace_types} />
+                </If>
+
+                <Return value={null} />
+            </If>
+        </If>
+
         <Call
             fn="replace_types"
             in={[
                 $in.head,
-                $ctx.file
+                $ctx.file,
+                null
             ]}
         />
 

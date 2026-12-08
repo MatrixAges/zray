@@ -4,10 +4,20 @@
     <Args in={Shards.Input} out={Shards.Output} />
 
     <Call
+        fn="root_files"
+        in={{
+            head: $in.head,
+            functions: $in.functions,
+            partitions: $in.partitions
+        }}
+    />
+
+    <Call
         module="prepare"
         in={{
             types: $in.types,
-            ast: null
+            ast: null,
+            root_files: $ctx.root_files
         }}
     />
 
@@ -34,7 +44,8 @@
                     functions: $in.functions,
                     partitions: $in.partitions,
                     signatures: $in.signatures,
-                    signatures_ast: null
+                    signatures_ast: null,
+                    root_used: $ctx.prepare.root_used
                 }}
             />
 

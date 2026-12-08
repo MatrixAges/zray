@@ -8,7 +8,8 @@ import type { Source } from "./source/model"
 
 export type Input = {
     components: Components,
-    types: Source.Pick("names", "exported", "dep_targets", "dep_starts", "dep_counts")
+    types: Source.Pick("names", "exported", "dep_targets", "dep_starts", "dep_counts"),
+    root_used?: bool[]
 }
 
 export type Output = {
@@ -16,20 +17,35 @@ export type Output = {
     owner: u64[],
     members: u64[],
     ends: u64[],
-    shared_private: bool[]
+    shared_private: bool[],
+    isolated: bool
 }
 
 export default function (in: Input): Output {
     const { owner, roots } = in.components
     const { names, exported, dep_targets, dep_starts, dep_counts } = in.types
 
-    const root_buckets = roots.map(
-        row =>
-            integers.andBits(
+    const isolated = in.root_used != null
+    const root_used: bool[] = in.root_used ?? []
+    const total_buckets = isolated ? bucket_count + 1 : bucket_count
+
+    const root_buckets = match {
+        isolated => roots.map(
+            row => match {
+                root_used[row] => 0,
+                _ => 1 + integers.andBits(
+                    bytes.hash(bytes.fromText(names[row])),
+                    bucket_count - 1
+                )
+            }
+        )[0],
+        _ => roots.map(
+            row => integers.andBits(
                 bytes.hash(bytes.fromText(names[row])),
                 bucket_count - 1
             )
-    )[0]
+        )[0]
+    }
 
     const row_buckets = owner.map(cluster => root_buckets[cluster])[0]
 
@@ -41,7 +57,7 @@ export default function (in: Input): Output {
     const zero: u64 = 0
 
     const counts = loop(initial_counts, {
-        while: rows => rows.length < bucket_count,
+        while: rows => rows.length < total_buckets,
         next: rows => {
             rows = rows.push(zero)[0]
         }
@@ -67,7 +83,7 @@ export default function (in: Input): Output {
         starts,
         ends
     }, {
-        while: state => state.id < bucket_count,
+        while: state => state.id < total_buckets,
         next: state => {
             const count = sizes[state.id]
 
@@ -133,6 +149,7 @@ export default function (in: Input): Output {
         owner: dense,
         members,
         ends: layout.ends,
-        shared_private
+        shared_private,
+        isolated
     }
 }
