@@ -101,7 +101,7 @@ pub fn analyze(state: *const State, temporary: std.mem.Allocator, check_alloc: s
     const base = state.functions.view();
 
     const result = try frontend.analyzeSharedBody(temporary, prepared.parsed, .{
-        .types = state.types.items.view(), .nominal_types = state.types.origins.items.view(), .native_modules = state.native_modules.view(), .stores = stores,
+        .types = state.types.items.view(), .nominal_types = state.types.origins.items.view(), .native_modules = state.native_modules.view(), .stores = stores, .base_index = &state.types.base_index,
     }, .{
         .aliases = prepared.signature.type_imports, .constant_imports = prepared.signature.constant_imports, .imports = prepared.bindings.functions,
         .functions = base, .verified_functions = state.verifiedFunctions(), .store_initializers = state.initializers.items,

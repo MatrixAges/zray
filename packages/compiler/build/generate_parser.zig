@@ -289,20 +289,15 @@ fn readRequestFiles(comptime ReadResult: type, resident: *Resident, write: bool,
             };
 
             const items = try allocator.alloc(ItemResult, input.files.len);
-            const arenas = try allocator.alloc(std.heap.ArenaAllocator, worker_count);
 
-            for (arenas) |*a| a.* = .init(std.heap.page_allocator);
+            while (files.extra_arenas.items.len < worker_count) {
+                try files.extra_arenas.append(files.gpa, .init(std.heap.page_allocator));
+            }
 
             const contexts = try allocator.alloc(Worker, worker_count);
             const threads = try allocator.alloc(?std.Thread, worker_count - 1);
 
             @memset(threads, null);
-
-            var adopted = false;
-
-            defer if (!adopted) {
-                for (arenas) |*a| a.deinit();
-            };
 
             const base_chunk = input.files.len / worker_count;
             const extra = input.files.len % worker_count;
@@ -314,7 +309,7 @@ fn readRequestFiles(comptime ReadResult: type, resident: *Resident, write: bool,
                 contexts[idx] = .{
                     .io = io,
                     .dir = directory,
-                    .arena = &arenas[idx],
+                    .arena = &files.extra_arenas.items[idx],
                     .files = input.files,
                     .items = items,
                     .start = offset,
@@ -340,10 +335,6 @@ fn readRequestFiles(comptime ReadResult: type, resident: *Resident, write: bool,
             for (threads[0..spawned]) |maybe_t| if (maybe_t) |t| t.join();
 
             spawned = 0;
-
-            try files.extra_arenas.appendSlice(files.gpa, arenas);
-
-            adopted = true;
 
             for (input.files, items, documents, 0..) |item, res, *document, row| {
                 const key = item.path;

@@ -5,6 +5,7 @@ const host = @import("analyzer/host/root.zig");
 const HostContext = host.Context;
 const ModuleResult = @import("../frontend/module_result.zig");
 const Origins = @import("../modules/nominal_origins.zig");
+const ConstructionIndex = @import("types/hash_index.zig");
 pub const Resolved = @import("../modules/resolved.zig");
 
 pub const Result = struct {
@@ -36,7 +37,7 @@ pub const ResolvedResult = struct {
 };
 
 pub const StoreBinding = struct { handle: []const u8, path: []const u8, type_name: ?[]const u8 = null, type_id: ?zx.ir.TypeId = null, readable: bool = true, writable: bool = true };
-pub const Context = struct { types: zx.ir.TypeTable = .{}, nominal_types: Origins.Table = .{}, native_modules: zx.ir.NativeModuleTable = .{}, stores: []const StoreBinding = &.{} };
+pub const Context = struct { types: zx.ir.TypeTable = .{}, nominal_types: Origins.Table = .{}, native_modules: zx.ir.NativeModuleTable = .{}, stores: []const StoreBinding = &.{}, base_index: ?*const ConstructionIndex = null };
 
 pub fn analyzeBody(input: anytype, context: *HostContext, file_name: []const u8) zx.Error!zx.ir.Program {
     return (try host.analyze(context, input.source, input.output, file_name, null)).program;
@@ -95,6 +96,7 @@ fn analyzeInputIn(allocator: std.mem.Allocator, input: anytype, file_name: []con
         .body_scratch = scratch,
         .retain_body_scratch = retain_scratch,
         .base_types = context.types,
+        .readonly_base_index = context.base_index,
         .base_origins = context.nominal_types,
         .native_modules = context.native_modules,
         .store_bindings = context.stores,

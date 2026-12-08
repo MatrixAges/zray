@@ -212,6 +212,7 @@ fn executeWindow(frame: *Preparation, reuse: *const Reuse, window: Window) std.m
     const length = window.end - window.first;
 
     if (length < 4) return length;
+    if (state.types.base_index.hashes.items.len == 0 and state.types.items.count() >= 64) return 1;
 
     const workers = if (ahead.arenas.len == 0) zx.parallel.width() else ahead.arenas.len;
 

@@ -293,13 +293,14 @@ flowchart TD
 
 ---
 
-## `100x` 冷态编译 RSS 与墙钟架构升级（来源：[perf_rss_100x_diagnosis.md](perf_rss_100x_diagnosis.md)，切换至 [todos_self_hosted.md](todos_self_hosted.md) 前置门禁）
+## 端到端 `100x` 冷态编译 RSS 与墙钟架构升级（`zray -> bin`，来源：[perf_rss_100x_diagnosis.md](perf_rss_100x_diagnosis.md)，切换至 [todos_self_hosted.md](todos_self_hosted.md) 前置门禁）
 
-- [ ] **冷态 `100x` 架构升级总体完成（空 `out` 与空 `.zig-cache` 冷跑实测，严禁用热缓存替代或放宽 `1200 MB / 12s / 13 MB` 默认红线）**
+- [ ] **端到端 `zray -> bin` 全冷 `100x` 架构升级总体完成（空 `out` 与空 `.zig-cache` / `--no-cache` 全冷实测，耗时与峰值 RSS 均以生成最终二进制 `bin` 的端到端全冷构建为准，同时覆盖编译器自举 `bin/zxc-bootstrap` 与用户程序 `zxc build`，严禁用热缓存替代或放宽 `1200 MB / 12s / 13 MB` 默认红线）**
     - [x] **`Phase A2`：`execution_genz_facade` 巨型按值 Union 拆分与副本消解（OWNS: `packages/genz/src/analysis/facade`, `packages/genz/src/zx/`）**
         - [x] 先行 1–2 个轻量变体试点并全仓拆离 `execution_model.zx` 中 4 个巨型按值变体（`LowerLoop` / `LowerParallel` / `ExecuteTransform` / `ExecuteStatementTraversal`），彻底消除 `zcu.o` `819 KB` 全零 `__const` 模板与 `236 KB` 栈帧拷贝
-    - [ ] **`Phase B2`：流式 `O(1)` 模块工作集、并发推断与重复产物清零（OWNS: `packages/compiler/build`, `packages/compiler/src/{rx,backends/zig}`）**
-        - [ ] 消除 `shared_generation.zig` / `project.zig` `source_graph` 双次构图（已完成单趟 `select_reachable_rx` + `compactReachableRx` 合一去重）并在进入 `emit` 前释放一次性前端 Arena；推进 `03_infer` 并发化与模块分析-发射按模块/按页回收 `O(1)` 流式工作集（目标冷态 `max_rss` `535 MB -> <= 150 MB -> <= 10–30 MB`）
-        - [ ] 消除 `execution` 与 `main` `469` 个共享模块重复编译（`zcu.o` 与 `zxc_partition_*.o` 去重）并压缩 `types.zig`/`types/`（`9.06 MB` / 26,992 命名空间导出）
-    - [ ] **`Phase C1 + C2`：内容寻址模块级二进制缓存与冷/热 Honest Floor 量化证明（OWNS: `packages/compiler/src/{library,zx/modules,backends/zig}`, `docs/perf_rss_100x_diagnosis.md`）**
-        - [ ] 建立内容寻址模块级二进制 IR/emit 零拷贝缓存，并输出严格隔离的冷态（全空缓存）vs 热增量（单模块改动）Honest Floor 基准对照与不可压缩物理下限证明
+    - [ ] **`Phase B2`：端到端 `.zig -> bin` + 流式 `O(1)` 模块工作集、并发推断与重复产物清零（OWNS: `packages/compiler/build`, `packages/compiler/src/{rx,backends/zig}`, `packages/cli/src/cli/build`）**
+        - [ ] 拆解 `compile exe zxc-bootstrap` 的 `3.0 GB / ~60s` 单体瓶颈（将 `execution` 4,077 个生成函数分区移出 `zxc-bootstrap` 单体、消除 `execution` 与 `main` `469` 个共享模块在 `zcu.o` 与 `zxc_partition_*.o` 间的重复编译，并压缩重复解析 5+ 次的 `types.zig`/`types/` `9.06 MB` / 26,992 命名空间导出）
+        - [ ] 诊断并大幅削减用户程序 `zxc build` 端到端冷 `zray -> bin` 耗时与峰值 RSS（10 行 `calc.zx` 基线 `7.71s / 1.05 GB`），削减无用生成代码/标准库引入与下游 `zig build-exe` 开销
+        - [ ] 完成 `03_infer` 并发化与模块分析-发射按模块/按页回收 `O(1)` 流式工作集，同步压低 `zray -> .zig` 冷态峰值 RSS 与耗时（已消除 `source_graph` 双次构图并合入 `03e` 共享 `readonly_base_index` 与 `Files.extra_arenas` 池复用）
+    - [ ] **`Phase C1 + C2`：内容寻址模块级二进制缓存与端到端 `zray -> bin` 冷/热 Honest Floor 量化证明（OWNS: `packages/compiler/src/{library,zx/modules,backends/zig}`, `docs/perf_rss_100x_diagnosis.md`）**
+        - [ ] 建立内容寻址模块级二进制 IR/emit 零拷贝缓存，并输出严格隔离的端到端 `zray -> bin`（`bin/zxc-bootstrap` 与 `zxc build`）及 `zray -> .zig` 冷态（全空缓存）vs 热增量（单模块改动）Honest Floor 耗时与峰值 RSS 对照及不可压缩物理下限证明

@@ -15,6 +15,7 @@ pub const Context = struct {
     retain_body_scratch: bool = true,
     base_types: zx.ir.TypeTable,
     base_index: ?*ConstructionIndex = null,
+    readonly_base_index: ?*const ConstructionIndex = null,
     base_origins: NominalOrigins.Table,
     native_modules: zx.ir.NativeModuleTable = .{},
     types: *zx.ir.TypeStorage,
@@ -77,7 +78,7 @@ pub fn analyze(analyzer: *Context, source: []const u8, syntax: anytype, file_nam
         .external => |item| .{ .kind = 2, .owner = item.module, .member = item.member },
     };
 
-    const base_index = if (analyzer.base_index) |index| index.view(BaseIndex) else null;
+    const base_index = if (analyzer.base_index) |index| index.view(BaseIndex) else if (analyzer.readonly_base_index) |index| index.view(BaseIndex) else null;
     const CompleteFunctions = @FieldType(AnalysisContext, "complete_functions");
     const CompleteExternal = @FieldType(CompleteFunctions, "external");
     var complete_functions: CompleteFunctions = undefined;
