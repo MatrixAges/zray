@@ -1,0 +1,195 @@
+import bytes from "std:bytes"
+
+import assignment from "../../../../ast/context/assignment"
+import binary from "../../../../ast/context/binary"
+import binding from "../../../../ast/context/binding"
+import expressionStatement from "../../../../ast/context/expression_statement"
+import result from "../../../../ast/context/result"
+import variable from "../../../../ast/context/variable"
+import { ExpressionsBinaryOperator } from "../../../../printer/model/expressions"
+import asType from "../ast/as_type"
+import branchStmt from "../ast/branch_stmt"
+import stmtPos from "../ast/stmt_pos"
+import whileLoop from "../ast/while_loop"
+import promoteEpochAlloc from "./promote_epoch_alloc"
+
+import type { State } from "../model"
+
+export type Input = {
+    state: State,
+    dst: u32,
+    bcount: u32,
+    new_entries: u32,
+    new_ctrl: u32,
+    new_slots: u32,
+    i: u32,
+    self_len: u32,
+    self_ctrl: u32,
+    self_slots: u32,
+    self_mask: u32,
+    not_in_arena: u32,
+    len_zero_start: u32,
+    len_zero_count: u32,
+    not_arena_start: u32,
+    not_arena_count: u32,
+    prom_start: u32,
+    prom_count: u32,
+    stats_bytes: u32,
+    next_bytes: u32,
+    ret_obj: u32
+}
+
+export type Output = {
+    state: State,
+    start: u32,
+    count: u32
+}
+
+/// Emits the main statement body of `promoteEpoch` (guards, allocations, memcpy, loop, stats, return).
+export default function (in: Input): Output {
+    const s0 = in.state
+
+    const mask_usize = asType({
+        state: s0,
+        target_type: s0.symbols.usize_prim,
+        value: in.self_mask
+    })
+
+    const bcount_val = binary({
+        state: mask_usize.state.context,
+        operator: ExpressionsBinaryOperator.Add,
+        left: mask_usize.id,
+        right: s0.symbols.one
+    })
+
+    const len_zero = binary({
+        state: bcount_val.state,
+        operator: ExpressionsBinaryOperator.Equal,
+        left: in.self_len,
+        right: s0.symbols.zero
+    })
+
+    const al = promoteEpochAlloc({
+        state: {
+            ...mask_usize.state,
+            context: len_zero.state,
+            valid: mask_usize.state.valid && len_zero.state.valid
+        },
+        dst: in.dst,
+        bcount: in.bcount,
+        self_len: in.self_len,
+        self_ctrl: in.self_ctrl,
+        self_slots: in.self_slots,
+        new_ctrl: in.new_ctrl,
+        new_slots: in.new_slots
+    })
+
+    const i_lt_len = binary({
+        state: al.state.context,
+        operator: ExpressionsBinaryOperator.Less,
+        left: in.i,
+        right: in.self_len
+    })
+
+    const s1 = {
+        ...al.state,
+        context: i_lt_len.state,
+        valid: al.state.valid && i_lt_len.state.valid
+    }
+
+    const body_start = stmtPos(s1)
+
+    const s2 = branchStmt({
+        state: s1,
+        condition: len_zero.id,
+        yes_start: in.len_zero_start,
+        yes_count: in.len_zero_count,
+        no_start: 0,
+        no_count: 0
+    })
+
+    const s3 = branchStmt({
+        state: s2,
+        condition: in.not_in_arena,
+        yes_start: in.not_arena_start,
+        yes_count: in.not_arena_count,
+        no_start: 0,
+        no_count: 0
+    })
+
+    const b0 = binding({
+        state: s3.context,
+        name: bytes.fromText("bcount"),
+        type_expr: s0.symbols.usize_prim,
+        value: bcount_val.id
+    })
+
+    const b1 = binding({
+        state: b0,
+        name: bytes.fromText("new_entries"),
+        value: al.alloc_entries
+    })
+
+    const b2 = binding({
+        state: b1,
+        name: bytes.fromText("new_ctrl"),
+        value: al.alloc_ctrl
+    })
+
+    const b3 = binding({
+        state: b2,
+        name: bytes.fromText("new_slots"),
+        value: al.alloc_slots
+    })
+
+    const e0 = expressionStatement({
+        state: b3,
+        value: al.cp_ctrl
+    })
+
+    const e1 = expressionStatement({
+        state: e0,
+        value: al.cp_slots
+    })
+
+    const v0 = variable({
+        state: e1,
+        name: bytes.fromText("i"),
+        type_expr: s0.symbols.u32_prim,
+        value: s0.symbols.zero
+    })
+
+    const s4 = whileLoop({
+        state: {
+            ...s3,
+            context: v0,
+            valid: s3.valid && v0.valid
+        },
+        condition: i_lt_len.id,
+        body_start: in.prom_start,
+        body_count: in.prom_count
+    })
+
+    const a0 = assignment({
+        state: s4.context,
+        target: in.stats_bytes,
+        value: in.next_bytes
+    })
+
+    const r0 = result({
+        state: a0,
+        value: in.ret_obj
+    })
+
+    const s5 = {
+        ...s4,
+        context: r0,
+        valid: s4.valid && r0.valid
+    }
+
+    return {
+        state: s5,
+        start: body_start,
+        count: stmtPos(s5) - body_start
+    }
+}

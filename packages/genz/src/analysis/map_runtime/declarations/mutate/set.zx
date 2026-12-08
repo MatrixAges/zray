@@ -1,0 +1,138 @@
+import addFn from "../ast/add_fn"
+import makeEnv from "./env"
+import setAlloc from "./set_alloc"
+import setBody from "./set_body"
+import setExcl from "./set_excl"
+import setHit from "./set_hit"
+import setInsert from "./set_insert"
+import setPlan from "./set_plan"
+import setPrep from "./set_prep"
+import setRehash from "./set_rehash"
+
+import type { State } from "../model"
+
+export type Input = State
+
+export type Output = State
+
+/// Emits `pub fn set(self, allocator, key, val, exclusive)` into `state.declarations`.
+export default function (in: Input): Output {
+    const ids = setPrep(makeEnv(in))
+
+    const { env } = ids
+    const { symbols } = env.state
+
+    const hit = setHit({
+        env,
+        val_id: ids.val_id
+    })
+
+    const hit_env = {
+        ...env,
+        state: hit.state
+    }
+
+    const excl = setExcl({
+        env: hit_env,
+        h_id: ids.h_id,
+        new_len_id: ids.new_len_id,
+        new_mask_id: ids.new_mask_id,
+        need_rehash_id: ids.need_rehash_id,
+        idx_id: ids.idx_id,
+        new_entry_obj: ids.new_entry_obj,
+        init_idx: ids.init_idx
+    })
+
+    const excl_env = {
+        ...hit_env,
+        state: excl.state
+    }
+
+    const rehash = setRehash({
+        env: excl_env,
+        new_len_id: ids.new_len_id,
+        new_mask_id: ids.new_mask_id,
+        new_cap_id: ids.new_cap_id,
+        new_entries_id: ids.new_entries_id,
+        new_ctrl_id: ids.new_ctrl_id,
+        new_slots_id: ids.new_slots_id
+    })
+
+    const ins = setInsert({
+        env: {
+            ...excl_env,
+            state: rehash.state
+        },
+        h_id: ids.h_id,
+        new_len_id: ids.new_len_id,
+        new_mask_id: ids.new_mask_id,
+        idx_id: ids.idx_id,
+        init_idx: ids.init_idx,
+        new_cap_id: ids.new_cap_id,
+        new_entries_id: ids.new_entries_id,
+        new_ctrl_id: ids.new_ctrl_id,
+        new_slots_id: ids.new_slots_id
+    })
+
+    const plan = setPlan({
+        ids,
+        state: ins.state
+    })
+
+    const alloc = setAlloc({
+        ids,
+        state: plan.state,
+        final_ret_obj: ins.final_ret_obj
+    })
+
+    const body = setBody({
+        ids,
+        plan,
+        alloc,
+        hit_start: hit.start,
+        hit_count: hit.count,
+        can_inplace: excl.can_inplace,
+        excl_start: excl.start,
+        excl_count: excl.count,
+        cap_grow_start: rehash.cap_grow_start,
+        cap_grow_count: rehash.cap_grow_count,
+        copy_prev_start: rehash.copy_prev_start,
+        copy_prev_count: rehash.copy_prev_count,
+        rehash_yes_start: rehash.rehash_yes_start,
+        rehash_yes_count: rehash.rehash_yes_count,
+        rehash_no_start: ins.rehash_no_start,
+        rehash_no_count: ins.rehash_no_count
+    })
+
+    return addFn({
+        state: body.state,
+        name: "set",
+        params: [
+            {
+                name: "self",
+                value: symbols.this_type
+            },
+            {
+                name: "allocator",
+                value: env.alloc_type
+            },
+            {
+                name: "key",
+                value: symbols.k
+            },
+            {
+                name: "val",
+                value: symbols.v
+            },
+            {
+                name: "exclusive",
+                value: symbols.bool_prim,
+                comptime_parameter: true
+            }
+        ],
+        return_type: env.ret_type,
+        body_start: body.body_start,
+        body_count: body.body_count,
+        exported: true
+    })
+}

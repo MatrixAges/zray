@@ -1,0 +1,44 @@
+import binary from "../../../../ast/context/binary"
+import conditional from "../../../../ast/context/conditional"
+import { ExpressionsBinaryOperator } from "../../../../printer/model/expressions"
+
+import type { State, Node as Output } from "../model"
+
+export type Input = {
+    state: State,
+    idx: u32,
+    mask: u32
+}
+
+/// Emits `if (idx == mask) 0 else idx + 1` for linear-probing wraparound.
+export default function (in: Input): Output {
+    const at_end = binary({
+        state: in.state.context,
+        operator: ExpressionsBinaryOperator.Equal,
+        left: in.idx,
+        right: in.mask
+    })
+
+    const inc = binary({
+        state: at_end.state,
+        operator: ExpressionsBinaryOperator.Add,
+        left: in.idx,
+        right: in.state.symbols.one
+    })
+
+    const next = conditional({
+        state: inc.state,
+        condition: at_end.id,
+        yes: in.state.symbols.zero,
+        no: inc.id
+    })
+
+    return {
+        id: next.id,
+        state: {
+            ...in.state,
+            context: next.state,
+            valid: in.state.valid && next.state.valid
+        }
+    }
+}

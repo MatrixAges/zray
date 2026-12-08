@@ -1,0 +1,93 @@
+import expressionStatement from "../../../../ast/context/expression_statement"
+import result from "../../../../ast/context/result"
+import callId from "../ast/call_id"
+import stmtPos from "../ast/stmt_pos"
+import intoArray from "./into_array"
+import intoOpt from "./into_opt"
+import tiTag from "./ti_tag"
+
+import type { HashCase, State } from "../model"
+
+export type Input = {
+    state: State,
+    hasher_id: u32,
+    key_id: u32,
+    key_ty: u32,
+    ti: u32,
+    as_bytes: u32,
+    update_fn: u32
+}
+
+export type Output = {
+    state: State,
+    cases: HashCase[]
+}
+
+/// Emits `optional`, `struct`, and `array` branches for `hashInto`.
+export default function (in: Input): Output {
+    const opt = intoOpt({
+        state: in.state,
+        hasher_id: in.hasher_id,
+        key_id: in.key_id,
+        ti: in.ti,
+        as_bytes: in.as_bytes,
+        update_fn: in.update_fn
+    })
+
+    const call_struct = callId({
+        state: opt.state,
+        name: "hashStructFields",
+        arguments: [
+            in.key_ty,
+            in.state.symbols.zero,
+            in.hasher_id,
+            in.key_id
+        ]
+    })
+
+    const struct_yes_start = stmtPos(call_struct.state)
+
+    const st1 = expressionStatement({
+        state: call_struct.state.context,
+        value: call_struct.id
+    })
+
+    const st2 = result({
+        state: st1,
+        value: in.state.symbols.unit_val
+    })
+
+    const s_struct_done: State = {
+        ...call_struct.state,
+        context: st2,
+        valid: call_struct.state.valid && st2.valid
+    }
+
+    const struct_yes_count = stmtPos(s_struct_done) - struct_yes_start
+
+    const is_struct = tiTag({
+        state: s_struct_done,
+        ti: in.ti,
+        tag: "struct"
+    })
+
+    const arr = intoArray({
+        state: is_struct.state,
+        hasher_id: in.hasher_id,
+        key_id: in.key_id,
+        ti: in.ti
+    })
+
+    return {
+        state: arr.state,
+        cases: [
+            opt.branch,
+            {
+                cond: is_struct.id,
+                yes_start: struct_yes_start,
+                yes_count: struct_yes_count
+            },
+            arr.branch
+        ]
+    }
+}

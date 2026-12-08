@@ -1,0 +1,219 @@
+import bytes from "std:bytes"
+
+import binary from "../../../../ast/context/binary"
+import blockScope from "../../../../ast/context/block_scope"
+import conditional from "../../../../ast/context/conditional"
+import field from "../../../../ast/context/field"
+import identifier from "../../../../ast/context/identifier"
+import subscript from "../../../../ast/context/subscript"
+import tuple from "../../../../ast/context/tuple"
+import { ExpressionsBinaryOperator as O } from "../../../../printer/model/expressions"
+import callId from "../ast/call_id"
+import methodCall from "../ast/method_call"
+
+import type { State } from "../model"
+import type { DeleteIds } from "./delete_prep"
+
+export type DeleteExprs = {
+    state: State,
+    found_cond: u32,
+    del_slot_expr: u32,
+    prev_expr: u32,
+    len_is_one: u32,
+    bcount_expr: u32,
+    init_cur: u32,
+    ctrl_cur_nz: u32,
+    res_ctrl_hole: u32,
+    e_shift_cond: u32,
+    res_len: u32,
+    res_len_dec: u32,
+    bi_lt_bc: u32,
+    del_ret: u32
+}
+
+export type Input = {
+    ids: DeleteIds,
+    state: State,
+    miss_start: u32,
+    miss_count: u32
+}
+
+export type Output = DeleteExprs
+
+/// Builds top-level expressions for the body of `ZxMap.delete`.
+export default function (in: Input): Output {
+    const { ids } = in
+    const { env } = ids
+    const { symbols } = env.state
+
+    const hash_call = callId({
+        state: in.state,
+        name: "hashKey",
+        arguments: [env.key_id]
+    })
+
+    const find_call = methodCall({
+        state: hash_call.state,
+        target: symbols.self_id,
+        member: "findBucket",
+        arguments: [
+            env.key_id,
+            hash_call.id
+        ]
+    })
+
+    const b_id = identifier({
+        state: find_call.state.context,
+        name: bytes.fromText("b")
+    })
+
+    const miss_blk = blockScope({
+        state: b_id.state,
+        label: bytes.fromText(""),
+        start: in.miss_start,
+        count: in.miss_count
+    })
+
+    const found_cond = conditional({
+        state: miss_blk.state,
+        condition: find_call.id,
+        yes: b_id.id,
+        no: miss_blk.id,
+        capture: bytes.fromText("b")
+    })
+
+    const del_slot_expr = subscript({
+        state: found_cond.state,
+        target: env.self_slots,
+        index: ids.found_id
+    })
+
+    const del_entry = subscript({
+        state: del_slot_expr.state,
+        target: env.self_entries,
+        index: ids.del_slot_id
+    })
+
+    const prev_expr = field({
+        state: del_entry.state,
+        target: del_entry.id,
+        name: bytes.fromText("val")
+    })
+
+    const len_is_one = binary({
+        state: prev_expr.state,
+        operator: O.Equal,
+        left: env.self_len,
+        right: symbols.one
+    })
+
+    const bcount_expr = binary({
+        state: len_is_one.state,
+        operator: O.Add,
+        left: env.self_mask,
+        right: symbols.one
+    })
+
+    const hole_at_end = binary({
+        state: bcount_expr.state,
+        operator: O.Equal,
+        left: ids.hole_id,
+        right: ids.res_mask
+    })
+
+    const hole_plus = binary({
+        state: hole_at_end.state,
+        operator: O.Add,
+        left: ids.hole_id,
+        right: symbols.one
+    })
+
+    const init_cur = conditional({
+        state: hole_plus.state,
+        condition: hole_at_end.id,
+        yes: symbols.zero,
+        no: hole_plus.id
+    })
+
+    const ctrl_cur = subscript({
+        state: init_cur.state,
+        target: ids.res_ctrl,
+        index: ids.cur_id
+    })
+
+    const ctrl_cur_nz = binary({
+        state: ctrl_cur.state,
+        operator: O.NotEqual,
+        left: ctrl_cur.id,
+        right: symbols.zero
+    })
+
+    const res_ctrl_hole = subscript({
+        state: ctrl_cur_nz.state,
+        target: ids.res_ctrl,
+        index: ids.hole_id
+    })
+
+    const ei_plus = binary({
+        state: res_ctrl_hole.state,
+        operator: O.Add,
+        left: ids.ei_id,
+        right: symbols.one
+    })
+
+    const res_len = field({
+        state: ei_plus.state,
+        target: env.res_id,
+        name: bytes.fromText("len")
+    })
+
+    const e_shift_cond = binary({
+        state: res_len.state,
+        operator: O.Less,
+        left: ei_plus.id,
+        right: res_len.id
+    })
+
+    const res_len_dec = binary({
+        state: e_shift_cond.state,
+        operator: O.Subtract,
+        left: res_len.id,
+        right: symbols.one
+    })
+
+    const bi_lt_bc = binary({
+        state: res_len_dec.state,
+        operator: O.Less,
+        left: ids.bi_id,
+        right: env.bcount_id
+    })
+
+    const del_ret = tuple({
+        state: bi_lt_bc.state,
+        values: [
+            env.res_id,
+            ids.prev_id
+        ]
+    })
+
+    return {
+        state: {
+            ...find_call.state,
+            context: del_ret.state,
+            valid: find_call.state.valid && del_ret.state.valid
+        },
+        found_cond: found_cond.id,
+        del_slot_expr: del_slot_expr.id,
+        prev_expr: prev_expr.id,
+        len_is_one: len_is_one.id,
+        bcount_expr: bcount_expr.id,
+        init_cur: init_cur.id,
+        ctrl_cur_nz: ctrl_cur_nz.id,
+        res_ctrl_hole: res_ctrl_hole.id,
+        e_shift_cond: e_shift_cond.id,
+        res_len: res_len.id,
+        res_len_dec: res_len_dec.id,
+        bi_lt_bc: bi_lt_bc.id,
+        del_ret: del_ret.id
+    }
+}

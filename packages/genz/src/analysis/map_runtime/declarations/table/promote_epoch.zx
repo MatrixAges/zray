@@ -1,0 +1,186 @@
+import bytes from "std:bytes"
+
+import field from "../../../../ast/context/field"
+import addFn from "../ast/add_fn"
+import errorUnion from "../ast/error_union"
+import stdPath from "../ast/std_path"
+import makeIdents from "./make_idents"
+import promoteEpochBody from "./promote_epoch_body"
+import promoteEpochLoop from "./promote_epoch_loop"
+import promoteEpochStats from "./promote_epoch_stats"
+
+import type { State } from "../model"
+
+export type Input = State
+
+export type Output = State
+
+/// Emits `pub fn promoteEpoch(...) !@This()` promoting arena-backed map buffers across epochs.
+export default function (in: Input): Output {
+    const alloc_ty = stdPath({
+        state: in,
+        parts: [
+            "mem",
+            "Allocator"
+        ]
+    })
+
+    const ret_ty = errorUnion({
+        state: alloc_ty.state,
+        payload: in.symbols.this_type,
+        inferred: true
+    })
+
+    const ids = makeIdents({
+        state: ret_ty.state,
+        names: [
+            "dst",
+            "src_arena",
+            "map",
+            "map_alloc",
+            "stats",
+            "claim",
+            "promoteFn",
+            "arenaContainsFn",
+            "bcount",
+            "new_entries",
+            "new_ctrl",
+            "new_slots",
+            "i"
+        ]
+    })
+
+    const empty_flds: u32[] = []
+
+    const field_names = [
+        "entries",
+        "len",
+        "ctrl",
+        "slots",
+        "bucket_mask"
+    ]
+
+    const self_flds = loop({
+        ctx: ids.state.context,
+        items: empty_flds,
+        pos: 0
+    }, {
+        while: s => s.pos < field_names.length,
+        next: s => {
+            const node = field({
+                state: s.ctx,
+                target: in.symbols.self_id,
+                name: bytes.fromText(field_names[s.pos])
+            })
+            s.ctx = node.state
+            s.items = s.items.push(node.id)[0]
+            s.pos += 1
+        },
+        return: s => s
+    })
+
+    const s1 = {
+        ...ids.state,
+        context: self_flds.ctx,
+        valid: ids.state.valid && self_flds.ctx.valid
+    }
+
+    const lp = promoteEpochLoop({
+        state: s1,
+        self_entries: self_flds.items[0],
+        dst: ids.ids[0],
+        src_arena: ids.ids[1],
+        map: ids.ids[2],
+        map_alloc: ids.ids[3],
+        stats: ids.ids[4],
+        claim: ids.ids[5],
+        promote_fn: ids.ids[6],
+        ac_fn: ids.ids[7],
+        new_entries: ids.ids[9],
+        i: ids.ids[12]
+    })
+
+    const st = promoteEpochStats({
+        state: lp.state,
+        self_len: self_flds.items[1],
+        self_mask: self_flds.items[4],
+        bcount: ids.ids[8],
+        stats: ids.ids[4],
+        new_entries: ids.ids[9],
+        new_ctrl: ids.ids[10],
+        new_slots: ids.ids[11]
+    })
+
+    const body = promoteEpochBody({
+        state: st.state,
+        dst: ids.ids[0],
+        bcount: ids.ids[8],
+        new_entries: ids.ids[9],
+        new_ctrl: ids.ids[10],
+        new_slots: ids.ids[11],
+        i: ids.ids[12],
+        self_len: self_flds.items[1],
+        self_ctrl: self_flds.items[2],
+        self_slots: self_flds.items[3],
+        self_mask: self_flds.items[4],
+        not_in_arena: lp.not_in_arena,
+        len_zero_start: lp.len_zero_start,
+        len_zero_count: lp.len_zero_count,
+        not_arena_start: lp.not_arena_start,
+        not_arena_count: lp.not_arena_count,
+        prom_start: lp.prom_start,
+        prom_count: lp.prom_count,
+        stats_bytes: st.stats_bytes,
+        next_bytes: st.next_bytes,
+        ret_obj: st.ret_obj
+    })
+
+    return addFn({
+        state: body.state,
+        name: "promoteEpoch",
+        params: [
+            {
+                name: "self",
+                value: in.symbols.this_type
+            },
+            {
+                name: "dst",
+                value: alloc_ty.id
+            },
+            {
+                name: "src_arena",
+                value: in.symbols.anytype_prim
+            },
+            {
+                name: "map",
+                value: in.symbols.anytype_prim
+            },
+            {
+                name: "map_alloc",
+                value: alloc_ty.id
+            },
+            {
+                name: "stats",
+                value: in.symbols.anytype_prim
+            },
+            {
+                name: "claim",
+                value: in.symbols.anytype_prim
+            },
+            {
+                name: "promoteFn",
+                value: in.symbols.anytype_prim,
+                comptime_parameter: true
+            },
+            {
+                name: "arenaContainsFn",
+                value: in.symbols.anytype_prim,
+                comptime_parameter: true
+            }
+        ],
+        return_type: ret_ty.id,
+        body_start: body.start,
+        body_count: body.count,
+        exported: true
+    })
+}

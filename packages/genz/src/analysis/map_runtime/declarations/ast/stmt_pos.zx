@@ -1,0 +1,14 @@
+import integers from "std:integer"
+
+import type { State } from "../model"
+
+export type Input = State
+
+export type Output = u32
+
+/// Returns the current absolute statement index in `state.context.statements`.
+export default function (in: Input): Output {
+    return in.context.source.statement_base + integers.narrow(
+        in.context.statements.tags.length
+    )
+}

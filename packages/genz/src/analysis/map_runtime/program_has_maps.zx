@@ -1,0 +1,25 @@
+import kind from "core/type_table/kind"
+import { Kind } from "core/type_table/model"
+
+export type Input = {
+    kinds: u8[]
+}
+
+export type Output = bool
+
+/// Returns true when the program type table contains at least one `Map` or `Set` type.
+export default function (in: Input): Output {
+    return loop({
+        pos: 0,
+        found: false
+    }, {
+        while: s => !s.found && s.pos < in.kinds.length,
+        next: s => {
+            const k = kind(in.kinds[s.pos])
+
+            s.found = k == Kind.Map || k == Kind.Set
+            s.pos += 1
+        },
+        return: s => s.found
+    })
+}

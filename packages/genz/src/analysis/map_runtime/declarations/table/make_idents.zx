@@ -1,0 +1,48 @@
+import bytes from "std:bytes"
+
+import identifier from "../../../../ast/context/identifier"
+
+import type { State } from "../model"
+
+export type Input = {
+    state: State,
+    names: string[]
+}
+
+export type Output = {
+    state: State,
+    ids: u32[]
+}
+
+/// Emits identifier expressions for each name in `in.names` in order.
+export default function (in: Input): Output {
+    const empty_ids: u32[] = []
+
+    const res = loop({
+        ctx: in.state.context,
+        ids: empty_ids,
+        pos: 0
+    }, {
+        while: s => s.pos < in.names.length,
+        next: s => {
+            const node = identifier({
+                state: s.ctx,
+                name: bytes.fromText(in.names[s.pos])
+            })
+
+            s.ctx = node.state
+            s.ids = s.ids.push(node.id)[0]
+            s.pos += 1
+        },
+        return: s => s
+    })
+
+    return {
+        ids: res.ids,
+        state: {
+            ...in.state,
+            context: res.ctx,
+            valid: in.state.valid && res.ctx.valid
+        }
+    }
+}

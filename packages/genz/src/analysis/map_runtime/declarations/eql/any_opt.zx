@@ -1,0 +1,144 @@
+import bytes from "std:bytes"
+
+import binary from "../../../../ast/context/binary"
+import identifier from "../../../../ast/context/identifier"
+import result from "../../../../ast/context/result"
+import { ExpressionsBinaryOperator } from "../../../../printer/model/expressions"
+import branchStmt from "../ast/branch_stmt"
+import callId from "../ast/call_id"
+import stmtPos from "../ast/stmt_pos"
+import tiTag from "../hash/ti_tag"
+
+import type { HashCase, State } from "../model"
+
+export type Input = {
+    state: State,
+    a_id: u32,
+    b_id: u32,
+    ti: u32
+}
+
+export type Output = {
+    state: State,
+    branch: HashCase
+}
+
+/// Emits the `optional` branch for `eqlAny`.
+export default function (in: Input): Output {
+    const syms = in.state.symbols
+
+    const av_id = identifier({
+        state: in.state.context,
+        name: bytes.fromText("av")
+    })
+
+    const bv_id = identifier({
+        state: av_id.state,
+        name: bytes.fromText("bv")
+    })
+
+    const call_opt_eql = callId({
+        state: {
+            ...in.state,
+            context: bv_id.state,
+            valid: in.state.valid && bv_id.state.valid
+        },
+        name: "eqlAny",
+        arguments: [
+            av_id.id,
+            bv_id.id
+        ]
+    })
+
+    const b_some_start = stmtPos(call_opt_eql.state)
+
+    const bs_c = result({
+        state: call_opt_eql.state.context,
+        value: call_opt_eql.id
+    })
+
+    const s_bs: State = {
+        ...call_opt_eql.state,
+        context: bs_c,
+        valid: call_opt_eql.state.valid && bs_c.valid
+    }
+
+    const b_some_count = stmtPos(s_bs) - b_some_start
+    const a_some_start = stmtPos(s_bs)
+
+    const s_as1 = branchStmt({
+        state: s_bs,
+        condition: in.b_id,
+        yes_start: b_some_start,
+        yes_count: b_some_count,
+        no_start: 0,
+        no_count: 0,
+        capture: bytes.fromText("bv")
+    })
+
+    const as_c2 = result({
+        state: s_as1.context,
+        value: syms.no
+    })
+
+    const s_as: State = {
+        ...s_as1,
+        context: as_c2,
+        valid: s_as1.valid && as_c2.valid
+    }
+
+    const a_some_count = stmtPos(s_as) - a_some_start
+
+    const b_is_null = binary({
+        state: s_as.context,
+        operator: ExpressionsBinaryOperator.Equal,
+        left: in.b_id,
+        right: syms.null_val
+    })
+
+    const s_opt_pre: State = {
+        ...s_as,
+        context: b_is_null.state,
+        valid: s_as.valid && b_is_null.state.valid
+    }
+
+    const opt_yes_start = stmtPos(s_opt_pre)
+
+    const s_oy1 = branchStmt({
+        state: s_opt_pre,
+        condition: in.a_id,
+        yes_start: a_some_start,
+        yes_count: a_some_count,
+        no_start: 0,
+        no_count: 0,
+        capture: bytes.fromText("av")
+    })
+
+    const oy_c2 = result({
+        state: s_oy1.context,
+        value: b_is_null.id
+    })
+
+    const s_oy: State = {
+        ...s_oy1,
+        context: oy_c2,
+        valid: s_oy1.valid && oy_c2.valid
+    }
+
+    const opt_yes_count = stmtPos(s_oy) - opt_yes_start
+
+    const is_opt = tiTag({
+        state: s_oy,
+        ti: in.ti,
+        tag: "optional"
+    })
+
+    return {
+        state: is_opt.state,
+        branch: {
+            cond: is_opt.id,
+            yes_start: opt_yes_start,
+            yes_count: opt_yes_count
+        }
+    }
+}

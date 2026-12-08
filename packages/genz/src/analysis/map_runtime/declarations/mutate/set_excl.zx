@@ -1,0 +1,216 @@
+import bytes from "std:bytes"
+
+import assignment from "../../../../ast/context/assignment"
+import binary from "../../../../ast/context/binary"
+import field from "../../../../ast/context/field"
+import result from "../../../../ast/context/result"
+import subscript from "../../../../ast/context/subscript"
+import tuple from "../../../../ast/context/tuple"
+import unary from "../../../../ast/context/unary"
+import variable from "../../../../ast/context/variable"
+import {
+    ExpressionsBinaryOperator as O,
+    ExpressionsUnaryOperator as U
+} from "../../../../printer/model/expressions"
+import callId from "../ast/call_id"
+import stmtPos from "../ast/stmt_pos"
+import whileLoop from "../ast/while_loop"
+import probeLoop from "./probe_loop"
+
+import type { State } from "../model"
+import type { Env } from "./env"
+
+export type Input = {
+    env: Env,
+    h_id: u32,
+    new_len_id: u32,
+    new_mask_id: u32,
+    need_rehash_id: u32,
+    idx_id: u32,
+    new_entry_obj: u32,
+    init_idx: u32
+}
+
+export type Output = {
+    state: State,
+    can_inplace: u32,
+    start: u32,
+    count: u32
+}
+
+/// Emits the exclusive in-place insert fast path (`excl_ins_block`) for `ZxMap.set`.
+export default function (in: Input): Output {
+    const { env } = in
+    const { symbols } = env.state
+
+    const probe = probeLoop({
+        state: env.state,
+        idx_id: in.idx_id,
+        mask_id: in.new_mask_id
+    })
+
+    const self_entry_dst = subscript({
+        state: probe.state.context,
+        target: env.self_entries,
+        index: env.self_len
+    })
+
+    const self_ctrl_at = subscript({
+        state: self_entry_dst.state,
+        target: env.self_ctrl,
+        index: in.idx_id
+    })
+
+    const ctrl_nz = binary({
+        state: self_ctrl_at.state,
+        operator: O.NotEqual,
+        left: self_ctrl_at.id,
+        right: symbols.zero
+    })
+
+    const tag_h2 = callId({
+        state: {
+            ...probe.state,
+            context: ctrl_nz.state
+        },
+        name: "h2",
+        arguments: [in.h_id]
+    })
+
+    const self_slots_at = subscript({
+        state: tag_h2.state.context,
+        target: env.self_slots,
+        index: in.idx_id
+    })
+
+    const res_len = field({
+        state: self_slots_at.state,
+        target: env.res_id,
+        name: bytes.fromText("len")
+    })
+
+    const excl_ret = tuple({
+        state: res_len.state,
+        values: [
+            env.res_id,
+            symbols.null_val
+        ]
+    })
+
+    const start = stmtPos({
+        ...tag_h2.state,
+        context: excl_ret.state
+    })
+
+    const s1 = assignment({
+        state: excl_ret.state,
+        target: self_entry_dst.id,
+        value: in.new_entry_obj
+    })
+
+    const s2 = variable({
+        state: s1,
+        name: bytes.fromText("idx"),
+        type_expr: symbols.u32_prim,
+        value: in.init_idx
+    })
+
+    const s3 = whileLoop({
+        state: {
+            ...tag_h2.state,
+            context: s2
+        },
+        condition: ctrl_nz.id,
+        body_start: probe.start,
+        body_count: probe.count
+    })
+
+    const s4 = assignment({
+        state: s3.context,
+        target: self_ctrl_at.id,
+        value: tag_h2.id
+    })
+
+    const s5 = assignment({
+        state: s4,
+        target: self_slots_at.id,
+        value: env.self_len
+    })
+
+    const s6 = variable({
+        state: s5,
+        name: bytes.fromText("res"),
+        value: symbols.self_id
+    })
+
+    const s7 = assignment({
+        state: s6,
+        target: res_len.id,
+        value: in.new_len_id
+    })
+
+    const s8 = result({
+        state: s7,
+        value: excl_ret.id
+    })
+
+    const count =
+        stmtPos({
+            ...s3,
+            context: s8
+        }) - start
+
+    const cap_nz = binary({
+        state: s8,
+        operator: O.NotEqual,
+        left: env.self_cap,
+        right: symbols.zero
+    })
+
+    const excl_cap = binary({
+        state: cap_nz.state,
+        operator: O.LogicalAnd,
+        left: env.excl_id,
+        right: cap_nz.id
+    })
+
+    const len_le_cap = binary({
+        state: excl_cap.state,
+        operator: O.LessEqual,
+        left: in.new_len_id,
+        right: env.self_cap
+    })
+
+    const no_rehash = unary({
+        state: len_le_cap.state,
+        operator: U.Not,
+        operand: in.need_rehash_id
+    })
+
+    const fit_no_rehash = binary({
+        state: no_rehash.state,
+        operator: O.LogicalAnd,
+        left: len_le_cap.id,
+        right: no_rehash.id
+    })
+
+    const can_inplace = binary({
+        state: fit_no_rehash.state,
+        operator: O.LogicalAnd,
+        left: excl_cap.id,
+        right: fit_no_rehash.id
+    })
+
+    const done: State = {
+        ...s3,
+        context: can_inplace.state,
+        valid: s3.valid && can_inplace.state.valid
+    }
+
+    return {
+        state: done,
+        can_inplace: can_inplace.id,
+        start,
+        count
+    }
+}

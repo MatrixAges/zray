@@ -1,0 +1,124 @@
+import bytes from "std:bytes"
+
+import assignment from "../../../../ast/context/assignment"
+import field from "../../../../ast/context/field"
+import identifier from "../../../../ast/context/identifier"
+import result from "../../../../ast/context/result"
+import tuple from "../../../../ast/context/tuple"
+import unary from "../../../../ast/context/unary"
+import variable from "../../../../ast/context/variable"
+import { ExpressionsUnaryOperator as U } from "../../../../printer/model/expressions"
+import branchStmt from "../ast/branch_stmt"
+import stmtPos from "../ast/stmt_pos"
+
+import type { State } from "../model"
+import type { DeleteIds } from "./delete_prep"
+
+export type Input = DeleteIds
+
+export type Output = {
+    state: State,
+    miss_start: u32,
+    miss_count: u32
+}
+
+/// Emits the miss fast path (`miss_clear_block` and `miss_block`) for `ZxMap.delete`.
+export default function (in: Input): Output {
+    const { env } = in
+    const { symbols } = env.state
+
+    const out_id = identifier({
+        state: env.state.context,
+        name: bytes.fromText("out")
+    })
+
+    const out_cap = field({
+        state: out_id.state,
+        target: out_id.id,
+        name: bytes.fromText("cap")
+    })
+
+    const miss_clear_ret = tuple({
+        state: out_cap.state,
+        values: [
+            out_id.id,
+            symbols.null_val
+        ]
+    })
+
+    const miss_clear_start = stmtPos({
+        ...env.state,
+        context: miss_clear_ret.state
+    })
+
+    const mc1 = variable({
+        state: miss_clear_ret.state,
+        name: bytes.fromText("out"),
+        value: symbols.self_id
+    })
+
+    const mc2 = assignment({
+        state: mc1,
+        target: out_cap.id,
+        value: symbols.zero
+    })
+
+    const mc3 = result({
+        state: mc2,
+        value: miss_clear_ret.id
+    })
+
+    const miss_clear_count =
+        stmtPos({
+            ...env.state,
+            context: mc3
+        }) - miss_clear_start
+
+    const not_excl = unary({
+        state: mc3,
+        operator: U.Not,
+        operand: env.excl_id
+    })
+
+    const self_null = tuple({
+        state: not_excl.state,
+        values: [
+            symbols.self_id,
+            symbols.null_val
+        ]
+    })
+
+    const miss_start = stmtPos({
+        ...env.state,
+        context: self_null.state
+    })
+
+    const m1 = branchStmt({
+        state: {
+            ...env.state,
+            context: self_null.state
+        },
+        condition: not_excl.id,
+        yes_start: miss_clear_start,
+        yes_count: miss_clear_count,
+        no_start: 0,
+        no_count: 0
+    })
+
+    const m2 = result({
+        state: m1.context,
+        value: self_null.id
+    })
+
+    const done: State = {
+        ...m1,
+        context: m2,
+        valid: m1.valid && m2.valid
+    }
+
+    return {
+        state: done,
+        miss_start,
+        miss_count: stmtPos(done) - miss_start
+    }
+}

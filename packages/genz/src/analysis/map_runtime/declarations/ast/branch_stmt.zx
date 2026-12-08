@@ -1,0 +1,39 @@
+import branch from "../../../../ast/statements/branch"
+
+import type { State } from "../model"
+
+export type Input = {
+    state: State,
+    condition: u32,
+    yes_start: u32,
+    yes_count: u32,
+    no_start: u32,
+    no_count: u32,
+    capture?: u8[]
+}
+
+export type Output = State
+
+/// Appends a `Branch` statement into `in.state.context.statements`.
+export default function (in: Input): Output {
+    const res = branch({
+        table: in.state.context.statements,
+        base: in.state.context.source.statement_base,
+        condition: in.condition,
+        yes_start: in.yes_start,
+        yes_count: in.yes_count,
+        no_start: in.no_start,
+        no_count: in.no_count,
+        capture: in.capture
+    })
+
+    return {
+        ...in.state,
+        context: {
+            ...in.state.context,
+            statements: res.table,
+            valid: in.state.context.valid && res.valid
+        },
+        valid: in.state.valid && res.valid
+    }
+}

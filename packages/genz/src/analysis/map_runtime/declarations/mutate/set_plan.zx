@@ -1,0 +1,185 @@
+import assignment from "../../../../ast/context/assignment"
+import binary from "../../../../ast/context/binary"
+import conditional from "../../../../ast/context/conditional"
+import { ExpressionsBinaryOperator as O } from "../../../../printer/model/expressions"
+import asType from "../ast/as_type"
+import callId from "../ast/call_id"
+import methodCall from "../ast/method_call"
+import stmtPos from "../ast/stmt_pos"
+
+import type { State } from "../model"
+import type { SetIds } from "./set_prep"
+
+export type Plan = {
+    state: State,
+    grow_start: u32,
+    grow_count: u32,
+    hash_call: u32,
+    find_call: u32,
+    add_len: u32,
+    init_bcount: u32,
+    grow_cond: u32,
+    sub_mask: u32,
+    need_rehash_expr: u32
+}
+
+export type Input = {
+    ids: SetIds,
+    state: State
+}
+
+export type Output = Plan
+
+/// Builds `grow_loop` and lookup/rehash/in-place predicates for `ZxMap.set`.
+export default function (in: Input): Output {
+    const { ids } = in
+    const { env } = ids
+    const { symbols } = env.state
+
+    const doubled_bc = binary({
+        state: in.state.context,
+        operator: O.Multiply,
+        left: env.bcount_id,
+        right: symbols.two
+    })
+
+    const grow_start = stmtPos({
+        ...in.state,
+        context: doubled_bc.state
+    })
+
+    const grow_stmt = assignment({
+        state: doubled_bc.state,
+        target: env.bcount_id,
+        value: doubled_bc.id
+    })
+
+    const grow_count =
+        stmtPos({
+            ...in.state,
+            context: grow_stmt
+        }) - grow_start
+
+    const hash_call = callId({
+        state: {
+            ...in.state,
+            context: grow_stmt
+        },
+        name: "hashKey",
+        arguments: [env.key_id]
+    })
+
+    const find_call = methodCall({
+        state: hash_call.state,
+        target: symbols.self_id,
+        member: "findBucket",
+        arguments: [
+            env.key_id,
+            ids.h_id
+        ]
+    })
+
+    const add_len = binary({
+        state: find_call.state.context,
+        operator: O.Add,
+        left: env.self_len,
+        right: symbols.one
+    })
+
+    const mask_zero = binary({
+        state: add_len.state,
+        operator: O.Equal,
+        left: env.self_mask,
+        right: symbols.zero
+    })
+
+    const mask_plus = binary({
+        state: mask_zero.state,
+        operator: O.Add,
+        left: env.self_mask,
+        right: symbols.one
+    })
+
+    const init_bcount = conditional({
+        state: mask_plus.state,
+        condition: mask_zero.id,
+        yes: ids.eight,
+        no: mask_plus.id
+    })
+
+    const len_u64 = asType({
+        state: {
+            ...find_call.state,
+            context: init_bcount.state
+        },
+        target_type: symbols.u64_prim,
+        value: ids.new_len_id
+    })
+
+    const bc_u64 = asType({
+        state: len_u64.state,
+        target_type: symbols.u64_prim,
+        value: env.bcount_id
+    })
+
+    const lhs_grow = binary({
+        state: bc_u64.state.context,
+        operator: O.Multiply,
+        left: len_u64.id,
+        right: ids.four
+    })
+
+    const rhs_grow = binary({
+        state: lhs_grow.state,
+        operator: O.Multiply,
+        left: bc_u64.id,
+        right: symbols.three
+    })
+
+    const grow_cond = binary({
+        state: rhs_grow.state,
+        operator: O.Greater,
+        left: lhs_grow.id,
+        right: rhs_grow.id
+    })
+
+    const sub_mask = binary({
+        state: grow_cond.state,
+        operator: O.Subtract,
+        left: env.bcount_id,
+        right: symbols.one
+    })
+
+    const bc_changed = binary({
+        state: sub_mask.state,
+        operator: O.NotEqual,
+        left: env.bcount_id,
+        right: mask_plus.id
+    })
+
+    const need_rehash_expr = binary({
+        state: bc_changed.state,
+        operator: O.LogicalOr,
+        left: mask_zero.id,
+        right: bc_changed.id
+    })
+
+    const done: State = {
+        ...bc_u64.state,
+        context: need_rehash_expr.state,
+        valid: bc_u64.state.valid && need_rehash_expr.state.valid
+    }
+
+    return {
+        state: done,
+        grow_start,
+        grow_count,
+        hash_call: hash_call.id,
+        find_call: find_call.id,
+        add_len: add_len.id,
+        init_bcount: init_bcount.id,
+        grow_cond: grow_cond.id,
+        sub_mask: sub_mask.id,
+        need_rehash_expr: need_rehash_expr.id
+    }
+}

@@ -1,0 +1,169 @@
+import binary from "../../../../ast/context/binary"
+import builtin from "../../../../ast/context/builtin"
+import call from "../../../../ast/context/call"
+import conditional from "../../../../ast/context/conditional"
+import subscript from "../../../../ast/context/subscript"
+import tryValue from "../../../../ast/context/try_value"
+import tuple from "../../../../ast/context/tuple"
+import {
+    ExpressionsBinaryOperator as O,
+    ExpressionsBuiltinName as B
+} from "../../../../printer/model/expressions"
+
+import type { State } from "../model"
+import type { SetIds } from "./set_prep"
+
+export type AllocExprs = {
+    state: State,
+    init_cap: u32,
+    len_gt_cap: u32,
+    alloc_e: u32,
+    len_pos: u32,
+    dst_entry: u32,
+    alloc_c: u32,
+    alloc_s: u32,
+    final_ret: u32
+}
+
+export type Input = {
+    ids: SetIds,
+    state: State,
+    final_ret_obj: u32
+}
+
+export type Output = AllocExprs
+
+/// Builds allocation, capacity-growth, and final return expressions for `ZxMap.set`.
+export default function (in: Input): Output {
+    const { ids } = in
+    const { env } = ids
+    const { symbols } = env.state
+
+    const bc3 = binary({
+        state: in.state.context,
+        operator: O.Multiply,
+        left: env.bcount_id,
+        right: symbols.three
+    })
+
+    const min_cap = builtin({
+        state: bc3.state,
+        name: B.DivTrunc,
+        arguments: [
+            bc3.id,
+            ids.four
+        ]
+    })
+
+    const cap_zero = binary({
+        state: min_cap.state,
+        operator: O.Equal,
+        left: env.self_cap,
+        right: symbols.zero
+    })
+
+    const cap_or_min = conditional({
+        state: cap_zero.state,
+        condition: cap_zero.id,
+        yes: min_cap.id,
+        no: env.self_cap
+    })
+
+    const init_cap = builtin({
+        state: cap_or_min.state,
+        name: B.Max,
+        arguments: [
+            cap_or_min.id,
+            min_cap.id
+        ]
+    })
+
+    const len_gt_cap = binary({
+        state: init_cap.state,
+        operator: O.Greater,
+        left: ids.new_len_id,
+        right: ids.new_cap_id
+    })
+
+    const call_e = call({
+        state: len_gt_cap.state,
+        callee: env.alloc_fn,
+        arguments: [
+            symbols.entry,
+            ids.new_cap_id
+        ],
+        fallible: false
+    })
+
+    const alloc_e = tryValue({
+        state: call_e.state,
+        value: call_e.id
+    })
+
+    const len_pos = binary({
+        state: alloc_e.state,
+        operator: O.Greater,
+        left: env.self_len,
+        right: symbols.zero
+    })
+
+    const dst_entry = subscript({
+        state: len_pos.state,
+        target: ids.new_entries_id,
+        index: env.self_len
+    })
+
+    const call_c = call({
+        state: dst_entry.state,
+        callee: env.alloc_fn,
+        arguments: [
+            symbols.u8_prim,
+            env.bcount_id
+        ],
+        fallible: false
+    })
+
+    const alloc_c = tryValue({
+        state: call_c.state,
+        value: call_c.id
+    })
+
+    const call_s = call({
+        state: alloc_c.state,
+        callee: env.alloc_fn,
+        arguments: [
+            symbols.u32_prim,
+            env.bcount_id
+        ],
+        fallible: false
+    })
+
+    const alloc_s = tryValue({
+        state: call_s.state,
+        value: call_s.id
+    })
+
+    const final_ret = tuple({
+        state: alloc_s.state,
+        values: [
+            in.final_ret_obj,
+            symbols.null_val
+        ]
+    })
+
+    return {
+        state: {
+            ...in.state,
+            context: final_ret.state,
+            valid: in.state.valid && final_ret.state.valid
+        },
+        init_cap: init_cap.id,
+        len_gt_cap: len_gt_cap.id,
+        alloc_e: alloc_e.id,
+        len_pos: len_pos.id,
+        dst_entry: dst_entry.id,
+        alloc_c: alloc_c.id,
+        alloc_s: alloc_s.id,
+        final_ret: final_ret.id
+    }
+}

@@ -1,0 +1,191 @@
+import bytes from "std:bytes"
+
+import binary from "../../../../ast/context/binary"
+import binding from "../../../../ast/context/binding"
+import constSlice from "../../../../ast/context/const_slice"
+import field from "../../../../ast/context/field"
+import variable from "../../../../ast/context/variable"
+import {
+    ExpressionsBinaryOperator,
+    ExpressionsKind
+} from "../../../../printer/model/expressions"
+import addFn from "../ast/add_fn"
+import stmtPos from "../ast/stmt_pos"
+import whileLoop from "../ast/while_loop"
+import wrapper from "../ast/wrapper"
+import makeIdents from "./make_idents"
+import rehashLoops from "./rehash_loops"
+
+import type { State } from "../model"
+
+export type Input = State
+
+export type Output = State
+
+/// Emits internal helper `fn rehashBuckets(entries: []const Entry, ctrl: [*]u8, slots: [*]u32, bucket_mask: u32) void`.
+export default function (in: Input): Output {
+    const entries_ty = constSlice({
+        state: in.context,
+        value: in.symbols.entry
+    })
+
+    const s0 = {
+        ...in,
+        context: entries_ty.state,
+        valid: in.valid && entries_ty.state.valid
+    }
+
+    const ctrl_ty = wrapper({
+        state: s0,
+        kind: ExpressionsKind.ManyPointer,
+        value: in.symbols.u8_prim
+    })
+
+    const slots_ty = wrapper({
+        state: ctrl_ty.state,
+        kind: ExpressionsKind.ManyPointer,
+        value: in.symbols.u32_prim
+    })
+
+    const ids = makeIdents({
+        state: slots_ty.state,
+        names: [
+            "entries",
+            "ctrl",
+            "slots",
+            "bucket_mask",
+            "bcount",
+            "z",
+            "i",
+            "idx",
+            "h"
+        ]
+    })
+
+    const entries_id = ids.ids[0]
+    const ctrl_id = ids.ids[1]
+    const slots_id = ids.ids[2]
+    const mask_id = ids.ids[3]
+    const bcount_id = ids.ids[4]
+    const z_id = ids.ids[5]
+    const i_id = ids.ids[6]
+    const idx_id = ids.ids[7]
+    const h_id = ids.ids[8]
+
+    const loops = rehashLoops({
+        state: ids.state,
+        entries: entries_id,
+        ctrl: ctrl_id,
+        slots: slots_id,
+        mask: mask_id,
+        bcount: bcount_id,
+        z: z_id,
+        i: i_id,
+        idx: idx_id,
+        h: h_id
+    })
+
+    const bcount_val = binary({
+        state: loops.state.context,
+        operator: ExpressionsBinaryOperator.Add,
+        left: mask_id,
+        right: in.symbols.one
+    })
+
+    const z_cond = binary({
+        state: bcount_val.state,
+        operator: ExpressionsBinaryOperator.Less,
+        left: z_id,
+        right: bcount_id
+    })
+
+    const entries_len = field({
+        state: z_cond.state,
+        target: entries_id,
+        name: bytes.fromText("len")
+    })
+
+    const i_cond = binary({
+        state: entries_len.state,
+        operator: ExpressionsBinaryOperator.Less,
+        left: i_id,
+        right: entries_len.id
+    })
+
+    const s2 = {
+        ...loops.state,
+        context: i_cond.state,
+        valid: loops.state.valid && i_cond.state.valid
+    }
+
+    const body_start = stmtPos(s2)
+
+    const bcount_bind = binding({
+        state: s2.context,
+        name: bytes.fromText("bcount"),
+        value: bcount_val.id
+    })
+
+    const z_var = variable({
+        state: bcount_bind,
+        name: bytes.fromText("z"),
+        type_expr: in.symbols.u32_prim,
+        value: in.symbols.zero
+    })
+
+    const s3 = whileLoop({
+        state: {
+            ...s2,
+            context: z_var,
+            valid: s2.valid && z_var.valid
+        },
+        condition: z_cond.id,
+        body_start: loops.zero_start,
+        body_count: loops.zero_count
+    })
+
+    const i_var = variable({
+        state: s3.context,
+        name: bytes.fromText("i"),
+        type_expr: in.symbols.usize_prim,
+        value: in.symbols.zero
+    })
+
+    const s4 = whileLoop({
+        state: {
+            ...s3,
+            context: i_var,
+            valid: s3.valid && i_var.valid
+        },
+        condition: i_cond.id,
+        body_start: loops.fill_start,
+        body_count: loops.fill_count
+    })
+
+    return addFn({
+        state: s4,
+        name: "rehashBuckets",
+        params: [
+            {
+                name: "entries",
+                value: entries_ty.id
+            },
+            {
+                name: "ctrl",
+                value: ctrl_ty.id
+            },
+            {
+                name: "slots",
+                value: slots_ty.id
+            },
+            {
+                name: "bucket_mask",
+                value: in.symbols.u32_prim
+            }
+        ],
+        return_type: in.symbols.void_prim,
+        body_start,
+        body_count: stmtPos(s4) - body_start,
+        exported: false
+    })
+}

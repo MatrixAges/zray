@@ -1,0 +1,182 @@
+import bytes from "std:bytes"
+
+import assignment from "../../../../ast/context/assignment"
+import binary from "../../../../ast/context/binary"
+import builtin from "../../../../ast/context/builtin"
+import expressionStatement from "../../../../ast/context/expression_statement"
+import slice from "../../../../ast/context/slice"
+import subscript from "../../../../ast/context/subscript"
+import variable from "../../../../ast/context/variable"
+import {
+    ExpressionsBinaryOperator as O,
+    ExpressionsBuiltinName as B
+} from "../../../../printer/model/expressions"
+import callId from "../ast/call_id"
+import stmtPos from "../ast/stmt_pos"
+import whileLoop from "../ast/while_loop"
+import mapObject from "./map_object"
+import probeLoop from "./probe_loop"
+
+import type { State } from "../model"
+import type { Env } from "./env"
+
+export type Input = {
+    env: Env,
+    h_id: u32,
+    new_len_id: u32,
+    new_mask_id: u32,
+    idx_id: u32,
+    init_idx: u32,
+    new_cap_id: u32,
+    new_entries_id: u32,
+    new_ctrl_id: u32,
+    new_slots_id: u32
+}
+
+export type Output = {
+    state: State,
+    rehash_no_start: u32,
+    rehash_no_count: u32,
+    final_ret_obj: u32
+}
+
+/// Emits the COW non-rehash bucket-probe path (`rehash_no`) and `final_ret_obj` for `ZxMap.set`.
+export default function (in: Input): Output {
+    const { env } = in
+    const { symbols } = env.state
+
+    const probe = probeLoop({
+        state: env.state,
+        idx_id: in.idx_id,
+        mask_id: in.new_mask_id
+    })
+
+    const src_ctrl = slice({
+        state: probe.state.context,
+        target: env.self_ctrl,
+        start: symbols.zero,
+        end: env.bcount_id
+    })
+
+    const copy_ctrl = builtin({
+        state: src_ctrl.state,
+        name: B.Memcpy,
+        arguments: [
+            in.new_ctrl_id,
+            src_ctrl.id
+        ]
+    })
+
+    const src_slots = slice({
+        state: copy_ctrl.state,
+        target: env.self_slots,
+        start: symbols.zero,
+        end: env.bcount_id
+    })
+
+    const copy_slots = builtin({
+        state: src_slots.state,
+        name: B.Memcpy,
+        arguments: [
+            in.new_slots_id,
+            src_slots.id
+        ]
+    })
+
+    const new_ctrl_at = subscript({
+        state: copy_slots.state,
+        target: in.new_ctrl_id,
+        index: in.idx_id
+    })
+
+    const ctrl_nz = binary({
+        state: new_ctrl_at.state,
+        operator: O.NotEqual,
+        left: new_ctrl_at.id,
+        right: symbols.zero
+    })
+
+    const tag_h2 = callId({
+        state: {
+            ...probe.state,
+            context: ctrl_nz.state
+        },
+        name: "h2",
+        arguments: [in.h_id]
+    })
+
+    const new_slots_at = subscript({
+        state: tag_h2.state.context,
+        target: in.new_slots_id,
+        index: in.idx_id
+    })
+
+    const rehash_no_start = stmtPos({
+        ...tag_h2.state,
+        context: new_slots_at.state
+    })
+
+    const s1 = expressionStatement({
+        state: new_slots_at.state,
+        value: copy_ctrl.id
+    })
+
+    const s2 = expressionStatement({
+        state: s1,
+        value: copy_slots.id
+    })
+
+    const s3 = variable({
+        state: s2,
+        name: bytes.fromText("idx"),
+        type_expr: symbols.u32_prim,
+        value: in.init_idx
+    })
+
+    const s4 = whileLoop({
+        state: {
+            ...tag_h2.state,
+            context: s3
+        },
+        condition: ctrl_nz.id,
+        body_start: probe.start,
+        body_count: probe.count
+    })
+
+    const s5 = assignment({
+        state: s4.context,
+        target: new_ctrl_at.id,
+        value: tag_h2.id
+    })
+
+    const s6 = assignment({
+        state: s5,
+        target: new_slots_at.id,
+        value: env.self_len
+    })
+
+    const after_no: State = {
+        ...s4,
+        context: s6,
+        valid: s4.valid && s6.valid
+    }
+
+    const rehash_no_count = stmtPos(after_no) - rehash_no_start
+
+    const final_ret_obj = mapObject({
+        state: after_no,
+        entries_buf: in.new_entries_id,
+        len: in.new_len_id,
+        cap: in.new_cap_id,
+        ctrl_buf: in.new_ctrl_id,
+        slots_buf: in.new_slots_id,
+        bucket_mask: in.new_mask_id
+    })
+
+    return {
+        state: final_ret_obj.state,
+        rehash_no_start,
+        rehash_no_count,
+        final_ret_obj: final_ret_obj.id
+    }
+}

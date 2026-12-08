@@ -1,0 +1,45 @@
+import makeHeader from "../../../../ast/expressions/header"
+import { ExpressionsKind } from "../../../../printer/model/expressions"
+
+import type { State, Node as Output } from "../model"
+
+export type Input = {
+    state: State,
+    items: u32[]
+}
+
+/// Emits a `TupleType` expression appending its element types to `extra.tuple_type`.
+export default function (in: Input): Output {
+    const s = in.state
+
+    const node = makeHeader({
+        ...s.context.expressions.pick([
+            "tags",
+            "offsets"
+        ]),
+        base: s.context.source.expression_base,
+        kind: ExpressionsKind.TupleType,
+        offset: s.extra.tuple_type.length
+    })
+
+    return {
+        id: node.id,
+        state: {
+            ...s,
+            extra: {
+                ...s.extra,
+                tuple_type: s.extra.tuple_type.push(in.items)[0]
+            },
+            context: {
+                ...s.context,
+                expressions: {
+                    ...s.context.expressions,
+                    tags: node.tags,
+                    offsets: node.offsets
+                },
+                valid: s.context.valid && node.valid
+            },
+            valid: s.valid && node.valid
+        }
+    }
+}

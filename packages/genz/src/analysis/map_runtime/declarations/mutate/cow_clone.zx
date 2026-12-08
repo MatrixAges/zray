@@ -1,0 +1,166 @@
+import bytes from "std:bytes"
+
+import binding from "../../../../ast/context/binding"
+import builtin from "../../../../ast/context/builtin"
+import call from "../../../../ast/context/call"
+import expressionStatement from "../../../../ast/context/expression_statement"
+import slice from "../../../../ast/context/slice"
+import tryValue from "../../../../ast/context/try_value"
+import { ExpressionsBuiltinName as B } from "../../../../printer/model/expressions"
+
+import type { State } from "../model"
+
+export type Input = {
+    state: State,
+    entries_name: string,
+    ctrl_name: string,
+    slots_name: string,
+    entries_id: u32,
+    ctrl_id: u32,
+    slots_id: u32,
+    bucket_count: u32,
+    alloc_fn: u32,
+    self_entries: u32,
+    self_ctrl: u32,
+    self_slots: u32,
+    self_len: u32
+}
+
+export type Output = State
+
+/// Emits COW `allocator.alloc` bindings and `@memcpy` statements for `entries`, `ctrl`, and `slots`.
+export default function (in: Input): Output {
+    const { symbols } = in.state
+
+    const alloc_entries = call({
+        state: in.state.context,
+        callee: in.alloc_fn,
+        arguments: [
+            symbols.entry,
+            in.self_len
+        ],
+        fallible: false
+    })
+
+    const try_entries = tryValue({
+        state: alloc_entries.state,
+        value: alloc_entries.id
+    })
+
+    const alloc_ctrl = call({
+        state: try_entries.state,
+        callee: in.alloc_fn,
+        arguments: [
+            symbols.u8_prim,
+            in.bucket_count
+        ],
+        fallible: false
+    })
+
+    const try_ctrl = tryValue({
+        state: alloc_ctrl.state,
+        value: alloc_ctrl.id
+    })
+
+    const alloc_slots = call({
+        state: try_ctrl.state,
+        callee: in.alloc_fn,
+        arguments: [
+            symbols.u32_prim,
+            in.bucket_count
+        ],
+        fallible: false
+    })
+
+    const try_slots = tryValue({
+        state: alloc_slots.state,
+        value: alloc_slots.id
+    })
+
+    const entries_src = slice({
+        state: try_slots.state,
+        target: in.self_entries,
+        start: symbols.zero,
+        end: in.self_len
+    })
+
+    const copy_entries = builtin({
+        state: entries_src.state,
+        name: B.Memcpy,
+        arguments: [
+            in.entries_id,
+            entries_src.id
+        ]
+    })
+
+    const ctrl_src = slice({
+        state: copy_entries.state,
+        target: in.self_ctrl,
+        start: symbols.zero,
+        end: in.bucket_count
+    })
+
+    const copy_ctrl = builtin({
+        state: ctrl_src.state,
+        name: B.Memcpy,
+        arguments: [
+            in.ctrl_id,
+            ctrl_src.id
+        ]
+    })
+
+    const slots_src = slice({
+        state: copy_ctrl.state,
+        target: in.self_slots,
+        start: symbols.zero,
+        end: in.bucket_count
+    })
+
+    const copy_slots = builtin({
+        state: slots_src.state,
+        name: B.Memcpy,
+        arguments: [
+            in.slots_id,
+            slots_src.id
+        ]
+    })
+
+    const s1 = binding({
+        state: copy_slots.state,
+        name: bytes.fromText(in.entries_name),
+        value: try_entries.id
+    })
+
+    const s2 = binding({
+        state: s1,
+        name: bytes.fromText(in.ctrl_name),
+        value: try_ctrl.id
+    })
+
+    const s3 = binding({
+        state: s2,
+        name: bytes.fromText(in.slots_name),
+        value: try_slots.id
+    })
+
+    const s4 = expressionStatement({
+        state: s3,
+        value: copy_entries.id
+    })
+
+    const s5 = expressionStatement({
+        state: s4,
+        value: copy_ctrl.id
+    })
+
+    const s6 = expressionStatement({
+        state: s5,
+        value: copy_slots.id
+    })
+
+    return {
+        ...in.state,
+        context: s6,
+        valid: in.state.valid && s6.valid
+    }
+}

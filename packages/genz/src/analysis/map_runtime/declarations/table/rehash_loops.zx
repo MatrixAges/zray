@@ -1,0 +1,119 @@
+import assignment from "../../../../ast/context/assignment"
+import binary from "../../../../ast/context/binary"
+import subscript from "../../../../ast/context/subscript"
+import { ExpressionsBinaryOperator } from "../../../../printer/model/expressions"
+import stmtPos from "../ast/stmt_pos"
+import probeNext from "./probe_next"
+import rehashFill from "./rehash_fill"
+
+import type { State } from "../model"
+
+export type Input = {
+    state: State,
+    entries: u32,
+    ctrl: u32,
+    slots: u32,
+    mask: u32,
+    bcount: u32,
+    z: u32,
+    i: u32,
+    idx: u32,
+    h: u32
+}
+
+export type Output = {
+    state: State,
+    zero_start: u32,
+    zero_count: u32,
+    fill_start: u32,
+    fill_count: u32
+}
+
+/// Emits the zeroing, probing, and refill `while` loop bodies for `rehashBuckets`.
+export default function (in: Input): Output {
+    const s0 = in.state
+
+    const ctrl_z = subscript({
+        state: s0.context,
+        target: in.ctrl,
+        index: in.z
+    })
+
+    const z_next = binary({
+        state: ctrl_z.state,
+        operator: ExpressionsBinaryOperator.Add,
+        left: in.z,
+        right: s0.symbols.one
+    })
+
+    const s1 = {
+        ...s0,
+        context: z_next.state,
+        valid: s0.valid && z_next.state.valid
+    }
+
+    const zero_start = stmtPos(s1)
+
+    const zero_a1 = assignment({
+        state: s1.context,
+        target: ctrl_z.id,
+        value: s0.symbols.zero
+    })
+
+    const zero_a2 = assignment({
+        state: zero_a1,
+        target: in.z,
+        value: z_next.id
+    })
+
+    const s2 = {
+        ...s1,
+        context: zero_a2,
+        valid: s1.valid && zero_a2.valid
+    }
+
+    const zero_count = stmtPos(s2) - zero_start
+
+    const next_idx = probeNext({
+        state: s2,
+        idx: in.idx,
+        mask: in.mask
+    })
+
+    const probe_start = stmtPos(next_idx.state)
+
+    const probe_ctx = assignment({
+        state: next_idx.state.context,
+        target: in.idx,
+        value: next_idx.id
+    })
+
+    const s3 = {
+        ...next_idx.state,
+        context: probe_ctx,
+        valid: next_idx.state.valid && probe_ctx.valid
+    }
+
+    const probe_count = stmtPos(s3) - probe_start
+
+    const fill = rehashFill({
+        state: s3,
+        entries: in.entries,
+        ctrl: in.ctrl,
+        slots: in.slots,
+        bcount: in.bcount,
+        i: in.i,
+        idx: in.idx,
+        h: in.h,
+        probe_start,
+        probe_count
+    })
+
+    return {
+        state: fill.state,
+        zero_start,
+        zero_count,
+        fill_start: fill.start,
+        fill_count: fill.count
+    }
+}

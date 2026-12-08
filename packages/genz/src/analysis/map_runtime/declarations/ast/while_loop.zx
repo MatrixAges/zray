@@ -1,0 +1,50 @@
+import header from "../../../../ast/statements/header"
+import { StatementsKind } from "../../../../printer/model/statements"
+
+import type { State } from "../model"
+
+export type Input = {
+    state: State,
+    condition: u32,
+    body_start: u32,
+    body_count: u32,
+    capture?: u8[]
+}
+
+export type Output = State
+
+/// Appends a `WhileLoop` statement directly into `in.state.context.statements`.
+export default function (in: Input): Output {
+    const st = in.state.context.statements
+
+    const result = header({
+        ...st.pick([
+            "tags",
+            "offsets"
+        ]),
+        base: in.state.context.source.statement_base,
+        kind: StatementsKind.WhileLoop,
+        offset: st.while_loop_condition.length
+    })
+
+    return {
+        ...in.state,
+        context: {
+            ...in.state.context,
+            statements: {
+                ...st,
+                tags: result.tags,
+                offsets: result.offsets,
+                while_loop_condition:
+                    st.while_loop_condition.push(in.condition)[0],
+                while_loop_body_start:
+                    st.while_loop_body_start.push(in.body_start)[0],
+                while_loop_body_len:
+                    st.while_loop_body_len.push(in.body_count)[0],
+                while_loop_capture: st.while_loop_capture.push(in.capture)[0]
+            },
+            valid: in.state.context.valid && result.valid
+        },
+        valid: in.state.valid && result.valid
+    }
+}

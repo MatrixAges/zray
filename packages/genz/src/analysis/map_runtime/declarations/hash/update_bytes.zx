@@ -1,0 +1,90 @@
+import bytes from "std:bytes"
+
+import address from "../../../../ast/context/address"
+import binding from "../../../../ast/context/binding"
+import call from "../../../../ast/context/call"
+import expressionStatement from "../../../../ast/context/expression_statement"
+import identifier from "../../../../ast/context/identifier"
+import result from "../../../../ast/context/result"
+import stmtPos from "../ast/stmt_pos"
+
+import type { State } from "../model"
+
+export type Input = {
+    state: State,
+    var_name: string,
+    var_type: u32,
+    var_value: u32,
+    as_bytes: u32,
+    update_fn: u32
+}
+
+export type Output = {
+    state: State,
+    yes_start: u32,
+    yes_count: u32
+}
+
+/// Emits a `const <var_name>: <var_type> = <var_value>; hasher.update(asBytes(&<var_name>)); return {};` block.
+export default function (in: Input): Output {
+    const var_id = identifier({
+        state: in.state.context,
+        name: bytes.fromText(in.var_name)
+    })
+
+    const var_addr = address({
+        state: var_id.state,
+        value: var_id.id
+    })
+
+    const var_bytes = call({
+        state: var_addr.state,
+        callee: in.as_bytes,
+        arguments: [var_addr.id],
+        fallible: false
+    })
+
+    const upd_call = call({
+        state: var_bytes.state,
+        callee: in.update_fn,
+        arguments: [var_bytes.id],
+        fallible: false
+    })
+
+    const s_pre: State = {
+        ...in.state,
+        context: upd_call.state,
+        valid: in.state.valid && upd_call.state.valid
+    }
+
+    const yes_start = stmtPos(s_pre)
+
+    const c1 = binding({
+        state: s_pre.context,
+        name: bytes.fromText(in.var_name),
+        type_expr: in.var_type,
+        value: in.var_value
+    })
+
+    const c2 = expressionStatement({
+        state: c1,
+        value: upd_call.id
+    })
+
+    const c3 = result({
+        state: c2,
+        value: in.state.symbols.unit_val
+    })
+
+    const s_done: State = {
+        ...s_pre,
+        context: c3,
+        valid: s_pre.valid && c3.valid
+    }
+
+    return {
+        state: s_done,
+        yes_start,
+        yes_count: stmtPos(s_done) - yes_start
+    }
+}

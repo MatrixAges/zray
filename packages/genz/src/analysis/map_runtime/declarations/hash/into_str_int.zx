@@ -1,0 +1,128 @@
+import bytes from "std:bytes"
+
+import binary from "../../../../ast/context/binary"
+import builtin from "../../../../ast/context/builtin"
+import comptime from "../../../../ast/context/comptime"
+import integer from "../../../../ast/context/integer"
+import text from "../../../../ast/context/text"
+import {
+    ExpressionsBinaryOperator,
+    ExpressionsBuiltinName,
+    ExpressionsKind
+} from "../../../../printer/model/expressions"
+import intoStr from "./into_str"
+import updateBytes from "./update_bytes"
+
+import type { HashCase, State } from "../model"
+
+export type Input = {
+    state: State,
+    key_id: u32,
+    key_ty: u32,
+    ti: u32,
+    as_bytes: u32,
+    update_fn: u32
+}
+
+export type Output = {
+    state: State,
+    cases: HashCase[]
+}
+
+/// Emits `[]const u8` and `int`/`comptime_int` branches for `hashInto`.
+export default function (in: Input): Output {
+    const str = intoStr({
+        state: in.state,
+        key_id: in.key_id,
+        key_ty: in.key_ty,
+        as_bytes: in.as_bytes,
+        update_fn: in.update_fn
+    })
+
+    const signed_tag = text({
+        state: str.state.context,
+        kind: ExpressionsKind.EnumLiteral,
+        value: bytes.fromText("signed")
+    })
+
+    const bits_128 = integer({
+        state: signed_tag.state,
+        value: 128
+    })
+
+    const i128_ty = builtin({
+        state: bits_128.state,
+        name: ExpressionsBuiltinName.Int,
+        arguments: [
+            signed_tag.id,
+            bits_128.id
+        ]
+    })
+
+    const int_branch = updateBytes({
+        state: {
+            ...str.state,
+            context: i128_ty.state,
+            valid: str.state.valid && i128_ty.state.valid
+        },
+        var_name: "int_v",
+        var_type: i128_ty.id,
+        var_value: in.key_id,
+        as_bytes: in.as_bytes,
+        update_fn: in.update_fn
+    })
+
+    const int_tag = text({
+        state: int_branch.state.context,
+        kind: ExpressionsKind.EnumLiteral,
+        value: bytes.fromText("int")
+    })
+
+    const comptime_int_tag = text({
+        state: int_tag.state,
+        kind: ExpressionsKind.EnumLiteral,
+        value: bytes.fromText("comptime_int")
+    })
+
+    const eq_int = binary({
+        state: comptime_int_tag.state,
+        operator: ExpressionsBinaryOperator.Equal,
+        left: in.ti,
+        right: int_tag.id
+    })
+
+    const eq_comptime_int = binary({
+        state: eq_int.state,
+        operator: ExpressionsBinaryOperator.Equal,
+        left: in.ti,
+        right: comptime_int_tag.id
+    })
+
+    const or_int = binary({
+        state: eq_comptime_int.state,
+        operator: ExpressionsBinaryOperator.LogicalOr,
+        left: eq_int.id,
+        right: eq_comptime_int.id
+    })
+
+    const is_int = comptime({
+        state: or_int.state,
+        value: or_int.id
+    })
+
+    return {
+        state: {
+            ...int_branch.state,
+            context: is_int.state,
+            valid: int_branch.state.valid && is_int.state.valid
+        },
+        cases: [
+            str.branch,
+            {
+                cond: is_int.id,
+                yes_start: int_branch.yes_start,
+                yes_count: int_branch.yes_count
+            }
+        ]
+    }
+}

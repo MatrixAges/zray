@@ -1,0 +1,47 @@
+import bytes from "std:bytes"
+
+import binary from "../../../../ast/context/binary"
+import comptime from "../../../../ast/context/comptime"
+import text from "../../../../ast/context/text"
+import {
+    ExpressionsBinaryOperator,
+    ExpressionsKind
+} from "../../../../printer/model/expressions"
+
+import type { Node as Output, State } from "../model"
+
+export type Input = {
+    state: State,
+    ti: u32,
+    tag: string
+}
+
+/// Emits `comptime (<ti> == .<tag>)`.
+export default function (in: Input): Output {
+    const tag_lit = text({
+        state: in.state.context,
+        kind: ExpressionsKind.EnumLiteral,
+        value: bytes.fromText(in.tag)
+    })
+
+    const eq_expr = binary({
+        state: tag_lit.state,
+        operator: ExpressionsBinaryOperator.Equal,
+        left: in.ti,
+        right: tag_lit.id
+    })
+
+    const res = comptime({
+        state: eq_expr.state,
+        value: eq_expr.id
+    })
+
+    return {
+        id: res.id,
+        state: {
+            ...in.state,
+            context: res.state,
+            valid: in.state.valid && res.state.valid
+        }
+    }
+}

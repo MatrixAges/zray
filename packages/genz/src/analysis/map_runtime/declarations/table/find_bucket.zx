@@ -1,0 +1,210 @@
+import bytes from "std:bytes"
+
+import binary from "../../../../ast/context/binary"
+import binding from "../../../../ast/context/binding"
+import field from "../../../../ast/context/field"
+import result from "../../../../ast/context/result"
+import variable from "../../../../ast/context/variable"
+import {
+    ExpressionsBinaryOperator,
+    ExpressionsKind
+} from "../../../../printer/model/expressions"
+import addFn from "../ast/add_fn"
+import branchStmt from "../ast/branch_stmt"
+import callId from "../ast/call_id"
+import stmtPos from "../ast/stmt_pos"
+import whileLoop from "../ast/while_loop"
+import wrapper from "../ast/wrapper"
+import findBucketLoop from "./find_bucket_loop"
+import makeIdents from "./make_idents"
+import probeInit from "./probe_init"
+
+import type { State } from "../model"
+
+export type Input = State
+
+export type Output = State
+
+/// Emits internal helper `fn findBucket(self: @This(), key: K, h: u64) ?u32`.
+export default function (in: Input): Output {
+    const opt_u32 = wrapper({
+        state: in,
+        kind: ExpressionsKind.OptionalType,
+        value: in.symbols.u32_prim
+    })
+
+    const kh = makeIdents({
+        state: opt_u32.state,
+        names: [
+            "key",
+            "h"
+        ]
+    })
+
+    const key_id = kh.ids[0]
+    const h_id = kh.ids[1]
+
+    const self_len = field({
+        state: kh.state.context,
+        target: in.symbols.self_id,
+        name: bytes.fromText("len")
+    })
+
+    const len_zero = binary({
+        state: self_len.state,
+        operator: ExpressionsBinaryOperator.Equal,
+        left: self_len.id,
+        right: in.symbols.zero
+    })
+
+    const s1 = {
+        ...kh.state,
+        context: len_zero.state,
+        valid: kh.state.valid && len_zero.state.valid
+    }
+
+    const ret_null_start = stmtPos(s1)
+
+    const ret_null_ctx = result({
+        state: s1.context,
+        value: in.symbols.null_val
+    })
+
+    const s2 = {
+        ...s1,
+        context: ret_null_ctx,
+        valid: s1.valid && ret_null_ctx.valid
+    }
+
+    const ret_null_count = stmtPos(s2) - ret_null_start
+
+    const locals = makeIdents({
+        state: s2,
+        names: [
+            "tag",
+            "mask",
+            "bcount",
+            "idx",
+            "c",
+            "slot"
+        ]
+    })
+
+    const tag_id = locals.ids[0]
+    const mask_id = locals.ids[1]
+    const bcount_id = locals.ids[2]
+    const idx_id = locals.ids[3]
+    const c_id = locals.ids[4]
+    const slot_id = locals.ids[5]
+
+    const init_idx = probeInit({
+        state: locals.state,
+        h: h_id,
+        bcount: bcount_id
+    })
+
+    const lp = findBucketLoop({
+        state: init_idx.state,
+        key: key_id,
+        tag: tag_id,
+        mask: mask_id,
+        idx: idx_id,
+        c: c_id,
+        slot: slot_id
+    })
+
+    const h2_call = callId({
+        state: lp.state,
+        name: "h2",
+        arguments: [h_id]
+    })
+
+    const mask_fld = field({
+        state: h2_call.state.context,
+        target: in.symbols.self_id,
+        name: bytes.fromText("bucket_mask")
+    })
+
+    const bcount_val = binary({
+        state: mask_fld.state,
+        operator: ExpressionsBinaryOperator.Add,
+        left: mask_id,
+        right: in.symbols.one
+    })
+
+    const s4 = {
+        ...h2_call.state,
+        context: bcount_val.state,
+        valid: h2_call.state.valid && bcount_val.state.valid
+    }
+
+    const body_start = stmtPos(s4)
+
+    const s5 = branchStmt({
+        state: s4,
+        condition: len_zero.id,
+        yes_start: ret_null_start,
+        yes_count: ret_null_count,
+        no_start: 0,
+        no_count: 0
+    })
+
+    const tag_bind = binding({
+        state: s5.context,
+        name: bytes.fromText("tag"),
+        value: h2_call.id
+    })
+
+    const mask_bind = binding({
+        state: tag_bind,
+        name: bytes.fromText("mask"),
+        value: mask_fld.id
+    })
+
+    const bcount_bind = binding({
+        state: mask_bind,
+        name: bytes.fromText("bcount"),
+        value: bcount_val.id
+    })
+
+    const idx_var = variable({
+        state: bcount_bind,
+        name: bytes.fromText("idx"),
+        type_expr: in.symbols.u32_prim,
+        value: init_idx.id
+    })
+
+    const s6 = whileLoop({
+        state: {
+            ...s5,
+            context: idx_var,
+            valid: s5.valid && idx_var.valid
+        },
+        condition: in.symbols.yes,
+        body_start: lp.start,
+        body_count: lp.count
+    })
+
+    return addFn({
+        state: s6,
+        name: "findBucket",
+        params: [
+            {
+                name: "self",
+                value: in.symbols.this_type
+            },
+            {
+                name: "key",
+                value: in.symbols.k
+            },
+            {
+                name: "h",
+                value: in.symbols.u64_prim
+            }
+        ],
+        return_type: opt_u32.id,
+        body_start,
+        body_count: stmtPos(s6) - body_start,
+        exported: false
+    })
+}

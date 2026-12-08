@@ -1,0 +1,200 @@
+import bytes from "std:bytes"
+
+import assignment from "../../../../ast/context/assignment"
+import binding from "../../../../ast/context/binding"
+import result from "../../../../ast/context/result"
+import variable from "../../../../ast/context/variable"
+import branchStmt from "../ast/branch_stmt"
+import stmtPos from "../ast/stmt_pos"
+import whileLoop from "../ast/while_loop"
+
+import type { State } from "../model"
+import type { AllocExprs } from "./set_alloc"
+import type { Plan } from "./set_plan"
+import type { SetIds } from "./set_prep"
+
+export type Input = {
+    ids: SetIds,
+    plan: Plan,
+    alloc: AllocExprs,
+    hit_start: u32,
+    hit_count: u32,
+    can_inplace: u32,
+    excl_start: u32,
+    excl_count: u32,
+    cap_grow_start: u32,
+    cap_grow_count: u32,
+    copy_prev_start: u32,
+    copy_prev_count: u32,
+    rehash_yes_start: u32,
+    rehash_yes_count: u32,
+    rehash_no_start: u32,
+    rehash_no_count: u32
+}
+
+export type Output = {
+    state: State,
+    body_start: u32,
+    body_count: u32
+}
+
+/// Emits the top-level statement sequence for `ZxMap.set`.
+export default function (in: Input): Output {
+    const { ids, plan, alloc } = in
+    const { env } = ids
+    const { symbols } = env.state
+
+    const body_start = stmtPos(alloc.state)
+
+    const s1 = binding({
+        state: alloc.state.context,
+        name: bytes.fromText("h"),
+        value: plan.hash_call
+    })
+
+    const s2 = branchStmt({
+        state: {
+            ...alloc.state,
+            context: s1
+        },
+        condition: plan.find_call,
+        yes_start: in.hit_start,
+        yes_count: in.hit_count,
+        no_start: 0,
+        no_count: 0,
+        capture: bytes.fromText("bucket")
+    })
+
+    const s3 = binding({
+        state: s2.context,
+        name: bytes.fromText("new_len"),
+        type_expr: symbols.u32_prim,
+        value: plan.add_len
+    })
+
+    const s4 = variable({
+        state: s3,
+        name: bytes.fromText("bcount"),
+        type_expr: symbols.u32_prim,
+        value: plan.init_bcount
+    })
+
+    const s5 = whileLoop({
+        state: {
+            ...s2,
+            context: s4
+        },
+        condition: plan.grow_cond,
+        body_start: plan.grow_start,
+        body_count: plan.grow_count
+    })
+
+    const s6 = binding({
+        state: s5.context,
+        name: bytes.fromText("new_mask"),
+        type_expr: symbols.u32_prim,
+        value: plan.sub_mask
+    })
+
+    const s7 = binding({
+        state: s6,
+        name: bytes.fromText("need_rehash"),
+        value: plan.need_rehash_expr
+    })
+
+    const s8 = branchStmt({
+        state: {
+            ...s5,
+            context: s7
+        },
+        condition: in.can_inplace,
+        yes_start: in.excl_start,
+        yes_count: in.excl_count,
+        no_start: 0,
+        no_count: 0
+    })
+
+    const s9 = variable({
+        state: s8.context,
+        name: bytes.fromText("new_cap"),
+        type_expr: symbols.u32_prim,
+        value: alloc.init_cap
+    })
+
+    const s10 = branchStmt({
+        state: {
+            ...s8,
+            context: s9
+        },
+        condition: alloc.len_gt_cap,
+        yes_start: in.cap_grow_start,
+        yes_count: in.cap_grow_count,
+        no_start: 0,
+        no_count: 0
+    })
+
+    const s11 = binding({
+        state: s10.context,
+        name: bytes.fromText("new_entries"),
+        value: alloc.alloc_e
+    })
+
+    const s12 = branchStmt({
+        state: {
+            ...s10,
+            context: s11
+        },
+        condition: alloc.len_pos,
+        yes_start: in.copy_prev_start,
+        yes_count: in.copy_prev_count,
+        no_start: 0,
+        no_count: 0
+    })
+
+    const s13 = assignment({
+        state: s12.context,
+        target: alloc.dst_entry,
+        value: ids.new_entry_obj
+    })
+
+    const s14 = binding({
+        state: s13,
+        name: bytes.fromText("new_ctrl"),
+        value: alloc.alloc_c
+    })
+
+    const s15 = binding({
+        state: s14,
+        name: bytes.fromText("new_slots"),
+        value: alloc.alloc_s
+    })
+
+    const s16 = branchStmt({
+        state: {
+            ...s12,
+            context: s15
+        },
+        condition: ids.need_rehash_id,
+        yes_start: in.rehash_yes_start,
+        yes_count: in.rehash_yes_count,
+        no_start: in.rehash_no_start,
+        no_count: in.rehash_no_count
+    })
+
+    const s17 = result({
+        state: s16.context,
+        value: alloc.final_ret
+    })
+
+    const after_body: State = {
+        ...s16,
+        context: s17,
+        valid: s16.valid && s17.valid
+    }
+
+    return {
+        state: after_body,
+        body_start,
+        body_count: stmtPos(after_body) - body_start
+    }
+}

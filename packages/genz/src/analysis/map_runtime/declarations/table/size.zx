@@ -1,0 +1,49 @@
+import bytes from "std:bytes"
+
+import field from "../../../../ast/context/field"
+import result from "../../../../ast/context/result"
+import addFn from "../ast/add_fn"
+import stmtPos from "../ast/stmt_pos"
+
+import type { State } from "../model"
+
+export type Input = State
+
+export type Output = State
+
+/// Emits `pub fn size(self: @This()) u64` returning `self.len`.
+export default function (in: Input): Output {
+    const body_start = stmtPos(in)
+
+    const self_len = field({
+        state: in.context,
+        target: in.symbols.self_id,
+        name: bytes.fromText("len")
+    })
+
+    const ret_ctx = result({
+        state: self_len.state,
+        value: self_len.id
+    })
+
+    const s = {
+        ...in,
+        context: ret_ctx,
+        valid: in.valid && ret_ctx.valid
+    }
+
+    return addFn({
+        state: s,
+        name: "size",
+        params: [
+            {
+                name: "self",
+                value: in.symbols.this_type
+            }
+        ],
+        return_type: in.symbols.u64_prim,
+        body_start,
+        body_count: stmtPos(s) - body_start,
+        exported: true
+    })
+}

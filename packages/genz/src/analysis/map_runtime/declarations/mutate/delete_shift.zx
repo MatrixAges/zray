@@ -1,0 +1,166 @@
+import bytes from "std:bytes"
+
+import assignment from "../../../../ast/context/assignment"
+import binary from "../../../../ast/context/binary"
+import binding from "../../../../ast/context/binding"
+import conditional from "../../../../ast/context/conditional"
+import subscript from "../../../../ast/context/subscript"
+import { ExpressionsBinaryOperator as O } from "../../../../printer/model/expressions"
+import branchStmt from "../ast/branch_stmt"
+import stmtPos from "../ast/stmt_pos"
+import deleteDist from "./delete_dist"
+import deleteShiftEntries from "./delete_shift_entries"
+import deleteShiftSwap from "./delete_shift_swap"
+
+import type { State } from "../model"
+import type { DeleteIds } from "./delete_prep"
+
+export type Input = {
+    ids: DeleteIds,
+    state: State
+}
+
+export type Output = {
+    state: State,
+    bshift_start: u32,
+    bshift_count: u32,
+    e_shift_start: u32,
+    e_shift_count: u32,
+    slot_upd_start: u32,
+    slot_upd_count: u32
+}
+
+/// Emits backward-shift delete (`bshift_loop`) and delegates entry/slot shifting for `ZxMap.delete`.
+export default function (in: Input): Output {
+    const { ids } = in
+    const { env } = ids
+    const { symbols } = env.state
+
+    const swap = deleteShiftSwap({
+        ids,
+        state: in.state
+    })
+
+    const dist_cur = deleteDist({
+        state: swap.state,
+        cur_id: ids.cur_id,
+        base_id: swap.ideal_id,
+        bcount_id: env.bcount_id
+    })
+
+    const dist_hole = deleteDist({
+        state: dist_cur.state,
+        cur_id: ids.cur_id,
+        base_id: ids.hole_id,
+        bcount_id: env.bcount_id
+    })
+
+    const cur_at_end = binary({
+        state: dist_hole.state.context,
+        operator: O.Equal,
+        left: ids.cur_id,
+        right: ids.res_mask
+    })
+
+    const cur_plus = binary({
+        state: cur_at_end.state,
+        operator: O.Add,
+        left: ids.cur_id,
+        right: symbols.one
+    })
+
+    const next_cur = conditional({
+        state: cur_plus.state,
+        condition: cur_at_end.id,
+        yes: symbols.zero,
+        no: cur_plus.id
+    })
+
+    const slots_cur = subscript({
+        state: next_cur.state,
+        target: ids.res_slots,
+        index: ids.cur_id
+    })
+
+    const dcur_ge = binary({
+        state: slots_cur.state,
+        operator: O.GreaterEqual,
+        left: swap.dcur_id,
+        right: swap.dhole_id
+    })
+
+    const bshift_start = stmtPos({
+        ...dist_hole.state,
+        context: dcur_ge.state
+    })
+
+    const b1 = binding({
+        state: dcur_ge.state,
+        name: bytes.fromText("slot"),
+        value: slots_cur.id
+    })
+
+    const b2 = binding({
+        state: b1,
+        name: bytes.fromText("ideal"),
+        type_expr: symbols.u32_prim,
+        value: swap.ideal_expr
+    })
+
+    const b3 = binding({
+        state: b2,
+        name: bytes.fromText("dist_cur"),
+        type_expr: symbols.u32_prim,
+        value: dist_cur.id
+    })
+
+    const b4 = binding({
+        state: b3,
+        name: bytes.fromText("dist_hole"),
+        type_expr: symbols.u32_prim,
+        value: dist_hole.id
+    })
+
+    const b5 = branchStmt({
+        state: {
+            ...dist_hole.state,
+            context: b4
+        },
+        condition: dcur_ge.id,
+        yes_start: swap.shift_start,
+        yes_count: swap.shift_count,
+        no_start: 0,
+        no_count: 0
+    })
+
+    const b6 = assignment({
+        state: b5.context,
+        target: ids.cur_id,
+        value: next_cur.id
+    })
+
+    const after_bshift: State = {
+        ...b5,
+        context: b6,
+        valid: b5.valid && b6.valid
+    }
+
+    const bshift_count = stmtPos(after_bshift) - bshift_start
+
+    const entries = deleteShiftEntries({
+        ids,
+        state: after_bshift,
+        ei_id: ids.ei_id,
+        bi_id: ids.bi_id
+    })
+
+    return {
+        state: entries.state,
+        bshift_start,
+        bshift_count,
+        e_shift_start: entries.e_shift_start,
+        e_shift_count: entries.e_shift_count,
+        slot_upd_start: entries.slot_upd_start,
+        slot_upd_count: entries.slot_upd_count
+    }
+}

@@ -1,6 +1,7 @@
 import type { Input as Origin } from "../../../ast/context/model"
 import type { Columns as FieldColumns } from "../../../ast/fields/model"
 import type { Output as Growth } from "../../growth/declarations/model"
+import type { Output as MapDecls } from "../../map_runtime/declarations/model"
 import type {
     Input as State,
     Output as StateOutput,
@@ -34,6 +35,7 @@ export type Rows = {
         fields: FieldColumns
     },
     growth?: Growth,
+    maps?: MapDecls,
     uses_allocator: bool
 }
 
@@ -49,4 +51,14 @@ export type GrowthLayout = {
     force_growth: bool,
     abi: Output,
     state: StateOutput
+}
+
+export type MapLayout = {
+    origin: Origin,
+    declaration_base: u32,
+    exported: bool,
+    abi: Output,
+    state: StateOutput,
+    growth?: Growth,
+    kinds: u8[]
 }

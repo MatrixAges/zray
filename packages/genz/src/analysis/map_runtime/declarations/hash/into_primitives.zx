@@ -1,0 +1,202 @@
+import binary from "../../../../ast/context/binary"
+import builtin from "../../../../ast/context/builtin"
+import call from "../../../../ast/context/call"
+import conditional from "../../../../ast/context/conditional"
+import expressionStatement from "../../../../ast/context/expression_statement"
+import result from "../../../../ast/context/result"
+import {
+    ExpressionsBinaryOperator,
+    ExpressionsBuiltinName
+} from "../../../../printer/model/expressions"
+import asType from "../ast/as_type"
+import stmtPos from "../ast/stmt_pos"
+import intoStrInt from "./into_str_int"
+import tiTag from "./ti_tag"
+import updateBytes from "./update_bytes"
+
+import type { HashCase, State } from "../model"
+
+export type Input = {
+    state: State,
+    key_id: u32,
+    key_ty: u32,
+    ti: u32,
+    as_bytes: u32,
+    update_fn: u32
+}
+
+export type Output = {
+    state: State,
+    cases: HashCase[]
+}
+
+/// Emits primitive key branches (`[]const u8`, `int`/`comptime_int`, `bool`, `enum`, `error_set`, `float`) for `hashInto`.
+export default function (in: Input): Output {
+    const syms = in.state.symbols
+
+    const head = intoStrInt(in)
+
+    const bool_val = builtin({
+        state: head.state.context,
+        name: ExpressionsBuiltinName.IntFromBool,
+        arguments: [in.key_id]
+    })
+
+    const bool_branch = updateBytes({
+        state: {
+            ...head.state,
+            context: bool_val.state,
+            valid: head.state.valid && bool_val.state.valid
+        },
+        var_name: "bool_b",
+        var_type: syms.u8_prim,
+        var_value: bool_val.id,
+        as_bytes: in.as_bytes,
+        update_fn: in.update_fn
+    })
+
+    const is_bool = tiTag({
+        state: bool_branch.state,
+        ti: in.ti,
+        tag: "bool"
+    })
+
+    const enum_val = builtin({
+        state: is_bool.state.context,
+        name: ExpressionsBuiltinName.IntFromEnum,
+        arguments: [in.key_id]
+    })
+
+    const enum_branch = updateBytes({
+        state: {
+            ...is_bool.state,
+            context: enum_val.state,
+            valid: is_bool.state.valid && enum_val.state.valid
+        },
+        var_name: "enum_v",
+        var_type: syms.u64_prim,
+        var_value: enum_val.id,
+        as_bytes: in.as_bytes,
+        update_fn: in.update_fn
+    })
+
+    const is_enum = tiTag({
+        state: enum_branch.state,
+        ti: in.ti,
+        tag: "enum"
+    })
+
+    const err_bytes = builtin({
+        state: is_enum.state.context,
+        name: ExpressionsBuiltinName.ErrorName,
+        arguments: [in.key_id]
+    })
+
+    const upd_err = call({
+        state: err_bytes.state,
+        callee: in.update_fn,
+        arguments: [err_bytes.id],
+        fallible: false
+    })
+
+    const s_err_pre: State = {
+        ...is_enum.state,
+        context: upd_err.state,
+        valid: is_enum.state.valid && upd_err.state.valid
+    }
+
+    const err_yes_start = stmtPos(s_err_pre)
+
+    const err_c1 = expressionStatement({
+        state: s_err_pre.context,
+        value: upd_err.id
+    })
+
+    const err_c2 = result({
+        state: err_c1,
+        value: syms.unit_val
+    })
+
+    const s_err_done: State = {
+        ...s_err_pre,
+        context: err_c2,
+        valid: s_err_pre.valid && err_c2.valid
+    }
+
+    const err_yes_count = stmtPos(s_err_done) - err_yes_start
+
+    const is_err = tiTag({
+        state: s_err_done,
+        ti: in.ti,
+        tag: "error_set"
+    })
+
+    const norm_cond = binary({
+        state: is_err.state.context,
+        operator: ExpressionsBinaryOperator.Equal,
+        left: in.key_id,
+        right: syms.zero
+    })
+
+    const zero_typed = asType({
+        state: {
+            ...is_err.state,
+            context: norm_cond.state,
+            valid: is_err.state.valid && norm_cond.state.valid
+        },
+        target_type: in.key_ty,
+        value: syms.zero
+    })
+
+    const norm_val = conditional({
+        state: zero_typed.state.context,
+        condition: norm_cond.id,
+        yes: zero_typed.id,
+        no: in.key_id
+    })
+
+    const float_branch = updateBytes({
+        state: {
+            ...zero_typed.state,
+            context: norm_val.state,
+            valid: zero_typed.state.valid && norm_val.state.valid
+        },
+        var_name: "norm_f",
+        var_type: in.key_ty,
+        var_value: norm_val.id,
+        as_bytes: in.as_bytes,
+        update_fn: in.update_fn
+    })
+
+    const is_float = tiTag({
+        state: float_branch.state,
+        ti: in.ti,
+        tag: "float"
+    })
+
+    return {
+        state: is_float.state,
+        cases: head.cases.concat([
+            {
+                cond: is_bool.id,
+                yes_start: bool_branch.yes_start,
+                yes_count: bool_branch.yes_count
+            },
+            {
+                cond: is_enum.id,
+                yes_start: enum_branch.yes_start,
+                yes_count: enum_branch.yes_count
+            },
+            {
+                cond: is_err.id,
+                yes_start: err_yes_start,
+                yes_count: err_yes_count
+            },
+            {
+                cond: is_float.id,
+                yes_start: float_branch.yes_start,
+                yes_count: float_branch.yes_count
+            }
+        ])[0]
+    }
+}

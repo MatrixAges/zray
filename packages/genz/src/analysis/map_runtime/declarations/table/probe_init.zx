@@ -1,0 +1,47 @@
+import builtin from "../../../../ast/context/builtin"
+import { ExpressionsBuiltinName } from "../../../../printer/model/expressions"
+import asType from "../ast/as_type"
+import intCast from "../ast/int_cast"
+
+import type { State, Node as Output } from "../model"
+
+export type Input = {
+    state: State,
+    h: u32,
+    bcount: u32
+}
+
+/// Emits `@as(u32, @intCast(@rem(h, @as(u64, bcount))))` for bucket probing start index.
+export default function (in: Input): Output {
+    const bcount_u64 = asType({
+        state: in.state,
+        target_type: in.state.symbols.u64_prim,
+        value: in.bcount
+    })
+
+    const rem_expr = builtin({
+        state: bcount_u64.state.context,
+        name: ExpressionsBuiltinName.Rem,
+        arguments: [
+            in.h,
+            bcount_u64.id
+        ]
+    })
+
+    const s_rem = {
+        ...bcount_u64.state,
+        context: rem_expr.state,
+        valid: bcount_u64.state.valid && rem_expr.state.valid
+    }
+
+    const cast_expr = intCast({
+        state: s_rem,
+        value: rem_expr.id
+    })
+
+    return asType({
+        state: cast_expr.state,
+        target_type: cast_expr.state.symbols.u32_prim,
+        value: cast_expr.id
+    })
+}

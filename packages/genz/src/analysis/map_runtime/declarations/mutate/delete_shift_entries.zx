@@ -1,0 +1,174 @@
+import assignment from "../../../../ast/context/assignment"
+import binary from "../../../../ast/context/binary"
+import subscript from "../../../../ast/context/subscript"
+import { ExpressionsBinaryOperator as O } from "../../../../printer/model/expressions"
+import branchStmt from "../ast/branch_stmt"
+import stmtPos from "../ast/stmt_pos"
+
+import type { State } from "../model"
+import type { DeleteIds } from "./delete_prep"
+
+export type Input = {
+    ids: DeleteIds,
+    state: State,
+    ei_id: u32,
+    bi_id: u32
+}
+
+export type Output = {
+    state: State,
+    e_shift_start: u32,
+    e_shift_count: u32,
+    slot_upd_start: u32,
+    slot_upd_count: u32
+}
+
+/// Emits `e_shift_loop` (`res.entries` compaction) and `slot_upd_loop` (`res.slots` decrement) for `ZxMap.delete`.
+export default function (in: Input): Output {
+    const { ids } = in
+    const { env } = ids
+    const { symbols } = env.state
+
+    const ei_plus = binary({
+        state: in.state.context,
+        operator: O.Add,
+        left: in.ei_id,
+        right: symbols.one
+    })
+
+    const dst_e = subscript({
+        state: ei_plus.state,
+        target: ids.res_entries,
+        index: in.ei_id
+    })
+
+    const src_e = subscript({
+        state: dst_e.state,
+        target: ids.res_entries,
+        index: ei_plus.id
+    })
+
+    const e_shift_start = stmtPos({
+        ...in.state,
+        context: src_e.state
+    })
+
+    const es1 = assignment({
+        state: src_e.state,
+        target: dst_e.id,
+        value: src_e.id
+    })
+
+    const es2 = assignment({
+        state: es1,
+        target: in.ei_id,
+        value: ei_plus.id
+    })
+
+    const e_shift_count =
+        stmtPos({
+            ...in.state,
+            context: es2
+        }) - e_shift_start
+
+    const slot_bi = subscript({
+        state: es2,
+        target: ids.res_slots,
+        index: in.bi_id
+    })
+
+    const slot_dec = binary({
+        state: slot_bi.state,
+        operator: O.Subtract,
+        left: slot_bi.id,
+        right: symbols.one
+    })
+
+    const dec_start = stmtPos({
+        ...in.state,
+        context: slot_dec.state
+    })
+
+    const ds1 = assignment({
+        state: slot_dec.state,
+        target: slot_bi.id,
+        value: slot_dec.id
+    })
+
+    const dec_count =
+        stmtPos({
+            ...in.state,
+            context: ds1
+        }) - dec_start
+
+    const ctrl_bi = subscript({
+        state: ds1,
+        target: ids.res_ctrl,
+        index: in.bi_id
+    })
+
+    const ctrl_nz = binary({
+        state: ctrl_bi.state,
+        operator: O.NotEqual,
+        left: ctrl_bi.id,
+        right: symbols.zero
+    })
+
+    const slot_gt = binary({
+        state: ctrl_nz.state,
+        operator: O.Greater,
+        left: slot_bi.id,
+        right: ids.del_slot_id
+    })
+
+    const upd_cond = binary({
+        state: slot_gt.state,
+        operator: O.LogicalAnd,
+        left: ctrl_nz.id,
+        right: slot_gt.id
+    })
+
+    const bi_plus = binary({
+        state: upd_cond.state,
+        operator: O.Add,
+        left: in.bi_id,
+        right: symbols.one
+    })
+
+    const slot_upd_start = stmtPos({
+        ...in.state,
+        context: bi_plus.state
+    })
+
+    const u1 = branchStmt({
+        state: {
+            ...in.state,
+            context: bi_plus.state
+        },
+        condition: upd_cond.id,
+        yes_start: dec_start,
+        yes_count: dec_count,
+        no_start: 0,
+        no_count: 0
+    })
+
+    const u2 = assignment({
+        state: u1.context,
+        target: in.bi_id,
+        value: bi_plus.id
+    })
+
+    const done: State = {
+        ...u1,
+        context: u2,
+        valid: u1.valid && u2.valid
+    }
+
+    return {
+        state: done,
+        e_shift_start,
+        e_shift_count,
+        slot_upd_start,
+        slot_upd_count: stmtPos(done) - slot_upd_start
+    }
+}

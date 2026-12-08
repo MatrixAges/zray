@@ -1,0 +1,166 @@
+import bytes from "std:bytes"
+
+import assignment from "../../../../ast/context/assignment"
+import builtin from "../../../../ast/context/builtin"
+import field from "../../../../ast/context/field"
+import identifier from "../../../../ast/context/identifier"
+import subscript from "../../../../ast/context/subscript"
+import { ExpressionsBuiltinName as B } from "../../../../printer/model/expressions"
+import asType from "../ast/as_type"
+import callId from "../ast/call_id"
+import intCast from "../ast/int_cast"
+import stmtPos from "../ast/stmt_pos"
+
+import type { State } from "../model"
+import type { DeleteIds } from "./delete_prep"
+
+export type Input = {
+    ids: DeleteIds,
+    state: State
+}
+
+export type Output = {
+    state: State,
+    slot_id: u32,
+    ideal_id: u32,
+    dcur_id: u32,
+    dhole_id: u32,
+    shift_start: u32,
+    shift_count: u32,
+    ideal_expr: u32
+}
+
+/// Emits `shift_yes` block and `ideal_expr` for `ZxMap.delete` backward-shift probing.
+export default function (in: Input): Output {
+    const { ids } = in
+    const { env } = ids
+    const { symbols } = env.state
+
+    const slot_id = identifier({
+        state: in.state.context,
+        name: bytes.fromText("slot")
+    })
+
+    const ideal_id = identifier({
+        state: slot_id.state,
+        name: bytes.fromText("ideal")
+    })
+
+    const dcur_id = identifier({
+        state: ideal_id.state,
+        name: bytes.fromText("dist_cur")
+    })
+
+    const dhole_id = identifier({
+        state: dcur_id.state,
+        name: bytes.fromText("dist_hole")
+    })
+
+    const ctrl_hole = subscript({
+        state: dhole_id.state,
+        target: ids.res_ctrl,
+        index: ids.hole_id
+    })
+
+    const ctrl_cur = subscript({
+        state: ctrl_hole.state,
+        target: ids.res_ctrl,
+        index: ids.cur_id
+    })
+
+    const slots_hole = subscript({
+        state: ctrl_cur.state,
+        target: ids.res_slots,
+        index: ids.hole_id
+    })
+
+    const shift_start = stmtPos({
+        ...in.state,
+        context: slots_hole.state
+    })
+
+    const sy1 = assignment({
+        state: slots_hole.state,
+        target: ctrl_hole.id,
+        value: ctrl_cur.id
+    })
+
+    const sy2 = assignment({
+        state: sy1,
+        target: slots_hole.id,
+        value: slot_id.id
+    })
+
+    const sy3 = assignment({
+        state: sy2,
+        target: ids.hole_id,
+        value: ids.cur_id
+    })
+
+    const shift_count =
+        stmtPos({
+            ...in.state,
+            context: sy3
+        }) - shift_start
+
+    const entry_slot = subscript({
+        state: sy3,
+        target: ids.res_entries,
+        index: slot_id.id
+    })
+
+    const entry_key = field({
+        state: entry_slot.state,
+        target: entry_slot.id,
+        name: bytes.fromText("key")
+    })
+
+    const key_hash = callId({
+        state: {
+            ...in.state,
+            context: entry_key.state
+        },
+        name: "hashKey",
+        arguments: [entry_key.id]
+    })
+
+    const bc_u64 = asType({
+        state: key_hash.state,
+        target_type: symbols.u64_prim,
+        value: env.bcount_id
+    })
+
+    const ideal_rem = builtin({
+        state: bc_u64.state.context,
+        name: B.Rem,
+        arguments: [
+            key_hash.id,
+            bc_u64.id
+        ]
+    })
+
+    const ideal_cast = intCast({
+        state: {
+            ...bc_u64.state,
+            context: ideal_rem.state
+        },
+        value: ideal_rem.id
+    })
+
+    const ideal_expr = asType({
+        state: ideal_cast.state,
+        target_type: symbols.u32_prim,
+        value: ideal_cast.id
+    })
+
+    return {
+        state: ideal_expr.state,
+        slot_id: slot_id.id,
+        ideal_id: ideal_id.id,
+        dcur_id: dcur_id.id,
+        dhole_id: dhole_id.id,
+        shift_start,
+        shift_count,
+        ideal_expr: ideal_expr.id
+    }
+}

@@ -1,0 +1,59 @@
+import binary from "../../../../ast/context/binary"
+import conditional from "../../../../ast/context/conditional"
+import { ExpressionsBinaryOperator as O } from "../../../../printer/model/expressions"
+
+import type { State, Node as Output } from "../model"
+
+export type Input = {
+    state: State,
+    cur_id: u32,
+    base_id: u32,
+    bcount_id: u32
+}
+
+/// Emits `if (cur >= base) cur - base else (bcount - base) + cur` for backward-shift distance.
+export default function (in: Input): Output {
+    const ge_base = binary({
+        state: in.state.context,
+        operator: O.GreaterEqual,
+        left: in.cur_id,
+        right: in.base_id
+    })
+
+    const direct = binary({
+        state: ge_base.state,
+        operator: O.Subtract,
+        left: in.cur_id,
+        right: in.base_id
+    })
+
+    const wrap_sub = binary({
+        state: direct.state,
+        operator: O.Subtract,
+        left: in.bcount_id,
+        right: in.base_id
+    })
+
+    const wrapped = binary({
+        state: wrap_sub.state,
+        operator: O.Add,
+        left: wrap_sub.id,
+        right: in.cur_id
+    })
+
+    const dist = conditional({
+        state: wrapped.state,
+        condition: ge_base.id,
+        yes: direct.id,
+        no: wrapped.id
+    })
+
+    return {
+        id: dist.id,
+        state: {
+            ...in.state,
+            context: dist.state,
+            valid: in.state.valid && dist.state.valid
+        }
+    }
+}

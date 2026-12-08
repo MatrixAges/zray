@@ -1,0 +1,23 @@
+<Module>
+    <Type from="bundle_model" as="Bundle" />
+    <Type from="../../map_runtime/declarations/model" as="MapDecls" />
+
+    <Args in={Bundle.MapLayout} out={MapDecls.Output?} />
+
+    <Call
+        fn="../../map_runtime/program_has_maps"
+        in={{
+            kinds: $in.kinds
+        }}
+    />
+
+    <If on={!$ctx.program_has_maps}>
+        <Return value={null} />
+    </If>
+
+    <Call fn="map_origin" in={$in} />
+
+    <Call module="../../map_runtime/declarations/build" />
+
+    <Return value={$ctx.build} />
+</Module>

@@ -30,17 +30,13 @@ const Outcome = union(enum) {
 pub fn lower(self: *Lower, id: ir.ExprId, active: ?*Iteration, probe: Probe) Lower.Error!node.ExpressionId {
     const expr_kind = self.program.expressions.kinds[@backingInt(id)];
 
-    if (expr_kind == .Map) {
-        return @import("../map_runtime.zig").emitMapLiteral(self, id);
-    }
+    if (expr_kind == .Map) return emitMapLiteral(self, id);
 
     if (expr_kind == .Length) {
         const len_target = self.program.expression(id).value.length;
         const target_kind = self.program.types.get(self.program.expression(len_target).type_id);
 
-        if (target_kind == .map or target_kind == .set) {
-            return @import("../map_runtime.zig").emitLength(self, len_target);
-        }
+        if (target_kind == .map or target_kind == .set) return emitMapOp(self, id, null, len_target);
     }
 
     if (expr_kind == .ListOperation) {
@@ -48,9 +44,7 @@ pub fn lower(self: *Lower, id: ir.ExprId, active: ?*Iteration, probe: Probe) Low
         const op_kind = op_val.kind;
 
         switch (op_kind) {
-            .map_get, .map_has, .map_set, .map_delete, .set_add, .set_has, .set_delete => {
-                return @import("../map_runtime.zig").emitOperation(self, id, op_val);
-            },
+            .map_get, .map_has, .map_set, .map_delete, .set_add, .set_has, .set_delete => return emitMapOp(self, id, op_val, op_val.target),
             else => {},
         }
     }
@@ -480,35 +474,18 @@ const Terms = struct {
             .UnionValue, .ValueUnionValue, .UnionMatch, .ValueUnionMatch => (try evaluate(regular_entry, self, expression, null, .{}, .{ .union_layout = operation == .ValueUnionValue or operation == .ValueUnionMatch })).ready,
             .Object, .ValueObject => (try evaluate(regular_entry, self, expression, null, .{}, .{ .object_layout = operation == .ValueObject })).ready,
             .BufferedList, .BufferedAggregate => try Iteration.Literals.lower(self.iteration_value.?, expression, row),
-            .Collection => blk: {
+            .Collection, .CollectionLayout => blk: {
                 if (row.value == .list_operation) {
                     const op_val = row.value.list_operation;
                     const op_kind = op_val.kind;
 
                     switch (op_kind) {
-                        .map_get, .map_has, .map_set, .map_delete, .set_add, .set_has, .set_delete => {
-                            break :blk try @import("../map_runtime.zig").emitOperation(self, expression, op_val);
-                        },
+                        .map_get, .map_has, .map_set, .map_delete, .set_add, .set_has, .set_delete => break :blk try emitMapOp(self, expression, op_val, op_val.target),
                         else => {},
                     }
                 }
 
-                break :blk try collection(self, expression, null, false);
-            },
-            .CollectionLayout => blk: {
-                if (row.value == .list_operation) {
-                    const op_val = row.value.list_operation;
-                    const op_kind = op_val.kind;
-
-                    switch (op_kind) {
-                        .map_get, .map_has, .map_set, .map_delete, .set_add, .set_has, .set_delete => {
-                            break :blk try @import("../map_runtime.zig").emitOperation(self, expression, op_val);
-                        },
-                        else => {},
-                    }
-                }
-
-                break :blk try collection(self, expression, try self.layoutExpr(row.type_id), false);
+                break :blk try collection(self, expression, if (operation == .CollectionLayout) try self.layoutExpr(row.type_id) else null, false);
             },
             .BufferedCollection => try collection(self, expression, @fromBackingInt(try @import("../types.zig").materializeType(self, @backingInt(row.type_id), .ActiveIterationType)), false),
             .RemovedCollection => try collection(self, expression, null, true),
@@ -550,6 +527,83 @@ fn emitStringAppend(self: *Lower, id: ir.ExprId, active: *Lower.StringAppendLoop
     const origin = publication.snapshot(zx.facade.DerefField(InputView, "origin"), self);
     const field_name = self.program.types.get(@fromBackingInt(self.program.symbols.types[active.state_symbol])).object.at(match.field_index).name;
     const input_val: InputView = .{ .origin = zx.facade.ref(@FieldType(InputView, "origin"), &origin), .shared_types = self.shared_types, .buf_name = active.buf_names[match.buf_slot], .init_name = active.init_names[match.buf_slot], .state_name = self.names[active.state_symbol], .field_name = field_name, .suffix_items = suffix_items.items };
+    const out = fn_entry(scratch.allocator(), zx.facade.ref(Param, &input_val)) catch |err| return publication.failure(err);
+
+    return publication.appendAstFragment(self, out);
+}
+
+fn emitMapLiteral(self: *Lower, id: ir.ExprId) Lower.Error!node.ExpressionId {
+    const entries = self.program.expression(id).value.map;
+
+    if (entries.len > 0) self.uses_allocator = true;
+
+    const fn_entry = @import("generated_genz_exports").map_runtime_emit_literal;
+    const Param = @typeInfo(@TypeOf(fn_entry)).@"fn".param_types[1].?;
+    const InputView = zx.facade.DerefOne(Param);
+    const EntryIn = std.meta.Elem(@FieldType(InputView, "entries"));
+    var scratch = std.heap.ArenaAllocator.init(self.workspace);
+
+    defer scratch.deinit();
+
+    const items = try scratch.allocator().alloc(EntryIn, entries.len);
+
+    for (0..entries.len) |i| {
+        const e = entries.at(i);
+
+        items[i] = .{ .key_expr = @backingInt(try self.expr(e.key)), .key_type = @backingInt(self.program.expression(e.key).type_id), .val_expr = @backingInt(try self.expr(e.value)), .val_type = @backingInt(self.program.expression(e.value).type_id) };
+    }
+
+    const map_ty: u32 = if (entries.len > 0) @backingInt(try self.typeExpr(self.program.expression(id).type_id)) else 0;
+    const origin = publication.snapshot(zx.facade.DerefField(InputView, "origin"), self);
+    const types = ir.TypeTable.borrow(zx.facade.DerefField(InputView, "types"), self.program.types);
+    const input_val: InputView = .{ .origin = zx.facade.ref(@FieldType(InputView, "origin"), &origin), .state_active = self.state_active, .types = zx.facade.ref(@FieldType(InputView, "types"), &types), .map_type_expr = map_ty, .entries = items };
+    const out = fn_entry(scratch.allocator(), zx.facade.ref(Param, &input_val)) catch |err| return publication.failure(err);
+
+    return publication.appendAstFragment(self, out);
+}
+
+fn emitMapOp(self: *Lower, id: ir.ExprId, op_val: ?@FieldType(@FieldType(ir.Expression, "value"), "list_operation"), target: ir.ExprId) Lower.Error!node.ExpressionId {
+    const fn_entry = @import("generated_genz_exports").map_runtime_emit_operation;
+    const Param = @typeInfo(@TypeOf(fn_entry)).@"fn".param_types[1].?;
+    const InputView = zx.facade.DerefOne(Param);
+
+    const op: @FieldType(InputView, "op") = if (op_val) |ov| blk: {
+        const kind = ov.kind;
+
+        break :blk switch (kind) {
+            .map_get => .MapGet,
+            .map_has => .MapHas,
+            .map_set => .MapSet,
+            .map_delete => .MapDelete,
+            .set_add => .SetAdd,
+            .set_has => .SetHas,
+            .set_delete => .SetDelete,
+            else => unreachable,
+        };
+    } else .Length;
+
+    const mutating = op == .MapSet or op == .MapDelete or op == .SetAdd or op == .SetDelete;
+
+    if (mutating) self.uses_allocator = true;
+
+    var scratch = std.heap.ArenaAllocator.init(self.workspace);
+
+    defer scratch.deinit();
+
+    const args = if (op_val) |ov| ov.arguments else &.{};
+    const tgt_expr = @backingInt(try self.expr(target));
+    const key_expr: ?u32 = if (args.len > 0) @backingInt(try self.expr(args[0])) else null;
+    const val_expr: ?u32 = if (args.len > 1) @backingInt(try self.expr(args[1])) else null;
+
+    const vt: ?u32 = if (self.state_active and (op == .MapGet or op == .MapSet or op == .MapDelete)) blk: {
+        const val_t = self.program.types.get(self.program.expression(target).type_id).map.value;
+
+        break :blk if (self.program.types.get(val_t) == .list) @backingInt(try self.typeExpr(self.program.types.get(val_t).list)) else null;
+    } else null;
+
+    const origin = publication.snapshot(zx.facade.DerefField(InputView, "origin"), self);
+    const types = ir.TypeTable.borrow(zx.facade.DerefField(InputView, "types"), self.program.types);
+    const input_val: InputView = .{ .origin = zx.facade.ref(@FieldType(InputView, "origin"), &origin), .shared_types = self.shared_types, .state_active = self.state_active, .types = zx.facade.ref(@FieldType(InputView, "types"), &types), .op = op, .target_expr = tgt_expr, .target_id = @backingInt(target), .in_place = mutating and self.plan.get(id).in_place, .store_backed = self.placement.store_backed, .slot_first = self.plan.slot_first, .transfers = self.plan.transfers, .key_expr = key_expr, .key_type = if (args.len > 0) @backingInt(self.program.expression(args[0]).type_id) else null, .val_expr = val_expr, .val_type = if (args.len > 1) @backingInt(self.program.expression(args[1]).type_id) else null, .opt_elem_type_expr = vt };
     const out = fn_entry(scratch.allocator(), zx.facade.ref(Param, &input_val)) catch |err| return publication.failure(err);
 
     return publication.appendAstFragment(self, out);

@@ -1,0 +1,112 @@
+import bytes from "std:bytes"
+
+import assignment from "../../../../ast/context/assignment"
+import identifier from "../../../../ast/context/identifier"
+import stmtPos from "../ast/stmt_pos"
+import cowClone from "./cow_clone"
+import mapObject from "./map_object"
+
+import type { State } from "../model"
+import type { Env } from "./env"
+
+export type Input = {
+    env: Env,
+    state: State
+}
+
+export type Output = {
+    state: State,
+    excl_yes_start: u32,
+    excl_yes_count: u32,
+    excl_no_start: u32,
+    excl_no_count: u32
+}
+
+/// Emits exclusive vs COW `res` initialization branches (`res_excl_yes` / `res_excl_no`) for `ZxMap.delete`.
+export default function (in: Input): Output {
+    const { env } = in
+    const { symbols } = env.state
+
+    const new_entries_id = identifier({
+        state: in.state.context,
+        name: bytes.fromText("new_entries")
+    })
+
+    const new_ctrl_id = identifier({
+        state: new_entries_id.state,
+        name: bytes.fromText("new_ctrl")
+    })
+
+    const new_slots_id = identifier({
+        state: new_ctrl_id.state,
+        name: bytes.fromText("new_slots")
+    })
+
+    const excl_yes_start = stmtPos({
+        ...in.state,
+        context: new_slots_id.state
+    })
+
+    const yes_stmt = assignment({
+        state: new_slots_id.state,
+        target: env.res_id,
+        value: symbols.self_id
+    })
+
+    const excl_yes_count =
+        stmtPos({
+            ...in.state,
+            context: yes_stmt
+        }) - excl_yes_start
+
+    const cow_res_obj = mapObject({
+        state: {
+            ...in.state,
+            context: yes_stmt
+        },
+        entries_buf: new_entries_id.id,
+        len: env.self_len,
+        cap: env.self_len,
+        ctrl_buf: new_ctrl_id.id,
+        slots_buf: new_slots_id.id,
+        bucket_mask: env.self_mask
+    })
+
+    const excl_no_start = stmtPos(cow_res_obj.state)
+
+    const cloned = cowClone({
+        state: cow_res_obj.state,
+        entries_name: "new_entries",
+        ctrl_name: "new_ctrl",
+        slots_name: "new_slots",
+        entries_id: new_entries_id.id,
+        ctrl_id: new_ctrl_id.id,
+        slots_id: new_slots_id.id,
+        bucket_count: env.bcount_id,
+        alloc_fn: env.alloc_fn,
+        self_entries: env.self_entries,
+        self_ctrl: env.self_ctrl,
+        self_slots: env.self_slots,
+        self_len: env.self_len
+    })
+
+    const no_assign = assignment({
+        state: cloned.context,
+        target: env.res_id,
+        value: cow_res_obj.id
+    })
+
+    const done: State = {
+        ...cloned,
+        context: no_assign,
+        valid: cloned.valid && no_assign.valid
+    }
+
+    return {
+        state: done,
+        excl_yes_start,
+        excl_yes_count,
+        excl_no_start,
+        excl_no_count: stmtPos(done) - excl_no_start
+    }
+}

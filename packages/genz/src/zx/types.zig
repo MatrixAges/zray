@@ -141,20 +141,10 @@ const TypeDefinitions = struct {
         self.abi_layouts = self.layouts;
 
         if (result.growth) |growth| try appendTypeRows(self, declarations, growth);
-
-        if (!self.shared_types) {
-            if (declarations) |roots| {
-                const MapRuntime = @import("map_runtime.zig");
-
-                if (MapRuntime.programHasMaps(self.program)) {
-                    try MapRuntime.emitMapDecls(self, roots, exported);
-                }
-            }
-        }
+        if (result.maps) |maps| try appendTypeRows(self, declarations, maps);
 
         self.uses_allocator = self.uses_allocator or result.uses_allocator;
     }
-
     fn needsStringAppendGrowth(self: *Lower, scratch: std.mem.Allocator) Lower.Error!bool {
         const entry = @import("generated_genz_exports").string_append_program_needs_growth;
         const Param = @typeInfo(@TypeOf(entry)).@"fn".param_types[1].?;

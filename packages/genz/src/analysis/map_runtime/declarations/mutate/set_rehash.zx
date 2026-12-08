@@ -1,0 +1,161 @@
+import bytes from "std:bytes"
+
+import assignment from "../../../../ast/context/assignment"
+import binary from "../../../../ast/context/binary"
+import builtin from "../../../../ast/context/builtin"
+import expressionStatement from "../../../../ast/context/expression_statement"
+import field from "../../../../ast/context/field"
+import slice from "../../../../ast/context/slice"
+import {
+    ExpressionsBinaryOperator as O,
+    ExpressionsBuiltinName as B
+} from "../../../../printer/model/expressions"
+import callId from "../ast/call_id"
+import stmtPos from "../ast/stmt_pos"
+
+import type { State } from "../model"
+import type { Env } from "./env"
+
+export type Input = {
+    env: Env,
+    new_len_id: u32,
+    new_mask_id: u32,
+    new_cap_id: u32,
+    new_entries_id: u32,
+    new_ctrl_id: u32,
+    new_slots_id: u32
+}
+
+export type Output = {
+    state: State,
+    cap_grow_start: u32,
+    cap_grow_count: u32,
+    copy_prev_start: u32,
+    copy_prev_count: u32,
+    rehash_yes_start: u32,
+    rehash_yes_count: u32
+}
+
+/// Emits capacity-grow, previous-entry copy, and full-rehash branches for `ZxMap.set`.
+export default function (in: Input): Output {
+    const { env } = in
+    const { symbols } = env.state
+
+    const doubled_cap = binary({
+        state: env.state.context,
+        operator: O.Multiply,
+        left: in.new_cap_id,
+        right: symbols.two
+    })
+
+    const grown_cap = builtin({
+        state: doubled_cap.state,
+        name: B.Max,
+        arguments: [
+            doubled_cap.id,
+            in.new_len_id
+        ]
+    })
+
+    const cap_grow_start = stmtPos({
+        ...env.state,
+        context: grown_cap.state
+    })
+
+    const st_cap = assignment({
+        state: grown_cap.state,
+        target: in.new_cap_id,
+        value: grown_cap.id
+    })
+
+    const dst_entries = slice({
+        state: st_cap,
+        target: in.new_entries_id,
+        start: symbols.zero,
+        end: env.self_len
+    })
+
+    const src_entries = slice({
+        state: dst_entries.state,
+        target: env.self_entries,
+        start: symbols.zero,
+        end: env.self_len
+    })
+
+    const copy_entries = builtin({
+        state: src_entries.state,
+        name: B.Memcpy,
+        arguments: [
+            dst_entries.id,
+            src_entries.id
+        ]
+    })
+
+    const copy_prev_start = stmtPos({
+        ...env.state,
+        context: copy_entries.state
+    })
+
+    const st_copy = expressionStatement({
+        state: copy_entries.state,
+        value: copy_entries.id
+    })
+
+    const rehash_entries = slice({
+        state: st_copy,
+        target: in.new_entries_id,
+        start: symbols.zero,
+        end: in.new_len_id
+    })
+
+    const ctrl_ptr = field({
+        state: rehash_entries.state,
+        target: in.new_ctrl_id,
+        name: bytes.fromText("ptr")
+    })
+
+    const slots_ptr = field({
+        state: ctrl_ptr.state,
+        target: in.new_slots_id,
+        name: bytes.fromText("ptr")
+    })
+
+    const rehash_call = callId({
+        state: {
+            ...env.state,
+            context: slots_ptr.state
+        },
+        name: "rehashBuckets",
+        arguments: [
+            rehash_entries.id,
+            ctrl_ptr.id,
+            slots_ptr.id,
+            in.new_mask_id
+        ]
+    })
+
+    const rehash_yes_start = stmtPos(rehash_call.state)
+
+    const st_rehash = expressionStatement({
+        state: rehash_call.state.context,
+        value: rehash_call.id
+    })
+
+    const done: State = {
+        ...rehash_call.state,
+        context: st_rehash,
+        valid: rehash_call.state.valid && st_rehash.valid
+    }
+
+    const rehash_yes_end = stmtPos(done)
+
+    return {
+        state: done,
+        cap_grow_start,
+        cap_grow_count: copy_prev_start - cap_grow_start,
+        copy_prev_start,
+        copy_prev_count: rehash_yes_start - copy_prev_start,
+        rehash_yes_start,
+        rehash_yes_count: rehash_yes_end - rehash_yes_start
+    }
+}

@@ -1,0 +1,122 @@
+import bytes from "std:bytes"
+
+import assignment from "../../../../ast/context/assignment"
+import binary from "../../../../ast/context/binary"
+import field from "../../../../ast/context/field"
+import identifier from "../../../../ast/context/identifier"
+import result from "../../../../ast/context/result"
+import subscript from "../../../../ast/context/subscript"
+import tuple from "../../../../ast/context/tuple"
+import variable from "../../../../ast/context/variable"
+import { ExpressionsBinaryOperator as O } from "../../../../printer/model/expressions"
+import stmtPos from "../ast/stmt_pos"
+
+import type { State } from "../model"
+import type { Env } from "./env"
+
+export type Input = {
+    env: Env,
+    val_id: u32
+}
+
+export type Output = {
+    state: State,
+    slot_idx_id: u32,
+    prev_id: u32,
+    cond_id: u32,
+    start: u32,
+    count: u32
+}
+
+/// Emits the exclusive in-place overwrite branch and its guard condition for `ZxMap.set`.
+export default function (in: Input): Output {
+    const { env } = in
+    const { symbols } = env.state
+
+    const slot_idx_id = identifier({
+        state: env.state.context,
+        name: bytes.fromText("slot_idx")
+    })
+
+    const prev_id = identifier({
+        state: slot_idx_id.state,
+        name: bytes.fromText("prev")
+    })
+
+    const res_entries = field({
+        state: prev_id.state,
+        target: env.res_id,
+        name: bytes.fromText("entries")
+    })
+
+    const res_entry = subscript({
+        state: res_entries.state,
+        target: res_entries.id,
+        index: slot_idx_id.id
+    })
+
+    const res_entry_val = field({
+        state: res_entry.state,
+        target: res_entry.id,
+        name: bytes.fromText("val")
+    })
+
+    const inplace_ret = tuple({
+        state: res_entry_val.state,
+        values: [
+            env.res_id,
+            prev_id.id
+        ]
+    })
+
+    const start = stmtPos({
+        ...env.state,
+        context: inplace_ret.state
+    })
+
+    const st_res = variable({
+        state: inplace_ret.state,
+        name: bytes.fromText("res"),
+        value: symbols.self_id
+    })
+
+    const st_assign = assignment({
+        state: st_res,
+        target: res_entry_val.id,
+        value: in.val_id
+    })
+
+    const st_ret = result({
+        state: st_assign,
+        value: inplace_ret.id
+    })
+
+    const cap_nz = binary({
+        state: st_ret,
+        operator: O.NotEqual,
+        left: env.self_cap,
+        right: symbols.zero
+    })
+
+    const cond = binary({
+        state: cap_nz.state,
+        operator: O.LogicalAnd,
+        left: env.excl_id,
+        right: cap_nz.id
+    })
+
+    const done: State = {
+        ...env.state,
+        context: cond.state,
+        valid: env.state.valid && cond.state.valid
+    }
+
+    return {
+        state: done,
+        slot_idx_id: slot_idx_id.id,
+        prev_id: prev_id.id,
+        cond_id: cond.id,
+        start,
+        count: stmtPos(done) - start
+    }
+}

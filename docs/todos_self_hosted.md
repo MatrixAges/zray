@@ -131,7 +131,7 @@ flowchart TD
             - [ ] 将 `expression_map.zig`（322L）、`iteration.zig`（290L）、`types.zig`（284L）、`modules.zig` 等的核心映射/循环/类型组装逻辑完全收口至 `genz/src/analysis/`
             - [x] 迁出 `genz/src/zx/loop_copy.zig`（604L）至纯 `analysis/loop_copy/` RX/ZX 并仅留薄边界适配
             - [x] 迁出 `genz/src/zx/string_append.zig`（1,099L）分析、AST 发射与缓冲区封装至纯 `analysis/string_append/`（复用 `analysis/growth/` 公共声明）并整文件删除 `string_append.zig`
-            - [ ] 迁出 `genz/src/zx/map_runtime.zig`（2,044L）运行时 `ZxMap`/`ZxSet` AST 声明与操作发射至 `genz/src/analysis/` 并整文件删除 `map_runtime.zig`
+            - [x] 迁出 `genz/src/zx/map_runtime.zig`（2,044L）运行时 `ZxMap`/`ZxSet` AST 声明与操作发射至 `genz/src/analysis/` 并整文件删除 `map_runtime.zig`
             - [ ] 物理删除整批 `zx/*.zig` 过渡宿主文件
         - [ ] **轨道 `SH2-F`：`zx/module/frame.zig` 与剩余 `zx` 外围胶水清零（~750L，OWNS: `packages/genz/src/zx/{module,iteration,function_analysis,modules}`）**
             - [ ] 端到端迁出 `zx/module/frame.zig`（361L）、`zx/iteration/frame.zig`（159L）、`zx/function_analysis/generated.zig`（136L）、`zx/modules/signature.zig`（71L）并 `git rm`

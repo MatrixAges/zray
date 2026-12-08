@@ -1,0 +1,73 @@
+import bytes from "std:bytes"
+
+import identifier from "../../../../ast/context/identifier"
+import result from "../../../../ast/context/result"
+import addFn from "../ast/add_fn"
+import callId from "../ast/call_id"
+import stmtPos from "../ast/stmt_pos"
+
+import type { State } from "../model"
+
+export type Input = State
+
+export type Output = State
+
+/// Emits `fn eqlKey(a: K, b: K) bool` into `state.declarations`.
+export default function (in: Input): Output {
+    const syms = in.symbols
+
+    const a_id = identifier({
+        state: in.context,
+        name: bytes.fromText("a")
+    })
+
+    const b_id = identifier({
+        state: a_id.state,
+        name: bytes.fromText("b")
+    })
+
+    const call_eql = callId({
+        state: {
+            ...in,
+            context: b_id.state,
+            valid: in.valid && b_id.state.valid
+        },
+        name: "eqlAny",
+        arguments: [
+            a_id.id,
+            b_id.id
+        ]
+    })
+
+    const body_start = stmtPos(call_eql.state)
+
+    const body_ctx = result({
+        state: call_eql.state.context,
+        value: call_eql.id
+    })
+
+    const s_body: State = {
+        ...call_eql.state,
+        context: body_ctx,
+        valid: call_eql.state.valid && body_ctx.valid
+    }
+
+    return addFn({
+        state: s_body,
+        name: "eqlKey",
+        params: [
+            {
+                name: "a",
+                value: syms.k
+            },
+            {
+                name: "b",
+                value: syms.k
+            }
+        ],
+        return_type: syms.bool_prim,
+        body_start,
+        body_count: stmtPos(s_body) - body_start,
+        exported: false
+    })
+}

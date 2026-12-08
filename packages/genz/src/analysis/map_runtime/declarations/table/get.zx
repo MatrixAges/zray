@@ -1,0 +1,157 @@
+import bytes from "std:bytes"
+
+import call from "../../../../ast/context/call"
+import field from "../../../../ast/context/field"
+import identifier from "../../../../ast/context/identifier"
+import result from "../../../../ast/context/result"
+import subscript from "../../../../ast/context/subscript"
+import { ExpressionsKind } from "../../../../printer/model/expressions"
+import addFn from "../ast/add_fn"
+import branchStmt from "../ast/branch_stmt"
+import stmtPos from "../ast/stmt_pos"
+import wrapper from "../ast/wrapper"
+
+import type { State } from "../model"
+
+export type Input = State
+
+export type Output = State
+
+/// Emits `pub fn get(self: @This(), key: K) ?V` returning the matched slot value or `null`.
+export default function (in: Input): Output {
+    const opt_v = wrapper({
+        state: in,
+        kind: ExpressionsKind.OptionalType,
+        value: in.symbols.v
+    })
+
+    const key_id = identifier({
+        state: opt_v.state.context,
+        name: bytes.fromText("key")
+    })
+
+    const b_id = identifier({
+        state: key_id.state,
+        name: bytes.fromText("b")
+    })
+
+    const find_fn = field({
+        state: b_id.state,
+        target: opt_v.state.symbols.self_id,
+        name: bytes.fromText("findBucket")
+    })
+
+    const hash_fn = identifier({
+        state: find_fn.state,
+        name: bytes.fromText("hashKey")
+    })
+
+    const hash_call = call({
+        state: hash_fn.state,
+        callee: hash_fn.id,
+        arguments: [key_id.id],
+        fallible: false
+    })
+
+    const find_call = call({
+        state: hash_call.state,
+        callee: find_fn.id,
+        arguments: [
+            key_id.id,
+            hash_call.id
+        ],
+        fallible: false
+    })
+
+    const slots_fld = field({
+        state: find_call.state,
+        target: opt_v.state.symbols.self_id,
+        name: bytes.fromText("slots")
+    })
+
+    const slot_val = subscript({
+        state: slots_fld.state,
+        target: slots_fld.id,
+        index: b_id.id
+    })
+
+    const entries_fld = field({
+        state: slot_val.state,
+        target: opt_v.state.symbols.self_id,
+        name: bytes.fromText("entries")
+    })
+
+    const entry_at = subscript({
+        state: entries_fld.state,
+        target: entries_fld.id,
+        index: slot_val.id
+    })
+
+    const entry_val = field({
+        state: entry_at.state,
+        target: entry_at.id,
+        name: bytes.fromText("val")
+    })
+
+    const s_pre = {
+        ...opt_v.state,
+        context: entry_val.state,
+        valid: opt_v.state.valid && entry_val.state.valid
+    }
+
+    const hit_start = stmtPos(s_pre)
+
+    const hit_ctx = result({
+        state: s_pre.context,
+        value: entry_val.id
+    })
+
+    const s_hit = {
+        ...s_pre,
+        context: hit_ctx,
+        valid: s_pre.valid && hit_ctx.valid
+    }
+
+    const hit_count = stmtPos(s_hit) - hit_start
+    const body_start = stmtPos(s_hit)
+
+    const s_br = branchStmt({
+        state: s_hit,
+        condition: find_call.id,
+        yes_start: hit_start,
+        yes_count: hit_count,
+        no_start: 0,
+        no_count: 0,
+        capture: bytes.fromText("b")
+    })
+
+    const ret_null = result({
+        state: s_br.context,
+        value: s_br.symbols.null_val
+    })
+
+    const s_body = {
+        ...s_br,
+        context: ret_null,
+        valid: s_br.valid && ret_null.valid
+    }
+
+    return addFn({
+        state: s_body,
+        name: "get",
+        params: [
+            {
+                name: "self",
+                value: in.symbols.this_type
+            },
+            {
+                name: "key",
+                value: in.symbols.k
+            }
+        ],
+        return_type: opt_v.id,
+        body_start,
+        body_count: stmtPos(s_body) - body_start,
+        exported: true
+    })
+}

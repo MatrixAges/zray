@@ -1,0 +1,52 @@
+import makeHeader from "../../../../ast/expressions/header"
+import { ExpressionsKind } from "../../../../printer/model/expressions"
+import appendFields from "./append_fields"
+
+import type { State, Node as Output, FieldSpec } from "../model"
+
+export type Input = {
+    state: State,
+    fields: FieldSpec[]
+}
+
+/// Emits a `StructType` expression over newly appended fields.
+export default function (in: Input): Output {
+    const appended = appendFields({
+        state: in.state,
+        fields: in.fields
+    })
+
+    const s = appended.state
+
+    const node = makeHeader({
+        ...s.context.expressions.pick([
+            "tags",
+            "offsets"
+        ]),
+        base: s.context.source.expression_base,
+        kind: ExpressionsKind.StructType,
+        offset: s.extra.struct_type_start.length
+    })
+
+    return {
+        id: node.id,
+        state: {
+            ...s,
+            extra: {
+                ...s.extra,
+                struct_type_start: s.extra.struct_type_start.push(appended.start)[0],
+                struct_type_len: s.extra.struct_type_len.push(appended.count)[0]
+            },
+            context: {
+                ...s.context,
+                expressions: {
+                    ...s.context.expressions,
+                    tags: node.tags,
+                    offsets: node.offsets
+                },
+                valid: s.context.valid && node.valid
+            },
+            valid: s.valid && node.valid
+        }
+    }
+}

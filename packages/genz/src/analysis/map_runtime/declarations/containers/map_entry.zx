@@ -1,0 +1,44 @@
+import integers from "std:integer"
+
+import addConst from "../ast/add_const"
+import structType from "../ast/struct_type"
+
+import type { State } from "../model"
+
+export type Input = State
+
+export type Output = State
+
+/// Emits `pub const Entry = struct { key: K, val: V };` and opens `ZxMap` declarations.
+export default function (in: Input): Output {
+    const entry_struct = structType({
+        state: in,
+        fields: [
+            {
+                name: "key",
+                value: in.symbols.k
+            },
+            {
+                name: "val",
+                value: in.symbols.v
+            }
+        ]
+    })
+
+    const decls_start =
+        entry_struct.state.source.declaration_base +
+        integers.narrow(entry_struct.state.declarations.tags.length)
+
+    const added = addConst({
+        state: entry_struct.state,
+        name: "Entry",
+        value: entry_struct.id,
+        exported: true
+    })
+
+    return {
+        ...added,
+        map_decls_start: decls_start,
+        map_decls_count: 1
+    }
+}

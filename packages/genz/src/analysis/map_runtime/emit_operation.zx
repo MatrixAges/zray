@@ -1,0 +1,240 @@
+import bytes from "std:bytes"
+
+import boolean from "../../ast/context/boolean"
+import call from "../../ast/context/call"
+import field from "../../ast/context/field"
+import identifier from "../../ast/context/identifier"
+import initialize from "../../ast/context/initialize"
+import method from "../../ast/context/method"
+import argToAbi from "./arg_to_abi"
+import isExclusive from "./is_exclusive"
+import optToState from "./opt_to_state"
+import wrapPair from "./wrap_pair"
+
+import type { Table as TypeTable } from "core/type_table/model"
+import type { Input as Origin, Variables } from "../../ast/context/model"
+import type { Columns as Forms } from "../../ast/expressions/forms/model"
+import type { Columns as Expressions } from "../../ast/expressions/model"
+import type { Columns as Statements } from "../../ast/statements/model"
+
+export enum MapOp {
+    Length,
+    MapGet,
+    MapHas,
+    MapSet,
+    MapDelete,
+    SetAdd,
+    SetHas,
+    SetDelete
+}
+
+export type Input = {
+    origin: Origin,
+    shared_types: bool,
+    state_active: bool,
+    types: TypeTable,
+    op: MapOp,
+    target_expr: u32,
+    target_id: u32,
+    in_place: bool,
+    store_backed: bool[],
+    slot_first: u32[],
+    transfers: u64[],
+    key_expr?: u32,
+    key_type?: u32,
+    val_expr?: u32,
+    val_type?: u32,
+    opt_elem_type_expr?: u32
+}
+
+export type Output = {
+    expressions: Expressions,
+    forms: Forms,
+    statements: Statements,
+    variables: Variables,
+    serial: u64,
+    valid: bool,
+    root: u32
+}
+
+/// Lowers `Map`/`Set` `.size()`, `get`, `has`, `set`, `delete`, and `add` expressions into AST rows.
+export default function (in: Input): Output {
+    const start = initialize(in.origin)
+
+    if (in.op == MapOp.Length) {
+        const res = method({
+            state: start,
+            target: in.target_expr,
+            path: ["size"],
+            arguments: []
+        })
+
+        return {
+            ...res.state.pick([
+                "expressions",
+                "forms",
+                "statements",
+                "variables",
+                "serial",
+                "valid"
+            ]),
+            root: res.id
+        }
+    }
+
+    const key = argToAbi({
+        state: start,
+        state_active: in.state_active,
+        types: in.types,
+        arg_type: in.key_type ?? 0,
+        raw_expr: in.key_expr ?? 0
+    })
+
+    if (in.op == MapOp.MapGet) {
+        const raw_get = method({
+            state: key.state,
+            target: in.target_expr,
+            path: ["get"],
+            arguments: [key.id]
+        })
+
+        const res = optToState({
+            state: raw_get.state,
+            shared_types: in.shared_types,
+            opt_expr: raw_get.id,
+            elem_type_expr: in.opt_elem_type_expr
+        })
+
+        return {
+            ...res.state.pick([
+                "expressions",
+                "forms",
+                "statements",
+                "variables",
+                "serial",
+                "valid"
+            ]),
+            root: res.id
+        }
+    }
+
+    if (in.op == MapOp.MapHas || in.op == MapOp.SetHas) {
+        const res = method({
+            state: key.state,
+            target: in.target_expr,
+            path: ["has"],
+            arguments: [key.id]
+        })
+
+        return {
+            ...res.state.pick([
+                "expressions",
+                "forms",
+                "statements",
+                "variables",
+                "serial",
+                "valid"
+            ]),
+            root: res.id
+        }
+    }
+
+    const alloc_ident = identifier({
+        state: key.state,
+        name: bytes.fromText("allocator")
+    })
+
+    const excl_lit = boolean({
+        state: alloc_ident.state,
+        value: isExclusive({
+            store_backed: in.store_backed,
+            in_place: in.in_place,
+            slot_first: in.slot_first,
+            transfers: in.transfers,
+            target: in.target_id
+        })
+    })
+
+    const method_name = match (in.op) {
+        MapOp.MapSet => "set",
+        MapOp.SetAdd => "add",
+        _ => "delete"
+    }
+
+    const fn_field = field({
+        state: excl_lit.state,
+        target: in.target_expr,
+        name: bytes.fromText(method_name)
+    })
+
+    if (in.op == MapOp.MapSet) {
+        const val = argToAbi({
+            state: fn_field.state,
+            state_active: in.state_active,
+            types: in.types,
+            arg_type: in.val_type ?? 0,
+            raw_expr: in.val_expr ?? 0
+        })
+
+        const set_call = call({
+            state: val.state,
+            callee: fn_field.id,
+            arguments: [
+                alloc_ident.id,
+                key.id,
+                val.id,
+                excl_lit.id
+            ],
+            fallible: true
+        })
+
+        const res = wrapPair({
+            state: set_call.state,
+            shared_types: in.shared_types,
+            pair_expr: set_call.id,
+            elem_type_expr: in.opt_elem_type_expr
+        })
+
+        return {
+            ...res.state.pick([
+                "expressions",
+                "forms",
+                "statements",
+                "variables",
+                "serial",
+                "valid"
+            ]),
+            root: res.id
+        }
+    }
+
+    const call_node = call({
+        state: fn_field.state,
+        callee: fn_field.id,
+        arguments: [
+            alloc_ident.id,
+            key.id,
+            excl_lit.id
+        ],
+        fallible: true
+    })
+
+    const res = wrapPair({
+        state: call_node.state,
+        shared_types: in.shared_types,
+        pair_expr: call_node.id,
+        elem_type_expr: in.opt_elem_type_expr
+    })
+
+    return {
+        ...res.state.pick([
+            "expressions",
+            "forms",
+            "statements",
+            "variables",
+            "serial",
+            "valid"
+        ]),
+        root: res.id
+    }
+}

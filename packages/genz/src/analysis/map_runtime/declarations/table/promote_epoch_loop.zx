@@ -1,0 +1,215 @@
+import assignment from "../../../../ast/context/assignment"
+import binary from "../../../../ast/context/binary"
+import builtin from "../../../../ast/context/builtin"
+import call from "../../../../ast/context/call"
+import emptyObject from "../../../../ast/context/empty_object"
+import object from "../../../../ast/context/object"
+import result from "../../../../ast/context/result"
+import subscript from "../../../../ast/context/subscript"
+import unary from "../../../../ast/context/unary"
+import {
+    ExpressionsBinaryOperator,
+    ExpressionsBuiltinName,
+    ExpressionsUnaryOperator
+} from "../../../../printer/model/expressions"
+import appendFields from "../ast/append_fields"
+import stmtPos from "../ast/stmt_pos"
+import promoteEntryField from "./promote_entry_field"
+
+import type { State } from "../model"
+
+export type Input = {
+    state: State,
+    self_entries: u32,
+    dst: u32,
+    src_arena: u32,
+    map: u32,
+    map_alloc: u32,
+    stats: u32,
+    claim: u32,
+    promote_fn: u32,
+    ac_fn: u32,
+    new_entries: u32,
+    i: u32
+}
+
+export type Output = {
+    state: State,
+    not_in_arena: u32,
+    len_zero_start: u32,
+    len_zero_count: u32,
+    not_arena_start: u32,
+    not_arena_count: u32,
+    prom_start: u32,
+    prom_count: u32
+}
+
+/// Emits early-exit branch bodies and the entry-promotion `while` loop body for `promoteEpoch`.
+export default function (in: Input): Output {
+    const s0 = in.state
+    const empty_obj = emptyObject(s0.context)
+
+    const s1 = {
+        ...s0,
+        context: empty_obj.state,
+        valid: s0.valid && empty_obj.state.valid
+    }
+
+    const len_zero_start = stmtPos(s1)
+
+    const len_zero_ctx = result({
+        state: s1.context,
+        value: empty_obj.id
+    })
+
+    const s2 = {
+        ...s1,
+        context: len_zero_ctx,
+        valid: s1.valid && len_zero_ctx.valid
+    }
+
+    const len_zero_count = stmtPos(s2) - len_zero_start
+
+    const entries_ptr = builtin({
+        state: s2.context,
+        name: ExpressionsBuiltinName.IntFromPtr,
+        arguments: [in.self_entries]
+    })
+
+    const ac_call = call({
+        state: entries_ptr.state,
+        callee: in.ac_fn,
+        arguments: [
+            in.src_arena,
+            entries_ptr.id
+        ],
+        fallible: false
+    })
+
+    const not_in_arena = unary({
+        state: ac_call.state,
+        operator: ExpressionsUnaryOperator.Not,
+        operand: ac_call.id
+    })
+
+    const s3 = {
+        ...s2,
+        context: not_in_arena.state,
+        valid: s2.valid && not_in_arena.state.valid
+    }
+
+    const not_arena_start = stmtPos(s3)
+
+    const not_arena_ctx = result({
+        state: s3.context,
+        value: s0.symbols.self_id
+    })
+
+    const s4 = {
+        ...s3,
+        context: not_arena_ctx,
+        valid: s3.valid && not_arena_ctx.valid
+    }
+
+    const not_arena_count = stmtPos(s4) - not_arena_start
+
+    const prom_key = promoteEntryField({
+        state: s4,
+        type_id: s0.symbols.k,
+        dst: in.dst,
+        src_arena: in.src_arena,
+        map: in.map,
+        map_alloc: in.map_alloc,
+        self_entries: in.self_entries,
+        i: in.i,
+        field_name: "key",
+        stats: in.stats,
+        claim: in.claim,
+        promote_fn: in.promote_fn
+    })
+
+    const prom_val = promoteEntryField({
+        state: prom_key.state,
+        type_id: s0.symbols.v,
+        dst: in.dst,
+        src_arena: in.src_arena,
+        map: in.map,
+        map_alloc: in.map_alloc,
+        self_entries: in.self_entries,
+        i: in.i,
+        field_name: "val",
+        stats: in.stats,
+        claim: in.claim,
+        promote_fn: in.promote_fn
+    })
+
+    const entry_fields = appendFields({
+        state: prom_val.state,
+        fields: [
+            {
+                name: "key",
+                value: prom_key.id
+            },
+            {
+                name: "val",
+                value: prom_val.id
+            }
+        ]
+    })
+
+    const prom_entry = object({
+        state: entry_fields.state.context,
+        first: entry_fields.start,
+        count: entry_fields.count
+    })
+
+    const new_at = subscript({
+        state: prom_entry.state,
+        target: in.new_entries,
+        index: in.i
+    })
+
+    const i_next = binary({
+        state: new_at.state,
+        operator: ExpressionsBinaryOperator.Add,
+        left: in.i,
+        right: s0.symbols.one
+    })
+
+    const s5 = {
+        ...entry_fields.state,
+        context: i_next.state,
+        valid: entry_fields.state.valid && i_next.state.valid
+    }
+
+    const prom_start = stmtPos(s5)
+
+    const prom_a1 = assignment({
+        state: s5.context,
+        target: new_at.id,
+        value: prom_entry.id
+    })
+
+    const prom_a2 = assignment({
+        state: prom_a1,
+        target: in.i,
+        value: i_next.id
+    })
+
+    const s6 = {
+        ...s5,
+        context: prom_a2,
+        valid: s5.valid && prom_a2.valid
+    }
+
+    return {
+        state: s6,
+        not_in_arena: not_in_arena.id,
+        len_zero_start,
+        len_zero_count,
+        not_arena_start,
+        not_arena_count,
+        prom_start,
+        prom_count: stmtPos(s6) - prom_start
+    }
+}

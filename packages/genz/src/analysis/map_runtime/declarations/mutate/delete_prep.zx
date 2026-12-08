@@ -1,0 +1,139 @@
+import bytes from "std:bytes"
+
+import binary from "../../../../ast/context/binary"
+import emptyObject from "../../../../ast/context/empty_object"
+import field from "../../../../ast/context/field"
+import identifier from "../../../../ast/context/identifier"
+import undefinedValue from "../../../../ast/context/undefined"
+import { ExpressionsBinaryOperator as O } from "../../../../printer/model/expressions"
+
+import type { Env } from "./env"
+
+export type DeleteIds = {
+    env: Env,
+    found_id: u32,
+    del_slot_id: u32,
+    prev_id: u32,
+    hole_id: u32,
+    cur_id: u32,
+    ei_id: u32,
+    bi_id: u32,
+    empty_obj: u32,
+    res_entries: u32,
+    res_ctrl: u32,
+    res_slots: u32,
+    res_mask: u32,
+    excl_cap: u32,
+    undef_val: u32
+}
+
+export type Input = Env
+
+export type Output = DeleteIds
+
+/// Builds `ZxMap.delete`-specific identifiers, `res.*` fields, and `excl_cap`.
+export default function (in: Input): Output {
+    const { symbols } = in.state
+
+    const found_id = identifier({
+        state: in.state.context,
+        name: bytes.fromText("found_bucket")
+    })
+
+    const del_slot_id = identifier({
+        state: found_id.state,
+        name: bytes.fromText("del_slot")
+    })
+
+    const prev_id = identifier({
+        state: del_slot_id.state,
+        name: bytes.fromText("prev")
+    })
+
+    const hole_id = identifier({
+        state: prev_id.state,
+        name: bytes.fromText("hole")
+    })
+
+    const cur_id = identifier({
+        state: hole_id.state,
+        name: bytes.fromText("cur")
+    })
+
+    const ei_id = identifier({
+        state: cur_id.state,
+        name: bytes.fromText("ei")
+    })
+
+    const bi_id = identifier({
+        state: ei_id.state,
+        name: bytes.fromText("bi")
+    })
+
+    const empty_obj = emptyObject(bi_id.state)
+
+    const res_entries = field({
+        state: empty_obj.state,
+        target: in.res_id,
+        name: bytes.fromText("entries")
+    })
+
+    const res_ctrl = field({
+        state: res_entries.state,
+        target: in.res_id,
+        name: bytes.fromText("ctrl")
+    })
+
+    const res_slots = field({
+        state: res_ctrl.state,
+        target: in.res_id,
+        name: bytes.fromText("slots")
+    })
+
+    const res_mask = field({
+        state: res_slots.state,
+        target: in.res_id,
+        name: bytes.fromText("bucket_mask")
+    })
+
+    const cap_nz = binary({
+        state: res_mask.state,
+        operator: O.NotEqual,
+        left: in.self_cap,
+        right: symbols.zero
+    })
+
+    const excl_cap = binary({
+        state: cap_nz.state,
+        operator: O.LogicalAnd,
+        left: in.excl_id,
+        right: cap_nz.id
+    })
+
+    const undef_val = undefinedValue(excl_cap.state)
+
+    return {
+        env: {
+            ...in,
+            state: {
+                ...in.state,
+                context: undef_val.state,
+                valid: in.state.valid && undef_val.state.valid
+            }
+        },
+        found_id: found_id.id,
+        del_slot_id: del_slot_id.id,
+        prev_id: prev_id.id,
+        hole_id: hole_id.id,
+        cur_id: cur_id.id,
+        ei_id: ei_id.id,
+        bi_id: bi_id.id,
+        empty_obj: empty_obj.id,
+        res_entries: res_entries.id,
+        res_ctrl: res_ctrl.id,
+        res_slots: res_slots.id,
+        res_mask: res_mask.id,
+        excl_cap: excl_cap.id,
+        undef_val: undef_val.id
+    }
+}

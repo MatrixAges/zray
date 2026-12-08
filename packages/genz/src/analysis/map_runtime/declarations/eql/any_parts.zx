@@ -1,0 +1,161 @@
+import binary from "../../../../ast/context/binary"
+import call from "../../../../ast/context/call"
+import comptime from "../../../../ast/context/comptime"
+import constSlice from "../../../../ast/context/const_slice"
+import result from "../../../../ast/context/result"
+import { ExpressionsBinaryOperator } from "../../../../printer/model/expressions"
+import callId from "../ast/call_id"
+import stdPath from "../ast/std_path"
+import stmtPos from "../ast/stmt_pos"
+import tiTag from "../hash/ti_tag"
+import anyArray from "./any_array"
+import anyOpt from "./any_opt"
+
+import type { HashCase, State } from "../model"
+
+export type Input = {
+    state: State,
+    a_id: u32,
+    b_id: u32,
+    t_expr: u32,
+    ti: u32
+}
+
+export type Output = {
+    state: State,
+    cases: HashCase[]
+}
+
+/// Emits `[]const u8`, `struct`, `optional`, and `array` branches for `eqlAny`.
+export default function (in: Input): Output {
+    const syms = in.state.symbols
+
+    const const_u8_slice = constSlice({
+        state: in.state.context,
+        value: syms.u8_prim
+    })
+
+    const mem_eql = stdPath({
+        state: {
+            ...in.state,
+            context: const_u8_slice.state,
+            valid: in.state.valid && const_u8_slice.state.valid
+        },
+        parts: [
+            "mem",
+            "eql"
+        ]
+    })
+
+    const call_mem_eql = call({
+        state: mem_eql.state.context,
+        callee: mem_eql.id,
+        arguments: [
+            syms.u8_prim,
+            in.a_id,
+            in.b_id
+        ],
+        fallible: false
+    })
+
+    const s_str_pre: State = {
+        ...mem_eql.state,
+        context: call_mem_eql.state,
+        valid: mem_eql.state.valid && call_mem_eql.state.valid
+    }
+
+    const str_yes_start = stmtPos(s_str_pre)
+
+    const str_c = result({
+        state: s_str_pre.context,
+        value: call_mem_eql.id
+    })
+
+    const s_str: State = {
+        ...s_str_pre,
+        context: str_c,
+        valid: s_str_pre.valid && str_c.valid
+    }
+
+    const str_yes_count = stmtPos(s_str) - str_yes_start
+
+    const str_eq = binary({
+        state: s_str.context,
+        operator: ExpressionsBinaryOperator.Equal,
+        left: in.t_expr,
+        right: const_u8_slice.id
+    })
+
+    const is_str = comptime({
+        state: str_eq.state,
+        value: str_eq.id
+    })
+
+    const call_struct = callId({
+        state: {
+            ...s_str,
+            context: is_str.state,
+            valid: s_str.valid && is_str.state.valid
+        },
+        name: "eqlStructFields",
+        arguments: [
+            in.t_expr,
+            syms.zero,
+            in.a_id,
+            in.b_id
+        ]
+    })
+
+    const struct_yes_start = stmtPos(call_struct.state)
+
+    const struct_c = result({
+        state: call_struct.state.context,
+        value: call_struct.id
+    })
+
+    const s_struct: State = {
+        ...call_struct.state,
+        context: struct_c,
+        valid: call_struct.state.valid && struct_c.valid
+    }
+
+    const struct_yes_count = stmtPos(s_struct) - struct_yes_start
+
+    const is_struct = tiTag({
+        state: s_struct,
+        ti: in.ti,
+        tag: "struct"
+    })
+
+    const opt = anyOpt({
+        state: is_struct.state,
+        a_id: in.a_id,
+        b_id: in.b_id,
+        ti: in.ti
+    })
+
+    const arr = anyArray({
+        state: opt.state,
+        a_id: in.a_id,
+        b_id: in.b_id,
+        ti: in.ti
+    })
+
+    return {
+        state: arr.state,
+        cases: [
+            {
+                cond: is_str.id,
+                yes_start: str_yes_start,
+                yes_count: str_yes_count
+            },
+            {
+                cond: is_struct.id,
+                yes_start: struct_yes_start,
+                yes_count: struct_yes_count
+            },
+            opt.branch,
+            arr.branch
+        ]
+    }
+}

@@ -1,0 +1,150 @@
+import bytes from "std:bytes"
+
+import assignment from "../../../../ast/context/assignment"
+import binary from "../../../../ast/context/binary"
+import binding from "../../../../ast/context/binding"
+import field from "../../../../ast/context/field"
+import result from "../../../../ast/context/result"
+import subscript from "../../../../ast/context/subscript"
+import { ExpressionsBinaryOperator } from "../../../../printer/model/expressions"
+import branchStmt from "../ast/branch_stmt"
+import stmtPos from "../ast/stmt_pos"
+import findBucketTag from "./find_bucket_tag"
+import probeNext from "./probe_next"
+
+import type { State } from "../model"
+
+export type Input = {
+    state: State,
+    key: u32,
+    tag: u32,
+    mask: u32,
+    idx: u32,
+    c: u32,
+    slot: u32
+}
+
+export type Output = {
+    state: State,
+    start: u32,
+    count: u32
+}
+
+/// Emits the probing `while` loop body for `findBucket`.
+export default function (in: Input): Output {
+    const s0 = in.state
+
+    const ctrl_fld = field({
+        state: s0.context,
+        target: s0.symbols.self_id,
+        name: bytes.fromText("ctrl")
+    })
+
+    const ctrl_at = subscript({
+        state: ctrl_fld.state,
+        target: ctrl_fld.id,
+        index: in.idx
+    })
+
+    const s1 = {
+        ...s0,
+        context: ctrl_at.state,
+        valid: s0.valid && ctrl_at.state.valid
+    }
+
+    const c_zero_start = stmtPos(s1)
+
+    const c_zero_ctx = result({
+        state: s1.context,
+        value: s1.symbols.null_val
+    })
+
+    const s2 = {
+        ...s1,
+        context: c_zero_ctx,
+        valid: s1.valid && c_zero_ctx.valid
+    }
+
+    const c_zero_count = stmtPos(s2) - c_zero_start
+
+    const c_tag = findBucketTag({
+        state: s2,
+        key: in.key,
+        idx: in.idx,
+        slot: in.slot
+    })
+
+    const next_idx = probeNext({
+        state: c_tag.state,
+        idx: in.idx,
+        mask: in.mask
+    })
+
+    const c_is_zero = binary({
+        state: next_idx.state.context,
+        operator: ExpressionsBinaryOperator.Equal,
+        left: in.c,
+        right: s0.symbols.zero
+    })
+
+    const c_is_tag = binary({
+        state: c_is_zero.state,
+        operator: ExpressionsBinaryOperator.Equal,
+        left: in.c,
+        right: in.tag
+    })
+
+    const s3 = {
+        ...next_idx.state,
+        context: c_is_tag.state,
+        valid: next_idx.state.valid && c_is_tag.state.valid
+    }
+
+    const loop_start = stmtPos(s3)
+
+    const c_bind = binding({
+        state: s3.context,
+        name: bytes.fromText("c"),
+        value: ctrl_at.id
+    })
+
+    const s4 = branchStmt({
+        state: {
+            ...s3,
+            context: c_bind,
+            valid: s3.valid && c_bind.valid
+        },
+        condition: c_is_zero.id,
+        yes_start: c_zero_start,
+        yes_count: c_zero_count,
+        no_start: 0,
+        no_count: 0
+    })
+
+    const s5 = branchStmt({
+        state: s4,
+        condition: c_is_tag.id,
+        yes_start: c_tag.start,
+        yes_count: c_tag.count,
+        no_start: 0,
+        no_count: 0
+    })
+
+    const assign_ctx = assignment({
+        state: s5.context,
+        target: in.idx,
+        value: next_idx.id
+    })
+
+    const s6 = {
+        ...s5,
+        context: assign_ctx,
+        valid: s5.valid && assign_ctx.valid
+    }
+
+    return {
+        state: s6,
+        start: loop_start,
+        count: stmtPos(s6) - loop_start
+    }
+}

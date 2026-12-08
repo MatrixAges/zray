@@ -1,0 +1,59 @@
+import bytes from "std:bytes"
+
+import builtin from "../../../../ast/context/builtin"
+import field from "../../../../ast/context/field"
+import text from "../../../../ast/context/text"
+import {
+    ExpressionsBuiltinName,
+    ExpressionsKind
+} from "../../../../printer/model/expressions"
+
+import type { State, Node as Output } from "../model"
+
+export type Input = {
+    state: State,
+    parts: string[]
+}
+
+/// Emits `@import("std").<part1>.<part2>...` inside `State`.
+export default function (in: Input): Output {
+    const std_lit = text({
+        state: in.state.context,
+        kind: ExpressionsKind.String,
+        value: bytes.fromText("std")
+    })
+
+    const root = builtin({
+        state: std_lit.state,
+        name: ExpressionsBuiltinName.Import,
+        arguments: [std_lit.id]
+    })
+
+    const cur = loop({
+        ctx: root.state,
+        id: root.id,
+        pos: 0
+    }, {
+        while: s => s.pos < in.parts.length && s.ctx.valid,
+        next: s => {
+            const fld = field({
+                state: s.ctx,
+                target: s.id,
+                name: bytes.fromText(in.parts[s.pos])
+            })
+
+            s.ctx = fld.state
+            s.id = fld.id
+            s.pos += 1
+        }
+    })
+
+    return {
+        id: cur.id,
+        state: {
+            ...in.state,
+            context: cur.ctx,
+            valid: in.state.valid && cur.ctx.valid
+        }
+    }
+}

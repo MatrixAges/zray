@@ -1,0 +1,92 @@
+import binding from "../../ast/context/binding"
+import block from "../../ast/context/block"
+import identifier from "../../ast/context/identifier"
+import integer from "../../ast/context/integer"
+import subscript from "../../ast/context/subscript"
+import tuple from "../../ast/context/tuple"
+import fresh from "../../ast/fresh"
+import optToState from "./opt_to_state"
+
+import type { State, Node } from "../../ast/context/model"
+
+export type Input = {
+    state: State,
+    shared_types: bool,
+    pair_expr: u32,
+    elem_type_expr?: u32
+}
+
+export type Output = Node
+
+/// Binds a `{ map, prev }` mutation result tuple and converts any returned optional value slot to state layout.
+export default function (in: Input): Output {
+    const blk_label = fresh({
+        serial: in.state.serial,
+        prefix: "zx_map_op_"
+    })
+
+    const res_name = fresh({
+        serial: blk_label.serial,
+        prefix: "zx_map_res_"
+    })
+
+    const stmt_start = in.state.statements.tags.length
+
+    const bound = binding({
+        state: {
+            ...in.state,
+            serial: res_name.serial
+        },
+        name: res_name.name,
+        value: in.pair_expr
+    })
+
+    const res_ident = identifier({
+        state: bound,
+        name: res_name.name
+    })
+
+    const zero = integer({
+        state: res_ident.state,
+        value: 0
+    })
+
+    const first_elem = subscript({
+        state: zero.state,
+        target: res_ident.id,
+        index: zero.id
+    })
+
+    const one = integer({
+        state: first_elem.state,
+        value: 1
+    })
+
+    const raw_second = subscript({
+        state: one.state,
+        target: res_ident.id,
+        index: one.id
+    })
+
+    const second_elem = optToState({
+        state: raw_second.state,
+        shared_types: in.shared_types,
+        opt_expr: raw_second.id,
+        elem_type_expr: in.elem_type_expr
+    })
+
+    const pair_val = tuple({
+        state: second_elem.state,
+        values: [
+            first_elem.id,
+            second_elem.id
+        ]
+    })
+
+    return block({
+        state: pair_val.state,
+        label: blk_label.name,
+        first: stmt_start,
+        value: pair_val.id
+    })
+}

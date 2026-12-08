@@ -1,0 +1,26 @@
+<Module>
+    <Type from="model" as="MapDecls" />
+
+    <Args in={MapDecls.Input} out={MapDecls.Output} />
+
+    <Call fn="prepare" in={$in} />
+
+    <Call fn="containers/map_entry" />
+
+    <Call module="hash/build_hash" />
+    <Call module="eql/build_eql" />
+
+    <Call fn="table/find_bucket" />
+    <Call fn="table/rehash" />
+    <Call fn="table/size" />
+    <Call fn="table/get" />
+    <Call fn="table/has" />
+    <Call fn="mutate/set" />
+    <Call fn="mutate/delete" />
+    <Call fn="table/promote_epoch" />
+    <Call fn="containers/map_finish" />
+    <Call fn="containers/set_container" />
+    <Call fn="publish" />
+
+    <Return value={$ctx.publish} />
+</Module>

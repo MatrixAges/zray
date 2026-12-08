@@ -1,0 +1,185 @@
+import bytes from "std:bytes"
+
+import builtin from "../../../../ast/context/builtin"
+import identifier from "../../../../ast/context/identifier"
+import result from "../../../../ast/context/result"
+import unary from "../../../../ast/context/unary"
+import {
+    ExpressionsBuiltinName,
+    ExpressionsUnaryOperator
+} from "../../../../printer/model/expressions"
+import addFn from "../ast/add_fn"
+import branchStmt from "../ast/branch_stmt"
+import callId from "../ast/call_id"
+import stmtPos from "../ast/stmt_pos"
+import structFieldStep from "../hash/struct_field_step"
+
+import type { State } from "../model"
+
+export type Input = State
+
+export type Output = State
+
+/// Emits `fn eqlStructFields(comptime T: type, comptime idx: usize, a: T, b: T) bool`.
+export default function (in: Input): Output {
+    const syms = in.symbols
+
+    const a_id = identifier({
+        state: in.context,
+        name: bytes.fromText("a")
+    })
+
+    const b_id = identifier({
+        state: a_id.state,
+        name: bytes.fromText("b")
+    })
+
+    const step = structFieldStep({
+        ...in,
+        context: b_id.state,
+        valid: in.valid && b_id.state.valid
+    })
+
+    const fa = builtin({
+        state: step.state.context,
+        name: ExpressionsBuiltinName.Field,
+        arguments: [
+            a_id.id,
+            step.fname
+        ]
+    })
+
+    const fb = builtin({
+        state: fa.state,
+        name: ExpressionsBuiltinName.Field,
+        arguments: [
+            b_id.id,
+            step.fname
+        ]
+    })
+
+    const call_eql = callId({
+        state: {
+            ...step.state,
+            context: fb.state,
+            valid: step.state.valid && fb.state.valid
+        },
+        name: "eqlAny",
+        arguments: [
+            fa.id,
+            fb.id
+        ]
+    })
+
+    const neq = unary({
+        state: call_eql.state.context,
+        operator: ExpressionsUnaryOperator.Not,
+        operand: call_eql.id
+    })
+
+    const s_rf_pre: State = {
+        ...call_eql.state,
+        context: neq.state,
+        valid: call_eql.state.valid && neq.state.valid
+    }
+
+    const ret_false_start = stmtPos(s_rf_pre)
+
+    const rf_ctx = result({
+        state: s_rf_pre.context,
+        value: syms.no
+    })
+
+    const s_rf: State = {
+        ...s_rf_pre,
+        context: rf_ctx,
+        valid: s_rf_pre.valid && rf_ctx.valid
+    }
+
+    const ret_false_count = stmtPos(s_rf) - ret_false_start
+
+    const call_next = callId({
+        state: s_rf,
+        name: "eqlStructFields",
+        arguments: [
+            step.t_id,
+            step.next_idx,
+            a_id.id,
+            b_id.id
+        ]
+    })
+
+    const yes_start = stmtPos(call_next.state)
+
+    const s_yes1 = branchStmt({
+        state: call_next.state,
+        condition: neq.id,
+        yes_start: ret_false_start,
+        yes_count: ret_false_count,
+        no_start: 0,
+        no_count: 0
+    })
+
+    const yes_c2 = result({
+        state: s_yes1.context,
+        value: call_next.id
+    })
+
+    const s_yes: State = {
+        ...s_yes1,
+        context: yes_c2,
+        valid: s_yes1.valid && yes_c2.valid
+    }
+
+    const yes_count = stmtPos(s_yes) - yes_start
+    const body_start = stmtPos(s_yes)
+
+    const s_body1 = branchStmt({
+        state: s_yes,
+        condition: step.cond,
+        yes_start,
+        yes_count,
+        no_start: 0,
+        no_count: 0
+    })
+
+    const body_c2 = result({
+        state: s_body1.context,
+        value: syms.yes
+    })
+
+    const s_body: State = {
+        ...s_body1,
+        context: body_c2,
+        valid: s_body1.valid && body_c2.valid
+    }
+
+    return addFn({
+        state: s_body,
+        name: "eqlStructFields",
+        params: [
+            {
+                name: "T",
+                value: syms.type_prim,
+                comptime_parameter: true
+            },
+            {
+                name: "idx",
+                value: syms.usize_prim,
+                comptime_parameter: true
+            },
+            {
+                name: "a",
+                value: step.t_id
+            },
+            {
+                name: "b",
+                value: step.t_id
+            }
+        ],
+        return_type: syms.bool_prim,
+        body_start,
+        body_count: stmtPos(s_body) - body_start,
+        exported: false
+    })
+}

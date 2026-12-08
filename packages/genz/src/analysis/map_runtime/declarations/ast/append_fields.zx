@@ -1,0 +1,53 @@
+import bytes from "std:bytes"
+import integers from "std:integer"
+
+import makeAppend from "../../../../ast/fields/append"
+
+import type { State, FieldSpec } from "../model"
+
+export type Input = {
+    state: State,
+    fields: FieldSpec[]
+}
+
+export type Output = {
+    state: State,
+    start: u32,
+    count: u32
+}
+
+/// Appends field/parameter entries into `state.fields` and returns their absolute slice span.
+export default function (in: Input): Output {
+    const start =
+        in.state.context.source.field_base +
+        integers.narrow(in.state.fields.name.length)
+
+    const fields = loop({
+        table: in.state.fields,
+        pos: 0
+    }, {
+        while: s => s.pos < in.fields.length,
+        next: s => {
+            const f = in.fields[s.pos]
+
+            s.table = makeAppend({
+                table: s.table,
+                name: bytes.fromText(f.name),
+                value: f.value,
+                default_value: f.default_value,
+                comptime_parameter: f.comptime_parameter ?? false
+            })
+            s.pos += 1
+        },
+        return: s => s.table
+    })
+
+    return {
+        state: {
+            ...in.state,
+            fields
+        },
+        start,
+        count: integers.narrow(in.fields.length)
+    }
+}

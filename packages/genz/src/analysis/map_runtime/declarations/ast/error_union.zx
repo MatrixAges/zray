@@ -1,0 +1,78 @@
+import bytes from "std:bytes"
+
+import errorUnion from "../../../../ast/expressions/error_union"
+
+import type { State, Node as Output } from "../model"
+
+export type Input = {
+    state: State,
+    payload: u32,
+    errors?: string[],
+    inferred: bool
+}
+
+/// Emits an `ErrorUnion` expression (either explicit `errors!payload` or `!payload`).
+export default function (in: Input): Output {
+    const s = in.state
+    const errs = in.errors
+    const empty_errs: u8[][] = []
+    const src_errs: string[] = errs ?? []
+
+    const converted_errs = loop({
+        items: empty_errs,
+        pos: 0
+    }, {
+        while: x => x.pos < src_errs.length,
+        next: x => {
+            x.items = x.items.push(bytes.fromText(src_errs[x.pos]))[0]
+            x.pos += 1
+        },
+        return: x => x.items
+    })
+
+    const err_bytes: u8[][]? = errs != null ? converted_errs : null
+
+    const res = errorUnion({
+        table: {
+            ...s.context.expressions.pick([
+                "tags",
+                "offsets"
+            ]),
+            ...s.extra.pick([
+                "error_union_payload",
+                "error_union_errors",
+                "error_union_inferred"
+            ])
+        },
+        base: s.context.source.expression_base,
+        payload: in.payload,
+        errors: err_bytes,
+        inferred: in.inferred
+    })
+
+    return {
+        id: res.id,
+        state: {
+            ...s,
+            extra: {
+                ...s.extra,
+                ...res.table.omit([
+                    "tags",
+                    "offsets"
+                ])
+            },
+            context: {
+                ...s.context,
+                expressions: {
+                    ...s.context.expressions,
+                    ...res.table.pick([
+                        "tags",
+                        "offsets"
+                    ])
+                },
+                valid: s.context.valid && res.valid
+            },
+            valid: s.valid && res.valid
+        }
+    }
+}

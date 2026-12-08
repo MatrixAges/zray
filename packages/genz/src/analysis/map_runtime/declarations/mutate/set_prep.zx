@@ -1,0 +1,176 @@
+import bytes from "std:bytes"
+
+import builtin from "../../../../ast/context/builtin"
+import identifier from "../../../../ast/context/identifier"
+import integer from "../../../../ast/context/integer"
+import object from "../../../../ast/context/object"
+import { ExpressionsBuiltinName as B } from "../../../../printer/model/expressions"
+import appendFields from "../ast/append_fields"
+import asType from "../ast/as_type"
+import intCast from "../ast/int_cast"
+
+import type { Env } from "./env"
+
+export type SetIds = {
+    env: Env,
+    val_id: u32,
+    h_id: u32,
+    new_len_id: u32,
+    new_mask_id: u32,
+    need_rehash_id: u32,
+    idx_id: u32,
+    new_cap_id: u32,
+    new_entries_id: u32,
+    new_ctrl_id: u32,
+    new_slots_id: u32,
+    four: u32,
+    eight: u32,
+    new_entry_obj: u32,
+    init_idx: u32
+}
+
+export type Input = Env
+
+export type Output = SetIds
+
+/// Builds `ZxMap.set`-specific identifiers, `new_entry_obj`, and `init_idx`.
+export default function (in: Input): Output {
+    const { symbols } = in.state
+
+    const val_id = identifier({
+        state: in.state.context,
+        name: bytes.fromText("val")
+    })
+
+    const h_id = identifier({
+        state: val_id.state,
+        name: bytes.fromText("h")
+    })
+
+    const new_len_id = identifier({
+        state: h_id.state,
+        name: bytes.fromText("new_len")
+    })
+
+    const new_mask_id = identifier({
+        state: new_len_id.state,
+        name: bytes.fromText("new_mask")
+    })
+
+    const need_rehash_id = identifier({
+        state: new_mask_id.state,
+        name: bytes.fromText("need_rehash")
+    })
+
+    const idx_id = identifier({
+        state: need_rehash_id.state,
+        name: bytes.fromText("idx")
+    })
+
+    const new_cap_id = identifier({
+        state: idx_id.state,
+        name: bytes.fromText("new_cap")
+    })
+
+    const new_entries_id = identifier({
+        state: new_cap_id.state,
+        name: bytes.fromText("new_entries")
+    })
+
+    const new_ctrl_id = identifier({
+        state: new_entries_id.state,
+        name: bytes.fromText("new_ctrl")
+    })
+
+    const new_slots_id = identifier({
+        state: new_ctrl_id.state,
+        name: bytes.fromText("new_slots")
+    })
+
+    const four = integer({
+        state: new_slots_id.state,
+        value: 4
+    })
+
+    const eight = integer({
+        state: four.state,
+        value: 8
+    })
+
+    const entry_fields = appendFields({
+        state: {
+            ...in.state,
+            context: eight.state
+        },
+        fields: [
+            {
+                name: "key",
+                value: in.key_id
+            },
+            {
+                name: "val",
+                value: val_id.id
+            }
+        ]
+    })
+
+    const new_entry_obj = object({
+        state: entry_fields.state.context,
+        type_expr: null,
+        first: entry_fields.start,
+        count: entry_fields.count
+    })
+
+    const bcount_u64 = asType({
+        state: {
+            ...entry_fields.state,
+            context: new_entry_obj.state
+        },
+        target_type: symbols.u64_prim,
+        value: in.bcount_id
+    })
+
+    const rem_bucket = builtin({
+        state: bcount_u64.state.context,
+        name: B.Rem,
+        arguments: [
+            h_id.id,
+            bcount_u64.id
+        ]
+    })
+
+    const cast_idx = intCast({
+        state: {
+            ...bcount_u64.state,
+            context: rem_bucket.state
+        },
+        value: rem_bucket.id
+    })
+
+    const init_idx = asType({
+        state: cast_idx.state,
+        target_type: symbols.u32_prim,
+        value: cast_idx.id
+    })
+
+    return {
+        env: {
+            ...in,
+            state: init_idx.state
+        },
+        val_id: val_id.id,
+        h_id: h_id.id,
+        new_len_id: new_len_id.id,
+        new_mask_id: new_mask_id.id,
+        need_rehash_id: need_rehash_id.id,
+        idx_id: idx_id.id,
+        new_cap_id: new_cap_id.id,
+        new_entries_id: new_entries_id.id,
+        new_ctrl_id: new_ctrl_id.id,
+        new_slots_id: new_slots_id.id,
+        four: four.id,
+        eight: eight.id,
+        new_entry_obj: new_entry_obj.id,
+        init_idx: init_idx.id
+    }
+}

@@ -1,0 +1,176 @@
+import bytes from "std:bytes"
+
+import address from "../../../../ast/context/address"
+import binding from "../../../../ast/context/binding"
+import call from "../../../../ast/context/call"
+import expressionStatement from "../../../../ast/context/expression_statement"
+import identifier from "../../../../ast/context/identifier"
+import result from "../../../../ast/context/result"
+import branchStmt from "../ast/branch_stmt"
+import callId from "../ast/call_id"
+import stmtPos from "../ast/stmt_pos"
+import tiTag from "./ti_tag"
+
+import type { HashCase, State } from "../model"
+
+export type Input = {
+    state: State,
+    hasher_id: u32,
+    key_id: u32,
+    ti: u32,
+    as_bytes: u32,
+    update_fn: u32
+}
+
+export type Output = {
+    state: State,
+    branch: HashCase
+}
+
+/// Emits the `optional` branch for `hashInto`.
+export default function (in: Input): Output {
+    const syms = in.state.symbols
+
+    const opt_p_id = identifier({
+        state: in.state.context,
+        name: bytes.fromText("opt_tag")
+    })
+
+    const opt_p_addr = address({
+        state: opt_p_id.state,
+        value: opt_p_id.id
+    })
+
+    const opt_p_bytes = call({
+        state: opt_p_addr.state,
+        callee: in.as_bytes,
+        arguments: [opt_p_addr.id],
+        fallible: false
+    })
+
+    const upd_opt_some = call({
+        state: opt_p_bytes.state,
+        callee: in.update_fn,
+        arguments: [opt_p_bytes.id],
+        fallible: false
+    })
+
+    const inner_v = identifier({
+        state: upd_opt_some.state,
+        name: bytes.fromText("inner_v")
+    })
+
+    const call_inner = callId({
+        state: {
+            ...in.state,
+            context: inner_v.state,
+            valid: in.state.valid && inner_v.state.valid
+        },
+        name: "hashInto",
+        arguments: [
+            in.hasher_id,
+            inner_v.id
+        ]
+    })
+
+    const opt_some_start = stmtPos(call_inner.state)
+
+    const os1 = binding({
+        state: call_inner.state.context,
+        name: bytes.fromText("opt_tag"),
+        type_expr: syms.u8_prim,
+        value: syms.one
+    })
+
+    const os2 = expressionStatement({
+        state: os1,
+        value: upd_opt_some.id
+    })
+
+    const os3 = expressionStatement({
+        state: os2,
+        value: call_inner.id
+    })
+
+    const s_opt_some: State = {
+        ...call_inner.state,
+        context: os3,
+        valid: call_inner.state.valid && os3.valid
+    }
+
+    const opt_some_count = stmtPos(s_opt_some) - opt_some_start
+
+    const upd_opt_none = call({
+        state: s_opt_some.context,
+        callee: in.update_fn,
+        arguments: [opt_p_bytes.id],
+        fallible: false
+    })
+
+    const s_opt_none_pre: State = {
+        ...s_opt_some,
+        context: upd_opt_none.state,
+        valid: s_opt_some.valid && upd_opt_none.state.valid
+    }
+
+    const opt_none_start = stmtPos(s_opt_none_pre)
+
+    const on1 = binding({
+        state: s_opt_none_pre.context,
+        name: bytes.fromText("opt_tag"),
+        type_expr: syms.u8_prim,
+        value: syms.zero
+    })
+
+    const on2 = expressionStatement({
+        state: on1,
+        value: upd_opt_none.id
+    })
+
+    const s_opt_none: State = {
+        ...s_opt_none_pre,
+        context: on2,
+        valid: s_opt_none_pre.valid && on2.valid
+    }
+
+    const opt_none_count = stmtPos(s_opt_none) - opt_none_start
+    const opt_yes_start = stmtPos(s_opt_none)
+
+    const s_opt_b = branchStmt({
+        state: s_opt_none,
+        condition: in.key_id,
+        yes_start: opt_some_start,
+        yes_count: opt_some_count,
+        no_start: opt_none_start,
+        no_count: opt_none_count,
+        capture: bytes.fromText("inner_v")
+    })
+
+    const opt_res = result({
+        state: s_opt_b.context,
+        value: syms.unit_val
+    })
+
+    const s_opt_done: State = {
+        ...s_opt_b,
+        context: opt_res,
+        valid: s_opt_b.valid && opt_res.valid
+    }
+
+    const opt_yes_count = stmtPos(s_opt_done) - opt_yes_start
+
+    const is_opt = tiTag({
+        state: s_opt_done,
+        ti: in.ti,
+        tag: "optional"
+    })
+
+    return {
+        state: is_opt.state,
+        branch: {
+            cond: is_opt.id,
+            yes_start: opt_yes_start,
+            yes_count: opt_yes_count
+        }
+    }
+}

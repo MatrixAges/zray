@@ -1,0 +1,130 @@
+import bytes from "std:bytes"
+
+import binary from "../../../../ast/context/binary"
+import builtin from "../../../../ast/context/builtin"
+import identifier from "../../../../ast/context/identifier"
+import result from "../../../../ast/context/result"
+import {
+    ExpressionsBinaryOperator,
+    ExpressionsBuiltinName
+} from "../../../../printer/model/expressions"
+import addFn from "../ast/add_fn"
+import branchStmt from "../ast/branch_stmt"
+import stmtPos from "../ast/stmt_pos"
+import anyParts from "./any_parts"
+
+import type { State } from "../model"
+
+export type Input = State
+
+export type Output = State
+
+/// Emits `fn eqlAny(a: anytype, b: @TypeOf(a)) bool` into `state.declarations`.
+export default function (in: Input): Output {
+    const syms = in.symbols
+
+    const a_id = identifier({
+        state: in.context,
+        name: bytes.fromText("a")
+    })
+
+    const b_id = identifier({
+        state: a_id.state,
+        name: bytes.fromText("b")
+    })
+
+    const t_expr = builtin({
+        state: b_id.state,
+        name: ExpressionsBuiltinName.TypeOf,
+        arguments: [a_id.id]
+    })
+
+    const ti = builtin({
+        state: t_expr.state,
+        name: ExpressionsBuiltinName.TypeInfo,
+        arguments: [t_expr.id]
+    })
+
+    const parts = anyParts({
+        state: {
+            ...in,
+            context: ti.state,
+            valid: in.valid && ti.state.valid
+        },
+        a_id: a_id.id,
+        b_id: b_id.id,
+        t_expr: t_expr.id,
+        ti: ti.id
+    })
+
+    const fb_eq = binary({
+        state: parts.state.context,
+        operator: ExpressionsBinaryOperator.Equal,
+        left: a_id.id,
+        right: b_id.id
+    })
+
+    const s_fb_pre: State = {
+        ...parts.state,
+        context: fb_eq.state,
+        valid: parts.state.valid && fb_eq.state.valid
+    }
+
+    const fb_start = stmtPos(s_fb_pre)
+
+    const fb_ctx = result({
+        state: s_fb_pre.context,
+        value: fb_eq.id
+    })
+
+    const s_fb_done: State = {
+        ...s_fb_pre,
+        context: fb_ctx,
+        valid: s_fb_pre.valid && fb_ctx.valid
+    }
+
+    const chained = loop({
+        state: s_fb_done,
+        pos: parts.cases.length,
+        else_start: fb_start,
+        else_count: stmtPos(s_fb_done) - fb_start
+    }, {
+        while: x => x.pos > 0,
+        next: x => {
+            x.pos -= 1
+            const c = parts.cases[x.pos]
+            const s_branch = stmtPos(x.state)
+
+            x.state = branchStmt({
+                state: x.state,
+                condition: c.cond,
+                yes_start: c.yes_start,
+                yes_count: c.yes_count,
+                no_start: x.else_start,
+                no_count: x.else_count
+            })
+            x.else_start = s_branch
+            x.else_count = stmtPos(x.state) - s_branch
+        },
+        return: x => x
+    })
+
+    return addFn({
+        state: chained.state,
+        name: "eqlAny",
+        params: [
+            {
+                name: "a",
+                value: syms.anytype_prim
+            },
+            {
+                name: "b",
+                value: t_expr.id
+            }
+        ],
+        return_type: syms.bool_prim,
+        body_start: chained.else_start,
+        body_count: chained.else_count,
+        exported: false
+    })
+}

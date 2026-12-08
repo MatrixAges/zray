@@ -1,0 +1,189 @@
+import bytes from "std:bytes"
+
+import assignment from "../../../../ast/context/assignment"
+import binding from "../../../../ast/context/binding"
+import result from "../../../../ast/context/result"
+import variable from "../../../../ast/context/variable"
+import branchStmt from "../ast/branch_stmt"
+import stmtPos from "../ast/stmt_pos"
+import whileLoop from "../ast/while_loop"
+
+import type { State } from "../model"
+import type { DeleteExprs } from "./delete_exprs"
+import type { DeleteIds } from "./delete_prep"
+
+export type Input = {
+    ids: DeleteIds,
+    exprs: DeleteExprs,
+    one_start: u32,
+    one_count: u32,
+    excl_yes_start: u32,
+    excl_yes_count: u32,
+    excl_no_start: u32,
+    excl_no_count: u32,
+    bshift_start: u32,
+    bshift_count: u32,
+    e_shift_start: u32,
+    e_shift_count: u32,
+    slot_upd_start: u32,
+    slot_upd_count: u32
+}
+
+export type Output = {
+    state: State,
+    body_start: u32,
+    body_count: u32
+}
+
+/// Emits the top-level statement sequence for `ZxMap.delete`.
+export default function (in: Input): Output {
+    const { ids, exprs } = in
+    const { env } = ids
+    const { symbols } = env.state
+
+    const body_start = stmtPos(exprs.state)
+
+    const s1 = binding({
+        state: exprs.state.context,
+        name: bytes.fromText("found_bucket"),
+        value: exprs.found_cond
+    })
+
+    const s2 = binding({
+        state: s1,
+        name: bytes.fromText("del_slot"),
+        value: exprs.del_slot_expr
+    })
+
+    const s3 = binding({
+        state: s2,
+        name: bytes.fromText("prev"),
+        type_expr: env.opt_v,
+        value: exprs.prev_expr
+    })
+
+    const s4 = branchStmt({
+        state: {
+            ...exprs.state,
+            context: s3
+        },
+        condition: exprs.len_is_one,
+        yes_start: in.one_start,
+        yes_count: in.one_count,
+        no_start: 0,
+        no_count: 0
+    })
+
+    const s5 = binding({
+        state: s4.context,
+        name: bytes.fromText("bcount"),
+        type_expr: symbols.u32_prim,
+        value: exprs.bcount_expr
+    })
+
+    const s6 = variable({
+        state: s5,
+        name: bytes.fromText("res"),
+        type_expr: symbols.this_type,
+        value: ids.undef_val
+    })
+
+    const s7 = branchStmt({
+        state: {
+            ...s4,
+            context: s6
+        },
+        condition: ids.excl_cap,
+        yes_start: in.excl_yes_start,
+        yes_count: in.excl_yes_count,
+        no_start: in.excl_no_start,
+        no_count: in.excl_no_count
+    })
+
+    const s8 = variable({
+        state: s7.context,
+        name: bytes.fromText("hole"),
+        type_expr: symbols.u32_prim,
+        value: ids.found_id
+    })
+
+    const s9 = variable({
+        state: s8,
+        name: bytes.fromText("cur"),
+        type_expr: symbols.u32_prim,
+        value: exprs.init_cur
+    })
+
+    const s10 = whileLoop({
+        state: {
+            ...s7,
+            context: s9
+        },
+        condition: exprs.ctrl_cur_nz,
+        body_start: in.bshift_start,
+        body_count: in.bshift_count
+    })
+
+    const s11 = assignment({
+        state: s10.context,
+        target: exprs.res_ctrl_hole,
+        value: symbols.zero
+    })
+
+    const s12 = variable({
+        state: s11,
+        name: bytes.fromText("ei"),
+        type_expr: symbols.u32_prim,
+        value: ids.del_slot_id
+    })
+
+    const s13 = whileLoop({
+        state: {
+            ...s10,
+            context: s12
+        },
+        condition: exprs.e_shift_cond,
+        body_start: in.e_shift_start,
+        body_count: in.e_shift_count
+    })
+
+    const s14 = assignment({
+        state: s13.context,
+        target: exprs.res_len,
+        value: exprs.res_len_dec
+    })
+
+    const s15 = variable({
+        state: s14,
+        name: bytes.fromText("bi"),
+        type_expr: symbols.u32_prim,
+        value: symbols.zero
+    })
+
+    const s16 = whileLoop({
+        state: {
+            ...s13,
+            context: s15
+        },
+        condition: exprs.bi_lt_bc,
+        body_start: in.slot_upd_start,
+        body_count: in.slot_upd_count
+    })
+
+    const s17 = result({
+        state: s16.context,
+        value: exprs.del_ret
+    })
+
+    const after_body: State = {
+        ...s16,
+        context: s17,
+        valid: s16.valid && s17.valid
+    }
+
+    return {
+        state: after_body,
+        body_start,
+        body_count: stmtPos(after_body) - body_start
+    }
+}

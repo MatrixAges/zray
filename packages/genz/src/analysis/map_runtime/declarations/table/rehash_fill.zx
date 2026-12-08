@@ -1,0 +1,182 @@
+import bytes from "std:bytes"
+
+import assignment from "../../../../ast/context/assignment"
+import binary from "../../../../ast/context/binary"
+import binding from "../../../../ast/context/binding"
+import field from "../../../../ast/context/field"
+import subscript from "../../../../ast/context/subscript"
+import variable from "../../../../ast/context/variable"
+import { ExpressionsBinaryOperator } from "../../../../printer/model/expressions"
+import asType from "../ast/as_type"
+import callId from "../ast/call_id"
+import intCast from "../ast/int_cast"
+import stmtPos from "../ast/stmt_pos"
+import whileLoop from "../ast/while_loop"
+import probeInit from "./probe_init"
+
+import type { State } from "../model"
+
+export type Input = {
+    state: State,
+    entries: u32,
+    ctrl: u32,
+    slots: u32,
+    bcount: u32,
+    i: u32,
+    idx: u32,
+    h: u32,
+    probe_start: u32,
+    probe_count: u32
+}
+
+export type Output = {
+    state: State,
+    start: u32,
+    count: u32
+}
+
+/// Emits the bucket-refill `while` loop body for `rehashBuckets`.
+export default function (in: Input): Output {
+    const s0 = in.state
+
+    const init_idx = probeInit({
+        state: s0,
+        h: in.h,
+        bcount: in.bcount
+    })
+
+    const entry_at = subscript({
+        state: init_idx.state.context,
+        target: in.entries,
+        index: in.i
+    })
+
+    const entry_key = field({
+        state: entry_at.state,
+        target: entry_at.id,
+        name: bytes.fromText("key")
+    })
+
+    const s1 = {
+        ...init_idx.state,
+        context: entry_key.state,
+        valid: init_idx.state.valid && entry_key.state.valid
+    }
+
+    const hash_call = callId({
+        state: s1,
+        name: "hashKey",
+        arguments: [entry_key.id]
+    })
+
+    const ctrl_idx = subscript({
+        state: hash_call.state.context,
+        target: in.ctrl,
+        index: in.idx
+    })
+
+    const ctrl_busy = binary({
+        state: ctrl_idx.state,
+        operator: ExpressionsBinaryOperator.NotEqual,
+        left: ctrl_idx.id,
+        right: s0.symbols.zero
+    })
+
+    const s2 = {
+        ...hash_call.state,
+        context: ctrl_busy.state,
+        valid: hash_call.state.valid && ctrl_busy.state.valid
+    }
+
+    const h2_call = callId({
+        state: s2,
+        name: "h2",
+        arguments: [in.h]
+    })
+
+    const i_cast = intCast({
+        state: h2_call.state,
+        value: in.i
+    })
+
+    const i_u32 = asType({
+        state: i_cast.state,
+        target_type: s0.symbols.u32_prim,
+        value: i_cast.id
+    })
+
+    const slots_idx = subscript({
+        state: i_u32.state.context,
+        target: in.slots,
+        index: in.idx
+    })
+
+    const i_next = binary({
+        state: slots_idx.state,
+        operator: ExpressionsBinaryOperator.Add,
+        left: in.i,
+        right: s0.symbols.one
+    })
+
+    const s3 = {
+        ...i_u32.state,
+        context: i_next.state,
+        valid: i_u32.state.valid && i_next.state.valid
+    }
+
+    const fill_start = stmtPos(s3)
+
+    const h_bind = binding({
+        state: s3.context,
+        name: bytes.fromText("h"),
+        value: hash_call.id
+    })
+
+    const idx_var = variable({
+        state: h_bind,
+        name: bytes.fromText("idx"),
+        type_expr: s0.symbols.u32_prim,
+        value: init_idx.id
+    })
+
+    const s4 = whileLoop({
+        state: {
+            ...s3,
+            context: idx_var,
+            valid: s3.valid && idx_var.valid
+        },
+        condition: ctrl_busy.id,
+        body_start: in.probe_start,
+        body_count: in.probe_count
+    })
+
+    const fill_a1 = assignment({
+        state: s4.context,
+        target: ctrl_idx.id,
+        value: h2_call.id
+    })
+
+    const fill_a2 = assignment({
+        state: fill_a1,
+        target: slots_idx.id,
+        value: i_u32.id
+    })
+
+    const fill_a3 = assignment({
+        state: fill_a2,
+        target: in.i,
+        value: i_next.id
+    })
+
+    const s5 = {
+        ...s4,
+        context: fill_a3,
+        valid: s4.valid && fill_a3.valid
+    }
+
+    return {
+        state: s5,
+        start: fill_start,
+        count: stmtPos(s5) - fill_start
+    }
+}

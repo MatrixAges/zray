@@ -1,0 +1,36 @@
+import bytes from "std:bytes"
+
+import call from "../../../../ast/context/call"
+import identifier from "../../../../ast/context/identifier"
+
+import type { State, Node as Output } from "../model"
+
+export type Input = {
+    state: State,
+    name: string,
+    arguments: u32[]
+}
+
+/// Emits `<name>(<arguments...>)` inside `State`.
+export default function (in: Input): Output {
+    const callee = identifier({
+        state: in.state.context,
+        name: bytes.fromText(in.name)
+    })
+
+    const res = call({
+        state: callee.state,
+        callee: callee.id,
+        arguments: in.arguments,
+        fallible: false
+    })
+
+    return {
+        id: res.id,
+        state: {
+            ...in.state,
+            context: res.state,
+            valid: in.state.valid && res.state.valid
+        }
+    }
+}

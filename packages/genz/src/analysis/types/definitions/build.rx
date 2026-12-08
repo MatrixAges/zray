@@ -94,6 +94,25 @@
         <Return value={null} />
     </If>
 
+    <Call
+        module="map"
+        in={{
+            ...$in.pick([
+                "origin",
+                "declaration_base",
+                "exported"
+            ]),
+            abi: $ctx.fields,
+            state: $ctx.build,
+            growth: $ctx.growth,
+            kinds: $in.types.kinds
+        }}
+    />
+
+    <If on={$ctx.map != null && !$ctx.map.valid}>
+        <Return value={null} />
+    </If>
+
     <Return
         value={{
             abi: {
@@ -105,6 +124,7 @@
                 fields: $ctx.build.fields
             },
             growth: $ctx.growth,
+            maps: $ctx.map,
             workspace: {
                 abi_types: $ctx.fields.types.values,
                 abi_layouts: $ctx.fields.types.layouts,

@@ -1,0 +1,91 @@
+import bytes from "std:bytes"
+
+import binary from "../../../../ast/context/binary"
+import call from "../../../../ast/context/call"
+import field from "../../../../ast/context/field"
+import identifier from "../../../../ast/context/identifier"
+import result from "../../../../ast/context/result"
+import { ExpressionsBinaryOperator } from "../../../../printer/model/expressions"
+import addFn from "../ast/add_fn"
+import stmtPos from "../ast/stmt_pos"
+
+import type { State } from "../model"
+
+export type Input = State
+
+export type Output = State
+
+/// Emits `pub fn has(self: @This(), key: K) bool` checking `self.findBucket(key, hashKey(key)) != null`.
+export default function (in: Input): Output {
+    const key_id = identifier({
+        state: in.context,
+        name: bytes.fromText("key")
+    })
+
+    const find_fn = field({
+        state: key_id.state,
+        target: in.symbols.self_id,
+        name: bytes.fromText("findBucket")
+    })
+
+    const hash_fn = identifier({
+        state: find_fn.state,
+        name: bytes.fromText("hashKey")
+    })
+
+    const hash_call = call({
+        state: hash_fn.state,
+        callee: hash_fn.id,
+        arguments: [key_id.id],
+        fallible: false
+    })
+
+    const find_call = call({
+        state: hash_call.state,
+        callee: find_fn.id,
+        arguments: [
+            key_id.id,
+            hash_call.id
+        ],
+        fallible: false
+    })
+
+    const not_null = binary({
+        state: find_call.state,
+        operator: ExpressionsBinaryOperator.NotEqual,
+        left: find_call.id,
+        right: in.symbols.null_val
+    })
+
+    const body_start = stmtPos(in)
+
+    const ret_ctx = result({
+        state: not_null.state,
+        value: not_null.id
+    })
+
+    const s = {
+        ...in,
+        context: ret_ctx,
+        valid: in.valid && ret_ctx.valid
+    }
+
+    return addFn({
+        state: s,
+        name: "has",
+        params: [
+            {
+                name: "self",
+                value: in.symbols.this_type
+            },
+            {
+                name: "key",
+                value: in.symbols.k
+            }
+        ],
+        return_type: in.symbols.bool_prim,
+        body_start,
+        body_count: stmtPos(s) - body_start,
+        exported: true
+    })
+}

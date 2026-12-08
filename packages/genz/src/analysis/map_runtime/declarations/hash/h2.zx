@@ -1,0 +1,113 @@
+import bytes from "std:bytes"
+
+import binary from "../../../../ast/context/binary"
+import builtin from "../../../../ast/context/builtin"
+import identifier from "../../../../ast/context/identifier"
+import integer from "../../../../ast/context/integer"
+import result from "../../../../ast/context/result"
+import {
+    ExpressionsBinaryOperator,
+    ExpressionsBuiltinName
+} from "../../../../printer/model/expressions"
+import addFn from "../ast/add_fn"
+import asType from "../ast/as_type"
+import intCast from "../ast/int_cast"
+import stmtPos from "../ast/stmt_pos"
+
+import type { State } from "../model"
+
+export type Input = State
+
+export type Output = State
+
+/// Emits `fn h2(h: u64) u8` into `state.declarations`.
+export default function (in: Input): Output {
+    const h_id = identifier({
+        state: in.context,
+        name: bytes.fromText("h")
+    })
+
+    const shift57 = integer({
+        state: h_id.state,
+        value: 144115188075855872
+    })
+
+    const mod128 = integer({
+        state: shift57.state,
+        value: 128
+    })
+
+    const div_val = builtin({
+        state: mod128.state,
+        name: ExpressionsBuiltinName.DivTrunc,
+        arguments: [
+            h_id.id,
+            shift57.id
+        ]
+    })
+
+    const rem_val = builtin({
+        state: div_val.state,
+        name: ExpressionsBuiltinName.Rem,
+        arguments: [
+            div_val.id,
+            mod128.id
+        ]
+    })
+
+    const s_cast = intCast({
+        state: {
+            ...in,
+            context: rem_val.state,
+            valid: in.valid && rem_val.state.valid
+        },
+        value: rem_val.id
+    })
+
+    const cast_val = asType({
+        state: s_cast.state,
+        target_type: in.symbols.u8_prim,
+        value: s_cast.id
+    })
+
+    const tag_val = binary({
+        state: cast_val.state.context,
+        operator: ExpressionsBinaryOperator.Add,
+        left: mod128.id,
+        right: cast_val.id
+    })
+
+    const s_before: State = {
+        ...cast_val.state,
+        context: tag_val.state,
+        valid: cast_val.state.valid && tag_val.state.valid
+    }
+
+    const body_start = stmtPos(s_before)
+
+    const body_ctx = result({
+        state: s_before.context,
+        value: tag_val.id
+    })
+
+    const s_body: State = {
+        ...s_before,
+        context: body_ctx,
+        valid: s_before.valid && body_ctx.valid
+    }
+
+    return addFn({
+        state: s_body,
+        name: "h2",
+        params: [
+            {
+                name: "h",
+                value: in.symbols.u64_prim
+            }
+        ],
+        return_type: in.symbols.u8_prim,
+        body_start,
+        body_count: stmtPos(s_body) - body_start,
+        exported: false
+    })
+}

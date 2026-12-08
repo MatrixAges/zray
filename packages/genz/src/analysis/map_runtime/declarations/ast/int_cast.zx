@@ -1,0 +1,27 @@
+import builtin from "../../../../ast/context/builtin"
+import { ExpressionsBuiltinName } from "../../../../printer/model/expressions"
+
+import type { State, Node as Output } from "../model"
+
+export type Input = {
+    state: State,
+    value: u32
+}
+
+/// Emits `@intCast(value)`.
+export default function (in: Input): Output {
+    const res = builtin({
+        state: in.state.context,
+        name: ExpressionsBuiltinName.IntCast,
+        arguments: [in.value]
+    })
+
+    return {
+        id: res.id,
+        state: {
+            ...in.state,
+            context: res.state,
+            valid: in.state.valid && res.state.valid
+        }
+    }
+}

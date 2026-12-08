@@ -1,0 +1,202 @@
+import bytes from "std:bytes"
+
+import assignment from "../../../../ast/context/assignment"
+import binary from "../../../../ast/context/binary"
+import binding from "../../../../ast/context/binding"
+import field from "../../../../ast/context/field"
+import identifier from "../../../../ast/context/identifier"
+import result from "../../../../ast/context/result"
+import subscript from "../../../../ast/context/subscript"
+import tuple from "../../../../ast/context/tuple"
+import { ExpressionsBinaryOperator as O } from "../../../../printer/model/expressions"
+import branchStmt from "../ast/branch_stmt"
+import stmtPos from "../ast/stmt_pos"
+import cowClone from "./cow_clone"
+import mapObject from "./map_object"
+import setHitInplace from "./set_hit_inplace"
+
+import type { State } from "../model"
+import type { Env } from "./env"
+
+export type Input = {
+    env: Env,
+    val_id: u32
+}
+
+export type Output = {
+    state: State,
+    start: u32,
+    count: u32
+}
+
+/// Emits the existing-key hit branch (`hit_yes_block`) for `ZxMap.set`.
+export default function (in: Input): Output {
+    const { env } = in
+    const { symbols } = env.state
+
+    const inplace = setHitInplace({
+        env,
+        val_id: in.val_id
+    })
+
+    const b_id = identifier({
+        state: inplace.state.context,
+        name: bytes.fromText("bucket")
+    })
+
+    const cow_bc_id = identifier({
+        state: b_id.state,
+        name: bytes.fromText("cow_bc")
+    })
+
+    const cow_entries_id = identifier({
+        state: cow_bc_id.state,
+        name: bytes.fromText("cow_entries")
+    })
+
+    const cow_ctrl_id = identifier({
+        state: cow_entries_id.state,
+        name: bytes.fromText("cow_ctrl")
+    })
+
+    const cow_slots_id = identifier({
+        state: cow_ctrl_id.state,
+        name: bytes.fromText("cow_slots")
+    })
+
+    const cow_ret_obj = mapObject({
+        state: {
+            ...inplace.state,
+            context: cow_slots_id.state
+        },
+        entries_buf: cow_entries_id.id,
+        len: env.self_len,
+        cap: env.self_len,
+        ctrl_buf: cow_ctrl_id.id,
+        slots_buf: cow_slots_id.id,
+        bucket_mask: env.self_mask
+    })
+
+    const self_slot = subscript({
+        state: cow_ret_obj.state.context,
+        target: env.self_slots,
+        index: b_id.id
+    })
+
+    const self_entry = subscript({
+        state: self_slot.state,
+        target: env.self_entries,
+        index: inplace.slot_idx_id
+    })
+
+    const self_entry_val = field({
+        state: self_entry.state,
+        target: self_entry.id,
+        name: bytes.fromText("val")
+    })
+
+    const cow_bc_expr = binary({
+        state: self_entry_val.state,
+        operator: O.Add,
+        left: env.self_mask,
+        right: symbols.one
+    })
+
+    const cow_entry = subscript({
+        state: cow_bc_expr.state,
+        target: cow_entries_id.id,
+        index: inplace.slot_idx_id
+    })
+
+    const cow_entry_val = field({
+        state: cow_entry.state,
+        target: cow_entry.id,
+        name: bytes.fromText("val")
+    })
+
+    const cow_ret = tuple({
+        state: cow_entry_val.state,
+        values: [
+            cow_ret_obj.id,
+            inplace.prev_id
+        ]
+    })
+
+    const hit_start = stmtPos({
+        ...cow_ret_obj.state,
+        context: cow_ret.state
+    })
+
+    const h1 = binding({
+        state: cow_ret.state,
+        name: bytes.fromText("slot_idx"),
+        value: self_slot.id
+    })
+
+    const h2 = binding({
+        state: h1,
+        name: bytes.fromText("prev"),
+        type_expr: env.opt_v,
+        value: self_entry_val.id
+    })
+
+    const h3 = branchStmt({
+        state: {
+            ...cow_ret_obj.state,
+            context: h2
+        },
+        condition: inplace.cond_id,
+        yes_start: inplace.start,
+        yes_count: inplace.count,
+        no_start: 0,
+        no_count: 0
+    })
+
+    const h4 = binding({
+        state: h3.context,
+        name: bytes.fromText("cow_bc"),
+        value: cow_bc_expr.id
+    })
+
+    const h5 = cowClone({
+        state: {
+            ...h3,
+            context: h4
+        },
+        entries_name: "cow_entries",
+        ctrl_name: "cow_ctrl",
+        slots_name: "cow_slots",
+        entries_id: cow_entries_id.id,
+        ctrl_id: cow_ctrl_id.id,
+        slots_id: cow_slots_id.id,
+        bucket_count: cow_bc_id.id,
+        alloc_fn: env.alloc_fn,
+        self_entries: env.self_entries,
+        self_ctrl: env.self_ctrl,
+        self_slots: env.self_slots,
+        self_len: env.self_len
+    })
+
+    const h6 = assignment({
+        state: h5.context,
+        target: cow_entry_val.id,
+        value: in.val_id
+    })
+
+    const h7 = result({
+        state: h6,
+        value: cow_ret.id
+    })
+
+    const done: State = {
+        ...h5,
+        context: h7,
+        valid: h5.valid && h7.valid
+    }
+
+    return {
+        state: done,
+        start: hit_start,
+        count: stmtPos(done) - hit_start
+    }
+}

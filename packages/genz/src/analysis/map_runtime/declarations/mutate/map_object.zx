@@ -1,0 +1,87 @@
+import bytes from "std:bytes"
+
+import field from "../../../../ast/context/field"
+import object from "../../../../ast/context/object"
+import appendFields from "../ast/append_fields"
+
+import type { State, Node as Output } from "../model"
+
+export type Input = {
+    state: State,
+    entries_buf: u32,
+    len: u32,
+    cap: u32,
+    ctrl_buf: u32,
+    slots_buf: u32,
+    bucket_mask: u32
+}
+
+/// Emits `.{ .entries = entries_buf.ptr, .len = len, .cap = cap, .ctrl = ctrl_buf.ptr, .slots = slots_buf.ptr, .bucket_mask = bucket_mask }`.
+export default function (in: Input): Output {
+    const entries_ptr = field({
+        state: in.state.context,
+        target: in.entries_buf,
+        name: bytes.fromText("ptr")
+    })
+
+    const ctrl_ptr = field({
+        state: entries_ptr.state,
+        target: in.ctrl_buf,
+        name: bytes.fromText("ptr")
+    })
+
+    const slots_ptr = field({
+        state: ctrl_ptr.state,
+        target: in.slots_buf,
+        name: bytes.fromText("ptr")
+    })
+
+    const appended = appendFields({
+        state: {
+            ...in.state,
+            context: slots_ptr.state
+        },
+        fields: [
+            {
+                name: "entries",
+                value: entries_ptr.id
+            },
+            {
+                name: "len",
+                value: in.len
+            },
+            {
+                name: "cap",
+                value: in.cap
+            },
+            {
+                name: "ctrl",
+                value: ctrl_ptr.id
+            },
+            {
+                name: "slots",
+                value: slots_ptr.id
+            },
+            {
+                name: "bucket_mask",
+                value: in.bucket_mask
+            }
+        ]
+    })
+
+    const obj = object({
+        state: appended.state.context,
+        type_expr: null,
+        first: appended.start,
+        count: appended.count
+    })
+
+    return {
+        id: obj.id,
+        state: {
+            ...appended.state,
+            context: obj.state,
+            valid: appended.state.valid && obj.state.valid
+        }
+    }
+}

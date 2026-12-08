@@ -1,0 +1,99 @@
+import integers from "std:integer"
+
+import { ExpressionsKind } from "../../../../printer/model/expressions"
+import containerType from "../ast/container_type"
+import emptyPtr from "../ast/empty_ptr"
+import wrapper from "../ast/wrapper"
+
+import type { State } from "../model"
+
+export type Input = State
+
+export type Output = State
+
+/// Emits `ZxMap` backing fields and `ContainerType` covering all contiguous inner declarations.
+export default function (in: Input): Output {
+    const entries_ptr_type = wrapper({
+        state: in,
+        kind: ExpressionsKind.ManyPointer,
+        value: in.symbols.entry
+    })
+
+    const ctrl_ptr_type = wrapper({
+        state: entries_ptr_type.state,
+        kind: ExpressionsKind.ManyPointer,
+        value: in.symbols.u8_prim
+    })
+
+    const slots_ptr_type = wrapper({
+        state: ctrl_ptr_type.state,
+        kind: ExpressionsKind.ManyPointer,
+        value: in.symbols.u32_prim
+    })
+
+    const entries_default = emptyPtr({
+        state: slots_ptr_type.state,
+        element: in.symbols.entry
+    })
+
+    const ctrl_default = emptyPtr({
+        state: entries_default.state,
+        element: in.symbols.u8_prim
+    })
+
+    const slots_default = emptyPtr({
+        state: ctrl_default.state,
+        element: in.symbols.u32_prim
+    })
+
+    const s = slots_default.state
+
+    const decls_count =
+        s.source.declaration_base +
+        integers.narrow(s.declarations.tags.length) -
+        s.map_decls_start
+
+    const container = containerType({
+        state: s,
+        fields: [
+            {
+                name: "entries",
+                value: entries_ptr_type.id,
+                default_value: entries_default.id
+            },
+            {
+                name: "len",
+                value: s.symbols.u32_prim,
+                default_value: s.symbols.zero
+            },
+            {
+                name: "cap",
+                value: s.symbols.u32_prim,
+                default_value: s.symbols.zero
+            },
+            {
+                name: "ctrl",
+                value: ctrl_ptr_type.id,
+                default_value: ctrl_default.id
+            },
+            {
+                name: "slots",
+                value: slots_ptr_type.id,
+                default_value: slots_default.id
+            },
+            {
+                name: "bucket_mask",
+                value: s.symbols.u32_prim,
+                default_value: s.symbols.zero
+            }
+        ],
+        decls_start: s.map_decls_start,
+        decls_count
+    })
+
+    return {
+        ...container.state,
+        map_decls_count: decls_count,
+        map_container: container.id
+    }
+}

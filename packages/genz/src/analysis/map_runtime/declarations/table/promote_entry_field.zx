@@ -1,0 +1,68 @@
+import bytes from "std:bytes"
+
+import call from "../../../../ast/context/call"
+import field from "../../../../ast/context/field"
+import subscript from "../../../../ast/context/subscript"
+import tryValue from "../../../../ast/context/try_value"
+
+import type { State, Node as Output } from "../model"
+
+export type Input = {
+    state: State,
+    type_id: u32,
+    dst: u32,
+    src_arena: u32,
+    map: u32,
+    map_alloc: u32,
+    self_entries: u32,
+    i: u32,
+    field_name: string,
+    stats: u32,
+    claim: u32,
+    promote_fn: u32
+}
+
+/// Emits `try promoteFn(type_id, dst, src_arena, map, map_alloc, self.entries[i].<field_name>, stats, claim)`.
+export default function (in: Input): Output {
+    const entry_at = subscript({
+        state: in.state.context,
+        target: in.self_entries,
+        index: in.i
+    })
+
+    const fld = field({
+        state: entry_at.state,
+        target: entry_at.id,
+        name: bytes.fromText(in.field_name)
+    })
+
+    const prom_call = call({
+        state: fld.state,
+        callee: in.promote_fn,
+        arguments: [
+            in.type_id,
+            in.dst,
+            in.src_arena,
+            in.map,
+            in.map_alloc,
+            fld.id,
+            in.stats,
+            in.claim
+        ],
+        fallible: false
+    })
+
+    const res = tryValue({
+        state: prom_call.state,
+        value: prom_call.id
+    })
+
+    return {
+        id: res.id,
+        state: {
+            ...in.state,
+            context: res.state,
+            valid: in.state.valid && res.state.valid
+        }
+    }
+}

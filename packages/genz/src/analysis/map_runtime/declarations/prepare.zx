@@ -1,0 +1,181 @@
+import bytes from "std:bytes"
+
+import boolean from "../../../ast/context/boolean"
+import builtin from "../../../ast/context/builtin"
+import identifier from "../../../ast/context/identifier"
+import initialize from "../../../ast/context/initialize"
+import integer from "../../../ast/context/integer"
+import nullValue from "../../../ast/context/null_value"
+import primitive from "../../../ast/context/primitive"
+import unit from "../../../ast/context/unit"
+import makeDeclarations from "../../../ast/declarations/table/create"
+import makeFields from "../../../ast/fields/empty"
+import {
+    ExpressionsBuiltinName,
+    ExpressionsPrimitive as P
+} from "../../../printer/model/expressions"
+
+import type { Input, State } from "./model"
+
+export type Output = State
+
+/// Initializes shared symbol expressions, extra extension columns, and tables for `ZxMap`/`ZxSet` AST generation.
+export default function (in: Input): Output {
+    const start = initialize(in.bases)
+
+    const k = identifier({
+        state: start,
+        name: bytes.fromText("K")
+    })
+
+    const v = identifier({
+        state: k.state,
+        name: bytes.fromText("V")
+    })
+
+    const entry = identifier({
+        state: v.state,
+        name: bytes.fromText("Entry")
+    })
+
+    const u8_prim = primitive({
+        state: entry.state,
+        value: P.U8
+    })
+
+    const u32_prim = primitive({
+        state: u8_prim.state,
+        value: P.U32
+    })
+
+    const u64_prim = primitive({
+        state: u32_prim.state,
+        value: P.U64
+    })
+
+    const usize_prim = primitive({
+        state: u64_prim.state,
+        value: P.Usize
+    })
+
+    const bool_prim = primitive({
+        state: usize_prim.state,
+        value: P.Bool
+    })
+
+    const type_prim = primitive({
+        state: bool_prim.state,
+        value: P.Type
+    })
+
+    const void_prim = primitive({
+        state: type_prim.state,
+        value: P.Void
+    })
+
+    const anytype_prim = primitive({
+        state: void_prim.state,
+        value: P.Anytype
+    })
+
+    const zero = integer({
+        state: anytype_prim.state,
+        value: 0
+    })
+
+    const one = integer({
+        state: zero.state,
+        value: 1
+    })
+
+    const two = integer({
+        state: one.state,
+        value: 2
+    })
+
+    const three = integer({
+        state: two.state,
+        value: 3
+    })
+
+    const yes = boolean({
+        state: three.state,
+        value: true
+    })
+
+    const no = boolean({
+        state: yes.state,
+        value: false
+    })
+
+    const null_val = nullValue(no.state)
+    const unit_val = unit(null_val.state)
+
+    const allocator = identifier({
+        state: unit_val.state,
+        name: bytes.fromText("allocator")
+    })
+
+    const self_id = identifier({
+        state: allocator.state,
+        name: bytes.fromText("self")
+    })
+
+    const this_type = builtin({
+        state: self_id.state,
+        name: ExpressionsBuiltinName.This,
+        arguments: []
+    })
+
+    return {
+        source: in,
+        context: this_type.state,
+        fields: makeFields({}),
+        declarations: makeDeclarations({}),
+        extra: {
+            optional_type: [],
+            mutable_slice: [],
+            many_pointer: [],
+            const_pointer: [],
+            tuple_type: [],
+            struct_type_start: [],
+            struct_type_len: [],
+            container_type_fields_start: [],
+            container_type_fields_len: [],
+            container_type_declarations_start: [],
+            container_type_declarations_len: [],
+            error_union_payload: [],
+            error_union_errors: [],
+            error_union_inferred: []
+        },
+        symbols: {
+            k: k.id,
+            v: v.id,
+            entry: entry.id,
+            u8_prim: u8_prim.id,
+            u32_prim: u32_prim.id,
+            u64_prim: u64_prim.id,
+            usize_prim: usize_prim.id,
+            bool_prim: bool_prim.id,
+            type_prim: type_prim.id,
+            void_prim: void_prim.id,
+            anytype_prim: anytype_prim.id,
+            zero: zero.id,
+            one: one.id,
+            two: two.id,
+            three: three.id,
+            yes: yes.id,
+            no: no.id,
+            null_val: null_val.id,
+            unit_val: unit_val.id,
+            allocator: allocator.id,
+            self_id: self_id.id,
+            this_type: this_type.id
+        },
+        map_decls_start: 0,
+        map_decls_count: 0,
+        map_container: 0,
+        set_container: 0,
+        valid: this_type.state.valid
+    }
+}

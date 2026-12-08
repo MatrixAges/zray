@@ -1,0 +1,171 @@
+import bytes from "std:bytes"
+
+import binary from "../../../../ast/context/binary"
+import builtin from "../../../../ast/context/builtin"
+import field from "../../../../ast/context/field"
+import object from "../../../../ast/context/object"
+import {
+    ExpressionsBinaryOperator,
+    ExpressionsBuiltinName
+} from "../../../../printer/model/expressions"
+import appendFields from "../ast/append_fields"
+import asType from "../ast/as_type"
+
+import type { State } from "../model"
+
+export type Input = {
+    state: State,
+    self_len: u32,
+    self_mask: u32,
+    bcount: u32,
+    stats: u32,
+    new_entries: u32,
+    new_ctrl: u32,
+    new_slots: u32
+}
+
+export type Output = {
+    state: State,
+    stats_bytes: u32,
+    next_bytes: u32,
+    ret_obj: u32
+}
+
+/// Emits `stats.bytes` update expressions and the promoted `@This()` struct literal for `promoteEpoch`.
+export default function (in: Input): Output {
+    const s0 = in.state
+
+    const sz_entry = builtin({
+        state: s0.context,
+        name: ExpressionsBuiltinName.SizeOf,
+        arguments: [s0.symbols.entry]
+    })
+
+    const len_usize = asType({
+        state: {
+            ...s0,
+            context: sz_entry.state,
+            valid: s0.valid && sz_entry.state.valid
+        },
+        target_type: s0.symbols.usize_prim,
+        value: in.self_len
+    })
+
+    const entries_bytes = binary({
+        state: len_usize.state.context,
+        operator: ExpressionsBinaryOperator.Multiply,
+        left: sz_entry.id,
+        right: len_usize.id
+    })
+
+    const sz_u32 = builtin({
+        state: entries_bytes.state,
+        name: ExpressionsBuiltinName.SizeOf,
+        arguments: [s0.symbols.u32_prim]
+    })
+
+    const slots_bytes = binary({
+        state: sz_u32.state,
+        operator: ExpressionsBinaryOperator.Multiply,
+        left: sz_u32.id,
+        right: in.bcount
+    })
+
+    const bucket_bytes = binary({
+        state: slots_bytes.state,
+        operator: ExpressionsBinaryOperator.Add,
+        left: in.bcount,
+        right: slots_bytes.id
+    })
+
+    const added_bytes = binary({
+        state: bucket_bytes.state,
+        operator: ExpressionsBinaryOperator.Add,
+        left: entries_bytes.id,
+        right: bucket_bytes.id
+    })
+
+    const stats_bytes = field({
+        state: added_bytes.state,
+        target: in.stats,
+        name: bytes.fromText("bytes")
+    })
+
+    const next_bytes = binary({
+        state: stats_bytes.state,
+        operator: ExpressionsBinaryOperator.Add,
+        left: stats_bytes.id,
+        right: added_bytes.id
+    })
+
+    const new_entries_ptr = field({
+        state: next_bytes.state,
+        target: in.new_entries,
+        name: bytes.fromText("ptr")
+    })
+
+    const new_ctrl_ptr = field({
+        state: new_entries_ptr.state,
+        target: in.new_ctrl,
+        name: bytes.fromText("ptr")
+    })
+
+    const new_slots_ptr = field({
+        state: new_ctrl_ptr.state,
+        target: in.new_slots,
+        name: bytes.fromText("ptr")
+    })
+
+    const s1 = {
+        ...len_usize.state,
+        context: new_slots_ptr.state,
+        valid: len_usize.state.valid && new_slots_ptr.state.valid
+    }
+
+    const ret_fields = appendFields({
+        state: s1,
+        fields: [
+            {
+                name: "entries",
+                value: new_entries_ptr.id
+            },
+            {
+                name: "len",
+                value: in.self_len
+            },
+            {
+                name: "cap",
+                value: s0.symbols.zero
+            },
+            {
+                name: "ctrl",
+                value: new_ctrl_ptr.id
+            },
+            {
+                name: "slots",
+                value: new_slots_ptr.id
+            },
+            {
+                name: "bucket_mask",
+                value: in.self_mask
+            }
+        ]
+    })
+
+    const ret_obj = object({
+        state: ret_fields.state.context,
+        first: ret_fields.start,
+        count: ret_fields.count
+    })
+
+    return {
+        state: {
+            ...ret_fields.state,
+            context: ret_obj.state,
+            valid: ret_fields.state.valid && ret_obj.state.valid
+        },
+        stats_bytes: stats_bytes.id,
+        next_bytes: next_bytes.id,
+        ret_obj: ret_obj.id
+    }
+}

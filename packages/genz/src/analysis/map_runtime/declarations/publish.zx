@@ -1,0 +1,93 @@
+import integers from "std:integer"
+
+import result from "../../../ast/context/result"
+import addFn from "./ast/add_fn"
+import stmtPos from "./ast/stmt_pos"
+
+import type { State, Output as Result } from "./model"
+
+export type Input = State
+
+export type Output = Result
+
+/// Publishes top-level `ZxMap` and `ZxSet` declarations and returns final AST output tables.
+export default function (in: Input): Output {
+    const map_body_start = stmtPos(in)
+
+    const map_ret = result({
+        state: in.context,
+        value: in.map_container
+    })
+
+    const after_map_body: State = {
+        ...in,
+        context: map_ret,
+        valid: in.valid && map_ret.valid
+    }
+
+    const map_body_count = stmtPos(after_map_body) - map_body_start
+    const set_body_start = stmtPos(after_map_body)
+
+    const set_ret = result({
+        state: after_map_body.context,
+        value: after_map_body.set_container
+    })
+
+    const after_set_body: State = {
+        ...after_map_body,
+        context: set_ret,
+        valid: after_map_body.valid && set_ret.valid
+    }
+
+    const set_body_count = stmtPos(after_set_body) - set_body_start
+    const declaration_start = integers.narrow(after_set_body.declarations.tags.length)
+
+    const after_map = addFn({
+        state: after_set_body,
+        name: "ZxMap",
+        params: [
+            {
+                name: "K",
+                value: after_set_body.symbols.type_prim,
+                comptime_parameter: true
+            },
+            {
+                name: "V",
+                value: after_set_body.symbols.type_prim,
+                comptime_parameter: true
+            }
+        ],
+        return_type: after_set_body.symbols.type_prim,
+        body_start: map_body_start,
+        body_count: map_body_count,
+        exported: after_set_body.source.exported
+    })
+
+    const after_set = addFn({
+        state: after_map,
+        name: "ZxSet",
+        params: [
+            {
+                name: "K",
+                value: after_map.symbols.type_prim,
+                comptime_parameter: true
+            }
+        ],
+        return_type: after_map.symbols.type_prim,
+        body_start: set_body_start,
+        body_count: set_body_count,
+        exported: after_map.source.exported
+    })
+
+    return {
+        context: after_set.context,
+        statements: after_set.context.statements,
+        variables: after_set.context.variables,
+        fields: after_set.fields,
+        declarations: after_set.declarations,
+        extra: after_set.extra,
+        valid: after_set.valid && after_set.context.valid,
+        uses_allocator: false,
+        declaration_start
+    }
+}

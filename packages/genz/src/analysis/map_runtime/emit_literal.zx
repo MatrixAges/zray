@@ -1,0 +1,203 @@
+import bytes from "std:bytes"
+
+import assignment from "../../ast/context/assignment"
+import block from "../../ast/context/block"
+import boolean from "../../ast/context/boolean"
+import call from "../../ast/context/call"
+import emptyObject from "../../ast/context/empty_object"
+import field from "../../ast/context/field"
+import identifier from "../../ast/context/identifier"
+import initialize from "../../ast/context/initialize"
+import integer from "../../ast/context/integer"
+import subscript from "../../ast/context/subscript"
+import variable from "../../ast/context/variable"
+import fresh from "../../ast/fresh"
+import argToAbi from "./arg_to_abi"
+
+import type { Table as TypeTable } from "core/type_table/model"
+import type { Input as Origin, Variables } from "../../ast/context/model"
+import type { Columns as Forms } from "../../ast/expressions/forms/model"
+import type { Columns as Expressions } from "../../ast/expressions/model"
+import type { Columns as Statements } from "../../ast/statements/model"
+
+export type EntryInput = {
+    key_expr: u32,
+    key_type: u32,
+    val_expr: u32,
+    val_type: u32
+}
+
+export type Input = {
+    origin: Origin,
+    state_active: bool,
+    types: TypeTable,
+    map_type_expr: u32,
+    entries: EntryInput[]
+}
+
+export type Output = {
+    expressions: Expressions,
+    forms: Forms,
+    statements: Statements,
+    variables: Variables,
+    serial: u64,
+    valid: bool,
+    root: u32
+}
+
+/// Lowers `ExpressionKind.Map` into either `.{}` when empty or an exclusive seeded block.
+export default function (in: Input): Output {
+    const start = initialize(in.origin)
+
+    if (in.entries.length == 0) {
+        const empty = emptyObject(start)
+
+        return {
+            ...empty.state.pick([
+                "expressions",
+                "forms",
+                "statements",
+                "variables",
+                "serial",
+                "valid"
+            ]),
+            root: empty.id
+        }
+    }
+
+    const blk_label = fresh({
+        serial: start.serial,
+        prefix: "zx_map_lit_"
+    })
+
+    const var_name = fresh({
+        serial: blk_label.serial,
+        prefix: "zx_map_acc_"
+    })
+
+    const var_ident = identifier({
+        state: {
+            ...start,
+            serial: var_name.serial
+        },
+        name: var_name.name
+    })
+
+    const alloc_ident = identifier({
+        state: var_ident.state,
+        name: bytes.fromText("allocator")
+    })
+
+    const true_lit = boolean({
+        state: alloc_ident.state,
+        value: true
+    })
+
+    const zero_idx = integer({
+        state: true_lit.state,
+        value: 0
+    })
+
+    const empty_u32: u32[] = []
+
+    const converted = loop({
+        state: zero_idx.state,
+        pos: 0,
+        keys: empty_u32,
+        vals: empty_u32
+    }, {
+        while: s => s.pos < in.entries.length && s.state.valid,
+        next: s => {
+            const entry = in.entries[s.pos]
+            const key = argToAbi({
+                state: s.state,
+                state_active: in.state_active,
+                types: in.types,
+                arg_type: entry.key_type,
+                raw_expr: entry.key_expr
+            })
+
+            const val = argToAbi({
+                state: key.state,
+                state_active: in.state_active,
+                types: in.types,
+                arg_type: entry.val_type,
+                raw_expr: entry.val_expr
+            })
+
+            s.state = val.state
+            s.keys = s.keys.push(key.id)[0]
+            s.vals = s.vals.push(val.id)[0]
+            s.pos += 1
+        }
+    })
+
+    const empty_init = emptyObject(converted.state)
+    const stmt_start = empty_init.state.statements.tags.length
+
+    const decl_state = variable({
+        state: empty_init.state,
+        name: var_name.name,
+        type_expr: in.map_type_expr,
+        value: empty_init.id
+    })
+
+    const populated = loop({
+        state: decl_state,
+        pos: 0
+    }, {
+        while: s => s.pos < converted.keys.length && s.state.valid,
+        next: s => {
+            const set_fn = field({
+                state: s.state,
+                target: var_ident.id,
+                name: bytes.fromText("set")
+            })
+
+            const checked = call({
+                state: set_fn.state,
+                callee: set_fn.id,
+                arguments: [
+                    alloc_ident.id,
+                    converted.keys[s.pos],
+                    converted.vals[s.pos],
+                    true_lit.id
+                ],
+                fallible: true
+            })
+
+            const next_map = subscript({
+                state: checked.state,
+                target: checked.id,
+                index: zero_idx.id
+            })
+
+            s.state = assignment({
+                state: next_map.state,
+                target: var_ident.id,
+                value: next_map.id
+            })
+            s.pos += 1
+        },
+        return: s => s.state
+    })
+
+    const wrapped = block({
+        state: populated,
+        label: blk_label.name,
+        first: stmt_start,
+        value: var_ident.id
+    })
+
+    return {
+        ...wrapped.state.pick([
+            "expressions",
+            "forms",
+            "statements",
+            "variables",
+            "serial",
+            "valid"
+        ]),
+        root: wrapped.id
+    }
+}

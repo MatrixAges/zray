@@ -1,0 +1,68 @@
+import assignment from "../../../../ast/context/assignment"
+import binary from "../../../../ast/context/binary"
+import conditional from "../../../../ast/context/conditional"
+import { ExpressionsBinaryOperator as O } from "../../../../printer/model/expressions"
+import stmtPos from "../ast/stmt_pos"
+
+import type { State } from "../model"
+
+export type Input = {
+    state: State,
+    idx_id: u32,
+    mask_id: u32
+}
+
+export type Output = {
+    state: State,
+    start: u32,
+    count: u32
+}
+
+/// Emits a linear-probing step body `idx = if (idx == mask) 0 else idx + 1;`.
+export default function (in: Input): Output {
+    const { symbols } = in.state
+
+    const at_end = binary({
+        state: in.state.context,
+        operator: O.Equal,
+        left: in.idx_id,
+        right: in.mask_id
+    })
+
+    const inc = binary({
+        state: at_end.state,
+        operator: O.Add,
+        left: in.idx_id,
+        right: symbols.one
+    })
+
+    const next_idx = conditional({
+        state: inc.state,
+        condition: at_end.id,
+        yes: symbols.zero,
+        no: inc.id
+    })
+
+    const start = stmtPos({
+        ...in.state,
+        context: next_idx.state
+    })
+
+    const stmt = assignment({
+        state: next_idx.state,
+        target: in.idx_id,
+        value: next_idx.id
+    })
+
+    const done: State = {
+        ...in.state,
+        context: stmt,
+        valid: in.state.valid && stmt.valid
+    }
+
+    return {
+        state: done,
+        start,
+        count: stmtPos(done) - start
+    }
+}

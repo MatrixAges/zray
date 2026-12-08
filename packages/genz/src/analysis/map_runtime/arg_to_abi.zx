@@ -1,0 +1,85 @@
+import integers from "std:integer"
+import kind from "core/type_table/kind"
+import { Kind } from "core/type_table/model"
+
+import conditional from "../../ast/context/conditional"
+import identifier from "../../ast/context/identifier"
+import method from "../../ast/context/method"
+import nullValue from "../../ast/context/null_value"
+import fresh from "../../ast/fresh"
+
+import type { Table as TypeTable } from "core/type_table/model"
+import type { State, Node } from "../../ast/context/model"
+
+export type Input = {
+    state: State,
+    state_active: bool,
+    types: TypeTable,
+    arg_type: u32,
+    raw_expr: u32
+}
+
+export type Output = Node
+
+/// Converts a state-owned list or optional-list argument into its ABI slice view for `ZxMap`/`ZxSet`.
+export default function (in: Input): Output {
+    if (!in.state_active) {
+        return {
+            state: in.state,
+            id: in.raw_expr
+        }
+    }
+
+    const idx = integers.widen(in.arg_type)
+    const k = kind(in.types.kinds[idx])
+
+    if (k == Kind.List) {
+        return method({
+            state: in.state,
+            target: in.raw_expr,
+            path: ["view"],
+            arguments: []
+        })
+    }
+
+    if (k == Kind.Optional) {
+        const inner = integers.widen(in.types.first[idx])
+
+        if (kind(in.types.kinds[inner]) == Kind.List) {
+            const cap = fresh({
+                serial: in.state.serial,
+                prefix: "zx_map_opt_"
+            })
+
+            const cap_ident = identifier({
+                state: {
+                    ...in.state,
+                    serial: cap.serial
+                },
+                name: cap.name
+            })
+
+            const viewed = method({
+                state: cap_ident.state,
+                target: cap_ident.id,
+                path: ["view"],
+                arguments: []
+            })
+
+            const empty = nullValue(viewed.state)
+
+            return conditional({
+                state: empty.state,
+                condition: in.raw_expr,
+                yes: viewed.id,
+                no: empty.id,
+                capture: cap.name
+            })
+        }
+    }
+
+    return {
+        state: in.state,
+        id: in.raw_expr
+    }
+}

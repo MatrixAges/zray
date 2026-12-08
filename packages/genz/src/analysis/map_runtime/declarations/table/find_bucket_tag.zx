@@ -1,0 +1,123 @@
+import bytes from "std:bytes"
+
+import binding from "../../../../ast/context/binding"
+import field from "../../../../ast/context/field"
+import result from "../../../../ast/context/result"
+import subscript from "../../../../ast/context/subscript"
+import branchStmt from "../ast/branch_stmt"
+import callId from "../ast/call_id"
+import stmtPos from "../ast/stmt_pos"
+
+import type { State } from "../model"
+
+export type Input = {
+    state: State,
+    key: u32,
+    idx: u32,
+    slot: u32
+}
+
+export type Output = {
+    state: State,
+    start: u32,
+    count: u32
+}
+
+/// Emits the `c == tag` branch body for `findBucket` (`slot` binding + `eqlKey` check).
+export default function (in: Input): Output {
+    const s0 = in.state
+    const self_id = s0.symbols.self_id
+
+    const eql_yes_start = stmtPos(s0)
+
+    const eql_yes_ctx = result({
+        state: s0.context,
+        value: in.idx
+    })
+
+    const s1 = {
+        ...s0,
+        context: eql_yes_ctx,
+        valid: s0.valid && eql_yes_ctx.valid
+    }
+
+    const eql_yes_count = stmtPos(s1) - eql_yes_start
+
+    const entries_fld = field({
+        state: s1.context,
+        target: self_id,
+        name: bytes.fromText("entries")
+    })
+
+    const entry_at = subscript({
+        state: entries_fld.state,
+        target: entries_fld.id,
+        index: in.slot
+    })
+
+    const entry_key = field({
+        state: entry_at.state,
+        target: entry_at.id,
+        name: bytes.fromText("key")
+    })
+
+    const s2 = {
+        ...s1,
+        context: entry_key.state,
+        valid: s1.valid && entry_key.state.valid
+    }
+
+    const key_match = callId({
+        state: s2,
+        name: "eqlKey",
+        arguments: [
+            entry_key.id,
+            in.key
+        ]
+    })
+
+    const slots_fld = field({
+        state: key_match.state.context,
+        target: self_id,
+        name: bytes.fromText("slots")
+    })
+
+    const slot_at = subscript({
+        state: slots_fld.state,
+        target: slots_fld.id,
+        index: in.idx
+    })
+
+    const s3 = {
+        ...key_match.state,
+        context: slot_at.state,
+        valid: key_match.state.valid && slot_at.state.valid
+    }
+
+    const c_tag_start = stmtPos(s3)
+
+    const slot_bind = binding({
+        state: s3.context,
+        name: bytes.fromText("slot"),
+        value: slot_at.id
+    })
+
+    const s4 = branchStmt({
+        state: {
+            ...s3,
+            context: slot_bind,
+            valid: s3.valid && slot_bind.valid
+        },
+        condition: key_match.id,
+        yes_start: eql_yes_start,
+        yes_count: eql_yes_count,
+        no_start: 0,
+        no_count: 0
+    })
+
+    return {
+        state: s4,
+        start: c_tag_start,
+        count: stmtPos(s4) - c_tag_start
+    }
+}

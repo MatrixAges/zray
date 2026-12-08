@@ -1,0 +1,29 @@
+import method from "../../../../ast/context/method"
+
+import type { State, Node as Output } from "../model"
+
+export type Input = {
+    state: State,
+    target: u32,
+    member: string,
+    arguments: u32[]
+}
+
+/// Emits `(target).<member>(<arguments...>)` inside `State`.
+export default function (in: Input): Output {
+    const res = method({
+        state: in.state.context,
+        target: in.target,
+        path: [in.member],
+        arguments: in.arguments
+    })
+
+    return {
+        id: res.id,
+        state: {
+            ...in.state,
+            context: res.state,
+            valid: in.state.valid && res.state.valid
+        }
+    }
+}

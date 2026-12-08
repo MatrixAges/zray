@@ -1,0 +1,40 @@
+import integers from "std:integer"
+
+export type Input = {
+    store_backed: bool[],
+    in_place: bool,
+    slot_first: u32[],
+    transfers: u64[],
+    target: u32
+}
+
+export type Output = bool
+
+/// Returns true when a `Map`/`Set` mutation target is uniquely owned and not store-backed.
+export default function (in: Input): Output {
+    const idx = integers.widen(in.target)
+
+    if (idx < in.store_backed.length && in.store_backed[idx]) {
+        return false
+    }
+
+    if (!in.in_place || idx + 1 >= in.slot_first.length) {
+        return false
+    }
+
+    const first = in.slot_first[idx]
+    const end = in.slot_first[idx + 1]
+
+    if (end <= first) {
+        return false
+    }
+
+    const bit = integers.widen(first - in.slot_first[0])
+    const word = bit / 64
+
+    if (word >= in.transfers.length) {
+        return false
+    }
+
+    return integers.andBits(in.transfers[word], integers.bitMask(bit % 64)) != 0
+}

@@ -1,0 +1,92 @@
+import addFn from "../ast/add_fn"
+import deleteBody from "./delete_body"
+import deleteCow from "./delete_cow"
+import deleteExprs from "./delete_exprs"
+import deleteFast from "./delete_fast"
+import deleteMiss from "./delete_miss"
+import deletePrep from "./delete_prep"
+import deleteShift from "./delete_shift"
+import makeEnv from "./env"
+
+import type { State } from "../model"
+
+export type Input = State
+
+export type Output = State
+
+/// Emits `pub fn delete(self, allocator, key, exclusive)` into `state.declarations`.
+export default function (in: Input): Output {
+    const ids = deletePrep(makeEnv(in))
+
+    const { env } = ids
+    const { symbols } = env.state
+
+    const miss = deleteMiss(ids)
+
+    const fast = deleteFast({
+        ids,
+        state: miss.state
+    })
+
+    const cow = deleteCow({
+        env,
+        state: fast.state
+    })
+
+    const shift = deleteShift({
+        ids,
+        state: cow.state
+    })
+
+    const exprs = deleteExprs({
+        ids,
+        state: shift.state,
+        miss_start: miss.miss_start,
+        miss_count: miss.miss_count
+    })
+
+    const body = deleteBody({
+        ids,
+        exprs,
+        one_start: fast.one_start,
+        one_count: fast.one_count,
+        excl_yes_start: cow.excl_yes_start,
+        excl_yes_count: cow.excl_yes_count,
+        excl_no_start: cow.excl_no_start,
+        excl_no_count: cow.excl_no_count,
+        bshift_start: shift.bshift_start,
+        bshift_count: shift.bshift_count,
+        e_shift_start: shift.e_shift_start,
+        e_shift_count: shift.e_shift_count,
+        slot_upd_start: shift.slot_upd_start,
+        slot_upd_count: shift.slot_upd_count
+    })
+
+    return addFn({
+        state: body.state,
+        name: "delete",
+        params: [
+            {
+                name: "self",
+                value: symbols.this_type
+            },
+            {
+                name: "allocator",
+                value: env.alloc_type
+            },
+            {
+                name: "key",
+                value: symbols.k
+            },
+            {
+                name: "exclusive",
+                value: symbols.bool_prim,
+                comptime_parameter: true
+            }
+        ],
+        return_type: env.ret_type,
+        body_start: body.body_start,
+        body_count: body.body_count,
+        exported: true
+    })
+}

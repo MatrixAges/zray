@@ -1,0 +1,76 @@
+import call from "../../ast/context/call"
+import conditional from "../../ast/context/conditional"
+import identifier from "../../ast/context/identifier"
+import method from "../../ast/context/method"
+import nullValue from "../../ast/context/null_value"
+import fresh from "../../ast/fresh"
+import namedRef from "../string_append/named_ref"
+
+import type { State, Node } from "../../ast/context/model"
+
+export type Input = {
+    state: State,
+    shared_types: bool,
+    opt_expr: u32,
+    elem_type_expr?: u32
+}
+
+export type Output = Node
+
+/// Converts an optional ABI slice returned by `ZxMap` back into an optional `ZxSlice(T)` when in state mode.
+export default function (in: Input): Output {
+    if (in.elem_type_expr == null) {
+        return {
+            state: in.state,
+            id: in.opt_expr
+        }
+    }
+
+    const slice_ref = namedRef({
+        state: in.state,
+        shared_types: in.shared_types,
+        name: "ZxSlice"
+    })
+
+    const slice_ctor = call({
+        state: slice_ref.state,
+        callee: slice_ref.id,
+        arguments: [in.elem_type_expr],
+        fallible: false
+    })
+
+    const cap = fresh({
+        serial: slice_ctor.state.serial,
+        prefix: "zx_map_slice_"
+    })
+
+    const cap_ident = identifier({
+        state: {
+            ...slice_ctor.state,
+            serial: cap.serial
+        },
+        name: cap.name
+    })
+
+    const null_cap = nullValue(cap_ident.state)
+
+    const converted = method({
+        state: null_cap.state,
+        target: slice_ctor.id,
+        path: ["fromSlice"],
+        arguments: [
+            cap_ident.id,
+            null_cap.id
+        ]
+    })
+
+    const null_else = nullValue(converted.state)
+
+    return conditional({
+        state: null_else.state,
+        condition: in.opt_expr,
+        yes: converted.id,
+        no: null_else.id,
+        capture: cap.name
+    })
+}

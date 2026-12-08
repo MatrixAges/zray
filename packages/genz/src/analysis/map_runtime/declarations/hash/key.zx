@@ -1,0 +1,115 @@
+import bytes from "std:bytes"
+
+import address from "../../../../ast/context/address"
+import expressionStatement from "../../../../ast/context/expression_statement"
+import identifier from "../../../../ast/context/identifier"
+import result from "../../../../ast/context/result"
+import variable from "../../../../ast/context/variable"
+import addFn from "../ast/add_fn"
+import callId from "../ast/call_id"
+import methodCall from "../ast/method_call"
+import stdPath from "../ast/std_path"
+import stmtPos from "../ast/stmt_pos"
+
+import type { State } from "../model"
+
+export type Input = State
+
+export type Output = State
+
+/// Emits `fn hashKey(key: K) u64` into `state.declarations`.
+export default function (in: Input): Output {
+    const key_id = identifier({
+        state: in.context,
+        name: bytes.fromText("key")
+    })
+
+    const wyhash_ty = stdPath({
+        state: {
+            ...in,
+            context: key_id.state,
+            valid: in.valid && key_id.state.valid
+        },
+        parts: [
+            "hash",
+            "Wyhash"
+        ]
+    })
+
+    const init_call = methodCall({
+        state: wyhash_ty.state,
+        target: wyhash_ty.id,
+        member: "init",
+        arguments: [in.symbols.zero]
+    })
+
+    const hasher_id = identifier({
+        state: init_call.state.context,
+        name: bytes.fromText("hasher")
+    })
+
+    const hasher_addr = address({
+        state: hasher_id.state,
+        value: hasher_id.id
+    })
+
+    const call_into = callId({
+        state: {
+            ...init_call.state,
+            context: hasher_addr.state,
+            valid: init_call.state.valid && hasher_addr.state.valid
+        },
+        name: "hashInto",
+        arguments: [
+            hasher_addr.id,
+            key_id.id
+        ]
+    })
+
+    const final_call = methodCall({
+        state: call_into.state,
+        target: hasher_id.id,
+        member: "final",
+        arguments: []
+    })
+
+    const s_pre = final_call.state
+    const body_start = stmtPos(s_pre)
+
+    const c1 = variable({
+        state: s_pre.context,
+        name: bytes.fromText("hasher"),
+        value: init_call.id
+    })
+
+    const c2 = expressionStatement({
+        state: c1,
+        value: call_into.id
+    })
+
+    const c3 = result({
+        state: c2,
+        value: final_call.id
+    })
+
+    const s_body: State = {
+        ...s_pre,
+        context: c3,
+        valid: s_pre.valid && c3.valid
+    }
+
+    return addFn({
+        state: s_body,
+        name: "hashKey",
+        params: [
+            {
+                name: "key",
+                value: in.symbols.k
+            }
+        ],
+        return_type: in.symbols.u64_prim,
+        body_start,
+        body_count: stmtPos(s_body) - body_start,
+        exported: false
+    })
+}
