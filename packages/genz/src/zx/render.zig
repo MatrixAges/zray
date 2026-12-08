@@ -7,6 +7,7 @@ pub const state_value = @import("state_value/root.zig");
 pub const references = @import("references.zig");
 pub const names = @import("names.zig");
 pub const function_analysis = @import("function_analysis.zig");
+pub const loop_copy = @import("loop_copy.zig");
 pub const constant_namespace = "zx.constants";
 
 pub fn prepare(allocator: std.mem.Allocator, program: zx.ir.Program) std.mem.Allocator.Error!zx.ir.Program {

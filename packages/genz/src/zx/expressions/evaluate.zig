@@ -28,6 +28,18 @@ const Outcome = union(enum) {
 };
 
 pub fn lower(self: *Lower, id: ir.ExprId, active: ?*Iteration, probe: Probe) Lower.Error!node.ExpressionId {
+    if (active == null) {
+        if (self.string_appends) |appends| {
+            if (self.program.expressions.kinds[@backingInt(id)] == .Template) {
+                const StringAppend = @import("../string_append.zig");
+
+                if (StringAppend.findMatch(appends, @backingInt(id))) |found| {
+                    return StringAppend.emitTemplateAppend(self, id, found.active, found.entry);
+                }
+            }
+        }
+    }
+
     var outcome = if (active) |context|
         try evaluate(buffered_entry, self, id, context, probe, .{})
     else

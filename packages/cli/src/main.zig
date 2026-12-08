@@ -147,8 +147,16 @@ fn compile(init: std.process.Init, args: []const []const u8, stdout: *std.Io.Wri
         try @import("cli/watch/interrupt.zig").run(init.io, backing, options, init.environ_map, stdout, stderr);
     } else if (options.watch) {
         try @import("cli/watch.zig").run(init.io, backing, options, init.environ_map, stdout, stderr);
+    } else if (options.checking) {
+        return @import("cli/loop_copy.zig").runCheck(init.io, backing, options, stderr);
     } else if ((options.formatting or options.linting) and !options.semantic_lint and !options.workspace_lint) {
-        return @import("cli/lint/batch.zig").run(init.io, backing, options, init.environ_map, stdout, stderr);
+        const ok = try @import("cli/lint/batch.zig").run(init.io, backing, options, init.environ_map, stdout, stderr);
+
+        if (ok and options.warn_loop_copy) {
+            try @import("cli/loop_copy.zig").reportForInputs(init.io, backing, options, stderr);
+        }
+
+        return ok;
     } else {
         var arena = std.heap.ArenaAllocator.init(backing);
 
@@ -165,6 +173,10 @@ fn compile(init: std.process.Init, args: []const []const u8, stdout: *std.Io.Wri
             .stderr = stderr,
         });
 
+        if (result == .success and options.warn_loop_copy and (options.linting or (!options.formatting and !options.verifying and !options.fpga))) {
+            try @import("cli/loop_copy.zig").reportForSource(init.io, backing, options.input, options.project, stderr);
+        }
+
         return result == .success;
     }
 
@@ -179,7 +191,7 @@ fn invalid(writer: *std.Io.Writer, message: []const u8) !bool {
 
 fn usage(writer: *std.Io.Writer) std.Io.Writer.Error!void {
     try writer.writeAll(package_usage.manifest_usage ++ package_usage.init_usage ++ package_usage.install_usage);
-    try writer.writeAll("zxc lint <source.zx|source.rx|pkg.yaml|pkg.lock.json> [--kind manifest|index|lock]\nzxc lint <source.zx|source.rx|pkg.yaml> --semantic [--project pkg.yaml]\nzxc lint pkg.yaml --workspace\n");
+    try writer.writeAll("zxc lint <source.zx|source.rx|pkg.yaml|pkg.lock.json> [--kind manifest|index|lock] [--warn-loop-copy]\nzxc lint <source.zx|source.rx|pkg.yaml> --semantic [--project pkg.yaml] [--warn-loop-copy]\nzxc check <source.zx|dir> [--project pkg.yaml] [--warn-loop-copy]\nzxc lint pkg.yaml --workspace\n");
     try writer.writeAll("Options for compile/build/verify/fpga: --no-cache --cache-stats\n");
     try writer.writeAll("build --watch --run [-- application arguments]: restart native app after successful builds; stdin closed, stdout/stderr inherited\n");
     try writer.writeAll("zxc verify <pkg.yaml> [--solver z3] [--out query.smt2]: verify all declared public modules\n");

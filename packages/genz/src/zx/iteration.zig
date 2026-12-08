@@ -18,6 +18,7 @@ pub const Projection = zx.facade.DerefOptionalField(Request, "fields");
 
 const Execution = struct {
     const Resources = @import("iteration_value/root.zig").Resources;
+    const StringAppend = @import("string_append.zig");
     const Snapshot = zx.facade.DerefOptionalField(Receipt, "spans");
 
     frame: *Frame,
@@ -26,6 +27,7 @@ const Execution = struct {
     cache: Cache = undefined,
     resources: Resources = undefined,
     resources_open: bool = false,
+    string_appends: ?StringAppend.ActiveLoop = null,
     fn resolve(self: *@This(), request: anytype) Lower.Error!Receipt {
         const frame = self.frame;
         const lowering = frame.lowering;
@@ -75,14 +77,21 @@ const Execution = struct {
 
             const prev_loop_sym = lowering.loop_state_symbol;
             const prev_loop_in_place = lowering.loop_state_in_place;
+            const prev_string_appends = lowering.string_appends;
+
+            if (eligible_step and self.string_appends == null) {
+                self.string_appends = try StringAppend.prepareActiveLoop(lowering, frame.iteration);
+            }
 
             defer {
                 lowering.loop_state_symbol = prev_loop_sym;
                 lowering.loop_state_in_place = prev_loop_in_place;
+                lowering.string_appends = prev_string_appends;
             }
 
             lowering.loop_state_symbol = if (eligible_step) @backingInt(frame.iteration.parameter) else null;
             lowering.loop_state_in_place = false;
+            lowering.string_appends = if (eligible_step and self.string_appends != null) &self.string_appends.? else prev_string_appends;
             receipt.expression = @backingInt(try @import("expressions/operand.zig").lower(lowering, child));
             receipt.in_place = if (eligible_step) lowering.loop_state_in_place else null;
         }
@@ -332,5 +341,11 @@ fn execute(frame: *Frame, temporary: std.mem.Allocator, renewal_source: ?*const 
         output = entry.executeCanonical(temporary, input) catch |err| return failure(err);
     }
 
-    return if (output.expression) |expression| @fromBackingInt(expression) else null;
+    const expr_id = output.expression orelse return null;
+
+    if (execution.string_appends) |*active| if (active.used) {
+        return try Execution.StringAppend.wrapLoopBuffers(self, active, @fromBackingInt(expr_id));
+    };
+
+    return @fromBackingInt(expr_id);
 }

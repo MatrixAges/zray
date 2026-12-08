@@ -135,7 +135,17 @@ const TypeDefinitions = struct {
         self.abi_types = self.types;
         self.abi_layouts = self.layouts;
 
-        if (result.growth) |growth| try appendTypeRows(self, declarations, growth);
+        if (result.growth) |growth| {
+            try appendTypeRows(self, declarations, growth);
+        } else if (!self.shared_types) {
+            if (declarations) |roots| {
+                const StringAppend = @import("string_append.zig");
+
+                if (StringAppend.programNeedsGrowth(self.program)) {
+                    try StringAppend.emitGrowthDecls(self, roots, exported);
+                }
+            }
+        }
 
         self.uses_allocator = self.uses_allocator or result.uses_allocator;
     }

@@ -32,6 +32,12 @@ export default function (in: Input): Output {
 
     const cache = state.no_cache || state.cache_stats
     const compiler_option = cache || state.solver != 0 || state.output != 0
+    const check_command = state.command == Command.Check
+    const disallowed_check_opt = state.solver != 0 || state.output != 0
+
+    if (check_command && disallowed_check_opt) {
+        return false
+    }
 
     const style_command = format || lint
 

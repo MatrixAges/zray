@@ -25,6 +25,7 @@ pub const ParseResult = frontend.ParseResult;
 pub const parseExpression = frontend.parseExpression;
 pub const ExpressionParseResult = frontend.ExpressionParseResult;
 pub const expressions = frontend.expressions;
+pub const loop_copy = @import("genz").zx.loop_copy;
 pub const analyze = frontend.analyze;
 pub const Context = frontend.Context;
 pub const analyzeWithContext = frontend.analyzeWithContext;

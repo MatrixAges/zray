@@ -7,8 +7,15 @@ export type Output = bool
 export default function (in: Input): Output {
     const format = in.command == Command.Format
     const lint = in.command == Command.Lint
+    const hardware = in.command == Command.Hardware
+    const verify = in.command == Command.Verify
     const format_only = in.check || in.write
     const style_command = format || lint
+    const unsupported_loop_copy = format || hardware || verify
+
+    if (in.warn_loop_copy && unsupported_loop_copy) {
+        return false
+    }
 
     if (format_only && !format) {
         return false

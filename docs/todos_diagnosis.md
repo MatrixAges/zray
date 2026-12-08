@@ -63,7 +63,7 @@ flowchart TD
 | **3A**      | §1.3 / §5.1                              | **2A**                           | 2 轨         | `core/src/memory/arena.zig`, `genz/src/analysis/{access/store.zx,expressions/evaluate/store_read.rx,store,gateway}`, `backends/zig/{modules,library}.zig` | 运行时 `<Store>` & Gateway ABI 变更             | `[x]`（`S3-A1` / `S3-A2` 全量完结）                             |
 | **3B**      | §5.2 / §5.3                              | Stage 0（可独立并行）            | 2 轨         | `genz/src/analysis/host/{json_codec,json_output,cli,wasm,node}`, `napi`                                                                                   | 宿主 Codec 升级                                 | `[x]`（`S3-B1` / `S3-B2` 全量完结）                             |
 | **3C**      | §6.1 / §6.2                              | Stage 0（完全独立）              | 2 轨         | `compiler/src/verification`, `compiler/src/backends/{hardware,verilog}`                                                                                   | 独立后端与验证器，零编译器自编译风险            | `[x]`（`S3-C1` / `S3-C2` 全量完结）                             |
-| **4A**      | §3.2 / §9.1(2–4)                         | **2A + 2B**                      | 2 轨         | `zx/analysis/{semantic,analyzer}`, `genz/src/{zx/types.zig,analysis/{collections,uniqueness}}`, `cli/src/cli`                                             | 新增语言类型与内置方法                          | `[ ]`（`S4-A1` `[x]`；余 `S4-A2`）                              |
+| **4A**      | §3.2 / §9.1(2–4)                         | **2A + 2B**                      | 2 轨         | `zx/analysis/{semantic,analyzer}`, `genz/src/{zx/types.zig,analysis/{collections,uniqueness}}`, `cli/src/cli`                                             | 新增语言类型与内置方法                          | `[x]`                                                           |
 | **4B**      | §9.1(1,6)                                | **2A + 3A**                      | 2 轨         | `core`, `compiler/src/{zx,rx}`, `genz/src`                                                                                                                | 新增 `Map<K,V>`/`Set<K>` 与并发运行时           | `[ ]`（`S4-B2` `[x]`；余 `S4-B1`）                              |
 | **4C**      | §8.1 / §9.1(5)                           | Stage 0（`std:json` 需 `S4-A1`） | 3 轨         | `packages/std`                                                                                                                                            | 仅标准库包，可提前独立穿插                      | `[x]`（`S4-C1` / `S4-C2` / `S4-C3` 全量完结）                   |
 | **4D**      | §7.3 / §7.4 / §7.5 / §9.3                | `D1–D3` 独立；`D4` 需 Stage 1–4  | 3–4 轨       | `cli`, `lint`, `pkgs`, `test`（`D4` 跨编译器）                                                                                                            | `D1–D3` 无自编译风险；`D4` 需全量回归与刷引导器 | `[ ]`（`S4-D1`/`D2`/`D3` `[x]`；余 `S4-D4`）                    |
@@ -248,14 +248,14 @@ flowchart TD
 ## Stage 4：高杠杆新语言原语、标准库补齐与生态工具链收口（`carbon_diagnosis.md` §9.3.5）
 
 - [ ] **Stage 4 总体完成**
-    - [ ] **Stage 4A（并行组：2 轨并发，前置：2A `ZxSlice` `[x]` + 2B `CanonicalStruct` `[x]`）**
+    - [x] **Stage 4A（并行组：2 轨并发，前置：2A `ZxSlice` `[x]` + 2B `CanonicalStruct` `[x]`）**
         - [x] **轨道 `S4-A1`：受切片保护的名义递归数据类型（§3.2 / §9.1 特性 2，OWNS: `packages/compiler/src/zx/analysis/semantic`, `packages/genz/src/analysis/`）**
             - [x] `semantic/resolving/`（`open_declaration.zx`/`shell_reserve.zx`/`shell_commit.zx`/`recursive_decl.zx`/`value_cycles.zx` 等）落地两阶段名义类型预注册（壳预留 `TypeId` → 字段拼接补全），将 `validation/children.zx` `Object`/`TaggedUnion` 子引用边界放宽为 `child < table.kinds.length && child_kind != Kind.ErrorSet`（保持 `Tuple` 严序）
             - [x] 新增 `semantic/types/validation/value_cycles.zx` 沿值内联边运行迭代三色值周期检查（拦截无限大小直环报 `"recursive type has infinite size"`，放行经 `List(T)` 截断的 `JsonValue`/`Tree`/`NodeA↔NodeB` 并禁止无名义自环别名）；打通 `extracting/`、`merging/`、`normalizing/`、`querying/`、`closure.zx` 与 `genz/src/analysis/` 全部布局/状态/名称/借用/所有权分析及 `s4a1_recursive_types_test.zig` + `test-recursive-types` 端到端源码/库执行验证
-        - [ ] **轨道 `S4-A2`：零拷贝 `slice`、循环字符串拼接融合与 `--warn-loop-copy`（§9.1 特性 3–4，OWNS: `packages/compiler/src/zx/analysis/analyzer`, `packages/genz/src/analysis/{collections,uniqueness}`, `packages/cli/src/cli/lint`）**
+        - [x] **轨道 `S4-A2`：零拷贝 `slice`、循环字符串拼接融合与 `--warn-loop-copy`（§9.1 特性 3–4，OWNS: `packages/compiler/src/zx/analysis/analyzer`, `packages/genz/src/analysis/{collections,uniqueness}`, `packages/cli/src/cli/lint`）**
             - [x] 落地 `array.slice(start, end)` 与带 2 指令 `isCharBoundary` 校验的 `string.slice(startByte, endByte)`（含唯一性 `view borrows arr` 别名边与安全 COW 触发）
-            - [ ] `genz` 识别循环内独占状态字符串追加 `` s.acc = `${s.acc}${piece}` `` 自动升级为 `ZxSlice(u8)` 尾部 `zxReserveExclusive` 原地扩容（$O(N^2) \to O(N)$）
-            - [ ] 新增 `zxc check --warn-loop-copy` / `zxc lint` 诊断，报告循环内退化为深拷贝的集合更新与借用冲突证据链
+            - [x] `genz` 识别循环内独占状态字符串追加 `` s.acc = `${s.acc}${piece}` `` 自动升级为 `ZxSlice(u8)` 尾部 `zxReserveExclusive` 原地扩容（$O(N^2) \to O(N)$）
+            - [x] 新增 `zxc check --warn-loop-copy` / `zxc lint` 诊断，报告循环内退化为深拷贝的集合更新与借用冲突证据链
 
     - [ ] **Stage 4B（并行组：2 轨并发，前置：2A `ZxSlice` `[x]` + 3A `<Store>` 无锁读 `[x]`）**
         - [ ] **轨道 `S4-B1`：语言内建不可变 `Map<K, V>` 与 `Set<K>`（§9.1 特性 1，OWNS: `packages/core`, `packages/compiler/src/zx`, `packages/genz/src`）**

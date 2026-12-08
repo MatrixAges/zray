@@ -52,6 +52,7 @@ export type Options = {
     node_library?: string,
     result: ResultMode,
     verifying: bool,
+    checking: bool,
     fpga: bool,
     clocked: bool,
     assembly?: string,
@@ -61,6 +62,7 @@ export type Options = {
     solver?: string,
     cache: bool,
     cache_stats: bool,
+    warn_loop_copy: bool,
     watch: bool,
     run: bool,
     run_args: string[]
@@ -193,6 +195,7 @@ export default function (in: Input): Output {
         node_library: spellings[7],
         result,
         verifying: state.command == Command.Verify,
+        checking: state.command == Command.Check,
         fpga: state.command == Command.Hardware,
         clocked: state.clocked,
         assembly: spellings[8],
@@ -202,6 +205,7 @@ export default function (in: Input): Output {
         solver: spellings[11],
         cache: !state.no_cache,
         cache_stats: state.cache_stats,
+        warn_loop_copy: state.warn_loop_copy,
         watch: state.watch,
         run: state.run,
         run_args: tail
