@@ -500,7 +500,9 @@ const Work = struct {
             }
 
             for (plan.misses) |miss| {
-                self.jobs[@intCast(miss.row)] = try self.parseMiss(&active_chunk, &scratch, miss.source, miss.path, miss.digest[0..@sizeOf(Digest)].*);
+                const row: usize = @intCast(miss.row);
+
+                self.jobs[row] = try self.parseMiss(&active_chunk, &scratch, self.sources[row].source, self.paths[row], miss.digest[0..@sizeOf(Digest)].*);
             }
         }
     }

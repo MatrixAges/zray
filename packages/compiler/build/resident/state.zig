@@ -60,6 +60,29 @@ pub fn init(io: std.Io, gpa: std.mem.Allocator) !Self {
     return .{ .gpa = gpa, .digest = try @import("../generator_digest.zig").create(io, scratch.allocator()), .parse_cache = .{ .allocator = gpa, .keeps_replaced = true, .transactional = true }, .files = .{ .gpa = gpa }, .modules = .{ .gpa = gpa }, .emission = .init(if (@import("builtin").single_threaded) std.heap.page_allocator else std.heap.smp_allocator) };
 }
 
+pub fn initOneShot(io: std.Io, gpa: std.mem.Allocator) !Self {
+    var self = try init(io, gpa);
+
+    self.files.text_arena = .init(std.heap.page_allocator);
+
+    return self;
+}
+
+pub fn releaseOneShotFrontend(self: *Self) void {
+    std.debug.assert(self.request == null);
+    self.parse_cache.deinit();
+
+    self.parse_cache = .{ .allocator = self.gpa };
+
+    self.modules.deinit();
+
+    self.modules = .{ .gpa = self.gpa };
+
+    self.files.deinit();
+
+    self.files = .{ .gpa = self.gpa };
+}
+
 pub fn deinit(self: *Self) void {
     if (self.generation) |*cache| cache.deinit();
 

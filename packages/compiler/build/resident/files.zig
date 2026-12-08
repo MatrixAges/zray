@@ -16,6 +16,8 @@ transient: std.ArrayList(Transient) = .empty,
 clock: versions.Clock = .{},
 retained_bytes: usize = 0,
 counters: versions.Counters = .{},
+/// When non-null (one-shot builds), file texts and keys come from a page-backed arena freed after analysis.
+text_arena: ?std.heap.ArenaAllocator = null,
 /// What vouches for a file's text: it is the same file, of the same size, unchanged since.
 pub const Metadata = snapshot.Metadata;
 
@@ -35,9 +37,15 @@ pub fn deinit(self: *Self) void {
     self.replaced.deinit(self.gpa);
     self.transient.deinit(self.gpa);
 
-    for (self.entries.keys.items, self.entries.values.items) |key, entry| {
-        self.gpa.free(key);
-        self.gpa.free(entry.text);
+    if (self.text_arena) |*arena| {
+        arena.deinit();
+
+        self.text_arena = null;
+    } else {
+        for (self.entries.keys.items, self.entries.values.items) |key, entry| {
+            self.gpa.free(key);
+            self.gpa.free(entry.text);
+        }
     }
 
     self.entries.deinit(self.gpa);
@@ -69,9 +77,10 @@ pub fn readObserved(self: *Self, io: std.Io, directory: std.Io.Dir, path: []cons
     defer file.close(io);
 
     const stat = try file.stat(io);
-    const text = try self.gpa.alloc(u8, @intCast(stat.size));
+    const text_alloc = if (self.text_arena) |*arena| arena.allocator() else self.gpa;
+    const text = try text_alloc.alloc(u8, @intCast(stat.size));
 
-    errdefer self.gpa.free(text);
+    errdefer if (self.text_arena == null) self.gpa.free(text);
 
     if (try file.readPositionalAll(io, text, 0) != text.len) return error.FileChanged;
 
@@ -89,7 +98,7 @@ pub fn readObserved(self: *Self, io: std.Io, directory: std.Io.Dir, path: []cons
         const stored_key = self.entries.keys.items[found.row.?];
 
         if (plan.reuse) {
-            self.gpa.free(text);
+            if (self.text_arena == null) self.gpa.free(text);
 
             observed.text = entry.text;
             observed.digest = entry.digest;
@@ -109,7 +118,7 @@ pub fn readObserved(self: *Self, io: std.Io, directory: std.Io.Dir, path: []cons
         break :previous_key stored_key;
     } else new_key: {
         const slot = try self.entries.prepare(self.gpa, key, found.slot);
-        const stored_key = try self.gpa.dupe(u8, key);
+        const stored_key = try text_alloc.dupe(u8, key);
 
         self.entries.append(slot, stored_key, observed);
 
@@ -158,7 +167,9 @@ fn hash(text: []const u8) [32]u8 {
 
 /// Frees the texts replaced since the last call.
 pub fn release(self: *Self) void {
-    for (self.replaced.items) |text| self.gpa.free(text);
+    if (self.text_arena == null) {
+        for (self.replaced.items) |text| self.gpa.free(text);
+    }
 
     self.replaced.clearRetainingCapacity();
 
@@ -186,7 +197,9 @@ fn retire(self: *Self, published: bool) void {
     self.replaced.items.len += retired.count;
     self.retained_bytes += retired.bytes;
 
-    for (self.transient.items) |previous| self.gpa.free(previous.text);
+    for (self.transient.items) |previous| {
+        if (self.text_arena == null) self.gpa.free(previous.text);
+    }
 
     self.transient.clearRetainingCapacity();
 

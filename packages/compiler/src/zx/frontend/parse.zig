@@ -27,30 +27,30 @@ pub const ModuleResult = @import("module_result.zig").Result;
 const Mode = enum { native, analysis, format };
 
 pub fn parse(allocator: std.mem.Allocator, source: []const u8, file_name: []const u8) std.mem.Allocator.Error!Result {
-    return (try parseWithMode(.native, allocator, allocator, null, source, file_name)).native;
+    return (try parseWithMode(.native, false, allocator, allocator, null, source, file_name)).native;
 }
 
 pub fn parseModule(allocator: std.mem.Allocator, source: []const u8, file_name: []const u8) std.mem.Allocator.Error!ModuleResult {
-    return parseWithMode(.format, allocator, allocator, null, source, file_name);
+    return parseWithMode(.format, false, allocator, allocator, null, source, file_name);
 }
 
 pub fn parseAnalysisModule(allocator: std.mem.Allocator, source: []const u8, file_name: []const u8) std.mem.Allocator.Error!ModuleResult {
-    return parseWithMode(.analysis, allocator, allocator, null, source, file_name);
+    return parseWithMode(.analysis, false, allocator, allocator, null, source, file_name);
 }
 
 /// Parses with the generated parser's working memory in `scratch`, which is reset afterwards but keeps its pages, so a
 /// thread parsing module after module reuses them instead of mapping and faulting fresh ones.
 pub fn parseAnalysisModuleIn(allocator: std.mem.Allocator, scratch: *zx.Arena, source: []const u8, file_name: []const u8) std.mem.Allocator.Error!ModuleResult {
-    return parseWithMode(.analysis, allocator, allocator, scratch, source, file_name);
+    return parseWithMode(.analysis, false, allocator, allocator, scratch, source, file_name);
 }
 
 pub fn parseAnalysisModuleSplit(allocator: std.mem.Allocator, syntax_allocator: std.mem.Allocator, scratch: *zx.Arena, source: []const u8, file_name: []const u8) std.mem.Allocator.Error!ModuleResult {
-    return parseWithMode(.analysis, allocator, syntax_allocator, scratch, source, file_name);
+    return parseWithMode(.analysis, true, allocator, syntax_allocator, scratch, source, file_name);
 }
 
 const scratch_limit = 256 << 10;
 
-fn parseWithMode(comptime mode: Mode, allocator: std.mem.Allocator, syntax_allocator: std.mem.Allocator, reused: ?*zx.Arena, source: []const u8, file_name: []const u8) std.mem.Allocator.Error!ModuleResult {
+fn parseWithMode(comptime mode: Mode, comptime borrow_source: bool, allocator: std.mem.Allocator, syntax_allocator: std.mem.Allocator, reused: ?*zx.Arena, source: []const u8, file_name: []const u8) std.mem.Allocator.Error!ModuleResult {
     const generated = zx.facade.Operation(@import("generated_parser"), "Program", "program");
     var temporary = zx.Arena.init(Retention.scratch_backing);
     const scratch = reused orelse &temporary;
@@ -82,11 +82,12 @@ fn parseWithMode(comptime mode: Mode, allocator: std.mem.Allocator, syntax_alloc
     }
 
     if (mode != .native) {
-        var retained = try Retention.retainWithExtra(zx.facade.Operation(@import("generated_parser"), "ProgramRetention", "program_retention"), syntax_allocator, output, source.len + file_name.len + 32);
+        const extra = if (borrow_source) file_name.len + 16 else source.len + file_name.len + 32;
+        var retained = try Retention.retainWithExtra(zx.facade.Operation(@import("generated_parser"), "ProgramRetention", "program_retention"), syntax_allocator, output, extra);
 
         errdefer retained.arena.deinit();
 
-        const owned_source = try retained.arena.allocator().dupe(u8, source);
+        const owned_source = if (borrow_source) source else try retained.arena.allocator().dupe(u8, source);
         const owned_name = try retained.arena.allocator().dupe(u8, file_name);
 
         return .{ .indexed = .{

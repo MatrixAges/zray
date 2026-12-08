@@ -15,6 +15,10 @@ pub const Target = struct {
     partitions: u32,
 };
 
+pub const FrontendArenas = struct {
+    inputs: *std.heap.ArenaAllocator,
+};
+
 const Inputs = struct {
     modules: PartitionedModules,
     sources: []const compiler.project.Source,
@@ -27,6 +31,7 @@ const Inputs = struct {
     shape: [32]u8,
     rx_digests: []const analysis.project.ModuleDigest,
     fingerprint: [32]u8,
+    frontend_arenas: ?FrontendArenas = null,
 };
 
 const Counts = struct {
@@ -154,6 +159,9 @@ pub fn run(target: Target, owned: std.mem.Allocator, entries: []const Entry, inp
         resident.modules.discard();
     }
 
+    const analyzed_count = if (history) |record| record.analyzed else selected.len + inputs.sources.len + partitioned.stores.len;
+    const reused_count = if (history) |record| record.reused else 0;
+    const bodies_only = if (history) |record| record.bodies_only else false;
     var library_arena: ?std.heap.ArenaAllocator = if (resident.request == null) .init(std.heap.page_allocator) else null;
 
     defer if (library_arena) |*compact_arena| compact_arena.deinit();
@@ -167,15 +175,23 @@ pub fn run(target: Target, owned: std.mem.Allocator, entries: []const Entry, inp
 
         library.arena = compact_arena.*;
 
+        resident.releaseOneShotFrontend();
+
+        if (inputs.frontend_arenas) |arenas| {
+            arenas.inputs.deinit();
+
+            arenas.inputs.* = .init(std.heap.page_allocator);
+        }
+
         compiler.profile.markNote("03f_compact_done", compact_arena.queryCapacity() / (1024 * 1024));
     }
 
     const summary = try emit(target, &library, .{
         .entries = entries.len,
-        .analyzed = if (history) |record| record.analyzed else selected.len + inputs.sources.len + partitioned.stores.len,
-        .reused = if (history) |record| record.reused else 0,
-        .bodies_only = if (history) |record| record.bodies_only else false,
-    }, started);
+        .analyzed = analyzed_count,
+        .reused = reused_count,
+        .bodies_only = bodies_only,
+    }, started, if (library_arena != null) &library_arena.? else null);
 
     if (resident.request != null) {
         kept = true;
@@ -192,14 +208,14 @@ pub fn restore(target: Target, analysis_snapshot: Resident.Restored, entry_count
         .analyzed = 0,
         .reused = analysis_snapshot.module_count,
         .bodies_only = false,
-    }, std.Io.Timestamp.now(target.io, .awake));
+    }, std.Io.Timestamp.now(target.io, .awake), null);
 
     target.resident.restoreAnalysis(analysis_snapshot.parent_count);
 
     return summary;
 }
 
-fn emit(target: Target, library: *const compiler.library.Result, counts: Counts, started: std.Io.Timestamp) ![]const u8 {
+fn emit(target: Target, library: *const compiler.library.Result, counts: Counts, started: std.Io.Timestamp, library_arena: ?*std.heap.ArenaAllocator) ![]const u8 {
     const io = target.io;
     const resident = target.resident;
     const inferred = std.Io.Timestamp.now(io, .awake);
@@ -210,6 +226,12 @@ fn emit(target: Target, library: *const compiler.library.Result, counts: Counts,
     const bundle = try compiler.zig.emitLibraryFilesCachedConcurrentWith(workspace, resident.emissionAllocator(), library, cache, .{ .signatures = target.partitions != 0, .type_names = false });
 
     defer resident.discard(bundle.arena);
+
+    if (library_arena) |compact_arena| {
+        compact_arena.deinit();
+
+        compact_arena.* = .init(std.heap.page_allocator);
+    }
 
     const emitted = std.Io.Timestamp.now(io, .awake);
 

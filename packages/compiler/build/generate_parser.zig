@@ -46,7 +46,11 @@ pub fn generate(io: std.Io, allocator: std.mem.Allocator, resident: *Resident, r
 
     if (project.entries.len == 0) return error.EmptyEntrySet;
 
-    const owned = resident.inputAllocator(allocator);
+    var one_shot_inputs: ?std.heap.ArenaAllocator = if (resident.request == null) .init(std.heap.page_allocator) else null;
+
+    defer if (one_shot_inputs) |*inputs_arena| inputs_arena.deinit();
+
+    const owned = if (one_shot_inputs) |*inputs_arena| inputs_arena.allocator() else resident.inputAllocator(allocator);
     const stamp_path = if (request.write) try std.fs.path.join(allocator, &.{ request.output, publication.stamp_name }) else "";
     const workflow = @import("generated_generation_request");
     const StepInput = workflow.Input;
@@ -79,7 +83,7 @@ pub fn generate(io: std.Io, allocator: std.mem.Allocator, resident: *Resident, r
         .manifest = manifest_source,
         .partitions = request.partitions,
         .cache = request.cache,
-        .cwd = if (request.write) try std.process.currentPathAlloc(io, scratch) else "",
+        .cwd = if (request.write) try std.process.currentPathAlloc(io, allocator) else "",
         .now = now_val,
     };
 
@@ -132,6 +136,12 @@ pub fn generate(io: std.Io, allocator: std.mem.Allocator, resident: *Resident, r
         .partitions = request.partitions,
     };
 
+    var finalize_arena: ?std.heap.ArenaAllocator = null;
+
+    defer if (finalize_arena) |*fa| fa.deinit();
+
+    var one_shot_finalize: ?FinalizeStage = null;
+
     const summary = switch (stage3.phase) {
         .Done => return try allocator.dupe(u8, stage3.text.?),
         .CompileFail => {
@@ -141,36 +151,59 @@ pub fn generate(io: std.Io, allocator: std.mem.Allocator, resident: *Resident, r
         },
         .Restore => try generation.restore(target, resident.analysisAt(@intCast(stage3.cached.?)), project.entries.len),
         .Compile => blk: {
+            if (resident.request == null and (observed.enabled or observed.snapshot != null)) {
+                finalize_arena = .init(std.heap.page_allocator);
+                one_shot_finalize = try cloneFinalizeStage(FinalizeStage, finalize_arena.?.allocator(), observed, batches, stage3.external.?, stage3.digest.?);
+            }
+
             const prepared = try prepareInputs(owned, resident, stage3.preparation.?);
             const emission = stage3.emission.?;
             const fp = emission.fingerprints;
             const width = @sizeOf(fingerprint.Digest);
             const digests = try owned.alloc(analysis.project.ModuleDigest, fp.digests.len);
+            const one_shot = resident.request == null;
 
-            for (digests, fp.digests) |*slot, row| slot.* = .{ .path = row.path, .digest = row.digest[0..width].* };
+            for (digests, fp.digests) |*slot, row| {
+                slot.* = .{
+                    .path = if (one_shot) try owned.dupe(u8, row.path) else row.path,
+                    .digest = row.digest[0..width].*,
+                };
+            }
 
             const reg = emission.registered;
             const bindings = try materializeInterfaces(owned, resident, reg);
+            const frame_digest = fp.content[0..width].*;
+            const shape_digest = fp.shape[0..width].*;
+            const fp_digest = fp.digest[0..width].*;
+            const external_count: usize = @intCast(reg.external);
+
+            if (one_shot) {
+                arena.deinit();
+
+                arena = .init(std.heap.page_allocator);
+            }
 
             compiler.profile.mark("01_inputs_done");
 
             break :blk try generation.run(target, owned, project.entries, .{
                 .modules = prepared.modules,
                 .sources = prepared.sources,
-                .interfaces = bindings[0..@intCast(reg.external)],
-                .internal_modules = bindings[@intCast(reg.external)..],
+                .interfaces = bindings[0..external_count],
+                .internal_modules = bindings[external_count..],
                 .packages = prepared.packages,
-                .frame = fp.content[0..width].*,
-                .shape = fp.shape[0..width].*,
+                .frame = frame_digest,
+                .shape = shape_digest,
                 .rx_digests = digests,
-                .fingerprint = fp.digest[0..width].*,
+                .fingerprint = fp_digest,
+                .frontend_arenas = if (one_shot_inputs) |*inputs_arena| .{ .inputs = inputs_arena } else null,
             });
         },
         else => unreachable,
     };
 
     if (observed.enabled or observed.snapshot != null) {
-        const finalize_val: FinalizeStage = .{ .observed = observed, .batches = batches, .external = stage3.external.?, .digest = stage3.digest.? };
+        const finalize_val = one_shot_finalize orelse FinalizeStage{ .observed = observed, .batches = batches, .external = stage3.external.?, .digest = stage3.digest.? };
+        const finalize_scratch = if (finalize_arena) |*fa| fa.allocator() else scratch;
 
         const step4: StepInput = .{
             .input = input,
@@ -179,7 +212,7 @@ pub fn generate(io: std.Io, allocator: std.mem.Allocator, resident: *Resident, r
             .finalize = finalize_val,
         };
 
-        _ = try workflow.executeIn(scratch, step4, io);
+        _ = try workflow.executeIn(finalize_scratch, step4, io);
     }
 
     return summary;
@@ -246,13 +279,29 @@ fn nanoseconds(time: anytype) i96 {
     return (@as(i96, @as(i32, @bitCast(time.high ^ (1 << 31)))) << 64) | time.low;
 }
 
+fn resolveOneShotSource(owned: std.mem.Allocator, resident: *Resident, path: []const u8, source: []const u8) ![]const u8 {
+    if (resident.request != null) return source;
+    if (resident.files.entries.get(path)) |entry| return entry.text;
+
+    return owned.dupe(u8, source);
+}
+
 fn prepareInputs(owned: std.mem.Allocator, resident: *Resident, plan: anytype) !PreparedInputs {
     const catalog = plan.catalog;
     const templates = try owned.alloc(compiler.project.Resource, catalog.templates.len);
     const sources = try owned.alloc(compiler.project.Source, catalog.sources.len);
+    const one_shot = resident.request == null;
 
-    for (templates, catalog.templates) |*slot, doc| slot.* = .{ .path = doc.path, .source = doc.source };
-    for (sources, catalog.sources) |*slot, doc| slot.* = .{ .path = doc.path, .source = doc.source, .templates = templates };
+    for (templates, catalog.templates) |*slot, doc| slot.* = .{
+        .path = if (one_shot) try owned.dupe(u8, doc.path) else doc.path,
+        .source = try resolveOneShotSource(owned, resident, doc.path, doc.source),
+    };
+
+    for (sources, catalog.sources) |*slot, doc| slot.* = .{
+        .path = if (one_shot) try owned.dupe(u8, doc.path) else doc.path,
+        .source = try resolveOneShotSource(owned, resident, doc.path, doc.source),
+        .templates = templates,
+    };
 
     for (plan.template_rows) |row| {
         const source = &sources[@intCast(row)];
@@ -270,28 +319,97 @@ fn prepareInputs(owned: std.mem.Allocator, resident: *Resident, plan: anytype) !
     const packages = try owned.alloc(compiler.project.Package, catalog.packages.len);
 
     for (catalog.packages, packages) |row, *slot| {
-        slot.* = .{ .specifier = try resident.retainText(owned, row.specifier), .entry = try resident.retainText(owned, row.entry) };
+        slot.* = .{
+            .specifier = if (one_shot) try owned.dupe(u8, row.specifier) else try resident.retainText(owned, row.specifier),
+            .entry = if (one_shot) try owned.dupe(u8, row.entry) else try resident.retainText(owned, row.entry),
+        };
     }
 
     const input = try owned.alloc(@import("rx").TextSource, catalog.modules.len);
 
-    for (input, catalog.modules) |*slot, doc| slot.* = .{ .path = doc.path, .source = doc.source, .packages = packages };
+    for (input, catalog.modules) |*slot, doc| slot.* = .{
+        .path = if (one_shot) try owned.dupe(u8, doc.path) else doc.path,
+        .source = try resolveOneShotSource(owned, resident, doc.path, doc.source),
+        .packages = packages,
+    };
 
     const digest = plan.package_digest[0..@sizeOf(fingerprint.Digest)].*;
 
     return .{ .sources = sources, .modules = try resident.modules.prepare(owned, input, digest), .packages = packages };
 }
 
+fn cloneFinalizeStage(comptime FinalizeStage: type, allocator: std.mem.Allocator, observed: anytype, batches: anytype, external: anytype, digest: []const u8) !FinalizeStage {
+    const Snapshot = @typeInfo(@FieldType(@TypeOf(observed), "snapshot")).optional.child;
+    const Fact = std.meta.Elem(@FieldType(Snapshot, "facts"));
+    const Batch = std.meta.Elem(@FieldType(FinalizeStage, "batches"));
+    const Document = std.meta.Elem(Batch);
+
+    const cloned_snapshot: ?Snapshot = if (observed.snapshot) |snap| blk: {
+        const facts = try allocator.alloc(Fact, snap.facts.len);
+
+        for (snap.facts, facts) |fact, *dst| {
+            dst.* = .{
+                .path = try allocator.dupe(u8, fact.path),
+                .key = try allocator.dupe(u8, fact.key),
+                .inode = fact.inode,
+                .size = fact.size,
+                .mtime_ns = fact.mtime_ns,
+                .ctime_ns = fact.ctime_ns,
+            };
+        }
+
+        break :blk .{
+            .path = try allocator.dupe(u8, snap.path),
+            .context = try allocator.dupe(u8, snap.context),
+            .facts = facts,
+        };
+    } else null;
+
+    const cloned_batches = try allocator.alloc(Batch, batches.len);
+
+    for (batches, cloned_batches) |batch, *dst| {
+        dst.* = try cloneFinalizeDocuments(Document, allocator, batch);
+    }
+
+    return .{
+        .observed = .{
+            .enabled = observed.enabled,
+            .roots = &.{},
+            .digest = null,
+            .snapshot = cloned_snapshot,
+        },
+        .batches = cloned_batches,
+        .external = try cloneFinalizeDocuments(Document, allocator, external),
+        .digest = try allocator.dupe(u8, digest),
+    };
+}
+
+fn cloneFinalizeDocuments(comptime Document: type, allocator: std.mem.Allocator, docs: []const Document) ![]const Document {
+    const cloned = try allocator.alloc(Document, docs.len);
+
+    for (docs, cloned) |doc, *dst| {
+        dst.* = .{
+            .path = try allocator.dupe(u8, doc.path),
+            .source = "",
+            .digest = &.{},
+            .version = doc.version,
+        };
+    }
+
+    return cloned;
+}
+
 fn materializeInterfaces(owned: std.mem.Allocator, resident: *Resident, typed: anytype) ![]const compiler.project.NativeInterface {
     const bindings = try owned.alloc(compiler.project.NativeInterface, typed.bindings.len);
+    const one_shot = resident.request == null;
 
     for (bindings, typed.bindings, 0..) |*slot, binding, row| {
         slot.* = .{
-            .specifier = if (row < typed.external) try resident.retainText(owned, binding.name) else try owned.dupe(u8, binding.name),
-            .path = try resident.retainText(owned, binding.path),
-            .source = binding.source,
+            .specifier = if (one_shot or row >= typed.external) try owned.dupe(u8, binding.name) else try resident.retainText(owned, binding.name),
+            .path = if (one_shot) try owned.dupe(u8, binding.path) else try resident.retainText(owned, binding.path),
+            .source = try resolveOneShotSource(owned, resident, binding.path, binding.source),
             .namespace = if (binding.resolve_members) &.{compiler.native_lookup.marker} else &.{},
-            .module = try resident.retainText(owned, binding.module),
+            .module = if (one_shot) try owned.dupe(u8, binding.module) else try resident.retainText(owned, binding.module),
         };
     }
 

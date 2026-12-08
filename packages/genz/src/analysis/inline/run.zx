@@ -34,15 +34,17 @@ export default function (in: Input): Output {
         while: current => current.frames.length != 0,
         next: current => {
             const frame = current.frames[current.frames.length - 1]
+            const remaining_frames = current.frames.pop()[0]
+
             const step_input = {
                 state: {
                     ...current,
-                    frames: current.frames.pop()[0]
+                    frames: remaining_frames
                 },
                 frame
             }
 
-            const following = match frame.op {
+            current = match frame.op {
                 InlineOp.Map => map(step_input),
                 InlineOp.Build => build(step_input),
                 InlineOp.Inline => inline(step_input),
@@ -71,16 +73,6 @@ export default function (in: Input): Output {
                     stack: step_input.state.stack.pop()[0]
                 },
             }
-
-            current.tables = following.tables
-            current.costs = following.costs
-            current.depth = following.depth
-            current.failed = following.failed
-            current.mappings = following.mappings
-            current.ids = following.ids
-            current.pool = following.pool
-            current.frames = following.frames
-            current.stack = following.stack
         }
     })
 }
