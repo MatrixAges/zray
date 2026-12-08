@@ -1,0 +1,82 @@
+import string from "std:string"
+
+import { binary_prefix } from "../../../command/const"
+import {
+    cached_binary_name,
+    cached_signature_name,
+    cached_signature_version,
+    windows
+} from "./const"
+
+import type { BackendTarget } from "native_build_host"
+
+export type Input = {
+    cache: bool,
+    native_count: u64,
+    library_count: u64,
+    has_assembly: bool,
+    has_bindings: bool,
+    node: bool,
+    target?: BackendTarget,
+    separator: string,
+    directory: string,
+    arguments: string[]
+}
+
+export type Output = {
+    cacheable: bool,
+    binary_name: string,
+    binary_path: string,
+    stamp_path: string,
+    signature: string
+}
+
+export default function (in: Input): Output {
+    const target = in.target
+    const target_os: string? = target != null ? (target.os ?? target.host_os) : null
+    const binary_path = `${in.directory}${in.separator}${cached_binary_name}`
+    const stamp_path = `${in.directory}${in.separator}${cached_signature_name}`
+    const supported_flags = !in.has_assembly && !in.has_bindings && !in.node
+    const cacheable = in.cache && in.native_count == 0 && in.library_count == 0
+    const supported_target = target_os != null && target_os != windows
+    const eligible = cacheable && supported_flags && supported_target
+
+    if (!eligible) {
+        return {
+            cacheable: false,
+            binary_name: cached_binary_name,
+            binary_path,
+            stamp_path,
+            signature: ""
+        }
+    }
+
+    const start_parts: string[] = [cached_signature_version]
+
+    const { parts } = loop(
+        {
+            index: 0,
+            parts: start_parts
+        },
+        {
+            while: state => state.index < in.arguments.length,
+            next: state => {
+                const arg = in.arguments[state.index]
+
+                state.index += 1
+
+                if (!string.startsWith(arg, binary_prefix)) {
+                    state.parts = state.parts.push(arg)[0]
+                }
+            }
+        }
+    )
+
+    return {
+        cacheable: true,
+        binary_name: cached_binary_name,
+        binary_path,
+        stamp_path,
+        signature: string.join("\n", parts)
+    }
+}

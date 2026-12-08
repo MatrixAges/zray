@@ -6,7 +6,9 @@ import {
     dynamic_symbols_flag,
     export_memory_flag,
     library_directory_flag,
-    no_entry_flag
+    no_entry_flag,
+    no_unwind_tables_flag,
+    strip_flag
 } from "../const"
 
 import type { Input } from "./model"
@@ -31,11 +33,16 @@ export default function (in: Input): Output {
         )[0]
     }
 
-    if (spec.wasm) {
-        return base.push(no_entry_flag)[0].push(export_memory_flag)[0].push(
+    const with_mode: string[] = match {
+        spec.wasm => base.push(no_entry_flag)[0].push(export_memory_flag)[0].push(
             dynamic_symbols_flag
-        )[0]
+        )[0],
+        _ => base
     }
 
-    return base
+    if (spec.optimize == "small") {
+        return with_mode.push(strip_flag)[0].push(no_unwind_tables_flag)[0]
+    }
+
+    return with_mode
 }

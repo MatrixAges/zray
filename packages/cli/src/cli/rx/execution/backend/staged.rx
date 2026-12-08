@@ -7,6 +7,66 @@
     <Store from="translation" as="translation" />
 
     <If on={$in.prepared != null}>
+        <Call
+            fn="artifact_cache"
+            in={{
+                cache: $in.cli_options.cache,
+                native_count: $in.native.modules.length,
+                library_count: $in.command.libraries.length,
+                has_assembly: $in.assembly != null,
+                has_bindings: $in.bindings != null,
+                node: $in.node,
+                target: $in.target,
+                separator: $in.separator,
+                directory: $in.prepared.directory,
+                arguments: $in.prepared.arguments
+            }}
+        />
+
+        <If on={$ctx.artifact_cache.cacheable}>
+            <Call
+                fn="../../../workspace_files/retain"
+                in={{
+                    path: $ctx.artifact_cache.stamp_path,
+                    source: $ctx.artifact_cache.signature
+                }}
+            />
+
+            <If on={!$ctx.retain}>
+                <Call
+                    fn="../../../publication/index.inspectDirectory"
+                    in={{
+                        path: $in.prepared.directory,
+                        follow_symlinks: false,
+                        probe: {
+                            file: $ctx.artifact_cache.binary_name
+                        }
+                    }}
+                />
+
+                <If
+                    on={$ctx.inspectDirectory.opened &&
+                        $ctx.inspectDirectory.file_size != null}
+                >
+                    <Call
+                        fn="../../../publication/index.copyPublishedFile"
+                        in={[
+                            $ctx.artifact_cache.binary_path,
+                            $in.output,
+                            null
+                        ]}
+                    />
+
+                    <Return
+                        value={{
+                            phase: Backend.Phase.Done,
+                            status: IO.Status.Success
+                        }}
+                    />
+                </If>
+            </If>
+        </If>
+
         <Call module="write_command" in={$in.prepared} />
 
         <Call
@@ -54,6 +114,25 @@
                     $in.assembly,
                     null
                 ]}
+            />
+        </If>
+
+        <If on={$ctx.artifact_cache.cacheable}>
+            <Call
+                fn="../../../publication/index.copyPublishedFile"
+                in={[
+                    $in.files.binary,
+                    $ctx.artifact_cache.binary_path,
+                    null
+                ]}
+            />
+
+            <Call
+                module="../../../workspace_files/write_artifact"
+                in={{
+                    path: $ctx.artifact_cache.stamp_path,
+                    source: $ctx.artifact_cache.signature
+                }}
             />
         </If>
 
