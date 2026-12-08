@@ -236,6 +236,147 @@ fn readRequestFiles(comptime ReadResult: type, resident: *Resident, write: bool,
     const files = &resident.files;
     var failure: ?u16 = null;
 
+    if (resident.request == null and files.text_arena != null and input.root != null and input.files.len >= 64) {
+        const worker_count = @min(zx.parallel.width(), 12, input.files.len / 32);
+
+        if (worker_count > 1) {
+            const ItemResult = struct {
+                text: []u8 = &.{},
+                meta: Files.Metadata = undefined,
+                read: i96 = 0,
+                digest: fingerprint.Digest = undefined,
+                err: ?anyerror = null,
+            };
+
+            const FileSlice = @TypeOf(input.files);
+
+            const Worker = struct {
+                io: std.Io,
+                dir: std.Io.Dir,
+                arena: *std.heap.ArenaAllocator,
+                files: FileSlice,
+                items: []ItemResult,
+                start: usize,
+                end: usize,
+                fn run(self: *const @This()) void {
+                    const alloc = self.arena.allocator();
+
+                    for (self.files[self.start..self.end], self.items[self.start..self.end]) |item, *out| {
+                        out.* = readOne(self.io, self.dir, alloc, item.relative);
+                    }
+                }
+                fn readOne(w_io: std.Io, dir: std.Io.Dir, alloc: std.mem.Allocator, rel: []const u8) ItemResult {
+                    const started = std.Io.Timestamp.now(w_io, .real).nanoseconds;
+                    const file = dir.openFile(w_io, rel, .{}) catch |err| return .{ .err = err };
+
+                    defer file.close(w_io);
+
+                    const stat = file.stat(w_io) catch |err| return .{ .err = err };
+                    const text = alloc.alloc(u8, @intCast(stat.size)) catch |err| return .{ .err = err };
+
+                    if ((file.readPositionalAll(w_io, text, 0) catch |err| return .{ .err = err }) != text.len) {
+                        return .{ .err = error.FileChanged };
+                    }
+
+                    return .{
+                        .text = text,
+                        .meta = Files.metadata(stat),
+                        .read = started,
+                        .digest = Files.hash(text),
+                        .err = null,
+                    };
+                }
+            };
+
+            const items = try allocator.alloc(ItemResult, input.files.len);
+            const arenas = try allocator.alloc(std.heap.ArenaAllocator, worker_count);
+
+            for (arenas) |*a| a.* = .init(std.heap.page_allocator);
+
+            const contexts = try allocator.alloc(Worker, worker_count);
+            const threads = try allocator.alloc(?std.Thread, worker_count - 1);
+
+            @memset(threads, null);
+
+            var adopted = false;
+
+            defer if (!adopted) {
+                for (arenas) |*a| a.deinit();
+            };
+
+            const base_chunk = input.files.len / worker_count;
+            const extra = input.files.len % worker_count;
+            var offset: usize = 0;
+
+            for (0..worker_count) |idx| {
+                const len = base_chunk + @intFromBool(idx < extra);
+
+                contexts[idx] = .{
+                    .io = io,
+                    .dir = directory,
+                    .arena = &arenas[idx],
+                    .files = input.files,
+                    .items = items,
+                    .start = offset,
+                    .end = offset + len,
+                };
+
+                offset += len;
+            }
+
+            var spawned: usize = 0;
+
+            errdefer {
+                for (threads[0..spawned]) |maybe_t| if (maybe_t) |t| t.join();
+            }
+
+            for (1..worker_count) |idx| {
+                threads[idx - 1] = try std.Thread.spawn(.{}, Worker.run, .{&contexts[idx]});
+                spawned += 1;
+            }
+
+            contexts[0].run();
+
+            for (threads[0..spawned]) |maybe_t| if (maybe_t) |t| t.join();
+
+            spawned = 0;
+
+            try files.extra_arenas.appendSlice(files.gpa, arenas);
+
+            adopted = true;
+
+            for (input.files, items, documents, 0..) |item, res, *document, row| {
+                const key = item.path;
+
+                if (res.err) |err| {
+                    if (!input.optional) return err;
+                    if (failure == null) failure = @intFromError(err);
+
+                    digests[row] = files.digest(key, "");
+                    document.* = .{ .path = key, .source = "", .digest = &digests[row], .version = null };
+
+                    continue;
+                }
+
+                const read = try files.recordPreloaded(key, res.text, res.meta, res.read, res.digest, item.retain);
+
+                digests[row] = res.digest;
+
+                const version: ?Version = if (write) blk: {
+                    const v = read.version;
+                    const ts = compiler.input_snapshot.timestamp;
+                    const m, const c, const r = .{ ts(v.metadata.mtime), ts(v.metadata.ctime), ts(v.read) };
+
+                    break :blk .{ .inode = v.metadata.inode, .size = v.metadata.size, .mtime_low = m.low, .ctime_low = c.low, .read_low = r.low, .mtime_high = m.high, .ctime_high = c.high, .read_high = r.high };
+                } else null;
+
+                document.* = .{ .path = read.key, .source = read.text, .digest = &digests[row], .version = version };
+            }
+
+            return .{ .documents = documents, .failure = failure };
+        }
+    }
+
     for (input.files, documents, 0..) |item, *document, row| {
         const key = if (input.root != null) item.path else try std.fs.path.resolve(allocator, &.{item.path});
 

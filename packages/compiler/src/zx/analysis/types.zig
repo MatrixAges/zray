@@ -28,6 +28,7 @@ const ConstructionIndex = @import("types/hash_index.zig");
 
 allocator: std.mem.Allocator,
 scratch: ?std.mem.Allocator = null,
+work_arena: ?*zx.Arena = null,
 reporter: *zx.Reporter,
 declarations: []const zx.ast.Declaration,
 items: ir.TypeStorage = .{},

@@ -18,6 +18,7 @@ retained_bytes: usize = 0,
 counters: versions.Counters = .{},
 /// When non-null (one-shot builds), file texts and keys come from a page-backed arena freed after analysis.
 text_arena: ?std.heap.ArenaAllocator = null,
+extra_arenas: std.ArrayList(std.heap.ArenaAllocator) = .empty,
 /// What vouches for a file's text: it is the same file, of the same size, unchanged since.
 pub const Metadata = snapshot.Metadata;
 
@@ -48,6 +49,9 @@ pub fn deinit(self: *Self) void {
         }
     }
 
+    for (self.extra_arenas.items) |*arena| arena.deinit();
+
+    self.extra_arenas.deinit(self.gpa);
     self.entries.deinit(self.gpa);
 }
 
@@ -130,6 +134,55 @@ pub fn readObserved(self: *Self, io: std.Io, directory: std.Io.Dir, path: []cons
     return readResult(owned_key, observed);
 }
 
+pub fn recordPreloaded(self: *Self, key: []const u8, text: []u8, stat_meta: Metadata, read_ns: i96, file_digest: [32]u8, borrowable: bool) !Read {
+    const found = self.entries.position(key);
+    const previous = if (found.row) |row| &self.entries.values.items[row] else null;
+
+    const plan = versions.update(.{
+        .previous = if (previous) |entry| .{ .text = entry.text, .mark = entry.borrow_mark } else null,
+        .text = text,
+        .borrowable = borrowable,
+        .clock = self.clock,
+        .counters = self.counters,
+    });
+
+    var observed: Entry = .{ .metadata = stat_meta, .read = read_ns, .text = text, .digest = file_digest, .borrow_mark = plan.mark };
+    const text_alloc = if (self.text_arena) |*arena| arena.allocator() else self.gpa;
+
+    const owned_key = if (previous) |entry| previous_key: {
+        const stored_key = self.entries.keys.items[found.row.?];
+
+        if (plan.reuse) {
+            observed.text = entry.text;
+            observed.digest = entry.digest orelse file_digest;
+            entry.* = observed;
+
+            return readResult(stored_key, observed);
+        }
+
+        const keep = plan.previous.?;
+
+        if (keep.keep_on_abort) try self.replaced.ensureUnusedCapacity(self.gpa, plan.counters.abortable);
+
+        try self.transient.append(self.gpa, .{ .text = entry.text, .retention = keep });
+
+        entry.* = observed;
+
+        break :previous_key stored_key;
+    } else new_key: {
+        const slot = try self.entries.prepare(self.gpa, key, found.slot);
+        const stored_key = try text_alloc.dupe(u8, key);
+
+        self.entries.append(slot, stored_key, observed);
+
+        break :new_key stored_key;
+    };
+
+    self.counters = plan.counters;
+
+    return readResult(owned_key, observed);
+}
+
 fn readResult(key: []const u8, entry: Entry) Read {
     return .{
         .key = key,
@@ -157,7 +210,7 @@ pub fn digest(self: *Self, key: []const u8, text: []const u8) [32]u8 {
     return entry.digest.?;
 }
 
-fn hash(text: []const u8) [32]u8 {
+pub fn hash(text: []const u8) [32]u8 {
     var result: [32]u8 = undefined;
 
     std.crypto.hash.Blake3.hash(text, &result, .{});

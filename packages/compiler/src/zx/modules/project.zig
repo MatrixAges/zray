@@ -150,6 +150,7 @@ pub const Project = struct {
     allocator: std.mem.Allocator,
     scratch_allocator: ?std.mem.Allocator = null,
     binding_scratch: std.heap.ArenaAllocator,
+    sig_arena: zx.Arena,
     sources: []const Source,
     parse_cache: *ParseCache,
     prefetched: ?ParseCache.Prefetched = null,
@@ -197,6 +198,7 @@ pub const Project = struct {
         self.load_frames.deinit(allocator);
         self.cache_records.deinit(allocator);
         self.binding_scratch.deinit();
+        self.sig_arena.deinit();
     }
     pub fn pushFrame(self: *Project, index: usize) zx.Error!void {
         const unit = &self.units[index];
@@ -232,6 +234,7 @@ pub const Project = struct {
         var types = @import("../analysis/types.zig"){
             .allocator = self.allocator,
             .scratch = self.scratch(),
+            .work_arena = &self.sig_arena,
             .reporter = self.reporter,
             .declarations = &.{},
             .aliases = frame.aliases.items,
@@ -246,6 +249,8 @@ pub const Project = struct {
         self.type_index = .{};
 
         defer {
+            self.sig_arena.reset(256 << 10);
+
             self.types = types.items;
             self.type_index = types.construction_index;
         }
@@ -447,7 +452,7 @@ fn analyzeSignatureEntries(allocator: std.mem.Allocator, sources: []const Source
         for (units, sources) |*unit, source| unit.* = .{ .path = try std.fs.path.resolve(owned, &.{ options.root_dir, source.path }) };
     }
 
-    var project = Project{ .binding_scratch = std.heap.ArenaAllocator.init(backing), .arena = &arena, .scratch_allocator = backing, .allocator = owned, .sources = sources, .parse_cache = cache, .prefetched = prefetched, .units = units, .load_states = load_states, .options = options, .reporter = &reporter, .types = state.types, .native_modules = state.native_modules, .nominal_origins = state.origins };
+    var project = Project{ .binding_scratch = std.heap.ArenaAllocator.init(backing), .sig_arena = zx.Arena.init(backing), .arena = &arena, .scratch_allocator = backing, .allocator = owned, .sources = sources, .parse_cache = cache, .prefetched = prefetched, .units = units, .load_states = load_states, .options = options, .reporter = &reporter, .types = state.types, .native_modules = state.native_modules, .nominal_origins = state.origins };
 
     defer project.deinitScratch();
 
@@ -513,7 +518,7 @@ fn analyzeWithCaches(allocator: std.mem.Allocator, raw_sources: []const Source, 
     const backing = options.scratch_allocator orelse allocator;
     var normalized = options;
     normalized.entry = try std.fs.path.resolve(temporary, &.{ options.root_dir, options.entry });
-    var project = Project{ .binding_scratch = std.heap.ArenaAllocator.init(backing), .arena = &arena, .scratch_allocator = backing, .allocator = temporary, .sources = sources, .parse_cache = cache, .semantic_cache = semantic_cache, .restored_payloads = if (restored_payloads) |*payloads| payloads else null, .units = units, .load_states = load_states, .options = normalized, .reporter = &reporter, .types = state.types, .native_modules = state.native_modules, .nominal_origins = state.origins };
+    var project = Project{ .binding_scratch = std.heap.ArenaAllocator.init(backing), .sig_arena = zx.Arena.init(backing), .arena = &arena, .scratch_allocator = backing, .allocator = temporary, .sources = sources, .parse_cache = cache, .semantic_cache = semantic_cache, .restored_payloads = if (restored_payloads) |*payloads| payloads else null, .units = units, .load_states = load_states, .options = normalized, .reporter = &reporter, .types = state.types, .native_modules = state.native_modules, .nominal_origins = state.origins };
 
     defer project.deinitScratch();
 

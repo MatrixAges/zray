@@ -298,8 +298,31 @@ const Reuse = struct {
     fn apply(comptime kind: Memo.Kind, scratch: std.mem.Allocator, owner: std.mem.Allocator, ctx: *Context, growth: *Growth.Rows, source: *const Memo.Result(kind), origin: Origin, memo: ?*Memo, revisions: ?*Round.Revisions) Error!Analysis.Output(kind, false) {
         if (kind == .planned and origin == .Cached) return .{ .record = source.* };
 
-        if (kind == .settled and memo == null and source.passed.callees.len == 0) {
-            return .{ .record = .{ .passed = source.passed, .output = source.output }, .changed = &.{}, .row = null };
+        if (kind == .settled and memo == null) {
+            if (source.passed.callees.len == 0) {
+                return .{ .record = .{ .passed = source.passed, .output = source.output }, .changed = &.{}, .row = null };
+            }
+
+            var any_change = false;
+
+            outer: for (source.passed.callees, source.passed.guarantees) |callee, levels| {
+                const row = ctx.summaries.input[callee];
+
+                for (levels, 0..) |incoming, slot| {
+                    const before = row[slot].load();
+                    const same_settled = before == incoming and before != 5 and before != 7;
+
+                    if (before != 4 and !same_settled) {
+                        any_change = true;
+
+                        break :outer;
+                    }
+                }
+            }
+
+            if (!any_change) {
+                return .{ .record = .{ .passed = source.passed, .output = source.output }, .changed = &.{}, .row = null };
+            }
         }
 
         const target = Publication.view(kind, MemoTarget, memo);

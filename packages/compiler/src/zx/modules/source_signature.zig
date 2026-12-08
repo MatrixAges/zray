@@ -232,11 +232,11 @@ pub const Generated = struct {
     const Declarations = @FieldType(Request, "declarations");
 
     pub fn analyze(types: *Types, source: []const u8, syntax: anytype, constants: []const zx.ir.Constant) zx.Error!Result {
-        var arena = zx.Arena.init(types.scratch orelse types.allocator);
+        var local_arena: ?zx.Arena = if (types.work_arena == null) zx.Arena.init(types.scratch orelse types.allocator) else null;
 
-        defer arena.deinit();
+        defer if (local_arena) |*arena| arena.deinit();
 
-        const allocator = arena.allocator();
+        const allocator = if (types.work_arena) |arena| arena.allocator() else local_arena.?.allocator();
         const type_base = zx.ir.TypeTable.borrow(@FieldType(Declarations, "type_base"), types.items.view());
         const index = types.construction_index.view(@typeInfo(@FieldType(Declarations, "base_index")).optional.child);
         const nominal_base = Origins.Table.borrow(@FieldType(Declarations, "nominal_base"), if (types.shared) |shared| shared.origins.items.view() else .{});
@@ -290,11 +290,26 @@ pub const Generated = struct {
 
         if (output.diagnostic.message.len != 0) return types.reporter.fail(std.meta.stringToEnum(@FieldType(zx.Diagnostic, "code"), output.diagnostic.code) orelse unreachable, .{ .start = @intCast(output.diagnostic.start), .end = @intCast(output.diagnostic.end) }, try types.allocator.dupe(u8, output.diagnostic.message));
 
-        var unshared: Origins.Storage = .{};
-        const origins = if (types.shared) |shared| &shared.origins.items else &unshared;
+        if (output.type_delta.kinds.len != 0 or output.nominal_delta.ids.len != 0) {
+            var unshared: Origins.Storage = .{};
+            const origins = if (types.shared) |shared| &shared.origins.items else &unshared;
 
-        try @import("../analysis/semantic/merging/commit.zig").append(types.allocator, &types.items, origins, output.type_delta, output.nominal_delta);
+            try @import("../analysis/semantic/merging/commit.zig").append(types.allocator, &types.items, origins, output.type_delta, output.nominal_delta);
+        }
+
         if (analyzed.index_update) |update| try types.construction_index.apply(types.index_allocator orelse types.allocator, update.refreshed, update.rows);
+
+        const empty_surface = output.surface.export_names.len == 0 and (output.surface.constant_scope == null or output.surface.constant_scope.?.names.len <= output.surface.constant_first);
+
+        if (empty_surface) {
+            return .{
+                .ports = .{ .input_type = @fromBackingInt(output.input_type), .output_type = @fromBackingInt(output.output_type) },
+                .exports = &.{},
+                .constant_exports = &.{},
+                .type_only = output.type_only,
+                .has_store = output.has_store,
+            };
+        }
 
         const published = generated.executeCanonical(types.allocator, .{ .request = null, .surface = output.surface }) catch |err| return if (err == error.OutOfMemory or err == error.IntegerOverflow or err == error.Overflow) error.OutOfMemory else unreachable;
 

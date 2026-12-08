@@ -174,6 +174,43 @@ const Host = struct {
                     .demand_guarantees = try memory.dupe(u8, ctx.summaries.storage.?.guarantees),
                 };
 
+                if (ctx.replay.trace == null and ctx.memo.settled.values.items.len == 0) {
+                    const active = try host.temporary.alloc(usize, count);
+                    var active_len: usize = 0;
+
+                    for (ctx.calls.active, 0..) |is_active, idx| {
+                        if (is_active) {
+                            active[active_len] = idx;
+                            active_len += 1;
+                        }
+                    }
+
+                    if (active_len != 0) {
+                        const Pool = @import("../ahead.zig").Pool;
+
+                        const PrebuildCtx = struct {
+                            ctx: *Context,
+                            active: []const usize,
+                            failed: std.atomic.Value(bool) = .init(false),
+                            fn run(self: *@This(), worker: *Pool.Worker, i: u32) void {
+                                if (self.failed.load(.monotonic)) return;
+
+                                const body_idx = self.active[i];
+
+                                _ = self.ctx.bodies.units[body_idx].facts(worker.lasting.allocator(), &worker.prepare_scratch, Bodies.View.at(self.ctx.bodies.program, body_idx), self.ctx.slots, self.ctx.summaries) catch {
+                                    self.failed.store(true, .release);
+                                };
+                            }
+                        };
+
+                        var pctx: PrebuildCtx = .{ .ctx = ctx, .active = active[0..active_len] };
+
+                        ctx.rounds.?.ahead.pool.runBatch(PrebuildCtx, PrebuildCtx.run, &pctx, @intCast(active_len));
+
+                        if (pctx.failed.load(.acquire)) return error.OutOfMemory;
+                    }
+                }
+
                 return next;
             },
             .BeginRound => {
