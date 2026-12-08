@@ -18,11 +18,13 @@ export type Output = u8[]
 export default function (in: Input): Output {
     const { tree, kind, head, count, reachable } = in
 
+    const limit = kind == ExprKind.Map ? count * 2 : count
+
     return loop({
         index: 0,
         reachable
     }, {
-        while: state => state.index < count,
+        while: state => state.index < limit,
         next: state => {
             const target = integers.widen(tree.extra_data[head + state.index])
 

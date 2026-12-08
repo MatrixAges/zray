@@ -16,8 +16,12 @@ export default function (in: Input): Output {
         remaining: in.slot,
         steps
     }, {
-        while: state =>
-            kind(in.kinds[integers.widen(state.current)]) != Kind.List,
+        while: state => match kind(in.kinds[integers.widen(state.current)]) {
+            Kind.List => false,
+            Kind.Map => false,
+            Kind.Set => false,
+            _ => true
+        },
         next: state => {
             const owner = integers.widen(state.current)
             const step = locate({

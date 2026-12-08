@@ -15,6 +15,10 @@ pub const Kind = enum {
     list_map,
     list_sort,
     list_reverse,
+    map_set,
+    map_delete,
+    set_add,
+    set_delete,
     string_append,
     pub fn label(self: Kind) []const u8 {
         return switch (self) {
@@ -27,6 +31,10 @@ pub const Kind = enum {
             .list_map => "list.map on",
             .list_sort => "list.sort on",
             .list_reverse => "list.reverse on",
+            .map_set => "map.set on",
+            .map_delete => "map.delete on",
+            .set_add => "set.add on",
+            .set_delete => "set.delete on",
             .string_append => "string append on",
         };
     }
@@ -348,10 +356,8 @@ fn inspectLoopExpr(
         .list_operation => |op| {
             const op_kind = op.kind;
 
-            if (op_kind == .slice) return;
-
             switch (op_kind) {
-                .map_get, .map_has, .map_set, .map_delete, .set_add, .set_has, .set_delete => return,
+                .slice, .map_get, .map_has, .set_has => return,
                 else => {},
             }
 
@@ -360,8 +366,8 @@ fn inspectLoopExpr(
             const in_place = switch (op_kind) {
                 .push, .concat => (flags.frontier or flags.buffered) and transferred,
                 .pop => (flags.retract or flags.buffered) and transferred,
-                .splice, .sort, .reverse => flags.in_place and transferred,
-                .slice, .map_get, .map_has, .map_set, .map_delete, .set_add, .set_has, .set_delete => true,
+                .splice, .sort, .reverse, .map_set, .map_delete, .set_add, .set_delete => flags.in_place and transferred,
+                .slice, .map_get, .map_has, .set_has => unreachable,
             };
 
             if (in_place) return;
@@ -373,7 +379,11 @@ fn inspectLoopExpr(
                 .splice => .list_splice,
                 .sort => .list_sort,
                 .reverse => .list_reverse,
-                .slice, .map_get, .map_has, .map_set, .map_delete, .set_add, .set_has, .set_delete => unreachable,
+                .map_set => .map_set,
+                .map_delete => .map_delete,
+                .set_add => .set_add,
+                .set_delete => .set_delete,
+                .slice, .map_get, .map_has, .set_has => unreachable,
             };
 
             const span = spanAt(program, expr_id);

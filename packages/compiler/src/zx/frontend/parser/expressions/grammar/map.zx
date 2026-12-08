@@ -1,0 +1,64 @@
+import { Symbol } from "../../../lexer/token_model"
+import consume from "../state/consume"
+import fail from "../state/fail"
+import { Phase, FrameKind } from "../state/model"
+import takeFrame from "../state/take_frame"
+import beginBinary from "./begin_binary"
+import finish from "./map_finish"
+
+import type { ExprState, ExprControl } from "../state/model"
+
+export type Input = ExprState
+
+export type Output = ExprState
+
+export default function (in: Input): Output {
+    const taken = takeFrame(in)
+
+    if (taken.state.control.phase == Phase.MapOpen) {
+        if (taken.state.control.token.symbol != Symbol.OpenBrace) {
+            return fail({
+                state: taken.state,
+                code: "syntax",
+                message: "expected '{' after '#'"
+            })
+        }
+
+        const frames = taken.state.frames.push(taken.frame)[0]
+
+        return consume({
+            state: {
+                prepared: taken.state.prepared,
+                tree: taken.state.tree,
+                types: taken.state.types,
+                frames,
+                control: taken.state.control
+            },
+            phase: Phase.MapStart
+        })
+    }
+
+    if (taken.state.control.token.symbol == Symbol.CloseBrace) {
+        return finish(taken)
+    }
+
+    const frames = taken.state.frames.push({
+        ...taken.frame,
+        kind: FrameKind.MapKey
+    })[0]
+
+    const control: ExprControl = {
+        ...taken.state.control,
+        minimum: 0,
+        allow_lambda: true,
+        fresh_family: true
+    }
+
+    return beginBinary({
+        prepared: taken.state.prepared,
+        tree: taken.state.tree,
+        types: taken.state.types,
+        frames,
+        control
+    })
+}

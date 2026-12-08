@@ -4,6 +4,7 @@ import arguments from "./arguments_return"
 import binary from "./binary"
 import condition from "./condition/resume"
 import interpolation from "./interpolation_return"
+import map from "./map_return"
 import selection from "./match_return"
 import object from "./object_return"
 import simple from "./simple_return"
@@ -37,6 +38,8 @@ export default function (in: Input): Output {
         case FrameKind.Arguments: return arguments(taken)
         case FrameKind.ObjectValue: return object(taken)
         case FrameKind.OptionsValue: return object(taken)
+        case FrameKind.MapKey: return map(taken)
+        case FrameKind.MapValue: return map(taken)
         case FrameKind.MatchSubject: return selection(taken)
         case FrameKind.MatchCondition: return selection(taken)
         case FrameKind.MatchResult: return selection(taken)

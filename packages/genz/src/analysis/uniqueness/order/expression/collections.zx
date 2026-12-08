@@ -122,13 +122,20 @@ export default function (in: Input): Output {
             })
         }
 
+        const target_role = match op_kind {
+            CollectionKind.MapGet => Role.observe,
+            CollectionKind.MapHas => Role.observe,
+            CollectionKind.SetHas => Role.observe,
+            _ => Role.use
+        }
+
         return batch({
             first: arguments,
             second: push({
                 action: Action.Operand,
                 first: in.id,
                 second: table.extra[extra_pos + 1],
-                role: Role.use
+                role: target_role
             })
         })
     }

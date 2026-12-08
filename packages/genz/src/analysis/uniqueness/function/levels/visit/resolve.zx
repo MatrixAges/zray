@@ -76,7 +76,8 @@ export default function (in: Input): Output {
     const current = {
         ...base,
         linear_root: integers.narrow(body.symbols + node),
-        empty: kind == ExpressionKind.List && expressions.rhs[node] == 0
+        empty: (kind == ExpressionKind.List || kind == ExpressionKind.Map) &&
+            expressions.rhs[node] == 0
     }
 
     if (kind == ExpressionKind.Object || kind == ExpressionKind.Tuple) {
@@ -101,6 +102,12 @@ export default function (in: Input): Output {
             return {
                 ...current,
                 value: current.empty ? Knowledge.All : Knowledge.None
+            }
+
+        case ExpressionKind.Map:
+            return {
+                ...current,
+                value: current.empty ? Knowledge.All : Knowledge.Unique
             }
 
         case ExpressionKind.Call:

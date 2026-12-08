@@ -23,18 +23,18 @@ export default function trace(in: Input): Output {
 
     const working = prepared.working
     const request = in.request
-    const context = working.context
-    const expressions = context.body.expressions
+    const expressions = working.context.body.expressions
     const node = integers.widen(request.node)
     const kind = expressions.kinds[node]
     const lhs = expressions.lhs[node]
     const rhs = expressions.rhs[node]
     const type_id = expressions.types[node]
-
     const type_kind = typeKind(in.source.kinds[integers.widen(type_id)])
 
-    const list_root = request.slot == 0 && type_kind == Kind.List
-    const leaf: u32? = list_root ? request.node : request.outer
+    const is_collection =
+        type_kind == Kind.List || type_kind == Kind.Map || type_kind == Kind.Set
+
+    const leaf: u32? = (request.slot == 0 && is_collection) ? request.node : request.outer
 
     const nested = {
         ...active,
@@ -43,7 +43,7 @@ export default function trace(in: Input): Output {
 
     if (kind == ExpressionKind.Field || kind == ExpressionKind.TupleField) {
         const selected = projection({
-            body: context.body,
+            body: working.context.body,
             slot: request.slot,
             target: lhs,
             index: rhs
@@ -100,9 +100,7 @@ export default function trace(in: Input): Output {
 
     if (kind == ExpressionKind.Object || kind == ExpressionKind.Tuple) {
         const object = kind == ExpressionKind.Object
-
         const first = object ? lhs + 1 : lhs
-
         const count = rhs
 
         return loop({

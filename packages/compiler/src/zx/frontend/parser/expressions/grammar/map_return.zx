@@ -1,0 +1,104 @@
+import integers from "std:integer"
+
+import { Symbol } from "../../../lexer/token_model"
+import consume from "../state/consume"
+import fail from "../state/fail"
+import { Phase, FrameKind } from "../state/model"
+import finish from "./map_finish"
+
+import type { ExprState, ExprFrame, ExprControl } from "../state/model"
+
+export type Input = {
+    state: ExprState,
+    frame: ExprFrame
+}
+
+export type Output = ExprState
+
+export default function (in: Input): Output {
+    const result = in.state.control.result
+    const depth = in.state.tree.nodes[result].depth
+    const maximum = depth > in.frame.maximum ? depth : in.frame.maximum
+
+    const scratch = in.state.control.scratch.push(integers.narrow(result))[0]
+
+    const state: ExprState = {
+        prepared: in.state.prepared,
+        tree: in.state.tree,
+        types: in.state.types,
+        frames: in.state.frames,
+        control: {
+            ...in.state.control,
+            scratch
+        }
+    }
+
+    if (in.frame.kind == FrameKind.MapKey) {
+        if (state.control.token.symbol != Symbol.Colon) {
+            return fail({
+                state,
+                code: "syntax",
+                message: "expected ':' after map key"
+            })
+        }
+
+        const frames = state.frames.push({
+            ...in.frame,
+            kind: FrameKind.MapValue,
+            maximum
+        })[0]
+
+        const control: ExprControl = {
+            ...state.control,
+            minimum: 0,
+            allow_lambda: true,
+            fresh_family: true
+        }
+
+        return consume({
+            state: {
+                prepared: state.prepared,
+                tree: state.tree,
+                types: state.types,
+                frames,
+                control
+            },
+            phase: Phase.BeginBinary
+        })
+    }
+
+    const continuation = {
+        ...in.frame,
+        kind: FrameKind.MapKey,
+        count: in.frame.count + 1,
+        maximum
+    }
+
+    if (state.control.token.symbol == Symbol.Comma) {
+        const frames = state.frames.push(continuation)[0]
+
+        return consume({
+            state: {
+                prepared: state.prepared,
+                tree: state.tree,
+                types: state.types,
+                frames,
+                control: state.control
+            },
+            phase: Phase.MapStart
+        })
+    }
+
+    if (state.control.token.symbol != Symbol.CloseBrace) {
+        return fail({
+            state,
+            code: "syntax",
+            message: ","
+        })
+    }
+
+    return finish({
+        state,
+        frame: continuation
+    })
+}

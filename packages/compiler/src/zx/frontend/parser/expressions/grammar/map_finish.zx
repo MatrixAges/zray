@@ -1,0 +1,61 @@
+import flushExtra from "../../extra_flush"
+import consume from "../state/consume"
+import emit from "../state/emit"
+import { Phase, ExprKind } from "../state/model"
+import node from "../state/node"
+
+import type { ExprState, ExprFrame } from "../state/model"
+
+export type Input = {
+    state: ExprState,
+    frame: ExprFrame
+}
+
+export type Output = ExprState
+
+export default function (in: Input): Output {
+    const flushed = flushExtra({
+        extra_data: in.state.tree.extra_data,
+        scratch: in.state.control.scratch,
+        base: in.frame.head,
+        count: in.frame.count * 2
+    })
+
+    const value = {
+        ...node({
+            kind: ExprKind.Map,
+            start: in.frame.start,
+            end: in.state.control.token.span.end,
+            depth: in.frame.maximum + 1
+        }),
+        head: in.frame.count == 0 ? 0 : flushed.head,
+        count: in.frame.count
+    }
+
+    const start = in.frame.start
+    const depth = in.frame.depth
+
+    const control = {
+        ...in.state.control,
+        depth: depth,
+        primary_start: start,
+        scratch: flushed.scratch
+    }
+
+    return emit({
+        state: consume({
+            state: {
+                prepared: in.state.prepared,
+                tree: {
+                    ...in.state.tree,
+                    extra_data: flushed.extra_data
+                },
+                types: in.state.types,
+                frames: in.state.frames,
+                control: control
+            },
+            phase: Phase.Postfix
+        }),
+        node: value
+    })
+}

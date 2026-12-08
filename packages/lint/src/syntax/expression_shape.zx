@@ -61,6 +61,7 @@ export default function (in: Input): Output {
                         const list = match left.kind {
                             ExprKind.Call => true,
                             ExprKind.List => true,
+                            ExprKind.Map => true,
                             ExprKind.Object => true,
                             _ => false
                         }
@@ -73,12 +74,17 @@ export default function (in: Input): Output {
                             })
 
                             if (valid) {
+                                const edge_count = match left.kind {
+                                    ExprKind.Map => left.count * 2,
+                                    _ => left.count
+                                }
+
                                 const next = edges({
                                     body,
                                     stack: state.stack,
                                     left: pair.left,
                                     right: pair.right,
-                                    count: left.count,
+                                    count: edge_count,
                                     fields: left.kind == ExprKind.Object
                                 })
 

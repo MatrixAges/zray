@@ -18,10 +18,17 @@ export default function (in: Input): Output {
         (kind, row) => match kind {
             ExpressionKind.Call => true,
             ExpressionKind.ListUpdate => true,
-            ExpressionKind.ListOperation =>
-                decodeCollectionKind(in.extra[integers.widen(
+            ExpressionKind.ListOperation => match decodeCollectionKind(
+                in.extra[integers.widen(
                     in.lhs[row]
-                )]) != CollectionKind.Slice,
+                )]
+            ) {
+                CollectionKind.Slice => false,
+                CollectionKind.MapGet => false,
+                CollectionKind.MapHas => false,
+                CollectionKind.SetHas => false,
+                _ => true
+            },
             ExpressionKind.Transform =>
                 decodeTransformKind(in.extra[integers.widen(in.lhs[row])]) ==
                 TransformKind.Map,

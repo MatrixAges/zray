@@ -90,6 +90,44 @@ fn runGeneratedRunner(allocator: std.mem.Allocator, generated_code: []const u8, 
     }
 }
 
+fn analyzeWarnings(allocator: std.mem.Allocator, source: []const u8) ![]compiler.loop_copy.Warning {
+    var analysis = try compiler.project.analyze(
+        allocator,
+        &.{.{ .path = "s4b1_loop_probe.zx", .source = source }},
+        .{ .entry = "s4b1_loop_probe.zx", .root_dir = "/project" },
+    );
+
+    defer analysis.deinit();
+
+    if (analysis.value == .diagnostic) {
+        std.debug.print("unexpected analysis diagnostic: {s}\n", .{analysis.value.diagnostic.message});
+
+        return error.TestUnexpectedCompileFailure;
+    }
+
+    var exported: std.ArrayList(compiler.ir.FunctionId) = .empty;
+
+    defer exported.deinit(allocator);
+
+    for (analysis.public_functions) |item| {
+        if (item.id) |fid| try exported.append(allocator, fid);
+    }
+
+    return compiler.loop_copy.analyze(allocator, allocator, analysis.value.ir, exported.items);
+}
+
+fn formatWarnings(allocator: std.mem.Allocator, source: []const u8, warnings: []const compiler.loop_copy.Warning) ![]u8 {
+    var aw: std.Io.Writer.Allocating = .init(allocator);
+
+    defer aw.deinit();
+
+    for (warnings) |w| {
+        try compiler.loop_copy.formatWarning(&aw.writer, "s4b1_loop_probe.zx", source, w);
+    }
+
+    return aw.toOwnedSlice();
+}
+
 test "S4-B1: Map<string, u64> CRUD operations (empty, size, has, get, set overwrite, delete)" {
     const allocator = std.testing.allocator;
 
@@ -573,4 +611,403 @@ test "S4-B1: negative compile diagnostics for unhashable keys, bad arity, and em
     ,
         "Set.empty() requires a Set target type",
     );
+}
+
+test "S4-B1: #{...} map literals (empty contextual, inferred/contextual pairs, duplicate keys, negatives)" {
+    const allocator = std.testing.allocator;
+
+    const zx_src =
+        \\export type Input = { x: u64 }
+        \\
+        \\export type Output = {
+        \\    empty_sz: u64,
+        \\    inf_sz: u64,
+        \\    inf_a: u64?,
+        \\    inf_b: u64?,
+        \\    ctx_sz: u64,
+        \\    ctx_k: u64?
+        \\}
+        \\
+        \\export default function (in: Input): Output {
+        \\    const empty_lit: Map<string, u64> = #{}
+        \\    const inf = #{"a": in.x, "b": in.x + 1, "a": in.x + 99}
+        \\    const key_k = "dyn"
+        \\    const ctx: Map<string, u64> = #{ key_k: in.x * 2, }
+        \\
+        \\    return {
+        \\        empty_sz: empty_lit.size,
+        \\        inf_sz: inf.size,
+        \\        inf_a: inf.get("a"),
+        \\        inf_b: inf.get("b"),
+        \\        ctx_sz: ctx.size,
+        \\        ctx_k: ctx.get("dyn")
+        \\    }
+        \\}
+    ;
+
+    const code = try compileZx(allocator, zx_src);
+
+    defer allocator.free(code);
+
+    const runner_code =
+        \\const std = @import("std");
+        \\const gen = @import("gen.zig");
+        \\
+        \\test "map literals evaluate cleanly" {
+        \\    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+        \\    defer arena.deinit();
+        \\    const out = try gen.executeIn(arena.allocator(), .{ .x = 10 });
+        \\    try std.testing.expectEqual(@as(u64, 0), out.empty_sz);
+        \\    try std.testing.expectEqual(@as(u64, 2), out.inf_sz);
+        \\    try std.testing.expectEqual(@as(?u64, 109), out.inf_a);
+        \\    try std.testing.expectEqual(@as(?u64, 11), out.inf_b);
+        \\    try std.testing.expectEqual(@as(u64, 1), out.ctx_sz);
+        \\    try std.testing.expectEqual(@as(?u64, 20), out.ctx_k);
+        \\}
+    ;
+
+    try runGeneratedRunner(allocator, code, runner_code);
+
+    try expectCompileError(
+        allocator,
+        \\export type Input = { x: u64 }
+        \\
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\    const m = #{}
+        \\
+        \\    return m.size + in.x
+        \\}
+    ,
+        "empty map literal #{} requires",
+    );
+
+    try expectCompileError(
+        allocator,
+        \\export type Input = { x: u64 }
+        \\
+        \\export type Output = u64
+        \\
+        \\export default function (in: Input): Output {
+        \\    const m = #{ 1.5: in.x }
+        \\
+        \\    return m.size
+        \\}
+    ,
+        "hashable",
+    );
+}
+
+test "S4-B1: exclusive Map and Set loop updates mutate in-place in O(N) (<512KiB, <64 allocs) with 0 warnings" {
+    const allocator = std.testing.allocator;
+
+    const counting_prefix =
+        \\const std = @import("std");
+        \\const gen = @import("gen.zig");
+        \\
+        \\const Counting = struct {
+        \\    backing: std.mem.Allocator,
+        \\    total_bytes: usize = 0,
+        \\    alloc_calls: usize = 0,
+        \\
+        \\    fn allocator(self: *Counting) std.mem.Allocator {
+        \\        return .{
+        \\            .ptr = self,
+        \\            .vtable = &.{
+        \\                .alloc = alloc,
+        \\                .resize = resize,
+        \\                .remap = remap,
+        \\                .free = free,
+        \\            },
+        \\        };
+        \\    }
+        \\
+        \\    fn alloc(ctx: *anyopaque, len: usize, alignment: std.mem.Alignment, ret_addr: usize) ?[*]u8 {
+        \\        const self: *Counting = @ptrCast(@alignCast(ctx));
+        \\        const p = self.backing.rawAlloc(len, alignment, ret_addr);
+        \\        if (p != null) {
+        \\            self.total_bytes += len;
+        \\            self.alloc_calls += 1;
+        \\        }
+        \\        return p;
+        \\    }
+        \\
+        \\    fn resize(ctx: *anyopaque, memory: []u8, alignment: std.mem.Alignment, new_len: usize, ret_addr: usize) bool {
+        \\        const self: *Counting = @ptrCast(@alignCast(ctx));
+        \\        const ok = self.backing.rawResize(memory, alignment, new_len, ret_addr);
+        \\        if (ok and new_len > memory.len) self.total_bytes += new_len - memory.len;
+        \\        return ok;
+        \\    }
+        \\
+        \\    fn remap(ctx: *anyopaque, memory: []u8, alignment: std.mem.Alignment, new_len: usize, ret_addr: usize) ?[*]u8 {
+        \\        const self: *Counting = @ptrCast(@alignCast(ctx));
+        \\        const p = self.backing.rawRemap(memory, alignment, new_len, ret_addr);
+        \\        if (p != null) {
+        \\            self.total_bytes += new_len;
+        \\            self.alloc_calls += 1;
+        \\        }
+        \\        return p;
+        \\    }
+        \\
+        \\    fn free(ctx: *anyopaque, memory: []u8, alignment: std.mem.Alignment, ret_addr: usize) void {
+        \\        const self: *Counting = @ptrCast(@alignCast(ctx));
+        \\        self.backing.rawFree(memory, alignment, ret_addr);
+        \\    }
+        \\};
+    ;
+
+    const map_zx =
+        \\export type Input = { n: u64 }
+        \\
+        \\export type Output = { sz: u64, sample: u64? }
+        \\
+        \\export default function (in: Input): Output {
+        \\    const init_m: Map<u64, u64> = #{}
+        \\
+        \\    const final = loop({ i: 0, m: init_m }, {
+        \\        while: s => s.i < in.n,
+        \\        next: s => {
+        \\            s.m = s.m.set(s.i, s.i * 2)[0]
+        \\            s.m = s.m.set(s.i, s.i * 3)[0]
+        \\
+        \\            if (s.i % 4 == 0 && s.i > 0) {
+        \\                s.m = s.m.delete(s.i - 1)[0]
+        \\            }
+        \\
+        \\            s.i += 1
+        \\        },
+        \\        return: s => s.m
+        \\    })
+        \\
+        \\    return {
+        \\        sz: final.size,
+        \\        sample: final.get(4997)
+        \\    }
+        \\}
+    ;
+
+    const map_code = try compileZx(allocator, map_zx);
+
+    defer allocator.free(map_code);
+
+    const map_runner = counting_prefix ++
+        \\
+        \\test "exclusive Map loop allocates < 512 KiB and < 64 allocs over 5000 iterations" {
+        \\    var inner = std.heap.ArenaAllocator.init(std.heap.page_allocator);
+        \\    defer inner.deinit();
+        \\    var counting = Counting{ .backing = inner.allocator() };
+        \\    const out = try gen.executeIn(counting.allocator(), .{ .n = 5_000 });
+        \\    try std.testing.expectEqual(@as(u64, 3751), out.sz);
+        \\    try std.testing.expectEqual(@as(?u64, 4997 * 3), out.sample);
+        \\    try std.testing.expect(counting.total_bytes < 512 * 1024);
+        \\    try std.testing.expect(counting.alloc_calls < 64);
+        \\}
+    ;
+
+    try runGeneratedRunner(allocator, map_code, map_runner);
+
+    const map_warnings = try analyzeWarnings(allocator, map_zx);
+
+    defer compiler.loop_copy.deinitWarnings(allocator, map_warnings);
+
+    try std.testing.expectEqual(@as(usize, 0), map_warnings.len);
+
+    const set_zx =
+        \\export type Input = { n: u64 }
+        \\
+        \\export type Output = { sz: u64, kept: bool, removed: bool }
+        \\
+        \\export default function (in: Input): Output {
+        \\    const init_s: Set<u64> = Set.empty()
+        \\
+        \\    const final = loop({ i: 0, s: init_s }, {
+        \\        while: st => st.i < in.n,
+        \\        next: st => {
+        \\            st.s = st.s.add(st.i)[0]
+        \\
+        \\            if (st.i % 4 == 0 && st.i > 0) {
+        \\                st.s = st.s.delete(st.i - 1)[0]
+        \\            }
+        \\
+        \\            st.i += 1
+        \\        },
+        \\        return: st => st.s
+        \\    })
+        \\
+        \\    return {
+        \\        sz: final.size,
+        \\        kept: final.has(4997),
+        \\        removed: final.has(3)
+        \\    }
+        \\}
+    ;
+
+    const set_code = try compileZx(allocator, set_zx);
+
+    defer allocator.free(set_code);
+
+    const set_runner = counting_prefix ++
+        \\
+        \\test "exclusive Set loop allocates < 512 KiB and < 64 allocs over 5000 iterations" {
+        \\    var inner = std.heap.ArenaAllocator.init(std.heap.page_allocator);
+        \\    defer inner.deinit();
+        \\    var counting = Counting{ .backing = inner.allocator() };
+        \\    const out = try gen.executeIn(counting.allocator(), .{ .n = 5_000 });
+        \\    try std.testing.expectEqual(@as(u64, 3751), out.sz);
+        \\    try std.testing.expect(out.kept);
+        \\    try std.testing.expect(!out.removed);
+        \\    try std.testing.expect(counting.total_bytes < 512 * 1024);
+        \\    try std.testing.expect(counting.alloc_calls < 64);
+        \\}
+    ;
+
+    try runGeneratedRunner(allocator, set_code, set_runner);
+
+    const set_warnings = try analyzeWarnings(allocator, set_zx);
+
+    defer compiler.loop_copy.deinitWarnings(allocator, set_warnings);
+
+    try std.testing.expectEqual(@as(usize, 0), set_warnings.len);
+}
+
+test "S4-B1: aliased Map COW + delete-miss sentinel clears cap and emits perf-loop-copy witness" {
+    const allocator = std.testing.allocator;
+
+    const zx_src =
+        \\export type Input = { n: u64 }
+        \\
+        \\export type Output = {
+        \\    final_val: u64?,
+        \\    snap_val: u64?,
+        \\    snap_sz: u64,
+        \\    miss_base_x: u64?,
+        \\    miss_mut_x: u64?,
+        \\    miss_base_b: u64?
+        \\}
+        \\
+        \\export default function (in: Input): Output {
+        \\    const init_m: Map<u64, u64> = #{ 0: 100 }
+        \\    const init_snap: Map<u64, u64> = #{ 0: 100 }
+        \\
+        \\    const res = loop({ i: 1, m: init_m, snap: init_snap }, {
+        \\        while: s => s.i < in.n,
+        \\        next: s => {
+        \\            const snap = s.m
+        \\            s.m = s.m.set(s.i, s.i * 10)[0]
+        \\            s.snap = snap
+        \\            s.i += 1
+        \\        },
+        \\        return: s => ({ m: s.m, snap: s.snap })
+        \\    })
+        \\
+        \\    const base = #{ "x": 1 }
+        \\    const after_miss = base.delete("missing")[0]
+        \\    const mut = after_miss.set("x", 999)[0].set("b", 2)[0]
+        \\
+        \\    return {
+        \\        final_val: res.m.get(3),
+        \\        snap_val: res.snap.get(3),
+        \\        snap_sz: res.snap.size,
+        \\        miss_base_x: base.get("x"),
+        \\        miss_mut_x: mut.get("x"),
+        \\        miss_base_b: base.get("b")
+        \\    }
+        \\}
+    ;
+
+    const code = try compileZx(allocator, zx_src);
+
+    defer allocator.free(code);
+
+    const runner_code =
+        \\const std = @import("std");
+        \\const gen = @import("gen.zig");
+        \\
+        \\test "aliased cow snapshot and non-exclusive delete miss stay isolated" {
+        \\    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+        \\    defer arena.deinit();
+        \\    const out = try gen.executeIn(arena.allocator(), .{ .n = 4 });
+        \\    try std.testing.expectEqual(@as(?u64, 30), out.final_val);
+        \\    try std.testing.expectEqual(@as(?u64, null), out.snap_val);
+        \\    try std.testing.expectEqual(@as(u64, 3), out.snap_sz);
+        \\    try std.testing.expectEqual(@as(?u64, 1), out.miss_base_x);
+        \\    try std.testing.expectEqual(@as(?u64, 999), out.miss_mut_x);
+        \\    try std.testing.expectEqual(@as(?u64, null), out.miss_base_b);
+        \\}
+    ;
+
+    try runGeneratedRunner(allocator, code, runner_code);
+
+    const warnings = try analyzeWarnings(allocator, zx_src);
+
+    defer compiler.loop_copy.deinitWarnings(allocator, warnings);
+
+    try std.testing.expect(warnings.len >= 1);
+    try std.testing.expectEqual(compiler.loop_copy.Kind.map_set, warnings[0].kind);
+
+    const formatted = try formatWarnings(allocator, zx_src, warnings);
+
+    defer allocator.free(formatted);
+
+    try std.testing.expect(std.mem.indexOf(u8, formatted, "warning[perf-loop-copy]") != null);
+    try std.testing.expect(std.mem.indexOf(u8, formatted, "snap") != null);
+}
+
+test "S4-B1: aliased Set loop emits perf-loop-copy witness while exclusive Set stays silent" {
+    const allocator = std.testing.allocator;
+
+    const aliased_set_zx =
+        \\export type Input = { n: u64 }
+        \\
+        \\export type Output = { final_sz: u64, snap_sz: u64 }
+        \\
+        \\export default function (in: Input): Output {
+        \\    const init_s: Set<u64> = Set.empty()
+        \\
+        \\    return loop({ i: 0, s: init_s, snap: init_s }, {
+        \\        while: st => st.i < in.n,
+        \\        next: st => {
+        \\            const snap = st.s
+        \\            st.s = st.s.add(st.i)[0]
+        \\            st.snap = snap
+        \\            st.i += 1
+        \\        },
+        \\        return: st => ({ final_sz: st.s.size, snap_sz: st.snap.size })
+        \\    })
+        \\}
+    ;
+
+    const code = try compileZx(allocator, aliased_set_zx);
+
+    defer allocator.free(code);
+
+    const runner_code =
+        \\const std = @import("std");
+        \\const gen = @import("gen.zig");
+        \\
+        \\test "aliased set loop preserves snapshot" {
+        \\    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+        \\    defer arena.deinit();
+        \\    const out = try gen.executeIn(arena.allocator(), .{ .n = 4 });
+        \\    try std.testing.expectEqual(@as(u64, 4), out.final_sz);
+        \\    try std.testing.expectEqual(@as(u64, 3), out.snap_sz);
+        \\}
+    ;
+
+    try runGeneratedRunner(allocator, code, runner_code);
+
+    const warnings = try analyzeWarnings(allocator, aliased_set_zx);
+
+    defer compiler.loop_copy.deinitWarnings(allocator, warnings);
+
+    try std.testing.expect(warnings.len >= 1);
+    try std.testing.expectEqual(compiler.loop_copy.Kind.set_add, warnings[0].kind);
+
+    const formatted = try formatWarnings(allocator, aliased_set_zx, warnings);
+
+    defer allocator.free(formatted);
+
+    try std.testing.expect(std.mem.indexOf(u8, formatted, "warning[perf-loop-copy]") != null);
+    try std.testing.expect(std.mem.indexOf(u8, formatted, "snap") != null);
 }

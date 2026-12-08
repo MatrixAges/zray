@@ -1,0 +1,29 @@
+import { Phase, Action } from "../model"
+import finish from "./finish"
+
+import type { Work } from "../model"
+
+export type Input = Work
+
+export type Output = Work
+
+export default function (in: Input): Output {
+    const frame = in.frames.maps[in.frames.maps.length - 1]
+
+    if (frame.index == frame.items.length) {
+        return finish(in)
+    }
+
+    const expected = frame.index % 2 == 0 ? frame.key : frame.value
+
+    return {
+        ...in,
+        node: frame.items[frame.index],
+        expected,
+        phase: Phase.Evaluate,
+        frames: {
+            ...in.frames,
+            actions: in.frames.actions.push(Action.Map)[0]
+        }
+    }
+}

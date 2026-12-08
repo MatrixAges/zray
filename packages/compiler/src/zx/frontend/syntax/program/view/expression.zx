@@ -28,7 +28,8 @@ export enum Kind {
     pipeline,
     conditional,
     match_expr,
-    object
+    object,
+    map
 }
 
 export type Input = {
@@ -203,6 +204,9 @@ export default function (in: Input): Output {
         },
         ExprKind.Object => {
             kind: Kind.object
+        },
+        ExprKind.Map => {
+            kind: Kind.map
         },
         _ => {
             kind: Kind.null_value

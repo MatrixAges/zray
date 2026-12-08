@@ -1,0 +1,110 @@
+import integers from "std:integer"
+import { Kind } from "core/type_table/model"
+
+import hashableKey from "../../../../semantic/types/validation/hashable_key"
+import construct from "../../../types/construct"
+import next from "./next"
+
+import type { Work } from "../model"
+
+export type Input = Work
+
+export type Output = Work
+
+export default function (in: Input): Output {
+    const position = in.frames.maps.length - 1
+    const frame = in.frames.maps[position]
+    const is_key = frame.index % 2 == 0
+
+    const evaluated_type = in.state.local.expressions.types[integers.widen(in.value)]
+
+    if (is_key && frame.key == null) {
+        const valid = hashableKey({
+            tables: {
+                base: in.state.types.context.base,
+                delta: in.state.types.delta
+            },
+            id: evaluated_type
+        })
+
+        if (!valid) {
+            const span = in.source.tree.nodes[frame.items[frame.index]].span
+
+            return {
+                ...in,
+                state: {
+                    ...in.state,
+                    diagnostic: {
+                        code: "type_mismatch",
+                        message: "map key type is not hashable",
+                        start: span.start,
+                        end: span.end
+                    }
+                }
+            }
+        }
+    }
+
+    const constructed = match {
+        !is_key && frame.type_id == null => construct({
+            state: in.state,
+            candidate: {
+                kind: Kind.Map,
+                first: frame.key ?? 0,
+                second: evaluated_type,
+                label: "",
+                children: [],
+                fields: {
+                    names: [],
+                    types: []
+                },
+                names: []
+            },
+            span: in.source.tree.nodes[frame.node].span
+        }),
+        _ => {
+            state: in.state,
+            id: frame.type_id ?? 0
+        }
+    }
+
+    if (constructed.state.diagnostic.message != "") {
+        return {
+            ...in,
+            state: constructed.state
+        }
+    }
+
+    const next_key: u32? = match {
+        is_key && frame.key == null => evaluated_type,
+        _ => frame.key
+    }
+
+    const next_value: u32? = match {
+        !is_key && frame.value == null => evaluated_type,
+        _ => frame.value
+    }
+
+    const next_type: u32? = match {
+        !is_key && frame.type_id == null => constructed.id,
+        _ => frame.type_id
+    }
+
+    const maps = in.frames.maps.splice(position, 1, [{
+        ...frame,
+        type_id: next_type,
+        key: next_key,
+        value: next_value,
+        index: frame.index + 1,
+        values: frame.values.push(in.value)[0]
+    }])[0]
+
+    return next({
+        ...in,
+        state: constructed.state,
+        frames: {
+            ...in.frames,
+            maps
+        }
+    })
+}

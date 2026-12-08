@@ -30,8 +30,14 @@ export default function (in: Input): Output {
                 current.texts[current.index] = first == integers.widen(type_id_string)
             } else if (target == Kind.Task) {
                 current.texts[current.index] = current.texts[first]
-            } else if (target == Kind.List) {
+            } else if (target == Kind.List || target == Kind.Set) {
                 current.texts[current.index] = current.texts[first]
+                current.counts[current.index] = 1
+            } else if (target == Kind.Map) {
+                const second = integers.widen(current.types.second[current.index])
+
+                current.texts[current.index] =
+                    current.texts[first] || current.texts[second]
                 current.counts[current.index] = 1
             } else if (target == Kind.Optional) {
                 current.counts[current.index] = current.counts[first]

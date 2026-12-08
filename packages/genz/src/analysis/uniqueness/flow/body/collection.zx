@@ -40,11 +40,7 @@ export default function (in: Input): Output {
                 expressions.rhs[node] == 2 && in.point.slot == buffer_slot,
             CollectionKind.MapGet => false,
             CollectionKind.MapHas => false,
-            CollectionKind.MapSet => false,
-            CollectionKind.MapDelete => false,
-            CollectionKind.SetAdd => false,
             CollectionKind.SetHas => false,
-            CollectionKind.SetDelete => false,
             _ => in.point.slot == buffer_slot
         }
 
@@ -176,7 +172,12 @@ export default function (in: Input): Output {
     }
 
     const first = integers.widen(expressions.lhs[node])
-    const count = integers.widen(expressions.rhs[node])
+
+    const count = match kind {
+        ExpressionKind.Map => integers.widen(expressions.rhs[node]) * 2,
+        _ => integers.widen(expressions.rhs[node])
+    }
+
     const end = first + count
 
     return {

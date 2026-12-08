@@ -1,0 +1,37 @@
+import consume from "../state/consume"
+import frame from "../state/frame"
+import { Phase, FrameKind } from "../state/model"
+
+import type { ExprState } from "../state/model"
+
+export type Input = {
+    state: ExprState,
+    start: u64,
+    depth: u64
+}
+
+export type Output = ExprState
+
+export default function (in: Input): Output {
+    const continuation = {
+        ...frame({
+            kind: FrameKind.MapKey,
+            start: in.start,
+            depth: in.depth
+        }),
+        head: in.state.control.scratch.length
+    }
+
+    const frames = in.state.frames.push(continuation)[0]
+
+    return consume({
+        state: {
+            prepared: in.state.prepared,
+            tree: in.state.tree,
+            types: in.state.types,
+            frames,
+            control: in.state.control
+        },
+        phase: Phase.MapOpen
+    })
+}

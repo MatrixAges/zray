@@ -31,7 +31,7 @@ pub fn lower(self: *Lower, id: ir.ExprId, active: ?*Iteration, probe: Probe) Low
     const expr_kind = self.program.expressions.kinds[@backingInt(id)];
 
     if (expr_kind == .Map) {
-        return @import("../map_runtime.zig").emitEmptyLiteral(self, id);
+        return @import("../map_runtime.zig").emitMapLiteral(self, id);
     }
 
     if (expr_kind == .Length) {

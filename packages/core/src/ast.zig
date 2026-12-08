@@ -51,10 +51,12 @@ pub const Expression = struct {
         conditional: struct { condition: *const Expression, yes: *const Expression, no: *const Expression },
         match_expr: Match,
         object: []const Field,
+        map: []const MapEntry,
     },
 };
 
 pub const Field = struct { name: Name, value: *const Expression, spread: bool = false };
+pub const MapEntry = struct { key: *const Expression, value: *const Expression };
 pub const TemplatePart = union(enum) { text: []const u8, expression: *const Expression };
 
 pub const Statement = struct {

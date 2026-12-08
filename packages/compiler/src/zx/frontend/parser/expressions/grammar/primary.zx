@@ -11,6 +11,7 @@ import startCondition from "./condition/start"
 import keywordPrefix from "./keyword_prefix"
 import literal from "./literal"
 import startLambda from "./start_lambda"
+import startMap from "./start_map"
 import startTemplate from "./start_template"
 
 import type { ExprState, ExprControl } from "../state/model"
@@ -182,6 +183,14 @@ export default function (in: Input): Output {
                 control
             },
             phase: Phase.BeginBinary
+        })
+    }
+
+    if (state.control.token.symbol == Symbol.Hash) {
+        return startMap({
+            state,
+            start,
+            depth
         })
     }
 

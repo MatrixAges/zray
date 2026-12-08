@@ -251,7 +251,7 @@ pub const IndexedSyntax = struct {
         };
     }
 
-    const Kind = enum { arguments, fields, parameters, parts, arms };
+    const Kind = enum { arguments, fields, parameters, parts, arms, map };
 
     fn SyntaxModel(comptime Context: type) type {
         return struct {
@@ -287,6 +287,7 @@ pub const IndexedSyntax = struct {
                     conditional: struct { condition: Expression, yes: Expression, no: Expression },
                     match_expr: struct { subject: ?Expression, arms: Sequence(.arms), fallback: Expression, has_fallback: bool },
                     object: Sequence(.fields),
+                    map: Sequence(.map),
                 };
 
                 const selection_rule = zx.facade.Operation(@import("generated_parser"), "SyntaxSelection", "syntax_selection");
@@ -345,6 +346,7 @@ pub const IndexedSyntax = struct {
                         .fields => struct { name: zx.ast.Name, value: Expression, spread: bool },
                         .parts => union(enum) { text: []const u8, expression: Expression },
                         .arms => struct { condition: Expression, result: Expression },
+                        .map => struct { key: Expression, value: Expression },
                     };
                     pub fn at(self: Self, index: usize) Item {
                         std.debug.assert(index < self.len);
@@ -408,6 +410,14 @@ pub const IndexedSyntax = struct {
     }
     fn readItem(comptime kind: Kind, sequence: anytype, index: usize) @TypeOf(sequence).Item {
         const context = sequence.context;
+
+        if (kind == .map) {
+            const key_id: usize = @intCast(context.storage.expressions.extra_data[sequence.first + index * 2]);
+            const value_id: usize = @intCast(context.storage.expressions.extra_data[sequence.first + index * 2 + 1]);
+
+            return .{ .key = context.expression(key_id), .value = context.expression(value_id) };
+        }
+
         const id: usize = @intCast(context.storage.expressions.extra_data[sequence.first + index]);
 
         return switch (kind) {
@@ -428,6 +438,7 @@ pub const IndexedSyntax = struct {
 
                 break :block .{ .condition = context.expression(edge.condition), .result = context.expression(edge.result) };
             },
+            .map => unreachable,
         };
     }
     pub const BinaryOperator = struct {

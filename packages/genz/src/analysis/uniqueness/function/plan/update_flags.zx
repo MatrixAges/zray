@@ -45,11 +45,11 @@ export default function (in: Input): Output {
         CollectionKind.Slice => no_flags,
         CollectionKind.MapGet => no_flags,
         CollectionKind.MapHas => no_flags,
-        CollectionKind.MapSet => no_flags,
-        CollectionKind.MapDelete => no_flags,
-        CollectionKind.SetAdd => no_flags,
         CollectionKind.SetHas => no_flags,
-        CollectionKind.SetDelete => no_flags,
+        CollectionKind.MapSet => in.target.unique ? in_place_flag : no_flags,
+        CollectionKind.MapDelete => in.target.unique ? in_place_flag : no_flags,
+        CollectionKind.SetAdd => in.target.unique ? in_place_flag : no_flags,
+        CollectionKind.SetDelete => in.target.unique ? in_place_flag : no_flags,
         CollectionKind.Pop => match {
             in.target.headered && in.target.unique => retract_flag,
             _ => no_flags

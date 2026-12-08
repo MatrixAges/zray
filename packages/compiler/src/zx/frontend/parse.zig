@@ -291,12 +291,12 @@ pub const NativeTree = struct {
                 inline else => |tag| value: {
                     const name = @tagName(tag);
 
-                    if (comptime !@hasField(Target, name)) unreachable;
+                    if (comptime !@hasField(Target, name)) unreachable else {
+                        const payload = @field(input, name);
+                        const unwrapped = if (@typeInfo(@FieldType(Target, name)) == .optional) payload else payload.?;
 
-                    const payload = @field(input, name);
-                    const unwrapped = if (@typeInfo(@FieldType(Target, name)) == .optional) payload else payload.?;
-
-                    break :value @unionInit(Target, name, try materialize(context, @FieldType(Target, name), unwrapped));
+                        break :value @unionInit(Target, name, try materialize(context, @FieldType(Target, name), unwrapped));
+                    }
                 },
             },
             .@"struct" => value: {

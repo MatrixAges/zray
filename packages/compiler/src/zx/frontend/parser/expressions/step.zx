@@ -3,6 +3,7 @@ import arguments from "./grammar/arguments"
 import beginBinary from "./grammar/begin_binary"
 import generic from "./grammar/generic"
 import lambda from "./grammar/lambda"
+import map from "./grammar/map"
 import selection from "./grammar/match"
 import object from "./grammar/object"
 import postfix from "./grammar/postfix"
@@ -68,6 +69,8 @@ export default function (in: Input): Output {
         case Phase.ObjectName: return object(state)
         case Phase.ObjectColon: return object(state)
         case Phase.ObjectDot: return object(state)
+        case Phase.MapOpen: return map(state)
+        case Phase.MapStart: return map(state)
         case Phase.LambdaParameter: return lambda(state)
         case Phase.LambdaSeparator: return lambda(state)
         case Phase.LambdaArrow: return lambda(state)

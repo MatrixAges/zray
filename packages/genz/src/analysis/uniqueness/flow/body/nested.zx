@@ -16,6 +16,16 @@ export default function (in: Input): Output {
 
     const owner = integers.widen(in.body.layout.unwrapped[integers.widen(type_id)])
 
-    return kind(in.body.type_kinds[owner]) == Kind.List &&
-        in.body.counts[integers.widen(in.body.type_first[owner])] != 0
+    const target = kind(in.body.type_kinds[owner])
+
+    if (target == Kind.List || target == Kind.Set) {
+        return in.body.counts[integers.widen(in.body.type_first[owner])] != 0
+    }
+
+    if (target == Kind.Map) {
+        return in.body.counts[integers.widen(in.body.type_first[owner])] != 0 ||
+            in.body.counts[integers.widen(in.body.type_second[owner])] != 0
+    }
+
+    return false
 }

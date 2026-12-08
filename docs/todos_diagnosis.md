@@ -64,7 +64,7 @@ flowchart TD
 | **3B**      | §5.2 / §5.3                              | Stage 0（可独立并行）            | 2 轨         | `genz/src/analysis/host/{json_codec,json_output,cli,wasm,node}`, `napi`                                                                                   | 宿主 Codec 升级                                 | `[x]`（`S3-B1` / `S3-B2` 全量完结）                             |
 | **3C**      | §6.1 / §6.2                              | Stage 0（完全独立）              | 2 轨         | `compiler/src/verification`, `compiler/src/backends/{hardware,verilog}`                                                                                   | 独立后端与验证器，零编译器自编译风险            | `[x]`（`S3-C1` / `S3-C2` 全量完结）                             |
 | **4A**      | §3.2 / §9.1(2–4)                         | **2A + 2B**                      | 2 轨         | `zx/analysis/{semantic,analyzer}`, `genz/src/{zx/types.zig,analysis/{collections,uniqueness}}`, `cli/src/cli`                                             | 新增语言类型与内置方法                          | `[x]`                                                           |
-| **4B**      | §9.1(1,6)                                | **2A + 3A**                      | 2 轨         | `core`, `compiler/src/{zx,rx}`, `genz/src`                                                                                                                | 新增 `Map<K,V>`/`Set<K>` 与并发运行时           | `[ ]`（`S4-B2` `[x]`；余 `S4-B1`）                              |
+| **4B**      | §9.1(1,6)                                | **2A + 3A**                      | 2 轨         | `core`, `compiler/src/{zx,rx}`, `genz/src`                                                                                                                | 新增 `Map<K,V>`/`Set<K>` 与并发运行时           | `[x]`（`S4-B1` / `S4-B2` 全量完结）                             |
 | **4C**      | §8.1 / §9.1(5)                           | Stage 0（`std:json` 需 `S4-A1`） | 3 轨         | `packages/std`                                                                                                                                            | 仅标准库包，可提前独立穿插                      | `[x]`（`S4-C1` / `S4-C2` / `S4-C3` 全量完结）                   |
 | **4D**      | §7.3 / §7.4 / §7.5 / §9.3                | `D1–D3` 独立；`D4` 需 Stage 1–4  | 3–4 轨       | `cli`, `lint`, `pkgs`, `test`（`D4` 跨编译器）                                                                                                            | `D1–D3` 无自编译风险；`D4` 需全量回归与刷引导器 | `[ ]`（`S4-D1`/`D2`/`D3` `[x]`；余 `S4-D4`）                    |
 
@@ -257,10 +257,10 @@ flowchart TD
             - [x] `genz` 识别循环内独占状态字符串追加 `` s.acc = `${s.acc}${piece}` `` 自动升级为 `ZxSlice(u8)` 尾部 `zxReserveExclusive` 原地扩容（$O(N^2) \to O(N)$）
             - [x] 新增 `zxc check --warn-loop-copy` / `zxc lint` 诊断，报告循环内退化为深拷贝的集合更新与借用冲突证据链
 
-    - [ ] **Stage 4B（并行组：2 轨并发，前置：2A `ZxSlice` `[x]` + 3A `<Store>` 无锁读 `[x]`）**
-        - [ ] **轨道 `S4-B1`：语言内建不可变 `Map<K, V>` 与 `Set<K>`（§9.1 特性 1，OWNS: `packages/core`, `packages/compiler/src/zx`, `packages/genz/src`）**
-            - [ ] 前端/类型系统内建 `Map<K, V>`、`Set<K>` 类型构造器与确定性可哈希键静检，落地纯值消费式 API（`Map.empty()`/`#{}`, `get`, `has`, `size`, `set`, `delete`）
-            - [ ] `genz` 编译为平铺 `ZxMap(K, V)`（`cap == 0` 共享位 + 1B H2 控制字节 + 确定性插入序数组）并接入唯一性分析实现独占原地更新 / 共享 COW
+    - [x] **Stage 4B（并行组：2 轨并发，前置：2A `ZxSlice` `[x]` + 3A `<Store>` 无锁读 `[x]`）**
+        - [x] **轨道 `S4-B1`：语言内建不可变 `Map<K, V>` 与 `Set<K>`（§9.1 特性 1，OWNS: `packages/core`, `packages/compiler/src/zx`, `packages/genz/src`）**
+            - [x] 前端/类型系统内建 `Map<K, V>`、`Set<K>` 类型构造器与确定性可哈希键静检，落地纯值消费式 API（`Map.empty()`/`#{}`, `get`, `has`, `size`, `set`, `delete`）
+            - [x] `genz` 编译为平铺 `ZxMap(K, V)`（`cap == 0` 共享位 + 1B H2 控制字节 + 确定性插入序数组）并接入唯一性分析实现独占原地更新 / 共享 COW
         - [x] **轨道 `S4-B2`：`<Parallel>` 并发 I/O、无锁只读 `<Store>` 放行与 Chase-Lev 工作窃取池（§9.1 特性 6，OWNS: `packages/core/src/parallel.zig`, `packages/compiler/src/rx/analysis`, `packages/compiler/src/zx/{frontend.zig,ir}`, `packages/genz/src/analysis/{parallel,statements/emit}`）**
             - [x] `rx/analysis/`、`zx/ir/` 与 `genz/src/analysis/` 允许 `<Parallel>` 分支调用 `external.concurrent == true` 纯值 I/O 及只读 `$store.*` 快照（透传 `io` 与只读 Store 上下文并严格禁止 `<Parallel>` 内含 `setter={[$store.*]}`）
             - [x] 将 `packages/core/src/parallel.zig` 全局互斥队列升级为每线程私有无锁 Chase-Lev 环形双端工作窃取队列（本地 LIFO、窃取 FIFO）与边界溢出回退

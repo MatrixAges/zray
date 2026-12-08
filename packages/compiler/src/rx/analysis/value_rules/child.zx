@@ -48,6 +48,12 @@ export default function (in: Input): Output {
             }
 
             return integers.widen(tree.extra_data[node.head + index])
+        case ExprKind.Map:
+            if (index >= node.count * 2) {
+                return null
+            }
+
+            return integers.widen(tree.extra_data[node.head + index])
         case ExprKind.Object:
             if (index >= node.count) {
                 return null

@@ -14,6 +14,8 @@ import type {
 import type { Scopes } from "../../statements/scopes/model"
 import type { Entries } from "../objects/model"
 import type { Source } from "../request"
+import type { Frame as MapLiteral } from "./map/model"
+import type { AsyncFrame, ParallelFrame } from "./parallel/model"
 import type { Frame as PipelineFrame } from "./pipeline/model"
 
 export enum Phase {
@@ -45,6 +47,7 @@ export enum Action {
     MatchResult,
     MatchFallback,
     Sequence,
+    Map,
     Object,
     Imported,
     MethodTarget,
@@ -185,20 +188,6 @@ export type Context = {
     pipelines: PipelineFrame[]
 }
 
-export type AsyncFrame = ParallelFrame.Pick("node", "first", "symbol_count")
-
-export type ParallelFrame = {
-    node: u64,
-    fields: u64[],
-    index: u64,
-    names: string[],
-    type_names: string[],
-    types: u32[],
-    tasks: u32[],
-    first: u64,
-    symbol_count: u64
-}
-
 export type Frames = {
     actions: Action[]
     coercions: Coercion[]
@@ -208,6 +197,7 @@ export type Frames = {
     conditionals: Conditional[]
     selections: Selection[]
     sequences: Sequence[]
+    maps: MapLiteral[]
     objects: Object[]
     imported: Imported[]
     methods: Method[]

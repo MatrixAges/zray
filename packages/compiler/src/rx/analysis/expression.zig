@@ -373,7 +373,7 @@ pub const Condition = struct {
                 const root = result.output.expressions.nodes[@intCast(result.output.result)];
 
                 if (root.kind == .Boolean) break :block root.flag;
-                if (root.kind == .Identifier or root.kind == .Field or root.kind == .Null or root.kind == .List or root.kind == .Number or root.kind == .String or root.kind == .Object) break :block null;
+                if (root.kind == .Identifier or root.kind == .Field or root.kind == .Null or root.kind == .List or root.kind == .Number or root.kind == .String or root.kind == .Object or root.kind == .Map) break :block null;
 
                 const rule = zx.facade.Operation(@import("generated_execution_rx_facade"), "RxConditionWalk", "rx_condition_walk");
                 const Input = rule.ValueInput;

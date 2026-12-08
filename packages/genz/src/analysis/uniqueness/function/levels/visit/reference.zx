@@ -34,12 +34,18 @@ export default function (in: Input): Output {
     const target = body.facts.definitions.value[symbol_index]
     const target_index = integers.widen(target)
 
+    const empty_collection = definition == Definition.Value &&
+        expressions.rhs[target_index] == 0 &&
+        match expressions.kinds[target_index] {
+            ExpressionKind.List => true,
+            ExpressionKind.Map => true,
+            _ => false
+        }
+
     const reference = {
         ...in.base,
         linear_root: symbol,
-        empty: definition == Definition.Value &&
-            expressions.kinds[target_index] == ExpressionKind.List &&
-            expressions.rhs[target_index] == 0
+        empty: empty_collection
     }
 
     if (definition == Definition.Value || definition == Definition.Part) {

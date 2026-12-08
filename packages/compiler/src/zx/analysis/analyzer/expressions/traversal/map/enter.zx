@@ -1,0 +1,77 @@
+import { Kind } from "core/type_table/model"
+import row from "core/type_table/row"
+
+import payload from "../../../types/payload"
+import items from "../../items"
+import next from "./next"
+
+import type { Work } from "../model"
+import type { Frame as MapLiteral } from "./model"
+
+export type Input = Work
+
+export type Output = Work
+
+export default function (in: Input): Output {
+    const node = in.source.tree.nodes[in.node]
+
+    const hint = payload({
+        types: in.state.types,
+        expected: in.expected
+    })
+
+    const target = row({
+        tables: {
+            base: in.state.types.context.base,
+            delta: in.state.types.delta
+        },
+        id: hint ?? 0
+    })
+
+    const empty = node.count == 0
+    const wrong_kind = hint != null && target.kind != Kind.Map
+
+    const message = match {
+        empty && hint == null => "empty map literal #{} requires a declared Map type",
+        empty && wrong_kind => "empty map literal #{} requires a Map target type",
+        wrong_kind => "map literal requires a Map target type",
+        _ => ""
+    }
+
+    if (message != "") {
+        return {
+            ...in,
+            state: {
+                ...in.state,
+                diagnostic: {
+                    code: "type_mismatch",
+                    message,
+                    start: node.span.start,
+                    end: node.span.end
+                }
+            }
+        }
+    }
+
+    const frame: MapLiteral = {
+        node: in.node,
+        type_id: hint,
+        key: hint != null ? target.first : null,
+        value: hint != null ? target.second : null,
+        items: items({
+            extra_data: in.source.tree.extra_data,
+            head: node.head,
+            count: node.count * 2
+        }),
+        index: 0,
+        values: []
+    }
+
+    return next({
+        ...in,
+        frames: {
+            ...in.frames,
+            maps: in.frames.maps.push(frame)[0]
+        }
+    })
+}

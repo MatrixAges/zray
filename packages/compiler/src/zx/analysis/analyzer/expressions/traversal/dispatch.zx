@@ -4,6 +4,7 @@ import { ExprKind } from "../../../../frontend/parser/expressions/state/model"
 import payload from "../../types/payload"
 import binaryHint from "../hints/binary"
 import call from "./calls/enter"
+import mapLiteral from "./map/enter"
 import matching from "./matching/enter"
 import { Action } from "./model"
 import object from "./objects/enter"
@@ -173,6 +174,7 @@ export default function (in: Input): Output {
             }
         },
         ExprKind.List => sequence(in),
+        ExprKind.Map => mapLiteral(in),
         ExprKind.Object => object(in),
         ExprKind.Call => call(in),
         ExprKind.Template => template(in),

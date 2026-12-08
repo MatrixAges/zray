@@ -6,6 +6,7 @@ const stored = @import("../node/stored.zig");
 const Storage = @import("../node/storage.zig");
 const blocks = @import("../node/blocks.zig");
 const Lower = @import("lower.zig");
+const Uniqueness = @import("uniqueness/root.zig");
 
 /// Returns true when `program.types` contains at least one `.map` or `.set` type.
 pub fn programHasMaps(program: ir.Program) bool {
@@ -1249,14 +1250,21 @@ fn emitSetFn(ast: Ast) Lower.Error!void {
 
     _ = try ast.stmt(.{ .branch = .{ .condition = can_inplace, .yes = excl_ins_block, .no = .{} } });
 
+    const min_cap_expr = try ast.builtinExpr(.divTrunc, &.{ try ast.bin(.multiply, bcount_id, three), four });
+
+    const init_cap_expr = try ast.builtinExpr(.max, &.{
+        try ast.expr(.{ .conditional = .{
+            .condition = try ast.bin(.equal, self_cap, zero),
+            .yes = min_cap_expr,
+            .no = self_cap,
+        } }),
+        min_cap_expr,
+    });
+
     _ = try ast.stmt(.{ .variable = .{
         .name = "new_cap",
         .type_expr = u32_prim,
-        .value = try ast.expr(.{ .conditional = .{
-            .condition = try ast.bin(.equal, self_cap, zero),
-            .yes = eight,
-            .no = self_cap,
-        } }),
+        .value = init_cap_expr,
     } });
 
     _ = try ast.stmt(.{ .branch = .{
@@ -1332,8 +1340,20 @@ fn emitDeleteFn(ast: Ast) Lower.Error!void {
     const prev_id = try ast.ident("prev");
     const bcount_id = try ast.ident("bcount");
     const res_id = try ast.ident("res");
-    // Miss fast path: 0 allocations
+    // Miss fast path: 0 allocations; clear cap when non-exclusive so a later unique update cannot mutate shared storage.
+    const out_id = try ast.ident("out");
+    const miss_clear_start = ast.nodes.statements.tags.items.len;
+    _ = try ast.stmt(.{ .variable = .{ .name = "out", .value = self_id } });
+    _ = try ast.stmt(.{ .assignment = .{ .target = try ast.fld(out_id, "cap"), .value = zero } });
+    _ = try ast.stmt(.{ .result = try ast.expr(.{ .tuple = try ast.exprs(&.{ out_id, nil }) }) });
+    const miss_clear_block = ast.addStmtRange(miss_clear_start);
     const miss_start = ast.nodes.statements.tags.items.len;
+
+    _ = try ast.stmt(.{ .branch = .{
+        .condition = try ast.expr(.{ .unary = .{ .operator = .not, .operand = excl_id } }),
+        .yes = miss_clear_block,
+        .no = .{},
+    } });
 
     _ = try ast.stmt(.{ .result = try ast.expr(.{ .tuple = try ast.exprs(&.{ self_id, nil }) }) });
 
@@ -1797,7 +1817,7 @@ fn buildZxSetContainer(ast: Ast) Lower.Error!node.ExpressionId {
 }
 
 /// Lowers `ExpressionKind.Map` (`Map.empty()` / `Set.empty()` or non-empty map literals).
-pub fn emitEmptyLiteral(lowering: *Lower, id: ir.ExprId) Lower.Error!node.ExpressionId {
+pub fn emitMapLiteral(lowering: *Lower, id: ir.ExprId) Lower.Error!node.ExpressionId {
     const ast = Ast{ .nodes = lowering.builder.nodes, .allocator = lowering.allocator };
     const row = lowering.program.expression(id);
     const entries = row.value.map;
@@ -1815,7 +1835,7 @@ pub fn emitEmptyLiteral(lowering: *Lower, id: ir.ExprId) Lower.Error!node.Expres
     const map_var_name = try std.fmt.allocPrint(lowering.allocator, "zx_map_acc_{d}", .{serial});
     const map_var_id = try ast.ident(map_var_name);
     const alloc_id = try ast.ident("allocator");
-    const false_val = try ast.expr(.{ .boolean = false });
+    const true_val = try ast.expr(.{ .boolean = true });
     const zero_idx = try ast.intLit(0);
     const map_type_expr = try lowering.typeExpr(row.type_id);
     const k_vals = try lowering.allocator.alloc(node.ExpressionId, entries.len);
@@ -1834,7 +1854,7 @@ pub fn emitEmptyLiteral(lowering: *Lower, id: ir.ExprId) Lower.Error!node.Expres
 
     for (0..entries.len) |i| {
         const set_fn = try ast.fld(map_var_id, "set");
-        const set_call = try ast.callExpr(set_fn, &.{ alloc_id, k_vals[i], v_vals[i], false_val });
+        const set_call = try ast.callExpr(set_fn, &.{ alloc_id, k_vals[i], v_vals[i], true_val });
         const checked = try ast.fallible(lowering, set_call);
         const next_map = try ast.idx(checked, zero_idx);
 
@@ -1844,6 +1864,37 @@ pub fn emitEmptyLiteral(lowering: *Lower, id: ir.ExprId) Lower.Error!node.Expres
     _ = try ast.stmt(.{ .break_value = .{ .label = label, .value = map_var_id } });
 
     return ast.expr(.{ .block = .{ .label = label, .statements = ast.addStmtRange(stmts_start) } });
+}
+
+fn isTransferred(plan: Uniqueness.Plan, target: ir.ExprId) bool {
+    if (plan.slot_first.len == 0) return false;
+
+    const index: usize = @backingInt(target);
+
+    if (index + 1 >= plan.slot_first.len) return false;
+
+    const first = plan.slot_first[index];
+    const end = plan.slot_first[index + 1];
+
+    if (end <= first) return false;
+
+    const base = plan.slot_first[0];
+    const bit: usize = @intCast(first - base);
+    const word = bit / 64;
+
+    if (word >= plan.transfers.len) return false;
+
+    return (plan.transfers[word] & (@as(u64, 1) << @intCast(bit % 64))) != 0;
+}
+
+fn isExclusiveTarget(lowering: *const Lower, id: ir.ExprId, target: ir.ExprId) bool {
+    const target_idx = @backingInt(target);
+
+    if (lowering.placement.store_backed.len != 0 and target_idx < lowering.placement.store_backed.len and lowering.placement.store_backed[target_idx]) {
+        return false;
+    }
+
+    return lowering.plan.get(id).in_place and isTransferred(lowering.plan, target);
 }
 
 /// Lowers `ExpressionKind.Length` when target is `.map` or `.set` -> `(target).size()`.
@@ -1857,8 +1908,6 @@ pub fn emitLength(lowering: *Lower, target_expr: ir.ExprId) Lower.Error!node.Exp
 
 /// Lowers `map_get`, `map_has`, `map_set`, `map_delete`, `set_add`, `set_has`, `set_delete`.
 pub fn emitOperation(lowering: *Lower, id: ir.ExprId, op_val: @FieldType(@FieldType(ir.Expression, "value"), "list_operation")) Lower.Error!node.ExpressionId {
-    _ = id;
-
     const ast = Ast{ .nodes = lowering.builder.nodes, .allocator = lowering.allocator };
     const op_kind = op_val.kind;
     const target_type = lowering.program.expression(op_val.target).type_id;
@@ -1883,8 +1932,8 @@ pub fn emitOperation(lowering: *Lower, id: ir.ExprId, op_val: @FieldType(@FieldT
             const key_lowered = try lowerArgToAbi(lowering, ast, op_val.arguments[0]);
             const val_lowered = try lowerArgToAbi(lowering, ast, op_val.arguments[1]);
             const alloc_id = try ast.ident("allocator");
-            const false_val = try ast.expr(.{ .boolean = false });
-            const raw_call = try ast.callExpr(try ast.fld(target_lowered, "set"), &.{ alloc_id, key_lowered, val_lowered, false_val });
+            const exclusive_val = try ast.expr(.{ .boolean = isExclusiveTarget(lowering, id, op_val.target) });
+            const raw_call = try ast.callExpr(try ast.fld(target_lowered, "set"), &.{ alloc_id, key_lowered, val_lowered, exclusive_val });
             const fallible_call = try ast.fallible(lowering, raw_call);
             const val_type = lowering.program.types.get(target_type).map.value;
 
@@ -1895,8 +1944,8 @@ pub fn emitOperation(lowering: *Lower, id: ir.ExprId, op_val: @FieldType(@FieldT
 
             const key_lowered = try lowerArgToAbi(lowering, ast, op_val.arguments[0]);
             const alloc_id = try ast.ident("allocator");
-            const false_val = try ast.expr(.{ .boolean = false });
-            const raw_call = try ast.callExpr(try ast.fld(target_lowered, "delete"), &.{ alloc_id, key_lowered, false_val });
+            const exclusive_val = try ast.expr(.{ .boolean = isExclusiveTarget(lowering, id, op_val.target) });
+            const raw_call = try ast.callExpr(try ast.fld(target_lowered, "delete"), &.{ alloc_id, key_lowered, exclusive_val });
             const fallible_call = try ast.fallible(lowering, raw_call);
             const val_type = lowering.program.types.get(target_type).map.value;
 
@@ -1907,9 +1956,9 @@ pub fn emitOperation(lowering: *Lower, id: ir.ExprId, op_val: @FieldType(@FieldT
 
             const key_lowered = try lowerArgToAbi(lowering, ast, op_val.arguments[0]);
             const alloc_id = try ast.ident("allocator");
-            const false_val = try ast.expr(.{ .boolean = false });
+            const exclusive_val = try ast.expr(.{ .boolean = isExclusiveTarget(lowering, id, op_val.target) });
             const method_name = if (op_kind == .set_add) "add" else "delete";
-            const raw_call = try ast.callExpr(try ast.fld(target_lowered, method_name), &.{ alloc_id, key_lowered, false_val });
+            const raw_call = try ast.callExpr(try ast.fld(target_lowered, method_name), &.{ alloc_id, key_lowered, exclusive_val });
             const fallible_call = try ast.fallible(lowering, raw_call);
 
             return wrapPairResult(lowering, ast, fallible_call, null);

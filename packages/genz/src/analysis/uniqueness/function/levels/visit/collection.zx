@@ -52,18 +52,14 @@ export default function (in: Input): Output {
         }
     }
 
-    const is_map_or_set_op = match operation {
+    const is_map_or_set_read = match operation {
         CollectionKind.MapGet => true,
         CollectionKind.MapHas => true,
-        CollectionKind.MapSet => true,
-        CollectionKind.MapDelete => true,
-        CollectionKind.SetAdd => true,
         CollectionKind.SetHas => true,
-        CollectionKind.SetDelete => true,
         _ => false
     }
 
-    if (is_map_or_set_op) {
+    if (is_map_or_set_read) {
         return {
             ...in.base,
             value: Knowledge.None
@@ -77,6 +73,10 @@ export default function (in: Input): Output {
             CollectionKind.Concat => Operation.Concat,
             CollectionKind.Sort => Operation.Written,
             CollectionKind.Reverse => Operation.Written,
+            CollectionKind.MapSet => Operation.Written,
+            CollectionKind.MapDelete => Operation.Written,
+            CollectionKind.SetAdd => Operation.Written,
+            CollectionKind.SetDelete => Operation.Written,
             _ => Operation.Pass
         },
         child_node: target,

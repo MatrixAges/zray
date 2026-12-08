@@ -1,6 +1,7 @@
 import {
     open_object,
     close_object,
+    hash,
     open_call,
     close_call,
     open_list,
@@ -19,6 +20,10 @@ export type Input = {
 export type Output = u64
 
 export default function (in: Input): Output {
+    if (in.previous == hash && in.current == open_object) {
+        return 0
+    }
+
     const after_open =
         in.previous == open_object || in.previous == open_call || in.previous == open_list
 

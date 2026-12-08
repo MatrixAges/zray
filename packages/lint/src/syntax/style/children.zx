@@ -98,7 +98,7 @@ export default function (in: Input): Output {
     }
 
     const work = loop({
-        remaining: count,
+        remaining: kind == ExprKind.Map ? count * 2 : count,
         work: initial
     }, {
         while: state => state.remaining != 0,
@@ -121,6 +121,7 @@ export default function (in: Input): Output {
                 const row: u64? = match kind {
                     ExprKind.Call => edge,
                     ExprKind.List => edge,
+                    ExprKind.Map => edge,
                     ExprKind.Object => tree.fields[edge].value,
                     ExprKind.Template =>
                         tree.parts[edge].expression ? tree.parts[edge].value : null,
