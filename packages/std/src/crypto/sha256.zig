@@ -1,10 +1,12 @@
 //! SHA-256 that stays fast when the standard library is built for size. There the library reads each message word
-//! through a loop over its bytes, which costs more than the rounds themselves; on x86 with the SHA extensions this
-//! loads a block as vectors and swaps their bytes instead. Elsewhere it is the library's own.
+//! through a loop over its bytes, which costs more than the rounds themselves; on x86 and ARM64 with the SHA
+//! extensions this loads a block as vectors and swaps their bytes instead. Elsewhere it is the library's own.
 const std = @import("std");
 const builtin = @import("builtin");
 pub const Sha256 = if (accelerated) Accelerated else std.crypto.hash.sha2.Sha256;
-const accelerated = builtin.cpu.arch == .x86_64 and builtin.zig_backend == .stage2_llvm and builtin.cpu.hasAll(.x86, &.{ .sha, .avx2 });
+const x86_accelerated = builtin.cpu.arch == .x86_64 and builtin.zig_backend == .stage2_llvm and builtin.cpu.hasAll(.x86, &.{ .sha, .avx2 });
+const arm_accelerated = builtin.cpu.arch == .aarch64 and builtin.zig_backend == .stage2_llvm and builtin.cpu.has(.aarch64, .sha2);
+const accelerated = x86_accelerated or arm_accelerated;
 
 const Accelerated = struct {
     pub const digest_length = 32;
@@ -95,53 +97,88 @@ const Accelerated = struct {
     fn block(self: *Accelerated, input: *const [block_length]u8) void {
         var schedule: [16]Words = undefined;
 
-        inline for (0..4) |index| schedule[index] = @byteSwap(@as(*align(1) const Words, @ptrCast(input[16 * index ..])).*);
+        inline for (0..4) |index| schedule[index] = @byteSwap(@as(Words, @bitCast(input[16 * index ..][0..16].*)));
 
-        var x: Words = .{ self.state[5], self.state[4], self.state[1], self.state[0] };
-        var y: Words = .{ self.state[7], self.state[6], self.state[3], self.state[2] };
+        if (comptime arm_accelerated) {
+            var x: Words = self.state[0..4].*;
+            var y: Words = self.state[4..8].*;
 
-        inline for (0..16) |k| {
-            if (k < 12) {
-                var tmp = schedule[k];
+            inline for (0..16) |k| {
+                if (k > 3) {
+                    schedule[k] = asm (
+                        \\ sha256su0.4s %[w0_3], %[w4_7]
+                        \\ sha256su1.4s %[w0_3], %[w8_11], %[w12_15]
+                        : [w0_3] "=&w" (-> Words),
+                        : [_] "0" (schedule[k - 4]),
+                          [w4_7] "w" (schedule[k - 3]),
+                          [w8_11] "w" (schedule[k - 2]),
+                          [w12_15] "w" (schedule[k - 1]),
+                    );
+                }
 
-                schedule[k + 4] = asm (
-                    \\ sha256msg1 %[w4_7], %[tmp]
-                    \\ vpalignr $0x4, %[w8_11], %[w12_15], %[result]
-                    \\ paddd %[tmp], %[result]
-                    \\ sha256msg2 %[w12_15], %[result]
-                    : [tmp] "=&x" (tmp),
-                      [result] "=&x" (-> Words),
-                    : [_] "0" (tmp),
-                      [w4_7] "x" (schedule[k + 1]),
-                      [w8_11] "x" (schedule[k + 2]),
-                      [w12_15] "x" (schedule[k + 3]),
+                const w: Words = schedule[k] +% @as(Words, constants[4 * k ..][0..4].*);
+
+                asm volatile (
+                    \\ mov.4s v0, %[x]
+                    \\ sha256h.4s %[x], %[y], %[w]
+                    \\ sha256h2.4s %[y], v0, %[w]
+                    : [x] "=w" (x),
+                      [y] "=w" (y),
+                    : [_] "0" (x),
+                      [_] "1" (y),
+                      [w] "w" (w),
+                    : .{ .v0 = true });
+            }
+
+            self.state[0..4].* = x +% @as(Words, self.state[0..4].*);
+            self.state[4..8].* = y +% @as(Words, self.state[4..8].*);
+        } else {
+            var x: Words = .{ self.state[5], self.state[4], self.state[1], self.state[0] };
+            var y: Words = .{ self.state[7], self.state[6], self.state[3], self.state[2] };
+
+            inline for (0..16) |k| {
+                if (k < 12) {
+                    var tmp = schedule[k];
+
+                    schedule[k + 4] = asm (
+                        \\ sha256msg1 %[w4_7], %[tmp]
+                        \\ vpalignr $0x4, %[w8_11], %[w12_15], %[result]
+                        \\ paddd %[tmp], %[result]
+                        \\ sha256msg2 %[w12_15], %[result]
+                        : [tmp] "=&x" (tmp),
+                          [result] "=&x" (-> Words),
+                        : [_] "0" (tmp),
+                          [w4_7] "x" (schedule[k + 1]),
+                          [w8_11] "x" (schedule[k + 2]),
+                          [w12_15] "x" (schedule[k + 3]),
+                    );
+                }
+
+                const w: Words = schedule[k] +% @as(Words, constants[4 * k ..][0..4].*);
+
+                y = asm ("sha256rnds2 %[x], %[y]"
+                    : [y] "=x" (-> Words),
+                    : [_] "0" (y),
+                      [x] "x" (x),
+                      [_] "{xmm0}" (w),
+                );
+
+                x = asm ("sha256rnds2 %[y], %[x]"
+                    : [x] "=x" (-> Words),
+                    : [_] "0" (x),
+                      [y] "x" (y),
+                      [_] "{xmm0}" (@as(Words, @bitCast(@as(u128, @bitCast(w)) >> 64))),
                 );
             }
 
-            const w: Words = schedule[k] +% @as(Words, constants[4 * k ..][0..4].*);
-
-            y = asm ("sha256rnds2 %[x], %[y]"
-                : [y] "=x" (-> Words),
-                : [_] "0" (y),
-                  [x] "x" (x),
-                  [_] "{xmm0}" (w),
-            );
-
-            x = asm ("sha256rnds2 %[y], %[x]"
-                : [x] "=x" (-> Words),
-                : [_] "0" (x),
-                  [y] "x" (y),
-                  [_] "{xmm0}" (@as(Words, @bitCast(@as(u128, @bitCast(w)) >> 64))),
-            );
+            self.state[0] +%= x[3];
+            self.state[1] +%= x[2];
+            self.state[4] +%= x[1];
+            self.state[5] +%= x[0];
+            self.state[2] +%= y[3];
+            self.state[3] +%= y[2];
+            self.state[6] +%= y[1];
+            self.state[7] +%= y[0];
         }
-
-        self.state[0] +%= x[3];
-        self.state[1] +%= x[2];
-        self.state[4] +%= x[1];
-        self.state[5] +%= x[0];
-        self.state[2] +%= y[3];
-        self.state[3] +%= y[2];
-        self.state[6] +%= y[1];
-        self.state[7] +%= y[0];
     }
 };

@@ -4,7 +4,7 @@ const source_graph = @import("source_graph/root.zig");
 const memory_columns = "memory/columns";
 const lowering_declarations = "analysis/expressions/evaluate/";
 
-pub const Sources = struct { partition_tool: std.Build.LazyPath, standard_abi: std.Build.LazyPath, main: std.Build.LazyPath, collections: std.Build.LazyPath, growth: std.Build.LazyPath, execution: std.Build.LazyPath, io: std.Build.LazyPath, host: std.Build.LazyPath };
+pub const Sources = struct { partition_tool: std.Build.LazyPath, standard_abi: std.Build.LazyPath, main: std.Build.LazyPath, execution: std.Build.LazyPath, io: std.Build.LazyPath, host: std.Build.LazyPath };
 
 pub fn generate(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.builtin.OptimizeMode, stage0: []const u8, partitions: u32, executable: ?std.Build.LazyPath) Sources {
     const host_target = b.graph.host;
@@ -95,12 +95,12 @@ pub fn generate(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.b
     };
 
     // Each entry set runs as its own step, so builds only generate the entries they need.
-    for ([_]entries.Set{ .main, .collections, .growth, .execution, .io, .host }) |set| {
+    for ([_]entries.Set{ .main, .execution, .io, .host }) |set| {
         const run = generatorRun(b, executable, stage0);
 
         const project = manifest.Project{
             .roots = switch (set) {
-                .collections, .growth, .host => manifest_roots[2..],
+                .host => manifest_roots[2..],
                 else => &manifest_roots,
             },
             .entries = entries.of(set),
@@ -156,8 +156,6 @@ pub fn generate(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.b
 
         switch (set) {
             .main => sources.main = directory,
-            .collections => sources.collections = directory,
-            .growth => sources.growth = directory,
             .execution => sources.execution = directory,
             .io => sources.io = directory,
             .host => sources.host = directory,
@@ -232,7 +230,7 @@ fn lessThan(_: void, left: []const u8, right: []const u8) bool {
 /// layout of Zig's own types only agrees within one backend, and only Apple's linker turns them into a runnable
 /// executable on macOS; artifacts that cannot meet both keep `objects`. Each set compiles only when an artifact uses it.
 /// They come as one directory holding `zxc_partition_<n>.o` for each partition.
-pub const Shared = struct { generated: *std.Build.Module, collections: *std.Build.Module, growth: *std.Build.Module, execution: *std.Build.Module, io: *std.Build.Module, execution_host_bridge: *std.Build.Module, objects: ?*std.Build.Module, self_hosted_objects: ?std.Build.LazyPath };
+pub const Shared = struct { generated: *std.Build.Module, execution: *std.Build.Module, io: *std.Build.Module, execution_host_bridge: *std.Build.Module, objects: ?*std.Build.Module, self_hosted_objects: ?std.Build.LazyPath };
 
 pub fn shared(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.builtin.OptimizeMode, source: Sources, strip: ?bool, partitions: u32) Shared {
     const abi = b.createModule(.{ .root_source_file = source.main.path(b, "types.zig"), .target = target, .optimize = optimize, .strip = strip });
@@ -318,41 +316,6 @@ pub fn shared(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.bui
 
         if (optimize == .debug and target.result.cpu.arch == .x86_64 and target.query.isNative()) self_hosted_objects = cachedObjects(b, target, optimize, source, partitions, strip, false);
     }
-
-    const collections_abi = b.createModule(.{ .root_source_file = source.collections.path(b, "types.zig"), .target = target, .optimize = optimize, .strip = strip });
-
-    const collections = b.createModule(.{
-        .root_source_file = source.collections.path(b, "root.zig"),
-        .target = target,
-        .optimize = optimize,
-        .strip = strip,
-        .unwind_tables = unwind_tables,
-        .omit_frame_pointer = omit_fp,
-        .imports = &.{
-            .{ .name = "zxc_abi", .module = collections_abi },
-            .{ .name = "zxc_standard", .module = standard },
-            .{ .name = "zxc_string", .module = string },
-            .{ .name = "memory", .module = memory },
-        },
-    });
-
-    const growth_abi = b.createModule(.{ .root_source_file = source.growth.path(b, "types.zig"), .target = target, .optimize = optimize, .strip = strip });
-
-    const growth = b.createModule(.{
-        .root_source_file = source.growth.path(b, "root.zig"),
-        .target = target,
-        .optimize = optimize,
-        .strip = strip,
-        .unwind_tables = unwind_tables,
-        .omit_frame_pointer = omit_fp,
-        .imports = &.{
-            .{ .name = "zxc_abi", .module = growth_abi },
-            .{ .name = "zxc_standard", .module = standard },
-            .{ .name = "zxc_string", .module = string },
-            .{ .name = "memory", .module = memory },
-            .{ .name = memory_columns, .module = memory },
-        },
-    });
 
     const execution = b.createModule(.{
         .root_source_file = source.execution.path(b, "root.zig"),
@@ -450,7 +413,7 @@ pub fn shared(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.bui
         .strip = strip,
     });
 
-    return .{ .generated = generated, .collections = collections, .growth = growth, .execution = execution, .io = io_module, .execution_host_bridge = execution_host_bridge, .objects = objects, .self_hosted_objects = self_hosted_objects };
+    return .{ .generated = generated, .execution = execution, .io = io_module, .execution_host_bridge = execution_host_bridge, .objects = objects, .self_hosted_objects = self_hosted_objects };
 }
 
 fn cachedPartitionObjects(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.builtin.OptimizeMode, source: Sources, partitions: u32, strip: ?bool) *std.Build.Module {
@@ -613,8 +576,6 @@ pub fn modules(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.bu
     for (entries.module_entries, bindings) |metadata, *binding| {
         const directory = switch (metadata.set) {
             .main => source.main,
-            .collections => source.collections,
-            .growth => source.growth,
             .execution => source.execution,
             .io => source.io,
             .host => source.host,
@@ -622,8 +583,6 @@ pub fn modules(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.bu
 
         const generated = switch (metadata.set) {
             .main => natives.generated,
-            .collections => natives.collections,
-            .growth => natives.growth,
             .execution => natives.execution,
             .io => natives.io,
             .host => host,

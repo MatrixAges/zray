@@ -13,7 +13,7 @@ pub const Entry = struct {
     }
 };
 
-pub const Set = enum { main, collections, growth, execution, io, host };
+pub const Set = enum { main, execution, io, host };
 
 pub const main = [_]Entry{
     .{ .path = "core/facade/exports.zx", .name = "core_facade", .owner = .core },
@@ -27,13 +27,7 @@ pub const main = [_]Entry{
     .{ .path = "genz/analysis/facade/analysis.rx", .name = "genz_analysis_facade", .owner = .genz },
     .{ .path = "genz/analysis/facade/emit.rx", .name = "genz_emit_facade", .owner = .genz },
     .{ .path = "genz/analysis/facade/exports.zx", .name = "genz_exports", .owner = .genz },
-};
-
-pub const collections = [_]Entry{
     .{ .path = "genz/analysis/members/facade/facade.rx", .name = "members_facade", .owner = .genz },
-};
-
-pub const growth = [_]Entry{
     .{ .path = "genz/ast/declarations/table/facade/facade.rx", .name = "auxiliary_facade", .owner = .genz },
     .{ .path = "genz/analysis/functions/requests/facade/facade.rx", .name = "requests_facade", .owner = .genz },
 };
@@ -59,8 +53,6 @@ pub const host = [_]Entry{
 pub fn of(set: Set) []const Entry {
     return switch (set) {
         .main => &main,
-        .collections => &collections,
-        .growth => &growth,
         .execution => &execution,
         .io => &io,
         .host => &host,
@@ -77,7 +69,7 @@ pub const ModuleEntry = struct {
 pub const module_entries = block: {
     @setEvalBranchQuota(10_000);
 
-    const sets = .{ Set.main, Set.collections, Set.growth, Set.execution, Set.io, Set.host };
+    const sets = .{ Set.main, Set.execution, Set.io, Set.host };
     var count: usize = 0;
 
     for (sets) |set| {

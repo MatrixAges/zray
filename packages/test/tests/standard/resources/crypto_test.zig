@@ -199,3 +199,48 @@ fn expectValidUuidV4(uuid: []const u8) !void {
         try std.testing.expect((ch >= '0' and ch <= '9') or (ch >= 'a' and ch <= 'f'));
     }
 }
+
+test "crypto sha256 hardware backend matches stdlib Sha256 across boundaries" {
+    const Sha256 = @import("standard").Sha256;
+    var long: [4096]u8 = undefined;
+
+    for (&long, 0..) |*byte, index| byte.* = @truncate(index *% 31 +% 7);
+
+    const samples = [_][]const u8{ "", "abc", long[0..63], long[0..64], long[0..65], &long };
+
+    for (samples) |sample| {
+        var expected: [32]u8 = undefined;
+        var actual: [32]u8 = undefined;
+
+        std.crypto.hash.sha2.Sha256.hash(sample, &expected, .{});
+        Sha256.hash(sample, &actual, .{});
+
+        try std.testing.expectEqualSlices(u8, &expected, &actual);
+
+        const heap_digest = try crypto.sha256(std.testing.allocator, sample);
+
+        defer std.testing.allocator.free(heap_digest);
+
+        try std.testing.expectEqualSlices(u8, &expected, heap_digest);
+    }
+
+    var expected_stream = std.crypto.hash.sha2.Sha256.init(.{});
+    var actual_stream = Sha256.init(.{});
+    const parts = [_][]const u8{ long[0..0], long[0..1], long[1..18], long[18..82], long[82..211], long[211..911], long[911..1911], long[1911..] };
+
+    for (parts) |part| {
+        expected_stream.update(part);
+        actual_stream.update(part);
+    }
+
+    const expected_final = expected_stream.finalResult();
+    const actual_final = actual_stream.finalResult();
+
+    try std.testing.expectEqualSlices(u8, &expected_final, &actual_final);
+
+    const parts_digest = try crypto.sha256Parts(std.testing.allocator, &parts);
+
+    defer std.testing.allocator.free(parts_digest);
+
+    try std.testing.expectEqualSlices(u8, &expected_final, parts_digest);
+}
