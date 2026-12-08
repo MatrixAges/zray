@@ -14,7 +14,8 @@
         module="../../../../zx/analysis/semantic/construct_type"
         in={{
             tables: $in.resolver.tables,
-            candidate: $ctx.candidate
+            candidate: $ctx.candidate,
+            base_index: $in.resolver.base_index
         }}
     />
 
@@ -71,7 +72,9 @@
                 node: $in.node,
                 type_id: $ctx.construct_type.id,
                 object: false,
-                publication: $ctx.write
+                publication: $ctx.write,
+                refreshed: $ctx.construct_type.refreshed,
+                insertion: $ctx.construct_type.insertion
             }}
         />
     </If>
@@ -82,7 +85,8 @@
             state: $ctx.resume.omit(["resolver"]),
             node: $in.node,
             type_id: $ctx.construct_type.id,
-            object: false
+            object: false,
+            refreshed: $ctx.construct_type.refreshed
         }}
     />
 </Module>

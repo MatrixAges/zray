@@ -59,7 +59,7 @@ pub const Memory = struct {
 pub fn init(memory: Memory, reporter: *zx.Reporter, existing: zx.ir.TypeTable) zx.Error!Self {
     if (existing.count() != 0 and !@import("frontend").validateTypes(existing)) return reporter.fail(.contract, .{ .start = 0, .end = 0 }, "invalid inference type table");
 
-    var types = Types{ .allocator = memory.result, .scratch = memory.backing, .reporter = reporter, .declarations = &.{} };
+    var types = Types{ .allocator = memory.result, .scratch = memory.backing, .reporter = reporter, .declarations = &.{}, .index_allocator = memory.graph };
 
     types.items = try @import("frontend").type_table.storage(memory.result, existing);
 
@@ -787,6 +787,9 @@ pub const Resolution = struct {
     const Writer = frontend.type_publication_view;
     const Validation = zx.facade.DerefOne(@FieldType(@import("../project/constraints.zig").Solver.Solve, "validation"));
     const Session = zx.facade.DerefOne(@FieldType(Validation, "resolver"));
+    const BaseIndexField = @FieldType(Session, "base_index");
+    const BaseIndexOptChild = @typeInfo(BaseIndexField).optional.child;
+    const BaseIndex = zx.facade.DerefOne(BaseIndexOptChild);
     const View = zx.facade.DerefOne(@FieldType(Session, "graph"));
     const Tables = zx.facade.DerefOne(@FieldType(Session, "tables"));
     const Table = zx.facade.DerefOne(@FieldType(Tables, "base"));
@@ -799,6 +802,7 @@ pub const Resolution = struct {
         view: Session = undefined,
         tables: Tables = undefined,
         base: Table = undefined,
+        base_index: BaseIndex = undefined,
         pub fn bind(self: *Cursor, graph: *Graph, _: *zx.memory.ArenaScope) void {
             const rows = graph.nodes.slice();
 
@@ -818,7 +822,8 @@ pub const Resolution = struct {
 
             self.base = zx.ir.TypeTable.borrow(Table, graph.types.items.view());
             self.tables = .{ .base = self.base, .delta = empty_table };
-            self.view = .{ .graph = self.graph_view, .parents = graph.parents(), .tables = self.tables };
+            self.base_index = graph.types.construction_index.view(BaseIndex);
+            self.view = .{ .graph = self.graph_view, .parents = graph.parents(), .tables = self.tables, .base_index = zx.facade.ref(BaseIndexOptChild, &self.base_index) };
         }
     };
     pub fn apply(frame: *Cursor, outcome: anytype) zx.Error!void {
@@ -838,6 +843,21 @@ pub const Resolution = struct {
                     frame.base = zx.ir.TypeTable.borrow(Table, graph.types.items.view());
                     frame.tables.base = frame.base;
                     frame.view.tables = frame.tables;
+                }
+
+                if (outcome.refreshed != null or outcome.insertion != null) {
+                    const index_allocator = graph.types.index_allocator orelse graph.types.allocator;
+
+                    if (outcome.insertion) |row| {
+                        const value = if (@typeInfo(@TypeOf(row)) == .pointer) row.* else row;
+
+                        try graph.types.construction_index.apply(index_allocator, outcome.refreshed, (&value)[0..1]);
+                    } else {
+                        try graph.types.construction_index.apply(index_allocator, outcome.refreshed, &[_]struct { hash: u64, slot: u64 }{});
+                    }
+
+                    frame.base_index = graph.types.construction_index.view(BaseIndex);
+                    frame.view.base_index = zx.facade.ref(BaseIndexOptChild, &frame.base_index);
                 }
 
                 const node = outcome.node;

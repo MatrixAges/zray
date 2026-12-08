@@ -425,13 +425,13 @@ pub const Sources = struct {
         scratch: *zx.Arena,
         types: *generating.TypeScratch,
         fn step(self: *RenderWorker, row: usize, job: Job) generating.Error!void {
-            const cache_owned = job.batch.cache != null;
+            const direct_smp = job.batch.cache != null and !job.batch.cache.?.pack_sources;
 
             defer self.scratch.reset(128 << 10);
 
-            const source = try job.batch.generate(if (cache_owned) std.heap.smp_allocator else self.output, self.scratch.allocator(), job.unit, self.types);
+            const source = try job.batch.generate(if (direct_smp) std.heap.smp_allocator else self.output, self.scratch.allocator(), job.unit, self.types);
 
-            self.task.results[row] = if (cache_owned) .{ .source = source, .owned = source } else .{ .source = source };
+            self.task.results[row] = if (direct_smp) .{ .source = source, .owned = source } else .{ .source = source };
         }
     };
 
@@ -439,7 +439,7 @@ pub const Sources = struct {
         arenas: []zx.Arena,
         scratches: ?[]zx.Arena,
         type_scratches: []generating.TypeScratch,
-        fn init(allocator: std.mem.Allocator, count: usize, cached: bool) std.mem.Allocator.Error!@This() {
+        fn init(allocator: std.mem.Allocator, count: usize, direct_smp: bool) std.mem.Allocator.Error!@This() {
             const worker_count = @min(count, zx.parallel.width(), 16);
             const arenas = try allocator.alloc(zx.Arena, worker_count);
 
@@ -447,8 +447,8 @@ pub const Sources = struct {
 
             for (arenas) |*arena| arena.* = .init(std.heap.page_allocator);
 
-            // Cached runs emit directly into smp_allocator, so `arenas` is free to serve as worker scratch.
-            const scratches: ?[]zx.Arena = if (!cached) blk: {
+            // Non-packing cached runs emit directly into smp_allocator, so `arenas` serves as worker scratch.
+            const scratches: ?[]zx.Arena = if (!direct_smp) blk: {
                 const list = try allocator.alloc(zx.Arena, arenas.len);
 
                 for (list) |*item| item.* = .init(std.heap.page_allocator);
@@ -487,7 +487,7 @@ pub const Sources = struct {
 
         if (count == 0) return owned.alloc([]const u8, 0);
 
-        var workers = try Workers.init(std.heap.page_allocator, count, jobs.batch.cache != null);
+        var workers = try Workers.init(std.heap.page_allocator, count, jobs.batch.cache != null and !jobs.batch.cache.?.pack_sources);
 
         defer workers.deinit(std.heap.page_allocator);
 
@@ -694,7 +694,7 @@ pub const Sources = struct {
             const borrow = self.jobs.batch.borrow_cached;
             const lookup_names = zx.memory.borrowTextColumn("name", cached.lookups);
             const lookup_keys = zx.memory.borrowReadColumn([32]u8, "key", cached.lookups);
-            const generated_sources = zx.memory.borrowReadColumn(?[]u8, "owned", self.results);
+            const generated_sources = zx.memory.borrowReadColumn(?[]const u8, "source", self.results);
             const existing_keys = zx.memory.borrowReadColumn([32]u8, "key", cache.entries.values.items);
             const existing_sources = zx.memory.borrowReadColumn([]u8, "source", cache.entries.values.items);
             const CommitInput = @typeInfo(@FieldType(Workflow.Input, "commit")).optional.child;
@@ -718,29 +718,69 @@ pub const Sources = struct {
                 },
             }) catch |err| return if (err == error.OutOfMemory) error.OutOfMemory else unreachable).committed.?;
 
-            for (positions, self.results, plan.steps) |row, *result, step| {
-                const source = result.owned.?;
+            if (cache.pack_sources) {
+                var total_new: usize = 0;
 
-                if (step.reuse) {
-                    self.sources[@intCast(row)] = if (borrow) step.source else try self.owned.dupe(u8, step.source);
-                    std.heap.smp_allocator.free(source);
-                } else {
-                    if (step.save_rows.len != 0) {
-                        const saved = try self.owned.dupe(u8, step.save_source);
-
-                        for (step.save_rows) |target| self.sources[@intCast(target)] = saved;
-                    }
-
-                    const found = cached.lookups[@intCast(row)];
-                    const output = if (borrow) source else try self.owned.dupe(u8, source);
-
-                    try cache.putSharedAt(cache.entries.position(found.name), found.name, found.key, source);
-
-                    self.sources[@intCast(row)] = output;
+                for (self.results, plan.steps) |*result, step| {
+                    if (!step.reuse) total_new += result.source.?.len;
                 }
 
-                result.source = null;
-                result.owned = null;
+                const slab: []u8 = if (total_new != 0) try cache.allocSlab(total_new) else &.{};
+                var cursor: usize = 0;
+
+                for (positions, self.results, plan.steps) |row, *result, step| {
+                    if (step.reuse) {
+                        self.sources[@intCast(row)] = if (borrow) step.source else try self.owned.dupe(u8, step.source);
+                    } else {
+                        if (step.save_rows.len != 0) {
+                            const saved = try self.owned.dupe(u8, step.save_source);
+
+                            for (step.save_rows) |target| self.sources[@intCast(target)] = saved;
+                        }
+
+                        const found = cached.lookups[@intCast(row)];
+                        const src = result.source.?;
+                        const dst = slab[cursor..][0..src.len];
+
+                        @memcpy(dst, src);
+
+                        cursor += src.len;
+
+                        const output = if (borrow) dst else try self.owned.dupe(u8, dst);
+
+                        try cache.putSlabAt(cache.entries.position(found.name), found.name, found.key, dst);
+
+                        self.sources[@intCast(row)] = output;
+                    }
+
+                    result.source = null;
+                    result.owned = null;
+                }
+            } else {
+                for (positions, self.results, plan.steps) |row, *result, step| {
+                    const source = result.owned.?;
+
+                    if (step.reuse) {
+                        self.sources[@intCast(row)] = if (borrow) step.source else try self.owned.dupe(u8, step.source);
+                        std.heap.smp_allocator.free(source);
+                    } else {
+                        if (step.save_rows.len != 0) {
+                            const saved = try self.owned.dupe(u8, step.save_source);
+
+                            for (step.save_rows) |target| self.sources[@intCast(target)] = saved;
+                        }
+
+                        const found = cached.lookups[@intCast(row)];
+                        const output = if (borrow) source else try self.owned.dupe(u8, source);
+
+                        try cache.putSharedAt(cache.entries.position(found.name), found.name, found.key, source);
+
+                        self.sources[@intCast(row)] = output;
+                    }
+
+                    result.source = null;
+                    result.owned = null;
+                }
             }
 
             cache.generated += @intCast(plan.generated);
@@ -948,7 +988,7 @@ pub const Sources = struct {
 
         if (units.len == 0) return owned.alloc([]const u8, 0);
 
-        var workers = try Workers.init(temporary, units.len, batch.cache != null);
+        var workers = try Workers.init(temporary, units.len, batch.cache != null and !batch.cache.?.pack_sources);
 
         defer workers.deinit(temporary);
 

@@ -130,6 +130,8 @@ pub fn generationCache(self: *Self, io: std.Io, path: []const u8) !*compiler.zig
     if (self.request != null) {
         cache.keeps_memo = true;
         cache.record_memo_trace = plan.record_trace;
+    } else {
+        cache.pack_sources = true;
     }
 
     self.generation = cache;

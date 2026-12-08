@@ -2,6 +2,10 @@ import type { Tables } from "core/type_table/model"
 import type {
     Plan
 } from "../../../../zx/analysis/semantic/merging/publication/model"
+import type {
+    Link,
+    TypeHashIndex
+} from "../../../../zx/analysis/semantic/types/index/model"
 import type { Storage } from "../fields/shape"
 import type { Kind } from "../unification/model"
 
@@ -31,7 +35,8 @@ export type View = {
 export type Session = {
     graph: View,
     parents: u32[],
-    tables: Tables
+    tables: Tables,
+    base_index?: TypeHashIndex
 }
 
 export type Input = {
@@ -77,5 +82,7 @@ export type Outcome = {
     object: bool,
     code?: string,
     message?: string,
-    publication?: Plan
+    publication?: Plan,
+    refreshed?: TypeHashIndex,
+    insertion?: Link
 }

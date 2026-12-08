@@ -642,7 +642,7 @@ pub const Solver = struct {
 
                     try Graph.Resolution.apply(&frame.resolution, resolution);
 
-                    if (resolution.publication != null) {
+                    if (resolution.publication != null or resolution.refreshed != null or resolution.insertion != null) {
                         frame.assignments.bindValidation(&state.graph, frame.resolution.view);
                         frame.syncInputs();
                     }

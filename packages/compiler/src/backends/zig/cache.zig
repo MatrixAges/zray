@@ -10,7 +10,7 @@ const Resident = resident.ValueOutput;
 const zx = @import("zx");
 const memory = zx.memory;
 const Self = @This();
-const Owner = enum(u8) { cache, shared };
+const Owner = enum(u8) { cache, shared, slab };
 const Entry = struct { key: [32]u8, source: []u8, pending: ?usize = null, owner: Owner = .cache };
 const Memo = @import("genz").zx.function_analysis.Uniqueness.Memo;
 const Index = @import("frontend").SourceIndex(Entry);
@@ -29,6 +29,8 @@ last_io_error: ?anyerror = null,
 /// writes it to storage.
 keeps_memo: bool = false,
 record_memo_trace: bool = true,
+pack_sources: bool = false,
+slab_arena: ?std.heap.ArenaAllocator = null,
 manifest_key: [32]u8 = memo_key,
 memo: ?Memo = null,
 /// Sources put since storage was last written. `put` only collects them, and `startWriting` stores them on another
@@ -79,11 +81,12 @@ pub fn deinit(self: *Self) void {
 
     for (self.entries.keys.items, self.entries.values.items) |name, entry| {
         self.allocator.free(name);
-        self.sourceAllocator(entry.owner).free(entry.source);
+        self.freeSource(entry.owner, entry.source);
     }
 
     self.entries.deinit(self.allocator);
 
+    if (self.slab_arena) |*arena| arena.deinit();
     if (self.memo) |*memo| memo.deinit();
 
     if (self.storage) |storage| {
@@ -139,10 +142,15 @@ pub fn releaseFetched(self: *const Self, fetched: Fetched) void {
     if (fetched.kind == .stored) self.sourceAllocator(fetched.owner).free(fetched.source.?);
 }
 
+fn freeSource(self: *const Self, owner: Owner, source: []u8) void {
+    if (owner != .slab) self.sourceAllocator(owner).free(source);
+}
+
 fn sourceAllocator(self: *const Self, owner: Owner) std.mem.Allocator {
     return switch (owner) {
         .cache => self.allocator,
         .shared => std.heap.smp_allocator,
+        .slab => unreachable,
     };
 }
 
@@ -188,9 +196,20 @@ pub fn put(self: *Self, name: []const u8, key: [32]u8, source: []const u8) std.m
     try self.storeAt(self.entries.position(name), name, .{ .key = key, .source = owned, .owner = .cache }, true);
 }
 
+/// Allocates contiguous storage inside the cache-owned page arena for packed source slabs.
+pub fn allocSlab(self: *Self, size: usize) std.mem.Allocator.Error![]u8 {
+    if (self.slab_arena == null) self.slab_arena = .init(std.heap.page_allocator);
+
+    return self.slab_arena.?.allocator().alloc(u8, size);
+}
+
 /// Reuses an index position inspected before publication and valid until the next mutation.
 pub fn putSharedAt(self: *Self, found: Index.Position, name: []const u8, key: [32]u8, source: []u8) std.mem.Allocator.Error!void {
     try self.storeAt(found, name, .{ .key = key, .source = source, .owner = .shared }, true);
+}
+
+pub fn putSlabAt(self: *Self, found: Index.Position, name: []const u8, key: [32]u8, source: []u8) std.mem.Allocator.Error!void {
+    try self.storeAt(found, name, .{ .key = key, .source = source, .owner = .slab }, true);
 }
 
 /// Writes the sources put so far to storage on another thread, or here when no thread starts.
@@ -261,7 +280,7 @@ fn completeWrites(self: *Self, action: WriterAction) void {
         for (batch.retired) |row| {
             const item = records[@intCast(row)];
 
-            self.sourceAllocator(item.owner).free(item.source);
+            self.freeSource(item.owner, item.source);
         }
     }
 
@@ -409,7 +428,7 @@ fn storeAt(self: *Self, found: Index.Position, name: []const u8, value: Entry, e
         self.unwritten.records.items[@intCast(row)].retired = true;
 
         self.unwritten.has_retired = true;
-    } else if (previous) |entry| self.sourceAllocator(entry.owner).free(entry.source);
+    } else if (previous) |entry| self.freeSource(entry.owner, entry.source);
 
     if (plan.append != null) self.unwritten.records.appendAssumeCapacity(.{ .key = value.key, .source = value.source, .owner = value.owner });
 }
