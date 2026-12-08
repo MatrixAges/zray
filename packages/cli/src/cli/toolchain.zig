@@ -123,6 +123,8 @@ fn statusError(status: abi.Status) anyerror {
 }
 
 pub fn extractArchive(allocator: std.mem.Allocator, io: std.Io, request: ?layouts.ArchiveRequest) anyerror!void {
+    _ = allocator;
+
     const item = request.?;
     const directory = try std.Io.Dir.cwd().openDir(io, item.directory, .{});
 
@@ -130,8 +132,8 @@ pub fn extractArchive(allocator: std.mem.Allocator, io: std.Io, request: ?layout
 
     switch (item.format) {
         .Zip => try zip(io, directory, item.bytes),
-        .Xz => try xz(io, allocator, directory, item.bytes),
-        .Gzip => try gzip(io, allocator, directory, item.bytes),
+        .Xz => try xz(io, std.heap.smp_allocator, directory, item.bytes),
+        .Gzip => try gzip(io, std.heap.smp_allocator, directory, item.bytes),
     }
 }
 

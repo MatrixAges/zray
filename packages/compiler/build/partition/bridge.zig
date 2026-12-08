@@ -3,7 +3,45 @@
 //! signature. Arguments and results travel by pointer, errors as their position in the declared error set.
 const std = @import("std");
 
-pub fn exportAs(comptime function: anytype, comptime symbol: []const u8) void {
+pub fn Scoped(comptime prefix: []const u8, comptime owns_panic: bool) type {
+    return struct {
+        pub fn exportAs(comptime function: anytype, comptime symbol: []const u8) void {
+            @export(thunk(function), .{ .name = prefix ++ symbol, .visibility = .hidden });
+        }
+
+        pub fn import(comptime F: type, comptime symbol: []const u8) ForwardType(F) {
+            return forwarder(F, prefix ++ symbol, null);
+        }
+
+        pub fn importComptime(comptime function: anytype, comptime symbol: []const u8) ForwardType(@TypeOf(function)) {
+            return forwarder(@TypeOf(function), prefix ++ symbol, function);
+        }
+
+        pub const Panic = std.debug.FullPanic(forwardPanic);
+
+        pub fn exportPanic() void {
+            if (owns_panic) @export(&handlePanic, .{ .name = "zxc_partition_panic" });
+        }
+    };
+}
+
+const default_scope = Scoped("", true);
+pub const exportAs = default_scope.exportAs;
+pub const import = default_scope.import;
+pub const importComptime = default_scope.importComptime;
+/// The panic handler of a partition's root. Each partition is its own compilation unit, and Zig's default handler
+/// would compile its stack trace support (DWARF and Mach-O symbol loading, threaded I/O) into every one; this one
+/// hands the message to the executable's handler, which `exportPanic` defines once.
+pub const Panic = default_scope.Panic;
+/// Defines the handler partitions forward their panics to; the shared top level of the generated tree calls it,
+/// so the executable linking the partitions has it exactly once.
+pub const exportPanic = default_scope.exportPanic;
+
+pub fn CallFn(comptime F: type) type {
+    return *const fn (*const Arguments(F), *Payload(F)) callconv(.c) u16;
+}
+
+pub fn thunk(comptime function: anytype) CallFn(@TypeOf(function)) {
     const F = @TypeOf(function);
 
     const Entry = struct {
@@ -25,23 +63,23 @@ pub fn exportAs(comptime function: anytype, comptime symbol: []const u8) void {
         }
     };
 
-    @export(&Entry.call, .{ .name = symbol, .visibility = .hidden });
+    return &Entry.call;
 }
 
-pub fn import(comptime F: type, comptime symbol: []const u8) ForwardType(F) {
-    return forwarder(F, symbol, null);
+pub fn forwardIndirect(comptime F: type, comptime load: fn () CallFn(F)) ForwardType(F) {
+    const Target = struct {
+        fn dispatch(arguments: *const Arguments(F), result: *Payload(F)) callconv(.c) u16 {
+            return load()(arguments, result);
+        }
+    };
+
+    return selectTake(F, Forward(F, Target.dispatch, null));
 }
 
-pub fn importComptime(comptime function: anytype, comptime symbol: []const u8) ForwardType(@TypeOf(function)) {
-    return forwarder(@TypeOf(function), symbol, function);
-}
-
-fn Forward(comptime F: type, comptime symbol: []const u8, comptime implementation: anytype) type {
+fn Forward(comptime F: type, comptime target: anytype, comptime implementation: anytype) type {
     const parameters = @typeInfo(F).@"fn".param_types;
 
     return struct {
-        const entry = @extern(*const fn (*const Arguments(F), *Payload(F)) callconv(.c) u16, .{ .name = symbol, .visibility = .hidden });
-
         inline fn forward(arguments: *const Arguments(F)) Return(F) {
             if (@inComptime()) {
                 if (comptime @TypeOf(implementation) == @TypeOf(null)) @compileError("runtime partition entry used at comptime");
@@ -53,7 +91,7 @@ fn Forward(comptime F: type, comptime symbol: []const u8, comptime implementatio
                 .error_union => |union_info| {
                     var result: Return(F) = @as(Payload(F), undefined);
                     const payload = if (result) |*value| value else |_| unreachable;
-                    const status = entry(arguments, payload);
+                    const status = target(arguments, payload);
 
                     if (status != 0) result = failure(union_info.error_set, status);
 
@@ -61,7 +99,7 @@ fn Forward(comptime F: type, comptime symbol: []const u8, comptime implementatio
                 },
                 else => {
                     var result: Payload(F) = undefined;
-                    _ = entry(arguments, &result);
+                    _ = target(arguments, &result);
 
                     return result;
                 },
@@ -92,8 +130,39 @@ fn Forward(comptime F: type, comptime symbol: []const u8, comptime implementatio
     };
 }
 
+fn selectTake(comptime F: type, comptime forward: type) ForwardType(F) {
+    return switch (@typeInfo(F).@"fn".param_types.len) {
+        0 => forward.take0,
+        1 => forward.take1,
+        2 => forward.take2,
+        3 => forward.take3,
+        4 => forward.take4,
+        5 => forward.take5,
+        6 => forward.take6,
+        7 => forward.take7,
+        8 => forward.take8,
+        9 => forward.take9,
+        10 => forward.take10,
+        11 => forward.take11,
+        12 => forward.take12,
+        13 => forward.take13,
+        14 => forward.take14,
+        15 => forward.take15,
+        16 => forward.take16,
+        else => @compileError("partition forwarders take at most sixteen parameters"),
+    };
+}
+
+fn dummyDispatch(comptime F: type) fn (*const Arguments(F), *Payload(F)) callconv(.c) u16 {
+    return struct {
+        fn unused(_: *const Arguments(F), _: *Payload(F)) callconv(.c) u16 {
+            unreachable;
+        }
+    }.unused;
+}
+
 fn ForwardType(comptime F: type) type {
-    const forward = Forward(F, "", null);
+    const forward = Forward(F, dummyDispatch(F), null);
 
     return @TypeOf(switch (@typeInfo(F).@"fn".param_types.len) {
         0 => forward.take0,
@@ -118,28 +187,9 @@ fn ForwardType(comptime F: type) type {
 }
 
 fn forwarder(comptime F: type, comptime symbol: []const u8, comptime implementation: anytype) ForwardType(F) {
-    const forward = Forward(F, symbol, implementation);
+    const entry = @extern(CallFn(F), .{ .name = symbol, .visibility = .hidden });
 
-    return switch (@typeInfo(F).@"fn".param_types.len) {
-        0 => forward.take0,
-        1 => forward.take1,
-        2 => forward.take2,
-        3 => forward.take3,
-        4 => forward.take4,
-        5 => forward.take5,
-        6 => forward.take6,
-        7 => forward.take7,
-        8 => forward.take8,
-        9 => forward.take9,
-        10 => forward.take10,
-        11 => forward.take11,
-        12 => forward.take12,
-        13 => forward.take13,
-        14 => forward.take14,
-        15 => forward.take15,
-        16 => forward.take16,
-        else => @compileError("partition forwarders take at most sixteen parameters"),
-    };
+    return selectTake(F, Forward(F, entry, implementation));
 }
 
 /// The bridge borrows each existing parameter for the synchronous call. Packing parameter values here
@@ -173,23 +223,12 @@ inline fn invoke(comptime function: anytype, arguments: *const Arguments(@TypeOf
     return @call(.auto, function, values);
 }
 
-/// The panic handler of a partition's root. Each partition is its own compilation unit, and Zig's default handler
-/// would compile its stack trace support (DWARF and Mach-O symbol loading, threaded I/O) into every one; this one
-/// hands the message to the executable's handler, which `exportPanic` defines once.
-pub const Panic = std.debug.FullPanic(forwardPanic);
-
 fn forwardPanic(message: []const u8, first_trace_address: ?usize) noreturn {
     @branchHint(.cold);
     zxc_partition_panic(message.ptr, message.len, first_trace_address orelse @returnAddress());
 }
 
 extern fn zxc_partition_panic(message: [*]const u8, length: usize, first_trace_address: usize) callconv(.c) noreturn;
-
-/// Defines the handler partitions forward their panics to; the shared top level of the generated tree calls it,
-/// so the executable linking the partitions has it exactly once.
-pub fn exportPanic() void {
-    @export(&handlePanic, .{ .name = "zxc_partition_panic" });
-}
 
 fn handlePanic(message: [*]const u8, length: usize, first_trace_address: usize) callconv(.c) noreturn {
     std.lang.panic.call(message[0..length], first_trace_address);

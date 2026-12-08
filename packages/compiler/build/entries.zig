@@ -13,7 +13,7 @@ pub const Entry = struct {
     }
 };
 
-pub const Set = enum { main, collections, growth, execution, host };
+pub const Set = enum { main, collections, growth, execution, io, host };
 
 pub const main = [_]Entry{
     .{ .path = "core/facade/exports.zx", .name = "core_facade", .owner = .core },
@@ -39,13 +39,16 @@ pub const growth = [_]Entry{
 };
 
 pub const execution = [_]Entry{
-    .{ .path = "inputs/generation/request/run.rx", .name = "generation_request", .owner = .bootstrap },
-    .{ .path = "verification/solver/publication/run.rx", .name = "publish_verification_proof", .owner = .compiler },
     .{ .path = "zx/modules/execution_facade/facade.rx", .name = "execution_frontend_facade", .owner = .frontend },
     .{ .path = "rx/analysis/execution_facade/facade.rx", .name = "execution_rx_facade", .owner = .rx_analysis },
     .{ .path = "backends/execution_facade/facade.rx", .name = "execution_compiler_facade", .owner = .compiler },
     .{ .path = "genz/analysis/facade/execution.rx", .name = "execution_genz_facade", .owner = .genz },
     .{ .path = "genz/analysis/facade/execution_heavy.rx", .name = "execution_genz_heavy_facade", .owner = .genz },
+};
+
+pub const io = [_]Entry{
+    .{ .path = "inputs/generation/request/run.rx", .name = "generation_request", .owner = .bootstrap },
+    .{ .path = "verification/solver/publication/run.rx", .name = "publish_verification_proof", .owner = .compiler },
 };
 
 pub const host = [_]Entry{
@@ -59,6 +62,7 @@ pub fn of(set: Set) []const Entry {
         .collections => &collections,
         .growth => &growth,
         .execution => &execution,
+        .io => &io,
         .host => &host,
     };
 }
@@ -73,7 +77,7 @@ pub const ModuleEntry = struct {
 pub const module_entries = block: {
     @setEvalBranchQuota(10_000);
 
-    const sets = .{ Set.main, Set.collections, Set.growth, Set.execution, Set.host };
+    const sets = .{ Set.main, Set.collections, Set.growth, Set.execution, Set.io, Set.host };
     var count: usize = 0;
 
     for (sets) |set| {

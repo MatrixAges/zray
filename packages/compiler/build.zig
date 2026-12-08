@@ -13,7 +13,7 @@ pub fn build(b: *std.Build) void {
     const generator = @import("build/bootstrap_tool.zig").create(b, optimize, stage0);
     const parser = @import("build/parser.zig");
     const generated_partitions = b.option(u32, "generated-partitions", "Compile generated bootstrap functions as this many separately cached objects; artifacts link them by importing `generated_objects` (0 = one unit)") orelse 0;
-    const parser_source = parser.generate(b, optimize, stage0, generated_partitions, generator);
+    const parser_source = parser.generate(b, target, optimize, stage0, generated_partitions, generator);
     const generated_debug = b.option(bool, "generated-debug", "Keep debug information in generated bootstrap modules (slower and heavier zxc compiles)") orelse false;
     const generated_strip: ?bool = if (generated_debug) null else true;
 
@@ -139,8 +139,8 @@ pub fn build(b: *std.Build) void {
         if (binding.metadata.entry.owner == .bootstrap) root.addImport(binding.metadata.import_name, binding.module);
     }
 
-    root.addImport("generation_execution_abi", parser_modules.execution.import_table.get("zxc_abi").?);
-    parser_modules.execution.addImport("generation_host", root);
+    root.addImport("generation_execution_abi", parser_modules.io.import_table.get("zxc_abi").?);
+    parser_modules.io.addImport("generation_host", root);
     b.addNamedLazyPath("bootstrap_generator", bootstrap_tool.getEmittedBin());
     @import("build/compiler_rt.zig").configure(b, bootstrap_tool);
 

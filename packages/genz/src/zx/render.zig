@@ -273,6 +273,8 @@ pub fn initializeAnalyzed(temporary: std.mem.Allocator, workspace: std.mem.Alloc
 }
 
 fn initializeWorkspace(temporary: std.mem.Allocator, workspace: std.mem.Allocator, program: zx.ir.Program, facts: Analysis, scratch: ?*TypeScratch, comptime reusable: bool, comptime body: bool) std.mem.Allocator.Error!Lower {
+    @import("execution_hooks.zig").ensureRegistered();
+
     const count = program.types.count();
     const borrowed: TypeScratch.Columns = if (reusable) try scratch.?.prepare(count) else .{};
     const builder = try @import("../builder.zig").init(temporary);

@@ -1,9 +1,11 @@
+import bytes from "std:bytes"
 import crypto from "std:crypto/blake3"
+import encoding from "std:encoding"
 
 export type Input = u8[]
 
 export type Output = u8[]
 
 export default function (in: Input): Output {
-    return crypto.blake3FinalHex(crypto.blake3Init(in))
+    return bytes.fromText(encoding.encodeHex(crypto.blake3(in)))
 }
