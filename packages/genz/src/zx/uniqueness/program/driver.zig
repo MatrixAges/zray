@@ -177,7 +177,12 @@ const Host = struct {
                 return next;
             },
             .BeginRound => {
-                frame.active = .{ .round = .{ .arena = .init(std.heap.page_allocator) } };
+                frame.active = .{ .round = .{
+                    .arena = .init(std.heap.page_allocator),
+                    .work_scratch = .init(std.heap.page_allocator),
+                    .reuse_scratch = .init(std.heap.page_allocator),
+                } };
+
                 const rounds = &ctx.rounds.?;
                 host.current_kind = effect.kind;
 
@@ -189,10 +194,10 @@ const Host = struct {
                 next.workers = rounds.ahead.pool.count();
                 next.following = ctx.replay.trace != null;
                 host.step_slot = 0;
-                _ = host.step_arenas[0].reset(.{ .retain_with_limit = 512 << 10 });
-                _ = host.step_arenas[1].reset(.{ .retain_with_limit = 512 << 10 });
-                _ = host.batch_arenas[0].reset(.{ .retain_with_limit = 256 << 10 });
-                _ = host.batch_arenas[1].reset(.{ .retain_with_limit = 256 << 10 });
+                _ = host.step_arenas[0].reset(.{ .retain_with_limit = 128 << 10 });
+                _ = host.step_arenas[1].reset(.{ .retain_with_limit = 128 << 10 });
+                _ = host.batch_arenas[0].reset(.{ .retain_with_limit = 64 << 10 });
+                _ = host.batch_arenas[1].reset(.{ .retain_with_limit = 64 << 10 });
                 host.scope.active = host.step_arenas[0].allocator();
             },
             .VisitBody => {
@@ -406,6 +411,8 @@ const Round = struct {
     const visits = @import("visits.zig");
 
     arena: std.heap.ArenaAllocator,
+    work_scratch: std.heap.ArenaAllocator,
+    reuse_scratch: std.heap.ArenaAllocator,
     started: bool = false,
     plans: PlanWriter = undefined,
     columns: WorkRound.Frame = undefined,
@@ -450,6 +457,22 @@ const Round = struct {
             },
             .plans = if (kind == .Plan) self.plans.target() else null,
         };
+
+        if (ctx.replay.trace == null and kind != .Plan) {
+            const revs = self.columns.revisions.?;
+            const queued = rounds.queue.queued;
+            const callees = ctx.calls.callees;
+
+            switch (kind) {
+                .Settle => for (queued, 0..) |*slot, b| {
+                    if (slot.* != 0 and revs.unchanged(.settled, callees[b], b)) slot.* = 0;
+                },
+                .Demand => for (queued, 0..) |*slot, b| {
+                    if (slot.* != 0 and revs.unchanged(.demanded, callees[b], b)) slot.* = 0;
+                },
+                .Plan => unreachable,
+            }
+        }
     }
     fn reviseRevisions(ctx: *Context, state: *WorkRound.Revisions, other: []const u8, settled: bool) Error!bool {
         var scratch = std.heap.ArenaAllocator.init(std.heap.page_allocator);
@@ -498,7 +521,10 @@ const Round = struct {
         if (self.started) ctx.rounds.?.ahead.finish();
 
         self.arena.deinit();
+        self.work_scratch.deinit();
+        self.reuse_scratch.deinit();
     }
+
     pub fn visit(self: *Round, ctx: *Context, kind: RoundKind, body: usize) Error!?WorkRound.Feedback {
         const cache = ctx.memo;
 
@@ -531,7 +557,7 @@ const Round = struct {
     }
     pub fn visitBatch(self: *Round, ctx: *Context, kind: RoundKind, batch_arena: *std.heap.ArenaAllocator, bodies: []const u64) Error!visits.BatchResult {
         return switch (kind) {
-            inline else => |phase| visits.batch(memoKind(phase), ctx, ctx.memo, batch_arena, bodies, self.columns.revisions),
+            inline else => |phase| visits.batch(memoKind(phase), ctx, ctx.memo, batch_arena, &self.work_scratch, &self.reuse_scratch, bodies, self.columns.revisions),
         };
     }
     fn memoKind(comptime kind: RoundKind) Memo.Kind {

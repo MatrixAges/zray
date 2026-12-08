@@ -22,6 +22,8 @@ const Diagnostic = @import("../../call/target.zig").Diagnostic;
 pub const Window = struct { first: usize, end: usize };
 
 arenas: []std.heap.ArenaAllocator = &.{},
+zx_scratches: []zx.Arena = &.{},
+check_scratches: []std.heap.ArenaAllocator = &.{},
 /// Holds the prepared bindings of the current run.
 bindings: std.heap.ArenaAllocator,
 collect_scratch: std.heap.ArenaAllocator,
@@ -48,15 +50,28 @@ const Result = union(enum) {
 fn initArenas(self: *Self, allocator: std.mem.Allocator, workers: usize, backing: std.mem.Allocator) std.mem.Allocator.Error!void {
     if (self.arenas.len != 0) return;
 
-    self.arenas = try allocator.alloc(std.heap.ArenaAllocator, workers);
+    const arenas = try allocator.alloc(std.heap.ArenaAllocator, workers);
+    const zx_scratches = try allocator.alloc(zx.Arena, workers);
+    const check_scratches = try allocator.alloc(std.heap.ArenaAllocator, workers);
 
-    for (self.arenas) |*arena| arena.* = .init(backing);
+    for (arenas, zx_scratches, check_scratches) |*arena, *zx_scratch, *check_scratch| {
+        arena.* = .init(backing);
+        zx_scratch.* = zx.Arena.init(std.heap.page_allocator);
+        check_scratch.* = std.heap.ArenaAllocator.init(std.heap.page_allocator);
+    }
+
+    self.arenas = arenas;
+    self.zx_scratches = zx_scratches;
+    self.check_scratches = check_scratches;
 }
 
 pub fn deinit(self: *Self) void {
     self.clearResults();
     self.items.deinit(self.bindings.child_allocator);
+
     for (self.arenas) |*arena| arena.deinit();
+    for (self.zx_scratches) |*scratch| scratch.deinit();
+    for (self.check_scratches) |*scratch| scratch.deinit();
 
     self.bindings.deinit();
     self.collect_scratch.deinit();
@@ -71,7 +86,7 @@ fn clearResults(self: *Self) void {
 }
 
 fn resetBindings(self: *Self) void {
-    _ = self.bindings.reset(.{ .retain_with_limit = 1 << 20 });
+    _ = self.bindings.reset(.{ .retain_with_limit = 256 << 10 });
 }
 
 /// Analyzes a bounded prefix of the run and returns its module count. Runs below the parallel minimum are left to
@@ -88,7 +103,7 @@ pub fn analyze(self: *Self, state: *State, cache: *frontend.project.ParseCache, 
 }
 
 fn execute(self: *Self, state: *const State, participants: usize) void {
-    var work = Work{ .state = state, .results = self.items.items(.result), .arenas = self.arenas };
+    var work = Work{ .state = state, .results = self.items.items(.result), .arenas = self.arenas, .zx_scratches = self.zx_scratches, .check_scratches = self.check_scratches };
 
     zx.parallel.spread(Work, &work, Work.run, participants);
 }
@@ -97,16 +112,13 @@ const Work = struct {
     state: *const State,
     results: []Result,
     arenas: []std.heap.ArenaAllocator,
+    zx_scratches: []zx.Arena,
+    check_scratches: []std.heap.ArenaAllocator,
     next: std.atomic.Value(usize) = .init(0),
     fn run(work: *Work, participant: usize) void {
         const arena = work.arenas[participant].allocator();
-        var zx_scratch = zx.Arena.init(std.heap.page_allocator);
-
-        defer zx_scratch.deinit();
-
-        var check_scratch = std.heap.ArenaAllocator.init(std.heap.page_allocator);
-
-        defer check_scratch.deinit();
+        const zx_scratch = &work.zx_scratches[participant];
+        const check_scratch = &work.check_scratches[participant];
 
         while (true) {
             const position = work.next.fetchAdd(1, .monotonic);
@@ -115,10 +127,10 @@ const Work = struct {
 
             switch (work.results[position]) {
                 .zx => |*item| {
-                    defer zx_scratch.reset(256 << 10);
+                    defer zx_scratch.reset(128 << 10);
                     defer _ = check_scratch.reset(.{ .retain_with_limit = 64 << 10 });
 
-                    item.outcome = Zx.analyze(work.state, arena, check_scratch.allocator(), &zx_scratch, false, item.prepared, &.{}) catch null;
+                    item.outcome = Zx.analyze(work.state, arena, check_scratch.allocator(), zx_scratch, false, item.prepared, &.{}) catch null;
                 },
                 .rx => |*item| item.value = lowerFlow(work.state, arena, item.options) catch null,
             }
@@ -190,7 +202,9 @@ fn executeWindow(frame: *Preparation, reuse: *const Reuse, window: Window) std.m
         ahead.clearResults();
 
         if (frame.cache.bulk_syntax) frame.cache.releaseSyntax();
-        for (ahead.arenas) |*arena| _ = arena.reset(.{ .retain_with_limit = 256 << 10 });
+        for (ahead.arenas) |*arena| _ = arena.reset(.{ .retain_with_limit = 128 << 10 });
+        for (ahead.zx_scratches) |*scratch| scratch.reset(128 << 10);
+        for (ahead.check_scratches) |*scratch| _ = scratch.reset(.{ .retain_with_limit = 64 << 10 });
 
         ahead.resetBindings();
     }

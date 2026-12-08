@@ -299,7 +299,7 @@ flowchart TD
     - [x] **`Phase A2`：`execution_genz_facade` 巨型按值 Union 拆分与副本消解（OWNS: `packages/genz/src/analysis/facade`, `packages/genz/src/zx/`）**
         - [x] 先行 1–2 个轻量变体试点并全仓拆离 `execution_model.zx` 中 4 个巨型按值变体（`LowerLoop` / `LowerParallel` / `ExecuteTransform` / `ExecuteStatementTraversal`），彻底消除 `zcu.o` `819 KB` 全零 `__const` 模板与 `236 KB` 栈帧拷贝
     - [ ] **`Phase B2`：流式 `O(1)` 模块工作集、并发推断与重复产物清零（OWNS: `packages/compiler/build`, `packages/compiler/src/{rx,backends/zig}`）**
-        - [ ] 消除 `shared_generation.zig` / `project.zig` `source_graph` 双次构图并在进入 `emit` 前释放一次性前端 Arena；推进 `03_infer` 并发化与模块分析-发射按模块/按页回收 `O(1)` 流式工作集（目标冷态 `max_rss` `535 MB -> <= 150 MB -> <= 10–30 MB`）
+        - [ ] 消除 `shared_generation.zig` / `project.zig` `source_graph` 双次构图（已完成单趟 `select_reachable_rx` + `compactReachableRx` 合一去重）并在进入 `emit` 前释放一次性前端 Arena；推进 `03_infer` 并发化与模块分析-发射按模块/按页回收 `O(1)` 流式工作集（目标冷态 `max_rss` `535 MB -> <= 150 MB -> <= 10–30 MB`）
         - [ ] 消除 `execution` 与 `main` `469` 个共享模块重复编译（`zcu.o` 与 `zxc_partition_*.o` 去重）并压缩 `types.zig`/`types/`（`9.06 MB` / 26,992 命名空间导出）
     - [ ] **`Phase C1 + C2`：内容寻址模块级二进制缓存与冷/热 Honest Floor 量化证明（OWNS: `packages/compiler/src/{library,zx/modules,backends/zig}`, `docs/perf_rss_100x_diagnosis.md`）**
         - [ ] 建立内容寻址模块级二进制 IR/emit 零拷贝缓存，并输出严格隔离的冷态（全空缓存）vs 热增量（单模块改动）Honest Floor 基准对照与不可压缩物理下限证明

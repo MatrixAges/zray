@@ -43,6 +43,7 @@ pub const Contract = struct {
     calls: []const Call,
     result: ?zx.ir.Program,
     native_modules: zx.ir.NativeModuleTable,
+    analyzed_rx_modules: usize = 0,
 };
 
 pub const Value = union(enum) { contract: Contract, diagnostic: target.Diagnostic };

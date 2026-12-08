@@ -65,7 +65,7 @@ pub const BatchResult = union(enum) {
     pub const PlanItem = struct { body: usize, plan: Function.Plan };
 };
 
-pub fn batch(comptime kind: Memo.Kind, ctx: *Context, cache: *Memo, batch_arena: *std.heap.ArenaAllocator, raw_bodies: []const u64, revisions: ?*Round.Revisions) Error!BatchResult {
+pub fn batch(comptime kind: Memo.Kind, ctx: *Context, cache: *Memo, batch_arena: *std.heap.ArenaAllocator, work_scratch: *std.heap.ArenaAllocator, reuse_scratch: *std.heap.ArenaAllocator, raw_bodies: []const u64, revisions: ?*Round.Revisions) Error!BatchResult {
     const memo: ?*Memo = if (cache.persistent) cache else null;
     const pool = ctx.rounds.?.ahead.pool;
     const batch_alloc = batch_arena.allocator();
@@ -76,10 +76,8 @@ pub fn batch(comptime kind: Memo.Kind, ctx: *Context, cache: *Memo, batch_arena:
         return if (kind == .planned) .{ .plans = empty_plans } else .{ .items = empty_fb };
     }
 
-    var work_scratch = std.heap.ArenaAllocator.init(std.heap.page_allocator);
-
-    defer work_scratch.deinit();
-
+    defer _ = work_scratch.reset(.{ .retain_with_limit = 64 << 10 });
+    defer _ = reuse_scratch.reset(.{ .retain_with_limit = 64 << 10 });
     const work_alloc = work_scratch.allocator();
     const active = try work_alloc.alloc(usize, raw_bodies.len);
     var active_len: usize = 0;
@@ -114,9 +112,6 @@ pub fn batch(comptime kind: Memo.Kind, ctx: *Context, cache: *Memo, batch_arena:
     const revision = if (revisions) |state| state.epoch else 0;
     const out_plans = if (kind == .planned) try batch_alloc.alloc(BatchResult.PlanItem, active_len) else empty_plans;
     const out_fbs = if (kind != .planned) try batch_alloc.alloc(Round.Feedback, active_len) else empty_fb;
-    var reuse_scratch = std.heap.ArenaAllocator.init(std.heap.page_allocator);
-
-    defer reuse_scratch.deinit();
 
     const WorkerCtx = struct {
         ctx: *Context,
@@ -207,10 +202,16 @@ pub fn batch(comptime kind: Memo.Kind, ctx: *Context, cache: *Memo, batch_arena:
             return error.OutOfMemory;
         }
 
+        var reuse_buf: [4096]u8 = undefined;
+
         for (chunk_active, chunk_slots, 0..) |body_idx, *slot, local_idx| {
-            defer _ = reuse_scratch.reset(.{ .retain_with_limit = 64 << 10 });
+            defer if (reuse_scratch.queryCapacity() != 0) {
+                _ = reuse_scratch.reset(.{ .retain_with_limit = 64 << 10 });
+            };
+
+            var reuse_local = std.heap.BufferFirstAllocator.init(&reuse_buf, reuse_scratch.allocator());
             const out_idx = chunk_start + local_idx;
-            const reuse_alloc = reuse_scratch.allocator();
+            const reuse_alloc = reuse_local.allocator();
             const row_owner = if (memo == null and kind == .settled) reuse_alloc else owner;
             const growth = &ctx.bodies.units[body_idx].growth;
             const table = if (memo) |active_memo| &@field(active_memo, @tagName(kind)) else undefined;
@@ -296,6 +297,10 @@ const Reuse = struct {
 
     fn apply(comptime kind: Memo.Kind, scratch: std.mem.Allocator, owner: std.mem.Allocator, ctx: *Context, growth: *Growth.Rows, source: *const Memo.Result(kind), origin: Origin, memo: ?*Memo, revisions: ?*Round.Revisions) Error!Analysis.Output(kind, false) {
         if (kind == .planned and origin == .Cached) return .{ .record = source.* };
+
+        if (kind == .settled and memo == null and source.passed.callees.len == 0) {
+            return .{ .record = .{ .passed = source.passed, .output = source.output }, .changed = &.{}, .row = null };
+        }
 
         const target = Publication.view(kind, MemoTarget, memo);
         const summaries = ctx.summaries;

@@ -26,6 +26,8 @@ pub const Options = struct {
     history: ?*History = null,
     /// Keeps entry call metadata (`Contract.calls`) when callers inspect it.
     retain_entry_calls: bool = true,
+    /// Keeps only RX modules reachable from `entry`, `exports`, and `stores`, avoiding a separate pre-pass.
+    select_reachable_rx: bool = false,
 };
 
 pub const Export = struct { name: []const u8, path: []const u8 };
@@ -222,7 +224,7 @@ const InferencePhase = struct {
                 derivation.frame.stores = derivation.options.stores;
                 derivation.frame.modules = derivation.sources;
                 derivation.frame.dependencies = dependencies.*;
-                derivation.frame.export_roots = dependencies.additional_roots[derivation.sources.len..];
+                derivation.frame.export_roots = if (derivation.options.select_reachable_rx) dependencies.additional_roots else dependencies.additional_roots[derivation.sources.len..];
                 derivation.frame.definitions = derivation.registered.?.definitions;
                 derivation.frame.loaded = derivation.prepared.?;
                 derivation.frame.signatures = derivation.signatures_data.?;
@@ -234,6 +236,8 @@ const InferencePhase = struct {
             zx.profile.mark("03e_compile_done");
 
             const contract = &self.result.?.contract;
+
+            contract.analyzed_rx_modules = self.frame.modules.len;
 
             if (!self.options.retain_entry_calls) contract.calls = &.{};
 
@@ -264,7 +268,7 @@ const InferencePhase = struct {
             module_compile.retain_entry_metadata = self.options.retain_entry_calls;
             defer module_compile.retain_entry_metadata = previous_retain;
 
-            const result = try @import("project/mixed.zig").compile(self.allocator, self.backing, self.frame, self.options.modules, self.options.sources, self.options.exports, self.cache, self.options.history, self.inputs);
+            const result = try @import("project/mixed.zig").compile(self.allocator, self.backing, self.frame, self.frame.modules, self.options.sources, self.options.exports, self.cache, self.options.history, self.inputs);
 
             if (result == .diagnostic) {
                 self.issue = result.diagnostic;
@@ -369,7 +373,7 @@ pub const Derivation = struct {
 
         const result = try source_graph.buildWithRoots(self.allocator, .{
             .entry = if (self.entry_index == null) options.entry else self.entry,
-            .include_rx_modules = true,
+            .include_rx_modules = !options.select_reachable_rx,
             .sources = options.sources,
             .modules = self.sources,
             .stores = options.stores,
@@ -384,6 +388,175 @@ pub const Derivation = struct {
         if (result.value == .diagnostic) return self.fail(result.value.diagnostic);
 
         self.dependencies = result.value.graph;
+
+        if (options.select_reachable_rx) try self.compactReachableRx();
+    }
+    fn compactReachableRx(self: *Derivation) std.mem.Allocator.Error!void {
+        const graph_model = @import("project/source_graph/model.zig");
+        const deps = &self.dependencies.?;
+        const zx_count = deps.sources.zx_count;
+        const old_rx_end = deps.sources.rx_end;
+        const old_len = deps.modules.len;
+        const store_count = old_len - old_rx_end;
+        const row_map = try self.backing.alloc(usize, old_len);
+
+        defer self.backing.free(row_map);
+        @memset(row_map, std.math.maxInt(usize));
+
+        for (0..zx_count) |i| row_map[i] = i;
+
+        var selected_count: usize = 0;
+
+        for (deps.order) |row| {
+            if (row >= zx_count and row < old_rx_end and row_map[row] == std.math.maxInt(usize)) {
+                row_map[row] = zx_count + selected_count;
+                selected_count += 1;
+            }
+        }
+
+        if (selected_count == old_rx_end - zx_count) return;
+
+        for (old_rx_end..old_len, 0..) |row, i| {
+            row_map[row] = zx_count + selected_count + i;
+        }
+
+        const new_sources = try self.frame_allocator.alloc(rx.ModuleSource, selected_count);
+
+        for (deps.order) |row| {
+            if (row >= zx_count and row < old_rx_end) {
+                new_sources[row_map[row] - zx_count] = self.sources[row - zx_count];
+            }
+        }
+
+        const new_len = zx_count + selected_count + store_count;
+        var new_modules: graph_model.Modules = .empty;
+
+        try new_modules.setCapacity(self.allocator, new_len);
+
+        new_modules.len = new_len;
+
+        const old_slice = deps.modules;
+
+        for (0..old_len) |old_row| {
+            const new_row = row_map[old_row];
+
+            if (new_row == std.math.maxInt(usize)) continue;
+
+            var mod = old_slice.get(old_row);
+
+            if (mod.dependencies.len != 0) {
+                var needs_remap = false;
+
+                for (mod.dependencies) |edge| {
+                    if (edge.target == .source and edge.target.source >= zx_count) {
+                        needs_remap = true;
+
+                        break;
+                    }
+                }
+
+                if (needs_remap) {
+                    const edges = try self.allocator.dupe(graph_model.Edge, mod.dependencies);
+
+                    for (edges) |*edge| {
+                        if (edge.target == .source) {
+                            const mapped = row_map[edge.target.source];
+
+                            std.debug.assert(mapped != std.math.maxInt(usize));
+
+                            edge.target = .{ .source = mapped };
+                        }
+                    }
+
+                    mod.dependencies = edges;
+                }
+            }
+
+            new_modules.set(new_row, mod);
+        }
+
+        const new_slice = new_modules.slice();
+        const new_order = try self.allocator.alloc(usize, deps.order.len);
+
+        for (deps.order, new_order) |old_row, *dst| {
+            const mapped = row_map[old_row];
+
+            std.debug.assert(mapped != std.math.maxInt(usize));
+
+            dst.* = mapped;
+        }
+
+        deps.order = new_order;
+        deps.entry = row_map[deps.entry];
+
+        const new_roots = try self.allocator.alloc(usize, deps.additional_roots.len);
+
+        for (deps.additional_roots, new_roots) |old_row, *dst| {
+            const mapped = row_map[old_row];
+
+            std.debug.assert(mapped != std.math.maxInt(usize));
+
+            dst.* = mapped;
+        }
+
+        deps.additional_roots = new_roots;
+
+        if (deps.source_dependencies) |old_deps| {
+            const new_starts = try self.allocator.alloc(u64, new_len + 1);
+            const new_ends = try self.allocator.alloc(u64, new_len);
+
+            @memset(new_starts, 0);
+            @memset(new_ends, 0);
+
+            var targets_len: usize = 0;
+
+            for (0..old_len) |old_row| {
+                if (row_map[old_row] == std.math.maxInt(usize)) continue;
+
+                targets_len += @intCast(old_deps.ends[old_row] - old_deps.starts[old_row]);
+            }
+
+            const new_targets = try self.allocator.alloc(u64, targets_len);
+            var cursor: usize = 0;
+
+            for (0..old_len) |old_row| {
+                const new_row = row_map[old_row];
+
+                if (new_row == std.math.maxInt(usize)) continue;
+
+                const s: usize = @intCast(old_deps.starts[old_row]);
+                const e: usize = @intCast(old_deps.ends[old_row]);
+                new_starts[new_row] = cursor;
+
+                for (old_deps.targets[s..e]) |old_target| {
+                    const mapped = row_map[@intCast(old_target)];
+
+                    std.debug.assert(mapped != std.math.maxInt(usize));
+
+                    new_targets[cursor] = mapped;
+                    cursor += 1;
+                }
+
+                new_ends[new_row] = cursor;
+            }
+
+            deps.source_dependencies = .{ .starts = new_starts, .ends = new_ends, .targets = new_targets };
+        }
+
+        deps.modules = new_slice;
+        deps.sources.rx_end = zx_count + selected_count;
+        self.sources = new_sources;
+
+        const new_paths = new_slice.items(.path);
+
+        self.paths.deinit(self.backing);
+
+        self.paths = try frontend.project.source_index.Map.init(self.backing, new_paths.len);
+
+        const paths_col = zx.memory.borrowTextSlice(new_paths);
+
+        std.debug.assert((try self.paths.registerPaths(self.backing, &paths_col)) == null);
+        @memcpy(self.paths.keys, new_paths);
     }
 
     fn restoreSignatures(self: *Derivation) bool {

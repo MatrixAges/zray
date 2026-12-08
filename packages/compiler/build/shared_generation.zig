@@ -47,6 +47,8 @@ pub const PartitionedModules = @import("resident/modules.zig").Partitioned;
 /// Generates the tree for `entries` into `output`, unless it is null, and returns its summary line. Parsed modules,
 /// cached sources and the previous analysis come from `resident`, which keeps them for later requests.
 pub fn run(target: Target, owned: std.mem.Allocator, entries: []const Entry, inputs: Inputs) ![]const u8 {
+    _ = owned;
+
     const allocator = target.allocator;
     const resident = target.resident;
     const started = std.Io.Timestamp.now(target.io, .awake);
@@ -72,34 +74,8 @@ pub fn run(target: Target, owned: std.mem.Allocator, entries: []const Entry, inp
     // When only function bodies changed, the earlier analysis already found the reachable modules.
     if (history) |record| record.bodies_only = try record.bodiesOnly(inputs.sources, parse_cache);
 
-    const selected = if (history != null and history.?.bodies_only) history.?.previous.?.modules else modules: {
-        var reachable: []const ModuleSource = undefined;
-
-        var graph = try analysis.project.source_graph.build(std.heap.page_allocator, .{
-            .entry = roots[0],
-            .additional_roots = roots[1..],
-            .modules = partitioned.modules,
-            .stores = partitioned.stores,
-            .sources = inputs.sources,
-            .project = project,
-            .parse_cache = parse_cache,
-            .selection = .{ .allocator = owned, .output = &reachable },
-        });
-
-        defer graph.deinit();
-        compiler.profile.mark("02_graph_done");
-
-        if (graph.value == .diagnostic) {
-            const issue = graph.value.diagnostic;
-
-            std.debug.print("{s}:{d}:{d}: {s}: {s}\n", .{ issue.path, issue.location.line, issue.location.column, issue.code, issue.message });
-
-            return error.InvalidSourceGraph;
-        }
-
-        break :modules reachable;
-    };
-
+    const body_reused = history != null and history.?.bodies_only;
+    const selected = if (body_reused) history.?.previous.?.modules else partitioned.modules;
     // Retired analysis epochs and temporary analysis/graph arenas release pages immediately back to the OS.
     const analysis_allocator = if (resident.request == null) std.heap.page_allocator else default_backing;
 
@@ -114,6 +90,7 @@ pub fn run(target: Target, owned: std.mem.Allocator, entries: []const Entry, inp
         .parse_cache = parse_cache,
         .history = history,
         .retain_entry_calls = false,
+        .select_reachable_rx = !body_reused,
     });
 
     var kept = false;
@@ -159,7 +136,7 @@ pub fn run(target: Target, owned: std.mem.Allocator, entries: []const Entry, inp
         resident.modules.discard();
     }
 
-    const analyzed_count = if (history) |record| record.analyzed else selected.len + inputs.sources.len + partitioned.stores.len;
+    const analyzed_count = if (history) |record| record.analyzed else contract.analyzed_rx_modules + inputs.sources.len + partitioned.stores.len;
     const reused_count = if (history) |record| record.reused else 0;
     const bodies_only = if (history) |record| record.bodies_only else false;
     var library_arena: ?std.heap.ArenaAllocator = if (resident.request == null) .init(std.heap.page_allocator) else null;
