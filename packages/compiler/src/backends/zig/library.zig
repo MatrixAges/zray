@@ -202,13 +202,41 @@ fn create(allocator: std.mem.Allocator, output: std.mem.Allocator, library: *con
     var sig_decls: ?@import("output.zig").tree.RawSource = null;
 
     const signatures = if (options.signatures) blk: {
-        var root_imported: std.StringHashMapUnmanaged(void) = .{};
-        var queue: std.ArrayList([]const u8) = .empty;
-        var inline_by_name: std.StringHashMapUnmanaged(*const modules.File) = .{};
+        var variants_by_name: std.StringHashMapUnmanaged(usize) = .{};
+
+        for (files) |file| {
+            try variants_by_name.put(workspace, file.name, file.variants.len);
+        }
+
+        var multi_import: std.StringHashMapUnmanaged(void) = .{};
+        var copied_by_name: std.StringHashMapUnmanaged(*const modules.File) = .{};
 
         for (files) |*file| {
-            if (file.inline_names.len != 0) try inline_by_name.put(workspace, file.name, file);
+            if (file.inline_names.len != 0) {
+                try copied_by_name.put(workspace, file.name, file);
+
+                continue;
+            }
+
+            var callee_variants: usize = 0;
+
+            for (file.imports) |imp| {
+                if (variants_by_name.get(imp)) |count| {
+                    callee_variants += count;
+
+                    if (callee_variants > 1) break;
+                }
+            }
+
+            if (callee_variants > 1) {
+                try multi_import.put(workspace, file.name, {});
+            } else {
+                try copied_by_name.put(workspace, file.name, file);
+            }
         }
+
+        var root_imported: std.StringHashMapUnmanaged(void) = .{};
+        var queue: std.ArrayList([]const u8) = .empty;
 
         for (entries.modules) |facade| {
             for (facade.file.imports) |imp| {
@@ -229,7 +257,7 @@ fn create(allocator: std.mem.Allocator, output: std.mem.Allocator, library: *con
         var cursor: usize = 0;
 
         while (cursor < queue.items.len) : (cursor += 1) {
-            if (inline_by_name.get(queue.items[cursor])) |file| {
+            if (copied_by_name.get(queue.items[cursor])) |file| {
                 for (file.imports) |imp| {
                     const gop = try root_imported.getOrPut(workspace, imp);
 
@@ -238,10 +266,20 @@ fn create(allocator: std.mem.Allocator, output: std.mem.Allocator, library: *con
             }
         }
 
+        var root_decl_names: std.StringHashMapUnmanaged(void) = .{};
+
+        for (queue.items) |imp| {
+            const decl = if (std.mem.endsWith(u8, imp, ".zig")) imp[0 .. imp.len - 4] else imp;
+
+            try root_decl_names.put(workspace, decl, {});
+        }
+
         var sig_units: std.ArrayList(@import("genz").zx.modules.FunctionUnit) = .empty;
 
         for (units) |unit| {
-            if (root_imported.contains(identities.functions[@backingInt(unit.id)])) {
+            const name = identities.functions[@backingInt(unit.id)];
+
+            if (root_imported.contains(name) or multi_import.contains(name)) {
                 try sig_units.append(workspace, unit);
             }
         }
@@ -251,10 +289,19 @@ fn create(allocator: std.mem.Allocator, output: std.mem.Allocator, library: *con
         defer sig_arena.deinit();
 
         const sig_ast = try @import("genz").zx.modules.functionSignatureDeclarations(sig_arena.allocator(), std.heap.page_allocator, program, identities, batch.analysis.value, sig_units.items);
+        const extracted = try @import("output.zig").tree.extractRawSource(owned, &sig_ast);
+        sig_decls = extracted;
 
-        sig_decls = try @import("output.zig").tree.extractRawSource(owned, &sig_ast);
+        var root_sig: std.ArrayList(u8) = .empty;
 
-        break :blk try owned.dupe(u8, sig_ast.text);
+        for (extracted.names, extracted.sources, extracted.exported) |name, source, exported| {
+            if (!exported or root_decl_names.contains(name)) {
+                try root_sig.appendSlice(owned, source);
+                try root_sig.appendSlice(owned, "\n\n");
+            }
+        }
+
+        break :blk try root_sig.toOwnedSlice(owned);
     } else null;
 
     prof.mark("06c_sigs_done");

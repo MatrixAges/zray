@@ -1,3 +1,4 @@
+const builtin = @import("builtin");
 const std = @import("std");
 const bundle = @import("bundle");
 const source = @import("cli_source");
@@ -132,7 +133,7 @@ pub fn extractArchive(allocator: std.mem.Allocator, io: std.Io, request: ?layout
 
     switch (item.format) {
         .Zip => try zip(io, directory, item.bytes),
-        .Xz => try xz(io, std.heap.smp_allocator, directory, item.bytes),
+        .Xz => try xz(io, std.heap.smp_allocator, directory, item.directory, item.bytes),
         .Gzip => try gzip(io, std.heap.smp_allocator, directory, item.bytes),
     }
 }
@@ -154,7 +155,11 @@ fn zip(io: std.Io, directory: std.Io.Dir, bytes: []const u8) !void {
     try directory.deleteFile(io, "zig.zip");
 }
 
-fn xz(io: std.Io, allocator: std.mem.Allocator, directory: std.Io.Dir, bytes: []const u8) !void {
+fn xz(io: std.Io, allocator: std.mem.Allocator, directory: std.Io.Dir, directory_path: []const u8, bytes: []const u8) !void {
+    if (builtin.os.tag != .windows and bytes.len >= 1024 * 1024 and std.mem.startsWith(u8, bytes, "\xfd7zXZ\x00")) {
+        if (extractXzWithTar(io, directory_path, bytes)) return;
+    }
+
     var input: std.Io.Reader = .fixed(bytes);
     var decompressed = try std.compress.xz.Decompress.init(&input, allocator, &.{});
 
@@ -165,6 +170,31 @@ fn xz(io: std.Io, allocator: std.mem.Allocator, directory: std.Io.Dir, bytes: []
     var remaining: [65536]u8 = undefined;
 
     while (try decompressed.reader.readSliceShort(&remaining) != 0) {}
+}
+
+fn extractXzWithTar(io: std.Io, directory_path: []const u8, bytes: []const u8) bool {
+    var child = std.process.spawn(io, .{
+        .argv = &.{ "tar", "-xJf", "-", "-C", directory_path },
+        .stdin = .pipe,
+        .stdout = .ignore,
+        .stderr = .ignore,
+    }) catch return false;
+
+    defer child.kill(io);
+
+    if (child.stdin) |stdin| {
+        const write_result = stdin.writeStreamingAll(io, bytes);
+
+        stdin.close(io);
+
+        child.stdin = null;
+
+        write_result catch return false;
+    } else return false;
+
+    const term = child.wait(io) catch return false;
+
+    return term == .exited and term.exited == 0;
 }
 
 fn gzip(io: std.Io, allocator: std.mem.Allocator, directory: std.Io.Dir, bytes: []const u8) !void {

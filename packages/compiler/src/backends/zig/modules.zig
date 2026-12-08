@@ -730,7 +730,10 @@ pub const Sources = struct {
 
                 for (positions, self.results, plan.steps) |row, *result, step| {
                     if (step.reuse) {
-                        self.sources[@intCast(row)] = if (borrow) step.source else try self.owned.dupe(u8, step.source);
+                        const found = cached.lookups[@intCast(row)];
+                        const source = cache.entries.getPtr(found.name).?.source;
+
+                        self.sources[@intCast(row)] = if (borrow) source else try self.owned.dupe(u8, source);
                     } else {
                         if (step.save_rows.len != 0) {
                             const saved = try self.owned.dupe(u8, step.save_source);

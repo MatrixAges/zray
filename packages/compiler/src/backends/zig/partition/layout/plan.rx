@@ -6,7 +6,9 @@
     <Call
         fn="owners"
         in={$in.pick([
-            "paths",
+            "callees",
+            "top_callees",
+            "sizes",
             "count"
         ])}
     />
@@ -22,8 +24,8 @@
                 "top_variants",
                 "count"
             ]),
-            owners: $ctx.owners,
-            seed: false
+            owners: $ctx.owners.owners,
+            seed: true
         }}
     />
 
@@ -36,19 +38,9 @@
     />
 
     <Call
-        module="genz/partition_groups"
-        in={{
-            callees: $in.callees,
-            sizes: $in.sizes,
-            roots: $ctx.order.callees,
-            partitions: $in.count
-        }}
-    />
-
-    <Call
         fn="roots"
         in={{
-            grouped: $ctx.partition_groups.owners,
+            owners: $ctx.owners.owners,
             exports: $ctx.plan.exports,
             ordered: $ctx.order,
             count: $in.count
@@ -57,7 +49,7 @@
 
     <Return
         value={{
-            members: $ctx.partition_groups.members,
+            members: $ctx.owners.members,
             scopes: $ctx.plan.scopes,
             roots: $ctx.roots
         }}
