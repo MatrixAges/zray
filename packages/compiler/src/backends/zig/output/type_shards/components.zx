@@ -35,11 +35,45 @@ export default function (in: Input): Output {
         roots,
         owner: dep_counts.map(count => unassigned)[0],
         order: dep_counts.map(count => unseen)[0],
-        low: dep_counts.map(count => zero)[0]
+        low: dep_counts.map(count => zero)[0],
+        closing: false,
+        close_target: zero,
+        close_cluster: zero,
+        close_root: zero
     }, {
-        while: state => state.root < unassigned || state.frames.length != 0,
+        while: state => (
+            - state.closing
+            - or state.root < unassigned
+            - or state.frames.length != 0
+        ),
         next: state => {
-            if (state.frames.length == 0) {
+            if (state.closing) {
+                const member = state.stack[state.stack.length - 1]
+
+                state.stack = state.stack.pop()[0]
+                state.owner[member] = state.close_cluster
+
+                if (member < state.close_root) {
+                    state.close_root = member
+                }
+
+                if (member == state.close_target) {
+                    const at = state.frames.length - 1
+                    const low = state.low[state.close_target]
+
+                    state.roots = state.roots.push(state.close_root)[0]
+                    state.closing = false
+                    state.frames = state.frames.pop()[0]
+
+                    if (at != 0) {
+                        const parent = state.frames[at - 1].row
+
+                        if (low < state.low[parent]) {
+                            state.low[parent] = low
+                        }
+                    }
+                }
+            } else if (state.frames.length == 0) {
                 if (state.order[state.root] == null) {
                     state.frames = state.frames.push({
                         row: state.root,
@@ -75,7 +109,8 @@ export default function (in: Input): Output {
                             edge: dep_starts[target]
                         })[0]
                     } else if (
-                        state.owner[target] == unassigned && seen < state.low[row]
+                        state.owner[target] == unassigned &&
+                            seen < state.low[row]
                     ) {
                         state.low[row] = seen
                     }
@@ -83,40 +118,19 @@ export default function (in: Input): Output {
                     const low = state.low[row]
 
                     if (low == order) {
-                        const cluster = state.roots.length
+                        state.closing = true
+                        state.close_target = row
+                        state.close_cluster = state.roots.length
+                        state.close_root = row
+                    } else {
+                        state.frames = state.frames.pop()[0]
 
-                        const closed = loop({
-                            stack: state.stack,
-                            owner: state.owner,
-                            root: row,
-                            done: false
-                        }, {
-                            while: part => !part.done,
-                            next: part => {
-                                const member = part.stack[part.stack.length - 1]
+                        if (at != 0) {
+                            const parent = state.frames[at - 1].row
 
-                                part.stack = part.stack.pop()[0]
-                                part.owner[member] = cluster
-                                if (member < part.root) {
-                                    part.root = member
-                                }
-                                part.done = member == row
+                            if (low < state.low[parent]) {
+                                state.low[parent] = low
                             }
-                        })
-
-                        state.stack = closed.stack
-                        state.owner = closed.owner
-
-                        state.roots = state.roots.push(closed.root)[0]
-                    }
-
-                    state.frames = state.frames.pop()[0]
-
-                    if (at != 0) {
-                        const parent = state.frames[at - 1].row
-
-                        if (low < state.low[parent]) {
-                            state.low[parent] = low
                         }
                     }
                 }

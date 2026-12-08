@@ -15,7 +15,7 @@ export default function (in: Input): Output {
     const queue: u64[] = []
 
     const seeded = loop({
-        used,
+        used: used.slice(),
         root: 0,
         queue
     }, {
@@ -35,36 +35,30 @@ export default function (in: Input): Output {
 
     return loop({
         row: 0,
+        edge: 0,
+        end: 0,
         used: seeded.used,
         queue: seeded.queue
     }, {
-        while: state => state.row < state.queue.length,
+        while: state => state.edge < state.end || state.row < state.queue.length,
         next: state => {
-            const row = state.queue[state.row]
-            const first = dep_starts[row]
-            const end = first + dep_counts[row]
+            if (state.edge < state.end) {
+                const target = dep_targets[state.edge]
 
-            const expanded = loop({
-                edge: first,
-                used: state.used,
-                queue: state.queue
-            }, {
-                while: current => current.edge < end,
-                next: current => {
-                    const target = dep_targets[current.edge]
-
-                    if (!current.used[target]) {
-                        current.used[target] = true
-                        current.queue = current.queue.push(target)[0]
-                    }
-
-                    current.edge += 1
+                if (!state.used[target]) {
+                    state.used[target] = true
+                    state.queue = state.queue.push(target)[0]
                 }
-            })
 
-            state.used = expanded.used
-            state.queue = expanded.queue
-            state.row += 1
+                state.edge += 1
+            } else {
+                const row = state.queue[state.row]
+                const first = dep_starts[row]
+
+                state.edge = first
+                state.end = first + dep_counts[row]
+                state.row += 1
+            }
         },
         return: state => state.queue
     })

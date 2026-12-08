@@ -14,10 +14,15 @@ export default function (in: Input): Output {
         }
     }
 
+    const chunks = match {
+        rendered.length == 1 => state.chunks.push(rendered[0])[0],
+        _ => state.chunks.concat(rendered)[0]
+    }
+
     // The printer's final newline doubles as the separator between batches.
     return {
         ...state,
         offset: state.offset + alias_batch_size,
-        chunks: state.chunks.concat(rendered)[0]
+        chunks
     }
 }

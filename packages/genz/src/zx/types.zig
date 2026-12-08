@@ -235,7 +235,7 @@ pub const TypeScratch = struct {
         return self.columns;
     }
     pub fn reset(self: *Self) void {
-        self.expr_scratch.reset(256 << 10);
+        self.expr_scratch.reset(64 << 10);
 
         if (self.dirty == 0) return;
 

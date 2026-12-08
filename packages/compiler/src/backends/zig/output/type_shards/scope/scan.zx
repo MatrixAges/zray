@@ -13,13 +13,17 @@ import type { Scope, Sources } from "./model"
 export type Input = {
     sources: Sources,
     scope: Scope,
-    body: string
+    files: string[],
+    first: u64,
+    count: u64
 }
 
 export type Output = Scope
 
 export default function (in: Input): Output {
-    const source = bytes.fromText(in.body)
+    const { sources, scope, files, first, count } = in
+
+    const end = first + count
 
     const empty_token: Token = {
         start: 0,
@@ -28,119 +32,175 @@ export default function (in: Input): Output {
     }
 
     const abi_alias: u8[]? = null
-    const signature_alias: u8[]? = null
+    const sig_alias: u8[]? = null
     const abi = bytes.fromText("zxc_abi")
     const signatures = bytes.fromText("zxc_signatures")
     const standard = bytes.fromText("zxc_standard")
     const import_builtin = bytes.fromText("@import")
+    const empty_bytes = bytes.fromText("")
 
     return loop({
+        row: first,
+        source: empty_bytes,
         offset: 0,
         previous: empty_token,
         before: empty_token,
         abi_alias,
-        signature_alias,
-        abi: in.scope.abi,
-        signatures: in.scope.signatures
+        sig_alias,
+        abi_used: scope.abi.used.slice(),
+        abi_whole: scope.abi.whole,
+        sig_used: scope.signatures.used.slice(),
+        sig_whole: scope.signatures.whole
     }, {
-        while: state => state.offset < source.length,
+        while: state => state.offset < state.source.length || state.row < end,
         next: state => {
-            const token = nextToken({
-                source,
-                start: state.offset
-            })
-            const previous = state.previous
-            const before = state.before
-            const spelling = bytes.slice(source, token.start, token.end)
-            const after = {
-                source,
-                start: token.end
-            }
-            const member_access = previous.end == previous.start + 1 &&
-                source[previous.start] == ascii_dot
-
-            if (token.kind == Kind.Identifier && !member_access) {
-                const abi_alias = state.abi_alias
-                const signature_alias = state.signature_alias
-
-                if (abi_alias != null && bytes.equals(spelling, abi_alias)) {
-                    state.abi = mark({
-                        selection: state.abi,
-                        index: in.sources.abi,
-                        member: selector(after)
-                    })
+            if (state.offset >= state.source.length) {
+                state.source = bytes.fromText(files[state.row])
+                state.row += 1
+                state.offset = 0
+                state.previous = empty_token
+                state.before = empty_token
+                state.abi_alias = null
+                state.sig_alias = null
+            } else {
+                const source = state.source
+                const token = nextToken({
+                    source,
+                    start: state.offset
+                })
+                const previous = state.previous
+                const before = state.before
+                const spelling = bytes.slice(source, token.start, token.end)
+                const after = {
+                    source,
+                    start: token.end
                 }
+                const dot_prev = source[previous.start] == ascii_dot
+                const single_prev = previous.end == previous.start + 1
+                const member_access = single_prev && dot_prev
 
-                if (
-                    signature_alias != null &&
-                        bytes.equals(spelling, signature_alias)
+                if (token.kind == Kind.Identifier && !member_access) {
+                    const abi_ref = state.abi_alias
+                    const sig_ref = state.sig_alias
+
+                    if (abi_ref != null && bytes.equals(spelling, abi_ref)) {
+                        if (!state.abi_whole) {
+                            const hit = mark({
+                                index: sources.abi,
+                                member: selector(after)
+                            })
+
+                            if (hit.whole) {
+                                state.abi_whole = true
+                            } else if (hit.target != null) {
+                                state.abi_used[hit.target] = true
+                            }
+                        }
+                    }
+
+                    if (sig_ref != null && bytes.equals(spelling, sig_ref)) {
+                        if (!state.sig_whole) {
+                            const hit = mark({
+                                index: sources.signatures,
+                                member: selector(after)
+                            })
+
+                            if (hit.whole) {
+                                state.sig_whole = true
+                            } else if (hit.target != null) {
+                                state.sig_used[hit.target] = true
+                            }
+                        }
+                    }
+                } else if (
+                    token.kind == Kind.Builtin &&
+                        bytes.equals(spelling, import_builtin)
                 ) {
-                    state.signatures = mark({
-                        selection: state.signatures,
-                        index: in.sources.signatures,
-                        member: selector(after)
-                    })
-                }
-            } else if (
-                token.kind == Kind.Builtin && bytes.equals(spelling, import_builtin)
-            ) {
-                const call = imported(after)
+                    const call = imported(after)
 
-                if (call != null) {
-                    const at_binding = before.kind == Kind.Identifier &&
-                        source[previous.start] == ascii_equals
-                    const binding: u8[]? = match {
-                        at_binding => bytes.slice(source, before.start, before.end),
-                        _ => null
-                    }
-                    const selected = selector({
-                        source,
-                        start: call.end
-                    })
-
-                    if (bytes.equals(call.module, abi)) {
-                        if (selected == null && binding != null) {
-                            state.abi_alias = binding
-                        } else {
-                            state.abi = mark({
-                                selection: state.abi,
-                                index: in.sources.abi,
-                                member: selected
-                            })
+                    if (call != null) {
+                        const has_eq = source[previous.start] == ascii_equals
+                        const at_binding =
+                            before.kind == Kind.Identifier && has_eq
+                        const binding: u8[]? = match {
+                            at_binding =>
+                                bytes.slice(source, before.start, before.end),
+                            _ => null
                         }
-                    } else if (bytes.equals(call.module, signatures)) {
-                        if (selected == null && binding != null) {
-                            state.signature_alias = binding
-                        } else {
-                            state.signatures = mark({
-                                selection: state.signatures,
-                                index: in.sources.signatures,
-                                member: selected
-                            })
-                        }
-                    } else if (bytes.equals(call.module, standard)) {
-                        const native = mark({
-                            selection: state.abi,
-                            index: in.sources.abi,
-                            member: bytes.fromText("native")
+                        const selected = selector({
+                            source,
+                            start: call.end
                         })
 
-                        state.abi = mark({
-                            selection: native,
-                            index: in.sources.abi,
-                            member: bytes.fromText("layouts")
-                        })
+                        if (bytes.equals(call.module, abi)) {
+                            if (selected == null && binding != null) {
+                                state.abi_alias = binding
+                            } else if (!state.abi_whole) {
+                                const hit = mark({
+                                    index: sources.abi,
+                                    member: selected
+                                })
+
+                                if (hit.whole) {
+                                    state.abi_whole = true
+                                } else if (hit.target != null) {
+                                    state.abi_used[hit.target] = true
+                                }
+                            }
+                        } else if (bytes.equals(call.module, signatures)) {
+                            if (selected == null && binding != null) {
+                                state.sig_alias = binding
+                            } else if (!state.sig_whole) {
+                                const hit = mark({
+                                    index: sources.signatures,
+                                    member: selected
+                                })
+
+                                if (hit.whole) {
+                                    state.sig_whole = true
+                                } else if (hit.target != null) {
+                                    state.sig_used[hit.target] = true
+                                }
+                            }
+                        } else if (
+                            bytes.equals(call.module, standard) &&
+                                !state.abi_whole
+                        ) {
+                            const native = mark({
+                                index: sources.abi,
+                                member: bytes.fromText("native")
+                            })
+
+                            if (native.target != null) {
+                                state.abi_used[native.target] = true
+                            }
+
+                            const layouts = mark({
+                                index: sources.abi,
+                                member: bytes.fromText("layouts")
+                            })
+
+                            if (layouts.target != null) {
+                                state.abi_used[layouts.target] = true
+                            }
+                        }
                     }
                 }
+
+                state.before = previous
+                state.previous = token
+                state.offset = token.end
             }
-
-            state.before = previous
-            state.previous = token
-            state.offset = token.end
         },
         return: state => ({
-            abi: state.abi,
-            signatures: state.signatures
+            abi: {
+                used: state.abi_used,
+                whole: state.abi_whole
+            },
+            signatures: {
+                used: state.sig_used,
+                whole: state.sig_whole
+            }
         })
     })
 }

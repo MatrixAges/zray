@@ -1,0 +1,30 @@
+import { ascii_at } from "core/ascii/const"
+import { ascii_underscore } from "core/const"
+
+import identifier from "../text/identifier"
+import quoted from "../text/quoted"
+
+export type Input = {
+    output: u8[],
+    name: u8[],
+    binding: bool
+}
+
+export type Output = u8[]
+
+export default function (in: Input): Output {
+    const { name } = in
+
+    const discard = in.binding && name.length == 1 && name[0] == ascii_underscore
+
+    if (discard || identifier(name)) {
+        return in.output.concat(name)[0]
+    }
+
+    const prefixed = in.output.push(ascii_at)[0]
+
+    return quoted({
+        output: prefixed,
+        text: name
+    })
+}

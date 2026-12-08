@@ -1,0 +1,91 @@
+import integers from "std:integer"
+
+import { Action, ByteSource } from "../model"
+import { DeclarationsKind } from "../model/declarations"
+import { Token } from "../model/token"
+import emptyFrame from "./empty_frame"
+
+import type { Ast, Frame } from "../model"
+
+export type Input = {
+    ast: Ast[],
+    stack: Frame[],
+    id: u32
+}
+
+export type Output = Frame[]
+
+export default function (in: Input): Output {
+    const { ast, id } = in
+
+    const base = emptyFrame({})
+
+    const tree = ast[0].declarations
+    const decl_idx = integers.widen(id)
+    const decl_kind = tree.tags[decl_idx]
+    const is_const = decl_kind == DeclarationsKind.Constant
+    const decl_id = tree.offsets[decl_idx]
+    const decl_row = integers.widen(decl_id)
+
+    const exported = match {
+        is_const => tree.constant_exported[decl_row],
+        _ => tree.variable_exported[decl_row]
+    }
+
+    const type_expr = match {
+        is_const => tree.constant_type_expr[decl_row],
+        _ => tree.variable_type_expr[decl_row]
+    }
+
+    const val_expr = match {
+        is_const => tree.constant_value[decl_row],
+        _ => tree.variable_value[decl_row]
+    }
+
+    const pushed =
+        in.stack.push({
+            ...base,
+            token: Token.StatementEnd
+        })[0].push({
+            ...base,
+            action: Action.Expression,
+            id: val_expr
+        })[0].push({
+            ...base,
+            token: Token.Assignment
+        })[0]
+
+    const typed = match {
+        type_expr == null => pushed,
+        _ => pushed.push({
+            ...base,
+            action: Action.Expression,
+            id: type_expr
+        })[0].push({
+            ...base,
+            token: Token.Colon
+        })[0]
+    }
+
+    const named =
+        typed.push({
+            ...base,
+            action: Action.Identifier,
+            bytes: match {
+                is_const => ByteSource.DeclarationConstant,
+                _ => ByteSource.DeclarationVariable
+            },
+            id: decl_id
+        })[0].push({
+            ...base,
+            token: is_const ? Token.ConstPrefix : Token.VarPrefix
+        })[0]
+
+    return match {
+        exported => named.push({
+            ...base,
+            token: Token.PubPrefix
+        })[0],
+        _ => named
+    }
+}

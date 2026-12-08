@@ -1,15 +1,17 @@
 import bytes from "std:bytes"
-import { ascii_at, ascii_line_feed } from "core/ascii/const"
-import { ascii_underscore } from "core/const"
+import integers from "std:integer"
+import { ascii_line_feed } from "core/ascii/const"
 
-import block from "./block"
-import declaration from "./declaration"
-import expression from "./expression"
-import member from "./member"
-import { Action, ByteSource } from "./model"
+import emitName from "./chunks/emit_name"
+import emptyFrame from "./chunks/empty_frame"
+import expand from "./chunks/expand"
+import pushBinding from "./chunks/push_binding"
+import pushExpr from "./chunks/push_expr"
+import primitive from "./expression/primitive"
+import { Action } from "./model"
+import { DeclarationsKind } from "./model/declarations"
+import { ExpressionsKind } from "./model/expressions"
 import { Token } from "./model/token"
-import statement from "./statement"
-import identifier from "./text/identifier"
 import indent from "./text/indent"
 import integer from "./text/integer"
 import quoted from "./text/quoted"
@@ -28,8 +30,12 @@ export type Output = u8[]
 export default function (in: Input): Output {
     const { ast, first, count, output } = in
 
+    const base = emptyFrame({})
+
     const stack: Frame[] = []
     const zero: u32 = 0
+    const declarations_tree = ast[0].declarations
+    const expressions_tree = ast[0].expressions
 
     const result = loop({
         stack,
@@ -42,13 +48,9 @@ export default function (in: Input): Output {
             const root = current.stack.length == 0
             const frame: Frame = match {
                 root => {
+                    ...base,
                     action: Action.Declaration,
-                    token: Token.Empty,
-                    bytes: ByteSource.None,
-                    id: first + current.next,
-                    count: 0,
-                    index: 0,
-                    number: 0
+                    id: first + current.next
                 },
                 _ => current.stack[current.stack.length - 1]
             }
@@ -93,19 +95,11 @@ export default function (in: Input): Output {
                             text: name
                         })
                     } else {
-                        const discard =
-                            frame.action == Action.BindingIdentifier &&
-                            name.length == 1 && name[0] == ascii_underscore
-
-                        if (discard || identifier(name)) {
-                            current.output = current.output.concat(name)[0]
-                        } else {
-                            current.output = current.output.push(ascii_at)[0]
-                            current.output = quoted({
-                                output: current.output,
-                                text: name
-                            })
-                        }
+                        current.output = emitName({
+                            output: current.output,
+                            name,
+                            binding: frame.action == Action.BindingIdentifier
+                        })
                     }
                 } else if (frame.action == Action.Integer) {
                     current.output = integer({
@@ -124,33 +118,109 @@ export default function (in: Input): Output {
                         })
                     }
                 } else {
-                    const step = {
-                        ast,
-                        frame
-                    }
-                    const frames = match frame.action {
-                        Action.Expression => expression(step),
-                        Action.Statement => statement(step),
-                        Action.Declaration => declaration(step),
-                        Action.Block => block(step),
-                        _ => member(step),
-                    }
-                    const expanded = loop({
-                        stack: current.stack,
-                        remaining: frames.length,
-                        frames
-                    }, {
-                        while: pending => pending.remaining != 0,
-                        next: pending => {
-                            pending.remaining -= 1
-                            pending.stack =
-                                pending.stack.push(
-                                    pending.frames[pending.remaining]
-                                )[0]
-                        }
-                    })
+                    const decl_fast =
+                        frame.action == Action.Declaration && (
+                            match declarations_tree.tags[integers.widen(
+                                frame.id
+                            )] {
+                                DeclarationsKind.Constant => true,
+                                DeclarationsKind.Variable => true,
+                                _ => false
+                            }
+                        )
 
-                    current.stack = expanded.stack
+                    if (decl_fast) {
+                        current.stack = pushBinding({
+                            ast,
+                            stack: current.stack,
+                            id: frame.id
+                        })
+                    } else if (frame.action == Action.Expression) {
+                        const expr_idx = integers.widen(frame.id)
+                        const ekind = expressions_tree.tags[expr_idx]
+                        const erow =
+                            integers.widen(expressions_tree.offsets[expr_idx])
+
+                        const push_expr = (
+                            match ekind {
+                                ExpressionsKind.Field => true,
+                                ExpressionsKind.Binary => true,
+                                ExpressionsKind.Builtin => true,
+                                ExpressionsKind.Call => true,
+                                _ => false
+                            }
+                        )
+                        const literal_tok = (
+                            match ekind {
+                                ExpressionsKind.NullValue => true,
+                                ExpressionsKind.Unit => true,
+                                ExpressionsKind.UndefinedValue => true,
+                                ExpressionsKind.UnreachableValue => true,
+                                ExpressionsKind.OpaqueType => true,
+                                ExpressionsKind.Boolean => true,
+                                ExpressionsKind.Primitive => true,
+                                _ => false
+                            }
+                        )
+
+                        if (ekind == ExpressionsKind.String) {
+                            current.output = quoted({
+                                output: current.output,
+                                text: expressions_tree.string[erow]
+                            })
+                        } else if (ekind == ExpressionsKind.Identifier) {
+                            current.output = emitName({
+                                output: current.output,
+                                name: expressions_tree.identifier[erow],
+                                binding: false
+                            })
+                        } else if (ekind == ExpressionsKind.Integer) {
+                            current.output = integer({
+                                output: current.output,
+                                value: expressions_tree.integer[erow]
+                            })
+                        } else if (push_expr) {
+                            current.stack = pushExpr({
+                                ast,
+                                stack: current.stack,
+                                id: frame.id
+                            })
+                        } else if (literal_tok) {
+                            const tok = match ekind {
+                                ExpressionsKind.NullValue => Token.Null,
+                                ExpressionsKind.Unit => Token.Unit,
+                                ExpressionsKind.UndefinedValue => Token.Undefined,
+                                ExpressionsKind.UnreachableValue => Token.Unreachable,
+                                ExpressionsKind.OpaqueType => Token.Opaque,
+                                ExpressionsKind.Boolean => match {
+                                    expressions_tree.boolean[erow] => Token.True,
+                                    _ => Token.False
+                                },
+                                _ => primitive(expressions_tree.primitive[erow]),
+                            }
+
+                            current.output =
+                                current.output.concat(
+                                    bytes.fromText(
+                                        token(
+                                            tok
+                                        )
+                                    )
+                                )[0]
+                        } else {
+                            current.stack = expand({
+                                ast,
+                                stack: current.stack,
+                                frame
+                            })
+                        }
+                    } else {
+                        current.stack = expand({
+                            ast,
+                            stack: current.stack,
+                            frame
+                        })
+                    }
                 }
             }
         }

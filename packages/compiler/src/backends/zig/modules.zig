@@ -427,7 +427,7 @@ pub const Sources = struct {
         fn step(self: *RenderWorker, row: usize, job: Job) generating.Error!void {
             const cache_owned = job.batch.cache != null;
 
-            defer self.scratch.reset(512 << 10);
+            defer self.scratch.reset(128 << 10);
 
             const source = try job.batch.generate(if (cache_owned) std.heap.smp_allocator else self.output, self.scratch.allocator(), job.unit, self.types);
 
@@ -509,7 +509,7 @@ pub const Sources = struct {
         const scratches: ?[]zx.Arena = if (workers.scratches) |list| list[0..worker_count] else null;
         const type_scratches = workers.type_scratches[0..worker_count];
 
-        defer for (arenas) |*arena| arena.reset(512 << 10);
+        defer for (arenas) |*arena| arena.reset(128 << 10);
 
         var frame: Frame = .{ .owned = owned, .temporary = temporary, .jobs = &jobs, .arenas = arenas, .scratches = scratches, .type_scratches = type_scratches, .sources = sources };
 
@@ -561,9 +561,9 @@ pub const Sources = struct {
                     slot.name = try temporary.dupe(u8, slot.name);
                 }
 
-                for (arenas) |*arena| arena.reset(512 << 10);
+                for (arenas) |*arena| arena.reset(128 << 10);
 
-                const batch_size: usize = 512;
+                const batch_size: usize = 128;
                 const batch_results = try temporary.alloc(Publication.Result, @min(positions.len, batch_size));
                 var start: usize = 0;
 
@@ -575,11 +575,11 @@ pub const Sources = struct {
 
                     try frame.generatePendingBatch(chunk, slice);
                     try frame.commit(chunk);
-                    for (arenas) |*arena| arena.reset(512 << 10);
+                    for (arenas) |*arena| arena.reset(128 << 10);
                 }
             }
         } else {
-            const batch_size: usize = 512;
+            const batch_size: usize = 128;
             const batch_results = try temporary.alloc(Publication.Result, @min(count, batch_size));
             var start: usize = 0;
 
@@ -605,7 +605,7 @@ pub const Sources = struct {
                     cursor += text.len;
                 }
 
-                for (arenas) |*arena| arena.reset(512 << 10);
+                for (arenas) |*arena| arena.reset(128 << 10);
             }
         }
 

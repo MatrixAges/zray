@@ -1,14 +1,20 @@
+import bytes from "std:bytes"
+import integers from "std:integer"
+import { max_u32 } from "core/const"
 import context from "genz/ast/context/initialize"
-import constant from "genz/ast/declarations/builder/constant"
 import initializeDeclarations from "genz/ast/declarations/builder/initialize"
 import publish from "genz/ast/declarations/builder/publish"
 import expressions from "genz/ast/expressions/builder/initialize"
+import {
+    ExpressionsBuiltinName,
+    ExpressionsKind
+} from "genz/printer/model/expressions"
 
+import { DeclarationsKind } from "../../../../../genz/printer/model/declarations"
 import { alias_batch_size } from "../const"
-import aliasValue from "./alias_value"
 
 import type { Output as Ast } from "genz/analysis/partition/root/model"
-import type { Alias, Builder } from "./model"
+import type { Alias } from "./model"
 
 export type Input = {
     aliases: Alias[],
@@ -22,37 +28,104 @@ export default function (in: Input): Output {
 
     const limit = offset + alias_batch_size
     const end = limit < aliases.length ? limit : aliases.length
+    const limit_u32 = integers.widen(max_u32)
+    const no_type: u32? = null
 
-    const builder: Builder = {
-        declarations: initializeDeclarations(0),
-        expressions: expressions(0)
-    }
+    const expr_tags: ExpressionsKind[] = []
+    const expr_offsets: u32[] = []
+    const identifier: u8[][] = []
+    const string: u8[][] = []
+    const builtin_name: ExpressionsBuiltinName[] = []
+    const builtin_arguments: u32[][] = []
+    const field_target: u32[] = []
+    const field_name: u8[][] = []
+    const decl_tags: DeclarationsKind[] = []
+    const decl_offsets: u32[] = []
+    const constant_name: u8[][] = []
+    const constant_type_expr: u32?[] = []
+    const constant_value: u32[] = []
+    const constant_exported: bool[] = []
 
     const built = loop({
         row: offset,
-        builder
+        expr_tags,
+        expr_offsets,
+        identifier,
+        string,
+        builtin_name,
+        builtin_arguments,
+        field_target,
+        field_name,
+        decl_tags,
+        decl_offsets,
+        constant_name,
+        constant_type_expr,
+        constant_value,
+        constant_exported,
+        valid: true
     }, {
-        while: state => state.row < end,
+        while: state => state.valid && state.row < end,
         next: state => {
             const alias = aliases[state.row]
-            const value = aliasValue({
-                state: state.builder.expressions,
-                alias
-            })
+            const path = alias.path
+            const needed: u64 = path == null ? 1 : 3
+            const expr_over = state.expr_tags.length + needed > limit_u32
+            const decl_over = state.decl_tags.length >= limit_u32
 
-            state.builder = {
-                declarations: constant({
-                    state: state.builder.declarations,
-                    name: alias.name,
-                    value: value.id,
-                    type_expr: null,
-                    exported: alias.exported
-                }),
-                expressions: value.state
+            if (expr_over || decl_over) {
+                state.valid = false
+            } else {
+                if (path == null) {
+                    const off = integers.narrow(state.identifier.length)
+
+                    state.expr_tags =
+                        state.expr_tags.push(ExpressionsKind.Identifier)[0]
+                    state.expr_offsets = state.expr_offsets.push(off)[0]
+                    state.identifier = state.identifier.push(alias.member)[0]
+                } else {
+                    const file_id = integers.narrow(state.expr_tags.length)
+                    const str_off = integers.narrow(state.string.length)
+
+                    state.expr_tags =
+                        state.expr_tags.push(ExpressionsKind.String)[0]
+                    state.expr_offsets = state.expr_offsets.push(str_off)[0]
+                    state.string = state.string.push(bytes.fromText(path))[0]
+
+                    const imp_id = integers.narrow(state.expr_tags.length)
+                    const bi_off = integers.narrow(state.builtin_name.length)
+
+                    state.expr_tags =
+                        state.expr_tags.push(ExpressionsKind.Builtin)[0]
+                    state.expr_offsets = state.expr_offsets.push(bi_off)[0]
+                    state.builtin_name =
+                        state.builtin_name.push(ExpressionsBuiltinName.Import)[0]
+                    state.builtin_arguments =
+                        state.builtin_arguments.push([file_id])[0]
+
+                    const fld_off = integers.narrow(state.field_target.length)
+
+                    state.expr_tags =
+                        state.expr_tags.push(ExpressionsKind.Field)[0]
+                    state.expr_offsets = state.expr_offsets.push(fld_off)[0]
+                    state.field_target = state.field_target.push(imp_id)[0]
+                    state.field_name = state.field_name.push(alias.member)[0]
+                }
+
+                const val_id = integers.narrow(state.expr_tags.length - 1)
+                const const_off = integers.narrow(state.constant_name.length)
+
+                state.decl_tags =
+                    state.decl_tags.push(DeclarationsKind.Constant)[0]
+                state.decl_offsets = state.decl_offsets.push(const_off)[0]
+                state.constant_name = state.constant_name.push(alias.name)[0]
+                state.constant_type_expr =
+                    state.constant_type_expr.push(no_type)[0]
+                state.constant_value = state.constant_value.push(val_id)[0]
+                state.constant_exported =
+                    state.constant_exported.push(alias.exported)[0]
+                state.row += 1
             }
-            state.row += 1
-        },
-        return: state => state.builder
+        }
     })
 
     const initial = context({
@@ -63,24 +136,45 @@ export default function (in: Input): Output {
         serial: 0
     })
 
+    const base_expr = expressions(0)
+    const base_decl = initializeDeclarations(0)
+
+    const declarations = publish({
+        ...base_decl,
+        tags: built.decl_tags,
+        offsets: built.decl_offsets,
+        constant_name: built.constant_name,
+        constant_type_expr: built.constant_type_expr,
+        constant_value: built.constant_value,
+        constant_exported: built.constant_exported,
+        valid: built.valid
+    })
+
     return {
         context: {
             ...initial,
             expressions: {
                 ...initial.expressions,
-                ...built.expressions.omit([
+                ...base_expr.omit([
                     "base",
                     "string",
                     "valid"
-                ])
+                ]),
+                tags: built.expr_tags,
+                offsets: built.expr_offsets,
+                identifier: built.identifier,
+                builtin_name: built.builtin_name,
+                builtin_arguments: built.builtin_arguments,
+                field_target: built.field_target,
+                field_name: built.field_name
             },
             forms: {
                 ...initial.forms,
-                string: built.expressions.string
+                string: built.string
             }
         },
         statements: initial.statements,
-        declarations: publish(built.declarations),
-        valid: built.expressions.valid && built.declarations.valid
+        declarations,
+        valid: built.valid
     }
 }

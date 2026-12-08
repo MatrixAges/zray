@@ -1,0 +1,133 @@
+import integers from "std:integer"
+
+import builtin from "../expression/builtin"
+import operator from "../expression/operator"
+import { Action, ByteSource } from "../model"
+import { ExpressionsKind } from "../model/expressions"
+import { Token } from "../model/token"
+import emptyFrame from "./empty_frame"
+
+import type { Ast, Frame } from "../model"
+
+export type Input = {
+    ast: Ast[],
+    stack: Frame[],
+    id: u32
+}
+
+export type Output = Frame[]
+
+export default function (in: Input): Output {
+    const { ast, id } = in
+
+    const base = emptyFrame({})
+
+    const tree = ast[0].expressions
+    const expr_idx = integers.widen(id)
+    const ekind = tree.tags[expr_idx]
+    const eid = tree.offsets[expr_idx]
+    const erow = integers.widen(eid)
+
+    if (ekind == ExpressionsKind.Field) {
+        return in.stack.push({
+            ...base,
+            action: Action.Identifier,
+            bytes: ByteSource.FieldName,
+            id: eid
+        })[0].push({
+            ...base,
+            token: Token.Field
+        })[0].push({
+            ...base,
+            action: Action.Expression,
+            id: tree.field_target[erow]
+        })[0].push({
+            ...base,
+            token: Token.Open
+        })[0]
+    }
+
+    if (ekind == ExpressionsKind.Binary) {
+        return in.stack.push({
+            ...base,
+            token: Token.Close
+        })[0].push({
+            ...base,
+            action: Action.Expression,
+            id: tree.binary_right[erow]
+        })[0].push({
+            ...base,
+            token: Token.Space
+        })[0].push({
+            ...base,
+            token: operator(tree.binary_operator[erow])
+        })[0].push({
+            ...base,
+            token: Token.Space
+        })[0].push({
+            ...base,
+            action: Action.Expression,
+            id: tree.binary_left[erow]
+        })[0].push({
+            ...base,
+            token: Token.Open
+        })[0]
+    }
+
+    const is_builtin = ekind == ExpressionsKind.Builtin
+
+    const args = match {
+        is_builtin => tree.builtin_arguments[erow],
+        _ => tree.call_arguments[erow]
+    }
+
+    const closed = in.stack.push({
+        ...base,
+        token: Token.Close
+    })[0]
+
+    const pushed = loop({
+        stack: closed,
+        remaining: args.length,
+        args
+    }, {
+        while: pending => pending.remaining != 0,
+        next: pending => {
+            pending.remaining -= 1
+            pending.stack =
+                pending.stack.push({
+                    ...base,
+                    action: Action.Expression,
+                    id: pending.args[pending.remaining]
+                })[0]
+
+            if (pending.remaining != 0) {
+                pending.stack = pending.stack.push({
+                    ...base,
+                    token: Token.CommaSpace
+                })[0]
+            }
+        }
+    })
+
+    const opened = pushed.stack.push({
+        ...base,
+        token: Token.Open
+    })[0]
+
+    if (is_builtin) {
+        return opened.push({
+            ...base,
+            token: builtin(tree.builtin_name[erow])
+        })[0].push({
+            ...base,
+            token: Token.Builtin
+        })[0]
+    }
+
+    return opened.push({
+        ...base,
+        action: Action.Expression,
+        id: tree.call_callee[erow]
+    })[0]
+}

@@ -1,0 +1,45 @@
+import block from "../block"
+import declaration from "../declaration"
+import expression from "../expression"
+import member from "../member"
+import { Action } from "../model"
+import statement from "../statement"
+
+import type { Ast, Frame } from "../model"
+
+export type Input = {
+    ast: Ast[],
+    stack: Frame[],
+    frame: Frame
+}
+
+export type Output = Frame[]
+
+export default function (in: Input): Output {
+    const step = {
+        ast: in.ast,
+        frame: in.frame
+    }
+
+    const frames = match in.frame.action {
+        Action.Expression => expression(step),
+        Action.Statement => statement(step),
+        Action.Declaration => declaration(step),
+        Action.Block => block(step),
+        _ => member(step),
+    }
+
+    return loop({
+        stack: in.stack,
+        remaining: frames.length,
+        frames
+    }, {
+        while: pending => pending.remaining != 0,
+        next: pending => {
+            pending.remaining -= 1
+            pending.stack =
+                pending.stack.push(pending.frames[pending.remaining])[0]
+        },
+        return: pending => pending.stack
+    })
+}

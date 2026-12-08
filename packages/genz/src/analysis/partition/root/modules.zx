@@ -1,4 +1,11 @@
-import item from "./item"
+import integers from "std:integer"
+import { max_u32 } from "core/const"
+
+import { DeclarationsKind } from "../../../printer/model/declarations"
+import {
+    ExpressionsBuiltinName,
+    ExpressionsKind
+} from "../../../printer/model/expressions"
 
 import type { Module, State as Output } from "./model"
 
@@ -8,20 +15,87 @@ export type Input = {
 }
 
 export default function (in: Input): Output {
+    const limit_u32 = integers.widen(max_u32)
+    const decl_base = integers.widen(in.state.declarations.base)
+    const no_type: u32? = null
+
     return loop({
-        state: in.state,
+        expr_tags: in.state.expressions.tags.slice(),
+        expr_offsets: in.state.expressions.offsets.slice(),
+        builtin_name: in.state.expressions.builtin_name.slice(),
+        builtin_arguments: in.state.expressions.builtin_arguments.slice(),
+        strings: in.state.strings.slice(),
+        decl_tags: in.state.declarations.tags.slice(),
+        decl_offsets: in.state.declarations.offsets.slice(),
+        constant_name: in.state.declarations.constant_name.slice(),
+        constant_type_expr: in.state.declarations.constant_type_expr.slice(),
+        constant_value: in.state.declarations.constant_value.slice(),
+        constant_exported: in.state.declarations.constant_exported.slice(),
+        valid: in.state.valid && in.state.declarations.valid,
         index: 0
     }, {
-        while: current => current.state.valid &&
-            current.state.declarations.valid &&
-            current.index < in.modules.length,
+        while: current => current.valid && current.index < in.modules.length,
         next: current => {
-            current.state = item({
-                ...in.modules[current.index],
-                state: current.state
-            })
-            current.index += 1
+            const expr_over = current.expr_tags.length + 2 > limit_u32
+            const decl_over = decl_base + current.decl_tags.length >= limit_u32
+
+            if (expr_over || decl_over) {
+                current.valid = false
+            } else {
+                const mod = in.modules[current.index]
+                const file_id = integers.narrow(current.expr_tags.length)
+                const str_off = integers.narrow(current.strings.length)
+
+                current.expr_tags =
+                    current.expr_tags.push(ExpressionsKind.String)[0]
+                current.expr_offsets = current.expr_offsets.push(str_off)[0]
+                current.strings = current.strings.push(mod.file)[0]
+
+                const imp_id = integers.narrow(current.expr_tags.length)
+                const bi_off = integers.narrow(current.builtin_name.length)
+
+                current.expr_tags =
+                    current.expr_tags.push(ExpressionsKind.Builtin)[0]
+                current.expr_offsets = current.expr_offsets.push(bi_off)[0]
+                current.builtin_name =
+                    current.builtin_name.push(ExpressionsBuiltinName.Import)[0]
+                current.builtin_arguments =
+                    current.builtin_arguments.push([file_id])[0]
+
+                const const_off = integers.narrow(current.constant_name.length)
+
+                current.decl_tags =
+                    current.decl_tags.push(DeclarationsKind.Constant)[0]
+                current.decl_offsets = current.decl_offsets.push(const_off)[0]
+                current.constant_name = current.constant_name.push(mod.name)[0]
+                current.constant_type_expr =
+                    current.constant_type_expr.push(no_type)[0]
+                current.constant_value = current.constant_value.push(imp_id)[0]
+                current.constant_exported =
+                    current.constant_exported.push(true)[0]
+                current.index += 1
+            }
         },
-        return: current => current.state
+        return: current => ({
+            ...in.state,
+            declarations: {
+                ...in.state.declarations,
+                tags: current.decl_tags,
+                offsets: current.decl_offsets,
+                constant_name: current.constant_name,
+                constant_type_expr: current.constant_type_expr,
+                constant_value: current.constant_value,
+                constant_exported: current.constant_exported,
+                valid: current.valid
+            },
+            strings: current.strings,
+            expressions: {
+                tags: current.expr_tags,
+                offsets: current.expr_offsets,
+                builtin_name: current.builtin_name,
+                builtin_arguments: current.builtin_arguments
+            },
+            valid: current.valid
+        })
     })
 }

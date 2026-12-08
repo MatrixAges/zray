@@ -12,8 +12,6 @@ export type Input = {
 export default function (in: Input): Output {
     const { sources, files, first, count } = in
 
-    const end = first + count
-
     const initial: Output = {
         abi: {
             used: sources.abi.values.map(row => false)[0],
@@ -25,19 +23,11 @@ export default function (in: Input): Output {
         }
     }
 
-    return loop({
-        row: first,
-        scope: initial
-    }, {
-        while: state => state.row < end,
-        next: state => {
-            state.scope = scan({
-                sources,
-                scope: state.scope,
-                body: files[state.row]
-            })
-            state.row += 1
-        },
-        return: state => state.scope
+    return scan({
+        sources,
+        scope: initial,
+        files,
+        first,
+        count
     })
 }
